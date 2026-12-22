@@ -47,7 +47,10 @@ object TaskReceipts {
         val fallbackFrom: String? = null,
         /** The reply's format, where it is stored (messages); null for usage log rows. */
         val format: dev.locus.core.model.ApiFormat? = null,
-    )
+    ) {
+        /** Gemini 4 reports no cache writes: those in [counts] are Locus's estimate (GeminiCacheWrites), and the receipt says so. */
+        fun writesEstimated(counts: TokenUsage): Boolean = counts.cacheWrite > 0 && dev.locus.core.llm.GeminiCacheWrites.estimated(format, model)
+    }
 
     /** A helper chat: the parent's call that started it, its profile, and its requests. */
     data class Helper(val conversationId: String, val parentCallId: String?, val label: String, val requests: List<Usage>)
@@ -144,9 +147,7 @@ object TaskReceipts {
             requests = billed.size,
         )
         val prices = counted.map { (r, u) -> price(r.providerId, r.model)?.cost(u) }
-        // Gemini 4 reports no cache writes: theirs are estimated (GeminiCacheWrites), and the receipt says so.
-        val estimated = counted.any { (r, u) -> u.cacheWrite > 0 && dev.locus.core.llm.GeminiCacheWrites.estimated(r.format, r.model) }
-        val cost = costOf(prices)?.let { if (estimated) it.copy(writesEstimated = true) else it }
+        val cost = costOf(prices)?.copy(writesEstimated = counted.any { (r, u) -> r.writesEstimated(u) })
         // Per helper: its requests within this task, each at its own model's price.
         val helperRuns = started.map { h ->
             val own = h.requests.filter { inTask(it.at) }
