@@ -8,6 +8,8 @@ import dev.locus.core.llm.ChatModel
 import dev.locus.core.llm.ChatRequest
 import dev.locus.core.llm.StopReason
 import dev.locus.core.model.ApiFormat
+import dev.locus.core.model.ApprovalLineText
+import dev.locus.core.model.ApprovalPhrase
 import dev.locus.core.model.AuditEntry
 import dev.locus.core.model.Conversation
 import dev.locus.core.model.Message
@@ -104,6 +106,49 @@ class ProviderDraftToolTest {
         assertTrue("looks like an API key" in refused(tool, args(url = "https://my-res.openai.azure.com/openai/deployments/d/chat/completions?api-key=0123456789abcdef0123")))
         // Another API type keeps the address as given, and a query there is refused as before.
         assertTrue("query" in refused(tool, args(api = "anthropic", url = "https://my-res.openai.azure.com/openai/deployments/d?api-version=1")))
+    }
+
+    @Test
+    fun `the approval and the chat's card name the host the draft is saved for`() = runTest {
+        val store = Store()
+        val tool = ProviderDraftTool(store)
+        fun line(a: JsonObject) = tool.describeText(a)
+        fun card(a: JsonObject) = ProviderDrafts.call(a.toString())?.host
+        // An empty port: the address is saved for its own host, not the API type's default.
+        val emptyPort = args(name = "Other", api = "anthropic", url = "https://other.example:/v1")
+        tool.execute(emptyPort)
+        assertEquals("https://other.example/v1", store.saved.last().baseUrl)
+        assertEquals("other.example", store.saved.last().host)
+        assertEquals(ApprovalLineText(ApprovalPhrase.DRAFT_PROVIDER_AT, "Other", "other.example"), line(emptyPort))
+        assertEquals("other.example", card(emptyPort))
+        // A blank or missing address is the default one, as saved.
+        for (blank in listOf(args(name = "A", api = "anthropic", url = "  "), args(name = "A", api = "anthropic", url = null))) {
+            tool.execute(blank)
+            assertEquals("api.anthropic.com", store.saved.last().host)
+            assertEquals(ApprovalLineText(ApprovalPhrase.DRAFT_PROVIDER_AT, "A", "api.anthropic.com"), line(blank))
+            assertEquals("api.anthropic.com", card(blank))
+        }
+        // An address that would be refused names no host at all.
+        for (bad in listOf(args(name = "B", api = "anthropic", url = "http://public.example/v1"), args(name = "B", api = "anthropic", url = "other.example/v1"))) {
+            refused(tool, bad)
+            assertEquals(ApprovalLineText(ApprovalPhrase.DRAFT_PROVIDER, "B"), line(bad))
+            assertEquals(null, card(bad))
+        }
+        // An Azure deployment URL is saved at its resource's v1 address; for another API type its query is refused.
+        val azureUrl = "https://my-res.openai.azure.com/openai/deployments/d/chat/completions?api-version=2024-10-21"
+        val azure = args(name = "Azure", url = azureUrl)
+        tool.execute(azure)
+        assertEquals("my-res.openai.azure.com", store.saved.last().host)
+        assertEquals(ApprovalLineText(ApprovalPhrase.DRAFT_PROVIDER_AT, "Azure", "my-res.openai.azure.com"), line(azure))
+        assertEquals("my-res.openai.azure.com", card(azure))
+        val notAzure = args(name = "Azure", api = "anthropic", url = azureUrl)
+        assertEquals(ApprovalLineText(ApprovalPhrase.DRAFT_PROVIDER, "Azure"), line(notAzure))
+        assertEquals(null, card(notAzure))
+        // An API type the tool refuses names no host either.
+        val unknown = args(name = "X", api = "made_up", url = "https://api.groq.com/openai/v1")
+        assertTrue("api_type" in refused(tool, unknown))
+        assertEquals(ApprovalLineText(ApprovalPhrase.DRAFT_PROVIDER, "X"), line(unknown))
+        assertEquals(null, card(unknown))
     }
 
     @Test

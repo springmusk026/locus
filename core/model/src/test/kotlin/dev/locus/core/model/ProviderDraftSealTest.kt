@@ -99,6 +99,11 @@ class ProviderDraftSealTest {
         assertEquals(ProviderDrafts.Call("OpenRouter", "openrouter.ai"), ProviderDrafts.call("""{"api_type":"openrouter"}"""))
         assertNull(ProviderDrafts.call("""{"api_type":"openai_chat"}"""))
         assertNull(ProviderDrafts.call("not json"))
+        // An API type the tool refuses names no host.
+        assertNull(ProviderDrafts.call("""{"name":"X","api_type":"made_up","base_url":"https://api.groq.com/openai/v1"}"""))
+        assertNull(ProviderDrafts.call("""{"name":"X","base_url":"https://api.groq.com/openai/v1"}"""))
+        assertNull(ProviderDrafts.savedHost(null, "https://api.groq.com/openai/v1"))
+        assertEquals("api.groq.com", ProviderDrafts.savedHost(ProviderDraftApi.OPENAI_CHAT, "https://api.groq.com/openai/v1"))
         assertEquals("Drafted provider “Groq” for your review", toolLabel(ProviderDrafts.TOOL, """{"name":"Groq"}"""))
         assertEquals(ToolCapability.LOCAL, ToolCapability.of(ProviderDrafts.TOOL))
     }

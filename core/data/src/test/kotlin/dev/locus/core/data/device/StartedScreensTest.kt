@@ -1,6 +1,5 @@
 package dev.locus.core.data.device
 
-import android.app.ActivityManager.RunningAppProcessInfo
 import org.junit.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -47,12 +46,18 @@ class StartedScreensTest {
         assertTrue(screens.stopped(changingConfigurations = false))
     }
 
-    @Test fun `only foreground and visible processes show a screen, not a foreground service`() {
-        assertTrue(StartedScreens.visibleFromImportance(RunningAppProcessInfo.IMPORTANCE_FOREGROUND))
-        assertTrue(StartedScreens.visibleFromImportance(RunningAppProcessInfo.IMPORTANCE_VISIBLE))
-        assertFalse(StartedScreens.visibleFromImportance(RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE))
-        assertFalse(StartedScreens.visibleFromImportance(RunningAppProcessInfo.IMPORTANCE_PERCEPTIBLE))
-        assertFalse(StartedScreens.visibleFromImportance(RunningAppProcessInfo.IMPORTANCE_SERVICE))
-        assertFalse(StartedScreens.visibleFromImportance(RunningAppProcessInfo.IMPORTANCE_CACHED))
+    @Test fun `an activity counted from the seed that had already stopped is cleared when the process stops`() {
+        // Built within the process lifecycle's 700 ms after the last stop: it still said started.
+        val screens = StartedScreens(visibleAtStart = true)
+        assertTrue(screens.processStopped())
+        assertFalse(screens.started())
+        assertTrue(screens.stopped(changingConfigurations = false), "no phantom activity keeps it visible")
+    }
+
+    @Test fun `the process stopping doesn't hide a screen counted as started`() {
+        val screens = StartedScreens(visibleAtStart = false)
+        screens.started()
+        assertFalse(screens.processStopped())
+        assertTrue(screens.stopped(changingConfigurations = false))
     }
 }

@@ -98,6 +98,25 @@ internal class ExternalChrome(
     val addToHome: (@androidx.compose.runtime.Composable (close: () -> Unit) -> Unit)? = null,
 )
 
+/** The chat's frame from the app around it: the lock, other chats waiting, the project, exports, where to open. */
+@androidx.compose.runtime.Composable
+internal fun rememberExternalChrome(
+    chatId: String,
+    title: String,
+    viewModel: ExternalChatViewModel,
+    onOpenChat: (String) -> Unit,
+    onOpenProject: (String) -> Unit,
+    focusMessageId: String?,
+) = ExternalChrome(
+    title = title, chatId = chatId,
+    lockButton = dev.locus.feature.chat.rememberChatLockButton(chatId), addToHome = dev.locus.feature.chat.rememberAddToHome(chatId),
+    waiting = dev.locus.feature.chat.rememberWaitingChats(chatId),
+    onOpenWaiting = onOpenChat,
+    onOpenProject = onOpenProject,
+    onSaveExport = viewModel::saveExport, fullText = viewModel::fullTextOf,
+    focusMessageId = focusMessageId,
+)
+
 /** The earlier sessions sheet's actions. */
 internal class SessionsActions(
     val onShow: () -> Unit = {},
@@ -130,8 +149,8 @@ internal class ComposerOffer(
     val onToggle: (AcpConfigOption, Boolean) -> Unit = { _, _ -> },
     /** The other agents for `/acp` and their words (after the agent's own commands); null where they aren't offered. */
     val switchTo: dev.locus.feature.chat.ComposerAgentSlash? = null,
-    /** Start dictating into the box on arrival (the Voice shortcut opened this chat), once. */
-    val listenOnOpen: Boolean = false,
+    /** Opens voice mode (the mic's long-press, the + sheet's Voice mode); null where speech recognition isn't available. */
+    val onVoiceMode: (() -> Unit)? = null,
     /** Locus's `/context`: what the agent reported about its context; null where the agent has a `context` command of its own. */
     val onContext: (() -> Unit)? = null,
     /** Passages quoted from the agent's replies, above the box (docs/design/quote-reply.md); null for none. */

@@ -460,7 +460,7 @@ object Taint {
 
     /**
      * Bare words like "notes.md" look like domains; these endings are read as file names instead. Link-safe outbound
-     * text reads them the same way ([dev.locus.core.agent.integrations.OutboundFileNames]).
+     * text starts from the same list ([dev.locus.core.agent.integrations.OutboundFileNames]).
      */
     internal val FILE_EXTENSIONS = setOf(
         "md", "txt", "py", "kt", "kts", "js", "ts", "json", "html", "htm", "css", "csv", "pdf", "png", "jpg", "jpeg", "gif", "zip",

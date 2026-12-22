@@ -70,4 +70,17 @@ class ElicitationSafetyTest {
         assertFalse(AcpElicitField.Text("question_0_custom", title = "Other").secret)
         assertFalse(AcpElicitField.Text("x", title = "Keyboard layout").secret)
     }
+
+    @Test
+    fun `a request whose message, title or description asks for a secret is flagged, whatever its fields are called`() {
+        fun form(message: String, title: String? = null, description: String? = null) = AcpElicitation(
+            AcpElicitation.Mode.FORM, message, sessionId = "s1", title = title, description = description,
+            fields = listOf(AcpElicitField.Text("value", title = "Value")),
+        )
+        assertTrue(form("Paste your GitHub token").secret)
+        assertTrue(form("Sign in", title = "Database password").secret)
+        assertTrue(form("One more thing", description = "The API key for the staging server").secret)
+        assertFalse(form("Which branch should I use?").secret)
+        assertFalse(form("Name the release", title = "Release", description = "Shown in the changelog").secret)
+    }
 }

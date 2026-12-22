@@ -255,6 +255,16 @@ class ExternalChatViewModel @AssistedInject constructor(
     /** Quote, Quote reply, Remove and a comment, for the screen. */
     internal fun quoteActions() = dev.locus.feature.chat.QuoteActions(add = quoting::add, addWhole = quoting::add, remove = quoting::remove, setComment = quoting::setComment)
 
+    /**
+     * Sends [text] said in voice mode (docs/design/voice-mode.md, "Coding-agent chats"): the same send, so it queues while
+     * the agent works, but the box's draft and the files waiting there stay for the box.
+     */
+    fun sendSpoken(text: String) {
+        val s = session.value ?: return
+        if (text.isBlank()) return
+        sends.offer { s.send(text, emptyList(), emptyList(), takePreface()) }
+    }
+
     /** Changes queued message [id] to [text]; one that went meanwhile goes as a new message, after the sends before. */
     fun editQueued(id: String, text: String) {
         val s = session.value ?: return
