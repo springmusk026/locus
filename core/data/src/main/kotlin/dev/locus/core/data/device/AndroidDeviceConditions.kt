@@ -1,6 +1,8 @@
 package dev.locus.core.data.device
 
+import android.app.Activity
 import android.app.ActivityManager
+import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.ComponentCallbacks2
 import android.content.Context
@@ -12,6 +14,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
+import android.os.Bundle
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
@@ -40,7 +43,8 @@ import javax.inject.Singleton
  *   can't be received through the manifest);
  * - battery saver: `isPowerSaveMode` and `ACTION_POWER_SAVE_MODE_CHANGED` (only sent to registered receivers);
  * - network: `registerDefaultNetworkCallback` and `NET_CAPABILITY_NOT_METERED`;
- * - memory: `onTrimMemory` / `onLowMemory`, cleared once `ActivityManager.MemoryInfo.lowMemory` is false again.
+ * - memory: `onTrimMemory` / `onLowMemory`, cleared once `ActivityManager.MemoryInfo.lowMemory` is false again;
+ * - no screen visible: `TRIM_MEMORY_UI_HIDDEN`, cleared when an activity starts again (#658).
  *
  * Sources: docs/design/battery-thermal.md.
  */
@@ -128,6 +132,7 @@ class AndroidDeviceConditions @Inject constructor(@param:ApplicationContext priv
     private fun watchMemory() {
         context.registerComponentCallbacks(object : ComponentCallbacks2 {
             override fun onTrimMemory(level: Int) {
+                if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) _state.update { it.copy(uiHidden = true) }
                 // Since API 34 only UI_HIDDEN and BACKGROUND are delivered; BACKGROUND and up mean memory is short.
                 @Suppress("DEPRECATION")
                 val short = level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
@@ -139,6 +144,16 @@ class AndroidDeviceConditions @Inject constructor(@param:ApplicationContext priv
             override fun onLowMemory() = memoryShort()
 
             override fun onConfigurationChanged(newConfig: Configuration) = Unit
+        })
+        // UI_HIDDEN has no opposite callback: any Locus screen starting again means the UI is back.
+        (context.applicationContext as? Application)?.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) = _state.update { it.copy(uiHidden = false) }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
         })
     }
 

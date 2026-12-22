@@ -91,6 +91,44 @@ class IdleUnloaderTest {
         assertEquals(0, rig.unloads)
     }
 
+    @Test fun `with no screen visible the wait is a minute`() = runTest {
+        val rig = Rig(this, idle = true, state = DeviceState(uiHidden = true))
+        advanceTimeBy(PowerPolicy.IDLE_UNLOAD_HIDDEN_MS - 1)
+        runCurrent()
+        assertEquals(0, rig.unloads)
+        advanceTimeBy(2)
+        runCurrent()
+        assertEquals(1, rig.unloads)
+    }
+
+    @Test fun `a screen-off run is never unloaded while it works, and the minute counts from its end`() = runTest {
+        val rig = Rig(this, idle = false, state = DeviceState(uiHidden = true))
+        advanceTimeBy(PowerPolicy.IDLE_UNLOAD_MS)
+        runCurrent()
+        assertEquals(0, rig.unloads, "busy the whole time")
+        rig.idle.value = true
+        runCurrent()
+        advanceTimeBy(PowerPolicy.IDLE_UNLOAD_HIDDEN_MS - 1)
+        runCurrent()
+        assertEquals(0, rig.unloads)
+        advanceTimeBy(2)
+        runCurrent()
+        assertEquals(1, rig.unloads)
+    }
+
+    @Test fun `coming back to the app puts the wait back to ten minutes`() = runTest {
+        val rig = Rig(this, idle = true, state = DeviceState(uiHidden = true))
+        advanceTimeBy(30_000)
+        rig.state.value = DeviceState(uiHidden = false)
+        runCurrent()
+        advanceTimeBy(PowerPolicy.IDLE_UNLOAD_MS - 30_000 - 1)
+        runCurrent()
+        assertEquals(0, rig.unloads, "not at the hidden minute")
+        advanceTimeBy(2)
+        runCurrent()
+        assertEquals(1, rig.unloads)
+    }
+
     @Test fun `a refused unload is tried again while the model stays idle`() = runTest {
         val idle = MutableStateFlow(true)
         var asked = 0

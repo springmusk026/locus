@@ -77,6 +77,19 @@ class PowerPolicyTest {
         assertTrue(PowerPolicy.IDLE_UNLOAD_LOW_MEMORY_MS < PowerPolicy.IDLE_UNLOAD_SAVING_MS)
     }
 
+    @Test fun `with no screen visible an idle model is unloaded after a minute, low memory still first`() {
+        val hidden = DeviceState(uiHidden = true)
+        assertEquals(60_000L, PowerPolicy.IDLE_UNLOAD_HIDDEN_MS)
+        assertEquals(PowerPolicy.IDLE_UNLOAD_HIDDEN_MS, PowerPolicy.idleUnloadMs(hidden))
+        assertEquals(PowerPolicy.IDLE_UNLOAD_HIDDEN_MS, PowerPolicy.idleUnloadMs(saver.copy(uiHidden = true)))
+        assertEquals(PowerPolicy.IDLE_UNLOAD_HIDDEN_MS, PowerPolicy.idleUnloadMs(hot.copy(uiHidden = true)))
+        assertEquals(PowerPolicy.IDLE_UNLOAD_LOW_MEMORY_MS, PowerPolicy.idleUnloadMs(hidden.copy(lowMemory = true)))
+        assertTrue(PowerPolicy.IDLE_UNLOAD_LOW_MEMORY_MS < PowerPolicy.IDLE_UNLOAD_HIDDEN_MS)
+        assertTrue(PowerPolicy.IDLE_UNLOAD_HIDDEN_MS < PowerPolicy.IDLE_UNLOAD_SAVING_MS)
+        // Settings' line doesn't mention it.
+        assertEquals(PowerPolicy.describe(DeviceState()), PowerPolicy.describe(hidden))
+    }
+
     @Test fun `services are suggested for stopping only at critical with some running`() {
         assertFalse(PowerPolicy.suggestStoppingServices(hot, 2))
         assertFalse(PowerPolicy.suggestStoppingServices(critical, 0))

@@ -14,9 +14,10 @@ import kotlinx.coroutines.launch
 
 /**
  * Unloads an on-device model that has sat idle for [PowerPolicy.idleUnloadMs]: 10 minutes normally,
- * 2 in battery saver or while hot, 20 seconds once Android says memory is short. The idle time counts
- * from when the model last finished work, so a change of conditions shortens the wait without
- * restarting it. Before this, a 2.6–3.7 GB model stayed loaded until the process died.
+ * 2 in battery saver or while hot, 1 once no Locus screen is visible, 20 seconds once Android says memory is
+ * short. The idle time counts from when the model last finished work, so a change of conditions shortens the
+ * wait without restarting it, and a model that is working (a screen-off agent run) is never unloaded mid-run.
+ * Before this, a 2.6–3.7 GB model stayed loaded until the process died.
  *
  * [now] is a monotonic clock in milliseconds (virtual time in tests); [unload] may refuse (returns
  * false) when the model's lock is busy. It's then tried again every [retryMs] while the model stays

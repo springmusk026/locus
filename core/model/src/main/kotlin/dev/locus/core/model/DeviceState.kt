@@ -43,6 +43,11 @@ data class DeviceState(
     val network: NetworkKind = NetworkKind.UNMETERED,
     /** Android said memory is short (`onTrimMemory` / `onLowMemory`, or `ActivityManager.MemoryInfo.lowMemory`). */
     val lowMemory: Boolean = false,
+    /**
+     * No Locus screen is visible: Android sent `onTrimMemory(TRIM_MEMORY_UI_HIDDEN)` and no activity has started
+     * since. Only [PowerPolicy.idleUnloadMs] reads it; Settings doesn't show it ([PowerPolicy.describe]).
+     */
+    val uiHidden: Boolean = false,
 ) {
     /** Hot enough that Android is throttling (SEVERE and above). */
     val hot: Boolean get() = thermal >= ThermalLevel.SEVERE
@@ -122,6 +127,15 @@ object PowerPolicy {
     const val IDLE_UNLOAD_LOW_MEMORY_MS = 20_000L
 
     /**
+     * ... when no Locus screen is visible ([DeviceState.uiHidden]): after a screen-off agent or scheduled run, or once
+     * the user leaves the app. From 2027-02-15 Google Play counts an app's anonymous memory (RSS + swap) in the
+     * background and in the foreground-service state against a per-RAM-tier limit (1–2 GB), and a loaded GGUF model's
+     * repacked weights are anonymous (docs/design/llamacpp.md, "Memory"; #658). A minute, not zero, so an agent between
+     * two steps keeps it.
+     */
+    const val IDLE_UNLOAD_HIDDEN_MS = 60_000L
+
+    /**
      * `getThermalHeadroom` at or above this means Android forecasts severe throttling; treated as hot
      * even before the status changes (ADPF: act on headroom before the status changes).
      */
@@ -169,9 +183,10 @@ object PowerPolicy {
     /** Stop an on-device reply now (keeping what it wrote): CRITICAL and above. */
     fun stopLocalGeneration(state: DeviceState): Boolean = state.critical
 
-    /** How long an idle on-device model stays loaded. */
+    /** How long an idle on-device model stays loaded: memory short, then no screen visible, then saver or heat, else 10 minutes. */
     fun idleUnloadMs(state: DeviceState): Long = when {
         state.lowMemory -> IDLE_UNLOAD_LOW_MEMORY_MS
+        state.uiHidden -> IDLE_UNLOAD_HIDDEN_MS
         state.powerSave || state.hot -> IDLE_UNLOAD_SAVING_MS
         else -> IDLE_UNLOAD_MS
     }
