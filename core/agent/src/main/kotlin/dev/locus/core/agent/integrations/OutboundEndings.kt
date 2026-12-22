@@ -8,7 +8,10 @@ internal object OutboundEndings {
     /** Whether [label], after the look-alike dot at view char [d], may end a host. */
     fun lookAlikeEnds(view: OutboundView, d: Int, label: IntRange): Boolean {
         val folded = view.substring(label.first, label.last + 1)
-        return endsHost(view, d, folded, label) ||
+        // After one dot (`⒈`) any word in ASCII letters counts: some apps know domains the list doesn't.
+        val one = OutboundView.folded(view.text.substring(view.start(d), view.end(d))).count { it == '.' } == 1
+        val ascii = one && folded[0] in 'a'..'z' && OutboundLabels.tldLength(folded) > 0
+        return ascii || endsHost(view, d, folded, label) ||
             OutboundLabels.mayBeTld(folded) && OutboundLabels.tldLength(folded) == 0
     }
 

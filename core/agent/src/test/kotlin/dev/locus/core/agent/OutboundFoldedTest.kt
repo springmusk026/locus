@@ -46,6 +46,8 @@ class OutboundFoldedTest {
         Triple("evil_.com", trusted, "evil_[.]com"),
         Triple("evil~.com", trusted, "evil~[.]com"),
         Triple("notes_.txt", trusted, "notes_.txt"),
+        Triple("\u28DF.x\u24C3\uFF0D-qxam", trusted, "\u28DF[.]x\u24C3\uFF0D-qxam"),
+        Triple("\u2488Check", trusted, "\u2488 Check"),
         // Soft characters (quotes, brackets) are part of a word for breaking it.
         Triple("\u201Cevil.com\u201D", trusted, "\u201Cevil[.]com\u201D"),
         Triple("\u00ABevil.com\u00BB", trusted, "\u00ABevil[.]com\u00BB"),

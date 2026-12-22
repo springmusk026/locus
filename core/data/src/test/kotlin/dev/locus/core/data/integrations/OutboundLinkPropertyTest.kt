@@ -59,7 +59,7 @@ class OutboundLinkPropertyTest {
 
     private val unicodeLinks: Pattern by lazy {
         val pattern = Patterns::class.java.getField("AUTOLINK_WEB_URL").get(null) as Pattern
-        Pattern.compile(pattern.pattern(), pattern.flags() or Pattern.UNICODE_CHARACTER_CLASS)
+        Pattern.compile(pattern.pattern().replace("\\b", UNICODE_BOUNDARY), pattern.flags())
     }
 
     /** The untrusted hosts of the links Android makes in [text]. */
@@ -145,6 +145,9 @@ class OutboundLinkPropertyTest {
     }
 
     private companion object {
+        /** `\b` as Android's regex engine reads it, with letters, digits and marks of every script as word characters. */
+        const val WORD = "[\\p{IsAlphabetic}\\p{M}\\p{Nd}\\p{Pc}]"
+        const val UNICODE_BOUNDARY = "(?:(?<=$WORD)(?!$WORD)|(?<!$WORD)(?=$WORD))"
         val SCHEME = Regex("^[A-Za-z]+://")
         const val SAMPLE = 2_000
         const val SHOWN = 25

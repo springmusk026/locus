@@ -6,8 +6,8 @@ package dev.locus.core.agent.integrations
  * - a `.` written as one is broken (`[.]`) when the label after it could be a top-level domain
  *   ([OutboundLabels.mayBeTld], on the folded label), or when it is part of an IPv4 address. A word with one such dot
  *   holds a host, and every `.` in it between two labels is broken, as is every one after a trusted host kept at its
- *   start; a file name ([OutboundFileNames]) stays. After a character that isn't a letter, digit, mark or `-` (a soft
- *   one, a symbol, `_`, `~`) a label of plain ASCII letters and digits counts only when a host may end in it
+ *   start; a file name ([OutboundFileNames]) stays. After a quote, bracket, dash or
+ *   sentence mark past plain ASCII, a label of plain ASCII letters and digits counts only when a host may end in it
  *   ([OutboundLabels.mayEndHost]), so `“.gitignore”` stays;
  * - any other code point that folds to a dot (an ideographic full stop left as prose, `⒈`, `…`) stays, with a space
  *   added after it when something other than a space follows and the label after it may end a host by the Public
@@ -73,16 +73,15 @@ internal object OutboundDots {
         while (end <= label.last && !view.soft(end)) end++
         val core = view.substring(label.first, end)
         val asciiWord = core.all { it in 'a'..'z' || it in '0'..'9' }
-        return OutboundLabels.mayBeTld(view.substring(label.first, label.last + 1)) && (reached(view, d) || !asciiWord || OutboundEndings.endsHost(view, d, core, label))
+        val whole = view.substring(label.first, label.last + 1)
+        val named = !asciiWord || OutboundEndings.endsHost(view, d, core, label) || OutboundLabels.mayEndHost(whole)
+        return OutboundLabels.mayBeTld(whole) && (reached(view, d) || named)
     }
 
-    /** Whether a letter, digit, mark or `-` comes right before the `.` at view char [d], with nothing invisible between them. */
+    /** Whether anything but a quote, bracket, dash or sentence mark ([OutboundLabels.endsLabel]) comes right before the `.` at view char [d]. */
     private fun reached(view: OutboundView, d: Int): Boolean {
-        val plain = d > 0 && view[d - 1] != '.' && !view.soft(d - 1)
-        if (!plain || view.end(d - 1) != view.start(d)) return false
-        val c = view[d - 1]
-        val before = if (Character.isLowSurrogate(c) && d > 1) view.codePointAt(d - 2) else c.code
-        return Character.isLetterOrDigit(before) || before == '-'.code || Character.getType(before) in MARKS
+        val at = view.start(d)
+        return at > 0 && !OutboundLabels.endsLabel(view.text.codePointBefore(at))
     }
 
     /**
@@ -124,7 +123,6 @@ internal object OutboundDots {
         return OutboundFileNames.isFileName(TextWindow(view.text, from, until), run, from > 0)
     }
 
-    private val MARKS = setOf(Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK).map { it.toInt() }.toSet()
 }
 
 /** A word of the view, [start] until [end], for [OutboundDots]: its dots, its labels between them, and its IPv4 addresses. */
