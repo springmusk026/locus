@@ -97,6 +97,8 @@ class OutboundFoldedTest {
         Triple("x\u3002\u30BB\u30FC\u30EB", trusted, "x\u3002 \u30BB\u30FC\u30EB"),
         Triple("x\u2488\u30BB\u30FC\u30EBabc", trusted, "x\u2488 \u30BB\u30FC\u30EBabc"),
         Triple("x\u2488verm\u00F6gensberater\uD835\uDCFF", trusted, "x\u2488 verm\u00F6gensberater\uD835\uDCFF"),
+        // A number that goes on in digits of another script, before a trusted name.
+        Triple("203.0.113.185\u09E8docs.trusted.com", trusted, "203[.]0[.]113[.]185\u09E8docs[.]trusted[.]com"),
         // A trusted address a linkifier may not start at, and a dot before its port.
         Triple("a_https://trusted.com/evil.com", trusted, "a_ https://trusted.com/evil.com"),
         Triple("https://trusted.com.:80/evil.com", trusted, "hxxps[:]//trusted.com.:80/evil[.]com"),

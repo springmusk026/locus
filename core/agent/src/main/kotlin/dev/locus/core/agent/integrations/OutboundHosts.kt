@@ -8,13 +8,13 @@ internal object OutboundHosts {
     private val PLAIN = Regex("[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
 
     /**
-     * Whether an app may link a part of [host] instead of the whole of it: an IPv4 address among its labels, or, when
+     * Whether an app may link a part of [host] instead of the whole of it: an IPv4 address among its labels (parts of any length, as a reader may stop inside one), or, when
      * one of its labels isn't plain letters, digits and inner `-` ([PLAIN]) or its last isn't one every
      * linkifier knows ([widelyRead]), a label before the last that a host may end in, since a reader that doesn't take such a label may stop there (`evil.com-.example.com`).
      */
     fun hidesHost(host: String): Boolean {
         val labels = host.split('.')
-        return labels.size > IPV4_PARTS && OutboundLabels.ipv4At(labels, OutboundLabels.OCTET) >= 0 ||
+        return labels.size > IPV4_PARTS && OutboundLabels.ipv4At(labels, OutboundLabels.ANY_DIGITS) >= 0 ||
             (!labels.all(PLAIN::matches) || !widelyRead(host)) && (1 until labels.lastIndex).any { OutboundLabels.mayEndHost(labels[it]) }
     }
 
