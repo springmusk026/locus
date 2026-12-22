@@ -5,8 +5,8 @@ internal sealed interface Expect {
     /** A word of its own. */
     data object Word : Expect
 
-    /** The value of a flag or header with a name of [kind] (`--api-key` then the key). */
-    data class Value(val kind: NameKind) : Expect
+    /** The value of a flag or header with a name of [kind] (`--api-key` then the key); [keep] says what harmless value stays. */
+    data class Value(val kind: NameKind, val keep: Keep = Keep.NOTHING) : Expect
 
     /** After `Authorization:`: a scheme such as `Bearer` (the key follows it), or the key itself. */
     data class SchemeOrValue(val kind: NameKind) : Expect
@@ -20,6 +20,9 @@ internal sealed interface Expect {
     /** A command line of its own, after `sh -c`. */
     data object Nested : Expect
 }
+
+/** A harmless value a flag's value may be: npx's `-p @scope/pkg`, a key file's path, a git revision. */
+internal enum class Keep { NOTHING, PACKAGE, PATH, REVISION }
 
 /**
  * A word as cleaned: [value] is its new value (null when it stays as it is), and its first [kept] characters are
@@ -39,10 +42,15 @@ internal class WordSecrets(private val depth: Int, strictJson: Boolean = true) {
 
     fun judge(value: String, expect: Expect): Judged = when (expect) {
         Expect.Word -> word(value)
-        is Expect.Value -> if (FLAG.matches(value)) word(value) else Judged(values.under(expect.kind, value))
+        is Expect.Value -> when {
+            nextFlag(value) -> word(value)
+            keeps(expect.keep, value) -> Judged(null)
+            expect.kind == NameKind.PLAIN -> word(value)
+            else -> Judged(values.under(expect.kind, value))
+        }
         is Expect.SchemeOrValue -> when {
             value.lowercase() in KeyValues.SCHEMES -> Judged(null, next = Expect.Value(NameKind.KEY))
-            FLAG.matches(value) -> word(value)
+            nextFlag(value) -> word(value)
             else -> Judged(values.under(expect.kind, value))
         }
         Expect.Header -> header(value)
@@ -51,7 +59,8 @@ internal class WordSecrets(private val depth: Int, strictJson: Boolean = true) {
     }
 
     fun word(value: String): Judged {
-        val dash = value.length > 1 && value[0] == '-'
+        // A flag's name holds no blank: `--api-key abc --password=x` is several words, read one by one.
+        val dash = value.length > 1 && value[0] == '-' && value.substringBefore('=').none(Char::isWhitespace)
         val oneLetter = dash && value[1] in ATTACHED
         val assignment = ASSIGNMENT.matchEntire(value)
         return when {
@@ -70,7 +79,7 @@ internal class WordSecrets(private val depth: Int, strictJson: Boolean = true) {
         val prefix = value.substring(0, 2)
         val takesValue = !rest.startsWith("=")
         val judged = when (value[1]) {
-            'p' -> if (takesValue && !rest.all { it.isLetter() || it == '-' }) Judged(values.under(NameKind.KEY, rest)) else null
+            'p' -> if (takesValue && !rest.all { it.isLetter() || it == '-' }) Judged(if (keeps(Keep.PACKAGE, rest)) null else values.under(NameKind.KEY, rest)) else null
             'H' -> if (':' in rest) header(rest) else null
             'u' -> if (takesValue && ':' in rest) Judged(user(rest)) else null
             else -> if (ASSIGNMENT.matches(rest)) word(rest) else null
@@ -86,10 +95,11 @@ internal class WordSecrets(private val depth: Int, strictJson: Boolean = true) {
         val prefix = value.substring(0, eq + 1)
         val rest = value.substring(eq + 1)
         val kind = KeyNames.of(bare)
+        val expect = after(bare)
         val judged = when {
-            isHeaderFlag(bare) -> header(rest)
-            bare == "u" || bare == "user" -> Judged(user(rest))
-            bare == "p" -> Judged(values.under(NameKind.KEY, rest))
+            expect == Expect.Header -> header(rest)
+            expect == Expect.User -> Judged(user(rest))
+            expect is Expect.Value -> judge(rest, expect)
             kind != NameKind.PLAIN -> Judged(values.under(kind, rest))
             else -> word(rest)
         }
@@ -100,10 +110,13 @@ internal class WordSecrets(private val depth: Int, strictJson: Boolean = true) {
     private fun after(bare: String): Expect {
         val kind = KeyNames.of(bare)
         return when {
-            isHeaderFlag(bare) -> Expect.Header
+            bare.startsWith("no-") -> Expect.Word
+            // `--auth-header "Token …"`: the header's own name says it's a credential.
+            isHeaderFlag(bare) -> if (headerCredential(bare)) Expect.Value(NameKind.KEY) else Expect.Header
             bare == "u" || bare == "user" -> Expect.User
-            bare == "p" -> Expect.Value(NameKind.KEY)
-            kind != NameKind.PLAIN -> Expect.Value(kind)
+            bare == "p" -> Expect.Value(NameKind.KEY, Keep.PACKAGE)
+            bare in REVISIONS -> Expect.Value(NameKind.PLAIN, Keep.REVISION)
+            kind != NameKind.PLAIN -> Expect.Value(kind, if (pathKey(bare)) Keep.PATH else Keep.NOTHING)
             else -> Expect.Word
         }
     }
@@ -137,7 +150,7 @@ internal class WordSecrets(private val depth: Int, strictJson: Boolean = true) {
         val colon = core.indexOf(':')
         when {
             colon < 0 -> word(core).value ?: core
-            KeyValues.isPlaceholder(core.substring(colon + 1)) -> core
+            KeyValues.isPlaceholder(core.substring(colon + 1)) || UID_GID.matches(core) -> core
             else -> core.substring(0, colon + 1) + ConnectorAddresses.REMOVED
         }
     }
@@ -145,8 +158,35 @@ internal class WordSecrets(private val depth: Int, strictJson: Boolean = true) {
     companion object {
         private const val ATTACHED = "pHue"
         private val FLAG = Regex("""--?[A-Za-z][A-Za-z0-9_.-]{0,100}+(?:=[\s\S]*+)?""")
+        private val PLAIN_FLAG = Regex("""-[A-Za-z]|--?[a-z]{2,30}+(?:[-_][a-z]{1,30}+){0,8}+""")
+
+        /**
+         * Whether [value], where a key is expected, is the next flag instead: a flag of plain words (`--verbose`, `-y`)
+         * or one with `=`. Anything else that starts with a dash (`-S3cret9`) can be the key, so it goes.
+         */
+        private fun nextFlag(value: String): Boolean = PLAIN_FLAG.matches(value) || ('=' in value.dropLast(1) && FLAG.matches(value))
+
         private val ASSIGNMENT = Regex("""([A-Za-z_][A-Za-z0-9_.]{0,200}+)=([\s\S]*+)""")
         private val HEADER = Regex("""([A-Za-z][A-Za-z0-9_-]{0,100}+):([ \t]*+)([\s\S]*+)""")
+
+        private val UID_GID = Regex("\\d{1,10}+:\\d{1,10}+")
+        private val HEX_REVISION = Regex("[0-9a-f]{7,12}|[0-9a-f]{40}")
+        private val REVISIONS = setOf("rev", "ref", "commit", "sha", "branch", "revision")
+        private val NOT_KEY_FILES = setOf("api", "password", "passwd", "pass", "pwd", "token", "secret", "access")
+
+        /** Whether [value] is the harmless kind [keep] allows. */
+        fun keeps(keep: Keep, value: String): Boolean = when (keep) {
+            Keep.NOTHING -> false
+            Keep.PACKAGE -> value.startsWith("/") || (value.startsWith("@") && '/' in value)
+            Keep.PATH -> listOf("/", "./", "../", "~/").any(value::startsWith)
+            Keep.REVISION -> HEX_REVISION.matches(value)
+        }
+
+        /** `--ssh-key`, `--tls-key`: a key file's name, whose value may be its path; not an API key's or a password's. */
+        private fun pathKey(bare: String): Boolean = KeyNames.words(bare).let { w -> w.lastOrNull() == "key" && w.none { it in NOT_KEY_FILES } }
+
+        private fun headerCredential(bare: String): Boolean =
+            bare != "H" && KeyNames.of(KeyNames.words(bare).dropLast(1).joinToString("-")) != NameKind.PLAIN
 
         private fun isHeaderFlag(bare: String) = bare == "H" || KeyNames.words(bare).lastOrNull().let { it == "header" || it == "headers" }
 
@@ -196,7 +236,9 @@ internal class ValueSecrets(private val depth: Int, private val strictJson: Bool
     private fun reader(core: String): String? {
         if (!core.startsWith("$(") || ShellWords.substitutionEnd(core, 2) != core.length) return null
         val inner = core.substring(2, core.length - 1)
-        val first = ShellWords.split(inner).firstOrNull()?.takeIf { !it.broken }?.value?.substringAfterLast('/')
+        val parts = ShellWords.split(inner)
+        val single = parts.none { it.broken || it.kind != ShellWord.Kind.WORD } && "$(" !in inner && '`' !in inner
+        val first = parts.firstOrNull()?.takeIf { single }?.value?.substringAfterLast('/')
         return if (first in READERS) "$(" + CommandLineSecrets.line(inner, depth + 1) + ")" else null
     }
 
@@ -208,7 +250,7 @@ internal class ValueSecrets(private val depth: Int, private val strictJson: Bool
             looksJson(core) -> JsonSecrets.clean(core, depth + 1) ?: if (strictJson) removed else core
             "://" in core -> ConnectorAddresses.scrub(core)
             "$(" in core -> substitutions(core)
-            ConnectorAddresses.looksLikeKey(core) && core.any(Char::isDigit) -> removed
+            ConnectorAddresses.looksLikeKey(core) && core.any(Char::isDigit) || looksRandom(core) -> removed
             else -> core
         }
     }.takeIf { it != value }
@@ -236,9 +278,16 @@ internal class ValueSecrets(private val depth: Int, private val strictJson: Bool
         return out.toString()
     }
 
+    /** One word of letters and digits that switches between them four times or more (`a8f3k2m9x1`), as names don't. */
+    private fun looksRandom(core: String): Boolean =
+        core.length in RANDOM_LENGTH && core.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' } &&
+            core.zipWithNext().count { (a, b) -> a.isDigit() != b.isDigit() } >= RANDOM_SWITCHES
+
     private fun looksJson(core: String) = (core.startsWith("{") || core.startsWith("[")) && core !in NOT_JSON
 
     private companion object {
+        val RANDOM_LENGTH = 8..64
+        const val RANDOM_SWITCHES = 4
         val NOT_JSON = setOf("[", "[[", "{", "]", "}")
 
         /** Commands that read a key from a file or a password store, so `--token $(cat …)` holds none. */

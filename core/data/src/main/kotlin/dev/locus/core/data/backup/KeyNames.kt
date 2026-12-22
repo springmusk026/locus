@@ -55,15 +55,18 @@ internal object KeyNames {
     private val WORD_BREAK = Regex("""(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|[^A-Za-z0-9]++""")
 
     /** [name]'s words, lowercase: `--api-key-file` is `api`, `key`, `file`; `apiKey` is `api`, `key`. */
-    fun words(name: String): List<String> = name.split(WORD_BREAK).filter { it.isNotEmpty() }.map { it.lowercase() }
+    fun words(name: String): List<String> =
+        name.split(WORD_BREAK).map { it.lowercase().trimEnd { c -> c.isDigit() } }.filter { it.isNotEmpty() }
 
     fun of(name: String): NameKind {
         val words = words(name)
         val last = words.lastOrNull() ?: return NameKind.PLAIN
         val before = words.getOrNull(words.size - 2)
         return when {
-            last in REFERENCE_WORDS || last in VALUE_WORDS -> suffix(last, before)
-            credential(last) -> NameKind.KEY
+            words.joinToString("_") in HARMLESS -> NameKind.PLAIN
+            last in REFERENCE_WORDS || last in VALUE_WORDS -> suffix(last, before, words)
+            // A credential's word anywhere: `GITHUB_TOKEN_RO`, `API_KEY_2`, `--password2`, `--card-number`.
+            words.any(::credential) || pairs(words) -> NameKind.KEY
             last == "key" -> key(before)
             last == "code" -> if (before == null || before in CODE_WORDS) NameKind.AMBIGUOUS else NameKind.PLAIN
             last in AMBIGUOUS_WORDS -> NameKind.AMBIGUOUS
@@ -72,11 +75,15 @@ internal object KeyNames {
     }
 
     /** `--api-key-file` names where a key is; `session_id` and `token_value` are still a credential's. */
-    private fun suffix(last: String, before: String?): NameKind = when {
+    private fun suffix(last: String, before: String?, words: List<String>): NameKind = when {
         last == "id" && before == "session" -> NameKind.KEY
-        last in VALUE_WORDS && before != null && credential(before) -> NameKind.KEY
+        last in VALUE_WORDS && (words.dropLast(1).any(::credential) || pairs(words.dropLast(1))) -> NameKind.KEY
         else -> NameKind.PLAIN
     }
+
+    /** `api key`, `secret key`, `card number` anywhere in a name. */
+    private fun pairs(words: List<String>): Boolean =
+        words.zipWithNext().any { (a, b) -> (b == "key" && a in KEY_KINDS) || (a == "card" && b == "number") }
 
     private fun key(before: String?): NameKind = when (before) {
         null -> NameKind.AMBIGUOUS
@@ -84,7 +91,23 @@ internal object KeyNames {
         else -> NameKind.KEY
     }
 
-    private fun credential(word: String): Boolean = word in CREDENTIAL_WORDS || CREDENTIAL_ENDINGS.any { word.endsWith(it) }
+    private fun credential(word: String): Boolean = word in CREDENTIAL_WORDS || CREDENTIAL_ENDINGS.any { word.endsWith(it) } ||
+        (SHORT_ENDINGS.any { word.endsWith(it) && word.length > it.length } && word !in ORDINARY)
+
+    private val KEY_KINDS = setOf("api", "access", "private", "secret")
+
+    /** `dbpass`, `rootpwd`, `simpin`; not when the whole word is an ordinary one ([ORDINARY]). */
+    private val SHORT_ENDINGS = listOf("pass", "pwd", "pin")
+    private val ORDINARY = setOf(
+        "bypass", "compass", "surpass", "overpass", "underpass", "trespass", "encompass", "spin", "backspin", "topspin",
+        "tailspin", "hairpin", "linchpin", "kingpin", "tiepin", "pushpin", "unpin",
+    )
+
+    /** Names with a credential's word that are counts or settings of a model's tokens. */
+    private val HARMLESS = setOf(
+        "max_tokens", "max_new_tokens", "max_output_tokens", "tokenizer", "token_limit", "tokens", "token_count", "num_tokens",
+        "max_token", "tokens_limit",
+    )
 }
 
 /** What a value under a credential's name may keep (#827, #833). */
@@ -100,8 +123,11 @@ internal object KeyValues {
         "device", "manual", "null", "new", "persistent", "ephemeral", "memory", "file",
     )
 
-    /** `$NAME` or `${NAME}`: a variable set elsewhere, which holds no key here. */
-    private val PLACEHOLDER = Regex("""\$(?:[A-Za-z_][A-Za-z0-9_]{0,100}+|\{[A-Za-z_][A-Za-z0-9_]{0,100}+\})""")
+    /**
+     * `$NAME` (capitals, digits, `_`) or `${NAME}`: a variable set elsewhere, which holds no key here. `$up3rS3cret` is a
+     * value: arguments are passed in single quotes, where nothing expands.
+     */
+    private val PLACEHOLDER = Regex("""\$(?:[A-Z_][A-Z0-9_]{0,100}+|\{[A-Za-z_][A-Za-z0-9_]{0,100}+\})""")
 
     /** `${NAME:-default}` (or `-`, `=`, `:=`, `+`, `?`): the default can be the key itself. */
     private val WITH_DEFAULT = Regex("""\$\{([A-Za-z_][A-Za-z0-9_]{0,100}+)(:?[-=+?])([^}]{0,4000}+)\}""")

@@ -25,7 +25,9 @@ internal object RestoredConnectors {
         val local = obj?.get("local") as? JsonObject
         val texts = listOfNotNull(obj?.string("baseUrl"), local?.string("command")) +
             (local?.get("args") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
-        val missing = texts.any { LeftOutOfBackup.MARKER in it }
+        // Its address, `local` or command left out because of an odd shape counts too.
+        val dropped = obj != null && (("baseUrl" !in obj && "local" !in obj) || (local != null && "command" !in local))
+        val missing = dropped || texts.any { LeftOutOfBackup.MARKER in it }
         return obj?.takeIf { missing }?.let { it.string("name")?.takeIf(String::isNotBlank) ?: it.string("id") ?: file.name.removeSuffix(".json") }
     }
 

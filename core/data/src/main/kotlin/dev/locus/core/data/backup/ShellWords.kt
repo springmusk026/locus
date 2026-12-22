@@ -50,7 +50,10 @@ internal class ShellWords private constructor(private val line: String) {
     private fun next(): ShellWord {
         val start = i
         return when (line[i]) {
-            '#' -> ShellWord(start, line.length, line.substring(start + 1), Quoting.NONE, ShellWord.Kind.COMMENT).also { i = line.length }
+            '#' -> {
+                val end = line.indexOfAny(charArrayOf('\n', '\r'), start).let { if (it < 0) line.length else it }
+                ShellWord(start, end, line.substring(start + 1, end), Quoting.NONE, ShellWord.Kind.COMMENT).also { i = end }
+            }
             in OPERATORS -> {
                 while (i < line.length && line[i] in OPERATORS) i++
                 ShellWord(start, i, line.substring(start, i), Quoting.NONE, ShellWord.Kind.OPERATOR)

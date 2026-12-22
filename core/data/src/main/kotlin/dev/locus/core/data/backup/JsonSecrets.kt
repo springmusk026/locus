@@ -28,15 +28,23 @@ internal object JsonSecrets {
     /** [e], found under a name of [kind], cleaned. */
     fun element(e: JsonElement, kind: NameKind, depth: Int): JsonElement = when (e) {
         is JsonObject -> obj(e, kind, depth)
-        is JsonArray -> JsonArray(e.map { element(it, kind, depth) })
+        // A list of plain values is read as one command line (`{"cmd": ["srv", "--token", "…"]}`).
+        is JsonArray -> if (kind == NameKind.PLAIN && e.isNotEmpty() && e.all(::plainValue)) commandWords(e, depth) else JsonArray(e.map { element(it, kind, depth) })
         is JsonPrimitive -> primitive(e, kind, depth)
     }
 
     private fun obj(o: JsonObject, kind: NameKind, depth: Int): JsonObject {
         val commandLine = if (kind == NameKind.PLAIN) commandLine(o, depth) else emptyMap()
+        // `{"name": "X-API-Key", "value": "…"}`: the value is under the name its pair gives.
+        val pair = PAIR_NAMES.firstNotNullOfOrNull { (o[it] as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }?.let(KeyNames::of)
         return JsonObject(
             o.mapValues { (name, value) ->
-                commandLine[name] ?: element(value, if (kind == NameKind.KEY) NameKind.KEY else KeyNames.of(name), depth)
+                val under = when {
+                    kind == NameKind.KEY -> NameKind.KEY
+                    name == "value" && pair != null && pair != NameKind.PLAIN -> pair
+                    else -> KeyNames.of(name)
+                }
+                commandLine[name] ?: element(value, under, depth)
             },
         )
     }
@@ -44,14 +52,25 @@ internal object JsonSecrets {
     /** An object's `command` (a string) and `args` (strings), cleaned together as a server's command line. */
     private fun commandLine(o: JsonObject, depth: Int): Map<String, JsonElement> {
         val command = (o["command"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-        val args = (o["args"] as? JsonArray)?.takeIf { list -> list.all { it is JsonPrimitive && it.isString } }?.map { (it as JsonPrimitive).content }
+        val list = (o["args"] as? JsonArray)?.takeIf { it.all(::plainValue) }
+        val args = list?.map { (it as JsonPrimitive).content }
         if (command == null && args == null) return emptyMap()
         val (cleanCommand, cleanArgs) = CommandLineSecrets.local(command, args.orEmpty(), depth + 1)
         return buildMap {
             cleanCommand?.let { put("command", JsonPrimitive(it)) }
-            if (args != null) put("args", JsonArray(cleanArgs.map(::JsonPrimitive)))
+            if (list != null) put("args", backTo(list, cleanArgs))
         }
     }
+
+    /** [list]'s values read as one command line's arguments; a number (a key's value, perhaps) too. */
+    private fun commandWords(list: JsonArray, depth: Int): JsonArray =
+        backTo(list, CommandLineSecrets.args(list.map { (it as JsonPrimitive).content }, depth + 1))
+
+    /** [list] with each value [cleaned] changed replaced by its cleaned text. */
+    private fun backTo(list: JsonArray, cleaned: List<String>): JsonArray =
+        JsonArray(list.mapIndexed { i, e -> if ((e as JsonPrimitive).content == cleaned[i]) e else JsonPrimitive(cleaned[i]) })
+
+    private fun plainValue(e: JsonElement) = e is JsonPrimitive && e !is JsonNull
 
     private fun primitive(p: JsonPrimitive, kind: NameKind, depth: Int): JsonElement = when {
         p is JsonNull || (!p.isString && p.content in BOOLEANS) -> p
@@ -62,4 +81,5 @@ internal object JsonSecrets {
     }
 
     private val BOOLEANS = setOf("true", "false")
+    private val PAIR_NAMES = listOf("name", "key", "header")
 }

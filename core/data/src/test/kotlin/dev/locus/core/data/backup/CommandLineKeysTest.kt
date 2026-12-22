@@ -90,6 +90,25 @@ class CommandLineKeysTest {
     }
 
     @Test
+    fun `an address whose password holds a slash goes whole, an at sign in a path stays`() {
+        line("srv postgresql://admin:pa/ss9@db.internal/prod", "srv postgresql://REMOVED", "pa/ss9", "ss9")
+        for (kept in listOf("srv https://social.example/@user", "srv http://localhost:8080/@scope/pkg", "srv http://[::1]:3000/@x")) line(kept, kept)
+    }
+
+    @Test
+    fun `a key that starts with a dash goes, the next flag stays`() {
+        line("srv --password -S3cret9 --verbose", "srv --password REMOVED --verbose", "S3cret9")
+        for (kept in listOf("srv --token --verbose", "srv --token -y pkg", "srv --token --port=8080")) line(kept, kept)
+    }
+
+    @Test
+    fun `a short random word goes wherever it stands`() {
+        line("srv -t $k start", "srv -t REMOVED start", k)
+        line("srv $k", "srv REMOVED", k)
+        for (kept in listOf("python3 srv", "srv utf8mb4 h264", "srv gpt4o v1beta1")) line(kept, kept)
+    }
+
+    @Test
     fun `nested command lines are read the same way`() {
         line("sh -c 'npx srv --api-key $k'", "sh -c 'npx srv --api-key REMOVED'", k)
         line("bash -lc \"API_KEY=$k npx srv\"", "bash -lc \"API_KEY=REMOVED npx srv\"", k)

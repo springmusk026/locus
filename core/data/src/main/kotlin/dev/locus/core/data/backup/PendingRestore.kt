@@ -202,7 +202,8 @@ class PendingRestore internal constructor(
      * away with the rest, and says nothing.
      */
     fun noteMissingConnectors() {
-        fs.write(missingStaged, RestoredConnectors.missing(File(staged, BackupArchive.AGENT_HOME)).joinToString("\n"))
+        // Never a reason to refuse a restore: without the note, the notice just says nothing.
+        runCatching { fs.write(missingStaged, RestoredConnectors.missing(File(staged, BackupArchive.AGENT_HOME)).joinToString("\n")) }
     }
 
     /** The connectors the last restore that finished left incomplete, until [clearMissingConnectors]; null if none. */
@@ -211,7 +212,7 @@ class PendingRestore internal constructor(
 
     /** The user has seen the notice naming them. */
     fun clearMissingConnectors() {
-        missingFile.delete()
+        runCatching { missingFile.delete() }
     }
 
     /** Records that scheduled tasks are about to be cancelled for a restore and must be scheduled again. */
@@ -307,6 +308,7 @@ class PendingRestore internal constructor(
      */
     private fun finish() {
         clearFailure()
+        var missing: String? = null
         // Only exceptions are caught here and below: an Error is treated like the process dying.
         try {
             if (unconfirmed.exists()) {
@@ -317,8 +319,8 @@ class PendingRestore internal constructor(
                 // Nothing to roll back to: there's nothing to wait for.
                 fs.delete(unconfirmed)
             }
-            // Final now: what the restore left out is said from here on, in place of what an earlier restore left out.
-            publishMissing()
+            // Final now: read before the stage goes, said once the old copies are gone (it can never hold the cleanup up).
+            missing = runCatching { missingStaged.takeIf { it.isFile }?.readText() }.getOrNull()
             targets.values.forEach { old(it).takeIf(File::exists)?.let(fs::delete) }
             // The journal goes before the stage, so a stop part-way never leaves a journal without COMMITTED.
             fs.delete(journal)
@@ -326,19 +328,17 @@ class PendingRestore internal constructor(
         } catch (_: Exception) {
             // The restore is in place; the next start deletes what's left.
         }
+        missing?.let { names -> runCatching { publishMissing(names) } }
     }
 
-    /** Moves the stage's [noteMissingConnectors] record to [missingFile], or deletes that when nothing was left out. */
-    private fun publishMissing() {
-        if (!missingStaged.isFile) return
-        val names = missingStaged.readText()
+    /** Writes the stage's [noteMissingConnectors] [names] to [missingFile], or deletes that when nothing was left out. */
+    private fun publishMissing(names: String) {
         if (names.isBlank()) {
             if (missingFile.exists()) fs.delete(missingFile)
         } else {
             missingFile.parentFile?.mkdirs()
             fs.write(missingFile, names)
         }
-        fs.delete(missingStaged)
     }
 
     /**

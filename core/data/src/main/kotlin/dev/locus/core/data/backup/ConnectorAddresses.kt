@@ -61,7 +61,7 @@ internal object ConnectorAddresses {
 
     /**
      * [bytes] (a connector's JSON) with its `baseUrl` [scrub]bed and its `description` and a local server's command line
-     * cleaned; a `baseUrl`, `description` or `local` of an unexpected shape left out. Null when nothing changes. Throws
+     * cleaned; a `baseUrl`, `description` or `local` of an unexpected shape left out, written as parsed. Throws
      * [IllegalArgumentException] when it isn't a JSON object.
      */
     fun scrubFile(bytes: ByteArray): ByteArray? {
@@ -78,7 +78,8 @@ internal object ConnectorAddresses {
             }
         }
         val scrubbed = JsonObject(obj.entries.mapNotNull { (k, v) -> if (k in changes) changes[k]?.let { k to it } else k to v }.toMap())
-        return if (scrubbed == obj) null else scrubbed.toString().encodeToByteArray()
+        // Always what was parsed, never the bytes as they were: a key in a duplicate member is read by no parser.
+        return scrubbed.toString().encodeToByteArray()
     }
 
     /** A connector's [text] description: one Locus wrote rebuilt from [baseUrl]'s host, then cleaned as free text. */

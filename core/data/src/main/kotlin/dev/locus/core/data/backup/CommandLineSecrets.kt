@@ -85,18 +85,24 @@ private class CommandRun(private val depth: Int) {
     fun arg(value: String) {
         pieces += Piece(" ", Part.SEPARATOR, word = false)
         val (expectBefore, shellBefore) = expect to afterShell
-        val judged = judge(words, value)
-        val out = when {
-            judged != null -> judged.first
-            value.none(Char::isWhitespace) -> value
-            else -> {
-                // One argument that holds several words: each is read as a command line's would be.
-                expect = expectBefore
-                afterShell = shellBefore
-                CommandLineSecrets.strict(WORDS.replace(value) { m -> piece(m.value) })
-            }
-        }
+        val whole = judge(words, value)?.first ?: value
+        // One argument that holds several words: each is read too, as a command line's would be, after the whole-word pass.
+        val out = if (value.none(Char::isWhitespace)) whole else byWords(whole, expectBefore, shellBefore)
         pieces += Piece(out, Part.ARG, word = true)
+    }
+
+    /**
+     * [value] read word by word from the state before it ([expectBefore], [shellBefore]), whatever the whole-word pass
+     * made of it. From a `{` or `[` that starts JSON on, it is cleaned as JSON, or goes when it doesn't parse.
+     */
+    private fun byWords(value: String, expectBefore: Expect, shellBefore: Boolean): String {
+        expect = expectBefore
+        afterShell = shellBefore
+        val start = JSON_START.find(value)?.range?.first ?: value.length
+        val head = CommandLineSecrets.strict(WORDS.replace(value.substring(0, start)) { m -> piece(m.value) })
+        val tail = value.substring(start)
+        val json = if (tail.isEmpty()) "" else JsonSecrets.clean(tail.trimEnd(), depth + 1)?.plus(tail.substring(tail.trimEnd().length)) ?: ConnectorAddresses.REMOVED
+        return head + json
     }
 
     /** One word inside an argument, with the quotes at its ends kept as they are. */
@@ -114,13 +120,27 @@ private class CommandRun(private val depth: Int) {
                 expect = Expect.Word
                 afterShell = false
             }
-            ShellWord.Kind.COMMENT -> "#" + CommandLineSecrets.freeText(w.value)
+            // Never run, but read as a command line too: a key pasted after `#` is still a key.
+            ShellWord.Kind.COMMENT -> "#" + CommandLineSecrets.freeText(CommandLineSecrets.line(w.value, depth + 1))
             ShellWord.Kind.WORD -> if (w.broken) {
                 // From an unclosed quote on, nothing can be read: it goes, and so does the part before it if that holds a key.
                 if (judge(words, w.readable) == null) line.substring(w.start, w.brokenAt) + ConnectorAddresses.REMOVED else ConnectorAddresses.REMOVED
             } else {
-                judge(words, w.value)?.let { (value, kept) -> write(value, kept, w.quoting) } ?: source
+                quoted(w, source)
             }
+        }
+    }
+
+    /** A whole word, and, when it holds blanks (`"srv --api-key …"`), each word in it too; the stricter result. */
+    private fun quoted(w: ShellWord, source: String): String {
+        val (expectBefore, shellBefore) = expect to afterShell
+        val judged = judge(words, w.value)
+        val whole = judged?.first ?: w.value
+        val out = if (w.value.none(Char::isWhitespace)) whole else byWords(whole, expectBefore, shellBefore)
+        return when {
+            out == w.value -> source
+            out == whole && judged != null -> write(out, judged.second, w.quoting)
+            else -> write(out, "", w.quoting)
         }
     }
 
@@ -178,6 +198,9 @@ private class CommandRun(private val depth: Int) {
     private companion object {
         const val QUOTES = "\"'"
         val WORDS = Regex("\\S++")
+
+        /** Where JSON starts inside an argument: a `{` or `[` that starts a word, then a quote or another bracket. */
+        val JSON_START = Regex("""(?<!\S)[\[{](?=[ \t]{0,20}+["\[{\]}])""")
         val SHELLS = setOf("sh", "bash", "zsh", "dash", "ash", "ksh", "mksh")
 
         /** A shell's flags that include `-c`: the next word is a command line. */
