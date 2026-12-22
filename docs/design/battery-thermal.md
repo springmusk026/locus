@@ -138,7 +138,7 @@ Sources were checked on 2026-11-01. Each claim below links to the page it comes 
 | Battery saver | The same question before an on-device reply. |
 | CRITICAL or above | An on-device reply stops at once. The partial text is kept, with a note saying why. Running Linux services are suggested for stopping. |
 | SEVERE or above | Scheduled runs return `Result.retry()` before sending anything, so WorkManager tries again later with backoff. Run now isn't held. |
-| Low memory / battery saver or hot / otherwise | An idle on-device model is unloaded after 20 s / 2 min / 10 min. |
+| Low memory / no Locus screen visible / battery saver or hot / otherwise | An idle on-device model is unloaded after 20 s / 60 s after the last screen is hidden (never later than otherwise) / 2 min / 10 min. |
 
 A low battery alone isn't a reason to hold anything in the app: WorkManager's battery-not-low
 constraint covers scheduled tasks, and the user can see their own battery.
@@ -179,7 +179,12 @@ constraint covers scheduled tasks, and the user can see their own battery.
     sees and the model reads next turn.
   - A tool call cut off this way isn't run. The conversation isn't reused.
 - **Idle unload** (`IdleUnloader`) counts from when the engine last finished work. A change of
-  conditions shortens the wait without restarting it. `unload()` refuses while the model's lock is
+  conditions shortens the wait without restarting it. With no Locus screen visible
+  (`DeviceState.uiHidden`: no activity started, counted by `StartedScreens` and seeded from
+  `ActivityManager.getMyMemoryState`, so a process started for a scheduled run counts as hidden), the
+  wait ends 60 s after the last screen is hidden or the model went idle, whichever is later, and never
+  later than with a screen visible (`PowerPolicy.idleUnloadAt`, #658). Other changes while hidden don't
+  restart that minute, and coming back puts the wait back to normal. `unload()` refuses while the model's lock is
   held (a reply in progress); the unloader then asks again every 30 s while the model stays idle,
   so a refusal never leaves it loaded for good, and new work stops the retries. Before this, a 2.6–3.7 GB model stayed loaded until the process ended. Tested with
   virtual time in `IdleUnloaderTest`.

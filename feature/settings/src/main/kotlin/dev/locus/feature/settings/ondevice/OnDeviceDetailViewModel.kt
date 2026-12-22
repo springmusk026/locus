@@ -10,6 +10,7 @@ import dev.locus.core.ondevice.GpuOff
 import dev.locus.core.ondevice.MemoryGate
 import dev.locus.core.ondevice.ModelState
 import dev.locus.core.ondevice.OnDeviceCatalog
+import dev.locus.core.ondevice.gguf.BackgroundMemoryWarning
 import dev.locus.core.ondevice.gguf.GgufCatalog
 import dev.locus.core.ondevice.gguf.GgufCatalogEntry
 import dev.locus.core.ondevice.gguf.GgufDownload
@@ -55,6 +56,8 @@ data class QuantOption(
      * picks by, so a moment of memory pressure doesn't move the pick to the smallest file (#674).
      */
     val steadyFit: Fit = fit,
+    /** Over Google Play's background memory limit on this phone ([GgufMemory.backgroundWarning]); a note, never a block. */
+    val background: BackgroundMemoryWarning? = null,
 ) {
     val usable: Boolean get() = problem == null
 }
@@ -89,6 +92,8 @@ data class InstalledInfo(
     val source: String?,
     val loadCrashed: Boolean,
     val hasTemplate: Boolean,
+    /** Over Google Play's background memory limit on this phone at its context ([GgufModel.backgroundWarning]). */
+    val background: BackgroundMemoryWarning? = null,
 )
 
 data class DetailUiState(
@@ -121,6 +126,9 @@ data class DetailUiState(
     val selectedOption: QuantOption? get() = options.firstOrNull { it.path == selected }
     /** The verdict for this phone: the selected file's, or the installed model's. */
     val fit: Fit get() = installed?.ramBytes?.let { ggufFit(it, memory) } ?: selectedOption?.fit ?: Fit.Unknown
+
+    /** The installed model's or the selected file's note that it goes over Play's background memory limit; none when too large. */
+    val background: BackgroundMemoryWarning? get() = backgroundNote(fit, if (installed != null) installed.background else selectedOption?.background)
 }
 
 /** The detail of one model, from a catalogue, a search result or the phone ([ModelKey]). */
@@ -362,7 +370,10 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
 
     private fun catalogDetail(e: GgufCatalogEntry, r: Remote, l: Local, sel: String?, memory: DeviceMemory): DetailUiState {
         val ram = e.ramBytes(memory)
-        val pinned = QuantOption(e.file, e.file, e.quant, e.sizeBytes, ram, ggufFit(ram, memory), e.sha256, null, steadyFit = ggufFit(ram, steadyMemory(memory)))
+        val pinned = QuantOption(
+            e.file, e.file, e.quant, e.sizeBytes, ram, ggufFit(ram, memory), e.sha256, null,
+            steadyFit = ggufFit(ram, steadyMemory(memory)), background = e.backgroundWarning(memory),
+        )
         val others = r.files.orEmpty().filter { it.path != e.file }.map { option(it, e.kvBytesPerToken, e.contextLength, memory) }
         val options = recommend(listOf(pinned) + others, preferred = e.file)
         val installed = l.gguf.firstOrNull { m -> m.sha256 != null && options.any { it.sha256 == m.sha256 } }
@@ -374,14 +385,14 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
             optionsProblem = r.filesProblem,
             selected = sel ?: preselect(options) ?: e.file,
             download = ggufDownload(l, options, ModelKey.Catalog(e.id)),
-            installed = installed?.let(::installedInfo),
+            installed = installed?.let { installedInfo(it, memory) },
         )
     }
 
     private fun installedDetail(m: GgufModel, l: Local, memory: DeviceMemory): DetailUiState = DetailUiState(
         loading = false,
         info = ModelInfo(m.name, m.source?.substringBefore('/')?.let(UiText::Plain) ?: UiText.Res(R.string.settings_ondevice_detail_imported), null, Engine.LlamaCpp, m.license, null, m.sizeLabel, m.contextTokens, m.callsTools, m.source?.let(UiText::Plain)),
-        installed = installedInfo(m),
+        installed = installedInfo(m, memory),
         download = null,
     )
 
@@ -399,7 +410,7 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
             // Until the header says the model's KV cache, the figures use a stand-in: don't preselect on them.
             selected = sel ?: if (r.shapeLoading) null else preselect(withPick),
             download = ggufDownload(l, options, null),
-            installed = installed?.let(::installedInfo),
+            installed = installed?.let { installedInfo(it, memory) },
         )
     }
 
@@ -410,8 +421,9 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
         return ActiveDownload(key, d.id, d.offer.name, Engine.LlamaCpp, d.state.toUi(), d.offer.verified)
     }
 
-    private fun installedInfo(m: GgufModel) = InstalledInfo(
+    private fun installedInfo(m: GgufModel, memory: DeviceMemory) = InstalledInfo(
         m.id, m.sizeBytes, m.ramBytes, m.architecture, m.quant, m.contextTokens, m.trainedContext, m.sha256, m.verified, m.source, m.loadCrashed, m.hasTemplate,
+        background = m.backgroundWarning(memory),
     )
 
     companion object {
@@ -423,13 +435,16 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
         fun option(f: HfFile, kvPerToken: Long?, trained: Int?, memory: DeviceMemory): QuantOption {
             val kv = kvPerToken ?: GgufMemory.FALLBACK_KV_BYTES_PER_TOKEN
             val context = trained ?: GgufMemory.CONTEXTS.first()
-            val ram = GgufMemory.estimate(f.sizeBytes, kv, GgufMemory.chooseContext(context, f.sizeBytes, kv, memory))
+            // The file's quantisation decides how much of it llama.cpp repacks, so the context the import will choose.
+            val chosen = GgufMemory.chooseContext(context, f.sizeBytes, kv, memory, f.quant)
+            val ram = GgufMemory.estimate(f.sizeBytes, kv, chosen)
             // The kind's problem is core's, in English.
             val problem = GgufSources.kindProblem(f.kind)?.let(UiText::Plain)
                 ?: if (f.sha256 == null) UiText.Res(R.string.settings_ondevice_detail_no_checksum) else null
             return QuantOption(
                 f.path, f.fileName, f.quant, f.sizeBytes, ram, ggufFit(ram, memory), f.sha256, problem, kind = kindLabel(f.kind),
                 steadyFit = ggufFit(ram, steadyMemory(memory)),
+                background = GgufMemory.backgroundWarning(f.sizeBytes, f.quant, kv, chosen, memory),
             )
         }
 
@@ -466,7 +481,7 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
          * file is picked rather than the largest. A file whose quantisation can't be told from its name counts as
          * unquantised for step 3 (it may be F16).
          *
-         * The fit comes from [GgufMemory]: the weights are about the file's size (llama.cpp memory-maps it), and the
+         * The fit comes from [GgufMemory]: the weights are about the file's size (llama.cpp maps or repacks them), and the
          * F16 KV cache is `2 × n_layer × n_ctx × n_embd_k_gqa × 2` bytes. Sliding-window models (Gemma 3) need less
          * than that, so their figures overcount, which is the safe direction.
          */

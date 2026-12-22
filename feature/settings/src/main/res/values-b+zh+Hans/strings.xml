@@ -465,6 +465,13 @@
     <string name="settings_diagnostics_battery_section">电池</string>
     <string name="settings_diagnostics_wake_title">息屏运行时间（过去 24 小时）</string>
     <string name="settings_diagnostics_wake_subtitle">%1$d / %2$d 分钟</string>
+    <string name="settings_diagnostics_memory_section">内存</string>
+    <string name="settings_diagnostics_memory_title">Locus 的内存</string>
+    <string name="settings_diagnostics_memory_reading">正在读取…</string>
+    <string name="settings_diagnostics_memory_unreadable">无法读取</string>
+    <string name="settings_diagnostics_memory_now">当前 %1$s MB</string>
+    <string name="settings_diagnostics_memory_limits">此处的 Play 限制：前台 %1$s GB，后台 %2$s GB</string>
+    <string name="settings_diagnostics_memory_no_limit">Play 未对这种内存大小的手机设定限制</string>
     <string name="settings_diagnostics_problems_section">近期问题</string>
     <string name="settings_diagnostics_problems_note">崩溃、Android 关闭 Locus 的情况以及存储问题，仅保存在这部手机上。除非你主动分享，否则不会发送任何内容。显示或分享之前，会先移除密钥和密码。</string>
     <string name="settings_diagnostics_empty_title">没有问题记录</string>
@@ -1076,6 +1083,8 @@
     <string name="settings_ondevice_fit_fits_figures">适合这部手机：需要约 %1$s GB，手机共有 %2$s GB。</string>
     <string name="settings_ondevice_fit_fits">适合这部手机。</string>
     <string name="settings_ondevice_fit_tight_figures">比较吃紧：需要约 %1$s GB，这部手机共有 %2$s GB。可能运行缓慢，或被 Android 为释放内存而终止 Locus。</string>
+    <string name="settings_ondevice_background_memory_title">后台内存</string>
+    <string name="settings_ondevice_background_memory">此模型约占用 %1$s GB Android 无法释放的内存。在后台时，这部手机上的应用应保持在 %2$s GB 以下，因此 Android 可能会终止使用它的息屏运行和定时运行。换用更小的模型或量化版本更稳妥。</string>
     <string name="settings_ondevice_fit_tight">比较吃紧。可能运行缓慢，或被 Android 为释放内存而终止 Locus。</string>
     <string name="settings_ondevice_fit_too_large_figures">对这部手机来说太大：需要约 %1$s GB，而手机只有 %2$s GB。请选择更小的文件。</string>
     <string name="settings_ondevice_fit_too_large">对这部手机来说太大。请选择更小的文件。</string>

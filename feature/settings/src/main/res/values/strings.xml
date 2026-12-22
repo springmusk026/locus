@@ -481,6 +481,13 @@
     <string name="settings_diagnostics_battery_section">Battery</string>
     <string name="settings_diagnostics_wake_title">Screen-off time, last 24 hours</string>
     <string name="settings_diagnostics_wake_subtitle">%1$d min of %2$d min</string>
+    <string name="settings_diagnostics_memory_section">Memory</string>
+    <string name="settings_diagnostics_memory_title">Locus\'s memory</string>
+    <string name="settings_diagnostics_memory_reading">Reading…</string>
+    <string name="settings_diagnostics_memory_unreadable">Couldn\'t read</string>
+    <string name="settings_diagnostics_memory_now">%1$s MB now</string>
+    <string name="settings_diagnostics_memory_limits">Play\'s limits here: %1$s GB in front, %2$s GB in the background</string>
+    <string name="settings_diagnostics_memory_no_limit">Play sets no limit for this phone\'s memory size</string>
     <string name="settings_diagnostics_problems_section">Recent problems</string>
     <string name="settings_diagnostics_problems_note">Crashes, times Android closed Locus, and storage problems, kept on this phone only. Nothing is sent unless you share it. Keys and passwords are removed before anything is shown or shared.</string>
     <string name="settings_diagnostics_empty_title">No problems recorded</string>
@@ -1112,6 +1119,8 @@
     <string name="settings_ondevice_fit_fits_figures">Fits this phone: needs about %1$s GB of its %2$s GB.</string>
     <string name="settings_ondevice_fit_fits">Fits this phone.</string>
     <string name="settings_ondevice_fit_tight_figures">A tight fit: needs about %1$s GB of this phone\'s %2$s GB. It may be slow, or Android may stop Locus to free memory.</string>
+    <string name="settings_ondevice_background_memory_title">Background memory</string>
+    <string name="settings_ondevice_background_memory">This model uses about %1$s GB that Android can\'t free up. In the background, apps on this phone should stay under %2$s GB, so Android may stop screen-off and scheduled runs that use it. A smaller model or quantisation is safer.</string>
     <string name="settings_ondevice_fit_tight">A tight fit. It may be slow, or Android may stop Locus to free memory.</string>
     <string name="settings_ondevice_fit_too_large_figures">Too large for this phone: needs about %1$s GB and it has %2$s GB. Pick a smaller file.</string>
     <string name="settings_ondevice_fit_too_large">Too large for this phone. Pick a smaller file.</string>
