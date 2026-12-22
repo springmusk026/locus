@@ -790,6 +790,11 @@ class SettingsScreenshots : ScreenshotTest() {
     @Test fun updatesReady() = snap("settings-updates-ready", heightDp = 1000, content = updates(UpdatesUiState(info, UpdateState.ReadyToInstall(release))))
     @Test fun updatesFailed() = snap("settings-updates-failed", heightDp = 700, content = updates(UpdatesUiState(info, UpdateState.Failed(UpdateProblem.ChecksumMismatch, release))))
     @Test fun updatesNoNetwork() = snap("settings-updates-no-network", heightDp = 700, content = updates(UpdatesUiState(info, UpdateState.Failed(UpdateProblem.NoNetwork, null))))
+
+    /** Android's developer verification: blocked, no connection to check, and the older Android that can't tell a block from a cancel. */
+    @Test fun updatesVerificationBlocked() = snap("settings-updates-verification-blocked", heightDp = 800, content = updates(UpdatesUiState(info, UpdateState.Failed(UpdateProblem.VerificationBlocked, release))))
+    @Test fun updatesVerificationOffline() = snap("settings-updates-verification-offline", heightDp = 800, content = updates(UpdatesUiState(info, UpdateState.Failed(UpdateProblem.VerificationNoNetwork, release))))
+    @Test fun updatesCancelledOrBlocked() = snap("settings-updates-cancelled-or-blocked", heightDp = 800, content = updates(UpdatesUiState(info, UpdateState.Failed(UpdateProblem.InstallCancelledOrBlocked, release))))
     @Test fun updatesFromStore() = snap("settings-updates-from-store", heightDp = 500, content = updates(UpdatesUiState(info.copy(availability = UpdateAvailability.FromStore("F-Droid"), enabled = false))))
     @Test fun updatesOff() = snap("settings-updates-off", heightDp = 500, content = updates(UpdatesUiState(info.copy(enabled = false, checkedAt = 0), UpdateState.Idle)))
 
