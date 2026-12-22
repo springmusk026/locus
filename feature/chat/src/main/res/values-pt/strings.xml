@@ -2153,12 +2153,12 @@
     <string name="agent_voice_switching">Mudando de modo</string>
     <string name="agent_voice_working">Trabalhando</string>
     <plurals name="agent_voice_editing">
-        <item quantity="one">Editando um arquivo</item>
+        <item quantity="one">Editando %1$d arquivo</item>
         <item quantity="many">Editando %1$d arquivos</item>
         <item quantity="other">Editando %1$d arquivos</item>
     </plurals>
     <plurals name="agent_voice_changed_files">
-        <item quantity="one">Mudou um arquivo; ele está na tela.</item>
+        <item quantity="one">Mudou %1$d arquivo; ele está na tela.</item>
         <item quantity="many">Mudou %1$d arquivos; eles estão na tela.</item>
         <item quantity="other">Mudou %1$d arquivos; eles estão na tela.</item>
     </plurals>
