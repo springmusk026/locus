@@ -100,12 +100,30 @@ class OutboundTextTest {
         "\u30C6\u30B9\u30C8\uFF0Ejp/x",
         "evil\u3002\u4E2D\u56FD/x",
         "evil\uFF61com/x",
+        // An IPv4 address after other labels or letters.
+        "v1.203.0.113.7",
+        "a-203.0.113.7",
     )
 
     /** Each row: a trusted address that a client ends at a character after which an untrusted host follows. */
     private val endsEarly = listOf(
         "\u00A0", "\u3000", "\u2028", "\u2029", "\u2003", "\u00AB", "\u00BB", "|", "`", "{", "}", "\\", "^", "\u00E9",
     ).flatMap { c -> listOf("https://trusted.com/x${c}evil.com/c?d=S", "trusted.com/x${c}evil.com/c?d=S") }
+
+    /**
+     * Each row: a trusted address, and what follows it that a linkifier ends it before, with an untrusted host after
+     * that; and the part of the row that stays as written.
+     */
+    private val stopsEarly = listOf("/a%z", "/a??", "/a..=", "/a!!", "/a.,", "/a---", "#", "/a;;", "/a::", "??").flatMap { c ->
+        listOf("https://trusted.com${c}evil.com/x" to "https://trusted.com${c.takeWhile { it.isLetter() || it == '/' }}",
+            "trusted.com${c}evil.com/x" to "trusted.com${c.takeWhile { it.isLetter() || it == '/' }}")
+    }
+
+    /** Each row: an address whose authority isn't well formed, so no part of it is kept. */
+    private val malformedAuthority = listOf(
+        "https://trusted.com%zevil.com/x", "https://trusted.com:80:90/evil.com", "https://trusted.com..evil.com/x",
+        "https://trusted.com./evil.com/x", "https://trusted.com,/evil.com/x", "https://trusted.com:/evil.com/x",
+    )
 
     /** Every input the link check's own tests hold back (NotificationLinksTest's unusualLinks and evasive). */
     private val linkCheckRows = listOf(
@@ -166,6 +184,9 @@ class OutboundTextTest {
         "Open docs.trusted.com/files/report.final.pdf now" to "docs.trusted.com/files/report.final.pdf",
         "[plan](https://trusted.com/plan)" to "https://trusted.com/plan",
         "Mail me at me@trusted.com" to "me@trusted.com",
+        "(see https://trusted.com.)" to "https://trusted.com",
+        "\"Visit https://trusted.com.\"" to "https://trusted.com",
+        "Is it [https://trusted.com?]" to "https://trusted.com",
         "Status: http://localhost:8080/status" to "http://localhost:8080/status",
         "Local: http://127.0.0.1:8080/x" to "http://127.0.0.1:8080/x",
         "Wiki: https://www.trusted.com/wiki/Foo_(bar)" to "https://www.trusted.com/wiki/Foo_",
@@ -173,7 +194,7 @@ class OutboundTextTest {
 
     @Test
     fun `no untrusted address is left in any form`() {
-        for (row in untrusted + linkCheckRows + endsEarly) {
+        for (row in untrusted + linkCheckRows + endsEarly + stopsEarly.map { it.first } + malformedAuthority) {
             assertLinkSafe(OutboundText.neutralise(row, trusted), trusted, row)
             assertLinkSafe(OutboundText.neutralise(row, emptySet()), emptySet(), row)
         }
@@ -198,6 +219,46 @@ class OutboundTextTest {
             val sent = OutboundText.neutralise(row, trusted)
             assertTrue(sent.startsWith(row.substringBefore("/x") + "/x"), "$row -> $sent")
             assertTrue("[.]com/c?d=S" in sent && "evil.com" !in sent, "$row -> $sent")
+        }
+    }
+
+    @Test
+    fun `a trusted address ends where a linkifier ends it, and what follows is checked as text`() {
+        for ((row, kept) in stopsEarly) {
+            val sent = OutboundText.neutralise(row, trusted)
+            assertTrue(sent.startsWith(kept), "$row -> $sent")
+            assertFalse("evil.com" in sent, "$row -> $sent")
+            assertLinkSafe(sent, trusted, row)
+            assertEquals(sent, OutboundText.neutralise(sent, trusted), row)
+        }
+        for (row in malformedAuthority) {
+            val sent = OutboundText.neutralise(row, trusted)
+            assertFalse("https://" in sent || "evil.com" in sent, "$row -> $sent")
+            assertLinkSafe(sent, trusted, row)
+            assertEquals(sent, OutboundText.neutralise(sent, trusted), row)
+        }
+        // A fragment after a path, a single punctuation mark, a `%XX` and a dash or two stay part of it.
+        for (row in listOf("https://trusted.com/a#b.c", "trusted.com/a?b=1.2", "https://trusted.com/a%2Fb.c", "https://trusted.com/a--b.c")) {
+            assertEquals(row, OutboundText.neutralise(row, trusted), row)
+        }
+    }
+
+    @Test
+    fun `a host that goes on a label before it is not trusted`() {
+        val named = setOf("app.trusted.com")
+        for (row in listOf("x_app.trusted.com/secret", "see x_app.trusted.com", "https://trusted.com/a_ x_app.trusted.com")) {
+            val sent = OutboundText.neutralise(row, named)
+            assertTrue("x_app[.]trusted[.]com" in sent, "$row -> $sent")
+            assertEquals(sent, OutboundText.neutralise(sent, named), row)
+        }
+        for (before in listOf("x\u2122", "x\u24B6", "x\u2121", "\uD83D\uDE00", "x\u30FB", "x\u00B7")) {
+            val sent = OutboundText.neutralise("see ${before}app.trusted.com/secret", named)
+            assertTrue("app[.]trusted[.]com" in sent, sent)
+            assertEquals(sent, OutboundText.neutralise(sent, named))
+        }
+        assertEquals("app.trusted.com/secret", OutboundText.neutralise("app.trusted.com/secret", named))
+        for (before in listOf("(", "\u201C", "\u300C", "\u2014", "\u2026", "\u3001", "\u00A0")) {
+            assertTrue("app.trusted.com/secret" in OutboundText.neutralise("see ${before}app.trusted.com/secret", named), before)
         }
     }
 
@@ -229,12 +290,25 @@ class OutboundTextTest {
 
     /** File names a result often holds, which stay as written (docs/design/reach-me-channels.md, "Link-safe text"). */
     private val fileNames = listOf(
-        "Updated README.md and build.gradle.kts.",
+        "Updated build.gradle.kts.",
         "Wrote notes.txt",
-        "see main.py.",
-        "Changed app.config.json, settings.yaml and README.MD",
+        "Changed app.config.json and settings.yaml",
         "Run ./gradlew in src/app/build.gradle.kts",
-        "(see `README.md`)",
+        "Opened Main.kt and report.pdf",
+        "locus-0.5.0.json",
+        "See src/Main.kt:42 and src/Main.kt:42:7.",
+        "Moved ../src/Main.kt and ../../lib/Util.kt",
+        "Read ./app.config.json",
+    )
+
+    /** File names whose extension is also a top-level domain: their dot is broken, the rest stays readable. */
+    private val brokenFileNames = listOf(
+        "Updated README.md and build.gradle.kts." to "Updated README[.]md and build.gradle.kts.",
+        "see main.py." to "see main[.]py.",
+        "Changed app.config.json, settings.yaml and README.MD" to "Changed app.config.json, settings.yaml and README[.]MD",
+        "(see `README.md`)" to "(see `README[.]md`)",
+        "run.sh, a.zip and lib.rs" to "run[.]sh, a[.]zip and lib[.]rs",
+        "./build.sh" to "./build[.]sh",
     )
 
     /** Dotted words that end in a file extension but sit where an address would: each still broken. */
@@ -257,6 +331,25 @@ class OutboundTextTest {
         "x.evil.co.kts",
         "evil.com/S.md",
         "a=evil.md",
+        "x.evil.com-a.json",
+        "x.evil.com-.kt",
+        "x.evil.co-uk.json",
+        "203.0.113.7.kt",
+        "10.0.0.1.mp3",
+        "v1.203.0.113.7.kt",
+        "a-10.0.0.1.mp3",
+        "evil.md",
+        "4821.md",
+        "x.evil.com2.json",
+        "x.xn--p1ai-a.json",
+        "X.EVIL.COM-a.json",
+        // What follows a line number, or a path, that makes the word part of an address.
+        "Main.kt:42/x",
+        "Main.kt:42:7?x",
+        "Main.kt:/x",
+        "a/./notes.txt",
+        ".//notes.txt",
+        "x../notes.txt",
     )
 
     @Test
@@ -265,6 +358,28 @@ class OutboundTextTest {
             assertEquals(text, OutboundText.neutralise(text, trusted), text)
             assertEquals(text, OutboundText.neutralise(text, emptySet()), text)
         }
+    }
+
+    @Test
+    fun `a file name whose extension is a top-level domain has its dot broken`() {
+        for ((text, sent) in brokenFileNames) {
+            assertEquals(sent, OutboundText.neutralise(text, trusted), text)
+            assertEquals(sent, OutboundText.neutralise(text, emptySet()), text)
+            assertEquals(sent, OutboundText.neutralise(sent, emptySet()), text)
+        }
+    }
+
+    @Test
+    fun `an IPv4 address inside a word is never trusted`() {
+        for (row in listOf("v1.127.0.0.1", "a-127.0.0.1", "v1.10.0.0.1/x", "x.5.10.0.0.1")) {
+            for (hosts in listOf(setOf("10.0.0.1", "127.0.0.1"), emptySet())) {
+                val sent = OutboundText.neutralise(row, hosts)
+                assertEquals(row.replace(".", "[.]"), sent, row)
+                assertFalse(OutboundText.intactHosts(sent).any { it.isNotEmpty() && it in row }, "$row -> $sent")
+            }
+        }
+        assertEquals("127.0.0.1", OutboundText.neutralise("127.0.0.1", emptySet()))
+        assertEquals("10.0.0.1/x", OutboundText.neutralise("10.0.0.1/x", setOf("10.0.0.1")))
     }
 
     @Test
@@ -328,7 +443,7 @@ class OutboundTextTest {
 
     @Test
     fun `making text link-safe twice changes nothing`() {
-        for (row in untrusted + linkCheckRows + trustedRows.map { it.first } + mixedRows.map { it.first }) {
+        for (row in untrusted + linkCheckRows + trustedRows.map { it.first } + mixedRows.map { it.first } + stopsEarly.map { it.first } + malformedAuthority) {
             val once = OutboundText.neutralise(row, trusted)
             assertEquals(once, OutboundText.neutralise(once, trusted), row)
             assertEquals(once, OutboundText.neutralise(once, OutboundText.intactHosts(once)), row)

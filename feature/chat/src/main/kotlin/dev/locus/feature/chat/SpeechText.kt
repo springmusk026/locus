@@ -25,6 +25,12 @@ internal fun speechWords(resources: Resources) = SpeechWords(
 )
 
 /**
+ * A reply as voice mode says it ([SpeechText.forAgentVoice]): [text], and whether code, tables or diffs were left out
+ * ([dropped]), nothing was left to read ([empty]), or it was cut short ([cut]).
+ */
+internal data class AgentSpeech(val text: String, val dropped: Boolean = false, val empty: Boolean = false, val cut: Boolean = false)
+
+/**
  * Turns a reply's Markdown into what a voice should say: no syntax, "Code block." for code, "Table."
  * for tables, link text instead of URLs, and no thinking. Pure, so it is unit tested; [ReadAloud] speaks it.
  */
@@ -74,16 +80,35 @@ internal object SpeechText {
      * dropped (in a conversation they are noise; the screen shows them), and cut at a sentence end
      * near [max] characters with [MORE_ON_SCREEN] after it, so a long report isn't read for minutes.
      */
-    fun forVoice(markdown: String, max: Int = VOICE_MAX, speech: SpeechWords = SpeechWords()): String {
-        val spoken = prepare(markdown, speech).lines()
-            .filterNot { it.trim() == speech.code || it.trim() == speech.table }
+    fun forVoice(markdown: String, max: Int = VOICE_MAX, speech: SpeechWords = SpeechWords()): String =
+        voiceLines(prepare(markdown, speech).lines(), max, speech).text
+
+    /**
+     * A coding agent's reply as voice mode says it: [forVoice], with every address said as "link" and each path as
+     * its file name ([SpeechPaths.forSpeech]), and whether code, tables or diffs were left out ([AgentSpeech.dropped]), so a sentence after
+     * it can say they're on the screen.
+     */
+    fun forAgentVoice(markdown: String, max: Int = VOICE_MAX, speech: SpeechWords = SpeechWords()): AgentSpeech {
+        val lines = prepare(markdown, speech).lines()
+        val dropped = lines.any { it.trim() == speech.code || it.trim() == speech.table }
+        return voiceLines(lines.map { SpeechPaths.forSpeech(it, speech.link) }, max, speech).copy(dropped = dropped)
+    }
+
+    /** [lines] without the bare code and table markers, cut near [max] characters ([forVoice]). */
+    private fun voiceLines(lines: List<String>, max: Int, speech: SpeechWords): AgentSpeech {
+        val spoken = lines.filterNot { it.trim() == speech.code || it.trim() == speech.table }
             .joinToString("\n").replace(BLANKS, "\n\n").trim()
-        if (spoken.isEmpty()) return speech.nothingToRead
-        if (spoken.length <= max) return spoken
-        val head = spoken.take(max)
-        val end = SENTENCE_STOP.findAll(head).lastOrNull()?.range?.last?.takeIf { it >= max / 3 }
-        val cut = if (end != null) head.substring(0, end + 1) else head.substringBeforeLast(' ').trimEnd(',', ';', ':') + "…"
-        return "${cut.trim()} ${speech.moreOnScreen}"
+        val text = when {
+            spoken.isEmpty() -> speech.nothingToRead
+            spoken.length <= max -> spoken
+            else -> {
+                val head = spoken.take(max)
+                val end = SENTENCE_STOP.findAll(head).lastOrNull()?.range?.last?.takeIf { it >= max / 3 }
+                val cut = if (end != null) head.substring(0, end + 1) else head.substringBeforeLast(' ').trimEnd(',', ';', ':') + "…"
+                "${cut.trim()} ${speech.moreOnScreen}"
+            }
+        }
+        return AgentSpeech(text, dropped = false, empty = spoken.isEmpty(), cut = spoken.length > max)
     }
 
     /** About a minute of speech at normal speed. */

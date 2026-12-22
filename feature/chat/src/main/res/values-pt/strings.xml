@@ -2141,6 +2141,87 @@
     <string name="chat_voice_answer_confirm" tools:ignore="Typos">confirmar confirmo confirmado</string>
     <string name="chat_voice_answer_no" tools:ignore="Typos">não nao nunca negar nego negado recusar recuso recusado cancelar cancela pare</string>
     <string name="chat_voice_answer_negators" tools:ignore="Typos">não nao nunca</string>
+    <!-- Voice mode in a coding agent's chat (docs/design/voice-mode.md, "Coding-agent chats"). -->
+    <string name="chat_voice_say_stopping">Parando</string>
+    <string name="chat_voice_say_still_working">Ainda trabalhando.</string>
+    <string name="chat_voice_say_filled">Coloquei %1$s. Toque em Enviar na tela.</string>
+    <string name="chat_voice_say_fill_missed">Isso não se encaixa na pergunta. Responda na tela.</string>
+    <!-- Whole utterances that stop a coding agent's turn, separated by |. English is always understood too. -->
+    <string name="chat_voice_answer_stop" tools:ignore="Typos">pare|para|parar|chega|cancela|cancelar|pare por favor|por favor pare|pare agora|para agora|pode parar|chega por favor</string>
+    <string name="chat_voice_listen_deny">Diga “não” para negar</string>
+    <string name="chat_voice_listen_fill">Diga sua resposta</string>
+    <string name="chat_voice_listen_stop">Diga “pare” para parar</string>
+    <string name="chat_voice_agent_asks">%1$s pergunta</string>
+    <string name="chat_voice_tap_screen">Responda na tela</string>
+    <string name="chat_voice_working_hint_agent">Toque para dizer algo ao %1$s. Ele recebe quando terminar.</string>
+    <string name="external_voice_mode_hint">Converse com o agente sem usar as mãos; ele lê as respostas em voz alta. Também: mantenha o microfone pressionado.</string>
+    <!-- What voice mode says in a coding agent's chat (agents/AgentVoiceWords.kt). %1$s is the agent's name. -->
+    <string name="agent_voice_starting">Iniciando %1$s</string>
+    <string name="agent_voice_reading">Lendo arquivos</string>
+    <string name="agent_voice_deleting">Excluindo arquivos</string>
+    <string name="agent_voice_moving">Movendo arquivos</string>
+    <string name="agent_voice_searching">Pesquisando</string>
+    <string name="agent_voice_running">Executando um comando</string>
+    <string name="agent_voice_thinking">Pensando</string>
+    <string name="agent_voice_fetching">Lendo uma página</string>
+    <string name="agent_voice_switching">Mudando de modo</string>
+    <string name="agent_voice_working">Trabalhando</string>
+    <plurals name="agent_voice_editing">
+        <item quantity="one">Editando %1$d arquivo</item>
+        <item quantity="many">Editando %1$d arquivos</item>
+        <item quantity="other">Editando %1$d arquivos</item>
+    </plurals>
+    <plurals name="agent_voice_changed_files">
+        <item quantity="one">Mudou %1$d arquivo; ele está na tela.</item>
+        <item quantity="many">Mudou %1$d arquivos; eles estão na tela.</item>
+        <item quantity="other">Mudou %1$d arquivos; eles estão na tela.</item>
+    </plurals>
+    <plurals name="agent_voice_waiting">
+        <item quantity="one">%1$d mensagem esperando por %2$s</item>
+        <item quantity="many">%1$d mensagens esperando por %2$s</item>
+        <item quantity="other">%1$d mensagens esperando por %2$s</item>
+    </plurals>
+    <string name="agent_voice_code_on_screen">Há código na tela.</string>
+    <string name="agent_voice_stopped">Parado.</string>
+    <string name="agent_voice_stopped_held">Parado. O que você disse nesse meio-tempo não foi enviado; vai com a sua próxima mensagem.</string>
+    <string name="agent_voice_refused">%1$s se recusou a continuar.</string>
+    <string name="agent_voice_limit">%1$s chegou ao limite antes de terminar.</string>
+    <string name="agent_voice_failed">%1$s não conseguiu terminar. %2$s</string>
+    <string name="agent_voice_failed_plain">%1$s não conseguiu terminar.</string>
+    <string name="agent_voice_note_ack">Entendi. %1$s recebe isso quando terminar.</string>
+    <string name="agent_voice_did_not_start">%1$s não começou com isso.</string>
+    <string name="agent_voice_asks_run">%1$s pede para executar: %2$s</string>
+    <string name="agent_voice_asks_edit">%1$s pede para editar %2$s</string>
+    <string name="agent_voice_asks_delete">%1$s pede para excluir %2$s</string>
+    <string name="agent_voice_asks_move">%1$s pede para mover %2$s</string>
+    <string name="agent_voice_asks_read">%1$s pede para ler %2$s</string>
+    <string name="agent_voice_asks_search">%1$s pede para pesquisar: %2$s</string>
+    <string name="agent_voice_asks_fetch">%1$s pede para abrir %2$s</string>
+    <string name="agent_voice_asks_other">%1$s pede: %2$s</string>
+    <string name="agent_voice_locus_asks">O Locus pergunta antes de mudar as configurações de %1$s: %2$s</string>
+    <string name="agent_voice_permission_tail">Para negar, diga não. Para permitir, é preciso tocar na tela.</string>
+    <string name="agent_voice_permission_reason">Para permitir, é preciso tocar. Escolha no cartão abaixo.</string>
+    <string name="agent_voice_question_asks">%1$s pergunta: %2$s</string>
+    <string name="agent_voice_question_say">Diga sua resposta e depois toque em Enviar.</string>
+    <string name="agent_voice_question_tap">Responda na tela.</string>
+    <string name="agent_voice_link_asks">%1$s pede que você abra um link. Ele está na tela.</string>
+    <string name="agent_voice_secret_asks">%1$s pede uma senha, um token ou uma chave. Digite na tela; a voz não recebe isso.</string>
+    <string name="agent_voice_fill_reason">Confira a resposta no cartão e depois toque em Enviar.</string>
+    <string name="agent_voice_tap_reason">Responda no cartão abaixo.</string>
+    <string name="agent_voice_sign_in">%1$s não fez login. Volte ao chat para entrar.</string>
+    <string name="agent_voice_linux_missing">O Linux do Locus não está configurado, então %1$s não pode iniciar. Configure pelo chat.</string>
+    <string name="agent_voice_not_installed">%1$s não está instalado. Instale pelo chat.</string>
+    <string name="agent_voice_bad_system_call">%1$s não pode ser executado neste telefone. Execute em um computador.</string>
+    <string name="agent_voice_version">%1$s usa outra versão do protocolo, então o Locus não consegue falar com ele.</string>
+    <string name="agent_voice_ended">O programa de %1$s terminou. Reconecte para iniciá-lo de novo.</string>
+    <string name="agent_voice_timed_out">%1$s não respondeu a tempo. Reconecte para tentar de novo.</string>
+    <string name="agent_voice_ssh_failed">Não foi possível acessar o computador em que %1$s roda. Reconecte para tentar de novo.</string>
+    <string name="agent_voice_ssh_dropped">A conexão com o computador de %1$s caiu. Reconecte para tentar de novo.</string>
+    <string name="agent_voice_stopped_with_error">%1$s parou com um erro. Reconecte para iniciá-lo de novo.</string>
+    <string name="agent_voice_secret">um segredo</string>
+    <string name="agent_voice_choice_numbers" tools:ignore="Typos">um uma|dois duas|três|quatro|cinco|seis|sete|oito|nove|dez</string>
+    <string name="agent_voice_choice_ordinals" tools:ignore="Typos">primeiro primeira|segundo segunda|terceiro terceira|quarto quarta|quinto quinta|sexto sexta|sétimo sétima|oitavo oitava|nono nona|décimo décima</string>
+    <string name="agent_voice_choice_fillers" tools:ignore="Typos">o a os as opção número resposta escolho quero por favor</string>
     <string name="chat_speech_code">Bloco de código.</string>
     <string name="chat_speech_table">Tabela.</string>
     <string name="chat_speech_link">link</string>

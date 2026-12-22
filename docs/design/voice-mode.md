@@ -102,6 +102,40 @@ Voice mode speaks and listens in Locus's language (docs/design/localization.md, 
 
 A tap-only request is read with its reason ("Locus read outside content during this task, so this needs a tap. Tap Allow or Deny on the screen."). Nothing said changes it, and the card shows the reason in caution colour. An approval answered on screen while voice mode asks about it cancels the spoken prompt.
 
+## Coding-agent chats (#787)
+
+Voice mode over a chat with Claude Code, Codex, OpenCode, Kiro or any other [external agent](external-agents.md). It is the same `VoiceSession`, recognizer, voice, screen and settings; only what feeds it differs. `agentVoiceView` (feature/chat `agents/AgentVoice.kt`) maps `ExternalChatState` to `VoiceAgentView`, as `voiceView` does for a Locus chat, and `VoiceMode` takes that view instead of a chat's state.
+
+**Ways in.** The composer's mic (long-press), "Voice mode" in the + sheet (also while the agent works, when the bar shows Stop instead of the mic), and arriving by the Voice shortcut or the Talk to Locus tile in a chat that is then given to an agent. The tile and shortcut themselves still open a new Locus chat: they can't know which agent, project or machine is meant.
+
+**What is read aloud.**
+- The agent's last message of the turn, through `SpeechText.forVoice`. Thoughts, tool output and narration between steps are never read.
+- Code blocks, diffs and tables are left out. When some were, or the turn changed files, one short sentence after the reply says so: "There's code on the screen." or "It changed 3 files; they're on the screen."
+- A path is said as its file name: `feature/chat/src/Foo.kt:12` is "Foo.kt".
+- When queued messages go straight on as the next turn, the finished turn's answer is still read; it is not lost because the agent never looked idle.
+- Opened (or recreated by a rotation) while the agent writes its answer, voice mode waits for that answer: what it waits after is the reply before the running turn's own message (`VoiceAgentView.turnBaseline`), not the half-written one.
+- Any address (`ssh://…`, `git@host:path`, `www.…`, not only web links) is said as "link".
+- Credentials are never said: replies, permission titles, questions and their choices, and the agent's errors go through the patterns of Locus's `SecretScrubber` (core/agent) first, a match said as "a secret". The cards still show everything as it is.
+- A turn that ends another way says how: stopped, refused, hit its limit, or failed with the agent's error.
+
+**Long turns.** Status comes from the running tool's kind ("Running a command", "Editing 3 files"), never its title or arguments. The first is said at once, later ones only when it changed and at least 45 s after the last, and "Still working" after 2 minutes of the same. "Say what it's doing" turns all of it off; the screen always shows it.
+
+**Stopping and interrupting.** A **Stop** button is on the voice screen while the agent works. By voice, while a turn runs, a whole utterance that is a stop word ("stop", "stop it", "cancel", and the app language's) stops the turn; "please", "now", "ok", "okay" and "just" around an English one are allowed ("please stop", "stop now"), and the app language's list has its own polite forms. To an agent that isn't working, "stop" is a message like any other ("Go on or stop here?" "Stop."). The microphone stays off during a long turn, as in a Locus chat, but it opens for one short session after each spoken status, and there only a stop word counts: a television in the room can't put words in the queue. A tap on the circle opens it for a message. A stop word over a reply (also the finished turn's answer read while the queue's next turn runs) only ends the reading, never the turn; over a spoken status it stops the turn.
+
+**Speaking while the agent works.** It goes through the chat's own send, so it joins the [queue](external-agents.md#queued-messages): "Got it. Claude Code gets that when it's done." The voice screen shows the oldest waiting message and how many wait, with **Send now** (or **Stop & send**), the same action as on its bubble. Sending from voice mode leaves the composer's own text and attachments alone.
+
+**Permissions: allowing always takes a tap.** A misheard word or a voice in the room must not run a command. A coding agent's request carries none of `AgentLoop`'s flags, so Locus can't tell a harmless one. It is therefore not an `ApprovalRequest` in the view at all, but a `VoiceGate`, for which `VoiceAgent` has `deny` and `fill` and no way to allow: the guarantee is in the type, not in a check. Voice says what is asked ("Claude Code asks to run: npm test. To refuse, say no. Allowing needs a tap on the screen.") and listens once; the refusing word isn't the prompt's last, so its own echo isn't taken for a no. A clear no picks the agent's "reject once" option, never "reject always"; when the agent offers none, the request is cancelled. Anything else, "yes" included, leaves the card waiting. A stop word said there, in English or the app's language ("stop", "cancel", "detente"), is a no too. "Denied." is said only when a request was still waiting; one answered on its card meanwhile just lets voice mode go on. The card is the chat's own `PermissionCard`, with the agent's options. The same goes for Locus's own question before a write to the agent's settings.
+
+**Questions: spoken answer, tapped Send.** The question and its choices are read out. When the form is one choice or one short text, what is said is filled into the card (the chat's own `ExternalQuestionCard`), Locus repeats it, and **Send is a tap**. A choice is matched by its words, a unique part of them, or its number ("two", "the second", "la segunda", "第二个": numbers, ordinals and words said around them are resources in each language, English always too); an answer with a negation ("not now") never matches by containing a choice's words. Anything else goes into the form's own text field when it has one (Claude's "Other"). Each fill sets only that field and empties the other one voice could fill, and reaches the card even when it is the same as the last (fills are numbered), so the same answer said again after a tap changed it goes back in; fields voice doesn't fill keep what the user set. An agent can phrase an approval as a question ("Delete the branch? Yes / No"), and Locus can't tell those apart, so no answer leaves by speech alone. Longer forms, links, and a question that asks for a password, token or key (in a field, or in its own message, title or description: `AcpElicitation.secret`) are only announced: a link's address isn't read and a secret is never dictated.
+
+**When the agent can't take a message.** `VoiceAgentView.blocked` stops the loop with the reason and what helps: not signed in, not installed, Linux missing or another protocol version (Back to the chat), or ended, timed out or disconnected (Reconnect, in place). The loop goes on by itself when the state clears. An agent that is still starting is not blocked: the message waits for it, as from the composer.
+
+**The screen.** At a large font, or on a short screen (under 480 dp high, a phone on its side) with a card or Stop to show, the whole voice screen scrolls, so the orb, Stop, the card and End voice mode are all in reach. Voice mode starts only once Settings → Voice has been read, never on defaults the user may have changed.
+
+**Microphone and privacy.** Everything above is inside the same `VoiceSession`, so split screen, background, calls, rotation and the lock behave as in "Exiting and pausing". Only the text of what was said goes to the agent.
+
+**Limits.** In conversation, "yes" said to an agent that asked something in its reply is a message like any other. What the agent may then do is still decided by its own permission mode; one set to skip permissions doesn't ask, by voice or by keyboard.
+
 ## Exiting and pausing
 
 - **End voice mode**: the big button at the bottom, the close icon or Back. The agent's task goes on in the chat.
@@ -161,4 +195,9 @@ Plan (roadmap "On-device speech"): swap `SystemEars` for sherpa-onnx streaming A
 - [ ] Call the phone during a reply: voice mode pauses and goes on after the call.
 - [ ] Split screen with another app: tap the other app while voice mode listens. It pauses and Android's mic indicator goes off; tap Locus and it listens again.
 - [ ] Press Home: it pauses, and the mic indicator goes off. Stay silent for 30 s: the microphone goes off and it says "Didn't hear anything. Tap to talk".
+- [ ] In a coding-agent chat, long-press the mic: talk through two turns; replies are read without code or full paths.
+- [ ] Ask the agent for something that needs permission: "yes" and "allow" said aloud change nothing, "no" denies it, and Allow works by tap.
+- [ ] Have the agent ask a question with choices: say one, it is selected on the card, and it goes only when Send is tapped.
+- [ ] During a long agent turn: tap and add a message, see it waiting, tap Send now. Say "stop" after a spoken status: the turn stops. The Stop button does the same.
+- [ ] Voice mode with the agent signed out, and with its program ended: it says why, and goes on after signing in or Reconnect.
 - [ ] Settings → Voice: speed changes read-aloud and voice mode. On Android 17 the volume keys during a reply change the Assistant volume.

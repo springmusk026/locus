@@ -140,7 +140,7 @@ internal fun externalRows(
 }
 
 /** The queue's messages after everything else, in order, as pending bubbles. */
-private fun queuedRows(state: ExternalChatState): List<ExternalRow> {
+internal fun queuedRows(state: ExternalChatState): List<ExternalRow.Queued> {
     val stopping = (state.phase as? ExternalPhase.Working)?.stopping == true
     return state.queue.mapIndexed { i, q ->
         val local = q.steer == ExternalQueued.Steer.LOCAL
