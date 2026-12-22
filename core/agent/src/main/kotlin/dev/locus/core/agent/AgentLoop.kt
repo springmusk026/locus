@@ -1101,6 +1101,7 @@ class AgentLoop(
         val done = resume.step.done
         // The results it had are those of the calls before the parked one, in order; anything else can't be trusted.
         check(at >= 0 && done.map { it.callId } == turn.toolCalls.take(at).map { it.id }) { "The parked step doesn't match its message." }
+        taint.pictures.resume(done)
         return done + executeAll(conversation.id, turn.toolCalls.drop(at), transcript, review, taint, notes, prior = done, parked = resume, onStored = { dangling = emptyList() })
     }
 

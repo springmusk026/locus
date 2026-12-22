@@ -467,7 +467,7 @@ private class McpCall(private val clients: McpClients) : Tool {
         val reply = try {
             clients.pictures.read(result.content, currentCoroutineContext()[dev.locus.core.agent.ToolCallContext])
         } catch (_: OutOfMemoryError) {
-            throw ToolException(McpReplyCaps.message(clients.displayName(args.str("connector").orEmpty())))
+            throw ToolException("The call ran, but Locus ran out of memory reading the pictures in its reply. Ask for fewer or smaller ones.")
         }
         val text = reply.text
             .ifBlank { result.structuredContent?.toString().orEmpty() }

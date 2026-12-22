@@ -104,7 +104,7 @@ class ConnectorImages(
      * empty. [atStart] also deletes the `.tmp` files a process that died mid-write left. Finds no such folder,
      * it reads no messages; a database error deletes nothing; a restore that may still roll back skips it.
      *
-     * The messages are read once, for every such folder, outside the lock, so saves don't wait on that scan. Only
+     * The messages are read outside the lock, so saves don't wait on that scan. Only
      * files that were there before the scan can go: one saved meanwhile is left for the next sweep, whatever its folder.
      * Returns how many files went.
      */
@@ -130,14 +130,15 @@ class ConnectorImages(
 
     private fun folders(): List<File> = root.listFiles { f -> f.isDirectory }.orEmpty().toList()
 
-    /** Each of [ids] whose chat is gone, with the file names messages still name in its folder: one scan for all of them. */
+    /** Each of [ids] whose chat is gone, with the file names messages still name in its folder. */
     private suspend fun orphansOf(ids: Set<String>): Map<String, Set<String>> {
         val existing = ids.toList().chunked(ID_CHUNK).flatMap { rows.existing(it) }.toSet()
         val gone = ids - existing
         if (gone.isEmpty()) return emptyMap()
         val named = HashMap<String, MutableSet<String>>()
-        rows.mentioning("$DIR/").forEach { json ->
-            MENTION.findAll(json).forEach { m -> if (m.groupValues[1] in gone) named.getOrPut(m.groupValues[1]) { HashSet() } += m.groupValues[2] }
+        // Folder by folder, so only messages that show a deleted chat's pictures (its forks') are ever in memory.
+        for (id in gone) rows.mentioning("$DIR/$id/").forEach { json ->
+            MENTION.findAll(json).forEach { m -> if (m.groupValues[1] == id) named.getOrPut(id) { HashSet() } += m.groupValues[2] }
         }
         return gone.associateWith { named[it].orEmpty() }
     }

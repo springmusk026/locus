@@ -2,6 +2,7 @@ package dev.locus.core.agent
 
 import dev.locus.core.model.ConnectorPictures
 import dev.locus.core.model.Message
+import dev.locus.core.model.Part
 
 /**
  * How many more MCP servers' pictures the model's context may take ([ConnectorPictures.MAX_IN_CONTEXT] and
@@ -22,16 +23,31 @@ class ConnectorPictureBudget(private var count: Int, private var bytes: Long) {
     /** One budget per step of a run: the calls that see the same transcript (one step's) share it. */
     class Steps {
         private var current: Pair<Int, ConnectorPictureBudget>? = null
+        private var parked: List<Part.ToolResult> = emptyList()
+
+        /** A step resumed after parking for approval: its [done] results count too, though the transcript hasn't got them yet. */
+        @Synchronized
+        fun resume(done: List<Part.ToolResult>) {
+            parked = done
+            current = null
+        }
 
         @Synchronized
         fun of(transcript: List<Message>): ConnectorPictureBudget =
             current?.takeIf { it.first == transcript.size }?.second
-                ?: after(Compaction.modelContext(transcript)).also { current = transcript.size to it }
+                ?: after(Compaction.modelContext(transcript), parked).also {
+                    current = transcript.size to it
+                    // The next step's transcript holds them.
+                    parked = emptyList()
+                }
     }
 
     companion object {
-        /** The budget left by what [context] (the model's view of the chat) already holds. */
-        fun after(context: List<Message>): ConnectorPictureBudget =
-            ConnectorPictures.inContext(context).let { (n, b) -> ConnectorPictureBudget(n, b) }
+        /** The budget left by what [context] (the model's view of the chat) and the [waiting] results already hold. */
+        fun after(context: List<Message>, waiting: List<Part.ToolResult> = emptyList()): ConnectorPictureBudget {
+            val (n, b) = ConnectorPictures.inContext(context)
+            val more = waiting.flatMap { it.images }.filter(ConnectorPictures::isOne)
+            return ConnectorPictureBudget(n + more.size, b + more.sumOf { it.sizeBytes })
+        }
     }
 }

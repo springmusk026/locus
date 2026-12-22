@@ -74,7 +74,7 @@ class ConnectorImagesTest {
     }
 
     @Test
-    fun `one scan of the messages for every folder whose chat is gone`() = runBlocking {
+    fun `only messages naming a deleted chat's own folder are read`() = runBlocking {
         val root = tmp.newFolder("connector-images")
         val rows = Rows()
         val store = ConnectorImages(root, rows)
@@ -84,7 +84,7 @@ class ConnectorImagesTest {
         // A fork's message still shows b's picture.
         rows.messages += """[{"path":"${b.path}"}]"""
         assertEquals(2, store.sweep())
-        assertEquals(1, rows.mentioningCalls.get())
+        assertEquals(3, rows.mentioningCalls.get())
         assertFalse(a.exists() || c.exists())
         assertTrue(b.isFile)
     }
