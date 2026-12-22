@@ -3,6 +3,7 @@ package dev.locus.feature.settings
 import android.content.res.Resources
 import dev.locus.core.ui.descriptionText
 import dev.locus.core.ui.text
+import dev.locus.feature.settings.ondevice.text
 import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -863,7 +864,7 @@ private fun OnDeviceModelPicker(
 
 /** Imported GGUF models as choices for the on-device provider's default model. */
 @Composable
-private fun GgufModelChoices(rows: List<GgufRow>, selected: String, onSelect: (String) -> Unit) {
+internal fun GgufModelChoices(rows: List<GgufRow>, selected: String, onSelect: (String) -> Unit) {
     if (rows.isEmpty()) {
         SupportingText(stringResource(R.string.settings_models_gguf_empty))
         return
@@ -876,6 +877,8 @@ private fun GgufModelChoices(rows: List<GgufRow>, selected: String, onSelect: (S
                 Text(summaryJoin(listOfNotNull(m.name, m.quant, stringResource(R.string.settings_models_gb, gb(m.sizeBytes)))), style = LocusType.rowSupporting)
                 SupportingText(stringResource(if (m.tools) R.string.settings_models_gguf_tools else R.string.settings_models_gguf_chat_only))
                 row.ramWarning?.let { Text(it, style = LocusType.supporting, color = Locus.colors.caution) }
+                // Over Play's background memory limit (#658): a note under the RAM warning; not for a model refused as too large.
+                row.background?.takeIf { !row.tooLarge }?.let { Text(it.text(LocalResources.current), style = LocusType.supporting, color = Locus.colors.onCautionContainer) }
             }
         }
     }

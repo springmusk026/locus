@@ -404,6 +404,7 @@ internal object GgufOfferJson {
         o.sizeLabel?.let { put("sizeLabel", it) }
         o.tools?.let { put("tools", it) }
         o.ramBytes?.let { put("ramBytes", it) }
+        o.anonymousBytes?.let { put("anonymousBytes", it) }
     }
 
     fun decode(o: JsonObject): GgufOffer? {
@@ -424,6 +425,7 @@ internal object GgufOfferJson {
             sizeLabel = s("sizeLabel"),
             tools = (o["tools"] as? JsonPrimitive)?.booleanOrNull,
             ramBytes = l("ramBytes"),
+            anonymousBytes = l("anonymousBytes"),
         )
     }
 }

@@ -43,6 +43,13 @@ data class DeviceState(
     val network: NetworkKind = NetworkKind.UNMETERED,
     /** Android said memory is short (`onTrimMemory` / `onLowMemory`, or `ActivityManager.MemoryInfo.lowMemory`). */
     val lowMemory: Boolean = false,
+    /**
+     * No Locus screen is visible: no activity is started (counted from activity starts and stops, not from
+     * `TRIM_MEMORY_UI_HIDDEN`, which a foreground service suppresses). A process started for a scheduled run is
+     * hidden from the start. Only the idle unload reads it ([PowerPolicy.idleUnloadAt]); Settings doesn't show it
+     * ([PowerPolicy.describe]).
+     */
+    val uiHidden: Boolean = false,
 ) {
     /** Hot enough that Android is throttling (SEVERE and above). */
     val hot: Boolean get() = thermal >= ThermalLevel.SEVERE
@@ -122,6 +129,15 @@ object PowerPolicy {
     const val IDLE_UNLOAD_LOW_MEMORY_MS = 20_000L
 
     /**
+     * ... once no Locus screen is visible ([DeviceState.uiHidden]), counted from whichever came later, the model going
+     * idle or the last screen being hidden ([idleUnloadAt]): after a screen-off agent or scheduled run, or once the user
+     * leaves the app. From 2027-02-15 Google Play counts an app's anonymous memory (RSS + swap) in the background and in
+     * the foreground-service state against a per-RAM-tier limit (1–2 GB), and a loaded GGUF model's repacked weights are
+     * anonymous (docs/design/llamacpp.md, "Memory"; #658). A minute, not zero, so an agent between two steps keeps it.
+     */
+    const val IDLE_UNLOAD_HIDDEN_MS = 60_000L
+
+    /**
      * `getThermalHeadroom` at or above this means Android forecasts severe throttling; treated as hot
      * even before the status changes (ADPF: act on headroom before the status changes).
      */
@@ -169,11 +185,28 @@ object PowerPolicy {
     /** Stop an on-device reply now (keeping what it wrote): CRITICAL and above. */
     fun stopLocalGeneration(state: DeviceState): Boolean = state.critical
 
-    /** How long an idle on-device model stays loaded. */
+    /**
+     * How long an idle on-device model stays loaded: memory short, then no screen visible, then saver or heat, else
+     * 10 minutes. The unloader uses [idleUnloadAt], which counts the hidden minute from when the screens were hidden.
+     */
     fun idleUnloadMs(state: DeviceState): Long = when {
         state.lowMemory -> IDLE_UNLOAD_LOW_MEMORY_MS
+        state.uiHidden -> IDLE_UNLOAD_HIDDEN_MS
         state.powerSave || state.hot -> IDLE_UNLOAD_SAVING_MS
         else -> IDLE_UNLOAD_MS
+    }
+
+    /**
+     * When (on the same clock as [idleSince] and [hiddenSince]) an on-device model idle since [idleSince] is unloaded.
+     * Memory short: [IDLE_UNLOAD_LOW_MEMORY_MS] after it went idle. No screen visible since [hiddenSince]: a minute
+     * ([IDLE_UNLOAD_HIDDEN_MS]) after whichever came later, going idle or being hidden, but never later than the wait it
+     * would have with a screen visible, so a model idle for two minutes is unloaded a minute after the user leaves, not
+     * at once, and one idle for nine and a half at the usual ten. Otherwise [idleUnloadMs] after it went idle.
+     */
+    fun idleUnloadAt(state: DeviceState, idleSince: Long, hiddenSince: Long?): Long {
+        if (state.lowMemory || !state.uiHidden) return idleSince + idleUnloadMs(state)
+        val visible = idleSince + idleUnloadMs(state.copy(uiHidden = false))
+        return minOf(visible, maxOf(idleSince, hiddenSince ?: idleSince) + IDLE_UNLOAD_HIDDEN_MS)
     }
 
     /** Suggest stopping Linux services (never stop them automatically): CRITICAL and above, with some running. */

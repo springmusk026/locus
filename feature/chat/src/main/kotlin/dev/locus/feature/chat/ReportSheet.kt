@@ -20,7 +20,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import dev.locus.core.data.report.ReportReason
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.ChipFlow
@@ -131,7 +130,7 @@ private fun ReportPreview(preview: String?) = SheetBody {
             Text(
                 preview,
                 // Wrapped, so every word of what's sent can be read without scrolling sideways.
-                Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()).padding(Spacing.md), // design-exception: the preview box's cap, so a long reply scrolls inside it
+                Modifier.heightIn(max = Sizes.reportPreview).verticalScroll(rememberScrollState()).padding(Spacing.md),
                 style = LocusType.code,
             )
         }
