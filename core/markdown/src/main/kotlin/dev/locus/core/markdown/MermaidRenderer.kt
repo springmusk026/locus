@@ -66,6 +66,8 @@ object MermaidRenderer {
     private val failures = LruCache<String, String>(256)
     private val mutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    /** The WebView's teardown once no screen is visible, after any render in progress ([ScreenRelease], #658). */
+    private val hiddenRelease = LockedRelease(scope, mutex)
     // Built on the application context and destroyed when idle, so it holds no Activity.
     @SuppressLint("StaticFieldLeak")
     private var web: WebView? = null
@@ -225,6 +227,22 @@ object MermaidRenderer {
     private fun registerTrimCallbacks(context: Context) {
         if (callbacksRegistered) return
         callbacksRegistered = true
+        // The last screen stopped (a screen-off agent run may keep the process for long): the pictures go at once,
+        // the WebView once no render holds it. A screen coming back first keeps the WebView.
+        ScreenRelease.watch(
+            context,
+            ScreenHook(
+                onHidden = {
+                    cache.evictAll()
+                    // Again after the lock: a render that was still running puts its picture in the cache.
+                    hiddenRelease.request {
+                        cache.evictAll()
+                        teardown()
+                    }
+                },
+                onShown = hiddenRelease::cancel,
+            ),
+        )
         context.registerComponentCallbacks(object : ComponentCallbacks2 {
             override fun onTrimMemory(level: Int) {
                 // UI hidden or memory getting tight: the WebView and the pictures are cheap to redo.

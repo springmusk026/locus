@@ -220,6 +220,7 @@ internal fun OfferSheet(check: OfferCheck, onDownload: () -> Unit, onDismiss: ()
                 }
                 o.problem?.let { Banner(text = it, tone = Tone.Critical, title = stringResource(R.string.settings_ondevice_offer_cant_run)) }
                 check.warning?.let { Banner(text = it, tone = if (check.fit == Fit.TooLarge) Tone.Critical else Tone.Caution, title = stringResource(check.fit.labelRes)) }
+                backgroundNote(check.fit, check.background)?.let { BackgroundMemoryBanner(it, titled = check.warning == null) }
                 // The fit is the banner's when it's a warning; the chips don't repeat it.
                 ModelChips(Engine.LlamaCpp, if (check.warning != null) null else check.fit, o.callsTools)
                 // The facts in a card, so they share the banners' and chips' left edge.
