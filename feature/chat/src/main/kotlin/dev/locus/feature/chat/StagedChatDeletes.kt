@@ -10,6 +10,7 @@ import dev.locus.core.data.repository.ChatDrafts
 import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.model.Conversation
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.SharedFlow
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
@@ -35,8 +37,13 @@ import javax.inject.Singleton
  * without it, so the next chat list listed the staged chat again, offered no Undo, and the old timer deleted it in
  * front of the user. Here the hidden set, the list it is checked against ([StagedDeletes.seen]), the chats on screen
  * ([StagedDeletes.followPresence]), the backstop and the outcomes outlive any one view model, and a chat list that
- * comes back offers Undo again for each batch still in its window ([unoffered]). Not saved: after a process death
- * nothing is staged and the chats are all still there.
+ * comes back offers Undo again for each batch still in its window ([unoffered]).
+ *
+ * What is staged is written to [store] as it changes, so a process death in the window (the user swipes Locus away)
+ * doesn't bring the chats back. The next process reads it first ([restore]): a batch whose window has passed is
+ * committed as the backstop would have, with the same checks and outcomes, and one still in its window is staged
+ * again for only the time it had left, its Undo offered by the next chat list. Chats no longer listed are dropped.
+ * Until then the chat lists wait ([listed]), so a staged chat doesn't flash.
  */
 @Singleton
 class StagedChatDeletes @Inject constructor(
@@ -51,6 +58,8 @@ class StagedChatDeletes @Inject constructor(
     external: ExternalAgents? = null,
     /** Deleted chats' finished and continue notifications, taken down with them; null in tests that don't need them. */
     private val notices: ChatNotices? = null,
+    /** Where the staged deletes outlive the process; null keeps them in memory (tests that don't need it). */
+    private val store: StagedDeleteStore? = null,
 ) {
     /** Only what the list shows of each run: running, or waiting for an approval, a coding agent's included. */
     private val runs = withAgentRuns(rowRuns(runner.states), external?.activity ?: flowOf(emptyMap()))
@@ -68,7 +77,11 @@ class StagedChatDeletes @Inject constructor(
         // As a task's run-chat retention checks (RunRetention.mayGoNow): a chat on screen, or with a new draft, is the user's.
         shown = { ChatPresence.shown.value },
         draftOf = { drafts?.get(it) },
+        now = store?.now ?: System::currentTimeMillis,
     )
+
+    /** Complete once the saved deletes are staged again ([restore]); the lists wait for it. */
+    private val restored = CompletableDeferred<Unit>()
 
     /**
      * Each batch staged and still possibly in its window, with the snackbar host that offers its Undo (held weakly: a
@@ -85,6 +98,7 @@ class StagedChatDeletes @Inject constructor(
      * new as the database.
      */
     internal val listed: SharedFlow<List<Conversation>> = conversations.listed
+        .onStart { restored.await() }
         .onEach { list ->
             val ids = list.mapTo(HashSet()) { it.id }
             listedNow = ids
@@ -93,6 +107,19 @@ class StagedChatDeletes @Inject constructor(
         .shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
 
     init {
+        if (store == null) {
+            restored.complete(Unit)
+        } else {
+            scope.launch {
+                try {
+                    restore(store)
+                } finally {
+                    restored.complete(Unit)
+                }
+                // Each change in turn, the last one always: a write that waits behind another is replaced by a newer one.
+                staged.saved.collect { store.save(it) }
+            }
+        }
         // A staged chat opened anywhere (its notification, a shortcut, a project's page) is the user's again (#669),
         // whether or not a chat list is there to see it.
         scope.launch { staged.followPresence(ChatPresence.shown) }
@@ -140,6 +167,32 @@ class StagedChatDeletes @Inject constructor(
             if (offeredOn?.get() === host) return@mapNotNull null
             offers[i] = batch to WeakReference(host)
             staged.stillStaged(batch, restart = true)
+        }
+    }
+
+    /**
+     * Stages again what [store] kept from the last process: a batch whose window has passed ([STAGED_DELETE_BACKSTOP_MS]
+     * on the wall clock) is committed now, the rest are staged for the time they had left and offered by [unoffered].
+     * A clock set back since can't make a window longer than a whole one. A list that can't be read stages nothing.
+     */
+    private suspend fun restore(store: StagedDeleteStore) {
+        val saved = store.load()
+        if (saved.isEmpty()) return
+        // runCatching: the database can fail to open; nothing is staged then, rather than the app going down.
+        val ids = runCatching { conversations.listed.first().mapTo(HashSet()) { it.id } }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrNull() ?: return
+        listedNow = ids
+        saved.forEach { kept ->
+            val elapsed = (store.now() - kept.stagedAt).coerceIn(0, STAGED_DELETE_BACKSTOP_MS)
+            val batch = staged.stage(kept.ids, ids, elapsedMs = elapsed, draftsThen = kept.drafts)
+            if (batch.isEmpty()) return@forEach
+            notices?.clear(batch)
+            if (elapsed >= STAGED_DELETE_BACKSTOP_MS) {
+                staged.commit(batch)
+            } else {
+                synchronized(offers) { offers += batch to null }
+            }
         }
     }
 
