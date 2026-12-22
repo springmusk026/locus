@@ -76,14 +76,14 @@ class GgufImportTest {
     fun contextShrinksToFitThePhone() {
         val kv = 114_688L // Llama 3.2 3B: 28 layers × 8 KV heads × 256 × 2 bytes
         val file = 2_000_000_000L
-        assertEquals(16_384, GgufMemory.chooseContext(131_072, file, kv, phone(12)))
+        assertEquals(16_384, GgufMemory.chooseContext(131_072, file, kv, phone(12), "Q4_K_M"))
         // 4 GB phone: 16K needs ≈4.2 GB, 8K ≈3.3 GB, 4K ≈2.9 GB > 2.6 GB budget: the smallest is used anyway.
-        assertEquals(4_096, GgufMemory.chooseContext(131_072, file, kv, phone(4)))
-        assertEquals(8_192, GgufMemory.chooseContext(131_072, file, kv, phone(6)))
+        assertEquals(4_096, GgufMemory.chooseContext(131_072, file, kv, phone(4), "Q4_K_M"))
+        assertEquals(8_192, GgufMemory.chooseContext(131_072, file, kv, phone(6), "Q4_K_M"))
         // Never above what the model was trained for; unknown memory never shrinks it.
-        assertEquals(8_192, GgufMemory.chooseContext(8_192, file, kv, phone(12)))
-        assertEquals(16_384, GgufMemory.chooseContext(32_768, file, kv, DeviceMemory(0, null, 0, false)))
-        assertEquals(GgufMemory.MIN_CONTEXT, GgufMemory.chooseContext(512, 1, null, phone(8)))
+        assertEquals(8_192, GgufMemory.chooseContext(8_192, file, kv, phone(12), "Q4_K_M"))
+        assertEquals(16_384, GgufMemory.chooseContext(32_768, file, kv, DeviceMemory(0, null, 0, false), "Q4_K_M"))
+        assertEquals(GgufMemory.MIN_CONTEXT, GgufMemory.chooseContext(512, 1, null, phone(8), null))
     }
 
     @Test

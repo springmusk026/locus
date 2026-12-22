@@ -77,6 +77,30 @@ class PowerPolicyTest {
         assertTrue(PowerPolicy.IDLE_UNLOAD_LOW_MEMORY_MS < PowerPolicy.IDLE_UNLOAD_SAVING_MS)
     }
 
+    @Test fun `with no screen visible an idle model is unloaded after a minute, low memory still first`() {
+        val hidden = DeviceState(uiHidden = true)
+        assertEquals(60_000L, PowerPolicy.IDLE_UNLOAD_HIDDEN_MS)
+        assertEquals(PowerPolicy.IDLE_UNLOAD_HIDDEN_MS, PowerPolicy.idleUnloadMs(hidden))
+        assertEquals(PowerPolicy.IDLE_UNLOAD_HIDDEN_MS, PowerPolicy.idleUnloadMs(saver.copy(uiHidden = true)))
+        assertEquals(PowerPolicy.IDLE_UNLOAD_HIDDEN_MS, PowerPolicy.idleUnloadMs(hot.copy(uiHidden = true)))
+        assertEquals(PowerPolicy.IDLE_UNLOAD_LOW_MEMORY_MS, PowerPolicy.idleUnloadMs(hidden.copy(lowMemory = true)))
+        assertTrue(PowerPolicy.IDLE_UNLOAD_LOW_MEMORY_MS < PowerPolicy.IDLE_UNLOAD_HIDDEN_MS)
+        assertTrue(PowerPolicy.IDLE_UNLOAD_HIDDEN_MS < PowerPolicy.IDLE_UNLOAD_SAVING_MS)
+        // Settings' line doesn't mention it.
+        assertEquals(PowerPolicy.describe(DeviceState()), PowerPolicy.describe(hidden))
+    }
+
+    @Test fun `the hidden minute counts from the later of idle and hidden, capped by the visible wait`() {
+        val hidden = DeviceState(uiHidden = true)
+        val min = 60_000L
+        assertEquals(3 * min, PowerPolicy.idleUnloadAt(hidden, idleSince = 0, hiddenSince = 2 * min))
+        assertEquals(10 * min, PowerPolicy.idleUnloadAt(hidden, idleSince = 0, hiddenSince = 9 * min + 30_000))
+        assertEquals(5 * min + 60_000, PowerPolicy.idleUnloadAt(hidden, idleSince = 5 * min, hiddenSince = 0), "hidden first: a minute from idle")
+        assertEquals(2 * min, PowerPolicy.idleUnloadAt(saver.copy(uiHidden = true), idleSince = 0, hiddenSince = 90_000), "saver's two minutes cap it")
+        assertEquals(20_000L, PowerPolicy.idleUnloadAt(hidden.copy(lowMemory = true), idleSince = 0, hiddenSince = 2 * min))
+        assertEquals(10 * min, PowerPolicy.idleUnloadAt(DeviceState(), idleSince = 0, hiddenSince = null))
+    }
+
     @Test fun `services are suggested for stopping only at critical with some running`() {
         assertFalse(PowerPolicy.suggestStoppingServices(hot, 2))
         assertFalse(PowerPolicy.suggestStoppingServices(critical, 0))

@@ -191,6 +191,8 @@ private var trimRegistered = false
 private fun registerTrimCallbacks(context: Context) {
     if (trimRegistered) return
     trimRegistered = true
+    // Snapshots are only a cache of what the cards showed: dropped once the last screen stops (#658).
+    dev.locus.core.markdown.ScreenRelease.watch(context, dev.locus.core.markdown.ScreenHook(onHidden = { ArtifactPreviews.snapshots.clear() }))
     context.registerComponentCallbacks(object : ComponentCallbacks2 {
         override fun onTrimMemory(level: Int) {
             // Snapshots are cheap to redo: drop them once the app is in the background.
