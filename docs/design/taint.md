@@ -191,6 +191,8 @@ Taint is a policy decision inside `AgentLoop`. The system prompt, the tool list 
 
 An MCP result that holds only a picture still taints the run: `mcp_call` is a source by name, and its text (the "[Image 1: …]" lines) is inside the marked block as any other result's. A picture can carry text that reads like instructions; a model that sees it is told, after the block's note, to treat text in the pictures as information. A model not known to see images never gets the picture, whichever model a later request goes to (docs/design/mcp-connectors.md, "Pictures in replies").
 
+An MCP result that holds only a file or only a link taints the run the same way: its "[File 1: …]" or "[Link 1: …]" line is inside the marked block. A link's host never becomes a named host, since only what the user typed names one, and tapping the link in the step row goes through `LinkGuard` as text written after outside content (docs/design/mcp-connectors.md, "Files and links in replies"; `McpCallFilesTest`).
+
 ## fetch_url
 
 - **Private addresses.** The host is resolved, and the request is refused when the host is (or resolves to) any of these:
