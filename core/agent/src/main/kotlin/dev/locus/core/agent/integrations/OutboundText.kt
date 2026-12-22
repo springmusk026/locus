@@ -33,9 +33,28 @@ object OutboundText {
      */
     internal const val URL_CHARS = "A-Za-z0-9\\-._~:/?#@!$&*+,;=%"
 
-    /** A web address on a trusted host, read the short way (as [dev.locus.core.agent.Taint.URL] does), with an IPv6 literal allowed. */
+    /** The characters of [URL_CHARS] an authority may hold: all but `/`, `?` and `#`, which end it. */
+    private const val AUTHORITY_CHARS = "A-Za-z0-9\\-._~:@!$&*+,;=%"
+
+    /** Punctuation that is part of a kept address only when it isn't doubled. */
+    private const val PUNCTUATION = "[.,;:!?]"
+
+    /**
+     * What a kept address may hold after its host and port: a path or query, starting with `/` or `?`, in the
+     * characters of [URL_CHARS], read the way the strictest linkifier reads one. A `%` is only part of it as `%XX`, a
+     * punctuation mark only when another doesn't follow it, and a `-` only when two more don't. It ends before the first
+     * other character, and what follows is checked as text. Shared by [WEB_URL], [PATH] and [OutboundGuard]'s tap target.
+     */
+    internal const val URL_TAIL = "(?:/|\\?(?!$PUNCTUATION))" +
+        "(?:[A-Za-z0-9_~/#@$&*+=]|-(?!--)|%[0-9A-Fa-f]{2}|$PUNCTUATION(?!$PUNCTUATION))*+"
+
+    /**
+     * A web address, read the short way (as [dev.locus.core.agent.Taint.URL] does), with an IPv6 literal allowed: its
+     * authority (group 1), up to the first `/`, `?`, `#` or character outside [URL_CHARS], then its path ([URL_TAIL],
+     * group 2).
+     */
     private val WEB_URL = Regex(
-        "(?<![A-Za-z0-9+.-])https?://(?:\\[[0-9A-Fa-f:.]{1,64}+])?+[$URL_CHARS]*+",
+        "(?<![A-Za-z0-9+.-])https?://((?:\\[[0-9A-Fa-f:.]{1,64}+])?+[$AUTHORITY_CHARS]*+)((?:$URL_TAIL)?+)",
         RegexOption.IGNORE_CASE,
     )
 
@@ -43,7 +62,7 @@ object OutboundText {
     private val RUN = Regex("(?<![\\p{L}\\p{N}\\p{M}-])[\\p{L}\\p{N}\\p{M}-]++(?:\\.[\\p{L}\\p{N}\\p{M}-]++)++")
 
     /** The path after a bare trusted host. */
-    private val PATH = Regex("[/?#][$URL_CHARS]*+")
+    private val PATH = Regex(URL_TAIL)
 
     /** A scheme and its colon, when something other than a space follows. */
     private val SCHEME = Regex("(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]{0,31}+):(?=\\S)")
@@ -57,6 +76,9 @@ object OutboundText {
         "mailto", "sms", "smsto", "mms", "mmsto", "tel", "callto", "facetime", "geo", "market", "android-app",
         "tg", "matrix", "sip", "sips", "xmpp", "irc", "ircs", "magnet", "skype", "whatsapp", "viber",
     )
+
+    /** What ends an authority as every parser reads it. */
+    private const val AUTHORITY_END = "/?#"
 
     /** Sentence punctuation after an address, which renderers leave out of it. */
     private const val TRAILING = ".,;:!?*_~"
@@ -97,7 +119,7 @@ object OutboundText {
         val web = WEB_URL.findAll(text).mapNotNull { m ->
             val link = m.value.trimEnd(*TRAILING.toCharArray())
             val host = LocalNetwork.plainHostOf(link)
-            if (host != null && trust(host)) m.range.first until m.range.first + link.length else null
+            if (host != null && wholeAuthority(text, m) && trust(host)) m.range.first until m.range.first + link.length else null
         }.toList()
         // Both lists grow in text order, so whether a run starts inside a kept span is a search, not a scan.
         val webEnds = web.map { it.last }
@@ -117,15 +139,33 @@ object OutboundText {
         }
     }
 
+    /**
+     * Whether the authority of [web], a [WEB_URL] match in [text], is all of it as any parser reads it: one that ends in
+     * punctuation is followed by nothing but a space or the end, and no `@` follows it before a path, query, fragment
+     * or space, which would make it user info before another host.
+     */
+    private fun wholeAuthority(text: String, web: MatchResult): Boolean {
+        val (authority, tail) = web.destructured
+        val end = web.range.last + 1
+        val punctuated = authority.lastOrNull()?.let { it in TRAILING } != false
+        if (tail.isNotEmpty()) return !punctuated
+        var i = end
+        while (i < text.length && text[i] !in AUTHORITY_END && !text[i].isWhitespace()) i++
+        return (!punctuated || text.getOrNull(end)?.isWhitespace() != false) && '@' !in text.substring(end, i)
+    }
+
     /** Whether [at] falls inside one of [web] (sorted, not overlapping; [ends] their last indexes). */
     private fun inWeb(web: List<IntRange>, ends: List<Int>, at: Int): Boolean {
         val i = ends.binarySearch(at).let { if (it >= 0) it else -it - 1 }
         return i < web.size && at in web[i]
     }
 
-    /** Whether [run] in [text] is a whole host on its own, where a link would start: not the domain of an address with `@`. */
-    private fun bareHost(text: String, run: MatchResult) =
-        hostPart(run.value)?.let { it.trustable && it.text == run.value } == true && text.getOrNull(run.range.first - 1) != '@'
+    /**
+     * Whether [run] in [text] is a whole host on its own, where a link would start: not the domain of an address with
+     * `@`, and not the end of a longer label ([OutboundLabels.inLabel]).
+     */
+    private fun bareHost(text: String, run: MatchResult) = hostPart(run.value)?.let { it.trustable && it.text == run.value } == true &&
+        text.getOrNull(run.range.first - 1) != '@' && !OutboundLabels.inLabel(text, run.range.first)
 
     /** [segment] with its schemes, IPv6 literals and untrusted hosts broken; [afterKept]: it follows a kept address. */
     private fun defang(segment: String, trust: (String) -> Boolean, afterKept: Boolean): String {
@@ -141,7 +181,7 @@ object OutboundText {
             val host = hostPart(m.value)
             when {
                 host == null -> m.value
-                host.trustable && trust(host.text) -> host.text + m.value.substring(host.text.length).replace(".", DOT)
+                host.trustable && !OutboundLabels.inLabel(literals, m.range.first) && trust(host.text) -> host.text + m.value.substring(host.text.length).replace(".", DOT)
                 OutboundFileNames.isFileName(literals, m.range, afterKept) -> m.value
                 else -> m.value.replace(".", DOT)
             }

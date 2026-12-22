@@ -184,7 +184,7 @@ class ReachMeOutbox(
         val now = clock()
         work.schedule(now + OutboxPolicy.STALE_SENDING_MS)
         dao.update(rows.map { it.copy(state = ReachMeOutboxEntity.SENDING, updatedAt = now) })
-        val message = OutboxDigest.of(rows)
+        val message = OutboxDigest.of(rows.map(::linkSafe))
         val outcome = try {
             val guard = guardFor(rows.filter { it.id.startsWith(LINK_SAFE_PREFIX) }.map { it.body })
             ReachMe.send(http, secrets, message.title, message.body, only = setOf(channel), guard = guard).firstOrNull { it.channel == channel }
@@ -202,8 +202,8 @@ class ReachMeOutbox(
      * ([dev.locus.core.data.agent.AgentRunner.forChannels]): every send of one goes as link-safe plain text, checked
      * again after each channel cuts it (and after a digest cuts each result), trusting only the hosts still intact in
      * the whole results as stored. Titles don't add trusted hosts: a host only in a title is shown as text. Only rows
-     * whose id starts with [LINK_SAFE_PREFIX] were stored link-safe; older rows add no trusted hosts, so their
-     * addresses go out as text.
+     * whose id starts with [LINK_SAFE_PREFIX] were stored link-safe; older rows add no trusted hosts, and are made
+     * link-safe with none before they go into a message ([linkSafe]), so their addresses go out as text.
      */
     private fun guardFor(texts: List<String?>) = OutboundGuard.keepingHostsIn(texts)
 
@@ -224,5 +224,16 @@ class ReachMeOutbox(
 
         /** Starts the id of a row whose texts were made link-safe before they were stored; older rows have a bare UUID. */
         const val LINK_SAFE_PREFIX = "safe-"
+
+        /**
+         * [row] as it goes into a message: as stored when it was stored link-safe ([LINK_SAFE_PREFIX]); otherwise its
+         * title and text made link-safe with no trusted host first, so a host another row in the same digest trusts
+         * doesn't keep its addresses.
+         */
+        private fun linkSafe(row: ReachMeOutboxEntity): ReachMeOutboxEntity {
+            if (row.id.startsWith(LINK_SAFE_PREFIX)) return row
+            val none = OutboundGuard(emptySet())
+            return row.copy(title = row.title?.let(none::text), body = none.text(row.body))
+        }
     }
 }

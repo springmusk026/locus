@@ -110,6 +110,21 @@ class OutboundTextTest {
         "\u00A0", "\u3000", "\u2028", "\u2029", "\u2003", "\u00AB", "\u00BB", "|", "`", "{", "}", "\\", "^", "\u00E9",
     ).flatMap { c -> listOf("https://trusted.com/x${c}evil.com/c?d=S", "trusted.com/x${c}evil.com/c?d=S") }
 
+    /**
+     * Each row: a trusted address, and what follows it that a linkifier ends it before, with an untrusted host after
+     * that; and the part of the row that stays as written.
+     */
+    private val stopsEarly = listOf("/a%z", "/a??", "/a..=", "/a!!", "/a.,", "/a---", "#", "/a;;", "/a::", "??").flatMap { c ->
+        listOf("https://trusted.com${c}evil.com/x" to "https://trusted.com${c.takeWhile { it.isLetter() || it == '/' }}",
+            "trusted.com${c}evil.com/x" to "trusted.com${c.takeWhile { it.isLetter() || it == '/' }}")
+    }
+
+    /** Each row: an address whose authority isn't well formed, so no part of it is kept. */
+    private val malformedAuthority = listOf(
+        "https://trusted.com%zevil.com/x", "https://trusted.com:80:90/evil.com", "https://trusted.com..evil.com/x",
+        "https://trusted.com./evil.com/x", "https://trusted.com,/evil.com/x", "https://trusted.com:/evil.com/x",
+    )
+
     /** Every input the link check's own tests hold back (NotificationLinksTest's unusualLinks and evasive). */
     private val linkCheckRows = listOf(
         "[Open](https://SECRET.evil.com/S)x.trusted.com",
@@ -176,7 +191,7 @@ class OutboundTextTest {
 
     @Test
     fun `no untrusted address is left in any form`() {
-        for (row in untrusted + linkCheckRows + endsEarly) {
+        for (row in untrusted + linkCheckRows + endsEarly + stopsEarly.map { it.first } + malformedAuthority) {
             assertLinkSafe(OutboundText.neutralise(row, trusted), trusted, row)
             assertLinkSafe(OutboundText.neutralise(row, emptySet()), emptySet(), row)
         }
@@ -202,6 +217,38 @@ class OutboundTextTest {
             assertTrue(sent.startsWith(row.substringBefore("/x") + "/x"), "$row -> $sent")
             assertTrue("[.]com/c?d=S" in sent && "evil.com" !in sent, "$row -> $sent")
         }
+    }
+
+    @Test
+    fun `a trusted address ends where a linkifier ends it, and what follows is checked as text`() {
+        for ((row, kept) in stopsEarly) {
+            val sent = OutboundText.neutralise(row, trusted)
+            assertTrue(sent.startsWith(kept), "$row -> $sent")
+            assertFalse("evil.com" in sent, "$row -> $sent")
+            assertLinkSafe(sent, trusted, row)
+            assertEquals(sent, OutboundText.neutralise(sent, trusted), row)
+        }
+        for (row in malformedAuthority) {
+            val sent = OutboundText.neutralise(row, trusted)
+            assertFalse("https://" in sent || "evil.com" in sent, "$row -> $sent")
+            assertLinkSafe(sent, trusted, row)
+            assertEquals(sent, OutboundText.neutralise(sent, trusted), row)
+        }
+        // A fragment after a path, a single punctuation mark, a `%XX` and a dash or two stay part of it.
+        for (row in listOf("https://trusted.com/a#b.c", "trusted.com/a?b=1.2", "https://trusted.com/a%2Fb.c", "https://trusted.com/a--b.c")) {
+            assertEquals(row, OutboundText.neutralise(row, trusted), row)
+        }
+    }
+
+    @Test
+    fun `a host that goes on a label before it is not trusted`() {
+        val named = setOf("app.trusted.com")
+        for (row in listOf("x_app.trusted.com/secret", "see x_app.trusted.com", "https://trusted.com/a_ x_app.trusted.com")) {
+            val sent = OutboundText.neutralise(row, named)
+            assertTrue("x_app[.]trusted[.]com" in sent, "$row -> $sent")
+            assertEquals(sent, OutboundText.neutralise(sent, named), row)
+        }
+        assertEquals("app.trusted.com/secret", OutboundText.neutralise("app.trusted.com/secret", named))
     }
 
     @Test
@@ -385,7 +432,7 @@ class OutboundTextTest {
 
     @Test
     fun `making text link-safe twice changes nothing`() {
-        for (row in untrusted + linkCheckRows + trustedRows.map { it.first } + mixedRows.map { it.first }) {
+        for (row in untrusted + linkCheckRows + trustedRows.map { it.first } + mixedRows.map { it.first } + stopsEarly.map { it.first } + malformedAuthority) {
             val once = OutboundText.neutralise(row, trusted)
             assertEquals(once, OutboundText.neutralise(once, trusted), row)
             assertEquals(once, OutboundText.neutralise(once, OutboundText.intactHosts(once)), row)

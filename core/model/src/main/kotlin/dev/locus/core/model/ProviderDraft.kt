@@ -101,13 +101,13 @@ object ProviderDrafts {
     /** A provider_draft call as the chat's card shows it: the name and destination host it asked for. */
     data class Call(val name: String, val host: String)
 
-    /** [argumentsJson] of a provider_draft call as a [Call]; null when it can't be read. */
+    /** [argumentsJson] of a provider_draft call as a [Call]; null when it can't be read or would be refused ([savedHost]). */
     fun call(argumentsJson: String): Call? {
         val args = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(argumentsJson) as? kotlinx.serialization.json.JsonObject }.getOrNull() ?: return null
         fun str(k: String) = (args[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
-        val api = ProviderDraftApi.of(str("api_type"))
+        val api = ProviderDraftApi.of(str("api_type")) ?: return null
         val host = savedHost(api, str("base_url")) ?: return null
-        return Call(str("name")?.takeIf { it.isNotEmpty() }?.take(MAX_NAME) ?: api?.label ?: "Provider", host)
+        return Call(str("name")?.takeIf { it.isNotEmpty() }?.take(MAX_NAME) ?: api.label, host)
     }
 
     /** What a provider_draft address must start with: a scheme and `//`. */
@@ -131,9 +131,10 @@ object ProviderDrafts {
 
     /**
      * The host a provider_draft call for [api] with base_url [given] saves its draft for, as the approval and the
-     * chat's card name it; null when the address would be refused.
+     * chat's card name it; null when the draft would be refused for its address or its API type (null: unknown).
      */
     fun savedHost(api: ProviderDraftApi?, given: String?): String? {
+        if (api == null) return null
         val url = baseUrl(api, given)
         return address(api, url).checked.url?.takeIf { SCHEME.containsMatchIn(url) }?.let(LocalNetwork::hostOf)
     }

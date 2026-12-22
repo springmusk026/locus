@@ -160,6 +160,23 @@ class ReachMeOutboxTest {
     }
 
     @Test
+    fun `in a digest, an older row's address on a host a newer row trusts is still sent as text`() = runTest {
+        down += telegram
+        outbox.deliver("t", "c", "Plan", "See https://docs.example.org/plan")
+        db.reachMeOutboxDao.insert(listOf(oldRow("Old https://docs.example.org/old").copy(title = "Open docs.example.org/t")))
+        down.clear()
+        requests.clear()
+        now += 2 * minute
+        outbox.flush()
+        val digest = sentTo(telegram).single().text()
+        assertTrue("Locus: 2 results" in digest, digest)
+        assertTrue("https://docs.example.org/plan" in digest, digest)
+        assertFalse("https://docs.example.org/old" in digest, digest)
+        assertTrue("hxxps[:]//docs[.]example[.]org/old" in digest, digest)
+        assertTrue("docs[.]example[.]org/t" in digest, digest)
+    }
+
+    @Test
     fun `a host in a result's title isn't trusted, only those left intact in its text`() = runTest {
         outbox.deliver("t", "c", "Open evil.example/x", "See https://docs.example.org/plan")
         val title = sentTo(ntfy).single().headers["Title"]!!

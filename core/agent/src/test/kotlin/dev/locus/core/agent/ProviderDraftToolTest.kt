@@ -144,6 +144,11 @@ class ProviderDraftToolTest {
         val notAzure = args(name = "Azure", api = "anthropic", url = azureUrl)
         assertEquals(ApprovalLineText(ApprovalPhrase.DRAFT_PROVIDER, "Azure"), line(notAzure))
         assertEquals(null, card(notAzure))
+        // An API type the tool refuses names no host either.
+        val unknown = args(name = "X", api = "made_up", url = "https://api.groq.com/openai/v1")
+        assertTrue("api_type" in refused(tool, unknown))
+        assertEquals(ApprovalLineText(ApprovalPhrase.DRAFT_PROVIDER, "X"), line(unknown))
+        assertEquals(null, card(unknown))
     }
 
     @Test

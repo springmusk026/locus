@@ -1,6 +1,7 @@
 package dev.locus.core.data.integrations
 
 import android.app.Application
+import android.net.Uri
 import android.text.SpannableString
 import android.text.style.URLSpan
 import android.text.util.Linkify
@@ -31,6 +32,41 @@ class OutboundLinkifyTest {
         "Updated build.gradle.kts.", "Wrote notes.txt", "Changed app.config.json and settings.yaml", "Opened Main.kt and report.pdf",
         "locus-0.5.0.json", "See src/Main.kt:42 and src/Main.kt:42:7.", "Moved ../src/Main.kt", "Read ./app.config.json",
     )
+
+    /** A trusted address, then what a linkifier may end it before, then an untrusted host. */
+    private val stopsEarly = listOf("/a%z", "/a??", "/a..=", "/a!!", "/a.,", "/a---", "#", "??").flatMap { c ->
+        listOf("https://example.com${c}evil.com/x", "example.com${c}evil.com/x")
+    } + listOf(
+        "https://example.com%zevil.com/x", "https://example.com:80:90/evil.com", "https://example.com..evil.com/x",
+        "https://example.com./evil.com/x", "x_app.example.com/secret",
+    )
+
+    /** Every ASCII punctuation mark. */
+    private val punctuation = (33..126).map { it.toChar() }.filterNot { it.isLetterOrDigit() }
+
+    /** A trusted address with one or two punctuation marks between it and an untrusted host, with and without a path. */
+    private val combinations = (punctuation.map { "$it" } + punctuation.flatMap { p -> punctuation.map { q -> "$p$q" } }).flatMap { pq ->
+        listOf("https://example.com/a", "example.com/a", "https://example.com", "example.com").map { "$it${pq}evil.com/x" }
+    }
+
+    /** The host of each link Android makes in [text]. */
+    private fun hosts(text: String): List<String?> = links(text).map { Uri.parse(it).host?.lowercase() }
+
+    private fun onExample(host: String?) = host == "example.com" || host?.endsWith(".example.com") == true
+
+    @Test
+    fun `a trusted address links only to its own host`() {
+        // Raw, some of these do link elsewhere, so a clean result below is the guard's doing.
+        assertTrue(combinations.any { row -> hosts(row).any { !onExample(it) } })
+        assertTrue(hosts("https://example.com/a%zevil.com/x").any { !onExample(it) })
+        val guard = OutboundGuard(setOf("example.com"))
+        val wrong = (stopsEarly + combinations).mapNotNull { row ->
+            val sent = guard.text(row)
+            val others = hosts(sent).filterNot(::onExample)
+            if (others.isEmpty()) null else "$row -> $sent: $others"
+        }
+        assertEquals(emptyList(), wrong)
+    }
 
     private fun links(text: String): List<String> {
         val spannable = SpannableString(text)

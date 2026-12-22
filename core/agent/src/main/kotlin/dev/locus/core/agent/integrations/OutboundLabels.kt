@@ -49,6 +49,9 @@ internal object OutboundLabels {
             labels[i + IPV4_PARTS - 1].takeWhile(Char::isDigit).length in digits
     } ?: -1
 
+    /** Whether a word at [at] in [text] goes on a label before it: a `_` before it, which linkifiers read as part of a host. */
+    fun inLabel(text: String, at: Int) = text.getOrNull(at - 1) == '_'
+
     /** Combining marks, which labels in many scripts carry. */
     private val MARKS = setOf(Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK).map { it.toInt() }.toSet()
 }
