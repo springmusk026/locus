@@ -29,9 +29,8 @@ class ChainedMigrationTest {
 
     private val current = delegate.version
 
-    /** Room's auto-migrations, then the manual ones in the order DatabaseModule's addMigrations lists them. */
-    private val migrations: List<Migration> = database.createAutoMigrations(emptyMap()) +
-        listOf(ActivitySearchMigration, RunRetentionMigration, QuietRunsMigration, ReachMeOutboxMigration, TaskRunIndexMigration)
+    /** Room's auto-migrations, then the manual ones [DatabaseModule] registers. */
+    private val migrations: List<Migration> = database.createAutoMigrations(emptyMap()) + MANUAL_MIGRATIONS
 
     /** The migrations a phone on [from] takes, one version at a time, as Room's migration path finds them. */
     private fun path(from: Int): List<Migration> = (from until current).map { v ->
@@ -61,7 +60,8 @@ class ChainedMigrationTest {
             run(ExportedSchema(from).createAll())
             run(rows)
         }
-        val counts = rowCounts(db)
+        val columns = db.rows(TABLES).filterNot { "_fts" in it }.associateWith { db.rows("SELECT name FROM pragma_table_info('$it');") }
+        val before = contents(db, columns)
         val recorded = RecordingConnection()
         runBlocking {
             path(from).forEach { it.migrate(recorded) }
@@ -77,12 +77,17 @@ class ChainedMigrationTest {
         val fresh = Sqlite3(tmp.newFile("fresh$from.db")).apply { run(ExportedSchema(current).createAll()) }
         assertEquals(fresh.rows(OBJECTS), db.rows(OBJECTS))
         for (table in fresh.rows(TABLES)) assertEquals(fresh.rows(shape(table)), db.rows(shape(table)), table)
-        assertEquals(counts, rowCounts(db).filterKeys { it in counts })
+        assertEquals(before, contents(db, columns))
+        // Search finds the rows from before the update, and each index holds what its table holds.
+        assertEquals("1", db.run("SELECT COUNT(*) FROM message_fts WHERE message_fts MATCH 'adiós';"))
+        assertEquals("1", db.run("SELECT COUNT(*) FROM audit_fts WHERE audit_fts MATCH 'listing';"))
+        for (fts in listOf("message_fts", "audit_fts")) db.run("INSERT INTO $fts($fts, rank) VALUES ('integrity-check', 1);")
         assertEquals(emptyList(), db.rows("PRAGMA foreign_key_check;"))
     }
 
-    private fun rowCounts(db: Sqlite3): Map<String, String> =
-        db.rows(TABLES).filterNot { it.contains("_fts_") }.associateWith { db.run("SELECT COUNT(*) FROM `$it`;") }
+    /** Each table's rows in the [columns] it had before the update. */
+    private fun contents(db: Sqlite3, columns: Map<String, List<String>>): Map<String, List<String>> =
+        columns.mapValues { (table, names) -> db.rows("SELECT ${names.joinToString { "quote(`$it`)" }} FROM `$table`;").sorted() }
 
     /** Records each statement and answers it with no rows, so the migrations run without a database. */
     private class RecordingConnection : SQLiteConnection {
@@ -115,11 +120,11 @@ class ChainedMigrationTest {
 
         /**
          * Columns (by name: ALTER TABLE adds them at the end, and Room doesn't compare order), indices with their
-         * columns, and foreign keys. A nullable column's default of NULL counts as no default, as in Room's check.
+         * columns and direction, and foreign keys. A nullable column's default of NULL counts as no default, as in Room's check.
          */
         fun shape(table: String) = "SELECT name, type, \"notnull\", pk, CASE WHEN \"notnull\" = 0 AND dflt_value = 'NULL' THEN NULL " +
             "ELSE dflt_value END FROM pragma_table_info('$table') ORDER BY name; " +
-            "SELECT il.name, il.\"unique\", il.partial, (SELECT group_concat(ii.name, ',') FROM pragma_index_info(il.name) AS ii) " +
+            "SELECT il.name, il.\"unique\", il.partial, (SELECT group_concat(ii.name || ' ' || ii.\"desc\", ',') FROM pragma_index_xinfo(il.name) AS ii WHERE ii.key) " +
             "FROM pragma_index_list('$table') AS il WHERE il.name NOT LIKE 'sqlite_autoindex_%' ORDER BY il.name; " +
             "SELECT \"table\", \"from\", \"to\", on_update, on_delete FROM pragma_foreign_key_list('$table') ORDER BY \"table\", \"from\";"
 
@@ -131,7 +136,7 @@ class ChainedMigrationTest {
             "INSERT INTO messages (id, conversationId, role, partsJson, createdAt, searchText) VALUES ('m1', 'c', 'USER', '[]', 3, 'hola');" +
             "INSERT INTO messages (id, conversationId, role, partsJson, createdAt, searchText) VALUES ('m2', 'c', 'ASSISTANT', '[]', 4, 'adiós');" +
             "INSERT INTO audit_log (id, conversationId, callId, toolName, argumentsJson, decision, resultPreview, isError, startedAt, finishedAt) " +
-            "VALUES ('a2', 'c', 'k2', 'shell', '{}', 'AUTO_ALLOWED', 'ok', 0, 20, 21), ('a1', 'c', 'k1', 'read_file', '{}', 'AUTO_ALLOWED', 'ok', 0, 10, 11);" +
+            "VALUES ('a2', 'c', 'k2', 'shell', '{}', 'AUTO_ALLOWED', 'a listing', 0, 20, 21), ('a1', 'c', 'k1', 'read_file', '{}', 'AUTO_ALLOWED', 'ok', 0, 10, 11);" +
             "INSERT INTO scheduled_tasks (id, title, prompt, intervalMinutes, enabled, createdAt, lastRunAt) VALUES ('t', 'Inbox', 'Check', 60, 1, 5, 6);" +
             "INSERT INTO task_runs (id, conversationId, startedAt, endedAt, outcome) VALUES ('r', 'c', 6, 7, 'done');" +
             "INSERT INTO usage_events (conversationId, source, createdAt) VALUES ('c', 'chat', 8);" +
