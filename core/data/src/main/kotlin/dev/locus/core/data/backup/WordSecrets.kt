@@ -60,12 +60,13 @@ internal class WordSecrets(private val depth: Int, strictJson: Boolean = true) {
 
     fun word(value: String): Judged {
         // A flag's name holds no blank: `--api-key abc --password=x` is several words, read one by one.
-        val dash = value.length > 1 && value[0] == '-' && value.substringBefore('=').none(Char::isWhitespace)
-        val oneLetter = dash && value[1] in ATTACHED
+        val starts = value.length > 1 && value[0] == '-'
+        val dash = starts && value.substringBefore('=').none(Char::isWhitespace)
+        val attached = if (starts && value[1] in ATTACHED) attached(value) else null
         val assignment = ASSIGNMENT.matchEntire(value)
         return when {
             value.isEmpty() || KeyValues.isPlaceholder(value) -> Judged(null)
-            oneLetter -> attached(value) ?: flag(value)
+            attached != null -> attached
             dash -> flag(value)
             assignment != null -> assignment(assignment.groupValues[1], assignment.groupValues[2])
             HEADER.matches(value) && "://" !in value -> header(value)
@@ -89,7 +90,7 @@ internal class WordSecrets(private val depth: Int, strictJson: Boolean = true) {
 
     /** What follows `-p` in one word: a key, unless it's letters only (`-port`, a name) or a package. */
     private fun attachedKey(rest: String): Judged? = when {
-        rest.all { it.isLetter() || it == '-' } -> null
+        rest.isEmpty() || rest[0].isWhitespace() || rest.all { it.isLetter() || it == '-' } || PASSWORD_FLAG.matches(rest) -> null
         keeps(Keep.PACKAGE, rest) -> Judged(null)
         else -> Judged(values.under(NameKind.KEY, rest))
     }
@@ -103,7 +104,10 @@ internal class WordSecrets(private val depth: Int, strictJson: Boolean = true) {
         val rest = value.substring(eq + 1)
         val kind = KeyNames.of(bare)
         val expect = after(bare)
+        // `--token="Bearer …"` read word by word: the key is the next word.
+        val scheme = kind == NameKind.KEY && rest.trimStart('"', '\'').lowercase() in KeyValues.SCHEMES
         val judged = when {
+            scheme -> Judged(null, next = Expect.Value(NameKind.KEY))
             expect == Expect.Header -> header(rest)
             expect == Expect.User -> Judged(user(rest))
             expect is Expect.Value -> judge(rest, expect)
@@ -164,20 +168,23 @@ internal class WordSecrets(private val depth: Int, strictJson: Boolean = true) {
 
     companion object {
         private const val ATTACHED = "pHue"
+        /** The rest of `-password2`, `-pass1`, `-pin2`: a flag's name, whose value is the next word. */
+        private val PASSWORD_FLAG = Regex("(?:assword|asswd|ass|wd|in|at)[0-9]{0,3}+")
         private val FLAG = Regex("""--?[A-Za-z][A-Za-z0-9_.-]{0,100}+(?:=[\s\S]*+)?""")
-        private val PLAIN_FLAG = Regex("""-[A-Za-z]|-[a-z]{2,7}+|--[a-z]{2,30}+(?:[-_][a-z]{1,30}+){0,8}+""")
+        private val PLAIN_FLAG = Regex("""-[A-Za-z]|--[a-z]{2,30}+(?:[-_][a-z]{1,30}+){0,8}+""")
 
         /**
          * Whether [value], where a key is expected, is the next flag instead: a flag of plain words (`--verbose`, `-y`)
-         * or one with `=`. Anything else that starts with a dash (`-S3cret9`) can be the key, so it goes.
+         * or one with `=`. Anything else that starts with a dash (`-S3cret9`, `-secret`) can be the key, so it goes.
          */
-        private fun nextFlag(value: String): Boolean = PLAIN_FLAG.matches(value) || ('=' in value.dropLast(1) && FLAG.matches(value))
+        private fun nextFlag(value: String): Boolean = PLAIN_FLAG.matches(value.substringBefore('='))
 
         private val ASSIGNMENT = Regex("""([A-Za-z_][A-Za-z0-9_.]{0,200}+)=([\s\S]*+)""")
         private val HEADER = Regex("""([A-Za-z][A-Za-z0-9_-]{0,100}+):([ \t]*+)([\s\S]*+)""")
 
         private val UID_GID = Regex("\\d{1,10}+:\\d{1,10}+")
-        private val HEADER_NAME = Regex("[A-Za-z]{1,30}+(?:-[A-Za-z]{1,30}+){1,6}+")
+        /** A header's name where a header's value could be: `X-…`, or a well-known one. Any other word can be the key. */
+        private val HEADER_NAME = Regex("(?i:x(?:-[a-z]{1,20}+){1,5}+|(?:proxy-)?authorization|api-key|cookie)")
         private val HEX_REVISION = Regex("[0-9a-f]{7,12}|[0-9a-f]{40}")
         private val REVISIONS = setOf("rev", "ref", "commit", "sha", "branch", "revision")
         private val NOT_KEY_FILES = setOf("api", "password", "passwd", "pass", "pwd", "token", "secret", "access")

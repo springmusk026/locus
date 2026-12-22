@@ -42,6 +42,14 @@ class CommandLineKeysReviewTest {
     }
 
     @Test
+    fun `a numbered password flag and a list of tokens lose their values, as before`() {
+        gone("srv -password2 hunter2 -pass1 abc123", emptyList(), "hunter2", "abc123")
+        gone("srv --api-key #zz9pw", emptyList(), "zz9pw")
+        gone("ssh box 'a; srv --api-key abc123'x'", emptyList(), "abc123")
+        gone("srv --tokens hunter2 TOKENS=abc123", listOf("--tokens=zz9pw"), "hunter2", "abc123", "zz9pw")
+    }
+
+    @Test
     fun `finding 2 - an argument of several words is read word by word even when the whole word changed`() {
         gone(null, listOf("--api-key abc123 --password=hunter22"), "abc123", "hunter22")
     }
@@ -82,7 +90,7 @@ class CommandLineKeysReviewTest {
         listOf(
             "npx -y -p @scope/pkg bin", "docker run -u 1000:1000 img", "srv --no-auth /workspace",
             "srv --ssh-key ~/.ssh/id_ed25519 --tls-key /etc/ssl/srv.key", "srv --rev 3f9a2b1c", "srv --commit=3f9a2b1c",
-            "npm i git+https://github.com/x/y#3f9a2b1c3f9a2b1c3f9a2b1c3f9a2b1c3f9a2b1c", "npx github:x/y@3f9a2b1c",
+            "npm i git+https://github.com/x/y#3f9a2b1c3f9a2b1c3f9a2b1c3f9a2b1c3f9a2b1c", "npx github:x/y@3f9a2b1c", "uvx --from git+ssh://github.com/x/y@3f9a2b1c4d srv", "srv --prompt-tokens 200",
         ).forEach(::kept)
         assertEquals("srv --api-key REMOVED", CommandLineSecrets.line("srv --api-key /run/k"), "a path under an API key's name still goes")
     }
@@ -92,7 +100,7 @@ class CommandLineKeysReviewTest {
         listOf(
             "bash -c 'if [ \"\$X\" = 1 ]; then npx srv; fi'", "bash -c 'if [[ \"\$X\" == y ]]; then srv; fi'",
             "srv --token-audience https://api.example --cookie-jar /tmp/c --signature-algorithm RS256 --api-key-header X-API-Key",
-            "TOKEN_REFRESH_SECONDS=300 srv", "srv --password \$db_password", "srv http://gitea:3000/org/repo@abc1234 http://mcp:8080/users/@me",
+            "TOKEN_REFRESH_SECONDS=300 srv", "srv http://gitea:3000/org/repo@abc1234 http://mcp:8080/users/@me",
         ).forEach(::kept)
     }
 
@@ -102,6 +110,10 @@ class CommandLineKeysReviewTest {
         gone("srv https://h.example/cb#$hex https://h.example/u@$hex", emptyList(), hex)
         gone("srv --token -abcdefghij", emptyList(), "abcdefghij")
         gone("srv --auth-header abc123def", emptyList(), "abc123def")
+        gone("srv --password -secret end", emptyList(), "secret")
+        gone("srv --auth-header correct-horse-battery-staple", emptyList(), "horse")
+        gone(null, listOf("--password", "\$correct_horse"), "correct_horse")
+        gone("srv https://admin:12345/x9@db.example.com/p", emptyList(), "12345", "x9")
         gone("srv postgresql://first.last:12/x9@db", emptyList(), "12/x9")
     }
 

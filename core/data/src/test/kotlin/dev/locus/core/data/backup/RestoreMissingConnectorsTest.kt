@@ -67,6 +67,24 @@ class RestoreMissingConnectorsTest {
         assertNull(phone.restore().missingConnectors())
     }
 
+    @Test
+    fun `a notice dismissed after a cleanup that was cut short doesn't come back`() {
+        val phone = Phone(tmp.newFolder())
+        val cutShort = object : RestoreFs() {
+            override fun delete(file: File) = if (file.name == "restore") throw java.io.IOException("stopped") else super.delete(file)
+        }
+        val restore = phone.restore(cutShort)
+        stage(restore, missing)
+        restore.apply()
+        assertEquals(listOf("Brave", "Old", "Zap"), restore.missingConnectors(), "said though the cleanup stopped")
+        restore.clearMissingConnectors()
+        // The next start finishes the cleanup.
+        val next = phone.restore()
+        next.apply()
+        assertFalse(next.root.exists(), "the cleanup is finished")
+        assertNull(next.missingConnectors())
+    }
+
     /** A finished restore that left Brave incomplete, so a later one's record can be told from it. */
     private fun earlierRestore(phone: Phone) {
         val earlier = phone.restore()

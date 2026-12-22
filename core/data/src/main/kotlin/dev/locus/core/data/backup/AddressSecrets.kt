@@ -23,10 +23,13 @@ internal object AddressSecrets {
     /** A host and its port, if any: a name, an IPv6 address in brackets, or a variable in either place. */
     private val HOST = Regex("""(?:\[[0-9A-Fa-f:.%]{2,60}+\]|[^:\[\]]*+)(?::(?:\d{0,5}+|\$[^:]{1,100}+))?""")
 
+    /** `@db.example.com` in a path: a host's name with a top-level domain. */
+    private val HOST_NAME = Regex("""@[A-Za-z0-9-]{1,63}+(?:\.[A-Za-z0-9-]{1,63}+){0,6}+(?<=\.[A-Za-z]{2,20})(?=[:/?#]|$)""")
+
     private val USER_DIGITS = Regex("[A-Za-z0-9_.-]{1,100}+:\\d{1,5}+")
 
     /** A git repository's address and the revision at its end (`git+https://…/repo@3f9a2b1c`), which isn't a key. */
-    private val GIT_REVISION = Regex("""((?:git\+[a-z]{2,6}+://|https://(?:github|gitlab|bitbucket|codeberg)\.[a-z]{2,4}+/)[^\s@#?]{1,500}+)([@#](?:[0-9a-f]{40}|[0-9a-f]{7,12}))""")
+    private val GIT_REVISION = Regex("""((?:git\+[a-z]{2,6}+://(?:git@)?|https://(?:github|gitlab|bitbucket|codeberg)\.[a-z]{2,4}+/)[^\s@#?]{1,500}+)([@#](?:[0-9a-f]{40}|[0-9a-f]{7,12}))""")
 
     /** An address in free text: a scheme, `://`, then up to the next space or quote, without a sentence's last punctuation. */
     val ADDRESS = Regex("""[A-Za-z][A-Za-z0-9+.-]{0,31}+://[^\s"'<>]*[^\s"'<>.,;:!?)\]]""")
@@ -44,9 +47,10 @@ internal object AddressSecrets {
         val authority = rest.substring(0, authorityEnd).substringAfterLast('@')
         val tail = rest.substring(authorityEnd)
         // `user:pa/ss@host`, a password not percent-encoded: where it ends can't be read, so all after the scheme goes.
-        // `postgresql://admin:12345/x@db`: a password of digits reads as a port. Not a web address: `http://gitea:3000/org/repo@v2`.
+        // `postgresql://admin:12345/x@db`: a password of digits reads as a port. In a web address only when a
+        // host name follows the `@` (`https://admin:12345/x@db.example.com`), not a revision (`http://gitea:3000/org/repo@v2`).
         val digitsPassword = '@' in tail.substringBefore('?').substringBefore('#') && USER_DIGITS.matches(authority) &&
-            !url.startsWith("http") && !authority.startsWith("localhost:")
+            !authority.startsWith("localhost:") && (!url.startsWith("http") || HOST_NAME.containsMatchIn(tail))
         val cleaned = if ('@' in tail && (!HOST.matches(authority) || digitsPassword)) REMOVED else authority + afterHost(tail, depth)
         return url.substring(0, schemeEnd) + cleaned
     }

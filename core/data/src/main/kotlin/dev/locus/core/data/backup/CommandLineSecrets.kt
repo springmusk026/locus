@@ -87,7 +87,7 @@ private class CommandRun(private val depth: Int) {
         val (expectBefore, shellBefore) = expect to afterShell
         val whole = judge(words, value)?.first ?: value
         // One argument that holds several words: each is read too, as a command line's would be, after the whole-word pass.
-        val out = if (value.none(Char::isWhitespace)) whole else byWords(whole, expectBefore, shellBefore)
+        val out = if (whole.none(Char::isWhitespace)) whole else byWords(whole, expectBefore, shellBefore)
         pieces += Piece(out, Part.ARG, word = true)
     }
 
@@ -96,10 +96,11 @@ private class CommandRun(private val depth: Int) {
      * made of it. From a `{` or `[` that starts JSON on, it is cleaned as JSON, or goes when it doesn't parse.
      */
     private fun byWords(value: String, expectBefore: Expect, shellBefore: Boolean): String {
-        expect = expectBefore
+        // A value of several words can start with its scheme (`Bearer REMOVED`), which stays.
+        expect = if (expectBefore is Expect.Value && expectBefore.kind != NameKind.PLAIN) Expect.SchemeOrValue(expectBefore.kind) else expectBefore
         afterShell = shellBefore
         val start = JSON_START.find(value)?.range?.first ?: value.length
-        val head = CommandLineSecrets.strict(WORDS.replace(value.substring(0, start)) { m -> piece(m.value) })
+        val head = CommandLineSecrets.strict(eachWord(value.substring(0, start), ::piece))
         val tail = value.substring(start)
         val json = if (tail.isEmpty()) "" else JsonSecrets.clean(tail.trimEnd(), depth + 1)?.plus(tail.substring(tail.trimEnd().length)) ?: ConnectorAddresses.REMOVED
         return head + json
@@ -121,10 +122,12 @@ private class CommandRun(private val depth: Int) {
                 afterShell = false
             }
             // Never run, but read as a command line too: a key pasted after `#` is still a key.
-            ShellWord.Kind.COMMENT -> "#" + CommandLineSecrets.freeText(CommandLineSecrets.line(w.value, depth + 1))
+            ShellWord.Kind.COMMENT -> "#" + (if (expect.isKey()) ConnectorAddresses.REMOVED else CommandLineSecrets.freeText(CommandLineSecrets.line(w.value, depth + 1)))
             ShellWord.Kind.WORD -> if (w.broken) {
                 // From an unclosed quote on, nothing can be read: it goes, and so does the part before it if that holds a key.
-                if (judge(words, w.readable) == null) line.substring(w.start, w.brokenAt) + ConnectorAddresses.REMOVED else ConnectorAddresses.REMOVED
+                val (expectBefore, shellBefore) = expect to afterShell
+                val clean = judge(words, w.readable) == null && byWords(w.readable, expectBefore, shellBefore) == w.readable
+                if (clean) line.substring(w.start, w.brokenAt) + ConnectorAddresses.REMOVED else ConnectorAddresses.REMOVED
             } else {
                 quoted(w, source)
             }
@@ -136,7 +139,7 @@ private class CommandRun(private val depth: Int) {
         val (expectBefore, shellBefore) = expect to afterShell
         val judged = judge(words, w.value)
         val whole = judged?.first ?: w.value
-        val out = if (w.value.none(Char::isWhitespace)) whole else byWords(whole, expectBefore, shellBefore)
+        val out = if (whole.none(Char::isWhitespace)) whole else byWords(whole, expectBefore, shellBefore)
         return when {
             out == w.value -> source
             out == whole && judged != null -> write(out, judged.second, w.quoting)
@@ -156,7 +159,7 @@ private class CommandRun(private val depth: Int) {
         afterShell = SHELLS.contains(value.substringAfterLast('/')) || (afterShell && !nested && value.startsWith("-"))
         val cleaned = judged.value ?: value
         // A name and a scheme waiting for their value (`AUTHORIZATION=Bearer`, `Authorization:Bearer`) hold no key themselves.
-        val waiting = judged.value == null && judged.next != Expect.Word
+        val waiting = cleaned == value && judged.next != Expect.Word
         val out = if (waiting) cleaned else CommandLineSecrets.strict(cleaned)
         return when {
             out == value -> null
@@ -197,7 +200,6 @@ private class CommandRun(private val depth: Int) {
 
     private companion object {
         const val QUOTES = "\"'"
-        val WORDS = Regex("\\S++")
 
         /**
          * Where JSON starts inside an argument: a `{` that starts a word, then a quote, or a `[` with a quote, a brace or
@@ -209,4 +211,24 @@ private class CommandRun(private val depth: Int) {
         /** A shell's flags that include `-c`: the next word is a command line. */
         val SHELL_C = Regex("-[A-Za-bd-z]{0,10}+c[A-Za-z]{0,10}+")
     }
+}
+
+/** Whether a key is expected next, after a key flag or a credential's header. */
+private fun Expect.isKey(): Boolean = (this is Expect.Value && kind != NameKind.PLAIN) || this is Expect.SchemeOrValue
+
+/** [text] with each word through [piece]; a `$(…)` is one word with what it's in, blanks and all. */
+private fun eachWord(text: String, piece: (String) -> String): String {
+    val out = StringBuilder()
+    var at = 0
+    while (at < text.length) {
+        var end = at
+        while (end < text.length && !text[end].isWhitespace()) {
+            val close = if (text.startsWith("$(", end)) ShellWords.substitutionEnd(text, end + 2) else -1
+            end = if (close > 0) close else end + 1
+        }
+        if (end > at) out.append(piece(text.substring(at, end)))
+        at = end
+        while (at < text.length && text[at].isWhitespace()) out.append(text[at++])
+    }
+    return out.toString()
 }

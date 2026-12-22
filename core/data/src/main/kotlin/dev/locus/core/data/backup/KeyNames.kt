@@ -68,7 +68,7 @@ internal object KeyNames {
             words.joinToString("_") in HARMLESS -> NameKind.PLAIN
             last in REFERENCE_WORDS || last in VALUE_WORDS -> suffix(last, before, words)
             // A credential's word anywhere: `GITHUB_TOKEN_RO`, `API_KEY_2`, `--password2`, `--card-number`.
-            words.any(::credential) || pairs(words) -> NameKind.KEY
+            named(words) -> NameKind.KEY
             last == "key" -> key(before)
             last == "code" -> if (before == null || before in CODE_WORDS) NameKind.AMBIGUOUS else NameKind.PLAIN
             last in AMBIGUOUS_WORDS -> NameKind.AMBIGUOUS
@@ -82,6 +82,9 @@ internal object KeyNames {
         last in VALUE_WORDS && (words.dropLast(1).any(::credential) || pairs(words.dropLast(1))) -> NameKind.KEY
         else -> NameKind.PLAIN
     }
+
+    private fun named(words: List<String>): Boolean = words.any(::credential) || pairs(words) ||
+        (words.last() == "tokens" && words.getOrNull(words.size - 2) !in TOKEN_COUNTS)
 
     /** `api key`, `secret key`, `card number` anywhere in a name. */
     private fun pairs(words: List<String>): Boolean =
@@ -105,9 +108,12 @@ internal object KeyNames {
         "tailspin", "hairpin", "linchpin", "kingpin", "tiepin", "pushpin", "unpin",
     )
 
+    /** Before `tokens`, these make it a count: `--max-tokens`, `--prompt-tokens`. */
+    private val TOKEN_COUNTS = setOf("max", "min", "num", "new", "total", "input", "output", "prompt", "completion", "context", "reserve", "budget")
+
     /** Names with a credential's word that are counts or settings of a model's tokens. */
     private val HARMLESS = setOf(
-        "max_tokens", "max_new_tokens", "max_output_tokens", "tokenizer", "token_limit", "tokens", "token_count", "num_tokens",
+        "max_tokens", "max_new_tokens", "max_output_tokens", "tokenizer", "token_limit", "token_count", "num_tokens",
         "max_token", "tokens_limit",
     )
 }
@@ -126,10 +132,10 @@ internal object KeyValues {
     )
 
     /**
-     * `$NAME` (capitals, digits, `_`), `$db_password` (small letters with a `_`) or `${NAME}`: a variable set elsewhere, which holds no key here. `$up3rS3cret` is a
+     * `$NAME` (capitals, digits, `_`) or `${NAME}`: a variable set elsewhere, which holds no key here. `$up3rS3cret` is a
      * value: arguments are passed in single quotes, where nothing expands.
      */
-    private val PLACEHOLDER = Regex("""\$(?:[A-Z_][A-Z0-9_]{0,100}+|[a-z]{1,40}+(?:_[a-z]{1,40}+){1,5}+|\{[A-Za-z_][A-Za-z0-9_]{0,100}+\})""")
+    private val PLACEHOLDER = Regex("""\$(?:[A-Z_][A-Z0-9_]{0,100}+|\{[A-Za-z_][A-Za-z0-9_]{0,100}+\})""")
 
     /** `${NAME:-default}` (or `-`, `=`, `:=`, `+`, `?`): the default can be the key itself. */
     private val WITH_DEFAULT = Regex("""\$\{([A-Za-z_][A-Za-z0-9_]{0,100}+)(:?[-=+?])([^}]{0,4000}+)\}""")

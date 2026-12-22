@@ -212,7 +212,11 @@ class PendingRestore internal constructor(
 
     /** The user has seen the notice naming them. */
     fun clearMissingConnectors() {
-        runCatching { missingFile.delete() }
+        runCatching {
+            missingFile.delete()
+            // A cleanup cut short left the note in the stage: without it, the next start doesn't say it again.
+            if (committed.exists() && !unconfirmed.exists()) missingStaged.delete()
+        }
     }
 
     /** Records that scheduled tasks are about to be cancelled for a restore and must be scheduled again. */
