@@ -54,6 +54,7 @@ Sources reviewed: Claude Code sub-agents and prompt-caching docs; the Claude Age
 - Foreground children run inside the parent job; cancelling the parent cancels them. Background children go in `children[parentId]` and stop on parent cancel.
 - Recovery skips hidden children for the "Continue?" notice and marks them `interrupted`. The parent's dangling `agent_spawn` gets a synthetic result with the agentId.
 - A background child that finishes after the parent turn ended appends a `[sub-agent report]` message and continues the parent (append-only; a setting).
+- **After Stop nothing goes on by itself** (#821). `AgentRunner.stoppedChats` marks a chat the user stopped (Stop, Stop at a budget pause, deleting it). It is set, and checked where a run takes the chat (`takeSlot`), under one lock, so a run Locus starts by itself (a helper's report, a queued message, a taken-over scheduled run's message) either came first and is cancelled, or doesn't start. A finished helper's waiting report is added to the chat without asking the model, and the chat offers Continue. What the user does next lifts the mark: Continue, a new or edited message, Run anyway, answering a parked card, also when it has to wait for the stopped run to end. The mark is in memory only: after a restart nothing goes on by itself.
 - UI: nested rows in the steps card (label, model, live step count, current tool, tokens, status, Steer and Stop); tap to open a read-only transcript. The notification reads "Working · 2 helpers".
 
 ## Caching and cost

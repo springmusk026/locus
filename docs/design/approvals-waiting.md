@@ -61,3 +61,12 @@ Status: built 2026-12-17 (ROADMAP "Next" item 4). Not yet tried on the phone. Co
 **Telegram.** A parked card stays offered to the bot chat, and a press answers it like any other answer. With no foreground service any more, Android may freeze or Doze a background Locus, so a press is picked up when Locus is running again (opened, a scheduled run, remote mode on). The in-app card and the notification are always there.
 
 **Tests.** `ParkedApprovalLoopTest` (core/agent): parking stores nothing of the step and runs nothing; approving runs the parked call once and the rest of the step, with one result message and an unchanged prefix; denying runs nothing even when the tool is allowed by now; a reason reaches the model; a card that now asks for more asks again; a resumed step parks again keeping its results; a moved-on transcript fails without running; closing on dismiss or expiry; `replyFor`'s rules. `ParkedApprovalsTest` (core/data, the full graph): parks and releases the service and wake lock, with the receipt; approving hours later resumes in place; three answers run it once; deny and deny with a reason; survives the process dying (a new runner over the same storage) and resumes there; an answer that arrives while Locus starts; expiry after 7 days and after a restart, never offering Continue; dismiss; a message sent meanwhile waits and goes after; a scheduled run isn't held up; deleting the chat. `AttentionPosterTest`: one notification, never alerting again, after a restart too. Screenshots: `chat-approval-parked`, `chat-approval-parked-expired`.
+
+## Run anyway calls a task ended before finishing
+
+Calls chosen with Run anyway while a task works run at its next step or when its turn ends, one by one. When the task ends first (Stop, an error), every one not finished is offered again, in the order chosen (`ReviewerOverrides.runTaken`, #821), and its card says how far it got (`ReviewerBlock.Interruption`):
+
+- `NOT_STARTED`: "Not run: the task ended first."
+- `CUT_OFF`: its tool had begun. "Stopped before it finished. It may have done part of its work."
+
+None of them runs until the user taps Run anyway again. Results of calls that did finish are stored in the chat. All such cards are shown, not only the latest two. Like the other blocked-call cards they are in memory only.

@@ -41,8 +41,9 @@ internal fun ReviewerBlockChips(
 ) {
     if (blocks.isEmpty()) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        // The latest two; older ones are still in Activity.
-        blocks.takeLast(2).forEach { block ->
+        // The latest two, and every one the task ended before it finished, so the user can still run it (#821). Older
+        // ones are still in Activity.
+        blocks.filterIndexed { i, block -> block.interruption != null || i >= blocks.size - 2 }.forEach { block ->
             // The whole sentence is read; the actions sit beside it while it keeps most of the width, under it otherwise.
             SideOrBelow(
                 Modifier.fillMaxWidth()
@@ -50,12 +51,18 @@ internal fun ReviewerBlockChips(
                     .padding(start = Spacing.md),
                 gap = Spacing.xs,
                 main = {
-                    Text(
-                        stringResource(R.string.chat_reviewer_blocked, dev.locus.core.designsystem.localizedApprovalSummary(block.summary, block.summaryText), block.reason),
-                        Modifier.padding(top = Spacing.sm, bottom = Spacing.sm, end = Spacing.md),
-                        style = LocusType.supporting,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    Column(Modifier.padding(top = Spacing.sm, bottom = Spacing.sm, end = Spacing.md)) {
+                        Text(
+                            stringResource(R.string.chat_reviewer_blocked, dev.locus.core.designsystem.localizedApprovalSummary(block.summary, block.summaryText), block.reason),
+                            style = LocusType.supporting,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        // Chosen to run, but the task ended first: say whether it may have done part of its work.
+                        block.interruption?.let { how ->
+                            val line = if (how == ReviewerBlock.Interruption.CUT_OFF) R.string.chat_reviewer_cut_off else R.string.chat_reviewer_not_run
+                            Text(stringResource(line), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
+                        }
+                    }
                 },
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

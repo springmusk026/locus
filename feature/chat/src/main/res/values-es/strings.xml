@@ -1160,6 +1160,8 @@
     <string name="chat_sync_conflict_dismiss">Descartar</string>
     <string name="chat_reviewer_blocked">Bloqueado: %1$s — %2$s</string>
     <string name="chat_reviewer_queued">Se ejecuta en el siguiente paso</string>
+    <string name="chat_reviewer_not_run">No se ejecutó: la tarea terminó antes.</string>
+    <string name="chat_reviewer_cut_off">Se detuvo antes de terminar. Puede que haya hecho parte de su trabajo.</string>
     <string name="chat_reviewer_run_anyway">Ejecutar de todos modos</string>
     <string name="chat_reviewer_dismiss">Descartar</string>
     <string name="chat_sendwarning_cache_note">Cambiar de modelo inicia una caché de prompt nueva para este chat.</string>

@@ -66,10 +66,39 @@ internal class ReviewerOverrides(
         queued.remove(conversationId)
     }
 
-    /** The run ended (cancelled) with calls still queued: their cards are offered again rather than run. */
+    /** The run ended (cancelled) with calls still queued: their cards are offered again rather than run, where they are. */
     fun offerAgain(conversationId: String) {
         queued.remove(conversationId)?.let { left ->
-            update(conversationId) { st -> st.copy(reviewerBlocks = st.reviewerBlocks.map { b -> if (left.any { it.callId == b.callId }) b.copy(queued = false) else b }) }
+            update(conversationId) { st -> st.copy(reviewerBlocks = st.reviewerBlocks.map { b -> if (left.any { it.callId == b.callId }) b.copy(queued = false, interruption = ReviewerBlock.Interruption.NOT_STARTED) else b }) }
+        }
+    }
+
+    /**
+     * [block]'s card, taken off to run it, back as it was before it ran (#821): just before the calls still queued
+     * after it, so the cards keep the order the user chose them in.
+     */
+    private fun offerOne(conversationId: String, block: ReviewerBlock, how: ReviewerBlock.Interruption) = update(conversationId) { st ->
+        val others = st.reviewerBlocks.filterNot { it.callId == block.callId }
+        val at = others.indexOfFirst { it.queued }.takeIf { it >= 0 } ?: others.size
+        st.copy(reviewerBlocks = others.take(at) + block.copy(queued = false, interruption = how) + others.drop(at))
+    }
+
+    /**
+     * Runs [blocks], taken at the end of a turn ([take]), oldest first, handing each result to [store] as soon as it's
+     * in; stored even when Stop comes meanwhile, since the call ran. Ended part-way (Stop, an error), the call it ended
+     * in is offered again unless it ran ([run]), and the later ones go back to the queue, which the run's end offers
+     * again ([offerAgain]): none of them is lost or run (#821). A refused call ([prepare]) doesn't end it.
+     */
+    suspend fun runTaken(conversationId: String, blocks: List<ReviewerBlock>, store: suspend (Message) -> Unit) {
+        var tried = 0
+        try {
+            for (block in blocks) {
+                tried++
+                val note = run(conversationId, block, midTask = false) ?: continue
+                withContext(NonCancellable) { store(note) }
+            }
+        } finally {
+            if (tried < blocks.size) queued.merge(conversationId, blocks.drop(tried)) { newer, older -> older + newer }
         }
     }
 
@@ -100,15 +129,27 @@ internal class ReviewerOverrides(
      * (they may have changed since). The original call was already answered with the block and history
      * is append-only, so the result reaches the agent as a hidden note: [midTask], a note of its own
      * inside the running task ([ModeNote.ranAnyway]); otherwise on a short user message that starts a
-     * turn. Cancelled before the call finished, its card is offered again.
+     * turn. Ended before the call finished (Stop, an error), its card is offered again, saying whether its tool had
+     * begun ([ReviewerBlock.Interruption]); once it ran, its audit row is written even if Stop comes meanwhile.
      */
     suspend fun run(conversationId: String, block: ReviewerBlock, midTask: Boolean): Message? {
         update(conversationId) { st -> st.copy(reviewerBlocks = st.reviewerBlocks.filterNot { it.callId == block.callId }) }
-        val call = prepare(conversationId, block) ?: return null
-        val startedAt = System.currentTimeMillis()
-        val result = execute(conversationId, block, call, midTask)
-        record(conversationId, block, result, startedAt)
-        return message(conversationId, block, result, midTask)
+        // Ran, or refused (the chat says why): its card stays gone. Anything else that ends this offers it again.
+        var settled = false
+        // Set as its tool begins: ended before that (in prepare, say), it didn't run at all.
+        var began = false
+        try {
+            val call = prepare(conversationId, block)
+            settled = call == null
+            call ?: return null
+            val startedAt = System.currentTimeMillis()
+            val result = execute(conversationId, block, call, midTask) { began = true }
+            settled = true
+            withContext(NonCancellable) { record(conversationId, block, result, startedAt) }
+            return message(conversationId, block, result, midTask)
+        } finally {
+            if (!settled) offerOne(conversationId, block, if (began) ReviewerBlock.Interruption.CUT_OFF else ReviewerBlock.Interruption.NOT_STARTED)
+        }
     }
 
     /** A blocked call as it would run now. */
@@ -132,8 +173,8 @@ internal class ReviewerOverrides(
         return Prepared(tool, args, c).takeIf { refusal == null }
     }
 
-    /** Runs [call], showing its tool while it works; cancelled, the card is offered again. */
-    private suspend fun execute(conversationId: String, block: ReviewerBlock, call: Prepared, midTask: Boolean): ToolResult {
+    /** Runs [call], showing its tool while it works. */
+    private suspend fun execute(conversationId: String, block: ReviewerBlock, call: Prepared, midTask: Boolean, began: () -> Unit): ToolResult {
         update(conversationId) { it.copy(activeTool = call.tool.spec.name) }
         // At a step boundary it runs as one of the step's calls: the run's context under its own call id
         // (its workspace changes go to this turn), with the project scope the loop set. Idle, as before,
@@ -142,13 +183,13 @@ internal class ReviewerOverrides(
         val callContext = if (midTask) coroutineContext[ToolCallContext]?.forCall(block.callId) else null
         return try {
             runCatchingCancellable {
-                // Read inside, so a failed or cancelled history read still offers the card again and clears the tool.
+                // Read inside, so a failed or cancelled history read still offers the card again ([run]) and clears the tool.
                 val context = callContext ?: (ChatScope.element(projects.scopeOf(call.conversation)) + idleGuard(conversationId))
-                withContext(context) { call.tool.execute(call.args) }
+                withContext(context) {
+                    began()
+                    call.tool.execute(call.args)
+                }
             }.getOrElse(::failedResult)
-        } catch (e: CancellationException) {
-            update(conversationId) { st -> st.copy(reviewerBlocks = st.reviewerBlocks.filterNot { it.callId == block.callId } + block.copy(queued = false)) }
-            throw e
         } finally {
             update(conversationId) { it.copy(activeTool = null) }
         }

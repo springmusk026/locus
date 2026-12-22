@@ -241,9 +241,20 @@ data class ReviewerBlock(
     val reason: String,
     /** The user chose Run anyway while the agent was still working; it runs at the task's next step boundary. */
     val queued: Boolean = false,
+    /** The user chose Run anyway, and the task ended (Stop, an error) before the call finished: offered again, saying how far it got (#821). */
+    val interruption: Interruption? = null,
     /** [summary] as data, for the chip to say in the user's language ([ApprovalRequest.summaryText]). */
     val summaryText: dev.locus.core.model.ApprovalLineText? = null,
-)
+) {
+    /** How far a call the user chose to run got before its task ended. */
+    enum class Interruption {
+        /** Its tool never began: running it now runs it once. */
+        NOT_STARTED,
+
+        /** Its tool had begun: it may have done part of its work, so running it again may do that twice. */
+        CUT_OFF,
+    }
+}
 
 /**
  * Owns agent runs for the whole app, outside any screen, so a task keeps going when the user
@@ -372,6 +383,15 @@ class AgentRunner @Inject constructor(
 
     /** Held while a run takes a chat's slot and shows itself running, and by [updateIfIdle]. */
     private val slotLock = Any()
+
+    /**
+     * Chats the user stopped (#821): Stop ([cancel]), Stop at a budget pause, or deleting the chat ([forget]). Until the
+     * user goes on (a run of theirs takes the slot: Send, Continue, Regenerate, Edit, Run anyway, answering a parked
+     * card), no run Locus starts by itself takes the chat ([takeSlot]): not a helper's report, a queued message or a
+     * taken-over scheduled run's message. Set and checked under [slotLock]. Memory only: after a restart nothing
+     * continues by itself anyway.
+     */
+    private val stoppedChats: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** Each waiting approval card's answer, by its key ([ApprovalRequest.key]: chat and call, #521). */
     private val approvals = ConcurrentHashMap<String, CompletableDeferred<dev.locus.core.agent.ApprovalReply>>()
@@ -564,8 +584,36 @@ class AgentRunner @Inject constructor(
     private suspend fun continueWithHelperReports(conversationId: String) {
         if (!settings.current().subagentReportsContinue || jobs.containsKey(conversationId)) return
         if (!subagents.engine.hasUncollected(conversationId)) return
-        start(conversationId, auto = BackgroundStart.HELPER) {}
+        // The user stopped the chat: the reports go in it, and it offers Continue instead of going on (#821).
+        if (!start(conversationId, auto = BackgroundStart.HELPER) {} && conversationId in stoppedChats) keepHelperReports(conversationId)
     }
+
+    /**
+     * Adds a stopped chat's waiting helper reports to it without running ([continueWithHelperReports]), holding its
+     * slot so they never land inside a turn, and offers Continue. Stored, a report is shown and outlives the process.
+     * Nothing when a run holds the chat: that run adds them when it ends. What the user does meanwhile isn't lost:
+     * Continue goes once the hold ends ([resume]), and so does a message sent after the Stop ([queueBehindRun]).
+     */
+    private fun keepHelperReports(conversationId: String) {
+        val hold = holdSlot(conversationId) {
+            val reports = subagents.engine.takeUncollected(conversationId)
+            if (reports.isNotEmpty()) {
+                // Taken means collected: stored even if the hold is cancelled meanwhile.
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { appendHelperReports(conversationId, reports) }
+                update(conversationId) { it.copy(interrupted = true) }
+            }
+        } ?: return
+        keepingReports[conversationId] = hold
+        scope.launch {
+            hold.join()
+            keepingReports.remove(conversationId, hold)
+            // Sent after the Stop, while the hold had the chat: it goes now. One queued before the Stop waits still.
+            if (conversationId !in stoppedChats && queue.has(conversationId)) resume(conversationId, BackgroundStart.QUEUED)
+        }
+    }
+
+    /** A stopped chat's reports being stored ([keepHelperReports]), by chat, while that holds its slot. */
+    private val keepingReports = ConcurrentHashMap<String, kotlinx.coroutines.Job>()
 
     /** Adds finished helpers' reports to the chat as a note for the agent (append-only). */
     private suspend fun appendHelperReports(conversationId: String, reports: List<String>) {
@@ -733,7 +781,15 @@ class AgentRunner @Inject constructor(
      */
     private fun queueBehindRun(conversationId: String, add: () -> Unit): String? {
         add()
+        // Sent after a Stop, while the stopped run (or a scheduled run being taken over) still holds the chat: the user
+        // goes on, so what's queued may go once the chat is free (#821). One queued before the Stop waits still.
+        goOn(conversationId)
         return if (jobs.containsKey(conversationId)) null else resume(conversationId, auto = null)
+    }
+
+    /** The user went on in [conversationId] after a Stop: runs Locus starts by itself may take it again ([stoppedChats]). */
+    private fun goOn(conversationId: String) {
+        synchronized(slotLock) { stoppedChats -= conversationId }
     }
 
     /**
@@ -1084,7 +1140,16 @@ class AgentRunner @Inject constructor(
      * any messages still queued (added first). Also how queued messages are sent after Stop or a restart.
      */
     fun resume(conversationId: String) {
-        resume(conversationId, auto = null)
+        // Tapped while a stopped chat's helper reports are being stored, which holds it for a moment: it goes once they're in.
+        val keeping = keepingReports[conversationId]
+        if (resume(conversationId, auto = null) == null && keeping != null) {
+            goOn(conversationId)
+            scope.launch {
+                keeping.join()
+                // As a start of Locus's own, so a Stop tapped since the Continue still wins ([takeSlot]).
+                resume(conversationId, BackgroundStart.QUEUED)
+            }
+        }
     }
 
     /** The run's id; null when the chat already had a turn going, or Android refused the service for an [auto] start. */
@@ -1187,7 +1252,7 @@ class AgentRunner @Inject constructor(
                 runJob(conversationId, record, task, self, block)
             }
         }
-        val started = takeSlot(conversationId, job, replacing) && startHeld(conversationId, auto, record, job)
+        val started = takeSlot(conversationId, job, replacing, automatic = auto != null, goesOn = auto == null && task) && startHeld(conversationId, auto, record, job)
         // Stopped after it started but before its first line ran, runJob never runs: its cleanup does it here.
         if (started) job.invokeOnCompletion { if (!record.ran) scope.launch(start = CoroutineStart.ATOMIC) { endUnstarted(conversationId, record, job) } }
         return if (started) record.id else null
@@ -1274,18 +1339,22 @@ class AgentRunner @Inject constructor(
      * agent continue. After an error, queued messages wait for the user.
      */
     private suspend fun continueWithWaiting(conversationId: String) {
-        // A parked run waits for its answer: what's waiting goes on once that resumes it.
-        while (!parkedSteps.containsKey(conversationId)) {
+        // A parked run waits for its answer: what's waiting goes on once that resumes it. Stopped at a budget pause, the
+        // task doesn't go on: what's waiting stays for the user (#821).
+        while (!parkedSteps.containsKey(conversationId) && conversationId !in stoppedChats) {
+            val reportsContinue = settings.current().subagentReportsContinue
+            // Taken with nothing that can be stopped in between, so a Stop never finds them taken and not yet tried.
             val queued = overrides.take(conversationId)
-            val reports = if (settings.current().subagentReportsContinue) subagents.engine.takeUncollected(conversationId) else emptyList()
+            val reports = if (reportsContinue) subagents.engine.takeUncollected(conversationId) else emptyList()
             val messages = _states.value[conversationId]?.error == null && queue.has(conversationId)
             if (queued.isEmpty() && reports.isEmpty() && !messages) break
             // Taken means collected: the reports are stored even when Stop comes meanwhile, or nothing would ever
             // add them (#814). Storing them never hides the Stop itself.
             val store = suspend { kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { if (reports.isNotEmpty()) appendHelperReports(conversationId, reports) } }
             try {
-                // The turn ended before a step boundary: they run now and start the next turn.
-                queued.forEach { block -> overrides.run(conversationId, block, midTask = false)?.let { conversations.append(it) } }
+                // The turn ended before a step boundary: they run now and start the next turn. Stopped part-way, what ran
+                // is stored and the rest is offered again ([ReviewerOverrides.runTaken]).
+                overrides.runTaken(conversationId, queued) { conversations.append(it) }
             } catch (e: Throwable) {
                 runCatching { store() }.onFailure(e::addSuppressed)
                 throw e
@@ -1332,24 +1401,33 @@ class AgentRunner @Inject constructor(
         }
         // A run the user started that ended while its chat was out of sight says so (docs/design/needs-you.md).
         // Not when a queued message starts the next turn right away: that one says so when it ends.
-        val continues = self.isActive && _states.value[conversationId]?.error == null && queue.has(conversationId)
+        // Not after Stop or an error: those wait in the chat for Send or Discard.
+        val continues = self.isActive && conversationId !in stoppedChats && _states.value[conversationId]?.error == null && queue.has(conversationId)
         if (!continues) scope.launch { notifyRunEnded(conversationId, end, task = taskId != null, scheduled = scheduled) }
         // A helper that finished just as this turn ended.
         scope.launch { continueWithHelperReports(conversationId) }
         // Sent just as the turn was ending (after its last check): start the next turn with it.
-        // Not after Stop or an error: those wait in the chat for Send or Discard.
-        if (self.isActive && _states.value[conversationId]?.error == null && queue.has(conversationId)) scope.launch { resume(conversationId, BackgroundStart.QUEUED) }
+        if (continues) scope.launch { resume(conversationId, BackgroundStart.QUEUED) }
     }
 
     /**
      * The one place a run takes a chat: atomic, so of callers racing on any threads exactly one wins. Taking
      * the slot and showing the run happen together under slotLock, so an older run's last updateIfIdle lands
      * either before both or not at all. A [job] that lost is cancelled.
+     *
+     * A run Locus starts by itself ([automatic]) never takes a chat the user stopped ([stoppedChats]); a task the user
+     * starts ([goesOn]) takes it and lifts that. Both under slotLock, as Stop sets it, so a Stop either comes first
+     * (and this start loses) or finds this run holding the slot (and cancels it).
      */
-    private fun takeSlot(conversationId: String, job: Job, replacing: Job? = null): Boolean {
+    private fun takeSlot(conversationId: String, job: Job, replacing: Job? = null, automatic: Boolean = false, goesOn: Boolean = false): Boolean {
         val won = synchronized(slotLock) {
-            val taken = if (replacing != null) jobs.replace(conversationId, replacing, job) else jobs.putIfAbsent(conversationId, job) == null
+            val taken = when {
+                automatic && conversationId in stoppedChats -> false
+                replacing != null -> jobs.replace(conversationId, replacing, job)
+                else -> jobs.putIfAbsent(conversationId, job) == null
+            }
             taken.also { won ->
+                if (won && goesOn) stoppedChats -= conversationId
                 // Background helpers' pending approvals and count carry over into the new turn, as do queued messages.
                 // A parked card doesn't: the new run is its answer, or the chat moved on after it expired.
                 if (won) {
@@ -1442,12 +1520,21 @@ class AgentRunner @Inject constructor(
         false
     }
 
+    /**
+     * The user's Stop for [conversationId] (the chat's Stop button; also a temporary chat left running for a day, which
+     * is deleted next): its run and helpers stop, and nothing starts the chat again by itself until the user goes on
+     * ([stoppedChats]).
+     */
     fun cancel(conversationId: String) {
         // Stop in a scheduled run's chat: the user takes it over; it stops at its next step boundary, and its
         // worker records the end (docs/design/scheduled-runs.md). Never cancelled mid-call.
         takeovers[conversationId]?.let { takeOver(conversationId, it) }
-        // Not a scheduled run (its worker owns its end) or a branch switch.
-        jobs[conversationId]?.takeIf { it !in quietJobs }?.cancel()
+        synchronized(slotLock) {
+            // Marked before the run is cancelled, with the slot held still, so nothing slips in between ([takeSlot]).
+            stoppedChats += conversationId
+            // Not a scheduled run (its worker owns its end) or a branch switch.
+            jobs[conversationId]?.takeIf { it !in quietJobs }?.cancel()
+        }
         subagents.engine.cancelChildren(conversationId)
     }
 
@@ -1469,6 +1556,8 @@ class AgentRunner @Inject constructor(
             runRecords.containsKey(conversationId)
 
     suspend fun forget(conversationId: String) {
+        // Nothing starts in a chat that's going, not even what its stopping run's end would start (#821).
+        synchronized(slotLock) { stoppedChats += conversationId }
         // A run stopped before it started keeps nothing in a chat that's going.
         runRecords[conversationId]?.keep = null
         queue.clear(conversationId)
@@ -1782,8 +1871,10 @@ class AgentRunner @Inject constructor(
     fun runAnyway(conversationId: String, callId: String) {
         val block = _states.value[conversationId]?.reviewerBlocks?.firstOrNull { it.callId == callId && !it.queued } ?: return
         if (jobs.containsKey(conversationId)) {
-            update(conversationId) { st -> st.copy(reviewerBlocks = st.reviewerBlocks.map { if (it.callId == callId) it.copy(queued = true) else it }) }
+            update(conversationId) { st -> st.copy(reviewerBlocks = st.reviewerBlocks.map { if (it.callId == callId) it.copy(queued = true, interruption = null) else it }) }
             overrides.enqueue(conversationId, block)
+            // Chosen after a Stop, while the stopped run still holds the chat: the user goes on (#821).
+            goOn(conversationId)
             return
         }
         start(conversationId) {
@@ -2237,7 +2328,7 @@ class AgentRunner @Inject constructor(
             // A loaded skill with a manifest holds the run to it (docs/design/skill-manifests.md).
             skillManifests = dev.locus.core.agent.SkillManifests { library.skillManifest(it) },
             // A background run has nobody to ask: reaching the budget stops it.
-            budgetGate = if (readOnly) BudgetGate { _, _ -> false } else BudgetGate { b, limit -> budgets.ask(conversationId, b, limit) },
+            budgetGate = if (readOnly) BudgetGate { _, _ -> false } else BudgetGate { b, limit -> budgets.ask(conversationId, b, limit).also { goOn -> if (!goOn) synchronized(slotLock) { stoppedChats += conversationId } } },
             // Long tasks summarise themselves at a step boundary before the window fills, and recover from an overflow.
             compaction = compactionSetup(
                 provider, current, directory.price(provider),
