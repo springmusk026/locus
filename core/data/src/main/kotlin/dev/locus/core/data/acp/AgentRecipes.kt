@@ -10,12 +10,17 @@ import dev.locus.core.linux.LinuxEnvironment
 import javax.inject.Inject
 
 /**
- * The agents in [AgentCatalog] that install on the phone, for a Linux update to put back
+ * The agents in [AgentCatalog] that run on the phone, for a Linux update to put back
  * (docs/design/linux-setup.md, "Updates keep your home"): it finds them the way the Agents list does
  * (`command -v` on each program) and installs them again with the same recipe the Install button runs.
+ * A withdrawn agent ([ExternalAgentSpec.phoneWithdrawn]) has no install: its [ExternalAgentSpec.phoneRestore]
+ * links the copy the home kept again, and never deletes or downloads anything.
  */
 class CatalogAgentRecipes @Inject constructor(private val linux: LinuxEnvironment) : LinuxAgentRecipes {
-    private val installable: List<ExternalAgentSpec> get() = AgentCatalog.builtIn.filter { it.installScript() != null }
+    private val installable: List<ExternalAgentSpec> get() = AgentCatalog.builtIn.filter { recipe(it) != null }
+
+    /** What puts [spec] back: its install, or for a withdrawn agent its relink. */
+    private fun recipe(spec: ExternalAgentSpec): String? = spec.installScript() ?: spec.phoneRestore
 
     override suspend fun installed(): List<String> {
         val specs = if (linux.isInstalled) installable.filter { SAFE_NAME.matches(it.binary) && SAFE_NAME.matches(it.id) } else emptyList()
@@ -28,7 +33,7 @@ class CatalogAgentRecipes @Inject constructor(private val linux: LinuxEnvironmen
 
     override fun name(id: String): String? = AgentCatalog.builtIn.firstOrNull { it.id == id }?.name
 
-    override fun script(id: String): String? = installable.firstOrNull { it.id == id }?.installScript()
+    override fun script(id: String): String? = installable.firstOrNull { it.id == id }?.let { recipe(it) }
 
     private companion object {
         const val MARK = "ok:"

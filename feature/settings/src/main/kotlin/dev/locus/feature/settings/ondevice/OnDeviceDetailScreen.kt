@@ -3,6 +3,8 @@ package dev.locus.feature.settings.ondevice
 import dev.locus.core.ui.onDeviceDescriptionText
 import android.content.res.Configuration
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -193,16 +195,7 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
             contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + Spacing.xxl),
         ) {
             item { Header(state, info) }
-            if (state.fit == Fit.Tight || state.fit == Fit.TooLarge) {
-                item {
-                    Banner(
-                        text = fitSentence(state.fit, state.installed?.ramBytes ?: state.selectedOption?.ramBytes, state.memory),
-                        tone = if (state.fit == Fit.TooLarge) Tone.Critical else Tone.Caution,
-                        title = stringResource(state.fit.labelRes),
-                        modifier = Modifier.padding(top = Spacing.md),
-                    )
-                }
-            }
+            if (state.fit == Fit.Tight || state.fit == Fit.TooLarge || state.background != null) item { FitBanners(state) }
             val installed = state.installed
             if (installed != null) {
                 if (installed.loadCrashed) item { LoadCrashedBanner() }
@@ -255,7 +248,7 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
     if (confirmTight) {
         ConfirmSheet(
             title = stringResource(R.string.settings_ondevice_detail_download_anyway_title),
-            message = fitSentence(state.fit, state.selectedOption?.ramBytes, state.memory),
+            message = listOfNotNull(fitSentence(state.fit, state.selectedOption?.ramBytes, state.memory), state.background?.text(LocalResources.current)).joinToString("\n\n"),
             confirmLabel = stringResource(R.string.settings_ondevice_download_anyway),
             onConfirm = { confirmTight = false; actions.download() },
             onDismiss = { confirmTight = false },
@@ -272,6 +265,25 @@ private fun Header(state: DetailUiState, info: ModelInfo) {
             style = LocusType.rowSupporting,
         )
         ModelChips(info.engine, state.fit, info.tools)
+    }
+}
+
+/**
+ * The fit warning when the model is tight or too large, then the note that it goes over Google Play's background
+ * memory limit (#658), titled only when it shows alone. Both are caution, never a block.
+ */
+@Composable
+private fun FitBanners(state: DetailUiState) {
+    val fitBanner = state.fit == Fit.Tight || state.fit == Fit.TooLarge
+    Column(Modifier.padding(top = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        if (fitBanner) {
+            Banner(
+                text = fitSentence(state.fit, state.installed?.ramBytes ?: state.selectedOption?.ramBytes, state.memory),
+                tone = if (state.fit == Fit.TooLarge) Tone.Critical else Tone.Caution,
+                title = stringResource(state.fit.labelRes),
+            )
+        }
+        state.background?.let { BackgroundMemoryBanner(it, titled = !fitBanner) }
     }
 }
 
