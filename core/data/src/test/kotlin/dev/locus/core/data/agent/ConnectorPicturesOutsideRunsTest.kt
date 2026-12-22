@@ -46,7 +46,9 @@ class ConnectorPicturesOutsideRunsTest {
             Role.TOOL to Part.ToolResult("t1", "mcp_call", "[Image 1: image-1.png, 8×8]", images = listOf(picture)),
             Role.ASSISTANT to Part.Text("Sales rose."),
         )
-        parts.forEachIndexed { i, (role, part) -> conversations.append(Message("m$i", chat, role, listOf(part), i + 1L)) }
+        // Now, so the tool result isn't old enough to be cleared (ColdClearing).
+        val now = System.currentTimeMillis()
+        parts.forEachIndexed { i, (role, part) -> conversations.append(Message("m$i", chat, role, listOf(part), now + i)) }
         return chat
     }
 
