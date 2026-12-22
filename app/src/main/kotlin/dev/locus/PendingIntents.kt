@@ -42,7 +42,7 @@ internal class PendingIntents(
     private val keys = java.util.IdentityHashMap<Intent, String>()
 
     /** After the process died, the copies [state] kept, with their whole file lists back. */
-    private val waiting = MutableStateFlow(restored(state.get<ArrayList<Intent>>(KEY).orEmpty()))
+    private val waiting = MutableStateFlow(restored(state.get<Any?>(KEY)))
 
     init {
         // A saved state without an intent is what a replay would start from, so its record can go once one is written.
@@ -131,18 +131,27 @@ internal class PendingIntents(
     }
 
     /**
-     * [saved] copies with their keys and whole file lists put back; lists and records nothing waits for any more
-     * are deleted.
+     * The intents [saved] (what [keep] wrote under [KEY]) held, with their keys and whole file lists put back; lists
+     * and records nothing waits for any more are deleted.
+     *
+     * MainActivity keeps launch extras out of its saved state ([withoutLaunchExtras]), so what is here is what [keep]
+     * wrote before the process died, and each copy keeps its own key and list name: the replay finds its record in
+     * [results] and its files under them (#696, #715). It is still read as if it could be anything: a value that
+     * isn't a list of intents is nothing, at most [MAX_WAITING] are kept, each is cut down again by [savedCopy], and
+     * only a key or list name of the form Locus writes is carried over.
      */
-    private fun restored(saved: List<Intent>): List<Intent> {
-        saved.forEach { copy ->
-            copy.getStringExtra(EXTRA_KEY)?.takeIf { WaitingShareFiles.NAME.matches(it) }?.let { keys[copy] = it }
-            val name = copy.getStringExtra(WaitingShareFiles.EXTRA_LIST) ?: return@forEach
-            files?.read(name)?.let { (streams, clip) -> listed[WaitingShareFiles.restore(copy, streams, clip)] = name }
+    private fun restored(saved: Any?): List<Intent> {
+        val copies = (saved as? List<*>).orEmpty().filterIsInstance<Intent>().takeLast(MAX_WAITING).map { old ->
+            val copy = savedCopy(old)
+            old.getStringExtra(EXTRA_KEY)?.takeIf { WaitingShareFiles.NAME.matches(it) }?.let { keys[copy] = it }
+            old.getStringExtra(WaitingShareFiles.EXTRA_LIST)?.takeIf { WaitingShareFiles.NAME.matches(it) }?.let { name ->
+                files?.read(name)?.let { (streams, clip) -> listed[WaitingShareFiles.restore(copy, streams, clip)] = name }
+            }
+            copy
         }
         files?.keepOnly(listed.values.toSet())
         results?.keepOnly(keys.values.toSet())
-        return saved
+        return copies
     }
 
     companion object {

@@ -3,6 +3,7 @@ package dev.locus.core.agent.mcp
 import dev.locus.core.agent.AgentErrorPhrase
 import dev.locus.core.agent.AgentErrorText
 import dev.locus.core.agent.AgentTextError
+import dev.locus.core.agent.auth.ServerReason
 import io.ktor.client.HttpClient
 import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.get
@@ -179,7 +180,10 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
         val iss = params["iss"]
         if (iss != null && iss != discovery.server.issuer) throw McpAuthException(AgentErrorPhrase.MCP_RESPONSE_UNEXPECTED_SERVER)
         if (iss == null && discovery.server.issParameterSupported) throw McpAuthException(AgentErrorPhrase.MCP_RESPONSE_NO_ISSUER)
-        params["error"]?.let { throw McpAuthException(AgentErrorPhrase.MCP_NOT_COMPLETED, params["error_description"] ?: it) }
+        // The server's own words go through the same cleaning as its token endpoint's ([reason]).
+        if (params["error"] != null) {
+            throw ServerReason.ofRedirect(params)?.let { McpAuthException(AgentErrorPhrase.MCP_NOT_COMPLETED, it) } ?: McpAuthException(AgentErrorPhrase.SIGN_IN_NO_REASON)
+        }
         val code = params["code"] ?: throw McpAuthException(AgentErrorPhrase.MCP_NO_CODE)
         val response = postToken(
             discovery.server.tokenEndpoint,
@@ -249,7 +253,7 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
 
     /**
      * A registration or token response's JSON, or a failure worded by [wording] ("Token request failed (400): …").
-     * Its reason is a JSON error answer's `error_description` (at most [MAX_REASON] characters, credentials scrubbed),
+     * Its reason is a JSON error answer's `error_description` (cleaned by [ServerReason]: at most 200 characters, credentials scrubbed),
      * else its OAuth error code, else the status's name. Nothing else of the answer is ever quoted, and nothing at all
      * of a 2xx or 3xx one: a form-encoded token answer or a server's debug page can carry a token.
      */
@@ -274,12 +278,6 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
         private val TOKEN_REQUEST = Wording(AgentErrorPhrase.MCP_TOKEN_REQUEST_FAILED, AgentErrorPhrase.MCP_TOKEN_REDIRECTED, AgentErrorPhrase.MCP_TOKEN_NOT_JSON)
         private val TOKEN_REFRESH = Wording(AgentErrorPhrase.MCP_TOKEN_REFRESH_FAILED, AgentErrorPhrase.MCP_TOKEN_REDIRECTED, AgentErrorPhrase.MCP_TOKEN_NOT_JSON)
 
-        /** The longest server reason an error quotes. */
-        private const val MAX_REASON = 200
-
-        /** Credentials in a server's reason (a token pattern, `password=…`) never reach the message. */
-        private val scrubber = dev.locus.core.agent.SecretScrubber()
-
         /** The 3xx statuses: a redirect, never followed for the token endpoint. */
         private val REDIRECTS = 300..399
 
@@ -289,7 +287,7 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
         /** A JSON error answer's own reason ([parse]); null when it gives none. */
         private fun reason(obj: JsonObject?): String? {
             fun s(key: String) = (obj?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
-            val description = s("error_description")?.let { scrubber.scrub(it).take(MAX_REASON) }
+            val description = s("error_description")?.let(ServerReason::clean)?.takeIf { it.isNotEmpty() }
             return description ?: s("error")?.takeIf(OAUTH_ERROR_CODE::matches)
         }
 

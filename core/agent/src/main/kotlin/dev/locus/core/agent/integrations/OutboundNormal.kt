@@ -10,7 +10,8 @@ import java.text.Normalizer
  *
  * Prose is left alone where it can be: CJK punctuation between CJK text, and the joiners inside emoji sequences, stay.
  * A look-alike dot next to an ASCII label (`例子。com`, `evil。中国`) is a dot, since an address can mix scripts that
- * way; one between CJK text on both sides can't be told from prose and stays.
+ * way; so is one between labels in other scripts before an `xn--` label or a top-level domain in another script
+ * ([OutboundIdnDots]: `データ。コム`, `例子。中国/x`). Other look-alike dots between CJK text are prose and stay.
  * The steps repeat until nothing changes, so the result is already in this form; text still changing after the last
  * round has what reads as a character reference left in it replaced with U+FFFD, so it stays put too.
  */
@@ -116,7 +117,7 @@ internal object OutboundNormal {
             when {
                 cp in FULLWIDTH_DIGITS || cp in FULLWIDTH_UPPER || cp in FULLWIDTH_LOWER -> out.append((cp - FULLWIDTH_OFFSET).toChar())
                 punct != null && linkish(cps.getOrNull(i - 1)) && linkish(cps.getOrNull(i + 1)) -> out.append(punct)
-                punct == '.' && besideAsciiLabel(cps, i) -> out.append(punct)
+                punct == '.' && (besideAsciiLabel(cps, i) || OutboundIdnDots.joinsLabels(cps, i)) -> out.append(punct)
                 else -> out.appendCodePoint(cp)
             }
         }
