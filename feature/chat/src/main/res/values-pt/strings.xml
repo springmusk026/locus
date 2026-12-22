@@ -2494,6 +2494,7 @@
     <string name="agents_pick_needs_computer">Precisa de um computador vinculado a este projeto</string>
     <string name="agents_pick_failed">Este chat não pode virar o chat de um agente de código.</string>
     <string name="agents_pick_failed_because">Não foi possível iniciar o agente de código: %1$s</string>
+    <string name="agents_open_refused">Não foi possível abrir o chat. O agente ou a máquina não estão mais configurados.</string>
     <string name="agents_pick_more">Mais agentes</string>
     <string name="agents_pick_unavailable">Não podem ser executados aqui</string>
     <string name="agents_pick_current">Agente de código · %1$s</string>
