@@ -158,6 +158,11 @@ class PreparedChild(
     val price: dev.locus.core.model.ModelPrice? = null,
     /** Clear old tool results past a cold-cache boundary ([dev.locus.core.agent.ColdClearing]), as the parent chat does. */
     val coldClearing: Boolean = false,
+    /**
+     * Something its start and report must say: the helper model was switched off, so it runs on the chat's model
+     * instead (docs/design/model-retirements.md). Null for nothing.
+     */
+    val note: String? = null,
 )
 
 /** A helper as its saved chat describes it, for `agent_send`. */
@@ -514,10 +519,12 @@ class SubagentEngine(
     private suspend fun start(run: ChildRun, ctx: ToolCallContext, verb: String): ToolResult {
         if (run.background) {
             // execute() ends every run with a report (a failure as FAILED) and logs what went wrong; only cancellation leaves it.
-            scope.launch { execute(run, ctx) }
+            // It outlives the parent's run, so it is a run of its own for the on-device model it uses (ModelRun, #811).
+            scope.launch { dev.locus.core.llm.asModelRun { execute(run, ctx) } }
             return ToolResult(
                 "$verb ${run.label} in the background (agentId \"${run.agentId}\"). Keep working on other parts; collect its report with " +
-                    "agent_wait({\"ids\": [\"${run.agentId}\"]}). If your turn ends first, its report arrives as a new message.",
+                    "agent_wait({\"ids\": [\"${run.agentId}\"]}). If your turn ends first, its report arrives as a new message." +
+                    run.prepared.note?.let { " $it" }.orEmpty(),
             )
         }
         val result = execute(run, ctx)
@@ -869,7 +876,7 @@ class SubagentEngine(
         // Notes that arrived after the helper's last step boundary never reached it: hand them back.
         val unread = synchronized(run.notes) { run.notesClosed = true; run.notes.toList().also { run.notes.clear() } }
         val snapshot = run.progress.snapshot(synchronized(run.texts) { run.texts.toList() }, synchronized(run.steps) { run.steps.toList() })
-        val body = reportBody(status, reason, snapshot)
+        val body = listOfNotNull(run.prepared.note, reportBody(status, reason, snapshot)).joinToString("\n\n")
         val partial = why != null && !snapshot.isEmpty
         run.update {
             it.copy(status = status, currentTool = null, waitingApproval = false, pendingNotes = 0, finishedAt = clock(), stop = why, partial = partial)

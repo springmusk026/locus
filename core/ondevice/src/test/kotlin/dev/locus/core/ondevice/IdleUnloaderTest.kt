@@ -4,7 +4,10 @@ import dev.locus.core.model.DeviceState
 import dev.locus.core.model.PowerPolicy
 import dev.locus.core.model.ThermalLevel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -15,12 +18,14 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class IdleUnloaderTest {
-    private class Rig(scope: TestScope, idle: Boolean = false, state: DeviceState = DeviceState()) {
+    private class Rig(scope: TestScope, idle: Boolean = false, state: DeviceState = DeviceState(), inUse: Flow<Boolean>? = null) {
         val idle = MutableStateFlow(idle)
         val state = MutableStateFlow(state)
+        /** An agent run holds the model ([RunHolds]), unless [inUse] says otherwise. */
+        val running = MutableStateFlow(false)
         var unloads = 0
         init {
-            IdleUnloader(scope.backgroundScope, this.idle, this.state, now = { scope.testScheduler.currentTime }) {
+            IdleUnloader(scope.backgroundScope, this.idle, this.state, inUse ?: running, now = { scope.testScheduler.currentTime }) {
                 unloads++
                 this.idle.value = false
                 true
@@ -236,6 +241,106 @@ class IdleUnloaderTest {
         rig.state.value = DeviceState(uiHidden = true, lowMemory = true)
         runCurrent()
         assertEquals(1, rig.unloads, "past 20 s from idle already")
+    }
+
+    /** Lets [ms] of virtual time pass and runs what's due. */
+    private fun TestScope.pass(ms: Long) {
+        advanceTimeBy(ms)
+        runCurrent()
+    }
+
+    @Test fun `a hidden background run with a five-minute tool call keeps its model, unloaded a minute after it ends`() = runTest {
+        val rig = Rig(this, idle = false, state = DeviceState(uiHidden = true))
+        rig.running.value = true
+        pass(10_000)
+        // The model answered with a tool call; the call takes five minutes.
+        rig.idle.value = true
+        pass(5 * 60_000L)
+        assertEquals(0, rig.unloads, "not idle while the run waits on its tool")
+        // The final answer, then the run ends.
+        rig.idle.value = false
+        pass(5_000)
+        rig.idle.value = true
+        pass(1_000)
+        rig.running.value = false
+        pass(PowerPolicy.IDLE_UNLOAD_HIDDEN_MS - 1)
+        assertEquals(0, rig.unloads)
+        pass(2)
+        assertEquals(1, rig.unloads, "a minute after the run ended")
+    }
+
+    @Test fun `a live wait for an approval keeps the model, and parking lets the minute start`() = runTest {
+        val rig = Rig(this, idle = true, state = DeviceState(uiHidden = true))
+        rig.running.value = true
+        runCurrent()
+        // The run waits for the user to answer a card for twenty minutes, then parks: its job ends.
+        pass(20 * 60_000L)
+        assertEquals(0, rig.unloads)
+        rig.running.value = false
+        pass(PowerPolicy.IDLE_UNLOAD_HIDDEN_MS - 1)
+        assertEquals(0, rig.unloads)
+        pass(2)
+        assertEquals(1, rig.unloads)
+    }
+
+    @Test fun `low memory mid-run still unloads twenty seconds after the model went idle`() = runTest {
+        val rig = Rig(this, idle = false, state = DeviceState(uiHidden = true))
+        rig.running.value = true
+        rig.idle.value = true
+        pass(10_000)
+        rig.state.value = DeviceState(uiHidden = true, lowMemory = true)
+        pass(PowerPolicy.IDLE_UNLOAD_LOW_MEMORY_MS - 10_000 - 1)
+        assertEquals(0, rig.unloads)
+        pass(2)
+        assertEquals(1, rig.unloads, "20 s from idle, though the run is still going")
+    }
+
+    @Test fun `low memory late in a long tool call unloads at once`() = runTest {
+        val rig = Rig(this, idle = true)
+        rig.running.value = true
+        pass(3 * 60_000L)
+        assertEquals(0, rig.unloads)
+        rig.state.value = DeviceState(lowMemory = true)
+        runCurrent()
+        assertEquals(1, rig.unloads)
+    }
+
+    @Test fun `a run that ends with a screen visible leaves ten minutes from its end`() = runTest {
+        val rig = Rig(this, idle = true)
+        rig.running.value = true
+        pass(PowerPolicy.IDLE_UNLOAD_MS + 4 * 60_000L)
+        assertEquals(0, rig.unloads, "fourteen minutes into a tool call")
+        rig.running.value = false
+        pass(PowerPolicy.IDLE_UNLOAD_MS - 1)
+        assertEquals(0, rig.unloads)
+        pass(2)
+        assertEquals(1, rig.unloads)
+    }
+
+    @Test fun `with two runs using the model only the last one's end counts`() = runTest {
+        val holds = RunHolds()
+        val first = Job()
+        val second = Job()
+        val rig = Rig(this, idle = true, state = DeviceState(uiHidden = true), inUse = holds.holding(flowOf("gemma")))
+        holds.hold(first, "gemma")
+        holds.hold(second, "gemma")
+        pass(2 * 60_000L)
+        first.complete()
+        pass(PowerPolicy.IDLE_UNLOAD_HIDDEN_MS * 3)
+        assertEquals(0, rig.unloads, "the second run still uses it")
+        second.complete()
+        pass(PowerPolicy.IDLE_UNLOAD_HIDDEN_MS - 1)
+        assertEquals(0, rig.unloads)
+        pass(2)
+        assertEquals(1, rig.unloads)
+    }
+
+    @Test fun `a run that used another model doesn't keep this one`() = runTest {
+        val holds = RunHolds()
+        val rig = Rig(this, idle = true, state = DeviceState(uiHidden = true), inUse = holds.holding(flowOf("gemma")))
+        holds.hold(Job(), "qwen")
+        pass(PowerPolicy.IDLE_UNLOAD_HIDDEN_MS + 1)
+        assertEquals(1, rig.unloads)
     }
 
     @Test fun `the stop note says why and what was dropped`() {

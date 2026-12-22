@@ -63,6 +63,10 @@ for Diagnostics.
 - **The banner** shows the error in words. For a model failure, it also shows **Details** and, where they
   apply, **Summarise chat** and **Switch model**. A failure that keeps coming back adds a line saying it's
   probably something in the request, with the chat's size.
+- **A retired model** (#781): a "model not found" refusal for a model its maker switched off on that provider says
+  so, with the day and the replacement, and offers **Switch model** the first time
+  (`RetirementAwareChatModel`, `RunFailure.modelRetired`; docs/design/model-retirements.md). Before the day the
+  provider's own error shows.
 - **Details** (`FailureDetailsSheet`, built from design-system components) lists:
   - provider and model
   - HTTP status ("None (the stream had started)" for a mid-stream failure)

@@ -99,6 +99,90 @@ class VoiceWordsTest {
     }
 
     @Test
+    fun aCodingAgentsWordsAreTheEnglishDefaultsAndEveryLanguageHasItsOwn() {
+        val defaults = dev.locus.feature.chat.agents.AgentVoiceWords()
+        val en = dev.locus.feature.chat.agents.agentVoiceWords(resources("en-US"))
+        assertEquals(defaults, en.copy(editing = defaults.editing, changedFiles = defaults.changedFiles, choices = defaults.choices))
+        // The English resource lists say what the defaults say.
+        assertEquals(defaults.choices.numbers, en.choices.numbers)
+        assertEquals(defaults.choices.ordinals, en.choices.ordinals)
+        assertEquals(defaults.choices.fillers, en.choices.fillers)
+        for (n in listOf(1, 3)) {
+            assertEquals(defaults.editing(n), en.editing(n))
+            assertEquals(defaults.changedFiles(n), en.changedFiles(n))
+        }
+        assertEquals("Editing 3 files", en.editing(3))
+        assertEquals("It changed a file; it's on the screen.", en.changedFiles(1))
+        for (tag in listOf("es", "pt-BR", "zh-Hans-CN")) {
+            val words = dev.locus.feature.chat.agents.agentVoiceWords(resources(tag))
+            assertNotEquals(defaults.permissionTail, words.permissionTail, tag)
+            assertNotEquals(defaults.editing(3), words.editing(3), tag)
+        }
+        assertEquals("Editando 3 archivos", dev.locus.feature.chat.agents.agentVoiceWords(resources("es")).editing(3))
+    }
+
+    @Test
+    fun stopWordsAreUnderstoodInTheAppsLanguageAndInEnglish() {
+        assertEquals(VoiceWords.STOPS, english.stops)
+        for (said in listOf("para", "Detente.", "basta", "stop")) kotlin.test.assertTrue(spanish.isStop(said), said)
+        for (said in listOf("pare", "Parar!", "cancel")) kotlin.test.assertTrue(portuguese.isStop(said), said)
+        for (said in listOf("停止", "停下。", "stop it")) kotlin.test.assertTrue(chinese.isStop(said), said)
+        // A sentence with a stop word in it isn't one.
+        kotlin.test.assertFalse(spanish.isStop("para mañana"))
+        kotlin.test.assertFalse(english.isStop("stop the music"))
+        assertEquals("Deteniendo", spanish.stopping)
+    }
+
+    @Test
+    fun thePermissionPromptNeverEndsWithTheWordThatRefusesIt() {
+        for (tag in listOf("en-US", "es", "pt-BR", "zh-Hans-CN")) {
+            val tail = dev.locus.feature.chat.agents.agentVoiceWords(resources(tag)).permissionTail
+            val voice = voiceWords(resources(tag))
+            val last = tail.split('.', '。').map { it.trim() }.last { it.isNotEmpty() }
+            assertNotEquals(VoiceReply.DENY, VoiceApprovals.parse(last, false, voice.answers), "$tag: $tail")
+            kotlin.test.assertFalse(voice.isStop(last, polite = true), "$tag: $tail")
+        }
+    }
+
+    @Test
+    fun aChoiceIsPickedByItsNumberInTheAppsLanguage() {
+        val request = dev.locus.core.data.acp.AcpElicitation(
+            dev.locus.core.data.acp.AcpElicitation.Mode.FORM, "?", sessionId = "s1",
+            fields = listOf(
+                dev.locus.core.data.acp.AcpElicitField.Choice(
+                    "c",
+                    options = listOf(
+                        dev.locus.core.data.acp.AcpElicitOption("pg", "PostgreSQL"),
+                        dev.locus.core.data.acp.AcpElicitOption("sqlite", "SQLite"),
+                        dev.locus.core.data.acp.AcpElicitOption("mongo", "MongoDB"),
+                    ),
+                ),
+            ),
+        )
+        fun picked(tag: String, said: String) =
+            dev.locus.feature.chat.agents.voiceFill(request, said, dev.locus.feature.chat.agents.agentVoiceWords(resources(tag)).choices)?.said
+        assertEquals("SQLite", picked("es", "la segunda"))
+        assertEquals("MongoDB", picked("es", "la tercera opción, por favor"))
+        assertEquals("SQLite", picked("es", "dos"))
+        assertEquals("SQLite", picked("pt-BR", "a segunda"))
+        assertEquals("MongoDB", picked("pt-BR", "três"))
+        assertEquals("SQLite", picked("zh-Hans-CN", "第二个"))
+        assertEquals("PostgreSQL", picked("zh-Hans-CN", "选第一个"))
+        // English is understood in every language.
+        assertEquals("SQLite", picked("es", "the second one"))
+        val later = dev.locus.core.data.acp.AcpElicitOption("later", "Más tarde")
+        val now = dev.locus.core.data.acp.AcpElicitOption("now", "Ahora")
+        kotlin.test.assertNull(dev.locus.feature.chat.agents.matchChoice(listOf(now, later), "ahora no", dev.locus.feature.chat.agents.agentVoiceWords(resources("es")).choices))
+    }
+
+    @Test
+    fun spanishStopWordsCoverWhatTheScreenAsksForAndPoliteForms() {
+        val words = voiceWords(resources("es"))
+        for (said in listOf("detente", "Para, por favor.", "por favor detente", "ya basta")) kotlin.test.assertTrue(words.isStop(said), said)
+        kotlin.test.assertTrue(resources("es").getString(dev.locus.feature.chat.R.string.chat_voice_listen_stop).contains("detente"))
+    }
+
+    @Test
     fun aQuestionIsReadInTheAppsLanguage() {
         val q = dev.locus.core.agent.tools.UserQuestion("chat", "q1", "¿Qué ciudad?", options = listOf("París", "Roma", "Oslo"))
         val state = dev.locus.feature.chat.ChatUiState(run = dev.locus.core.data.agent.RunState(running = true, questions = listOf(q)))

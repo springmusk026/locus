@@ -104,9 +104,14 @@ object ProviderPresets {
     /** Claude on Google Vertex AI ([AnthropicCloud.Vertex]): a project and location instead of an address, a service-account key. */
     const val VERTEX = "Claude on Google Vertex AI"
 
+    /**
+     * Anthropic's own API starts on Claude Opus 5.6, which its models overview recommends at Opus 5.5's price
+     * (https://platform.claude.com/docs/en/models/overview, read 2026-12-22). Bedrock and Vertex stay on Opus 5.5:
+     * Locus's Bedrock endpoint doesn't serve 5.6, and Vertex refuses it until data sharing is turned on.
+     */
     val all = listOf(
         ProviderPreset("On this phone (Gemma 4, offline)", ApiFormat.ON_DEVICE, "", "gemma-4-e2b", false, "Runs fully on the phone, no internet or key needed. Downloads a 2.6 GB model once."),
-        ProviderPreset("Anthropic", ApiFormat.ANTHROPIC_MESSAGES, "https://api.anthropic.com", "claude-opus-5-5", true, "Claude models with your Anthropic API key."),
+        ProviderPreset("Anthropic", ApiFormat.ANTHROPIC_MESSAGES, "https://api.anthropic.com", "claude-opus-5-6", true, "Claude models with your Anthropic API key."),
         ProviderPreset(BEDROCK, ApiFormat.ANTHROPIC_MESSAGES, "", "anthropic.claude-opus-5-5", true, "Claude through your AWS account. Enter the region, and a Bedrock API key or AWS access keys."),
         ProviderPreset(VERTEX, ApiFormat.ANTHROPIC_MESSAGES, "", "claude-opus-5-5", true, "Claude through your Google Cloud project. Enter the project ID and a service-account key."),
         ProviderPreset("ChatGPT (your plan)", ApiFormat.CHATGPT, "https://api.openai.com/v1", "", false, "Sign in with ChatGPT and use your Plus or Pro plan. No API key needed."),

@@ -53,6 +53,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -122,20 +124,45 @@ internal fun voiceView(state: ChatUiState, words: VoiceWords = VoiceWords()): Vo
     )
 }
 
+/** A Locus chat's agent as voice mode talks to it: the composer's send and the approval card's answer. */
+internal fun chatVoiceAgent(onSend: (String) -> Unit, onAnswer: (String, Boolean) -> Unit): VoiceAgent = object : VoiceAgent {
+    override fun send(text: String) = onSend(text)
+    override fun answer(callId: String, approved: Boolean) = onAnswer(callId, approved)
+}
+
+/**
+ * What a chat that isn't Locus's own (a coding agent's) changes about voice mode: the agent's name in titles and hints,
+ * its [rules], its [words], Reconnect, and the [card] (its permission, question or waiting message) and [status] (Stop)
+ * shown on the screen. The defaults are a Locus chat's.
+ */
+@androidx.compose.runtime.Immutable
+internal class VoiceExtras(
+    val agentName: String? = null,
+    val rules: VoiceRules = VoiceRules(),
+    /** Voice mode's own words for this chat; null: the app language's ([voiceWords]). */
+    val words: VoiceWords? = null,
+    val onReconnect: () -> Unit = {},
+    val card: (@Composable () -> Unit)? = null,
+    /** [card] is a permission or a question: the orb makes room, so its buttons show without scrolling. */
+    val asking: Boolean = false,
+    val status: (@Composable () -> Unit)? = null,
+)
+
 /**
  * Full-screen voice mode over a chat (docs/design/voice-mode.md). It talks to this chat's agent through
- * [onSend] and [onAnswer], the same calls the composer and approval card use, so tools, approvals and
- * caching are the chat's own. [blocked] is set when the chat screen needs the user (a send warning, a
- * heat hold). The microphone permission is asked for here, the first time voice mode opens.
+ * [agent], the same calls the composer and approval card use, so tools, approvals and caching are the chat's
+ * own; [view] is the chat's state as voice mode needs it ([voiceView], or a coding agent's `agentVoiceView`).
+ * [blocked] is set when the chat screen needs the user (a send warning, a heat hold). The microphone
+ * permission is asked for here, the first time voice mode opens.
  */
 @Composable
 internal fun VoiceMode(
-    state: ChatUiState,
+    view: VoiceAgentView,
     settings: VoiceSettings,
-    onSend: (String) -> Unit,
-    onAnswer: (String, Boolean) -> Unit,
+    agent: VoiceAgent,
     blocked: String?,
     onExit: () -> Unit,
+    extras: VoiceExtras = VoiceExtras(),
 ) {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
@@ -166,7 +193,7 @@ internal fun VoiceMode(
         if (!granted) {
             MicPermission(denied = denied, onAsk = { permission.launch(Manifest.permission.RECORD_AUDIO) }, onExit = onExit)
         } else {
-            VoiceLoop(state, settings, onSend, onAnswer, blocked, onExit)
+            VoiceLoop(view, settings, agent, blocked, onExit, extras)
         }
     }
 }
@@ -189,28 +216,23 @@ internal fun Modifier.hiddenUnderVoice(voiceOpen: Boolean): Modifier =
 /** The loop itself, once the microphone is allowed. */
 @Composable
 private fun VoiceLoop(
-    state: ChatUiState,
+    view: VoiceAgentView,
     settings: VoiceSettings,
-    onSend: (String) -> Unit,
-    onAnswer: (String, Boolean) -> Unit,
+    agent: VoiceAgent,
     blocked: String?,
     onExit: () -> Unit,
+    extras: VoiceExtras,
 ) {
     val context = LocalContext.current.applicationContext
-    val words = rememberVoiceWords()
+    val words = extras.words ?: rememberVoiceWords()
     val language = androidx.compose.ui.platform.LocalResources.current.configuration.locales[0]
-    val sendNow = androidx.compose.runtime.rememberUpdatedState(onSend)
-    val answerNow = androidx.compose.runtime.rememberUpdatedState(onAnswer)
+    val agentNow = androidx.compose.runtime.rememberUpdatedState(agent)
     val parts = remember {
         var holder: VoiceSession? = null
         val ears = SystemEars(context, words) { holder }
         val mouth = SystemMouth(context, words, language) { holder }
         val focus = VoiceFocus(context) { holder }
-        val agent = object : VoiceAgent {
-            override fun send(text: String) = sendNow.value(text)
-            override fun answer(callId: String, approved: Boolean) = answerNow.value(callId, approved)
-        }
-        val session = VoiceSession(ears, mouth, agent, System::currentTimeMillis, settings, words)
+        val session = VoiceSession(ears, mouth, forwardingAgent { agentNow.value }, System::currentTimeMillis, settings, words, extras.rules)
         holder = session
         VoiceParts(session, ears, mouth, focus)
     }
@@ -220,10 +242,10 @@ private fun VoiceLoop(
         session.settings = settings
         parts.mouth.rate = settings.rate
     }
-    LaunchedEffect(voiceView(state, words)) { session.onAgent(voiceView(state, words)) }
+    LaunchedEffect(view) { session.onAgent(view) }
     val front = LocalAppInFront.current
     DisposableEffect(parts) {
-        session.onAgent(voiceView(state, words))
+        session.onAgent(view)
         parts.mouth.rate = settings.rate
         session.inFront(front.inFront)
         session.start()
@@ -248,11 +270,21 @@ private fun VoiceLoop(
         phase = phase,
         level = level,
         engine = engine,
-        approval = state.pendingApproval,
+        approval = view.approval,
         onTap = session::tap,
-        onAnswer = onAnswer,
+        onAnswer = agent::answer,
         onExit = { session.end() },
+        extras = extras,
     )
+}
+
+/** [current]'s agent, whichever it is now: the session keeps one [VoiceAgent] while the chat's callbacks change. */
+private fun forwardingAgent(current: () -> VoiceAgent): VoiceAgent = object : VoiceAgent {
+    override fun send(text: String) = current().send(text)
+    override fun answer(callId: String, approved: Boolean) = current().answer(callId, approved)
+    override fun deny(key: String) = current().deny(key)
+    override fun fill(key: String, text: String): String? = current().fill(key, text)
+    override fun stop() = current().stop()
 }
 
 /**
@@ -273,7 +305,11 @@ private fun PauseWhenAway(session: VoiceSession) {
 
 private class VoiceParts(val session: VoiceSession, val ears: SystemEars, val mouth: SystemMouth, val focus: VoiceFocus)
 
-/** Voice mode's one screen: what it's doing, the big circle to tap, an approval to answer, and Exit. */
+/**
+ * Voice mode's one screen: what it's doing, the big circle to tap, an approval to answer, and Exit. [extras]: a coding
+ * agent's name, its card (a permission, a question or the waiting message, scrolling in a bounded height so its buttons
+ * and End stay in reach at any font size) and its status row (Stop).
+ */
 @Composable
 internal fun VoiceScreen(
     phase: VoicePhase,
@@ -283,10 +319,12 @@ internal fun VoiceScreen(
     onTap: () -> Unit,
     onAnswer: (String, Boolean) -> Unit,
     onExit: () -> Unit,
+    extras: VoiceExtras = VoiceExtras(),
 ) {
+    val card = extras.card
     // At a large font the screen scrolls, and with an approval waiting the orb shrinks so the card and its
     // buttons fit; otherwise the orb would be squeezed into a pill and the buttons pushed off.
-    val large = LocalDensity.current.fontScale > LARGE_FONT
+    val large = scrolls(extras)
     LocusScreen(title = stringResource(R.string.chat_voice_title), subtitle = engine.label, onBack = onExit) { bars ->
         Column(
             Modifier.fillMaxSize()
@@ -304,15 +342,16 @@ internal fun VoiceScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Orb(phase, level, onTap, size = if (large && approval != null) VoiceSizes.orbCompact else VoiceSizes.orb)
+                val compact = extras.asking || (large && (approval != null || card != null))
+                Orb(phase, level, onTap, size = if (compact) VoiceSizes.orbCompact else VoiceSizes.orb)
                 Spacer(Modifier.height(Spacing.xl))
                 Text(
-                    phaseTitle(phase),
+                    phaseTitle(phase, extras.agentName),
                     style = LocusType.screenTitle,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
-                val detail = phaseDetail(phase)
+                val detail = phaseDetail(phase, extras.agentName)
                 if (detail.isNotBlank()) {
                     SupportingText(
                         detail,
@@ -321,25 +360,47 @@ internal fun VoiceScreen(
                         textAlign = TextAlign.Center,
                     )
                 }
-                if (phase is VoicePhase.Failed) FailureActions(phase.fix, onTap, onExit)
+                if (phase is VoicePhase.Failed) FailureActions(phase.fix, onTap, onExit, extras.onReconnect)
+                extras.status?.invoke()
             }
             if (approval != null) VoiceApprovalCard(approval, phase, onAnswer)
-            SupportingText(
-                stringResource(R.string.chat_voice_note, engine.note),
-                Modifier.fillMaxWidth().padding(top = Spacing.lg),
-                textAlign = TextAlign.Center,
-            )
-            Button(
-                onClick = onExit,
-                modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.lg).height(Sizes.row),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface),
-            ) {
-                Icon(LocusIcons.Stop, contentDescription = null, modifier = Modifier.size(IconSize.medium))
-                Spacer(Modifier.width(Spacing.sm))
-                Text(stringResource(R.string.chat_voice_end), style = LocusType.cardTitle)
+            if (card != null) {
+                // At a large font the screen itself scrolls, so the card is whole; otherwise it gets up to half the screen.
+                val half = LocalConfiguration.current.screenHeightDp.dp * CARD_MAX_SHARE
+                Column(Modifier.fillMaxWidth().then(if (large) Modifier else Modifier.heightIn(max = half).verticalScroll(rememberScrollState()))) { card() }
             }
+            EndVoice(engine, onExit)
         }
     }
+}
+
+/** What the recognizer does with speech, and End voice mode. */
+@Composable
+private fun EndVoice(engine: VoiceEngine, onExit: () -> Unit) = Column(Modifier.fillMaxWidth()) {
+    SupportingText(
+        stringResource(R.string.chat_voice_note, engine.note),
+        Modifier.fillMaxWidth().padding(top = Spacing.lg),
+        textAlign = TextAlign.Center,
+    )
+    Button(
+        onClick = onExit,
+        modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.lg).height(Sizes.row),
+        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface),
+    ) {
+        Icon(LocusIcons.Stop, contentDescription = null, modifier = Modifier.size(IconSize.medium))
+        Spacer(Modifier.width(Spacing.sm))
+        Text(stringResource(R.string.chat_voice_end), style = LocusType.cardTitle)
+    }
+}
+
+/**
+ * Whether the whole voice screen scrolls: at a large font, and on a short screen (a phone on its side) with a card or
+ * Stop to show, so the orb, Stop, the card and End voice mode are all in reach.
+ */
+@Composable
+private fun scrolls(extras: VoiceExtras): Boolean {
+    val short = (extras.card != null || extras.status != null) && LocalConfiguration.current.screenHeightDp < SHORT_SCREEN_DP
+    return LocalDensity.current.fontScale > LARGE_FONT || short
 }
 
 /** The screen inset without its extra gap above the navigation bar: the End button sits on it. */
@@ -357,7 +418,7 @@ private fun PaddingValues.withoutBottomGap(): PaddingValues {
 /** What to do about a failure: the fix it names first, and trying again. Wraps (centred) when both don't fit, as at 200% font. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FailureActions(fix: VoiceFix, onRetry: () -> Unit, onExit: () -> Unit) {
+private fun FailureActions(fix: VoiceFix, onRetry: () -> Unit, onExit: () -> Unit, onReconnect: () -> Unit) {
     val context = LocalContext.current
     FlowRow(
         Modifier.padding(top = Spacing.lg),
@@ -382,6 +443,11 @@ private fun FailureActions(fix: VoiceFix, onRetry: () -> Unit, onExit: () -> Uni
                 Button(onClick = onExit) { Text(stringResource(R.string.chat_voice_back)) }
                 TextButton(onClick = onRetry) { Text(stringResource(R.string.chat_voice_try_again)) }
             }
+            // The agent's program ended: started again in place; voice mode goes on once it's back.
+            VoiceFix.RECONNECT -> {
+                Button(onClick = onReconnect) { Text(stringResource(R.string.external_reconnect)) }
+                TextButton(onClick = onExit) { Text(stringResource(R.string.chat_voice_back)) }
+            }
         }
     }
 }
@@ -405,7 +471,7 @@ private fun Orb(phase: VoicePhase, level: Float, onTap: () -> Unit, size: androi
     val color = when (phase) {
         is VoicePhase.Listening -> MaterialTheme.colorScheme.primary
         is VoicePhase.Speaking -> Locus.colors.live
-        is VoicePhase.TapApproval -> Locus.colors.caution
+        is VoicePhase.TapApproval, is VoicePhase.TapScreen -> Locus.colors.caution
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     VoiceOrb(
@@ -482,32 +548,38 @@ private fun MicPermission(denied: Boolean, onAsk: () -> Unit, onExit: () -> Unit
     }
 }
 
+/** The phase in a few words; [agentName]: who speaks, where it isn't Locus (a coding agent's chat). */
 @Composable
-internal fun phaseTitle(phase: VoicePhase): String = when (phase) {
+internal fun phaseTitle(phase: VoicePhase, agentName: String? = null): String = when (phase) {
     is VoicePhase.Idle -> phase.hint
     is VoicePhase.Listening -> when (phase.purpose) {
         ListenFor.MESSAGE -> stringResource(R.string.chat_voice_listening)
         ListenFor.APPROVAL -> stringResource(R.string.chat_voice_allow_or_deny)
         ListenFor.CONFIRM -> stringResource(R.string.chat_voice_say_confirm)
+        ListenFor.DENY -> stringResource(R.string.chat_voice_listen_deny)
+        ListenFor.FILL -> stringResource(R.string.chat_voice_listen_fill)
+        ListenFor.STOP -> stringResource(R.string.chat_voice_listen_stop)
     }
     is VoicePhase.Working -> phase.status + "…"
     is VoicePhase.Speaking -> when (phase.kind) {
         SpeechKind.REPLY -> stringResource(R.string.chat_voice_speaking)
-        SpeechKind.STATUS, SpeechKind.NOTICE -> stringResource(R.string.chat_voice_locus)
-        SpeechKind.PROMPT -> stringResource(R.string.chat_voice_locus_asks)
+        SpeechKind.STATUS, SpeechKind.NOTICE -> agentName ?: stringResource(R.string.chat_voice_locus)
+        SpeechKind.PROMPT -> agentName?.let { stringResource(R.string.chat_voice_agent_asks, it) } ?: stringResource(R.string.chat_voice_locus_asks)
     }
     is VoicePhase.TapApproval -> stringResource(R.string.chat_voice_tap_answer)
+    is VoicePhase.TapScreen -> stringResource(R.string.chat_voice_tap_screen)
     is VoicePhase.Paused -> stringResource(R.string.chat_voice_paused)
     is VoicePhase.Failed -> stringResource(R.string.chat_voice_stopped)
     VoicePhase.Ended -> stringResource(R.string.chat_voice_ended)
 }
 
 @Composable
-internal fun phaseDetail(phase: VoicePhase): String = when (phase) {
+internal fun phaseDetail(phase: VoicePhase, agentName: String? = null): String = when (phase) {
     is VoicePhase.Listening -> phase.partial
     is VoicePhase.Speaking -> phase.text
-    is VoicePhase.Working -> stringResource(R.string.chat_voice_working_hint)
+    is VoicePhase.Working -> agentName?.let { stringResource(R.string.chat_voice_working_hint_agent, it) } ?: stringResource(R.string.chat_voice_working_hint)
     is VoicePhase.TapApproval -> phase.reason
+    is VoicePhase.TapScreen -> phase.reason
     is VoicePhase.Paused -> phase.reason
     is VoicePhase.Failed -> phase.message
     is VoicePhase.Idle, VoicePhase.Ended -> ""
@@ -524,7 +596,7 @@ private fun tapLabel(phase: VoicePhase): String = when (phase) {
 
 /** Voice mode's own words in the app's language; the composition's resources follow a language change. */
 @Composable
-private fun rememberVoiceWords(): VoiceWords {
+internal fun rememberVoiceWords(): VoiceWords {
     val resources = androidx.compose.ui.platform.LocalResources.current
     return remember(resources) { voiceWords(resources) }
 }
@@ -532,5 +604,11 @@ private fun rememberVoiceWords(): VoiceWords {
 /** Where a question already ends a sentence, so "You can say…" needs no full stop before it. */
 private val SENTENCE_ENDS = setOf('.', '?', '!', '。', '？', '！')
 
+/** The most of the screen's height a coding agent's card takes before it scrolls. */
+private const val CARD_MAX_SHARE = 0.5f
+
 /** From this font scale the voice screen scrolls and shrinks its orb for an approval. */
 private const val LARGE_FONT = 1.3f
+
+/** Below this height (in dp, a phone in landscape) the voice screen scrolls when it has a card or Stop to show. */
+private const val SHORT_SCREEN_DP = 480

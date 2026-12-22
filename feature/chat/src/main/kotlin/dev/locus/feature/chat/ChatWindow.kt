@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.data.agent.RunState
 import dev.locus.core.data.repository.ModelList
 import dev.locus.core.llm.ModelCatalogIndex
 import dev.locus.core.model.ApiFormat
@@ -19,3 +20,10 @@ internal fun chatWindow(provider: ProviderConfig?, model: String, lists: Map<Str
     provider.format == ApiFormat.ON_DEVICE -> provider.contextWindow?.takeIf { model == provider.model }
     else -> PlatformContextWindow.forModel(provider, model, known = capabilitiesOf(chatProvider(provider), model, lists, catalog).contextWindow)
 }
+
+/**
+ * The window the meter and the context sheet use for [run]: while it runs on a backup model, the backup's
+ * ([RunState.servedWindow], null when unknown: no ring rather than the chat model's), else the chat model's ([chat],
+ * by [chatWindow]). The next run starts on the chat's own model, so a finished run's backup no longer counts (#765).
+ */
+internal inline fun meterWindow(run: RunState, chat: () -> Int?): Int? = if (run.running && run.fellBack) run.servedWindow else chat()

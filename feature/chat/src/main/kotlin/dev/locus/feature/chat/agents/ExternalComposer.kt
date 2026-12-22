@@ -13,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -88,7 +87,6 @@ internal fun ExternalComposer(
     val attach = rememberComposerAttach(offer.onAttach ?: { CompletableDeferred(0) })
     val acceptPictures: (List<Uri>) -> Unit = if (offer.onAttach != null) attach else { _ -> }
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result -> dictatedText(result, text)?.let(onTextChange) }
-    ListenOnOpen(offer.listenOnOpen && canListen) { runCatching { speech.launch(speechIntent()) } }
     var more by rememberSaveable { mutableStateOf(false) }
     val slash = if (enabled) SlashQuery.of(text) else null
     val mention = rememberMention(TextFieldValue(box.text.toString(), box.selection), offer.mentions, offered = enabled && slash == null)
@@ -111,22 +109,28 @@ internal fun ExternalComposer(
             ComposerPlaceholder(stringResource(state.placeholder, header.spec.name), planMode = false),
             onSend, focus, panels = emptyList(), state = box, attach = acceptPictures,
         )
-        val send = ComposerSendActions(onSend = onSend, onStop = onStop, onListen = { runCatching { speech.launch(speechIntent()) } }, onVoiceMode = null)
+        val send = ComposerSendActions(onSend = onSend, onStop = onStop, onListen = { runCatching { speech.launch(speechIntent()) } }, onVoiceMode = offer.onVoiceMode)
         ComposerButtons(state, header, offer, enabled, onMore = { more = true }) {
             // Stop while the box is empty; with text, Send (it queues while the agent works).
             ComposerSendAction(sendFlags(flags, state), send)
         }
     }
-    if (more) {
-        ExternalMoreSheet(
-            options = state.options.filter { it.inMoreSheet },
-            pictures = offer.onAttach != null,
-            onAttach = acceptPictures,
-            onOption = { more = false; offer.onOption(it) },
-            onToggle = offer.onToggle,
-            onDismiss = { more = false },
-        )
-    }
+    if (more) MoreSheet(state, offer, acceptPictures) { more = false }
+}
+
+/** The + sheet; while the agent works only Voice mode is offered: the rest would change the turn under it. */
+@Composable
+private fun MoreSheet(state: ExternalChatState, offer: ComposerOffer, onAttach: (List<Uri>) -> Unit, onClose: () -> Unit) {
+    val working = state.working
+    ExternalMoreSheet(
+        options = if (working) emptyList() else state.options.filter { it.inMoreSheet },
+        pictures = offer.onAttach != null && !working,
+        onAttach = onAttach,
+        onOption = { onClose(); offer.onOption(it) },
+        onToggle = offer.onToggle,
+        onDismiss = onClose,
+        onVoiceMode = offer.onVoiceMode?.let { open -> { onClose(); open() } },
+    )
 }
 
 /**
@@ -157,8 +161,10 @@ private fun ComposerButtons(state: ExternalChatState, header: ExternalChatHeader
     Row(Modifier.fillMaxWidth().padding(start = Spacing.xs, end = Spacing.sm, bottom = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
             val controls = enabled && !state.connecting
-            if (offer.onAttach != null || state.options.any { it.inMoreSheet }) {
-                BarButton(LocusIcons.Add, stringResource(R.string.chat_composer_more), enabled = controls && !state.working, onClick = onMore)
+            val voice = offer.onVoiceMode != null
+            if (offer.onAttach != null || state.options.any { it.inMoreSheet } || voice) {
+                // While the agent works it still opens, for Voice mode alone.
+                BarButton(LocusIcons.Add, stringResource(R.string.chat_composer_more), enabled = controls && (!state.working || voice), onClick = onMore)
             }
             OptionPills(state, header, controls, offer)
         }
@@ -290,19 +296,6 @@ private fun AcpPlanEntry.toTodo() = TodoItem(content, TodoStatus.parse(status) ?
 private val AcpCommand.slashed: String get() = SLASH + word
 
 private const val SLASH = "/"
-
-/** Opened from the Voice shortcut: dictate into the box once, as a Locus chat opens voice mode. */
-@Composable
-private fun ListenOnOpen(listen: Boolean, start: () -> Unit) {
-    var listened by rememberSaveable { mutableStateOf(false) }
-    val launch by androidx.compose.runtime.rememberUpdatedState(start)
-    LaunchedEffect(listen) {
-        if (listen && !listened) {
-            listened = true
-            launch()
-        }
-    }
-}
 
 /** The box's hint: who it's for, or, while the agent works, that what's sent now goes when it's done. */
 /** Send while there's text (it queues while the agent works), else Stop while something runs; nothing while it stops. */

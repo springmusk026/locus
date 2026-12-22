@@ -93,7 +93,7 @@ internal fun ModelSheet(
     val tabs = agentsTabShown(offeredAgents)
     var tab by rememberSaveable { mutableStateOf(initialPickerTab(offeredAgents, agentsFirst)) }
     val current = remember(state.provider, picker.lists, state.controls, picker.favorites, picker.catalog, other) {
-        if (other) null else currentPickerRow(state.provider, picker.lists, state.controls, picker.favorites) { p, id -> picker.catalog?.lookup(p.baseUrl, p.format, id) }
+        if (other) null else currentPickerRow(state.provider, picker.lists, state.controls, picker.favorites, picker.retirementsAt) { p, id -> picker.catalog?.lookup(p.baseUrl, p.format, id) }
     }
     val sections = rememberSections(state, query, compare, planRun, pinned = current?.ref)
     val agentRows = remember(offeredAgents, query) { offeredAgents?.let { agentTab(it, query) } }
@@ -225,6 +225,7 @@ private fun rememberSections(state: ComposerSettings, query: String, compare: Bo
                 else -> null
             },
             pinned = pinned,
+            now = picker.retirementsAt,
         )
         when {
             compare -> built.forCompare(state.controls.compare?.ref)
@@ -239,7 +240,7 @@ private fun detailsRow(state: ComposerSettings, sections: List<PickerSection>, c
     sections.firstNotNullOfOrNull { s -> s.rows.firstOrNull { it.ref == ref } }
         ?: current?.takeIf { it.ref == ref }
         ?: state.providers.firstOrNull { it.id == ref.providerId }?.let { p ->
-            currentPickerRow(p, state.picker.lists, state.controls.copy(model = ref.model), state.picker.favorites)
+            currentPickerRow(p, state.picker.lists, state.controls.copy(model = ref.model), state.picker.favorites, now = state.picker.retirementsAt)
         }
 
 /** The Models tab: notes, favourites, recent picks, other models (search) and each provider's group. */

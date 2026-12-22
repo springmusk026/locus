@@ -269,4 +269,6 @@ internal fun requestRows(resources: Resources, view: SentView): List<Pair<String
     }
     // Warm or cold, hit share and writes, from the reply's usage (docs/design/cost.md; core/agent's words).
     view.cache?.let { add(resources.getString(R.string.chat_sent_row_cache) to it) }
+    // Google reports no cache writes for Gemini 4: the count above is Locus's estimate (core/llm GeminiCacheWrites).
+    if (view.writesEstimated && (view.reportedUsage?.cacheWrite ?: 0) > 0) add(resources.getString(R.string.chat_sent_row_cache_writes) to resources.getString(R.string.chat_sent_cache_writes_estimated))
 }

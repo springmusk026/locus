@@ -115,6 +115,67 @@ class ReachMeOutboxTest {
         assertNull(sentTo(ntfy).single().headers["Markdown"])
     }
 
+    /** A row an older version queued: a bare UUID for its id, and its text stored as the run wrote it. */
+    private fun oldRow(body: String, state: String = ReachMeOutboxEntity.QUEUED) =
+        row(java.util.UUID.randomUUID().toString(), "t", state, now).copy(body = body, nextAttemptAt = now)
+
+    @Test
+    fun `a row an older version queued has its addresses sent as text, on flush and on retry`() = runTest {
+        db.reachMeOutboxDao.insert(listOf(oldRow("See https://old.example/plan")))
+        outbox.flush()
+        val flushed = sentTo(telegram).single().text()
+        assertFalse("https://old.example" in flushed, flushed)
+        assertTrue("hxxps[:]//old[.]example/plan" in flushed, flushed)
+
+        requests.clear()
+        db.reachMeOutboxDao.insert(listOf(oldRow("Also https://old.example/again", ReachMeOutboxEntity.GAVE_UP)))
+        assertEquals(RetryResult.Delivered, outbox.retryNow("t"))
+        val retried = sentTo(telegram).single().text()
+        assertFalse("https://old.example" in retried, retried)
+        assertTrue("hxxps[:]//old[.]example/again" in retried, retried)
+    }
+
+    @Test
+    fun `a row queued now keeps its trusted address on retry, and a digest with an older row keeps only that one`() = runTest {
+        down += telegram
+        outbox.deliver("t", "c", "Plan", "See https://docs.example.org/plan")
+        assertTrue(rows.single().id.startsWith(ReachMeOutbox.LINK_SAFE_PREFIX), rows.single().id)
+        down.clear()
+        requests.clear()
+        assertEquals(RetryResult.Delivered, outbox.retryNow("t"))
+        assertTrue("https://docs.example.org/plan" in sentTo(telegram).single().text())
+
+        down += telegram
+        outbox.deliver("t", "c", "Plan", "Again https://docs.example.org/plan")
+        db.reachMeOutboxDao.insert(listOf(oldRow("Old https://old.example/x")))
+        down.clear()
+        requests.clear()
+        now += 2 * minute
+        outbox.flush()
+        val digest = sentTo(telegram).single().text()
+        assertTrue("Locus: 2 results" in digest, digest)
+        assertTrue("https://docs.example.org/plan" in digest, digest)
+        assertFalse("https://old.example" in digest, digest)
+        assertTrue("hxxps[:]//old[.]example/x" in digest, digest)
+    }
+
+    @Test
+    fun `in a digest, an older row's address on a host a newer row trusts is still sent as text`() = runTest {
+        down += telegram
+        outbox.deliver("t", "c", "Plan", "See https://docs.example.org/plan")
+        db.reachMeOutboxDao.insert(listOf(oldRow("Old https://docs.example.org/old").copy(title = "Open docs.example.org/t")))
+        down.clear()
+        requests.clear()
+        now += 2 * minute
+        outbox.flush()
+        val digest = sentTo(telegram).single().text()
+        assertTrue("Locus: 2 results" in digest, digest)
+        assertTrue("https://docs.example.org/plan" in digest, digest)
+        assertFalse("https://docs.example.org/old" in digest, digest)
+        assertTrue("hxxps[:]//docs[.]example[.]org/old" in digest, digest)
+        assertTrue("docs[.]example[.]org/t" in digest, digest)
+    }
+
     @Test
     fun `a host in a result's title isn't trusted, only those left intact in its text`() = runTest {
         outbox.deliver("t", "c", "Open evil.example/x", "See https://docs.example.org/plan")

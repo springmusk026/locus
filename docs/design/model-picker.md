@@ -85,7 +85,9 @@ what couldn't be confirmed. The trailing column holds only exceptions (a crossed
 model known not to call tools; a crossed-out eye for one known not to see images), the context window in mono ("1M",
 read as "1M context window") and the check on the picked row, which is also outlined in the accent
 (`Stroke.regular`). Tools, vision and reasoning when known yes are no longer chips: almost every model has them.
-Picking plays the `Tick` haptic and closes the sheet.
+A model its maker retires on that provider gets one caution chip under its name, on its row and on the pinned row
+("Retiring 14 Jan 2027", "Switched off", "Being retired"; docs/design/model-retirements.md). Picking plays the `Tick`
+haptic and closes the sheet.
 
 **Long press** (`modelRowActions`, a `DropdownMenu` as Home's chat rows): Add to / Remove from favourites; Details;
 and **Make default for new chats** on a provider's default model when that provider isn't already new chats' one
@@ -122,7 +124,8 @@ before the list has loaded), placed under the model and context window fields. C
 - Quick filters, each shown only when some model qualifies from what's already known (the provider's list, the
   models.dev catalogue when it's on, the built-in rules): **Your models** (while choosing), **Tools**, **Vision**,
   **Long context** (128K or more), **Free** (OpenRouter's `:free` variants, or a catalogue price of zero).
-- One row per model: logo, name, id or detail, chips (window, Tools, Vision, Free), and a checkbox. The whole row
+- One row per model: logo, name, id or detail, chips (a retirement label such as "Retiring 14 Jan 2027", "Switched
+  off" or "Being retired", docs/design/model-retirements.md; window, Tools, Vision, Free), and a checkbox. The whole row
   toggles it (TalkBack: a checkbox, "In the picker" / "Not in the picker"). The default is ticked and can't be
   cleared ("Default, always listed"). Unticking a model while every model is listed switches to choosing all the
   others.
@@ -169,7 +172,8 @@ Screenshot cases (rendered locally, never committed): `ModelPickerScreenshots` (
 `-details-ondevice`), `AgentPickerScreenshots` (`sheet-model-agents*`: the Coding agents tab in each state),
 `sheet-compare-picker`, `sheet-plan-run-picker`, `ModelBrowserScreenshots` (core/ui:
 `model-browser`, `model-browser-filtered`, `model-browser-loading`, `model-browser-failed`) and
-`settings-models-provider-picker-row` (feature/settings), with an aggregator listing 300 models.
+`settings-models-provider-picker-row` (feature/settings), with an aggregator listing 300 models. Retirement labels:
+`sheet-model-retirement-labels` (feature/chat `RetirementScreenshots`) and `model-browser-retirement` (core/ui).
 
 ## Recent (2026-12-17)
 

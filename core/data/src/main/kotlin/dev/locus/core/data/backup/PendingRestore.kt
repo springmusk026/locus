@@ -7,6 +7,8 @@ import dev.locus.core.model.FileTrees
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -345,6 +347,30 @@ class PendingRestore internal constructor(
         return failure == null
     }
 
+    /**
+     * Tries the open again in this process after [confirmDatabase] failed, while the restored database waits for
+     * Room: after 30 seconds, then twice as long each time, up to 10 minutes. These tries aren't counted, and each
+     * runs under [lock], so none overlaps another. When one works the restore is final ([databaseOpened]), so the next
+     * start keeps it; while none does, the failure stays recorded and the next start rolls back as before.
+     */
+    suspend fun keepConfirming(lock: Mutex, pause: suspend (Long) -> Unit = { delay(it) }, open: suspend () -> Unit) {
+        var wait = LATE_OPEN_FIRST_MS
+        while (databaseUnconfirmed()) {
+            pause(wait)
+            wait = (wait * 2).coerceAtMost(LATE_OPEN_MAX_MS)
+            lock.withLock {
+                val opened = try {
+                    databaseUnconfirmed() && run { open(); true }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
+                if (opened) databaseOpened()
+            }
+        }
+    }
+
     /** Room has opened the restored database: the restore is final, and the old copies, journal and stage go. */
     fun databaseOpened() {
         if (!databaseUnconfirmed()) return
@@ -502,6 +528,10 @@ class PendingRestore internal constructor(
         /** Attempts at opening the restored database in one start, and the pause between them. */
         private const val OPEN_ATTEMPTS = 3
         private const val OPEN_RETRY_MS = 2_000L
+
+        /** The first pause before [keepConfirming] tries again, and the longest it grows to. */
+        internal const val LATE_OPEN_FIRST_MS = 30_000L
+        internal const val LATE_OPEN_MAX_MS = 600_000L
         internal const val OLD_SUFFIX = ".restore-old"
 
         /** What [setAside] appends to the stage's name, before a unique number. */

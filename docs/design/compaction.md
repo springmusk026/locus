@@ -53,6 +53,21 @@ answer in time leaves the window unknown, and isn't fetched again by this path i
 offline provider costs one wait, not one per step. On device, the window is the model's own from what the
 phone lists (an imported GGUF model's context), the provider's saved window only on its default model.
 
+**After a fallback (#765).** A run that moves to a backup model partway through compacts by the backup's own setup
+from then on. `FallbackModel.window` builds it by the same rule (`compactionSetup` with `compactionWindow` for the
+backup), so its window, its price ceiling and whether its provider compacts on the server all follow the model
+that is serving; the threshold, an early summary and overflow recovery use it. It's read only when the backup
+takes over, since most runs never fall back and it can mean waiting for a model list (3 seconds at most, as
+above). A backup whose window nothing knows has no threshold, like a chat
+switched to such a model (above): only an overflow is summarised. If reading it fails with an error, the backup
+still serves, on the run's own setup. A summary started in the background before the fallback is dropped (and
+counted) when it's still out, since the model writing it just failed, when it failed, or when the backup compacts later than the
+run's own model did, so the backup can start its own. `AgentEvent.FellBack.window` carries
+the window to the chat: while the run is on the backup, the header's meter and `/context` measure against it
+(`RunState.servedWindow`, `meterWindow`), with no ring when it's unknown. The next turn starts on the chat's own
+model again, so the value is cleared when a turn starts and when the run ends. Before #765 the run kept the chat
+model's window: it could overflow a smaller backup before the threshold, and it compacted too early on a larger one.
+
 **The default model with no window saved.** Since #717 the same rule gives the provider's default model its
 own window when none is saved: on any provider, what the model list or the catalogue know of it. Before, on
 providers other than Bedrock, Vertex and Azure OpenAI, that window was unknown: no threshold compaction,

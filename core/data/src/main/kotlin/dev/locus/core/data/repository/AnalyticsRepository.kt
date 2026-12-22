@@ -47,6 +47,11 @@ data class TokenTotals(
     val reasoning: Long = 0,
     /** The part of [cacheWrite] kept for an hour (Anthropic's frozen prefix). */
     val cacheWrite1h: Long = 0,
+    /**
+     * The part of [cacheWrite] Locus estimated from the prompt size: Gemini 4 requests, whose writes Google doesn't
+     * report ([dev.locus.core.llm.GeminiCacheWrites]). Their cost is estimated with them.
+     */
+    val cacheWriteEstimated: Long = 0,
 ) {
     val total: Long get() = input + output
 
@@ -55,6 +60,7 @@ data class TokenTotals(
 
     operator fun plus(u: TokenUsage) = TokenTotals(
         input + u.input, output + u.output, cacheRead + u.cacheRead, cacheWrite + u.cacheWrite, reasoning + u.reasoning, cacheWrite1h + u.cacheWrite1h,
+        cacheWriteEstimated,
     )
 }
 
@@ -179,6 +185,11 @@ data class CostReport(
     /** In the selected period, most spent first; a model or source without prices comes last. */
     val models: List<ModelCost> = emptyList(),
     val sources: List<SourceCost> = emptyList(),
+    /**
+     * Some shown spend, the 30-day window's or the selected period's, includes cache writes Locus estimated (Gemini 4,
+     * [dev.locus.core.llm.GeminiCacheWrites]).
+     */
+    val writesEstimated: Boolean = false,
 )
 
 /**
@@ -419,6 +430,10 @@ class AnalyticsRepository @Inject constructor(
                 if (providerId != null || model != null) providerId to (model ?: exactProvider(providerId)?.model.orEmpty())
                 else settings.provider(c?.providerId).let { p -> p?.id to (c?.modelOverride ?: p?.model.orEmpty()) }
 
+            /** Whether [usage]'s cache writes, on [model], are Locus's estimate rather than the provider's count. */
+            fun writesEstimated(model: Pair<String?, String>, usage: TokenUsage?): Boolean = (usage?.cacheWrite ?: 0) > 0 &&
+                exactProvider(model.first).let { p -> dev.locus.core.llm.GeminiCacheWrites.estimated(p?.format, model.second, p?.baseUrl) }
+
             // Helper (sub-agent) chats are hidden; their work counts toward the chat that started them.
             fun owner(id: String): String = byConversation[id]?.parentConversationId?.takeIf { it in byConversation } ?: id
         }
@@ -473,6 +488,10 @@ class AnalyticsRepository @Inject constructor(
                 sourceCost[source] = (sourceCost[source] ?: CostEstimate()) + cost
                 if (usage == null) return
                 totals += usage
+                // A Gemini 4 request's writes are Locus's estimate; Insights says so (GeminiCacheWrites).
+                if (keys.writesEstimated(model, usage)) {
+                    totals = totals.copy(cacheWriteEstimated = totals.cacheWriteEstimated + usage.cacheWrite)
+                }
                 bucketTokens[b] = bucketTokens[b] + usage
                 conversationId?.let { chatTokens.merge(it, usage.context.toLong(), Long::plus) }
                 providerTokens.merge(model, usage.context.toLong(), Long::plus)
@@ -539,6 +558,7 @@ class AnalyticsRepository @Inject constructor(
                 today = spend.todayCost,
                 week = spend.weekCost,
                 month = spend.monthCost,
+                writesEstimated = spend.writesEstimated || totals.cacheWriteEstimated > 0,
                 period = periodCost,
                 buckets = bucketCost.toList(),
                 models = modelCost.map { (id, c) ->
@@ -560,8 +580,10 @@ class AnalyticsRepository @Inject constructor(
             var todayCost = CostEstimate()
             var weekCost = CostEstimate()
             var monthCost = CostEstimate()
-            private fun window(at: Long, model: Pair<String?, String>, usage: TokenUsage?, pricing: Pricing) {
+            var writesEstimated = false
+            private fun window(at: Long, model: Pair<String?, String>, usage: TokenUsage?, pricing: Pricing, keys: ReportKeys) {
                 if (at < monthFrom || at > now) return
+                if (keys.writesEstimated(model, usage)) writesEstimated = true
                 val cost = pricing.costOf(model, usage)
                 monthCost += cost
                 if (at >= weekFrom) weekCost += cost
@@ -569,8 +591,8 @@ class AnalyticsRepository @Inject constructor(
             }
 
             fun countAll(messageRows: List<MessageStatRow>, eventRows: List<UsageEventEntity>, keys: ReportKeys, pricing: Pricing) {
-                messageRows.filter { it.role == "ASSISTANT" }.forEach { row -> window(row.createdAt, keys.modelKey(row.providerId, row.model, keys.byConversation[row.conversationId]), pricing.usageFor(row, row.usageJson), pricing) }
-                eventRows.forEach { e -> window(e.createdAt, keys.modelKey(e.providerId, e.model, null), pricing.usageFor(e, e.usageJson), pricing) }
+                messageRows.filter { it.role == "ASSISTANT" }.forEach { row -> window(row.createdAt, keys.modelKey(row.providerId, row.model, keys.byConversation[row.conversationId]), pricing.usageFor(row, row.usageJson), pricing, keys) }
+                eventRows.forEach { e -> window(e.createdAt, keys.modelKey(e.providerId, e.model, null), pricing.usageFor(e, e.usageJson), pricing, keys) }
             }
         }
 
