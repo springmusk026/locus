@@ -67,6 +67,11 @@ class PendingRestore internal constructor(
      * the backup brought back.
      */
     internal val stagedDeletes: File = File(root.path + "-staged-deletes"),
+    /**
+     * The names of the restored connectors something was left out of (a backup without keys), one per line, for the
+     * restore notice; written when a restore is final ([finish]), deleted when the user has seen it. Outside [root].
+     */
+    internal val missingFile: File = File(root.path + "-connectors"),
     internal val fs: RestoreFs = RestoreFs(),
 ) {
     val staged: File get() = File(root, "staged")
@@ -82,6 +87,7 @@ class PendingRestore internal constructor(
     private val journal: File get() = File(root, JOURNAL)
     private val committed: File get() = File(root, COMMITTED)
     private val unconfirmed: File get() = File(root, DATABASE_UNCONFIRMED)
+    private val missingStaged: File get() = File(root, CONNECTORS_MISSING)
 
     /** Every file or folder a restore may replace, by the name the journal uses. */
     private val targets: Map<String, File>
@@ -190,6 +196,29 @@ class PendingRestore internal constructor(
         failureFile.delete()
     }
 
+    /**
+     * Notes which of the staged backup's active connectors something was left out of ([RestoredConnectors]), so the
+     * restore notice can name them once the restore is final. Kept with the stage: a restore that rolls back takes it
+     * away with the rest, and says nothing.
+     */
+    fun noteMissingConnectors() {
+        // Never a reason to refuse a restore: without the note, the notice just says nothing.
+        runCatching { fs.write(missingStaged, RestoredConnectors.missing(File(staged, BackupArchive.AGENT_HOME)).joinToString("\n")) }
+    }
+
+    /** The connectors the last restore that finished left incomplete, until [clearMissingConnectors]; null if none. */
+    fun missingConnectors(): List<String>? =
+        runCatching { missingFile.readLines() }.getOrNull()?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }
+
+    /** The user has seen the notice naming them. */
+    fun clearMissingConnectors() {
+        runCatching {
+            missingFile.delete()
+            // A cleanup cut short left the note in the stage: without it, the next start doesn't say it again.
+            if (committed.exists() && !unconfirmed.exists()) missingStaged.delete()
+        }
+    }
+
     /** Records that scheduled tasks are about to be cancelled for a restore and must be scheduled again. */
     fun owesReschedule() {
         rescheduleFile.parentFile?.mkdirs()
@@ -283,6 +312,7 @@ class PendingRestore internal constructor(
      */
     private fun finish() {
         clearFailure()
+        var missing: String? = null
         // Only exceptions are caught here and below: an Error is treated like the process dying.
         try {
             if (unconfirmed.exists()) {
@@ -293,12 +323,27 @@ class PendingRestore internal constructor(
                 // Nothing to roll back to: there's nothing to wait for.
                 fs.delete(unconfirmed)
             }
+            // Final now, so what was left out is said from here on. Written before the stage goes, so a stop part-way can't
+            // lose it; a failure (a full disk) never holds the cleanup up, and is tried again once that has freed space.
+            missing = runCatching { missingStaged.takeIf { it.isFile }?.readText() }.getOrNull()
+            if (missing?.let { names -> runCatching { publishMissing(names) }.isSuccess } == true) missing = null
             targets.values.forEach { old(it).takeIf(File::exists)?.let(fs::delete) }
             // The journal goes before the stage, so a stop part-way never leaves a journal without COMMITTED.
             fs.delete(journal)
             fs.delete(root)
         } catch (_: Exception) {
             // The restore is in place; the next start deletes what's left.
+        }
+        missing?.let { names -> runCatching { publishMissing(names) } }
+    }
+
+    /** Writes the stage's [noteMissingConnectors] [names] to [missingFile], or deletes that when nothing was left out. */
+    private fun publishMissing(names: String) {
+        if (names.isBlank()) {
+            if (missingFile.exists()) fs.delete(missingFile)
+        } else {
+            missingFile.parentFile?.mkdirs()
+            fs.write(missingFile, names)
         }
     }
 
@@ -520,7 +565,10 @@ class PendingRestore internal constructor(
         private const val DATABASE_UNCONFIRMED = "DATABASE_UNCONFIRMED"
 
         /** What throwing a stage away keeps ([discard]): what the next start needs to finish or roll back a swap. */
-        private val SWAP_MARKERS = setOf(JOURNAL, COMMITTED, DATABASE_UNCONFIRMED)
+        private val SWAP_MARKERS = setOf(JOURNAL, COMMITTED, DATABASE_UNCONFIRMED, CONNECTORS_MISSING)
+
+        /** In the stage: the connectors to name once the restore is final ([noteMissingConnectors]). */
+        private const val CONNECTORS_MISSING = "CONNECTORS_MISSING"
 
         /** Tries at opening a restored database that never finished before the restore is rolled back. */
         internal const val MAX_OPEN_TRIES = 3

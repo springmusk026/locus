@@ -1,109 +1,234 @@
 package dev.locus.core.data.backup
 
-import dev.locus.core.agent.AuditRedactor
 import dev.locus.core.agent.SecretScrubber
 
 /**
  * A local MCP server's command line (its `command` and `args`) as a backup without keys and passwords keeps it
- * (#752). People paste keys into a command line, so each word is read the way [ConnectorAddresses] reads an
- * address, and a word that may be a key is replaced by [ConnectorAddresses.REMOVED]:
- * - `NAME=value`, `--name=value` and `-name=value` when the name is key-like (`API_KEY`, `--token`);
- * - the word after a key-like flag, with one or two dashes (`--api-key sk-…`, `-token …`);
- * - a key-like header's value: `Authorization: Bearer …`, `Authorization:Bearer …`, `X-Api-Key: …` (an auth scheme
- *   such as `Bearer` is kept, the credential after it goes);
- * - a URL's user and password, key-like query values and path parts ([ConnectorAddresses.scrub]);
- * - a word that looks like a key on its own: a known credential format, or a long run of a key's characters
- *   with a digit in it (so a long package name such as `mcp-server-kubernetes-readonly-tools` stays).
- * Quotes around a word are kept and read past. A value that is only a variable (`$API_KEY`, `${API_KEY}`) holds no
- * key and stays. Everything else (the program, package names, paths, ordinary options) is kept, with its spacing.
+ * (#752, #827). `command` is split into shell words ([ShellWords]); each of `args` is already one word, passed to the
+ * server after `command` as it is (LocalLaunch quotes it). They're read as one run, the way the server is started, so
+ * a flag at the end of `command` or of one argument takes its value from the next argument. Each word is judged once
+ * ([WordSecrets]), and a word that is or holds a key is replaced, whole, by [ConnectorAddresses.REMOVED], written back
+ * with balanced quotes. Then `SecretScrubber`'s patterns run over each word, each whole argument and the whole line, and
+ * whatever they find goes too. What can't be read (a quote that never closes, from where it opens) goes. Everything
+ * else (the program, package names, paths, ordinary options, spacing and quoting) comes back byte for byte.
  */
 internal object CommandLineSecrets {
     private const val REMOVED = ConnectorAddresses.REMOVED
-    private const val QUOTES = "\"'"
-    private val WORD = Regex("\\S+")
-    private val ASSIGNMENT = Regex("^(-{0,2}[A-Za-z_][A-Za-z0-9_.-]*)=(.*)$")
-    private val HEADER = Regex("^([A-Za-z][A-Za-z0-9-]*):(\\s*)(.*)$")
-    private val PLACEHOLDER = Regex("^\\$(?:[A-Za-z_][A-Za-z0-9_]*|\\{[A-Za-z_][A-Za-z0-9_]*\\})$")
-    private val scrubber = SecretScrubber()
 
-    /** The word after `Authorization:` that names the kind of credential; the credential follows it. */
-    private val AUTH_SCHEMES = setOf("bearer", "basic", "token", "bot")
+    /** How far `sh -c`, `$(…)` and JSON may nest before what's inside is left out whole. */
+    private const val MAX_DEPTH = 6
 
-    /** What the next word is, after the words read so far. */
-    private enum class Next { WORD, VALUE, SCHEME_OR_VALUE }
+    /** `SecretScrubber`'s credential patterns and key shapes, each find replaced by [REMOVED]. */
+    private val scrubber = SecretScrubber(patternLabel = REMOVED)
 
-    /** [line], a shell command line, with its key-like words replaced; anything else as it was. */
-    fun line(line: String): String = lineFrom(line, Next.WORD).first
+    /** [line], a shell command line, cleaned. */
+    fun line(line: String, depth: Int = 0): String = local(line, emptyList(), depth).first.orEmpty()
 
-    /** [args], each one shell word (it may hold spaces), scrubbed as [line] scrubs a command line's words. */
-    fun args(args: List<String>): List<String> {
-        var next = Next.WORD
-        return args.map { arg ->
-            val (out, after) = when {
-                // One shell word after a key flag is its value, spaces and all.
-                next == Next.VALUE && arg.isNotBlank() -> (if (PLACEHOLDER.matches(arg.trim())) arg else REMOVED) to Next.WORD
-                WORD.findAll(arg).count() > 1 -> lineFrom(arg, next)
-                else -> token(arg, next)
-            }
-            next = after
-            out
+    /** [args], each one shell word, cleaned. */
+    fun args(args: List<String>, depth: Int = 0): List<String> = local(null, args, depth).second
+
+    /** One argument on its own (a JSON string, a header value), cleaned as [args] cleans each. */
+    fun arg(value: String, depth: Int = 0): String = args(listOf(value), depth).single()
+
+    /** A server's [command] and [args], cleaned as one run. */
+    fun local(command: String?, args: List<String>, depth: Int = 0): Pair<String?, List<String>> {
+        if (depth > MAX_DEPTH) return command?.let { REMOVED } to args.map { REMOVED }
+        val run = CommandRun(depth)
+        command?.let(run::command)
+        args.forEach(run::arg)
+        return run.finish(command != null)
+    }
+
+    /** A default already taken out (`${TOKEN:-REMOVED}`), which `SecretScrubber` would read as `TOKEN: …`. */
+    private val KEPT_DEFAULT = Regex("""\$\{[A-Za-z_][A-Za-z0-9_]{0,100}+:?[-=+?]$REMOVED\}""")
+
+    /** [text] with what `SecretScrubber` finds replaced by [REMOVED]. */
+    fun strict(text: String): String = around(text, KEPT_DEFAULT, scrubber::scrub) { it }
+
+    /** Free text (a comment, a description): each address cleaned ([ConnectorAddresses.scrub]), the rest [strict]. */
+    fun freeText(text: String): String = around(text, AddressSecrets.ADDRESS, ::strict, ConnectorAddresses::scrub)
+
+    /** [text] with each match of [pattern] through [match] and the text between them through [between]. */
+    private inline fun around(text: String, pattern: Regex, between: (String) -> String, match: (String) -> String): String {
+        val out = StringBuilder()
+        var at = 0
+        for (m in pattern.findAll(text)) {
+            out.append(between(text.substring(at, m.range.first))).append(match(m.value))
+            at = m.range.last + 1
         }
+        return out.append(between(text.substring(at))).toString()
+    }
+}
+
+/** The words of one command line and its arguments, as [CommandLineSecrets.local] reads them, in order. */
+private class CommandRun(private val depth: Int) {
+    private enum class Part { COMMAND, SEPARATOR, ARG }
+
+    private class Piece(var text: String, val part: Part, val word: Boolean)
+
+    private val words = WordSecrets(depth)
+    private val inner = WordSecrets(depth, strictJson = false)
+    private val pieces = mutableListOf<Piece>()
+    private var expect: Expect = Expect.Word
+    private var afterShell = false
+
+    fun command(line: String) {
+        var at = 0
+        for (w in ShellWords.split(line)) {
+            pieces += Piece(line.substring(at, w.start), Part.COMMAND, word = false)
+            pieces += Piece(render(line, w), Part.COMMAND, word = true)
+            at = w.end
+        }
+        pieces += Piece(line.substring(at), Part.COMMAND, word = false)
     }
 
-    private fun lineFrom(line: String, start: Next): Pair<String, Next> {
-        var next = start
-        val out = WORD.replace(line) { m -> token(m.value, next).let { (word, after) -> next = after; word } }
-        return out to next
+    fun arg(value: String) {
+        pieces += Piece(" ", Part.SEPARATOR, word = false)
+        val (expectBefore, shellBefore) = expect to afterShell
+        val whole = judge(words, value)?.first ?: value
+        // One argument that holds several words: each is read too, as a command line's would be, after the whole-word pass.
+        val out = if (whole.none(Char::isWhitespace)) whole else byWords(whole, expectBefore, shellBefore)
+        pieces += Piece(out, Part.ARG, word = true)
     }
 
-    /** [raw] scrubbed, read as [next] says, and what the word after it is. Quotes around it are kept. */
-    private fun token(raw: String, next: Next): Pair<String, Next> {
+    /**
+     * [value] read word by word from the state before it ([expectBefore], [shellBefore]), whatever the whole-word pass
+     * made of it. From a `{` or `[` that starts JSON on, it is cleaned as JSON, or goes when it doesn't parse.
+     */
+    private fun byWords(value: String, expectBefore: Expect, shellBefore: Boolean): String {
+        // A value of several words can start with its scheme (`Bearer REMOVED`), which stays.
+        expect = if (expectBefore is Expect.Value && expectBefore.kind != NameKind.PLAIN) Expect.SchemeOrValue(expectBefore.kind) else expectBefore
+        afterShell = shellBefore
+        val start = JSON_START.find(value)?.range?.first ?: value.length
+        val head = CommandLineSecrets.strict(eachWord(value.substring(0, start), ::piece))
+        val tail = value.substring(start)
+        val json = if (tail.isEmpty()) "" else JsonSecrets.clean(tail.trimEnd(), depth + 1)?.plus(tail.substring(tail.trimEnd().length)) ?: ConnectorAddresses.REMOVED
+        return head + json
+    }
+
+    /** One word inside an argument, with the quotes at its ends kept as they are. */
+    private fun piece(raw: String): String {
         val lead = raw.takeWhile { it in QUOTES }
-        val rest = raw.substring(lead.length)
-        val trail = rest.takeLastWhile { it in QUOTES }
-        val core = rest.dropLast(trail.length)
-        val (out, after) = when {
-            core.isEmpty() -> core to next
-            PLACEHOLDER.matches(core) -> core to Next.WORD
-            next == Next.VALUE -> REMOVED to Next.WORD
-            next == Next.SCHEME_OR_VALUE -> if (core.lowercase() in AUTH_SCHEMES) core to Next.VALUE else REMOVED to Next.WORD
-            else -> word(core)
-        }
-        return lead + out + trail to after
+        val core = raw.substring(lead.length).dropLastWhile { it in QUOTES }
+        val trail = raw.substring(lead.length + core.length)
+        return lead + (judge(inner, core)?.first ?: core) + trail
     }
 
-    private fun word(word: String): Pair<String, Next> {
-        val assignment = ASSIGNMENT.matchEntire(word)?.takeIf { keyLike(it.groupValues[1].trimStart('-')) }
-        val header = HEADER.matchEntire(word)?.takeIf { keyLike(it.groupValues[1]) }
-        val longKey = ConnectorAddresses.looksLikeKey(word) && word.any(Char::isDigit)
+    private fun render(line: String, w: ShellWord): String {
+        val source = line.substring(w.start, w.end)
+        return when (w.kind) {
+            ShellWord.Kind.OPERATOR -> source.also {
+                expect = Expect.Word
+                afterShell = false
+            }
+            // Never run, but read as a command line too: a key pasted after `#` is still a key.
+            ShellWord.Kind.COMMENT -> "#" + (if (expect.isKey()) ConnectorAddresses.REMOVED else CommandLineSecrets.freeText(CommandLineSecrets.line(w.value, depth + 1)))
+            ShellWord.Kind.WORD -> if (w.broken) {
+                // From an unclosed quote on, nothing can be read: it goes, and so does the part before it if that holds a key.
+                val (expectBefore, shellBefore) = expect to afterShell
+                val clean = judge(words, w.readable) == null && byWords(w.readable, expectBefore, shellBefore) == w.readable
+                if (clean) line.substring(w.start, w.brokenAt) + ConnectorAddresses.REMOVED else ConnectorAddresses.REMOVED
+            } else {
+                quoted(w, source)
+            }
+        }
+    }
+
+    /** A whole word, and, when it holds blanks (`"srv --api-key …"`), each word in it too; the stricter result. */
+    private fun quoted(w: ShellWord, source: String): String {
+        val (expectBefore, shellBefore) = expect to afterShell
+        val judged = judge(words, w.value)
+        val whole = judged?.first ?: w.value
+        val out = if (whole.none(Char::isWhitespace)) whole else byWords(whole, expectBefore, shellBefore)
         return when {
-            assignment != null -> assignment.groupValues[1] + "=" + value(assignment.groupValues[2]) to Next.WORD
-            header != null -> header(header)
-            isKeyFlag(word) -> word to Next.VALUE
-            "://" in word -> ConnectorAddresses.scrub(word) to Next.WORD
-            longKey || scrubber.scrub(word) != word -> REMOVED to Next.WORD
-            else -> word to Next.WORD
+            out == w.value -> source
+            out == whole && judged != null -> write(out, judged.second, w.quoting)
+            else -> write(out, "", w.quoting)
         }
     }
 
-    /** A key-like header, `Name:` then nothing (the value is the next word), a scheme, or the value itself. */
-    private fun header(m: MatchResult): Pair<String, Next> {
-        val (name, spaces, rest) = m.destructured
-        val scheme = rest.substringBefore(' ')
+    private fun write(value: String, kept: String, quoting: Quoting): String =
+        if (kept.isNotEmpty() && ShellWords.quote(kept, Quoting.SINGLE) == kept) kept + ShellWords.quote(value.substring(kept.length), quoting)
+        else ShellWords.quote(value, quoting)
+
+    /** [value]'s new value and the part of it that stays bare, or null when it stays as it is. Moves [expect] on. */
+    private fun judge(judge: WordSecrets, value: String): Pair<String, String>? {
+        val nested = afterShell && SHELL_C.matches(value)
+        val judged = if (nested) Judged(null, next = Expect.Nested) else judge.judge(value, expect)
+        expect = judged.next
+        afterShell = SHELLS.contains(value.substringAfterLast('/')) || (afterShell && !nested && value.startsWith("-"))
+        val cleaned = judged.value ?: value
+        // A name and a scheme waiting for their value (`AUTHORIZATION=Bearer`, `Authorization:Bearer`) hold no key themselves.
+        val waiting = cleaned == value && judged.next != Expect.Word
+        val out = if (waiting) cleaned else CommandLineSecrets.strict(cleaned)
         return when {
-            rest.isEmpty() -> m.value to Next.SCHEME_OR_VALUE
-            rest.lowercase() in AUTH_SCHEMES -> m.value to Next.VALUE
-            scheme.lowercase() in AUTH_SCHEMES -> "$name:$spaces$scheme ${value(rest.substringAfter(' ').trim())}" to Next.WORD
-            else -> "$name:$spaces${value(rest)}" to Next.WORD
+            out == value -> null
+            out != cleaned -> out to ""
+            else -> out to judged.kept
         }
     }
 
-    /** A key's [value]: kept when it's only a variable, else [REMOVED]. */
-    private fun value(value: String): String = if (PLACEHOLDER.matches(value)) value else REMOVED
+    /**
+     * The cleaned command (when there was one) and arguments, after `SecretScrubber` has read the whole line: a find
+     * that spans words (`client_secret = …`) takes the word where it starts.
+     */
+    fun finish(hasCommand: Boolean): Pair<String?, List<String>> {
+        repeat(pieces.count { it.word } + 1) {
+            val joined = pieces.joinToString("") { it.text }
+            val scrubbed = CommandLineSecrets.strict(joined)
+            if (scrubbed == joined) return result(hasCommand)
+            val target = wordAt(joined.commonPrefixWith(scrubbed).length)
+            if (target == null || target.text == ConnectorAddresses.REMOVED) return@repeat
+            target.text = ConnectorAddresses.REMOVED
+        }
+        // Something that can't be placed in one word: nothing of it is kept.
+        pieces.filter { it.word }.forEach { it.text = ConnectorAddresses.REMOVED }
+        return result(hasCommand)
+    }
 
-    /** Whether [word] is a flag whose value, the next word, is a key: `--api-key`, `--token`, `-token`. */
-    private fun isKeyFlag(word: String): Boolean =
-        word.startsWith("-") && word.trimStart('-').length > 1 && '=' !in word && keyLike(word.trimStart('-'))
+    private fun wordAt(offset: Int): Piece? {
+        var end = 0
+        return pieces.firstOrNull { piece ->
+            end += piece.text.length
+            piece.word && end > offset
+        }
+    }
 
-    private fun keyLike(name: String): Boolean = AuditRedactor.kindOfKey(name) != null || name.lowercase() in ConnectorAddresses.KEY_NAMES
+    private fun result(hasCommand: Boolean): Pair<String?, List<String>> =
+        (if (hasCommand) pieces.filter { it.part == Part.COMMAND }.joinToString("") { it.text } else null) to
+            pieces.filter { it.part == Part.ARG }.map { it.text }
+
+    private companion object {
+        const val QUOTES = "\"'"
+
+        /**
+         * Where JSON starts inside an argument: a `{` that starts a word, then a quote, or a `[` with a quote, a brace or
+         * another list right after it. A shell's `[ "$X" = 1 ]` and `[[ … ]]` have a blank there.
+         */
+        val JSON_START = Regex("""(?<!\S)(?:\{(?=[ \t]{0,20}+["}])|\[(?=["{\]]|\[["{\]\[0-9]))""")
+        val SHELLS = setOf("sh", "bash", "zsh", "dash", "ash", "ksh", "mksh")
+
+        /** A shell's flags that include `-c`: the next word is a command line. */
+        val SHELL_C = Regex("-[A-Za-bd-z]{0,10}+c[A-Za-z]{0,10}+")
+    }
+}
+
+/** Whether a key is expected next, after a key flag or a credential's header. */
+private fun Expect.isKey(): Boolean = (this is Expect.Value && kind != NameKind.PLAIN) || this is Expect.SchemeOrValue
+
+/** [text] with each word through [piece]; a `$(…)` is one word with what it's in, blanks and all. */
+private fun eachWord(text: String, piece: (String) -> String): String {
+    val out = StringBuilder()
+    var at = 0
+    while (at < text.length) {
+        var end = at
+        while (end < text.length && !text[end].isWhitespace()) {
+            val close = if (text.startsWith("$(", end)) ShellWords.substitutionEnd(text, end + 2) else -1
+            end = if (close > 0) close else end + 1
+        }
+        if (end > at) out.append(piece(text.substring(at, end)))
+        at = end
+        while (at < text.length && text[at].isWhitespace()) out.append(text[at++])
+    }
+    return out.toString()
 }

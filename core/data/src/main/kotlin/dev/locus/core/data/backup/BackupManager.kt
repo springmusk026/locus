@@ -308,6 +308,8 @@ class BackupManager @Inject constructor(
                 // The backup's permissions and connector approvals were sealed with the key of the
                 // phone it came from; seal them with this phone's, or they'd be reset at the next start.
                 integrity.sealRestored(File(pending.staged, BackupArchive.SETTINGS_ENTRY), File(pending.staged, BackupArchive.AGENT_HOME))
+                // The connectors something was left out of (a backup without keys), named once the restore is final.
+                pending.noteMissingConnectors()
                 // Scheduled tasks must not start while files are swapped. They're scheduled again at the
                 // next start from whichever database is then in place, restored or (after a rollback) the old one.
                 pending.owesReschedule()
@@ -331,7 +333,14 @@ class BackupManager @Inject constructor(
         // schemaVersion reads through Room's own connection pool (useReaderConnection), so its first connection runs
         // Room's open: the migrations and the schema's identity check, which throw for a database it can't use.
         val opened = confirming.withLock { runCatching { pending.confirmDatabase { database.schemaVersion() } }.getOrDefault(false) }
-        if (!opened) scope.launch(Dispatchers.IO) { pending.keepConfirming(confirming) { database.schemaVersion() } }
+        if (opened) {
+            restoreFinal.value++
+        } else {
+            scope.launch(Dispatchers.IO) {
+                pending.keepConfirming(confirming) { database.schemaVersion() }
+                restoreFinal.value++
+            }
+        }
         opened
     }
 
@@ -380,6 +389,15 @@ class BackupManager @Inject constructor(
 
     /** The user has seen the notice about a restore that didn't finish. */
     suspend fun dismissRestoreFailure() = withContext(Dispatchers.IO) { pending.clearFailure() }
+
+    /** Counts the times a restore became final in this process ([confirmRestoredDatabase]), so its record is read again. */
+    private val restoreFinal = MutableStateFlow(0)
+
+    /** The restored connectors missing details a backup without keys left out, once the restore is final ([RestoreNotices]). */
+    fun missingConnectors(): Flow<List<String>?> = restoreFinal.map { pending.missingConnectors() }.flowOn(Dispatchers.IO)
+
+    /** The user has seen the notice naming them. */
+    suspend fun dismissMissingConnectors() = withContext(Dispatchers.IO) { pending.clearMissingConnectors() }
 
     private companion object {
         /** Each backup's scratch folder in the cache: `backup-<n>`. */
