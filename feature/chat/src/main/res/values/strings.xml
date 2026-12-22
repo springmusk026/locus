@@ -328,6 +328,7 @@
     <string name="chat_budget_this_task">This task</string>
     <string name="chat_budget_used">Used %1$s</string>
     <string name="chat_budget_limits">Limits: %1$s</string>
+    <string name="chat_budget_writes_estimated">Includes Gemini cache writes that Locus estimates from the prompt size, because Google doesn\'t report them.</string>
     <string name="chat_budget_next_task">Changes below apply to the next task.</string>
     <string name="chat_budget_use_default">Use the default</string>
     <string name="chat_budget_default_for_every">%1$s, the default for every chat.</string>
@@ -480,6 +481,7 @@
     <string name="chat_tokens_from_cache">%1$d%% from cache</string>
     <string name="chat_tokens_out">Tokens out</string>
     <string name="chat_tokens_written">Written to cache</string>
+    <string name="chat_tokens_written_estimated">Gemini\'s are estimated from the prompt size: Google doesn\'t report them.</string>
     <string name="chat_tokens_cache_latest">Cache, latest requests</string>
     <string name="chat_tokens_step">"#%1$d  %2$s in · %3$s read · %4$s written"</string>
     <string name="chat_tokens_step_hour">%1$s 1 h</string>
@@ -1019,6 +1021,7 @@
     <string name="chat_receipt_cost">Cost</string>
     <string name="chat_receipt_cost_unknown">Unknown: models.dev lists no price for these models</string>
     <string name="chat_receipt_cost_estimate">%1$s · estimate from models.dev prices</string>
+    <string name="chat_receipt_cost_estimate_gemini">%1$s · estimate from models.dev prices, with Gemini cache writes estimated from the prompt size because Google doesn\'t report them</string>
     <string name="chat_receipt_files">Files</string>
     <plurals name="chat_receipt_files_changed">
         <item quantity="one">%1$d changed</item>
@@ -1470,6 +1473,8 @@
     <string name="chat_sent_row_format">Format</string>
     <string name="chat_sent_row_prompt_tokens">Prompt tokens</string>
     <string name="chat_sent_row_cache">Cache</string>
+    <string name="chat_sent_row_cache_writes">Cache writes</string>
+    <string name="chat_sent_cache_writes_estimated">Estimated by Locus from the prompt size. Google doesn\'t report cache writes for Gemini.</string>
     <string name="chat_sent_on_this_phone">On this phone</string>
     <string name="chat_sent_format_chatgpt">Responses (ChatGPT plan)</string>
     <plurals name="chat_sent_reported">

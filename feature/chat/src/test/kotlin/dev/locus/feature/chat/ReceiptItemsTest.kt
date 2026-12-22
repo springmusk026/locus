@@ -145,4 +145,15 @@ class ReceiptItemsTest {
         assertTrue("- Approvals: 1 asked · 1 you approved\n" in md, md)
         assertTrue("**You:**\n\nNow the docs\n\n_Task receipt: Failed · 0s_\n- Outcome: Failed: Quota exceeded" in md, md)
     }
+
+    @Test
+    fun `an exported receipt says when its cost rests on estimated Gemini cache writes`() {
+        val cost = dev.locus.core.model.ReceiptCost(0.042, partial = false)
+        val note = "Gemini cache writes estimated from the prompt size"
+        assertFalse(note in receiptExportText(testResources, receipts.first().copy(cost = cost)))
+        assertTrue(note in receiptExportText(testResources, receipts.first().copy(cost = cost.copy(writesEstimated = true))))
+        // Only the plan's model was Gemini 4: the plan-and-run total says so.
+        val plan = dev.locus.core.model.ReceiptPlan(listOf("gemini-4-neon"), cost.copy(writesEstimated = true), 1)
+        assertTrue(note in receiptExportText(testResources, receipts.first().copy(cost = cost, plan = plan)))
+    }
 }

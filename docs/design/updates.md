@@ -26,6 +26,11 @@ States: off, idle (never checked), checking, up to date (including "no release p
 | Not a newer Locus | The download was deleted | Release page |
 | "Install unknown apps" off | Allow Locus to install apps | Open setting (comes back to Ready when allowed) |
 | Cancelled in the installer | The verified download is kept | Install again |
+| Developer verification blocked it (Android 36.1+) | Android couldn't confirm the developer is registered with Google; this Locus hasn't changed; Android's setting for unverified developers takes 24 hours | Google's guide, Release page |
+| Developer verification had no connection (Android 36.1+) | Android couldn't check the developer; connect and try again, the download is kept | Try again |
+| Developer verification failed without a reason (Android 36.1+) | Android's check didn't finish and it didn't say why | Try again |
+| Aborted, before Android 36.1 | Cancelled, or blocked: this Android doesn't say which | Google's guide, Install again |
+| Blocked by a package verifier or device policy, with "Install unknown apps" on | A security check or whoever manages the phone stopped it; Android didn't say which | Release page, Try again |
 | Not enough space | Free some up | Try again |
 | Any other installer failure | Android's message | Try again |
 
@@ -51,7 +56,7 @@ Both checksums come from the same GitHub release as the APK. They catch corrupti
 - `SessionParams(MODE_FULL_INSTALL)` with `setAppPackageName(packageName)`, so Android rejects any APK that isn't Locus.
 - `setRequireUserAction(USER_ACTION_REQUIRED)` on Android 12+, so the user always confirms. Silent self-updates would need `UPDATE_PACKAGES_WITHOUT_USER_ACTION` and target-SDK floors ([SessionParams](https://developer.android.com/reference/android/content/pm/PackageInstaller.SessionParams)).
 - The APK streamed into `openWrite`, then `commit` with a **mutable** broadcast `PendingIntent`. The installer fills in the status extras, and an immutable one throws for apps targeting 35+ ([Session.commit](https://developer.android.com/reference/android/content/pm/PackageInstaller.Session)).
-- `UpdateInstallReceiver` (not exported) gets `EXTRA_STATUS`. On `STATUS_PENDING_USER_ACTION` it starts `EXTRA_INTENT`; the user just tapped Install in Locus, so Locus is in front, which is when the docs say to launch it directly ([PackageInstaller](https://developer.android.com/reference/android/content/pm/PackageInstaller)). `ABORTED`, `CONFLICT`, `STORAGE`, `BLOCKED` and the rest map to the failures above.
+- `UpdateInstallReceiver` (not exported) gets `EXTRA_STATUS`. On `STATUS_PENDING_USER_ACTION` it starts `EXTRA_INTENT`; the user just tapped Install in Locus, so Locus is in front, which is when the docs say to launch it directly ([PackageInstaller](https://developer.android.com/reference/android/content/pm/PackageInstaller)). `ABORTED`, `CONFLICT`, `STORAGE`, `BLOCKED` and the rest map to the failures above. On Android 36.1+ (`SDK_INT_FULL >= VERSION_CODES_FULL.BAKLAVA_1`) the final result also carries `EXTRA_DEVELOPER_VERIFICATION_FAILURE_REASON` when Google's developer verification failed, "along with" `STATUS_FAILURE_ABORTED`; `DeveloperVerification` reads it by presence, since `UNKNOWN` is 0. A reason decides the failure whatever the status. Without one, `ABORTED` is a cancel on 36.1+, and on older Android, which never gives a reason, "cancelled or blocked". `BLOCKED` ("a device policy may be blocking the operation, a package verifier may have blocked the operation") is "Install unknown apps" only when `canRequestPackageInstalls()` is false. `EXTRA_STATUS_MESSAGE` is shown as Android's message for other failures and never parsed.
 
 The download is streamed by the app's own Ktor/OkHttp client into `noBackupFilesDir/updates`, then into the session. DownloadManager would post its own notification, and its default destination is shared storage "where the system might delete your file" ([DownloadManager.Request](https://developer.android.com/reference/android/app/DownloadManager.Request)). Neither helps here, and a FileProvider isn't needed.
 
@@ -134,7 +139,9 @@ Added 2026-12-16. The Play build (`-Plocus.store=play`, [DISTRIBUTION.md](../DIS
   - scheduling, and the worker's interval and unmetered constraint;
   - disabled, store and debug builds;
   - notify-once and skip;
-  - download, checksum mismatch, no checksum, another key, no ABI, a dropped connection, "Install unknown apps", the installer's results, and cancel.
+  - download, checksum mismatch, no checksum, another key, no ABI, a dropped connection, "Install unknown apps", the installer's results, and cancel;
+  - developer verification: a real cancel stays a cancel, an abort on older Android is "cancelled or blocked", each reason with `ABORTED` and with other failure statuses, `BLOCKED` with "Install unknown apps" on and off, and Try again after no connection installing the kept APK.
+- `DeveloperVerificationTest` (Robolectric): the result intent read for the reason, a reason of 0 against a missing extra, an unknown value, older Android, and the 36.0 against 36.1 check.
 - `BetaChannelTest`: stable only, a beta newer than stable, a beta older than stable, a draft ignored, never a downgrade, and the check over a scripted GitHub (the list endpoint, the Beta mark, switching back without the list's ETag).
-- `UpdatesWordsTest`: About's status line and messages.
+- `UpdatesWordsTest`: About's status line and messages, including that a cancel never mentions a block and a block never says cancelled. `settings-updates-verification-blocked`, `-verification-offline` and `-cancelled-or-blocked` are the screenshots.
 - `OnboardingViewModelTest`: the setup switch.

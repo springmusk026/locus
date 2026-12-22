@@ -376,6 +376,11 @@ data class ChatTokens(
     val totalCacheWritten: Long = 0,
     /** The latest requests' cache use, oldest first, so cache hits can be checked step by step. */
     val recentSteps: List<StepCache> = emptyList(),
+    /**
+     * Some of [totalCacheWritten] is Locus's estimate from the prompt size: Gemini 4 replies, whose writes Google
+     * doesn't report ([dev.locus.core.llm.GeminiCacheWrites]).
+     */
+    val writesEstimated: Boolean = false,
 ) {
     val fraction: Float? get() = window?.takeIf { it > 0 }?.let { (context.toFloat() / it).coerceIn(0f, 1f) }
 }
@@ -2066,6 +2071,7 @@ private fun tokens(messages: List<Message>, window: Int?): ChatTokens {
         totalCached = usages.sumOf { it.cacheRead.toLong() },
         totalCacheWritten = usages.sumOf { it.cacheWrite.toLong() },
         recentSteps = usages.withIndex().toList().takeLast(RECENT_STEPS).map { (i, u) -> StepCache(i + 1, u.input, u.cacheRead, u.cacheWrite, u.cacheWrite1h) },
+        writesEstimated = messages.any { m -> (m.usage?.cacheWrite ?: 0) > 0 && dev.locus.core.llm.GeminiCacheWrites.estimated(m.format, m.reply?.model) },
     )
 }
 

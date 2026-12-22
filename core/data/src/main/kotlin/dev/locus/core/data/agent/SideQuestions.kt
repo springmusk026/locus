@@ -213,7 +213,8 @@ internal fun sideQuestionRequest(
     } else {
         copy + Message(id, conversation.id, Role.USER, listOf(ask), now)
     }
-    return ChatRequest(conversation.systemPrompt, messages, tools, PromptCacheKey.forChat(conversation.id), taskBudget = taskBudget)
+    // Reads the chat's cache; nothing continues from it, so Gemini 4 writes nothing for it (GeminiCacheWrites).
+    return ChatRequest(conversation.systemPrompt, messages, tools, PromptCacheKey.forChat(conversation.id), taskBudget = taskBudget, oneOff = true)
 }
 
 /** [history] with every call that has no result yet answered by [STILL_RUNNING], in one tool message at the end. */

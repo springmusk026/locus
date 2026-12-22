@@ -7,6 +7,7 @@ import dev.locus.core.data.updates.UpdateProblem
 import dev.locus.core.data.updates.UpdateState
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import android.content.Context
@@ -55,6 +56,31 @@ class UpdatesWordsTest {
         assertTrue(problemMessage(res, UpdateProblem.NoNetwork, time).contains("connection"))
         assertEquals("Android couldn't install the update.", problemMessage(res, UpdateProblem.InstallFailed(null), time))
         assertEquals("GitHub answered with an error (HTTP 502). Try again later.", problemMessage(res, UpdateProblem.Server(502), time))
+    }
+
+    @Test fun `a developer verification block says so, and a real cancel still reads as a cancel`() {
+        val time = { _: Long -> "14:05" }
+        fun words(problem: UpdateProblem) = problemMessage(res, problem, time)
+        val cancelled = words(UpdateProblem.InstallCancelled)
+        assertTrue(cancelled.contains("cancelled"))
+        assertFalse(cancelled.contains("block", ignoreCase = true))
+        assertFalse(cancelled.contains("developer", ignoreCase = true))
+
+        assertTrue(words(UpdateProblem.VerificationBlocked).startsWith("Android couldn't confirm that this version comes from a developer registered with Google"))
+        assertTrue(words(UpdateProblem.VerificationBlocked).contains("24 hours"))
+        assertTrue(words(UpdateProblem.VerificationNoNetwork).contains("Connect to the internet and try again. The download is kept."))
+        assertTrue(words(UpdateProblem.VerificationUnknown).contains("didn't say why"))
+        assertTrue(words(UpdateProblem.InstallBlocked).contains("If your work or school manages this phone, ask them."))
+        for (blocked in listOf(UpdateProblem.VerificationBlocked, UpdateProblem.VerificationNoNetwork, UpdateProblem.VerificationUnknown, UpdateProblem.InstallBlocked)) {
+            assertFalse(words(blocked).contains("cancel", ignoreCase = true), "$blocked")
+        }
+
+        // The one Android can't tell apart says both.
+        val either = words(UpdateProblem.InstallCancelledOrBlocked)
+        assertTrue(either.contains("cancelled"))
+        assertTrue(either.contains("blocked"))
+        assertTrue(either.contains("this Android version doesn't say which"))
+        assertTrue(either.endsWith("The download is kept."))
     }
 
     @Test fun `download progress reads in megabytes`() {

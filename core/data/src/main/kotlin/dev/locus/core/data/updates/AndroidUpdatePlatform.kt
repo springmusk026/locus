@@ -153,6 +153,6 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                 .onFailure { updates.onInstallResult(PackageInstaller.STATUS_FAILURE, it.message) }
             return
         }
-        updates.onInstallResult(status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+        updates.onInstallResult(status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE), developerVerification(intent, androidReportsDeveloperVerification()))
     }
 }
