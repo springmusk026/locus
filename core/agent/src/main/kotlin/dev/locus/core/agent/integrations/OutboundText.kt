@@ -11,13 +11,14 @@ import dev.locus.core.model.LocalNetwork
  *
  * - A host-shaped word is any run of labels joined by dots whose last label could be a top-level domain, with or
  *   without a scheme, `www.` or a path (`example.org`, `a.b.example/x?d=1`, the host of `someone@example.org`),
- *   an IPv4 address, or a bracketed IPv6 address. Its dots become `[.]`.
+ *   a word with an IPv4 address in it (`203.0.113.7`, `v1.203.0.113.7`), or a bracketed IPv6 address. Its dots
+ *   become `[.]`.
  * - A scheme before `//`, a web scheme, or a scheme that opens an app (`mailto:`, `intent:`, `sms:`, …) has its
  *   colon shown as `[:]`, and `http` as `hxxp`.
  * - A web address on a trusted host ([dev.locus.core.agent.Taint.trusted]) is kept byte for byte, up to where the
  *   strictest renderer ends it; so is a bare trusted host with its path.
- * - A file name (`README.md`, `build.gradle.kts`) is kept as written when nothing around it makes it part of an
- *   address and no data could sit in a subdomain of it ([OutboundFileNames]).
+ * - A file name (`build.gradle.kts`, `src/Main.kt:42`) is kept as written when no part of it could be read as an
+ *   address ([OutboundFileNames]); one whose extension is also a top-level domain is broken (`README[.]md`).
  *
  * [neutralise] of its own output changes nothing. Pure Kotlin, no state.
  */
@@ -60,10 +61,10 @@ object OutboundText {
     /** Sentence punctuation after an address, which renderers leave out of it. */
     private const val TRAILING = ".,;:!?*_~"
 
-    private const val MIN_TLD = 2
-    private const val MAX_TLD = 63
     private const val IPV4_PARTS = 4
-    private const val IPV4_DIGITS = 3
+
+    /** How many digits each part of an IPv4 address in a word may have. */
+    private val OCTET = 1..3
 
     /** [text] as it is sent ([normalise]), with every address not on a [trusted] host broken (see the class). */
     fun neutralise(text: String, trusted: Set<String>): String = rewrite(normalise(text)) { dev.locus.core.agent.Taint.trusted(it, trusted) }
@@ -123,7 +124,8 @@ object OutboundText {
     }
 
     /** Whether [run] in [text] is a whole host on its own, where a link would start: not the domain of an address with `@`. */
-    private fun bareHost(text: String, run: MatchResult) = hostPart(run.value) == run.value && text.getOrNull(run.range.first - 1) != '@'
+    private fun bareHost(text: String, run: MatchResult) =
+        hostPart(run.value)?.let { it.trustable && it.text == run.value } == true && text.getOrNull(run.range.first - 1) != '@'
 
     /** [segment] with its schemes, IPv6 literals and untrusted hosts broken; [afterKept]: it follows a kept address. */
     private fun defang(segment: String, trust: (String) -> Boolean, afterKept: Boolean): String {
@@ -139,7 +141,7 @@ object OutboundText {
             val host = hostPart(m.value)
             when {
                 host == null -> m.value
-                trust(host) -> host + m.value.substring(host.length).replace(".", DOT)
+                host.trustable && trust(host.text) -> host.text + m.value.substring(host.text.length).replace(".", DOT)
                 OutboundFileNames.isFileName(literals, m.range, afterKept) -> m.value
                 else -> m.value.replace(".", DOT)
             }
@@ -153,35 +155,29 @@ object OutboundText {
     }
 
     /**
-     * The host at the start of [run]: its longest prefix of two or more labels that ends in one that could be a
-     * top-level domain ([tldLength]), up to the end of that domain; else its first four labels when they are an IPv4
-     * address, up to the last one's digits; null when there is none ("3.14", "e.g"). Renderers end a host where its
-     * characters stop being host characters, so a label may go on after the part read as the host.
+     * A host read at the start of a word ([hostPart]): [text], and whether it may be trusted. It may not when it is an
+     * IPv4 address that begins inside the word, since an app links that address and not the word.
      */
-    private fun hostPart(run: String): String? {
-        val labels = run.split('.')
-        val last = (labels.lastIndex downTo 1).firstOrNull { tldLength(labels[it]) > 0 }
-        if (last != null) return (labels.take(last) + labels[last].take(tldLength(labels[last]))).joinToString(".")
-        val ip = labels.take(IPV4_PARTS)
-        val end = ip.lastOrNull()?.takeWhile(Char::isDigit).orEmpty()
-        val numeric = ip.size == IPV4_PARTS && ip.dropLast(1).all { it.length in 1..IPV4_DIGITS && it.all(Char::isDigit) }
-        return if (numeric && end.length in 1..IPV4_DIGITS) (ip.dropLast(1) + end).joinToString(".") else null
-    }
+    private class Host(val text: String, val trustable: Boolean)
 
     /**
-     * How much of [label], from its start, could be a top-level domain: its leading letters (with their combining
-     * marks) when there are 2 to 63 of them, or its leading `xn--` name; 0 when none.
+     * The host at the start of [run]: its longest prefix of two or more labels that ends in one that could be a
+     * top-level domain ([OutboundLabels.tldLength]), up to the end of that domain; else, when four of its labels hold
+     * an IPv4 address ([OutboundLabels.ipv4At]), its labels up to the last one's digits, trustable only when the
+     * address is the whole start of the word; null when there is none ("3.14", "e.g"). Renderers end a host where its
+     * characters stop being host characters, so a label may go on after the part read as the host.
      */
-    private fun tldLength(label: String): Int {
-        val length = when {
-            label.startsWith("xn--", ignoreCase = true) ->
-                label.takeWhile { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' }.trimEnd('-').length
-            label.firstOrNull()?.isLetter() == true -> label.takeWhile { it.isLetter() || Character.getType(it) in MARKS }.length
-            else -> 0
+    private fun hostPart(run: String): Host? {
+        val labels = run.split('.')
+        val last = (labels.lastIndex downTo 1).firstOrNull { OutboundLabels.tldLength(labels[it]) > 0 }
+        val at = if (last == null) OutboundLabels.ipv4At(labels, OCTET) else -1
+        return when {
+            last != null -> Host((labels.take(last) + labels[last].take(OutboundLabels.tldLength(labels[last]))).joinToString("."), true)
+            at < 0 -> null
+            else -> {
+                val end = labels[at + IPV4_PARTS - 1].takeWhile(Char::isDigit)
+                Host((labels.take(at + IPV4_PARTS - 1) + end).joinToString("."), at == 0 && labels[0].all(Char::isDigit))
+            }
         }
-        return if (length in MIN_TLD..MAX_TLD) length else 0
     }
-
-    /** Combining marks, which labels in many scripts carry. */
-    private val MARKS = setOf(Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK).map { it.toInt() }.toSet()
 }

@@ -100,6 +100,9 @@ class OutboundTextTest {
         "\u30C6\u30B9\u30C8\uFF0Ejp/x",
         "evil\u3002\u4E2D\u56FD/x",
         "evil\uFF61com/x",
+        // An IPv4 address after other labels or letters.
+        "v1.203.0.113.7",
+        "a-203.0.113.7",
     )
 
     /** Each row: a trusted address that a client ends at a character after which an untrusted host follows. */
@@ -229,12 +232,25 @@ class OutboundTextTest {
 
     /** File names a result often holds, which stay as written (docs/design/reach-me-channels.md, "Link-safe text"). */
     private val fileNames = listOf(
-        "Updated README.md and build.gradle.kts.",
+        "Updated build.gradle.kts.",
         "Wrote notes.txt",
-        "see main.py.",
-        "Changed app.config.json, settings.yaml and README.MD",
+        "Changed app.config.json and settings.yaml",
         "Run ./gradlew in src/app/build.gradle.kts",
-        "(see `README.md`)",
+        "Opened Main.kt and report.pdf",
+        "locus-0.5.0.json",
+        "See src/Main.kt:42 and src/Main.kt:42:7.",
+        "Moved ../src/Main.kt and ../../lib/Util.kt",
+        "Read ./app.config.json",
+    )
+
+    /** File names whose extension is also a top-level domain: their dot is broken, the rest stays readable. */
+    private val brokenFileNames = listOf(
+        "Updated README.md and build.gradle.kts." to "Updated README[.]md and build.gradle.kts.",
+        "see main.py." to "see main[.]py.",
+        "Changed app.config.json, settings.yaml and README.MD" to "Changed app.config.json, settings.yaml and README[.]MD",
+        "(see `README.md`)" to "(see `README[.]md`)",
+        "run.sh, a.zip and lib.rs" to "run[.]sh, a[.]zip and lib[.]rs",
+        "./build.sh" to "./build[.]sh",
     )
 
     /** Dotted words that end in a file extension but sit where an address would: each still broken. */
@@ -257,6 +273,25 @@ class OutboundTextTest {
         "x.evil.co.kts",
         "evil.com/S.md",
         "a=evil.md",
+        "x.evil.com-a.json",
+        "x.evil.com-.kt",
+        "x.evil.co-uk.json",
+        "203.0.113.7.kt",
+        "10.0.0.1.mp3",
+        "v1.203.0.113.7.kt",
+        "a-10.0.0.1.mp3",
+        "evil.md",
+        "4821.md",
+        "x.evil.com2.json",
+        "x.xn--p1ai-a.json",
+        "X.EVIL.COM-a.json",
+        // What follows a line number, or a path, that makes the word part of an address.
+        "Main.kt:42/x",
+        "Main.kt:42:7?x",
+        "Main.kt:/x",
+        "a/./notes.txt",
+        ".//notes.txt",
+        "x../notes.txt",
     )
 
     @Test
@@ -265,6 +300,28 @@ class OutboundTextTest {
             assertEquals(text, OutboundText.neutralise(text, trusted), text)
             assertEquals(text, OutboundText.neutralise(text, emptySet()), text)
         }
+    }
+
+    @Test
+    fun `a file name whose extension is a top-level domain has its dot broken`() {
+        for ((text, sent) in brokenFileNames) {
+            assertEquals(sent, OutboundText.neutralise(text, trusted), text)
+            assertEquals(sent, OutboundText.neutralise(text, emptySet()), text)
+            assertEquals(sent, OutboundText.neutralise(sent, emptySet()), text)
+        }
+    }
+
+    @Test
+    fun `an IPv4 address inside a word is never trusted`() {
+        for (row in listOf("v1.127.0.0.1", "a-127.0.0.1", "v1.10.0.0.1/x", "x.5.10.0.0.1")) {
+            for (hosts in listOf(setOf("10.0.0.1", "127.0.0.1"), emptySet())) {
+                val sent = OutboundText.neutralise(row, hosts)
+                assertEquals(row.replace(".", "[.]"), sent, row)
+                assertFalse(OutboundText.intactHosts(sent).any { it.isNotEmpty() && it in row }, "$row -> $sent")
+            }
+        }
+        assertEquals("127.0.0.1", OutboundText.neutralise("127.0.0.1", emptySet()))
+        assertEquals("10.0.0.1/x", OutboundText.neutralise("10.0.0.1/x", setOf("10.0.0.1")))
     }
 
     @Test
