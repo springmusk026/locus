@@ -282,6 +282,8 @@ sealed interface AgentEvent {
         val skipped: List<String> = emptyList(),
         /** What couldn't be confirmed about [to] ("vision"): it was tried anyway, since unknown isn't "no". */
         val unconfirmed: String? = null,
+        /** [to]'s context window in tokens ([FallbackWindow.window]), for the chat's meter while it serves; null when unknown. */
+        val window: Int? = null,
     ) : AgentEvent
     data class TextDelta(val text: String) : AgentEvent
     data class ReasoningDelta(val text: String) : AgentEvent
@@ -611,8 +613,20 @@ class FallbackModel(
     val model: String,
     val label: String,
     val capabilities: ModelCapabilities = ModelCapabilities.UNKNOWN,
+    /**
+     * The backup's own window, read once it serves the run (#765): most runs never fall back, and a backup's window
+     * may need its provider's model list fetched. Null: the run's own [AgentConfig.compaction] and no window to show.
+     */
+    val window: (suspend () -> FallbackWindow)? = null,
     val open: suspend () -> ChatModel,
 )
+
+/**
+ * What changes with the model once a backup serves a run (#765): how the run compacts ([compaction], built from the
+ * backup's window, server-side compaction and price step as [AgentConfig.compaction] is from the run's own), and the
+ * window the chat measures it against ([window], told in [AgentEvent.FellBack]); each null when unknown.
+ */
+class FallbackWindow(val compaction: CompactionSetup?, val window: Int?)
 
 class AgentLoop(
     private val model: ChatModel,
@@ -863,12 +877,14 @@ class AgentLoop(
             val e = attempt(s, build) { request } ?: break
             val overflow = ContextOverflow.isOverflow(e)
             // Too long for the window: summarise, then send the step once more.
-            if (overflow && !compactedForOverflow && config.compaction != null) {
+            // The serving model's setup: a backup that took over summarises for its own window (#765).
+            val setup = serving.compaction
+            if (overflow && !compactedForOverflow && setup != null) {
                 compactedForOverflow = true
                 // A background summary keeps the turns after it, and the request didn't fit: summarise all of it.
                 unused(early.leftover())
                 early.tried = false
-                if (compact(conversation, transcript, serving, cacheKey, serverBudget, budget, config.compaction, taint.sources, overflow = true)) {
+                if (compact(conversation, transcript, serving, cacheKey, serverBudget, budget, setup, taint.sources, overflow = true)) {
                     summarised = true
                     continue
                 }
@@ -1087,7 +1103,8 @@ class AgentLoop(
     private suspend fun FlowCollector<AgentEvent>.atBoundary(s: StepRun, turn: AssistantTurn, tailFrom: Int): Unit = with(s) {
         // Compaction comes first, with every call of this step answered, so no call is cut off
         // from its result; the user's messages then follow the summary, mid-task notes and all.
-        config.compaction?.let { setup -> compactAtBoundary(s, turn, tailFrom, setup) }
+        // By the serving model's window: a backup's own after a fallback (#765).
+        serving.compaction?.let { setup -> compactAtBoundary(s, turn, tailFrom, setup) }
         // It runs with this step's tool-call context, so a call the user runs here (Run anyway)
         // belongs to this turn: its workspace changes, budget, project and taint.
         config.atStepBoundary?.let { boundary ->
@@ -1333,6 +1350,13 @@ class AgentLoop(
         var fellBackFrom: String? = null
             private set
 
+        /**
+         * How the run compacts on the model serving it: [AgentConfig.compaction] on its own model, a backup's own
+         * ([FallbackWindow.compaction]) once it serves (#765), so the threshold and an overflow's summary follow its window.
+         */
+        var compaction: CompactionSetup? = config.compaction
+            private set
+
         val canSwitch: Boolean get() = next < config.fallbacks.size
 
         /** Backups passed over so far because they can't serve the request, with why. */
@@ -1372,7 +1396,10 @@ class AgentLoop(
                 servedBy = candidate.providerId to candidate.model
                 fellBackTo = candidate.label
                 vision = candidate.capabilities.vision
-                emit(AgentEvent.FellBack(from, candidate.label, reason.message.orEmpty(), passedOver.toList(), fit.unconfirmedLabel))
+                val own = candidate.window?.invoke()
+                // A run without compaction stays without; else the backup's setup, or the run's own when it has none.
+                Unit
+                emit(AgentEvent.FellBack(from, candidate.label, reason.message.orEmpty(), passedOver.toList(), fit.unconfirmedLabel, own?.window))
                 return true
             }
             return false
@@ -1555,6 +1582,7 @@ class AgentLoop(
         val text = turn.text.trim()
         val last = covered.lastOrNull()
         val kept = transcript.drop(covered.size)
+        // The serving model's limit: one started before a fallback is judged by the backup's window (#765).
         val limit = setup.limit
         // Checked as the ordinary summary is: one cut off, calling a tool or too short is never stored.
         val usable = last != null && Compaction.summaryProblem(turn) == null && limit != null &&
