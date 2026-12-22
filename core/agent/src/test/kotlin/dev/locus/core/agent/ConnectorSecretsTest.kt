@@ -61,6 +61,17 @@ class ConnectorSecretsTest {
     private fun call(http: HttpClient) = homeTools(home, http, resolver, origins = origins).first { it.spec.name == "connector_call" }
 
     @Test
+    fun `a secret the service splits with an invisible character is scrubbed from the reply (#836)`() = runTest {
+        val persian = "می\u200Cخواهم"
+        connector(Connector.Auth("header", name = "X-Api-Key", secret = "weather-key"), forecast)
+        for (by in listOf("\u200B", "\u200D", "\u2060", "\u00AD", "\uFE0F")) {
+            val http = HttpClient(MockEngine { respond("$persian key ${secret.take(9)}$by${secret.drop(9)} end") })
+            val content = call(http).execute(args("forecast", "city" to "Lisbon")).content
+            assertTrue("$persian key [secret] end" in content, content)
+        }
+    }
+
+    @Test
     fun `query and header auth put the secret where the connector says, and scrub it from the reply`() = runTest {
         val seen = mutableListOf<HttpRequestData>()
         val http = HttpClient(MockEngine { req -> seen += req; respond("""{"echo":"${req.url}"}""") })

@@ -47,8 +47,8 @@ private fun FieldLabel(field: AcpElicitField, onField: Boolean = false) {
 }
 
 @Composable
-internal fun TextInput(field: AcpElicitField.Text, value: String, problem: AcpElicitProblem?, onChange: (String) -> Unit) {
-    if (field.secret) {
+internal fun TextInput(field: AcpElicitField.Text, value: String, problem: AcpElicitProblem?, masked: Boolean = field.secret, onChange: (String) -> Unit) {
+    if (masked) {
         SecretInput(field, value, problem, onChange)
         return
     }

@@ -83,4 +83,38 @@ class ElicitationSafetyTest {
         assertFalse(form("Which branch should I use?").secret)
         assertFalse(form("Name the release", title = "Release", description = "Shown in the changelog").secret)
     }
+
+    @Test
+    fun `a question asking for a secret in Spanish, Portuguese or Chinese is flagged too, whatever the app's language (#829)`() {
+        fun form(message: String) = AcpElicitation(AcpElicitation.Mode.FORM, message, sessionId = "s1", fields = listOf(AcpElicitField.Text("value", title = "Value")))
+        for (message in listOf(
+            "¿Cuál es la contraseña de la base de datos?", "Qual é a senha do banco?", "数据库密码是什么？",
+            "Ingresa tu API key", "请输入 GitHub token", "senha do banco (password)", "Escribe la contrasena", "Introduce la clave de acceso",
+            "Pega tu clave API", "Informe a palavra-passe", "Cole a chave de acesso", "请输入私钥", "输入验证码", "Código de verificación",
+            "Seed phrase, please", "Recovery code", "One-time code", "ｐａｓｓｗｏｒｄ", "pass\u200Bword",
+        )) {
+            assertTrue(form(message).secret, message)
+        }
+        for (field in listOf(
+            AcpElicitField.Text("dbPassword"), AcpElicitField.Text("claveAcceso"), AcpElicitField.Text("x", title = "Contraseña"),
+            AcpElicitField.Text("senha"), AcpElicitField.Text("x", title = "密钥"), AcpElicitField.Text("chave_api"), AcpElicitField.Text("x", description = "凭证"),
+        )) {
+            assertTrue(field.secret, field.toString())
+        }
+        for (message in listOf("Which database?", "¿Qué nombre le pongo al proyecto?", "Qual é o nome do projeto?", "项目叫什么名字？", "Which key binding?", "Go to Kentucky?")) {
+            assertFalse(form(message).secret, message)
+        }
+        assertFalse(AcpElicitField.Text("x", title = "Which key binding?").secret)
+    }
+
+    @Test
+    fun `a request that asks for a secret masks its only text field, whatever it's called (#829)`() {
+        val value = AcpElicitField.Text("value", title = "Value")
+        val asks = AcpElicitation(AcpElicitation.Mode.FORM, "¿Cuál es la contraseña de la base de datos?", sessionId = "s1", fields = listOf(value))
+        assertTrue(asks.masks(value))
+        assertFalse(asks.copy(message = "Which database?").masks(value))
+        val other = AcpElicitField.Text("note", title = "Note")
+        assertFalse(asks.copy(fields = listOf(value, other)).masks(value), "two text fields: which one is the secret isn't known")
+        assertTrue(asks.copy(message = "Hi", fields = listOf(AcpElicitField.Text("password"), other)).masks(AcpElicitField.Text("password")))
+    }
 }

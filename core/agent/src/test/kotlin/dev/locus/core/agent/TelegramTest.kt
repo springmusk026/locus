@@ -237,4 +237,11 @@ class TelegramTest {
         assertTrue(seen.isEmpty())
         assertTrue(ReachMe.send(client { respond(ok) }, SecretResolver { null }, null, "x").isEmpty())
     }
+
+    @Test
+    fun `a token split by an invisible character is taken out (#836)`() {
+        val token = "123456789:AAfakefakefakefakefakefakefakefake_-X"
+        val split = "می\u200Cخواهم " + token.take(14) + "\u200B" + token.drop(14)
+        assertEquals("می\u200Cخواهم <token>", split.let { Telegram.scrub(it, null) })
+    }
 }
