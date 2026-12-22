@@ -136,7 +136,42 @@ sealed interface Part {
     @Serializable
     @SerialName("strict_content")
     data object StrictContent : Part
+
+    /**
+     * On an Anthropic assistant turn: the deferred tools a tool search had returned in this chat (in the history or in
+     * this turn) that had no record yet, each exactly as its request sent it. On newer models a thinking block's
+     * signature covers every deferred tool a search result referenced, so a later change to one (its MCP server
+     * changed, went offline or was removed) is a 400
+     * (platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks, read 2026-12-22). Later requests send such a tool from its earliest record instead of today's definition
+     * (core/llm `FrozenTools`). Never shown and never sent as content; other adapters ignore it.
+     */
+    @Serializable
+    @SerialName("found_tools")
+    data class FoundTools(val tools: List<FoundTool>) : Part
+
+    /**
+     * On the Anthropic assistant turn whose request recovered from a thinking block bound to another prefix (core/llm
+     * `ThinkingBinding`) on [model], the wire model id. Without [byHand], the request carried
+     * `thinking.block_binding.prefix_mismatch_behavior: "drop_block"`, and later requests on [model] keep sending it.
+     * With [byHand], that setting didn't get through, so the request left out every thinking block; later requests,
+     * on any model, leave out those before this turn. Never shown and never sent as content; other adapters ignore it.
+     */
+    @Serializable
+    @SerialName("thinking_dropped")
+    data class ThinkingDropped(val model: String, val byHand: Boolean = false) : Part
 }
+
+/**
+ * A deferred tool as a request sent it ([Part.FoundTools]): [inputSchema] is the schema on the wire (the strict form
+ * when it went strict), and [strict] whether it carried `strict: true`.
+ */
+@Serializable
+data class FoundTool(
+    val name: String,
+    val description: String,
+    val inputSchema: kotlinx.serialization.json.JsonObject,
+    val strict: Boolean = false,
+)
 
 /**
  * One entry in a conversation. History is append-only: messages are never edited or removed once

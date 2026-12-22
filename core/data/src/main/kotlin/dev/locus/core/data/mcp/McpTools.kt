@@ -175,7 +175,9 @@ class McpClients @Inject constructor(
     /** Everything the server lists, approved or not. */
     private suspend fun listed(id: String, refresh: Boolean): List<McpTool> {
         if (!refresh) toolLists[id]?.let { return it }
-        return runCatching { use(id, idempotent = true) { it.listTools().tools } }
+        return runCatching { use(id, idempotent = true) { it.listTools() } }
+            .onSuccess { if (it.nextCursor == null) partlyListed -= id else partlyListed += id }
+            .map { it.tools }
             .also { noteHealth(id, it.exceptionOrNull()) }
             .getOrThrow()
             .also { toolLists[id] = it }
@@ -186,6 +188,15 @@ class McpClients @Inject constructor(
 
     /** Why [tool] of [id] can't be called in this chat (held back by its pin), or null when it can. */
     suspend fun refusal(id: String, tool: String): String? = toolLists[id]?.let { pins.refusal(id, it, tool) }
+
+    /** Whether [id] is a connected MCP server (remote or local), as [use] needs it. */
+    fun connected(id: String): Boolean = home.connector(id)?.kind == "mcp"
+
+    /** Servers whose list has more pages than the first, the only one Locus reads: a tool missing from it isn't known to be gone. */
+    private val partlyListed: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Whether [id]'s last listing has [tool], approved or not; null when Locus can't tell (not listed in this run, or only in part). */
+    fun lists(id: String, tool: String): Boolean? = toolLists[id]?.any { it.name == tool }?.takeIf { it || id !in partlyListed }
 
     /** [id]'s approved tools if Locus has already fetched its list, without asking the server; null otherwise. */
     fun cachedTools(id: String): List<McpTool>? = toolLists[id]?.let { pins.cachedFilter(id, it) }
@@ -358,16 +369,24 @@ private class McpCall(private val clients: McpClients) : Tool {
 
     /**
      * Arguments that don't fit the tool's schema (from the cached list) are sent back to the model with
-     * what to fix, before anyone is asked and before the network call. A tool the list doesn't have, or a
-     * server that can't be reached, isn't judged here: the call itself says what went wrong.
+     * what to fix, before anyone is asked and before the network call. A server that can't be reached isn't
+     * judged here: the call itself says what went wrong.
+     *
+     * A connector that's gone, or a tool its latest list doesn't have, is refused here too: a chat keeps sending a
+     * tool a server-side search found as it was found (core/llm `FrozenTools`), so the model can still call it after
+     * its server was removed or dropped it, and the call must not reach anything.
      */
     override suspend fun precheck(args: JsonObject): String? {
         val id = args.str("connector").orEmpty()
         val name = args.str("tool").orEmpty()
+        if (!clients.connected(id)) return "There's no MCP connector “$id” (it may have been removed), so “$name” wasn't called."
         // A tool whose definition changed (or that's new) since the user approved the server isn't called at all.
         runCatching { clients.tools(id) }
+        // Not in the list Locus has: the server may have added it since, so ask once more before saying it's gone.
+        if (clients.lists(id, name) == false) runCatching { clients.tools(id, refresh = true) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
         clients.refusal(id, name)?.let { return "$it It wasn't called." }
-        val tool = find(id, name) ?: return null
+        val tool = find(id, name)
+            ?: return if (clients.lists(id, name) == false) "“$id” doesn't offer “$name” now, so it wasn't called." else null
         val arguments = args["arguments"] ?: JsonObject(emptyMap())
         val problems = JsonSchemas.problems(tool.schemaJson(), arguments)
         if (problems.isEmpty()) return null

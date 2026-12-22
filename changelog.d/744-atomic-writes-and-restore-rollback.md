@@ -1,0 +1,2 @@
+### Fixed
+- **Agent files and restores survive a crash or a full disk.** Connectors, helpers, skills, persona files, project rules and "About you" are now saved whole or not at all, so a crash mid-save keeps the old version instead of a cut-off file. After a restore, Locus keeps your previous data until it has opened the restored database; if it can't open it, the next start puts everything back as it was and tells you the restore didn't finish. Not yet tried on a phone. (#744)

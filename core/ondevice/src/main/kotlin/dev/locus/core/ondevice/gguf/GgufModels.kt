@@ -64,6 +64,10 @@ data class GgufModel(
     /** Memory it needs at [contextTokens] ([GgufMemory.estimate]). */
     val ramBytes: Long get() = GgufMemory.estimate(sizeBytes, kvBytesPerToken, contextTokens)
 
+    /** Whether it goes over Google Play's background memory limit on [memory] at [contextTokens] ([GgufMemory.backgroundWarning]). */
+    fun backgroundWarning(memory: dev.locus.core.ondevice.DeviceMemory): BackgroundMemoryWarning? =
+        GgufMemory.backgroundWarning(sizeBytes, quant, kvBytesPerToken, contextTokens, memory)
+
     /**
      * Whether Locus gives it tools: its template takes them and it isn't too small to use them
      * ([dev.locus.core.model.SmallModels]). False is "chat only": its requests declare no tools.
@@ -127,6 +131,9 @@ class GgufModels @Inject constructor(
     fun ramWarning(model: GgufModel): String? = GgufMemory.warning(model.name, model.ramBytes, onDevice.deviceMemory())
 
     fun tooLarge(model: GgufModel): Boolean = GgufMemory.tooLarge(model.ramBytes, onDevice.deviceMemory())
+
+    /** The note that [model] goes over Google Play's background memory limit on this phone, or null. Never a block. */
+    fun backgroundWarning(model: GgufModel): BackgroundMemoryWarning? = model.backgroundWarning(onDevice.deviceMemory())
 
     /** Imports the file at [uri] (from ACTION_OPEN_DOCUMENT). Progress and errors go to [import]. */
     fun import(uri: Uri) {
@@ -376,17 +383,18 @@ object GgufImportCheck {
 
     fun record(header: GgufHeader, id: String, fileName: String, sizeBytes: Long, memory: dev.locus.core.ondevice.DeviceMemory, now: Long): GgufModel {
         val kv = GgufMemory.kvBytesPerToken(header.blockCount, header.headCountKv, header.keyLength, header.valueLength)
+        val quant = GgufQuant.name(header.fileType) ?: GgufQuant.fromFileName(fileName)
         return GgufModel(
             id = id,
             name = GgufNames.display(header.name ?: fileName),
             fileName = fileName,
             architecture = header.architecture,
-            quant = GgufQuant.name(header.fileType) ?: GgufQuant.fromFileName(fileName),
+            quant = quant,
             sizeLabel = header.sizeLabel,
             license = header.license,
             sizeBytes = sizeBytes,
             trainedContext = header.contextLength,
-            contextTokens = GgufMemory.chooseContext(header.contextLength, sizeBytes, kv, memory),
+            contextTokens = GgufMemory.chooseContext(header.contextLength, sizeBytes, kv, memory, quant),
             kvBytesPerToken = kv,
             tools = GgufTemplate.supportsTools(header.chatTemplate),
             hasTemplate = header.chatTemplate != null,

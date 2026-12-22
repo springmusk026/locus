@@ -119,6 +119,8 @@ internal fun WhereChoices(row: AgentRow, project: Project?, machine: AgentMachin
     val phone = phoneReady(row)
     val phoneSubtitle = when {
         phone -> project?.folder?.let { "/workspace/$it" } ?: "/workspace"
+        row.withdrawnHere -> stringResource(R.string.agents_start_no_phone_build)
+        row.spec.phoneWithdrawn -> stringResource(R.string.agents_status_checking)
         row.spec.runsOnPhone -> stringResource(R.string.agents_start_install_first)
         else -> stringResource(R.string.agents_start_no_phone_build)
     }

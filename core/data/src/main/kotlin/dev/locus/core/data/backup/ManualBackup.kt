@@ -73,6 +73,10 @@ internal class ManualBackup(
     private val password: CharArray,
     /** Where a kept copy of the earlier backup is moved if it can't be put back. Never swept. */
     private val recovery: File = File(scratch.parentFile, "backup-recovery"),
+    /** Moves a file; false when it can't (another file system). Tests replace it to reach the copy below. */
+    private val move: (from: File, to: File) -> Boolean = { from, to -> from.renameTo(to) },
+    /** Copies a file whole, when [move] can't. Tests replace it with one that fails part-way. */
+    private val copy: (from: File, to: File) -> Unit = { from, to -> from.copyTo(to, overwrite = true) },
 ) {
     /** Writes the backup through [produce], which gets a way to open the stream to write it to. Returns what it returns. */
     @Suppress("TooGenericExceptionCaught") // Whatever stops the backup, the picked file is put right before it goes on.
@@ -201,17 +205,25 @@ internal class ManualBackup(
         previous?.let { BackupNotRestoredException(cause, keep(it)) }
     }
 
-    /** Moves the kept copy of the earlier backup somewhere that isn't swept; null if that failed too. */
+    /**
+     * Moves the kept copy of the earlier backup somewhere that isn't swept; null if that failed too. When it can't be
+     * moved it is copied to a `.part` file first, which the recovery section doesn't list, and renamed into place only
+     * once complete: a copy cut short never shows as a kept backup.
+     */
     @Suppress("TooGenericExceptionCaught")
-    private fun keep(previous: File): File? = try {
+    private fun keep(previous: File): File? {
         recovery.mkdirs()
         val dest = File(recovery, "${System.currentTimeMillis()}.locusbackup")
-        if (!previous.renameTo(dest)) {
-            previous.copyTo(dest, overwrite = true)
+        if (runCatching { move(previous, dest) }.getOrDefault(false)) return dest
+        val part = File(recovery, "${dest.name}.part")
+        return try {
+            copy(previous, part)
+            if (!move(part, dest)) throw IOException("Couldn't move the kept copy into place")
+            dest
+        } catch (_: Exception) {
+            part.delete()
+            null
         }
-        dest
-    } catch (_: Exception) {
-        null
     }
 
     private fun Throwable.isNoSpace(): Boolean =

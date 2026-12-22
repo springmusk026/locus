@@ -321,6 +321,9 @@ internal fun phoneReady(row: AgentRow): Boolean = row.spec.runsOnPhone && row.st
     AgentPhoneStatus.READY_NO_SIGN_IN, AgentPhoneStatus.RUNNING,
 )
 
+/** A withdrawn agent ([ExternalAgentSpec.phoneWithdrawn]) known not to be on the phone, so it can't run or be installed there. */
+internal val AgentRow.withdrawnHere: Boolean get() = spec.phoneWithdrawn && status == AgentPhoneStatus.DESKTOP_ONLY
+
 @Composable
 private fun AgentListRow(row: AgentRow, plan: QuotaView?, now: Long, onClick: () -> Unit) {
     val (label, tone) = statusLabel(row.status)
@@ -328,7 +331,7 @@ private fun AgentListRow(row: AgentRow, plan: QuotaView?, now: Long, onClick: ()
     val quota = quotaLine(plan, now)
     ListRow(
         title = row.spec.name,
-        subtitle = whereLine(row.spec),
+        subtitle = whereLine(row),
         subtitleMaxLines = 2,
         onClick = onClick,
         leading = { AgentLogo(row.spec) },

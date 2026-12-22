@@ -35,9 +35,12 @@ data class AgentPickerData(
     /** Home's composer: the pick is for the chat the next message starts. */
     val home: Boolean = false,
 ) {
-    /** Neither Linux on the phone nor a computer: no agent can run anywhere yet. */
+    /**
+     * Neither Linux on the phone nor a computer: no agent can run anywhere yet. An agent that is only for a computer
+     * ([AgentPhoneStatus.DESKTOP_ONLY], a withdrawn one not on the phone) doesn't count as running on the phone.
+     */
     val nowhere: Boolean
-        get() = !hasMachines && agents.none { it.spec.runsOnPhone && it.status != AgentPhoneStatus.LINUX_MISSING }
+        get() = !hasMachines && agents.none { it.spec.runsOnPhone && it.status != AgentPhoneStatus.LINUX_MISSING && it.status != AgentPhoneStatus.DESKTOP_ONLY }
 
     /** The agent picked on home, if any. */
     val chosenAgent: AgentRow? get() = chosen?.let { id -> agents.firstOrNull { it.spec.id == id } }
@@ -81,9 +84,10 @@ internal fun agentAccess(row: AgentRow, machine: AgentMachine?): AgentAccess {
 internal data class AgentPickRow(val row: AgentRow, val access: AgentAccess, val chosen: Boolean = false) {
     val id: String get() = row.spec.id
 
-    /** It has install steps for the phone, and isn't there yet: the row offers Install. */
+    /** It has install steps for the phone (not a withdrawn agent), and isn't there yet: the row offers Install. */
     val installable: Boolean
-        get() = row.status == AgentPhoneStatus.NOT_INSTALLED && !row.spec.custom && row.spec.runsOnPhone && (access == AgentAccess.PHONE || access == AgentAccess.BOTH)
+        get() = row.status == AgentPhoneStatus.NOT_INSTALLED && !row.spec.custom && row.spec.runsOnPhone && !row.spec.phoneWithdrawn &&
+            (access == AgentAccess.PHONE || access == AgentAccess.BOTH)
 }
 
 /**

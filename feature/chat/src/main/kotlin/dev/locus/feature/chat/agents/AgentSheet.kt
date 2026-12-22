@@ -74,7 +74,8 @@ internal fun AgentSheet(
             AgentLogo(spec, size = IconSize.hero)
             SupportingText(if (spec.custom) stringResource(R.string.agents_custom_about) else stringResource(R.string.agents_about, spec.name), Modifier.weight(1f), style = LocusType.rowSupporting)
         }
-        if (!canStart) SupportingText(stringResource(R.string.agents_cant_start_yet), style = LocusType.rowSupporting)
+        // A withdrawn agent can't be installed: its phone section says so, and where it does run.
+        if (!canStart && !row.withdrawnHere) SupportingText(stringResource(R.string.agents_cant_start_yet), style = LocusType.rowSupporting)
         PhoneSection(row, onInstall, onOpenLinux)
         if (onSessions != null) {
             CardGroup {
@@ -105,6 +106,7 @@ private fun PhoneSection(row: AgentRow, onInstall: () -> Unit, onOpenLinux: () -
             CommandBlock(spec.command)
         }
         !spec.runsOnPhone -> SupportingText(stringResource(R.string.agents_no_phone_build, spec.name), style = LocusType.rowSupporting)
+        spec.phoneWithdrawn -> WithdrawnStatus(row)
         row.status == AgentPhoneStatus.LINUX_MISSING -> {
             SupportingText(stringResource(R.string.agents_linux_missing_body), style = LocusType.rowSupporting)
             OutlinedButton(onClick = onOpenLinux) { Text(stringResource(R.string.agents_set_up_linux)) }
@@ -119,6 +121,20 @@ private fun PhoneSection(row: AgentRow, onInstall: () -> Unit, onOpenLinux: () -
     if (spec.prootRisk && spec.runsOnPhone) {
         Banner(stringResource(R.string.agents_proot_risk), Tone.Caution, title = stringResource(R.string.agents_proot_risk_title))
     }
+}
+
+/**
+ * A withdrawn agent ([ExternalAgentSpec.phoneWithdrawn]) on the phone: never install steps. Not there (or no Linux): why it
+ * can't be installed; still being checked: that; there: as for any installed agent.
+ */
+@Composable
+private fun WithdrawnStatus(row: AgentRow) {
+    val text = when (row.status) {
+        AgentPhoneStatus.DESKTOP_ONLY, AgentPhoneStatus.NOT_INSTALLED, AgentPhoneStatus.LINUX_MISSING -> stringResource(R.string.agents_phone_withdrawn, row.spec.name)
+        AgentPhoneStatus.CHECKING -> stringResource(R.string.agents_status_checking)
+        else -> stringResource(R.string.agents_installed_body)
+    }
+    SupportingText(text, style = LocusType.rowSupporting)
 }
 
 /**

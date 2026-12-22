@@ -82,6 +82,18 @@ The chat's tool choice stays the same on every provider; what changes is how an 
 
 A deferred tool the model calls directly after a server-side search is in the chat's registry, or is an MCP name `ToolRegistry.resolve` routes to `mcp_call`, so it runs through exactly the same checks as any other call (`ToolRegistry.resolve` treats a direct `mcp__…` call like a call_tool of it). Since the deferral is fixed per chat and the native/plain choice is fixed per model, a chat's request shape never changes between turns. Tests: `ToolSearchRequestTest` (request shapes per adapter, no `cache_control` on a deferred tool, identical tool lists across turns, replay of search blocks, stubs for tools that are gone, the plain shape on older models, gateways and the plan route).
 
+### Found tools stay as they were found (#782)
+
+On newer Claude models a tool a search returned is part of what the chat's thinking blocks are checked against, so a later
+change to its definition is a 400 ([provider failures](provider-failures.md#claude-history-checks-discarded-replies-and-data-retention-782-783-checked-2026-12-22)).
+MCP servers change without the chat: one goes offline, is removed, or rewords a tool. So the turn that first sent a found
+tool stores its definition (`Part.FoundTools`: name, description, schema and strict flag, as sent), and every later
+Anthropic request of the chat sends that copy (`FrozenTools`). Deferred tools no search has returned follow the servers'
+current lists, which the check ignores. The stub is left only for found tools with no record (chats from before this).
+A call to a found tool still goes through `mcp_call`, which refuses it on the phone when the connector is gone, the server no
+longer lists the tool, or the arguments don't fit its schema today. Frozen strict tools count toward the strict limits right after the
+tools loaded up front. Tests: `FrozenToolsTest`, `FoundToolCallsTest`.
+
 ### MCP servers
 
 - **Through discovery.** `McpDiscovery` offers each connected server's tools to `find_tools` as `mcp__<connector>__<tool>`, with the server's description and a compact schema. `call_tool` on such a name resolves to `mcp_call {connector, tool, arguments}`, so mcp_call's own risk (annotations), confirmation, schema check and taint apply unchanged. Server listings are cached per connector (`McpClients.tools`); a server that fails or takes more than 15 s is skipped and named in the result. MCP descriptions are third-party text, so they come back inside `<untrusted_web_content>`, which also taints the run, as `mcp_list_tools` always did.
