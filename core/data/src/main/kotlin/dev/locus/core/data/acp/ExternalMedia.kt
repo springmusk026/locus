@@ -347,9 +347,7 @@ class AgentFileResolver(private val workspace: Workspace, private val paths: Lin
     fun forget(chatId: String): Boolean {
         val parts = WorkspaceMediaSink.linuxCopies(chatId).split('/')
         val anchor = workspace.base.parentFile
-        val removed = parts.none { it.isEmpty() } && anchor != null && NoFollowDelete.deleteBelow(anchor, listOf(workspace.base.name) + parts)
-        if (!removed) android.util.Log.w("Locus", "Couldn't delete chat $chatId's Linux copies safely; a later start tries again")
-        return removed
+        return parts.none { it.isEmpty() } && anchor != null && NoFollowDelete.deleteBelow(anchor, listOf(workspace.base.name) + parts)
     }
 
     /**
