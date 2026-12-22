@@ -128,7 +128,7 @@ private fun SourcesHeader(count: Int, folds: Boolean, expanded: Boolean, onToggl
 /** One page: its title (two lines at most) over its host, or its address alone. One TalkBack stop, "Open <title>, <host>". */
 @Composable
 private fun SourceItem(source: WebSource, onOpen: (String) -> Unit) {
-    val name = source.title ?: shortAddress(source.url)
+    val name = source.title ?: shortAddress(source.url, source.host)
     val label = stringResource(R.string.chat_sources_open, name, source.host)
     val open = remember(source.url, onOpen) { { onOpen(source.url) } }
     Row(
@@ -157,3 +157,18 @@ private const val SOURCES_CHEVRON_DOWN = 90f
 /** An address without its scheme, `www.`, query, fragment or trailing `/`: `example.com/docs/intro`. A query can hold data. */
 internal fun shortAddress(url: String): String =
     url.substringAfter("://").substringBefore('#').substringBefore('?').removePrefix("www.").trimEnd('/')
+
+/**
+ * [shortAddress] with its host as the Sources row shows it ([WebSource.host], a look-alike name in its `xn--` form):
+ * the shown host (an IPv6 address in brackets), the address's port, and its path. User info is left out.
+ */
+internal fun shortAddress(url: String, host: String): String {
+    val afterScheme = url.substringAfter("://")
+    val authority = afterScheme.takeWhile { it != '/' && it != '?' && it != '#' }
+    val hostPort = authority.substringAfterLast('@')
+    val port = (if (hostPort.startsWith("[")) hostPort.substringAfter(']', "") else hostPort)
+        .substringAfterLast(':', "").takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+    val path = afterScheme.substring(authority.length).substringBefore('#').substringBefore('?').trimEnd('/')
+    val shown = if (':' in host) "[$host]" else host
+    return shown + port?.let { ":$it" }.orEmpty() + path
+}
