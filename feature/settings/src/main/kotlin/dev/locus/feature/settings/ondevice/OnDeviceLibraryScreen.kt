@@ -225,7 +225,10 @@ internal fun OnDeviceLibrary(state: LibraryUiState, nav: OnDeviceNavigation, act
     confirm?.let { item ->
         ConfirmSheet(
             title = stringResource(R.string.settings_ondevice_library_download_anyway_title, item.name),
-            message = item.ramWarning?.text(LocalResources.current, item.name) ?: item.warning,
+            message = listOfNotNull(
+                item.ramWarning?.text(LocalResources.current, item.name) ?: item.warning,
+                backgroundNote(item.fit, item.background)?.text(LocalResources.current),
+            ).joinToString("\n\n").ifEmpty { null },
             confirmLabel = stringResource(R.string.settings_ondevice_download_anyway),
             onConfirm = { confirm = null; actions.get(item) },
             onDismiss = { confirm = null },

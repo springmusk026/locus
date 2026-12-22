@@ -489,6 +489,13 @@
     <string name="settings_diagnostics_battery_section">Bateria</string>
     <string name="settings_diagnostics_wake_title">Tempo com a tela desligada, últimas 24 horas</string>
     <string name="settings_diagnostics_wake_subtitle">%1$d min de %2$d min</string>
+    <string name="settings_diagnostics_memory_section">Memória</string>
+    <string name="settings_diagnostics_memory_title">Memória do Locus agora</string>
+    <string name="settings_diagnostics_memory_reading">Lendo…</string>
+    <string name="settings_diagnostics_memory_unreadable">Não foi possível ler</string>
+    <string name="settings_diagnostics_memory_now">%1$s MB agora</string>
+    <string name="settings_diagnostics_memory_limits">Limites do Play aqui: %1$s GB em primeiro plano, %2$s GB em segundo plano</string>
+    <string name="settings_diagnostics_memory_no_limit">O Play não define limite para a memória deste telefone</string>
     <string name="settings_diagnostics_problems_section">Problemas recentes</string>
     <string name="settings_diagnostics_problems_note">Falhas, vezes em que o Android encerrou o Locus e problemas de armazenamento, guardados somente neste telefone. Nada é enviado, a menos que você compartilhe. Chaves e senhas são removidas antes de qualquer coisa ser exibida ou compartilhada.</string>
     <string name="settings_diagnostics_empty_title">Nenhum problema registrado</string>
@@ -1130,6 +1137,8 @@
     <string name="settings_ondevice_fit_fits_figures">Cabe neste telefone: precisa de cerca de %1$s GB dos %2$s GB dele.</string>
     <string name="settings_ondevice_fit_fits">Cabe neste telefone.</string>
     <string name="settings_ondevice_fit_tight_figures">Bem justo: precisa de cerca de %1$s GB dos %2$s GB deste telefone. Pode ficar lento, ou o Android pode encerrar o Locus para liberar memória.</string>
+    <string name="settings_ondevice_background_memory_title">Memória em segundo plano</string>
+    <string name="settings_ondevice_background_memory">Este modelo usa cerca de %1$s GB que o Android não consegue liberar. Em segundo plano, os apps deste telefone devem ficar abaixo de %2$s GB, então o Android pode interromper as execuções com a tela desligada e as agendadas que o usam. Um modelo ou uma quantização menor é mais seguro.</string>
     <string name="settings_ondevice_fit_tight">Bem justo. Pode ficar lento, ou o Android pode encerrar o Locus para liberar memória.</string>
     <string name="settings_ondevice_fit_too_large_figures">Grande demais para este telefone: precisa de cerca de %1$s GB e ele tem %2$s GB. Escolha um arquivo menor.</string>
     <string name="settings_ondevice_fit_too_large">Grande demais para este telefone. Escolha um arquivo menor.</string>

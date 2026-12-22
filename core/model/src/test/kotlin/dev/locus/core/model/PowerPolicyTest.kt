@@ -90,6 +90,17 @@ class PowerPolicyTest {
         assertEquals(PowerPolicy.describe(DeviceState()), PowerPolicy.describe(hidden))
     }
 
+    @Test fun `the hidden minute counts from the later of idle and hidden, capped by the visible wait`() {
+        val hidden = DeviceState(uiHidden = true)
+        val min = 60_000L
+        assertEquals(3 * min, PowerPolicy.idleUnloadAt(hidden, idleSince = 0, hiddenSince = 2 * min))
+        assertEquals(10 * min, PowerPolicy.idleUnloadAt(hidden, idleSince = 0, hiddenSince = 9 * min + 30_000))
+        assertEquals(5 * min + 60_000, PowerPolicy.idleUnloadAt(hidden, idleSince = 5 * min, hiddenSince = 0), "hidden first: a minute from idle")
+        assertEquals(2 * min, PowerPolicy.idleUnloadAt(saver.copy(uiHidden = true), idleSince = 0, hiddenSince = 90_000), "saver's two minutes cap it")
+        assertEquals(20_000L, PowerPolicy.idleUnloadAt(hidden.copy(lowMemory = true), idleSince = 0, hiddenSince = 2 * min))
+        assertEquals(10 * min, PowerPolicy.idleUnloadAt(DeviceState(), idleSince = 0, hiddenSince = null))
+    }
+
     @Test fun `services are suggested for stopping only at critical with some running`() {
         assertFalse(PowerPolicy.suggestStoppingServices(hot, 2))
         assertFalse(PowerPolicy.suggestStoppingServices(critical, 0))

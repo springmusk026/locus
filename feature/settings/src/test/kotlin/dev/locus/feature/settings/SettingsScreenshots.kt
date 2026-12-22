@@ -56,6 +56,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import androidx.compose.foundation.layout.padding
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -380,6 +381,74 @@ class SettingsScreenshots : ScreenshotTest() {
         )
     }
 
+    /** Over Play's background memory limit on a 12 GB phone (1.75 GB): the note alone, titled (#658). */
+    private val backgroundNote = dev.locus.core.ondevice.gguf.BackgroundMemoryWarning(5_600_000_000, (1.75 * 1024 * 1024 * 1024).toLong())
+
+    @Test
+    fun onDeviceBackgroundNote() = snap("settings-ondevice-background-note", heightDp = 1400) {
+        dev.locus.feature.settings.ondevice.OnDeviceModelDetail(
+            quantState.copy(options = quantState.options.map { if (it.quant == "Q4_K_M") it.copy(background = backgroundNote) else it }),
+            onBack = {},
+            actions = dev.locus.feature.settings.ondevice.DetailActions(),
+        )
+    }
+
+    /** A tight file that is also over the limit: the fit warning, then the note without a second title. */
+    @Test
+    fun onDeviceBackgroundNoteTight() = snap("settings-ondevice-background-note-tight", heightDp = 1400) {
+        dev.locus.feature.settings.ondevice.OnDeviceModelDetail(
+            quantState.copy(
+                options = quantState.options.map { if (it.quant == "Q6_K") it.copy(background = backgroundNote.copy(anonymousBytes = 7_300_000_000)) else it },
+                selected = "Qwen3-8B-Q6_K.gguf",
+            ),
+            onBack = {},
+            actions = dev.locus.feature.settings.ondevice.DetailActions(),
+        )
+    }
+
+    /** A pasted file checked before download, over the limit: the note in the offer sheet. */
+    @Test
+    fun onDeviceOfferBackgroundNote() = snap("settings-ondevice-offer-background-note", heightDp = 1200) {
+        dev.locus.feature.settings.ondevice.OfferSheet(
+            dev.locus.feature.settings.ondevice.OfferCheck.Ready(
+                dev.locus.core.ondevice.gguf.GgufOffer(
+                    "Qwen3 4B Instruct", "Qwen3-4B-Q4_K_M.gguf", "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/f6d5376/Qwen3-4B-Q4_K_M.gguf",
+                    2_500_000_000, "a".repeat(64), "unsloth/Qwen3-4B-GGUF@f6d5376", "apache-2.0", quant = "Q4_K_M", sizeLabel = "4B", tools = true,
+                    ramBytes = 4_100_000_000, anonymousBytes = 3_400_000_000,
+                ),
+                warning = null,
+                fit = dev.locus.feature.settings.ondevice.Fit.Fits,
+                background = backgroundNote.copy(anonymousBytes = 3_400_000_000),
+            ),
+            onDownload = {},
+            onDismiss = {},
+        )
+    }
+
+    /** Settings → Models, the on-device default: an imported model over the limit, and one short of memory too. */
+    @Test
+    fun modelsGgufBackgroundNote() = snap("settings-models-gguf-background-note", heightDp = 600) {
+        fun gguf(id: String, name: String, size: Long) = dev.locus.core.ondevice.gguf.GgufModel(
+            id = id, name = name, fileName = "$id.gguf", architecture = "qwen3", quant = "Q4_K_M", sizeLabel = "4B", license = "apache-2.0",
+            sizeBytes = size, trainedContext = 32_768, contextTokens = 16_384, kvBytesPerToken = 147_456, tools = true, hasTemplate = true, importedAt = 0,
+        )
+        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(dev.locus.core.designsystem.Spacing.lg)) {
+            GgufModelChoices(
+                listOf(
+                    GgufRow(gguf("gguf:qwen3-4b", "Qwen3 4B", 2_500_000_000), null, false, backgroundNote.copy(anonymousBytes = 5_600_000_000)),
+                    GgufRow(
+                        gguf("gguf:qwen3-8b", "Qwen3 8B", 5_030_000_000),
+                        "Qwen3 8B needs about 7.9 GB of this phone's 11.2 GB. It may be slow, or Android may stop Locus to free memory. Close other apps first.",
+                        false,
+                        backgroundNote.copy(anonymousBytes = 8_400_000_000),
+                    ),
+                ),
+                selected = "gguf:qwen3-4b",
+                onSelect = {},
+            )
+        }
+    }
+
     /** The header is being read: the files show fallback figures and a "checking" row. */
     @Test
     fun onDeviceQuantEstimating() = snap("settings-ondevice-quant-estimating", heightDp = 1400) {
@@ -539,6 +608,17 @@ class SettingsScreenshots : ScreenshotTest() {
 
     @Test fun diagnosticsPopulated() = snap("settings-diagnostics", heightDp = 1000) { DiagnosticsSettings(diagnostics, onBack = {}, onShare = {}, onClear = {}, wakeUsedMs = 42 * 60_000L) }
     @Test fun diagnosticsEmpty() = snap("settings-diagnostics-empty") { DiagnosticsSettings(emptyList(), onBack = {}, onShare = {}, onClear = {}) }
+
+    // The Memory row (#658): this phone's Play tier, a phone outside the tiers, and /proc unreadable. The empty page above shows "Reading…".
+    @Test fun diagnosticsMemoryTier() = snap("settings-diagnostics-memory-tier", heightDp = 1000) {
+        DiagnosticsSettings(emptyList(), onBack = {}, onShare = {}, onClear = {}, memory = MemoryReading(412L * 1024 * 1024, 11L * 1024 * 1024 * 1024))
+    }
+    @Test fun diagnosticsMemoryNoTier() = snap("settings-diagnostics-memory-no-tier", heightDp = 1000) {
+        DiagnosticsSettings(emptyList(), onBack = {}, onShare = {}, onClear = {}, memory = MemoryReading(412L * 1024 * 1024, 24L * 1024 * 1024 * 1024))
+    }
+    @Test fun diagnosticsMemoryUnreadable() = snap("settings-diagnostics-memory-unreadable", heightDp = 1000) {
+        DiagnosticsSettings(emptyList(), onBack = {}, onShare = {}, onClear = {}, memory = MemoryReading(null, 7L * 1024 * 1024 * 1024 + 512L * 1024 * 1024))
+    }
 
     private val checks = listOf(
         SelfTestRow("vault", EngineText.Plain("Saved keys"), SelfTestResult("vault", EngineText.Plain("Saved keys"), SelfTestLevel.Pass, EngineText.Plain("7 keys open with the hardware key."))),

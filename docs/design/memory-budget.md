@@ -13,7 +13,10 @@ Play Console help page, and they match.
 - How to fix it: https://developer.android.com/topic/performance/issues/memory-usage
 - Play product requirements ("Memory usage optimization"): https://support.google.com/googleplay/android-developer/answer/18852573
 - Android Developers Blog, 2026-08-26: https://developer.android.com/blog/posts/elevating-app-quality-reducing-memory-usage-and-improving-device-migration
-- Memory Limiter (Android 17, a separate mechanism): https://source.android.com/docs/core/perf/memory-limiter
+- Android's own limits, which count differently (see below): Memory Limiter (Android 17),
+  https://source.android.com/docs/core/perf/memory-limiter; background role limits (Android 18 beta),
+  https://developer.android.com/about/versions/18/behavior-changes-all; what they count,
+  https://developer.android.com/topic/performance/memory/app-memory-budgets
 
 ## What Play measures
 
@@ -23,7 +26,7 @@ and software `Bitmap` pixels (which live on the native heap). In Google's words,
 stored on the device, such as code or assets". The OS can drop clean file-backed pages under pressure.
 It can't drop anonymous pages; it can only compress them, and compressed pages still count.
 
-What doesn't count:
+What Play's metric leaves out (Android's own limits don't, see below):
 - clean file-backed mappings: code, `.so` files, and a model file read through `mmap` that stays
   file-backed;
 - `Bitmap.Config.HARDWARE` pixels, which are in graphics memory.
@@ -70,33 +73,127 @@ category for the limits breaks Play's Metadata policy. Locus is an app.
 Memory Limiter exempts only "the default on-device sandboxed inference service" (the system's AICore).
 That exemption covers neither Play's vital nor apps that bundle their own runtime.
 
+## Android's own limits count mapped files too
+
+Play's metric only ranks the app. Android itself limits memory at run time, and it counts something else:
+
+| | Counts | Mapped GGUF weights |
+|---|---|---|
+| Play vitals | anonymous RSS + swap | not counted |
+| Android 17 Memory Limiter: per app, 4 GiB on a 12 GB phone and 3 GiB on an 8 GB phone when not visible; past it the kernel reclaims, and can end the process | the app's cgroup (`memory.current`), including resident file pages charged to it | counted while resident |
+| Android 18 background role limits: per process with no visible UI, `specialUse` and `dataSync` services included, every app whatever its target SDK. A soft limit that reclaims and slows | resident anonymous memory + resident file cache, not swap | counted while resident |
+
+Android 18 is in beta: the numbers aren't final and the limits are being switched on in stages. #772 tracks
+testing them. Google also warns against using the vitals numbers as a target for the platform's limits.
+
+So mapped weights are cheap only for Play's metric. For that reason the 65% rule counts the whole file
+whatever its quantisation, and only the Play budget uses the repacked share.
+
 ## What this means for Locus's engines
 
 ### llama.cpp (GGUF): the weights are mostly anonymous
 
 Locus loads GGUF files with `LLAMA_LOAD_MODE_MMAP` (`locus_llama.cpp`), and the old docs took that to
-mean the weights were file-backed. **That is wrong on phones.** At the pinned tag b12066,
-`ggml/src/ggml-cpu/repack.cpp` (`ggml_repack_get_optimal_repack_type`) repacks matmul weights into the
-`CPU_REPACK` extra buffer for these types on any arm64 CPU with NEON and dotprod or i8mm: Q4_0, Q4_K,
-Q5_K, Q6_K, Q8_0, IQ4_NL, Q2_K and MXFP4. That buffer is ordinary anonymous memory.
-`llama_model_params.use_extra_bufts` defaults to true, and Locus doesn't change it. Almost every
-quantisation people download (Q4_K_M, Q5_K_M, Q6_K, Q8_0, Q4_0) is therefore copied out of the mmap
-into anonymous memory. The token embedding (`get_rows`, not matmul) stays mapped.
+mean the weights were file-backed. **For most downloads that is wrong on phones.** Checked in the source
+at the pinned tag b12066:
 
-So a GGUF's anonymous footprint is roughly:
+- `llama_model_default_params()` sets `use_extra_bufts = true` (`src/llama-model.cpp`), and Locus
+  doesn't change it. `make_cpu_buft_list` then offers `CPU_REPACK` before the plain CPU buffer.
+- `ggml_repack_get_optimal_repack_type` (`ggml/src/ggml-cpu/repack.cpp`) decides per tensor. On arm64
+  with NEON and dotprod or i8mm:
 
-    file size (repacked weights) + KV cache + compute buffers + the app itself
+| Tensor type | On an arm64 phone |
+|---|---|
+| Q4_0, Q4_K, Q5_K, Q6_K, Q8_0, IQ4_NL, MXFP4, Q1_0 | copied into `CPU_REPACK`: anonymous |
+| Q2_K | stays mapped (its repack is for AVX-512 and RISC-V only) |
+| Q3_K, Q4_1, Q5_0, Q5_1, IQ1/IQ2/IQ3, IQ4_XS, TQ, F16, BF16, F32 | stays mapped (no repack) |
 
-A 2.5 GB Q4_K_M 4B model already exceeds the 1.75 GB background limit on a 12 GB phone, before any
-KV cache. A 1–1.3 GB 1–2B model at 4–8K fits the 8 GB tier's 1.5 GB only barely.
+- Only the default CPU buffer can wrap the mapping (`is_default_buft`). `CPU_REPACK` is allocated and
+  filled from it, so those weights are ordinary anonymous memory. The mapped originals are clean file
+  pages: they add to RSS but not to Play's figure.
+- A tensor is repacked only if its row count divides by 4 or 8, which is true of nearly all of them. An
+  embedding used only for lookups stays mapped. One that is also the output layer has an output copy that
+  is repacked.
 
-**Proposal for the owner (native change, not done here):** pass `use_extra_bufts = false` when the
-budget says the repacked footprint wouldn't fit the background limit. Weights would then stay
-file-backed (Android can reclaim them) at the cost of slower prompt processing. This needs a
-`nativeLoad` parameter and a rebuild of the prebuilt `.so` files with `tools/build-llama.sh`, which
-must stay byte-reproducible for F-Droid. It needs no new dependency. Before choosing, measure the speed
-cost on the phone (`docs/benchmarks`). The other option is a Q4_0 file without repack, which runs the
-plain NEON kernels.
+An independent report on arm64 shows the same thing: Gemma 2 2B Q4_0 logged `CPU_Mapped` 1552 MiB plus
+`CPU_REPACK` 1513 MiB, 3.2 GB of RAM against 1.7 GB with repack off
+([llama.cpp #19578](https://github.com/ggml-org/llama.cpp/issues/19578), closed as stale). Locus's own
+figure on a phone isn't measured yet.
+
+A quantised file is a mix: a Q4_K_M has Q4_K and Q6_K tensors, both repacked, and a Q3_K_M or Q2_K has
+some Q4_K, Q5_K or Q6_K tensors among types that aren't. Locus counts 100% of the file for the repacked
+types, 0% for the mapped ones, and 50% for Q2_K and Q3_K files (an estimate, not measured). So the
+anonymous footprint is roughly:
+
+    repacked share × file size + KV cache + compute buffers + the app itself
+
+A 2.5 GB Q4_K_M 4B model is over the 1.75 GB background limit of a 12 GB phone before any KV cache.
+
+### Proposal for the owner: keep the weights mapped when they don't fit (not done)
+
+This needs the owner's yes, because it changes the native library and slows prompts.
+
+**What changes.** `nativeLoad` gets a `repack` flag, and `locus_llama.cpp` sets
+`mp.use_extra_bufts = repack`. Kotlin passes `false` only when the model is over this phone's background
+limit with repack and under it without. No new dependency and no llama.cpp patch. It doesn't affect any
+other buffer: Locus builds with KleidiAI off, and `CPU_REPACK` is the only extra buffer on arm64.
+
+**What it saves.** The repacked share of the file, so about 2.5 GB for a 2.5 GB Q4_K_M. By our formula
+(estimates, not measured), a 4B model with 112 KiB of KV cache per token goes from about 4.0 GB at 8K to
+about 1.5 GB, under a 12 GB phone's 1.75 GB. **At 16K it still wouldn't fit**: the KV cache alone is
+1.75 GB. The flag therefore has to be chosen together with the context, and models imported at 16K keep
+their context today.
+
+**What it doesn't fix.** It lowers Play's figure, **not Android 18's limit**. That limit counts resident file
+pages, and a reply reads nearly all the weights for every token, so they are part of the active working
+set. If the limit is below what the model needs, Android would keep dropping weights and reading them back
+from storage, which could make screen-off replies much slower (an inference, not measured; #772). Keeping
+repack doesn't avoid the limit either: the copy is resident anonymous memory and is counted. Mapping does
+avoid holding both the file's pages and the copy (1.7 GB against 3.2 GB in #19578), but the file's pages are
+clean and Android can drop them after the copy. For Android 18, what helps is a smaller model or context in
+the background, and unloading soon after a run.
+
+**What it costs.** Upstream's own measurements, repack on against off (tokens per second):
+
+| Quant | Device | Prompt | Generation | Source |
+|---|---|---|---|---|
+| Q5_K_M, LFM2 1.2B | Exynos 2400 phone, 3 threads | 67.8 vs 29.6 (2.3×) | 22.6 vs 21.7 (1.04×) | [#18860](https://github.com/ggml-org/llama.cpp/pull/18860) |
+| Q6_K, LFM2 1.2B | Exynos 2400 phone, 3 threads | 70.4 vs 28.8 (2.4×) | 21.8 vs 21.0 (1.04×) | [#18888](https://github.com/ggml-org/llama.cpp/pull/18888) |
+| Q4_K, 8B | Apple M4 Max, 8 threads | 1.5–1.6× | 1.09–1.10× | [#16739](https://github.com/ggml-org/llama.cpp/pull/16739) |
+| Q8_0, 8B | Apple M4 Max, 8 threads | 3.7× | 1.00× | [#18096](https://github.com/ggml-org/llama.cpp/pull/18096) |
+| Q8_0, 700M | Raspberry Pi 5 (dotprod, no i8mm) | 1.2× | 0.97× | [#18096](https://github.com/ggml-org/llama.cpp/pull/18096) |
+
+These are the figures from when each kernel was merged. They predate b12066, and none is from Locus or
+from the owner's phone. Q4_K_M has no on/off figure from a phone. Combining the Q4_K result (1.5–1.7×)
+with the later Q6_K and Q4_K gains (up to about 1.26× on the Exynos) suggests about 2×.
+
+Our estimate, then: **reading a prompt takes about 2 to 2.5 times as long for Q4_K_M, Q5_K_M and Q6_K,
+up to about 3.7 times for Q8_0. Generation is 0 to 10% slower, perhaps up to 20% for Q4_K_M.** The saved
+KV cache (#631) means only the new part of a chat is read, so the cost falls mostly on the first message
+and on long tool results. A second cost has no figure: under memory pressure Android can drop mapped
+weights, and reading them back from storage slows generation. The first load may be faster, since
+nothing is copied.
+
+**Rollout.**
+
+1. The owner records the measurements below on the phone with today's build. If `CPU_REPACK` and
+   `RssAnon` don't show the weights, stop: the change isn't needed.
+2. One PR with the flag, passed as `true` everywhere. It rebuilds the libraries with
+   `tools/build-llama.sh`. Only `liblocusllama.so` should differ, for both ABIs, and the native-libs
+   workflow has to rebuild it byte for byte, as F-Droid will. The Kotlin and the library must ship
+   together, because `nativeLoad`'s signature changes.
+3. On the phone, compare both settings on one Q4_K_M and one Q8_0 file: `RssAnon + VmSwap`, prompt and
+   generation speed, and generation after opening a few large apps. Record it in `docs/benchmarks`.
+4. If an Android 18 beta phone is available, repeat step 3 with the screen off under a role limit (#772). If
+   mapped weights are re-read from storage there, don't turn the flag on for Android 18.
+5. If prompts are at most about 2.5× slower and the memory drops as expected, turn it on automatically
+   for models that fit only without repack, with the note on the model's screen saying that prompts are
+   slower. Others keep repack.
+6. Watch the user-perceived services tier in Play Console for 7 days (its evaluation window). Going back
+   is a Kotlin change: pass `true` again.
+
+**Alternatives that need no native change:** a smaller quantisation or model, or a shorter context. A
+Q4_0 file isn't one of them: Q4_0 is repacked too.
 
 ### LiteRT-LM
 
@@ -107,19 +204,25 @@ driver charges them to anonymous RSS is also unverified. Measure both on the pho
 ## What Locus does (this change)
 
 - **`PlayMemoryLimits`** holds the tier table above and is keyed on `totalMem`.
-- **A second budget in `GgufMemory`.** `anonymousEstimate` counts the repacked weights, the KV cache,
-  the compute overhead and an app baseline. `chooseContext` keeps the 65% rule. Among the contexts that
-  pass it, it prefers the largest one that also stays under the phone's background limit, because runs
-  can continue with the screen off in `AgentService`. If no context fits (the weights alone are too
-  large), it keeps the 65% choice: a shorter context wouldn't make the model fit and would only hurt
-  the user.
-- **A warning, never a block.** The on-device model screens say when a model can use more memory than
-  Play expects in the background, and that screen-off and scheduled runs with it may be stopped.
-- **Faster unload when the UI is hidden.** `TRIM_MEMORY_UI_HIDDEN` marks the UI as hidden. An idle
-  model is then unloaded after 60 s instead of 10 minutes (20 s when memory is short, as before). A
-  model that is still generating is never unloaded mid-run.
-- **Bitmaps.** In-memory bitmap caches are cleared at `TRIM_MEMORY_UI_HIDDEN`; the Mermaid cache
-  already was.
+- **A second budget in `GgufMemory`.** `anonymousEstimate` counts the repacked share of the weights (by
+  quantisation, as above), the KV cache, the compute overhead and an app baseline. `chooseContext` keeps
+  the 65% rule. Among the contexts that pass it, it prefers the largest one that also stays under the
+  phone's background limit, because runs can continue with the screen off in `AgentService`. If no
+  context fits (the weights alone are too large), it keeps the 65% choice: a shorter context wouldn't
+  make the model fit and would only hurt the user.
+- **A warning, never a block.** The on-device model screens say when a model can go over the limit for
+  background use, and that Android may stop screen-off and scheduled runs with it.
+- **Faster unload when no screen is visible.** An idle model is unloaded 60 s after the last Locus screen
+  is hidden (or after a background run ends), instead of 10 minutes after it was last used. It never
+  waits longer than it would have with the app open, and when memory is short it is still 20 s. Locus
+  counts its started activities for this instead of relying on `TRIM_MEMORY_UI_HIDDEN`, which Android
+  doesn't send while `AgentService` runs, and which a process started for a scheduled run never gets
+  because it never showed a screen. A model that is still
+  generating is never unloaded mid-run.
+- **Bitmaps.** The two process-wide bitmap caches (Mermaid diagrams and artifact snapshots) and Mermaid's
+  WebView are released when the last Locus screen stops. Android doesn't send `TRIM_MEMORY_UI_HIDDEN` while
+  a foreground service keeps the process running (Android 18 pages above), which is the state Play
+  measures here, so Locus doesn't wait for it.
 - **Diagnostics.** Settings → Diagnostics shows this process's anonymous memory (`RssAnon + VmSwap`
   from `/proc/self/status`, the same quantity Play measures) and this phone's Play limits.
 
@@ -163,6 +266,8 @@ Record `RssAnon + VmSwap` in these states:
 3. The same model mid-run with the screen off (`AgentService` foreground, oom_adj 200).
 4. 60 s after the run ends with the screen off (the model should have been unloaded).
 5. A LiteRT-LM model (CPU, then GPU) in states 2 and 3.
+6. A Linux workspace command running, with and without a model. Its programs run under Locus's UID, so
+   they probably count towards the Memory Limiter's per-app limit (an inference).
 
 The llama.cpp log lines confirm the repack: `CPU_REPACK model buffer size` should be close to the file
 size. Put the results in docs/benchmarks and replace the app baseline constant.
@@ -183,6 +288,6 @@ size. Put the results in docs/benchmarks and replace the app baseline constant.
 
 ## Related
 
-- Android 17's Memory Limiter (a cgroup limit per UID by visibility and tier, a separate mechanism that
-  kills rather than ranks) is tracked separately. Diagnostics already records its kills.
+- #772: testing on-device models under Android 18's background limits. Diagnostics already records the
+  Memory Limiter's kills.
 - docs/design/llamacpp.md ("Memory"), docs/design/battery-thermal.md (unload timers).

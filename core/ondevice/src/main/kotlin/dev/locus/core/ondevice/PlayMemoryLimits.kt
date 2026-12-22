@@ -4,8 +4,9 @@ package dev.locus.core.ondevice
  * Google Play's memory limits for this phone (#658). From 2027-02-15 Play's core vital "Memory usage (Anonymous
  * RSS + Swap)" counts a bad-behaviour day when an app's daily P90 over a rolling 7 days, on Android 13 and later,
  * is above the limit for the phone's RAM tier and the app's process state. Anonymous memory is what isn't backed by
- * a file: the Java heap, the native heap, thread stacks and anonymous mmap. Clean file-backed mmap doesn't count,
- * and neither do `Bitmap.Config.HARDWARE` pixels (graphics memory).
+ * a file: the Java heap, the native heap, thread stacks and anonymous mmap. Clean file-backed mmap isn't counted by
+ * Play's metric, and neither are `Bitmap.Config.HARDWARE` pixels (graphics memory). That is this metric only:
+ * Android's own memory limits count resident file cache too (#772).
  *
  * The vitals put a process in a state by its `oom_score_adj`: 0–199 is foreground, 200–249 is "user-perceived
  * services" (where `AgentService`, a foreground service, runs screen-off), 250–699 and 800–899 are background.
@@ -39,14 +40,12 @@ object PlayMemoryLimits {
      * 18432 MB, where Play sets none) and when the memory is unknown (0).
      */
     fun forTotal(totalBytes: Long): Limits? {
-        if (totalBytes <= 0) return null
         val mb = totalBytes / MIB
-        val tier = TIERS.firstOrNull { mb >= it.fromMb && mb < it.toMb } ?: return null
-        return Limits(gib(tier.foregroundGb), gib(tier.backgroundGb))
+        return TIERS.firstOrNull { totalBytes > 0 && mb >= it.fromMb && mb < it.toMb }?.let { Limits(gib(it.foregroundGb), gib(it.backgroundGb)) }
     }
 
     private fun gib(gb: Double): Long = (gb * GIB).toLong()
-
-    private const val MIB = 1024L * 1024
-    private const val GIB = 1024L * MIB
 }
+
+private const val MIB = 1024L * 1024
+private const val GIB = 1024L * MIB

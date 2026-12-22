@@ -17,9 +17,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -44,16 +46,27 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.relativeTime
+import dev.locus.core.ondevice.OnDeviceModels
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.File
 import javax.inject.Inject
 
 @HiltViewModel
 internal class DiagnosticsViewModel @Inject constructor(
     private val diagnostics: DiagnosticsRepository,
     private val wakeBudget: WakeLockBudget,
+    private val onDevice: OnDeviceModels,
 ) : ViewModel() {
     val entries = diagnostics.entries
+
+    private val _memory = MutableStateFlow<MemoryReading?>(null)
+
+    /** This process's anonymous memory and the phone's Play limits (#658); null until the first read. */
+    val memory: StateFlow<MemoryReading?> = _memory.asStateFlow()
 
     /** Wake-lock time Locus used in the last 24 hours (docs/design/stay-awake.md); 0 until the ledger is read. */
     val wakeUsedMs = wakeBudget.used
@@ -72,6 +85,12 @@ internal class DiagnosticsViewModel @Inject constructor(
     }
 
     fun clear() = viewModelScope.launch(Dispatchers.IO) { diagnostics.clear() }
+
+    /** Reads the Memory row again, off the main thread: on every resume of the page. */
+    fun readMemory() = viewModelScope.launch(Dispatchers.IO) {
+        val status = runCatching { File("/proc/self/status").readText() }.getOrNull()
+        _memory.value = MemoryReading(status?.let(MemoryReading::anonymousFromStatus), onDevice.deviceMemory().totalBytes)
+    }
 }
 
 /** Recent crashes, exits Android recorded, and storage problems, kept on the phone; Share and Clear. */
@@ -84,6 +103,11 @@ internal fun DiagnosticsRoute(
 ) {
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val wakeUsedMs by viewModel.wakeUsedMs.collectAsStateWithLifecycle()
+    val memory by viewModel.memory.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(viewModel) {
+        viewModel.readMemory()
+        onPauseOrDispose {}
+    }
     val context = LocalContext.current
     // Read here, since the share callback runs outside composition.
     val shareSubject = stringResource(R.string.settings_diagnostics_share_subject)
@@ -91,6 +115,7 @@ internal fun DiagnosticsRoute(
     DiagnosticsSettings(
         entries = entries,
         wakeUsedMs = wakeUsedMs,
+        memory = memory,
         onBack = onBack,
         onShare = {
             viewModel.share { text ->
@@ -113,6 +138,7 @@ internal fun DiagnosticsSettings(
     onOpenSelfTest: () -> Unit = {},
     onOpenStorage: () -> Unit = {},
     wakeUsedMs: Long = 0,
+    memory: MemoryReading? = null,
 ) {
     var confirmClear by remember { mutableStateOf(false) }
     SettingsPageScaffold(stringResource(R.string.settings_diagnostics_title), onBack) {
@@ -151,6 +177,8 @@ internal fun DiagnosticsSettings(
                 )
             }
         }
+        item { SectionLabel(stringResource(R.string.settings_diagnostics_memory_section), SectionPadding) }
+        item { CardGroup { MemoryRow(memory) } }
         item { SectionLabel(stringResource(R.string.settings_diagnostics_problems_section), SectionPadding) }
         item {
             SectionNote(
@@ -200,6 +228,18 @@ internal fun DiagnosticsSettings(
             onDismiss = { confirmClear = false },
         )
     }
+}
+
+/** "412 MB now" and Play's limits on this phone ([memoryLines]); "Reading…" on the first frame. */
+@Composable
+private fun MemoryRow(memory: MemoryReading?) {
+    ListRow(
+        title = stringResource(R.string.settings_diagnostics_memory_title),
+        subtitle = memoryLines(LocalResources.current, memory).joinToString("\n"),
+        subtitleMaxLines = 4,
+        titleMaxLines = 2,
+        leading = { IconTile(LocusIcons.Gauge) },
+    )
 }
 
 @Composable

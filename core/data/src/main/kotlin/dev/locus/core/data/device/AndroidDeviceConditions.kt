@@ -44,7 +44,8 @@ import javax.inject.Singleton
  * - battery saver: `isPowerSaveMode` and `ACTION_POWER_SAVE_MODE_CHANGED` (only sent to registered receivers);
  * - network: `registerDefaultNetworkCallback` and `NET_CAPABILITY_NOT_METERED`;
  * - memory: `onTrimMemory` / `onLowMemory`, cleared once `ActivityManager.MemoryInfo.lowMemory` is false again;
- * - no screen visible: `TRIM_MEMORY_UI_HIDDEN`, cleared when an activity starts again (#658).
+ * - no screen visible: no activity started ([StartedScreens], seeded from `getMyMemoryState`; #658). Not
+ *   `TRIM_MEMORY_UI_HIDDEN`, which isn't sent while a foreground service (AgentService) keeps the process running.
  *
  * Sources: docs/design/battery-thermal.md.
  */
@@ -57,10 +58,14 @@ class AndroidDeviceConditions @Inject constructor(@param:ApplicationContext priv
     private val headroomCache = HeadroomCache(HEADROOM_INTERVAL_MS)
     @Volatile private var lowMemoryAt = 0L
 
+    /** Visible until [watchScreens] knows better (also where it can't run, as in JVM tests). */
+    @Volatile private var screens = StartedScreens(visibleAtStart = true)
+
     init {
         runCatching { watchThermal() }
         runCatching { watchBattery() }
         runCatching { watchNetwork() }
+        runCatching { watchScreens() }
         runCatching { watchMemory() }
     }
 
@@ -132,7 +137,6 @@ class AndroidDeviceConditions @Inject constructor(@param:ApplicationContext priv
     private fun watchMemory() {
         context.registerComponentCallbacks(object : ComponentCallbacks2 {
             override fun onTrimMemory(level: Int) {
-                if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) _state.update { it.copy(uiHidden = true) }
                 // Since API 34 only UI_HIDDEN and BACKGROUND are delivered; BACKGROUND and up mean memory is short.
                 @Suppress("DEPRECATION")
                 val short = level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
@@ -145,17 +149,26 @@ class AndroidDeviceConditions @Inject constructor(@param:ApplicationContext priv
 
             override fun onConfigurationChanged(newConfig: Configuration) = Unit
         })
-        // UI_HIDDEN has no opposite callback: any Locus screen starting again means the UI is back.
-        (context.applicationContext as? Application)?.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityStarted(activity: Activity) = _state.update { it.copy(uiHidden = false) }
+    }
+
+    /** Counts started activities ([StartedScreens]), seeded from this process's importance now. */
+    private fun watchScreens() {
+        val app = context.applicationContext as? Application ?: return
+        val now = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState)
+        screens = StartedScreens(StartedScreens.visibleFromImportance(now.importance))
+        publishScreens(screens.hidden)
+        app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) = publishScreens(screens.started())
+            override fun onActivityStopped(activity: Activity) = publishScreens(screens.stopped(activity.isChangingConfigurations))
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
             override fun onActivityResumed(activity: Activity) = Unit
             override fun onActivityPaused(activity: Activity) = Unit
-            override fun onActivityStopped(activity: Activity) = Unit
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
             override fun onActivityDestroyed(activity: Activity) = Unit
         })
     }
+
+    private fun publishScreens(hidden: Boolean) = _state.update { it.copy(uiHidden = hidden) }
 
     private fun memoryShort() {
         lowMemoryAt = SystemClock.elapsedRealtime()
