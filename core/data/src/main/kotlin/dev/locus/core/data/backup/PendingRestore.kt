@@ -6,6 +6,8 @@ import dev.locus.core.datastore.DataStoreFiles
 import dev.locus.core.model.FileTrees
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.delay
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Swaps a verified, staged backup into place while nothing has the files open: at the very start of
@@ -18,6 +20,10 @@ import java.io.IOException
  * - `COMMITTED`: every staged part is in place. Only the old copies are left to delete. A workspace swap moves
  *   the remote sync state aside too, so it is gone before anything can sync and comes back on a rollback. A database
  *   swap does the same with the chat list's staged deletes, which name chats of the old database.
+ *   With `DATABASE_UNCONFIRMED` beside it, Room hasn't opened the restored database yet: the journal and every
+ *   old copy are kept until it has ([confirmDatabase]). If it can't, the next start rolls the whole restore back
+ *   from the journal, as for a swap that stopped part-way, so the database, settings, agent-home, workspace,
+ *   remote sync state, staged deletes and vault all go back to how they were together.
  * - `JOURNAL`: targets may have moved. Without `COMMITTED` it's rolled back: the old copies go back,
  *   and anything already moved in is removed. It lists each target and whether it existed, so a
  *   target that's present now but wasn't before is known to be from the backup.
@@ -73,6 +79,7 @@ class PendingRestore internal constructor(
     private val started: File get() = File(root, STARTED)
     private val journal: File get() = File(root, JOURNAL)
     private val committed: File get() = File(root, COMMITTED)
+    private val unconfirmed: File get() = File(root, DATABASE_UNCONFIRMED)
 
     /** Every file or folder a restore may replace, by the name the journal uses. */
     private val targets: Map<String, File>
@@ -107,7 +114,7 @@ class PendingRestore internal constructor(
             FileTrees.delete(root)
             return
         }
-        root.listFiles()?.filter { it.name != JOURNAL && it.name != COMMITTED }?.forEach { FileTrees.delete(it) }
+        root.listFiles()?.filter { it.name !in SWAP_MARKERS }?.forEach { FileTrees.delete(it) }
     }
 
     /**
@@ -143,15 +150,17 @@ class PendingRestore internal constructor(
     fun apply(): Boolean {
         if (!root.exists()) return false
         return when {
+            committed.exists() && databaseGaveUp() -> rollBackUnopened()
             committed.exists() -> {
                 finish()
                 true
             }
-            journal.exists() || started.exists() -> {
+            journal.exists() || started.exists() || unconfirmed.exists() -> {
                 // A process died mid-swap. Rolling back is the one unambiguous direction: a part may
                 // have been half-copied, and the stage may be part-moved. Without a journal nothing
-                // was touched yet; the attempt is still reported, not repeated.
-                fail("Locus stopped while the backup was being put in place.")
+                // was touched yet; the attempt is still reported, not repeated. A rollback of a restored
+                // database that couldn't be opened, stopped part-way (or before it was recorded), keeps its reason.
+                fail(openRecord()?.second ?: "Locus stopped while the backup was being put in place.")
                 false
             }
             confirmed.exists() -> swap()
@@ -254,7 +263,8 @@ class PendingRestore internal constructor(
                     fs.copy(from, target)
                 }
             }
-            // 5. The point of no return.
+            // 5. The point of no return. Until Room has opened the restored database, the old copies stay.
+            if (moves.any { it.second == DB } && old(database).exists()) fs.write(unconfirmed, "0")
             fs.write(committed, System.currentTimeMillis().toString())
         } catch (e: Exception) {
             fail("${e.javaClass.simpleName}: ${e.message.orEmpty()}")
@@ -264,11 +274,23 @@ class PendingRestore internal constructor(
         return true
     }
 
-    /** After `COMMITTED`: deletes the old copies and the stage. Repeated on the next start if it stops. */
+    /**
+     * After `COMMITTED`: deletes the old copies and the stage. Repeated on the next start if it stops. While Room
+     * hasn't opened the restored database (`DATABASE_UNCONFIRMED`), only the stage goes: the journal and the old
+     * copies are what a rollback needs.
+     */
     private fun finish() {
         clearFailure()
         // Only exceptions are caught here and below: an Error is treated like the process dying.
         try {
+            if (unconfirmed.exists()) {
+                if (old(database).exists() && journal.exists()) {
+                    root.listFiles()?.filter { it.name !in SWAP_MARKERS }?.forEach(fs::delete)
+                    return
+                }
+                // Nothing to roll back to: there's nothing to wait for.
+                fs.delete(unconfirmed)
+            }
             targets.values.forEach { old(it).takeIf(File::exists)?.let(fs::delete) }
             // The journal goes before the stage, so a stop part-way never leaves a journal without COMMITTED.
             fs.delete(journal)
@@ -276,6 +298,91 @@ class PendingRestore internal constructor(
         } catch (_: Exception) {
             // The restore is in place; the next start deletes what's left.
         }
+    }
+
+    /**
+     * True while a committed restore waits for Room to open the restored database ([confirmDatabase]); the
+     * user's previous files are still kept aside until then.
+     */
+    fun databaseUnconfirmed(): Boolean = committed.exists() && unconfirmed.exists()
+
+    /**
+     * Opens the restored database with [open] (any query through Room: it runs the migrations and checks the
+     * schema) at startup. When it works, the old copies are deleted ([databaseOpened]). It's tried [attempts] times,
+     * with [pause] between them, so a passing error (the disk full for a moment) doesn't undo a restore whose data
+     * then works; only when every attempt throws is that recorded, and the next start rolls the restore back. Each
+     * start is counted once, before its first attempt: a process
+     * that died during it (a crash in Room on another thread, say) counts as a try, and after [MAX_OPEN_TRIES]
+     * of them the restore is rolled back too. A start that never gets this far (killed before, or a crash
+     * elsewhere first) isn't counted. Does nothing when no restore is waiting. Returns false if the open failed.
+     */
+    suspend fun confirmDatabase(
+        attempts: Int = OPEN_ATTEMPTS,
+        pause: suspend () -> Unit = { delay(OPEN_RETRY_MS) },
+        open: suspend () -> Unit,
+    ): Boolean {
+        if (!databaseUnconfirmed()) return true
+        val tries = (openRecord()?.first ?: 0) + 1
+        fs.write(unconfirmed, "$tries")
+        var failure: Exception? = null
+        for (attempt in 1..attempts.coerceAtLeast(1)) {
+            if (attempt > 1) pause()
+            failure = try {
+                open()
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e
+            }
+            if (failure == null) break
+        }
+        if (failure == null) {
+            databaseOpened()
+        } else {
+            runCatching { fs.write(unconfirmed, "$tries\n${failure.javaClass.simpleName}: ${failure.message.orEmpty()}") }
+        }
+        return failure == null
+    }
+
+    /** Room has opened the restored database: the restore is final, and the old copies, journal and stage go. */
+    fun databaseOpened() {
+        if (!databaseUnconfirmed()) return
+        // The marker first: from here on a stop part-way only leaves `COMMITTED`, which the next start finishes.
+        runCatching { fs.delete(unconfirmed) }.onSuccess { finish() }
+    }
+
+    /** The tries [confirmDatabase] counted and, if the last one failed, why; null when there's no marker. */
+    private fun openRecord(): Pair<Int, String?>? {
+        val lines = runCatching { unconfirmed.readLines() }.getOrNull() ?: return null
+        return (lines.firstOrNull()?.trim()?.toIntOrNull() ?: 0) to lines.drop(1).joinToString("\n").takeIf { it.isNotBlank() }
+    }
+
+    /** Whether the restored database is to be rolled back: it failed to open, or never finished opening. Never without an old copy. */
+    private fun databaseGaveUp(): Boolean {
+        val (tries, reason) = openRecord() ?: return false
+        return journal.exists() && old(database).exists() && (reason != null || tries >= MAX_OPEN_TRIES)
+    }
+
+    /**
+     * Rolls back a committed restore whose database Room couldn't open. Removing `COMMITTED` turns it into a swap
+     * that stopped part-way, which [fail] rolls back from the journal (and the next start again, if this one
+     * stops). Tasks are owed, so they're scheduled from the old database. Returns false: no backup is in place.
+     */
+    private fun rollBackUnopened(): Boolean {
+        val (tries, failed) = openRecord() ?: (0 to null)
+        val reason = failed ?: "Locus stopped $tries times while opening the restored database."
+        try {
+            owesReschedule()
+            // The reason first, so a stop after this still reports it.
+            if (failed == null) fs.write(unconfirmed, "$tries\n$reason")
+            fs.delete(committed)
+        } catch (_: Exception) {
+            // Still committed: the next start tries again.
+            return true
+        }
+        fail(reason)
+        return false
     }
 
     /**
@@ -293,7 +400,9 @@ class PendingRestore internal constructor(
             discard()
         } else {
             // Keep only the journal; the stage and CONFIRMED go, so the restore itself is never retried.
-            root.listFiles()?.filter { it.name != JOURNAL }?.forEach { FileTrees.delete(it) }
+            // The record of a restored database that couldn't be opened stays too, for its reason (before the commit it has none).
+            val keep = if (openRecord()?.second != null) setOf(JOURNAL, DATABASE_UNCONFIRMED) else setOf(JOURNAL)
+            root.listFiles()?.filter { it.name !in keep }?.forEach { FileTrees.delete(it) }
         }
         try {
             failureFile.parentFile?.mkdirs()
@@ -309,29 +418,68 @@ class PendingRestore internal constructor(
         if (!journal.exists()) return true
         val entries = journal.readLines().mapNotNull { line ->
             val (key, existed) = line.split(' ').takeIf { it.size == 2 } ?: return@mapNotNull null
-            targets[key]?.let { it to (existed == "1") }
+            targets[key]?.let { key to (it to (existed == "1")) }
         }
-        var ok = true
-        entries.forEach { (target, existed) ->
+        val (db, others) = entries.partition { it.first.startsWith(DB) }
+        var ok = try {
+            rollBackDatabase(db.map { it.second })
+            true
+        } catch (_: Exception) {
+            false
+        }
+        val databaseBack = ok
+        others.forEach { (key, entry) ->
+            // The old staged deletes only go back beside the old database: beside the backup's, they'd delete chats it brought back.
+            if (key == STAGED_DELETES && !databaseBack) return@forEach
             try {
-                val old = old(target)
-                when {
-                    // Moved aside: whatever is at the target now came from the backup, perhaps half of it.
-                    old.exists() -> {
-                        if (target.exists()) fs.delete(target)
-                        fs.rename(old, target)
-                    }
-                    // Wasn't there before: anything there now came from the backup.
-                    !existed -> if (target.exists()) fs.delete(target)
-                    // Existed and never moved aside: still the user's own.
-                    else -> Unit
-                }
+                rollBackTarget(entry.first, entry.second)
             } catch (_: Exception) {
                 ok = false
             }
         }
         if (ok) fs.delete(journal)
         return ok
+    }
+
+    /** One target, as the journal found it. Safe to repeat: each case leaves the next run the same or a later one. */
+    private fun rollBackTarget(target: File, existed: Boolean) {
+        val old = old(target)
+        when {
+            // Moved aside: whatever is at the target now came from the backup, perhaps half of it.
+            old.exists() -> {
+                if (target.exists()) fs.delete(target)
+                fs.rename(old, target)
+            }
+            // Wasn't there before: anything there now came from the backup.
+            !existed -> if (target.exists()) fs.delete(target)
+            // Existed and never moved aside: still the user's own.
+            else -> Unit
+        }
+    }
+
+    /**
+     * The database and its sidecar files, in an order that never leaves one database's WAL, shared memory or
+     * rollback journal beside the other (SQLite would replay them into it), wherever it stops: the backup's
+     * sidecars are removed first, then the old database is renamed over the backup's in one step (so there's never
+     * a moment with no database, which Room would create empty), then the old sidecars come back. It stops at the
+     * first failure, leaving a database with only its own sidecars (or none) for the next start to finish.
+     */
+    private fun rollBackDatabase(entries: List<Pair<File, Boolean>>) {
+        val (main, sidecars) = entries.partition { it.first == database }
+        sidecars.forEach { (target, existed) ->
+            if ((old(target).exists() || !existed) && target.exists()) fs.delete(target)
+        }
+        main.forEach { (target, existed) ->
+            val old = old(target)
+            when {
+                old.exists() -> fs.replace(old, target)
+                !existed -> if (target.exists()) fs.delete(target)
+                else -> Unit
+            }
+        }
+        sidecars.forEach { (target, _) ->
+            if (old(target).exists()) fs.rename(old(target), target)
+        }
     }
 
     private fun old(target: File) = File(target.path + OLD_SUFFIX)
@@ -341,6 +489,19 @@ class PendingRestore internal constructor(
         private const val STARTED = "STARTED"
         private const val JOURNAL = "JOURNAL"
         private const val COMMITTED = "COMMITTED"
+
+        /** With `COMMITTED`: Room hasn't opened the restored database yet. Holds the tries and why the last one failed. */
+        private const val DATABASE_UNCONFIRMED = "DATABASE_UNCONFIRMED"
+
+        /** What throwing a stage away keeps ([discard]): what the next start needs to finish or roll back a swap. */
+        private val SWAP_MARKERS = setOf(JOURNAL, COMMITTED, DATABASE_UNCONFIRMED)
+
+        /** Tries at opening a restored database that never finished before the restore is rolled back. */
+        internal const val MAX_OPEN_TRIES = 3
+
+        /** Attempts at opening the restored database in one start, and the pause between them. */
+        private const val OPEN_ATTEMPTS = 3
+        private const val OPEN_RETRY_MS = 2_000L
         internal const val OLD_SUFFIX = ".restore-old"
 
         /** What [setAside] appends to the stage's name, before a unique number. */
@@ -405,6 +566,15 @@ internal open class RestoreFs {
     /** Never follows a link: a link in the old workspace could point at the database just restored. */
     open fun delete(file: File) {
         if (!FileTrees.delete(file)) throw IOException("Couldn't delete ${file.path}")
+    }
+
+    /** Renames [from] over the file [to], replacing it in one step: [to] is never missing in between. */
+    open fun replace(from: File, to: File) {
+        try {
+            java.nio.file.Files.move(from.toPath(), to.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        } catch (e: IOException) {
+            throw IOException("Couldn't move ${from.name} to ${to.path}", e)
+        }
     }
 
     /** Writes [text] to a temporary file, then renames it over [file], so [file] is whole or absent. */

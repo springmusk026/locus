@@ -6,6 +6,7 @@ import dev.locus.core.data.acp.AcpConnection.Companion.obj
 import dev.locus.core.data.acp.AcpConnection.Companion.str
 import dev.locus.core.model.BoundedRead
 import dev.locus.core.model.FileTrees
+import dev.locus.core.model.NoFollowDelete
 import dev.locus.core.model.NoFollowFiles
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -139,7 +140,7 @@ class WorkspaceMediaSink(private val workspace: Workspace, private val maxBytes:
         }.getOrNull()
         if (bytes == null || bytes.size > maxBytes) return file.copy(data = null, text = null)
         return runCatching {
-            val dir = workspace.resolveStored("$FOLDER/${chatId.filter { it.isLetterOrDigit() || it == '-' }}")
+            val dir = workspace.resolveStored(chatFolder(chatId))
             val target = unique(dir, safeName(file.name))
             workspace.write(target) { it.write(bytes) }
             file.copy(path = workspace.stored(target), stored = true, size = bytes.size.toLong(), data = null, text = null)
@@ -163,6 +164,12 @@ class WorkspaceMediaSink(private val workspace: Workspace, private val maxBytes:
 
     companion object {
         const val FOLDER = "inbox/agents"
+
+        /** Chat [chatId]'s folder in the workspace, where what its agent sends is saved. */
+        fun chatFolder(chatId: String): String = "$FOLDER/${chatId.filter { it.isLetterOrDigit() || it == '-' }}"
+
+        /** Where the copies of Linux files chat [chatId] showed are kept ([AgentFileResolver]). */
+        fun linuxCopies(chatId: String): String = "${chatFolder(chatId)}/linux"
 
         /** Most Locus saves of one file an agent sends inline: 25 MB. */
         const val MAX_BYTES = 25L * 1024 * 1024
@@ -315,7 +322,7 @@ class AgentFileResolver(private val workspace: Workspace, private val paths: Lin
         null
     } else {
         runCatching {
-            val dir = workspace.resolveStored("${WorkspaceMediaSink.FOLDER}/${chatId.filter { it.isLetterOrDigit() || it == '-' }}/linux/${Integer.toHexString(path.hashCode())}")
+            val dir = workspace.resolveStored("${WorkspaceMediaSink.linuxCopies(chatId)}/${Integer.toHexString(path.hashCode())}")
             val copy = File(dir, real.name)
             if (!copy.isFile || copy.length() != real.length() || copy.lastModified() < real.lastModified()) {
                 dir.mkdirs()
@@ -329,6 +336,33 @@ class AgentFileResolver(private val workspace: Workspace, private val paths: Lin
             }
             copy
         }.getOrNull()
+    }
+
+    /**
+     * Removes the copies of Linux files made for chat [chatId] ([copied]), when the chat is deleted; what its agent
+     * sent and anything else in its folder stay. Linux can write the workspace while this runs, so it's deleted
+     * relative to open folders from `files/` down, never through a link, even one swapped in meanwhile
+     * ([NoFollowDelete]). False when it couldn't be deleted that way; [sweep] tries again at a later start.
+     */
+    fun forget(chatId: String): Boolean {
+        val parts = WorkspaceMediaSink.linuxCopies(chatId).split('/')
+        val anchor = workspace.base.parentFile
+        return parts.none { it.isEmpty() } && anchor != null && NoFollowDelete.deleteBelow(anchor, listOf(workspace.base.name) + parts)
+    }
+
+    /**
+     * Removes the copies of Linux files of chats that are gone (a delete killed or cancelled after the chat's rows
+     * went, a restored backup), but not of one given back to Locus, whose conversation stays: `linux/` in each folder of `inbox/agents/` named by a chat id [exists] says is gone.
+     * Nothing else: not a folder with another name, nor anything beside `linux/`. Safe to run again.
+     */
+    suspend fun sweep(exists: suspend (String) -> Boolean) {
+        val folders = File(workspace.base, WorkspaceMediaSink.FOLDER).list().orEmpty().filter { CHAT_ID.matches(it) }
+        for (id in folders) if (!exists(id)) forget(id)
+    }
+
+    private companion object {
+        /** Chat ids are UUIDs; a folder named otherwise is never a chat's. */
+        val CHAT_ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     }
 
     private fun ready(f: File, name: String, mimeType: String?) =

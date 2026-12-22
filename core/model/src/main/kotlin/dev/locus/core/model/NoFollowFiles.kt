@@ -143,14 +143,16 @@ object NoFollowFiles {
     /**
      * Like [write], for content streamed into [file] by [block] (a download, an import): the same
      * checks run before the file is truncated and the first byte is written. A partly written file is
-     * left as it is when [block] throws; the caller removes it.
+     * left as it is when [block] throws; the caller removes it. With [createNew], [file] must not exist yet
+     * (`O_EXCL`): [FileAlreadyExistsException] otherwise, before [block] runs, so a file that [block] wrote
+     * into is always one this call created.
      */
-    inline fun <T> writeStream(root: File, file: File, opener: NoFollowOpener = this.opener, block: (OutputStream) -> T): T =
-        openChecked(root, file, opener).use { opened -> opened.stream().use(block) }
+    inline fun <T> writeStream(root: File, file: File, opener: NoFollowOpener = this.opener, createNew: Boolean = false, block: (OutputStream) -> T): T =
+        openChecked(root, file, opener, createNew).use { opened -> opened.stream().use(block) }
 
     /** Opens [file] below [root] for [write] and [writeStream], checked as they describe; nothing is truncated yet. */
     @PublishedApi
-    internal fun openChecked(root: File, file: File, opener: NoFollowOpener): NoFollowOpener.Opened {
+    internal fun openChecked(root: File, file: File, opener: NoFollowOpener, createNew: Boolean = false): NoFollowOpener.Opened {
         val base = root.absoluteFile.toPath().normalize()
         val target = file.absoluteFile.toPath().normalize()
         if (target == base || !target.startsWith(base)) throw IOException("$file isn't inside $root")
@@ -158,9 +160,11 @@ object NoFollowFiles {
         if (Files.isSymbolicLink(target)) throw LinkException("${base.relativize(target)} is a link; Locus won't write through it.")
         if (Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) throw IOException("${base.relativize(target)} is a folder.")
         var created = !Files.exists(target, LinkOption.NOFOLLOW_LINKS)
+        if (createNew && !created) throw FileAlreadyExistsException(base.relativize(target).toString())
         val opened = try {
             opener.open(target, create = created)
         } catch (e: FileAlreadyExistsException) {
+            if (createNew) throw e
             // Something appeared at the name since the look above; open it as existing (a link is still refused).
             created = false
             opener.open(target, create = false)
