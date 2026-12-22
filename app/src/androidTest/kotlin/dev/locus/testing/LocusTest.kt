@@ -87,6 +87,7 @@ abstract class LocusTest {
     @Inject lateinit var backup: dagger.Lazy<BackupManager>
     @Inject lateinit var integrity: dagger.Lazy<PolicyIntegrity>
     @Inject lateinit var diagnostics: dagger.Lazy<DiagnosticsRepository>
+    @Inject lateinit var connectorImages: dagger.Lazy<dev.locus.core.data.mcp.ConnectorImages>
     @Inject @ApplicationScope lateinit var appScope: CoroutineScope
 
     val context: Context get() = ApplicationProvider.getApplicationContext()
@@ -111,7 +112,7 @@ abstract class LocusTest {
             Configuration.Builder().setWorkerFactory(workerFactory).setExecutor(SynchronousExecutor()).build(),
         )
         // The rest of LocusApplication.onCreate, now that the graph exists.
-        LocusStartup.afterInjection(LocusTestApplicationBase.rescheduleTasks, backup, integrity, diagnostics, appScope)
+        LocusStartup.afterInjection(LocusTestApplicationBase.rescheduleTasks, backup, integrity, diagnostics, appScope, connectorImages)
         FakeModel.reset()
         if (seedProvider && !keepBefore) seed()
     }

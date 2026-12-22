@@ -2788,4 +2788,31 @@
     <string name="chat_sources_open">Abrir %1$s, %2$s</string>
     <string name="chat_sources_show">Mostrar fontes</string>
     <string name="chat_sources_hide">Ocultar fontes</string>
+    <string name="chat_tool_picture_only_you">Só você pode ver esta imagem. Ela não foi enviada ao modelo.</string>
+    <string name="chat_tool_pictures_only_you">Só você pode ver estas imagens. Elas não foram enviadas ao modelo.</string>
+    <plurals name="chat_tool_pictures_too_large">
+        <item quantity="one">%1$d imagem não mostrada: maior que %2$d MB ou %3$d milhões de pixels</item>
+        <item quantity="many">%1$d imagens não mostradas: maiores que %2$d MB ou %3$d milhões de pixels</item>
+        <item quantity="other">%1$d imagens não mostradas: maiores que %2$d MB ou %3$d milhões de pixels</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_broken">
+        <item quantity="one">%1$d imagem não mostrada: não dá para ler</item>
+        <item quantity="many">%1$d imagens não mostradas: não dá para ler</item>
+        <item quantity="other">%1$d imagens não mostradas: não dá para ler</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_unsupported">
+        <item quantity="one">%1$d imagem não mostrada: um tipo que o Locus não mostra</item>
+        <item quantity="many">%1$d imagens não mostradas: um tipo que o Locus não mostra</item>
+        <item quantity="other">%1$d imagens não mostradas: um tipo que o Locus não mostra</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_too_many">
+        <item quantity="one">%1$d imagem não mostrada: mais de %2$d em um só resultado</item>
+        <item quantity="many">%1$d imagens não mostradas: mais de %2$d em um só resultado</item>
+        <item quantity="other">%1$d imagens não mostradas: mais de %2$d em um só resultado</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_storage_full">
+        <item quantity="one">%1$d imagem não mostrada: o Locus não conseguiu guardar uma cópia</item>
+        <item quantity="many">%1$d imagens não mostradas: o Locus não conseguiu guardar uma cópia</item>
+        <item quantity="other">%1$d imagens não mostradas: o Locus não conseguiu guardar uma cópia</item>
+    </plurals>
 </resources>

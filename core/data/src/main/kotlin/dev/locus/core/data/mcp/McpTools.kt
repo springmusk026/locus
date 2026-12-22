@@ -22,9 +22,9 @@ import io.modelcontextprotocol.kotlin.sdk.client.Client
 import io.modelcontextprotocol.kotlin.sdk.client.StreamableHttpClientTransport
 import io.modelcontextprotocol.kotlin.sdk.client.StreamableHttpError
 import io.modelcontextprotocol.kotlin.sdk.types.Implementation
-import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -54,9 +54,14 @@ class McpClients @Inject constructor(
     val origins: KeyOrigins,
     /** The tool definitions the user approved; a changed or new tool waits for approval (docs/design/mcp-connectors.md, "Tool pinning"). */
     val pins: McpToolPinStore,
+    /** The pictures servers return, checked and kept (docs/design/mcp-connectors.md, "Pictures in replies"). */
+    val pictures: McpPictures = McpPictures(PictureDecoder.NONE, null),
 ) {
     // A Ktor client of its own over the app's OkHttpClient, following redirects only within the server's origin.
-    private val http = mcpHttpClient(okHttp)
+    private val http by lazy { mcpHttpClient(okHttp, replyCap) }
+
+    /** The most one reply (or one event) may be ([ReplyCap]); tests lower it before the first connection. */
+    internal var replyCap: Long = McpReplyCaps.MAX_BYTES
     private val clients = mutableMapOf<String, Client>()
     /** Each connector's last tool list as the server sent it, so approvals don't ask the server again on every call. */
     private val toolLists = ConcurrentHashMap<String, List<McpTool>>()
@@ -92,7 +97,7 @@ class McpClients @Inject constructor(
         // A server that can't be reached or refuses its credentials counts as failing until it answers again.
         val (connector, client) = runCatching { client(id) }.onFailure { noteHealth(id, it) }.getOrThrow()
         return try {
-            block(client)
+            capped(id) { block(client) }
         } catch (e: Exception) {
             // Only an HTTP 401, and only for calls that just read: retrying after any other error, or a
             // write after any error at all, could run it twice. A write drops the connection so the next
@@ -104,8 +109,27 @@ class McpClients @Inject constructor(
             if (e is kotlinx.coroutines.CancellationException || connector.auth.type != "oauth" || !isAuthFailure(e)) throw e
             forget(id)
             signIn.forceRefresh(connector.auth.secret, connector.baseUrl) ?: throw ToolException("Sign-in for “$id” expired. Ask the user to sign in again under Library → Connectors.")
-            block(client(id).second)
+            // The retry's reply is capped the same way.
+            capped(id) { block(client(id).second) }
         }
+    }
+
+    /**
+     * [block]'s value. A reply over the cap ([McpReplyCaps.hit]), or memory running out while it was read or parsed,
+     * becomes Locus's own message, and the connection goes, so the next call opens a fresh one.
+     */
+    private suspend fun <T> capped(id: String, block: suspend () -> T): T = try {
+        block()
+    } catch (e: OutOfMemoryError) {
+        throw tooLarge(id, e)
+    } catch (e: Exception) {
+        // Whatever the transport wrapped it in.
+        throw if (McpReplyCaps.hit(e)) tooLarge(id, e) else e
+    }
+
+    private suspend fun tooLarge(id: String, cause: Throwable): ToolException {
+        lock.withLock { clients.remove(id)?.let { runCatching { it.close() } } }
+        return ToolException(McpReplyCaps.message(displayName(id))).apply { initCause(cause) }
     }
 
     suspend fun client(id: String): Pair<Connector, Client> = lock.withLock {
@@ -439,7 +463,13 @@ private class McpCall(private val clients: McpClients) : Tool {
             // way, and marked like its results, since the server wrote it (#543).
             throw McpErrors.forModel(e, args.str("connector").orEmpty(), clients.local::scrub)
         }
-        val text = result.content.joinToString("\n") { block -> (block as? TextContent)?.text ?: "[${block::class.simpleName}]" }
+        // Pictures are checked and kept; other content is named in words (McpPictures). Text alone reads as before.
+        val reply = try {
+            clients.pictures.read(result.content, currentCoroutineContext()[dev.locus.core.agent.ToolCallContext])
+        } catch (_: OutOfMemoryError) {
+            throw ToolException("The call ran, but Locus ran out of memory reading the pictures in its reply. Ask for fewer or smaller ones.")
+        }
+        val text = reply.text
             .ifBlank { result.structuredContent?.toString().orEmpty() }
             // A local server's secrets never reach the model, even if a server returns them.
             .let(clients.local::scrub)
@@ -447,8 +477,10 @@ private class McpCall(private val clients: McpClients) : Tool {
         // messages), so it's marked like web pages (see UntrustedContent).
         val server = args.str("connector").orEmpty()
         return ToolResult(
-            UntrustedContent.wrap(text.take(40_000).ifBlank { "(no content)" }, UntrustedContent.note("from the MCP server “$server”")),
+            UntrustedContent.wrap(text.take(40_000).ifBlank { "(no content)" }, UntrustedContent.note("from the MCP server “$server”") + reply.note),
             isError = result.isError == true,
+            images = reply.images,
+            extras = reply.extras,
         )
     }
 
