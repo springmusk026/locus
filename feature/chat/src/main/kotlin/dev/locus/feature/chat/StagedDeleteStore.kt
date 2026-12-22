@@ -2,6 +2,7 @@ package dev.locus.feature.chat
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.locus.core.data.backup.PendingRestore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -32,7 +33,10 @@ internal data class SavedBatch(val ids: List<String>, val stagedAt: Long, val dr
  * bring the chats back (docs/design/chat-selection.md, "The undo window"). One small JSON file in no-backup storage,
  * as [dev.locus.core.data.repository.ChatDrafts] keeps drafts: a restored backup never brings back a stale delete.
  * Written whole to a temporary file and renamed over the old one, on [io]. A file that is missing or can't be read
- * means nothing is staged. [now] is the wall clock the window times are on.
+ * means nothing is staged. A write that fails deletes the file rather than leave the old one: that may still name a
+ * chat since undone or deleted and imported again, which the next start would delete. Losing a staged delete only
+ * brings its chats back, as before this file existed. A restored backup's database takes the file away with the old
+ * one ([dev.locus.core.data.backup.PendingRestore]). [now] is the wall clock the window times are on.
  */
 @Singleton
 class StagedDeleteStore(
@@ -40,7 +44,7 @@ class StagedDeleteStore(
     private val io: CoroutineContext = Dispatchers.IO,
     internal val now: () -> Long = System::currentTimeMillis,
 ) {
-    @Inject constructor(@ApplicationContext context: Context) : this(File(context.noBackupFilesDir, FILE))
+    @Inject constructor(@ApplicationContext context: Context) : this(File(context.noBackupFilesDir, PendingRestore.STAGED_DELETES_FILE))
 
     /** The batches saved last; none when there is no file or it can't be read. */
     internal suspend fun load(): List<SavedBatch> = withContext(io) {
@@ -58,21 +62,19 @@ class StagedDeleteStore(
         }.getOrDefault(emptyList())
     }
 
-    /** Keeps [batches] in place of what was saved; none removes the file. A write that fails leaves the old file. */
+    /** Keeps [batches] in place of what was saved; none removes the file, and so does a write that fails. */
     internal suspend fun save(batches: List<SavedBatch>): Unit = withContext(io) {
         synchronized(this@StagedDeleteStore) {
-            runCatching {
-                if (batches.isEmpty()) {
-                    file.delete()
-                    return@runCatching
-                }
+            val tmp = File(file.path + ".tmp")
+            val written = batches.isNotEmpty() && runCatching {
                 file.parentFile?.mkdirs()
-                val tmp = File(file.path + ".tmp")
                 tmp.writeText(encode(batches).toString())
-                if (!tmp.renameTo(file)) {
-                    file.delete()
-                    if (!tmp.renameTo(file)) tmp.delete()
-                }
+                tmp.renameTo(file)
+            }.getOrDefault(false)
+            if (!written) {
+                // Nothing staged is the safe side: an old file may name a chat the user has brought back.
+                runCatching { file.delete() }
+                runCatching { tmp.delete() }
             }
         }
     }
@@ -96,7 +98,6 @@ class StagedDeleteStore(
     }
 
     private companion object {
-        const val FILE = "staged-deletes.json"
         const val VERSION = "v"
         const val BATCHES = "batches"
         const val IDS = "ids"

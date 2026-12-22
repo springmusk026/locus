@@ -31,19 +31,22 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * The chat list's undoable deletes for the whole process (docs/design/chat-selection.md, "The undo window"): one
- * [StagedDeletes] on the application scope, shared by every chat list view model. Back on the chat list finishes the
- * activity and clears its view model while the process lives on (#712); a window kept in that view model went on
- * without it, so the next chat list listed the staged chat again, offered no Undo, and the old timer deleted it in
- * front of the user. Here the hidden set, the list it is checked against ([StagedDeletes.seen]), the chats on screen
+ * The chat list's undoable deletes (docs/design/chat-selection.md, "The undo window"): one [StagedDeletes] on the
+ * application scope, shared by every chat list view model, and kept on disk across a process death ([store]). Back
+ * on the chat list finishes the activity and clears its view model while the process lives on (#712); a window kept
+ * in that view model went on without it, so the next chat list listed the staged chat again, offered no Undo, and
+ * the old timer deleted it in front of the user. Here the hidden set, the list it is checked against ([StagedDeletes.seen]), the chats on screen
  * ([StagedDeletes.followPresence]), the backstop and the outcomes outlive any one view model, and a chat list that
  * comes back offers Undo again for each batch still in its window ([unoffered]).
  *
  * What is staged is written to [store] as it changes, so a process death in the window (the user swipes Locus away)
- * doesn't bring the chats back. The next process reads it first ([restore]): a batch whose window has passed is
- * committed as the backstop would have, with the same checks and outcomes, and one still in its window is staged
- * again for only the time it had left, its Undo offered by the next chat list. Chats no longer listed are dropped.
- * Until then the chat lists wait ([listed]), so a staged chat doesn't flash.
+ * doesn't bring the chats back. LocusApplication builds this at every process start, so the next process reads it
+ * first ([restore]) whether it starts from the launcher, a notification, a shortcut or a worker. A batch still in its
+ * window is staged again for only the time it had left, and the next chat list offers its Undo. One whose window
+ * has passed is staged again for [RESTORE_GRACE_MS] with no Undo, then committed by its backstop with the usual
+ * checks and outcomes: the launch may be opening one of its chats, and a chat that comes on screen meanwhile is
+ * undone ([StagedDeletes.followPresence]). Chats on screen already, or no longer listed, aren't staged again. Until
+ * then the chat lists wait ([listed]), so a staged chat doesn't flash.
  */
 @Singleton
 class StagedChatDeletes @Inject constructor(
@@ -64,6 +67,9 @@ class StagedChatDeletes @Inject constructor(
     /** Only what the list shows of each run: running, or waiting for an approval, a coding agent's included. */
     private val runs = withAgentRuns(rowRuns(runner.states), external?.activity ?: flowOf(emptyMap()))
 
+    /** The chats on screen ([ChatPresence.shown]); a test sets its own before [scope] first runs. */
+    internal var presence: StateFlow<Set<String>> = ChatPresence.shown
+
     /** The ids of the list [listed] last passed on, for staging; null before the first. */
     @Volatile
     private var listedNow: Set<String>? = null
@@ -75,7 +81,7 @@ class StagedChatDeletes @Inject constructor(
         working = { runs.first().filterValues { it.running || it.approval }.keys },
         delete = { deleteNow(it) },
         // As a task's run-chat retention checks (RunRetention.mayGoNow): a chat on screen, or with a new draft, is the user's.
-        shown = { ChatPresence.shown.value },
+        shown = { presence.value },
         draftOf = { drafts?.get(it) },
         now = store?.now ?: System::currentTimeMillis,
     )
@@ -107,12 +113,16 @@ class StagedChatDeletes @Inject constructor(
         .shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
 
     init {
+        // A staged chat opened anywhere (its notification, a shortcut, a project's page) is the user's again (#669),
+        // whether or not a chat list is there to see it. Before the restore, so a chat opened as it runs is seen.
+        scope.launch { staged.followPresence(presence) }
         if (store == null) {
             restored.complete(Unit)
         } else {
             scope.launch {
                 try {
-                    restore(store)
+                    // runCatching: a restore that fails stages nothing, rather than the app going down.
+                    runCatching { restore(store) }.onFailure { if (it is CancellationException) throw it }
                 } finally {
                     restored.complete(Unit)
                 }
@@ -120,9 +130,6 @@ class StagedChatDeletes @Inject constructor(
                 staged.saved.collect { store.save(it) }
             }
         }
-        // A staged chat opened anywhere (its notification, a shortcut, a project's page) is the user's again (#669),
-        // whether or not a chat list is there to see it.
-        scope.launch { staged.followPresence(ChatPresence.shown) }
         // While anything is staged or awaiting the list's catch-up, keep the list followed even with no chat list on
         // screen, so a chat deleted (or re-created) elsewhere in the window is seen before Undo or the backstop acts.
         scope.launch {
@@ -171,28 +178,29 @@ class StagedChatDeletes @Inject constructor(
     }
 
     /**
-     * Stages again what [store] kept from the last process: a batch whose window has passed ([STAGED_DELETE_BACKSTOP_MS]
-     * on the wall clock) is committed now, the rest are staged for the time they had left and offered by [unoffered].
-     * A clock set back since can't make a window longer than a whole one. A list that can't be read stages nothing.
+     * Stages again what [store] kept from the last process, those of its chats still listed and not on screen. A batch
+     * still in its window ([STAGED_DELETE_BACKSTOP_MS] on the wall clock) has the time it had left, at least
+     * [RESTORE_GRACE_MS], and is offered by [unoffered]. One whose window has passed, or whose commit had begun (saved
+     * at 0), gets [RESTORE_GRACE_MS] and no Undo. A clock set back since can't make a window longer than a whole one.
      */
     private suspend fun restore(store: StagedDeleteStore) {
         val saved = store.load()
         if (saved.isEmpty()) return
-        // runCatching: the database can fail to open; nothing is staged then, rather than the app going down.
-        val ids = runCatching { conversations.listed.first().mapTo(HashSet()) { it.id } }
-            .onFailure { if (it is CancellationException) throw it }
-            .getOrNull() ?: return
+        val ids = conversations.listed.first().mapTo(HashSet()) { it.id }
         listedNow = ids
         saved.forEach { kept ->
             val elapsed = (store.now() - kept.stagedAt).coerceIn(0, STAGED_DELETE_BACKSTOP_MS)
-            val batch = staged.stage(kept.ids, ids, elapsedMs = elapsed, draftsThen = kept.drafts)
+            val onScreen = presence.value
+            val batch = staged.stage(
+                kept.ids.filter { it !in onScreen }, ids,
+                elapsedMs = elapsed.coerceAtMost(STAGED_DELETE_BACKSTOP_MS - RESTORE_GRACE_MS),
+                draftsThen = kept.drafts,
+            )
             if (batch.isEmpty()) return@forEach
+            // One that came on screen between the look above and its staging, which followPresence saw too early to undo.
+            staged.undo(batch.filter { it in presence.value })
             notices?.clear(batch)
-            if (elapsed >= STAGED_DELETE_BACKSTOP_MS) {
-                staged.commit(batch)
-            } else {
-                synchronized(offers) { offers += batch to null }
-            }
+            if (elapsed < STAGED_DELETE_BACKSTOP_MS) synchronized(offers) { offers += batch to null }
         }
     }
 
@@ -237,3 +245,10 @@ class StagedChatDeletes @Inject constructor(
         return gone.size
     }
 }
+
+/**
+ * The least time a delete restored after a process death waits before its commit: this launch may be opening one of
+ * its chats (a shortcut, a chat screen Android restores), and that chat's screen registers a moment later. As
+ * LocusApplication waits before sweeping temporary chats.
+ */
+internal const val RESTORE_GRACE_MS = 10_000L

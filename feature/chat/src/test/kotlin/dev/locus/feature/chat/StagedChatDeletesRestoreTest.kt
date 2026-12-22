@@ -17,6 +17,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -39,7 +40,7 @@ import kotlin.test.assertTrue
  * A staged delete outlives the process (#748): Android kills Locus in the undo window (the user swipes it away), and
  * the next process finds the batch in [StagedDeleteStore]. Each test stages with one [StagedChatDeletes] on its own
  * scope, cancels that scope without committing (the process dies), and builds the next one on a new scope over the
- * same database and file. The wall clock is [wall]; the backstops run on virtual time.
+ * same database and file. The wall clock is [wall], the chats on screen [onScreen]; the backstops run on virtual time.
  */
 class StagedChatDeletesRestoreTest {
     @get:Rule
@@ -51,6 +52,8 @@ class StagedChatDeletesRestoreTest {
     private val host = ViewModelHost()
 
     private var wall = 1_000_000L
+
+    private val onScreen = MutableStateFlow<Set<String>>(emptySet())
 
     private val settings = AppSettings(
         providers = listOf(ScriptedProvider.config), defaultProviderId = ScriptedProvider.config.id,
@@ -84,6 +87,7 @@ class StagedChatDeletesRestoreTest {
     private fun TestScope.start(d: Disk): Process {
         val scope = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext.job))
         val staged = StagedChatDeletes(scope, d.graph.conversations, d.graph.runner, d.deleter, d.drafts, d.graph.externalAgents, store = d.store())
+        staged.presence = onScreen
         val outcomes = mutableListOf<DeleteOutcome>()
         scope.launch { staged.outcomes.collect { outcomes += it } }
         runCurrent()
@@ -131,21 +135,75 @@ class StagedChatDeletesRestoreTest {
     }
 
     @Test
-    fun `a batch whose window passed while the process was dead is deleted at the next start`() = runTest {
+    fun `a batch whose window passed while the process was dead is deleted a moment after the next start`() = runTest {
         val d = disk()
         val x = d.graph.chat("X", "one")
         val y = d.graph.chat("Y", "two")
         stageThenDie(d, x, after = STAGED_DELETE_BACKSTOP_MS + 5_000)
         assertNotNull(d.graph.conversations.get(x), "nothing was deleted before the process died")
 
+        // No chat list: Locus started from a notification, a shortcut or a worker.
         val b = start(d)
+        assertEquals(setOf(x), b.staged.hidden.value, "hidden again at once")
+        assertEquals(emptyList(), b.staged.unoffered(host = Any()), "no Undo: its minute is over")
+        advanceTimeBy(RESTORE_GRACE_MS - 1_000)
+        runCurrent()
+        assertNotNull(d.graph.conversations.get(x), "not at once: this launch may be opening it")
+
+        advanceTimeBy(2_000)
+        runCurrent()
         d.graph.conversations.listed.first { list -> list.none { it.id == x } }
         runCurrent()
         assertNull(d.graph.conversations.get(x))
         assertNotNull(d.graph.conversations.get(y))
         assertEquals(emptyList(), d.store().load(), "the file is emptied")
         assertTrue(b.outcomes.isEmpty())
-        assertEquals(emptyList(), b.staged.unoffered(host = Any()), "no Undo for a delete already done")
+    }
+
+    @Test
+    fun `a chat opened in the grace after a passed window is kept, and one on screen at the start isn't staged`() = runTest {
+        val d = disk()
+        val opened = d.graph.chat("Opened", "one")
+        val shown = d.graph.chat("Shown", "two")
+        val idle = d.graph.chat("Idle", "three")
+        stageThenDie(d, opened, shown, idle, after = STAGED_DELETE_BACKSTOP_MS * 2)
+        // A chat screen Android restored is up before the restore runs.
+        onScreen.value = setOf(shown)
+
+        val b = start(d)
+        assertEquals(setOf(opened, idle), b.staged.hidden.value)
+        // Its shortcut opened the other a moment later.
+        advanceTimeBy(3_000)
+        onScreen.value = setOf(shown, opened)
+        runCurrent()
+        assertEquals(setOf(idle), b.staged.hidden.value, "opened: the user's again")
+        advanceTimeBy(RESTORE_GRACE_MS)
+        runCurrent()
+        d.graph.conversations.listed.first { list -> list.none { it.id == idle } }
+        runCurrent()
+
+        assertNotNull(d.graph.conversations.get(opened))
+        assertNotNull(d.graph.conversations.get(shown))
+        assertNull(d.graph.conversations.get(idle))
+        assertEquals(emptyList(), d.store().load())
+    }
+
+    @Test
+    fun `a batch whose commit had begun is staged again for the grace, not deleted at once`() = runTest {
+        val d = disk()
+        val x = d.graph.chat("X", "one")
+        d.store().save(listOf(SavedBatch(listOf(x), stagedAt = 0)))
+
+        val b = start(d)
+        assertEquals(setOf(x), b.staged.hidden.value)
+        assertEquals(emptyList(), b.staged.unoffered(host = Any()))
+        advanceTimeBy(RESTORE_GRACE_MS - 1_000)
+        runCurrent()
+        assertNotNull(d.graph.conversations.get(x))
+        advanceTimeBy(2_000)
+        runCurrent()
+        d.graph.conversations.listed.first { list -> list.none { it.id == x } }
+        assertNull(d.graph.conversations.get(x))
     }
 
     @Test
@@ -276,6 +334,8 @@ class StagedChatDeletesRestoreTest {
         assertTrue(g.runner.states.value[busy]?.running == true)
 
         val b = start(d)
+        advanceTimeBy(RESTORE_GRACE_MS + 1_000)
+        runCurrent()
         g.conversations.listed.first { list -> list.none { it.id == idle } }
         runCurrent()
 
@@ -287,6 +347,86 @@ class StagedChatDeletesRestoreTest {
         assertEquals(emptyList(), d.store().load())
         hold.complete(Unit)
         advanceUntilIdle()
+    }
+
+    @Test
+    fun `a write that fails removes the file, so a chat deleted and imported again survives the next start`() = runTest {
+        val d = disk()
+        val x = d.graph.chat("X", "one")
+        val y = d.graph.chat("Y", "two")
+        val row = assertNotNull(d.graph.database.conversationDao.get(x))
+        val a = start(d)
+        val vm = chatList(d, a)
+        vm.rows { it.size == 2 }
+        runCurrent()
+        val first = vm.stageDelete(listOf(x), host = Any())
+        vm.stageDelete(listOf(y), host = Any())
+        runCurrent()
+        assertEquals(setOf(x, y), d.store().load().flatMap { it.ids }.toSet())
+        // The disk refuses the next write: the temporary file can't be made.
+        File(d.file.path + ".tmp").mkdirs()
+        File(d.file.path + ".tmp", "busy").writeText("")
+        vm.commitDelete(first)
+        d.graph.conversations.listed.first { list -> list.none { it.id == x } }
+        runCurrent()
+        assertTrue(!d.file.exists(), "not the old file, which still names the deleted chat")
+
+        // Imported again under the same id, then Locus is swiped away.
+        d.graph.database.conversationDao.upsert(row)
+        d.graph.conversations.appendUserMessage(x, "one")
+        runCurrent()
+        host.clear()
+        a.scope.cancel()
+        runCurrent()
+        wall += STAGED_DELETE_BACKSTOP_MS * 2
+
+        val b = start(d)
+        advanceTimeBy(STAGED_DELETE_BACKSTOP_MS * 2)
+        runCurrent()
+        assertEquals(emptySet(), b.staged.hidden.value)
+        assertNotNull(d.graph.conversations.get(x), "the chat imported again is kept")
+    }
+
+    @Test
+    fun `a chat deleted, then imported again under the same id, survives the next start`() = runTest {
+        val d = disk()
+        val x = d.graph.chat("X", "one")
+        val row = assertNotNull(d.graph.database.conversationDao.get(x))
+        val a = start(d)
+        val vm = chatList(d, a)
+        vm.rows { x in it }
+        runCurrent()
+        vm.commitDelete(vm.stageDelete(listOf(x), host = Any()))
+        d.graph.conversations.listed.first { list -> list.none { it.id == x } }
+        runCurrent()
+        d.graph.database.conversationDao.upsert(row)
+        d.graph.conversations.appendUserMessage(x, "one")
+        runCurrent()
+        host.clear()
+        a.scope.cancel()
+        runCurrent()
+        wall += STAGED_DELETE_BACKSTOP_MS * 2
+
+        val b = start(d)
+        advanceTimeBy(STAGED_DELETE_BACKSTOP_MS * 2)
+        runCurrent()
+        assertEquals(emptySet(), b.staged.hidden.value)
+        assertNotNull(d.graph.conversations.get(x))
+    }
+
+    @Test
+    fun `the store reads back what it wrote, and a failed write leaves no file`() = runTest {
+        val d = disk()
+        val store = d.store()
+        val batch = SavedBatch(listOf("a", "b"), stagedAt = 42, drafts = mapOf("a" to "hi"))
+        store.save(listOf(batch))
+        assertEquals(listOf(batch), store.load())
+
+        File(d.file.path + ".tmp").mkdirs()
+        File(d.file.path + ".tmp", "busy").writeText("")
+        store.save(listOf(batch.copy(ids = listOf("b"))))
+        assertTrue(!d.file.exists())
+        assertEquals(emptyList(), store.load())
     }
 
     /** A model reply that waits for [hold], so the run stays running until the test lets it go. */

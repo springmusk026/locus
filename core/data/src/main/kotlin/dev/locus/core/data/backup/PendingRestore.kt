@@ -16,7 +16,8 @@ import java.io.IOException
  * ([root]) holds `staged/` (from [BackupArchive.extract]) and these markers, read in this order:
  *
  * - `COMMITTED`: every staged part is in place. Only the old copies are left to delete. A workspace swap moves
- *   the remote sync state aside too, so it is gone before anything can sync and comes back on a rollback.
+ *   the remote sync state aside too, so it is gone before anything can sync and comes back on a rollback. A database
+ *   swap does the same with the chat list's staged deletes, which name chats of the old database.
  * - `JOURNAL`: targets may have moved. Without `COMMITTED` it's rolled back: the old copies go back,
  *   and anything already moved in is removed. It lists each target and whether it existed, so a
  *   target that's present now but wasn't before is known to be from the backup.
@@ -52,6 +53,12 @@ class PendingRestore internal constructor(
      * workspace as it was, so a restore that brings in a workspace takes it away with the old one ([swap]).
      */
     internal val remoteSync: File = File(root.path + "-remote-sync"),
+    /**
+     * The chat list's deletes still in their undo window (`no_backup/staged-deletes.json`). They name chats of the old
+     * database, so a restore that brings in a database takes them away with it: the next start must not delete a chat
+     * the backup brought back.
+     */
+    internal val stagedDeletes: File = File(root.path + "-staged-deletes"),
     internal val fs: RestoreFs = RestoreFs(),
 ) {
     val staged: File get() = File(root, "staged")
@@ -82,6 +89,7 @@ class PendingRestore internal constructor(
             WORKSPACE to workspace,
             VAULT to vault,
             REMOTE_SYNC to remoteSync,
+            STAGED_DELETES to stagedDeletes,
         )
 
     /** Marks the stage as confirmed; it's applied on the next start. */
@@ -207,11 +215,11 @@ class PendingRestore internal constructor(
             File(staged, BackupArchive.WORKSPACE).takeIf { it.isDirectory }?.let { add(it to WORKSPACE) }
             stagedVault.takeIf { it.isFile }?.let { add(it to VAULT) }
         }
-        // The database's sidecar files go aside with it. So does the remote sync state when the workspace is replaced:
-        // nothing comes in its place, and it's put back by a rollback like any other old copy.
+        // The database's sidecar files and staged deletes go aside with it. So does the remote sync state when the
+        // workspace is replaced: nothing comes in their place, and they're put back by a rollback like any other old copy.
         val aside = moves.flatMap { (_, key) ->
             when (key) {
-                DB -> targets.keys.filter { it.startsWith(DB) }
+                DB -> targets.keys.filter { it.startsWith(DB) } + STAGED_DELETES
                 WORKSPACE -> listOf(WORKSPACE, REMOTE_SYNC)
                 else -> listOf(key)
             }
@@ -344,6 +352,7 @@ class PendingRestore internal constructor(
         private const val WORKSPACE = "workspace"
         private const val VAULT = "vault"
         private const val REMOTE_SYNC = "remote-sync"
+        private const val STAGED_DELETES = "staged-deletes"
 
         /** Not an archive entry: the archive's vault is JSON and stays in memory until it's staged as this. */
         internal const val STAGED_VAULT = "vault.enc"
@@ -361,6 +370,7 @@ class PendingRestore internal constructor(
             workspace = File(context.filesDir, WORKSPACE_DIR),
             vault = DataStoreFiles.file(context, DataStoreFiles.SECRETS),
             remoteSync = File(context.filesDir, REMOTE_SYNC_DIR),
+            stagedDeletes = File(context.noBackupFilesDir, STAGED_DELETES_FILE),
         )
 
         const val AGENT_HOME_DIR = "agent-home"
@@ -368,6 +378,9 @@ class PendingRestore internal constructor(
 
         /** Under `filesDir`; where `RemoteExecution` keeps what it last synced of each linked project. */
         const val REMOTE_SYNC_DIR = "remote-sync"
+
+        /** Under `noBackupFilesDir`; where the chat list's `StagedDeleteStore` keeps deletes still in their undo window. */
+        const val STAGED_DELETES_FILE = "staged-deletes.json"
     }
 }
 

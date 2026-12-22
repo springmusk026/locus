@@ -60,8 +60,8 @@ private fun inUse(ids: List<String>, onScreen: Set<String>, draftsThen: Map<Stri
     ids.filter { id -> id in onScreen || draftOf(id)?.takeIf { it.isNotBlank() }?.let { it != draftsThen[id] } == true }
 
 /**
- * The undo window of a delete from the chat list (docs/design/chat-selection.md). It lives for the process in
- * [StagedChatDeletes], not in the snackbar or the chat list's view model, so a rotation, leaving the screen or Back
+ * The undo window of a delete from the chat list (docs/design/chat-selection.md). It lives on the application scope
+ * in [StagedChatDeletes] (and on disk through [saved]), not in the snackbar or the chat list's view model, so a rotation, leaving the screen or Back
  * finishing the activity neither commits a delete early nor cancels it, and the next chat list finds it. The
  * Undo message going away is the normal commit ([commit]); each [stage] also starts a backstop timer on [scope] that
  * commits the batch after [STAGED_DELETE_BACKSTOP_MS] unless it was undone, for a message that was lost. Undo is
@@ -75,9 +75,9 @@ private fun inUse(ids: List<String>, onScreen: Set<String>, draftsThen: Map<Stri
  * watched), so a chat is never deleted under the user; one that fails to delete is listed again too. [outcomes] says
  * so.
  *
- * What is staged is kept in [saved], each batch with the wall-clock time ([now]) its window began, for
- * [StagedChatDeletes] to write to disk: a process that dies in the window doesn't bring the chats back. The next
- * process stages them again with the time already gone ([stage]'s elapsed).
+ * What is staged is kept in [saved], each batch with the wall-clock time ([now]) its window began or last started
+ * again, for [StagedChatDeletes] to write to disk: a process that dies in the window doesn't bring the chats back.
+ * The next process stages them again with the time already gone ([stage]'s elapsedMs) and the drafts they had then.
  */
 internal class StagedDeletes(
     private val scope: CoroutineScope,
