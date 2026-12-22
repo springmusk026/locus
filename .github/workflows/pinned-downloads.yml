@@ -1,0 +1,65 @@
+# Whether every download Locus pins in its code (models, the Alpine image, coding agents) still answers
+# with the file the pin names (docs/design/ci.md, "Pinned downloads"). Twice an upstream file was
+# replaced or removed and users found out first.
+#
+# tools/pinned_downloads.py reads the pins from the code, sends HEAD requests (it never downloads a
+# pinned file) and compares sizes and hashes with what each host or publisher records. A broken pin
+# opens or updates one issue (marked `<!-- pinned-downloads -->`) and fails the run; a pin that
+# couldn't be checked (a timeout, a rate limit) doesn't. Newer upstream versions are notices in the
+# run's summary. Closing the issue is left to a person.
+#
+# Weekly and on demand (Actions → Pinned downloads → Run workflow). Not part of CI's `build` check.
+# The image has Python 3.12; the script uses only its standard library.
+name: Pinned downloads
+
+on:
+  schedule:
+    - cron: '41 6 * * 2'
+  workflow_dispatch:
+
+concurrency:
+  group: pinned-downloads
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  check:
+    if: github.repository == 'springmusk026/locus'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Exit 0: nothing broken; 1: something is; 2: a pin couldn't be read or the script failed (the
+      # reason is in this step's log), which fails here. The token is sent only to api.github.com.
+      - name: Check the pinned downloads
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          python3 -I tools/pinned_downloads.py --markdown "$GITHUB_STEP_SUMMARY" --json "$RUNNER_TEMP/pinned-downloads.json"
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" -ne 0 ] && [ "$code" -ne 1 ]; then
+            echo "::error::The pinned downloads couldn't be read or checked (exit $code); the reason is above."
+            exit 1
+          fi
+
+      - name: Sync the issue
+        if: steps.check.outputs.code == '0' || steps.check.outputs.code == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/pinned_downloads.py --issue "$RUNNER_TEMP/pinned-downloads.json"
+
+      - name: Fail when a pinned download is broken
+        if: steps.check.outputs.code == '1'
+        run: |
+          echo "::error::A pinned download is gone, moved or changed: see the summary and the issue."
+          exit 1
