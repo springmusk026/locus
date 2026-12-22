@@ -38,7 +38,7 @@ class McpFilesTest {
         override fun prepare(bytes: ByteArray, mimeType: String) = Pictures.size(bytes)!!.let { (w, h) -> PreparedImage(bytes, "image/png", w, h) }
     }
 
-    private fun reader(room: Long = McpFiles.MAX_ROOM_BYTES) = McpPictures(decoder, images, McpFiles(ws, room))
+    private fun reader(room: Long = McpFiles.MAX_ROOM_BYTES, files: McpFiles = McpFiles(ws, room)) = McpPictures(decoder, images, files)
     private fun call(readOnly: Boolean = false, project: ChatScopeSpec? = null) =
         ToolCallContext("chat-1", "c1", 0, null, run = RunScope(readOnly = readOnly, project = project), vision = Support.YES)
     private suspend fun read(vararg blocks: ContentBlock, ctx: ToolCallContext? = call(), room: Long = McpFiles.MAX_ROOM_BYTES) =
@@ -69,10 +69,9 @@ class McpFilesTest {
         val lines = reply.text.lines()
         assertEquals("[File 1: report.pdf (PDF, ${FileBytes.pdf.size} B), saved to inbox/connectors/docs/report.pdf]", lines[0])
         assertEquals("[File 2: todo.md (Text, 13 B), saved to inbox/connectors/docs/todo.md]", lines[1])
-        // The embedded text reaches the model too.
-        assertEquals("# Todo", lines[2])
-        assertEquals("- ship", lines[3])
-        assertTrue(lines[4].startsWith("[File 3: audio.wav (WAV audio"), lines[4])
+        assertTrue(lines[2].startsWith("[File 3: audio.wav (WAV audio"), lines[2])
+        // The embedded text reaches the model too, after every block's line, headed by its file's number.
+        assertEquals(listOf("", "[Text of file 2:]", "# Todo", "- ship"), lines.drop(3))
     }
 
     @Test
@@ -207,6 +206,107 @@ class McpFilesTest {
         assertEquals("one\ntwo", reply.text)
         assertTrue(reply.extras.isEmpty())
         assertNull(File(ws.base, "inbox").listFiles())
+    }
+
+    private val secrets = McpSecrets(own = setOf("sk-live-1234"), all = setOf("sk-live-1234", "ghp_other99"))
+    private suspend fun readWithSecrets(vararg blocks: ContentBlock) = reader().read(blocks.toList(), call(), "docs", secrets)
+
+    @Test
+    fun `a server's secrets are scrubbed from text files, links and names, and refuse other files`() = runBlocking {
+        val reply = readWithSecrets(
+            textResource("notes-sk-live-1234.md", "key=sk-live-1234 other=ghp_other99"),
+            blob("env.txt", "TOKEN=sk-live-1234\n".toByteArray(), mime = "application/octet-stream"),
+            blob("dump.bin", byteArrayOf(0, 1) + "sk-live-1234".toByteArray() + byteArrayOf(2)),
+            ResourceLink(name = "sk-live-1234", uri = "https://docs.example.com/?k=sk-live-1234", title = null, mimeType = "text/sk-live-1234"),
+        )
+        val (notes, env) = saved(reply)
+        assertEquals("key=[secret] other=[secret]", File(notes.path).readText())
+        assertEquals("TOKEN=[secret]\n", File(env.path).readText())
+        assertEquals("notes-[secret].md", notes.name)
+        assertEquals(listOf(ToolExtra.FileNotSaved(FileRefusal.SECRET)), reply.extras.filterIsInstance<ToolExtra.FileNotSaved>())
+        assertTrue("[File 3: not saved, it holds one of this connector's secret values" in reply.text, reply.text)
+        assertFalse(File(folder(), "dump.bin").exists())
+        val link = reply.extras.filterIsInstance<ToolExtra.Link>().single()
+        assertEquals(ToolExtra.Link("https://docs.example.com/?k=[secret]", "[secret]", "docs.example.com", "text/[secret]"), link)
+        assertFalse("sk-live" in reply.text || "ghp_other" in reply.text, reply.text)
+        assertFalse(reply.extras.toString().contains("sk-live"), reply.extras.toString())
+    }
+
+    @Test
+    fun `an embedded text never pushes a later file or link line past the cut`() = runBlocking {
+        val reply = read(textResource("big.txt", "x".repeat(60_000)), blob("after.pdf", FileBytes.pdf), ResourceLink(name = "Spec", uri = "https://docs.example.com/s"))
+        val cut = reply.text.take(40_000)
+        assertTrue("[File 2: after.pdf" in cut, cut.take(400))
+        assertTrue("[Link 1: “Spec”" in cut, cut.take(400))
+        assertTrue(cut.startsWith("[File 1: big.txt"), cut.take(200))
+        // The embedded text itself is held to the cut before it goes in.
+        assertTrue(reply.text.length < 40_000 + 1_000, "${reply.text.length}")
+    }
+
+    @Test
+    fun `a secret at the cut never survives in part`() = runBlocking {
+        // A secret straddling the 40,000th character: scrubbed before anything is cut.
+        val text = "x".repeat(39_995) + "sk-live-1234" + "y".repeat(100)
+        val reply = readWithSecrets(textResource("t.txt", text))
+        assertFalse("sk-li" in reply.text, reply.text.takeLast(200))
+        // Scrubbed first, then cut: what's left at the cut is part of the mark, never of the key.
+        assertTrue(reply.text.endsWith("[secr"), reply.text.takeLast(20))
+    }
+
+    @Test
+    fun `a name is at most 200 UTF-8 bytes, code points whole`() {
+        val name = ConnectorFileNames.clean("é".repeat(150) + ".pdf")
+        assertTrue(name.toByteArray().size <= ConnectorFileNames.MAX_BYTES, "${name.toByteArray().size}")
+        assertTrue(name.endsWith(".pdf"))
+        assertEquals(98, name.removeSuffix(".pdf").length)
+        val emoji = ConnectorFileNames.clean("😀".repeat(100) + ".md")
+        assertTrue(emoji.toByteArray().size <= ConnectorFileNames.MAX_BYTES)
+        assertEquals(emoji, String(emoji.toByteArray()))
+        assertTrue(emoji.removeSuffix(".md").all { it.isSurrogate() })
+        assertEquals(0, emoji.removeSuffix(".md").length % 2)
+    }
+
+    @Test
+    fun `an unreadable folder in the connectors folder doesn't stop a save`() = runBlocking {
+        val locked = File(ws.base, "inbox/connectors/other/sub").apply { mkdirs() }
+        File(locked, "x.bin").writeBytes(ByteArray(10))
+        assertTrue(locked.setReadable(false) && locked.setExecutable(false))
+        try {
+            val reply = read(blob("a.pdf", FileBytes.pdf))
+            assertEquals("a.pdf", saved(reply).single().name)
+        } finally {
+            locked.setReadable(true)
+            locked.setExecutable(true)
+        }
+    }
+
+    @Test
+    fun `a write that fails part-way leaves no file, and never deletes one that was there`() = runBlocking {
+        read(blob("a.pdf", FileBytes.pdf))
+        val failing = McpFiles(ws).apply {
+            writeBytes = { out, bytes ->
+                out.write(bytes, 0, bytes.size / 2)
+                throw java.io.IOException("disk full")
+            }
+        }
+        val reply = reader(files = failing).read(listOf(blob("a.pdf", FileBytes.pdf)), call(), "docs")
+        assertEquals(listOf(ToolExtra.FileNotSaved(FileRefusal.WRITE_FAILED)), reply.extras)
+        assertEquals(listOf("a.pdf"), folder().list()!!.toList())
+        assertTrue(FileBytes.pdf.contentEquals(File(folder(), "a.pdf").readBytes()))
+    }
+
+    @Test
+    fun `a link's host is kept and opened in its ASCII form, and an upper-case scheme opens`() = runBlocking {
+        val reply = read(ResourceLink(name = "Bücher", uri = "https://bücher.example/a?q=1"), ResourceLink(name = "Up", uri = "HTTPS://Docs.Example.com/x"))
+        val (idn, upper) = reply.extras.filterIsInstance<ToolExtra.Link>()
+        assertEquals("https://xn--bcher-kva.example/a?q=1", idn.url)
+        assertEquals("xn--bcher-kva.example", idn.host)
+        assertEquals("https://docs.example.com/x", upper.url)
+        assertEquals("docs.example.com", upper.host)
+        assertEquals(upper.url, McpLinks.opened(upper.url))
+        assertEquals("https://docs.example.com/x", McpLinks.opened("HTTPS://Docs.Example.com/x"))
+        assertNull(McpLinks.opened("javascript://x"))
+        assertTrue("https://xn--bcher-kva.example/a?q=1 (not fetched)" in reply.text, reply.text)
     }
 
     private object AllChats : KeptPictureRows {

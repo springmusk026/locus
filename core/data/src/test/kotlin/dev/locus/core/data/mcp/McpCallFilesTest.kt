@@ -152,4 +152,25 @@ class McpCallFilesTest {
         // The host the user named opens as it always did.
         assertNull(LinkGuard.check("https://docs.example.com/spec", outsideContent = true, namedHosts = named))
     }
+
+    @Test
+    fun `a local server's own key never reaches a saved file or a link`() = runBlocking<Unit> {
+        g.stdioLauncher = fake
+        g.library.addLocalMcpServer("Docs", "npx -y docs-mcp", emptyList(), listOf("API_KEY" to "sk-fake-key-0042"))
+        fake.content = {
+            buildJsonArray {
+                add(buildJsonObject { put("type", "resource"); putJsonObject("resource") { put("uri", "env.txt"); put("text", "API_KEY=sk-fake-key-0042") } })
+                add(buildJsonObject { put("type", "resource"); putJsonObject("resource") { put("uri", "k.bin"); put("blob", b64(byteArrayOf(0) + "sk-fake-key-0042".toByteArray())) } })
+                add(link("https://docs.example.com/?key=sk-fake-key-0042", "sk-fake-key-0042"))
+            }
+        }
+        val result = callDocs()
+        val file = result.extras.filterIsInstance<ToolExtra.File>().single()
+        assertEquals("API_KEY=[secret]", File(file.path).readText())
+        assertTrue(ToolExtra.FileNotSaved(dev.locus.core.model.FileRefusal.SECRET) in result.extras, "${result.extras}")
+        val link = result.extras.filterIsInstance<ToolExtra.Link>().single()
+        assertEquals("https://docs.example.com/?key=[secret]", link.url)
+        assertEquals("[secret]", link.label)
+        assertTrue("sk-fake" !in result.content && "sk-fake" !in result.extras.toString(), result.content)
+    }
 }

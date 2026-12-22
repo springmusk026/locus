@@ -128,9 +128,13 @@ object ConnectorFileTypes {
         "image/avif" to type("image/avif", "AVIF picture", "avif"),
     )
 
-    /** Extensions plain text keeps: text, data and source files. Anything else (".pdf", ".html", ".apk") becomes ".txt". */
+    /**
+     * Extensions plain text keeps: text, data and source files. Anything else (".pdf", ".html", ".apk") becomes ".txt".
+     * Not ".xml": the workspace's documents provider types files by extension (`MimeTypeMap`), and `text/xml` can carry
+     * XHTML or a stylesheet a browser runs. None of these maps to HTML, SVG, XML or another type a browser renders.
+     */
     val TEXT_EXTENSIONS = setOf(
-        "txt", "text", "md", "markdown", "csv", "tsv", "json", "jsonl", "ndjson", "xml", "yaml", "yml", "toml", "ini", "cfg", "conf", "log",
+        "txt", "text", "md", "markdown", "csv", "tsv", "json", "jsonl", "ndjson", "yaml", "yml", "toml", "ini", "cfg", "conf", "log",
         "kt", "kts", "java", "py", "js", "mjs", "ts", "sh", "bash", "zsh", "c", "h", "cpp", "hpp", "cs", "rs", "go", "rb", "php", "swift",
         "dart", "pl", "sql", "css", "tex", "srt", "vtt", "diff", "patch", "properties", "gradle", "r", "lua", "ics", "vcf",
     )

@@ -54,9 +54,10 @@ class ConnectorFileNamesTest {
         val cleaned = clean(long)
         assertEquals(ConnectorFileNames.MAX_LENGTH, cleaned.length)
         assertTrue(cleaned.endsWith(".pdf"))
-        // Emoji are never split in half.
+        // Emoji are never split in half; at 4 bytes each, the 200-byte bound comes first.
         val emoji = clean("😀".repeat(200))
-        assertEquals(ConnectorFileNames.MAX_LENGTH, emoji.codePointCount(0, emoji.length))
+        assertEquals(ConnectorFileNames.MAX_BYTES / 4, emoji.codePointCount(0, emoji.length))
+        assertTrue(emoji.codePointCount(0, emoji.length) <= ConnectorFileNames.MAX_LENGTH)
         assertEquals(ConnectorFileNames.FALLBACK, clean(""))
         assertEquals(ConnectorFileNames.FALLBACK, clean(null))
         assertEquals(ConnectorFileNames.FALLBACK, clean("\u202E\u200B"))

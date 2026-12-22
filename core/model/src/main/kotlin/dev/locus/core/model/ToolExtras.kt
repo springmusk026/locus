@@ -78,6 +78,9 @@ enum class FileRefusal {
 
     /** A Read-only or scheduled run, which writes nothing to the workspace. */
     READ_ONLY,
+
+    /** Not text, and its bytes hold one of the server's own secrets (its environment's values), which can't be scrubbed out. */
+    SECRET,
 }
 
 /** Why a picture a tool returned isn't shown. */

@@ -2773,4 +2773,9 @@
         <item quantity="many">%1$d archivos no guardados: esta ejecución no puede escribir en el espacio de trabajo</item>
         <item quantity="other">%1$d archivos no guardados: esta ejecución no puede escribir en el espacio de trabajo</item>
     </plurals>
+    <plurals name="chat_tool_files_secret">
+        <item quantity="one">%1$d archivo no guardado: contiene uno de los valores secretos de este conector</item>
+        <item quantity="many">%1$d archivos no guardados: contienen uno de los valores secretos de este conector</item>
+        <item quantity="other">%1$d archivos no guardados: contienen uno de los valores secretos de este conector</item>
+    </plurals>
 </resources>

@@ -41,7 +41,6 @@ import dev.locus.core.model.FileTrees
 import dev.locus.core.model.HiddenText
 import dev.locus.core.model.Part
 import dev.locus.core.model.ToolExtra
-import dev.locus.core.model.HostDisplay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -125,15 +124,18 @@ private fun LinkRow(link: ToolExtra.Link) {
     val scope = rememberCoroutineScope()
     val clipLabel = stringResource(R.string.chat_clip_link)
     val label = McpLinks.shown(link.label, LABEL_MAX).ifEmpty { McpLinks.shown(link.url, LABEL_MAX) }
-    val url = McpLinks.shown(link.url, URL_MAX)
-    // Read again from the address, so a stored row can never make another scheme tappable.
-    val host = McpLinks.hostOf(url)
-    if (host == null) {
-        val text = stringResource(R.string.chat_tool_link_not_web, label, url)
+    val shown = McpLinks.shown(link.url, URL_MAX)
+    // Read again from the address, so a stored row can never make another scheme tappable; the link check sees
+    // exactly the address that opens (lower-case scheme, the host's ASCII form).
+    val url = McpLinks.opened(shown)
+    val host = url?.let(McpLinks::hostOf)
+    if (url == null || host == null) {
+        val text = stringResource(R.string.chat_tool_link_not_web, label, shown)
         SupportingText(text, Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.sm).clearAndSetSemantics { contentDescription = text })
         return
     }
-    val facts = linkFacts(link, HostDisplay.of(host).text)
+    // The host as it opens (`xn--` for a name in another script), so what's shown is what's checked.
+    val facts = linkFacts(link, host)
     val copy = FileMenuItem(stringResource(R.string.chat_link_copy)) {
         scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, url))) }
     }
@@ -149,7 +151,7 @@ private fun LinkRow(link: ToolExtra.Link) {
     }
 }
 
-/** The host (as [HostDisplay] shows it), then the type and size the server gave, when it gave them. */
+/** The host (in the ASCII form it opens in), then the type and size the server gave, when it gave them. */
 private fun linkFacts(link: ToolExtra.Link, host: String): List<String> =
     listOfNotNull(host, link.mimeType?.let { McpLinks.shown(it, TYPE_MAX) }?.ifEmpty { null }, link.size?.let(SendFile::readableSize))
 
@@ -161,6 +163,7 @@ private fun notSavedLine(reason: FileRefusal, count: Int): String = when (reason
     FileRefusal.NO_ROOM -> pluralStringResource(R.plurals.chat_tool_files_no_room, count, count, (McpFiles.MAX_ROOM_BYTES / BYTES_PER_MB).toInt())
     FileRefusal.WRITE_FAILED -> pluralStringResource(R.plurals.chat_tool_files_write_failed, count, count)
     FileRefusal.READ_ONLY -> pluralStringResource(R.plurals.chat_tool_files_read_only, count, count)
+    FileRefusal.SECRET -> pluralStringResource(R.plurals.chat_tool_files_secret, count, count)
 }
 
 private const val BYTES_PER_MB = 1024 * 1024

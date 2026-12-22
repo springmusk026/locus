@@ -2700,4 +2700,8 @@
         <item quantity="one">%1$d file not saved: this run can\'t write to the workspace</item>
         <item quantity="other">%1$d files not saved: this run can\'t write to the workspace</item>
     </plurals>
+    <plurals name="chat_tool_files_secret">
+        <item quantity="one">%1$d file not saved: it holds one of this connector\'s secret values</item>
+        <item quantity="other">%1$d files not saved: they hold one of this connector\'s secret values</item>
+    </plurals>
 </resources>

@@ -137,6 +137,8 @@ class LocalMcpServers(
         val stderr: StderrTail,
         /** Its standard output, capped per line ([LineCap]). */
         val reply: LineCap,
+        /** Its environment's values of [MIN_SECRET] characters or more, for the files it returns ([secretsOf]). */
+        val secrets: Set<String> = emptySet(),
     ) {
         val inUse = java.util.concurrent.atomic.AtomicInteger()
         @Volatile var lastUsed = 0L
@@ -166,6 +168,13 @@ class LocalMcpServers(
      * environment) mustn't hand it over (docs/design/linux-isolation.md, "Local MCP server secrets").
      */
     fun scrub(text: String): String = redactor?.scrub(text) ?: text
+
+    /**
+     * The secret values (environment values of [MIN_SECRET] characters or more) of running server [id], or of every
+     * running server when [id] is null: what a file a server returns is checked and scrubbed against (McpFiles).
+     */
+    fun secretsOf(id: String?): Set<String> =
+        if (id == null) live.values.flatMapTo(HashSet()) { it.secrets } else live[id]?.secrets.orEmpty()
 
     /**
      * Runs [block] with a connected client for the local server [connector], starting it if needed.
@@ -302,7 +311,7 @@ class LocalMcpServers(
             }
             throw StartFailure(reason, tail)
         }
-        return Live(id, local, process, client, stderr, reply)
+        return Live(id, local, process, client, stderr, reply, launch.env.values.filter { it.length >= MIN_SECRET }.toSet())
     }
 
     private fun release(server: Live) {
@@ -399,7 +408,12 @@ class LocalMcpServers(
         if (tail.isBlank()) " It printed nothing to stderr." else "\nLast stderr output:\n" + McpErrors.server(tail.takeLast(1_500), id)
 
     private fun scrub(text: String, launch: LocalLaunch): String =
-        launch.env.values.filter { it.length >= 4 }.sortedByDescending { it.length }.fold(text) { acc, v -> acc.replace(v, "[secret]") }
+        launch.env.values.filter { it.length >= MIN_SECRET }.sortedByDescending { it.length }.fold(text) { acc, v -> acc.replace(v, "[secret]") }
+
+    private companion object {
+        /** Shorter values aren't treated as secrets: they'd match ordinary text. */
+        const val MIN_SECRET = 4
+    }
 }
 
 /** Drains a process's stderr (so a chatty server never blocks on a full pipe) and keeps its end. */

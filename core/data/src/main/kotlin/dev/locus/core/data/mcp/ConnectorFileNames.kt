@@ -7,6 +7,9 @@ package dev.locus.core.data.mcp
  */
 object ConnectorFileNames {
     const val MAX_LENGTH = 120
+
+    /** Most file systems allow 255 bytes; this leaves room for " (12)" and the like. */
+    const val MAX_BYTES = 200
     const val FALLBACK = "file"
 
     /** The prefix a name that agents or tools would read as their own gets ("AGENTS.md" → "connector-AGENTS.md"). */
@@ -58,14 +61,27 @@ object ConnectorFileNames {
         return out.toByteArray().decodeToString()
     }
 
-    /** At most [MAX_LENGTH] characters (code points never split), the extension kept when it's a short one. */
+    /**
+     * At most [MAX_LENGTH] characters and [MAX_BYTES] UTF-8 bytes (the extension included; code points never split),
+     * the extension kept when it's a short one.
+     */
     private fun shortened(name: String): String {
-        if (name.codePointCount(0, name.length) <= MAX_LENGTH) return name
+        if (fits(name)) return name
         val dot = name.lastIndexOf('.')
         val ext = if (dot > 0 && name.length - dot <= MAX_EXTENSION) name.substring(dot) else ""
-        val stem = name.removeSuffix(ext)
-        return stem.substring(0, stem.offsetByCodePoints(0, MAX_LENGTH - ext.length)) + ext
+        val tail = name.removeSuffix(ext)
+        val stem = StringBuilder()
+        var i = 0
+        while (i < tail.length) {
+            val next = tail.offsetByCodePoints(i, 1)
+            if (!fits(stem.toString() + tail.substring(i, next) + ext)) break
+            stem.append(tail, i, next)
+            i = next
+        }
+        return stem.toString() + ext
     }
+
+    private fun fits(name: String) = name.codePointCount(0, name.length) <= MAX_LENGTH && name.toByteArray().size <= MAX_BYTES
 
     /** A Windows device name gets a "_" before it; a name agents or tools read as their own gets [STEERING_PREFIX]. */
     private fun unreserved(name: String): String {

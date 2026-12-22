@@ -2773,4 +2773,9 @@
         <item quantity="many">%1$d arquivos não salvos: esta execução não pode gravar no espaço de trabalho</item>
         <item quantity="other">%1$d arquivos não salvos: esta execução não pode gravar no espaço de trabalho</item>
     </plurals>
+    <plurals name="chat_tool_files_secret">
+        <item quantity="one">%1$d arquivo não salvo: contém um dos valores secretos deste conector</item>
+        <item quantity="many">%1$d arquivos não salvos: contêm um dos valores secretos deste conector</item>
+        <item quantity="other">%1$d arquivos não salvos: contêm um dos valores secretos deste conector</item>
+    </plurals>
 </resources>

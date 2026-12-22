@@ -2497,4 +2497,7 @@
     <plurals name="chat_tool_files_read_only">
         <item quantity="other">%1$d 个文件未保存：此次运行不能写入工作区</item>
     </plurals>
+    <plurals name="chat_tool_files_secret">
+        <item quantity="other">%1$d 个文件未保存：包含此连接器的某个密钥值</item>
+    </plurals>
 </resources>

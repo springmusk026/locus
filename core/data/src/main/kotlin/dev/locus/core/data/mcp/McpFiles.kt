@@ -5,6 +5,7 @@ import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.data.acp.FreeNames
 import dev.locus.core.model.FileRefusal
+import dev.locus.core.model.NoFollowDelete
 import dev.locus.core.model.ToolExtra
 import io.modelcontextprotocol.kotlin.sdk.types.ContentBlock
 import io.modelcontextprotocol.kotlin.sdk.types.ResourceLink
@@ -31,55 +32,66 @@ class McpFiles(private val workspace: Workspace, private val maxRoom: Long = MAX
     private val lock = Mutex()
 
     /** What one result's files and links make, counted together; [connector] names the folder, [call] the chat. */
-    fun batch(connector: String, call: ToolCallContext?) = Batch(connector, call)
+    fun batch(connector: String, call: ToolCallContext?, secrets: McpSecrets = McpSecrets.NONE) = Batch(connector, call, secrets)
 
-    inner class Batch internal constructor(private val connector: String, private val call: ToolCallContext?) {
+    inner class Batch internal constructor(private val connector: String, private val call: ToolCallContext?, private val secrets: McpSecrets) {
         private var files = 0
         private var links = 0
         private val found = mutableListOf<ToolExtra>()
+        private val texts = mutableListOf<Pair<Int, String>>()
 
         /** What the step row shows, in order, with a line for the links past [MAX_LINKS]. */
         val extras: List<ToolExtra>
             get() = found + listOfNotNull((links - MAX_LINKS).takeIf { it > 0 }?.let { ToolExtra.LinksNotShown(it) })
 
         /**
-         * An embedded resource or a sound: saved, and the model's line for it (with an embedded text's text).
+         * The embedded texts for the model, each headed by its file's number, to follow every block's own line: "" when
+         * there are none, so a result without one reads as before. Already scrubbed, so the result's cut can't split a secret.
+         */
+        val embedded: String
+            get() = texts.joinToString("") { (n, text) -> "\n\n" + McpFileText.embeddedHeading(n) + "\n" + text }
+
+        /**
+         * An embedded resource or a sound: saved, and the model's line for it (its text, if any, goes to [embedded]).
          * [picture] shows a blob that is a picture by the pictures' own path, and gives its line.
          */
         suspend fun file(block: ContentBlock, picture: suspend (base64: String) -> String): String {
             val n = ++files
             val source = McpFileSource.of(block)
             // Past the count, or over the size by its length, nothing is decoded.
-            val bytes = source?.takeIf { n <= MAX_FILES && !it.oversized }?.bytes()
-            val refusal = refusal(n, source, bytes)
-            return if (refusal == null && source != null && bytes != null) kept(n, source, bytes, picture) else refused(n, refusal ?: FileRefusal.BROKEN)
+            val decoded = source?.takeIf { n <= MAX_FILES && !it.oversized }?.bytes()
+            val content = decoded?.let { McpFileContent.of(it, source.text != null, secrets) }
+            val refusal = refusal(n, source, content)
+            return if (refusal == null && source != null && content != null) kept(n, source, content, picture) else refused(n, refusal ?: FileRefusal.BROKEN)
         }
 
-        private fun refusal(n: Int, source: McpFileSource?, bytes: ByteArray?): FileRefusal? = when {
+        private fun refusal(n: Int, source: McpFileSource?, content: McpFileContent?): FileRefusal? = when {
             n > MAX_FILES -> FileRefusal.TOO_MANY
             source == null -> FileRefusal.BROKEN
             source.oversized -> FileRefusal.TOO_LARGE
-            bytes == null -> FileRefusal.BROKEN
-            bytes.size > MAX_FILE_BYTES -> FileRefusal.TOO_LARGE
+            content == null -> FileRefusal.BROKEN
+            content.bytes.size > MAX_FILE_BYTES -> FileRefusal.TOO_LARGE
+            content.secret -> FileRefusal.SECRET
             else -> null
         }
 
-        private suspend fun kept(n: Int, source: McpFileSource, bytes: ByteArray, picture: suspend (String) -> String): String {
-            val kind = ConnectorFileTypes.of(bytes)
+        private suspend fun kept(n: Int, source: McpFileSource, content: McpFileContent, picture: suspend (String) -> String): String {
+            val kind = content.kind
             val shown = if (source.base64 != null && kind.mimeType in McpPictures.SHOWN) "\n" + picture(source.base64) else ""
-            val line = when (val saved = save(source, bytes, kind)) {
+            val line = when (val saved = save(source, content.bytes, kind)) {
                 is Saved.File -> McpFileText.saved(n, saved.file, saved.modelPath)
                 is Saved.Refused -> refused(n, saved.reason)
             }
-            // An embedded text's text goes to the model too, after where it was saved (one 40,000-character total for the result).
-            return line + shown + if (source.text != null && kind.mimeType == "text/plain") "\n" + source.text else ""
+            // An embedded text's text goes to the model too, after every block's line (one 40,000-character total for the result).
+            if (source.text != null && kind.mimeType == "text/plain") texts += n to content.text.orEmpty().take(MAX_MODEL_CHARS)
+            return line + shown
         }
 
         /** A link: shown in the step row (at most [MAX_LINKS]), named for the model, never fetched. */
         fun link(block: ResourceLink): String {
             val n = ++links
             if (n > MAX_LINKS) return McpFileText.linkNotShown(n)
-            val link = McpLinks.of(block)
+            val link = McpLinks.of(block, secrets::scrub)
             found += link
             return McpFileText.link(n, link)
         }
@@ -91,8 +103,9 @@ class McpFiles(private val workspace: Workspace, private val maxRoom: Long = MAX
 
         private suspend fun save(source: McpFileSource, bytes: ByteArray, kind: ConnectorFileType): Saved {
             val ctx = call
-            val claimed = ConnectorFileNames.clean(source.name ?: "")
-                .takeUnless { source.name.isNullOrBlank() || it == ConnectorFileNames.FALLBACK } ?: "${source.fallback}.${kind.extension}"
+            val given = source.name?.let(secrets::scrub)
+            val claimed = ConnectorFileNames.clean(given ?: "")
+                .takeUnless { given.isNullOrBlank() || it == ConnectorFileNames.FALLBACK } ?: "${source.fallback}.${kind.extension}"
             val name = ConnectorFileNames.clean(ConnectorFileTypes.fitted(claimed, kind))
             return when {
                 ctx == null -> Saved.Refused(FileRefusal.WRITE_FAILED)
@@ -127,17 +140,32 @@ class McpFiles(private val workspace: Workspace, private val maxRoom: Long = MAX
             }
         }
 
-        /** [bytes] in a new file at the next free name, or null when that name was taken (or a link put there) meanwhile. */
+        /**
+         * [bytes] in a new file at the next free name, or null when that name was taken (or a link put there) meanwhile.
+         * A write that fails after the file was made deletes that file, which this call created, and rethrows.
+         */
         private fun written(dir: File, name: String, bytes: ByteArray): File? {
             val target = FreeNames.next(dir, name)
+            var created = false
+            var done = false
             return try {
-                workspace.write(target, createNew = true) { it.write(bytes) }
+                workspace.write(target, createNew = true) { out ->
+                    created = true
+                    writeBytes(out, bytes)
+                }
+                done = true
                 target
             } catch (_: FileAlreadyExistsException) {
                 null
+            } finally {
+                // Only the file this call made, never one that was there: createNew refused that before [created].
+                if (created && !done) NoFollowDelete.deleteBelow(workspace.base, target.relativeTo(workspace.base).path.split(File.separatorChar))
             }
         }
     }
+
+    /** How a file's bytes are written; tests make it fail part-way. */
+    internal var writeBytes: (java.io.OutputStream, ByteArray) -> Unit = { out, bytes -> out.write(bytes) }
 
     private sealed interface Saved {
         class File(val file: ToolExtra.File, val modelPath: String) : Saved
@@ -157,5 +185,8 @@ class McpFiles(private val workspace: Workspace, private val maxRoom: Long = MAX
         /** What one `inbox/connectors/` folder (the workspace's, or a project's) may hold in all. */
         const val MAX_ROOM_BYTES = 100L * 1024 * 1024
         private const val MAX_TRIES = 5
+
+        /** An embedded text's most for the model; the result's total cut (40,000) is the same. */
+        private const val MAX_MODEL_CHARS = 40_000
     }
 }

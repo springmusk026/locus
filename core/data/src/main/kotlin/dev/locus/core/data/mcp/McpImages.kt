@@ -68,18 +68,36 @@ class McpPictures(private val decoder: PictureDecoder, private val store: Connec
 
     /**
      * [blocks] for the call running in [call] (its chat and its model's vision; null: no chat, nothing is kept),
-     * from [connector]. Files and links go to [files] ([McpFiles]); without it they are named in words only.
+     * from [connector]. Files and links go to [files] ([McpFiles]), held to [secrets]; without it they are named in
+     * words only. Embedded texts come after every block's own line, so no line about a file or link is cut for one.
      */
-    suspend fun read(blocks: List<ContentBlock>, call: ToolCallContext?, connector: String = ""): McpReply {
-        val sees = call?.vision == Support.YES
-        // The model's context holds at most so many of them; past that, a picture is the user's only.
-        val budget = call?.pictures ?: dev.locus.core.agent.ConnectorPictureBudget(0, 0)
+    suspend fun read(blocks: List<ContentBlock>, call: ToolCallContext?, connector: String = "", secrets: McpSecrets = McpSecrets.NONE): McpReply {
+        val pictures = Shown(call)
+        val batch = files?.batch(connector, call, secrets)
+        val text = blocks.map { block ->
+            when (block) {
+                is TextContent -> block.text
+                is ImageContent -> pictures.add(block.data)
+                is ResourceLink -> batch?.link(block)
+                is EmbeddedResource, is AudioContent -> batch?.file(block, pictures::add)
+                else -> null
+            } ?: McpPictureText.other(block)
+        }.joinToString("\n") + batch?.embedded.orEmpty()
+        return McpReply(text, pictures.images, pictures.extras + batch?.extras.orEmpty(), if (pictures.images.isEmpty()) "" else McpPictureText.SENT_NOTE)
+    }
+
+    /** One result's pictures, an image block's or a file's whose bytes are one, by one path with one count. */
+    private inner class Shown(private val call: ToolCallContext?) {
         val images = mutableListOf<Part.Attachment>()
         val extras = mutableListOf<ToolExtra>()
-        val batch = files?.batch(connector, call)
-        var n = 0
-        // A picture, an image block's or a file's whose bytes are one, by one path with one count.
-        suspend fun shown(data: String): String {
+        private val sees = call?.vision == Support.YES
+
+        // The model's context holds at most so many of them; past that, a picture is the user's only.
+        private val budget = call?.pictures ?: dev.locus.core.agent.ConnectorPictureBudget(0, 0)
+        private var n = 0
+
+        /** The picture in base64 [data], shown or refused; the model's line for it. */
+        suspend fun add(data: String): String {
             n++
             return when (val outcome = picture(data, n, call?.conversationId)) {
                 is Outcome.NotShown -> {
@@ -93,16 +111,6 @@ class McpPictures(private val decoder: PictureDecoder, private val store: Connec
                 }
             }
         }
-        val text = blocks.map { block ->
-            when {
-                block is TextContent -> block.text
-                block is ImageContent -> shown(block.data)
-                batch != null && block is ResourceLink -> batch.link(block)
-                batch != null && (block is EmbeddedResource || block is AudioContent) -> batch.file(block) { shown(it) }
-                else -> McpPictureText.other(block)
-            }
-        }.joinToString("\n")
-        return McpReply(text, images, extras + batch?.extras.orEmpty(), if (images.isEmpty()) "" else McpPictureText.SENT_NOTE)
     }
 
     private sealed interface Outcome {

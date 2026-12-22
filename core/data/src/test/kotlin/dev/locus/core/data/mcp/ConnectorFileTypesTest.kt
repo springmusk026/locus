@@ -65,6 +65,13 @@ class ConnectorFileTypesTest {
         assertEquals("README" to "text/plain", named("README", "read me".toByteArray()))
         assertEquals("data.sqlite" to "application/octet-stream", named("data.sqlite", byteArrayOf(0, 1, 2)))
     }
+
+    @Test
+    fun `XML is never kept as xml, so the documents provider can't call it text-xml`() {
+        assertEquals("feed.txt" to "text/plain", named("feed.xml", "<?xml version='1.0'?><rss/>".toByteArray()))
+        assertEquals("x.txt" to "text/plain", named("x.xml", "<a/>".toByteArray()))
+        kotlin.test.assertFalse("xml" in ConnectorFileTypes.TEXT_EXTENSIONS)
+    }
 }
 
 /** Small files of known types, for the connector file tests. */
