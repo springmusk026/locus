@@ -46,9 +46,16 @@ data class AcpElicitation(
 
     /**
      * The request itself asks for a password, token or key in its message, title or description, by the same words as a
-     * field ([AcpElicitField.Text.secret]): whatever its fields are called, the answer is one.
+     * field ([AcpElicitField.Text.secret], [SecretAsk]): whatever its fields are called, the answer is one.
      */
-    val secret: Boolean get() = listOfNotNull(message, title, description).any { AcpElicitField.SECRET.containsMatchIn(it) }
+    val secret: Boolean get() = SecretAsk.level(listOf(message, title, description)) == SecretLevel.CERTAIN
+
+    /**
+     * How sure Locus is that the answer is a secret, from the request's own words and its text fields' ([SecretAsk]):
+     * [SecretLevel.CERTAIN] when [secret] or any text field is, [SecretLevel.MAYBE] when only unsure words are there.
+     */
+    val secretLevel: SecretLevel get() =
+        maxOf(SecretAsk.level(listOf(message, title, description)), fields.filterIsInstance<AcpElicitField.Text>().maxOfOrNull { it.secretLevel } ?: SecretLevel.NONE)
 
     /** The URL's host, for the consent card ("github.com"); null when the URL has none. */
     val host: String? get() = url?.let { runCatching { java.net.URI(it).host }.getOrNull() }?.takeIf { it.isNotEmpty() }
@@ -177,8 +184,11 @@ sealed interface AcpElicitField {
         val pattern: String? = null,
         val format: String? = null,
     ) : AcpElicitField {
-        /** Asks for a password, token or key by its name, title or description: masked, and the card warns. */
-        val secret: Boolean get() = listOfNotNull(name, title, description).any { SECRET.containsMatchIn(it) }
+        /** Asks for a password, token or key by its name, title or description ([SecretAsk]): masked, and the card warns. */
+        val secret: Boolean get() = secretLevel == SecretLevel.CERTAIN
+
+        /** How sure Locus is that this field asks for a secret; only [SecretLevel.CERTAIN] masks it. */
+        val secretLevel: SecretLevel get() = SecretAsk.level(listOf(name, title, description))
     }
 
     /** A single choice (a string with `enum` or titled `oneOf`). */
@@ -237,10 +247,6 @@ sealed interface AcpElicitField {
     }
 
     companion object {
-        internal val SECRET = Regex(
-            """pass(word|phrase|code)|\bpwd\b|token|secret|(api|access|private)[ _-]?key|credential|\bpin\b|\botp\b""",
-            RegexOption.IGNORE_CASE,
-        )
         private val EMAIL = Regex("""[^@\s]+@[^@\s]+\.[^@\s]+""")
         private val DATE = Regex("""\d{4}-\d{2}-\d{2}""")
         private val DATE_TIME = Regex("""\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})""")

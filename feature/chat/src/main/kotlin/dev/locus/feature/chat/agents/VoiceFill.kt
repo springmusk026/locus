@@ -4,6 +4,7 @@ import dev.locus.core.data.acp.AcpElicitField
 import dev.locus.core.data.acp.AcpElicitOption
 import dev.locus.core.data.acp.AcpElicitValue
 import dev.locus.core.data.acp.AcpElicitation
+import dev.locus.core.data.acp.SecretLevel
 import dev.locus.core.data.attention.QuestionReplies
 import dev.locus.feature.chat.voice.VoiceAnswers
 
@@ -11,7 +12,8 @@ import dev.locus.feature.chat.voice.VoiceAnswers
  * A spoken answer filled into a coding agent's question card (docs/design/voice-mode.md, "Questions: spoken answer,
  * tapped Send"). Only a form that is one choice or one short text: the same shape a notification answers in place
  * (QuestionReplies), which for Claude's AskUserQuestion is a choice and an optional "Other" text. Never a question that
- * asks for a password, token or key, in a field or in its own words. Nothing here sends: the card's Send stays a tap.
+ * asks for a password, token or key, in a field or in its own words, nor a text answer to one that may ([voiceSecret]).
+ * Nothing here sends: the card's Send stays a tap.
  */
 
 /**
@@ -32,9 +34,19 @@ internal data class VoiceSuggestion(val seq: Int, val fill: VoiceFill) {
 
 /** The choice and the text field a spoken answer can go into, or null when voice can't fill [request] in. */
 internal fun voiceFillFields(request: AcpElicitation): Pair<AcpElicitField.Choice?, AcpElicitField.Text?>? {
-    val secret = request.secret || request.fields.any { it is AcpElicitField.Text && it.secret }
-    val replies = QuestionReplies.of(request).takeIf { request.mode == AcpElicitation.Mode.FORM && !secret }
+    val replies = QuestionReplies.of(request).takeIf { request.mode == AcpElicitation.Mode.FORM && voiceSecret(request) == null }
     return replies?.takeIf { it.choice != null || it.reply != null }?.let { it.choice to it.reply }
+}
+
+/**
+ * Why voice takes no spoken answer to [request] for its secret ([AcpElicitation.secretLevel]): [SecretLevel.CERTAIN] when
+ * its words or a text field surely ask for a password, token or key; [SecretLevel.MAYBE] when they may and the answer
+ * would be spoken text (a pure choice may still be said: nothing secret is). Null: voice may take it.
+ */
+internal fun voiceSecret(request: AcpElicitation): SecretLevel? = when (request.secretLevel) {
+    SecretLevel.CERTAIN -> SecretLevel.CERTAIN
+    SecretLevel.MAYBE -> SecretLevel.MAYBE.takeIf { QuestionReplies.of(request).reply != null }
+    SecretLevel.NONE -> null
 }
 
 internal fun voiceFillable(request: AcpElicitation): Boolean = voiceFillFields(request) != null

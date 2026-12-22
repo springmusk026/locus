@@ -140,7 +140,7 @@ internal fun AgentVoiceMode(
     val current by rememberUpdatedState(state)
     val sendNow by rememberUpdatedState(onSend)
     val agent = remember(actions, agentWords) {
-        agentVoiceAgent(state = { current }, actions = actions, onSend = { sendNow(it) }, words = agentWords.choices) { id, fill ->
+        agentVoiceAgent(state = { current }, actions = actions, onSend = { sendNow(it) }, words = agentWords) { id, fill ->
             suggested = suggested + (id to VoiceSuggestion((suggested[id]?.seq ?: 0) + 1, fill))
         }
     }
@@ -159,13 +159,15 @@ internal fun AgentVoiceMode(
 /**
  * What voice mode may do in a coding agent's chat: send what was said ([onSend]), refuse the permission it names (its
  * "reject once", else cancel), fill a spoken answer into a question's card ([onFilled]) and Stop. There is no allow and
- * no answer: [VoiceAgent.answer] does nothing, and a question's Send is the card's.
+ * no answer: [VoiceAgent.answer] does nothing, and a question's Send is the card's. What a fill says back is the
+ * choice's title or the text as speech, credentials as [AgentVoiceWords.secret] and addresses as [AgentVoiceWords.link],
+ * as the question's own prompt says its choices; the card gets the real value.
  */
 internal fun agentVoiceAgent(
     state: () -> ExternalChatState,
     actions: ExternalChatActions,
     onSend: (String) -> Unit,
-    words: ChoiceWords = ChoiceWords(),
+    words: AgentVoiceWords = AgentVoiceWords(),
     onFilled: (Long, VoiceFill) -> Unit,
 ): VoiceAgent = object : VoiceAgent {
     override fun send(text: String) = onSend(text)
@@ -180,7 +182,7 @@ internal fun agentVoiceAgent(
     }
 
     override fun fill(key: String, text: String): String? = questionOf(state(), key)?.let { q ->
-        voiceFill(q.request, text, words)?.also { onFilled(q.id, it) }?.said
+        voiceFill(q.request, text, words.choices)?.also { onFilled(q.id, it) }?.let { spokenLine(words.scrub(it.said), cap = false, link = words.link) }
     }
 
     override fun stop() = actions.onStop()
