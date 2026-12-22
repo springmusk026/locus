@@ -88,7 +88,8 @@ class QuoteUiTest {
             }
         }
         compose.onNodeWithText("Paragraph about caching").performTouchInput { longClick() }
-        compose.waitForIdle()
+        // It comes up in a coroutine of the selection's own, not always by the first idle.
+        compose.waitUntil(TOOLBAR_MS) { toolbar.data != null }
         val items = assertNotNull(toolbar.data, "the toolbar didn't show").data().components.filterIsInstance<TextContextMenuItem>()
         val quote = items.single { it.label == "Quote" }
         var closed = false
@@ -109,7 +110,8 @@ class QuoteUiTest {
             }
         }
         compose.onNode(hasText("Plain words to select", substring = true)).performTouchInput { longClick() }
-        compose.waitForIdle()
+        // It comes up in a coroutine of the selection's own, not always by the first idle.
+        compose.waitUntil(TOOLBAR_MS) { toolbar.data != null }
         val labels = assertNotNull(toolbar.data, "the toolbar didn't show").data().components.filterIsInstance<TextContextMenuItem>().map { it.label }
         assertTrue("Quote" !in labels, labels.toString())
     }
@@ -179,5 +181,9 @@ class QuoteUiTest {
         )
         assertEquals("Heading\n1. first item\n• bullet\nA | B\n1 | 2\n  if (x) {\n    y()\n  }\nafter\n\nthe gap", QuoteText.of(texts))
         assertEquals("  only code", QuoteText.of(listOf(buildAnnotatedString { withAnnotation(QuoteText.CODE, "") { append("\n  only code\n") } })))
+    }
+
+    private companion object {
+        const val TOOLBAR_MS = 5_000L
     }
 }
