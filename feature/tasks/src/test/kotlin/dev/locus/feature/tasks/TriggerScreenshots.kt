@@ -47,7 +47,7 @@ class TriggerScreenshots : ScreenshotTest() {
         return id
     }
 
-    private fun vm(g: TestGraph, calendar: FakeCalendarReader = FakeCalendarReader()) = TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, calendar, g.reminders, g.io)
+    private fun vm(g: TestGraph, calendar: FakeCalendarReader = FakeCalendarReader()) = main.own(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, calendar, g.reminders, g.io))
 
     private fun TasksViewModel.ready(until: (TasksUiState) -> Boolean): TasksUiState =
         runBlocking { withTimeout(10_000) { uiState.first(until) } }

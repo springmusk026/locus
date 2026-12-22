@@ -66,7 +66,7 @@ class WorkspaceBackGestureTest {
     }
 
     private fun show(g: TestGraph, vm: WorkspaceViewModel, openPath: String? = null, onBack: () -> Unit = {}) {
-        val linux = LinuxViewModel(g.linuxSetup, g.linux, g.settingsRepository, g.io) {}
+        val linux = main.own(LinuxViewModel(g.linuxSetup, g.linux, g.settingsRepository, g.io) {})
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
             it.setContent {
                 LocusTheme(darkTheme = false) {
@@ -95,7 +95,7 @@ class WorkspaceBackGestureTest {
     @Test
     fun `in a folder the gesture peeks at the parent, a cancel stays and letting go goes up`() {
         val g = graph()
-        val vm = WorkspaceViewModel(g.workspaceRepository, g.workspace, g.io)
+        val vm = main.own(WorkspaceViewModel(g.workspaceRepository, g.workspace, g.io))
         var left = 0
         show(g, vm) { left++ }
         compose.waitUntil(10_000) { !vm.uiState.value.loading && shows("top.txt") }
@@ -126,7 +126,7 @@ class WorkspaceBackGestureTest {
     @Test
     fun `a file opened from elsewhere leaves back to the app`() {
         val g = graph()
-        val vm = WorkspaceViewModel(g.workspaceRepository, g.workspace, g.io)
+        val vm = main.own(WorkspaceViewModel(g.workspaceRepository, g.workspace, g.io))
         show(g, vm, openPath = "notes/plan.md")
         compose.waitUntil(10_000) { vm.uiState.value.openFile?.path == "notes/plan.md" && vm.uiState.value.opening == null }
         compose.waitForIdle()

@@ -75,7 +75,7 @@ class ProjectScreenshots : ScreenshotTest() {
     }
 
     private fun projects(): ProjectsViewModel {
-        val vm = ProjectsViewModel(graph.projects, graph.conversations, graph.settingsRepository)
+        val vm = main.own(ProjectsViewModel(graph.projects, graph.conversations, graph.settingsRepository))
         runBlocking { withTimeout(10_000) { vm.rows.first { it != null } } }
         return vm
     }
@@ -119,7 +119,7 @@ class ProjectScreenshots : ScreenshotTest() {
     // ---- The editor: its route asks Hilt for the view model by key, so the store already holds it.
 
     private fun editor(id: String?): ViewModelStoreOwner {
-        val vm = ProjectEditorViewModel(id, graph.projects, graph.settingsRepository, graph.tools, graph.library, graph.remote)
+        val vm = main.own(ProjectEditorViewModel(id, graph.projects, graph.settingsRepository, graph.tools, graph.library, graph.remote))
         runBlocking { withTimeout(10_000) { vm.state.first { !it.loading && it.tools.isNotEmpty() } } }
         val owner = object : ViewModelStoreOwner {
             override val viewModelStore = ViewModelStore()
@@ -159,7 +159,7 @@ class ProjectScreenshots : ScreenshotTest() {
     private fun rulesVm(project: Project, rules: List<dev.locus.core.model.ProjectRule>, linux: Boolean = true): ProjectRulesViewModel {
         if (linux) graph.linux.runOnHost { command, _ -> ProcessBuilder("sh", "-c", command) }
         runBlocking { graph.settingsRepository.setProjectRules(project.id, rules) }
-        val vm = ProjectRulesViewModel(project.id, graph.projects, graph.linux)
+        val vm = main.own(ProjectRulesViewModel(project.id, graph.projects, graph.linux))
         runBlocking { withTimeout(10_000) { vm.state.first { !it.loading && it.rules.size == rules.size } } }
         return vm
     }
