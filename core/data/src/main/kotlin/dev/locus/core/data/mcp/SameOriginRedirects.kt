@@ -62,18 +62,20 @@ internal class SameOriginRedirects(private val maxHops: Int = MAX_HOPS) : Interc
 /**
  * The Ktor client remote MCP connections use (the transport needs Ktor's SSE plugin), over [okHttp]:
  * newBuilder() shares its connection pool and dispatcher. Redirects are off in both layers and followed
- * only within the origin ([SameOriginRedirects]). A server's event stream may stay quiet for minutes
- * between notifications, hence the read timeout.
+ * only within the origin ([SameOriginRedirects]). Each reply is capped ([ReplyCap]: 24 MB, or 24 MB per event of
+ * an event stream). A server's event stream may stay quiet for minutes between notifications, hence the read timeout.
  */
 private const val STREAM_READ_TIMEOUT_MINUTES = 5L
 
-internal fun mcpHttpClient(okHttp: OkHttpClient): HttpClient = HttpClient(OkHttp) {
+internal fun mcpHttpClient(okHttp: OkHttpClient, maxReply: Long = McpReplyCaps.MAX_BYTES): HttpClient = HttpClient(OkHttp) {
     install(SSE)
     followRedirects = false
     engine {
         preconfigured = okHttp.newBuilder()
             .followRedirects(false)
             .followSslRedirects(false)
+            // First, so it wraps the reply that comes back after any redirect was followed.
+            .addInterceptor(ReplyCap(maxReply))
             .addInterceptor(SameOriginRedirects())
             .readTimeout(STREAM_READ_TIMEOUT_MINUTES, TimeUnit.MINUTES)
             .build()

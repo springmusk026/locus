@@ -36,7 +36,7 @@ class TaskSheetRotationTest {
     @Test
     fun `the task editor keeps its draft when the phone turns`() {
         val g = TestGraph(scope)
-        val vm = TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io)
+        val vm = main.own(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io))
         runBlocking { withTimeout(10_000) { vm.uiState.first { it is TasksUiState.Ready } } }
         val prompt = "Every morning, read today's calendar and list what needs preparing, with the times."
         val (before, after) = recreateAfter(listOf(Step.Tap("New task"), Step.Type("Morning prep", 0), Step.Type(prompt, 1))) {

@@ -189,8 +189,30 @@ enum class ApprovalFlag(val label: String) {
 }
 
 /** How [AgentLoop.runApproved] went: [decision] (USER_APPROVED when it ran), and its result as the model would read it. */
-data class ApprovedCall(val decision: ApprovalDecision, val content: String, val isError: Boolean) {
+data class ApprovedCall(
+    val decision: ApprovalDecision,
+    val content: String,
+    val isError: Boolean,
+    /** The result's pictures, as the call's [Part.ToolResult] would hold them. */
+    val images: List<Part.Attachment> = emptyList(),
+    val extras: List<dev.locus.core.model.ToolExtra> = emptyList(),
+) {
     val ran: Boolean get() = decision == ApprovalDecision.USER_APPROVED || decision == ApprovalDecision.AUTO_ALLOWED
+
+    /** [content] as a note passes it on, saying the pictures it names didn't come with it ([passedOnText]). */
+    fun passedOn(limit: Int): String = passedOnText(content.take(limit), images, extras)
+}
+
+/**
+ * A result passed on as a note's text only (Run anyway, an approved proposal from Needs you): a note is a user message
+ * and can't carry a result's pictures, so when the result names any, a line in Locus's voice says they were left out.
+ * [content] as it is otherwise.
+ */
+fun passedOnText(content: String, images: List<Part.Attachment>, extras: List<dev.locus.core.model.ToolExtra>): String {
+    val n = images.size + extras.count { it is dev.locus.core.model.ToolExtra.Picture }
+    if (n == 0) return content
+    val what = if (n == 1) "the picture this result names wasn't" else "the $n pictures this result names weren't"
+    return "$content\n(Passed on as text only: $what kept with it, so neither you nor the user can see ${if (n == 1) "it" else "them"} here.)"
 }
 
 /** Which helper an approval request came from. */
@@ -223,6 +245,11 @@ class ToolCallContext(
      * backup's after a fallback). view_image refuses without preparing anything when it's NO.
      */
     val vision: dev.locus.core.llm.Support = dev.locus.core.llm.Support.UNKNOWN,
+    /**
+     * How many more MCP servers' pictures the model's context may take (docs/design/mcp-connectors.md, "Pictures in
+     * replies"); null outside a run, where a call starts from an empty context.
+     */
+    val pictures: ConnectorPictureBudget? = null,
 ) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<ToolCallContext>
 
@@ -239,7 +266,7 @@ class ToolCallContext(
     val scope: dev.locus.core.model.ChatScopeSpec? get() = run.project
 
     /** The same run's context for another call: how a call run at a step boundary (Run anyway) joins the run. */
-    fun forCall(callId: String) = ToolCallContext(conversationId, callId, depth, reviewer, budget, author, changeOwner, run, vision)
+    fun forCall(callId: String) = ToolCallContext(conversationId, callId, depth, reviewer, budget, author, changeOwner, run, vision, pictures)
 }
 
 /** Asks the user. Suspends until they answer; returning false (or timing out) means deny. */
@@ -869,7 +896,7 @@ class AgentLoop(
             // cleared only past a cold-cache boundary, for the model serving it (rebuilt after a fallback).
             val build = {
                 ChatRequest(
-                    conversation.systemPrompt, ColdClearing.view(transcript.map { it.forModel() }, clearingFor(serving)), specsFor(conversation.id), cacheKey,
+                    conversation.systemPrompt, ColdClearing.view(sendable(transcript.map { it.forModel() }, serving), clearingFor(serving)), specsFor(conversation.id), cacheKey,
                     taskBudget = serverBudget, deferredTools = deferredFor(conversation.id), longCache = config.longCache,
                     chatId = conversation.id.takeIf { config.keepsChatState },
                 ).also { request = it }
@@ -1074,6 +1101,7 @@ class AgentLoop(
         val done = resume.step.done
         // The results it had are those of the calls before the parked one, in order; anything else can't be trusted.
         check(at >= 0 && done.map { it.callId } == turn.toolCalls.take(at).map { it.id }) { "The parked step doesn't match its message." }
+        taint.pictures.resume(done)
         return done + executeAll(conversation.id, turn.toolCalls.drop(at), transcript, review, taint, notes, prior = done, parked = resume, onStored = { dangling = emptyList() })
     }
 
@@ -1185,7 +1213,7 @@ class AgentLoop(
         early.tried = true
         val covered = transcript.toList()
         val ask = Message(ids(), conversation.id, Role.USER, emptyList(), clock())
-        val request = Compaction.request(conversation.systemPrompt, covered, specsFor(conversation.id), cacheKey, serverBudget, setup.prompt, ask, clearingFor(serving))
+        val request = Compaction.request(conversation.systemPrompt, sendable(covered, serving), specsFor(conversation.id), cacheKey, serverBudget, setup.prompt, ask, clearingFor(serving))
             .copy(deferredTools = deferredFor(conversation.id))
         // If it's cancelled before it comes back, its prompt is counted from this: the context plus the
         // question, the part the last request read or wrote in the provider's cache read from it again.
@@ -1471,7 +1499,7 @@ class AgentLoop(
         for (attempt in 1..MAX_COMPACTION_TRIES) {
             val ask = Message(ids(), conversation.id, Role.USER, emptyList(), clock())
             try {
-                val summaryRequest = Compaction.request(conversation.systemPrompt, source, specsFor(conversation.id), cacheKey, taskBudget, setup.prompt, ask, clearingFor(serving))
+                val summaryRequest = Compaction.request(conversation.systemPrompt, sendable(source, serving), specsFor(conversation.id), cacheKey, taskBudget, setup.prompt, ask, clearingFor(serving))
                 summary = complete(summaryRequest.copy(deferredTools = deferredFor(conversation.id)), serving.model)
                 break
             } catch (e: CancellationException) {
@@ -2093,7 +2121,7 @@ class AgentLoop(
         val quiet = FlowCollector<AgentEvent> { }
         val ran = quiet.runCall(conversationId, ResolvedCall(call, call), history, review = null, taint)
         val part = quiet.finish(conversationId, ran, taint)
-        return ApprovedCall(ran.decision, part.content, part.isError)
+        return ApprovedCall(ran.decision, part.content, part.isError, part.images, part.extras)
     }
 
     /**
@@ -2251,7 +2279,7 @@ class AgentLoop(
         // bound(), so neither is cut off with a long result or saved to its file.
         val noted = ran.note?.let { "${bounded.content}\n\n$it" } ?: bounded.content
         val content = approvalLine(decision)?.let { line -> "$noted\n\n$line" } ?: noted
-        return Part.ToolResult(ran.original.id, ran.original.name, content, bounded.isError, decision, bounded.images) to event
+        return Part.ToolResult(ran.original.id, ran.original.name, content, bounded.isError, decision, bounded.images, bounded.extras) to event
     }
 
     /**
@@ -2838,6 +2866,9 @@ class AgentLoop(
          */
         val repaired: MutableSet<String> = concurrentSetOf(emptyList())
 
+        /** The step's picture budget ([ConnectorPictureBudget.Steps]), which the step's calls share. */
+        val pictures = ConnectorPictureBudget.Steps()
+
         /** Whether the user allowed the host [tool] opens, or the page it acts on, for the rest of this run ([Taint.siteOf]). */
         suspend fun siteAllowed(tool: Tool, args: JsonObject): Boolean =
             allowedSites.isNotEmpty() && Taint.siteOf(tool, args)?.let { it in allowedSites } == true
@@ -3017,6 +3048,15 @@ class AgentLoop(
             Checked(ReviewAction.ASK, shown.first, ReviewAudit(fallback = "unavailable: ${why.take(120)}", latencyMs = latencyMs), shown.second)
     }
 
+    /**
+     * [messages] as the model serving the run may get them: an MCP server's pictures only when it's known to see images,
+     * else a note in their place ([dev.locus.core.llm.withoutConnectorPictures]). Decided per request, by the model actually
+     * asked (after a fallback, the backup), so a picture a vision backup got never reaches a model without vision. The
+     * stored transcript doesn't change, and a request without such pictures is the same list.
+     */
+    private fun sendable(messages: List<Message>, serving: Serving): List<Message> =
+        if (serving.vision == dev.locus.core.llm.Support.YES) messages else dev.locus.core.llm.withoutConnectorPictures(messages)
+
     /** The context [callId] runs with in this run (see [ToolCallContext]). */
     private suspend fun callContext(conversationId: String, callId: String, transcript: List<Message>, review: RunReview?, taint: RunTaint) = ToolCallContext(
         conversationId, callId, config.depth,
@@ -3026,6 +3066,7 @@ class AgentLoop(
         config.changeOwner ?: turnOwner(conversationId, transcript),
         limits.with(taint.seed(), taint.skills.seed(), readOnly = limits.readOnly || config.chatReadOnly?.invoke() == true),
         taint.vision(),
+        taint.pictures.of(transcript),
     )
 
     /**

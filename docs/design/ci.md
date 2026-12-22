@@ -78,8 +78,9 @@ uploads its reports.
 ## Python checks
 
 The `changes` job checks the repository out and runs, in a few seconds on a runner that is already up:
-the tools' unit tests (`python3 -m unittest discover -s tools -p 'test_*.py'`: the release guard and
-the dependency-scan gate), `tools/changelog.py --check` (a malformed fragment used to show up only when
+the tools' unit tests (`python3 -m unittest discover -s tools -p 'test_*.py'`: the release guard,
+the dependency-scan gate and the pinned-downloads check, whose tests also read the real pins, so a PR
+adding a pin the script can't read fails here), `tools/changelog.py --check` (a malformed fragment used to show up only when
 a release folded them) and `tools/i18n_check.py --strict` (CONTRIBUTING.md). They ran in no workflow
 before.
 
@@ -351,3 +352,34 @@ First results (osv-scanner 2.7.0, 2026-11-05):
   updates. Gradle has `open-pull-requests-limit: 3`; that limit doesn't touch security updates, which
   have "a separate, fixed limit of 10 open pull requests"
   ([options reference](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference)).
+
+## Pinned downloads
+
+Locus downloads its on-device models, the Alpine image and the coding agents from fixed addresses and
+checks each file against a size or hash written in the code. Twice an upstream file was replaced or
+removed (#779, #780) and users found out first. `.github/workflows/pinned-downloads.yml` runs
+`tools/pinned_downloads.py` every Tuesday at 06:41 UTC and on demand.
+
+The script reads the pins from the code (`OnDeviceModels.kt`, the GGUF `catalog.json`,
+`AlpineImage.kt`, `AgentCatalog.kt`), not from a list of its own, and sweeps every `src/main` Kotlin
+and JSON file for strings that look like a pinned hash or download address. A string no rule reads
+fails the tools' unit tests in CI, so a new pin can't be added unchecked. It never downloads a pinned
+file: it sends HEAD and follows each redirect by hand. Each pin gets one result:
+
+| Result | Means |
+|---|---|
+| OK | The file answers. Hugging Face: its own record of the file (`x-linked-etag`, the SHA-256 it computed, `x-linked-size` and `x-repo-commit`) equals the pin. Elsewhere the pin equals the publisher's record: the GitHub release asset's digest and size, npm's `dist.integrity`, or the `.sha256` beside the file (Alpine, Kiro). With no record, only that the file answers. |
+| BROKEN | Gone (400, 401, 403, 404, 410, 451; Hugging Face answers 401 for a deleted repo, Kiro's CDN 403 for a missing file), changed (a hash, size or integrity differs), or moved (a 301 or 308, or a redirect to another path on the same host, even when the file still answers there). Confirmed by a second try after a pause. |
+| UNCHECKED | Couldn't tell: a timeout, a connection error, 408, 429, 5xx, a rate limit, a record that can't be read, or the 90-second budget running out. Tried 3 times (a 4th only to confirm a broken answer); it never fails the run. |
+
+A broken pin fails the run and opens one issue (or updates the open one; it comments only when the
+set of broken pins changes, and leaves closing to a person). Newer upstream versions (Hugging Face's
+`main`, npm's `latest`, GitHub's latest release, Kiro's manifest, Alpine's latest-stable) are notices
+in the run's summary, marked "far behind" for a new major version or a pinned file over 60 days old.
+
+What it can't prove: outside Hugging Face, no file's bytes are read, so an OK says the publisher still
+lists the pinned hash, not that the file still has it; the app's own check after download still
+decides. The pins in `tools/build-*.sh` (the native builds) aren't read.
+
+By hand: `python3 -I tools/pinned_downloads.py` (about 20 seconds; `--list` only reads the pins).
+Exit 0 means nothing is broken, 1 that something is, 2 that a pin couldn't be read.

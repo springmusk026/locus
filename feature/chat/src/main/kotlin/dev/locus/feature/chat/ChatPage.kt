@@ -127,7 +127,9 @@ internal object ChatPage {
                     } else {
                         flushSteps()
                         val content = if (isMemoryTool(item.name)) PublishPage.escape(labels.memoryHidden) else plain(result.content.take(MAX_RESULT_CHARS).let { if (result.content.length > MAX_RESULT_CHARS) "$it\n…" else it })
-                        val pictures = if (isMemoryTool(item.name)) emptyList() else result.images.mapNotNull { picture(it) }
+                        // The step's pictures as its row shows them: the model's, then those only the user saw (a connector's).
+                        val shown = result.images + result.extras.filterIsInstance<dev.locus.core.model.ToolExtra.Picture>().map { it.image }
+                        val pictures = if (isMemoryTool(item.name)) emptyList() else shown.mapNotNull { picture(it) }
                         block(
                             "<details><summary>$label</summary><p class=\"who\">${PublishPage.escape(labels.result)}</p><pre><code>$content</code></pre>" +
                                 (if (pictures.isEmpty()) "" else "<p>" + pictures.joinToString(" ") + "</p>") + "</details>",

@@ -27,7 +27,7 @@ class NotifyScreenshots : ScreenshotTest() {
     @After
     fun tearDown() = scope.cancel()
 
-    private fun vm(g: TestGraph = TestGraph(scope)) = TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io)
+    private fun vm(g: TestGraph = TestGraph(scope)) = main.own(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io))
 
     private val inbox = TaskDraft(title = "Inbox check", prompt = "Anything new in my inbox that needs an answer today?", intervalMinutes = 15)
 

@@ -189,6 +189,8 @@ Taint is a policy decision inside `AgentLoop`. The system prompt, the tool list 
 
 `fetch_url`, `mcp_call`, `connector_call`, `run_command` and `ssh_exec` now wrap their output with `UntrustedContent.wrap`, as `web_read`, email and the browser already did. The status line ("HTTP 200 …", "Exit code 0.") stays outside the block. The chat's terminal view strips the markers for display (`UntrustedContent.forDisplay`); the model always gets them.
 
+An MCP result that holds only a picture still taints the run: `mcp_call` is a source by name, and its text (the "[Image 1: …]" lines) is inside the marked block as any other result's. A picture can carry text that reads like instructions; a model that sees it is told, after the block's note, to treat text in the pictures as information. A model not known to see images never gets the picture, whichever model a later request goes to (docs/design/mcp-connectors.md, "Pictures in replies").
+
 ## fetch_url
 
 - **Private addresses.** The host is resolved, and the request is refused when the host is (or resolves to) any of these:

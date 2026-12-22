@@ -46,6 +46,9 @@ internal class CompactionModels(
     /** The window a summary keeps the user's words for: the model's own ([reportedWindow]), the saved one only on the default. */
     suspend fun summaryWindow(provider: ProviderConfig, settings: AppSettings) = directory.reportedWindow(provider, settings)
 
+    /** [messages] with an MCP server's pictures only when [provider]'s model is known to see images ([picturesFor]). */
+    suspend fun sendable(provider: ProviderConfig, messages: List<Message>) = directory.picturesFor(provider, messages)
+
     suspend fun record(conversationId: String, provider: ProviderConfig, used: TokenUsage?, startedAt: Long) =
         usage.record(UsageSource.COMPACTION, conversationId, provider.id, provider.model, used, System.currentTimeMillis() - startedAt)
 }
@@ -107,7 +110,7 @@ internal class ChatCompaction(
         val startedAt = System.currentTimeMillis()
         val chatTools = tools.forChat(conversation)
         val clearing = ColdClearing.policyFor(model.format, current.clearColdToolResults)
-        val turn = model.stream(compactionRequest(conversation, history, chatTools.specs, current, clearing = clearing).copy(deferredTools = chatTools.requestDeferred()))
+        val turn = model.stream(compactionRequest(conversation, models.sendable(provider, history), chatTools.specs, current, clearing = clearing).copy(deferredTools = chatTools.requestDeferred()))
             .filterIsInstance<ChatEvent.Completed>().first().turn
         models.record(conversationId, provider, turn.usage, startedAt)
         Compaction.summaryProblem(turn)?.let { error(it) }
@@ -144,7 +147,7 @@ internal class ChatCompaction(
         val chatTools = tools.forChat(conversation)
         val clearing = ColdClearing.policyFor(model.format, current.clearColdToolResults)
         val prompt = Compaction.fromPrompt(HelperPrompts.compaction(current), context, from.start, instructions)
-        val request = compactionRequest(conversation, context, chatTools.specs, current, clearing = clearing, prompt = prompt).copy(deferredTools = chatTools.requestDeferred())
+        val request = compactionRequest(conversation, models.sendable(provider, context), chatTools.specs, current, clearing = clearing, prompt = prompt).copy(deferredTools = chatTools.requestDeferred())
         val turn = model.stream(request).filterIsInstance<ChatEvent.Completed>().first().turn
         models.record(conversationId, provider, turn.usage, startedAt)
         Compaction.summaryProblem(turn)?.let { error(it) }

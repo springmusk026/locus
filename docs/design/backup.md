@@ -18,6 +18,7 @@ Not included: the Linux root filesystem, on-device models, the workspace trash, 
 - `files/published-pages.json`, the list of pages Locus published (`PublishedPagesFile`). The pages stay live on their host, but on a new phone Locus doesn't know them, so they can't be updated or unpublished from Locus.
 - `files/remote-sync/`, what Locus last agreed with a linked SSH machine for each project (`RemoteExecution`, docs/design/remote-execution.md). A restore that replaces the workspace removes this phone's copy too ("Applying a restore").
 - The `task_times` preferences file (`TaskTimes`): each daily task's time of day, its planned next run and when a trigger's extra check is due. A restore leaves this phone's file as it is: a restored task that has an entry here keeps its time, and entries of tasks that are gone are dropped when the schedules are set up again.
+- Pictures MCP servers returned (`files/connector-images/`, `ConnectorImages`), like view_image's `tool-images/` and the browser's kept pages: a restored chat shows the image icon in their place. The in-app note says so.
 - Chat composer drafts, the text typed and not sent (`noBackupFilesDir/drafts`, `ChatDrafts`).
 - Agent chats' full texts of shortened items (`noBackupFilesDir/agent-full-texts`, `ExternalFullTexts`): a restored agent chat shows those items shortened.
 - The changes card's per-edit history (`noBackupFilesDir/change-history`, `ChangeHistory`): the cards come back with their net diffs only.

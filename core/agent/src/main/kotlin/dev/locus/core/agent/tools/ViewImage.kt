@@ -92,10 +92,15 @@ object ImageFiles {
  * these, so the bytes it sends never change, whatever happens to the workspace file afterwards.
  */
 class ToolImageStore(private val dir: () -> File) {
+    /** Where [image] is (or would be) kept: its SHA-256 and type, in [dir]. */
+    fun fileFor(image: PreparedImage): File {
+        val digest = MessageDigest.getInstance("SHA-256").digest(image.bytes).joinToString("") { "%02x".format(it) }
+        return File(dir(), digest + if (image.mimeType == "image/png") ".png" else ".jpg")
+    }
+
     fun save(image: PreparedImage): File {
         val folder = dir().apply { mkdirs() }
-        val digest = MessageDigest.getInstance("SHA-256").digest(image.bytes).joinToString("") { "%02x".format(it) }
-        val file = File(folder, digest + if (image.mimeType == "image/png") ".png" else ".jpg")
+        val file = fileFor(image)
         if (file.isFile && file.length() == image.bytes.size.toLong()) return file
         val temp = File(folder, ".${file.name}.${System.nanoTime()}.tmp")
         temp.writeBytes(image.bytes)

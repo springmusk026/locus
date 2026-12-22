@@ -146,8 +146,17 @@ the full table). Compose UI is most of what's uncovered in the feature modules.
   for directories), and `TestGraph`, which wires the real repositories, runner and tool catalog as
   Hilt does, over those doubles and a Ktor `MockEngine`. `ScriptedProvider` answers chat requests
   with canned streams, so a test can run a whole agent turn.
-- **ViewModel tests** use `MainDispatcherRule` and `ViewModelHost`; the host clears view models at
-  the end of each test so nothing they started reaches Main after it's reset.
+- **View models**: a test with `MainDispatcherRule` hands every view model it builds to `main.own(...)`
+  (or to a `ViewModelHost` it clears itself). A view model's `viewModelScope` runs on Main, and work
+  it sent to a real thread (a `withContext(io)`, a `flowOn`) resumes on Main when it ends; if that
+  happens while the rule resets Main, a test fails at random with "Dispatchers.Main is used
+  concurrently with setting it" (#800). When the test ends, the rule clears the view models it owns,
+  waits until their scopes have finished (running its dispatcher's scheduler if it is a
+  `StandardTestDispatcher`), and only then resets Main; a view model still running after 20 seconds
+  fails the test by name. Wrap the construction itself, usually in the file's `vm()` factory:
+  `OwnedViewModelsGuardTest` (in `:core:designsystem`) fails for a `FooViewModel(` in such a file
+  that isn't inside `own(...)` or a host's `add(...)`. A view model kept in a field is built
+  `by lazy`, after the rule has set Main.
 - **Time**: use virtual time (`runTest`, `runCurrent`, `advanceTimeBy`). Pass `backgroundScope` as
   TestGraph's scope and drive it with `runCurrent()`; `advanceUntilIdle()` doesn't wait for
   background work. Where real time can't be avoided, wait on the event itself, not on the clock:

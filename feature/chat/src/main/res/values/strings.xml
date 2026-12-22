@@ -1101,6 +1101,21 @@
         <item quantity="one">%1$d file</item>
         <item quantity="other">%1$d files</item>
     </plurals>
+    <plurals name="chat_sync_conflict_title">
+        <item quantity="one">%1$d file changed on both sides</item>
+        <item quantity="other">%1$d files changed on both sides</item>
+    </plurals>
+    <!-- %1$s the SSH machine's name, %2$s the files' names (chat_sync_conflict_list_join, chat_sync_conflict_more). -->
+    <string name="chat_sync_conflict_body">%1$s\'s version is in the project now. The version from this phone is in the workspace trash, so nothing is lost: %2$s</string>
+    <!-- Joins two file names in the conflict banner's list. -->
+    <string name="chat_sync_conflict_list_join">%1$s, %2$s</string>
+    <!-- %1$s the first file names, %2$d how many others. -->
+    <plurals name="chat_sync_conflict_more">
+        <item quantity="one">%1$s and %2$d more</item>
+        <item quantity="other">%1$s and %2$d more</item>
+    </plurals>
+    <string name="chat_sync_conflict_open_trash">Open trash</string>
+    <string name="chat_sync_conflict_dismiss">Dismiss</string>
     <!-- ReviewerBlocks -->
     <string name="chat_reviewer_blocked">Blocked: %1$s — %2$s</string>
     <string name="chat_reviewer_queued">Runs at the next step</string>
@@ -2746,4 +2761,26 @@
     <string name="chat_quote_show_less">Show less</string>
     <string name="chat_home_draft_quote">Quote</string>
     <string name="chat_receipt_source_quoted_replies">quoted replies</string>
+    <string name="chat_tool_picture_only_you">Only you can see this picture. It wasn\'t sent to the model.</string>
+    <string name="chat_tool_pictures_only_you">Only you can see these pictures. They weren\'t sent to the model.</string>
+    <plurals name="chat_tool_pictures_too_large">
+        <item quantity="one">%1$d picture not shown: larger than %2$d MB or %3$d million pixels</item>
+        <item quantity="other">%1$d pictures not shown: larger than %2$d MB or %3$d million pixels</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_broken">
+        <item quantity="one">%1$d picture not shown: it can\'t be read</item>
+        <item quantity="other">%1$d pictures not shown: they can\'t be read</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_unsupported">
+        <item quantity="one">%1$d picture not shown: a type Locus doesn\'t show</item>
+        <item quantity="other">%1$d pictures not shown: a type Locus doesn\'t show</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_too_many">
+        <item quantity="one">%1$d picture not shown: more than %2$d in one result</item>
+        <item quantity="other">%1$d pictures not shown: more than %2$d in one result</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_storage_full">
+        <item quantity="one">%1$d picture not shown: Locus couldn\'t keep a copy of it</item>
+        <item quantity="other">%1$d pictures not shown: Locus couldn\'t keep a copy of them</item>
+    </plurals>
 </resources>

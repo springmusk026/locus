@@ -54,6 +54,16 @@ class AndroidImagePreparer @Inject constructor() : ImagePreparer {
         return result
     }
 
+    /**
+     * The picture's width and height from its header alone (`inJustDecodeBounds`: no pixels are decoded), or
+     * null when they can't be read. MCP servers' pictures are checked against a pixel limit with it first.
+     */
+    fun bounds(bytes: ByteArray): Pair<Int, Int>? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        return if (bounds.outWidth > 0 && bounds.outHeight > 0) bounds.outWidth to bounds.outHeight else null
+    }
+
     /** PNG when it's small enough, else JPEG; the bytes and their type. */
     private fun encode(bitmap: Bitmap, jpegOnly: Boolean = false): Pair<ByteArray, String> {
         if (!jpegOnly) {

@@ -635,6 +635,18 @@ class ChatViewModel @AssistedInject constructor(
         ChatRemoteInfo(projectId, alias, linked.folder, activity[projectId])
     }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), null)
 
+    private val syncConflicts = remoteExecution?.let { ChatSyncConflicts(it.conflicts, it::dismissConflicts) }
+
+    /** Files of this chat's linked project that changed on both sides, until dismissed (core/data keeps them across restarts). */
+    val syncConflict: StateFlow<ChatSyncConflict?> = (syncConflicts?.of(remoteInfo.map { it?.projectId }) ?: kotlinx.coroutines.flow.flowOf(null))
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The conflict banner's Dismiss: for the project, so its other chats stop showing it too. */
+    fun dismissSyncConflict() {
+        val conflict = syncConflict.value ?: return
+        viewModelScope.launch { syncConflicts?.dismiss(conflict) }
+    }
+
     /** This chat's project and the others it could move to or continue in (docs/design/projects.md). */
     val projectInfo: StateFlow<ChatProjectInfo> = kotlinx.coroutines.flow.combine(
         conversations.observe(conversationId),
