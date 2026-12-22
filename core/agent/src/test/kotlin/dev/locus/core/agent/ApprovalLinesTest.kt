@@ -74,8 +74,8 @@ class ApprovalLinesTest {
     fun memoryAndDraftsSayWhatTheyAlwaysSaid() {
         says("Remember “coffee”", "memory_save", """{"topic":"coffee","content":"oat"}""")
         says("Forget “coffee”", "memory_forget", """{"topic":"coffee"}""")
-        says("Draft provider “Groq” at api.groq.com for your review", dev.locus.core.model.ProviderDrafts.TOOL, """{"name":"Groq","base_url":"https://api.groq.com/openai/v1"}""")
-        says("Draft provider “Local” at 192.168.1.5 for your review", dev.locus.core.model.ProviderDrafts.TOOL, """{"name":"Local","base_url":"http://192.168.1.5:8080/v1"}""")
+        says("Draft provider “Groq” at api.groq.com for your review", dev.locus.core.model.ProviderDrafts.TOOL, """{"name":"Groq","api_type":"openai_chat","base_url":"https://api.groq.com/openai/v1"}""")
+        says("Draft provider “Local” at 192.168.1.5 for your review", dev.locus.core.model.ProviderDrafts.TOOL, """{"name":"Local","api_type":"openai_chat","base_url":"http://192.168.1.5:8080/v1"}""")
     }
 
     @Test

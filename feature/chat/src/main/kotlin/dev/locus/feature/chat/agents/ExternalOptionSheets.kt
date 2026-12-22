@@ -64,6 +64,8 @@ internal fun ExternalMoreSheet(
     onOption: (AcpConfigOption) -> Unit,
     onToggle: (AcpConfigOption, Boolean) -> Unit,
     onDismiss: () -> Unit,
+    /** Voice mode, first, as in a Locus chat; null where speech recognition isn't available. */
+    onVoiceMode: (() -> Unit)? = null,
 ) {
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS)) { onDismiss(); onAttach(it) }
     // Any file, as in a Locus chat: the agent gets a picture as a picture when it takes those, else a copy it reads.
@@ -72,6 +74,11 @@ internal fun ExternalMoreSheet(
     val shot = rememberSaveable { mutableStateOf<String?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved -> onDismiss(); attachShot(saved, shot, onAttach) }
     LocusSheet(title = stringResource(R.string.chat_composer_options), onDismiss = onDismiss) {
+        if (onVoiceMode != null) {
+            CardGroup {
+                SheetRow(LocusIcons.Mic, stringResource(R.string.chat_composer_voice_mode), stringResource(R.string.external_voice_mode_hint), onClick = onVoiceMode)
+            }
+        }
         if (pictures) {
             CardGroup {
                 SheetRow(LocusIcons.Image, stringResource(R.string.chat_composer_photos), stringResource(R.string.chat_composer_photos_hint), onClick = {
