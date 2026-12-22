@@ -93,6 +93,7 @@ class McpSplitSecretsTest {
 
     @Test
     fun `a split secret in a server's error is replaced`() = runBlocking<Unit> {
+        fake.extraTools = listOf("fail")
         connect()
         for (by in splitters) {
             fake.failMessage = { "Bad credentials: ${split(by)}" }

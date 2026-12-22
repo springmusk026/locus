@@ -124,6 +124,16 @@ class McpUnlistedCallsTest {
     }
 
     @Test
+    fun `a tool missing from the whole list is refused by Run anyway, not called`() = runBlocking<Unit> {
+        connect()
+        approvedInAnEarlierRun()
+        fake.reshape = { tools -> tools.filter { it["name"]!!.jsonPrimitive.content != "echo" } }
+        val e = assertFailsWith<ToolException> { call.execute(echo()) }
+        assertTrue("doesn't offer “echo”" in e.message.orEmpty() && "wasn't called" in e.message.orEmpty(), e.message)
+        assertEquals(0, calls())
+    }
+
+    @Test
     fun `an unchanged tool of a server not listed in this run is listed once, then called`() = runBlocking<Unit> {
         connect()
         approvedInAnEarlierRun()

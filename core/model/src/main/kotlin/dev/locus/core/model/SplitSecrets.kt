@@ -81,7 +81,8 @@ object SplitSecrets {
             var at = folded.text.indexOf(v)
             while (at >= 0) {
                 val end = at + v.length
-                val free = taken.nextSetBit(at).let { it < 0 || it >= end }
+                // What is taken is at least as long as [v] (the longest go first), so an overlap covers one of its ends.
+                val free = !taken[at] && !taken[end - 1]
                 if (free) {
                     taken.set(at, end)
                     spans += Span(folded.start(at), folded.end(end), label)

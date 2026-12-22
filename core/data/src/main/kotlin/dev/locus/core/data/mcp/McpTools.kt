@@ -496,7 +496,11 @@ private class McpCall(private val clients: McpClients) : Tool {
 
         // The last check before the call, and the only one Run anyway goes through. A server not listed in this run is
         // listed first ([McpClients.refusal]).
-        suspend fun checked() = clients.refusal(id, name)?.let { throw ToolException("$it It wasn't called.") }
+        suspend fun checked() {
+            clients.refusal(id, name)?.let { throw ToolException("$it It wasn't called.") }
+            // The whole list was read and the tool isn't in it: there's no definition to check either.
+            if (clients.lists(id, name) == false) throw ToolException("“$id” doesn't offer “$name” now, so it wasn't called.")
+        }
         checked()
         // Only a call that just reads may be retried after a refused sign-in.
         val result = try {

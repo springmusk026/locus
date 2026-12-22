@@ -469,13 +469,13 @@ Only to tool-result text from now on. The frozen system prompt and the declared 
 
 A scrubber that runs before the stripping (an MCP result is scrubbed of a local server's secrets, then marked by `UntrustedContent.wrap`) can miss a secret with an invisible character in it: `fake-va<U+200B>lue` isn't the value to an exact match, and it is whole again in what the model reads (#836). Stripping first isn't enough on its own: `HiddenText.strip` keeps a joiner between two non-ASCII letters, so a value with Cyrillic or Persian letters stays split, and much text (command output, files the model edits by exact match) isn't stripped at all.
 
-So every scrubber also runs `SplitSecrets` (`core:model`):
+So every scrubber on a tool result's way to the model also runs `SplitSecrets` (`core:model`):
 
 - It runs before the scrubber's own exact pass, which would otherwise replace the part of a key ahead of the invisible character and leave the rest, or let a shorter vault value take the start of a longer split one.
 - It matches on a copy with **every** invisible character removed (`HiddenText.isInvisible`: Default_Ignorable code points and whatever `clean` may remove, joiners and selectors included), maps each match back to the original and replaces that range there. Nothing else changes: Persian with ZWNJ, Indic ZWJ, emoji ZWJ sequences, flags and variation selectors outside the secret stay byte for byte.
 - Vault values are compared without their own invisible characters too, the longest first; a value shorter than the scrubber's minimum once they're out is skipped. A pattern's match (a key shape, a labelled credential) counts only when invisible characters split it, since an unsplit one is left to the pattern's own pass; a label's name stays as written.
 - Text without an invisible character, with values without one, is scrubbed exactly as before and costs one cheap scan. Otherwise it's one copy of the text per step, linear in its length.
-- It is in the shared scrubbers, so it applies wherever they do: `SecretScrubber` (the "What was sent" viewer, the Activity log, Diagnostics, exports, chat history, saved long results, events, SSH output, `ServerReason`), `OutputRedactor` (command output, `LocalMcpServers.scrub`), `McpSecrets` (MCP files, links and names), a local server's own stderr scrub, `LoginScrubber` (browser results) and mail errors.
+- It is in the shared scrubbers, so it applies wherever they do: `SecretScrubber` (the "What was sent" viewer, the Activity log, Diagnostics, exports, chat history, saved long results, events, SSH output, `ServerReason`), `OutputRedactor` (command output, `LocalMcpServers.scrub`), `McpSecrets` (MCP files, links and names), a local server's own stderr scrub, `LoginScrubber` (browser results), a custom connector's replies (`scrubAll`), and mail, Telegram and Matrix errors. Model provider errors and the setup screens' errors, which no tool returns to the model, keep the exact match.
 
 Paths that scrub no secret today (web fetch and search, mail lists and bodies, `read_file` and `search_files`) still don't; a secret there reaches the model as it would without hidden characters.
 
