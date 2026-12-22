@@ -314,6 +314,8 @@ class LibraryRepository @Inject constructor(
      */
     val pendingTools: kotlinx.coroutines.flow.StateFlow<Map<String, List<dev.locus.core.data.mcp.PendingTool>>> get() = mcp.pins.pending
 
+    /** MCP servers whose last tool listing stopped before the end of the list, and why (docs/design/mcp-connectors.md, "Tool lists in pages"). */
+    val partToolLists: kotlinx.coroutines.flow.StateFlow<Map<String, dev.locus.core.data.mcp.McpListing.Partial>> get() = mcp.partLists
     /** Lists [id]'s tools afresh, so a change made on the server shows up for review. */
     suspend fun checkTools(id: String): Boolean = mcp.check(id)
 

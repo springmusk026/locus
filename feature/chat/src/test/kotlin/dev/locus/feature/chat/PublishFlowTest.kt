@@ -34,15 +34,17 @@ class PublishFlowTest {
     private val keys = MutableStateFlow<Set<String>>(emptySet())
     private var vault: Collection<String> = listOf("vault-secret-123456")
 
-    private fun viewModel() = PublishViewModel(
-        PublishService(
-            SitePublisher(HttpClient(), SecretResolver { null }),
-            PublishedPagesFile(File(dir, "pages.json")),
-            File(dir, "work"),
-            keys,
-            { vault },
+    private fun viewModel() = main.own(
+        PublishViewModel(
+            PublishService(
+                SitePublisher(HttpClient(), SecretResolver { null }),
+                PublishedPagesFile(File(dir, "pages.json")),
+                File(dir, "work"),
+                keys,
+                { vault },
+            ),
+            dev.locus.core.data.repository.AttachmentFiles(dev.locus.core.agent.tools.Workspace(File(dir, "files/workspace"), File(dir, "trash"))),
         ),
-        dev.locus.core.data.repository.AttachmentFiles(dev.locus.core.agent.tools.Workspace(File(dir, "files/workspace"), File(dir, "trash"))),
     )
 
     private val chat = PublishSource.Chat("c1", "Fix tests", "23 November 2026", listOf(ChatItem.User("u", "hello"), ChatItem.Assistant("a", "hi")))

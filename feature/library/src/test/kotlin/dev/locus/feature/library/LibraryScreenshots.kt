@@ -263,7 +263,7 @@ class LibraryScreenshots : ScreenshotTest() {
     private fun workflows(g: TestGraph, saved: List<Pair<Workflow, String?>> = emptyList()): LibraryWorkflowsViewModel {
         val repository = WorkflowRepository(g.home, g.helper, g.conversations, g.receipts, g.changes, g.settingsRepository, g.runner, g.tasks, g.io)
         runBlocking { saved.forEach { (w, project) -> repository.save(w, project) } }
-        val vm = LibraryWorkflowsViewModel(repository, g.projects)
+        val vm = main.own(LibraryWorkflowsViewModel(repository, g.projects))
         // + the built-in Research workflow, which is always listed first (docs/design/deep-research.md).
         runBlocking { withTimeout(10_000) { vm.all.first { it.size == saved.size + WorkflowRepository.BUILT_IN.size } } }
         return vm
@@ -277,7 +277,7 @@ class LibraryScreenshots : ScreenshotTest() {
     private fun prompts(saved: List<SavedPrompt> = emptyList()): LibraryPromptsViewModel {
         val repository = PromptRepository(AgentHome(kotlin.io.path.createTempDirectory("prompts").toFile()), kotlinx.coroutines.Dispatchers.Unconfined)
         runBlocking { saved.forEach { repository.save(it) } }
-        val vm = LibraryPromptsViewModel(repository)
+        val vm = main.own(LibraryPromptsViewModel(repository))
         runBlocking { withTimeout(10_000) { vm.all.first { it.size == saved.size } } }
         return vm
     }
@@ -308,19 +308,19 @@ class LibraryScreenshots : ScreenshotTest() {
     }
 
     /** Suggest memories with its availability and imported chats already checked, so the row renders settled. */
-    private fun suggest(g: TestGraph): MemorySuggestViewModel = MemorySuggestViewModel(g.memorySuggest).also { vm ->
+    private fun suggest(g: TestGraph): MemorySuggestViewModel = main.own(MemorySuggestViewModel(g.memorySuggest)).also { vm ->
         vm.refresh()
         runBlocking { withTimeout(10_000) { vm.counts.first { it != null } } }
     }
 
     /** About you with its section loaded, so it renders settled. */
     private fun about(g: TestGraph): AboutYouViewModel =
-        AboutYouViewModel(dev.locus.core.data.repository.LearningRepository(g.home, g.settingsRepository, g.library, g.secrets, g.database.conversationDao, g.database.projectDao, g.io)).also { vm ->
+        main.own(AboutYouViewModel(dev.locus.core.data.repository.LearningRepository(g.home, g.settingsRepository, g.library, g.secrets, g.database.conversationDao, g.database.projectDao, g.io))).also { vm ->
             runBlocking { withTimeout(10_000) { vm.state.first { it != null } } }
         }
 
     /** Tidy up with its availability already checked, so the row renders settled. */
-    private fun tidy(g: TestGraph): MemoryTidyViewModel = MemoryTidyViewModel(g.memoryTidy).also { vm ->
+    private fun tidy(g: TestGraph): MemoryTidyViewModel = main.own(MemoryTidyViewModel(g.memoryTidy)).also { vm ->
         vm.checkAvailability()
         runBlocking { withTimeout(10_000) { vm.availability.first { it != null } } }
     }
@@ -334,7 +334,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun memory() {
         val g = populated(withModel)
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.memory.size == 4 && it.library.projectMemory.isNotEmpty() }
         snap("library-memory", heightDp = 1100, content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g), about = about(g)))
     }
@@ -347,7 +347,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @org.robolectric.annotation.Config(qualifiers = "+h900dp")
     fun memoryEditSurvivesRotation() {
         val g = populated(withModel)
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.memory.size == 4 && it.library.projectMemory.isNotEmpty() }
         val note = "Flat white, oat milk, no sugar. Large on Mondays and Fridays."
         val (before, after) = dev.locus.core.screenshot.recreateAfter(
@@ -361,7 +361,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun memoryTidyUnavailable() {
         val g = populated()
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.memory.size == 4 && it.library.projectMemory.isNotEmpty() }
         snap("library-memory-tidy-no-model", heightDp = 700, content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g), about = about(g)))
     }
@@ -435,7 +435,7 @@ class LibraryScreenshots : ScreenshotTest() {
                 taintedBy = listOf(dev.locus.core.agent.home.MemorySuggest.TAINT_SOURCE),
             )
         }
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.memory.size == 5 }
         snap("library-memory-suggest", heightDp = 1300, content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g), about = about(g)))
     }
@@ -445,7 +445,7 @@ class LibraryScreenshots : ScreenshotTest() {
     fun memoryEmptySuggestNoModel() {
         val g = TestGraph(scope)
         runBlocking { g.importSome() }
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready()
         snap("library-memory-empty-suggest-no-model", content = screen(vm, workflows(g), 0, suggest = suggest(g), about = about(g)))
     }
@@ -521,7 +521,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun skills() {
         val g = populated()
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.skills.size == 3 }
         snap("library-skills", heightDp = 2800, content = screen(vm, workflows(g, listOf(invoiceWorkflow to null, digestWorkflow to null)), 1, prompts = prompts(savedPrompts)))
     }
@@ -530,7 +530,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun skillsPromptsOnly() {
         val g = TestGraph(scope)
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready()
         // The first prompt opened: its full text, what it asks for, and its actions.
         snapAfter("library-skills-prompts", listOf(dev.locus.core.screenshot.Step.Tap("Translate")), heightDp = 1400, content = screen(vm, workflows(g), 1, prompts = prompts(savedPrompts)))
@@ -539,7 +539,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun connectors() {
         val g = populated()
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 5 }
         snap("library-connectors", heightDp = 1400, content = screen(vm, workflows(g), 2))
     }
@@ -547,7 +547,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun helpers() {
         val g = populated()
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.agents.size == 2 }
         snap("library-helpers", heightDp = 1600, content = screen(vm, workflows(g), 3))
     }
@@ -566,7 +566,7 @@ class LibraryScreenshots : ScreenshotTest() {
                 taintSources = listOf("web_read", "email_read"),
             ),
         )
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.agents.size == 1 }
         snap("library-helpers-tainted-draft", heightDp = 1400, content = screen(vm, workflows(g), 3))
     }
@@ -576,7 +576,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun memoryEmpty() {
         val g = TestGraph(scope)
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready()
         snap("library-memory-empty", content = screen(vm, workflows(g), 0, suggest = suggest(g), about = about(g)))
     }
@@ -584,7 +584,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun skillsEmpty() {
         val g = TestGraph(scope)
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready()
         snap("library-skills-empty", content = screen(vm, workflows(g), 1))
     }
@@ -592,7 +592,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun connectorsEmpty() {
         val g = TestGraph(scope)
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready()
         snap("library-connectors-empty", content = screen(vm, workflows(g), 2))
     }
@@ -600,7 +600,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun helpersEmpty() {
         val g = TestGraph(scope)
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready()
         snap("library-helpers-empty", heightDp = 1200, content = screen(vm, workflows(g), 3))
     }
@@ -611,7 +611,7 @@ class LibraryScreenshots : ScreenshotTest() {
         val never = object : ProjectDao by g.database.projectDao {
             override fun observeAll(): Flow<List<ProjectEntity>> = flow { awaitCancellation() }
         }
-        val vm = LibraryViewModel(library(g, never))
+        val vm = main.own(LibraryViewModel(library(g, never)))
         snap("library-loading", content = screen(vm, workflows(g), 0, about = about(g)))
     }
 
@@ -621,7 +621,7 @@ class LibraryScreenshots : ScreenshotTest() {
         val broken = object : ProjectDao by g.database.projectDao {
             override fun observeAll(): Flow<List<ProjectEntity>> = flow { throw IOException("database disk image is malformed") }
         }
-        val vm = LibraryViewModel(library(g, broken))
+        val vm = main.own(LibraryViewModel(library(g, broken)))
         runBlocking { withTimeout(10_000) { vm.uiState.first { it is LibraryUiState.Failed } } }
         snap("library-failed", content = screen(vm, workflows(g), 0, about = about(g)))
     }
@@ -669,10 +669,22 @@ class LibraryScreenshots : ScreenshotTest() {
         }
     }
 
+    /** A server's tool list Locus read only part of: cut by the tool cap, and a later page that failed. */
+    @Test
+    fun mcpToolListPart() = snap("library-mcp-tool-list-part", heightDp = 800) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            androidx.compose.foundation.layout.Column(Modifier.padding(Spacing.lg), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.md)) {
+                PartToolListBanner(dev.locus.core.data.mcp.McpListing.Partial(dev.locus.core.data.mcp.McpListing.Why.TOOL_CAP, read = 1_000))
+                PartToolListBanner(dev.locus.core.data.mcp.McpListing.Partial(dev.locus.core.data.mcp.McpListing.Why.PAGE_CAP, read = 500))
+                PartToolListBanner(dev.locus.core.data.mcp.McpListing.Partial(dev.locus.core.data.mcp.McpListing.Why.PAGE_FAILED, read = 40, error = "McpException: MCP error -32602: Invalid cursor"))
+            }
+        }
+    }
+
     @Test
     fun actionFailed() {
         val g = populated()
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready()
         runBlocking {
             vm.approveSkill("standup-notes").join()
@@ -684,7 +696,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun importFailed() {
         val g = TestGraph(scope)
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready()
         vm.importSkillFromGitHub("https://github.com/northwind-labs/agent-skills/tree/main/invoice-extract")
         runBlocking { withTimeout(10_000) { vm.importStatus.first { it is SkillImportStatus.Failed } } }
@@ -710,7 +722,7 @@ class LibraryScreenshots : ScreenshotTest() {
             emptyMap(),
         )
         File(g.home.skillDraftsDir, "commit-messages/${dev.locus.core.agent.home.InstructionSeal.CHANGED_FILE}").writeText("Changed outside Locus.\n")
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready { s -> s.library.skills.any { it.changedOutside } }
         snap("library-skills-changed-outside", heightDp = 1200, content = screen(vm, workflows(g), 1))
     }
@@ -720,7 +732,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun skillFile() {
         val g = populated()
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         val ready = vm.ready { it.library.skills.size == 3 }
         val pdf = ready.library.skills.first { it.name == "pdf-tools" }
         runBlocking {
@@ -738,7 +750,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun importReview() {
         val g = TestGraph(scope)
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         val b = bundle(invoiceMd("1.4.0", "api.frankfurter.app"), "1.4.0")
         val review = SkillImportStatus.Review(b, SkillReview.of(b), SkillClash.None)
         snap("library-sheet-import-review", heightDp = 1200) { CallPrivate(SKILLS, "ImportReviewSheet", review, vm) }
@@ -747,7 +759,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun importReviewNamedInAnotherScript() {
         val g = TestGraph(scope)
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         // A skill named "发票提取": it's kept as a latin id made from that name, and the sheet says so.
         val b = dev.locus.core.agent.home.SkillImport.bundle(
             mapOf("SKILL.md" to invoiceMd("1.4.0", "api.frankfurter.app").replace("name: invoice-extract", "name: 发票提取").toByteArray()),
@@ -763,7 +775,7 @@ class LibraryScreenshots : ScreenshotTest() {
         val old = bundle(invoiceMd("1.4.0", "api.frankfurter.app"), "1.4.0")
         g.home.draftImportedSkill(old)
         g.home.approveSkill("invoice-extract")
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         val current = g.home.skills().single()
         // The new version reaches a second host and ships another script: it asks for more.
         val newer = bundle(invoiceMd("1.5.0", "api.frankfurter.app, api.exchangerate.host"), "1.5.0", mapOf("scripts/extract.py" to EXTRACT_PY, "scripts/rates.py" to "import requests\n"))
@@ -879,7 +891,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun mcpTemplateOverScreen() {
         val g = populated()
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 5 }
         snap("library-connectors-add-github", heightDp = 1000, content = screen(vm, workflows(g), 2, template = "github"))
     }
@@ -902,7 +914,7 @@ class LibraryScreenshots : ScreenshotTest() {
         // What Linear listed after its tools were pinned; the store's own check needs the MCP SDK's types.
         val pending = g.mcpPins.javaClass.getDeclaredField("_pending").apply { isAccessible = true }.get(g.mcpPins)
         kotlinx.coroutines.flow.MutableStateFlow::class.java.getMethod("setValue", Any::class.java).invoke(pending, mapOf("linear" to toolChanges))
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 6 }
         vm.addLocalMcpServer("Broken", "", emptyList(), emptyList())
         runBlocking { withTimeout(10_000) { vm.signInStatus.first { it is SignInStatus.Failed } } }
@@ -930,7 +942,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun connectorsKeySheet() {
         val g = populated()
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 5 }
         snapAfter("library-connectors-key", listOf(Step.Tap("Todoist"), Step.Tap("Replace key")), heightDp = 900, content = screen(vm, workflows(g), 2))
     }
@@ -938,7 +950,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun connectorsRemove() {
         val g = populated()
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 5 }
         snapAfter("library-connectors-remove", listOf(Step.Tap("Todoist"), Step.Tap("Remove")), heightDp = 900, content = screen(vm, workflows(g), 2))
     }
@@ -946,7 +958,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun connectorsCustomRemote() {
         val g = populated()
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 5 }
         snapAfter("library-connectors-custom-remote", listOf(Step.Tap("Add an MCP server"), Step.Tap("Custom server")), heightDp = 1200, content = screen(vm, workflows(g), 2))
     }
@@ -954,7 +966,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun connectorsCustomLocal() {
         val g = populated()
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 5 }
         snapAfter(
             "library-connectors-custom-local", listOf(Step.Tap("Add an MCP server"), Step.Tap("Custom server"), Step.Tap("Local (Linux)")),
@@ -965,7 +977,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun connectorsServicePicker() {
         val g = populated()
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 5 }
         snapAfter("library-connectors-services", listOf(Step.Tap("Add a service")), heightDp = 1900, content = screen(vm, workflows(g), 2))
     }
@@ -973,7 +985,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun connectorsServiceSheet() {
         val g = populated()
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 5 }
         snapAfter("library-connectors-service-jellyfin", listOf(Step.Tap("Add a service"), Step.Tap("Jellyfin")), heightDp = 1600, content = screen(vm, workflows(g), 2))
     }
@@ -981,7 +993,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun connectorsHomeAssistantSheet() {
         val g = populated()
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 5 }
         snap("library-connectors-add-home-assistant", heightDp = 2200, content = screen(vm, workflows(g), 2, template = "home-assistant"))
     }
@@ -1034,7 +1046,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun workflowRun() {
         val g = populated()
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready()
         val wf = workflows(g, listOf(invoiceWorkflow to null, digestWorkflow to null))
         wf.open(LibraryWorkflowSheet.Run(SavedWorkflow(wf.all.value.first { it.workflow.id == "monthly-invoices" }.workflow)))
@@ -1044,7 +1056,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun workflowSchedule() {
         val g = populated()
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready()
         val wf = workflows(g, listOf(invoiceWorkflow to null, digestWorkflow to null))
         wf.open(LibraryWorkflowSheet.Schedule(SavedWorkflow(wf.all.value.first { it.workflow.id == "monthly-invoices" }.workflow)))
@@ -1054,7 +1066,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun workflowScheduleReadOnly() {
         val g = populated()
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready()
         val wf = workflows(g, listOf(invoiceWorkflow to null, digestWorkflow to null))
         wf.open(LibraryWorkflowSheet.Schedule(SavedWorkflow(wf.all.value.first { it.workflow.id == "release-digest" }.workflow)))
@@ -1064,7 +1076,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun workflowEdit() {
         val g = populated()
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready()
         val wf = workflows(g, listOf(invoiceWorkflow to null))
         wf.open(LibraryWorkflowSheet.Edit(SavedWorkflow(wf.all.value.single { !it.builtIn }.workflow /* the saved one, not the built-in Research */)))
@@ -1074,7 +1086,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun workflowRemove() {
         val g = populated()
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready()
         val wf = workflows(g, listOf(invoiceWorkflow to null))
         wf.open(LibraryWorkflowSheet.Remove(SavedWorkflow(wf.all.value.single { !it.builtIn }.workflow /* the saved one, not the built-in Research */)))
@@ -1129,7 +1141,7 @@ class LibraryScreenshots : ScreenshotTest() {
     fun memoryAboutYou() {
         val g = populated(withModel)
         withProfile(g)
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.memory.size == 4 }
         snap("library-memory-about-you", heightDp = 1500, content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g), about = about(g)))
     }
@@ -1139,7 +1151,7 @@ class LibraryScreenshots : ScreenshotTest() {
     fun memoryAboutYouLineOpen() {
         val g = TestGraph(scope)
         withProfile(g)
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready()
         snapAfter(
             "library-memory-about-you-line", listOf(Step.Tap("Prefers metric units"), Step.Tap("Allergic to peanuts")), heightDp = 1300,
@@ -1152,7 +1164,7 @@ class LibraryScreenshots : ScreenshotTest() {
     fun memoryAboutYouPaused() {
         val g = TestGraph(scope)
         runBlocking { g.settingsRepository.setLearningPaused(true) }
-        val vm = LibraryViewModel(g.library)
+        val vm = main.own(LibraryViewModel(g.library))
         vm.ready()
         snap("library-memory-about-you-paused", content = screen(vm, workflows(g), 0, suggest = suggest(g), about = about(g)))
     }

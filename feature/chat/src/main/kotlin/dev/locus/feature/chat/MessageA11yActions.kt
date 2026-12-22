@@ -53,11 +53,13 @@ internal class ReplyA11y(
     val receipt: (() -> Unit)?,
     val whatWasSent: () -> Unit,
     val report: (() -> Unit)?,
+    /** Quote reply: the whole reply into the composer's quotes; null where nothing can be quoted (docs/design/quote-reply.md). */
+    val quote: (() -> Unit)? = null,
 )
 
 /**
  * TalkBack's Actions menu for an assistant reply. Mirrors the reply's buttons and More menu in `AssistantText`, same
- * order: Copy, Regenerate, Read aloud or Stop reading, Share as Markdown and as image (a reply with text), then
+ * order: Copy, Quote reply (where the chat quotes), Regenerate, Read aloud or Stop reading, Share as Markdown and as image (a reply with text), then
  * (not in an archive) Fork, Rewind and Summarise, then Save as workflow, Run details, (not in an archive) What was
  * sent, and Report. "What was sent" keeps that label even when the request wasn't kept: the menu's "(not kept)"
  * needs a log lookup, too costly on every recomposition, and the sheet it opens says why nothing can be shown.
@@ -65,6 +67,7 @@ internal class ReplyA11y(
 @Composable
 internal fun replyCustomActions(reply: ReplyA11y): List<CustomAccessibilityAction> {
     val copy = stringResource(R.string.chat_screen_copy)
+    val quote = stringResource(R.string.chat_quote_reply)
     val regenerate = stringResource(R.string.chat_screen_regenerate)
     val read = stringResource(if (reply.reading) R.string.chat_screen_stop_reading else R.string.chat_screen_read_aloud)
     val markdown = stringResource(R.string.chat_share_reply_markdown)
@@ -77,6 +80,7 @@ internal fun replyCustomActions(reply: ReplyA11y): List<CustomAccessibilityActio
     val history = historyCustomActions(reply.history.takeUnless { reply.archive })
     return buildList {
         add(CustomAccessibilityAction(copy) { reply.copy(); true })
+        reply.quote?.let { run -> add(CustomAccessibilityAction(quote) { run(); true }) }
         reply.regenerate?.let { run -> if (!reply.archive) add(CustomAccessibilityAction(regenerate) { run(); true }) }
         add(CustomAccessibilityAction(read) { reply.readAloud(); true })
         if (reply.text.isNotBlank()) {

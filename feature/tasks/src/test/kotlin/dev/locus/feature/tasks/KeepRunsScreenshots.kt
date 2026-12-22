@@ -24,7 +24,7 @@ class KeepRunsScreenshots : ScreenshotTest() {
     @After
     fun tearDown() = scope.cancel()
 
-    private fun vm() = TestGraph(scope).let { g -> TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io) }
+    private fun vm() = TestGraph(scope).let { g -> main.own(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io)) }
 
     private val inbox = TaskDraft(title = "Inbox check", prompt = "Anything new in my inbox that needs an answer today?", intervalMinutes = 15)
 

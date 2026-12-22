@@ -191,6 +191,8 @@ Taint is a policy decision inside `AgentLoop`. The system prompt, the tool list 
 
 An MCP result that holds only a picture still taints the run: `mcp_call` is a source by name, and its text (the "[Image 1: …]" lines) is inside the marked block as any other result's. A picture can carry text that reads like instructions; a model that sees it is told, after the block's note, to treat text in the pictures as information. A model not known to see images never gets the picture, whichever model a later request goes to (docs/design/mcp-connectors.md, "Pictures in replies").
 
+An MCP result that holds only a file or only a link taints the run the same way: its "[File 1: …]" or "[Link 1: …]" line is inside the marked block. A link's host never becomes a named host, since only what the user typed names one, and tapping the link in the step row goes through `LinkGuard` as text written after outside content (docs/design/mcp-connectors.md, "Files and links in replies"; `McpCallFilesTest`).
+
 ## fetch_url
 
 - **Private addresses.** The host is resolved, and the request is refused when the host is (or resolves to) any of these:
@@ -358,6 +360,12 @@ So after any private read (`read_file`, `email_read`, `memory_read`, …; the di
 ## Outside skills
 
 A skill imported from GitHub or a zip, or drafted by the agent (`skill_create`, even after the user approved it), was written by someone else. `skill_use` and `skill_read_file` now return its text inside `<untrusted_web_content>` with a note naming where it came from (`SkillTrust` in `home/HomeTools.kt`). The `<skill_content name="…">` wrapper stays first, so `SkillScope` still sees which skill was loaded. Because the result is marked, it is a taint source (`Taint.isSource`): after loading such a skill, opening a host the user didn't name, sending, or saving memory asks, as after reading a web page. A skill the user wrote themselves (no import record, not drafted by Locus) stays trusted and unmarked.
+
+## Quoted replies
+
+Status: unreleased (#777). Code: `QuotedReplies` (core/agent), `Taint.sourcesIn`. Tests: `TaintQuotesTest`, `QuotedRepliesTest`. See [quote-reply.md](quote-reply.md).
+
+Passages the user quotes from earlier replies ride on their message as a Locus result part, never as their words: a host, address or file name in one names nothing (`hostsIn`, remembered approvals' `namesTarget`, the safety reviewer), and the passage is marked as untrusted text when its chat had read something. Each quote records what its chat had read when it was taken (`QuoteOrigin`: nothing, only the workspace's own command output, or outside content), because a quote can leave that history with a moved draft or a rewind. `sourcesIn` counts a quote that recorded outside content as the source "a quoted reply", one that recorded only local output the same unless `skipLocal`, and one that recorded nothing not at all, so a quote never counts for more or less than what was read. Quoting in the same chat leaves its taint as it was. A quote is stored as outside content until its origin is looked up a moment later, and an origin Locus can't read back counts as outside content.
 
 ## Imported chats
 

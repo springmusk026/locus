@@ -63,10 +63,12 @@ class LibraryFailedUiTest {
                 throw IOException("database disk image is malformed")
             }
         }
-        val vm = LibraryViewModel(
-            LibraryRepository(
-                g.home, g.secrets, g.mcp, g.mcpSignIn, g.linux, g.httpClient, g.secretResolver, g.context, g.io,
-                g.database.conversationDao, broken, g.keyOrigins,
+        val vm = main.own(
+            LibraryViewModel(
+                LibraryRepository(
+                    g.home, g.secrets, g.mcp, g.mcpSignIn, g.linux, g.httpClient, g.secretResolver, g.context, g.io,
+                    g.database.conversationDao, broken, g.keyOrigins,
+                ),
             ),
         )
         val context = ApplicationProvider.getApplicationContext<Context>()
