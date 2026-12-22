@@ -43,14 +43,30 @@ internal fun chatRetirementNotice(
     dismissed: Set<String>,
     name: (String) -> String,
 ): ChatRetirementNotice? {
-    if (provider == null || model.isBlank()) return null
-    val status = ModelRetirements.status(provider, now, model)?.takeIf { it.warn } ?: return null
-    return ChatRetirementNotice(provider.id, model, status, name(model), name(status.retirement.replacement))
-        .takeIf { RetirementNotices.key(conversationId, model, status.phase) !in dismissed }
+    val known = provider?.takeIf { model.isNotBlank() } ?: return null
+    return ModelRetirements.status(known, now, model)
+        ?.takeIf { it.warn && RetirementNotices.key(conversationId, model, it.phase) !in dismissed }
+        ?.let { ChatRetirementNotice(known.id, model, it, name(model), name(it.retirement.replacement)) }
 }
 
 /** The banner and what its buttons do: "Switch to" picks the replacement as the model sheet does; Dismiss hides it for this chat and phase. */
 class RetirementDock(val notice: ChatRetirementNotice, val onSwitch: () -> Unit, val onDismiss: () -> Unit)
+
+internal fun retirementDock(notice: ChatRetirementNotice?, viewModel: ChatViewModel): RetirementDock? =
+    notice?.let { n -> RetirementDock(n, onSwitch = { viewModel.switchRetiredModel(n) }, onDismiss = { viewModel.dismissRetirement(n) }) }
+
+/** Whether one of the run's own banners shows: an error, a notice, an interrupted run, unsent messages or "no reply". */
+internal fun runBannerShown(state: ChatUiState): Boolean {
+    val run = state.run
+    val stopped = !run.running && (run.interrupted || run.queued.isNotEmpty() || state.items.lastOrNull() is ChatItem.User)
+    return stopped || run.error != null || run.notice != null
+}
+
+/** [RetirementBanner], only when no banner of the run's shows: it never takes the place of an error. */
+@Composable
+internal fun RetirementBannerUnlessRunBanner(state: ChatUiState, dock: RetirementDock?, modifier: Modifier = Modifier) {
+    if (dock != null && !runBannerShown(state)) RetirementBanner(dock, modifier)
+}
 
 /** The dock's banner for a retiring or switched-off model. Nothing changes until "Switch to" is tapped. */
 @Composable

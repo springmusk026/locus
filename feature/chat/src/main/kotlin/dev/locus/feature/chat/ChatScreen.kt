@@ -236,7 +236,7 @@ fun ChatRoute(
     val planRunConfirm by viewModel.planRunConfirm.collectAsStateWithLifecycle()
     val heatServices by viewModel.heatServices.collectAsStateWithLifecycle()
     val retirementNotice by viewModel.retirementNotice.collectAsStateWithLifecycle()
-    val retirement = retirementNotice?.let { n -> RetirementDock(n, onSwitch = { viewModel.switchRetiredModel(n) }, onDismiss = { viewModel.dismissRetirement(n) }) }
+    val retirement = retirementDock(retirementNotice, viewModel)
     // Android 17 blocks LAN providers (Ollama, LM Studio…) until the user allows local network access.
     val localNetwork = rememberLocalNetworkGate()
     val send = remember(viewModel, localNetwork) {
@@ -1835,9 +1835,7 @@ private fun RunBanners(state: ChatUiState, ui: ChatScreenState, dock: DockAction
     }
     NoReplyBanner(state, canResume, dock.onResume, bannerModifier)
     // A retiring model, last: never in place of an error, a notice, unsent messages or "no reply" (one banner at a time).
-    val othersShown = canResume || unsent > 0 || state.run.error != null || state.run.notice != null ||
-        (!state.run.running && state.run.queued.isEmpty() && state.items.lastOrNull() is ChatItem.User)
-    dock.retirement?.takeIf { !othersShown }?.let { RetirementBanner(it, bannerModifier) }
+    RetirementBannerUnlessRunBanner(state, dock.retirement, bannerModifier)
 }
 
 /**

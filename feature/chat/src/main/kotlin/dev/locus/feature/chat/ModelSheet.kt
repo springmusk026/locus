@@ -93,7 +93,7 @@ internal fun ModelSheet(
     val tabs = agentsTabShown(offeredAgents)
     var tab by rememberSaveable { mutableStateOf(initialPickerTab(offeredAgents, agentsFirst)) }
     val current = remember(state.provider, picker.lists, state.controls, picker.favorites, picker.catalog, other) {
-        if (other) null else currentPickerRow(state.provider, picker.lists, state.controls, picker.favorites, { p, id -> picker.catalog?.lookup(p.baseUrl, p.format, id) }, picker.retirementsAt)
+        if (other) null else currentPickerRow(state.provider, picker.lists, state.controls, picker.favorites, picker.retirementsAt) { p, id -> picker.catalog?.lookup(p.baseUrl, p.format, id) }
     }
     val sections = rememberSections(state, query, compare, planRun, pinned = current?.ref)
     val agentRows = remember(offeredAgents, query) { offeredAgents?.let { agentTab(it, query) } }

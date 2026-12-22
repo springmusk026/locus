@@ -83,7 +83,8 @@ class HelperModel @Inject constructor(
         val base = chosen ?: chatProvider ?: return null
         val model = when {
             chosen != null -> helperModel.takeIf { it.isNotBlank() } ?: base.model
-            automatic && s.helperAutomatic -> automaticModel(base) ?: base.model
+            // Never another model in place of the one the user picked: only the chat's own, as the report says.
+            picked == null && automatic && s.helperAutomatic -> automaticModel(base) ?: base.model
             else -> base.model
         }
         // On-device models are too slow to spend on side jobs while the user waits.

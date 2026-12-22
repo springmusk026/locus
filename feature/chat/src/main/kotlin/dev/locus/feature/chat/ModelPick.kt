@@ -279,8 +279,8 @@ internal fun currentPickerRow(
     lists: Map<String, ModelList>,
     controls: ChatControls,
     favorites: List<ModelRef>,
-    catalog: (ChatProvider, String) -> CatalogModel? = { _, _ -> null },
     now: java.time.Instant? = null,
+    catalog: (ChatProvider, String) -> CatalogModel? = { _, _ -> null },
 ): PickerRow? = provider?.let { p ->
     controls.model.ifBlank { p.model }.takeIf { it.isNotBlank() }?.let { id ->
         PickerRows(lists, p.id, controls.copy(model = id), favorites.toSet(), catalog, needs = null, now).row(p, id, isDefault = id == p.model)

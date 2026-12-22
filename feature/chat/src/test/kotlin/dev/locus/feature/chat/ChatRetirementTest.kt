@@ -132,6 +132,17 @@ class ChatRetirementTest {
     }
 
     @Test
+    fun `a run's own banner comes first`() {
+        val run = dev.locus.core.data.agent.RunState()
+        fun shown(r: dev.locus.core.data.agent.RunState) = runBannerShown(ChatUiState(loading = false, run = r))
+        assertEquals(false, shown(run))
+        assertEquals(true, shown(run.copy(error = "OpenAI had an internal error (HTTP 500).")))
+        assertEquals(true, shown(run.copy(notice = "Stopped")))
+        assertEquals(true, shown(run.copy(interrupted = true)))
+        assertEquals(false, shown(run.copy(interrupted = true, running = true)))
+    }
+
+    @Test
     fun `dismiss hides the banner without changing the model`() = runTest {
         val (g, chat, vm) = chat("2026-12-22T00:00:00Z")
         val notice = assertNotNull(vm.retirementNotice.first { it != null })

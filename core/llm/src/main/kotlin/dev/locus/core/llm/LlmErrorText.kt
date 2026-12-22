@@ -194,8 +194,7 @@ data class LlmErrorText(
             Kind.REASONING_ONLY -> "${v[0]} returned only its reasoning, no answer. Locus asked once more and got the same. Try again, or pick another model."
             Kind.EMPTY_REPLY -> "${v[0]} returned an empty reply. Locus asked once more and got the same. Try again, or pick another model."
             Kind.OUTPUT_LIMIT_NO_ANSWER -> "${v[0]} reached its output limit before it gave an answer, most likely while reasoning. Lower the reasoning effort, or pick another model."
-            Kind.MODEL_SWITCHED_OFF -> switchedOff(v[0], v[1], v[2], day)
-            Kind.MODEL_PLANNED_OFF -> plannedOff(v[0], v[1], v[2], day)
+            Kind.MODEL_SWITCHED_OFF, Kind.MODEL_PLANNED_OFF -> retired(kind, v, day)
             Kind.SCHEMA_FAILED, Kind.UNKNOWN_STOP, Kind.DATA_RETENTION -> anthropic(kind, v)
         }
     }
@@ -224,6 +223,9 @@ data class LlmErrorText(
         fun englishDay(day: String?, pattern: String): String? = day?.let { d ->
             runCatching { java.time.LocalDate.parse(d).format(java.time.format.DateTimeFormatter.ofPattern(pattern, java.util.Locale.ENGLISH)) }.getOrNull()
         }
+
+        fun retired(kind: Kind, v: List<String>, day: String?) =
+            if (kind == Kind.MODEL_PLANNED_OFF) plannedOff(v[0], v[1], v[2], day) else switchedOff(v[0], v[1], v[2], day)
 
         fun switchedOff(maker: String, model: String, replacement: String, day: String?) =
             "$maker switched off $model${englishDay(day, "d MMMM yyyy")?.let { " on $it" }.orEmpty()}. Its replacement is $replacement."
