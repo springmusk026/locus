@@ -5,6 +5,7 @@ import android.content.ContextWrapper
 import androidx.datastore.dataStoreFile
 import dev.locus.core.database.DatabaseBackup
 import dev.locus.core.datastore.DataStoreFiles
+import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -47,6 +48,89 @@ class PendingRestoreTest {
         assertEquals(File(root, "files/agent-home"), restore.agentHome)
         assertEquals(File(root, "files/workspace"), restore.workspace)
         assertEquals(File(root, "no_backup/restore"), restore.root)
+        assertEquals(File(root, "no_backup/${PendingRestore.STAGED_DELETES_FILE}"), restore.stagedDeletes)
+    }
+
+    @Test
+    fun `a restored database takes the chat list's staged deletes away with the old one`() {
+        val root = tmp.newFolder()
+        val app = DirsContext(root, attached = true)
+        app.getDatabasePath(DatabaseBackup.NAME).apply { parentFile.mkdirs(); writeText("old db") }
+        // A delete of a chat the backup brings back, still in its undo window when Locus was closed (#748).
+        val staged = File(app.noBackupFilesDir, PendingRestore.STAGED_DELETES_FILE).apply { writeText("chat-1") }
+        val before = PendingRestore.forApp(app)
+        stage(before.staged)
+        before.markReady()
+
+        val restore = PendingRestore.forApp(DirsContext(root, attached = false))
+        assertTrue(restore.apply())
+
+        assertFalse(staged.exists(), "the next start must not delete the restored chat")
+        assertTrue(File(staged.path + PendingRestore.OLD_SUFFIX).exists(), "kept for a rollback until the restored database opens")
+        restore.databaseOpened()
+        assertFalse(staged.exists())
+        assertFalse(File(staged.path + PendingRestore.OLD_SUFFIX).exists())
+    }
+
+    @Test
+    fun `a rolled back restore puts the staged deletes back`() {
+        val root = tmp.newFolder()
+        val app = DirsContext(root, attached = true)
+        val db = app.getDatabasePath(DatabaseBackup.NAME).apply { parentFile.mkdirs(); writeText("old db") }
+        val staged = File(app.noBackupFilesDir, PendingRestore.STAGED_DELETES_FILE).apply { writeText("chat-1") }
+        val before = PendingRestore.forApp(app)
+        stage(before.staged)
+        before.markReady()
+        val fails = object : RestoreFs() {
+            override fun rename(from: File, to: File) {
+                // The staged database can't move in, after everything was moved aside: it all goes back.
+                if (from == File(before.staged, BackupArchive.DATABASE_ENTRY)) {
+                    assertTrue(File(staged.path + PendingRestore.OLD_SUFFIX).exists(), "moved aside with the database")
+                    throw java.io.IOException("injected")
+                }
+                super.rename(from, to)
+            }
+
+            override fun copy(from: File, to: File) = throw java.io.IOException("injected")
+        }
+        val real = PendingRestore.forApp(DirsContext(root, attached = false))
+        val restore = PendingRestore(real.root, real.database, real.settings, real.agentHome, real.workspace, real.vault,
+            remoteSync = real.remoteSync, stagedDeletes = real.stagedDeletes, fs = fails)
+
+        assertFalse(restore.apply())
+
+        assertEquals("old db", db.readText())
+        assertEquals("chat-1", staged.readText(), "the old database's deletes are its own again")
+    }
+
+    @Test
+    fun `staged deletes made on the restored database go when it is rolled back, and the old ones wait for the old database`() = runTest {
+        val root = tmp.newFolder()
+        val app = DirsContext(root, attached = true)
+        val db = app.getDatabasePath(DatabaseBackup.NAME).apply { parentFile.mkdirs(); writeText("old db") }
+        val staged = File(app.noBackupFilesDir, PendingRestore.STAGED_DELETES_FILE).apply { writeText("chat-1") }
+        val before = PendingRestore.forApp(app)
+        stage(before.staged)
+        before.markReady()
+        val stuck = object : RestoreFs() {
+            override fun replace(from: File, to: File) = throw java.io.IOException("injected")
+        }
+        val real = PendingRestore.forApp(DirsContext(root, attached = false))
+        val rollsBackBadly = PendingRestore(real.root, real.database, real.settings, real.agentHome, real.workspace, real.vault,
+            remoteSync = real.remoteSync, stagedDeletes = real.stagedDeletes, fs = stuck)
+        assertTrue(real.apply())
+        assertFalse(staged.exists(), "the old database's deletes went aside with it")
+        assertFalse(real.confirmDatabase(pause = {}) { error("can't open") })
+
+        // The old database can't come back at this start: its deletes must not return beside the backup's.
+        assertFalse(rollsBackBadly.apply())
+        assertTrue(db.readText() != "old db")
+        assertFalse(staged.exists(), "they would delete a chat the backup brought back")
+
+        staged.writeText("chat-of-the-backup")
+        assertFalse(PendingRestore.forApp(DirsContext(root, attached = false)).apply())
+        assertEquals("old db", db.readText())
+        assertEquals("chat-1", staged.readText(), "each database's own deletes")
     }
 
     @Test

@@ -39,6 +39,7 @@ class LocusApplication : Application(), Configuration.Provider {
     @Inject lateinit var attention: dagger.Lazy<dev.locus.core.data.attention.AttentionNotifier>
     @Inject lateinit var finished: dagger.Lazy<dev.locus.core.data.attention.RunFinishedWatch>
     @Inject lateinit var shareCopies: dagger.Lazy<dev.locus.core.data.export.ShareCopies>
+    @Inject lateinit var stagedDeletes: dagger.Lazy<dev.locus.feature.chat.StagedChatDeletes>
 
     private var rescheduleTasks = false
 
@@ -91,6 +92,8 @@ class LocusApplication : Application(), Configuration.Provider {
         updates.get().start()
         // Automatic backups' schedule follows their setting (docs/design/backup.md, "Automatic backups").
         scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { autoBackups.get().start() } }
+        // Chat deletes still in their undo window when the last process died, whatever opens Locus (docs/design/chat-selection.md, "The undo window").
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { stagedDeletes.get() } }
         // Linux services the user set to start when Locus opens, once it's on screen (docs/design/linux-health.md).
         linuxAutostart.get().start()
         // Reminder alarms again, in case Android dropped them (a force stop clears alarms; docs/design/phone-integrations.md).
