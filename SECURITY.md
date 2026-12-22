@@ -101,7 +101,13 @@ In scope:
 
 Share chat (Markdown and PDF), Save to workspace, exporting several chats, Share reply (Markdown and picture) and Share full text all go through it with the vault's values; their copies wait in `cache/exports` for the app they were shared to. Each new copy and Locus's start clear those older than an hour, and the folder is emptied when Locus locks (with Lock Locus on). Deleting a chat deletes its copies; one younger than two minutes, which the app it went to may still be reading, is deleted a few seconds after it turns two minutes old (if Locus is stopped before then, it goes with the hour's clearing). Once another app has a copy, Locus can't take it back.
 
+Pictures can't be scrubbed. One an MCP server returns is re-encoded without metadata, but any text drawn in it reaches the model (when it sees images) and a published page (when tool results are on) as it is.
+
 In scope: a share or export path that skips the scrubber, or text that makes a scrubber pattern take seconds.
+
+## Pictures from MCP servers
+
+A picture in an MCP result is untrusted input (docs/design/mcp-connectors.md, "Pictures in replies"): typed from its bytes, PNG, JPEG, GIF or WebP only, at most 4 per result, 10 MB and 50 million pixels each (checked before decoding), decoded sub-sampled and re-encoded off the main thread. It reaches the model only when the model is known to see images; otherwise only the user sees it. Each reply is capped at 16 MB, the SDK's own frame limit: a reply body in all, a local server's line, and only the standalone GET event stream per event; an error reply is cut to 64 KB. It reaches the model only when the model asked for each request is known to see images, at most 20 such pictures and 15 MB of them at once. In scope: a picture that crashes Locus or runs it out of memory, one that reaches a model that can't see images, a name or path taken from a server, or a reply that gets past the cap.
 
 ## Skill manifests
 

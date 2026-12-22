@@ -43,12 +43,18 @@ sealed interface Part {
         /** How the call was authorised; for display only, never sent to providers. Null when not run. */
         val decision: ApprovalDecision? = null,
         /**
-         * Images the tool showed the model (view_image), sent with [content] in the provider's own shape
+         * Images the tool showed the model (view_image, an MCP server's pictures for a model that sees images), sent with [content] in the provider's own shape
          * (docs/design/view-image.md). Each [Attachment.path] is a private copy Locus wrote once and never
          * changes, so the request stays byte-stable for the prompt cache. Empty for every other result,
          * and then left out of the stored JSON, so older chats read and encode exactly as before.
          */
         val images: List<Attachment> = emptyList(),
+        /**
+         * What only the user sees with this result, in its step row ([ToolExtra]): pictures an MCP server
+         * returned that the chat's model can't see, and pictures Locus didn't show, with why. Never in a
+         * provider request (no adapter reads it), and like [images] left out of the stored JSON when empty.
+         */
+        val extras: List<ToolExtra> = emptyList(),
     ) : Part
 
     /**

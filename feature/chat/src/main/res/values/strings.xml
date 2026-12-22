@@ -2726,4 +2726,26 @@
     <string name="chat_sources_open">Open %1$s, %2$s</string>
     <string name="chat_sources_show">Show sources</string>
     <string name="chat_sources_hide">Hide sources</string>
+    <string name="chat_tool_picture_only_you">Only you can see this picture. It wasn\'t sent to the model.</string>
+    <string name="chat_tool_pictures_only_you">Only you can see these pictures. They weren\'t sent to the model.</string>
+    <plurals name="chat_tool_pictures_too_large">
+        <item quantity="one">%1$d picture not shown: larger than %2$d MB or %3$d million pixels</item>
+        <item quantity="other">%1$d pictures not shown: larger than %2$d MB or %3$d million pixels</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_broken">
+        <item quantity="one">%1$d picture not shown: it can\'t be read</item>
+        <item quantity="other">%1$d pictures not shown: they can\'t be read</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_unsupported">
+        <item quantity="one">%1$d picture not shown: a type Locus doesn\'t show</item>
+        <item quantity="other">%1$d pictures not shown: a type Locus doesn\'t show</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_too_many">
+        <item quantity="one">%1$d picture not shown: more than %2$d in one result</item>
+        <item quantity="other">%1$d pictures not shown: more than %2$d in one result</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_storage_full">
+        <item quantity="one">%1$d picture not shown: Locus couldn\'t keep a copy of it</item>
+        <item quantity="other">%1$d pictures not shown: Locus couldn\'t keep a copy of them</item>
+    </plurals>
 </resources>
