@@ -75,7 +75,10 @@ class FallbackCompactionTest {
     private var n = 0
 
     /** [primary] on a window of [ownWindow]; its one backup, [backup], on [backupWindow]. */
-    private fun loop(primary: ChatModel, backup: ChatModel, ownWindow: Int, backupWindow: Int, store: Store) = AgentLoop(
+    private fun loop(primary: ChatModel, backup: ChatModel, ownWindow: Int, backupWindow: Int, store: Store) =
+        loop(primary, backup, ownWindow, store) { FallbackWindow(CompactionSetup(backupWindow, prompt = "Summarise the chat."), backupWindow) }
+
+    private fun loop(primary: ChatModel, backup: ChatModel, ownWindow: Int, store: Store, window: suspend () -> FallbackWindow) = AgentLoop(
         primary, ToolRegistry(listOf(Touch())), { ToolPolicy.ALLOW }, ApprovalGate { true }, store,
         AgentConfig(
             providerId = "primary", model = "main", modelLabel = "main (Primary)",
@@ -83,7 +86,7 @@ class FallbackCompactionTest {
             fallbacks = listOf(
                 FallbackModel(
                     "b", "backup", "backup (B)",
-                    window = { FallbackWindow(CompactionSetup(backupWindow, prompt = "Summarise the chat."), backupWindow) },
+                    window = window,
                 ) { backup },
             ),
         ),
@@ -121,5 +124,20 @@ class FallbackCompactionTest {
         assertIs<Outcome.Completed>(events.filterIsInstance<AgentEvent.Finished>().single().outcome)
         assertTrue(events.none { it is AgentEvent.Compacting || it is AgentEvent.Compacted }, "no summary on a backup with room left")
         assertEquals(2, backup.requests.size)
+    }
+
+    @Test
+    fun `a backup whose window can't be read still serves, compacting by the run's own setup`() = runTest {
+        val primary = Scripted(quota)
+        // 13,000 tokens: past 80% of the run's own 16,000.
+        val backup = Scripted(touch("c1", 13_000), summary, done)
+        val store = Store().apply { messages += task }
+        val events = loop(primary, backup, ownWindow = 16_000, store) { throw IllegalStateException("model list offline") }
+            .run(conversation, listOf(task)).toList()
+
+        assertIs<Outcome.Completed>(events.filterIsInstance<AgentEvent.Finished>().single().outcome)
+        assertEquals(null, events.filterIsInstance<AgentEvent.FellBack>().single().window)
+        assertEquals(1, events.filterIsInstance<AgentEvent.Compacted>().size, "the run's own threshold still applies")
+        assertEquals(3, backup.requests.size)
     }
 }

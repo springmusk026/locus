@@ -1396,14 +1396,26 @@ class AgentLoop(
                 servedBy = candidate.providerId to candidate.model
                 fellBackTo = candidate.label
                 vision = candidate.capabilities.vision
-                val own = candidate.window?.invoke()
+                val own = ownWindow(candidate)
                 // A run without compaction stays without; else the backup's setup, or the run's own when it has none.
-                Unit
+                if (config.compaction != null) compaction = own?.compaction ?: config.compaction
                 emit(AgentEvent.FellBack(from, candidate.label, reason.message.orEmpty(), passedOver.toList(), fit.unconfirmedLabel, own?.window))
                 return true
             }
             return false
         }
+    }
+
+    /**
+     * [candidate]'s own window ([FallbackModel.window]), or null when it has none or reading it failed: the backup
+     * still serves, on the run's own setup. Never fails the run; a cancelled run still stops.
+     */
+    private suspend fun ownWindow(candidate: FallbackModel): FallbackWindow? = try {
+        candidate.window?.invoke()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
     /**

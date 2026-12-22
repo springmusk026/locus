@@ -1993,6 +1993,8 @@ class AgentRunner @Inject constructor(
         val history = conversations.history(conversationId)
         val loop = turnLoop(conversationId, turn, history)
         val events = TurnEvents(conversationId, turn.provider)
+        // Each turn starts on its own model: a backup an earlier turn of this job fell back to no longer serves (#765).
+        update(conversationId) { it.copy(servedWindow = null, fellBack = false) }
         streamTurn(conversation, loop, events, modelContext(history), resume)
 
         // Side jobs aren't urgent: while the phone is hot or in battery saver they wait (DeferredWork).
