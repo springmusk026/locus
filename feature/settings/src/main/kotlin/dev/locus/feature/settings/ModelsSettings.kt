@@ -878,7 +878,7 @@ internal fun GgufModelChoices(rows: List<GgufRow>, selected: String, onSelect: (
                 SupportingText(stringResource(if (m.tools) R.string.settings_models_gguf_tools else R.string.settings_models_gguf_chat_only))
                 row.ramWarning?.let { Text(it, style = LocusType.supporting, color = Locus.colors.caution) }
                 // Over Play's background memory limit (#658): a note under the RAM warning; not for a model refused as too large.
-                row.background?.takeIf { !row.tooLarge }?.let { Text(it.text(LocalResources.current), style = LocusType.supporting, color = Locus.colors.caution) }
+                row.background?.takeIf { !row.tooLarge }?.let { Text(it.text(LocalResources.current), style = LocusType.supporting, color = Locus.colors.onCautionContainer) }
             }
         }
     }
