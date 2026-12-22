@@ -46,7 +46,6 @@ state-colour-text	core/ui/src/main/kotlin/dev/locus/core/ui/PromptSheets.kt	2
 state-colour-text	core/ui/src/main/kotlin/dev/locus/core/ui/ReachMeSheet.kt	2
 state-colour-text	core/ui/src/main/kotlin/dev/locus/core/ui/TelegramSheet.kt	2
 state-colour-text	core/ui/src/main/kotlin/dev/locus/core/ui/WorkflowSheets.kt	2
-state-colour-text	feature/chat/src/main/kotlin/dev/locus/feature/chat/ChatScreen.kt	1
 state-colour-text	feature/chat/src/main/kotlin/dev/locus/feature/chat/ProjectEditorScreen.kt	1
 state-colour-text	feature/chat/src/main/kotlin/dev/locus/feature/chat/ProjectRulesScreen.kt	1
 state-colour-text	feature/chat/src/main/kotlin/dev/locus/feature/chat/RuleNoteUi.kt	1
