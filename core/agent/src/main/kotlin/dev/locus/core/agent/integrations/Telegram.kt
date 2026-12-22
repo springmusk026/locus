@@ -1,6 +1,7 @@
 package dev.locus.core.agent.integrations
 
 import dev.locus.core.agent.ToolException
+import dev.locus.core.model.SplitSecrets
 import io.ktor.client.HttpClient
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -87,9 +88,10 @@ object Telegram {
 
     /** Removes the token (and anything shaped like one) from text that might be shown or logged. */
     fun scrub(text: String, token: String?): String {
-        var out = text
+        // One split by characters a person can't see first (#836).
+        var out = SplitSecrets.values(text, listOfNotNull(token?.trim()?.ifEmpty { null }), "<token>", 1)
         if (!token.isNullOrBlank()) out = out.replace(token.trim(), "<token>")
-        return out.replace(TOKEN_ANYWHERE, "<token>")
+        return SplitSecrets.pattern(out, TOKEN_ANYWHERE, 0, "<token>").replace(TOKEN_ANYWHERE, "<token>")
     }
 
     /**
