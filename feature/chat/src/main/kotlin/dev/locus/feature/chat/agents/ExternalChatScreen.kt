@@ -48,12 +48,9 @@ import dev.locus.feature.chat.LinkContext
 import dev.locus.feature.chat.LocalOpenWorkspaceFile
 import dev.locus.feature.chat.R
 import dev.locus.feature.chat.SearchFocusEffect
-import dev.locus.feature.chat.rememberAddToHome
-import dev.locus.feature.chat.rememberChatLockButton
 import dev.locus.feature.chat.rememberComposerMentions
 import dev.locus.feature.chat.rememberReadAloud
 import dev.locus.feature.chat.rememberTranscriptFollower
-import dev.locus.feature.chat.rememberWaitingChats
 import dev.locus.feature.chat.stopOnEscape
 import kotlinx.coroutines.launch
 
@@ -74,13 +71,14 @@ fun ExternalChatRoute(
     draft: String? = null,
     /** Open at this transcript item (a search result). */
     focusMessageId: String? = null,
-    /** Dictate into the box on arrival (the Voice shortcut). */
+    /** Open voice mode on arrival, once (the Voice shortcut, or the Talk to Locus tile in a chat given to an agent). */
     startVoice: Boolean = false,
     /** Opens the chat's project (the chip under the title). */
     onOpenProject: (String) -> Unit = {},
     viewModel: ExternalChatViewModel = hiltViewModel<ExternalChatViewModel, ExternalChatViewModel.Factory>(key = chatId) { it.create(chatId) },
     mentionsViewModel: ComposerMentionsViewModel = hiltViewModel(key = "external-mentions:$chatId"),
-    /** Report and hide for the agent's replies (docs/design/report-reply.md). */
+    /** Settings → Voice, for voice mode. */
+    voiceSettingsViewModel: AgentVoiceSettingsViewModel = hiltViewModel(),
 ) {
     // Apart from the live reply and the terminals' output, which only the parts that show them read.
     val state by viewModel.screen.collectAsStateWithLifecycle()
@@ -104,17 +102,14 @@ fun ExternalChatRoute(
     val where = header?.where
     val mentionScope = (where as? ExternalWhere.Phone)?.folder?.takeIf { it.isNotEmpty() }?.let { ChatScopeSpec(header?.projectId ?: it, it, MemoryScope.PROJECT_AND_GLOBAL) }
     val mentions = rememberComposerMentions(mentionsViewModel, mentionScope).takeIf { where is ExternalWhere.Phone }
-    val chrome = ExternalChrome(
-        title = title, chatId = chatId,
-        lockButton = rememberChatLockButton(chatId), addToHome = rememberAddToHome(chatId),
-        waiting = rememberWaitingChats(chatId),
-        onOpenWaiting = onOpenChat,
-        onOpenProject = onOpenProject,
-        onSaveExport = viewModel::saveExport, fullText = viewModel::fullTextOf,
-        focusMessageId = focusMessageId,
-    )
+    val chrome = rememberExternalChrome(chatId, title, viewModel, onOpenChat, onOpenProject, focusMessageId)
+    // Voice mode (docs/design/voice-mode.md, "Coding-agent chats"): over the chat, talking to this chat's agent.
+    val voice = rememberAgentVoice(startVoice)
+    val voiceSettings by voiceSettingsViewModel.voice.collectAsStateWithLifecycle()
+    val actions = remember(viewModel) { externalActions(viewModel, onBack, onOpenTerminal, onOpenLinux, onOpenWorkspaceFile, onOpenChat, onSwitchChat) }
     AgentReplyReports(chatId, deleteFailed = viewModel.deleteFailed) {
     CompositionLocalProvider(LocalOpenWorkspaceFile provides { path -> onOpenWorkspaceFile(path, null) }) {
+    AgentVoiceOver(voice, state, header?.spec?.name, actions, voiceSettings, onSend = viewModel::sendSpoken) {
         ExternalChatScreen(
             header = header,
             found = found,
@@ -124,7 +119,7 @@ fun ExternalChatRoute(
             install = install?.takeIf { it.agentId == header?.spec?.id },
             signIn = signIn,
             // Any file goes: a picture as a picture when the agent takes those, else a copy in its folder it reads.
-            actions = remember(viewModel) { externalActions(viewModel, onBack, onOpenTerminal, onOpenLinux, onOpenWorkspaceFile, onOpenChat, onSwitchChat) },
+            actions = actions,
             initialText = remember(viewModel) { viewModel.savedDraft ?: draft.orEmpty() },
             others = others,
             attachNotice = attachNotice,
@@ -138,12 +133,14 @@ fun ExternalChatRoute(
             terminals = remember(terminals) { { terminals.value } },
             liveSteps = remember(liveSteps) { { liveSteps.value } },
             chrome = chrome,
-            listenOnOpen = startVoice,
+            voice = voice,
             onOpenWorkspaceFile = onOpenWorkspaceFile,
         )
     }
     }
+    }
 }
+
 
 /** The chat list's message when the chat couldn't be deleted ([ExternalChatViewModel.deleteFailed]). */
 @Composable
@@ -277,8 +274,8 @@ internal fun ExternalChatScreen(
     /** The thought being written and running tool calls' output; a lambda for the same reason. */
     liveSteps: () -> ExternalLiveSteps = { state.liveSteps },
     chrome: ExternalChrome = ExternalChrome(),
-    /** Dictate into the box on arrival (the Voice shortcut). */
-    listenOnOpen: Boolean = false,
+    /** Voice mode: opened from the mic's long-press and the + sheet; while it's open, read-aloud stops. */
+    voice: AgentVoiceOpen? = null,
     /** Opens a workspace file (relative path) at a line: a file link in a reply. */
     onOpenWorkspaceFile: (String, Int?) -> Unit = { _, _ -> },
     feedbackState: LocusFeedbackState = rememberLocusFeedbackState(),
@@ -322,7 +319,7 @@ internal fun ExternalChatScreen(
                     onOption = { o -> ui.sheet = if (o == null) MODE_SHEET else OPTION_SHEET + o.id },
                     onToggle = { o, on -> actions.onOption(o.id, on.toString()) },
                     switchTo = rememberAgentSwitch(header, shown, others, setText, actions.onSwitch),
-                    listenOnOpen = listenOnOpen,
+                    onVoiceMode = voice?.opener,
                     // The agent's own `/context` wins: it can say more about its context than Locus can.
                     onContext = { ui.sheet = CONTEXT_SHEET }.takeIf { shown.commands.none { it.word.equals(CONTEXT_SHEET, ignoreCase = true) } },
                 )
@@ -346,7 +343,7 @@ internal fun ExternalChatScreen(
         val extras = TranscriptExtras(files, ExternalToolActions(actions.onStopTerminal, actions.onOpenFile), fullTexts)
         val live = LiveParts(streamingText, terminals, liveSteps, rowProbe)
         val queueRow = queueRowActions(edit, text, setText, actions.queue)
-        val body = BodyParts(rows, list, extras, live, ui.flashKey, follower, onPick = setText, openFile = rememberFileOpener(header?.where, onOpenWorkspaceFile), queue = queueRow)
+        val body = BodyParts(rows, list, extras, live, ui.flashKey, follower, onPick = setText, openFile = rememberFileOpener(header?.where, onOpenWorkspaceFile), queue = queueRow, voiceActive = voice?.open == true)
         ChatBody(header, found, shown, actions, padding, body)
     }
     if (header != null) AgentSheets(header, shown, actions, sessions, ui.sheet, UsagePlan(plan, now, chatCredits)) { ui.sheet = null }
@@ -395,6 +392,8 @@ internal class BodyParts(
     val openFile: ((String) -> Boolean)? = null,
     /** The queued bubbles' buttons. */
     val queue: QueueRowActions = QueueRowActions(),
+    /** Voice mode is open over the chat: read-aloud stops. */
+    val voiceActive: Boolean = false,
 )
 
 @Composable
@@ -427,6 +426,8 @@ private fun ChatBody(
         )
         else -> {
             val readAloud = rememberReadAloud()
+            // Voice mode speaks instead: the chat's read-aloud stops while it's open.
+            LaunchedEffect(body.voiceActive) { if (body.voiceActive) readAloud.stop() }
             // The hosts the user named in this chat count as theirs for its links, as in a Locus chat.
             val links = remember(state.transcript.items, body.openFile) {
                 LinkContext(outsideContent = true, namedHosts = userHosts(state.transcript.items), openFile = body.openFile)

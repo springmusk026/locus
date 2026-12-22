@@ -413,10 +413,9 @@ fun ChatRoute(
     }
     if (voiceOpen) {
         dev.locus.feature.chat.voice.VoiceMode(
-            state = state,
+            view = dev.locus.feature.chat.voice.voiceView(state, dev.locus.feature.chat.voice.rememberVoiceWords()),
             settings = state.voice,
-            onSend = send,
-            onAnswer = viewModel::answer,
+            agent = dev.locus.feature.chat.voice.chatVoiceAgent(send, viewModel::answer),
             blocked = voiceBlocked(sendWarning, heatHold),
             onExit = { voiceOpen = false },
         )

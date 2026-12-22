@@ -44,7 +44,13 @@ import dev.locus.feature.chat.R
  * unanswered (cancel). Nothing is sent that the form's schema refuses; the field says why.
  */
 @Composable
-internal fun ExternalQuestionCard(question: ExternalQuestion, agentName: String, actions: ExternalQuestionActions) {
+internal fun ExternalQuestionCard(
+    question: ExternalQuestion,
+    agentName: String,
+    actions: ExternalQuestionActions,
+    /** Values filled in by voice mode (a spoken answer): shown in the fields, which the user can still change. */
+    suggested: VoiceSuggestion? = null,
+) {
     val brand = androidx.compose.material3.MaterialTheme.colorScheme.primary
     LocusCard(
         Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs),
@@ -68,15 +74,18 @@ internal fun ExternalQuestionCard(question: ExternalQuestion, agentName: String,
         when {
             request.mode == AcpElicitation.Mode.URL -> LinkBody(question, agentName, actions)
             !request.answerable -> Unsupported(question, agentName, actions)
-            else -> FormBody(question, actions)
+            else -> FormBody(question, actions, suggested)
         }
     }
 }
 
 @Composable
-private fun FormBody(question: ExternalQuestion, actions: ExternalQuestionActions) = Column(Modifier.fillMaxWidth()) {
+private fun FormBody(question: ExternalQuestion, actions: ExternalQuestionActions, suggested: VoiceSuggestion?) = Column(Modifier.fillMaxWidth()) {
     val request = question.request
-    var values by remember(question.id) { mutableStateOf(startValues(request)) }
+    var values by remember(question.id) { mutableStateOf(startValues(request).let { v -> suggested?.applyTo(v) ?: v }) }
+    // A new spoken answer goes into the fields; what the user changed since stays where voice didn't fill.
+    // Each fill counts ([VoiceSuggestion.seq]): the same answer said again after a change on the card still goes in.
+    androidx.compose.runtime.LaunchedEffect(question.id, suggested?.seq) { suggested?.let { values = it.applyTo(values) } }
     // What's typed in number fields, as typed: "1." is on the way to a number, not one yet.
     var typed by remember(question.id) { mutableStateOf(request.fields.filterIsInstance<AcpElicitField.Number>().associate { f -> f.name to values[f.name].shown() }) }
     var tried by remember(question.id) { mutableStateOf(false) }
