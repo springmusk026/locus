@@ -61,6 +61,11 @@ class RestoreSwapTest {
             step()
             super.delete(file)
         }
+
+        override fun replace(from: File, to: File) {
+            step()
+            super.replace(from, to)
+        }
     }
 
     private class World(val root: File) {
@@ -132,6 +137,8 @@ class RestoreSwapTest {
         val w = world().apply { stageBackup() }
         val fs = FaultFs()
         assertTrue(w.restore(fs).apply())
+        // Room opened the restored database: only then do the previous files go (#744).
+        w.restore().databaseOpened()
         assertEquals(restored, w.snapshot())
         assertTrue(fs.commitStep > 0)
         return fs.steps to fs.commitStep
@@ -142,6 +149,7 @@ class RestoreSwapTest {
         for (make in listOf(::fullWorld, ::sparseWorld)) {
             val w = make().apply { stageBackup() }
             assertTrue(w.restore().apply())
+            w.restore().databaseOpened()
             assertEquals(restored, w.snapshot())
             assertFalse(File(w.root, "no_backup/restore").exists())
             assertNull(w.restore().failure())
@@ -177,6 +185,7 @@ class RestoreSwapTest {
                     assertTrue(applied, "step $k of $steps")
                     assertNull(w.restore().failure())
                     w.restore().apply()
+                    w.restore().databaseOpened()
                     assertEquals(restored, w.snapshot(), "step $k of $steps")
                     assertFalse(File(w.root, "no_backup/restore").exists(), "step $k")
                 }
@@ -198,6 +207,7 @@ class RestoreSwapTest {
                 // The next process. A crash before step 1 (CONFIRMED → STARTED) is a crash before the
                 // attempt began, so the restore runs then; after it, it's never attempted twice.
                 val applied = w.restore().apply()
+                w.restore().databaseOpened()
                 val rolledBack = k in 2..commit
                 if (rolledBack) {
                     assertFalse(applied, "crash at step $k of $steps")
@@ -366,6 +376,7 @@ class RestoreSwapTest {
             }
         }
         assertTrue(w.restore(fs).apply())
+        w.restore().databaseOpened()
         assertEquals(restored, w.snapshot())
     }
 

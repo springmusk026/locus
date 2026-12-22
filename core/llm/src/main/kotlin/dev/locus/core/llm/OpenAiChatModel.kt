@@ -38,6 +38,8 @@ class OpenAiChatModel(
     private val observer: ResponseObserver? = null,
     /** Reads attached files for the request; the app reads workspace files through the workspace (#597). */
     private val attachments: AttachmentReader = AttachmentReader.NoFollow,
+    /** Estimates Gemini 4's cache writes on Gemini's compatible endpoint, by its clock ([GeminiCacheWrites]). */
+    private val cacheWrites: GeminiCacheWrites = GeminiCacheWrites(),
 ) : ChatModel {
 
     override val format = ApiFormat.OPENAI_CHAT
@@ -46,6 +48,8 @@ class OpenAiChatModel(
     private val idRule = WireIds.chatRule(config.baseUrl, config.model)
 
     override fun stream(request: ChatRequest): Flow<ChatEvent> = flow {
+        // Gemini 4's estimated writes go by when the request is made.
+        val at = cacheWrites.now()
         val retries = Retries(request)
         while (true) {
             var again = false
@@ -70,7 +74,7 @@ class OpenAiChatModel(
                 }
                 response.throwIfFailed(config.name)
                 if (retries.loose) emit(ChatEvent.StrictOff)
-                val acc = StreamAccumulator(CallIds.used(request.messages))
+                val acc = StreamAccumulator(CallIds.used(request.messages), at)
                 var done = false
                 response.forEachSseEvent { sse ->
                     val data = sse.data.trim()
@@ -444,6 +448,8 @@ class OpenAiChatModel(
     private inner class StreamAccumulator(
         /** The ids the chat's earlier calls have: a server that repeats one (or sends none) gets a fresh one ([CallIds]). */
         private val usedIds: Set<String> = emptySet(),
+        /** When the request was made, for Gemini 4's estimated cache writes. */
+        private val sentAt: Long = 0L,
     ) {
         /** Made-up ids of this reply: `call_<random>_<n>`, never the same in two replies (#521). */
         private val idPrefix = CallIds.replyPrefix()
@@ -549,7 +555,8 @@ class OpenAiChatModel(
                     else -> StopReason.OTHER
                 },
                 format = ApiFormat.OPENAI_CHAT,
-                usage = usage?.let(::tokenUsage),
+                // Gemini's compatible endpoint reports no cache writes; Gemini 4's are estimated there (GeminiCacheWrites).
+                usage = usage?.let { u -> cacheWrites.forCompatible(tokenUsage(u), u, config.baseUrl, config.model, sentAt) },
                 rawPayload = rawPayload(calls.values.mapIndexedNotNull { i, call -> call.extra?.let { toolCalls[i].id to it } }),
             )
         }

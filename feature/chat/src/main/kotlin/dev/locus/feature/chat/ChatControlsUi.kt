@@ -116,6 +116,8 @@ internal fun BudgetSheet(
                 budgetLimits(LocalResources.current, meter)?.let {
                     SupportingText(stringResource(R.string.chat_budget_limits, it))
                 }
+                // Gemini 4's cache writes, and so part of the cost, are Locus's estimate (core/llm GeminiCacheWrites).
+                if (meter.writesEstimated && meter.costUsd != null) SupportingText(stringResource(R.string.chat_budget_writes_estimated))
             }
             SectionNote(stringResource(R.string.chat_budget_next_task))
         }

@@ -37,6 +37,8 @@ object LocusStartup {
         diagnostics: dagger.Lazy<DiagnosticsRepository>,
         scope: CoroutineScope,
     ) {
+        // After a restore, Room opens the restored database now: only then is the previous one deleted (docs/design/backup.md).
+        scope.launch(Dispatchers.IO) { backup.get().confirmRestoredDatabase() }
         if (rescheduleTasks) backup.get().rescheduleTasks()
         // A backup's plaintext database snapshot and a discarded restore stage that a process death left behind.
         scope.launch(Dispatchers.IO) { backup.get().cleanUpAfterDeath() }

@@ -80,6 +80,12 @@ enum class AgentPhoneStatus {
     RUNNING,
 }
 
+/**
+ * [ExternalAgents.create] refused the chat: the agent isn't known (a custom agent removed meanwhile), or the project
+ * isn't linked to the machine asked for. An [IllegalArgumentException] as before, so callers that catch that still do.
+ */
+class AgentRefusedException(message: String) : IllegalArgumentException(message)
+
 /** An external-agent chat in a list: its title, its agent, and where it runs ([hostId] null: the phone). */
 data class ExternalChatInfo(
     val id: String,
@@ -573,12 +579,12 @@ class ExternalAgents @Inject constructor(
      */
     suspend fun create(agentId: String, projectId: String?, hostId: String?, sessionId: String? = null, title: String? = null): String {
         val s = settings.current()
-        val spec = AgentCatalog.find(agentId, s.customAgents) ?: throw IllegalArgumentException("Unknown agent $agentId")
+        val spec = AgentCatalog.find(agentId, s.customAgents) ?: throw AgentRefusedException("Unknown agent $agentId")
         val project = projects.get(projectId)
         val cwd = if (hostId == null) {
             ExternalWhere.Phone(project?.folder.orEmpty()).cwd
         } else {
-            val remote = projectId?.let { s.projectRemotes[it] }?.takeIf { it.hostId == hostId } ?: throw IllegalArgumentException("The project isn't linked to that machine.")
+            val remote = projectId?.let { s.projectRemotes[it] }?.takeIf { it.hostId == hostId } ?: throw AgentRefusedException("The project isn't linked to that machine.")
             remote.folder
         }
         val id = UUID.randomUUID().toString()
@@ -673,7 +679,7 @@ class ExternalAgents @Inject constructor(
         // Back in the chat before its agent was stopped: it keeps running.
         leaving.remove(chatId)?.cancel()
         sessions[chatId]?.let { return@withLock it }
-        transcripts.sweepOnce()
+        transcripts.sweepOnce { withContext(Dispatchers.IO) { agentFiles.sweep { id -> conversations.get(id) != null } } }
         val row = transcripts.row(chatId) ?: return@withLock null
         val s = settings.current()
         val spec = AgentCatalog.find(row.agentId, s.customAgents) ?: return@withLock null
@@ -746,7 +752,7 @@ class ExternalAgents @Inject constructor(
     suspend fun transcript(chatId: String): ExternalTranscript? =
         sessions[chatId]?.state?.value?.transcript ?: transcripts.row(chatId)?.let { transcripts.read(chatId, it.transcript) }
 
-    /** Deletes the chat: stops its agent, then its rows (the transcript goes with the conversation). */
+    /** Deletes the chat: stops its agent, then its rows (the transcript goes with the conversation) and its copies of Linux files. */
     suspend fun delete(chatId: String) = sessionLock.withLock {
         // Under the sessions' lock: an [open] of this chat (its screen, a notification's tap) can't make a session for it
         // mid-delete and start its agent again.
@@ -758,7 +764,7 @@ class ExternalAgents @Inject constructor(
         queues.save(chatId, emptyList())
         runs.busy(chatId, false)
         conversations.delete(chatId)
-        transcripts.forget(chatId)
+        transcripts.forget(chatId) { agentFiles.forget(chatId) }
     }
 
 

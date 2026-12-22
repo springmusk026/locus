@@ -92,6 +92,7 @@ fun SettingsRoute(
         // Saved, then checked with no paid request; how it went shows once the provider answers (#553).
         onSaveProvider = { config, key, network, backups -> viewModel.saveProvider(config, key, network, backups, check = true) },
         onSetFallbacks = { viewModel.setFallbackModels(it) },
+        onSwitchRetiring = { viewModel.switchRetiredModel(it) },
         onDeleteProvider = viewModel::deleteProvider,
         onUseModelEffort = { viewModel.useModelDefaultEffort(it) },
         onKeepEffort = { viewModel.keepProviderEffort(it) },
@@ -197,6 +198,8 @@ internal fun SettingsScreen(
     onCheckMcp: () -> Unit = {},
     onSaveProvider: (ProviderConfig, String?, NetworkSecretEdits, String?) -> Unit,
     onSetFallbacks: (List<dev.locus.core.model.ModelRef>) -> Unit = {},
+    /** A retirement warning's Switch, on Models, Helper model & extras and Permissions (docs/design/model-retirements.md). */
+    onSwitchRetiring: (RetiringModel) -> Unit = {},
     onDeleteProvider: (String) -> Unit,
     onSetDefault: (String) -> Unit,
     onSetPolicy: (ToolRow, ToolPolicy) -> Unit,
@@ -304,11 +307,12 @@ internal fun SettingsScreen(
                 onOpenAgents = onOpenAgents,
                 connectionTests = connectionTests,
                 connectionTestActions = connectionTestActions,
+                onSwitchRetiring = onSwitchRetiring,
             )
             SettingsPage.Extras -> ExtrasSettings(
                 state, onBack = back,
                 onSetHelper = onSetHelper, onSetAutoTitle = onSetAutoTitle, onSetSuggest = onSetSuggest, onSetReflect = onSetReflect,
-                onSetPrompt = onSetPrompt, onListModels = onListModels,
+                onSetPrompt = onSetPrompt, onListModels = onListModels, onSwitchRetiring = onSwitchRetiring,
             )
             SettingsPage.Agent -> AgentSettings(
                 state, onBack = back, onSaveInstructions = onSaveInstructions, onOpenAgentSetup = onOpenAgentSetup, onSetTaskBudget = onSetTaskBudget,
@@ -320,6 +324,7 @@ internal fun SettingsScreen(
                 onSetReviewerMode = onSetReviewerMode, onSetReviewerOutward = onSetReviewerOutward,
                 onRevoke = onRevokeRemembered,
                 onRestore = onRestoreRemembered,
+                onSwitchRetiring = onSwitchRetiring,
             )
             SettingsPage.Integrations -> IntegrationsSettings(state, onBack = back, onSetIntegrationKey = onSetIntegrationKey, onOpenConnectors = onOpenConnectors, onUseMcpTemplate = onUseMcpTemplate, onSetUseMcp = onSetUseMcp, onCheckMcp = onCheckMcp, telegram = telegram, email = email, reachMe = reachMe)
             SettingsPage.Ssh -> SshSettings(state, onBack = back, onProbe = onProbe, onSaveSsh = onSaveSsh, onDeleteSsh = onDeleteSsh)

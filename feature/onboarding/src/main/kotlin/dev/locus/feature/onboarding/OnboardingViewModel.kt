@@ -752,7 +752,7 @@ class OnboardingViewModel @Inject constructor(
             // On-device models load into memory on first use, which takes a while.
             val reply = withTimeout(if (provider.format == ApiFormat.ON_DEVICE) 180_000 else 60_000) {
                 var text = ""
-                model.stream(ChatRequest(system = "", messages = listOf(message), tools = emptyList())).collect { e ->
+                model.stream(ChatRequest(system = "", messages = listOf(message), tools = emptyList(), oneOff = true)).collect { e ->
                     if (e is ChatEvent.Completed) text = e.turn.text
                 }
                 text.trim().take(200)

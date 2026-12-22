@@ -382,6 +382,80 @@ class UpdatesTest {
         assertEquals(UpdateState.ReadyToInstall(release), updates.state.value)
     }
 
+    /** A downloaded update handed to the installer. */
+    private suspend fun TestGraph.installing(): Pair<Updates, Release> {
+        val updates = available()
+        val release = (updates.state.value as UpdateState.Available).release
+        updates.runDownload(release)
+        updates.install()
+        return updates to release
+    }
+
+    @Test fun `a real cancel stays a cancel where Android reports verification`() = runTest {
+        val (updates, release) = graph().apply { github() }.installing()
+        updates.onInstallResult(PackageInstaller.STATUS_FAILURE_ABORTED, null, DeveloperVerification.NotReported)
+        assertEquals(UpdateState.Failed(UpdateProblem.InstallCancelled, release), updates.state.value)
+    }
+
+    @Test fun `an abort on older Android can't tell a cancel from a block`() = runTest {
+        val (updates, release) = graph().apply { github() }.installing()
+        updates.onInstallResult(PackageInstaller.STATUS_FAILURE_ABORTED, null, DeveloperVerification.CannotTell)
+        assertEquals(UpdateState.Failed(UpdateProblem.InstallCancelledOrBlocked, release), updates.state.value)
+    }
+
+    @Test fun `a failed developer verification says so`() = runTest {
+        val (updates, release) = graph().apply { github() }.installing()
+        updates.onInstallResult(PackageInstaller.STATUS_FAILURE_ABORTED, null, DeveloperVerification.Blocked)
+        assertEquals(UpdateState.Failed(UpdateProblem.VerificationBlocked, release), updates.state.value)
+        updates.onInstallResult(PackageInstaller.STATUS_FAILURE_ABORTED, null, DeveloperVerification.NoNetwork)
+        assertEquals(UpdateState.Failed(UpdateProblem.VerificationNoNetwork, release), updates.state.value)
+        updates.onInstallResult(PackageInstaller.STATUS_FAILURE_ABORTED, null, DeveloperVerification.Unknown)
+        assertEquals(UpdateState.Failed(UpdateProblem.VerificationUnknown, release), updates.state.value)
+    }
+
+    @Test fun `the verification reason decides whatever failure status comes with it`() = runTest {
+        val (updates, release) = graph().apply { github() }.installing()
+        updates.onInstallResult(PackageInstaller.STATUS_FAILURE, "verification failed", DeveloperVerification.Blocked)
+        assertEquals(UpdateState.Failed(UpdateProblem.VerificationBlocked, release), updates.state.value)
+        updates.onInstallResult(PackageInstaller.STATUS_FAILURE_BLOCKED, null, DeveloperVerification.NoNetwork)
+        assertEquals(UpdateState.Failed(UpdateProblem.VerificationNoNetwork, release), updates.state.value)
+        updates.onInstallResult(PackageInstaller.STATUS_FAILURE_INVALID, "bad apk", DeveloperVerification.Unknown)
+        assertEquals(UpdateState.Failed(UpdateProblem.VerificationUnknown, release), updates.state.value)
+        // Without a reason, the status maps as before.
+        updates.onInstallResult(PackageInstaller.STATUS_FAILURE_STORAGE, null, DeveloperVerification.CannotTell)
+        assertEquals(UpdateState.Failed(UpdateProblem.Storage, release), updates.state.value)
+        updates.onInstallResult(PackageInstaller.STATUS_FAILURE_INVALID, "bad apk", DeveloperVerification.NotReported)
+        assertEquals(UpdateState.Failed(UpdateProblem.InstallFailed("bad apk"), release), updates.state.value)
+    }
+
+    @Test fun `a success is a success, whatever the verification says`() = runTest {
+        val (updates, release) = graph().apply { github() }.installing()
+        updates.onInstallResult(PackageInstaller.STATUS_SUCCESS, null, DeveloperVerification.CannotTell)
+        assertEquals(UpdateState.UpToDate("0.1.5"), updates.state.value)
+        assertFalse(updates.hasDownload(release))
+    }
+
+    @Test fun `a blocked install is Install unknown apps only when that's off`() = runTest {
+        val g = graph().apply { github() }
+        val (updates, release) = g.installing()
+        updates.onInstallResult(PackageInstaller.STATUS_FAILURE_BLOCKED, null)
+        assertEquals(UpdateState.Failed(UpdateProblem.InstallBlocked, release), updates.state.value)
+        g.updatePlatform.installAllowed = false
+        updates.onInstallResult(PackageInstaller.STATUS_FAILURE_BLOCKED, null)
+        assertEquals(UpdateState.Failed(UpdateProblem.InstallNotAllowed, release), updates.state.value)
+    }
+
+    @Test fun `Try again after a verification with no connection installs the kept download again`() = runTest {
+        val g = graph().apply { github() }
+        val (updates, release) = g.installing()
+        updates.onInstallResult(PackageInstaller.STATUS_FAILURE_ABORTED, null, DeveloperVerification.NoNetwork)
+        assertTrue(updates.hasDownload(release))
+        updates.retry()
+        assertEquals(UpdateState.Installing(release), updates.state.value)
+        assertEquals(2, g.updatePlatform.installs.size)
+        assertEquals("locus-v0.1.5-arm64-v8a.apk", g.updatePlatform.installs.last().name)
+    }
+
     @Test fun `cancelling a download goes back to the offer`() = runTest {
         val g = graph().apply { github() }
         val updates = g.available()

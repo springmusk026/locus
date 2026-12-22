@@ -124,8 +124,11 @@ data class ReceiptHelper(val label: String, val model: String?, val cost: Receip
  */
 data class ReceiptPlan(val models: List<String>, val cost: ReceiptCost?, val requests: Int)
 
-/** Estimated dollars. [partial]: some requests went to models without a known price, so it's a floor. */
-data class ReceiptCost(val usd: Double, val partial: Boolean)
+/**
+ * Estimated dollars. [partial]: some requests went to models without a known price, so it's a floor. [writesEstimated]:
+ * some requests' cache writes are Locus's estimate from the prompt size (Gemini 4, which doesn't report them).
+ */
+data class ReceiptCost(val usd: Double, val partial: Boolean, val writesEstimated: Boolean = false)
 
 /**
  * One build, test or check run: [messageId] and [callId] find its card in the chat. [passed] null: it timed out.

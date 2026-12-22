@@ -428,4 +428,11 @@
     <!-- Atop the sheet for a task_draft drafted after the chat read outside content; %1$s is what it read ("a web page"). -->
     <string name="tasks_sheet_tainted_title">Drafted after reading outside content</string>
     <string name="tasks_sheet_tainted">The agent drafted this after reading %1$s, which can tell it what to write. Check the prompt is what you asked for: every run follows it.</string>
+    <!-- On a task's row when the model its runs inherit retires: %1$s is the model ("GPT-4o"), %2$s the short label ("Retiring 14 Jan 2027", "Switched off"). -->
+    <string name="tasks_row_retirement">%1$s: %2$s</string>
+    <!-- After the retirement sentence on a task's row and editor; %1$s is the provider's name, %2$s the replacement model. A task stores no model of its own. -->
+    <string name="tasks_retirement_default">This task uses the default model of %1$s. Switching changes that default, so new chats use %2$s too.</string>
+    <!-- The same for a workflow task in a project that sets its own model; %1$s is the project's name, %2$s the replacement model. -->
+    <string name="tasks_retirement_project">This task runs in the project %1$s and uses its model. Switching changes the project\'s model, so its new chats use %2$s too.</string>
+    <string name="tasks_failure_switch_model">Couldn\'t switch the model.</string>
 </resources>

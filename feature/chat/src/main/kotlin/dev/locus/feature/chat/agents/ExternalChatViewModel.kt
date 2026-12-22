@@ -403,10 +403,23 @@ class ExternalChatViewModel @AssistedInject constructor(
         }
     }
 
-    /** Opens earlier session [info] as its own chat; [onOpen] gets the chat's id. */
+    /** An earlier session or a switch that [ExternalAgents] refused to open, for a message once; [refusedShown] clears it. */
+    private val _refused = MutableStateFlow(false)
+    val refused: StateFlow<Boolean> = _refused.asStateFlow()
+
+    fun refusedShown() {
+        _refused.value = false
+    }
+
+    /**
+     * Opens earlier session [info] as its own chat; [onOpen] gets the chat's id. An agent removed meanwhile opens nothing
+     * and [refused] says so.
+     */
     fun openSession(info: AcpSessionInfo, onOpen: (String) -> Unit) {
         viewModelScope.launch {
-            val id = external.openSession(chatId, info.sessionId, info.title) ?: return@launch
+            // The sheet closes too: it would cover the message.
+            val refuse = { _sessions.value = null; _refused.value = true }
+            val id = createdOrNull(refuse) { external.openSession(chatId, info.sessionId, info.title) } ?: return@launch
             _sessions.value = null
             onOpen(id)
         }
@@ -522,14 +535,15 @@ class ExternalChatViewModel @AssistedInject constructor(
 
     /**
      * A new chat with [agentId] in this chat's project, where this one runs (the same computer, or the phone), with
-     * [draft] in its box; [onOpen] opens it. This chat stays as it is.
+     * [draft] in its box; [onOpen] opens it. This chat stays as it is. An agent removed meanwhile, or a computer the
+     * project is no longer linked to, opens nothing, keeps the draft here and [refused] says so.
      */
     fun switchTo(agentId: String, draft: String, onOpen: (String, String?) -> Unit) {
         val s = session.value ?: return
         viewModelScope.launch {
             val projectId = conversations.get(chatId)?.projectId
             val host = (s.where as? ExternalWhere.Ssh)?.hostId
-            val id = runCatching { external.create(agentId, projectId, host) }.getOrNull() ?: return@launch
+            val id = runCatching { createdOrNull({ _refused.value = true }) { external.create(agentId, projectId, host) } }.getOrNull() ?: return@launch
             this@ExternalChatViewModel.draft.replace("")
             onOpen(id, draft.takeIf { it.isNotBlank() })
         }

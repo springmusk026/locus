@@ -1,7 +1,9 @@
 package dev.locus.core.data.backup
 
 import dev.locus.core.agent.AuditRedactor
+import dev.locus.core.agent.home.ConnectorDescriptions
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -13,6 +15,10 @@ import kotlinx.serialization.json.contentOrNull
  * goes in without its user and password, the values of key-like query parameters, and path parts that look like
  * a key; each is replaced by [REMOVED]. The connector on the phone is unchanged; after a restore, the user enters
  * its address again.
+ *
+ * The rest of the file that can repeat such a key goes the same way (#752): the `description` (one Locus wrote is
+ * rebuilt from the scrubbed address's host, see [ConnectorDescriptions.safe], and any address written in it is
+ * [scrub]bed), and a local server's `local.command` and `local.args` ([CommandLineSecrets]).
  */
 internal object ConnectorAddresses {
     const val REMOVED = "REMOVED"
@@ -26,7 +32,7 @@ internal object ConnectorAddresses {
     private const val MIN_MIXED_KEY = 20
     private val KEY_PART = Regex("[A-Za-z0-9_~.%-]+")
     private val UUID = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
-    private val KEY_NAMES = setOf("key", "code", "auth", "sid", "session", "pass", "pwd")
+    internal val KEY_NAMES = setOf("key", "code", "auth", "sid", "session", "pass", "pwd")
     private val json = Json { ignoreUnknownKeys = true }
 
     /** [item], a connector's file, with the keys in its address taken out; any other item as it is. */
@@ -40,13 +46,41 @@ internal object ConnectorAddresses {
         entry.startsWith("${BackupArchive.AGENT_HOME}/") && entry.endsWith(".json") &&
             entry.split('/').dropLast(1).any { it.startsWith("connectors") }
 
-    /** [bytes] (a connector's JSON) with its `baseUrl` [scrub]bed; null when nothing changes or it isn't such a file. */
+    /**
+     * [bytes] (a connector's JSON) with its `baseUrl` [scrub]bed, its `description` and a local server's command line
+     * cleaned the same way; null when nothing changes or it isn't such a file.
+     */
     fun scrubFile(bytes: ByteArray): ByteArray? {
-        val obj = runCatching { json.parseToJsonElement(bytes.decodeToString()) as? JsonObject }.getOrNull()
-        val url = (obj?.get("baseUrl") as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-        val scrubbed = url?.let(::scrub)?.takeIf { it != url }
-        return if (obj == null || scrubbed == null) null else JsonObject(obj + ("baseUrl" to JsonPrimitive(scrubbed))).toString().encodeToByteArray()
+        val obj = runCatching { json.parseToJsonElement(bytes.decodeToString()) as? JsonObject }.getOrNull() ?: return null
+        val url = obj.string("baseUrl")
+        val changes = buildMap {
+            val scrubbedUrl = url?.let(::scrub)
+            if (scrubbedUrl != null) put("baseUrl", JsonPrimitive(scrubbedUrl))
+            obj.string("description")?.let { put("description", JsonPrimitive(description(it, scrubbedUrl.orEmpty()))) }
+            (obj["local"] as? JsonObject)?.let { put("local", local(it)) }
+        }
+        val scrubbed = JsonObject(obj + changes)
+        return if (scrubbed == obj) null else scrubbed.toString().encodeToByteArray()
     }
+
+    /** A connector's [text] description: one Locus wrote rebuilt from [baseUrl]'s host, and every address in it [scrub]bed. */
+    private fun description(text: String, baseUrl: String): String =
+        ADDRESS.replace(ConnectorDescriptions.safe(text, baseUrl)) { scrub(it.value) }
+
+    /** A local server's part of the file with its `command` and `args` cleaned by [CommandLineSecrets]. */
+    private fun local(local: JsonObject): JsonObject {
+        val command = local.string("command")?.let { "command" to JsonPrimitive(CommandLineSecrets.line(it)) }
+        val args = (local["args"] as? JsonArray)?.let { list ->
+            val words = list.map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+            if (words.any { it == null }) null else "args" to JsonArray(CommandLineSecrets.args(words.filterNotNull()).map(::JsonPrimitive))
+        }
+        return JsonObject(local + listOfNotNull(command, args))
+    }
+
+    private fun JsonObject.string(key: String): String? = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+
+    /** An address in free text: a scheme, `://`, then up to the next space or quote, without a sentence's last punctuation. */
+    private val ADDRESS = Regex("""[A-Za-z][A-Za-z0-9+.-]{0,31}+://[^\s"'<>]*[^\s"'<>.,;:!?)\]]""")
 
     /** [url] without its user and password, key-like query values and key-like path parts; anything else as it was. */
     fun scrub(url: String): String {
@@ -69,7 +103,7 @@ internal object ConnectorAddresses {
         return if (keyLike && value.isNotEmpty()) "$name=$REMOVED" else parameter
     }
 
-    private fun looksLikeKey(part: String): Boolean {
+    internal fun looksLikeKey(part: String): Boolean {
         if (!KEY_PART.matches(part) || UUID.matches(part)) return false
         val mixed = part.any(Char::isUpperCase) && part.any(Char::isLowerCase) && part.any(Char::isDigit)
         return part.length >= MIN_LONG_KEY || (part.length >= MIN_MIXED_KEY && mixed)

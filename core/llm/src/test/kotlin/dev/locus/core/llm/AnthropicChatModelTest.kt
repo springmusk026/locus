@@ -148,6 +148,8 @@ class AnthropicChatModelTest {
         val stream = sse(
             null to """{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"t","name":"write_file","input":{}}}""",
             null to """{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"path\": \"a"}}""",
+            // Closed: a block left open at an early stop is half a call and is left out (AnthropicHistory.replyBlocks, #782).
+            null to """{"type":"content_block_stop","index":0}""",
             null to """{"type":"message_delta","delta":{"stop_reason":"max_tokens"}}""",
         )
         val turn = (AnthropicChatModel(RecordingEngine(body = stream).client, config, "key").stream(request).toList().last() as ChatEvent.Completed).turn

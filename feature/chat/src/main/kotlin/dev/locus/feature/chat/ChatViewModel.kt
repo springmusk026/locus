@@ -353,6 +353,11 @@ data class ModelPickerData(
     val yours: Map<String, dev.locus.core.model.PickerChoice> = emptyMap(),
     /** The provider new chats start on ([dev.locus.core.model.AppSettings.defaultProviderId]). */
     val defaultProviderId: String? = null,
+    /**
+     * When the sheet reads model retirements (docs/design/model-retirements.md), to the UTC day: retirements change
+     * phase at 00:00 UTC, so the day is enough and the state stays equal within it. Null labels none.
+     */
+    val retirementsAt: java.time.Instant? = null,
 )
 
 /** Each provider's "your models" for the sheet, from the settings and the lists loaded so far. */
@@ -371,6 +376,11 @@ data class ChatTokens(
     val totalCacheWritten: Long = 0,
     /** The latest requests' cache use, oldest first, so cache hits can be checked step by step. */
     val recentSteps: List<StepCache> = emptyList(),
+    /**
+     * Some of [totalCacheWritten] is Locus's estimate from the prompt size: Gemini 4 replies, whose writes Google
+     * doesn't report ([dev.locus.core.llm.GeminiCacheWrites]).
+     */
+    val writesEstimated: Boolean = false,
 ) {
     val fraction: Float? get() = window?.takeIf { it > 0 }?.let { (context.toFloat() / it).coerceIn(0f, 1f) }
 }
@@ -465,7 +475,11 @@ class ChatViewModel @AssistedInject constructor(
     private val taskDrafts: dev.locus.core.data.tasks.TaskDraftMarks? = null,
     /** What another app shared into this chat's draft (#709); null in tests that don't need it. */
     private val sharedDrafts: dev.locus.core.data.repository.SharedDrafts? = null,
+    /** Model retirements' clock and dismissed banners (docs/design/model-retirements.md); null: the wall clock, kept in memory. */
+    retirementNotices: dev.locus.core.data.repository.RetirementNotices? = null,
 ) : ViewModel() {
+    private val retirements = retirementNotices ?: dev.locus.core.data.repository.RetirementNotices(null)
+
     /** Services to suggest stopping while the phone is critically hot (never stopped without the user). */
     val heatServices: StateFlow<List<String>> = linuxHeat?.suggestion ?: MutableStateFlow(emptyList())
 
@@ -495,6 +509,40 @@ class ChatViewModel @AssistedInject constructor(
         .catch { emit(null) }
         .flowOn(compute)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), null)
+
+    /**
+     * The chat's model near or past its retirement day, for the dock's banner (docs/design/model-retirements.md); null
+     * when it isn't, or the banner was dismissed for this chat in this phase. Only [switchRetiredModel] changes the model.
+     */
+    val retirementNotice: StateFlow<ChatRetirementNotice?> = combine(
+        conversations.observe(conversationId),
+        settings.settings,
+        retirements.dismissed(conversationId),
+        directory.lists,
+        directory.catalog,
+    ) { chat, s, dismissed, lists, catalog ->
+        val provider = s.provider(chat?.providerId)
+        val model = provider?.effectiveModel(chat?.modelOverride).orEmpty()
+        val shown = provider?.let(::chatProvider)
+        chatRetirementNotice(conversationId, provider, model, retirements.now(), dismissed) { id ->
+            dev.locus.core.model.ModelNames.display(id, modelDisplayName(shown, id, lists, catalog.takeIf { s.modelCatalog }))
+        }
+    }.distinctUntilChanged().flowOn(compute).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /**
+     * "Switch to" on the banner: the replacement, through the model sheet's own path ([setModel]). Nothing when the
+     * chat has moved to another model since the banner was drawn.
+     */
+    fun switchRetiredModel(notice: ChatRetirementNotice) = viewModelScope.launch {
+        val chat = conversations.get(conversationId)
+        val provider = settings.current().provider(chat?.providerId)
+        if (provider?.id == notice.providerId && provider.effectiveModel(chat?.modelOverride) == notice.model) setModel(notice.providerId, notice.replacement)
+    }
+
+    /** Dismiss on the banner: gone for this chat until the model reaches its next phase (switched off) or changes. */
+    fun dismissRetirement(notice: ChatRetirementNotice) {
+        viewModelScope.launch(compute) { retirements.dismiss(conversationId, notice.model, notice.status.phase) }
+    }
 
     /** Dismiss on a task_draft card: it stays in the chat as dismissed. */
     fun dismissTaskDraft(callId: String) {
@@ -1183,6 +1231,7 @@ class ChatViewModel @AssistedInject constructor(
                 backups = s.fallbackModels,
                 yours = pickerChoices(s, extras.models),
                 defaultProviderId = s.defaultProviderId,
+                retirementsAt = retirements.now().truncatedTo(java.time.temporal.ChronoUnit.DAYS),
             ),
             items = items.markWaitingPlan(waiting = !run.running).markCompare(conversationId, s.compareTurns),
             rows = rows.markWaitingPlanRows(waiting = !run.running).markCompareRows(conversationId, s.compareTurns),
@@ -2022,6 +2071,7 @@ private fun tokens(messages: List<Message>, window: Int?): ChatTokens {
         totalCached = usages.sumOf { it.cacheRead.toLong() },
         totalCacheWritten = usages.sumOf { it.cacheWrite.toLong() },
         recentSteps = usages.withIndex().toList().takeLast(RECENT_STEPS).map { (i, u) -> StepCache(i + 1, u.input, u.cacheRead, u.cacheWrite, u.cacheWrite1h) },
+        writesEstimated = messages.any { m -> (m.usage?.cacheWrite ?: 0) > 0 && dev.locus.core.llm.GeminiCacheWrites.estimated(m.format, m.reply?.model) },
     )
 }
 

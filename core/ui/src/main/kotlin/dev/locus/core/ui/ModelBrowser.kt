@@ -69,16 +69,25 @@ fun ModelBrowserSheet(
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The time retirements are read at (docs/design/model-retirements.md). */
+    now: java.time.Instant = java.time.Instant.now(),
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var filterNames by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val models = (list as? ModelList.Loaded)?.models
-    val rows = remember(models, choice, provider, catalog) {
-        browserRows(models, choice, provider.default) { id, listed ->
-            val known = catalog?.lookup(provider.baseUrl, provider.format, id)
-            val caps = ModelCapabilityResolver.resolve(provider.format, provider.baseUrl, id, listed, known, provider.contextWindow?.takeIf { id == provider.default })
-            caps to isFreeModel(id, known?.price)
-        }
+    val rows = remember(models, choice, provider, catalog, now) {
+        browserRows(
+            models, choice, provider.default,
+            describe = { id, listed ->
+                val known = catalog?.lookup(provider.baseUrl, provider.format, id)
+                val caps = ModelCapabilityResolver.resolve(provider.format, provider.baseUrl, id, listed, known, provider.contextWindow?.takeIf { id == provider.default })
+                caps to isFreeModel(id, known?.price)
+            },
+            retirement = { id ->
+                val status = dev.locus.core.model.ModelRetirements.status(provider.format, provider.baseUrl, id, now)
+                dev.locus.core.designsystem.RetirementLabel.of(status, catalog?.lookup(provider.baseUrl, provider.format, id)?.deprecated)
+            },
+        )
     }
     val offered = remember(rows, choice) { browserFilters(rows, choice) }
     // A filter no longer offered (its last model went) stops applying.
@@ -233,7 +242,13 @@ private fun BrowserModelRow(row: BrowserRow, onToggle: (Boolean) -> Unit, modifi
         Column(Modifier.weight(1f).padding(horizontal = Spacing.md)) {
             Text(row.title, style = LocusType.rowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) SupportingText(subtitle, maxLines = 2)
-            if (chips.isNotEmpty()) ChipFlow { chips.forEach { LocusChip(it) } }
+            val retirement = row.retirement?.let { dev.locus.core.designsystem.retirementLabelText(it) }
+            if (chips.isNotEmpty() || retirement != null) {
+                ChipFlow {
+                    retirement?.let { LocusChip(it, tone = dev.locus.core.designsystem.Tone.Caution) }
+                    chips.forEach { LocusChip(it) }
+                }
+            }
         }
         Checkbox(checked = row.chosen, onCheckedChange = null, enabled = !row.isDefault)
     }

@@ -745,18 +745,22 @@
     <string name="settings_updates_problem_cancelled">Update cancelled</string>
     <string name="settings_updates_problem_update">Couldn\'t update to %1$s</string>
     <string name="settings_updates_problem_check">Couldn\'t check for updates</string>
+    <string name="settings_updates_problem_blocked">Android blocked this update</string>
+    <string name="settings_updates_problem_unchecked">Android couldn\'t check this update</string>
+    <string name="settings_updates_problem_cancelled_or_blocked">Update cancelled or blocked</string>
     <string name="settings_updates_dismiss">Dismiss</string>
     <string name="settings_updates_open_setting">Open setting</string>
     <string name="settings_updates_install_again">Install again</string>
     <string name="settings_updates_try_again">Try again</string>
+    <string name="settings_updates_google_guide">Google\'s guide</string>
 
     <!-- Settings → Backup & restore -->
     <string name="settings_backup_title">Backup &amp; restore</string>
     <string name="settings_backup_section">Back up</string>
     <string name="settings_backup_workspace_title">Include workspace files</string>
-    <string name="settings_backup_workspace_size">%1$s · the files the agent works on</string>
-    <string name="settings_backup_workspace_estimating">The files the agent works on · Working out the size…</string>
-    <string name="settings_backup_workspace_subtitle">The files the agent works on</string>
+    <string name="settings_backup_workspace_size">%1$s · the agent\'s files and chat attachments</string>
+    <string name="settings_backup_workspace_estimating">The agent\'s files and chat attachments · Working out the size…</string>
+    <string name="settings_backup_workspace_subtitle">The agent\'s files and chat attachments</string>
     <string name="settings_backup_vault_title">Include keys and passwords</string>
     <string name="settings_backup_vault_subtitle">API keys, sign-ins, saved logins, SSH and connector secrets. Off: you enter them again after restoring.</string>
     <string name="settings_backup_keys_warning_title">Keys go in the file</string>
@@ -1298,7 +1302,25 @@
     <string name="settings_backup_failed_no_space">Backup failed: the phone ran out of space. Free some space, then back up again; Settings → About &amp; privacy → Diagnostics → Storage shows what Locus uses. Any earlier backup in that file was kept.</string>
     <string name="settings_backup_failed_write">Backup failed: Locus couldn\'t write the file. Try again, or save it in another folder. Any earlier backup in that file was kept.</string>
     <string name="settings_backup_failed_temp_space">Backup failed: not enough free space for the temporary copy. Locus writes the whole backup on the phone first, then copies it to the file you chose. Free some space, then back up again; Settings → About &amp; privacy → Diagnostics → Storage shows what Locus uses. Any earlier backup in that file was kept.</string>
-    <string name="settings_backup_failed_not_restored">Backup failed, and the earlier backup in the file you chose couldn\'t be put back. Locus keeps a copy of it inside the app.</string>
+    <string name="settings_backup_failed_not_restored">Backup failed, and the earlier backup in the file you chose couldn\'t be put back. Locus keeps a copy of it inside the app. You can save it from the top of this page.</string>
+    <string name="settings_backup_recovery_section">Earlier backup kept by Locus</string>
+    <string name="settings_backup_recovery_title">Kept %1$s</string>
+    <string name="settings_backup_recovery_note">A backup failed, and the earlier backup in the file you chose couldn\'t be put back. Locus kept a copy of that earlier backup here. Save it somewhere safe, then delete it to free the space. It opens with the earlier backup\'s password.</string>
+    <string name="settings_backup_recovery_saving">Saving…</string>
+    <string name="settings_backup_recovery_deleting">Deleting…</string>
+    <string name="settings_backup_recovery_save">Save to…</string>
+    <string name="settings_backup_recovery_delete">Delete</string>
+    <string name="settings_backup_recovery_saved">Saved. Check the file, then delete the copy kept in Locus if you no longer need it.</string>
+    <string name="settings_backup_recovery_save_failed">Couldn\'t save the copy: the new file wasn\'t complete, or Locus couldn\'t check it. Delete the incomplete file if it\'s still there. Locus still keeps the copy. Try again, or choose another folder.</string>
+    <string name="settings_backup_recovery_delete_description">Delete the backup kept %1$s</string>
+    <string name="settings_backup_recovery_save_description">Save the backup kept %1$s to…</string>
+    <string name="settings_backup_recovery_save_not_empty">Couldn\'t save the copy: the file you chose already holds something, or Locus can\'t read it to check. Locus only saves the copy to a new, empty file, so the file you chose wasn\'t changed. Save to a new file, or choose another folder.</string>
+    <string name="settings_backup_recovery_save_not_written">Couldn\'t save the copy: that location wouldn\'t let Locus write the file, so nothing was written. Locus still keeps the copy. Choose another folder.</string>
+    <string name="settings_backup_recovery_save_missing">Couldn\'t save the copy: Locus no longer has it. Delete the empty file the save made if it\'s still there.</string>
+    <string name="settings_backup_recovery_deleted">Deleted the kept backup.</string>
+    <string name="settings_backup_recovery_delete_failed">Couldn\'t delete the kept backup. Try again.</string>
+    <string name="settings_backup_recovery_delete_title">Delete the kept backup?</string>
+    <string name="settings_backup_recovery_delete_message">The earlier backup Locus kept on %1$s is deleted from this phone. If it isn\'t saved anywhere else, it\'s gone for good.</string>
     <string name="settings_backup_password_gone">Nothing was backed up: Locus closed while you chose where to save, and it doesn\'t keep the password. Try again, and delete the empty file where you saved it.</string>
     <string name="settings_backup_no_space_text">Not enough free space to restore this backup. It needs about %1$s and %2$s is free: free up at least %3$s, then try again.</string>
     <plurals name="settings_backup_section_entries">
@@ -1344,6 +1366,11 @@
     <string name="settings_updates_problem_bad_apk">The download isn\'t a newer Locus, so Locus deleted it.</string>
     <string name="settings_updates_problem_install_not_allowed">Android needs your permission for Locus to install apps. Turn on \"Allow from this source\" for Locus, then come back here.</string>
     <string name="settings_updates_problem_install_cancelled">The update was cancelled in Android\'s installer. The verified download is kept.</string>
+    <string name="settings_updates_problem_verification_blocked">Android couldn\'t confirm that this version comes from a developer registered with Google, so it wasn\'t installed. The Locus on this phone hasn\'t changed. Check the release page for news. Android also has a setting that allows apps from unverified developers; it takes 24 hours to turn on, and Google explains the risks.</string>
+    <string name="settings_updates_problem_verification_no_network">Android needs a connection to check that this version comes from a verified developer, and it couldn\'t get one. Connect to the internet and try again. The download is kept.</string>
+    <string name="settings_updates_problem_verification_unknown">Android\'s developer check didn\'t finish, and Android didn\'t say why. Try again in a few minutes. The download is kept.</string>
+    <string name="settings_updates_problem_install_cancelled_or_blocked">The update was cancelled, or Android blocked it; this Android version doesn\'t say which. If you didn\'t cancel it, Android may not have been able to confirm the developer: check your connection and try again. The download is kept.</string>
+    <string name="settings_updates_problem_install_blocked">A security check on this phone, or a rule set by whoever manages it, stopped the update. Android didn\'t say which. If your work or school manages this phone, ask them. Otherwise try again, or see the release page.</string>
     <string name="settings_updates_problem_storage">There isn\'t enough free space for the update. Free some up and try again.</string>
     <string name="settings_updates_problem_install_failed">Android couldn\'t install the update.</string>
     <string name="settings_updates_problem_install_failed_reason">Android couldn\'t install the update: %1$s</string>
@@ -1742,4 +1769,8 @@
         <item quantity="one">No answer within %1$d second.</item>
         <item quantity="other">No answer within %1$d seconds.</item>
     </plurals>
+    <string name="settings_models_retirement_default">Default model of %1$s. %2$s</string>
+    <string name="settings_models_retirement_backup">Backup model %1$d on %2$s. %3$s</string>
+    <string name="settings_extras_retirement_helper">Helper model on %1$s. %2$s</string>
+    <string name="settings_extras_retirement_helper_reviewer">Helper model on %1$s, also used by the safety reviewer. %2$s</string>
 </resources>
