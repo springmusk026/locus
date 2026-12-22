@@ -53,7 +53,10 @@ enum class AgentPhoneStatus {
     /** Locus's Linux isn't set up, so nothing runs on the phone yet. */
     LINUX_MISSING,
 
-    /** No build for the phone's Linux: only on a desktop over SSH. */
+    /**
+     * No build for the phone's Linux: only on a desktop over SSH. Also a withdrawn agent ([ExternalAgentSpec.phoneWithdrawn])
+     * with no copy in Locus's Linux, or no Linux: it can't be installed there.
+     */
     DESKTOP_ONLY,
     NOT_INSTALLED,
     INSTALLED,
@@ -338,7 +341,9 @@ class ExternalAgents @Inject constructor(
                 val list = AgentCatalog.builtIn + settings.current().customAgents.map(ExternalAgentSpec::custom)
                 val binaries = list.filter { it.runsOnPhone }.map { it.binary }.filter { SAFE_NAME.matches(it) }.distinct()
                 val script = binaries.joinToString("; ") { "command -v '$it' >/dev/null 2>&1 && echo '$it'" } + "; true"
-                val found = runCatching { linux.run(script, timeoutMs = 30_000, maxChars = 4_000).output }.getOrNull() ?: return@launch
+                val found = runCatching { linux.run(script, timeoutMs = 30_000, maxChars = 4_000) }.getOrNull()
+                    // The script ends in `true`: a time-out or an error is Linux not answering, not every agent gone. Keep the last answer.
+                    ?.takeIf { !it.timedOut && it.exitCode == 0 }?.output ?: return@launch
                 val present = found.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
                 val toCheck = list.filter { it.binary in present && it.credentialCheck != null }
                 checking.value = toCheck.map { it.id }.toSet()
@@ -461,7 +466,10 @@ class ExternalAgents @Inject constructor(
 
     fun dismissInstallConsent() = installConsent.dismiss()
 
-    /** Installs [agentId] in Locus's Linux with its documented steps ([ExternalAgentSpec.phoneInstall]), after the install notice. */
+    /**
+     * Installs [agentId] in Locus's Linux with its documented steps ([ExternalAgentSpec.phoneInstall]), after the install notice.
+     * Does nothing for an agent with no steps, a withdrawn one included ([ExternalAgentSpec.phoneWithdrawn]).
+     */
     fun install(agentId: String) {
         val spec = AgentCatalog.builtIn.firstOrNull { it.id == agentId }
         if (installJob?.isActive == true || spec?.installScript() == null) return
@@ -665,7 +673,7 @@ class ExternalAgents @Inject constructor(
         // Back in the chat before its agent was stopped: it keeps running.
         leaving.remove(chatId)?.cancel()
         sessions[chatId]?.let { return@withLock it }
-        transcripts.sweepOnce()
+        transcripts.sweepOnce { withContext(Dispatchers.IO) { agentFiles.sweep { id -> conversations.get(id) != null } } }
         val row = transcripts.row(chatId) ?: return@withLock null
         val s = settings.current()
         val spec = AgentCatalog.find(row.agentId, s.customAgents) ?: return@withLock null
@@ -738,7 +746,7 @@ class ExternalAgents @Inject constructor(
     suspend fun transcript(chatId: String): ExternalTranscript? =
         sessions[chatId]?.state?.value?.transcript ?: transcripts.row(chatId)?.let { transcripts.read(chatId, it.transcript) }
 
-    /** Deletes the chat: stops its agent, then its rows (the transcript goes with the conversation). */
+    /** Deletes the chat: stops its agent, then its rows (the transcript goes with the conversation) and its copies of Linux files. */
     suspend fun delete(chatId: String) = sessionLock.withLock {
         // Under the sessions' lock: an [open] of this chat (its screen, a notification's tap) can't make a session for it
         // mid-delete and start its agent again.
@@ -750,7 +758,7 @@ class ExternalAgents @Inject constructor(
         queues.save(chatId, emptyList())
         runs.busy(chatId, false)
         conversations.delete(chatId)
-        transcripts.forget(chatId)
+        transcripts.forget(chatId) { agentFiles.forget(chatId) }
     }
 
 
@@ -928,7 +936,10 @@ class ExternalAgents @Inject constructor(
         internal fun fresh(outcomes: Map<String, AgentPhoneStatus>, signed: Map<String, Boolean?>): Map<String, AgentPhoneStatus> =
             outcomes - signed.filterValues { it != null }.keys
 
-        /** An agent's state on the phone from what's known of it ([statuses]). */
+        /**
+         * An agent's state on the phone from what's known of it ([statuses]). A withdrawn one ([ExternalAgentSpec.phoneWithdrawn])
+         * that isn't there, or has no Linux to be in, is [AgentPhoneStatus.DESKTOP_ONLY]: it can't be installed.
+         */
         internal fun statusOf(
             spec: ExternalAgentSpec,
             linuxReady: Boolean,
@@ -939,10 +950,10 @@ class ExternalAgents @Inject constructor(
             checking: Boolean = false,
         ): AgentPhoneStatus = when {
             !spec.runsOnPhone -> AgentPhoneStatus.DESKTOP_ONLY
-            !linuxReady -> AgentPhoneStatus.LINUX_MISSING
+            !linuxReady -> if (spec.phoneWithdrawn) AgentPhoneStatus.DESKTOP_ONLY else AgentPhoneStatus.LINUX_MISSING
             running -> AgentPhoneStatus.RUNNING
             installed == null -> AgentPhoneStatus.CHECKING
-            spec.binary !in installed -> AgentPhoneStatus.NOT_INSTALLED
+            spec.binary !in installed -> if (spec.phoneWithdrawn) AgentPhoneStatus.DESKTOP_ONLY else AgentPhoneStatus.NOT_INSTALLED
             // Being checked with nothing known yet: not Installed, which would then jump to Ready or Needs sign-in.
             checking && signedIn == null && outcome == null -> AgentPhoneStatus.CHECKING_SIGN_IN
             else -> known(spec, signedIn, outcome)

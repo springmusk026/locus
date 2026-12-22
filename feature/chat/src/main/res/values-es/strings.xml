@@ -57,6 +57,9 @@
     <string name="chat_error_model_switched_off_no_day">%1$s desactivó %2$s. Su sustituto es %3$s.</string>
     <string name="chat_error_model_planned_off">%1$s planeaba desactivar %2$s antes de que terminara %3$s, y ahora dice que no encuentra el modelo. Su sustituto es %4$s.</string>
     <string name="chat_error_model_planned_off_no_day">%1$s planeaba desactivar %2$s, y ahora dice que no encuentra el modelo. Su sustituto es %3$s.</string>
+    <string name="chat_error_schema_failed">%1$s no logró escribir una llamada a herramienta que se ajuste al formato de la herramienta, y volver a intentarlo no sirvió. No se ejecutó nada de esa respuesta. Vuelve a intentarlo, reformula la petición o elige otro modelo.</string>
+    <string name="chat_error_unknown_stop">%1$s terminó la respuesta de una forma que Locus no conoce (%2$s), así que sus llamadas a herramientas no se ejecutaron. Vuelve a intentarlo o elige otro modelo.</string>
+    <string name="chat_error_data_retention">%1$s solo funciona con la retención de datos de 30 días, y está desactivada en la organización o el espacio de trabajo de esta clave de API. Actívala en Claude Console, en Data retention, usa una clave de un espacio de trabajo que la tenga o cambia a Claude Opus 5.5, que no la necesita.</string>
     <string name="chat_error_overflow">Esta tarea ya no cabe en la ventana de contexto de %1$s.</string>
     <string name="chat_error_overflow_after_summary">Esta tarea ya no cabe en la ventana de contexto de %1$s, ni siquiera tras resumir los mensajes anteriores.</string>
     <string name="chat_error_overflow_next">Empieza un chat nuevo para el resto (el agente de allí puede leer este con chat_history_read) o cambia a un modelo con una ventana mayor.</string>
@@ -2162,7 +2165,7 @@
     <string name="chat_home_agents">Agentes de código</string>
     <string name="chat_project_screen_agents">Chatear con un agente de código</string>
     <string name="agents_title">Agentes de código</string>
-    <string name="agents_intro">Claude, Codex, Antigravity y otros agentes de código, en un chat aquí. Se ejecutan en Linux en este teléfono o en un ordenador vinculado a un proyecto por SSH.</string>
+    <string name="agents_intro">Claude, Codex, OpenCode y otros agentes de código, en un chat aquí. Se ejecutan en Linux en este teléfono o en un ordenador vinculado a un proyecto por SSH.</string>
     <string name="agents_section_agents">Agentes</string>
     <string name="agents_section_chats">Chats recientes con agentes</string>
     <string name="agents_add_custom">Añadir un agente personalizado</string>
@@ -2189,6 +2192,7 @@
     <string name="agents_on_phone">En este teléfono</string>
     <string name="agents_custom_command">Locus lo inicia con:</string>
     <string name="agents_no_phone_build">%1$s todavía no funciona en el Linux de Locus en el teléfono. Úsalo en un ordenador vinculado a un proyecto.</string>
+    <string name="agents_phone_withdrawn">El desarrollador de %1$s ya no ofrece una versión que funcione en el Linux de Locus, así que no se puede instalar en el teléfono. Úsalo en un ordenador vinculado a un proyecto.</string>
     <string name="agents_install_steps">La instalación ejecuta estos pasos en el Linux de Locus:</string>
     <string name="agents_step_packages">Añadir los paquetes que necesita: %1$s</string>
     <string name="agents_step_npm">Instalar %1$s con npm, comprobado con su suma de verificación publicada</string>
@@ -2326,6 +2330,7 @@
     <string name="external_problem_linux_title">Linux no está configurado</string>
     <string name="external_problem_missing_title">%1$s no está instalado</string>
     <string name="external_problem_missing_phone">%1$s aún no está en el Linux de Locus.</string>
+    <string name="external_problem_withdrawn_phone">%1$s no está en el Linux de Locus y su desarrollador ya no ofrece una versión que funcione ahí, así que no se puede instalar en el teléfono. Úsalo en un ordenador vinculado a un proyecto.</string>
     <string name="external_problem_missing_machine">%1$s no está instalado en %2$s, o no está en el PATH de su shell de inicio. Instálalo allí:</string>
     <string name="external_problem_syscall_title">Android detuvo %1$s</string>
     <string name="external_problem_syscall_body">El filtro de llamadas al sistema de Android detuvo %1$s en el Linux de Locus (\"Bad system call\"), y Locus no puede evitarlo. Ejecútalo en un ordenador: vincula este proyecto a uno por SSH y empieza allí un chat.</string>

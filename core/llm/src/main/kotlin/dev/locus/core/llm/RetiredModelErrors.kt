@@ -22,17 +22,17 @@ import java.time.Instant
 object RetiredModelErrors {
     /** [error] reworded for [model] on a provider of [format] at [baseUrl] at [now], or null to keep it as it is. */
     fun explain(error: Throwable, format: ApiFormat, baseUrl: String, model: String, now: Instant): LlmException? {
-        val failure = error.llmFailure() ?: return null
-        val status = failure.httpStatus ?: return null
-        val said = listOfNotNull(failure.rawBody, failure.message, failure.errorCode).joinToString("\n")
-        if (!ConnectionErrors.modelNotFound(status, said)) return null
-        val retired = ModelRetirements.status(format, baseUrl, model, now)?.takeIf { it.after } ?: return null
-        val text = textFor(model, retired)
+        val failure = error.llmFailure()?.takeIf(::modelMissing) ?: return null
+        val text = ModelRetirements.status(format, baseUrl, model, now)?.takeIf { it.after }?.let { textFor(model, it) } ?: return null
         return LlmException(
             text.english, failure.httpStatus, retryable = false, cause = error, kind = failure.kind, retryAfterMs = failure.retryAfterMs,
             rawBody = failure.rawBody, errorCode = failure.errorCode, requestId = failure.requestId, responseId = failure.responseId, text = text,
         )
     }
+
+    private fun modelMissing(failure: LlmException): Boolean = failure.httpStatus?.let { status ->
+        ConnectionErrors.modelNotFound(status, listOfNotNull(failure.rawBody, failure.message, failure.errorCode).joinToString("\n"))
+    } == true
 
     /** The message for [model] past its retirement [retired]. */
     fun textFor(model: String, retired: RetirementStatus): LlmErrorText {

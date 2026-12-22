@@ -211,6 +211,8 @@ data class ModelRequirements(
                 is Part.TurnEffort -> 0
                 is Part.SystemInInput -> 0
                 is Part.StrictContent -> 0
+                is Part.FoundTools -> 0
+                is Part.ThinkingDropped -> 0
             }
         }
 

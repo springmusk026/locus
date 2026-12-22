@@ -17,7 +17,7 @@ replacement, and whether the maker gave a firm day or only a plan. Checked on th
 | | 2026-12-11, firm (already off) | `gpt-5`, `gpt-5-2025-08-07`, `gpt-5-pro`, `gpt-5-pro-2025-10-06`, `o3`, `o3-2025-04-16`, `o3-pro`, `o3-pro-2025-06-10` | `gpt-6.2-sol` |
 | | | `gpt-5-mini`, `gpt-5-mini-2025-08-07` | `gpt-6.1-terra` |
 | | | `gpt-5-nano`, `gpt-5-nano-2025-08-07` | `gpt-6-luna` |
-| Anthropic, `api.anthropic.com` ([model deprecations](https://platform.claude.com/docs/en/about-claude/model-deprecations)) | 2027-01-22, firm | `claude-opus-4-5`, `claude-opus-4-5-20251101` | `claude-opus-5-5` |
+| Anthropic, `api.anthropic.com` ([model deprecations](https://platform.claude.com/docs/en/about-claude/model-deprecations)) | 2027-01-22, firm | `claude-opus-4-5`, `claude-opus-4-5-20251101` | `claude-opus-5-6` |
 | | 2026-11-30, firm (already off) | `claude-sonnet-4-5`, `claude-sonnet-4-5-20250929` | `claude-sonnet-5-6` |
 | Moonshot AI, `api.moonshot.ai` and `api.moonshot.cn` ([pricing](https://platform.kimi.ai/docs/pricing/chat), [models](https://platform.kimi.ai/docs/models)) | by the end of 2026-12, planned | `kimi-k2.6`, `kimi-k2.7-code`, `kimi-k2.7-code-highspeed` | `kimi-k3.1-pro` |
 
@@ -25,8 +25,8 @@ replacement, and whether the maker gave a firm day or only a plan. Checked on th
   series models by the end of December 2026", so its rows are a plan for 2026-12-31: "after" starts at 00:00 UTC on
   2027-01-01, and nothing says they are certainly off. Before, they say Moonshot AI *plans to* retire them; after,
   that it *planned to*, so the model may no longer answer.
-- **Anthropic's page names Claude Opus 5.6 or Opus 5.5 for Opus 4.5.** Locus offers Opus 5.5 for now: Opus 5.6 needs
-  30-day data retention, and Locus's handling of that (#782) has to land first.
+- **Anthropic's page names Claude Opus 5.6 or Opus 5.5 for Opus 4.5.** It says to move to 5.6, or to 5.5
+  without 30-day data retention, which 5.6 needs. Locus offers 5.6; a refusal for that says so and names 5.5.
 - **Ids match exactly**, with or without the date suffix the maker lists, in any case. Never by prefix:
   `gpt-4o-mini-tts`, `gpt-4o-audio-preview` and `gpt-4.1-nano` are not on the list.
 - **Only the maker's own API.** Azure, Bedrock, Vertex, OpenRouter and other resellers set their own dates, local

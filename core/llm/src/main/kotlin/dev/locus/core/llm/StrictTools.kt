@@ -1,5 +1,6 @@
 package dev.locus.core.llm
 
+import dev.locus.core.model.FoundTool
 import dev.locus.core.model.ToolSpec
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -47,20 +48,35 @@ object StrictTools {
      * declared tools, so their choice never depends on which MCP servers happen to be listed), then
      * [deferred]; tools with typed arguments (numbers, booleans, enums) before the rest, then by name; each
      * added only while the request stays within the per-request limits.
+     *
+     * [frozen] are found tools sent from their records ([FrozenTools]): after the loaded tools, the strict ones take
+     * their share of the limits and are always included with their recorded schema, since their definition must not
+     * change; other deferred tools get what's left. A frozen tool that wasn't strict never becomes strict. Without
+     * frozen tools the choice is what it always was.
      */
-    fun anthropic(loaded: List<ToolSpec>, deferred: List<ToolSpec>): Map<String, JsonObject> {
+    fun anthropic(loaded: List<ToolSpec>, deferred: List<ToolSpec>, frozen: List<FoundTool> = emptyList()): Map<String, JsonObject> {
         val chosen = LinkedHashMap<String, JsonObject>()
         var optional = 0
         var unions = 0
-        for (tool in ordered(loaded.filter { it.strict }) + ordered(deferred.filter { it.strict })) {
-            val fit = StrictSchema.anthropic(tool.inputSchema)?.let { schema -> schema to StrictSchema.cost(schema) }
-                ?.takeIf { (_, cost) -> within(chosen.size, optional + cost.optional, unions + cost.unions) }
-            if (fit != null) {
-                chosen[tool.name] = fit.first
-                optional += fit.second.optional
-                unions += fit.second.unions
+        fun choose(tools: List<ToolSpec>) {
+            for (tool in ordered(tools.filter { it.strict })) {
+                val fit = StrictSchema.anthropic(tool.inputSchema)?.let { schema -> schema to StrictSchema.cost(schema) }
+                    ?.takeIf { (_, cost) -> within(chosen.size, optional + cost.optional, unions + cost.unions) }
+                if (fit != null) {
+                    chosen[tool.name] = fit.first
+                    optional += fit.second.optional
+                    unions += fit.second.unions
+                }
             }
         }
+        choose(loaded)
+        for (tool in frozen.filter { it.strict && it.name !in chosen }) {
+            val cost = StrictSchema.cost(tool.inputSchema)
+            chosen[tool.name] = tool.inputSchema
+            optional += cost.optional
+            unions += cost.unions
+        }
+        choose(deferred.filter { d -> frozen.none { it.name == d.name } })
         return chosen
     }
 

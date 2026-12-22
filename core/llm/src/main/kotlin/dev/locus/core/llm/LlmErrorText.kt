@@ -124,6 +124,15 @@ data class LlmErrorText(
 
         /** Maker, model, replacement, with [day]: the maker planned to switch it off by the end of that month, and the request found no model. */
         MODEL_PLANNED_OFF,
+
+        /** The model id: its tool call never fit the tool's strict schema (`schema_enforcement_failed`), also when asked again. */
+        SCHEMA_FAILED,
+
+        /** Provider, the stop reason: a reply with tool calls ended for a reason Locus doesn't know, so they weren't run. */
+        UNKNOWN_STOP,
+
+        /** The model id: the model needs the organization's or workspace's 30-day data retention, which is off. */
+        DATA_RETENTION,
     }
 
     /** The message in English, exactly as [LlmException.message] has it. */
@@ -187,10 +196,22 @@ data class LlmErrorText(
             Kind.OUTPUT_LIMIT_NO_ANSWER -> "${v[0]} reached its output limit before it gave an answer, most likely while reasoning. Lower the reasoning effort, or pick another model."
             Kind.MODEL_SWITCHED_OFF -> switchedOff(v[0], v[1], v[2], day)
             Kind.MODEL_PLANNED_OFF -> plannedOff(v[0], v[1], v[2], day)
+            Kind.SCHEMA_FAILED, Kind.UNKNOWN_STOP, Kind.DATA_RETENTION -> anthropic(kind, v)
         }
     }
 
     private companion object {
+        /** The messages for what Anthropic's API alone sends (core/llm `AnthropicFailures`). */
+        fun anthropic(kind: Kind, v: List<String>): String = when (kind) {
+            Kind.SCHEMA_FAILED ->
+                "${v[0]} couldn't write a tool call that fits the tool's format, and trying again didn't help. Nothing from that reply was run. " +
+                    "Try again, reword the request, or pick another model."
+            Kind.UNKNOWN_STOP -> "${v[0]} ended the reply in a way Locus doesn't know (${v[1]}), so its tool calls weren't run. Try again, or pick another model."
+            else ->
+                "${v[0]} only works with 30-day data retention, and it's off for this API key's organization or workspace. Turn it on in the " +
+                    "Claude Console under Data retention, use a key from a workspace that has it, or switch to Claude Opus 5.5, which doesn't need it."
+        }
+
         const val SIGN_IN_REFUSED = "ChatGPT didn't accept this sign-in. Sign in again in Settings → Models."
 
         fun billing(provider: String, detail: String) =

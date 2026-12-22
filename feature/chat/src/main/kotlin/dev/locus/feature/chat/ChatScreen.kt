@@ -2176,7 +2176,7 @@ internal fun StepsCard(
                 AccentTileStack(accents.distinctBy { it.first }.take(4))
                 Text(label, modifier = Modifier.padding(start = Spacing.sm).weight(1f), style = LocusType.rowSupporting)
                 if (anyRunning && !expanded) WorkingMark(Modifier.padding(end = Spacing.sm), compact = true)
-                if (failed > 0) Text(failedText, Modifier.padding(end = Spacing.sm), style = LocusType.chip, color = Locus.colors.critical)
+                if (failed > 0) Text(failedText, Modifier.padding(end = Spacing.sm), style = LocusType.chip, color = Locus.colors.onCriticalContainer)
                 Icon(
                     LocusIcons.Disclosure,
                     contentDescription = null,

@@ -96,11 +96,11 @@ object ModelRetirements {
 
     /**
      * Anthropic's model deprecations page (https://platform.claude.com/docs/en/about-claude/model-deprecations, read
-     * 2026-12-22): Claude Opus 4.5 retires on 2027-01-22, and Claude Sonnet 4.5 was retired on 2026-11-30. The page names
-     * Claude Opus 5.6 or Opus 5.5 for Opus 4.5; Locus offers Opus 5.5 for now, because Opus 5.6 needs 30-day data
-     * retention and Locus's handling of that (#782) has to land first.
+     * 2026-12-22): Claude Opus 4.5 retires on 2027-01-22, and Claude Sonnet 4.5 was retired on 2026-11-30. For
+     * Opus 4.5 the page says to move to Claude Opus 5.6, or to Opus 5.5 without 30-day data retention, which Opus 5.6
+     * needs; a refusal for that says so and names Opus 5.5 (AnthropicFailures).
      */
-    private val ANTHROPIC = firm(ModelMaker.ANTHROPIC, "2027-01-22", "claude-opus-5-5", "claude-opus-4-5", "claude-opus-4-5-20251101") +
+    private val ANTHROPIC = firm(ModelMaker.ANTHROPIC, "2027-01-22", "claude-opus-5-6", "claude-opus-4-5", "claude-opus-4-5-20251101") +
         firm(ModelMaker.ANTHROPIC, "2026-11-30", "claude-sonnet-5-6", "claude-sonnet-4-5", "claude-sonnet-4-5-20250929")
 
     /**

@@ -172,12 +172,9 @@ Releases up to 0.1.5 have no attestation.
 
 ## Developer verification
 
-Google's [Android developer verification](https://developer.android.com/developer-verification) starts on 2026-09-30 for installs on certified devices in Brazil, Indonesia, Singapore and Thailand and goes global in 2027; an unregistered app then needs the user to turn on the "advanced flow", and updates to it fail without it. Owner's checklist (nothing is registered yet; details, sources and the $25 full-distribution account in [DISTRIBUTION.md](DISTRIBUTION.md#android-developer-verification)):
+Google's [Android developer verification](https://developer.android.com/developer-verification) starts its global rollout in January 2027 and then extends to every install source. The release key has to be registered for `dev.locus` in Play Console, separately from the key Play signs with, or GitHub installs and updates will need Android's advanced flow. The steps, the fingerprint and the sources are in [DISTRIBUTION.md](DISTRIBUTION.md#owner-checklist-register-the-github-release-key).
 
-- [ ] Create an [Android Developer Console](https://android.google.com/developerconsole/developers) account (full distribution).
-- [ ] Register package `dev.locus` with the release key's SHA-256 fingerprint `0fc4ab07aa5522dfabac92d818fd5cf075ead96da4e2b40a757ac80541490e1b`. Not `dev.locus.debug`: the debug app id is separate and never distributed.
-- [ ] Prove key ownership: add the console's snippet to `app/src/main/assets/` (`adi-registration.properties`), build a release signed with the release key, upload it.
-- [ ] Nothing extra for F-Droid while it publishes Locus's own signed APKs (reproducible builds). If F-Droid ever signs with its own key, register that key for `dev.locus` too, following the [open-source registration guide](https://developer.android.com/developer-verification/guides/open-source-app-registration).
+Google's help page asks for proof when adding a key. The release that carries `app/src/main/assets/adi-registration.properties` is a normal one: commit the file, tag as usual, then upload that release's arm64 APK to the console.
 
 ## Rules of thumb
 

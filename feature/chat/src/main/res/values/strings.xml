@@ -57,6 +57,9 @@
     <string name="chat_error_model_switched_off_no_day">%1$s switched off %2$s. Its replacement is %3$s.</string>
     <string name="chat_error_model_planned_off">%1$s planned to switch off %2$s by the end of %3$s, and it now says the model can\'t be found. Its replacement is %4$s.</string>
     <string name="chat_error_model_planned_off_no_day">%1$s planned to switch off %2$s, and it now says the model can\'t be found. Its replacement is %3$s.</string>
+    <string name="chat_error_schema_failed">%1$s couldn\'t write a tool call that fits the tool\'s format, and trying again didn\'t help. Nothing from that reply was run. Try again, reword the request, or pick another model.</string>
+    <string name="chat_error_unknown_stop">%1$s ended the reply in a way Locus doesn\'t know (%2$s), so its tool calls weren\'t run. Try again, or pick another model.</string>
+    <string name="chat_error_data_retention">%1$s only works with 30-day data retention, and it\'s off for this API key\'s organization or workspace. Turn it on in the Claude Console under Data retention, use a key from a workspace that has it, or switch to Claude Opus 5.5, which doesn\'t need it.</string>
     <string name="chat_error_overflow">This task no longer fits in %1$s\'s context window.</string>
     <string name="chat_error_overflow_after_summary">This task no longer fits in %1$s\'s context window, even after summarising the earlier messages.</string>
     <string name="chat_error_overflow_next">Start a new chat for the rest (the agent there can read this one with chat_history_read), or switch to a model with a larger window.</string>
@@ -2108,7 +2111,7 @@
     <string name="chat_home_agents">Coding agents</string>
     <string name="chat_project_screen_agents">Chat with a coding agent</string>
     <string name="agents_title">Coding agents</string>
-    <string name="agents_intro">Claude, Codex, Antigravity and other coding agents, in a chat here. They run in Linux on this phone, or on a computer a project is linked to over SSH.</string>
+    <string name="agents_intro">Claude, Codex, OpenCode and other coding agents, in a chat here. They run in Linux on this phone, or on a computer a project is linked to over SSH.</string>
     <string name="agents_section_agents">Agents</string>
     <string name="agents_section_chats">Recent agent chats</string>
     <string name="agents_add_custom">Add a custom agent</string>
@@ -2135,6 +2138,7 @@
     <string name="agents_on_phone">On this phone</string>
     <string name="agents_custom_command">Locus starts it with:</string>
     <string name="agents_no_phone_build">%1$s doesn\'t run in Locus\'s Linux on the phone yet. Use it on a computer a project is linked to.</string>
+    <string name="agents_phone_withdrawn">%1$s\'s maker no longer provides a version that runs in Locus\'s Linux, so it can\'t be installed on the phone. Use it on a computer a project is linked to.</string>
     <string name="agents_install_steps">Install runs these steps in Locus\'s Linux:</string>
     <string name="agents_step_number" translatable="false">%1$d.</string>
     <string name="agents_step_packages">Add the packages it needs: %1$s</string>
@@ -2275,6 +2279,7 @@
     <string name="external_problem_linux_title">Linux isn\'t set up</string>
     <string name="external_problem_missing_title">%1$s isn\'t installed</string>
     <string name="external_problem_missing_phone">%1$s isn\'t in Locus\'s Linux yet.</string>
+    <string name="external_problem_withdrawn_phone">%1$s isn\'t in Locus\'s Linux, and its maker no longer provides a version that runs there, so it can\'t be installed on the phone. Use it on a computer a project is linked to.</string>
     <string name="external_problem_missing_machine">%1$s isn\'t installed on %2$s, or isn\'t on its login shell\'s PATH. Install it there:</string>
     <string name="external_problem_syscall_title">Android stopped %1$s</string>
     <string name="external_problem_syscall_body">Android\'s system-call filter stopped %1$s under Locus\'s Linux (\"Bad system call\"), and Locus can\'t work around it. Run it on a computer instead: link this project to one over SSH and start a chat there.</string>

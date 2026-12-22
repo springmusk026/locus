@@ -66,14 +66,16 @@ data class AgentLogin(
 
 /**
  * An agent Locus knows how to start. [command] is the ACP launch as one shell line; [binary] is what
- * `command -v` looks for to tell whether it's installed. [phoneInstall] null: it can't run in Locus's
- * Linux (no build for Alpine's musl), only on a desktop over SSH.
+ * `command -v` looks for to tell whether it's installed. [phoneInstall] null: Locus doesn't install it in
+ * its Linux (no build for Alpine's musl), so it runs on a desktop over SSH; with [phoneRestore] set, a copy
+ * already there still runs on the phone ([phoneWithdrawn]).
  */
 data class ExternalAgentSpec(
     val id: String,
     val name: String,
     val command: String,
     val binary: String,
+    /** The steps that install it in Locus's Linux; null: not offered for install there ([phoneRestore]). */
     val phoneInstall: List<InstallStep>?,
     /** What to run in the terminal to sign in, on the phone; null: the agent asks inside the chat. */
     val signIn: String?,
@@ -107,8 +109,18 @@ data class ExternalAgentSpec(
     val source: String,
     /** A custom agent the user added. */
     val custom: Boolean = false,
+    /**
+     * The vendor withdrew its build for Locus's Linux: the agent isn't offered for install there ([phoneInstall] null), a
+     * copy already there keeps working, and this script puts it back after a Linux update (which keeps the home but not
+     * the rest of the system). It never deletes or downloads anything, and fails when there's no copy to put back.
+     */
+    val phoneRestore: String? = null,
 ) {
-    val runsOnPhone: Boolean get() = phoneInstall != null
+    /** It runs in Locus's Linux: it installs there, or a copy put there before still does ([phoneWithdrawn]). */
+    val runsOnPhone: Boolean get() = phoneInstall != null || phoneRestore != null
+
+    /** No longer installable on the phone, but a copy already in Locus's Linux keeps working ([phoneRestore]). */
+    val phoneWithdrawn: Boolean get() = phoneInstall == null && phoneRestore != null
 
     /** [command] as Locus's Linux runs it: [phoneEnv] exported first. */
     fun onPhone(command: String): String = if (phoneEnv.isEmpty()) {
@@ -120,7 +132,7 @@ data class ExternalAgentSpec(
     /** The launch line for [where]: with [phoneEnv] on the phone, as it is over SSH. */
     fun launchCommand(where: ExternalWhere): String = if (where is ExternalWhere.Phone) onPhone(command) else command
 
-    /** The install steps as one script: stops at the first failure, says which step it ran. */
+    /** The install steps as one script: stops at the first failure, says which step it ran. Null without [phoneInstall]. */
     fun installScript(): String? = phoneInstall?.let { steps ->
         buildString {
             appendLine("set -e")
@@ -289,6 +301,15 @@ object AgentCatalog {
             "ln -sf \"$dir/$path\" /usr/local/bin/$link",
         ).joinToString("\n")
     }
+
+    /**
+     * Puts back Antigravity's link after a Linux update: the binary stays in the home (~/.locus-agents/agy, where its
+     * install unpacked it), only /usr/local/bin/agy goes with the old system. Deletes and downloads nothing; with no
+     * binary there it says so and fails.
+     */
+    internal const val AGY_RELINK = "f=\"\$HOME/.locus-agents/agy/antigravity\"\n" +
+        "if [ ! -x \"\$f\" ]; then echo \"Antigravity isn't in \$HOME/.locus-agents/agy, and Google no longer provides a version for Locus's Linux.\" >&2; exit 1; fi\n" +
+        "ln -sf \"\$f\" /usr/local/bin/agy"
 
     val builtIn: List<ExternalAgentSpec> = listOf(
         ExternalAgentSpec(
@@ -468,25 +489,11 @@ object AgentCatalog {
             name = "Antigravity",
             command = "agy acp",
             binary = "agy",
-            phoneInstall = listOf(
-                InstallStep(InstallStep.Kind.PACKAGES, "apk add --no-progress curl tar"),
-                // Google's own musl builds, as its installer picks them on Alpine (antigravity.google/cli/install.sh:
-                // "linux_${'$'}{arch}_musl" when /lib/libc.musl-*.so.1 is there): manifests/linux_arm64_musl.json and
-                // linux_amd64_musl.json, 1.5.32, checked 2026-12-17. A static binary; it updates itself afterwards.
-                InstallStep(
-                    InstallStep.Kind.DOWNLOAD,
-                    download(
-                        "agy",
-                        "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.32-6473668667244544/linux-arm-musl/cli_linux_arm64_musl.tar.gz" to
-                            "78a311f74f2f0ed0f5e296329c885979d8ed9e2026cb95212b641c5d900d661cbcf29ef850c376da48d0dc611d282227fdd707119674a024ac240aad8d5f75c7",
-                        "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.32-6473668667244544/linux-x64-musl/cli_linux_x64_musl.tar.gz" to
-                            "91832081c5e07aaa699df01884afef7e86802e302499d9418197fb1c3efcdcc2b6eb6398d97cfef624701236bf3c92433b2934c7645dbfcb1e77cb7bbe29556f",
-                        "antigravity",
-                        "agy",
-                        sum = "sha512sum",
-                    ),
-                ),
-            ),
+            // Google removed its musl builds (the 1.5.32 archives and manifests/linux_*_musl.json answer 404, found 2026-12-22)
+            // and its installer refuses musl, so it isn't offered for install on the phone any more (#780). A copy installed
+            // before is a static binary in ~/.locus-agents/agy, which a Linux update keeps: [AGY_RELINK] links it again.
+            phoneInstall = null,
+            phoneRestore = AGY_RELINK,
             // ACP's own terminal sign-in: `agy acp --login` ("Log in with Google interactively, then exit (ACP terminal auth)",
             // `agy acp --help`; the `terminal-login` method its initialize lists). It prints a Google link and reads back the
             // code the page shows ("Then paste the authorization code, or the full URL of the page you land on").

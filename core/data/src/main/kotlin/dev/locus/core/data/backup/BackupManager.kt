@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
@@ -63,6 +64,9 @@ class BackupManager @Inject constructor(
     private val agentHomeDir get() = File(context.filesDir, PendingRestore.AGENT_HOME_DIR)
     private val workspaceDir get() = File(context.filesDir, PendingRestore.WORKSPACE_DIR)
     private val settingsFile get() = DataStoreFiles.file(context, DataStoreFiles.SETTINGS)
+
+    /** Earlier backups kept because they couldn't be put back after a failed manual backup ([ManualBackup]). */
+    private val recovery by lazy { RecoveryCopies(File(context.filesDir, RECOVERY_DIR)) }
 
     /** Runs on the staged database before a restore is offered (docs/design/backup.md, "Restore"). */
     private val databaseCheck = RestoredDatabaseCheck()
@@ -106,13 +110,37 @@ class BackupManager @Inject constructor(
             try {
                 sweepScratch()
                 val scratch = File(context.cacheDir, "$SCRATCH_PREFIX${System.nanoTime()}-manual")
-                ManualBackup(scratch, SafBackupTarget(context, target), password, File(context.filesDir, RECOVERY_DIR)).write { open ->
+                ManualBackup(scratch, SafBackupTarget(context, target), password, recovery.dir).write { open ->
                     backup(open, password, options, onProgress)
                 }
             } finally {
                 inFlight.decrementAndGet()
+                // A failed backup may have kept the earlier one (BackupNotRestoredException).
+                runCatching { recovery.refresh() }
             }
         }
+
+    /**
+     * The earlier backups kept in `filesDir/backup-recovery` because they couldn't be put back after a failed manual
+     * backup, newest first. Read when collected, and again after each manual backup, save and delete.
+     */
+    fun recoveryCopies(): Flow<List<RecoveryCopy>> = flow {
+        recovery.refresh()
+        emitAll(recovery.copies)
+    }.flowOn(Dispatchers.IO)
+
+    /**
+     * Copies the kept copy called [name] ([RecoveryCopy.name]) into [target], a file the user picked with the save
+     * dialog, and checks the file holds all of it afterwards ([RecoveryCopyNotSavedException] otherwise). By name, so a
+     * save dialog that outlived the process works before the list is read again. The kept copy stays until the user
+     * deletes it.
+     */
+    suspend fun saveRecoveryCopy(name: String, target: Uri) = withContext(Dispatchers.IO) {
+        recovery.save(name, SafBackupTarget(context, target))
+    }
+
+    /** Deletes a kept copy for good; false when it couldn't be. */
+    suspend fun deleteRecoveryCopy(copy: RecoveryCopy): Boolean = withContext(Dispatchers.IO) { recovery.delete(copy) }
 
     /**
      * [backup] to a stream [openOut] gives once the snapshot is ready (automatic backups write to a file
@@ -292,6 +320,20 @@ class BackupManager @Inject constructor(
             throw e
         }
     }
+
+    /**
+     * Called at startup: after a restore, opens the restored database once. When Room opens it, the previous data
+     * kept aside is deleted; when it can't, the next start rolls the restore back ([PendingRestore.confirmDatabase]).
+     * Does nothing on any other start. Returns false if the open failed.
+     */
+    suspend fun confirmRestoredDatabase(): Boolean = withContext(Dispatchers.IO) {
+        // schemaVersion reads through Room's own connection pool (useReaderConnection), so its first connection runs
+        // Room's open: the migrations and the schema's identity check, which throw for a database it can't use.
+        confirming.withLock { runCatching { pending.confirmDatabase { database.schemaVersion() } }.getOrDefault(false) }
+    }
+
+    /** One [confirmRestoredDatabase] at a time: each counts a try. */
+    private val confirming = kotlinx.coroutines.sync.Mutex()
 
     /**
      * Called at startup when a restore cancelled scheduled tasks and they aren't back yet (whether the

@@ -42,7 +42,7 @@ class ModelRetirementsTest {
         }
         val opus = assertNotNull(status("claude-opus-4-5-20251101", "2027-01-21T23:59:59Z", anthropic, ApiFormat.ANTHROPIC_MESSAGES))
         assertEquals(RetirementPhase.BEFORE, opus.phase)
-        assertEquals("claude-opus-5-5", opus.retirement.replacement)
+        assertEquals("claude-opus-5-6", opus.retirement.replacement)
         assertTrue(status("claude-opus-4-5", "2027-01-22T00:00:00Z", anthropic, ApiFormat.ANTHROPIC_MESSAGES)!!.after)
         val sonnet = assertNotNull(status("claude-sonnet-4-5", "2026-11-30T00:00:00Z", anthropic, ApiFormat.ANTHROPIC_MESSAGES))
         assertTrue(sonnet.after)

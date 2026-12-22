@@ -16,6 +16,7 @@ import dev.locus.core.data.backup.BackupManifest
 import dev.locus.core.data.backup.BackupNotRestoredException
 import dev.locus.core.data.backup.BackupOptions
 import dev.locus.core.data.backup.BackupTempSpaceException
+import dev.locus.core.data.backup.RecoveryCopy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -96,6 +97,8 @@ data class BackupUiState(
     val result: BackupResult? = null,
     val restore: RestoreStep = RestoreStep.Idle,
     val runActive: Boolean = false,
+    /** Earlier backups kept after a failed manual backup couldn't put them back (docs/design/backup.md). */
+    val recovery: RecoveryUiState = RecoveryUiState(),
 )
 
 /**
@@ -127,6 +130,9 @@ internal interface BackupActions {
     suspend fun verify(uri: Uri, password: CharArray, onProgress: (Long, Long) -> Unit): BackupManifest
     suspend fun restoreAndRestart()
     fun discardVerified()
+    fun recoveryCopies(): Flow<List<RecoveryCopy>>
+    suspend fun saveRecoveryCopy(name: String, target: Uri)
+    suspend fun deleteRecoveryCopy(copy: RecoveryCopy): Boolean
 }
 
 private class ManagerActions(private val manager: BackupManager) : BackupActions {
@@ -140,6 +146,9 @@ private class ManagerActions(private val manager: BackupManager) : BackupActions
     override suspend fun verify(uri: Uri, password: CharArray, onProgress: (Long, Long) -> Unit) = manager.verify(uri, password, onProgress)
     override suspend fun restoreAndRestart() = manager.restoreAndRestart()
     override fun discardVerified() = manager.discardVerified()
+    override fun recoveryCopies() = manager.recoveryCopies()
+    override suspend fun saveRecoveryCopy(name: String, target: Uri) = manager.saveRecoveryCopy(name, target)
+    override suspend fun deleteRecoveryCopy(copy: RecoveryCopy) = manager.deleteRecoveryCopy(copy)
 }
 
 @HiltViewModel
@@ -152,6 +161,9 @@ class BackupViewModel internal constructor(private val manager: BackupActions) :
     /** What the password sheets hold while they're open (see [BackupPasswordFields]). */
     val passwords = BackupPasswordFields()
 
+    /** Saving and deleting the kept copies of earlier backups. */
+    private val recovery = RecoveryCopiesModel(viewModelScope, manager, { _state.value.recovery }) { change -> _state.update { it.copy(recovery = change(it.recovery)) } }
+
     /** Held between the password sheet and the system's save dialog, then wiped. */
     private var pendingPassword: CharArray? = null
     private var job: Job? = null
@@ -162,7 +174,20 @@ class BackupViewModel internal constructor(private val manager: BackupActions) :
             _state.update { it.copy(estimate = estimate, estimating = false) }
         }
         viewModelScope.launch { manager.runActiveFlow.collect { active -> _state.update { it.copy(runActive = active) } } }
+        recovery.start()
     }
+
+    /**
+     * The save dialog for the kept copy called [name] ([RecoveryCopy.name]) closed: [target] is the file picked, or null
+     * when it was cancelled (nothing happens). Works before the list has loaded ([RecoveryCopiesModel.save]).
+     */
+    fun saveRecoveryCopy(name: String?, target: Uri?) = recovery.save(name, target)
+
+    /** Delete was pressed: asks first ([RecoveryUiState.confirmDelete]). */
+    fun askDeleteRecoveryCopy(copy: RecoveryCopy) = recovery.askDelete(copy)
+    fun confirmDeleteRecoveryCopy() = recovery.confirmDelete()
+    fun cancelDeleteRecoveryCopy() = recovery.cancelDelete()
+    fun dismissRecoveryResult() = recovery.dismissResult()
 
     fun setIncludeWorkspace(on: Boolean) = _state.update { it.copy(includeWorkspace = on) }
     fun setIncludeVault(on: Boolean) = _state.update { it.copy(includeVault = on) }

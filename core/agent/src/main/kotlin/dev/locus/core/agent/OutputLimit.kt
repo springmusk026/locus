@@ -35,4 +35,8 @@ object OutputLimit {
     const val NOTE = "Your last reply was cut off by the output limit before it ended. Continue exactly where it stopped, " +
         "mid-sentence or mid-code-block if that's where it was: don't repeat what you already wrote, don't apologise and " +
         "don't summarise. If a lot is left, finish it in smaller pieces."
+
+    /** The note when it was cut off inside a tool call that couldn't be kept ([dev.locus.core.llm.AssistantTurn.callCutOff]). */
+    const val CALL_NOTE = "Your last reply hit the output limit in the middle of a tool call, so that call was not run and isn't shown. " +
+        "Make it again with smaller arguments, e.g. write the file in parts."
 }
