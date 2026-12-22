@@ -1411,6 +1411,8 @@ class AgentRunner @Inject constructor(
         queue.restore(conversationId)
         // Cancelled with overrides still queued: offer them again rather than run them.
         overrides.offerAgain(conversationId, parked = parkedSteps.containsKey(conversationId))
+        // Stopped before it got to the call it was started for: the card is still there to tap.
+        runAnywayStarting.removeAll { it.first == conversationId }
         budgets.finish(conversationId)
         library.refresh()
         // Parked: the chat goes to its hold, in the same step, so nothing else can start on the unanswered call.
@@ -1804,6 +1806,8 @@ class AgentRunner @Inject constructor(
                 reply != null && wallClock() < expiresAt -> resumeParked(this, reply)
                 reply == null && dismissed.isCompleted -> {
                     closeParked(conversationId, step, dev.locus.core.agent.ParkedApprovals.DISMISSED)
+                    // Chosen while the task waited, which won't go on now (#821).
+                    overrides.offerAgain(conversationId, parked = false)
                     // The user is here: what they sent meanwhile goes now. After an expiry it waits for them instead.
                     scope.launch {
                         job.join()
@@ -1811,7 +1815,10 @@ class AgentRunner @Inject constructor(
                         if (queue.has(conversationId)) resume(conversationId, BackgroundStart.QUEUED)
                     }
                 }
-                else -> expireParked(conversationId, step)
+                else -> {
+                    expireParked(conversationId, step)
+                    overrides.offerAgain(conversationId, parked = false)
+                }
             }
         }
     }
@@ -1905,9 +1912,10 @@ class AgentRunner @Inject constructor(
      * joins as a note the next request sees); when the chat is idle, now, starting a turn.
      */
     fun runAnyway(conversationId: String, callId: String) {
+        if (conversationId to callId in runAnywayStarting) return
         val block = _states.value[conversationId]?.reviewerBlocks?.firstOrNull { it.callId == callId && !it.queued } ?: return
         // No step is coming in a stopped run that's still ending, or in a moment's hold: queued there, nothing would run it.
-        val ending = briefHold(conversationId) ?: jobs[conversationId]?.takeIf { it !in quietJobs && !it.isActive }
+        val ending = briefHold(conversationId) ?: jobs[conversationId]?.takeIf { it !in quietJobs && !it.isActive && !it.isCompleted }
         if (ending != null) return runAnywayAfter(ending, conversationId, callId)
         if (jobs.containsKey(conversationId)) {
             update(conversationId) { st -> st.copy(reviewerBlocks = st.reviewerBlocks.map { if (it.callId == callId) it.copy(queued = true) else it }) }
@@ -1916,26 +1924,33 @@ class AgentRunner @Inject constructor(
             goOn(conversationId)
             return
         }
-        start(conversationId) {
+        // Its card goes once the run gets to it: a second tap before that must not run it twice.
+        val key = conversationId to callId
+        if (!runAnywayStarting.add(key)) return
+        val started = start(conversationId) {
             // Refused (the tool is gone, or a limit now says no): the chat says why and no turn starts,
             // which would send a request ending on the assistant's last reply (#337).
-            val ran = overrides.run(conversationId, block, midTask = false) ?: return@start
+            val ran = try { overrides.run(conversationId, block, midTask = false) } finally { runAnywayStarting -= key } ?: return@start
             conversations.append(ran)
             run(conversationId)
         }
+        if (!started) runAnywayStarting -= key
     }
 
     /** Run anyway tapped while [ending] still holds the chat: once it's done, unless the user tapped Stop since. A second tap adds nothing. */
     private fun runAnywayAfter(ending: Job, conversationId: String, callId: String) {
+        goOn(conversationId)
         val key = conversationId to callId
         if (!runAnywayWaiting.add(key)) return
-        goOn(conversationId)
         scope.launch {
             ending.join()
             runAnywayWaiting -= key
             if (conversationId !in stoppedChats) runAnyway(conversationId, callId)
         }
     }
+
+    /** The calls [runAnyway] started a run for that hasn't got to them yet, by chat and call. */
+    private val runAnywayStarting: MutableSet<Pair<String, String>> = ConcurrentHashMap.newKeySet()
 
     /** The calls [runAnywayAfter] waits to run, by chat and call. */
     private val runAnywayWaiting: MutableSet<Pair<String, String>> = ConcurrentHashMap.newKeySet()

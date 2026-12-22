@@ -181,6 +181,24 @@ class StoppedOverridesTest {
     }
 
     @Test
+    fun `two quick taps on Run anyway in an idle chat run the call once`() = runTest {
+        val f = fixture()
+        f.replies(Reply(calls(write("c1", "one.md"))), Reply(ScriptedProvider.text("I couldn't.")), Reply(ScriptedProvider.text("Written.")), Reply(ScriptedProvider.text("Twice?")))
+        f.runner.send(f.chat, "write it")
+        f.state { !it.running && it.reviewerBlocks.size == 1 }
+        runCurrent()
+
+        f.runner.runAnyway(f.chat, "c1")
+        f.runner.runAnyway(f.chat, "c1")
+        f.state { !it.running && f.bodies().size == 3 }
+        runCurrent()
+
+        assertEquals("c1\n", f.graph.workspace.resolve("one.md").readText())
+        assertEquals(3, f.bodies().size)
+        assertEquals(1, f.graph.conversations.observeAudit().first().count { it.callId == "c1" && it.decision == dev.locus.core.model.ApprovalDecision.USER_APPROVED })
+    }
+
+    @Test
     fun `Stop while the first run-anyway call's result is being stored keeps that result and offers the rest again`() = runTest {
         val f = fixture()
         // An empty chat: adopting it holds the chats' write lock for as long as its row takes (ConversationRepository.adoptForAgent).
