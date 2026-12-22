@@ -324,8 +324,10 @@ class LibraryRepository @Inject constructor(
      * asks the server whether it needs OAuth and, if so, starts the browser sign-in.
      */
     suspend fun addMcpServer(name: String, url: String, token: String?) {
+        refuseUserInfo(url)
         val id = TitleIds.from(name, "server", maxLength = 48)
-        val description = REMOTE_DESCRIPTION + url.substringAfter("://").substringBefore('/')
+        // Only the host: an address's user info, path or query can hold a key, and the model reads this.
+        val description = ConnectorDescriptions.remote(url.trim())
         // A server that can't be reached or misdescribes its sign-in is reported, not saved without auth.
         if (token.isNullOrBlank() && mcpSignIn.requiresSignIn(url.trim())) {
             saveRemoteMcp(id, name, description, url, Connector.Auth("oauth", secret = "$id-oauth"), null)
@@ -359,6 +361,7 @@ class LibraryRepository @Inject constructor(
         }
         val target = url.trim()
         requireHttps(template, target)
+        refuseUserInfo(target)
         // Adding a template again replaces it; a different connector that happens to use the id is kept.
         val id = home.connector(template.id)?.takeIf { McpTemplates.official(it)?.id != template.id }?.let { "${template.id}-mcp" } ?: template.id
         if (useSavedKey) {
@@ -381,6 +384,14 @@ class LibraryRepository @Inject constructor(
         if (!target.startsWith("https://") || target.length <= "https://".length) {
             refuse(EngineText.Res(R.string.data_library_needs_https, template.name), "${template.name} needs an https:// address.")
         }
+    }
+
+    /**
+     * Refuses an address with a user name or password in it (`https://me:pw@…`): the key belongs in the token field,
+     * where it goes to the vault, not in an address that is saved, shown and backed up.
+     */
+    private fun refuseUserInfo(url: String) {
+        if (ServiceAddress.hasUserInfo(url)) refuse(EngineText.Res(R.string.data_address_user_info), ServiceAddress.USER_INFO_ERROR)
     }
 
     /** The integration whose saved key [template] may use at [target], or a refusal saying why not. */
@@ -581,7 +592,8 @@ class LibraryRepository @Inject constructor(
             id = id,
             kind = "mcp",
             name = name.trim(),
-            description = LOCAL_DESCRIPTION + command.trim().take(120),
+            // Never the command line: it can hold a key, and the model reads this.
+            description = LOCAL_SERVER_DESCRIPTION,
             local = Connector.Local(command.trim(), args.map { it.trim() }.filter { it.isNotEmpty() }, vars),
             createdBy = "user",
         )
@@ -640,10 +652,13 @@ class LibraryRepository @Inject constructor(
     /** The descriptions Locus writes for connectors the user adds; saved in English (the model reads them), worded by Library. */
     companion object {
         /** A remote MCP server's, followed by its host. */
-        const val REMOTE_DESCRIPTION = "MCP server at "
+        const val REMOTE_DESCRIPTION = ConnectorDescriptions.REMOTE
 
-        /** A local MCP server's, followed by its command (the first 120 characters). */
-        const val LOCAL_DESCRIPTION = "Local MCP server: "
+        /** A local MCP server's. */
+        const val LOCAL_SERVER_DESCRIPTION = ConnectorDescriptions.LOCAL_SERVER
+
+        /** How a local MCP server's description began before #752, followed by its command; still read, never written. */
+        const val LOCAL_DESCRIPTION = ConnectorDescriptions.LOCAL_LEGACY
         const val HOME_ASSISTANT_FULL = "Your Home Assistant, with full access (every tool set you enabled)."
         const val HOME_ASSISTANT_ASSIST = "Your Home Assistant: the devices you exposed to Assist."
     }

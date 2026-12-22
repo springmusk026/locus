@@ -160,7 +160,7 @@ class ChatGptOAuth(private val http: HttpClient, private val now: () -> Long = S
     fun callbackClientId(pending: PendingAuthorization, params: Map<String, String>): String {
         if (params["state"] != pending.state) throw ChatGptAuthException(AgentErrorPhrase.CHATGPT_RESPONSE_MISMATCH)
         params["error"]?.let { error ->
-            throw if (error == "access_denied") ChatGptAuthException(AgentErrorPhrase.CHATGPT_CANCELLED) else ChatGptAuthException(AgentErrorPhrase.CHATGPT_NOT_COMPLETED, params["error_description"] ?: error)
+            throw if (error == "access_denied") ChatGptAuthException(AgentErrorPhrase.CHATGPT_CANCELLED) else ChatGptAuthException(AgentErrorPhrase.CHATGPT_NOT_COMPLETED, ServerReason.ofRedirect(params) ?: "error")
         }
         val returned = params["client_id"]?.takeIf { it.isNotBlank() }
         return if (pending.clientId == null) {

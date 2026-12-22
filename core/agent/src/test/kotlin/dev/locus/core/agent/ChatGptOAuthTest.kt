@@ -121,6 +121,20 @@ class ChatGptOAuthTest {
     }
 
     @Test
+    fun `a redirect's error description is cut to 200 characters, scrubbed and without hidden characters`() {
+        val pending = oauth.authorizationRequest("h", redirect, null)
+        val token = "gho_" + "a1B2c3D4e5".repeat(4)
+        val description = "Denied \u202Eevil\u200B\u0007 $token " + "x".repeat(1000)
+        val params = mapOf("state" to pending.state, "error" to "server_error", "error_description" to description)
+        val message = assertFailsWith<ChatGptAuthException> { oauth.callbackClientId(pending, params) }.message!!
+        val reason = message.removePrefix("Sign-in was not completed: ").removeSuffix(".")
+        assertTrue(reason.length <= 200, "${reason.length}")
+        assertFalse(token in message || "gho_a1B" in message, message)
+        assertFalse(message.any { it == '\u202E' || it == '\u200B' || it.isISOControl() }, message)
+        assertTrue(message.startsWith("Sign-in was not completed: Denied evil"), message)
+    }
+
+    @Test
     fun `redirect parsing takes only the exact callback path`() {
         assertEquals(mapOf("code" to "a b", "state" to "s=1", "client_id" to "oaiapp_x"), OAuthRedirect.params("/auth/callback?code=a+b&state=s%3D1&client_id=oaiapp_x", "/auth/callback"))
         assertNull(OAuthRedirect.params("/favicon.ico", "/auth/callback"))

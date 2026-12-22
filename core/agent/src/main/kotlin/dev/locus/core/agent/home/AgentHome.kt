@@ -703,8 +703,10 @@ class AgentHome(
             if (connectors.isEmpty()) "(none yet)"
             else PromptBudget.fit(
                 connectors.joinToString("\n") { c ->
-                    if (c.kind == "mcp") "- ${c.id} (${if (c.local != null) "local MCP server, runs in Linux" else "MCP server"}):${c.description} Use mcp_list_tools then mcp_call."
-                    else "- ${c.id}: ${c.description} Operations: ${c.operations.joinToString { it.name }}"
+                    // A description an older Locus wrote may hold the address's password or query, or a command line.
+                    val description = ConnectorDescriptions.safe(c.description, c.baseUrl)
+                    if (c.kind == "mcp") "- ${c.id} (${if (c.local != null) "local MCP server, runs in Linux" else "MCP server"}):$description Use mcp_list_tools then mcp_call."
+                    else "- ${c.id}: $description Operations: ${c.operations.joinToString { it.name }}"
                 },
                 budget.connectors,
             ) { n -> "[… $n more connectors not shown: connector_call with an unknown id lists every connector]" },
