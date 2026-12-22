@@ -12,17 +12,22 @@ import dev.locus.core.data.agent.WakeLockLedgerStore
 import org.robolectric.Shadows
 import java.util.UUID
 
-/** Builds a [W] the way WorkManager would, with [create] standing in for Hilt's assisted factory. */
+/**
+ * Builds a [W] the way WorkManager would, with [create] standing in for Hilt's assisted factory. [attempt] is its
+ * `runAttemptCount`: 0 the first time, one more for each retry.
+ */
 internal inline fun <reified W : ListenableWorker> testWorker(
     context: Context,
     input: Data = Data.EMPTY,
     tags: List<String> = emptyList(),
     id: UUID = UUID.randomUUID(),
+    attempt: Int = 0,
     crossinline create: (Context, WorkerParameters) -> W,
 ): W = TestListenableWorkerBuilder.from(context, W::class.java)
     .setInputData(input)
     .setTags(tags)
     .setId(id)
+    .setRunAttemptCount(attempt)
     .setWorkerFactory(
         object : WorkerFactory() {
             override fun createWorker(appContext: Context, workerClassName: String, workerParameters: WorkerParameters) =
