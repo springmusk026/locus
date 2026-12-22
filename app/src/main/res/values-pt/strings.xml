@@ -95,6 +95,7 @@
     <string name="widget_needs_you_result">Resultado novo</string>
     <string name="assist_label">Locus</string>
     <string name="app_restore_unfinished_title">A restauração não foi concluída</string>
+    <string name="app_restore_connectors_title">Alguns conectores precisam de dados de novo</string>
     <string name="app_restore_tasks_off_title">As tarefas agendadas estão desativadas</string>
     <string name="app_integrity_title">As configurações foram alteradas fora do Locus</string>
     <string name="app_storage_keys_locked_title">Digite suas chaves salvas de novo</string>
@@ -107,6 +108,16 @@
     <string name="app_restore_rolled_back">A restauração do backup não terminou; seus dados e chaves salvas continuam como estavam. Tente de novo em Configurações → Backup e restauração.</string>
     <string name="app_restore_retrying">A restauração do backup não terminou, e alguns dos seus dados ainda não puderam ser recuperados. O Locus tenta de novo na próxima vez que iniciar. Reinicie o Locus antes de restaurar de novo.</string>
     <string name="app_restore_tasks_failed">Suas tarefas agendadas não puderam ser configuradas de novo após a restauração (%1$s). Elas não vão rodar até isso acontecer; o Locus tenta de novo na próxima vez que iniciar.</string>
+    <plurals name="app_restore_connectors_missing">
+        <item quantity="one">Alguns dados deste conector não estavam no backup: %1$s. Abra Biblioteca → Conectores e digite-os de novo.</item>
+        <item quantity="many">Alguns dados destes conectores não estavam no backup: %1$s. Abra Biblioteca → Conectores e digite-os de novo.</item>
+        <item quantity="other">Alguns dados destes conectores não estavam no backup: %1$s. Abra Biblioteca → Conectores e digite-os de novo.</item>
+    </plurals>
+    <plurals name="app_restore_connectors_more">
+        <item quantity="one">%1$s e mais %2$d</item>
+        <item quantity="many">%1$s e mais %2$d</item>
+        <item quantity="other">%1$s e mais %2$d</item>
+    </plurals>
     <plurals name="app_share_failures_title" tools:ignore="ImpliedQuantity">
         <item quantity="one">Um arquivo compartilhado não foi importado</item>
         <item quantity="many">%1$d arquivos compartilhados não foram importados</item>

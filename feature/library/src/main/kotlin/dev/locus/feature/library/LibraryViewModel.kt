@@ -152,6 +152,9 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
     /** MCP tools waiting for approval, by connector id (docs/design/mcp-connectors.md, "Tool pinning"). */
     val pendingTools: StateFlow<Map<String, List<dev.locus.core.data.mcp.PendingTool>>> get() = repository.pendingTools
 
+    /** MCP servers whose last tool listing stopped before the end, and why: said on the server's row. */
+    val partToolLists: StateFlow<Map<String, dev.locus.core.data.mcp.McpListing.Partial>> get() = repository.partToolLists
+
     /** Approves every waiting tool of connector [id]: new chats can use them. */
     fun approveTools(id: String) = act(UiText.Res(R.string.library_error_approve_tools)) { repository.approveTools(id) }
 

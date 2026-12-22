@@ -80,7 +80,7 @@ class ActivityScreenshots : ScreenshotTest() {
         return g
     }
 
-    private fun viewModel(g: TestGraph) = ActivityViewModel(ActivityRepository(g.database.auditDao, g.secrets), g.conversations, g.settingsRepository)
+    private fun viewModel(g: TestGraph) = main.own(ActivityViewModel(ActivityRepository(g.database.auditDao, g.secrets), g.conversations, g.settingsRepository))
 
     private fun ActivityViewModel.ready(until: (ActivityUiState) -> Boolean = { true }): ActivityUiState =
         runBlocking { withTimeout(10_000) { uiState.first { !it.loading && until(it) } } }

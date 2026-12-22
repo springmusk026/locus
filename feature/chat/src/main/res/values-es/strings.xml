@@ -1160,6 +1160,8 @@
     <string name="chat_sync_conflict_dismiss">Descartar</string>
     <string name="chat_reviewer_blocked">Bloqueado: %1$s — %2$s</string>
     <string name="chat_reviewer_queued">Se ejecuta en el siguiente paso</string>
+    <string name="chat_reviewer_not_run">No se ejecutó: la tarea terminó antes.</string>
+    <string name="chat_reviewer_cut_off">Se detuvo antes de terminar. Puede que haya hecho parte de su trabajo.</string>
     <string name="chat_reviewer_run_anyway">Ejecutar de todos modos</string>
     <string name="chat_reviewer_dismiss">Descartar</string>
     <string name="chat_sendwarning_cache_note">Cambiar de modelo inicia una caché de prompt nueva para este chat.</string>
@@ -2206,6 +2208,7 @@
     <string name="agent_voice_question_tap">Respóndela en la pantalla.</string>
     <string name="agent_voice_link_asks">%1$s te pide abrir un enlace. Está en la pantalla.</string>
     <string name="agent_voice_secret_asks">%1$s pide una contraseña, un token o una clave. Escríbelo en la pantalla; la voz no lo toma.</string>
+    <string name="agent_voice_maybe_secret_asks">%1$s pregunta algo que puede ser una contraseña o una clave. Respóndelo en la pantalla; la voz no lo toma.</string>
     <string name="agent_voice_fill_reason">Revisa la respuesta en la tarjeta y luego toca Enviar.</string>
     <string name="agent_voice_tap_reason">Responde en la tarjeta de abajo.</string>
     <string name="agent_voice_sign_in">%1$s no tiene la sesión iniciada. Vuelve al chat para iniciar sesión.</string>
@@ -2802,6 +2805,26 @@
     <string name="chat_sources_open">Abrir %1$s, %2$s</string>
     <string name="chat_sources_show">Mostrar fuentes</string>
     <string name="chat_sources_hide">Ocultar fuentes</string>
+    <!-- Quote part of a reply (docs/design/quote-reply.md) -->
+    <string name="chat_quote_action">Citar</string>
+    <string name="chat_quote_reply">Citar respuesta</string>
+    <string name="chat_quote_added">Cita añadida</string>
+    <string name="chat_quote_full">Un mensaje puede citar hasta %1$d fragmentos.</string>
+    <string name="chat_quote_shortened_notice">Fragmento largo: solo se citaron su inicio y su final.</string>
+    <string name="chat_quote_shortened">Acortada</string>
+    <string name="chat_quote_shortened_counts">Acortada: se omitieron %1$s caracteres del medio para quedarse en %2$s en total.</string>
+    <string name="chat_quote_omitted_line">[… %1$s caracteres omitidos …]</string>
+    <string name="chat_quote_remove">Quitar la cita «%1$s»</string>
+    <string name="chat_quote_remove_button">Quitar</string>
+    <string name="chat_quote_done">Hecho</string>
+    <string name="chat_quote_sheet_title">Fragmento citado</string>
+    <string name="chat_quote_comment_placeholder">Tu comentario sobre este fragmento</string>
+    <string name="chat_quote_open">Mostrar el fragmento y comentarlo</string>
+    <string name="chat_quote_numbered">[%1$d] %2$s</string>
+    <string name="chat_quote_show_all">Mostrar todo</string>
+    <string name="chat_quote_show_less">Mostrar menos</string>
+    <string name="chat_home_draft_quote">Cita</string>
+    <string name="chat_receipt_source_quoted_replies">respuestas citadas</string>
     <string name="chat_tool_picture_only_you">Solo tú puedes ver esta imagen. No se envió al modelo.</string>
     <string name="chat_tool_pictures_only_you">Solo tú puedes ver estas imágenes. No se enviaron al modelo.</string>
     <plurals name="chat_tool_pictures_too_large">
@@ -2828,5 +2851,49 @@
         <item quantity="one">%1$d imagen no se muestra: Locus no pudo guardar una copia</item>
         <item quantity="many">%1$d imágenes no se muestran: Locus no pudo guardar una copia</item>
         <item quantity="other">%1$d imágenes no se muestran: Locus no pudo guardar una copia</item>
+    </plurals>
+    <string name="chat_tool_links_heading">Enlaces del servidor. Locus no los abrió.</string>
+    <string name="chat_tool_link_open">Abrir enlace</string>
+    <string name="chat_tool_link_label">%1$s, enlace, %2$s</string>
+    <string name="chat_tool_link_not_web">%1$s: %2$s (no es un enlace web, así que no se puede abrir aquí)</string>
+    <plurals name="chat_tool_links_not_shown">
+        <item quantity="one">%1$d enlace más no se muestra: más de %2$d en un resultado</item>
+        <item quantity="many">%1$d enlaces más no se muestran: más de %2$d en un resultado</item>
+        <item quantity="other">%1$d enlaces más no se muestran: más de %2$d en un resultado</item>
+    </plurals>
+    <plurals name="chat_tool_files_too_large">
+        <item quantity="one">%1$d archivo no guardado: más de %2$d MB</item>
+        <item quantity="many">%1$d archivos no guardados: más de %2$d MB</item>
+        <item quantity="other">%1$d archivos no guardados: más de %2$d MB</item>
+    </plurals>
+    <plurals name="chat_tool_files_broken">
+        <item quantity="one">%1$d archivo no guardado: no se puede leer</item>
+        <item quantity="many">%1$d archivos no guardados: no se pueden leer</item>
+        <item quantity="other">%1$d archivos no guardados: no se pueden leer</item>
+    </plurals>
+    <plurals name="chat_tool_files_too_many">
+        <item quantity="one">%1$d archivo no guardado: más de %2$d en un resultado</item>
+        <item quantity="many">%1$d archivos no guardados: más de %2$d en un resultado</item>
+        <item quantity="other">%1$d archivos no guardados: más de %2$d en un resultado</item>
+    </plurals>
+    <plurals name="chat_tool_files_no_room">
+        <item quantity="one">%1$d archivo no guardado: la carpeta de archivos de conectores está llena (%2$d MB)</item>
+        <item quantity="many">%1$d archivos no guardados: la carpeta de archivos de conectores está llena (%2$d MB)</item>
+        <item quantity="other">%1$d archivos no guardados: la carpeta de archivos de conectores está llena (%2$d MB)</item>
+    </plurals>
+    <plurals name="chat_tool_files_write_failed">
+        <item quantity="one">%1$d archivo no guardado: no se pudo escribir</item>
+        <item quantity="many">%1$d archivos no guardados: no se pudieron escribir</item>
+        <item quantity="other">%1$d archivos no guardados: no se pudieron escribir</item>
+    </plurals>
+    <plurals name="chat_tool_files_read_only">
+        <item quantity="one">%1$d archivo no guardado: esta ejecución no puede escribir en el espacio de trabajo</item>
+        <item quantity="many">%1$d archivos no guardados: esta ejecución no puede escribir en el espacio de trabajo</item>
+        <item quantity="other">%1$d archivos no guardados: esta ejecución no puede escribir en el espacio de trabajo</item>
+    </plurals>
+    <plurals name="chat_tool_files_secret">
+        <item quantity="one">%1$d archivo no guardado: contiene uno de los valores secretos de este conector</item>
+        <item quantity="many">%1$d archivos no guardados: contienen uno de los valores secretos de este conector</item>
+        <item quantity="other">%1$d archivos no guardados: contienen uno de los valores secretos de este conector</item>
     </plurals>
 </resources>

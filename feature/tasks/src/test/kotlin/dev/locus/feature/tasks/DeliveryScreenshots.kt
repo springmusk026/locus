@@ -48,7 +48,7 @@ class DeliveryScreenshots : ScreenshotTest() {
                 },
             )
         }
-        val vm = TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io)
+        val vm = main.own(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io))
         runBlocking { withTimeout(10_000) { vm.uiState.first { (it as? TasksUiState.Ready)?.tasks?.singleOrNull()?.delivery != null } } }
         snapAfter(name, steps = listOf(Step.Tap("Morning weather")), heightDp = 1000) { TasksRoute(onBack = {}, onOpenChat = {}, viewModel = vm) }
     }

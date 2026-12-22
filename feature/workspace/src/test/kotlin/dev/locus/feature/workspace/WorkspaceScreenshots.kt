@@ -115,7 +115,7 @@ class WorkspaceScreenshots : ScreenshotTest() {
     }
 
     private fun workspace(g: TestGraph): WorkspaceViewModel {
-        val vm = WorkspaceViewModel(g.workspaceRepository, g.workspace, g.io)
+        val vm = main.own(WorkspaceViewModel(g.workspaceRepository, g.workspace, g.io))
         vm.uiState.await { !it.loading }
         return vm
     }
@@ -126,7 +126,7 @@ class WorkspaceScreenshots : ScreenshotTest() {
         uiState.await { it.openFile?.name == name }
     }
 
-    private fun linuxCard(g: TestGraph) = LinuxViewModel(g.linuxSetup, g.linux, g.settingsRepository, g.io) {}
+    private fun linuxCard(g: TestGraph) = main.own(LinuxViewModel(g.linuxSetup, g.linux, g.settingsRepository, g.io) {})
 
     private fun screen(vm: WorkspaceViewModel, linux: LinuxViewModel): @androidx.compose.runtime.Composable () -> Unit = {
         WithViewModels(linux) { Settled { WorkspaceRoute(onBack = {}, onOpenHealth = {}, viewModel = vm) } }
@@ -347,7 +347,7 @@ class WorkspaceScreenshots : ScreenshotTest() {
     @Test
     fun terminalNoLinux() {
         val g = graph()
-        val vm = TerminalViewModel(TerminalSessions(androidx.test.core.app.ApplicationProvider.getApplicationContext(), g.linux))
+        val vm = main.own(TerminalViewModel(TerminalSessions(androidx.test.core.app.ApplicationProvider.getApplicationContext(), g.linux)))
         snap("terminal-no-linux") { TerminalRoute(onBack = {}, onAsk = {}, onInstallLinux = {}, viewModel = vm) }
     }
 
@@ -414,7 +414,7 @@ class WorkspaceScreenshots : ScreenshotTest() {
     )
 
     private fun health(g: TestGraph, source: LinuxHealthSource, until: (LinuxHealthUiState) -> Boolean): LinuxHealthViewModel {
-        val vm = LinuxHealthViewModel(g.linux, g.linuxSetup, source, g.settingsRepository) {}
+        val vm = main.own(LinuxHealthViewModel(g.linux, g.linuxSetup, source, g.settingsRepository) {})
         vm.uiState.await(until)
         return vm
     }
@@ -493,7 +493,7 @@ class WorkspaceScreenshots : ScreenshotTest() {
     }
 
     private fun packagesVm(g: TestGraph, source: LinuxPackagesSource, until: (LinuxPackagesUiState) -> Boolean): LinuxPackagesViewModel {
-        val vm = LinuxPackagesViewModel(g.linux, source, g.linuxSetup, g.settingsRepository, dev.locus.core.data.network.NetworkMetering.Unmetered, filtering = Dispatchers.Unconfined)
+        val vm = main.own(LinuxPackagesViewModel(g.linux, source, g.linuxSetup, g.settingsRepository, dev.locus.core.data.network.NetworkMetering.Unmetered, filtering = Dispatchers.Unconfined))
         vm.uiState.await(until)
         return vm
     }

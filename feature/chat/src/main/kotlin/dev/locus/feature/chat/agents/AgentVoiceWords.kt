@@ -4,6 +4,7 @@ import android.content.res.Resources
 import dev.locus.core.agent.SecretScrubber
 import dev.locus.core.data.acp.AcpToolKind
 import dev.locus.feature.chat.R
+import dev.locus.feature.chat.SpeechSecrets
 import dev.locus.feature.chat.voice.VoiceWords
 
 /**
@@ -56,6 +57,8 @@ internal data class AgentVoiceWords(
     val questionTap: String = "Answer it on the screen.",
     val linkAsks: String = "%1\$s asks you to open a link. It's on the screen.",
     val secretAsks: String = "%1\$s asks for a password, token or key. Enter it on the screen; voice doesn't take it.",
+    /** A question that may ask for one (SecretLevel.MAYBE) and would take a typed answer. */
+    val maybeSecretAsks: String = "%1\$s asks something that may be a password or key. Answer it on the screen; voice doesn't take it.",
     val fillReason: String = "Check the answer on the card, then tap Send.",
     val tapReason: String = "Answer on the card below.",
     // Why the agent can't take a message.
@@ -71,11 +74,16 @@ internal data class AgentVoiceWords(
     val stoppedWithError: String = "%1\$s stopped with an error. Reconnect to start it again.",
     /** What a credential in what's said becomes ([scrub]). */
     val secret: String = "a secret",
+    /** What an address in what's said back becomes (SpeechText.LINK's word). */
+    val link: String = "link",
     /** Choices picked by their number, in the app's language and English. */
     val choices: ChoiceWords = ChoiceWords(),
 ) {
-    /** [text] with every credential Locus recognises ([SecretScrubber]'s patterns) said as [secret]: never read aloud. */
-    fun scrub(text: String): String = scrubbers.getOrPut(secret) { SecretScrubber(patternLabel = secret) }.scrub(text)
+    /**
+     * [text] with every credential Locus recognises said as [secret]: [SecretScrubber]'s patterns and what only matters
+     * for speech ([SpeechSecrets]). Never read aloud.
+     */
+    fun scrub(text: String): String = SpeechSecrets.clean(text, secret)
 
     /** What a tool of [kind] is doing, [files]: how many this turn's edits touch. */
     fun activity(kind: AcpToolKind, files: Int): String = when (kind) {
@@ -111,13 +119,11 @@ internal data class AgentVoiceWords(
         words.copy(noteAck = words.fill(noteAck, agentName), didNotStart = words.fill(didNotStart, agentName))
 }
 
-/** One scrubber per word a secret is said as: its patterns are compiled once. */
-private val scrubbers = java.util.concurrent.ConcurrentHashMap<String, SecretScrubber>()
-
 /** [AgentVoiceWords] in the language of [resources]. */
 internal fun agentVoiceWords(resources: Resources): AgentVoiceWords =
     doingWords(resources).let { askWords(resources, it) }.let { blockWords(resources, it) }.copy(
         secret = resources.getString(R.string.agent_voice_secret),
+        link = resources.getString(R.string.chat_speech_link),
         choices = ChoiceWords() + ChoiceWords(
             numbers = ChoiceWords.positions(resources.getString(R.string.agent_voice_choice_numbers)),
             ordinals = ChoiceWords.positions(resources.getString(R.string.agent_voice_choice_ordinals)),
@@ -174,6 +180,7 @@ private fun askWords(resources: Resources, words: AgentVoiceWords): AgentVoiceWo
         questionTap = s(R.string.agent_voice_question_tap),
         linkAsks = s(R.string.agent_voice_link_asks),
         secretAsks = s(R.string.agent_voice_secret_asks),
+        maybeSecretAsks = s(R.string.agent_voice_maybe_secret_asks),
         fillReason = s(R.string.agent_voice_fill_reason),
         tapReason = s(R.string.agent_voice_tap_reason),
     )

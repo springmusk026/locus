@@ -168,6 +168,16 @@ class LocalMcpServers(
     fun scrub(text: String): String = redactor?.scrub(text) ?: text
 
     /**
+     * The secret values (environment values of [MIN_SECRET] characters or more) server [id] was started with since
+     * Locus started, or every server's when [id] is null: what a file a server returns is checked and scrubbed against
+     * (McpFiles). Kept after it stops, since a server can reply and exit before its reply is read.
+     */
+    fun secretsOf(id: String?): Set<String> =
+        if (id == null) seenSecrets.values.flatMapTo(HashSet()) { it } else seenSecrets[id].orEmpty()
+
+    private val seenSecrets = ConcurrentHashMap<String, Set<String>>()
+
+    /**
      * Runs [block] with a connected client for the local server [connector], starting it if needed.
      * Throws [ToolException] with a readable reason (and the server's stderr) when it can't.
      */
@@ -278,6 +288,7 @@ class LocalMcpServers(
             throw StartFailure("couldn't launch: ${scrub(e.message ?: e.toString(), launch)}", "")
         }
         redactor?.register(id, launch.env.values)
+        seenSecrets.merge(id, launch.env.values.filter { it.length >= MIN_SECRET }.toSet()) { before, now -> before + now }
         val stderr = StderrTail(process.stderr, scope) { scrub(it, launch) }
         val reply = LineCap(process.stdout, maxLine)
         val transport = StdioClientTransport(reply.asSource().buffered(), process.stdin.asSink().buffered())
@@ -398,8 +409,16 @@ class LocalMcpServers(
     private fun tailNote(tail: String, id: String) =
         if (tail.isBlank()) " It printed nothing to stderr." else "\nLast stderr output:\n" + McpErrors.server(tail.takeLast(1_500), id)
 
-    private fun scrub(text: String, launch: LocalLaunch): String =
-        launch.env.values.filter { it.length >= 4 }.sortedByDescending { it.length }.fold(text) { acc, v -> acc.replace(v, "[secret]") }
+    private fun scrub(text: String, launch: LocalLaunch): String {
+        val values = launch.env.values.filter { it.length >= MIN_SECRET }.sortedByDescending { it.length }
+        // One split by characters a person can't see first (#836).
+        return values.fold(dev.locus.core.model.SplitSecrets.values(text, values, "[secret]", MIN_SECRET)) { acc, v -> acc.replace(v, "[secret]") }
+    }
+
+    private companion object {
+        /** Shorter values aren't treated as secrets: they'd match ordinary text. */
+        const val MIN_SECRET = 4
+    }
 }
 
 /** Drains a process's stderr (so a chatty server never blocks on a full pipe) and keeps its end. */

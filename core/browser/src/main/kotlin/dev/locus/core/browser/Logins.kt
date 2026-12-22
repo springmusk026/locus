@@ -56,7 +56,8 @@ class LoginScrubber(values: Collection<String>) {
 
     fun scrub(text: String): String {
         if (secrets.isEmpty()) return text
-        var out = text
+        // One split by characters a person can't see first (#836).
+        var out = dev.locus.core.model.SplitSecrets.values(text, secrets, HIDDEN, MIN_LENGTH)
         for (s in secrets) if (out.contains(s)) out = out.replace(s, HIDDEN)
         return out
     }

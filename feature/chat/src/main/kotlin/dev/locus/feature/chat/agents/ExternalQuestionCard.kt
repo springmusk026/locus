@@ -96,7 +96,7 @@ private fun FormBody(question: ExternalQuestion, actions: ExternalQuestionAction
             val problem = problems[field.name]?.takeIf { tried }
             val set = { v: AcpElicitValue? -> values = if (v == null) values - field.name else values + (field.name to v) }
             when (field) {
-                is AcpElicitField.Text -> TextInput(field, (values[field.name] as? AcpElicitValue.Text)?.value.orEmpty(), problem) { set(AcpElicitValue.Text(it)) }
+                is AcpElicitField.Text -> TextInput(field, (values[field.name] as? AcpElicitValue.Text)?.value.orEmpty(), problem, request.masks(field)) { set(AcpElicitValue.Text(it)) }
                 is AcpElicitField.Choice -> ChoiceInput(field, (values[field.name] as? AcpElicitValue.Text)?.value, problem) { set(it?.let(AcpElicitValue::Text)) }
                 is AcpElicitField.Multi -> MultiInput(field, (values[field.name] as? AcpElicitValue.Many)?.values.orEmpty(), problem) { set(AcpElicitValue.Many(it)) }
                 is AcpElicitField.Number -> NumberInput(field, typed[field.name].orEmpty(), problem) { text ->

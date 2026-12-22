@@ -64,7 +64,7 @@ class TasksScreenshots : ScreenshotTest() {
             g.tasks.setEnabled(tasks.getValue("Server disk check").id, false)
             g.taskWork.setRunNow(tasks.getValue("Hacker News digest").id, RunNowStatus.RUNNING)
         }
-        val vm = TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io)
+        val vm = main.own(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io))
         vm.ready { it is TasksUiState.Ready && it.tasks.size == 4 && it.tasks.any { t -> t.running } }
         snap("tasks", heightDp = 1000) { TasksRoute(onBack = {}, onOpenChat = {}, viewModel = vm) }
     }
@@ -83,7 +83,7 @@ class TasksScreenshots : ScreenshotTest() {
             g.reminders.add("Stretch", now + 60_000L).also { g.reminders.clock = { now + 60_000L }; g.reminders.fire(it.id); g.reminders.clock = { now } }
             g.reminders.snooze(call.id)
         }
-        val vm = TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io).also { it.clock = { now } }
+        val vm = main.own(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io)).also { it.clock = { now } }
         vm.ready { it is TasksUiState.Ready && it.tasks.size == 1 }
         runBlocking { withTimeout(10_000) { vm.reminders.first { it.size == 4 } } }
         snap("tasks-reminders", heightDp = 1000) { TasksRoute(onBack = {}, onOpenChat = {}, viewModel = vm) }
@@ -106,7 +106,7 @@ class TasksScreenshots : ScreenshotTest() {
             g.reminders.add("Pay the rent", java.time.LocalDateTime.of(2026, 11, 30, 10, 0).atZone(zone).toInstant().toEpochMilli(), repeat = ReminderRepeat(RepeatUnit.MONTHS))
             g.reminders.add("Call the dentist", now + 3 * 3_600_000L)
         }
-        val vm = TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io).also { it.clock = { now } }
+        val vm = main.own(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io)).also { it.clock = { now } }
         vm.ready { it is TasksUiState.Ready }
         runBlocking { withTimeout(10_000) { vm.reminders.first { it.size == 5 } } }
         snap("tasks-reminders-repeating", heightDp = 1000) { TasksRoute(onBack = {}, onOpenChat = {}, viewModel = vm) }
@@ -121,7 +121,7 @@ class TasksScreenshots : ScreenshotTest() {
         val now = java.time.LocalDateTime.of(2026, 11, 6, 9, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         g.reminders.clock = { now }
         runBlocking { g.reminders.add("Pick up the dry cleaning", now + 45 * 60_000L) }
-        val vm = TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io).also { it.clock = { now } }
+        val vm = main.own(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io)).also { it.clock = { now } }
         vm.ready { it is TasksUiState.Ready }
         runBlocking { withTimeout(10_000) { vm.reminders.first { it.size == 1 } } }
         snap("tasks-reminders-only") { TasksRoute(onBack = {}, onOpenChat = {}, viewModel = vm) }
@@ -134,7 +134,7 @@ class TasksScreenshots : ScreenshotTest() {
             g.tasks.create("Morning weather", "Every morning, check the weather in Kathmandu and tell me if I need an umbrella.", 1_440)
             g.tasks.setEnabled(g.tasks.tasks.first().single().id, false)
         }
-        val vm = TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io)
+        val vm = main.own(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io))
         vm.ready { it is TasksUiState.Ready && it.tasks.singleOrNull()?.task?.enabled == false }
         snap("tasks-all-paused") { TasksRoute(onBack = {}, onOpenChat = {}, viewModel = vm) }
     }
@@ -142,7 +142,7 @@ class TasksScreenshots : ScreenshotTest() {
     @Test
     fun empty() {
         val g = TestGraph(scope)
-        val vm = TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io)
+        val vm = main.own(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io))
         vm.ready { it is TasksUiState.Ready }
         snap("tasks-empty") { TasksRoute(onBack = {}, onOpenChat = {}, viewModel = vm) }
     }
@@ -153,7 +153,7 @@ class TasksScreenshots : ScreenshotTest() {
         val never = object : ScheduledTaskDao by g.database.scheduledTaskDao {
             override fun observeAll() = flow<List<dev.locus.core.database.ScheduledTaskEntity>> { awaitCancellation() }
         }
-        val vm = TasksViewModel(TaskRepository(never, g.database.triggerEventDao, g.taskWork, g.secrets), g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io)
+        val vm = main.own(TasksViewModel(TaskRepository(never, g.database.triggerEventDao, g.taskWork, g.secrets), g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io))
         snap("tasks-loading") { TasksRoute(onBack = {}, onOpenChat = {}, viewModel = vm) }
     }
 
@@ -163,7 +163,7 @@ class TasksScreenshots : ScreenshotTest() {
         val broken = object : ScheduledTaskDao by g.database.scheduledTaskDao {
             override fun observeAll() = flow<List<dev.locus.core.database.ScheduledTaskEntity>> { throw IOException("database disk image is malformed") }
         }
-        val vm = TasksViewModel(TaskRepository(broken, g.database.triggerEventDao, g.taskWork, g.secrets), g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io)
+        val vm = main.own(TasksViewModel(TaskRepository(broken, g.database.triggerEventDao, g.taskWork, g.secrets), g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io))
         vm.ready { it is TasksUiState.Error }
         snap("tasks-error") { TasksRoute(onBack = {}, onOpenChat = {}, viewModel = vm) }
     }

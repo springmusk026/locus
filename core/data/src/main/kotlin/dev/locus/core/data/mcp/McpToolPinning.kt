@@ -100,7 +100,11 @@ data class PendingTool(
  * Connectors. An approval applies to chats created after it, so a chat's tools never change under it.
  */
 object McpPinning {
-    /** Pins for a connector seen for the first time ("trust on first use"), or null when it isn't a first use. */
+    /**
+     * Pins for a connector seen for the first time ("trust on first use"), or null when it isn't a first use.
+     * [defs] is every page Locus read, as one list ([McpToolPages]); a first listing cut short pins only what it
+     * read, and a tool first seen on a later page is new, waiting for approval.
+     */
     fun firstUse(pins: McpToolPins, server: String, defs: List<McpToolDef>): McpToolPins? {
         if (pins.noFirstUse || server in pins.servers) return null
         // A name listed twice is pinned as neither copy: which one the user "connected to" is unknowable.
@@ -246,7 +250,7 @@ class McpToolPinStore @Inject constructor(
             name in check.newChatsOnly ->
                 "“$server” changed “$name” and you approved the new version after this chat started. Approvals apply to new chats, so start a new chat to use it."
             check.pending.any { it.name == name && it.change == PendingTool.Change.NEW } ->
-                "“$server” added “$name” after it was connected, so it's held back until the user approves it in Library → Connectors."
+                "“$server” lists “$name”, which the user hasn't approved yet, so it's held back until the user approves it in Library → Connectors."
             else -> "“$server” changed “$name” since the user approved it (its description, arguments or hints), so it's held back until the user reviews the change in Library → Connectors."
         }
     }

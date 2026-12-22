@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import dev.locus.core.data.backup.LeftOutOfBackup
 import dev.locus.core.data.mcp.LocalMcpHealth
 import dev.locus.core.data.repository.ConnectorEntry
 import dev.locus.core.designsystem.PasswordField
@@ -205,9 +206,11 @@ internal fun LocalMcpRow(
     onApprove: () -> Unit,
     onReject: () -> Unit,
     onRemove: () -> Unit,
-    /** Tools the server changed or added since the user approved it (docs/design/mcp-connectors.md, "Tool pinning"). */
+    /** Tools waiting for the user's approval: new to Locus, or changed since approved (docs/design/mcp-connectors.md, "Tool pinning"). */
     toolChanges: List<dev.locus.core.data.mcp.PendingTool> = emptyList(),
     onReviewTools: () -> Unit = {},
+    /** How the server's last tool listing stopped before the end of the list; null when it didn't. */
+    partList: dev.locus.core.data.mcp.McpListing.Partial? = null,
 ) {
     val c = entry.connector
     val local = c.local ?: return
@@ -231,11 +234,14 @@ internal fun LocalMcpRow(
         expandKey = if (entry.draft) "draft" else if (toolChanges.isNotEmpty()) "tools" else "active",
     ) {
         if (toolChanges.isNotEmpty()) ToolChangesBanner(toolChanges, onReview = onReviewTools)
+        partList?.let { PartToolListBanner(it) }
         Text(c.descriptionText(LocalResources.current), style = LocusType.rowSupporting)
         SupportingText(
             stringResource(if (entry.draft) R.string.library_localmcp_command_draft else R.string.library_localmcp_command_active),
         )
         Text((listOf(local.command) + local.args.map { "'$it'" }).joinToString(" "), style = LocusType.code)
+        // A backup without keys left part of it out (docs/design/backup.md): said the way a missing key is.
+        if (LeftOutOfBackup.inCommand(local)) Text(stringResource(R.string.library_localmcp_backup_missing), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
         local.env.forEach { e ->
             val missing = e.secret in entry.missingSecrets
             Row(verticalAlignment = Alignment.CenterVertically) {

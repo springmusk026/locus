@@ -1,6 +1,7 @@
 package dev.locus.feature.chat.voice
 
 import dev.locus.core.model.VoiceSettings
+import dev.locus.feature.chat.SpeechSecrets
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -18,6 +19,9 @@ internal class VoiceDevices(
     /** Something was about to be said while another app is in front: [VoiceSession] pauses instead. */
     private val pauseBeforeSpeaking: (String, SpeechKind) -> Unit,
 ) {
+    /** What a credential is said as ([SpeechSecrets]), in the app's language. */
+    private val secret = words.speech.secret
+
     val phaseState = MutableStateFlow<VoicePhase>(VoicePhase.Idle(words.tapToTalk))
     val phase: StateFlow<VoicePhase> = phaseState
 
@@ -68,15 +72,20 @@ internal class VoiceDevices(
         ears.listen()
     }
 
-    /** Says [text], then [then]; [ear]: listens for barge-in meanwhile (when that's on and it isn't a notice). */
+    /**
+     * Says [text], then [then]; [ear]: listens for barge-in meanwhile (when that's on and it isn't a notice). Credentials
+     * are taken out first ([SpeechSecrets]), so the caption, a reply said again after a pause, the comparison with what
+     * the microphone hears over it and the voice all have the same cleaned text.
+     */
     fun speak(text: String, kind: SpeechKind, ear: Boolean = true, then: () -> Unit) {
-        if (!front) return pauseBeforeSpeaking(text, kind)
+        val said = SpeechSecrets.clean(text, secret)
+        if (!front) return pauseBeforeSpeaking(said, kind)
         val id = ++speechId
-        val saying = VoicePhase.Speaking(text, kind)
+        val saying = VoicePhase.Speaking(said, kind)
         speaking = saying
         afterSpeech = then
         phaseState.value = saying
-        mouth.speak(text, id)
+        mouth.speak(said, id)
         // Short notices aren't worth an open microphone.
         if (ear && settings().interruptByVoice && kind != SpeechKind.NOTICE) listenDuringSpeech()
     }

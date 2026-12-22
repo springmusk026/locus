@@ -71,10 +71,18 @@ class ChatDrafts(
      * [undone] is set when this hands a move back to the chat it came from (Undo): that arrival offers no Undo itself.
      * One joined with a real move's is a move again (Undo is offered for that one), so [undone] stays only while every
      * arrival joined is a hand-back. [discard] names a chat made for the undone move, to delete once this chat shows
-     * the draft again; it's kept through joins.
+     * the draft again; it's kept through joins. [quotes]: the move also carried quotes ([QuoteDrafts] holds them), so it
+     * arrives (and offers Undo) even with no text or files.
      */
-    fun hand(chatId: String, text: String, attachments: List<Part.Attachment>, undone: DraftMoveRecord? = null, discard: List<String> = emptyList()) {
-        if (text.isBlank() && attachments.isEmpty()) return
+    fun hand(
+        chatId: String,
+        text: String,
+        attachments: List<Part.Attachment>,
+        undone: DraftMoveRecord? = null,
+        discard: List<String> = emptyList(),
+        quotes: Boolean = false,
+    ) {
+        if (text.isBlank() && attachments.isEmpty() && !quotes) return
         arrived.update { all ->
             val before = all[chatId]
             val joined = listOfNotNull(before?.text?.takeIf { it.isNotBlank() }, text.takeIf { it.isNotBlank() }).joinToString("\n\n")
@@ -151,8 +159,8 @@ data class DraftArrival(
  * A draft moved from chat [from] into chat [to] ("Move draft to…", docs/design/move-draft.md), kept so Undo can put
  * it back: the moved [text], the files as [placed] in the target (a copy in its project's inbox, or the same file)
  * and as they were in the source ([originals]), the target's draft before it arrived ([targetBefore]), whether
- * [to] was made for the move ([createdChat]), and whether [from] is a temporary chat, whose draft stays in memory
- * ([fromTemporary]).
+ * [to] was made for the move ([createdChat]), whether [from] is a temporary chat, whose draft stays in memory
+ * ([fromTemporary]), and the quotes that moved with it ([quotes], docs/design/quote-reply.md), which Undo takes back.
  */
 data class DraftMoveRecord(
     val from: String,
@@ -163,6 +171,7 @@ data class DraftMoveRecord(
     val targetBefore: String?,
     val createdChat: Boolean,
     val fromTemporary: Boolean = false,
+    val quotes: List<dev.locus.core.model.QuotedPassage> = emptyList(),
 )
 
 /** The last move into each chat ([DraftMoveRecord]), in memory only: Undo is offered only while its message shows. */

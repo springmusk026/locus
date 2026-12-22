@@ -13,6 +13,7 @@ import dev.locus.core.agent.str
 import dev.locus.core.model.ApprovalLineText
 import dev.locus.core.model.ApprovalPhrase
 import dev.locus.core.model.HiddenText
+import dev.locus.core.model.SplitSecrets
 import kotlin.coroutines.coroutineContext
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
@@ -690,14 +691,19 @@ private const val MAX_REDIRECTS = 5
 /** The most of a connector's reply kept in memory; the model sees far less (30,000 characters). */
 private const val MAX_BODY_BYTES = 2_000_000
 
-/** [text] with each of [forms] (a secret as stored, in base64 for basic auth…) replaced; see [scrub]. */
-internal fun scrubAll(text: String, forms: List<String>): String = forms.fold(text) { acc, form -> scrub(acc, form) }
+/** [text] with each of [forms] (a secret as stored, in base64 for basic auth…) replaced, also when invisible characters split it ([SplitSecrets], #836); see [scrub]. */
+internal fun scrubAll(text: String, forms: List<String>): String =
+    forms.fold(SplitSecrets.values(text, forms.flatMap(::scrubForms), "[secret]", 1)) { acc, form -> scrub(acc, form) }
 
 /** [text] with [secret] replaced, as typed and as it appears %-encoded in a URL. */
-internal fun scrub(text: String, secret: String?): String {
-    if (secret.isNullOrEmpty()) return text
-    return listOf(secret, java.net.URLEncoder.encode(secret, "UTF-8"), java.net.URLEncoder.encode(secret, "UTF-8").replace("+", "%20"))
-        .distinct().fold(text) { acc, form -> acc.replace(form, "[secret]") }
+internal fun scrub(text: String, secret: String?): String =
+    if (secret.isNullOrEmpty()) text else scrubForms(secret).fold(text) { acc, form -> acc.replace(form, "[secret]") }
+
+/** [secret] as typed and as it appears %-encoded in a URL; none for an empty one. */
+private fun scrubForms(secret: String): List<String> {
+    if (secret.isEmpty()) return emptyList()
+    val encoded = java.net.URLEncoder.encode(secret, "UTF-8")
+    return listOf(secret, encoded, encoded.replace("+", "%20")).distinct()
 }
 
 private class ConnectorCreate(private val home: AgentHome, private val secrets: SecretResolver) : Tool {
