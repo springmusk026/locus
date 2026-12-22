@@ -74,7 +74,7 @@ class LaunchExtrasTest {
             val defaults = mainDefaults(intent)
             assertFalse(defaults?.containsKey(PendingIntents.KEY) == true, intent.toString())
             val activity = created(intent)
-            val holder = ViewModelProvider.create(activity.viewModelStore, factory, withDefaults(activity, defaults))[Holder::class]
+            val holder = main.own(ViewModelProvider.create(activity.viewModelStore, factory, withDefaults(activity, defaults))[Holder::class])
             assertEquals(emptyList(), waitingIn(holder.pending), intent.toString())
         }
     }
@@ -84,7 +84,7 @@ class LaunchExtrasTest {
         // What the override prevents: a plain activity's defaults hand the extra to the saved state.
         val list = seeded { putParcelableArrayListExtra(PendingIntents.KEY, arrayListOf(Intent(LaunchActions.WORKSPACE))) }
         val activity = created(list)
-        val holder = ViewModelProvider.create(activity.viewModelStore, factory, activity.defaultViewModelCreationExtras)[Holder::class]
+        val holder = main.own(ViewModelProvider.create(activity.viewModelStore, factory, activity.defaultViewModelCreationExtras)[Holder::class])
         assertTrue(waitingIn(holder.pending).any { it.action == LaunchActions.WORKSPACE })
     }
 }

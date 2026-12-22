@@ -73,9 +73,11 @@ class OnboardingUiTest {
 
     private fun vm(step: Step? = null): OnboardingViewModel {
         val g = TestGraph(scope, AppSettings())
-        return OnboardingViewModel(
-            SavedStateHandle(), g.settingsRepository, g.tools, g.onDeviceModels, g.onDevice, g.linux, g.linuxSetup, g.ssh,
-            g.library, g.conversations, g.home, g.access, g.chatGpt, g.helper, g.telegram, g.email, g.reachMe, g.updates(), g.io, dev.locus.core.data.store.StoreBuild(),
+        return main.own(
+            OnboardingViewModel(
+                SavedStateHandle(), g.settingsRepository, g.tools, g.onDeviceModels, g.onDevice, g.linux, g.linuxSetup, g.ssh,
+                g.library, g.conversations, g.home, g.access, g.chatGpt, g.helper, g.telegram, g.email, g.reachMe, g.updates(), g.io, dev.locus.core.data.store.StoreBuild(),
+            ),
         ).also { vm -> step?.let(vm::go) }
     }
 
