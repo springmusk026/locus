@@ -70,7 +70,9 @@ internal class ReadAloud(private val context: Context, private val scope: Corout
         job = scope.launch {
             val engine = engine()
             if (engine == null) return@launch fail(id, context.getString(R.string.chat_readaloud_no_engine))
-            val text = withContext(Dispatchers.Default) { SpeechText.prepare(markdown, speechWords(context.resources)) }
+            val words = speechWords(context.resources)
+            // Cleaned here too, so the language is guessed from what will be said (SpeechOut cleans it again, a no-op).
+            val text = withContext(Dispatchers.Default) { SpeechSecrets.clean(SpeechText.prepare(markdown, words), words.secret) }
             if (text.isBlank()) return@launch finish(id)
             val guessed = withContext(Dispatchers.Default) { guessLanguage(text) }
             val device = context.resources.configuration.locales[0] ?: Locale.getDefault()
@@ -80,11 +82,7 @@ internal class ReadAloud(private val context: Context, private val scope: Corout
                 return@launch fail(id, context.getString(R.string.chat_readaloud_no_voice, name))
             }
             engine.setSpeechRate(rate)
-            val chunks = SpeechText.chunks(text, TextToSpeech.getMaxSpeechInputLength() - 1)
-            lastUtterance = "locus-$id-${chunks.lastIndex}"
-            chunks.forEachIndexed { i, chunk ->
-                engine.speak(chunk, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "locus-$id-$i")
-            }
+            SpeechOut.say(engine, text, words.secret, "locus-$id") { lastUtterance = it }
         }
     }
 
