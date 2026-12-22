@@ -33,7 +33,9 @@ data class SyncState(
      * What a sync is about to place at a path, journaled before it does: the content's [hash], plus the phone's
      * stamps for an [Kind.UPLOAD] or the machine's for a [Kind.PULL]. Deletes carry the agreed hash. A pull also
      * records the phone's file as it was right before it is replaced ([size], [mtime], [existed]), so the next sync
-     * can tell "not applied" from "applied and touched since", and whether it replaced a [conflict].
+     * can tell "not applied" from "applied and touched since", and whether it replaced a [conflict]. An upload records
+     * what it replaces the same way: [existed] when it expected a file there, with that file's [remoteSize] and
+     * [remoteMtime] (#830). A [Kind.RENAME_REMOTE] is kept under the new name and says the old one in [from].
      */
     @Serializable
     data class Pending(
@@ -45,8 +47,9 @@ data class SyncState(
         val remoteMtime: Long = 0,
         val existed: Boolean = true,
         val conflict: Boolean = false,
+        val from: String? = null,
     ) {
-        enum class Kind { UPLOAD, DELETE_REMOTE, PULL, DELETE_LOCAL }
+        enum class Kind { UPLOAD, DELETE_REMOTE, PULL, DELETE_LOCAL, RENAME_REMOTE }
     }
 
     companion object {
@@ -116,6 +119,12 @@ data class SyncReport(
      * phone's goes to the workspace trash. Files whose two new versions are the same aren't here.
      */
     val changedOnBoth: List<String> = emptyList(),
+    /**
+     * Files that couldn't be synced because a file and a folder have the same name (one on each side), or because
+     * their names differ only in case on a machine whose disk ignores case. They stay as they are on both sides, and
+     * are named again at each sync until the user resolves it.
+     */
+    val blocked: List<String> = emptyList(),
 )
 
 /**

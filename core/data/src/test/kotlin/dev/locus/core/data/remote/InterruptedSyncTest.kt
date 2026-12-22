@@ -37,14 +37,20 @@ class InterruptedSyncTest {
         AtomicFiles.dirSync = realDirSync
     }
 
-    /** One phone and one machine, synced once: a.txt, b.txt, d.txt, g.txt and old.txt on both. */
-    private inner class World {
+    /**
+     * One phone and one machine, synced once: by default a.txt, b.txt, d.txt, g.txt and old.txt on both. [base] gives
+     * other files, and [ignoreCase] a machine whose disk ignores case.
+     */
+    private inner class World(base: Map<String, String> = BASE, ignoreCase: Boolean = false) {
         val dir: File = tmp.newFolder("w${worlds++}")
         val workspace = File(dir, "workspace").apply { mkdirs() }
         val project = File(workspace, "app").apply { mkdirs() }
         val tmpParent = File(dir, "cache")
         val stateFile = File(dir, "state/p.json")
-        val machine = MemorySftp().apply { dirs += listOf("/home", "/home/u", ROOT) }
+        val machine = MemorySftp().apply {
+            dirs += listOf("/home", "/home/u", ROOT)
+            this.ignoreCase = ignoreCase
+        }
 
         /** What the phone had at a path when a pulled change replaced or deleted it: the workspace trash. */
         val trash = mutableListOf<String>()
@@ -56,6 +62,9 @@ class InterruptedSyncTest {
         fun write(path: String, text: String) = File(project, path).apply { parentFile.mkdirs(); writeText(text); setLastModified(clock++ * 1000) }
 
         fun delete(path: String) = File(project, path).delete()
+
+        /** Renames on the phone, through another name: one that differs only in case works on a folder ignoring case too. */
+        fun rename(from: String, to: String) = check(File(project, from).renameTo(File(project, "$to~")) && File(project, "$to~").renameTo(File(project, to)))
 
         fun phone() = project.walkTopDown().filter { it.isFile }.associate { it.relativeTo(project).path to it.readText() }
 
@@ -117,7 +126,7 @@ class InterruptedSyncTest {
         }
 
         init {
-            for ((p, t) in BASE) write(p, t)
+            for ((p, t) in base) write(p, t)
             runBlocking { run() }
             commandRan = false
         }
@@ -131,7 +140,12 @@ class InterruptedSyncTest {
         val withEdit: Map<String, String>,
         val withoutEdit: Map<String, String>,
         val command: (MemorySftp) -> Unit = {},
-    )
+        /** The files both sides start with, and whether the machine's disk ignores case. */
+        val base: Map<String, String> = BASE,
+        val ignoreCase: Boolean = false,
+    ) {
+        fun world(make: (Map<String, String>, Boolean) -> World) = make(base, ignoreCase)
+    }
 
     private val upload = Scenario(
         "upload",
@@ -158,6 +172,55 @@ class InterruptedSyncTest {
             withoutEdit = BASE - "old.txt" + ("renamed.txt" to "O1"),
         ),
         Scenario(
+            "case rename",
+            change = { rename("Foo.kt", "foo.kt") },
+            edit = { write("foo.kt", "EDIT foo, longer") },
+            withEdit = mapOf("foo.kt" to "EDIT foo, longer"),
+            withoutEdit = mapOf("foo.kt" to "F1"),
+            base = mapOf("Foo.kt" to "F1"),
+            ignoreCase = true,
+        ),
+        Scenario(
+            "folder case rename",
+            change = { rename("Src", "src") },
+            edit = { write("src/a.kt", "EDIT a, longer") },
+            withEdit = mapOf("src/a.kt" to "EDIT a, longer", "src/b.kt" to "B1"),
+            withoutEdit = mapOf("src/a.kt" to "A1", "src/b.kt" to "B1"),
+            base = mapOf("Src/a.kt" to "A1", "Src/b.kt" to "B1"),
+            ignoreCase = true,
+        ),
+        Scenario(
+            "file to folder",
+            change = { delete("conf"); write("conf/app.yml", "Y1") },
+            edit = { write("conf/app.yml", "EDIT y, longer") },
+            withEdit = mapOf("conf/app.yml" to "EDIT y, longer"),
+            withoutEdit = mapOf("conf/app.yml" to "Y1"),
+            base = mapOf("conf" to "C1"),
+        ),
+        Scenario(
+            "folder to file",
+            change = { delete("lib/x.kt"); delete("lib/y.kt"); delete("lib"); write("lib", "L1") },
+            edit = { write("lib", "EDIT lib, longer") },
+            withEdit = mapOf("lib" to "EDIT lib, longer"),
+            withoutEdit = mapOf("lib" to "L1"),
+            base = mapOf("lib/x.kt" to "X1", "lib/y.kt" to "Y1"),
+        ),
+        Scenario(
+            "kinds changed on the machine",
+            change = { write("a.txt", "A2") },
+            edit = { write("a.txt", "EDIT a") },
+            withEdit = mapOf("a.txt" to "EDIT a", "conf/app.yml" to "Y machine", "lib" to "L machine"),
+            withoutEdit = mapOf("a.txt" to "A2", "conf/app.yml" to "Y machine", "lib" to "L machine"),
+            command = { m ->
+                m.files.remove("$ROOT/conf")
+                m.put("$ROOT/conf/app.yml", "Y machine")
+                m.files.remove("$ROOT/lib/x.kt")
+                m.dirs.remove("$ROOT/lib")
+                m.put("$ROOT/lib", "L machine")
+            },
+            base = mapOf("a.txt" to "A1", "conf" to "C1", "lib/x.kt" to "X1"),
+        ),
+        Scenario(
             "down",
             change = { write("a.txt", "A2") },
             edit = { write("a.txt", "EDIT a") },
@@ -169,7 +232,7 @@ class InterruptedSyncTest {
 
     /** How many operations a run of [s] takes uncut, so the loops reach every one. */
     private fun opsOf(s: Scenario): Int {
-        val w = World()
+        val w = s.world(::World)
         w.command = s.command
         s.change(w)
         w.machine.ops = 0
@@ -193,7 +256,7 @@ class InterruptedSyncTest {
             for (edited in listOf(true, false)) {
                 everyTrap(s) { trap ->
                     val what = "${s.name}, edited $edited, $trap"
-                    val w = World()
+                    val w = s.world(::World)
                     w.command = s.command
                     s.change(w)
                     w.interrupted(trap)
@@ -211,7 +274,7 @@ class InterruptedSyncTest {
     fun `a retry that starts with a sync back ends the same`() {
         for (s in scenarios) {
             everyTrap(s) { trap ->
-                val w = World()
+                val w = s.world(::World)
                 w.command = s.command
                 s.change(w)
                 w.interrupted(trap)
@@ -254,6 +317,20 @@ class InterruptedSyncTest {
                     assertTrue("b.txt" in named, "$what: named $named")
                 }
             }
+        }
+    }
+
+    @Test
+    fun `a rename in case put back after an interruption ends under the old name on both sides`() {
+        val s = scenarios.first { it.name == "folder case rename" }
+        everyTrap(s) { trap ->
+            val w = s.world(::World)
+            s.change(w)
+            w.interrupted(trap)
+            w.rename("src", "Src")
+            w.retry()
+            w.assertBoth(mapOf("Src/a.kt" to "A1", "Src/b.kt" to "B1"), "$trap")
+            assertEquals(emptyList(), w.trash, "$trap")
         }
     }
 
@@ -415,6 +492,44 @@ class InterruptedSyncTest {
         assertTrue(w.machine.dirs.none { it.endsWith("/n2") }, "not even a folder was made")
         w.retry()
         w.assertBoth(upload.withoutEdit, "the next sync")
+    }
+
+    /**
+     * #830: a backup left on the machine by an older failure, the machine's a.txt deleted since, and a newer a.txt on
+     * the phone whose upload (expecting nothing there) is cut off. The old backup must never become a.txt: the phone's
+     * newer content ends on both sides, nothing goes to the trash, and the old copy is kept aside.
+     */
+    @Test
+    fun `an old backup never takes the place of a newer file`() {
+        val w = World()
+        w.machine.put("$ROOT/.locus-old-a.txt", "A0, an old copy")
+        w.machine.files.remove("$ROOT/a.txt")
+        w.write("a.txt", "A3 on the phone, newer")
+        w.machine.hooks["open:$ROOT/.locus-part-a.txt"] = { throw java.io.IOException("connection lost") }
+        runCatching { w.retry() }.onSuccess { fail("the upload went through") }
+        val (up, down) = w.retry()
+        w.assertBoth(BASE + ("a.txt" to "A3 on the phone, newer"), "the retry")
+        assertEquals(emptyList(), w.trash)
+        assertEquals(emptyList(), up.changedOnBoth + up.keptOnMachine + down.conflicts)
+        assertEquals("A0, an old copy", w.machine.text("$ROOT/.locus-old-1-a.txt"), "kept aside, never deleted")
+    }
+
+    @Test
+    fun `an upload cut off between its two renames still has the old file put back`() {
+        val w = World()
+        w.write("a.txt", "A2 phone")
+        // Right after the old a.txt is moved aside, before the part takes its place: the process dies.
+        w.machine.hooks["rename:$ROOT/a.txt"] = { w.machine.trap = MemorySftp.Trap(w.machine.ops, MemorySftp.When.BEFORE, MemorySftp.Mode.DEATH) }
+        w.interrupted(MemorySftp.Trap(-1, MemorySftp.When.BEFORE, MemorySftp.Mode.DEATH))
+        assertEquals(null, w.machine.text("$ROOT/a.txt"))
+        assertEquals("A1", w.machine.text("$ROOT/.locus-old-a.txt"))
+        val store = SyncStore(w.stateFile)
+        val settled = runBlocking { w.sync(SftpFs(w.machine), store.journal(store.load())).settle(store.load()) }
+        assertEquals("A1", w.machine.text("$ROOT/a.txt"), "the old file is back")
+        assertEquals(RemoteSync.sha256("A1".byteInputStream()), settled.files.getValue("a.txt").hash)
+        w.retry()
+        w.assertBoth(BASE + ("a.txt" to "A2 phone"), "the retry")
+        assertEquals(emptyList(), w.trash)
     }
 
     private companion object {

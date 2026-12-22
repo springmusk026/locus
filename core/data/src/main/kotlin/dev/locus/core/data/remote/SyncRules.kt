@@ -26,7 +26,8 @@ class SyncRules(ignoreFile: String? = null) {
         val name = path.substringAfterLast('/')
         if (isDir && name in SECRET_DIRS) return Skip.SECRET
         if (!isDir && isSecretName(name)) return Skip.SECRET
-        if (isDir && name in STAY_DIRS) return Skip.STAYS
+        // A worktree's or submodule's `.git` is a file: git stays either way.
+        if ((isDir && name in STAY_DIRS) || name == ".git") return Skip.STAYS
         if (ignores.any { matches(it, path, name, isDir) }) return Skip.STAYS
         return null
     }
