@@ -56,8 +56,10 @@ class OwnedViewModelsGuardTest {
             val list = mutableListOf<ViewModel>().apply { add(LibraryViewModel(g.library)) }
             val wrapped = host.add(Holder()).also { WorkspaceViewModel(g.io) }
             snap("x") { TasksRoute(viewModel = LinuxViewModel(g.linux) {}) }
+            val named = dev.locus.feature.tasks.TasksViewModel(g.tasks)
+            val vm = cached ?: LibraryViewModel(g.library)
         """.trimIndent()
-        assertEquals(listOf(2, 3, 4, 5), unowned(source))
+        assertEquals(listOf(2, 3, 4, 5, 6, 7), unowned(source))
     }
 
     @Test
@@ -132,7 +134,7 @@ class OwnedViewModelsGuardTest {
                         val name = callee?.groupValues?.get(2).orEmpty()
                         val start = callee?.range?.first ?: before.length
                         val prefix = before.substring(0, start).trimEnd()
-                        val built = VIEW_MODEL.matches(name) && receiver.isEmpty() && !declares(prefix)
+                        val built = VIEW_MODEL.matches(name) && !declares(prefix)
                         if (built && owning.none { it }) lines += code.substring(0, i).count { it == '\n' } + 1
                         owning.addLast(name == "own" || (name == "add" && receiver in hosts))
                     }
@@ -144,7 +146,7 @@ class OwnedViewModelsGuardTest {
 
         private fun declares(prefix: String): Boolean =
             Regex("""\b(?:class|fun)$""").containsMatchIn(prefix) ||
-                (prefix.endsWith(":") && !Regex("""\bobject\s*:$""").containsMatchIn(prefix))
+                (prefix.endsWith(":") && !prefix.endsWith("?:") && !Regex("""\bobject\s*:$""").containsMatchIn(prefix))
 
         const val LOOK_BACK = 200
     }

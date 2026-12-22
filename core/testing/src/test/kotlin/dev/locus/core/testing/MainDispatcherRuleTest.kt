@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import org.junit.Test
@@ -20,8 +21,10 @@ import org.junit.runners.model.Statement
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -129,6 +132,7 @@ class MainDispatcherRuleTest {
             rule.run { scope = rule.own(Stuck(gate)).viewModelScope.coroutineContext.job }
         }
         assertTrue(error.message.orEmpty().contains(Stuck::class.qualifiedName!!), error.message)
+        assertFalse(mainIsSet(), "Main was left set to the rule's dispatcher")
         // Let the stuck coroutine end on a Main of its own.
         Dispatchers.setMain(UnconfinedTestDispatcher())
         try {
@@ -137,6 +141,37 @@ class MainDispatcherRuleTest {
         } finally {
             Dispatchers.resetMain()
         }
+    }
+
+    /** Whether Main is an unconfined test dispatcher; the platform's isn't one, or doesn't exist in a plain JVM test. */
+    private fun mainIsSet() = runCatching { !Dispatchers.Main.isDispatchNeeded(EmptyCoroutineContext) }.getOrDefault(false)
+
+    private class FailsWhileWorking(events: MutableList<String>) : ViewModel() {
+        val work = Blocked(events)
+
+        init {
+            viewModelScope.launch { error("nobody catches this") }
+        }
+    }
+
+    @Test
+    fun `a view model is still cleared when its test left an exception nobody caught`() {
+        // From the first runTest in a JVM on, such exceptions are kept for the next one, which then refuses to start.
+        runTest {}
+        val events = CopyOnWriteArrayList<String>()
+        val rule = MainDispatcherRule()
+        lateinit var work: Job
+        val error = assertFailsWith<IllegalStateException> {
+            rule.run {
+                val vm = rule.own(FailsWhileWorking(events))
+                work = rule.own(vm.work).viewModelScope.coroutineContext.job
+                assertTrue(vm.work.started.await(WAIT_SECONDS, TimeUnit.SECONDS))
+            }
+        }
+        assertTrue(error.suppressedExceptions.any { it.message == "nobody catches this" }, error.stackTraceToString())
+        assertTrue(work.isCompleted, "the view model's work was still $work")
+        assertEquals(listOf("work done", "view model coroutine ended"), events)
+        assertFalse(mainIsSet())
     }
 
     @Test

@@ -65,7 +65,7 @@ class MainDispatcherRule(
         // finishes once its continuation runs) and blocks until another thread dispatches to it, so the
         // wait needs no polling. Its timeout is wall-clock time.
         try {
-            runTest(dispatcher, clearTimeout) { toClear.clear() }
+            clear(toClear)
         } catch (e: AssertionError) {
             // runTest's timeout (UncompletedCoroutinesError, an AssertionError).
             val running = scopes.filterNot { it.second.isCompleted }
@@ -77,6 +77,24 @@ class MainDispatcherRule(
                     },
                 e,
             )
+        }
+    }
+
+    /**
+     * Clears [host]. runTest refuses to start while a coroutine exception nobody caught is waiting to be
+     * reported (one from the test's body, say): that exception still fails the test, but only once the view
+     * models are cleared, which its second start does.
+     */
+    private fun clear(host: ViewModelHost) {
+        var started = false
+        try {
+            runTest(dispatcher, clearTimeout) {
+                started = true
+                host.clear()
+            }
+        } catch (e: IllegalStateException) {
+            if (!started) runTest(dispatcher, clearTimeout) { host.clear() }
+            throw e
         }
     }
 }
