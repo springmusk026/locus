@@ -249,6 +249,8 @@ class OnDeviceEngines @Inject constructor(
         if (gguf.tooLarge(model)) throw LlmException(gguf.ramWarning(model) ?: "${model.name} is too large for this phone.")
         closeLoaded()
         gguf.ramWarning(model)?.let { android.util.Log.w(TAG, "loading ${model.id}: $it") }
+        // Over Play's background memory limit: noted, never refused (#658).
+        gguf.backgroundWarning(model)?.let { android.util.Log.w(TAG, "loading ${model.id}: ${it.english()}") }
         tracker.loading(model.id)
         // After loading() is shown, so a delete that read the status before it can't miss this load (#588).
         deleting.refuseLoad(model.id) { tracker.unloaded() }

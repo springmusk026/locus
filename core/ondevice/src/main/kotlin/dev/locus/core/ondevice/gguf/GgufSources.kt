@@ -28,6 +28,8 @@ data class GgufOffer(
     /** Null when the header couldn't be read before downloading. */
     val tools: Boolean? = null,
     val ramBytes: Long? = null,
+    /** Its anonymous memory at the context Locus would give it ([GgufMemory.anonymousEstimate]); null when not known. */
+    val anonymousBytes: Long? = null,
     /** Why the file can't be used ([GgufImportCheck.problem]); the download is refused. */
     val problem: String? = null,
 ) {
@@ -78,6 +80,7 @@ class GgufSources(private val http: ModelHttp) {
         sizeLabel = entry.sizeLabel,
         tools = entry.tools,
         ramBytes = entry.ramBytes(memory),
+        anonymousBytes = entry.anonymousBytes(memory),
     )
 
     /**
@@ -167,16 +170,22 @@ class GgufSources(private val http: ModelHttp) {
         val size = offer.sizeBytes ?: length
         val problem = GgufImportCheck.problem(header, size, offer.fileName)
         val kv = GgufMemory.kvBytesPerToken(header.blockCount, header.headCountKv, header.keyLength, header.valueLength)
-        val ram = size?.let { GgufMemory.estimate(it, kv, GgufMemory.chooseContext(header.contextLength, it, kv, memory)) }
+        val quant = GgufQuant.name(header.fileType) ?: offer.quant
+        // Total and anonymous memory at the context the import will choose for this file.
+        val memoryUse = size?.let { s ->
+            val context = GgufMemory.chooseContext(header.contextLength, s, kv, memory, quant)
+            GgufMemory.estimate(s, kv, context) to GgufMemory.anonymousEstimate(s, quant, kv, context)
+        }
         offer.copy(
             name = header.name ?: offer.name,
             sizeBytes = size,
             architecture = header.architecture,
-            quant = GgufQuant.name(header.fileType) ?: offer.quant,
+            quant = quant,
             sizeLabel = header.sizeLabel,
             license = offer.license ?: header.license,
             tools = GgufTemplate.supportsTools(header.chatTemplate),
-            ramBytes = ram,
+            ramBytes = memoryUse?.first,
+            anonymousBytes = memoryUse?.second,
             problem = problem,
         )
     }
