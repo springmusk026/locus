@@ -136,10 +136,11 @@ internal fun LinkConfirmSheet(confirm: LinkGuard.Confirm, onOpen: () -> Unit, on
     }
 }
 
-/** The sheet's explanation: why this link didn't open at once. */
+/** The sheet's explanation: why this link didn't open at once. A host that could pass for another comes first. */
 internal fun linkWhy(confirm: LinkGuard.Confirm): List<UiText> {
     val reasons = confirm.reasons
     val parts = buildList {
+        if (confirm.host?.let { HostDisplay.of(it).lookAlike } == true) add(UiText.Res(R.string.chat_link_why_look_alike))
         if (LinkGuard.Reason.OUTSIDE_CONTENT in reasons) {
             add(UiText.Res(R.string.chat_link_why_outside))
         }
@@ -147,7 +148,6 @@ internal fun linkWhy(confirm: LinkGuard.Confirm): List<UiText> {
             add(UiText.Plural(R.plurals.chat_link_why_long, confirm.dataChars))
         }
         if (LinkGuard.Reason.NOT_WEB in reasons) add(UiText.Res(R.string.chat_link_why_not_web))
-        if (confirm.host?.let { HostDisplay.of(it).lookAlike } == true) add(UiText.Res(R.string.chat_link_why_look_alike))
     }
     return parts + UiText.Res(R.string.chat_link_why_check)
 }

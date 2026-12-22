@@ -2,6 +2,7 @@ package dev.locus.core.model
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -41,6 +42,17 @@ class ServiceAddressTest {
             "", "   ", "https://", "https://user:pass@rss.example.com", "https://rss.example.com/?token=1", "https://rss.example.com/#x",
             "https://rss example.com", "https://rss.example.com:99999",
         ).forEach { refused(it) }
+    }
+
+    @Test
+    fun `a user name or password in the address is refused as such, however it is written`() {
+        for (input in listOf("https://user:pass@rss.example.com", "https://me@rss.example.com", "user:123@rss.example.com", "https://a@b@rss.example.com", "https://me:p@ss@rss.example.com/mcp")) {
+            assertEquals(ServiceAddress.Problem.USER_INFO, refused(input).problem, input)
+            assertTrue(ServiceAddress.hasUserInfo(input), input)
+        }
+        // An @ after the host (in the path) isn't user info.
+        assertFalse(ServiceAddress.hasUserInfo("https://rss.example.com/@me"))
+        assertNull(ok("https://rss.example.com/@me").problem)
     }
 
     @Test

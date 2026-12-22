@@ -67,6 +67,72 @@ class ConnectorKeysBackupTest {
         assertEquals(secret, entries(home, vault = mapOf("a" to "b")).getValue("agent-home/connectors/zap.json"))
     }
 
+    @Test
+    fun `a backup without the vault drops keys from descriptions and local command lines too`() {
+        val home = tmp.newFolder("agent-home")
+        val remote = """{"id":"zap","kind":"mcp","name":"Zap","description":"MCP server at me:pw@mcp.example?api_key=sk-live-1",""" +
+            """"baseUrl":"https://me:pw@mcp.example/mcp?api_key=sk-live-1","createdBy":"user"}"""
+        val written = """{"id":"notes","kind":"http","name":"Notes","description":"Notes at https://me:hunter2@notes.example/api?token=t0k3n.",""" +
+            """"baseUrl":"https://notes.example/api","createdBy":"agent"}"""
+        val local = """{"id":"brave","kind":"mcp","name":"Brave","description":"Local MCP server: npx brave --api-key BSAk3yS3cr3t API_KEY=sk-live-2",""" +
+            """"local":{"command":"npx -y @brave/brave-search-mcp-server --api-key BSAk3yS3cr3t API_KEY=sk-live-2 --port 8080",""" +
+            """"args":["--token","tok-live-3","Authorization: Bearer abc-live-4","--url=https://u:pw5@x.example/mcp?key=k6","/workspace"],"env":[]},"createdBy":"user"}"""
+        File(home, "connectors").mkdirs()
+        File(home, "connectors/zap.json").writeText(remote)
+        File(home, "connectors/notes.json").writeText(written)
+        File(home, "connectors/brave.json").writeText(local)
+
+        val without = entries(home, vault = null)
+        val zap = without.getValue("agent-home/connectors/zap.json")
+        listOf("me:pw", "pw@", "sk-live-1").forEach { assertFalse(it in zap, "$it in $zap") }
+        assertTrue("\"description\":\"MCP server at mcp.example\"" in zap, zap)
+        val notes = without.getValue("agent-home/connectors/notes.json")
+        listOf("hunter2", "t0k3n").forEach { assertFalse(it in notes, "$it in $notes") }
+        assertTrue("Notes at https://notes.example/api?token=REMOVED." in notes, notes)
+        val brave = without.getValue("agent-home/connectors/brave.json")
+        listOf("BSAk3yS3cr3t", "sk-live-2", "tok-live-3", "abc-live-4", "pw5", "k6").forEach { assertFalse(it in brave, "$it in $brave") }
+        // What isn't a key stays, so the user can still tell what the server was after a restore.
+        listOf(
+            "npx -y @brave/brave-search-mcp-server --api-key REMOVED API_KEY=REMOVED --port 8080",
+            "\"--token\",\"REMOVED\"", "/workspace", "--url=https://x.example/mcp?key=REMOVED",
+        ).forEach { assertTrue(it in brave, "$it not in $brave") }
+        assertTrue("\"description\":\"Local MCP server, run in Linux.\"" in brave, brave)
+        // The phone's own file is untouched.
+        assertEquals(local, File(home, "connectors/brave.json").readText())
+    }
+
+    @Test
+    fun `a command line keeps what isn't a key`() {
+        listOf(
+            "npx -y @modelcontextprotocol/server-filesystem /workspace",
+            "uvx mcp-server-kubernetes-readonly-tools --port 8080 --verbose",
+            "node server.js --region=eu DEBUG=1",
+        ).forEach { assertEquals(it, CommandLineSecrets.line(it)) }
+        assertEquals("curl -H Authorization: Bearer REMOVED -H X-Api-Key: REMOVED", CommandLineSecrets.line("curl -H Authorization: Bearer abc123 -H X-Api-Key: k3y"))
+        // -k is curl's --insecure: what follows it is an ordinary word, here a URL scrubbed as a URL.
+        assertEquals("curl -k https://x.example/mcp?token=REMOVED", CommandLineSecrets.line("curl -k https://u:pw@x.example/mcp?token=t0k"))
+    }
+
+    @Test
+    fun `a header with no space after its colon, a quoted header and single-dash flags lose their keys`() {
+        val hex = "0123456789abcdef01234567"
+        assertEquals("curl -H Authorization:Bearer REMOVED", CommandLineSecrets.line("curl -H Authorization:Bearer $hex"))
+        assertEquals("curl -H \"Authorization:Bearer REMOVED\"", CommandLineSecrets.line("curl -H \"Authorization:Bearer $hex\""))
+        assertEquals("curl -H 'Authorization: Bearer REMOVED'", CommandLineSecrets.line("curl -H 'Authorization: Bearer $hex'"))
+        assertEquals("server -api-key REMOVED -token REMOVED -verbose", CommandLineSecrets.line("server -api-key sk1 -token t2 -verbose"))
+        assertEquals(listOf("-api-key", "REMOVED", "Authorization:Bearer", "REMOVED"), CommandLineSecrets.args(listOf("-api-key", "sk1", "Authorization:Bearer", hex)))
+    }
+
+    @Test
+    fun `a value that is only a variable stays`() {
+        assertEquals(
+            "server --api-key \$API_KEY --token \${TOKEN} API_KEY=\$API_KEY -H Authorization: Bearer \$TOKEN",
+            CommandLineSecrets.line("server --api-key \$API_KEY --token \${TOKEN} API_KEY=\$API_KEY -H Authorization: Bearer \$TOKEN"),
+        )
+        val args = listOf("--token", "\${TOKEN}", "KEY=\$KEY", "Authorization: Bearer \$TOKEN", "--api-key=\${API_KEY}")
+        assertEquals(args, CommandLineSecrets.args(args))
+    }
+
     private fun entries(home: File, vault: Map<String, String>?): Map<String, String> {
         val snapshot = File(tmp.newFolder(), "locus.db").apply { writeBytes(ByteArray(100)) }
         val plan = BackupArchive.plan(BackupSources(snapshot, settingsFile = null, agentHome = home, workspace = null, vault = vault))

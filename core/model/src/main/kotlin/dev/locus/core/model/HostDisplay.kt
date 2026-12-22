@@ -1,6 +1,7 @@
 package dev.locus.core.model
 
 import java.net.IDN
+import java.text.Normalizer
 
 /** A host as it is shown: [text], and whether any of its labels was shown in its `xn--` form because it could pass for another ([lookAlike]). */
 data class DisplayHost(val text: String, val lookAlike: Boolean)
@@ -23,6 +24,11 @@ data class DisplayHost(val text: String, val lookAlike: Boolean)
  *   every such label this way is a simpler and more careful stand-in, which also shows some real names in ASCII;
  * - it mixes digits of different number systems.
  *
+ * java.net.IDN follows IDNA2003, which changes a few letters browsers keep (`ß` to `ss`, `ς` to `σ`, and drops the
+ * zero-width joiners), so "faß.de" would read as "fass.de", another site. A label with one of these is checked as
+ * written instead: shown as written when it passes, else in an `xn--` form encoded from it as written ([Punycode]).
+ * The text shown is always a name for the real host.
+ *
  * Only for showing: where a link goes and whether its host is trusted are still decided on the real host.
  * Pure Kotlin (java.net.IDN and Character.UnicodeScript), no state.
  */
@@ -33,6 +39,9 @@ object HostDisplay {
 
     /** Label separators [IDN] reads as dots. */
     private val DOTS = charArrayOf('.', '\u3002', '\uFF0E', '\uFF61')
+
+    /** Letters IDNA2003 changes but browsers keep (UTS 46 deviation characters). */
+    private val DEVIATIONS = setOf('\u00DF', '\u03C2', '\u200C', '\u200D')
 
     /** Invisible characters that Unicode doesn't class as format characters. */
     private val INVISIBLE = setOf(0x00AD, 0x034F, 0x115F, 0x1160, 0x180E, 0x3164, 0xFFA0)
@@ -60,9 +69,16 @@ object HostDisplay {
         var lookAlike = false
         val shown = labels.map { label ->
             if (label.all { it.code <= ASCII_MAX }) return@map label
+            val written = Normalizer.normalize(label, Normalizer.Form.NFC).lowercase()
+            if (written.any { it in DEVIATIONS }) {
+                if (safe(written, tldScripts)) return@map written
+                lookAlike = true
+                return@map "xn--" + Punycode.encode(written)
+            }
             val ascii = asciiOf(label)
             val unicode = ascii?.let(::unicodeOf)
-            if (ascii != null && unicode != null && safe(unicode, tldScripts)) {
+            // Checked as written too: IDN drops some invisible characters on the way to ASCII.
+            if (unicode != null && !hidden(label) && safe(unicode, tldScripts)) {
                 unicode
             } else {
                 lookAlike = true
@@ -80,13 +96,15 @@ object HostDisplay {
     private fun safe(label: String, tldScripts: Set<Character.UnicodeScript>): Boolean {
         val cps = label.codePoints().toArray()
         val scripts = scriptsOf(label)
-        val hidden = cps.any { it in INVISIBLE || Character.getType(it) in HIDDEN }
         val mixed = scripts.size > 1 && ALLOWED_MIXES.none { it.containsAll(scripts) }
         val wholeScript = scripts.size == 1 && scripts.single() in WHOLE_SCRIPT_CONFUSABLE && tldScripts != scripts
         val digitSystems = cps.filter { Character.getType(it) == Character.DECIMAL_DIGIT_NUMBER.toInt() }
             .map { it - Character.digit(it, DIGITS) }.distinct().size
-        return !hidden && Character.getType(cps.first()) !in MARKS && !mixed && !wholeScript && digitSystems <= 1
+        return !hidden(label) && Character.getType(cps.first()) !in MARKS && !mixed && !wholeScript && digitSystems <= 1
     }
+
+    /** Whether [label] holds an invisible, format, control or space character. */
+    private fun hidden(label: String): Boolean = label.codePoints().anyMatch { it in INVISIBLE || Character.getType(it) in HIDDEN }
 
     private fun scriptsOf(label: String): Set<Character.UnicodeScript> =
         label.codePoints().toArray().map { Character.UnicodeScript.of(it) }.filterNot { it in IGNORED }.toSet()

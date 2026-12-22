@@ -158,9 +158,17 @@ private const val SOURCES_CHEVRON_DOWN = 90f
 internal fun shortAddress(url: String): String =
     url.substringAfter("://").substringBefore('#').substringBefore('?').removePrefix("www.").trimEnd('/')
 
-/** [shortAddress] with its host as the Sources row shows it ([WebSource.host], a look-alike name in its `xn--` form). */
+/**
+ * [shortAddress] with its host as the Sources row shows it ([WebSource.host], a look-alike name in its `xn--` form):
+ * the shown host (an IPv6 address in brackets), the address's port, and its path. User info is left out.
+ */
 internal fun shortAddress(url: String, host: String): String {
-    val short = shortAddress(url)
-    val rest = short.dropWhile { it != '/' && it != ':' }
-    return host + rest
+    val afterScheme = url.substringAfter("://")
+    val authority = afterScheme.takeWhile { it != '/' && it != '?' && it != '#' }
+    val hostPort = authority.substringAfterLast('@')
+    val port = (if (hostPort.startsWith("[")) hostPort.substringAfter(']', "") else hostPort)
+        .substringAfterLast(':', "").takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+    val path = afterScheme.substring(authority.length).substringBefore('#').substringBefore('?').trimEnd('/')
+    val shown = if (':' in host) "[$host]" else host
+    return shown + port?.let { ":$it" }.orEmpty() + path
 }

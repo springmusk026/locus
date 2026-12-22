@@ -26,11 +26,15 @@ object ConnectorDescriptions {
     /**
      * [description] without what an older Locus put in it from the address or command. A local server's command
      * goes; a remote server's is rebuilt from the host of [baseUrl], its address, so no user info, query or path
-     * of it is left. Any other description is returned as it is.
+     * of it is left. Any other description, free text an agent or the user wrote included, is returned as it is.
      */
     fun safe(description: String, baseUrl: String): String = when {
         description.startsWith(LOCAL_LEGACY) -> LOCAL_SERVER
-        description.startsWith(REMOTE) -> (LocalNetwork.plainHostOf(baseUrl) ?: LocalNetwork.hostOf(baseUrl))?.let { REMOTE + it } ?: REMOTE_UNNAMED
+        generatedRemote(description) -> (LocalNetwork.plainHostOf(baseUrl) ?: LocalNetwork.hostOf(baseUrl))?.let { REMOTE + it } ?: REMOTE_UNNAMED
         else -> description
     }
+
+    /** Whether [description] is one Locus wrote for a remote server: [REMOTE], then an address's text with no space in it. */
+    private fun generatedRemote(description: String): Boolean =
+        description.startsWith(REMOTE) && description.length > REMOTE.length && description.substring(REMOTE.length).none(Char::isWhitespace)
 }

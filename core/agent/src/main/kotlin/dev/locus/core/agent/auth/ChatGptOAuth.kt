@@ -160,7 +160,9 @@ class ChatGptOAuth(private val http: HttpClient, private val now: () -> Long = S
     fun callbackClientId(pending: PendingAuthorization, params: Map<String, String>): String {
         if (params["state"] != pending.state) throw ChatGptAuthException(AgentErrorPhrase.CHATGPT_RESPONSE_MISMATCH)
         params["error"]?.let { error ->
-            throw if (error == "access_denied") ChatGptAuthException(AgentErrorPhrase.CHATGPT_CANCELLED) else ChatGptAuthException(AgentErrorPhrase.CHATGPT_NOT_COMPLETED, ServerReason.ofRedirect(params) ?: "error")
+            if (error == "access_denied") throw ChatGptAuthException(AgentErrorPhrase.CHATGPT_CANCELLED)
+            // The server's own words, cleaned as its token endpoint's are; none readable left, a sentence of ours.
+            throw ServerReason.ofRedirect(params)?.let { ChatGptAuthException(AgentErrorPhrase.CHATGPT_NOT_COMPLETED, it) } ?: ChatGptAuthException(AgentErrorPhrase.SIGN_IN_NO_REASON)
         }
         val returned = params["client_id"]?.takeIf { it.isNotBlank() }
         return if (pending.clientId == null) {
@@ -316,7 +318,10 @@ class ChatGptOAuth(private val http: HttpClient, private val now: () -> Long = S
         if (response.status.value in 200..299 && obj != null) return obj
         val error = obj?.s("error") ?: (obj?.get("error") as? JsonObject)?.s("code")
         if (error == "invalid_grant") throw ChatGptAuthException(codeUsed)
-        val reason = obj?.s("error_description") ?: (obj?.get("error") as? JsonObject)?.s("message") ?: error ?: text.take(200)
+        // Only the answer's own reason, cleaned as the redirect's is; never the raw body, which can carry a token.
+        val reason = listOfNotNull(obj?.s("error_description"), (obj?.get("error") as? JsonObject)?.s("message"), error)
+            .map(ServerReason::clean).firstOrNull { it.isNotEmpty() }
+            ?: io.ktor.http.HttpStatusCode.fromValue(response.status.value).description
         throw ChatGptAuthException(failed, response.status.value.toString(), reason)
     }
 

@@ -181,7 +181,9 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
         if (iss != null && iss != discovery.server.issuer) throw McpAuthException(AgentErrorPhrase.MCP_RESPONSE_UNEXPECTED_SERVER)
         if (iss == null && discovery.server.issParameterSupported) throw McpAuthException(AgentErrorPhrase.MCP_RESPONSE_NO_ISSUER)
         // The server's own words go through the same cleaning as its token endpoint's ([reason]).
-        params["error"]?.let { throw McpAuthException(AgentErrorPhrase.MCP_NOT_COMPLETED, ServerReason.ofRedirect(params) ?: "error") }
+        if (params["error"] != null) {
+            throw ServerReason.ofRedirect(params)?.let { McpAuthException(AgentErrorPhrase.MCP_NOT_COMPLETED, it) } ?: McpAuthException(AgentErrorPhrase.SIGN_IN_NO_REASON)
+        }
         val code = params["code"] ?: throw McpAuthException(AgentErrorPhrase.MCP_NO_CODE)
         val response = postToken(
             discovery.server.tokenEndpoint,

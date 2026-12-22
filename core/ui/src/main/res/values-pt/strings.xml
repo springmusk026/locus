@@ -704,6 +704,8 @@
     <string name="ui_catalog_mcp_memory_name">Grafo de conhecimento</string>
     <string name="ui_connector_remote_description">Servidor MCP em %1$s</string>
     <string name="ui_connector_local_description">Servidor MCP local: %1$s</string>
+    <string name="ui_connector_local_server_description">Servidor MCP local, executado no Linux.</string>
+    <string name="ui_connector_remote_unnamed_description">Servidor MCP.</string>
     <string name="ui_connector_home_assistant_full">Seu Home Assistant, com acesso total (todos os conjuntos de ferramentas que você ativou).</string>
     <string name="ui_connector_home_assistant_assist">Seu Home Assistant: os dispositivos que você expôs ao Assist.</string>
     <string name="ui_models_browser_title">Modelos no seletor</string>
@@ -828,6 +830,7 @@
     <string name="ui_agent_error_mcp_response_unexpected_server">A resposta de login veio de um servidor inesperado; foi ignorada.</string>
     <string name="ui_agent_error_mcp_response_no_issuer">A resposta de login não tem o emissor; foi ignorada.</string>
     <string name="ui_agent_error_mcp_not_completed">O login não foi concluído: %1$s.</string>
+    <string name="ui_agent_error_sign_in_no_reason">O login não foi concluído e o servidor de login não informou o motivo. Tente de novo.</string>
     <string name="ui_agent_error_mcp_no_code">O login não retornou nenhum código de autorização.</string>
     <string name="ui_agent_error_mcp_expired">O login expirou. Entre de novo em Biblioteca → Conectores.</string>
     <string name="ui_agent_error_mcp_no_access_token">O servidor não retornou nenhum token de acesso.</string>

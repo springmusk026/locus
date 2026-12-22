@@ -4,6 +4,7 @@ import dev.locus.core.agent.PromptBudget
 import dev.locus.core.model.FileTrees
 import dev.locus.core.model.ChatScopeSpec
 import dev.locus.core.model.MemoryScope
+import dev.locus.core.model.ServiceAddress
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -372,9 +373,9 @@ class AgentHome(
     /** Adds a connector the user set up themselves; it is active immediately. */
     @Synchronized
     fun addConnector(connector: Connector) {
-        connector.validate()
-        requireConnectorSeal()
         val target = File(connectorsDir, "${connector.id}.json")
+        connector.validate(savedAddress = parseConnector(target)?.baseUrl)
+        requireConnectorSeal()
         if (target.exists()) archive(target, "connectors")
         target.writeText(json.encodeToString(Connector.serializer(), connector))
         connectorSeal?.write(connectorsDir)
@@ -387,7 +388,7 @@ class AgentHome(
      * user saved for one server to another (docs/design/mcp-connectors.md, "Keys belong to an address").
      */
     fun draftConnector(connector: Connector) {
-        connector.validate()
+        connector.validate(savedAddress = parseConnector(File(connectorDraftsDir, "${connector.id}.json"))?.baseUrl)
         // The checks below read the active connectors: they must be known, not hidden because the Keystore didn't answer.
         requireConnectorSeal()
         val others = (connectors() + connectorDrafts()).filter { it.id != connector.id }
@@ -408,7 +409,7 @@ class AgentHome(
     @Synchronized
     fun approveConnector(id: String) {
         requireConnectorSeal()
-        val draft = File(connectorDraftsDir, "$id.json")
+        val draft = File(connectorDraftsDir, "$id.json").also { parseConnector(it)?.requireNoUserInfo() }
         val target = File(connectorsDir, "$id.json")
         if (target.exists()) archive(target, "connectors")
         target.delete()
@@ -703,8 +704,7 @@ class AgentHome(
             if (connectors.isEmpty()) "(none yet)"
             else PromptBudget.fit(
                 connectors.joinToString("\n") { c ->
-                    // A description an older Locus wrote may hold the address's password or query, or a command line.
-                    val description = ConnectorDescriptions.safe(c.description, c.baseUrl)
+                    val description = ConnectorDescriptions.safe(c.description, c.baseUrl) // an older Locus's may hold a key
                     if (c.kind == "mcp") "- ${c.id} (${if (c.local != null) "local MCP server, runs in Linux" else "MCP server"}):$description Use mcp_list_tools then mcp_call."
                     else "- ${c.id}: $description Operations: ${c.operations.joinToString { it.name }}"
                 },
@@ -1115,7 +1115,16 @@ data class Connector(
 
     val host: String get() = if (local != null) "Linux on this phone" else baseUrl.substringAfter("://").substringBefore('/').substringBefore(':')
 
-    fun validate() {
+    /** Refuses a [baseUrl] with a user name or password; also a draft saved with one before, when it is approved. */
+    fun requireNoUserInfo() = require(!ServiceAddress.hasUserInfo(baseUrl)) { USER_INFO }
+
+    /**
+     * Throws when this connector can't be saved. A [baseUrl] with a user name or password (`https://me:pw@…`) is
+     * refused: the key belongs in the vault. Only a connector saved with one before that rule, whose address is
+     * [savedAddress] and stays the same (a rename, a new sign-in), may keep it, so it goes on working.
+     */
+    fun validate(savedAddress: String? = null) {
+        if (baseUrl != savedAddress) requireNoUserInfo()
         require(Regex("^[a-z0-9]+(-[a-z0-9]+)*$").matches(id) && id.length <= 48) { "Connector id must look like \"todoist\" or \"home-assistant\"." }
         require(kind in setOf("http", "mcp")) { "kind must be http or mcp." }
         require(secretNames.none(ConnectorKeys::reserved)) { "Built-in integration keys (integration-…) can't be used by a connector. Name a new secret, e.g. \"$id-token\"." }
@@ -1164,6 +1173,9 @@ data class Connector(
     }
 
     companion object {
+        /** Why an address with a user name or password is refused ([validate]). */
+        const val USER_INFO = "baseUrl can't contain a user name or password: name a secret in auth and the user enters it in Library → Connectors."
+
         /** The vault name of connector [id]'s OAuth session: the only one it may use. */
         fun oauthSecret(id: String) = "$id-oauth"
 

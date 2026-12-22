@@ -132,6 +132,11 @@ class ChatGptOAuthTest {
         assertFalse(token in message || "gho_a1B" in message, message)
         assertFalse(message.any { it == '\u202E' || it == '\u200B' || it.isISOControl() }, message)
         assertTrue(message.startsWith("Sign-in was not completed: Denied evil"), message)
+        // Nothing readable left: our own sentence, not an empty or made-up reason.
+        val hidden = mapOf("state" to pending.state, "error" to "\u202E\u200B", "error_description" to "\u2066 \u0007")
+        assertEquals(AgentErrorPhrase.SIGN_IN_NO_REASON, assertFailsWith<ChatGptAuthException> { oauth.callbackClientId(pending, hidden) }.text?.phrase)
+        // Only a code: the code, cleaned.
+        assertTrue("server_error" in assertFailsWith<ChatGptAuthException> { oauth.callbackClientId(pending, mapOf("state" to pending.state, "error" to "server_error")) }.message!!)
     }
 
     @Test
@@ -229,6 +234,28 @@ class ChatGptOAuthTest {
         tokenResponse = { HttpStatusCode.Unauthorized to """{"error":"invalid_client"}""" }
         store["p"] = expiring()
         assertTrue(assertFailsWith<ChatGptAuthException> { ChatGptTokens(oauth, { store[it] }, { k, v -> store[k] = v }, { now }).accessToken("p") }.clientInvalid)
+    }
+
+    @Test
+    fun `a failed token answer quotes only its own reason, cleaned, else the status`() = runTest {
+        val token = "gho_" + "a1B2c3D4e5".repeat(4)
+        val store = mutableMapOf<String, ChatGptSession?>("p" to expiring())
+        suspend fun failure(): String {
+            store["p"] = expiring()
+            return assertFailsWith<ChatGptAuthException> { ChatGptTokens(oauth, { store[it] }, { k, v -> store[k] = v }, { now }).accessToken("p") }.message!!
+        }
+        tokenResponse = { HttpStatusCode.BadRequest to """{"error":"server_error","error_description":"Denied \u202E$token ${"x".repeat(1000)}"}""" }
+        val described = failure()
+        assertFalse(token in described || "gho_a1B" in described || '\u202E' in described, described)
+        assertTrue(described.length < 300, described)
+        tokenResponse = { HttpStatusCode.BadRequest to """{"error":{"code":"x","message":"bad \u200B$token"}}""" }
+        val message = failure()
+        assertFalse(token in message || '\u200B' in message, message)
+        // Not JSON: the status, never the body.
+        tokenResponse = { HttpStatusCode.InternalServerError to "<html>debug refresh_token=rt-SECRET</html>" }
+        val raw = failure()
+        assertFalse("rt-SECRET" in raw || "html" in raw, raw)
+        assertTrue("Internal Server Error" in raw, raw)
     }
 
     @Test

@@ -735,7 +735,7 @@
     </plurals>
     <string name="chat_link_why_not_web">No es un enlace web, así que podría abrir otra app.</string>
     <string name="chat_link_why_check">Comprueba adónde va antes de abrirlo.</string>
-    <string name="chat_link_why_look_alike">Esta dirección usa letras que parecen otras letras. Compruébala antes de abrirla.</string>
+    <string name="chat_link_why_look_alike">Algunas letras de esta dirección se parecen a otras, así que puede que no sea el sitio que esperas.</string>
     <string name="chat_composer_placeholder">Escribe a Locus</string>
     <string name="chat_composer_placeholder_aside">Haz una pregunta aparte…</string>
     <string name="chat_composer_placeholder_answer">Escribe tu respuesta…</string>

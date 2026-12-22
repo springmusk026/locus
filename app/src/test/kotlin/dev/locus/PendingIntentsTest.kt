@@ -256,6 +256,69 @@ class PendingIntentsTest {
         job.cancel()
     }
 
+    /** The intents [pending] has waiting, as its collector is handed them. */
+    private fun TestScope.waitingIn(pending: PendingIntents): List<Intent> = keyedIn(pending).map { it.first }
+
+    /** [waitingIn] with each intent's key while it is handled (it goes once handled). */
+    private fun TestScope.keyedIn(pending: PendingIntents): List<Pair<Intent, String?>> {
+        val handled = mutableListOf<Pair<Intent, String?>>()
+        val job = launch { pending.handleEach { handled += it to pending.keyOf(it) } }
+        runCurrent()
+        job.cancel()
+        return handled
+    }
+
+    @Test
+    fun `a saved state whose waiting intents aren't a list of intents restores nothing, without a crash`() = runTest {
+        for (value in listOf<Any>("x", 42, arrayListOf("x", 1), Bundle())) {
+            assertEquals(emptyList(), waitingIn(PendingIntents(SavedStateHandle(mapOf(PendingIntents.KEY to value)))), value.toString())
+        }
+        // Anything but intents in the list is skipped; the intents in it are kept.
+        val mixed = SavedStateHandle(mapOf(PendingIntents.KEY to arrayListOf("x", Intent(LaunchActions.WORKSPACE))))
+        assertEquals(listOf<String?>(LaunchActions.WORKSPACE), waitingIn(PendingIntents(mixed)).map { it.action })
+    }
+
+    @Test
+    fun `no more than MAX_WAITING intents are restored, the newest`() = runTest {
+        val many = ArrayList((1..10).map { Intent("dev.locus.action.TEST_$it") })
+        val restored = waitingIn(PendingIntents(SavedStateHandle(mapOf(PendingIntents.KEY to many))))
+        assertEquals((7..10).map { "dev.locus.action.TEST_$it" }, restored.map { it.action })
+    }
+
+    @Test
+    fun `a restored intent is cut down as a saved copy is, and keeps only a key of the form Locus writes`() = runTest {
+        val key = java.util.UUID.randomUUID().toString()
+        val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "t".repeat(1_000_000))
+            .putExtra("com.example.STRAY", "s".repeat(1_000)).putExtra(PendingIntents.EXTRA_KEY, key)
+        val odd = Intent(LaunchActions.WORKSPACE).putExtra(PendingIntents.EXTRA_KEY, "../chat-of-another-app")
+            .putExtra(WaitingShareFiles.EXTRA_LIST, "../../files/secret")
+        val pending = PendingIntents(SavedStateHandle(mapOf(PendingIntents.KEY to arrayListOf(share, odd))))
+        val (sent, action) = keyedIn(pending)
+        assertEquals(PendingIntents.MAX_TEXT_CHARS, sent.first.getStringExtra(Intent.EXTRA_TEXT)!!.length)
+        assertEquals(null, sent.first.getStringExtra("com.example.STRAY"))
+        assertEquals(key, sent.second)
+        assertEquals(null, action.second)
+        assertEquals(null, action.first.getStringExtra(WaitingShareFiles.EXTRA_LIST))
+    }
+
+    @Test
+    fun `after the process died each waiting intent keeps its key, and so the record of what it did`() = runTest {
+        val results = intentResults(context)
+        val state = SavedStateHandle()
+        val before = PendingIntents(state, results = results)
+        val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "hello")
+        before.offer(share)
+        val key = before.keyOf(share)!!
+        results.opened(key, "chat-1", "hello")
+
+        val after = PendingIntents(afterProcessDeath(state), results = intentResults(context))
+        val (restored, restoredKey) = keyedIn(after).single()
+        assertEquals(key, restoredKey)
+        assertEquals("hello", restored.getStringExtra(Intent.EXTRA_TEXT))
+        runCurrent()
+        assertEquals("chat-1", intentResults(context).read(key).opened?.chatId)
+    }
+
     @Test
     fun `another app's chat link with an outsized token isn't kept`() {
         val state = SavedStateHandle()

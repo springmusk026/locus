@@ -134,6 +134,10 @@ class McpOAuthTest {
         assertFalse(token in message || "gho_a1B" in message, message)
         assertFalse(message.any { it == '\u202E' || it == '\u200B' || it.isISOControl() }, message)
         assertTrue(message.startsWith("Sign-in was not completed: Denied evil"), message)
+        // Nothing readable left: our own sentence, not an empty or made-up reason.
+        val hidden = params + mapOf("error" to "\u202E\u200B", "error_description" to "\u2066 \u0007")
+        val empty = assertFailsWith<McpAuthException> { oauth.complete(d, "c", pending, hidden) }
+        assertEquals(AgentErrorPhrase.SIGN_IN_NO_REASON, empty.text?.phrase)
     }
 
     @Test

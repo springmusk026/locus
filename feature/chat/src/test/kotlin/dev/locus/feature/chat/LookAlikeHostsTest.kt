@@ -14,7 +14,9 @@ class LookAlikeHostsTest {
     @Test
     fun `the link sheet says why when the host could pass for another`() {
         val confirm = LinkGuard.check("https://\u0430pple.com/account", outsideContent = true, namedHosts = emptySet())!!
-        assertTrue(lookAlike in linkWhy(confirm), "${linkWhy(confirm)}")
+        // It matters most, so it comes first, before the outside-content line; the closing line still ends it.
+        assertEquals(lookAlike, linkWhy(confirm).first(), "${linkWhy(confirm)}")
+        assertEquals(UiText.Res(R.string.chat_link_why_check), linkWhy(confirm).last())
         // The real host is still what the guard decides on.
         assertEquals("\u0430pple.com", confirm.host)
     }
@@ -31,5 +33,10 @@ class LookAlikeHostsTest {
     fun `an untitled source's label uses the host as the row shows it`() {
         assertEquals("xn--pple-43d.com/login", shortAddress("https://www.\u0430pple.com/login/?next=1", "xn--pple-43d.com"))
         assertEquals("example.com:8443/docs", shortAddress("https://example.com:8443/docs#intro", "example.com"))
+        // An IPv6 host keeps its brackets and port; user info is left out.
+        assertEquals("[2001:db8::1]/x", shortAddress("https://[2001:db8::1]/x", "2001:db8::1"))
+        assertEquals("[2001:db8::1]:8080/x", shortAddress("https://[2001:db8::1]:8080/x?q=1", "2001:db8::1"))
+        assertEquals("host.example/x", shortAddress("https://me:pw@host.example/x", "host.example"))
+        assertEquals("host.example:8443/x", shortAddress("https://me:pw@host.example:8443/x", "host.example"))
     }
 }

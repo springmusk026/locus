@@ -7,6 +7,7 @@ import android.provider.OpenableColumns
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.home.Connector
+import dev.locus.core.agent.home.ConnectorDescriptions
 import dev.locus.core.agent.home.ConnectorKeys
 import dev.locus.core.agent.mcp.McpOAuth
 import dev.locus.core.data.R
