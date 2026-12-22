@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import dev.locus.core.data.backup.LeftOutOfBackup
 import dev.locus.core.data.mcp.LocalMcpHealth
 import dev.locus.core.data.repository.ConnectorEntry
 import dev.locus.core.designsystem.PasswordField
@@ -236,6 +237,8 @@ internal fun LocalMcpRow(
             stringResource(if (entry.draft) R.string.library_localmcp_command_draft else R.string.library_localmcp_command_active),
         )
         Text((listOf(local.command) + local.args.map { "'$it'" }).joinToString(" "), style = LocusType.code)
+        // A backup without keys left part of it out (docs/design/backup.md): said the way a missing key is.
+        if (LeftOutOfBackup.inCommand(local)) Text(stringResource(R.string.library_localmcp_backup_missing), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
         local.env.forEach { e ->
             val missing = e.secret in entry.missingSecrets
             Row(verticalAlignment = Alignment.CenterVertically) {

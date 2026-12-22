@@ -310,6 +310,7 @@
     <string name="library_localmcp_command_draft">批准后，当对话使用此服务器时，Locus 可以在其 Linux 系统内运行此命令：</string>
     <string name="library_localmcp_command_active">命令，在 Linux 内的 /workspace 中运行：</string>
     <string name="library_localmcp_key_missing">尚未添加密钥</string>
+    <string name="library_localmcp_backup_missing">此命令的部分内容不在备份中，显示为 REMOVED。请用相同的名称和完整的命令重新添加此服务器。</string>
     <string name="library_localmcp_key_saved">密钥已保存在这部手机上</string>
     <string name="library_localmcp_stop">停止</string>
     <string name="library_localmcp_start">启动</string>

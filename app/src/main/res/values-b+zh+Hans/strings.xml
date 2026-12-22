@@ -83,6 +83,7 @@
     <string name="widget_needs_you_result">新结果</string>
     <string name="assist_label">Locus</string>
     <string name="app_restore_unfinished_title">恢复未完成</string>
+    <string name="app_restore_connectors_title">部分连接器需要重新填写信息</string>
     <string name="app_restore_tasks_off_title">定时任务已关闭</string>
     <string name="app_integrity_title">设置在 Locus 之外被修改</string>
     <string name="app_storage_keys_locked_title">请重新输入已保存的密钥</string>
@@ -95,6 +96,12 @@
     <string name="app_restore_rolled_back">备份恢复没有完成；你的数据和保存的密钥保持原样。请在 设置 → 备份与恢复 中重试。</string>
     <string name="app_restore_retrying">备份恢复没有完成，部分数据暂时无法恢复。Locus 下次启动时会再试。再次恢复前，请先重启 Locus。</string>
     <string name="app_restore_tasks_failed">恢复后无法重新设置你的定时任务（%1$s）。在设置好之前它们不会运行；Locus 下次启动时会再试。</string>
+    <plurals name="app_restore_connectors_missing">
+        <item quantity="other">以下连接器的部分信息不在备份中：%1$s。请打开“资料库 → 连接器”重新填写。</item>
+    </plurals>
+    <plurals name="app_restore_connectors_more">
+        <item quantity="other">%1$s 及另外 %2$d 个</item>
+    </plurals>
     <plurals name="app_share_failures_title">
         <item quantity="other">有 %1$d 个分享的文件未能导入</item>
     </plurals>

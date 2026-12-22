@@ -102,6 +102,7 @@
     <string name="assist_label">Locus</string>
     <!-- Notices and sheets in the main window (MainActivity.kt). -->
     <string name="app_restore_unfinished_title">Restore didn\'t finish</string>
+    <string name="app_restore_connectors_title">Some connectors need details again</string>
     <string name="app_restore_tasks_off_title">Scheduled tasks are off</string>
     <string name="app_integrity_title">Settings were changed outside Locus</string>
     <string name="app_storage_keys_locked_title">Enter your saved keys again</string>
@@ -114,6 +115,14 @@
     <string name="app_restore_rolled_back">Restoring the backup didn\'t finish; your data and saved keys are as they were before. Try again from Settings → Backup &amp; restore.</string>
     <string name="app_restore_retrying">Restoring the backup didn\'t finish, and some of your data couldn\'t be put back yet. Locus tries again the next time it starts. Restart Locus before restoring again.</string>
     <string name="app_restore_tasks_failed">Your scheduled tasks couldn\'t be set up again after the restore (%1$s). They won\'t run until they are; Locus tries again the next time it starts.</string>
+    <plurals name="app_restore_connectors_missing">
+        <item quantity="one">Some details of this connector weren\'t in the backup: %1$s. Open Library → Connectors and type them in again.</item>
+        <item quantity="other">Some details of these connectors weren\'t in the backup: %1$s. Open Library → Connectors and type them in again.</item>
+    </plurals>
+    <plurals name="app_restore_connectors_more">
+        <item quantity="one">%1$s and %2$d more</item>
+        <item quantity="other">%1$s and %2$d more</item>
+    </plurals>
     <plurals name="app_share_failures_title">
         <item quantity="one">A shared file wasn\'t imported</item>
         <item quantity="other">%1$d shared files weren\'t imported</item>

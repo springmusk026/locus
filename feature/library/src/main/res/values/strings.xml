@@ -340,6 +340,7 @@
     <string name="library_localmcp_command_draft">Approving lets Locus run this command inside its Linux system when a chat uses this server:</string>
     <string name="library_localmcp_command_active">Command, run in /workspace inside Linux:</string>
     <string name="library_localmcp_key_missing">Key not added yet</string>
+    <string name="library_localmcp_backup_missing">Part of this command wasn\'t in the backup and shows as REMOVED. Add the server again with the same name and the whole command.</string>
     <string name="library_localmcp_key_saved">Key saved on this phone</string>
     <string name="library_localmcp_stop">Stop</string>
     <string name="library_localmcp_start">Start</string>
