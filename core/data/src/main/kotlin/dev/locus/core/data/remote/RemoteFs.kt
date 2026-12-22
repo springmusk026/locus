@@ -8,6 +8,7 @@ import org.connectbot.sshlib.SftpResult
 import org.connectbot.sshlib.SftpStatusCode
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -18,6 +19,20 @@ data class RemoteStat(val size: Long, val mtime: Long, val executable: Boolean)
 data class RemoteEntry(val name: String, val kind: Kind, val stat: RemoteStat) {
     enum class Kind { FILE, DIR, OTHER }
 }
+
+/** What a sync's upload expects to find at its path on the machine ([RemoteFs.upload]). */
+sealed interface Expected {
+    /** No file may be there: a path the last agreed state doesn't know, or one gone from the machine since. */
+    data object Nothing : Expected
+
+    /** The file with this size and modification time (seconds), the one the sync checked. */
+    data class Stat(val size: Long, val mtime: Long) : Expected {
+        fun matches(stat: RemoteStat) = stat.size == size && stat.mtime == mtime
+    }
+}
+
+/** An upload found another file at [path] than it [Expected]; nothing was replaced or deleted. */
+class RemoteChangedException(val path: String) : java.io.IOException("$path changed on the machine meanwhile, so it wasn't replaced.")
 
 /** The file operations a project sync needs on the machine. Absolute paths. */
 interface RemoteFs {
@@ -32,6 +47,16 @@ interface RemoteFs {
      */
     suspend fun upload(path: String, source: () -> InputStream, executable: Boolean): RemoteStat
 
+    /**
+     * [upload], but only over what [expected] says is at [path]: anything else there throws [RemoteChangedException]
+     * and stays as it is. The default doesn't check (a machine that can't tell).
+     */
+    suspend fun upload(path: String, source: () -> InputStream, executable: Boolean, expected: Expected): RemoteStat =
+        upload(path, source, executable)
+
+    /** Puts back what an [upload] to [path] cut off midway left behind. Nothing by default. */
+    suspend fun recover(path: String) = Unit
+
     /** Copies [path] into [sink], at most [maxBytes]; returns how many bytes were read. */
     suspend fun download(path: String, sink: OutputStream, maxBytes: Long): Long
 
@@ -44,7 +69,11 @@ interface RemoteFs {
 }
 
 /** [RemoteFs] over an SFTP session (sshlib), on a connection [dev.locus.core.data.ssh.SshService] verified. */
-class SftpFs(private val sftp: SftpClient) : RemoteFs {
+class SftpFs(
+    private val sftp: SftpClient,
+    /** How long [SftpReplace]'s renames may take together before the connection counts as gone. Tests shorten it. */
+    private val renameTimeoutMs: Long = RENAME_TIMEOUT_MS,
+) : RemoteFs {
     override suspend fun list(dir: String): List<RemoteEntry>? {
         val entries = when (val r = sftp.listdir(dir)) {
             is SftpResult.Success -> r.value
@@ -73,13 +102,20 @@ class SftpFs(private val sftp: SftpClient) : RemoteFs {
     }
 
     override suspend fun upload(path: String, source: () -> InputStream, executable: Boolean): RemoteStat =
-        upload(path, source, if (executable) 0b111_101_101 else 0b110_100_100)
+        upload(path, source, modeOf(executable))
+
+    override suspend fun upload(path: String, source: () -> InputStream, executable: Boolean, expected: Expected): RemoteStat =
+        upload(path, source, modeOf(executable), expected)
 
     /** [upload] with the file's permission bits given: [mode] (e.g. a replaced file's own). */
-    suspend fun upload(path: String, source: () -> InputStream, mode: Int): RemoteStat {
+    suspend fun upload(path: String, source: () -> InputStream, mode: Int): RemoteStat = upload(path, source, mode, null)
+
+    /** Writes the part file and puts it at [path]; with [expected], only over that ([SftpReplace]). */
+    private suspend fun upload(path: String, source: () -> InputStream, mode: Int, expected: Expected?): RemoteStat {
         val dir = path.substringBeforeLast('/')
         val name = path.substringAfterLast('/')
         val tmp = "$dir/$PART_PREFIX$name"
+        val placed: RemoteStat?
         try {
             val handle = sftp.open(tmp, setOf(SftpOpenFlag.WRITE, SftpOpenFlag.CREATE, SftpOpenFlag.TRUNCATE)).orThrow(tmp)
             try {
@@ -88,14 +124,35 @@ class SftpFs(private val sftp: SftpClient) : RemoteFs {
                 withContext(NonCancellable) { sftp.close(handle) }
             }
             sftp.setstat(tmp, SftpAttributes(null, null, null, mode and 0b111_111_111, null, null)).orThrow(tmp)
-            replace(tmp, path, "$dir/$OLD_PREFIX$name")
+            // For the sync, what it placed: a rename keeps size and mtime, and a stat of [path] afterwards could see a
+            // file someone put there since, which would then count as agreed and be overwritten later.
+            placed = if (expected != null) written(tmp) else null
+            SftpReplace(sftp, this, renameTimeoutMs).replace(tmp, path, "$dir/$OLD_PREFIX$name", expected)
         } catch (e: Throwable) {
             // Whatever failed, the half-written or unplaced copy doesn't stay behind. The old file is untouched.
-            withContext(NonCancellable) { sftp.remove(tmp) }
+            // Bounded: on a dead connection this would otherwise wait forever, and Stop with it.
+            withContext(NonCancellable) { withTimeoutOrNull(renameTimeoutMs) { sftp.remove(tmp) } }
             throw e
         }
-        return stat(path) ?: throw ToolException("SFTP: $path is missing right after it was written.")
+        return placed ?: written(path)
     }
+
+    private suspend fun written(path: String) = stat(path) ?: throw ToolException("SFTP: $path is missing right after it was written.")
+
+    /**
+     * An upload cut off between [SftpReplace]'s two renames leaves nothing at [path] and the old file at its backup
+     * name: that goes back. A leftover part file goes. A backup next to a file at [path] stays: it may be the only copy
+     * of something, and the sync skips it.
+     */
+    override suspend fun recover(path: String) {
+        val dir = path.substringBeforeLast('/')
+        val name = path.substringAfterLast('/')
+        val backup = "$dir/$OLD_PREFIX$name"
+        if (stat(path) == null && stat(backup) != null) sftp.rename(backup, path).orThrow(backup)
+        sftp.remove("$dir/$PART_PREFIX$name")
+    }
+
+    private fun modeOf(executable: Boolean) = if (executable) 0b111_101_101 else 0b110_100_100
 
     /** What [path] is, following a link (the path the user named), or null when it doesn't exist. */
     suspend fun kind(path: String): RemoteEntry.Kind? = when (val r = sftp.stat(path)) {
@@ -109,31 +166,6 @@ class SftpFs(private val sftp: SftpClient) : RemoteFs {
 
     /** [path]'s permission bits, or null when it doesn't exist. */
     suspend fun mode(path: String): Int? = (sftp.stat(path) as? SftpResult.Success)?.value?.permissions?.and(0b111_111_111)
-
-    /**
-     * Puts [tmp] at [path], never leaving [path] missing on a failure. sshlib has no `posix-rename@openssh.com`
-     * (its SFTP client sends only v3 requests), and a v3 rename refuses an existing target. So: try the plain
-     * rename (a new file); otherwise move the old file to [backup], rename [tmp] into place, and only then
-     * delete the backup. If the second rename fails, the backup goes back.
-     */
-    private suspend fun replace(tmp: String, path: String, backup: String) {
-        if (sftp.rename(tmp, path) is SftpResult.Success) return
-        // A leftover backup from an earlier failure would make the next rename fail.
-        if (sftp.lstat(backup) is SftpResult.Success) sftp.remove(backup).orThrow(backup)
-        sftp.rename(path, backup).orThrow(path)
-        when (val r = sftp.rename(tmp, path)) {
-            is SftpResult.Success -> Unit
-            else -> {
-                val back = withContext(NonCancellable) { sftp.rename(backup, path) }
-                if (back !is SftpResult.Success) {
-                    throw ToolException("SFTP: couldn't put the new $path in place (${describe(r)}), nor the old one back; it is at $backup.")
-                }
-                throw fail(r, path)
-            }
-        }
-        // The new file is in place; a backup that won't go is only clutter, which the sync skips.
-        sftp.remove(backup)
-    }
 
     override suspend fun download(path: String, sink: OutputStream, maxBytes: Long): Long {
         val handle = sftp.open(path, setOf(SftpOpenFlag.READ)).orThrow(path)
@@ -186,7 +218,7 @@ class SftpFs(private val sftp: SftpClient) : RemoteFs {
 
     private fun SftpAttributes.toStat() = RemoteStat(size ?: 0, (mtime ?: 0).toLong(), ((permissions ?: 0) and 0b001_001_001) != 0)
 
-    private fun <T> SftpResult<T>.orThrow(path: String): T = when (this) {
+    internal fun <T> SftpResult<T>.orThrow(path: String): T = when (this) {
         is SftpResult.Success -> value
         else -> throw fail(this, path)
     }
@@ -199,17 +231,15 @@ class SftpFs(private val sftp: SftpClient) : RemoteFs {
         },
     )
 
-    private fun describe(r: SftpResult<*>) = when (r) {
-        is SftpResult.ServerError -> r.message.ifBlank { r.statusCode.toString() }
-        else -> r.toString()
-    }
-
     companion object {
         /** An upload's temporary file, next to its target until it's renamed into place. */
         const val PART_PREFIX = ".locus-part-"
 
         /** The old file while an upload replaces it; deleted once the new one is in place. */
         const val OLD_PREFIX = ".locus-old-"
+
+        /** [SftpReplace]'s renames together, in milliseconds: past this the connection is taken as gone. */
+        private const val RENAME_TIMEOUT_MS = 20_000L
 
         private const val S_IFMT = 0xF000
         private const val S_IFDIR = 0x4000

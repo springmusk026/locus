@@ -1,0 +1,115 @@
+package dev.locus.core.data.remote
+
+import java.io.OutputStream
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Settles the intents a sync that was cut off left in its journal ([SyncState.pending]), at the start of the next
+ * up or down, before anything else (docs/design/remote-execution.md, "Interrupted syncs"). A change that was made
+ * becomes agreed, so the next sync knows the file; one that wasn't is dropped, and the usual rules then apply.
+ * Nothing is uploaded, downloaded over or deleted here, except putting back a file an upload had moved aside.
+ *
+ * A lookup that fails throws and keeps every intent: the sync stops rather than guess.
+ */
+internal class SyncSettle(private val sync: RemoteSync, private val journal: SyncJournal, private val onConflict: (String) -> Unit = {}) {
+    private sealed interface Outcome {
+        /** The change was made: both sides have [synced]. */
+        data class Agreed(val synced: SyncState.Synced) : Outcome
+
+        /** The file is gone on the side the change was for: neither known nor pending. */
+        data object Forgotten : Outcome
+
+        /** Not made, or not by Locus: the intent goes, and what the state knows stays. */
+        data object Settled : Outcome
+    }
+
+    suspend fun settle(state: SyncState): SyncState {
+        if (state.pending.isEmpty()) return state
+        val outcomes = ConcurrentHashMap<String, Outcome>()
+        SftpTransfer.forEachConcurrent(state.pending.entries.toList(), SftpTransfer.PARALLEL_REQUESTS) { (path, intent) ->
+            outcomes[path] = outcome(path, intent)
+        }
+        val files = state.files.toMutableMap()
+        for ((path, intent) in state.pending) {
+            val o = outcomes.getValue(path)
+            // A pull that replaced a file changed on both sides: its copy is in the trash now, so the user is told.
+            if (intent.kind == SyncState.Pending.Kind.PULL && intent.conflict && o != Outcome.Settled) onConflict(path)
+            when (o) {
+                is Outcome.Agreed -> {
+                    files[path] = o.synced
+                    journal.agreed(path, o.synced)
+                }
+                Outcome.Forgotten -> {
+                    files.remove(path)
+                    journal.forgotten(path)
+                }
+                Outcome.Settled -> journal.settled(path)
+            }
+        }
+        return state.copy(files = files, pending = emptyMap())
+    }
+
+    private suspend fun outcome(path: String, intent: SyncState.Pending): Outcome = when {
+        !RemoteSync.isSafeRelative(path) -> Outcome.Settled
+        intent.kind == SyncState.Pending.Kind.UPLOAD -> uploaded(path, intent)
+        intent.kind == SyncState.Pending.Kind.PULL -> pulled(path, intent)
+        intent.kind == SyncState.Pending.Kind.DELETE_REMOTE ->
+            if (sync.fs.stat(sync.remote(path)) == null) Outcome.Forgotten else Outcome.Settled
+        // Gone from the phone: the delete was made. Still there: not made, or put back since. The entry stays and the
+        // usual rules decide: the next down deletes it again (to the trash) when its hash is the known one, and keeps
+        // it when it differs; it is never brought back to the machine on a guess.
+        else -> if (sync.local(path)?.exists() == false) Outcome.Forgotten else Outcome.Settled
+    }
+
+    /**
+     * An upload: after putting back what a replace cut off between its renames left, the machine's file is either
+     * gone (forgotten, with any known entry, so it is a new file to the next upload rather than one "deleted on the
+     * machine"), or Locus's exactly when it has the intent's size and hash. Known stamps don't settle it on their own:
+     * SFTP mtimes are in seconds, so a file placed in the same second with the same size looks the same.
+     */
+    private suspend fun uploaded(path: String, intent: SyncState.Pending): Outcome {
+        val remote = sync.remote(path)
+        sync.fs.recover(remote)
+        val stat = sync.fs.stat(remote)
+        // SFTP mtimes are in seconds: with the intent's size, the known stamps can't rule out that Locus placed it.
+        val hash = if (stat != null && stat.size == intent.size) sync.fs.hashOf(remote) else null
+        return when {
+            stat == null -> Outcome.Forgotten
+            hash != null && hash == intent.hash ->
+                Outcome.Agreed(SyncState.Synced(intent.hash, intent.size, intent.mtime, stat.size, stat.mtime))
+            else -> Outcome.Settled
+        }
+    }
+
+    /**
+     * A pull: made if the phone's file has the pulled hash now (agreed, with the machine's stamps it was pulled at).
+     * Otherwise the phone's file is as it was right before (not applied: settled), or it was touched since (applied
+     * and then put back, edited or deleted, or edited before): forgotten, so the next up keeps the machine's file and
+     * the next down handles a different phone file as a conflict, both kept and told, never a silent replacement.
+     */
+    private fun pulled(path: String, intent: SyncState.Pending): Outcome {
+        val local = sync.local(path) ?: return Outcome.Settled
+        val file = local.takeIf { it.isFile }
+        val hash = file?.let { f -> sync.checked(path, mutableListOf()) { sync.open(f).use(RemoteSync::sha256) } }
+        val untouched = if (intent.existed) file != null && file.length() == intent.size && file.lastModified() == intent.mtime else !local.exists()
+        return when {
+            file != null && hash == intent.hash ->
+                Outcome.Agreed(SyncState.Synced(intent.hash, file.length(), file.lastModified(), intent.remoteSize, intent.remoteMtime))
+            untouched -> Outcome.Settled
+            else -> Outcome.Forgotten
+        }
+    }
+}
+
+/** The SHA-256 of the machine's file at [path], streamed: nothing is written on the phone. */
+internal suspend fun RemoteFs.hashOf(path: String): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    val sink = object : OutputStream() {
+        override fun write(b: Int) = digest.update(b.toByte())
+
+        override fun write(b: ByteArray, off: Int, len: Int) = digest.update(b, off, len)
+    }
+    download(path, sink, RemoteSync.MAX_FILE)
+    return RemoteSync.hex(digest)
+}
