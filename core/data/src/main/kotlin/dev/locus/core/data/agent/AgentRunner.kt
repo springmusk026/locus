@@ -1273,9 +1273,13 @@ class AgentRunner @Inject constructor(
             val reports = if (settings.current().subagentReportsContinue) subagents.engine.takeUncollected(conversationId) else emptyList()
             val messages = _states.value[conversationId]?.error == null && queue.has(conversationId)
             if (queued.isEmpty() && reports.isEmpty() && !messages) break
-            // The turn ended before a step boundary: they run now and start the next turn.
-            queued.forEach { block -> overrides.run(conversationId, block, midTask = false)?.let { conversations.append(it) } }
-            if (reports.isNotEmpty()) appendHelperReports(conversationId, reports)
+            try {
+                // The turn ended before a step boundary: they run now and start the next turn.
+                queued.forEach { block -> overrides.run(conversationId, block, midTask = false)?.let { conversations.append(it) } }
+            } finally {
+                // Taken means collected: stored even when Stop comes meanwhile, or nothing would ever add them (#814).
+                if (reports.isNotEmpty()) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { appendHelperReports(conversationId, reports) }
+            }
             if (messages) appendQueued(conversationId)
             run(conversationId)
         }
