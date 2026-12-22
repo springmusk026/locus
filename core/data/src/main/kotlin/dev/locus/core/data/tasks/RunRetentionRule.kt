@@ -26,6 +26,23 @@ fun runChatsToDelete(newestFirst: List<RunChat>, keep: Int): List<String> {
     return out
 }
 
+/** The digits' groups in a short date and time: day, month, year, hour, minute. A locale may join or drop one. */
+private const val RUN_DATE_NUMBERS = 4
+
+/** The longest word in a short date and time ("a. m.", "PM", "下午"); a longer one is the user's own. */
+private const val RUN_DATE_WORD = 4
+
+/**
+ * Whether [title] ends in a date and time as a run writes it ("Scheduled: Inbox · 12/1/26, 9:00 AM"), in any locale:
+ * after the last " · ", mostly numbers and no real words. False when unsure: a chat kept too long is no harm.
+ */
+fun hasRunDate(title: String): Boolean {
+    val end = title.substringAfterLast(" · ", missingDelimiterValue = "")
+    val numbers = end.split(Regex("[^\\p{Nd}]+")).count { it.isNotEmpty() }
+    val words = end.split(Regex("[^\\p{L}\\p{M}]+"))
+    return numbers >= RUN_DATE_NUMBERS && words.all { it.length <= RUN_DATE_WORD }
+}
+
 /** The choices the task sheet offers for [dev.locus.core.model.ScheduledTask.keepRuns]: the last 10, 50 or 200, or all (0). */
 object KeepRuns {
     const val FEW = 10

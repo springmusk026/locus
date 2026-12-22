@@ -140,6 +140,9 @@ schedule, into a folder the user picks. The code is `AutoBackupRunner` (the job)
   counted, and the oldest beyond the number to keep (1, 3, 5 or 10; 5 by default) are deleted (`retentionVictims`).
   Manual backups, renamed copies and every other file are never touched. The backup just written is never deleted
   and counts among the kept ones, even if a wrong clock dated another automatic backup later.
+- **Its own unfinished file (#855).** The file being written is noted with its folder (`writing`, `writingIn`) before it
+  is made, under a name nothing in the folder has. The next run deletes it only in that same folder: a file of that
+  name elsewhere is a synced or copied backup. A note from a version without the folder deletes nothing.
 - **Settings and status.** In their own DataStore file, `datastore/auto_backup.json`, not in `settings.json`: a backup
   carries only `settings.json`, so a restore never brings another phone's folder or status. The last run's time and
   outcome (success, folder lost, password needed, key lost, failed with a message) show in Settings.
@@ -258,6 +261,7 @@ While `filesDir/backup-recovery` holds a copy (step 5), Settings → Backup & re
 - **Save by name.** The route remembers which copy the dialog is for by file name, in saved state. If Locus is closed while the dialog is open, the answer arrives in a new process before the list has been read, so it goes to the view model by name and is not looked up in the list. A name that matches no kept copy fails with `RecoveryCopyMissingException`, the empty file is deleted, and the screen says the copy is no longer there.
 - **Delete.** Delete opens a `ConfirmSheet` with the red confirm button. Only the confirm deletes the file, and the folder too once it is empty. A copy that is already gone counts as deleted. Backing out keeps the copy.
 - **Path safety.** Save and delete take a file name and act only on a plain file whose canonical parent is the recovery folder. A separator, `..`, an absolute path or a link that leads outside the folder matches nothing, and such a link isn't listed.
+- **Every planned file is in the backup, or it fails (#855).** `BackupArchive.write` throws `BackupFilesChangedException` for a file that was moved, deleted or cut short since the plan, and when files grew past what a restore accepts. A manual backup then plans again, three times at most (`retryChangedFiles`); an automatic one is retried by WorkManager. A folder that can't be listed fails the plan and is named. Not caught: a file moved while the plan itself is being made, from a folder not read yet to one already read.
 - **A kept copy is whole or absent.** When `ManualBackup` can't move the kept bytes into the folder by renaming, it copies them to `<millis>.locusbackup.part` (not listed) and renames that into place only once complete; a copy that fails part-way deletes the part file. The listing is read and published under one lock, so an older listing can't replace a newer one.
 - **While one works.** While a save or delete runs, both buttons on every row are off, and the row says "Saving…" or "Deleting…". The outcome shows in a banner under the section until it is dismissed. A deleted last copy hides the rows, and the banner stays until dismissed.
 

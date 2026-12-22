@@ -14,6 +14,9 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
+/** Files were moved, deleted or rewritten while a backup read them, so it wouldn't be whole. Backing up again can work. */
+class BackupFilesChangedException(message: String) : IOException(message)
+
 /** What a backup holds; the first entry of the zip, shown as the preview before a restore. */
 @Serializable
 data class BackupManifest(
@@ -119,30 +122,60 @@ object BackupArchive {
     }
 
     /** Total size of the files under [dir], for the workspace size estimate. Symbolic links aren't followed. */
-    fun sizeOf(dir: File): Long = tree(dir, "x").sumOf { it.bytes }
+    fun sizeOf(dir: File): Long = tree(dir, "x", unreadable = {}).sumOf { it.bytes }
 
-    /** Writes the zip (manifest first) to [out]; [onBytes] gets the running count of bytes read from disk. */
+    private fun changed(entry: String) = BackupFilesChangedException("A file changed while it was backed up: $entry")
+
+    /** [item]'s file, open; a file that is gone (moved or deleted since the plan) never becomes an empty one in the backup. */
+    private fun opened(item: Item): InputStream = try {
+        checkNotNull(item.file).inputStream()
+    } catch (e: IOException) {
+        throw if (item.file?.isFile == true) e else changed(item.entry)
+    }
+
+    /**
+     * Writes the zip (manifest first) to [out]; [onBytes] gets the running count of bytes read from disk. Every planned
+     * file is in it, or this throws: [BackupFilesChangedException] when one was moved, deleted or cut short since [plan],
+     * or when they grew past what [extract] accepts. Nothing is left out without saying so (#855).
+     */
     fun write(out: OutputStream, plan: Plan, manifest: BackupManifest, onBytes: (Long) -> Unit = {}) {
         val zip = ZipOutputStream(out)
         zip.putNextEntry(ZipEntry(MANIFEST))
         zip.write(json.encodeToString(BackupManifest.serializer(), manifest).encodeToByteArray())
         zip.closeEntry()
         var done = 0L
+        // What the reader counts against its cap: the manifest's sections without the vault.
+        var unpacked = 0L
+        val cap = sizeCap(plan.sections.filter { it.name != VAULT }.sumOf { it.bytes })
+        fun count(entry: String, n: Int) {
+            if (!entry.startsWith("$VAULT/")) unpacked += n
+            if (unpacked > cap) throw BackupFilesChangedException("The files grew too much while they were backed up")
+        }
         val buffer = ByteArray(64 * 1024)
         for (item in plan.items) {
             val entry = ZipEntry(item.entry)
             item.file?.let { entry.time = it.lastModified() }
             zip.putNextEntry(entry)
             when {
-                item.data != null -> zip.write(item.data)
-                item.file != null && item.file.isFile -> item.file.inputStream().use { input ->
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        zip.write(buffer, 0, n)
-                        done += n
-                        onBytes(done)
+                item.data != null -> {
+                    count(item.entry, item.data.size)
+                    zip.write(item.data)
+                }
+                item.file != null -> {
+                    var read = 0L
+                    opened(item).use { input ->
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            count(item.entry, n)
+                            zip.write(buffer, 0, n)
+                            read += n
+                            done += n
+                            onBytes(done)
+                        }
                     }
+                    // Cut short: caught while something was rewriting it. Longer is fine (a log), within the cap.
+                    if (read < item.bytes) throw changed(item.entry)
                 }
             }
             zip.closeEntry()
@@ -301,11 +334,21 @@ object BackupArchive {
         return parts.none { it.isEmpty() || it == "." || it == ".." }
     }
 
-    private fun tree(dir: File, prefix: String, skip: (File) -> Boolean = { false }): List<Item> {
+    /** [unreadable] gets a folder that can't be listed; by default that fails, since what is in it would be left out. */
+    private fun tree(
+        dir: File,
+        prefix: String,
+        unreadable: (path: String) -> Unit = { throw IOException("Locus can't read the folder $it, so it can't be backed up") },
+        skip: (File) -> Boolean = { false },
+    ): List<Item> {
         if (!dir.isDirectory) return emptyList()
         val out = mutableListOf<Item>()
         fun walk(d: File, path: String) {
-            val children = d.listFiles().orEmpty().sortedBy { it.name }
+            val listed = d.listFiles()
+            if (listed == null) {
+                if (d.isDirectory) unreadable(path) else throw changed(path)
+            }
+            val children = listed.orEmpty().sortedBy { it.name }
             if (children.isEmpty() && path != prefix) out += Item("$path/", null, 0)
             for (child in children) {
                 if (Files.isSymbolicLink(child.toPath())) continue // Never follow a link out of the folder.
