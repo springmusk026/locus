@@ -1169,10 +1169,14 @@ class AgentRunner @Inject constructor(
         // Created lazily and started only once it holds the chat's slot, so a caller that loses the race
         // runs nothing and changes nothing.
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            record.ran = true
             val self = coroutineContext[Job]!!
             // Its model requests belong to this run: an on-device model it used stays loaded until the job ends (#811).
-            kotlinx.coroutines.withContext(dev.locus.core.llm.ModelRun(self)) { runJob(conversationId, record, task, self, block) }
+            kotlinx.coroutines.withContext(dev.locus.core.llm.ModelRun(self)) {
+                // Set in here: withContext throws without running this when the job is stopped already, and then the
+                // cleanup below is owed.
+                record.ran = true
+                runJob(conversationId, record, task, self, block)
+            }
         }
         val started = takeSlot(conversationId, job, replacing) && startHeld(conversationId, auto, record, job)
         // Stopped after it started but before its first line ran, runJob never runs: its cleanup does it here.

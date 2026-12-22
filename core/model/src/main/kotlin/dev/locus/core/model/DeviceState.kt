@@ -45,9 +45,9 @@ data class DeviceState(
     val lowMemory: Boolean = false,
     /**
      * No Locus screen is visible: no activity is started (counted from activity starts and stops, not from
-     * `TRIM_MEMORY_UI_HIDDEN`, which a foreground service suppresses). A process is hidden from its start until its
-     * first activity starts, so one started for a scheduled run stays hidden. Only the idle unload reads it ([PowerPolicy.idleUnloadAt]); Settings doesn't show it
-     * ([PowerPolicy.describe]).
+     * `TRIM_MEMORY_UI_HIDDEN`, which a foreground service suppresses). Once the screens are watched, a process is hidden
+     * until its first activity starts, so one started for a scheduled run stays hidden. Only the idle unload reads it
+     * ([PowerPolicy.idleUnloadAt]); Settings doesn't show it ([PowerPolicy.describe]).
      */
     val uiHidden: Boolean = false,
 ) {
