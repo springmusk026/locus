@@ -228,4 +228,24 @@ class ExternalTranscriptCapTest {
         store.delete(other)
         assertNull(store.file(other, "a0.txt"))
     }
+
+    @Test
+    fun `a temp file a killed run left in a live chat's folder is gone after the next write, and the full texts stay`() = runTest {
+        val root = tmp.newFolder()
+        val chat = "0b6c1f7e-1d2a-4c55-9e1f-2f3a4b5c6d7e"
+        val folder = java.io.File(root, "agent-full-texts-test/$chat").apply { mkdirs() }
+        // The app killed between the temp file and its rename, in an earlier run.
+        val leftover = java.io.File(folder, "a0.txt4821.tmp").apply { writeText("half"); setLastModified(1_000) }
+        val kept = java.io.File(folder, "a1.txt").apply { writeText("an older full text"); setLastModified(1_000) }
+        val store = ExternalFullTexts(folder.parentFile)
+        // A save of this run writing at the same time: its temp file isn't a leftover.
+        val inFlight = java.io.File(folder, "a2.txt9137.tmp").apply { writeText("writing") }
+
+        store.batch(chat).also { it.keep("a0", "kept now") }.write()
+
+        assertTrue(!leftover.exists(), "left: ${folder.list()?.toList()}")
+        assertTrue(inFlight.exists())
+        assertEquals("an older full text", kept.readText())
+        assertEquals("kept now", assertNotNull(store.file(chat, "a0.txt")).readText())
+    }
 }

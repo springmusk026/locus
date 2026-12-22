@@ -673,7 +673,7 @@ class ExternalAgents @Inject constructor(
         // Back in the chat before its agent was stopped: it keeps running.
         leaving.remove(chatId)?.cancel()
         sessions[chatId]?.let { return@withLock it }
-        transcripts.sweepOnce()
+        transcripts.sweepOnce { withContext(Dispatchers.IO) { agentFiles.sweep { id -> conversations.get(id) != null } } }
         val row = transcripts.row(chatId) ?: return@withLock null
         val s = settings.current()
         val spec = AgentCatalog.find(row.agentId, s.customAgents) ?: return@withLock null
@@ -746,7 +746,7 @@ class ExternalAgents @Inject constructor(
     suspend fun transcript(chatId: String): ExternalTranscript? =
         sessions[chatId]?.state?.value?.transcript ?: transcripts.row(chatId)?.let { transcripts.read(chatId, it.transcript) }
 
-    /** Deletes the chat: stops its agent, then its rows (the transcript goes with the conversation). */
+    /** Deletes the chat: stops its agent, then its rows (the transcript goes with the conversation) and its copies of Linux files. */
     suspend fun delete(chatId: String) = sessionLock.withLock {
         // Under the sessions' lock: an [open] of this chat (its screen, a notification's tap) can't make a session for it
         // mid-delete and start its agent again.
@@ -758,7 +758,7 @@ class ExternalAgents @Inject constructor(
         queues.save(chatId, emptyList())
         runs.busy(chatId, false)
         conversations.delete(chatId)
-        transcripts.forget(chatId)
+        transcripts.forget(chatId) { agentFiles.forget(chatId) }
     }
 
 

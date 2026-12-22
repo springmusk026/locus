@@ -102,6 +102,7 @@ class BackupTest {
         assertEquals(1, extracted.manifest.section("vault")!!.files)
         target.restore.markReady()
         assertTrue(target.restore.apply())
+        target.restore.databaseOpened()
 
         assertContentEquals(source.db.readBytes(), target.db.readBytes())
         assertFalse(File(target.db.path + "-wal").exists())
