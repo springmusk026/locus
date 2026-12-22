@@ -131,7 +131,7 @@ private fun ReportPreview(preview: String?) = SheetBody {
             Text(
                 preview,
                 // Wrapped, so every word of what's sent can be read without scrolling sideways.
-                Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()).padding(Spacing.md), // design-exception: the preview box's cap, so a long reply scrolls inside it
+                Modifier.heightIn(max = Sizes.reportPreview).verticalScroll(rememberScrollState()).padding(Spacing.md),
                 style = LocusType.code,
             )
         }
