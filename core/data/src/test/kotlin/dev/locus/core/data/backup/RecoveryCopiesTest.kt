@@ -4,7 +4,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
-import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -35,6 +34,9 @@ class RecoveryCopiesTest {
         var failRead = false
         var deleted = false
 
+        /** No "wt" mode: asking to replace what the file holds throws, as [SafBackupTarget] does. */
+        var noTruncate = false
+
         override fun held(): Held = if (file.exists() && file.length() > 0) Held.BYTES else Held.EMPTY
         override fun openIn(): InputStream = if (failRead) throw IOException("read refused") else file.inputStream()
         override fun delete() {
@@ -43,6 +45,7 @@ class RecoveryCopiesTest {
         }
 
         override fun openOut(requireTruncate: Boolean): OutputStream {
+            if (requireTruncate && noTruncate) throw IOException("This location can't replace a file's contents")
             val out = file.outputStream()
             return object : OutputStream() {
                 private var written = 0L
@@ -94,7 +97,7 @@ class RecoveryCopiesTest {
         copies.refresh()
         val copy = copies.copies.value.single()
 
-        copies.save(copy, Doc(picked))
+        copies.save(copy.name, Doc(picked))
 
         assertContentEquals(kept.readBytes(), picked.readBytes())
         assertTrue(kept.isFile)
@@ -107,8 +110,9 @@ class RecoveryCopiesTest {
         copies.refresh()
         val doc = Doc(picked).apply { dropAfter = 1_000 }
 
-        assertFailsWith<RecoveryCopyNotSavedException> { copies.save(copies.copies.value.single(), doc) }
+        val e = assertFailsWith<RecoveryCopyNotSavedException> { copies.save(copies.copies.value.single().name, doc) }
 
+        assertFalse(e.replaced)
         assertTrue(kept.isFile)
         assertEquals(300_000, kept.length())
         // The incomplete file the save dialog made is no use: it goes.
@@ -122,7 +126,7 @@ class RecoveryCopiesTest {
         copies.refresh()
         val doc = Doc(picked).apply { failRead = true }
 
-        assertFailsWith<RecoveryCopyNotSavedException> { copies.save(copies.copies.value.single(), doc) }
+        assertFailsWith<RecoveryCopyNotSavedException> { copies.save(copies.copies.value.single().name, doc) }
         assertTrue(kept.isFile)
     }
 
@@ -152,10 +156,69 @@ class RecoveryCopiesTest {
         for (name in listOf("../settings.locusbackup", "nested/1.locusbackup", "..", "", outside.absolutePath)) {
             val copy = RecoveryCopy(name, 7, 0)
             assertFalse(copies.delete(copy), name)
-            assertFailsWith<FileNotFoundException>(name) { copies.save(copy, Doc(picked)) }
+            assertFailsWith<RecoveryCopyMissingException>(name) { copies.save(copy.name, Doc(picked)) }
         }
         assertTrue(outside.isFile)
         assertTrue(nested.isFile)
         assertEquals(1, copies.copies.value.size)
+    }
+
+    /**
+     * The user picked a file that already held something. It is written over, so a save that comes out short reports
+     * that (the file no longer holds what it did), keeps the copy, and doesn't delete the user's file.
+     */
+    @Test
+    fun `a short save over a file that held something says it was written over and keeps both`() {
+        val kept = keep(1_767_225_600_000, 300_000)
+        picked.writeBytes(ByteArray(500_000) { 7 })
+        copies.refresh()
+        val doc = Doc(picked).apply { dropAfter = 1_000 }
+
+        val e = assertFailsWith<RecoveryCopyNotSavedException> { copies.save(copies.copies.value.single().name, doc) }
+
+        assertTrue(e.replaced, e.message)
+        assertFalse(doc.deleted)
+        assertTrue(picked.isFile)
+        assertEquals(300_000, kept.length())
+    }
+
+    /** Over a file that held more, the copy replaces it whole: no trailing old bytes, and the check passes. */
+    @Test
+    fun `a save over a longer file replaces it exactly`() {
+        val kept = keep(1_767_225_600_000, 1_000)
+        picked.writeBytes(ByteArray(5_000) { 7 })
+        copies.refresh()
+
+        copies.save(copies.copies.value.single().name, Doc(picked))
+
+        assertContentEquals(kept.readBytes(), picked.readBytes())
+    }
+
+    /** A location that can't replace a file's contents: nothing is written and the user's file stays as it was. */
+    @Test
+    fun `a location that can't replace the file leaves it as it was`() {
+        keep(1_767_225_600_000, 1_000)
+        val before = ByteArray(5_000) { 7 }
+        picked.writeBytes(before)
+        copies.refresh()
+        val doc = Doc(picked).apply { noTruncate = true }
+
+        val e = assertFailsWith<IOException> { copies.save(copies.copies.value.single().name, doc) }
+
+        assertFalse(e is RecoveryCopyNotSavedException)
+        assertContentEquals(before, picked.readBytes())
+        assertFalse(doc.deleted)
+    }
+
+    /** The copy is gone (a dialog that outlived Locus, or deleted meanwhile): the empty file the dialog made goes too. */
+    @Test
+    fun `saving a copy that isn't there removes the empty file the dialog made`() {
+        picked.createNewFile()
+        val doc = Doc(picked)
+
+        assertFailsWith<RecoveryCopyMissingException> { copies.save("1767225600000.locusbackup", doc) }
+
+        assertTrue(doc.deleted)
+        assertFalse(picked.exists())
     }
 }

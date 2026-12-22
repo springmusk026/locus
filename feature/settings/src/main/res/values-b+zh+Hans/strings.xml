@@ -1244,7 +1244,10 @@
     <string name="settings_backup_recovery_save">保存到…</string>
     <string name="settings_backup_recovery_delete">删除</string>
     <string name="settings_backup_recovery_saved">已保存。请检查该文件；如果不再需要，可删除 Locus 中保留的副本。</string>
-    <string name="settings_backup_recovery_save_failed">无法保存副本：保存的文件不完整，或 Locus 无法检查它。Locus 仍保留着这份副本。请重试，或选择其他文件夹。</string>
+    <string name="settings_backup_recovery_save_failed">无法保存副本：新文件不完整，或 Locus 无法检查它，因此已将其删除。Locus 仍保留着这份副本。请重试，或选择其他文件夹。</string>
+    <string name="settings_backup_recovery_save_failed_replaced">无法保存副本，且你所选文件可能已不再是原来的内容，现在也不是完整的备份。Locus 仍保留着这份副本。请改为保存到一个新文件。</string>
+    <string name="settings_backup_recovery_save_not_written">无法保存副本：该位置不允许 Locus 写入文件，因此没有写入任何内容。Locus 仍保留着这份副本。请选择其他文件夹。</string>
+    <string name="settings_backup_recovery_save_missing">无法保存副本：Locus 已不再保留它。保存时若创建了空文件，已将其删除。</string>
     <string name="settings_backup_recovery_deleted">已删除保留的备份。</string>
     <string name="settings_backup_recovery_delete_failed">无法删除保留的备份。请重试。</string>
     <string name="settings_backup_recovery_delete_title">删除保留的备份？</string>

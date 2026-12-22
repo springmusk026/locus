@@ -1298,7 +1298,10 @@
     <string name="settings_backup_recovery_save">Save to…</string>
     <string name="settings_backup_recovery_delete">Delete</string>
     <string name="settings_backup_recovery_saved">Saved. Check the file, then delete the copy kept in Locus if you no longer need it.</string>
-    <string name="settings_backup_recovery_save_failed">Couldn\'t save the copy: the saved file isn\'t complete, or Locus couldn\'t check it. Locus still keeps the copy. Try again, or choose another folder.</string>
+    <string name="settings_backup_recovery_save_failed">Couldn\'t save the copy: the new file wasn\'t complete, or Locus couldn\'t check it, so it was removed. Locus still keeps the copy. Try again, or choose another folder.</string>
+    <string name="settings_backup_recovery_save_failed_replaced">Couldn\'t save the copy, and the file you chose may no longer hold what it held before. It isn\'t a complete backup now. Locus still keeps the copy. Save it to a new file instead.</string>
+    <string name="settings_backup_recovery_save_not_written">Couldn\'t save the copy: that location wouldn\'t let Locus write the file, so nothing was written. Locus still keeps the copy. Choose another folder.</string>
+    <string name="settings_backup_recovery_save_missing">Couldn\'t save the copy: Locus no longer has it. Any empty file the save made was removed.</string>
     <string name="settings_backup_recovery_deleted">Deleted the kept backup.</string>
     <string name="settings_backup_recovery_delete_failed">Couldn\'t delete the kept backup. Try again.</string>
     <string name="settings_backup_recovery_delete_title">Delete the kept backup?</string>

@@ -1,5 +1,7 @@
 package dev.locus.feature.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -10,6 +12,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -33,22 +40,34 @@ import dev.locus.core.designsystem.formatDateTime
 import java.time.Instant
 import java.time.ZoneId
 
-/** What the kept-copies section can do; [None] for screenshots and pages that don't act. */
-internal class RecoveryActions(
-    /** Opens the system's save dialog for the copy. */
-    val onSave: (RecoveryCopy) -> Unit = {},
-    /** Asks before deleting the copy. */
-    val onDelete: (RecoveryCopy) -> Unit = {},
-    val onDismissResult: () -> Unit = {},
-) {
-    companion object {
-        val None = RecoveryActions()
-    }
-}
-
 /** The name the save dialog suggests for [copy]: `locus-recovered-2026-01-01.locusbackup`, the day it was kept. */
 internal fun recoveredFileName(copy: RecoveryCopy, zone: ZoneId = ZoneId.systemDefault()): String =
     "locus-recovered-${Instant.ofEpochMilli(copy.keptAt).atZone(zone).toLocalDate()}.locusbackup"
+
+/**
+ * The route's side of the kept copies: the system's save dialog for one (by file name, saved, so it outlives Locus
+ * being closed while the dialog is open; the answer then comes before the list is read again, so it goes to the view
+ * model by name rather than being looked up in the list here), and the sheet that asks before a delete.
+ */
+@Composable
+internal fun rememberRecoveryActions(viewModel: BackupViewModel, state: RecoveryUiState): RecoveryActions {
+    var savingCopy by rememberSaveable { mutableStateOf<String?>(null) }
+    val saveCopy = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val name = savingCopy
+        savingCopy = null
+        viewModel.saveRecoveryCopy(name, uri)
+    }
+    state.confirmDelete?.let { copy ->
+        RecoveryDeleteSheet(copy, onConfirm = viewModel::confirmDeleteRecoveryCopy, onDismiss = viewModel::cancelDeleteRecoveryCopy)
+    }
+    return remember(viewModel, saveCopy) {
+        RecoveryActions(
+            onSave = { copy -> savingCopy = copy.name; saveCopy.launch(recoveredFileName(copy)) },
+            onDelete = viewModel::askDeleteRecoveryCopy,
+            onDismissResult = viewModel::dismissRecoveryResult,
+        )
+    }
+}
 
 /**
  * Earlier backups Locus kept because they couldn't be put back after a failed manual backup (docs/design/backup.md):
@@ -82,7 +101,7 @@ internal fun LazyListScope.recoverySection(state: RecoveryUiState, actions: Reco
 
 @Composable
 private fun RecoveryCopyRow(copy: RecoveryCopy, state: RecoveryUiState, actions: RecoveryActions) {
-    val work = state.working?.takeIf { it.copy == copy }
+    val work = state.working?.takeIf { it.name == copy.name }
     Column {
         ListRow(
             title = stringResource(R.string.settings_backup_recovery_title, formatDateTime(copy.keptAt, DateSkeleton.FULL_DATE_TIME)),

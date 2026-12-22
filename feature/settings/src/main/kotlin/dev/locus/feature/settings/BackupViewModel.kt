@@ -131,7 +131,7 @@ internal interface BackupActions {
     suspend fun restoreAndRestart()
     fun discardVerified()
     fun recoveryCopies(): Flow<List<RecoveryCopy>>
-    suspend fun saveRecoveryCopy(copy: RecoveryCopy, target: Uri)
+    suspend fun saveRecoveryCopy(name: String, target: Uri)
     suspend fun deleteRecoveryCopy(copy: RecoveryCopy): Boolean
 }
 
@@ -147,7 +147,7 @@ private class ManagerActions(private val manager: BackupManager) : BackupActions
     override suspend fun restoreAndRestart() = manager.restoreAndRestart()
     override fun discardVerified() = manager.discardVerified()
     override fun recoveryCopies() = manager.recoveryCopies()
-    override suspend fun saveRecoveryCopy(copy: RecoveryCopy, target: Uri) = manager.saveRecoveryCopy(copy, target)
+    override suspend fun saveRecoveryCopy(name: String, target: Uri) = manager.saveRecoveryCopy(name, target)
     override suspend fun deleteRecoveryCopy(copy: RecoveryCopy) = manager.deleteRecoveryCopy(copy)
 }
 
@@ -177,8 +177,11 @@ class BackupViewModel internal constructor(private val manager: BackupActions) :
         recovery.start()
     }
 
-    /** The save dialog for [copy] closed: [target] is the file picked, or null when it was cancelled (nothing happens). */
-    fun saveRecoveryCopy(copy: RecoveryCopy, target: Uri?) = recovery.save(copy, target)
+    /**
+     * The save dialog for the kept copy called [name] ([RecoveryCopy.name]) closed: [target] is the file picked, or null
+     * when it was cancelled (nothing happens). Works before the list has loaded ([RecoveryCopiesModel.save]).
+     */
+    fun saveRecoveryCopy(name: String?, target: Uri?) = recovery.save(name, target)
 
     /** Delete was pressed: asks first ([RecoveryUiState.confirmDelete]). */
     fun askDeleteRecoveryCopy(copy: RecoveryCopy) = recovery.askDelete(copy)

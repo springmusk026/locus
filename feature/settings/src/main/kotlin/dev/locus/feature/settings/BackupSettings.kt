@@ -79,13 +79,7 @@ internal fun BackupRoute(
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { viewModel.pickedRestoreFile(it) }
     // Saved: turning the phone mid-way keeps the password sheet open; its fields are kept by the view model.
     var askPassword by rememberSaveable { mutableStateOf(false) }
-    // Which kept copy the save dialog is open for, by file name (saved, so it outlives Locus being closed meanwhile).
-    var savingCopy by rememberSaveable { mutableStateOf<String?>(null) }
-    val saveCopy = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        val copy = state.recovery.copies.firstOrNull { it.name == savingCopy }
-        savingCopy = null
-        if (copy != null) viewModel.saveRecoveryCopy(copy, uri)
-    }
+    val recoveryActions = rememberRecoveryActions(viewModel, state.recovery)
 
     BackupSettings(
         state = state,
@@ -102,16 +96,9 @@ internal fun BackupRoute(
         onSuggestMemories = onSuggestMemories,
         autoBackup = autoState.copy(notificationsOff = notificationsOff),
         autoBackupActions = autoController.actions,
-        recoveryActions = RecoveryActions(
-            onSave = { copy -> savingCopy = copy.name; saveCopy.launch(recoveredFileName(copy)) },
-            onDelete = viewModel::askDeleteRecoveryCopy,
-            onDismissResult = viewModel::dismissRecoveryResult,
-        ),
+        recoveryActions = recoveryActions,
     )
     AutoBackupSheets(autoController)
-    state.recovery.confirmDelete?.let { copy ->
-        RecoveryDeleteSheet(copy, onConfirm = viewModel::confirmDeleteRecoveryCopy, onDismiss = viewModel::cancelDeleteRecoveryCopy)
-    }
 
     if (askPassword) {
         NewPasswordSheet(

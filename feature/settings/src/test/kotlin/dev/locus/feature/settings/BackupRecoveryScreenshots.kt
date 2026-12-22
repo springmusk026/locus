@@ -28,7 +28,7 @@ class BackupRecoveryScreenshots : ScreenshotTest() {
 
     @Test fun saving() = snap(
         "settings-backup-recovery-saving", heightDp = 1500,
-        content = page(RecoveryUiState(listOf(newer, older), working = RecoveryWork(newer, deleting = false))),
+        content = page(RecoveryUiState(listOf(newer, older), working = RecoveryWork(newer.name, deleting = false))),
     )
 
     @Test fun saveFailed() = snap(

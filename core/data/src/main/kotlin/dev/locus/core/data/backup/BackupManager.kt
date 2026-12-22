@@ -129,11 +129,13 @@ class BackupManager @Inject constructor(
     }.flowOn(Dispatchers.IO)
 
     /**
-     * Copies [copy] into [target], a file the user picked with the save dialog, and checks the file holds all of it
-     * afterwards ([RecoveryCopyNotSavedException] otherwise). The kept copy stays until the user deletes it.
+     * Copies the kept copy called [name] ([RecoveryCopy.name]) into [target], a file the user picked with the save
+     * dialog, and checks the file holds all of it afterwards ([RecoveryCopyNotSavedException] otherwise). By name, so a
+     * save dialog that outlived the process works before the list is read again. The kept copy stays until the user
+     * deletes it.
      */
-    suspend fun saveRecoveryCopy(copy: RecoveryCopy, target: Uri) = withContext(Dispatchers.IO) {
-        recovery.save(copy, SafBackupTarget(context, target))
+    suspend fun saveRecoveryCopy(name: String, target: Uri) = withContext(Dispatchers.IO) {
+        recovery.save(name, SafBackupTarget(context, target))
     }
 
     /** Deletes a kept copy for good; false when it couldn't be. */

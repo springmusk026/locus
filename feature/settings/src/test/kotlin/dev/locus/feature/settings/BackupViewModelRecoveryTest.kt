@@ -2,6 +2,7 @@ package dev.locus.feature.settings
 
 import android.net.Uri
 import dev.locus.core.data.backup.RecoveryCopy
+import dev.locus.core.data.backup.RecoveryCopyMissingException
 import dev.locus.core.data.backup.RecoveryCopyNotSavedException
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.testing.MainDispatcherRule
@@ -66,15 +67,15 @@ class BackupViewModelRecoveryTest {
         runCurrent()
         val gate = CompletableDeferred<Unit>().also { actions.recoverySaveGate = it }
 
-        vm.saveRecoveryCopy(newer, target)
+        vm.saveRecoveryCopy(newer.name, target)
         runCurrent()
         // While it runs: both buttons are off and the row says it is saving.
-        assertEquals(RecoveryWork(newer, deleting = false), vm.state.value.recovery.working)
+        assertEquals(RecoveryWork(newer.name, deleting = false), vm.state.value.recovery.working)
         assertTrue(vm.state.value.recovery.busy)
 
         gate.complete(Unit)
         runCurrent()
-        assertEquals(listOf(newer to target), actions.recoverySaves)
+        assertEquals(listOf(newer.name to target), actions.recoverySaves)
         assertNull(vm.state.value.recovery.working)
         assertEquals(BackupResult(UiText.Res(R.string.settings_backup_recovery_saved), failed = false), vm.state.value.recovery.result)
         assertEquals(emptyList(), actions.recoveryDeletes)
@@ -85,9 +86,9 @@ class BackupViewModelRecoveryTest {
     fun `a save whose file came out a different length is reported as failed and the copy is kept`() = test { vm ->
         actions.recovery.value = listOf(newer)
         runCurrent()
-        actions.recoverySaveFailure = RecoveryCopyNotSavedException("The saved file holds 10 bytes, not 4096")
+        actions.recoverySaveFailure = RecoveryCopyNotSavedException("The saved file holds 10 bytes, not 4096", replaced = false)
 
-        vm.saveRecoveryCopy(newer, target)
+        vm.saveRecoveryCopy(newer.name, target)
         runCurrent()
 
         assertEquals(BackupResult(UiText.Res(R.string.settings_backup_recovery_save_failed), failed = true), vm.state.value.recovery.result)
@@ -101,7 +102,7 @@ class BackupViewModelRecoveryTest {
         actions.recovery.value = listOf(newer)
         runCurrent()
 
-        vm.saveRecoveryCopy(newer, null)
+        vm.saveRecoveryCopy(newer.name, null)
         runCurrent()
 
         assertEquals(emptyList(), actions.recoverySaves)
@@ -162,15 +163,79 @@ class BackupViewModelRecoveryTest {
         actions.recovery.value = listOf(newer, older)
         runCurrent()
         val gate = CompletableDeferred<Unit>().also { actions.recoverySaveGate = it }
-        vm.saveRecoveryCopy(newer, target)
+        vm.saveRecoveryCopy(newer.name, target)
         runCurrent()
 
-        vm.saveRecoveryCopy(older, target)
+        vm.saveRecoveryCopy(older.name, target)
         vm.askDeleteRecoveryCopy(older)
         runCurrent()
-        assertEquals(listOf(newer to target), actions.recoverySaves)
+        assertEquals(listOf(newer.name to target), actions.recoverySaves)
         assertNull(vm.state.value.recovery.confirmDelete)
         gate.complete(Unit)
+    }
+
+    @Test
+    fun `a save over a file that held something says that file was written over`() = test { vm ->
+        actions.recovery.value = listOf(newer)
+        runCurrent()
+        actions.recoverySaveFailure = RecoveryCopyNotSavedException("The saved file holds 5000 bytes, not 4096", replaced = true)
+
+        vm.saveRecoveryCopy(newer.name, target)
+        runCurrent()
+
+        assertEquals(BackupResult(UiText.Res(R.string.settings_backup_recovery_save_failed_replaced), failed = true), vm.state.value.recovery.result)
+        assertEquals(listOf(newer), vm.state.value.recovery.copies)
+    }
+
+    @Test
+    fun `a location that refuses the file says nothing was written`() = test { vm ->
+        actions.recovery.value = listOf(newer)
+        runCurrent()
+        actions.recoverySaveFailure = java.io.IOException("This location can't replace a file's contents")
+
+        vm.saveRecoveryCopy(newer.name, target)
+        runCurrent()
+
+        assertEquals(BackupResult(UiText.Res(R.string.settings_backup_recovery_save_not_written), failed = true), vm.state.value.recovery.result)
+    }
+
+    /**
+     * Locus was closed while the save dialog was open: the new process gets the picked file before the list of kept
+     * copies has been read. The save still goes ahead, by name, instead of being dropped with an empty file left.
+     */
+    @Test
+    fun `a save dialog that outlived Locus still saves before the list has loaded`() {
+        actions.recovery.value = emptyList()
+        test { vm ->
+            assertEquals(emptyList(), vm.state.value.recovery.copies)
+
+            vm.saveRecoveryCopy(newer.name, target)
+            runCurrent()
+
+            assertEquals(listOf(newer.name to target), actions.recoverySaves)
+            assertEquals(BackupResult(UiText.Res(R.string.settings_backup_recovery_saved), failed = false), vm.state.value.recovery.result)
+        }
+    }
+
+    /** The dialog's copy wasn't remembered, or was deleted meanwhile: the manager refuses it and the user is told. */
+    @Test
+    fun `a save for a copy that isn't there says so`() = test { vm ->
+        actions.recoverySaveFailure = RecoveryCopyMissingException("")
+
+        vm.saveRecoveryCopy(null, target)
+        runCurrent()
+
+        assertEquals(listOf("" to target), actions.recoverySaves)
+        assertEquals(BackupResult(UiText.Res(R.string.settings_backup_recovery_save_missing), failed = true), vm.state.value.recovery.result)
+    }
+
+    @Test
+    fun `a list that can't be read leaves the rest of the page working`() {
+        actions.recoveryListFailure = java.io.IOException("EACCES")
+        test { vm ->
+            assertEquals(RecoveryUiState(), vm.state.value.recovery)
+            assertEquals(actions.estimateResult, vm.state.value.estimate)
+        }
     }
 
     @Test

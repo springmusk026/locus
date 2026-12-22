@@ -2,6 +2,8 @@ package dev.locus.feature.settings
 
 import android.net.Uri
 import dev.locus.core.data.backup.RecoveryCopy
+import dev.locus.core.data.backup.RecoveryCopyMissingException
+import dev.locus.core.data.backup.RecoveryCopyNotSavedException
 import dev.locus.core.designsystem.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -24,8 +26,21 @@ data class RecoveryUiState(
     val busy: Boolean get() = working != null
 }
 
-/** What [RecoveryUiState.working] is doing, and to which copy. */
-data class RecoveryWork(val copy: RecoveryCopy, val deleting: Boolean)
+/** What the kept-copies section can do; [None] for screenshots and pages that don't act. */
+internal class RecoveryActions(
+    /** Opens the system's save dialog for the copy. */
+    val onSave: (RecoveryCopy) -> Unit = {},
+    /** Asks before deleting the copy. */
+    val onDelete: (RecoveryCopy) -> Unit = {},
+    val onDismissResult: () -> Unit = {},
+) {
+    companion object {
+        val None = RecoveryActions()
+    }
+}
+
+/** What [RecoveryUiState.working] is doing, and to which copy ([RecoveryCopy.name]). */
+data class RecoveryWork(val name: String, val deleting: Boolean)
 
 /** [BackupViewModel]'s part for the kept copies; [update] changes its [RecoveryUiState] in the screen's state. */
 internal class RecoveryCopiesModel(
@@ -34,24 +49,42 @@ internal class RecoveryCopiesModel(
     private val current: () -> RecoveryUiState,
     private val update: ((RecoveryUiState) -> RecoveryUiState) -> Unit,
 ) {
+    /**
+     * Follows the manager's list. Leaving the screen cancels it as it should; a list that can't be read leaves the
+     * section as it was (the rest of the page still works) instead of ending the screen.
+     */
+    @Suppress("TooGenericExceptionCaught")
     fun start() {
         scope.launch {
-            runCatching { actions.recoveryCopies().collect { copies -> update { it.copy(copies = copies) } } }
-        }
-    }
-
-    @Suppress("TooGenericExceptionCaught") // Any failure is said; the copy is kept whatever it was.
-    fun save(copy: RecoveryCopy, target: Uri?) {
-        if (target == null || current().busy) return
-        update { it.copy(working = RecoveryWork(copy, deleting = false), result = null) }
-        scope.launch {
-            val result = try {
-                actions.saveRecoveryCopy(copy, target)
-                BackupResult(UiText.Res(R.string.settings_backup_recovery_saved), failed = false)
+            try {
+                actions.recoveryCopies().collect { copies -> update { it.copy(copies = copies) } }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                BackupResult(UiText.Res(R.string.settings_backup_recovery_save_failed), failed = true)
+                // Nothing to show: the copies stay on disk, and the list is read again next time the page opens.
+            }
+        }
+    }
+
+    /**
+     * The save dialog for the copy called [name] closed with [target] (null: cancelled, nothing happens). By name, not
+     * from [RecoveryUiState.copies]: when Locus was closed while the dialog was open, the answer comes before the list
+     * is read again. A null [name] (the dialog's copy wasn't remembered) still goes to the manager, which refuses it
+     * and removes the empty file the dialog made, and the user is told.
+     */
+    @Suppress("TooGenericExceptionCaught") // Any failure is said; the copy is kept whatever it was.
+    fun save(name: String?, target: Uri?) {
+        if (target == null || current().busy) return
+        val copyName = name.orEmpty()
+        update { it.copy(working = RecoveryWork(copyName, deleting = false), result = null) }
+        scope.launch {
+            val result = try {
+                actions.saveRecoveryCopy(copyName, target)
+                BackupResult(UiText.Res(R.string.settings_backup_recovery_saved), failed = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                BackupResult(UiText.Res(saveFailure(e)), failed = true)
             }
             update { it.copy(working = null, result = result) }
         }
@@ -65,7 +98,7 @@ internal class RecoveryCopiesModel(
     fun confirmDelete() {
         val state = current()
         val doomed = state.confirmDelete?.takeIf { !state.busy } ?: return
-        update { it.copy(confirmDelete = null, working = RecoveryWork(doomed, deleting = true), result = null) }
+        update { it.copy(confirmDelete = null, working = RecoveryWork(doomed.name, deleting = true), result = null) }
         scope.launch {
             val deleted = try {
                 actions.deleteRecoveryCopy(doomed)
@@ -84,4 +117,15 @@ internal class RecoveryCopiesModel(
     }
 
     fun dismissResult() = update { it.copy(result = null) }
+}
+
+/** Why a save of a kept copy failed, in words: what became of the file the user picked decides which. */
+private fun saveFailure(e: Exception): Int = when {
+    e is RecoveryCopyMissingException -> R.string.settings_backup_recovery_save_missing
+    // Something the picked file held was written over: it isn't that any more, nor a whole backup.
+    e is RecoveryCopyNotSavedException && e.replaced -> R.string.settings_backup_recovery_save_failed_replaced
+    // A new file that came out incomplete: removed again.
+    e is RecoveryCopyNotSavedException -> R.string.settings_backup_recovery_save_failed
+    // Refused before anything was written (the provider can't open or replace the file).
+    else -> R.string.settings_backup_recovery_save_not_written
 }

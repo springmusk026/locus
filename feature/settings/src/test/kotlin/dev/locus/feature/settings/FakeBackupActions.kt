@@ -44,7 +44,7 @@ internal class FakeBackupActions : BackupActions {
 
     /** The kept copies of earlier backups, as the manager lists them. */
     val recovery = MutableStateFlow<List<RecoveryCopy>>(emptyList())
-    val recoverySaves = mutableListOf<Pair<RecoveryCopy, Uri>>()
+    val recoverySaves = mutableListOf<Pair<String, Uri>>()
     var recoverySaveGate: CompletableDeferred<Unit>? = null
     var recoverySaveFailure: Exception? = null
     val recoveryDeletes = mutableListOf<RecoveryCopy>()
@@ -91,10 +91,14 @@ internal class FakeBackupActions : BackupActions {
         discards++
     }
 
-    override fun recoveryCopies() = recovery
+    /** When set, [recoveryCopies] throws it on collection (a folder that can't be read). */
+    var recoveryListFailure: Exception? = null
 
-    override suspend fun saveRecoveryCopy(copy: RecoveryCopy, target: Uri) {
-        recoverySaves += copy to target
+    override fun recoveryCopies(): kotlinx.coroutines.flow.Flow<List<RecoveryCopy>> =
+        recoveryListFailure?.let { failure -> kotlinx.coroutines.flow.flow { throw failure } } ?: recovery
+
+    override suspend fun saveRecoveryCopy(name: String, target: Uri) {
+        recoverySaves += name to target
         recoverySaveGate?.await()
         recoverySaveFailure?.let { throw it }
     }

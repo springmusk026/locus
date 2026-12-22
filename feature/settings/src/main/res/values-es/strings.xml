@@ -1314,7 +1314,10 @@
     <string name="settings_backup_recovery_save">Guardar en…</string>
     <string name="settings_backup_recovery_delete">Eliminar</string>
     <string name="settings_backup_recovery_saved">Guardada. Revisa el archivo y, si ya no la necesitas, elimina la copia que guarda Locus.</string>
-    <string name="settings_backup_recovery_save_failed">No se pudo guardar la copia: el archivo guardado está incompleto o Locus no pudo comprobarlo. Locus sigue guardando la copia. Inténtalo de nuevo o elige otra carpeta.</string>
+    <string name="settings_backup_recovery_save_failed">No se pudo guardar la copia: el archivo nuevo quedó incompleto o Locus no pudo comprobarlo, así que se eliminó. Locus sigue guardando la copia. Inténtalo de nuevo o elige otra carpeta.</string>
+    <string name="settings_backup_recovery_save_failed_replaced">No se pudo guardar la copia, y puede que el archivo que elegiste ya no tenga lo que tenía antes. Ahora no es una copia de seguridad completa. Locus sigue guardando la copia. Guárdala en un archivo nuevo.</string>
+    <string name="settings_backup_recovery_save_not_written">No se pudo guardar la copia: esa ubicación no dejó que Locus escribiera el archivo, así que no se escribió nada. Locus sigue guardando la copia. Elige otra carpeta.</string>
+    <string name="settings_backup_recovery_save_missing">No se pudo guardar la copia: Locus ya no la tiene. Si se creó un archivo vacío, se eliminó.</string>
     <string name="settings_backup_recovery_deleted">Se eliminó la copia guardada.</string>
     <string name="settings_backup_recovery_delete_failed">No se pudo eliminar la copia guardada. Inténtalo de nuevo.</string>
     <string name="settings_backup_recovery_delete_title">¿Eliminar la copia guardada?</string>
