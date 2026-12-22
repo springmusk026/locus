@@ -231,3 +231,7 @@ class SearchMigration : AutoMigrationSpec {
         const val REBUILD_INDEX = "INSERT INTO message_fts(message_fts) VALUES('rebuild')"
     }
 }
+
+/** Every migration written by hand; Room generates the rest. [DatabaseModule] registers these, and ChainedMigrationTest runs them. */
+internal val MANUAL_MIGRATIONS: Array<Migration> =
+    arrayOf(ActivitySearchMigration, RunRetentionMigration, QuietRunsMigration, ReachMeOutboxMigration, TaskRunIndexMigration)
