@@ -9,31 +9,55 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * The uploads of one [SyncUp], several at once over the one connection: a project of small files is bound by round
  * trips (open, write, close, setstat, rename, stat each), not by bandwidth. Results land in [done], [changed] (another
- * file was there: left), [secret] (a snapshot held a vault value) and [swapped] (a folder was swapped for a link).
+ * file was there: left), [secret] (a snapshot held a vault value), [swapped] (a folder was swapped for a link) and
+ * [blocked] (the machine has a file where its folder would be). One [SyncUp] may send in several rounds.
  */
 internal class SyncUpload(private val sync: RemoteSync, private val journal: SyncJournal, private val swapped: MutableCollection<String>) {
     /** One file to upload: the [change], over [expected], from [file] (checked again right before). */
     data class Plan(val change: SyncUp.Change, val expected: Expected, val known: Boolean, val file: File? = null) {
         val path get() = change.path
-        val intent get() = SyncState.Pending(SyncState.Pending.Kind.UPLOAD, change.hash, change.local.size, change.local.mtime)
+        val intent get() = intent(change.hash, change.local.size, change.local.mtime)
+
+        /** An upload of [hash], recording what it replaces: a file with these stamps, or nothing (#830). */
+        fun intent(hash: String, size: Long, mtime: Long): SyncState.Pending {
+            val replaced = expected as? Expected.Stat
+            return SyncState.Pending(
+                SyncState.Pending.Kind.UPLOAD, hash, size, mtime,
+                remoteSize = replaced?.size ?: 0, remoteMtime = replaced?.mtime ?: 0, existed = replaced != null,
+            )
+        }
     }
 
     val done: MutableMap<String, SyncState.Synced> = ConcurrentHashMap()
     val changed: MutableSet<String> = ConcurrentHashMap.newKeySet()
     val secret: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    val blocked: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** For snapshots of files edited while they were read; made on first use. */
     private val session = lazy { sync.newSession() }
+    private val count = java.util.concurrent.atomic.AtomicInteger()
 
     suspend fun send(sends: List<Plan>, total: Int, onProgress: (done: Int, total: Int) -> Unit) {
         // On disk before anything is made or written on the machine.
         journal.intents(sends.associate { it.path to it.intent }, durable = true)
         val folders = sends.map { sync.remote(it.path).substringBeforeLast('/') }.distinct()
-        SftpTransfer.forEachConcurrent(folders, SftpTransfer.PARALLEL_REQUESTS) { sync.fs.mkdirs(it) }
-        val count = java.util.concurrent.atomic.AtomicInteger()
-        onProgress(0, total)
+        val inTheWay = ConcurrentHashMap.newKeySet<String>()
+        SftpTransfer.forEachConcurrent(folders, SftpTransfer.PARALLEL_REQUESTS) {
+            try {
+                sync.fs.mkdirs(it)
+            } catch (_: FileInTheWayException) {
+                inTheWay += it
+            }
+        }
+        // A file on the machine where a folder is needed: those files aren't synced, the rest go on.
+        val (stuck, go) = sends.partition { sync.remote(it.path).substringBeforeLast('/') in inTheWay }
+        for (p in stuck) {
+            blocked += p.path
+            journal.settled(p.path)
+        }
+        onProgress(count.get(), total)
         try {
-            SftpTransfer.forEachConcurrent(sends, RemoteSync.PARALLEL_FILES) { p ->
+            SftpTransfer.forEachConcurrent(go, RemoteSync.PARALLEL_FILES) { p ->
                 one(p)
                 onProgress(count.incrementAndGet(), total)
             }
@@ -80,7 +104,8 @@ internal class SyncUpload(private val sync: RemoteSync, private val journal: Syn
      * hashed again at the next sync and uploaded if it has changed since the copy.
      */
     private suspend fun snapshot(p: Plan, source: File): SyncState.Synced? {
-        val snap = File.createTempFile("snap", ".part", session.value)
+        // A later round makes the folder again: each round removes it at its end.
+        val snap = File.createTempFile("snap", ".part", session.value.apply { mkdirs() })
         try {
             sync.open(source).use { input -> snap.outputStream().use { input.copyTo(it) } }
             if (snap.inputStream().use { SyncRules.containsSecret(it, sync.secrets) }) {
@@ -89,7 +114,7 @@ internal class SyncUpload(private val sync: RemoteSync, private val journal: Syn
             }
             val hash = RemoteSync.sha256(snap)
             val size = snap.length()
-            journal.intents(mapOf(p.path to SyncState.Pending(SyncState.Pending.Kind.UPLOAD, hash, size, RemoteSync.REHASH)), durable = true)
+            journal.intents(mapOf(p.path to p.intent(hash, size, RemoteSync.REHASH)), durable = true)
             val stat = sync.fs.upload(sync.remote(p.path), { HashCheckedInput(snap.inputStream(), hash) }, source.canExecute(), p.expected)
             return SyncState.Synced(hash, size, RemoteSync.REHASH, stat.size, stat.mtime)
         } finally {

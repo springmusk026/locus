@@ -25,6 +25,8 @@ internal class SyncDown(
     private val conflicts = mutableListOf<String>()
     private val refused = mutableListOf<String>()
     private val swapped = mutableListOf<String>()
+    private val phone = PhoneDeletes(sync, journal, apply, pulled, swapped)
+    private val kinds = SyncDownKinds(sync, journal, files, phone)
 
     suspend fun run(): Pair<SyncState, SyncReport> {
         val scan = sync.scanRemote()
@@ -36,10 +38,12 @@ internal class SyncDown(
         try {
             val changed = remote.filter { (path, stat) -> wanted(path, stat) }
             val fetched = download(changed.keys.toList(), session)
+            // All downloaded: now what is in the way on the phone (a file for a folder, or the other way round) goes.
+            kinds.clearWay()
             for ((path, stat) in changed) {
                 val tmp = fetched.getValue(path)
                 try {
-                    pull(Fetched(path, stat, tmp, RemoteSync.sha256(tmp)))
+                    if (path !in kinds.blocked) pull(Fetched(path, stat, tmp, RemoteSync.sha256(tmp)))
                 } finally {
                     tmp.delete()
                 }
@@ -48,17 +52,19 @@ internal class SyncDown(
         } finally {
             session.deleteRecursively()
         }
-        val report = SyncReport(pulled = pulled, conflicts = conflicts, refused = (refused + swapped).distinct(), swapped = swapped.distinct())
+        val report = SyncReport(
+            pulled = pulled, conflicts = conflicts, refused = (refused + swapped).distinct(), swapped = swapped.distinct(), blocked = kinds.blocked.toList(),
+        )
         return state.copy(files = files, pending = emptyMap()) to report
     }
 
-    /** Whether [path] changed on the machine since it was agreed, and may be written on the phone. */
+    /** Whether [path] changed on the machine since it was agreed, and may be written on the phone ([SyncDownKinds.allows]). */
     private fun wanted(path: String, stat: RemoteStat): Boolean {
         val known = files[path]
         if (known != null && known.remoteSize == stat.size && known.remoteMtime == stat.mtime) return false
-        val safe = sync.local(path) != null
-        if (!safe) refused += path
-        return safe
+        val allowed = kinds.allows(path)
+        if (allowed == null) refused += path
+        return allowed == true
     }
 
     /** Downloaded several at once, into this sync's own folder; then checked and applied one by one. */
@@ -147,24 +153,47 @@ internal class SyncDown(
     /**
      * Deleted on the machine: delete on the phone too, unless the phone's copy changed since. Missing from the scan
      * isn't enough: one the rules skip now (a new `.locusignore` line, a folder included), one over the size limit or a
-     * link is left out of it too, so those, and anything a stat still finds there, keep their entry and the phone's file.
+     * link is left out of it too, so those, and any file a stat still finds there, keep their entry and the phone's file.
+     * A folder there now counts as the file gone. So does a file the machine renamed in case only, on a disk that ignores
+     * case ([DownNames]); the phone's goes only when it is another file than the one just pulled under the new name.
      */
     private suspend fun deleteGone(remote: Map<String, RemoteStat>) {
+        val names = DownNames(sync, remote.keys, files)
         for ((path, known) in files.filterKeys { it !in remote }) {
             val local = sync.local(path)
-            val gone = local != null && !sync.rules.skipsAny(path) && sync.fs.stat(sync.remote(path)) == null
-            if (local == null) {
-                refused += path
-            } else if (gone && local.isFile && sync.checked(path, swapped) { sync.open(local).use(RemoteSync::sha256) } == known.hash) {
-                journal.intents(mapOf(path to SyncState.Pending(SyncState.Pending.Kind.DELETE_LOCAL, known.hash)), durable = false)
-                apply(path, local, null, PulledChange.Kind.DELETED)
-                pulled += PulledChange(path, PulledChange.Kind.DELETED)
-            }
-            if (local == null || gone) {
-                files.remove(path)
-                journal.forgotten(path)
+            val gone = if (local == null) null else goneFromMachine(path, names)
+            when {
+                local == null -> {
+                    // Under a file the phone has now where a folder was: gone on both sides, nothing to name.
+                    if (kinds.fileAbove(path) == null) refused += path
+                    forget(path)
+                }
+                gone == null -> Unit
+                else -> {
+                    if (gone) phone.delete(path, local, known.hash)
+                    forget(path)
+                }
             }
         }
+    }
+
+    /**
+     * Null when known [path] may still be on the machine (a rule skips it, or a stat finds a file); otherwise whether
+     * the phone's copy may go too: not when it is the file just pulled under a name in another case.
+     */
+    private suspend fun goneFromMachine(path: String, names: DownNames): Boolean? {
+        if (sync.rules.skipsAny(path)) return null
+        val twin = names.renamedTo(path)
+        return when {
+            twin != null -> PhoneNames.spelled(sync, path) && PhoneNames.spelled(sync, twin)
+            sync.fs.stat(sync.remote(path))?.folder != false -> true
+            else -> null
+        }
+    }
+
+    private fun forget(path: String) {
+        files.remove(path)
+        journal.forgotten(path)
     }
 
     private fun agree(path: String, synced: SyncState.Synced) {

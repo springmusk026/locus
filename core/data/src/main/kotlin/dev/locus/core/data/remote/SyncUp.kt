@@ -13,6 +13,8 @@ import java.util.concurrent.ConcurrentHashMap
  *   just becomes agreed.
  * - Every upload and delete on the machine is journaled first ([SyncJournal.intents], on disk), and each one done
  *   right after, so a sync cut off anywhere is settled by the next ([SyncSettle]).
+ * - Names that differ only in case ([SyncCase]), and a file that became a folder or the other way round ([SyncKinds]),
+ *   are sorted out around the uploads; a file that can't be synced for either reason is named in [SyncReport.blocked].
  */
 internal class SyncUp(
     private val sync: RemoteSync,
@@ -36,6 +38,9 @@ internal class SyncUp(
 
         /** Changed there too. */
         data object Changed : OnMachine
+
+        /** A folder is there now: neither side's is replaced. */
+        data object Blocked : OnMachine
     }
 
     private val files = state.files.toMutableMap()
@@ -43,30 +48,44 @@ internal class SyncUp(
     private val swapped: MutableList<String> = Collections.synchronizedList(mutableListOf())
     private val kept = mutableListOf<String>()
     private val both = mutableListOf<String>()
+    private val blocked = mutableListOf<String>()
     private var secretFiles = 0
+    private val deletes = SyncDeletes(sync, journal, files, scan)
+    private val case = SyncCase(sync, journal, files, scan)
+    private val kinds = SyncKinds(sync, files, scan, deletes)
 
     suspend fun run(onProgress: (done: Int, total: Int) -> Unit): Pair<SyncState, SyncReport> {
-        val changed = changedOnPhone()
+        case.renames()
+        val changed = changedOnPhone(case.blockAliases())
         val plans = plan(changed)
-        val sends = withoutSecrets(plans)
         val upload = SyncUpload(sync, journal, swapped)
-        upload.send(sends, plans.size, onProgress)
+        val sent = mutableListOf<SyncUpload.Plan>()
+        for ((i, round) in case.rounds(kinds.fileToFolder(withoutSecrets(plans))).withIndex()) {
+            val go = if (i == 0) round else case.recheck(round)
+            sent += go
+            upload.send(go, plans.size, onProgress)
+        }
         files.putAll(upload.done)
-        for (send in sends.filter { it.path in upload.changed }) {
+        for (send in sent.filter { it.path in upload.changed }) {
             if (send.known) both += send.path else kept += send.path
         }
         onProgress(plans.size, plans.size)
-        val removed = deleteRemoved()
+        deleteRemoved()
         // Uploads with no outcome (a child cancelled on its own) stay pending, for the next sync to settle.
-        val unsettled = sends.filter { it.path !in upload.done && it.path !in upload.changed && it.path !in upload.secret && it.path !in swapped }
+        val outcomes = upload.done.keys + upload.changed + upload.secret + swapped + upload.blocked
+        val unsettled = sent.filter { it.path !in outcomes }
         return state.copy(files = files, pending = unsettled.associate { it.path to it.intent }) to SyncReport(
-            uploaded = upload.done.size, removedRemote = removed, skippedSecrets = secretFiles + upload.secret.size + scan.secrets.size,
+            uploaded = upload.done.size, removedRemote = deletes.removed, skippedSecrets = secretFiles + upload.secret.size + scan.secrets.size,
             refused = (refused + swapped).distinct(), swapped = swapped.distinct(), keptOnMachine = kept, changedOnBoth = both,
+            blocked = (case.blocked + kinds.blocked + blocked + upload.blocked).distinct(),
         )
     }
 
-    /** The phone's files whose content isn't the agreed one. One only touched gets its new stamps and isn't hashed again. */
-    private fun changedOnPhone(): List<Change> = scan.files.mapNotNull { (path, local) ->
+    /**
+     * The phone's files whose content isn't the agreed one, but for [blocked] ones. One only touched gets its new stamps
+     * and isn't hashed again.
+     */
+    private fun changedOnPhone(blocked: Set<String>): List<Change> = scan.files.filterKeys { it !in blocked }.mapNotNull { (path, local) ->
         val known = files[path]
         if (sync.local(path) == null) {
             refused += path
@@ -87,10 +106,15 @@ internal class SyncUp(
         val (unknown, known) = changed.partition { files[it.path] == null }
         // A file the state doesn't know is never uploaded over one the machine already has (a state dropped by a
         // restore, a first link to a folder with files in it).
+        // A folder there may be one the phone turned into this file ([SyncKinds.folderToFile]).
         val onMachine = onMachine(unknown.map { it.path })
         val plans = mutableMapOf<String, SyncUpload.Plan>()
         for (c in unknown) {
-            if (c.path in onMachine) kept += c.path else plans[c.path] = SyncUpload.Plan(c, Expected.Nothing, known = false)
+            val found = onMachine[c.path]
+            when {
+                found == null || (found.folder && kinds.folderToFile(c.path)) -> plans[c.path] = SyncUpload.Plan(c, Expected.Nothing, known = false)
+                !found.folder -> kept += c.path
+            }
         }
         plans.putAll(checkKnown(known))
         return changed.mapNotNull { plans[it.path] }
@@ -116,6 +140,7 @@ internal class SyncUp(
                     journal.agreed(c.path, synced)
                 }
                 OnMachine.Changed -> both += c.path
+                OnMachine.Blocked -> blocked += c.path
             }
         }
         return plans
@@ -126,10 +151,11 @@ internal class SyncUp(
         val stat = sync.fs.stat(remote)
         val unchanged = stat != null && stat.size == known.remoteSize && stat.mtime == known.remoteMtime
         // Hashed only when its size could make it the agreed content or the phone's new one.
-        val sizeFits = stat != null && (stat.size == known.remoteSize || stat.size == c.local.size)
+        val sizeFits = stat != null && !stat.folder && (stat.size == known.remoteSize || stat.size == c.local.size)
         val hash = if (sizeFits && !unchanged) sync.fs.hashOf(remote) else null
         return when {
             stat == null -> OnMachine.Upload(Expected.Nothing)
+            stat.folder -> OnMachine.Blocked
             unchanged -> OnMachine.Upload(Expected.Stat(stat.size, stat.mtime))
             hash == known.hash -> OnMachine.Touched(stat)
             hash == c.hash -> OnMachine.Same(stat)
@@ -150,89 +176,39 @@ internal class SyncUp(
     }
 
     /**
-     * Which of [paths] the machine already has something at. A few are looked up one by one; more take one scan, and
-     * what the scan leaves out (files over [RemoteSync.MAX_FILE], links and other kinds, rule-skipped names) is looked
-     * up one by one too, so both agree. A lookup that fails (anything but "no such file") throws: the sync stops rather
-     * than upload over a file it couldn't see.
+     * What the machine already has at each of [paths], by path. A few are looked up one by one; more take one scan, and
+     * what the scan leaves out (files over [RemoteSync.MAX_FILE], folders, links and other kinds, rule-skipped names)
+     * is looked up one by one too, so both agree. A lookup that fails (anything but "no such file") throws: the sync
+     * stops rather than upload over a file it couldn't see.
      */
-    private suspend fun onMachine(paths: List<String>): Set<String> {
-        suspend fun exist(some: List<String>): Set<String> {
-            val found = ConcurrentHashMap.newKeySet<String>()
+    private suspend fun onMachine(paths: List<String>): Map<String, RemoteStat> {
+        suspend fun exist(some: List<String>): Map<String, RemoteStat> {
+            val found = ConcurrentHashMap<String, RemoteStat>()
             SftpTransfer.forEachConcurrent(some, SftpTransfer.PARALLEL_REQUESTS) { path ->
-                if (sync.fs.stat(sync.remote(path)) != null) found += path
+                sync.fs.stat(sync.remote(path))?.let { found[path] = it }
             }
             return found
         }
         return when {
-            paths.isEmpty() -> emptySet()
+            paths.isEmpty() -> emptyMap()
             paths.size <= RemoteSync.STAT_ONE_BY_ONE -> exist(paths)
             else -> {
                 // No folder on the machine yet (null): nothing is there.
-                val listed = sync.scanRemote().files?.keys
-                if (listed == null) emptySet() else paths.filter { it in listed }.toSet() + exist(paths.filter { it !in listed })
+                val listed = sync.scanRemote().files
+                val wanted = paths.toSet()
+                if (listed == null) emptyMap() else listed.filterKeys { it in wanted } + exist(paths.filter { it !in listed })
             }
         }
     }
 
     /**
-     * Deleted on the phone: delete the machine's copy, unless it changed there since (then it comes back down). Each
-     * is journaled first, and forgotten only once a second look finds it gone: a remove can fail without saying so.
+     * Deleted on the phone: delete the machine's copy, unless it changed there since (then it comes back down)
+     * ([SyncDeletes]). Not one a name in another case or a blocked file stands for on the machine ([SyncCase.spared]),
+     * nor one in a folder a blocked phone file would replace ([SyncKinds.spared]).
      */
-    private suspend fun deleteRemoved(): Int {
-        var removed = 0
-        val doomed = mutableListOf<String>()
-        for (path in files.keys.toList()) {
-            when (deletable(path)) {
-                Gone.LEAVE -> Unit
-                Gone.ALREADY -> {
-                    forget(path)
-                    removed++
-                }
-                Gone.DELETE -> doomed += path
-            }
-        }
-        val intent = { path: String -> SyncState.Pending(SyncState.Pending.Kind.DELETE_REMOTE, files.getValue(path).hash) }
-        journal.intents(doomed.associateWith(intent), durable = true)
-        for (path in doomed) {
-            // Looked at again right before: a file changed there since the first look stays, and so does its entry.
-            val known = files.getValue(path)
-            val now = sync.fs.stat(sync.remote(path))
-            if (now != null && (now.size != known.remoteSize || now.mtime != known.remoteMtime)) {
-                journal.settled(path)
-                continue
-            }
-            if (now != null) sync.fs.remove(sync.remote(path))
-            if (now == null || sync.fs.stat(sync.remote(path)) == null) {
-                forget(path)
-                removed++
-            } else {
-                journal.settled(path)
-            }
-        }
-        return removed
-    }
-
-    private enum class Gone { LEAVE, ALREADY, DELETE }
-
-    /** Whether the machine's copy of known [path] is to be deleted, is already gone, or stays. */
-    private suspend fun deletable(path: String): Gone {
-        // A name an older version agreed on without checking: forgotten rather than delete "$remoteRoot/../…".
-        val safe = RemoteSync.isSafeRelative(path)
-        if (!safe) forget(path)
-        // Never deleted on the machine because a rule (a folder's, too) leaves it out now.
-        val skip = !safe || path in scan.files || sync.rules.skipsAny(path) || path in scan.tooLarge
-        val known = files[path]
-        val remote = if (skip || known == null) null else sync.fs.stat(sync.remote(path))
-        return when {
-            skip || known == null -> Gone.LEAVE
-            remote == null -> Gone.ALREADY
-            remote.size == known.remoteSize && remote.mtime == known.remoteMtime -> Gone.DELETE
-            else -> Gone.LEAVE
-        }
-    }
-
-    private fun forget(path: String) {
-        files.remove(path)
-        journal.forgotten(path)
+    private suspend fun deleteRemoved() {
+        val known = files.keys.filter { it !in kinds.spared }
+        val spared = case.spared(known)
+        deletes.delete(known.filter { it !in spared })
     }
 }

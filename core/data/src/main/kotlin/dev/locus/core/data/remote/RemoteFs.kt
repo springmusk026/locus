@@ -12,8 +12,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.InputStream
 import java.io.OutputStream
 
-/** A file on the machine: size, modification time (seconds) and permission bits. */
-data class RemoteStat(val size: Long, val mtime: Long, val executable: Boolean)
+/**
+ * A file on the machine: size, modification time (seconds) and permission bits. [folder]: a folder is there. Where the
+ * sync expects a file, a folder means "no such file here": it is never hashed, downloaded or removed as one.
+ */
+data class RemoteStat(val size: Long, val mtime: Long, val executable: Boolean, val folder: Boolean = false)
 
 /** One entry of a remote folder listing. */
 data class RemoteEntry(val name: String, val kind: Kind, val stat: RemoteStat) {
@@ -27,12 +30,16 @@ sealed interface Expected {
 
     /** The file with this size and modification time (seconds), the one the sync checked. */
     data class Stat(val size: Long, val mtime: Long) : Expected {
-        fun matches(stat: RemoteStat) = stat.size == size && stat.mtime == mtime
+        fun matches(stat: RemoteStat) = !stat.folder && stat.size == size && stat.mtime == mtime
     }
 }
 
 /** An upload found another file at [path] than it [Expected]; nothing was replaced or deleted. */
 class RemoteChangedException(val path: String) : java.io.IOException("$path changed on the machine meanwhile, so it wasn't replaced.")
+
+/** A folder was to be made at or under [path], where the machine has a file (or a link to one): nothing was made. */
+class FileInTheWayException(val path: String) :
+    java.io.IOException("SFTP: $path is a file on the machine, so no folder can be made there; nothing was changed.")
 
 /** The file operations a project sync needs on the machine. Absolute paths. */
 interface RemoteFs {
@@ -54,8 +61,12 @@ interface RemoteFs {
     suspend fun upload(path: String, source: () -> InputStream, executable: Boolean, expected: Expected): RemoteStat =
         upload(path, source, executable)
 
-    /** Puts back what an [upload] to [path] cut off midway left behind. Nothing by default. */
-    suspend fun recover(path: String) = Unit
+    /**
+     * Puts back what an [upload] to [path] cut off midway left behind: the old file it had moved aside, but only when
+     * that is what the upload [replaced] (its stamps) with the [knownHash]; any other backup is moved to a free name.
+     * Nothing by default.
+     */
+    suspend fun recover(path: String, replaced: Expected, knownHash: String?) = Unit
 
     /** Copies [path] into [sink], at most [maxBytes]; returns how many bytes were read. */
     suspend fun download(path: String, sink: OutputStream, maxBytes: Long): Long
@@ -66,6 +77,12 @@ interface RemoteFs {
     suspend fun mkdirs(path: String)
 
     suspend fun remove(path: String)
+
+    /** Renames [from] to [to], a file or a folder; throws when the machine refuses (a v3 rename refuses an existing target). */
+    suspend fun rename(from: String, to: String): Unit = throw java.io.IOException("SFTP: this machine can't rename $from.")
+
+    /** Removes the folder [path] if it is empty: false when it isn't, or the machine refuses. */
+    suspend fun removeFolder(path: String): Boolean = false
 }
 
 /** [RemoteFs] over an SFTP session (sshlib), on a connection [dev.locus.core.data.ssh.SshService] verified. */
@@ -139,18 +156,9 @@ class SftpFs(
 
     private suspend fun written(path: String) = stat(path) ?: throw ToolException("SFTP: $path is missing right after it was written.")
 
-    /**
-     * An upload cut off between [SftpReplace]'s two renames leaves nothing at [path] and the old file at its backup
-     * name: that goes back. A leftover part file goes. A backup next to a file at [path] stays: it may be the only copy
-     * of something, and the sync skips it.
-     */
-    override suspend fun recover(path: String) {
-        val dir = path.substringBeforeLast('/')
-        val name = path.substringAfterLast('/')
-        val backup = "$dir/$OLD_PREFIX$name"
-        if (stat(path) == null && stat(backup) != null) sftp.rename(backup, path).orThrow(backup)
-        sftp.remove("$dir/$PART_PREFIX$name")
-    }
+    /** As [SftpReplace.recover]: a backup goes back only when it is what was [replaced], with the [knownHash]. */
+    override suspend fun recover(path: String, replaced: Expected, knownHash: String?) =
+        SftpReplace(sftp, this, renameTimeoutMs).recover(path, replaced, knownHash)
 
     private fun modeOf(executable: Boolean) = if (executable) 0b111_101_101 else 0b110_100_100
 
@@ -195,20 +203,40 @@ class SftpFs(
     /**
      * Makes [path] and any missing folders above it. The common cases cost one round trip: the folder
      * exists, or only it is missing. Otherwise it walks up to the nearest folder that exists and makes
-     * the rest from there, never stat-ing every folder from `/` down.
+     * the rest from there, never stat-ing every folder from `/` down. A file at [path] or at the nearest
+     * one that exists throws [FileInTheWayException]; a link to a folder is followed.
      */
     override suspend fun mkdirs(path: String) {
         val parts = path.split('/').filter { it.isNotEmpty() }
-        if (parts.isEmpty() || stat(path) != null) return
-        var have = parts.size - 1
-        while (have > 0 && stat("/" + parts.take(have).joinToString("/")) == null) have--
+        val at = { n: Int -> "/" + parts.take(n).joinToString("/") }
+        var have = parts.size
+        var kind = if (have == 0) RemoteEntry.Kind.DIR else kindAt(at(have))
+        while (kind == null) {
+            have--
+            kind = if (have == 0) RemoteEntry.Kind.DIR else kindAt(at(have))
+        }
+        if (kind != RemoteEntry.Kind.DIR) throw FileInTheWayException(at(have))
         for (i in have + 1..parts.size) {
-            val at = "/" + parts.take(i).joinToString("/")
-            when (val r = sftp.mkdir(at)) {
+            when (val r = sftp.mkdir(at(i))) {
                 is SftpResult.Success -> Unit
                 // Made meanwhile (a parallel upload into the same folder): fine.
-                else -> if (stat(at) == null) throw fail(r, at)
+                else -> if (stat(at(i)) == null) throw fail(r, at(i))
             }
+        }
+    }
+
+    /** What is at [path] (a link followed), or null when nothing is; type bits a server leaves out count as a folder, as before. */
+    private suspend fun kindAt(path: String): RemoteEntry.Kind? {
+        val mode = when (val r = sftp.lstat(path)) {
+            is SftpResult.Success -> r.value.permissions ?: 0
+            is SftpResult.ServerError -> if (r.statusCode == SftpStatusCode.NO_SUCH_FILE) return null else throw java.io.IOException(fail(r, path).message, null)
+            else -> throw java.io.IOException(fail(r, path).message, null)
+        }
+        return when (mode and S_IFMT) {
+            0, S_IFDIR -> RemoteEntry.Kind.DIR
+            S_IFLNK -> kind(path) ?: RemoteEntry.Kind.OTHER
+            S_IFREG -> RemoteEntry.Kind.FILE
+            else -> RemoteEntry.Kind.OTHER
         }
     }
 
@@ -216,7 +244,15 @@ class SftpFs(
         sftp.remove(path)
     }
 
-    private fun SftpAttributes.toStat() = RemoteStat(size ?: 0, (mtime ?: 0).toLong(), ((permissions ?: 0) and 0b001_001_001) != 0)
+    override suspend fun rename(from: String, to: String) {
+        sftp.rename(from, to).orThrow(from)
+    }
+
+    /** rmdir; after a refusal (not empty, or in use) it counts as removed only when it is gone. */
+    override suspend fun removeFolder(path: String): Boolean = sftp.rmdir(path) is SftpResult.Success || list(path) == null
+
+    private fun SftpAttributes.toStat() =
+        RemoteStat(size ?: 0, (mtime ?: 0).toLong(), ((permissions ?: 0) and 0b001_001_001) != 0, ((permissions ?: 0) and S_IFMT) == S_IFDIR)
 
     internal fun <T> SftpResult<T>.orThrow(path: String): T = when (this) {
         is SftpResult.Success -> value
@@ -238,11 +274,15 @@ class SftpFs(
         /** The old file while an upload replaces it; deleted once the new one is in place. */
         const val OLD_PREFIX = ".locus-old-"
 
+        /** The moved-aside name of a file or folder while the sync renames it in case only ([SyncCaseRename]). */
+        const val CASE_PREFIX = ".locus-old-case-"
+
         /** [SftpReplace]'s renames together, in milliseconds: past this the connection is taken as gone. */
-        private const val RENAME_TIMEOUT_MS = 20_000L
+        internal const val RENAME_TIMEOUT_MS = 20_000L
 
         private const val S_IFMT = 0xF000
         private const val S_IFDIR = 0x4000
         private const val S_IFREG = 0x8000
+        private const val S_IFLNK = 0xA000
     }
 }
