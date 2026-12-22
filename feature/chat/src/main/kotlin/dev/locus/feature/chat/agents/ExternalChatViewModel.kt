@@ -393,7 +393,7 @@ class ExternalChatViewModel @AssistedInject constructor(
         }
     }
 
-    /** An earlier session that [ExternalAgents] refused to open, for a message once; [refusedShown] clears it. */
+    /** An earlier session or a switch that [ExternalAgents] refused to open, for a message once; [refusedShown] clears it. */
     private val _refused = MutableStateFlow(false)
     val refused: StateFlow<Boolean> = _refused.asStateFlow()
 
@@ -525,14 +525,15 @@ class ExternalChatViewModel @AssistedInject constructor(
 
     /**
      * A new chat with [agentId] in this chat's project, where this one runs (the same computer, or the phone), with
-     * [draft] in its box; [onOpen] opens it. This chat stays as it is.
+     * [draft] in its box; [onOpen] opens it. This chat stays as it is. An agent removed meanwhile, or a computer the
+     * project is no longer linked to, opens nothing, keeps the draft here and [refused] says so.
      */
     fun switchTo(agentId: String, draft: String, onOpen: (String, String?) -> Unit) {
         val s = session.value ?: return
         viewModelScope.launch {
             val projectId = conversations.get(chatId)?.projectId
             val host = (s.where as? ExternalWhere.Ssh)?.hostId
-            val id = runCatching { external.create(agentId, projectId, host) }.getOrNull() ?: return@launch
+            val id = runCatching { createdOrNull({ _refused.value = true }) { external.create(agentId, projectId, host) } }.getOrNull() ?: return@launch
             this@ExternalChatViewModel.draft.replace("")
             onOpen(id, draft.takeIf { it.isNotBlank() })
         }

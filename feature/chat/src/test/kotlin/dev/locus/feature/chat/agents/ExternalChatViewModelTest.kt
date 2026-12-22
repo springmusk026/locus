@@ -163,11 +163,13 @@ class ExternalChatViewModelTest {
         val blank = CompletableDeferred<String?>()
         c.vm.switchTo("codex-acp", "  ") { _, d -> blank.complete(d) }
         assertNull(blank.await())
-        // An agent that isn't there opens nothing.
+        // An agent that isn't there opens nothing, and says so.
+        assertFalse(c.vm.refused.value)
         var unknown = false
         c.vm.switchTo("custom-gone", "x") { _, _ -> unknown = true }
         advanceUntilIdle()
         assertFalse(unknown)
+        assertTrue(c.vm.refused.value)
     }
 
     @Test
