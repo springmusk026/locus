@@ -23,7 +23,7 @@ internal object CommandLineSecrets {
     private val WORD = Regex("\\S+")
     private val ASSIGNMENT = Regex("^(-{0,2}[A-Za-z_][A-Za-z0-9_.-]*)=(.*)$")
     private val HEADER = Regex("^([A-Za-z][A-Za-z0-9-]*):(\\s*)(.*)$")
-    private val PLACEHOLDER = Regex("^\\$(?:[A-Za-z_][A-Za-z0-9_]*|\\{[A-Za-z_][A-Za-z0-9_]*})$")
+    private val PLACEHOLDER = Regex("^\\$(?:[A-Za-z_][A-Za-z0-9_]*|\\{[A-Za-z_][A-Za-z0-9_]*\\})$")
     private val scrubber = SecretScrubber()
 
     /** The word after `Authorization:` that names the kind of credential; the credential follows it. */
