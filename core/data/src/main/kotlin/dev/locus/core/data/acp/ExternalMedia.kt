@@ -139,7 +139,7 @@ class WorkspaceMediaSink(private val workspace: Workspace, private val maxBytes:
         }.getOrNull()
         if (bytes == null || bytes.size > maxBytes) return file.copy(data = null, text = null)
         return runCatching {
-            val dir = workspace.resolveStored("$FOLDER/${chatId.filter { it.isLetterOrDigit() || it == '-' }}")
+            val dir = workspace.resolveStored(chatFolder(chatId))
             val target = unique(dir, safeName(file.name))
             workspace.write(target) { it.write(bytes) }
             file.copy(path = workspace.stored(target), stored = true, size = bytes.size.toLong(), data = null, text = null)
@@ -163,6 +163,12 @@ class WorkspaceMediaSink(private val workspace: Workspace, private val maxBytes:
 
     companion object {
         const val FOLDER = "inbox/agents"
+
+        /** Chat [chatId]'s folder in the workspace, where what its agent sends is saved. */
+        fun chatFolder(chatId: String): String = "$FOLDER/${chatId.filter { it.isLetterOrDigit() || it == '-' }}"
+
+        /** Where the copies of Linux files chat [chatId] showed are kept ([AgentFileResolver]). */
+        fun linuxCopies(chatId: String): String = "${chatFolder(chatId)}/linux"
 
         /** Most Locus saves of one file an agent sends inline: 25 MB. */
         const val MAX_BYTES = 25L * 1024 * 1024
@@ -315,7 +321,7 @@ class AgentFileResolver(private val workspace: Workspace, private val paths: Lin
         null
     } else {
         runCatching {
-            val dir = workspace.resolveStored("${WorkspaceMediaSink.FOLDER}/${chatId.filter { it.isLetterOrDigit() || it == '-' }}/linux/${Integer.toHexString(path.hashCode())}")
+            val dir = workspace.resolveStored("${WorkspaceMediaSink.linuxCopies(chatId)}/${Integer.toHexString(path.hashCode())}")
             val copy = File(dir, real.name)
             if (!copy.isFile || copy.length() != real.length() || copy.lastModified() < real.lastModified()) {
                 dir.mkdirs()
@@ -329,6 +335,17 @@ class AgentFileResolver(private val workspace: Workspace, private val paths: Lin
             }
             copy
         }.getOrNull()
+    }
+
+    /**
+     * Removes the copies of Linux files made for chat [chatId] ([copied]), when the chat is deleted; what its agent
+     * sent and anything else in its folder stay. Nothing is removed when a folder on the way is a link.
+     */
+    fun forget(chatId: String) {
+        val copies = File(workspace.base, WorkspaceMediaSink.linuxCopies(chatId))
+        val onTheWay = generateSequence(copies.parentFile) { it.parentFile }.takeWhile { it != workspace.base }
+        if (onTheWay.any { FileTrees.isLink(it) }) return
+        FileTrees.delete(copies)
     }
 
     private fun ready(f: File, name: String, mimeType: String?) =

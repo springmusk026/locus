@@ -55,6 +55,22 @@ class BackupSettingsTest {
     }
 
     @Test
+    fun `the workspace toggle says chat attachments are in the workspace, in every language`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val attachments = mapOf("en" to "chat attachments", "es" to "adjuntos de los chats", "pt" to "anexos das conversas", "zh-Hans" to "对话附件")
+        for ((tag, words) in attachments) {
+            val config = android.content.res.Configuration(context.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag(tag)) }
+            val r = context.createConfigurationContext(config).resources
+            val texts = listOf(
+                r.getString(R.string.settings_backup_workspace_subtitle),
+                r.getString(R.string.settings_backup_workspace_estimating),
+                r.getString(R.string.settings_backup_workspace_size, "12 MB"),
+            )
+            for (text in texts) assertTrue(words in text, "$tag: $text")
+        }
+    }
+
+    @Test
     fun `the backup password needs eight characters, typed twice`() {
         assertEquals(PasswordProblem.TooShort, backupPasswordProblem("short", "short"))
         assertEquals(PasswordProblem.Mismatch, backupPasswordProblem("long enough", "long enougH"))

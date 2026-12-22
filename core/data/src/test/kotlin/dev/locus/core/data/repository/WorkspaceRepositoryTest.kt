@@ -198,6 +198,42 @@ class WorkspaceRepositoryTest {
         assertEquals("hello", File(ok.path).readText())
     }
 
+    /** A source that gives [before] bytes, then fails the way a provider that goes away does. */
+    private fun failingHalfWay(before: Int = 4096) = object : java.io.InputStream() {
+        var left = before
+        override fun read(): Int = if (left-- > 0) 1 else throw java.io.IOException("provider went away")
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (left <= 0) throw java.io.IOException("provider went away")
+            val n = minOf(len, left)
+            java.util.Arrays.fill(b, off, off + n, 1)
+            left -= n
+            return n
+        }
+    }
+
+    @Test
+    fun `an attachment whose read fails half-way leaves no partial file, and the next one gets the plain name`() = runTest {
+        val g = TestGraph(backgroundScope)
+        assertFailsWith<java.io.IOException> {
+            failingHalfWay().use { source -> g.workspaceRepository.saveAttachment("report.pdf", "application/pdf", null) { source.copyTo(it) } }
+        }
+        assertTrue(g.workspace.resolve("inbox").listFiles().orEmpty().isEmpty(), "the partial copy was removed")
+        val next = g.workspaceRepository.saveAttachment("report.pdf", "application/pdf", null) { it.write("pdf".toByteArray()) }
+        assertEquals("inbox/report.pdf", next.workspacePath)
+    }
+
+    @Test
+    fun `a limited import whose read fails half-way leaves no partial file, and the next one gets the plain name`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val limit = ImportLimit(maxBytes = 1_000_000, refuseName = { false })
+        assertFailsWith<java.io.IOException> {
+            g.workspaceRepository.importStream("report.pdf", "application/pdf", declaredSize = null, limit = limit) { failingHalfWay() }
+        }
+        assertTrue(g.workspace.resolve("inbox").listFiles().orEmpty().isEmpty(), "the partial copy was removed")
+        val next = g.workspaceRepository.importStream("report.pdf", "application/pdf", declaredSize = 3, limit = limit) { "pdf".byteInputStream() }
+        assertEquals("inbox/report.pdf", next.workspacePath)
+    }
+
     @Test
     fun `an attachment brought into a project is never copied through a swapped inbox`() = runTest {
         val g = TestGraph(backgroundScope)

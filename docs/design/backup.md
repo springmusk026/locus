@@ -9,11 +9,20 @@ Settings → Backup & restore writes one `.locusbackup` file to a place the user
 | `manifest.json` | App version, schema version, time, and each part's file count and bytes | Always, first entry |
 | `database/locus.db` | `VACUUM INTO` snapshot of Room's database | Always |
 | `settings/settings.json` | The settings DataStore file | Always (if it exists) |
-| `agent-home/…` | Memory, skills, workflows, saved prompts (`prompts.json`), connectors, helpers, persona files, drafts, history | Always |
-| `workspace/…` | The workspace folder (symbolic links skipped) | Toggle, size shown |
+| `agent-home/…` | Memory, skills, workflows, saved prompts (`prompts.json`), connectors, helpers, persona files, the skill, connector, helper and persona drafts waiting for review (`skills-drafts/`, `connectors-drafts/`, `agents-drafts/`, `persona-drafts/`), history | Always |
+| `workspace/…` | The workspace folder (symbolic links skipped), chat attachments included: they are copied into its `inbox/` (a project chat's into the project's `inbox/`) | Toggle, **off by default**, size shown |
 | `vault/secrets.json` | Every vault entry, decrypted from the Keystore-wrapped store | Second toggle, **off by default** |
 
-Not included: the Linux root filesystem, on-device models, the workspace trash, caches and WebView data. They are large, rebuildable or device-bound.
+Not included: the Linux root filesystem, on-device models, the workspace trash, caches and WebView data. They are large, rebuildable or device-bound. The backup takes only the parts above (`BackupManager`, `BackupArchive.plan`), so these stay out too:
+
+- `files/published-pages.json`, the list of pages Locus published (`PublishedPagesFile`). The pages stay live on their host, but on a new phone Locus doesn't know them, so they can't be updated or unpublished from Locus.
+- `files/remote-sync/`, what Locus last agreed with a linked SSH machine for each project (`RemoteExecution`, docs/design/remote-execution.md). A restore that replaces the workspace removes this phone's copy too ("Applying a restore").
+- The `task_times` preferences file (`TaskTimes`): each daily task's time of day, its planned next run and when a trigger's extra check is due. A restore leaves this phone's file as it is: a restored task that has an entry here keeps its time, and entries of tasks that are gone are dropped when the schedules are set up again.
+- Chat composer drafts, the text typed and not sent (`noBackupFilesDir/drafts`, `ChatDrafts`).
+- Agent chats' full texts of shortened items (`noBackupFilesDir/agent-full-texts`, `ExternalFullTexts`): a restored agent chat shows those items shortened.
+- The changes card's per-edit history (`noBackupFilesDir/change-history`, `ChangeHistory`): the cards come back with their net diffs only.
+
+The workspace toggle is off by default, and automatic backups use the defaults, because attachments and project files can be large. Its text names chat attachments ("The agent's files and chat attachments"). A backup without the workspace brings chats back without their attached photos and files. Restored on the same phone they are still there, since a restore leaves a part the backup doesn't have untouched.
 
 The vault's own file can't be copied: it's encrypted under a Keystore key that never leaves this phone. With the toggle on, its entries go into the zip and so are encrypted only by the backup password. The UI says so: anyone with the file and the password gets the keys. With it off, a restore keeps the keys already on the phone.
 
