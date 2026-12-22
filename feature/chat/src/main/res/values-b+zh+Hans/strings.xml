@@ -656,6 +656,7 @@
     </plurals>
     <string name="chat_link_why_not_web">这不是网页链接，因此可能会打开其他应用。</string>
     <string name="chat_link_why_check">打开前请先确认它指向哪里。</string>
+    <string name="chat_link_why_look_alike">此地址中的一些字母看起来像其他字母，因此它可能不是你以为的网站。</string>
     <string name="chat_composer_placeholder">给 Locus 发消息</string>
     <string name="chat_composer_placeholder_aside">插问一个问题…</string>
     <string name="chat_composer_placeholder_answer">输入你的回答…</string>

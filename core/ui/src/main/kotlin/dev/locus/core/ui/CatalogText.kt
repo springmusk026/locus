@@ -169,6 +169,8 @@ fun Connector.descriptionText(r: Resources): String {
         service != null -> service.descriptionText(r)
         description == LibraryRepository.HOME_ASSISTANT_FULL -> r.getString(R.string.ui_connector_home_assistant_full)
         description == LibraryRepository.HOME_ASSISTANT_ASSIST -> r.getString(R.string.ui_connector_home_assistant_assist)
+        description == LibraryRepository.LOCAL_SERVER_DESCRIPTION -> r.getString(R.string.ui_connector_local_server_description)
+        description == dev.locus.core.agent.home.ConnectorDescriptions.REMOTE_UNNAMED -> r.getString(R.string.ui_connector_remote_unnamed_description)
         description.startsWith(LibraryRepository.LOCAL_DESCRIPTION) ->
             r.getString(R.string.ui_connector_local_description, description.removePrefix(LibraryRepository.LOCAL_DESCRIPTION))
         description.startsWith(LibraryRepository.REMOTE_DESCRIPTION) && ' ' !in description.removePrefix(LibraryRepository.REMOTE_DESCRIPTION) ->
