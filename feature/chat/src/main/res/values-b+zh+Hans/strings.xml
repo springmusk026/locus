@@ -1939,7 +1939,7 @@
     <string name="chat_home_agents">编程智能体</string>
     <string name="chat_project_screen_agents">与编程智能体对话</string>
     <string name="agents_title">编程智能体</string>
-    <string name="agents_intro">在这里与 Claude、Codex、Antigravity 等编程智能体对话。它们运行在这部手机的 Linux 中，或通过 SSH 运行在项目关联的电脑上。</string>
+    <string name="agents_intro">在这里与 Claude、Codex、OpenCode 等编程智能体对话。它们运行在这部手机的 Linux 中，或通过 SSH 运行在项目关联的电脑上。</string>
     <string name="agents_section_agents">智能体</string>
     <string name="agents_section_chats">最近的智能体对话</string>
     <string name="agents_add_custom">添加自定义智能体</string>
@@ -1966,6 +1966,7 @@
     <string name="agents_on_phone">在这部手机上</string>
     <string name="agents_custom_command">Locus 用以下命令启动它：</string>
     <string name="agents_no_phone_build">%1$s 暂时还不能在手机上的 Locus Linux 中运行。请在项目关联的电脑上使用它。</string>
+    <string name="agents_phone_withdrawn">%1$s 的开发方已不再提供能在 Locus 的 Linux 中运行的版本，因此无法安装到手机上。请在项目关联的电脑上使用它。</string>
     <string name="agents_install_steps">安装会在 Locus 的 Linux 中执行以下步骤：</string>
     <string name="agents_step_packages">添加所需的软件包：%1$s</string>
     <string name="agents_step_npm">用 npm 安装 %1$s，并用公布的校验和校验</string>
@@ -2103,6 +2104,7 @@
     <string name="external_problem_linux_title">Linux 尚未设置</string>
     <string name="external_problem_missing_title">%1$s 未安装</string>
     <string name="external_problem_missing_phone">%1$s 还不在 Locus 的 Linux 中。</string>
+    <string name="external_problem_withdrawn_phone">%1$s 不在 Locus 的 Linux 中，其开发方也已不再提供能在那里运行的版本，因此无法安装到手机上。请在项目关联的电脑上使用它。</string>
     <string name="external_problem_missing_machine">%1$s 未安装在 %2$s 上，或不在其登录 shell 的 PATH 中。请在那里安装：</string>
     <string name="external_problem_syscall_title">Android 终止了 %1$s</string>
     <string name="external_problem_syscall_body">Android 的系统调用过滤器在 Locus 的 Linux 中终止了 %1$s（“Bad system call”），Locus 无法绕过。请改在电脑上运行：通过 SSH 将此项目关联到一台电脑，然后在那里开始对话。</string>
