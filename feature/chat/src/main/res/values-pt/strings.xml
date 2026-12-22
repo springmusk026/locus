@@ -346,6 +346,7 @@
     <string name="chat_budget_this_task">Esta tarefa</string>
     <string name="chat_budget_used">Usado: %1$s</string>
     <string name="chat_budget_limits">Limites: %1$s</string>
+    <string name="chat_budget_writes_estimated">Inclui gravações no cache do Gemini que o Locus estima pelo tamanho do prompt, porque o Google não as informa.</string>
     <string name="chat_budget_next_task">As alterações abaixo valem para a próxima tarefa.</string>
     <string name="chat_budget_use_default">Usar o padrão</string>
     <string name="chat_budget_default_for_every">%1$s, o padrão de todos os chats.</string>
@@ -499,6 +500,7 @@
     <string name="chat_tokens_from_cache">%1$d%% do cache</string>
     <string name="chat_tokens_out">Tokens de saída</string>
     <string name="chat_tokens_written">Gravados no cache</string>
+    <string name="chat_tokens_written_estimated">As do Gemini são estimadas pelo tamanho do prompt: o Google não as informa.</string>
     <string name="chat_tokens_cache_latest">Cache, últimas solicitações</string>
     <string name="chat_tokens_step">"#%1$d  %2$s entrada · %3$s lido · %4$s gravado"</string>
     <string name="chat_tokens_step_hour">%1$s 1 h</string>
@@ -1055,6 +1057,7 @@
     <string name="chat_receipt_cost">Custo</string>
     <string name="chat_receipt_cost_unknown">Desconhecido: o models.dev não lista preço para esses modelos</string>
     <string name="chat_receipt_cost_estimate">%1$s · estimativa com preços do models.dev</string>
+    <string name="chat_receipt_cost_estimate_gemini">%1$s · estimativa com preços do models.dev, com as gravações no cache do Gemini estimadas pelo tamanho do prompt porque o Google não as informa</string>
     <string name="chat_receipt_files">Arquivos</string>
     <plurals name="chat_receipt_files_changed">
         <item quantity="one">%1$d alterado</item>
@@ -1518,6 +1521,8 @@
     <string name="chat_sent_row_format">Formato</string>
     <string name="chat_sent_row_prompt_tokens">Tokens do prompt</string>
     <string name="chat_sent_row_cache">Cache</string>
+    <string name="chat_sent_row_cache_writes">Gravações no cache</string>
+    <string name="chat_sent_cache_writes_estimated">Estimativa do Locus pelo tamanho do prompt. O Google não informa as gravações no cache do Gemini.</string>
     <string name="chat_sent_on_this_phone">Neste telefone</string>
     <string name="chat_sent_format_chatgpt">Responses (plano do ChatGPT)</string>
     <plurals name="chat_sent_reported">

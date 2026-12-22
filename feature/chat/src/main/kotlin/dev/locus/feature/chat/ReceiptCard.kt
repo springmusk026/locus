@@ -93,6 +93,13 @@ internal fun receiptOutcomeText(resources: Resources, r: TaskReceipt): String {
     }
 }
 
+/** The wording of a cost: Gemini 4's cache writes are Locus's estimate, since Google doesn't report them (core/llm GeminiCacheWrites). */
+internal fun costTextRes(cost: dev.locus.core.model.ReceiptCost?): Int = when {
+    cost == null -> R.string.chat_receipt_cost_unknown
+    cost.writesEstimated -> R.string.chat_receipt_cost_estimate_gemini
+    else -> R.string.chat_receipt_cost_estimate
+}
+
 /**
  * A receipt in a shared chat ([TaskReceipts.exportText] in the user's language): the one-line summary,
  * then a line for each row of [ReceiptSheet] that has something to say. No arguments or results.
@@ -107,9 +114,9 @@ internal fun receiptExportText(resources: Resources, r: TaskReceipt): String = b
     line(R.string.chat_receipt_time, durationInWords(resources, r.durationMs) + if (r.steps > 0) " · " + resources.getQuantityString(R.plurals.chat_receipt_steps, r.steps, r.steps) else "")
     line(R.string.chat_receipt_models, receiptModels(resources, r))
     if (r.tokens.requests > 0) line(R.string.chat_receipt_tokens, receiptTokens(resources, r))
-    line(R.string.chat_receipt_cost, receiptCost(resources, r)?.let { resources.getString(if (r.cost == null) R.string.chat_receipt_cost_unknown else R.string.chat_receipt_cost_estimate, it) })
+    line(R.string.chat_receipt_cost, receiptCost(resources, r)?.let { resources.getString(costTextRes(r.cost), it) })
     line(R.string.chat_receipt_plan, receiptPlan(resources, r))
-    line(R.string.chat_receipt_plan_total, receiptPlanTotal(resources, r)?.let { resources.getString(R.string.chat_receipt_cost_estimate, it) })
+    line(R.string.chat_receipt_plan_total, receiptPlanTotal(resources, r)?.let { resources.getString(costTextRes(TaskReceipts.withPlanCost(r)), it) })
     if (r.files > 0) line(R.string.chat_receipt_files, resources.getQuantityString(R.plurals.chat_receipt_files_changed, r.files, r.files))
     if (r.checks.isNotEmpty()) line(R.string.chat_receipt_checks, receiptChecksDetail(resources, r))
     line(R.string.chat_receipt_approvals, approvalLinks(resources, r).joinToString(" · ") { it.text }.ifEmpty { null })
@@ -271,11 +278,11 @@ internal fun ReceiptSheet(
                 if (r.tokens.requests > 0) Field(stringResource(R.string.chat_receipt_tokens), receiptTokens(resources, r))
                 reply.forEach { (label, value) -> Field(label, value) }
                 receiptCost(resources, r)?.let { cost ->
-                    Field(stringResource(R.string.chat_receipt_cost), stringResource(if (r.cost == null) R.string.chat_receipt_cost_unknown else R.string.chat_receipt_cost_estimate, cost))
+                    Field(stringResource(R.string.chat_receipt_cost), stringResource(costTextRes(r.cost), cost))
                 }
                 // A task that carried out an approved plan: what planning cost, on its model, and both together (docs/design/plan-run.md).
                 receiptPlan(resources, r)?.let { Field(stringResource(R.string.chat_receipt_plan), it) }
-                receiptPlanTotal(resources, r)?.let { Field(stringResource(R.string.chat_receipt_plan_total), stringResource(R.string.chat_receipt_cost_estimate, it)) }
+                receiptPlanTotal(resources, r)?.let { Field(stringResource(R.string.chat_receipt_plan_total), stringResource(costTextRes(TaskReceipts.withPlanCost(r)), it)) }
                 if (r.files > 0) {
                     Field(stringResource(R.string.chat_receipt_files), pluralStringResource(R.plurals.chat_receipt_files_changed, r.files, r.files), onClick = item.changesKey?.let { key -> { onDismiss(); actions.showCard(key) } })
                 }

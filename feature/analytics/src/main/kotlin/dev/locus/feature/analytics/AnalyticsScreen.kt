@@ -280,6 +280,10 @@ private fun TokensCard(report: AnalyticsReport, modifier: Modifier = Modifier) {
                 style = LocusType.mono,
             )
         }
+        // Google reports no cache writes for Gemini 4: those in the line above are Locus's estimate.
+        if (t.cacheWriteEstimated > 0) {
+            SupportingText(stringResource(R.string.analytics_tokens_cache_estimated, compactCount(t.cacheWriteEstimated)), Modifier.padding(top = Spacing.xs))
+        }
         // Thinking is part of "out"; shown on its own line so the legend row stays one line on phones.
         if (t.reasoning > 0) {
             SupportingText(stringResource(R.string.analytics_tokens_thinking, compactCount(t.reasoning)), Modifier.padding(top = Spacing.xs), style = LocusType.mono)
@@ -350,6 +354,10 @@ private fun CostCard(report: AnalyticsReport, catalogLoaded: Boolean, prices: Pr
                     color = if (prices == PricesSetup.Failed) Tone.Critical.onContainer() else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+        // The cost of Gemini 4's cache writes rests on Locus's estimate of them (Google doesn't report them).
+        if (cost.pricesOn && cost.writesEstimated) {
+            SupportingText(stringResource(R.string.analytics_cost_note_gemini_writes), Modifier.padding(top = Spacing.sm))
         }
         // Prices are opt-in, so the card offers to turn them on where it says they're off.
         when (costAction(cost, catalogLoaded, prices)) {

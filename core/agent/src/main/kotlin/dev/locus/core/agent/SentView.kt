@@ -45,8 +45,14 @@ data class SentView(
 ) {
     val onDevice: Boolean get() = format == ApiFormat.ON_DEVICE
 
+    /**
+     * Whether this request's cache writes are Locus's estimate from the prompt size rather than the provider's count:
+     * a Gemini 4 model on the Gemini API, which doesn't report them ([dev.locus.core.llm.GeminiCacheWrites]).
+     */
+    val writesEstimated: Boolean get() = dev.locus.core.llm.GeminiCacheWrites.estimated(format, model, host?.let { "https://$it" })
+
     /** One line on the provider's prompt cache for this request ([cacheLine]), or null with no usage reported. */
-    val cache: String? get() = reportedUsage?.let { cacheLine(it, cacheLifetime) }
+    val cache: String? get() = reportedUsage?.let { cacheLine(it, cacheLifetime, writesEstimated) }
 
     data class Estimate(val system: Int, val tools: Int, val messages: Int)
 
@@ -69,9 +75,11 @@ data class SentView(
          * cache, what this request wrote to it, and whether it found the cache warm (it read something) or
          * cold (it read nothing, so the whole prompt was billed at the write or input price), e.g.
          * "warm · 93% read · 2.1K written (1h + 5m)". Anthropic reports reads and writes; OpenAI reads, and
-         * writes on GPT-5.6 and later; others may report neither, which reads "none reported".
+         * writes on GPT-5.6 and later; others may report neither, which reads "none reported". Gemini reports reads
+         * only: with [estimatedWrites] the written count is Locus's estimate from the prompt size and says so
+         * ("about 6K written, estimated"), never as a count the provider gave.
          */
-        fun cacheLine(usage: dev.locus.core.model.TokenUsage, lifetime: String? = null): String {
+        fun cacheLine(usage: dev.locus.core.model.TokenUsage, lifetime: String? = null, estimatedWrites: Boolean = false): String {
             val read = usage.cacheRead.coerceAtLeast(0)
             val written = usage.cacheWrite.coerceAtLeast(0)
             if (read == 0 && written == 0 && lifetime == null) return "none reported"
@@ -79,7 +87,7 @@ data class SentView(
             return buildList {
                 add(if (read > 0) "warm" else "cold")
                 add("$share% read")
-                add("${compact(written)} written" + (lifetime?.let { " ($it)" } ?: ""))
+                add(if (estimatedWrites && written > 0) "about ${compact(written)} written, estimated" else "${compact(written)} written" + (lifetime?.let { " ($it)" } ?: ""))
                 usage.serverCompaction?.let { add("summarised on the server (${compact(it.input + it.output)} tokens)") }
             }.joinToString(" · ")
         }

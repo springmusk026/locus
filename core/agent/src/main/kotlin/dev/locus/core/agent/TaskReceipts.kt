@@ -45,7 +45,12 @@ object TaskReceipts {
         val source: UsageSource = UsageSource.CHAT,
         /** For a backup model's reply: the chat's own model it stood in for. */
         val fallbackFrom: String? = null,
-    )
+        /** The reply's format, where it is stored (messages); null for usage log rows. */
+        val format: dev.locus.core.model.ApiFormat? = null,
+    ) {
+        /** Gemini 4 reports no cache writes: those in [counts] are Locus's estimate (GeminiCacheWrites), and the receipt says so. */
+        fun writesEstimated(counts: TokenUsage): Boolean = counts.cacheWrite > 0 && dev.locus.core.llm.GeminiCacheWrites.estimated(format, model)
+    }
 
     /** A helper chat: the parent's call that started it, its profile, and its requests. */
     data class Helper(val conversationId: String, val parentCallId: String?, val label: String, val requests: List<Usage>)
@@ -103,7 +108,7 @@ object TaskReceipts {
         val plan = r.plan ?: return null
         val parts = listOf(plan.cost, r.cost)
         if (parts.all { it == null }) return null
-        return ReceiptCost(parts.sumOf { it?.usd ?: 0.0 }, partial = parts.any { it == null || it.partial })
+        return ReceiptCost(parts.sumOf { it?.usd ?: 0.0 }, partial = parts.any { it == null || it.partial }, writesEstimated = parts.any { it?.writesEstimated == true })
     }
 
     private fun receipt(
@@ -127,7 +132,7 @@ object TaskReceipts {
         val callIds = replies.flatMapTo(HashSet()) { m -> m.toolCalls.map { it.id } }
         val started = helpers.filter { it.parentCallId != null && it.parentCallId in callIds }
 
-        val requests = replies.map { Usage(it.reply?.providerId, it.reply?.model, it.usage, it.createdAt, UsageSource.CHAT, it.reply?.fallbackFrom) } +
+        val requests = replies.map { Usage(it.reply?.providerId, it.reply?.model, it.usage, it.createdAt, UsageSource.CHAT, it.reply?.fallbackFrom, it.format) } +
             started.flatMap { h -> h.requests.filter { inTask(it.at) }.map { it.copy(source = UsageSource.HELPER) } } +
             side.filter { inTask(it.at) } +
             otherBranches.filter { inTask(it.at) }
@@ -142,7 +147,7 @@ object TaskReceipts {
             requests = billed.size,
         )
         val prices = counted.map { (r, u) -> price(r.providerId, r.model)?.cost(u) }
-        val cost = costOf(prices)
+        val cost = costOf(prices)?.copy(writesEstimated = counted.any { (r, u) -> r.writesEstimated(u) })
         // Per helper: its requests within this task, each at its own model's price.
         val helperRuns = started.map { h ->
             val own = h.requests.filter { inTask(it.at) }
