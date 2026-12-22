@@ -130,6 +130,15 @@ data class RunState(
      */
     val planRun: String? = null,
     /**
+     * While this run is on a backup model ([AgentEvent.FellBack]), that model's window, so the header's meter and the
+     * context sheet measure against the model actually running (#765). Null on the chat's own model, and when the
+     * backup's window is unknown ([fellBack] then says it's on a backup all the same). A new run starts on the chat's
+     * own model again, so it's cleared when a run starts and when it ends.
+     */
+    val servedWindow: Int? = null,
+    /** Whether this run moved to a backup model ([servedWindow]). */
+    val fellBack: Boolean = false,
+    /**
      * The checklist the agent keeps for this turn (`todo_write`), as its latest successful call wrote it; null
      * before it writes one. Shown as one segment per step in the run's Live Update ([planProgress]).
      */
@@ -1299,6 +1308,7 @@ class AgentRunner @Inject constructor(
             st.copy(
                 running = false, streamingText = "", progress = "", reasoning = "", thinkingSince = null, thoughtMs = null, activeTool = null,
                 approvals = st.approvals.filter { it.origin != null || it.key == st.parked?.request?.key }, budgetPause = null, planRun = null,
+                servedWindow = null, fellBack = false,
             )
                 // The wake-budget notice is for a run that goes on (#711). The plan's notice is said where the user
                 // looks next, unless the run ended with a notice of its own.
@@ -1946,7 +1956,9 @@ class AgentRunner @Inject constructor(
                 // Helpers of a scheduled run end with it: a late report must never restart this chat as a normal (writable) turn.
                 subagents.engine.cancelChildren(conversationId)
                 // No longer a scheduled run's chat: the widget, waiting chats and receipts treat it as the user's again (#341).
-                update(conversationId) { it.copy(running = false, scheduled = false, streamingText = "", progress = "", activeTool = null, approvals = emptyList()) }
+                update(conversationId) {
+                    it.copy(running = false, scheduled = false, streamingText = "", progress = "", activeTool = null, approvals = emptyList(), servedWindow = null, fellBack = false)
+                }
                 library.refresh()
             }
         } finally {
@@ -1981,6 +1993,8 @@ class AgentRunner @Inject constructor(
         val history = conversations.history(conversationId)
         val loop = turnLoop(conversationId, turn, history)
         val events = TurnEvents(conversationId, turn.provider)
+        // Each turn starts on its own model: a backup an earlier turn of this job fell back to no longer serves (#765).
+        update(conversationId) { it.copy(servedWindow = null, fellBack = false) }
         streamTurn(conversation, loop, events, modelContext(history), resume)
 
         // Side jobs aren't urgent: while the phone is hot or in battery saver they wait (DeferredWork).
@@ -2142,12 +2156,25 @@ class AgentRunner @Inject constructor(
         } else {
             FallbackChain.resolve(turn.current, turn.base, turn.provider.model).map { (backup, backupModel) ->
                 val config = chatProvider(backup, turn.conversation.copy(modelOverride = backupModel))
-                dev.locus.core.agent.FallbackModel(config.id, config.model, FallbackChain.label(config, config.model), directory.capabilities(backup, config.model)) {
+                dev.locus.core.agent.FallbackModel(
+                    config.id, config.model, FallbackChain.label(config, config.model), directory.capabilities(backup, config.model),
+                    window = { backupWindow(config, turn.current) },
+                ) {
                     access.missing(config)?.let { throw dev.locus.core.llm.LlmException(it) }
                     access.chatModel(config).also { served.model = it; served.provider = config }
                 }
             }
         }
+
+    /**
+     * A backup's own window once it serves a run (#765), by #757's rule: its compaction from [compactionWindow] (with its
+     * own server-side compaction and price step), and the window the chat's meter shows from [reportedWindow].
+     */
+    private suspend fun backupWindow(config: dev.locus.core.model.ProviderConfig, current: dev.locus.core.model.AppSettings) =
+        dev.locus.core.agent.FallbackWindow(
+            compaction = compactionSetup(config, current, directory.price(config), modelWindow = directory.compactionWindow(config, current)),
+            window = directory.reportedWindow(config, current),
+        )
 
     /** How the loop runs [turn]: its limits, checks, approvals, budget, compaction and project, each read as the turn starts. */
     private suspend fun turnConfig(conversationId: String, turn: Turn, inputs: LoopInputs): AgentConfig {
@@ -2354,7 +2381,11 @@ class AgentRunner @Inject constructor(
             resetting {
                 stream.reset()
                 // A retry also drops a tool call that had started streaming, so its name goes too.
-                update(conversationId) { it.copy(streamingText = "", reasoning = "", thinkingSince = null, thoughtMs = null, activeTool = null).withProgress(progress) }
+                update(conversationId) {
+                    it.copy(streamingText = "", reasoning = "", thinkingSince = null, thoughtMs = null, activeTool = null).withProgress(progress)
+                        // On a backup now: the meter measures against its window (#765).
+                        .let { s -> if (event is AgentEvent.FellBack) s.copy(servedWindow = event.window, fellBack = true) else s }
+                }
             }
         }
 

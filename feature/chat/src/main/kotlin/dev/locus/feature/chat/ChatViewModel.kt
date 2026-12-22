@@ -1203,7 +1203,8 @@ class ChatViewModel @AssistedInject constructor(
             title = conversation?.title.orEmpty(),
             createdAt = conversation?.createdAt ?: 0,
             // The chat model's own window, the saved one only on the default (#671, #717); better no ring than a wrong one.
-            tokens = tokens.copy(window = chatWindow(provider, model, extras.models, extras.catalog.takeIf { s.modelCatalog })),
+            // While the run is on a backup, the backup's (#765).
+            tokens = tokens.copy(window = meterWindow(run) { chatWindow(provider, model, extras.models, extras.catalog.takeIf { s.modelCatalog }) }),
             provider = provider?.let(::chatProvider)?.copy(model = model),
             providers = s.providers.map(::chatProvider),
             controls = ChatControls(
