@@ -2802,6 +2802,26 @@
     <string name="chat_sources_open">Abrir %1$s, %2$s</string>
     <string name="chat_sources_show">Mostrar fontes</string>
     <string name="chat_sources_hide">Ocultar fontes</string>
+    <!-- Quote part of a reply (docs/design/quote-reply.md) -->
+    <string name="chat_quote_action">Citar</string>
+    <string name="chat_quote_reply">Citar resposta</string>
+    <string name="chat_quote_added">Citação adicionada</string>
+    <string name="chat_quote_full">Uma mensagem pode citar até %1$d trechos.</string>
+    <string name="chat_quote_shortened_notice">Trecho longo: só o início e o fim foram citados.</string>
+    <string name="chat_quote_shortened">Encurtada</string>
+    <string name="chat_quote_shortened_counts">Encurtada: %1$s caracteres do meio foram omitidos para ficar com %2$s no total.</string>
+    <string name="chat_quote_omitted_line">[… %1$s caracteres omitidos …]</string>
+    <string name="chat_quote_remove">Remover a citação “%1$s”</string>
+    <string name="chat_quote_remove_button">Remover</string>
+    <string name="chat_quote_done">Concluído</string>
+    <string name="chat_quote_sheet_title">Trecho citado</string>
+    <string name="chat_quote_comment_placeholder">Seu comentário sobre este trecho</string>
+    <string name="chat_quote_open">Mostrar o trecho e comentar</string>
+    <string name="chat_quote_numbered">[%1$d] %2$s</string>
+    <string name="chat_quote_show_all">Mostrar tudo</string>
+    <string name="chat_quote_show_less">Mostrar menos</string>
+    <string name="chat_home_draft_quote">Citação</string>
+    <string name="chat_receipt_source_quoted_replies">respostas citadas</string>
     <string name="chat_tool_picture_only_you">Só você pode ver esta imagem. Ela não foi enviada ao modelo.</string>
     <string name="chat_tool_pictures_only_you">Só você pode ver estas imagens. Elas não foram enviadas ao modelo.</string>
     <plurals name="chat_tool_pictures_too_large">

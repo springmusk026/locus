@@ -464,6 +464,7 @@ internal fun receiptOutside(resources: Resources, r: TaskReceipt): String = r.ou
         TaskReceipts.OutsideSource.REMOTE_MACHINES -> resources.getString(R.string.chat_receipt_source_remote_machines)
         TaskReceipts.OutsideSource.HELPER_REPORTS -> resources.getString(R.string.chat_receipt_source_helper_reports)
         TaskReceipts.OutsideSource.MEMORY_NOTES -> resources.getString(R.string.chat_receipt_source_memory_notes)
+        TaskReceipts.OutsideSource.QUOTED_REPLIES -> resources.getString(R.string.chat_receipt_source_quoted_replies)
         null -> label
     }
 }
