@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
@@ -77,6 +78,9 @@ class BackupRecoveryUiTest {
 
         compose.onNodeWithText("Earlier backup kept by Locus").assertExists()
         compose.onNodeWithText("4 KB").assertExists()
+        // TalkBack names the copy each button acts on.
+        compose.onNodeWithContentDescription("Delete the backup kept ", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Save the backup kept ", substring = true).assertExists()
         compose.onNodeWithText("Save to…").performClick()
         compose.onNodeWithText("Delete").performClick()
 

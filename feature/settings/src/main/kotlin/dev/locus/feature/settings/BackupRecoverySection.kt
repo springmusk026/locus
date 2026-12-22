@@ -20,6 +20,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import dev.locus.core.data.backup.RecoveryCopy
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CardGroup
@@ -92,7 +96,8 @@ internal fun LazyListScope.recoverySection(state: RecoveryUiState, actions: Reco
             Banner(
                 text = result.text.asString(),
                 tone = if (result.failed) Tone.Critical else Tone.Live,
-                modifier = NotePadding,
+                // Said when it appears: the outcome of a save or delete the user started and may have moved away from.
+                modifier = NotePadding.semantics { liveRegion = LiveRegionMode.Polite },
                 onDismiss = actions.onDismissResult,
             )
         }
@@ -102,9 +107,13 @@ internal fun LazyListScope.recoverySection(state: RecoveryUiState, actions: Reco
 @Composable
 private fun RecoveryCopyRow(copy: RecoveryCopy, state: RecoveryUiState, actions: RecoveryActions) {
     val work = state.working?.takeIf { it.name == copy.name }
+    val kept = formatDateTime(copy.keptAt, DateSkeleton.FULL_DATE_TIME)
+    // Each row has its own pair of buttons: TalkBack names the copy, as "Delete" alone doesn't say which.
+    val deleteDescription = stringResource(R.string.settings_backup_recovery_delete_description, kept)
+    val saveDescription = stringResource(R.string.settings_backup_recovery_save_description, kept)
     Column {
         ListRow(
-            title = stringResource(R.string.settings_backup_recovery_title, formatDateTime(copy.keptAt, DateSkeleton.FULL_DATE_TIME)),
+            title = stringResource(R.string.settings_backup_recovery_title, kept),
             subtitle = when {
                 work == null -> formatBytes(copy.bytes)
                 work.deleting -> stringResource(R.string.settings_backup_recovery_deleting)
@@ -122,8 +131,13 @@ private fun RecoveryCopyRow(copy: RecoveryCopy, state: RecoveryUiState, actions:
                 onClick = { actions.onDelete(copy) },
                 enabled = !state.busy,
                 colors = ButtonDefaults.textButtonColors(contentColor = Locus.colors.critical),
+                modifier = Modifier.semantics { contentDescription = deleteDescription },
             ) { Text(stringResource(R.string.settings_backup_recovery_delete)) }
-            TextButton(onClick = { actions.onSave(copy) }, enabled = !state.busy) {
+            TextButton(
+                onClick = { actions.onSave(copy) },
+                enabled = !state.busy,
+                modifier = Modifier.semantics { contentDescription = saveDescription },
+            ) {
                 Text(stringResource(R.string.settings_backup_recovery_save))
             }
         }

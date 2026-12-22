@@ -4,6 +4,7 @@ import android.net.Uri
 import dev.locus.core.data.backup.RecoveryCopy
 import dev.locus.core.data.backup.RecoveryCopyMissingException
 import dev.locus.core.data.backup.RecoveryCopyNotSavedException
+import dev.locus.core.data.backup.RecoveryCopyTargetNotEmptyException
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.ViewModelHost
@@ -86,7 +87,7 @@ class BackupViewModelRecoveryTest {
     fun `a save whose file came out a different length is reported as failed and the copy is kept`() = test { vm ->
         actions.recovery.value = listOf(newer)
         runCurrent()
-        actions.recoverySaveFailure = RecoveryCopyNotSavedException("The saved file holds 10 bytes, not 4096", replaced = false)
+        actions.recoverySaveFailure = RecoveryCopyNotSavedException("The saved file holds 10 bytes, not 4096")
 
         vm.saveRecoveryCopy(newer.name, target)
         runCurrent()
@@ -175,15 +176,15 @@ class BackupViewModelRecoveryTest {
     }
 
     @Test
-    fun `a save over a file that held something says that file was written over`() = test { vm ->
+    fun `a picked file that already holds something is refused and the user told it wasn't changed`() = test { vm ->
         actions.recovery.value = listOf(newer)
         runCurrent()
-        actions.recoverySaveFailure = RecoveryCopyNotSavedException("The saved file holds 5000 bytes, not 4096", replaced = true)
+        actions.recoverySaveFailure = RecoveryCopyTargetNotEmptyException()
 
         vm.saveRecoveryCopy(newer.name, target)
         runCurrent()
 
-        assertEquals(BackupResult(UiText.Res(R.string.settings_backup_recovery_save_failed_replaced), failed = true), vm.state.value.recovery.result)
+        assertEquals(BackupResult(UiText.Res(R.string.settings_backup_recovery_save_not_empty), failed = true), vm.state.value.recovery.result)
         assertEquals(listOf(newer), vm.state.value.recovery.copies)
     }
 

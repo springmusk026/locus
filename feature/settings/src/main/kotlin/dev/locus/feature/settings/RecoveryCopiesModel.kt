@@ -4,6 +4,7 @@ import android.net.Uri
 import dev.locus.core.data.backup.RecoveryCopy
 import dev.locus.core.data.backup.RecoveryCopyMissingException
 import dev.locus.core.data.backup.RecoveryCopyNotSavedException
+import dev.locus.core.data.backup.RecoveryCopyTargetNotEmptyException
 import dev.locus.core.designsystem.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -120,12 +121,12 @@ internal class RecoveryCopiesModel(
 }
 
 /** Why a save of a kept copy failed, in words: what became of the file the user picked decides which. */
-private fun saveFailure(e: Exception): Int = when {
-    e is RecoveryCopyMissingException -> R.string.settings_backup_recovery_save_missing
-    // Something the picked file held was written over: it isn't that any more, nor a whole backup.
-    e is RecoveryCopyNotSavedException && e.replaced -> R.string.settings_backup_recovery_save_failed_replaced
-    // A new file that came out incomplete: removed again.
-    e is RecoveryCopyNotSavedException -> R.string.settings_backup_recovery_save_failed
-    // Refused before anything was written (the provider can't open or replace the file).
+private fun saveFailure(e: Exception): Int = when (e) {
+    is RecoveryCopyMissingException -> R.string.settings_backup_recovery_save_missing
+    // The picked file already held something: it was left alone, as only a new file is written to.
+    is RecoveryCopyTargetNotEmptyException -> R.string.settings_backup_recovery_save_not_empty
+    // Writing started and the file isn't the whole copy; it is deleted if it can be.
+    is RecoveryCopyNotSavedException -> R.string.settings_backup_recovery_save_failed
+    // Refused before anything was written (the provider couldn't open the file).
     else -> R.string.settings_backup_recovery_save_not_written
 }

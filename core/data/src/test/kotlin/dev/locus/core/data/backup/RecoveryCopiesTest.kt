@@ -34,10 +34,17 @@ class RecoveryCopiesTest {
         var failRead = false
         var deleted = false
 
-        /** No "wt" mode: asking to replace what the file holds throws, as [SafBackupTarget] does. */
-        var noTruncate = false
+        /** What the document says it holds, when a test needs [Held.UNKNOWN] (a write-only provider). */
+        var heldOverride: Held? = null
 
-        override fun held(): Held = if (file.exists() && file.length() > 0) Held.BYTES else Held.EMPTY
+        /** Opening to write fails (a provider error), before anything is written. */
+        var failOpen = false
+
+        /** A write throws this part-way (anything, not only an IOException). */
+        var writeFailure: Exception? = null
+        var opens = 0
+
+        override fun held(): Held = heldOverride ?: if (file.exists() && file.length() > 0) Held.BYTES else Held.EMPTY
         override fun openIn(): InputStream = if (failRead) throw IOException("read refused") else file.inputStream()
         override fun delete() {
             deleted = true
@@ -45,12 +52,14 @@ class RecoveryCopiesTest {
         }
 
         override fun openOut(requireTruncate: Boolean): OutputStream {
-            if (requireTruncate && noTruncate) throw IOException("This location can't replace a file's contents")
+            if (failOpen) throw IOException("can't open the document")
+            opens++
             val out = file.outputStream()
             return object : OutputStream() {
                 private var written = 0L
                 override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
                 override fun write(b: ByteArray, off: Int, len: Int) {
+                    writeFailure?.let { throw it }
                     val keep = (dropAfter - written).coerceIn(0, len.toLong()).toInt()
                     out.write(b, off, keep)
                     written += len
@@ -112,7 +121,6 @@ class RecoveryCopiesTest {
 
         val e = assertFailsWith<RecoveryCopyNotSavedException> { copies.save(copies.copies.value.single().name, doc) }
 
-        assertFalse(e.replaced)
         assertTrue(kept.isFile)
         assertEquals(300_000, kept.length())
         // The incomplete file the save dialog made is no use: it goes.
@@ -128,6 +136,19 @@ class RecoveryCopiesTest {
 
         assertFailsWith<RecoveryCopyNotSavedException> { copies.save(copies.copies.value.single().name, doc) }
         assertTrue(kept.isFile)
+        assertTrue(doc.deleted)
+    }
+
+    /** Once writing has started, any failure (not only an IOException) is a failed save, never "nothing was written". */
+    @Test
+    fun `any failure while writing is a failed save, and the new file goes`() {
+        val kept = keep(1_767_225_600_000, 1_000)
+        copies.refresh()
+        val doc = Doc(picked).apply { writeFailure = IllegalStateException("provider bug") }
+
+        assertFailsWith<RecoveryCopyNotSavedException> { copies.save(copies.copies.value.single().name, doc) }
+        assertTrue(kept.isFile)
+        assertTrue(doc.deleted)
     }
 
     @Test
@@ -163,51 +184,64 @@ class RecoveryCopiesTest {
         assertEquals(1, copies.copies.value.size)
     }
 
-    /**
-     * The user picked a file that already held something. It is written over, so a save that comes out short reports
-     * that (the file no longer holds what it did), keeps the copy, and doesn't delete the user's file.
-     */
     @Test
-    fun `a short save over a file that held something says it was written over and keeps both`() {
-        val kept = keep(1_767_225_600_000, 300_000)
-        picked.writeBytes(ByteArray(500_000) { 7 })
+    fun `a link out of the folder is refused`() {
+        keep(1_767_225_600_000, 10)
+        val outside = File(filesDir, "secret.db").apply { writeText("keep me") }
+        val link = File(dir, "1767312000000.locusbackup")
+        java.nio.file.Files.createSymbolicLink(link.toPath(), outside.toPath())
+        val copy = RecoveryCopy(link.name, 7, 0)
         copies.refresh()
-        val doc = Doc(picked).apply { dropAfter = 1_000 }
+        assertEquals(listOf("1767225600000.locusbackup"), copies.copies.value.map { it.name })
 
-        val e = assertFailsWith<RecoveryCopyNotSavedException> { copies.save(copies.copies.value.single().name, doc) }
-
-        assertTrue(e.replaced, e.message)
-        assertFalse(doc.deleted)
-        assertTrue(picked.isFile)
-        assertEquals(300_000, kept.length())
+        assertFalse(copies.delete(copy))
+        assertFailsWith<RecoveryCopyMissingException> { copies.save(copy.name, Doc(picked)) }
+        assertEquals("keep me", outside.readText())
+        assertFalse(picked.exists() && picked.length() > 0)
     }
 
-    /** Over a file that held more, the copy replaces it whole: no trailing old bytes, and the check passes. */
+    /** Deleted meanwhile (another screen, a second tap): it is gone, which is what was asked. */
     @Test
-    fun `a save over a longer file replaces it exactly`() {
+    fun `deleting a copy that is already gone counts as deleted`() {
+        val file = keep(1_767_225_600_000, 10)
+        copies.refresh()
+        val copy = copies.copies.value.single()
+        file.delete()
+
+        assertTrue(copies.delete(copy))
+        assertEquals(emptyList(), copies.copies.value)
+    }
+
+    /** A file that holds something, or can't be read to tell, is never written over or deleted: it isn't opened. */
+    @Test
+    fun `a file that isn't new and empty is refused and left exactly as it was`() {
         val kept = keep(1_767_225_600_000, 1_000)
-        picked.writeBytes(ByteArray(5_000) { 7 })
         copies.refresh()
+        val before = ByteArray(5_000) { 7 }
+        for (held in listOf(Held.BYTES, Held.UNKNOWN)) {
+            picked.writeBytes(before)
+            val doc = Doc(picked).apply { heldOverride = held }
 
-        copies.save(copies.copies.value.single().name, Doc(picked))
+            assertFailsWith<RecoveryCopyTargetNotEmptyException>(held.name) { copies.save(copies.copies.value.single().name, doc) }
 
-        assertContentEquals(kept.readBytes(), picked.readBytes())
+            assertEquals(0, doc.opens, held.name)
+            assertFalse(doc.deleted, held.name)
+            assertContentEquals(before, picked.readBytes(), held.name)
+        }
+        assertTrue(kept.isFile)
     }
 
-    /** A location that can't replace a file's contents: nothing is written and the user's file stays as it was. */
+    /** A location that won't open the file: nothing was written, said as such, and the empty file goes. */
     @Test
-    fun `a location that can't replace the file leaves it as it was`() {
+    fun `a location that refuses to open the file is not a failed write`() {
         keep(1_767_225_600_000, 1_000)
-        val before = ByteArray(5_000) { 7 }
-        picked.writeBytes(before)
         copies.refresh()
-        val doc = Doc(picked).apply { noTruncate = true }
+        val doc = Doc(picked).apply { failOpen = true }
 
         val e = assertFailsWith<IOException> { copies.save(copies.copies.value.single().name, doc) }
 
         assertFalse(e is RecoveryCopyNotSavedException)
-        assertContentEquals(before, picked.readBytes())
-        assertFalse(doc.deleted)
+        assertTrue(doc.deleted)
     }
 
     /** The copy is gone (a dialog that outlived Locus, or deleted meanwhile): the empty file the dialog made goes too. */

@@ -1314,10 +1314,12 @@
     <string name="settings_backup_recovery_save">Salvar em…</string>
     <string name="settings_backup_recovery_delete">Excluir</string>
     <string name="settings_backup_recovery_saved">Salvo. Confira o arquivo e, se não precisar mais, exclua a cópia guardada no Locus.</string>
-    <string name="settings_backup_recovery_save_failed">Não foi possível salvar a cópia: o arquivo novo ficou incompleto ou o Locus não conseguiu verificá-lo, então ele foi removido. O Locus continua guardando a cópia. Tente de novo ou escolha outra pasta.</string>
-    <string name="settings_backup_recovery_save_failed_replaced">Não foi possível salvar a cópia, e o arquivo que você escolheu pode não ter mais o que tinha antes. Agora ele não é um backup completo. O Locus continua guardando a cópia. Salve-a em um arquivo novo.</string>
+    <string name="settings_backup_recovery_save_failed">Não foi possível salvar a cópia: o arquivo novo ficou incompleto ou o Locus não conseguiu verificá-lo. Exclua o arquivo incompleto se ele ainda estiver lá. O Locus continua guardando a cópia. Tente de novo ou escolha outra pasta.</string>
+    <string name="settings_backup_recovery_delete_description">Excluir o backup guardado em %1$s</string>
+    <string name="settings_backup_recovery_save_description">Salvar o backup guardado em %1$s em…</string>
+    <string name="settings_backup_recovery_save_not_empty">Não foi possível salvar a cópia: o arquivo que você escolheu já tem conteúdo ou o Locus não consegue lê-lo para verificar. O Locus só salva a cópia em um arquivo novo e vazio, então o arquivo que você escolheu não foi alterado. Salve em um arquivo novo ou escolha outra pasta.</string>
     <string name="settings_backup_recovery_save_not_written">Não foi possível salvar a cópia: esse local não deixou o Locus gravar o arquivo, então nada foi gravado. O Locus continua guardando a cópia. Escolha outra pasta.</string>
-    <string name="settings_backup_recovery_save_missing">Não foi possível salvar a cópia: o Locus não a tem mais. Se um arquivo vazio foi criado, ele foi removido.</string>
+    <string name="settings_backup_recovery_save_missing">Não foi possível salvar a cópia: o Locus não a tem mais. Exclua o arquivo vazio criado se ele ainda estiver lá.</string>
     <string name="settings_backup_recovery_deleted">O backup guardado foi excluído.</string>
     <string name="settings_backup_recovery_delete_failed">Não foi possível excluir o backup guardado. Tente de novo.</string>
     <string name="settings_backup_recovery_delete_title">Excluir o backup guardado?</string>
