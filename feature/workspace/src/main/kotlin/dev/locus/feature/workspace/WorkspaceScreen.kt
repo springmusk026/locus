@@ -82,10 +82,13 @@ fun WorkspaceRoute(
     openPath: String? = null,
     /** With [openPath]: the line to show and mark in the code viewer (a file an external agent's tool call is about). */
     openLine: Int? = null,
+    /** Open on the trash, where Restore is (a chat's sync conflict banner). */
+    openTrash: Boolean = false,
     viewModel: WorkspaceViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(openPath) { openPath?.let(viewModel::openFromOutside) }
+    LaunchedEffect(openTrash) { if (openTrash) viewModel.showTrash(true) }
     // Workspace hosts its own messages (over the app root's), so they sit above its bottom bar.
     val feedback = rememberLocusFeedbackState()
     val context = LocalContext.current
