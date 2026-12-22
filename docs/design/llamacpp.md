@@ -410,19 +410,43 @@ on a long chat. Now each chat's cache is saved to disk after a turn and loaded b
 
 **At import** (`GgufMemory`):
 
-- The weights are the file, memory-mapped (`LLAMA_LOAD_MODE_MMAP`): file-backed pages Android can
-  reclaim and re-read.
+- The weights are the file, memory-mapped (`LLAMA_LOAD_MODE_MMAP`), but most of them don't stay
+  file-backed. At the pinned tag (b12066) ggml-cpu's `ggml_repack_get_optimal_repack_type` copies
+  tensors of type Q4_0, Q4_K, Q5_K, Q6_K, Q8_0, IQ4_NL, MXFP4 and Q1_0 into its CPU_REPACK buffer on
+  arm64 with NEON and dotprod or i8mm (every phone this matters for); `use_extra_bufts` defaults to
+  true and `locus_llama.cpp` leaves it. That buffer is anonymous memory: Android can't drop and re-read
+  it, and Google Play's memory vital counts it. On arm64, Q2_K (repacked only on AVX512 and RISC-V),
+  Q3_K, Q4_1, Q5_0, Q5_1, the IQ1/IQ2/IQ3 types, IQ4_XS, TQ, F16, BF16 and F32 stay in the file-backed
+  mapping, which is not counted by Play's metric. It is still resident memory (Android 17/18's memory
+  limits count resident file cache too, #772), so the 65% rule below counts the whole file whatever the
+  quantisation. `GgufMemory.repackedShare` turns a file's quantisation into the share counted as anonymous:
+  1 for the repacked types and for an unknown one, 0.5 for Q2_K and Q3_K mixes (they hold some Q4_K to
+  Q6_K tensors; an estimate, not measured), 0 for the rest.
 - The KV cache is `layers × context × kv_heads × (key_length + value_length) × 2` bytes (F16).
 - Compute buffers and the runtime are counted as 300 MB plus 5% of the weights.
 - The context is the largest of 16K, 8K and 4K that the model was trained for and that keeps the
   total within 65% of the phone's memory. On-device agent chats use a compact system prompt at 16K
   (`PromptBudget`).
+- A second budget (#658): from 2027-02-15 Google Play counts an app's anonymous memory (RSS + swap)
+  against a limit per RAM tier, 1–2 GB in the background and in a foreground service, where
+  screen-off agent and scheduled runs happen (`PlayMemoryLimits`; docs/design/memory-budget.md). The
+  anonymous estimate is the repacked weights, the KV cache, the compute overhead and 250 MiB for
+  Locus itself (`GgufMemory.anonymousEstimate`; a stand-in until measured). Among the contexts the 65%
+  rule allows, the largest whose anonymous estimate is within the phone's background limit is used.
+  When none is (the weights alone are over it), the 65% choice stands: a shorter context wouldn't
+  make it fit. Phones outside Play's tiers (under 3200 MB or 18 GB and up) keep the 65% choice. The
+  import, the file list, the catalogue and a checked download pass the file's quantisation, so they
+  agree on the context.
 
 **Before loading**:
 
 - A model whose estimate exceeds the phone's total memory is refused with that sentence ("Too large"
   in Settings): loading it would only get Locus killed.
 - Above 65% of memory, or when Android reports low memory, Settings warns and the load goes ahead.
+- Over Play's background limit, the model's screen, the file list, the check before a download, the
+  Library's download confirmation and the Models picker show a caution note that Android may stop
+  screen-off and scheduled runs with it (`BackgroundMemoryWarning`). It never blocks a load, and isn't
+  shown for a model that is too large. The load logs it.
 - llama.cpp failing to allocate the KV cache or compute buffers maps to a "not enough memory" error.
 
 **When Android kills Locus mid-load** (the low-memory killer can't be caught): a marker file written
@@ -442,7 +466,10 @@ GGUF models use the same lifecycle as LiteRT-LM (docs/design/battery-thermal.md)
 
 - **Loading**: a model loads on its first message. Loading the other kind unloads it.
 - **Idle unload**: `IdleUnloader` unloads after 10 minutes, 2 minutes when hot or in battery saver,
-  and 20 seconds when memory is short.
+  and 20 seconds when memory is short. Once no Locus screen is visible (`DeviceState.uiHidden`), it
+  unloads 60 seconds after the last screen was hidden or the model went idle, whichever is later,
+  but never later than it would with a screen visible (`PowerPolicy.idleUnloadAt`). A model that is
+  working (a screen-off run) is never unloaded mid-run.
 - **Light mode**: 2 threads and at most 512 output tokens. Threads are set per reply
   (`llama_set_n_threads`), so no reload is needed.
 - **Critical heat**: llama.cpp's abort flag stops decoding. The reply keeps its text and ends with

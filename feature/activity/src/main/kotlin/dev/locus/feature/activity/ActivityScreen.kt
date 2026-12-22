@@ -404,10 +404,8 @@ private fun RunHeader(run: Run, expanded: Boolean, inChat: Boolean, modifier: Mo
     }
 }
 
-// design-exception: fixed columns keep the timeline's times and durations aligned from row to row.
-// They grow with the font scale (up to 200%), or a large font cut the time to "7:1…".
-private val TimeColumnWidth = 64.dp
-private val DurationColumnWidth = 44.dp // design-exception: see TimeColumnWidth
+// Fixed columns (Sizes.timelineTime, Sizes.timelineDuration) keep the timeline's times and durations aligned
+// from row to row. They grow with the font scale (up to 200%), or a large font cut the time to "7:1…".
 private const val MAX_COLUMN_SCALE = 2f
 
 /** One call in a run's timeline: time, kind, what it did, and only the outcomes worth noticing. */
@@ -418,7 +416,7 @@ private fun CallRow(entry: AuditEntry, modifier: Modifier, onClick: () -> Unit) 
         modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget).clickable(onClick = onClick).padding(horizontal = Spacing.lg, vertical = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SupportingText(timeOf(entry.startedAt), Modifier.width(TimeColumnWidth * columnScale), style = LocusType.mono, maxLines = 1)
+        SupportingText(timeOf(entry.startedAt), Modifier.width(Sizes.timelineTime * columnScale), style = LocusType.mono, maxLines = 1)
         val (accent, icon) = accentFor(entry.toolName)
         AccentTile(accent, icon, size = IconSize.medium)
         Text(
@@ -429,7 +427,7 @@ private fun CallRow(entry: AuditEntry, modifier: Modifier, onClick: () -> Unit) 
             overflow = TextOverflow.Ellipsis,
         )
         decisionPill(entry)?.let { (label, tone) -> LocusChip(stringResource(label), Modifier.padding(end = Spacing.sm), tone = tone) }
-        SupportingText(durationLabel(entry.finishedAt - entry.startedAt), Modifier.widthIn(min = DurationColumnWidth * columnScale), style = LocusType.mono, maxLines = 1)
+        SupportingText(durationLabel(entry.finishedAt - entry.startedAt), Modifier.widthIn(min = Sizes.timelineDuration * columnScale), style = LocusType.mono, maxLines = 1)
     }
 }
 

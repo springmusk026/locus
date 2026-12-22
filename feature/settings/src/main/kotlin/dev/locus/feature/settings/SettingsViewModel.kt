@@ -44,8 +44,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
-/** An imported GGUF model in Settings: [ramWarning] when this phone is short of memory for it, [tooLarge] when it can't load at all. */
-data class GgufRow(val model: GgufModel, val ramWarning: String?, val tooLarge: Boolean)
+/**
+ * An imported GGUF model in Settings: [ramWarning] when this phone is short of memory for it, [tooLarge] when it can't load at all,
+ * [background] when it goes over Google Play's background memory limit on this phone (a note, #658).
+ */
+data class GgufRow(
+    val model: GgufModel,
+    val ramWarning: String?,
+    val tooLarge: Boolean,
+    val background: dev.locus.core.ondevice.gguf.BackgroundMemoryWarning? = null,
+)
 
 /** On-device models' state in one value, so the screen state combines it as one flow. */
 private data class OnDeviceSnapshot(
@@ -280,7 +288,7 @@ class SettingsViewModel @Inject constructor(
             states,
             status,
             models.catalog.associate { it.id to MemoryGate.check(it.minRamGb, memory) },
-            imported.map { GgufRow(it, gguf.ramWarning(it), gguf.tooLarge(it)) },
+            imported.map { GgufRow(it, gguf.ramWarning(it), gguf.tooLarge(it), it.backgroundWarning(memory)) },
         )
     }
 
