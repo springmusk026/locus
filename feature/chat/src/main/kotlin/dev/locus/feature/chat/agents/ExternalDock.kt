@@ -88,7 +88,7 @@ private fun problemText(header: ExternalChatHeader, problem: ExternalProblem): P
     return when (problem) {
         is ExternalProblem.LinuxMissing -> stringResource(R.string.external_problem_linux_title) to (problem.reason ?: stringResource(R.string.agents_linux_missing_body))
         is ExternalProblem.NotInstalled -> stringResource(R.string.external_problem_missing_title, name) to
-            if (header.where is ExternalWhere.Phone) stringResource(R.string.external_problem_missing_phone, name) else stringResource(R.string.external_problem_missing_machine, name, machine)
+            missingBody(header, name, machine)
         is ExternalProblem.BadSystemCall -> stringResource(R.string.external_problem_syscall_title, name) to stringResource(R.string.external_problem_syscall_body, name)
         is ExternalProblem.Exited -> stringResource(R.string.external_problem_exited_title, name) to stringResource(R.string.external_problem_exited_body, problem.code)
         is ExternalProblem.Timeout -> stringResource(R.string.external_problem_timeout_title, name) to timeoutBody(name, problem.method)
@@ -97,6 +97,14 @@ private fun problemText(header: ExternalChatHeader, problem: ExternalProblem): P
         is ExternalProblem.Version -> stringResource(R.string.external_problem_version_title) to stringResource(R.string.external_problem_version_body, name, problem.version)
         is ExternalProblem.Failed -> stringResource(R.string.external_problem_failed_title, name) to problem.message
     }
+}
+
+/** Why the agent's program isn't there: not installed yet on the phone (or withdrawn, so it can't be), or on the computer. */
+@Composable
+private fun missingBody(header: ExternalChatHeader, name: String, machine: String): String = when {
+    header.where !is ExternalWhere.Phone -> stringResource(R.string.external_problem_missing_machine, name, machine)
+    header.spec.phoneWithdrawn -> stringResource(R.string.external_problem_withdrawn_phone, name)
+    else -> stringResource(R.string.external_problem_missing_phone, name)
 }
 
 /** What hung: the agent's start (initialize), opening the session, or another request. */
@@ -116,10 +124,11 @@ private fun problemStderr(problem: ExternalProblem): String = when (problem) {
     else -> ""
 }
 
-/** Set up Linux, Install (an agent missing from the phone), and Reconnect where trying again can help. */
+/** Set up Linux, Install (an agent missing from the phone, not a withdrawn one), and Reconnect where trying again can help. */
 @Composable
 private fun ProblemActions(header: ExternalChatHeader, problem: ExternalProblem, actions: ExternalChatActions, sheets: DockSheets) {
-    val installable = problem is ExternalProblem.NotInstalled && header.where is ExternalWhere.Phone && header.spec.runsOnPhone && !header.spec.custom
+    val installable = problem is ExternalProblem.NotInstalled && header.where is ExternalWhere.Phone && header.spec.runsOnPhone &&
+        !header.spec.phoneWithdrawn && !header.spec.custom
     ActionRow(contentPadding = PaddingValues()) {
         if (problem is ExternalProblem.LinuxMissing) Button(onClick = actions.onOpenLinux) { Text(stringResource(R.string.agents_set_up_linux)) }
         if (installable) Button(onClick = actions.onInstall) { Text(stringResource(R.string.agents_install)) }

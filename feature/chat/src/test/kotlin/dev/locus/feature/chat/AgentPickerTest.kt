@@ -165,6 +165,33 @@ class AgentPickerTest {
     }
 
     @Test
+    fun `a withdrawn agent not on the phone doesn't count as running there`() {
+        // Antigravity can't be installed on the phone any more (#780): SSH only, with Linux set up or not.
+        val agyOnly = AgentPickerData(agents = listOf(AgentRow(spec("antigravity-acp"), AgentPhoneStatus.DESKTOP_ONLY), AgentRow(spec("claude-acp"), AgentPhoneStatus.LINUX_MISSING)))
+        assertTrue(agyOnly.nowhere)
+        assertFalse(agyOnly.copy(hasMachines = true).nowhere)
+        // A copy already there runs on the phone.
+        assertFalse(agyOnly.copy(agents = listOf(AgentRow(spec("antigravity-acp"), AgentPhoneStatus.READY))).nowhere)
+    }
+
+    @Test
+    fun `a withdrawn agent runs on the phone only where a copy is, and never offers Install`() {
+        val agy = spec("antigravity-acp")
+        assertEquals(AgentAccess.NEEDS_COMPUTER, agentAccess(AgentRow(agy, AgentPhoneStatus.DESKTOP_ONLY), null))
+        assertEquals(AgentAccess.MACHINE, agentAccess(AgentRow(agy, AgentPhoneStatus.DESKTOP_ONLY), mac))
+        assertEquals(AgentAccess.PHONE, agentAccess(AgentRow(agy, AgentPhoneStatus.READY), null))
+        assertEquals(AgentAccess.BOTH, agentAccess(AgentRow(agy, AgentPhoneStatus.NEEDS_SIGN_IN), mac))
+        for (status in AgentPhoneStatus.entries) {
+            assertFalse(agentPickRows(AgentPickerData(agents = listOf(AgentRow(agy, status))), "").single().installable, status.name)
+            assertFalse(agentPickRows(AgentPickerData(agents = listOf(AgentRow(agy, status)), machine = mac), "").single().installable, status.name)
+        }
+        // Not on the phone and no computer: listed last, saying why, not under More agents.
+        val tab = agentTab(AgentPickerData(agents = listOf(AgentRow(agy, AgentPhoneStatus.DESKTOP_ONLY))), "")
+        assertEquals(listOf("antigravity-acp"), tab.unavailable.map { it.id })
+        assertTrue(tab.more.isEmpty())
+    }
+
+    @Test
     fun `a pick explains first, asks where when both can run, else starts`() {
         val codex = AgentRow(spec("codex-acp"), AgentPhoneStatus.READY)
 

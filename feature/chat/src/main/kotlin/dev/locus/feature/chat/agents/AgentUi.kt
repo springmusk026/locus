@@ -60,11 +60,12 @@ internal fun statusLabel(status: AgentPhoneStatus): Pair<String, Tone> = when (s
     AgentPhoneStatus.RUNNING -> stringResource(R.string.agents_status_running) to Tone.Live
 }
 
-/** Where an agent can run, in one line for its row. */
+/** Where an agent can run, in one line for its row: a withdrawn agent that isn't on the phone ([withdrawnHere]) only on a computer. */
 @Composable
-internal fun whereLine(spec: ExternalAgentSpec): String = when {
-    spec.custom -> spec.command
-    spec.runsOnPhone -> stringResource(R.string.agents_where_phone_or_computer)
+internal fun whereLine(row: AgentRow): String = when {
+    row.spec.custom -> row.spec.command
+    row.withdrawnHere -> stringResource(R.string.agents_where_computer_only)
+    row.spec.runsOnPhone -> stringResource(R.string.agents_where_phone_or_computer)
     else -> stringResource(R.string.agents_where_computer_only)
 }
 
