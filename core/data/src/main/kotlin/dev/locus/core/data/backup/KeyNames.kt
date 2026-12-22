@@ -36,6 +36,8 @@ internal object KeyNames {
     private val REFERENCE_WORDS = setOf(
         "file", "files", "path", "env", "name", "url", "uri", "dir", "id", "var", "type", "mode", "kind", "length", "size",
         "limit", "count", "max", "min", "timeout", "ttl", "format", "prefix", "endpoint", "host", "port", "header", "headers",
+        "audience", "jar", "algorithm", "alg", "version", "seconds", "secs", "minutes", "issuer", "scope", "scopes", "expiry",
+        "expires", "encoding", "provider", "enabled", "budget", "window",
     )
 
     /** After a credential's word, these still name the credential: `token_value`, `secret_b64`. */
@@ -124,10 +126,10 @@ internal object KeyValues {
     )
 
     /**
-     * `$NAME` (capitals, digits, `_`) or `${NAME}`: a variable set elsewhere, which holds no key here. `$up3rS3cret` is a
+     * `$NAME` (capitals, digits, `_`), `$db_password` (small letters with a `_`) or `${NAME}`: a variable set elsewhere, which holds no key here. `$up3rS3cret` is a
      * value: arguments are passed in single quotes, where nothing expands.
      */
-    private val PLACEHOLDER = Regex("""\$(?:[A-Z_][A-Z0-9_]{0,100}+|\{[A-Za-z_][A-Za-z0-9_]{0,100}+\})""")
+    private val PLACEHOLDER = Regex("""\$(?:[A-Z_][A-Z0-9_]{0,100}+|[a-z]{1,40}+(?:_[a-z]{1,40}+){1,5}+|\{[A-Za-z_][A-Za-z0-9_]{0,100}+\})""")
 
     /** `${NAME:-default}` (or `-`, `=`, `:=`, `+`, `?`): the default can be the key itself. */
     private val WITH_DEFAULT = Regex("""\$\{([A-Za-z_][A-Za-z0-9_]{0,100}+)(:?[-=+?])([^}]{0,4000}+)\}""")

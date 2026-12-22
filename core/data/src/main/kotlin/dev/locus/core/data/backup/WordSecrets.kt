@@ -22,7 +22,7 @@ internal sealed interface Expect {
 }
 
 /** A harmless value a flag's value may be: npx's `-p @scope/pkg`, a key file's path, a git revision. */
-internal enum class Keep { NOTHING, PACKAGE, PATH, REVISION }
+internal enum class Keep { NOTHING, PACKAGE, PATH, REVISION, HEADER_NAME }
 
 /**
  * A word as cleaned: [value] is its new value (null when it stays as it is), and its first [kept] characters are
@@ -79,12 +79,19 @@ internal class WordSecrets(private val depth: Int, strictJson: Boolean = true) {
         val prefix = value.substring(0, 2)
         val takesValue = !rest.startsWith("=")
         val judged = when (value[1]) {
-            'p' -> if (takesValue && !rest.all { it.isLetter() || it == '-' }) Judged(if (keeps(Keep.PACKAGE, rest)) null else values.under(NameKind.KEY, rest)) else null
+            'p' -> if (takesValue) attachedKey(rest) else null
             'H' -> if (':' in rest) header(rest) else null
             'u' -> if (takesValue && ':' in rest) Judged(user(rest)) else null
             else -> if (ASSIGNMENT.matches(rest)) word(rest) else null
         } ?: return null
         return Judged(prefix + (judged.value ?: rest), kept = prefix, next = judged.next)
+    }
+
+    /** What follows `-p` in one word: a key, unless it's letters only (`-port`, a name) or a package. */
+    private fun attachedKey(rest: String): Judged? = when {
+        rest.all { it.isLetter() || it == '-' } -> null
+        keeps(Keep.PACKAGE, rest) -> Judged(null)
+        else -> Judged(values.under(NameKind.KEY, rest))
     }
 
     /** `--name`, `--name=value`, `-name=value`. */
@@ -112,7 +119,7 @@ internal class WordSecrets(private val depth: Int, strictJson: Boolean = true) {
         return when {
             bare.startsWith("no-") -> Expect.Word
             // `--auth-header "Token …"`: the header's own name says it's a credential.
-            isHeaderFlag(bare) -> if (headerCredential(bare)) Expect.Value(NameKind.KEY) else Expect.Header
+            isHeaderFlag(bare) -> if (headerCredential(bare)) Expect.Value(NameKind.KEY, Keep.HEADER_NAME) else Expect.Header
             bare == "u" || bare == "user" -> Expect.User
             bare == "p" -> Expect.Value(NameKind.KEY, Keep.PACKAGE)
             bare in REVISIONS -> Expect.Value(NameKind.PLAIN, Keep.REVISION)
@@ -158,7 +165,7 @@ internal class WordSecrets(private val depth: Int, strictJson: Boolean = true) {
     companion object {
         private const val ATTACHED = "pHue"
         private val FLAG = Regex("""--?[A-Za-z][A-Za-z0-9_.-]{0,100}+(?:=[\s\S]*+)?""")
-        private val PLAIN_FLAG = Regex("""-[A-Za-z]|--?[a-z]{2,30}+(?:[-_][a-z]{1,30}+){0,8}+""")
+        private val PLAIN_FLAG = Regex("""-[A-Za-z]|-[a-z]{2,7}+|--[a-z]{2,30}+(?:[-_][a-z]{1,30}+){0,8}+""")
 
         /**
          * Whether [value], where a key is expected, is the next flag instead: a flag of plain words (`--verbose`, `-y`)
@@ -170,6 +177,7 @@ internal class WordSecrets(private val depth: Int, strictJson: Boolean = true) {
         private val HEADER = Regex("""([A-Za-z][A-Za-z0-9_-]{0,100}+):([ \t]*+)([\s\S]*+)""")
 
         private val UID_GID = Regex("\\d{1,10}+:\\d{1,10}+")
+        private val HEADER_NAME = Regex("[A-Za-z]{1,30}+(?:-[A-Za-z]{1,30}+){1,6}+")
         private val HEX_REVISION = Regex("[0-9a-f]{7,12}|[0-9a-f]{40}")
         private val REVISIONS = setOf("rev", "ref", "commit", "sha", "branch", "revision")
         private val NOT_KEY_FILES = setOf("api", "password", "passwd", "pass", "pwd", "token", "secret", "access")
@@ -180,6 +188,7 @@ internal class WordSecrets(private val depth: Int, strictJson: Boolean = true) {
             Keep.PACKAGE -> value.startsWith("/") || (value.startsWith("@") && '/' in value)
             Keep.PATH -> listOf("/", "./", "../", "~/").any(value::startsWith)
             Keep.REVISION -> HEX_REVISION.matches(value)
+            Keep.HEADER_NAME -> HEADER_NAME.matches(value)
         }
 
         /** `--ssh-key`, `--tls-key`: a key file's name, whose value may be its path; not an API key's or a password's. */

@@ -319,8 +319,10 @@ class PendingRestore internal constructor(
                 // Nothing to roll back to: there's nothing to wait for.
                 fs.delete(unconfirmed)
             }
-            // Final now: read before the stage goes, said once the old copies are gone (it can never hold the cleanup up).
+            // Final now, so what was left out is said from here on. Written before the stage goes, so a stop part-way can't
+            // lose it; a failure (a full disk) never holds the cleanup up, and is tried again once that has freed space.
             missing = runCatching { missingStaged.takeIf { it.isFile }?.readText() }.getOrNull()
+            if (missing?.let { names -> runCatching { publishMissing(names) }.isSuccess } == true) missing = null
             targets.values.forEach { old(it).takeIf(File::exists)?.let(fs::delete) }
             // The journal goes before the stage, so a stop part-way never leaves a journal without COMMITTED.
             fs.delete(journal)

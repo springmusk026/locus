@@ -199,8 +199,11 @@ private class CommandRun(private val depth: Int) {
         const val QUOTES = "\"'"
         val WORDS = Regex("\\S++")
 
-        /** Where JSON starts inside an argument: a `{` or `[` that starts a word, then a quote or another bracket. */
-        val JSON_START = Regex("""(?<!\S)[\[{](?=[ \t]{0,20}+["\[{\]}])""")
+        /**
+         * Where JSON starts inside an argument: a `{` that starts a word, then a quote, or a `[` with a quote, a brace or
+         * another list right after it. A shell's `[ "$X" = 1 ]` and `[[ … ]]` have a blank there.
+         */
+        val JSON_START = Regex("""(?<!\S)(?:\{(?=[ \t]{0,20}+["}])|\[(?=["{\]]|\[["{\]\[0-9]))""")
         val SHELLS = setOf("sh", "bash", "zsh", "dash", "ash", "ksh", "mksh")
 
         /** A shell's flags that include `-c`: the next word is a command line. */

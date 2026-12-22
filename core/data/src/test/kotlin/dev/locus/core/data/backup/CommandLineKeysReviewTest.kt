@@ -88,6 +88,24 @@ class CommandLineKeysReviewTest {
     }
 
     @Test
+    fun `a shell's tests, settings about a token and addresses with a port stay`() {
+        listOf(
+            "bash -c 'if [ \"\$X\" = 1 ]; then npx srv; fi'", "bash -c 'if [[ \"\$X\" == y ]]; then srv; fi'",
+            "srv --token-audience https://api.example --cookie-jar /tmp/c --signature-algorithm RS256 --api-key-header X-API-Key",
+            "TOKEN_REFRESH_SECONDS=300 srv", "srv --password \$db_password", "srv http://gitea:3000/org/repo@abc1234 http://mcp:8080/users/@me",
+        ).forEach(::kept)
+    }
+
+    @Test
+    fun `a long hex token isn't taken for a git revision, nor a dashed word for a flag`() {
+        val hex = "a94a8fe5ccb19ba61c4c0873d391e987982fbbd3"
+        gone("srv https://h.example/cb#$hex https://h.example/u@$hex", emptyList(), hex)
+        gone("srv --token -abcdefghij", emptyList(), "abcdefghij")
+        gone("srv --auth-header abc123def", emptyList(), "abc123def")
+        gone("srv postgresql://first.last:12/x9@db", emptyList(), "12/x9")
+    }
+
+    @Test
     fun `finding 7 - a file with a duplicate member is written as parsed`() {
         val bytes = """{"id":"x","kind":"mcp","name":"X","description":"d","local":{"command":"srv --api-key abc123"},"local":{"command":"srv"}}"""
         val out = ConnectorAddresses.scrubFile(bytes.encodeToByteArray())!!.decodeToString()

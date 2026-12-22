@@ -23,25 +23,30 @@ internal object AddressSecrets {
     /** A host and its port, if any: a name, an IPv6 address in brackets, or a variable in either place. */
     private val HOST = Regex("""(?:\[[0-9A-Fa-f:.%]{2,60}+\]|[^:\[\]]*+)(?::(?:\d{0,5}+|\$[^:]{1,100}+))?""")
 
-    private val USER_DIGITS = Regex("[A-Za-z0-9_-]{1,100}+:\\d{1,5}+")
+    private val USER_DIGITS = Regex("[A-Za-z0-9_.-]{1,100}+:\\d{1,5}+")
 
-    /** A git revision after `@` or `#` (`…/repo@3f9a2b1c`), which isn't a key. */
-    private val REVISION = Regex("[0-9a-f]{7,12}|[0-9a-f]{40}")
+    /** A git repository's address and the revision at its end (`git+https://…/repo@3f9a2b1c`), which isn't a key. */
+    private val GIT_REVISION = Regex("""((?:git\+[a-z]{2,6}+://|https://(?:github|gitlab|bitbucket|codeberg)\.[a-z]{2,4}+/)[^\s@#?]{1,500}+)([@#](?:[0-9a-f]{40}|[0-9a-f]{7,12}))""")
 
     /** An address in free text: a scheme, `://`, then up to the next space or quote, without a sentence's last punctuation. */
     val ADDRESS = Regex("""[A-Za-z][A-Za-z0-9+.-]{0,31}+://[^\s"'<>]*[^\s"'<>.,;:!?)\]]""")
 
     /** [url] cleaned; anything that isn't an address as it was. */
     fun scrub(url: String, depth: Int = 0): String {
+        val git = GIT_REVISION.matchEntire(url) ?: return address(url, depth)
+        return address(git.groupValues[1], depth) + git.groupValues[2]
+    }
+
+    private fun address(url: String, depth: Int): String {
         val schemeEnd = url.indexOf(SCHEME_END).takeIf { it > 0 }?.plus(SCHEME_END.length) ?: return url
         val rest = url.substring(schemeEnd)
         val authorityEnd = rest.indexOfFirst { it == '/' || it == '?' || it == '#' }.let { if (it < 0) rest.length else it }
         val authority = rest.substring(0, authorityEnd).substringAfterLast('@')
         val tail = rest.substring(authorityEnd)
         // `user:pa/ss@host`, a password not percent-encoded: where it ends can't be read, so all after the scheme goes.
-        // `admin:12345/x@db`: a password of digits reads as a port; a name with no dot that isn't localhost can't be a host.
+        // `postgresql://admin:12345/x@db`: a password of digits reads as a port. Not a web address: `http://gitea:3000/org/repo@v2`.
         val digitsPassword = '@' in tail.substringBefore('?').substringBefore('#') && USER_DIGITS.matches(authority) &&
-            !authority.startsWith("localhost:")
+            !url.startsWith("http") && !authority.startsWith("localhost:")
         val cleaned = if ('@' in tail && (!HOST.matches(authority) || digitsPassword)) REMOVED else authority + afterHost(tail, depth)
         return url.substring(0, schemeEnd) + cleaned
     }
@@ -57,7 +62,6 @@ internal object AddressSecrets {
 
     /** A fragment: `name=value&…` like a query (OAuth's `#access_token=…`), else one part. */
     private fun fragment(text: String, depth: Int): String = when {
-        REVISION.matches(text) -> text
         '=' in text -> parameters(text, depth)
         keyIn(text) -> REMOVED
         else -> text
@@ -80,9 +84,7 @@ internal object AddressSecrets {
 
     /** Whether [part] (a path part, a parameter's value) is a key or holds one, as written or percent-decoded. */
     private fun keyIn(part: String): Boolean = ConnectorAddresses.looksLikeKey(part) ||
-        listOf(part, decoded(part)).any { text ->
-            text.split(PART_BREAK).any { p -> ConnectorAddresses.looksLikeKey(p) && !('@' in text && REVISION.matches(p)) }
-        }
+        listOf(part, decoded(part)).any { text -> text.split(PART_BREAK).any(ConnectorAddresses::looksLikeKey) }
 
     private fun decoded(text: String): String =
         if ('%' in text || '+' in text) runCatching { URLDecoder.decode(text, Charsets.UTF_8.name()) }.getOrDefault(text) else text
