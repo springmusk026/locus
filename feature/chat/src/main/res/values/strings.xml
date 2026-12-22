@@ -53,6 +53,10 @@
     <string name="chat_error_reasoning_only">%1$s returned only its reasoning, no answer. Locus asked once more and got the same. Try again, or pick another model.</string>
     <string name="chat_error_empty_reply">%1$s returned an empty reply. Locus asked once more and got the same. Try again, or pick another model.</string>
     <string name="chat_error_output_limit_no_answer">%1$s reached its output limit before it gave an answer, most likely while reasoning. Lower the reasoning effort, or pick another model.</string>
+    <string name="chat_error_model_switched_off">%1$s switched off %2$s on %3$s. Its replacement is %4$s.</string>
+    <string name="chat_error_model_switched_off_no_day">%1$s switched off %2$s. Its replacement is %3$s.</string>
+    <string name="chat_error_model_planned_off">%1$s planned to switch off %2$s by the end of %3$s, and it now says the model can\'t be found. Its replacement is %4$s.</string>
+    <string name="chat_error_model_planned_off_no_day">%1$s planned to switch off %2$s, and it now says the model can\'t be found. Its replacement is %3$s.</string>
     <string name="chat_error_schema_failed">%1$s couldn\'t write a tool call that fits the tool\'s format, and trying again didn\'t help. Nothing from that reply was run. Try again, reword the request, or pick another model.</string>
     <string name="chat_error_unknown_stop">%1$s ended the reply in a way Locus doesn\'t know (%2$s), so its tool calls weren\'t run. Try again, or pick another model.</string>
     <string name="chat_error_data_retention">%1$s only works with 30-day data retention, and it\'s off for this API key\'s organization or workspace. Turn it on in the Claude Console under Data retention, use a key from a workspace that has it, or switch to Claude Opus 5.5, which doesn\'t need it.</string>

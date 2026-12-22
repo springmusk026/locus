@@ -7,7 +7,13 @@ package dev.locus.core.llm
  *
  * [values] hold, in order, what each [Kind] names: most start with the provider's name.
  */
-data class LlmErrorText(val kind: Kind, val values: List<String> = emptyList(), val resetsAt: Long? = null) {
+data class LlmErrorText(
+    val kind: Kind,
+    val values: List<String> = emptyList(),
+    val resetsAt: Long? = null,
+    /** For [Kind.MODEL_SWITCHED_OFF] and [Kind.MODEL_PLANNED_OFF]: the retirement day (ISO `2027-01-14`), which screens write in the user's format. */
+    val day: String? = null,
+) {
 
     enum class Kind {
         /** Provider, status, the provider's own words. */
@@ -113,6 +119,12 @@ data class LlmErrorText(val kind: Kind, val values: List<String> = emptyList(), 
         /** The model's label: its reply reached the output limit before any answer. */
         OUTPUT_LIMIT_NO_ANSWER,
 
+        /** Maker, model, replacement, with [day]: the maker switched the model off on that day, and the request found no model (#781). */
+        MODEL_SWITCHED_OFF,
+
+        /** Maker, model, replacement, with [day]: the maker planned to switch it off by the end of that month, and the request found no model. */
+        MODEL_PLANNED_OFF,
+
         /** The model id: its tool call never fit the tool's strict schema (`schema_enforcement_failed`), also when asked again. */
         SCHEMA_FAILED,
 
@@ -182,6 +194,7 @@ data class LlmErrorText(val kind: Kind, val values: List<String> = emptyList(), 
             Kind.REASONING_ONLY -> "${v[0]} returned only its reasoning, no answer. Locus asked once more and got the same. Try again, or pick another model."
             Kind.EMPTY_REPLY -> "${v[0]} returned an empty reply. Locus asked once more and got the same. Try again, or pick another model."
             Kind.OUTPUT_LIMIT_NO_ANSWER -> "${v[0]} reached its output limit before it gave an answer, most likely while reasoning. Lower the reasoning effort, or pick another model."
+            Kind.MODEL_SWITCHED_OFF, Kind.MODEL_PLANNED_OFF -> retired(kind, v, day)
             Kind.SCHEMA_FAILED, Kind.UNKNOWN_STOP, Kind.DATA_RETENTION -> anthropic(kind, v)
         }
     }
@@ -205,6 +218,21 @@ data class LlmErrorText(val kind: Kind, val values: List<String> = emptyList(), 
                 "Add credits or raise the limit in your $provider account, then try again."
 
         fun dailyQuota(provider: String, detail: String) = "$provider: $detail\nThis is a daily quota, so retrying now won't help."
+
+        /** "14 January 2027", the way Locus's English writes a day; null for a missing or unreadable [day]. */
+        fun englishDay(day: String?, pattern: String): String? = day?.let { d ->
+            runCatching { java.time.LocalDate.parse(d).format(java.time.format.DateTimeFormatter.ofPattern(pattern, java.util.Locale.ENGLISH)) }.getOrNull()
+        }
+
+        fun retired(kind: Kind, v: List<String>, day: String?) =
+            if (kind == Kind.MODEL_PLANNED_OFF) plannedOff(v[0], v[1], v[2], day) else switchedOff(v[0], v[1], v[2], day)
+
+        fun switchedOff(maker: String, model: String, replacement: String, day: String?) =
+            "$maker switched off $model${englishDay(day, "d MMMM yyyy")?.let { " on $it" }.orEmpty()}. Its replacement is $replacement."
+
+        fun plannedOff(maker: String, model: String, replacement: String, day: String?) =
+            "$maker planned to switch off $model${englishDay(day, "MMMM yyyy")?.let { " by the end of $it" }.orEmpty()}, " +
+                "and it now says the model can't be found. Its replacement is $replacement."
 
         fun unsupported(param: String?, message: String?) =
             "ChatGPT's plan doesn't support part of this request${param?.let { " ($it)" }.orEmpty()}: ${message.orEmpty()}".trimEnd(':', ' ')
