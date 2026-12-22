@@ -2208,6 +2208,7 @@
     <string name="agent_voice_question_tap">Responda na tela.</string>
     <string name="agent_voice_link_asks">%1$s pede que você abra um link. Ele está na tela.</string>
     <string name="agent_voice_secret_asks">%1$s pede uma senha, um token ou uma chave. Digite na tela; a voz não recebe isso.</string>
+    <string name="agent_voice_maybe_secret_asks">%1$s pergunta algo que pode ser uma senha ou uma chave. Responda na tela; a voz não recebe isso.</string>
     <string name="agent_voice_fill_reason">Confira a resposta no cartão e depois toque em Enviar.</string>
     <string name="agent_voice_tap_reason">Responda no cartão abaixo.</string>
     <string name="agent_voice_sign_in">%1$s não fez login. Volte ao chat para entrar.</string>

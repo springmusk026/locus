@@ -1,14 +1,15 @@
 package dev.locus.feature.chat.agents
 
-import dev.locus.core.data.acp.AcpElicitField
 import dev.locus.core.data.acp.AcpElicitation
 import dev.locus.core.data.acp.AcpOptionKind
 import dev.locus.core.data.acp.ExternalAgentSession
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalPermission
 import dev.locus.core.data.acp.ExternalQuestion
+import dev.locus.core.data.acp.SecretLevel
 import dev.locus.feature.chat.SpeechPaths
 import dev.locus.feature.chat.SpeechText
+import dev.locus.feature.chat.SpeechWords
 import dev.locus.feature.chat.voice.GateKind
 import dev.locus.feature.chat.voice.VoiceGate
 import dev.locus.feature.chat.voice.VoiceWords
@@ -29,12 +30,17 @@ internal fun permissionKey(permission: ExternalPermission): String = PERMISSION 
 internal fun questionKey(question: ExternalQuestion): String = QUESTION + question.id
 
 /**
- * What refusing [permission] by voice answers: the agent's "reject once" (never "reject always"), Locus's own Deny for
- * its settings question, or null, which cancels the request, when the agent offers neither.
+ * What refusing [permission] by voice answers: the agent's "reject once", Locus's own Deny only for Locus's own question
+ * ([ExternalPermission.fromLocus]), or null, which cancels the request, when there's neither. Never an id that another
+ * option shares unless that one rejects once too: answering "reject always" or an allow by voice must be impossible
+ * even when an agent gives two options one id (#833).
  */
-internal fun denyOption(permission: ExternalPermission): String? =
-    permission.options.firstOrNull { it.kind == AcpOptionKind.REJECT_ONCE }?.id
-        ?: permission.options.firstOrNull { it.id == ExternalAgentSession.REJECT }?.id
+internal fun denyOption(permission: ExternalPermission): String? {
+    val options = permission.options
+    fun once(id: String) = options.filter { it.id == id }.all { it.kind == AcpOptionKind.REJECT_ONCE || (it.kind == null && permission.fromLocus) }
+    return options.firstOrNull { it.kind == AcpOptionKind.REJECT_ONCE && once(it.id) }?.id
+        ?: options.firstOrNull { permission.fromLocus && it.id == ExternalAgentSession.REJECT && once(it.id) }?.id
+}
 
 /** "Claude Code asks to run: npm test. To refuse, say no. Allowing needs a tap on the screen." Credentials aren't said. */
 internal fun permissionPrompt(permission: ExternalPermission, agentName: String, words: AgentVoiceWords = AgentVoiceWords(), link: String = SpeechText.LINK): String {
@@ -46,7 +52,8 @@ internal fun permissionPrompt(permission: ExternalPermission, agentName: String,
 
 /**
  * The question and its choices, and what voice can do about it: fill in the one choice or short text (Send stays a
- * tap), or only point at the card. A link's address isn't read, and a password, token or key is never asked aloud.
+ * tap), or only point at the card. A link's address isn't read, and a question for a password, token or key, or one that
+ * may be and would take a spoken text ([voiceSecret]), is announced without its words.
  */
 private fun questionGate(question: ExternalQuestion, agentName: String, words: AgentVoiceWords, voice: VoiceWords): VoiceGate {
     val request = question.request
@@ -56,7 +63,8 @@ private fun questionGate(question: ExternalQuestion, agentName: String, words: A
     val fillable = voiceFillable(request)
     val prompt = when {
         request.mode == AcpElicitation.Mode.URL -> words.fill(words.linkAsks, agentName)
-        request.secret || request.fields.any { it is AcpElicitField.Text && it.secret } -> words.fill(words.secretAsks, agentName)
+        voiceSecret(request) == SecretLevel.CERTAIN -> words.fill(words.secretAsks, agentName)
+        voiceSecret(request) == SecretLevel.MAYBE -> words.fill(words.maybeSecretAsks, agentName)
         fillable -> listOfNotNull(sentence(asks), choicesLine(request, words, voice), words.questionSay).joinToString(" ")
         else -> "${sentence(asks)} ${words.questionTap}"
     }
@@ -73,10 +81,13 @@ private fun choicesLine(request: AcpElicitation, words: AgentVoiceWords, voice: 
 
 /** [text] as one spoken line: Markdown out, addresses as [link], paths as file names; [cap]: about [MAX_LINE] characters. */
 internal fun spokenLine(text: String, cap: Boolean = true, link: String = SpeechText.LINK): String {
-    val line = SpeechPaths.forSpeech(SpeechText.prepare(text), link).replace('\n', ' ').replace(SPACES, " ").trim().trimEnd('.')
+    val line = SpeechPaths.forSpeech(SpeechText.prepare(text, SpeechWords(link = link)), link).replace('\n', ' ').replace(SPACES, " ").trim().trimEnd('.')
     if (!cap || line.length <= MAX_LINE) return line
     return line.take(MAX_LINE).substringBeforeLast(' ').trimEnd(',', ';', ':') + "…"
 }
+
+/** What voice says it filled in: as it is (no Markdown reading: "> 1 GB" stays), addresses as [link], paths as file names. */
+internal fun echoLine(text: String, link: String): String = SpeechPaths.forSpeech(text, link).replace(SPACES, " ").trim()
 
 private fun sentence(text: String): String = if (text.lastOrNull() in SENTENCE_ENDS) text else "$text."
 

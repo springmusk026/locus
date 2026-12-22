@@ -2149,6 +2149,7 @@
     <string name="agent_voice_question_tap">Answer it on the screen.</string>
     <string name="agent_voice_link_asks">%1$s asks you to open a link. It\'s on the screen.</string>
     <string name="agent_voice_secret_asks">%1$s asks for a password, token or key. Enter it on the screen; voice doesn\'t take it.</string>
+    <string name="agent_voice_maybe_secret_asks">%1$s asks something that may be a password or key. Answer it on the screen; voice doesn\'t take it.</string>
     <string name="agent_voice_fill_reason">Check the answer on the card, then tap Send.</string>
     <string name="agent_voice_tap_reason">Answer on the card below.</string>
     <string name="agent_voice_sign_in">%1$s isn\'t signed in. Go back to the chat to sign in.</string>
