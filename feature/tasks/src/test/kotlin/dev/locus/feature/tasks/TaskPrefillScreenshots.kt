@@ -26,7 +26,7 @@ class TaskPrefillScreenshots : ScreenshotTest() {
     fun tearDown() = scope.cancel()
 
     /** Thursday 3 December 2026, 10:00 in Lisbon: the next runs read the same every time. */
-    private fun vm() = TestGraph(scope).let { g -> TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io) }.also {
+    private fun vm() = TestGraph(scope).let { g -> main.own(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io)) }.also {
         val zone = java.time.ZoneId.of("Europe/Lisbon")
         it.zone = { zone }
         it.clock = { java.time.LocalDateTime.of(2026, 12, 3, 10, 0).atZone(zone).toInstant().toEpochMilli() }

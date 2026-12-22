@@ -72,7 +72,7 @@ class EngineStopNoticeTest {
         NativeCrashGuard(dir, { _, _ -> ExitCause.NATIVE_CRASH }, { 1 }).begin("gemma-4-e2b", Accelerator.GPU, NativePhase.LOAD)
 
         val guard = NativeCrashGuard(dir, { _, _ -> ExitCause.NATIVE_CRASH }, { 2 })
-        val vm = EngineStopNoticeViewModel(guard)
+        val vm = main.own(EngineStopNoticeViewModel(guard))
         val shown = withTimeout(5_000) { vm.notice.first { it != null } }!!
         assertEquals("gemma-4-e2b", shown.modelId)
         assertEquals(true, shown.gpuTurnedOff)
