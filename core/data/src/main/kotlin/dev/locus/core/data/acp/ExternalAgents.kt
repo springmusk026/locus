@@ -673,7 +673,6 @@ class ExternalAgents @Inject constructor(
         // Back in the chat before its agent was stopped: it keeps running.
         leaving.remove(chatId)?.cancel()
         sessions[chatId]?.let { return@withLock it }
-        // A chat whose conversation is gone, however it went: its Linux copies too. A chat given back to Locus keeps them.
         transcripts.sweepOnce { withContext(Dispatchers.IO) { agentFiles.sweep { id -> conversations.get(id) != null } } }
         val row = transcripts.row(chatId) ?: return@withLock null
         val s = settings.current()
@@ -747,10 +746,7 @@ class ExternalAgents @Inject constructor(
     suspend fun transcript(chatId: String): ExternalTranscript? =
         sessions[chatId]?.state?.value?.transcript ?: transcripts.row(chatId)?.let { transcripts.read(chatId, it.transcript) }
 
-    /**
-     * Deletes the chat: stops its agent, then its rows (the transcript goes with the conversation), and the copies
-     * of Linux files Locus made for it ([AgentFileResolver.forget]).
-     */
+    /** Deletes the chat: stops its agent, then its rows (the transcript goes with the conversation) and its copies of Linux files. */
     suspend fun delete(chatId: String) = sessionLock.withLock {
         // Under the sessions' lock: an [open] of this chat (its screen, a notification's tap) can't make a session for it
         // mid-delete and start its agent again.

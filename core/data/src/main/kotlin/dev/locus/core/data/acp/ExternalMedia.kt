@@ -352,7 +352,7 @@ class AgentFileResolver(private val workspace: Workspace, private val paths: Lin
 
     /**
      * Removes the copies of Linux files of chats that are gone (a delete killed or cancelled after the chat's rows
-     * went, a restored backup): `linux/` in each folder of `inbox/agents/` named by a chat id [exists] says is gone.
+     * went, a restored backup), but not of one given back to Locus, whose conversation stays: `linux/` in each folder of `inbox/agents/` named by a chat id [exists] says is gone.
      * Nothing else: not a folder with another name, nor anything beside `linux/`. Safe to run again.
      */
     suspend fun sweep(exists: suspend (String) -> Boolean) {
