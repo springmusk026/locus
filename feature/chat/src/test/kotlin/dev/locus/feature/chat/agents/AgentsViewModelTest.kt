@@ -83,7 +83,8 @@ class AgentsViewModelTest {
         val state = s.until { true }
         assertEquals(AgentCatalog.builtIn.map { it.id }, state.agents.map { it.spec.id })
         state.agents.forEach { row ->
-            val expected = if (row.spec.runsOnPhone) AgentPhoneStatus.LINUX_MISSING else AgentPhoneStatus.DESKTOP_ONLY
+            // Without Linux, one that can't be installed there (a withdrawn one too) is for a desktop.
+            val expected = if (row.spec.phoneInstall != null) AgentPhoneStatus.LINUX_MISSING else AgentPhoneStatus.DESKTOP_ONLY
             assertEquals(expected, row.status, row.spec.id)
             assertFalse(row.signedIn, row.spec.id)
         }
