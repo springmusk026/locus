@@ -6,6 +6,7 @@ import dev.locus.core.datastore.DataStoreFiles
 import dev.locus.core.model.FileTrees
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.delay
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -299,23 +300,34 @@ class PendingRestore internal constructor(
 
     /**
      * Opens the restored database with [open] (any query through Room: it runs the migrations and checks the
-     * schema), once, at startup. When it works, the old copies are deleted ([databaseOpened]). When it throws,
-     * that's recorded and the next start rolls the restore back. Each try is counted before it starts: a process
+     * schema) at startup. When it works, the old copies are deleted ([databaseOpened]). It's tried [attempts] times,
+     * with [pause] between them, so a passing error (the disk full for a moment) doesn't undo a restore whose data
+     * then works; only when every attempt throws is that recorded, and the next start rolls the restore back. Each
+     * start is counted once, before its first attempt: a process
      * that died during it (a crash in Room on another thread, say) counts as a try, and after [MAX_OPEN_TRIES]
      * of them the restore is rolled back too. A start that never gets this far (killed before, or a crash
      * elsewhere first) isn't counted. Does nothing when no restore is waiting. Returns false if the open failed.
      */
-    suspend fun confirmDatabase(open: suspend () -> Unit): Boolean {
+    suspend fun confirmDatabase(
+        attempts: Int = OPEN_ATTEMPTS,
+        pause: suspend () -> Unit = { delay(OPEN_RETRY_MS) },
+        open: suspend () -> Unit,
+    ): Boolean {
         if (!databaseUnconfirmed()) return true
         val tries = (openRecord()?.first ?: 0) + 1
         fs.write(unconfirmed, "$tries")
-        val failure = try {
-            open()
-            null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            e
+        var failure: Exception? = null
+        for (attempt in 1..attempts.coerceAtLeast(1)) {
+            if (attempt > 1) pause()
+            failure = try {
+                open()
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e
+            }
+            if (failure == null) break
         }
         if (failure == null) {
             databaseOpened()
@@ -475,6 +487,10 @@ class PendingRestore internal constructor(
 
         /** Tries at opening a restored database that never finished before the restore is rolled back. */
         internal const val MAX_OPEN_TRIES = 3
+
+        /** Attempts at opening the restored database in one start, and the pause between them. */
+        private const val OPEN_ATTEMPTS = 3
+        private const val OPEN_RETRY_MS = 2_000L
         internal const val OLD_SUFFIX = ".restore-old"
 
         /** What [setAside] appends to the stage's name, before a unique number. */

@@ -300,6 +300,8 @@ class BackupManager @Inject constructor(
      * Does nothing on any other start. Returns false if the open failed.
      */
     suspend fun confirmRestoredDatabase(): Boolean = withContext(Dispatchers.IO) {
+        // schemaVersion reads through Room's own connection pool (useReaderConnection), so its first connection runs
+        // Room's open: the migrations and the schema's identity check, which throw for a database it can't use.
         confirming.withLock { runCatching { pending.confirmDatabase { database.schemaVersion() } }.getOrDefault(false) }
     }
 
