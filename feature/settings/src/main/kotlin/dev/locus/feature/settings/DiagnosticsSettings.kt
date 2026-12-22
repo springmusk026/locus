@@ -236,7 +236,7 @@ private fun MemoryRow(memory: MemoryReading?) {
     ListRow(
         title = stringResource(R.string.settings_diagnostics_memory_title),
         subtitle = memoryLines(LocalResources.current, memory).joinToString("\n"),
-        subtitleMaxLines = 4,
+        subtitleMaxLines = 8,
         titleMaxLines = 2,
         leading = { IconTile(LocusIcons.Gauge) },
     )

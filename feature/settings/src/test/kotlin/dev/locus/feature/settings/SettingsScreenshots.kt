@@ -413,7 +413,7 @@ class SettingsScreenshots : ScreenshotTest() {
             dev.locus.feature.settings.ondevice.OfferCheck.Ready(
                 dev.locus.core.ondevice.gguf.GgufOffer(
                     "Qwen3 4B Instruct", "Qwen3-4B-Q4_K_M.gguf", "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/f6d5376/Qwen3-4B-Q4_K_M.gguf",
-                    2_500_000_000, "a".repeat(64), "unsloth/Qwen3-4B-GGUF@f6d5376", "apache-2.0", quant = "Q4_K_M", sizeLabel = "4B", tools = true,
+                    2_500_000_000, null, "unsloth/Qwen3-4B-GGUF@f6d5376", "apache-2.0", quant = "Q4_K_M", sizeLabel = "4B", tools = true,
                     ramBytes = 4_100_000_000, anonymousBytes = 3_400_000_000,
                 ),
                 warning = null,
@@ -1097,7 +1097,7 @@ class SettingsScreenshots : ScreenshotTest() {
     // Diagnostics: an entry opened, and Clear's confirmation.
 
     @Test fun diagnosticsExpanded() = snapAfter("settings-diagnostics-expanded", listOf(Step.Tap("Crash in ChatViewModel")), heightDp = 1600) { DiagnosticsSettings(diagnostics, onBack = {}, onShare = {}, onClear = {}) }
-    @Test fun diagnosticsClear() = snapAfter("settings-diagnostics-clear-confirm", listOf(Step.Tap("Clear")), heightDp = 2000) { DiagnosticsSettings(diagnostics, onBack = {}, onShare = {}, onClear = {}) }
+    @Test fun diagnosticsClear() = snapAfter("settings-diagnostics-clear-confirm", listOf(Step.Tap("Clear")), heightDp = 2400) { DiagnosticsSettings(diagnostics, onBack = {}, onShare = {}, onClear = {}) }
 
     // Voice: interrupt by speaking off, and each kind of recognizer the phone can have.
 

@@ -482,7 +482,7 @@
     <string name="settings_diagnostics_wake_title">Screen-off time, last 24 hours</string>
     <string name="settings_diagnostics_wake_subtitle">%1$d min of %2$d min</string>
     <string name="settings_diagnostics_memory_section">Memory</string>
-    <string name="settings_diagnostics_memory_title">Locus\'s memory now</string>
+    <string name="settings_diagnostics_memory_title">Locus\'s memory</string>
     <string name="settings_diagnostics_memory_reading">Reading…</string>
     <string name="settings_diagnostics_memory_unreadable">Couldn\'t read</string>
     <string name="settings_diagnostics_memory_now">%1$s MB now</string>

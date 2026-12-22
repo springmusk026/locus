@@ -490,7 +490,7 @@
     <string name="settings_diagnostics_wake_title">Tempo com a tela desligada, últimas 24 horas</string>
     <string name="settings_diagnostics_wake_subtitle">%1$d min de %2$d min</string>
     <string name="settings_diagnostics_memory_section">Memória</string>
-    <string name="settings_diagnostics_memory_title">Memória do Locus agora</string>
+    <string name="settings_diagnostics_memory_title">Memória do Locus</string>
     <string name="settings_diagnostics_memory_reading">Lendo…</string>
     <string name="settings_diagnostics_memory_unreadable">Não foi possível ler</string>
     <string name="settings_diagnostics_memory_now">%1$s MB agora</string>

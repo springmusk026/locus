@@ -466,7 +466,7 @@
     <string name="settings_diagnostics_wake_title">息屏运行时间（过去 24 小时）</string>
     <string name="settings_diagnostics_wake_subtitle">%1$d / %2$d 分钟</string>
     <string name="settings_diagnostics_memory_section">内存</string>
-    <string name="settings_diagnostics_memory_title">Locus 当前内存</string>
+    <string name="settings_diagnostics_memory_title">Locus 的内存</string>
     <string name="settings_diagnostics_memory_reading">正在读取…</string>
     <string name="settings_diagnostics_memory_unreadable">无法读取</string>
     <string name="settings_diagnostics_memory_now">当前 %1$s MB</string>
