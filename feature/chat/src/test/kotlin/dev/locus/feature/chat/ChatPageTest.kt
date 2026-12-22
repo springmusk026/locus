@@ -102,6 +102,22 @@ class ChatPageTest {
     }
 
     @Test
+    fun `a connector's pictures only the user saw go on the page as the model's do, and only with tool results`() {
+        val seen = Part.Attachment("image-1.png", "image/png", "/f/connector-images/c/a.png", "image-1.png", 3, 8, 8)
+        val onlyYou = Part.Attachment("image-2.png", "image/png", "/f/connector-images/c/b.png", "image-2.png", 3, 8, 8)
+        val result = Part.ToolResult(
+            "t1", "mcp_call", "[Image 1] [Image 2]", images = listOf(seen),
+            extras = listOf(dev.locus.core.model.ToolExtra.Picture(onlyYou), dev.locus.core.model.ToolExtra.PictureNotShown(dev.locus.core.model.NotShownReason.BROKEN)),
+        )
+        val items = listOf(ChatItem.User("u", "chart"), ChatItem.ToolCall("t1", "mcp_call", """{"connector":"charts"}""", result))
+        val image = { a: Part.Attachment -> "data:image/png;base64,${a.name}" }
+        assertEquals(0, build(items, image = image).images)
+        val open = build(items, tools = true, image = image)
+        assertEquals(2, open.images)
+        assertTrue("base64,image-1.png" in open.html && "base64,image-2.png" in open.html, open.html)
+    }
+
+    @Test
     fun `tool calls are one line each and their results stay out unless asked`() {
         val call = ChatItem.ToolCall("t1", "run_command", """{"command":"cat /secret/notes.txt"}""", Part.ToolResult("t1", "run_command", "TOP-SECRET-OUTPUT"))
         val memory = ChatItem.ToolCall("t2", "memory_read", """{"topic":"me"}""", Part.ToolResult("t2", "memory_read", "I live at 1 Private Road"))

@@ -21,8 +21,8 @@ class OutboundGuard(val trusted: Set<String>) {
     fun text(text: String): String = OutboundText.neutralise(text, trusted)
 
     /**
-     * The tap target, when all of it is a plain web address on a trusted host, written only in the characters a kept
-     * address may hold ([OutboundText.URL_CHARS]) and unchanged when made link-safe; anything else is dropped.
+     * The tap target, when all of it is a plain web address on a trusted host, written only as a kept address may be
+     * ([OutboundText.URL_TAIL]) and unchanged when made link-safe; anything else is dropped.
      */
     fun click(link: String?): String? {
         val url = link?.trim() ?: return null
@@ -76,11 +76,11 @@ class OutboundGuard(val trusted: Set<String>) {
         private const val GROWTH = 3
 
         /**
-         * A whole tap target: a web scheme, a host, and nothing after it but a port of digits, then a path, query or
-         * fragment. An address with a malformed port is not one.
+         * A whole tap target: a web scheme, a host, and nothing after it but a port of digits, then a path or query read
+         * as a kept address is ([OutboundText.URL_TAIL]). An address with a malformed port is not one.
          */
         private val CLICK = Regex(
-            "^https?://([\\p{L}\\p{N}\\p{M}.-]{1,253}+|\\[[0-9A-Fa-f:.]{2,64}+])(?::[0-9]{1,5}+)?(?:[/?#][${OutboundText.URL_CHARS}]*+)?$",
+            "^https?://([\\p{L}\\p{N}\\p{M}.-]{1,253}+|\\[[0-9A-Fa-f:.]{2,64}+])(?::[0-9]{1,5}+)?(?:${OutboundText.URL_TAIL})?+$",
             RegexOption.IGNORE_CASE,
         )
 

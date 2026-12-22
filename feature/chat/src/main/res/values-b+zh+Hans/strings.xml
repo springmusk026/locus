@@ -1909,6 +1909,81 @@
     <string name="chat_voice_answer_confirm" tools:ignore="Typos">确认 确定</string>
     <string name="chat_voice_answer_no" tools:ignore="Typos">不 别 拒绝 取消 否 停</string>
     <string name="chat_voice_answer_negators" tools:ignore="Typos">不 别 不要</string>
+    <!-- Voice mode in a coding agent's chat (docs/design/voice-mode.md, "Coding-agent chats"). -->
+    <string name="chat_voice_say_stopping">正在停止</string>
+    <string name="chat_voice_say_still_working">仍在工作。</string>
+    <string name="chat_voice_say_filled">已填入%1$s。请在屏幕上点按发送。</string>
+    <string name="chat_voice_say_fill_missed">这与问题不符。请在屏幕上回答。</string>
+    <!-- Whole utterances that stop a coding agent's turn, separated by |. English is always understood too. -->
+    <string name="chat_voice_answer_stop" tools:ignore="Typos">停|停止|停下|别做了|取消|请停止|请停下|停一下|现在停止|快停下|好了停下</string>
+    <string name="chat_voice_listen_deny">说“不”即可拒绝</string>
+    <string name="chat_voice_listen_fill">说出你的回答</string>
+    <string name="chat_voice_listen_stop">说“停止”即可停止</string>
+    <string name="chat_voice_agent_asks">%1$s 询问</string>
+    <string name="chat_voice_tap_screen">请在屏幕上回答</string>
+    <string name="chat_voice_working_hint_agent">点按即可告诉 %1$s 一些事，它完成后会收到。</string>
+    <string name="external_voice_mode_hint">与智能体免提交谈，它会朗读回复。也可以：按住麦克风。</string>
+    <!-- What voice mode says in a coding agent's chat (agents/AgentVoiceWords.kt). %1$s is the agent's name. -->
+    <string name="agent_voice_starting">正在启动 %1$s</string>
+    <string name="agent_voice_reading">正在读取文件</string>
+    <string name="agent_voice_deleting">正在删除文件</string>
+    <string name="agent_voice_moving">正在移动文件</string>
+    <string name="agent_voice_searching">正在搜索</string>
+    <string name="agent_voice_running">正在运行命令</string>
+    <string name="agent_voice_thinking">正在思考</string>
+    <string name="agent_voice_fetching">正在读取网页</string>
+    <string name="agent_voice_switching">正在切换模式</string>
+    <string name="agent_voice_working">正在工作</string>
+    <plurals name="agent_voice_editing">
+        <item quantity="other">正在编辑 %1$d 个文件</item>
+    </plurals>
+    <plurals name="agent_voice_changed_files">
+        <item quantity="other">它更改了 %1$d 个文件，可在屏幕上查看。</item>
+    </plurals>
+    <plurals name="agent_voice_waiting">
+        <item quantity="other">%1$d 条消息等待发给 %2$s</item>
+    </plurals>
+    <string name="agent_voice_code_on_screen">屏幕上有代码。</string>
+    <string name="agent_voice_stopped">已停止。</string>
+    <string name="agent_voice_stopped_held">已停止。你在此期间说的话没有发送，会随你的下一条消息一起发出。</string>
+    <string name="agent_voice_refused">%1$s 拒绝继续。</string>
+    <string name="agent_voice_limit">%1$s 在完成前达到了上限。</string>
+    <string name="agent_voice_failed">%1$s 未能完成。%2$s</string>
+    <string name="agent_voice_failed_plain">%1$s 未能完成。</string>
+    <string name="agent_voice_note_ack">收到。%1$s 完成后会收到。</string>
+    <string name="agent_voice_did_not_start">%1$s 没有开始处理。</string>
+    <string name="agent_voice_asks_run">%1$s 请求运行：%2$s</string>
+    <string name="agent_voice_asks_edit">%1$s 请求编辑 %2$s</string>
+    <string name="agent_voice_asks_delete">%1$s 请求删除 %2$s</string>
+    <string name="agent_voice_asks_move">%1$s 请求移动 %2$s</string>
+    <string name="agent_voice_asks_read">%1$s 请求读取 %2$s</string>
+    <string name="agent_voice_asks_search">%1$s 请求搜索：%2$s</string>
+    <string name="agent_voice_asks_fetch">%1$s 请求打开 %2$s</string>
+    <string name="agent_voice_asks_other">%1$s 请求：%2$s</string>
+    <string name="agent_voice_locus_asks">Locus 在更改 %1$s 的设置前询问：%2$s</string>
+    <string name="agent_voice_permission_tail">要拒绝，请说“不”。允许需要在屏幕上点按。</string>
+    <string name="agent_voice_permission_reason">允许需要点按。请在下方卡片上选择。</string>
+    <string name="agent_voice_question_asks">%1$s 问：%2$s</string>
+    <string name="agent_voice_question_say">说出你的回答，然后点按发送。</string>
+    <string name="agent_voice_question_tap">请在屏幕上回答。</string>
+    <string name="agent_voice_link_asks">%1$s 请你打开一个链接，它在屏幕上。</string>
+    <string name="agent_voice_secret_asks">%1$s 需要密码、令牌或密钥。请在屏幕上输入，语音不会接收。</string>
+    <string name="agent_voice_fill_reason">请检查卡片上的回答，然后点按发送。</string>
+    <string name="agent_voice_tap_reason">请在下方卡片上回答。</string>
+    <string name="agent_voice_sign_in">%1$s 尚未登录。请返回对话登录。</string>
+    <string name="agent_voice_linux_missing">Locus 的 Linux 尚未设置，%1$s 无法启动。请在对话中设置。</string>
+    <string name="agent_voice_not_installed">%1$s 尚未安装。请在对话中安装。</string>
+    <string name="agent_voice_bad_system_call">%1$s 无法在此手机上运行。请改在电脑上运行。</string>
+    <string name="agent_voice_version">%1$s 使用其他协议版本，Locus 无法与它通信。</string>
+    <string name="agent_voice_ended">%1$s 的程序已结束。请重新连接以再次启动。</string>
+    <string name="agent_voice_timed_out">%1$s 没有及时响应。请重新连接后重试。</string>
+    <string name="agent_voice_ssh_failed">无法连接到运行 %1$s 的电脑。请重新连接后重试。</string>
+    <string name="agent_voice_ssh_dropped">与 %1$s 所在电脑的连接已断开。请重新连接后重试。</string>
+    <string name="agent_voice_stopped_with_error">%1$s 因出错而停止。请重新连接以再次启动。</string>
+    <string name="agent_voice_secret">一段机密内容</string>
+    <string name="agent_voice_choice_numbers" tools:ignore="Typos">一|二 两|三|四|五|六|七|八|九|十</string>
+    <string name="agent_voice_choice_ordinals" tools:ignore="Typos">第一|第二|第三|第四|第五|第六|第七|第八|第九|第十</string>
+    <string name="agent_voice_choice_fillers" tools:ignore="Typos">选项 选择 选 个 项 号 请 我要</string>
     <string name="chat_speech_code">代码块。</string>
     <string name="chat_speech_table">表格。</string>
     <string name="chat_speech_link">链接</string>
@@ -2455,4 +2530,21 @@
     <string name="chat_sources_open">打开 %1$s，%2$s</string>
     <string name="chat_sources_show">显示来源</string>
     <string name="chat_sources_hide">隐藏来源</string>
+    <string name="chat_tool_picture_only_you">只有你能看到这张图片，它没有发送给模型。</string>
+    <string name="chat_tool_pictures_only_you">只有你能看到这些图片，它们没有发送给模型。</string>
+    <plurals name="chat_tool_pictures_too_large">
+        <item quantity="other">%1$d 张图片未显示：超过 %2$d MB 或 %3$d 百万像素</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_broken">
+        <item quantity="other">%1$d 张图片未显示：无法读取</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_unsupported">
+        <item quantity="other">%1$d 张图片未显示：Locus 不显示这种类型</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_too_many">
+        <item quantity="other">%1$d 张图片未显示：一个结果中超过 %2$d 张</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_storage_full">
+        <item quantity="other">%1$d 张图片未显示：Locus 无法保存副本</item>
+    </plurals>
 </resources>
