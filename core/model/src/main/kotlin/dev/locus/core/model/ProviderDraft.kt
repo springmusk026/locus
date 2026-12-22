@@ -106,9 +106,36 @@ object ProviderDrafts {
         val args = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(argumentsJson) as? kotlinx.serialization.json.JsonObject }.getOrNull() ?: return null
         fun str(k: String) = (args[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
         val api = ProviderDraftApi.of(str("api_type"))
-        val url = str("base_url")?.takeIf { it.isNotEmpty() } ?: api?.defaultBaseUrl ?: return null
-        val host = LocalNetwork.hostOf(url) ?: return null
+        val host = savedHost(api, str("base_url")) ?: return null
         return Call(str("name")?.takeIf { it.isNotEmpty() }?.take(MAX_NAME) ?: api?.label ?: "Provider", host)
+    }
+
+    /** What a provider_draft address must start with: a scheme and `//`. */
+    val SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*://")
+
+    /** The address a draft is saved with: [checked] by [ServiceAddress.check], and the Azure deployment it names. */
+    data class Address(val checked: ServiceAddress.Checked, val deployment: String?)
+
+    /** The base_url a provider_draft call gives, trimmed; a missing or blank one is [api]'s default, or empty. */
+    fun baseUrl(api: ProviderDraftApi?, given: String?): String = given?.trim().orEmpty().ifBlank { api?.defaultBaseUrl.orEmpty() }
+
+    /**
+     * The address a draft for [api] at [url] ([baseUrl]) is saved with. An Azure OpenAI resource in any form its
+     * portal shows becomes its v1 address, and a legacy deployment URL's deployment comes with it
+     * (docs/design/test-connection.md, "Azure OpenAI").
+     */
+    fun address(api: ProviderDraftApi?, url: String): Address {
+        val azure = AzureEndpoint.parse(url).takeIf { api?.format == ApiFormat.OPENAI_CHAT || api?.format == ApiFormat.OPENAI_RESPONSES }
+        return Address(ServiceAddress.check(azure?.baseUrl ?: url), azure?.deployment)
+    }
+
+    /**
+     * The host a provider_draft call for [api] with base_url [given] saves its draft for, as the approval and the
+     * chat's card name it; null when the address would be refused.
+     */
+    fun savedHost(api: ProviderDraftApi?, given: String?): String? {
+        val url = baseUrl(api, given)
+        return address(api, url).checked.url?.takeIf { SCHEME.containsMatchIn(url) }?.let(LocalNetwork::hostOf)
     }
 
     /**
