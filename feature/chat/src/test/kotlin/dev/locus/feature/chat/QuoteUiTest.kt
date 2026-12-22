@@ -38,6 +38,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** A long press shows the platform's magnifier, which has no surface to close under Robolectric: none is drawn here. */
+@Suppress("UnusedParameter") // The platform's signatures.
 @Implements(android.widget.Magnifier::class)
 class NoMagnifier {
     @Implementation fun show(sourceCenterX: Float, sourceCenterY: Float) = Unit
