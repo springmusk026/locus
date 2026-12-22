@@ -30,6 +30,11 @@ data class QueuedMessage(
      * wraps it when it joins): an element the user picked in the browser. Never counts as the user's typing.
      */
     val result: String? = null,
+    /**
+     * Passages of earlier replies the user quoted with it (docs/design/quote-reply.md): they join as one more result
+     * part ([dev.locus.core.agent.QuotedReplies.forModel]). Null, like a queue written before quotes existed, for none.
+     */
+    val quotes: List<dev.locus.core.model.QuotedPassage>? = null,
 )
 
 /**
@@ -97,8 +102,15 @@ class MessageQueue(
 
     fun has(chatId: String): Boolean = get(chatId).isNotEmpty()
 
-    fun add(chatId: String, text: String, attachments: List<Part.Attachment> = emptyList(), note: String? = null, result: String? = null): QueuedMessage = synchronized(lock) {
-        val message = QueuedMessage(UUID.randomUUID().toString(), text, attachments, clock(), note, result)
+    fun add(
+        chatId: String,
+        text: String,
+        attachments: List<Part.Attachment> = emptyList(),
+        note: String? = null,
+        result: String? = null,
+        quotes: List<dev.locus.core.model.QuotedPassage> = emptyList(),
+    ): QueuedMessage = synchronized(lock) {
+        val message = QueuedMessage(UUID.randomUUID().toString(), text, attachments, clock(), note, result, quotes.ifEmpty { null })
         set(chatId, get(chatId) + message)
         message
     }
@@ -213,12 +225,13 @@ class MessageQueue(
 /**
  * The chat message a queued one becomes, built as a typed message is (see
  * [dev.locus.core.data.repository.ConversationRepository.appendUserMessage]): attachments, the text, and
- * the plan-mode note while plan mode is on. It keeps the queued id.
+ * the plan-mode note while plan mode is on, and the passages quoted with it. It keeps the queued id.
  */
 internal fun QueuedMessage.toChatMessage(chatId: String, planMode: Boolean, midTask: Boolean = false, now: Long = System.currentTimeMillis()): dev.locus.core.model.Message {
     val parts = attachments + listOfNotNull(
         Part.Text(text).takeIf { text.isNotBlank() },
         result?.let { Part.Text(dev.locus.core.model.ModeNote.result(it)) },
+        quotes?.let(dev.locus.core.agent.QuotedReplies::forModel)?.let { Part.Text(dev.locus.core.model.ModeNote.result(it)) },
         // Joining a running task at a step boundary: a hidden note says how to treat it (see ModeNote.MID_TASK).
         dev.locus.core.model.ModeNote.MID_TASK.takeIf { midTask }?.let { Part.Text(dev.locus.core.model.ModeNote.wrap(it)) },
         dev.locus.core.model.ModeNote.PLAN_MODE.takeIf { planMode }?.let { Part.Text(dev.locus.core.model.ModeNote.wrap(it)) },

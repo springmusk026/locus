@@ -65,6 +65,8 @@ internal object ChatExport {
                 is ChatItem.User -> {
                     speaker = null
                     speak(words.you)
+                    // The passages it quoted, as `>` blocks above its words (docs/design/quote-reply.md).
+                    if (item.quotes.isNotEmpty()) paragraph(dev.locus.core.agent.QuoteWords.markdown(item.quotes, ""))
                     if (item.text.isNotBlank()) paragraph(item.text)
                     if (item.attachments.isNotEmpty()) paragraph(words.attached.format(item.attachments.joinToString(", ") { code(it.name) }))
                 }

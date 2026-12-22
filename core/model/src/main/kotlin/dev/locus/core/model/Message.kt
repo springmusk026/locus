@@ -248,6 +248,20 @@ object ModeNote {
     fun hasPickedElement(message: Message): Boolean =
         message.parts.any { it is Part.Text && isResult(it.text) && PICKED_ELEMENT_OPEN in it.text }
 
+    /**
+     * Opens and closes the passages of earlier replies the user quoted (core/agent `QuotedReplies`,
+     * docs/design/quote-reply.md). They ride on the message as a [result], as a picked element does: a reply's words
+     * are never the user's, so a host or a file named in one names nothing.
+     */
+    const val QUOTED_REPLIES_OPEN = "<quoted_replies>"
+    const val QUOTED_REPLIES_CLOSE = "</quoted_replies>"
+
+    /** Whether [text] is a [result] that holds quoted passages: it starts with them, so text inside another result can't pose as one. */
+    fun isQuotes(text: String): Boolean = isResult(text) && text.trimStart().removePrefix(RESULT_OPEN).startsWith(QUOTED_REPLIES_OPEN)
+
+    /** Whether [message] carries passages the user quoted. */
+    fun hasQuotes(message: Message): Boolean = message.parts.any { it is Part.Text && isQuotes(it.text) }
+
     private const val EXTERNAL_PREFIX = "Started by another app, “"
     /** Ends the app's name; what follows says how it reached Locus (the automation intents, or the Telegram bot). */
     private const val EXTERNAL_MID = "”, through "
@@ -456,13 +470,13 @@ object ModeNote {
      * A user-role message that holds only notes and results from Locus (an undo, or a call the user ran
      * anyway, joining at a step boundary), not something the user typed. It doesn't start a turn: the
      * chat shows it as a line inside the turn. A message that carries an element the user picked in the
-     * browser is theirs even with no words typed ([hasPickedElement]).
+     * browser, or passages they quoted, is theirs even with no words typed ([hasPickedElement], [hasQuotes]).
      */
     fun isAgentNote(message: Message): Boolean =
         message.role == Role.USER && message.parts.isNotEmpty() &&
             message.parts.all { it is Part.Text && (isNote(it.text) || isResult(it.text)) } &&
             message.parts.any { it is Part.Text && isNote(it.text) } &&
-            !hasPickedElement(message)
+            !hasPickedElement(message) && !hasQuotes(message)
 }
 
 /** Whether this message starts a turn: anything the user sent, or a compaction checkpoint; not a note from Locus ([ModeNote.isAgentNote]). */

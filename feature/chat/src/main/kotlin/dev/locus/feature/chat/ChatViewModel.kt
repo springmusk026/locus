@@ -75,6 +75,8 @@ sealed interface ChatItem {
         val midTask: Boolean = false,
         /** The element the user picked in the browser and sent with this message: `button “Reserve” · booking.com`. */
         val picked: String? = null,
+        /** Passages of earlier replies quoted with it (docs/design/quote-reply.md), shown above its text. */
+        val quotes: List<dev.locus.core.model.QuotedPassage> = emptyList(),
     ) : ChatItem
 
     /**
@@ -477,6 +479,8 @@ class ChatViewModel @AssistedInject constructor(
     private val sharedDrafts: dev.locus.core.data.repository.SharedDrafts? = null,
     /** Model retirements' clock and dismissed banners (docs/design/model-retirements.md); null: the wall clock, kept in memory. */
     retirementNotices: dev.locus.core.data.repository.RetirementNotices? = null,
+    /** Each chat's quotes waiting in its composer (docs/design/quote-reply.md); null keeps this chat's in memory (tests). */
+    quoteDrafts: dev.locus.core.data.repository.QuoteDrafts? = null,
 ) : ViewModel() {
     private val retirements = retirementNotices ?: dev.locus.core.data.repository.RetirementNotices(null)
 
@@ -741,13 +745,14 @@ class ChatViewModel @AssistedInject constructor(
         val state = uiState.value
         val provider = state.provider
         if (provider == null) {
-            runner.send(conversationId, text, pending.value, takePick(), shareNote(text))
+            sendWithQuotes(text) { words, quotes -> runner.send(conversationId, words, pending.value, takePick(), shareNote(text), quotes) }
             pending.value = emptyList()
             return
         }
         val chat = ModelRef(provider.id, provider.model)
         val lists = state.picker.lists
-        val estimate = compareEstimate(state.providers, state.picker.catalog, state.tokens.context, text, pending.value, chat, other)
+        // The quotes go with it, so the estimate counts them.
+        val estimate = compareEstimate(state.providers, state.picker.catalog, state.tokens.context, text + quoting.modelText, pending.value, chat, other)
         val confirm = CompareConfirm(
             text, pending.value, CompareChoice(chat, compareTitle(chat, lists)), CompareChoice(other, compareTitle(other, lists)), estimate,
             first = !compareConfirmed.value,
@@ -775,16 +780,20 @@ class ChatViewModel @AssistedInject constructor(
     private fun startCompare(c: CompareConfirm) {
         val picked = takePick()
         val note = shareNote(c.text)
-        val started = runner.sendCompare(conversationId, c.text, c.attachments, c.other.ref, picked = picked, note = note, onSent = { userId ->
+        // Composed now, not when it was held: a comparison not confirmed leaves the quotes waiting.
+        val quotes = quoting.current()
+        val words = dev.locus.core.agent.QuoteWords.userWords(quotes, c.text)
+        val started = runner.sendCompare(conversationId, words, c.attachments, c.other.ref, picked = picked, note = note, onSent = { userId ->
             settings.recordCompare(dev.locus.core.model.CompareTurn(conversationId, userId, c.chat.ref, c.other.ref))
-        })
+        }, quotes = quotes)
+        quoting.sent(quotes)
         if (started) {
             pending.value = emptyList()
             // One send uses the comparison up: the next message goes to the chat's model alone.
             compareWith.value = null
         } else {
             // A turn started in between: the message joins it like any other, and Compare stays picked.
-            runner.send(conversationId, c.text, c.attachments, picked, note)
+            runner.send(conversationId, words, c.attachments, picked, note, quotes)
             pending.value = emptyList()
         }
         // The second model answered it too (when the comparison started): recent as well, then the chat's own on top.
@@ -860,6 +869,8 @@ class ChatViewModel @AssistedInject constructor(
                     dev.locus.core.data.repository.ConversationRepository.Adoption.ADOPTED -> handDraftToAgent(draft)
                     dev.locus.core.data.repository.ConversationRepository.Adoption.HAS_MESSAGES -> {
                         val id = ext.create(agentId, chat.projectId, hostId)
+                        // The quotes go with the draft to the agent's chat (docs/design/quote-reply.md, "Drafts").
+                        quoting.moveTo(id)
                         onMoved()
                         onOpenChat(id, draft.takeIf { it.isNotBlank() })
                     }
@@ -897,6 +908,7 @@ class ChatViewModel @AssistedInject constructor(
         draft.flush()
         // Leaving a temporary chat deletes it (once a running task ends); other chats are untouched.
         if (conversationTemporary) drafts?.clear(conversationId)
+        if (conversationTemporary) quoting.clear()
         // A shared draft left empty: its file copies go (#709).
         drafts?.let { sharedDrafts?.left(conversationId, it.get(conversationId), it.drafts.value.values) }
         temporaryChats?.left(conversationId)
@@ -922,6 +934,34 @@ class ChatViewModel @AssistedInject constructor(
                 draft.onDisk = !temporary
             }
         }
+    }
+
+    // ---- Quotes (docs/design/quote-reply.md) ------------------------------------------------------------
+
+    private val quoteStore = quoteDrafts ?: dev.locus.core.data.repository.QuoteDrafts(null)
+
+    /** The composer's quotes, part of the draft; what the chat had read is recorded with each as it's quoted. */
+    private val quoting = PendingQuotes(conversationId, quoteStore, viewModelScope) {
+        dev.locus.core.agent.QuotedReplies.originOf(conversations.history(conversationId))
+    }.also { q ->
+        viewModelScope.launch {
+            val temporary = conversations.get(conversationId)?.temporary == true
+            conversationTemporary = temporary
+            q.onDisk(!temporary)
+        }
+    }
+
+    /** The passages quoted for the next message, oldest first. */
+    val quotes: StateFlow<List<dev.locus.core.model.QuotedPassage>> = quoting.quotes
+
+    /** Quote, Quote reply, Remove and a comment, for the screen. */
+    internal fun quoteActions() = QuoteActions(add = quoting::add, addWhole = quoting::add, remove = quoting::remove, setComment = quoting::setComment)
+
+    /** Sends [text] with the quotes waiting through [send] (the user's words composed, the quotes), then lets them go. */
+    private inline fun sendWithQuotes(text: String, send: (String, List<dev.locus.core.model.QuotedPassage>) -> Unit) {
+        val quotes = quoting.current()
+        send(dev.locus.core.agent.QuoteWords.userWords(quotes, text), quotes)
+        quoting.sent(quotes)
     }
 
     /**
@@ -965,7 +1005,8 @@ class ChatViewModel @AssistedInject constructor(
                     val moved = store.take(conversationId) ?: return@collect
                     pending.update { it + moved.attachments }
                     // What this screen's keeper had is older than the draft now saved; the composer writes the new one.
-                    draft.forget()
+                    // Quotes alone change no text: they arrive through the quote drafts.
+                    if (moved.text.isNotBlank() || moved.attachments.isNotEmpty()) draft.forget()
                     // Undo of a move into a chat made for it: that chat goes once this one shows again (it's then left).
                     discardAfterShown = discardAfterShown + moved.discard
                     if (moved.text.isNotBlank() || discardAfterShown.isNotEmpty()) {
@@ -1026,11 +1067,15 @@ class ChatViewModel @AssistedInject constructor(
             val restored = DraftMoves.withoutMoved(box, move.targetBefore, move.text)
             draft.replace(restored)
             val left = pending.updateAndGet { it - move.placed.toSet() }
+            // The quotes that moved, as edited here, go back first; then they leave this composer.
+            val quotesBack = quoting.movedBack(move.quotes)
+            if (quotesBack.isNotEmpty()) quoteStore.update(move.from, inMemory = move.fromTemporary) { own -> own + quotesBack.filter { q -> own.none { it.id == q.id } } }
+            quoting.sent(quotesBack)
             // A chat made for the move goes once the source shows the draft again, unless it holds something more.
-            val discard = listOfNotNull(move.to.takeIf { move.createdChat && restored.isBlank() && left.isEmpty() })
+            val discard = listOfNotNull(move.to.takeIf { move.createdChat && restored.isBlank() && left.isEmpty() && quoting.current().isEmpty() })
             // Back as an arrival is: saved first, then handed to the composer there (open further back, or opened anew).
             if (move.text.isNotBlank()) store.set(move.from, DraftMoves.merged(store.get(move.from), move.text), inMemory = move.fromTemporary)
-            store.hand(move.from, move.text, move.originals, undone = move, discard = discard)
+            store.hand(move.from, move.text, move.originals, undone = move, discard = discard, quotes = quotesBack.isNotEmpty())
             sharedDrafts?.moved(conversationId, move.from, keep = true)
             _draftEvent.value = DraftEvent.Replaced(restored, back = move.from)
         }
@@ -1041,7 +1086,7 @@ class ChatViewModel @AssistedInject constructor(
         conversations.listed,
         appLock?.status ?: flowOf(AppLockStatus()),
         projectRepository?.all ?: flowOf(emptyList()),
-        drafts?.drafts ?: flowOf(emptyMap()),
+        draftTexts(drafts, quoteStore),
     ) { chats, lock, projects, texts ->
         lock?.let { DraftMoves.targets(chats, conversationId, it, projects.associate { p -> p.id to p.name }, texts) }
     }
@@ -1060,7 +1105,8 @@ class ChatViewModel @AssistedInject constructor(
     fun moveDraft(text: String, to: String?) {
         val store = drafts ?: return
         val files = pending.value
-        if (movingDraft || (text.isBlank() && files.isEmpty())) return
+        val quotes = quoting.current()
+        if (movingDraft || (text.isBlank() && files.isEmpty() && quotes.isEmpty())) return
         movingDraft = true
         val mover = DraftMover(
             store,
@@ -1068,15 +1114,17 @@ class ChatViewModel @AssistedInject constructor(
             create = { projectId -> conversations.create(null, projectId) },
             delete = { id -> conversations.delete(id) },
             place = { a, target -> workspace.attachmentFor(a, projectRepository?.scopeOf(target)) },
+            quoteDrafts = quoteStore,
         )
         viewModelScope.launch {
             try {
-                runCatching { mover.move(conversationId, text, files, to) }
+                runCatching { mover.move(conversationId, text, files, to, quotes) }
                     .onSuccess { moved ->
                         // A draft another app shared stays marked so in the chat it moved to (#709).
                         sharedDrafts?.moved(conversationId, moved)
                         draft.replace("")
                         pending.update { it - files.toSet() }
+                        quoting.sent(quotes)
                         _draftEvent.value = DraftEvent.MovedAway(moved, text)
                     }
                     .onFailure { e ->
@@ -1096,7 +1144,7 @@ class ChatViewModel @AssistedInject constructor(
         val made = discardAfterShown
         discardAfterShown = emptyList()
         viewModelScope.launch {
-            for (id in made) if (conversations.history(id).isEmpty() && drafts?.get(id).isNullOrBlank()) conversations.delete(id)
+            for (id in made) if (conversations.history(id).isEmpty() && drafts?.get(id).isNullOrBlank() && !quoteStore.has(id)) conversations.delete(id)
         }
     }
 
@@ -1345,7 +1393,8 @@ class ChatViewModel @AssistedInject constructor(
             if (runner.states.value[conversationId]?.running != true) return compareOrConfirm(text, other)
         }
         // While the agent works, this queues for its next step boundary (steer and queue); see AgentRunner.send.
-        runner.send(conversationId, text, pending.value, takePick(), shareNote(text))
+        // The quotes are composed now, so a held send dismissed (warning, heat) leaves them waiting.
+        sendWithQuotes(text) { words, quotes -> runner.send(conversationId, words, pending.value, takePick(), shareNote(text), quotes) }
         pending.value = emptyList()
         recordSentModel()
     }
@@ -1401,7 +1450,8 @@ class ChatViewModel @AssistedInject constructor(
     private fun warningFor(state: ChatUiState, text: String): SendWarning? {
         val provider = state.provider ?: return null
         val picker = state.picker
-        val needs = (picker.needs ?: return null).let { it.copy(contextTokens = it.contextTokens + (text.length + 3) / 4) }
+        // The quotes go with it: they count toward the context too.
+        val needs = (picker.needs ?: return null).let { it.copy(contextTokens = it.contextTokens + (text.length + quoting.modelText.length + 3) / 4) }
         val byId = state.providers.associateBy { it.id }
         val current = capabilitiesOf(byId[provider.id] ?: provider, provider.model, picker.lists, picker.catalog)
         val refs = (picker.favorites + picker.recents + picker.backups + state.providers.map { ModelRef(it.id, it.model) })
@@ -1444,10 +1494,14 @@ class ChatViewModel @AssistedInject constructor(
         val queued = runner.states.value[conversationId]?.queued?.firstOrNull { it.id == id }
         when {
             runner.editQueued(conversationId, id, text) -> Unit
-            queued != null -> runner.send(conversationId, text, note = queued.note?.let(dev.locus.core.model.ModeNote::anotherAppPart))
+            // Either way it keeps the quotes it was queued with.
+            queued != null -> runner.send(conversationId, text, note = queued.note?.let(dev.locus.core.model.ModeNote::anotherAppPart), quotes = queued.quotes.orEmpty())
             else -> viewModelScope.launch {
                 val sent = conversations.history(conversationId).firstOrNull { it.id == id }
-                runner.send(conversationId, text, note = sent?.let(dev.locus.core.model.ModeNote::anotherAppNote))
+                runner.send(
+                    conversationId, text, note = sent?.let(dev.locus.core.model.ModeNote::anotherAppNote),
+                    quotes = sent?.let(dev.locus.core.agent.QuotedReplies::of).orEmpty(),
+                )
             }
         }
     }
@@ -1653,9 +1707,14 @@ class ChatViewModel @AssistedInject constructor(
      * keeps the text and the edit (#339).
      */
     fun edit(messageId: String, text: String): Boolean {
-        val started = runner.edit(conversationId, messageId, text, pending.value)
+        // The edit keeps the quotes it was sent with; the composer's go after them, numbered on from them.
+        val quotes = quoting.current()
+        val before = (uiState.value.items.firstOrNull { it.key == messageId } as? ChatItem.User)?.quotes?.size ?: 0
+        val words = dev.locus.core.agent.QuoteWords.userWords(quotes, text, first = before + 1, total = before + quotes.size)
+        val started = runner.edit(conversationId, messageId, words, pending.value, quotes)
         if (started) {
             pending.value = emptyList()
+            quoting.sent(quotes)
             recordSentModel()
         }
         return started
@@ -1682,13 +1741,16 @@ class ChatViewModel @AssistedInject constructor(
 
     /**
      * Rewinds to the message in the open sheet. A user message's text comes back through [onDraft] for the
-     * composer (its attachments go back to the pending ones).
+     * composer (its attachments go back to the pending ones, its quotes to the composer's).
      */
     fun confirmRewind(onDraft: (String) -> Unit) {
         val preview = _rewind.value ?: return
         _rewind.value = null
         viewModelScope.launch {
+            val message = if (preview.userMessage) conversations.history(conversationId).firstOrNull { it.id == preview.messageId } else null
             val result = runner.rewind(conversationId, preview.messageId) ?: return@launch
+            // Its quotes come back above the box, as its text comes back in it.
+            message?.let { quoting.put(dev.locus.core.agent.QuotedReplies.of(it)) }
             result.draft?.let(onDraft)
         }
     }
@@ -1708,11 +1770,18 @@ class ChatViewModel @AssistedInject constructor(
 
     /**
      * Starts a new chat from this one: up to and including the reply [messageId], or for a user message
-     * everything before it, with its text handed back as a draft. Calls [onCreated] with the new chat.
+     * everything before it, with its text handed back as a draft and its quotes in the new chat's composer. Calls
+     * [onCreated] with the new chat.
      */
     fun fork(messageId: String, userMessage: Boolean, onCreated: (id: String, draft: String?) -> Unit) = viewModelScope.launch {
-        val draft = if (userMessage) conversations.history(conversationId).firstOrNull { it.id == messageId }?.userText else null
-        conversations.fork(conversationId, messageId, inclusive = !userMessage)?.let { onCreated(it.id, draft) }
+        val message = if (userMessage) conversations.history(conversationId).firstOrNull { it.id == messageId } else null
+        conversations.fork(conversationId, messageId, inclusive = !userMessage)?.let { chat ->
+            // A user message's quotes wait in the new chat's composer, with its text.
+            message?.let { dev.locus.core.agent.QuotedReplies.of(it) }?.takeIf { it.isNotEmpty() }?.let { quotes ->
+                quoteStore.set(chat.id, quotes.map { it.copy(id = java.util.UUID.randomUUID().toString()) })
+            }
+            onCreated(chat.id, message?.userText)
+        }
     }
 
     /** Copies a chat export into the workspace's `exports` folder (never overwriting); returns its workspace path. */
@@ -1892,6 +1961,7 @@ internal fun transcriptItems(
                         branch = branches[message.id],
                         midTask = ModeNote.isMidTask(message),
                         picked = message.parts.firstNotNullOfOrNull { p -> (p as? Part.Text)?.takeIf { ModeNote.isResult(it.text) }?.let { dev.locus.core.browser.PickedElement.shownIn(it.text) } },
+                        quotes = dev.locus.core.agent.QuotedReplies.of(message),
                     )
             }
             Role.TOOL -> if (turnStart == null) turnStart = message.id

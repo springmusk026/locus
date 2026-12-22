@@ -111,7 +111,8 @@ object Taint {
     }
 
     /**
-     * The sources already in [history]: tool results, and outside text Locus added to a user turn (a helper's report, a "Run anyway" result).
+     * The sources already in [history]: tool results, and outside text Locus added to a user turn (a helper's report, a "Run anyway" result,
+     * a quoted reply that had read some).
      * With [skipLocal], results that are the workspace's own output ([isLocalOutput]) don't count: what
      * remembered approvals treat as outside content.
      */
@@ -145,7 +146,11 @@ object Taint {
                     m.parts.forEach { p ->
                         // A compaction summary of a run that had read outside text (docs/design/compaction.md).
                         if (p is Part.Checkpoint) addAll(p.untrustedSources)
-                        if (rules.isEmpty() && p is Part.Text && ModeNote.isResult(p.text)) {
+                        // Passages the user quoted: as strong as what their chat had read when quoted, never stronger
+                        // (docs/design/quote-reply.md, "Trust"); never "a call you ran", though an outside one is marked.
+                        if (p is Part.Text && ModeNote.isQuotes(p.text)) {
+                            QuotedReplies.sourceIn(p.text, skipLocal)?.let(::add)
+                        } else if (rules.isEmpty() && p is Part.Text && ModeNote.isResult(p.text)) {
                             if ("<subagent_report" in p.text) add("a helper's report")
                             // An element the user picked in the browser: the page's words came with it (docs/design/browser.md, "Element picker").
                             else if (ModeNote.PICKED_ELEMENT_OPEN in p.text) add("a page element you picked")

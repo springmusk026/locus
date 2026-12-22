@@ -2455,4 +2455,24 @@
     <string name="chat_sources_open">打开 %1$s，%2$s</string>
     <string name="chat_sources_show">显示来源</string>
     <string name="chat_sources_hide">隐藏来源</string>
+    <!-- Quote part of a reply (docs/design/quote-reply.md) -->
+    <string name="chat_quote_action">引用</string>
+    <string name="chat_quote_reply">引用回复</string>
+    <string name="chat_quote_added">已添加引用</string>
+    <string name="chat_quote_full">一条消息最多可以引用 %1$d 段内容。</string>
+    <string name="chat_quote_shortened_notice">段落较长：只引用了开头和结尾。</string>
+    <string name="chat_quote_shortened">已缩短</string>
+    <string name="chat_quote_shortened_counts">已缩短：省略了中间的 %1$s 个字符，共保留 %2$s 个。</string>
+    <string name="chat_quote_omitted_line">[… 省略了 %1$s 个字符 …]</string>
+    <string name="chat_quote_remove">移除引用“%1$s”</string>
+    <string name="chat_quote_remove_button">移除</string>
+    <string name="chat_quote_done">完成</string>
+    <string name="chat_quote_sheet_title">引用的段落</string>
+    <string name="chat_quote_comment_placeholder">你对这段内容的评论</string>
+    <string name="chat_quote_open">查看整段内容并评论</string>
+    <string name="chat_quote_numbered">[%1$d] %2$s</string>
+    <string name="chat_quote_show_all">全部显示</string>
+    <string name="chat_quote_show_less">收起</string>
+    <string name="chat_home_draft_quote">引用</string>
+    <string name="chat_receipt_source_quoted_replies">引用的回复</string>
 </resources>

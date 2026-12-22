@@ -60,6 +60,8 @@ internal class ExternalChatActions(
     val onDismissAttachNotice: () -> Unit = {},
     /** The messages queued while the agent works ([dev.locus.core.data.acp.ExternalChatState.queue]). */
     val queue: ExternalQueueActions = ExternalQueueActions(),
+    /** Quoting from the agent's replies and the box's quote cards (docs/design/quote-reply.md); null where nothing is quoted. */
+    val quotes: dev.locus.feature.chat.QuoteActions? = null,
 )
 
 /** A queued message's Edit (with its new text), Remove and Send now; the not-sent banner's Send and Discard. */
@@ -132,6 +134,8 @@ internal class ComposerOffer(
     val listenOnOpen: Boolean = false,
     /** Locus's `/context`: what the agent reported about its context; null where the agent has a `context` command of its own. */
     val onContext: (() -> Unit)? = null,
+    /** Passages quoted from the agent's replies, above the box (docs/design/quote-reply.md); null for none. */
+    val quotes: dev.locus.feature.chat.ComposerQuotes? = null,
 )
 
 /** What a tool row can do beyond showing itself: stop a terminal, open a file the call is about. */
@@ -184,4 +188,6 @@ internal class TranscriptParts(
     val rows: List<ExternalRow> = emptyList(),
     /** The queued bubbles' buttons. */
     val queue: QueueRowActions = QueueRowActions(),
+    /** Quote and Quote reply in the agent's replies (docs/design/quote-reply.md); null where nothing can be quoted. */
+    val quote: dev.locus.feature.chat.QuoteHandler? = null,
 )

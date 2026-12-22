@@ -37,10 +37,11 @@ object AgentTitles {
     /**
      * The chat's name from what the user wrote ([userTexts], oldest first): the first line of the first message that
      * isn't small talk ([HelperModel.isSmallTalk]: "hi", "thanks"), else of the first message while that's all there
-     * is. Null when there's nothing better to say (only small talk after the first message).
+     * is. Null when there's nothing better to say (only small talk after the first message). A message that starts with
+     * quoted passages (`>` lines, docs/design/quote-reply.md) is named from what follows them: the quote is the reply's.
      */
     fun fromUserWords(userTexts: List<String>): String? {
-        val texts = userTexts.map { it.trim() }.filter { it.isNotEmpty() }
+        val texts = userTexts.map { it.lines().dropWhile { line -> line.isBlank() || line.trimStart().startsWith(">") }.joinToString("\n").trim() }.filter { it.isNotEmpty() }
         val substantive = texts.firstOrNull { !HelperModel.isSmallTalk(it) }
         return (substantive ?: texts.singleOrNull())?.let(::firstLine)
     }

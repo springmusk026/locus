@@ -412,6 +412,8 @@ fun ChatRoute(
         draftEvent = draftEvent,
         onDraftEvent = rememberDraftEvents(viewModel, onOpenMovedDraft),
         draftUndo = remember(viewModel) { viewModel.draftUndoActions() },
+        quotes = viewModel.quotes.collectAsStateWithLifecycle().value,
+        quoteActions = remember(viewModel) { viewModel.quoteActions() },
     )
     }
     if (voiceOpen) {
@@ -718,6 +720,10 @@ internal fun ChatScreen(
     onDraftEvent: (DraftEvent) -> Unit = {},
     /** Undo for a draft just moved here, as the chat's message (docs/design/move-draft.md). */
     draftUndo: DraftUndoActions? = null,
+    /** The passages quoted for the next message (docs/design/quote-reply.md). */
+    quotes: List<dev.locus.core.model.QuotedPassage> = emptyList(),
+    /** Quoting from the replies and the composer's quote cards; null where nothing can be quoted. */
+    quoteActions: QuoteActions? = null,
 ) {
     val ui = ChatScreenState(
         // Opening at a search result: until it's been shown, keep the list where we put it.
@@ -770,6 +776,9 @@ internal fun ChatScreen(
     val scope = rememberCoroutineScope()
     TranscriptEffects(state, state.rows, listState, ui, branches)
     val receiptActions = rememberReceiptActions(listState, state.rows, scope, ui, workflows, onOpenActivity)
+    // Not in an imported archive, nor while the composer is closed (an approval waiting): there'd be nowhere to quote to.
+    val quoteHandler = rememberQuoteHandler(quoteActions?.takeIf { state.importedFrom == null }, feedbackState)
+        ?.takeIf { state.run.running || state.pendingApproval.let { it == null || it.origin != null } }
     // The chat hosts its own messages, so they show above the composer rather than over it.
     ChatFrame(
             feedbackState,
@@ -784,6 +793,7 @@ internal fun ChatScreen(
                     workflows = workflows, aside = aside, heatServices = heatServices, retirement = retirement, prompts = prompts,
                     composerTools = ChatComposerTools(mentions, inProject, changes, history),
                     agents = agents, agentActions = agentActions, moveDraft = moveDraft, onUserStopped = status::userStopped,
+                    quotes = quoteActions?.let { ComposerQuotes(quotes, quoteHandler, it) },
                 )
                 ChatDock(state, ui, live.follower, live.index, dock, onJumpToLatest = { scope.launch { live.follower.resume() } })
             },
@@ -793,7 +803,9 @@ internal fun ChatScreen(
             // The transcript, beside a live panel when one is open.
             val content = TranscriptContent(listState, state.rows, live.index, live.showLive, { live.shown.value }, reasoningText, live.follower)
             // The same instance while its parts are: rows compare it by identity, so a new one would recompose them all.
-            val actions = remember(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted) { TranscriptActions(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted) }
+            val actions = remember(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted, quoteHandler) {
+                TranscriptActions(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted, quoteHandler)
+            }
             ChatBody(padding, state, ui, LivePanelHost(browserView, onOpenBrowser, onOpenTerminal), content, actions, onStarters = prompts?.openStarters, status = status)
     }
 }
@@ -963,6 +975,8 @@ private data class TranscriptActions(
     val showSent: (String?) -> Unit,
     val sentKept: (String) -> Boolean,
     val noted: NotedActions,
+    /** Quote and Quote reply in the replies (docs/design/quote-reply.md); null where nothing can be quoted. */
+    val quote: QuoteHandler? = null,
 )
 
 /** The header's slots from the route: the project chip, the lock, and other chats waiting. */
@@ -1013,6 +1027,8 @@ private data class DockActions(
     val moveDraft: ((draft: () -> String) -> DraftMoveActions)? = null,
     /** Tells the status line (#664) the user stopped the run some other way than [onStop]: the budget card's Stop. */
     val onUserStopped: () -> Unit = {},
+    /** The composer's quotes (docs/design/quote-reply.md); null where nothing can be quoted. */
+    val quotes: ComposerQuotes? = null,
 )
 
 /** The `@` list for a chat: the project's folder in a project chat, else the workspace, where its file tools look. */
@@ -1489,7 +1505,7 @@ private fun Transcript(
     val planChangePrefix = stringResource(R.string.chat_screen_plan_change_prefix)
     val rowState = rememberRowState(state)
     // Links in the transcript ask first when they could carry data out (LinkGuard); a reply sets its own taint.
-    androidx.compose.runtime.CompositionLocalProvider(LocalLinkContext provides state.links) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalLinkContext provides state.links, LocalQuoteHandler provides actions.quote) {
         ChatTranscriptList(
             content.list, content.rows, key = { it.key }, contentType = { it.contentType },
             top = top, bottom = bottom, modifier = modifier, flashKey = ui.flashKey, follower = content.follower,
@@ -1618,6 +1634,7 @@ private fun UserRow(item: ChatItem.User, state: RowState, messageActions: Messag
     UserBubble(
         item.text, item.attachments,
         picked = item.picked,
+        quotes = item.quotes,
         onEdit = { ui.beginEdit(item.text); ui.editingQueued = null; ui.editing = item.key },
         planMode = item.planMode,
         midTask = item.midTask,
@@ -1953,6 +1970,7 @@ private fun ChatComposer(state: ChatUiState, ui: ChatScreenState, index: Transcr
         panels = composerPanels(state, ui, index),
         attachments = state.pendingAttachments,
         picked = state.pendingPick?.let { p -> if (p.host.isBlank()) p.label else "${p.label} · ${p.host}" },
+        quotes = dock.quotes,
         running = state.run.running,
         // While the agent works the box stays open: a message queues for its next step, even with an
         // approval waiting. A background helper waiting for approval must not lock the user out either.
@@ -2267,6 +2285,8 @@ internal fun UserBubble(
     onRepeatAsTask: (() -> Unit)? = null,
     /** Rewind and Summarise for TalkBack's Actions menu ([userMessageCustomActions]); null where there are none. */
     historyActions: HistoryA11y? = null,
+    /** Passages of earlier replies it quoted (docs/design/quote-reply.md), above its text. */
+    quotes: List<dev.locus.core.model.QuotedPassage> = emptyList(),
 ) {
     var menu by remember { mutableStateOf(false) }
     val clipboard = androidx.compose.ui.platform.LocalClipboard.current
@@ -2281,6 +2301,7 @@ internal fun UserBubble(
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         SentAttachments(attachments)
         picked?.let { PickedElementChip(it) }
+        SentQuotes(quotes)
         if (planMode) Text(stringResource(R.string.chat_composer_plan_mode), style = LocusType.chip, color = MaterialTheme.colorScheme.primary)
         if (midTask) Text(stringResource(R.string.chat_screen_mid_task), style = LocusType.chip, color = MaterialTheme.colorScheme.primary)
         if (text.isNotBlank()) {
@@ -2354,6 +2375,7 @@ private fun QueuedBubble(
     ) {
         SentAttachments(queued.attachments)
         queued.result?.let(dev.locus.core.browser.PickedElement::shownIn)?.let { PickedElementChip(it) }
+        SentQuotes(queued.quotes.orEmpty())
     }
 }
 
@@ -2454,6 +2476,8 @@ internal fun AssistantText(
         }
     }
     val shareMarkdown = rememberShareReplyMarkdown(text)
+    // Quote reply where this chat quotes (not an imported archive, not while the composer is away).
+    val quoter = LocalQuoteHandler.current
     val a11yActions = replyCustomActions(
         ReplyA11y(
             text = text,
@@ -2470,6 +2494,7 @@ internal fun AssistantText(
             receipt = if (receipt != null) ({ showReceipt = true }) else null,
             whatWasSent = onWhatWasSent,
             report = if (reporting != null && report != null) ({ reporting.report(report.target(reporting.conversationId, text)) }) else null,
+            quote = quoter?.let { q -> { q.quoteReply(text) } },
         ),
     )
     // Compact buttons, pulled left so the first icon lines up with the reply's text.
@@ -2501,7 +2526,7 @@ internal fun AssistantText(
     }
     Column {
         if (model != null) AnswerModelLabel(model, readOnly = compare?.second == true)
-        AssistantMarkdown(text)
+        AssistantMarkdown(text, quotable = true)
         if (compare != null && !archive) KeepAnswerRow(compare, enabled = branchEnabled, onKeep = onKeep)
         fallbackNote?.let {
             SupportingText(it.asString(), Modifier.padding(top = Spacing.xs), style = LocusType.mono, maxLines = 2)
@@ -2523,6 +2548,7 @@ internal fun AssistantText(
                 // node (Markdown blocks, links and code controls each get focus), and merging it would hide those.
                 CompactIconButton(LocusIcons.More, stringResource(R.string.chat_screen_more_reply), onClick = { menu = true }, modifier = action.semantics { customActions = a11yActions }, tint = tint)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    quoter?.let { q -> QuoteReplyMenuItem { menu = false; q.quoteReply(text) } }
                     DropdownMenuItem(
                         text = { Text(stringResource(if (reading) R.string.chat_screen_stop_reading else R.string.chat_screen_read_aloud)) },
                         leadingIcon = { Icon(if (reading) LocusIcons.Stop else LocusIcons.Speaker, null) },
@@ -2744,7 +2770,7 @@ internal fun liveStatus(state: ChatUiState, thinking: Boolean, hasText: Boolean,
 @Composable
 private fun LiveText(streamed: () -> String) {
     val text = streamed()
-    if (text.isNotEmpty()) StreamingAssistantMarkdown(text)
+    if (text.isNotEmpty()) StreamingAssistantMarkdown(text, quotable = true)
 }
 
 

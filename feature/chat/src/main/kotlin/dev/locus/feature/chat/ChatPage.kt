@@ -103,6 +103,7 @@ internal object ChatPage {
                 is ChatItem.User -> {
                     close()
                     open(labels.you, "user")
+                    if (item.quotes.isNotEmpty()) block(md(dev.locus.core.agent.QuoteWords.markdown(item.quotes, "")))
                     if (item.text.isNotBlank()) block(md(item.text))
                     val pictures = item.attachments.mapNotNull { picture(it) }
                     if (pictures.isNotEmpty()) block("<p>" + pictures.joinToString(" ") + "</p>")

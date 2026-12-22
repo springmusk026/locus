@@ -140,6 +140,7 @@ fun ExternalChatRoute(
             chrome = chrome,
             listenOnOpen = startVoice,
             onOpenWorkspaceFile = onOpenWorkspaceFile,
+            quotes = viewModel.quotes.collectAsStateWithLifecycle().value,
         )
     }
     }
@@ -242,6 +243,7 @@ private fun externalActions(
         discard = viewModel::discardQueue,
     ),
     onDismissAttachNotice = viewModel::dismissAttachNotice,
+    quotes = viewModel.quoteActions(),
 )
 
 @Composable
@@ -293,6 +295,8 @@ internal fun ExternalChatScreen(
     rowProbe: ((String) -> Unit)? = null,
     /** Each finished turn's receipt, by the user's message it answered. */
     receipts: Map<String, dev.locus.core.data.acp.AgentTurnRecord> = emptyMap(),
+    /** The passages quoted for the next message (docs/design/quote-reply.md). */
+    quotes: List<dev.locus.core.model.QuotedPassage> = emptyList(),
 ) {
     // What the rows and the dock draw: the same from one streamed chunk to the next (a full state from a test is trimmed here).
     val shown = remember(state) { state.forScreen() }
@@ -316,6 +320,7 @@ internal fun ExternalChatScreen(
     )
     FocusEffects(ui, rows, list)
     val scope = rememberCoroutineScope()
+    val quoteHandler = dev.locus.feature.chat.rememberQuoteHandler(actions.quotes, feedbackState)?.takeIf { shown.quotable }
     ChatFrame(
         feedbackState,
         topBar = { ExternalTopBar(header, shown, chrome, ui, hasPlan = plan != null, actions, streamingText) },
@@ -332,6 +337,7 @@ internal fun ExternalChatScreen(
                     listenOnOpen = listenOnOpen,
                     // The agent's own `/context` wins: it can say more about its context than Locus can.
                     onContext = { ui.sheet = CONTEXT_SHEET }.takeIf { shown.commands.none { it.word.equals(CONTEXT_SHEET, ignoreCase = true) } },
+                    quotes = actions.quotes?.let { dev.locus.feature.chat.ComposerQuotes(quotes, quoteHandler, it) },
                 )
                 val dock = DockParts(DockSheets(onSignIn = { ui.signInOpen = true }, onOutput = { ui.outputOpen = true }), text, setText, offer, attachNotice, edit)
                 ExternalDock(header, shown, actions, dock, follower, onJumpToLatest = { scope.launch { follower.resume() } }) {
@@ -353,7 +359,10 @@ internal fun ExternalChatScreen(
         val extras = TranscriptExtras(files, ExternalToolActions(actions.onStopTerminal, actions.onOpenFile), fullTexts)
         val live = LiveParts(streamingText, terminals, liveSteps, rowProbe)
         val queueRow = queueRowActions(edit, text, setText, actions.queue)
-        val body = BodyParts(rows, list, extras, live, ui.flashKey, follower, onPick = setText, openFile = rememberFileOpener(header?.where, onOpenWorkspaceFile), queue = queueRow)
+        val body = BodyParts(
+            rows, list, extras, live, ui.flashKey, follower, onPick = setText, openFile = rememberFileOpener(header?.where, onOpenWorkspaceFile), queue = queueRow,
+            quote = quoteHandler,
+        )
         ChatBody(header, found, shown, actions, padding, body)
     }
     if (header != null) AgentSheets(header, shown, actions, sessions, ui.sheet, UsagePlan(plan, now, chatCredits)) { ui.sheet = null }
@@ -402,6 +411,8 @@ internal class BodyParts(
     val openFile: ((String) -> Boolean)? = null,
     /** The queued bubbles' buttons. */
     val queue: QueueRowActions = QueueRowActions(),
+    /** Quote and Quote reply in the agent's replies; null where nothing can be quoted. */
+    val quote: dev.locus.feature.chat.QuoteHandler? = null,
 )
 
 @Composable
@@ -440,7 +451,7 @@ private fun ChatBody(
             }
             val parts = TranscriptParts(
                 header.spec.name, actions.changes, body.extras, readAloud, links, body.live,
-                reportModel = externalModel(state, header.spec.name), rows = body.rows, queue = body.queue,
+                reportModel = externalModel(state, header.spec.name), rows = body.rows, queue = body.queue, quote = body.quote,
             )
             Transcript(body.rows, body.list, parts, padding.calculateTopPadding(), padding.calculateBottomPadding(), body.flashKey, follower = body.follower)
         }
