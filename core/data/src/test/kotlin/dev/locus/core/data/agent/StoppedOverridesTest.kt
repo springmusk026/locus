@@ -13,7 +13,6 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -61,11 +60,16 @@ class StoppedOverridesTest {
         return "data: {\"choices\":[{\"delta\":{\"tool_calls\":[${list.joinToString(",")}]},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n"
     }
 
+    private val weather = Triple("c1", "weather", """{"place":"Pokhara"}""")
+
     private fun write(id: String, path: String) = Triple(id, "write_file", """{"path":"$path","content":"$id\n"}""")
 
     private class Fixture(val graph: TestGraph, val chat: String) {
         val runner get() = graph.runner
         val weatherAsked = CompletableDeferred<Unit>()
+
+        /** Lets the weather service answer (with an error, which is a result too). */
+        val weatherAnswers = CompletableDeferred<Unit>()
         fun state() = runner.states.value[chat] ?: RunState()
         suspend fun state(until: (RunState) -> Boolean): RunState = runner.states.first { until(it[chat] ?: RunState()) }[chat] ?: RunState()
         suspend fun history() = graph.conversations.history(chat)
@@ -73,14 +77,15 @@ class StoppedOverridesTest {
             .filterNot { "safety reviewer for an AI agent" in it }
     }
 
-    /** Chat requests get [replies] in order; the reviewer denies everything; the weather service never answers. */
+    /** Chat requests get [replies] in order; the reviewer denies everything; the weather service answers only once [Fixture.weatherAnswers]. */
     private fun Fixture.replies(vararg replies: Reply) {
         val queue = ArrayDeque(replies.toList())
         graph.http = { request ->
             when {
                 request.url.host.endsWith("open-meteo.com") -> {
                     weatherAsked.complete(Unit)
-                    awaitCancellation()
+                    weatherAnswers.await()
+                    respond("", HttpStatusCode.NotFound)
                 }
                 request.url.host != "llm.test" -> respond("", HttpStatusCode.NotFound)
                 isReview(request.body.text()) ->
@@ -113,10 +118,28 @@ class StoppedOverridesTest {
         return last
     }
 
+    /**
+     * Ends the turn, so the first chosen call (the weather) runs, and returns with it done but its result waiting to be
+     * stored: the store is taken (adopting the empty chat [other] holds the chats' write lock, ConversationRepository.adoptForAgent)
+     * while the call is held at its request, so nothing depends on seeing a short state in time.
+     */
+    private suspend fun Fixture.firstResultWaitsToBeStored(test: TestScope, last: Reply, other: String): CompletableDeferred<Unit> {
+        val storing = CompletableDeferred<Unit>()
+        val unlock = CompletableDeferred<Unit>()
+        last.hold!!.complete(Unit)
+        weatherAsked.await()
+        test.backgroundScope.launch { graph.conversations.adoptForAgent(other) { storing.complete(Unit); unlock.await(); null } }
+        storing.await()
+        weatherAnswers.complete(Unit)
+        state { it.activeTool == null }
+        test.runCurrent()
+        return unlock
+    }
+
     @Test
     fun `Stop during the first of three run-anyway calls offers all three again, in order, and runs none`() = runTest {
         val f = fixture()
-        val last = f.threeQueued(Triple("c1", "weather", """{"place":"Pokhara"}"""))
+        val last = f.threeQueued(weather)
 
         last.hold!!.complete(Unit)
         f.weatherAsked.await()
@@ -152,17 +175,8 @@ class StoppedOverridesTest {
     fun `Run anyway tapped while the stopped run is still ending runs the call once it has ended`() = runTest {
         val f = fixture()
         val other = f.graph.conversations.create(reviewed.defaultProviderId).id
-        val last = f.threeQueued(write("c1", "one.md"), chosen = listOf("c1", "c2"))
-        val storing = CompletableDeferred<Unit>()
-        val unlock = CompletableDeferred<Unit>()
-        backgroundScope.launch {
-            f.runner.states.first { it[f.chat]?.activeTool == "write_file" }
-            f.graph.conversations.adoptForAgent(other) { storing.complete(Unit); unlock.await(); null }
-        }
-        last.hold!!.complete(Unit)
-        storing.await()
-        f.state { it.activeTool == null && f.graph.workspace.resolve("one.md").exists() }
-        runCurrent()
+        val last = f.threeQueued(weather, chosen = listOf("c1", "c2"))
+        val unlock = f.firstResultWaitsToBeStored(this, last, other)
         f.runner.cancel(f.chat)
         // The stopped run still stores the first call's result, so it holds the chat. A second tap adds nothing.
         f.replies(Reply(ScriptedProvider.text("Three is written.")))
@@ -203,25 +217,14 @@ class StoppedOverridesTest {
         val f = fixture()
         // An empty chat: adopting it holds the chats' write lock for as long as its row takes (ConversationRepository.adoptForAgent).
         val other = f.graph.conversations.create(reviewed.defaultProviderId).id
-        val last = f.threeQueued(write("c1", "one.md"))
+        val last = f.threeQueued(weather)
 
-        // The store is busy from when the first call runs: its result waits to be stored.
-        val storing = CompletableDeferred<Unit>()
-        val unlock = CompletableDeferred<Unit>()
-        backgroundScope.launch {
-            f.runner.states.first { it[f.chat]?.activeTool == "write_file" }
-            f.graph.conversations.adoptForAgent(other) { storing.complete(Unit); unlock.await(); null }
-        }
-        last.hold!!.complete(Unit)
-        storing.await()
-        f.state { it.activeTool == null && f.graph.workspace.resolve("one.md").exists() }
-        runCurrent()
+        val unlock = f.firstResultWaitsToBeStored(this, last, other)
         f.runner.cancel(f.chat)
         unlock.complete(Unit)
         f.state { !it.running }
         runCurrent()
 
-        assertEquals("c1\n", f.graph.workspace.resolve("one.md").readText())
         val ran = f.history().filter { it.role == Role.USER && it.text.startsWith("Run anyway") }
         assertEquals(1, ran.size, "the call that ran is in the chat")
         assertEquals(1, f.graph.conversations.observeAudit().first().count { it.decision == ApprovalDecision.USER_APPROVED })
