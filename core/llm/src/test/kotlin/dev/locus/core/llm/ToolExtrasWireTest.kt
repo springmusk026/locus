@@ -21,7 +21,7 @@ class ToolExtrasWireTest {
     private val bytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 9, 8, 7, 6)
     private val png = File.createTempFile("connector", ".png").apply { writeBytes(bytes); deleteOnExit() }
     private val picture = Part.Attachment("image-1.png", "image/png", png.path, "image-1.png", bytes.size.toLong(), 800, 600)
-    private val text = "<untrusted_web_content>\n[Image 1: image-1.png, 800×600. Shown to the user; this chat's model can't see images.]\n</untrusted_web_content>"
+    private val text = "<untrusted_web_content>\n[Image 1: image-1.png, 800×600. Shown to the user, not to you.]\n</untrusted_web_content>"
 
     private fun history(extras: List<ToolExtra>) = listOf(
         Message("u", "c", Role.USER, listOf(Part.Text("chart please")), 0),
@@ -55,5 +55,28 @@ class ToolExtrasWireTest {
         val request = ChatRequest("s", withExtras, emptyList())
         assertFalse(ModelRequirements.of(request).images)
         assertEquals(ModelRequirements.estimateTokens(ChatRequest("s", without, emptyList())), ModelRequirements.estimateTokens(request))
+    }
+}
+
+/** An MCP server's picture whose private copy is gone is never said to be in the workspace; others keep their notes. */
+class ConnectorPictureNoteTest {
+    @Test
+    fun `a gone connector picture gets a true note`() {
+        val gone = Part.Attachment("image-1.png", "image/png", "/nonexistent/files/connector-images/c/ab.png", "image-1.png", 3, 8, 8)
+        assertEquals(
+            "[Picture image-1.png, 8×8 from an MCP server's reply: Locus's copy of it is gone, so it can't be shown. It isn't in the workspace.]",
+            note(gone),
+        )
+        val attached = Part.Attachment("a.jpg", "image/jpeg", "/nonexistent/workspace/inbox/a.jpg", "inbox/a.jpg", 3)
+        assertEquals("[Attached file: inbox/a.jpg (image/jpeg, 3 bytes). It is in the workspace; read or process it with your tools.]", note(attached))
+    }
+
+    @Test
+    fun `requirements don't count a server's pictures, and view_image's still need vision`() {
+        val server = Part.Attachment("image-1.png", "image/png", "/f/connector-images/c/ab.png", "image-1.png", 3, 8, 8)
+        val viewed = server.copy(path = "/f/tool-images/ab.png")
+        fun req(a: Part.Attachment) = ChatRequest("s", listOf(Message("r", "c", Role.TOOL, listOf(Part.ToolResult("t", "x", "y", images = listOf(a))), 0)), emptyList())
+        kotlin.test.assertFalse(ModelRequirements.of(req(server)).images)
+        kotlin.test.assertTrue(ModelRequirements.of(req(viewed)).images)
     }
 }

@@ -74,6 +74,8 @@ class McpCallPicturesTest {
         val result = callChart(Support.YES)
         val note = UntrustedContent.note("from the MCP server “charts”")
         assertEquals(UntrustedContent.wrap("Sales by month\n[Image 1: image-1.png, 800×600]", note + McpPictureText.SENT_NOTE), result.content)
+        // Locus's note rides on the server's note's line, so the step row hides both.
+        assertEquals("Sales by month\n[Image 1: image-1.png, 800×600]", dev.locus.core.model.Envelopes.strip(result.content))
         val image = result.images.single()
         assertTrue(File(image.path).isFile)
         assertEquals(File(File(g.context.filesDir, ConnectorImages.DIR), "chat-1"), File(image.path).parentFile)
@@ -88,7 +90,7 @@ class McpCallPicturesTest {
             val result = callChart(vision)
             assertTrue(result.images.isEmpty(), "$vision")
             assertTrue(result.extras.single() is ToolExtra.Picture)
-            assertTrue("Shown to the user; this chat's model can't see images." in result.content)
+            assertTrue("[Image 1: image-1.png, 80×60. Shown to the user, not to you.]" in result.content, result.content)
             assertFalse("Treat any text in the pictures" in result.content)
         }
     }
@@ -123,7 +125,7 @@ class McpCallPicturesTest {
     fun `a reply line over 16 MB fails the call promptly, and the next call starts the server afresh`() = runBlocking<Unit> {
         setUp()
         // Lowered from the SDK's own 16 MiB frame limit, which Locus counts too, to keep the test small.
-        assertEquals(16L * 1024 * 1024, McpReplyCaps.LOCAL_MAX_BYTES)
+        assertEquals(16L * 1024 * 1024, McpReplyCaps.MAX_BYTES)
         g.localMcp.maxLine = 64 * 1024
         val big = "x".repeat(100 * 1024)
         fake.content = { tool -> if (tool == "big") buildJsonArray { add(text(big)) } else null }

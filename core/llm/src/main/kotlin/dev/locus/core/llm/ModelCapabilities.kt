@@ -172,8 +172,11 @@ data class ModelRequirements(
             structuredOutput: Boolean = false,
         ): ModelRequirements = ModelRequirements(
             tools = request.tools.isNotEmpty(),
-            // A tool's images (view_image) need vision as much as the user's own.
-            images = request.messages.any { m -> m.attachments.any(::isImage) || m.toolResults.any { r -> r.images.any(::isImage) } } ||
+            // A tool's images (view_image) need vision as much as the user's own. An MCP server's pictures don't: a model
+            // that isn't known to see images gets them as a note instead ([withoutConnectorPictures]).
+            images = request.messages.any { m ->
+                m.attachments.any(::isImage) || m.toolResults.any { r -> r.images.any { isImage(it) && !dev.locus.core.model.ConnectorPictures.isOne(it) } }
+            } ||
                 pending.any { it is Part.Attachment && isImage(it) },
             reasoning = reasoning,
             structuredOutput = structuredOutput,

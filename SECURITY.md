@@ -107,7 +107,7 @@ In scope: a share or export path that skips the scrubber, or text that makes a s
 
 ## Pictures from MCP servers
 
-A picture in an MCP result is untrusted input (docs/design/mcp-connectors.md, "Pictures in replies"): typed from its bytes, PNG, JPEG, GIF or WebP only, at most 4 per result, 10 MB and 50 million pixels each (checked before decoding), decoded sub-sampled and re-encoded off the main thread. It reaches the model only when the model is known to see images; otherwise only the user sees it. Each reply is capped at 24 MB (per event for an event stream; 16 MB per line for a local server). In scope: a picture that crashes Locus or runs it out of memory, one that reaches a model that can't see images, a name or path taken from a server, or a reply that gets past the cap.
+A picture in an MCP result is untrusted input (docs/design/mcp-connectors.md, "Pictures in replies"): typed from its bytes, PNG, JPEG, GIF or WebP only, at most 4 per result, 10 MB and 50 million pixels each (checked before decoding), decoded sub-sampled and re-encoded off the main thread. It reaches the model only when the model is known to see images; otherwise only the user sees it. Each reply is capped at 16 MB, the SDK's own frame limit: a reply body in all, a local server's line, and only the standalone GET event stream per event; an error reply is cut to 64 KB. It reaches the model only when the model asked for each request is known to see images, at most 20 such pictures and 15 MB of them at once. In scope: a picture that crashes Locus or runs it out of memory, one that reaches a model that can't see images, a name or path taken from a server, or a reply that gets past the cap.
 
 ## Skill manifests
 

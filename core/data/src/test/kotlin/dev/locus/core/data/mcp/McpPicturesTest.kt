@@ -71,7 +71,7 @@ class McpPicturesTest {
             assertTrue(reply.images.isEmpty(), "$vision")
             val only = reply.extras.single() as ToolExtra.Picture
             assertEquals("image-1.png", only.image.name)
-            assertEquals("[Image 1: image-1.png, 40×30. Shown to the user; this chat's model can't see images.]", reply.text)
+            assertEquals("[Image 1: image-1.png, 40×30. Shown to the user, not to you.]", reply.text)
             assertEquals("", reply.note)
         }
     }
@@ -81,7 +81,7 @@ class McpPicturesTest {
         val blocks = listOf(TextContent("one"), TextContent("two"))
         val reply = pictures().read(blocks, call(Support.YES))
         // What McpCall built before pictures were read.
-        assertEquals(blocks.joinToString("\n") { (it as TextContent).text }, reply.text)
+        assertEquals("one\ntwo", reply.text)
         assertEquals("", reply.note)
         assertTrue(reply.images.isEmpty() && reply.extras.isEmpty())
         assertEquals(0, sized.get())
@@ -156,13 +156,31 @@ class McpPicturesTest {
     fun `a chat's space is bounded, and a call outside a chat keeps nothing`() = runBlocking {
         val full = pictures(store(max = 10)).read(listOf(image(Pictures.png(5, 5))), call(Support.YES))
         assertEquals(listOf(ToolExtra.PictureNotShown(NotShownReason.STORAGE_FULL)), full.extras)
-        assertEquals("[Image 1: not shown, this chat's space for connector pictures is full.]", full.text)
+        assertEquals("[Image 1: not shown, Locus couldn't keep a copy of it.]", full.text)
         val nowhere = pictures().read(listOf(image(Pictures.png(5, 5))), null)
         assertEquals(listOf(ToolExtra.PictureNotShown(NotShownReason.STORAGE_FULL)), nowhere.extras)
         // A chat id that isn't one never becomes a folder.
         val odd = pictures().read(listOf(image(Pictures.png(5, 5))), call(Support.YES, chat = "../escape"))
         assertEquals(listOf(ToolExtra.PictureNotShown(NotShownReason.STORAGE_FULL)), odd.extras)
         assertFalse(File(root.parentFile, "escape").exists())
+    }
+
+    @Test
+    fun `past the context's budget a picture is the user's, decided once, and the note says why`() = runBlocking {
+        val budget = dev.locus.core.agent.ConnectorPictureBudget(dev.locus.core.model.ConnectorPictures.MAX_IN_CONTEXT - 1, 0)
+        val ctx = ToolCallContext("chat-1", "c1", 0, null, vision = Support.YES, pictures = budget)
+        val reply = pictures().read(listOf(image(Pictures.png(5, 5)), image(Pictures.png(6, 6))), ctx)
+        assertEquals(1, reply.images.size)
+        assertEquals("image-2.png", (reply.extras.single() as ToolExtra.Picture).image.name)
+        assertEquals(
+            "[Image 1: image-1.png, 5×5]\n[Image 2: image-2.png, 6×6. Shown to the user, not to you: this chat already holds 20 pictures or 15 MB of them from servers, as many as Locus sends.]",
+            reply.text,
+        )
+        // Bytes count too.
+        val full = dev.locus.core.agent.ConnectorPictureBudget(0, dev.locus.core.model.ConnectorPictures.MAX_BYTES_IN_CONTEXT)
+        val bytes = pictures().read(listOf(image(Pictures.png(7, 7))), ToolCallContext("chat-1", "c1", 0, null, vision = Support.YES, pictures = full))
+        assertTrue(bytes.images.isEmpty())
+        assertTrue(bytes.extras.single() is ToolExtra.Picture)
     }
 
     @Test

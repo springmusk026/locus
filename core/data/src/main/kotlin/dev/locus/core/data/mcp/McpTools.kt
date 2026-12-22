@@ -97,10 +97,8 @@ class McpClients @Inject constructor(
         // A server that can't be reached or refuses its credentials counts as failing until it answers again.
         val (connector, client) = runCatching { client(id) }.onFailure { noteHealth(id, it) }.getOrThrow()
         return try {
-            block(client)
+            capped(id) { block(client) }
         } catch (e: Exception) {
-            // Too big a reply: the connection is closed, so the next call opens a fresh one.
-            if (McpReplyCaps.hit(e)) throw tooLarge(id)
             // Only an HTTP 401, and only for calls that just read: retrying after any other error, or a
             // write after any error at all, could run it twice. A write drops the connection so the next
             // call signs in afresh, and the agent decides whether to call again.
@@ -111,13 +109,27 @@ class McpClients @Inject constructor(
             if (e is kotlinx.coroutines.CancellationException || connector.auth.type != "oauth" || !isAuthFailure(e)) throw e
             forget(id)
             signIn.forceRefresh(connector.auth.secret, connector.baseUrl) ?: throw ToolException("Sign-in for “$id” expired. Ask the user to sign in again under Library → Connectors.")
-            block(client(id).second)
+            // The retry's reply is capped the same way.
+            capped(id) { block(client(id).second) }
         }
     }
 
-    private suspend fun tooLarge(id: String): ToolException {
+    /**
+     * [block]'s value. A reply over the cap ([McpReplyCaps.hit]), or memory running out while it was read or parsed,
+     * becomes Locus's own message, and the connection goes, so the next call opens a fresh one.
+     */
+    private suspend fun <T> capped(id: String, block: suspend () -> T): T = try {
+        block()
+    } catch (e: OutOfMemoryError) {
+        throw tooLarge(id, e)
+    } catch (e: Exception) {
+        // Whatever the transport wrapped it in.
+        throw if (McpReplyCaps.hit(e)) tooLarge(id, e) else e
+    }
+
+    private suspend fun tooLarge(id: String, cause: Throwable): ToolException {
         lock.withLock { clients.remove(id)?.let { runCatching { it.close() } } }
-        return ToolException(McpReplyCaps.message(displayName(id)))
+        return ToolException(McpReplyCaps.message(displayName(id))).apply { initCause(cause) }
     }
 
     suspend fun client(id: String): Pair<Connector, Client> = lock.withLock {
@@ -452,7 +464,11 @@ private class McpCall(private val clients: McpClients) : Tool {
             throw McpErrors.forModel(e, args.str("connector").orEmpty(), clients.local::scrub)
         }
         // Pictures are checked and kept; other content is named in words (McpPictures). Text alone reads as before.
-        val reply = clients.pictures.read(result.content, currentCoroutineContext()[dev.locus.core.agent.ToolCallContext])
+        val reply = try {
+            clients.pictures.read(result.content, currentCoroutineContext()[dev.locus.core.agent.ToolCallContext])
+        } catch (_: OutOfMemoryError) {
+            throw ToolException(McpReplyCaps.message(clients.displayName(args.str("connector").orEmpty())))
+        }
         val text = reply.text
             .ifBlank { result.structuredContent?.toString().orEmpty() }
             // A local server's secrets never reach the model, even if a server returns them.

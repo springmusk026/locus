@@ -74,6 +74,42 @@ class ConnectorImagesTest {
     }
 
     @Test
+    fun `one scan of the messages for every folder whose chat is gone`() = runBlocking {
+        val root = tmp.newFolder("connector-images")
+        val rows = Rows()
+        val store = ConnectorImages(root, rows)
+        val a = assertNotNull(store.save("gone-a", picture(11)))
+        val b = assertNotNull(store.save("gone-b", picture(12)))
+        val c = assertNotNull(store.save("gone-c", picture(13)))
+        // A fork's message still shows b's picture.
+        rows.messages += """[{"path":"${b.path}"}]"""
+        assertEquals(2, store.sweep())
+        assertEquals(1, rows.mentioningCalls.get())
+        assertFalse(a.exists() || c.exists())
+        assertTrue(b.isFile)
+    }
+
+    @Test
+    fun `a picture saved while the messages are read is never swept`() = runBlocking {
+        val root = tmp.newFolder("connector-images")
+        lateinit var store: ConnectorImages
+        var saved: File? = null
+        val rows = object : KeptPictureRows {
+            override suspend fun existing(chatIds: List<String>) = emptySet<String>()
+            override suspend fun mentioning(fragment: String): List<String> {
+                // A tool writes for that chat id during the scan: the scan doesn't hold the lock, so this doesn't wait.
+                saved = kotlinx.coroutines.withTimeout(5_000) { store.save("chat-1", picture(15)) }
+                return emptyList()
+            }
+        }
+        store = ConnectorImages(root, rows)
+        val old = assertNotNull(store.save("chat-1", picture(14)))
+        assertEquals(1, store.sweep())
+        assertFalse(old.exists())
+        assertTrue(assertNotNull(saved).isFile)
+    }
+
+    @Test
     fun `a database error deletes nothing`() = runBlocking {
         val root = tmp.newFolder("connector-images")
         val rows = Rows()
@@ -153,6 +189,18 @@ class ConnectorImagesTest {
         assertFalse(file.exists())
         assertFalse(file.parentFile.exists())
         assertTrue(kept.isFile, other)
+    }
+
+    @Test
+    fun `an agent's chat takes its pictures with it`() = runBlocking {
+        val id = g.externalAgents.create("claude-acp", projectId = null, hostId = null)
+        val file = assertNotNull(g.connectorImages.save(id, picture(16)))
+        val deleter = dev.locus.core.data.repository.ChatDeleter(
+            g.conversations, g.runner, browser = null, drafts = null, external = g.externalAgents, appLock = null, connectorImages = g.connectorImages,
+        )
+        deleter.delete(id, external = true)
+        g.connectorImages.awaitSweeps()
+        assertFalse(file.exists())
     }
 
     @Test

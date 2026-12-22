@@ -103,36 +103,43 @@ class ConnectorImages(
      * For each folder whose chat is gone: deletes the files no remaining message names, then the folder if it's
      * empty. [atStart] also deletes the `.tmp` files a process that died mid-write left. Finds no such folder,
      * it reads no messages; a database error deletes nothing; a restore that may still roll back skips it.
+     *
+     * The messages are read once, for every such folder, outside the lock, so saves don't wait on that scan. Only
+     * files that were there before the scan can go: one saved meanwhile is left for the next sweep, whatever its folder.
      * Returns how many files went.
      */
-    suspend fun sweep(atStart: Boolean = false): Int {
-        if (!restoreSettled()) return 0
-        return lock.withLock { withContext(Dispatchers.IO) { sweepLocked(atStart) } }
-    }
-
-    private suspend fun sweepLocked(atStart: Boolean): Int {
-        val folders = root.listFiles { f -> f.isDirectory }.orEmpty()
+    suspend fun sweep(atStart: Boolean = false): Int = withContext(Dispatchers.IO) {
+        if (!restoreSettled()) return@withContext 0
         // Under the lock no copy is being written, so every temporary file is a leftover.
-        if (atStart) folders.forEach { f -> f.listFiles { x -> x.name.endsWith(TEMP) }?.forEach(File::delete) }
-        val byId = folders.filter { safe(it.name) != null }.associateBy { it.name }
+        if (atStart) lock.withLock { folders().forEach { f -> f.listFiles { x -> x.name.endsWith(TEMP) }?.forEach(File::delete) } }
+        // What's there now: only these may be deleted.
+        val before = folders().filter { safe(it.name) != null }.associate { it.name to it.listFiles().orEmpty().map(File::getName).toSet() }
+        if (before.isEmpty()) return@withContext 0
         // Every read before any delete: a failure part-way deletes nothing.
-        val kept = byId.takeIf { it.isNotEmpty() }?.let { read { orphansOf(it) } } ?: return 0
-        var deleted = 0
-        for ((folder, names) in kept) {
-            folder.listFiles().orEmpty().filter { it.name !in names }.forEach { if (it.delete()) deleted++ }
-            if (folder.list().isNullOrEmpty()) folder.delete()
+        val named = read { orphansOf(before.keys) } ?: return@withContext 0
+        lock.withLock {
+            var deleted = 0
+            for ((id, names) in named) {
+                val folder = File(root, id)
+                before.getValue(id).filter { it !in names }.forEach { if (File(folder, it).delete()) deleted++ }
+                if (folder.list().isNullOrEmpty()) folder.delete()
+            }
+            deleted
         }
-        return deleted
     }
 
-    /** Each folder of [byId] whose chat is gone, with the file names messages still name in it. */
-    private suspend fun orphansOf(byId: Map<String, File>): Map<File, Set<String>> {
-        val existing = byId.keys.toList().chunked(ID_CHUNK).flatMap { rows.existing(it) }.toSet()
-        return (byId - existing).values.associateWith { folder ->
-            val fragment = "$DIR/${folder.name}/"
-            // What follows each mention is the file's name.
-            rows.mentioning(fragment).flatMapTo(HashSet()) { json -> json.split(fragment).drop(1).mapNotNull { NAME.find(it)?.value } }
+    private fun folders(): List<File> = root.listFiles { f -> f.isDirectory }.orEmpty().toList()
+
+    /** Each of [ids] whose chat is gone, with the file names messages still name in its folder: one scan for all of them. */
+    private suspend fun orphansOf(ids: Set<String>): Map<String, Set<String>> {
+        val existing = ids.toList().chunked(ID_CHUNK).flatMap { rows.existing(it) }.toSet()
+        val gone = ids - existing
+        if (gone.isEmpty()) return emptyMap()
+        val named = HashMap<String, MutableSet<String>>()
+        rows.mentioning("$DIR/").forEach { json ->
+            MENTION.findAll(json).forEach { m -> if (m.groupValues[1] in gone) named.getOrPut(m.groupValues[1]) { HashSet() } += m.groupValues[2] }
         }
+        return gone.associateWith { named[it].orEmpty() }
     }
 
     /** [block]'s value, or null when the database failed. */
@@ -141,15 +148,15 @@ class ConnectorImages(
         .getOrNull()
 
     companion object {
-        const val DIR = "connector-images"
+        const val DIR = dev.locus.core.model.ConnectorPictures.DIR
         const val MAX_CHAT_BYTES = 100L * 1024 * 1024
         private const val TEMP = ".tmp"
 
         /** Well under SQLite's bound-variable limit. */
         private const val ID_CHUNK = 500
 
-        /** A kept file's name as [ToolImageStore] writes it. */
-        private val NAME = Regex("^[0-9a-f]{64}\\.(?:png|jpg)")
+        /** A kept file named in a message: its chat's folder and its name as [ToolImageStore] writes it. */
+        private val MENTION = Regex("$DIR/([A-Za-z0-9_.:-]{1,128})/([0-9a-f]{64}\\.(?:png|jpg))")
 
         /** A chat id as a folder name, the rule [dev.locus.core.browser.BrowserPages] keeps (UUIDs, `imported-…`). */
         internal fun safe(id: String): String? = id.takeIf { SAFE.matches(it) && it.trim('.').isNotEmpty() }
