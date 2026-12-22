@@ -874,7 +874,7 @@ class AgentLoop(
                     chatId = conversation.id.takeIf { config.keepsChatState },
                 ).also { request = it }
             }
-            val e = attempt(s, build) { request } ?: break
+            val e = attemptServing(s, build) { request } ?: break
             val overflow = ContextOverflow.isOverflow(e)
             // Too long for the window: summarise, then send the step once more.
             // The serving model's setup: a backup that took over summarises for its own window (#765).
@@ -894,6 +894,15 @@ class AgentLoop(
             return Outcome.Failed(message, e.llmFailure(), serving.servedBy.first, serving.servedBy.second, overflowText)
         }
         null
+    }
+
+    /** [attempt], then what a move to a backup during it changes for a background summary ([dropStaleEarly]). */
+    private suspend fun FlowCollector<AgentEvent>.attemptServing(s: StepRun, build: () -> ChatRequest, last: () -> ChatRequest): Exception? {
+        val model = s.serving.model
+        val setup = s.serving.compaction
+        val failure = attempt(s, build, last)
+        if (s.serving.model !== model) dropStaleEarly(s, setup)
+        return failure
     }
 
     /**
@@ -1146,6 +1155,19 @@ class AgentLoop(
         } else if (setup.background && startsEarly(s) && Compaction.due(used, setup, pending, early = true)) {
             startEarly(s, turn, setup, context)
         }
+    }
+
+    /**
+     * The run just moved from a model that compacted by [before] to a backup (#765). A background summary still out is
+     * dropped: it would be waited for on the model that just failed. So is one that came back when the backup compacts
+     * later: by then too much would follow it, and it would keep the backup's own from starting. One that came back for
+     * a backup that compacts no later is kept for the threshold.
+     */
+    private suspend fun FlowCollector<AgentEvent>.dropStaleEarly(s: StepRun, before: CompactionSetup?): Unit = with(s) {
+        val now = serving.compaction?.limit ?: Int.MAX_VALUE
+        if (early.done && now <= (before?.limit ?: 0)) return
+        unused(early.leftover())
+        early.tried = false
     }
 
     /** Whether a summary may start in the background now: not right after one, with enough to summarise, on a model that keeps turns. */
@@ -1414,7 +1436,7 @@ class AgentLoop(
         candidate.window?.invoke()
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Exception) {
+    } catch (_: Exception) {
         null
     }
 

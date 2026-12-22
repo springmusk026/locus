@@ -17,6 +17,7 @@ import dev.locus.core.model.TokenUsage
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
@@ -139,5 +140,97 @@ class FallbackCompactionTest {
         assertEquals(null, events.filterIsInstance<AgentEvent.FellBack>().single().window)
         assertEquals(1, events.filterIsInstance<AgentEvent.Compacted>().size, "the run's own threshold still applies")
         assertEquals(3, backup.requests.size)
+    }
+
+    /** A window nothing knows (#717's rule): no threshold to compact at, as for a chat on such a model. */
+    @Test
+    fun `a backup whose window is unknown doesn't compact at the run's own threshold`() = runTest {
+        val backup = Scripted(touch("c1", 13_000), done)
+        val store = Store().apply { messages += task }
+        val unknown = FallbackWindow(CompactionSetup(null, prompt = PROMPT), null)
+        val events = loop(Scripted(quota), backup, ownWindow = 16_000, store) { unknown }.run(conversation, listOf(task)).toList()
+
+        assertIs<Outcome.Completed>(events.filterIsInstance<AgentEvent.Finished>().single().outcome)
+        assertEquals(null, events.filterIsInstance<AgentEvent.FellBack>().single().window)
+        assertTrue(events.none { it is AgentEvent.Compacting }, "no threshold to compact at")
+    }
+
+    /** Overflowing in the very step the run fell back in uses the backup's setup, not the run's. */
+    @Test
+    fun `an overflow on the backup is summarised by the backup's own setup`() = runTest {
+        val overflow = LlmException("b: prompt is too long: 17000 tokens > 16000 maximum", 400, kind = LlmFailure.CONTEXT_OVERFLOW)
+        val backup = Scripted(overflow, summary, done)
+        val store = Store().apply { messages += task }
+        val window = FallbackWindow(CompactionSetup(16_000, prompt = "Summarise for the backup."), 16_000)
+        val events = loop(Scripted(touch("c1", 100), quota), backup, ownWindow = 200_000, store) { window }.run(conversation, listOf(task)).toList()
+
+        assertIs<Outcome.Completed>(events.filterIsInstance<AgentEvent.Finished>().single().outcome)
+        assertEquals("Summarise for the backup.", backup.requests[1].messages.last().text)
+    }
+
+    /** Answers a summary request (its last message is the prompt) after [delayMs], and the run's own steps from [steps]. */
+    private class Early(private val delayMs: Long, private val summary: AssistantTurn, vararg steps: Any) : ChatModel {
+        private val steps = ArrayDeque(steps.toList())
+        var summaries = 0
+        override val format = ApiFormat.OPENAI_CHAT
+        override fun stream(request: ChatRequest): Flow<ChatEvent> = flow {
+            if (request.messages.last().text == PROMPT) {
+                summaries++
+                delay(delayMs)
+                emit(ChatEvent.Completed(summary))
+            } else {
+                delay(STEP_MS)
+                when (val next = steps.removeFirst()) {
+                    is Throwable -> throw next
+                    else -> emit(ChatEvent.Completed(next as AssistantTurn))
+                }
+            }
+        }
+    }
+
+    private fun earlyLoop(primary: ChatModel, backup: ChatModel, backupWindow: Int, store: Store): AgentLoop {
+        val setup = { window: Int -> CompactionSetup(window, prompt = PROMPT, background = true) }
+        return AgentLoop(
+            primary, ToolRegistry(listOf(Touch())), { ToolPolicy.ALLOW }, ApprovalGate { true }, store,
+            AgentConfig(
+                providerId = "primary", model = "main", modelLabel = "main (Primary)", compaction = setup(1_000),
+                fallbacks = listOf(FallbackModel("b", "backup", "backup (B)", window = { FallbackWindow(setup(backupWindow), backupWindow) }) { backup }),
+            ),
+            ids = { "id${n++}" },
+        )
+    }
+
+    @Test
+    fun `a summary started before the fallback doesn't stop a larger backup from starting its own`() = runTest {
+        // 720 of 1,000 starts one on the run's own model; the backup's own is due to start past 7,000 of 10,000.
+        val primary = Early(delayMs = 1, summary, touch("c1", 720), quota)
+        val backup = Early(delayMs = 1, summary, touch("c2", 7_200), touch("c3", 8_100), done)
+        val store = Store().apply { messages += task }
+        val events = earlyLoop(primary, backup, backupWindow = 10_000, store).run(conversation, listOf(task)).toList()
+
+        assertIs<Outcome.Completed>(events.filterIsInstance<AgentEvent.Finished>().single().outcome)
+        assertEquals(1, primary.summaries)
+        assertEquals(1, events.count { it is AgentEvent.SummaryUnused }, "the first one is counted, not used")
+        assertEquals(1, backup.summaries, "the backup's own was started early")
+        val stored = store.messages.flatMap { it.parts }.filterIsInstance<Part.Checkpoint>().single()
+        assertTrue(stored.coversUpTo != null, "and used at the threshold")
+    }
+
+    @Test
+    fun `a summary still out on the model that failed isn't waited for`() = runTest {
+        val primary = Early(delayMs = 1_000_000, summary, touch("c1", 720), quota)
+        val backup = Early(delayMs = 1, summary, touch("c2", 850), done)
+        val store = Store().apply { messages += task }
+        val events = earlyLoop(primary, backup, backupWindow = 1_000, store).run(conversation, listOf(task)).toList()
+
+        assertIs<Outcome.Completed>(events.filterIsInstance<AgentEvent.Finished>().single().outcome)
+        assertTrue(testScheduler.currentTime < 1_000_000, "waited for the failed model: ${testScheduler.currentTime} ms")
+        assertEquals("b", events.filterIsInstance<AgentEvent.Compacted>().single().providerId)
+        assertEquals(1, events.count { it is AgentEvent.SummaryUnused })
+    }
+
+    private companion object {
+        const val PROMPT = "Summarise the chat."
+        const val STEP_MS = 100L
     }
 }

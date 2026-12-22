@@ -58,7 +58,11 @@ from then on. `FallbackModel.window` builds it by the same rule (`compactionSetu
 backup), so its window, its price ceiling and whether its provider compacts on the server all follow the model
 that is serving; the threshold, an early summary and overflow recovery use it. It's read only when the backup
 takes over, since most runs never fall back and it can mean waiting for a model list (3 seconds at most, as
-above). If reading it fails, the backup still serves, on the run's own setup. `AgentEvent.FellBack.window` carries
+above). A backup whose window nothing knows has no threshold, like a chat
+switched to such a model (above): only an overflow is summarised. If reading it fails with an error, the backup
+still serves, on the run's own setup. A summary started in the background before the fallback is dropped (and
+billed) when it's still out, since the model writing it just failed, or when the backup compacts later than the
+run's own model did, so the backup can start its own. `AgentEvent.FellBack.window` carries
 the window to the chat: while the run is on the backup, the header's meter and `/context` measure against it
 (`RunState.servedWindow`, `meterWindow`), with no ring when it's unknown. The next turn starts on the chat's own
 model again, so the value is cleared when a turn starts and when the run ends. Before #765 the run kept the chat
