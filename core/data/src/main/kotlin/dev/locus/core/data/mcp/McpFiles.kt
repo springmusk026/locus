@@ -5,6 +5,7 @@ import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.data.acp.FreeNames
 import dev.locus.core.model.FileRefusal
+import dev.locus.core.model.HiddenText
 import dev.locus.core.model.NoFollowDelete
 import dev.locus.core.model.ToolExtra
 import io.modelcontextprotocol.kotlin.sdk.types.ContentBlock
@@ -83,7 +84,7 @@ class McpFiles(private val workspace: Workspace, private val maxRoom: Long = MAX
                 is Saved.Refused -> refused(n, saved.reason)
             }
             // An embedded text's text goes to the model too, after every block's line (one 40,000-character total for the result).
-            if (source.text != null && kind.mimeType == "text/plain") texts += n to content.text.orEmpty().take(MAX_MODEL_CHARS)
+            if (source.text != null && kind.mimeType == "text/plain") texts += n to secrets.scrub(HiddenText.strip(content.text.orEmpty())).take(MAX_MODEL_CHARS)
             return line + shown
         }
 
@@ -103,10 +104,11 @@ class McpFiles(private val workspace: Workspace, private val maxRoom: Long = MAX
 
         private suspend fun save(source: McpFileSource, bytes: ByteArray, kind: ConnectorFileType): Saved {
             val ctx = call
-            val given = source.name?.let(secrets::scrub)
-            val claimed = ConnectorFileNames.clean(given ?: "")
+            // Before and after cleaning: decoding or dropping hidden characters can put a secret back together.
+            val given = source.name?.takeIf { it.isNotBlank() }?.let { secrets.scrub(ConnectorFileNames.clean(secrets.scrub(it))) }
+            val claimed = secrets.scrub(ConnectorFileNames.clean(given ?: ""))
                 .takeUnless { given.isNullOrBlank() || it == ConnectorFileNames.FALLBACK } ?: "${source.fallback}.${kind.extension}"
-            val name = ConnectorFileNames.clean(ConnectorFileTypes.fitted(claimed, kind))
+            val name = secrets.scrub(ConnectorFileNames.clean(ConnectorFileTypes.fitted(claimed, kind)))
             return when {
                 ctx == null -> Saved.Refused(FileRefusal.WRITE_FAILED)
                 // Nobody can be asked in these runs, and every workspace write there is refused: so is this one.
@@ -159,7 +161,7 @@ class McpFiles(private val workspace: Workspace, private val maxRoom: Long = MAX
                 null
             } finally {
                 // Only the file this call made, never one that was there: createNew refused that before [created].
-                if (created && !done) NoFollowDelete.deleteBelow(workspace.base, target.relativeTo(workspace.base).path.split(File.separatorChar))
+                if (created && !done) workspace.base.parentFile.let { own -> NoFollowDelete.deleteBelow(own, target.relativeTo(own).path.split(File.separatorChar)) }
             }
         }
     }

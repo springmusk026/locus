@@ -13,12 +13,15 @@ object McpLinks {
     /** Only these are ever tappable; every other scheme (file:, data:, javascript:, intent:, content:, custom) is text. */
     val TAPPABLE = setOf("http", "https")
 
-    /** [block] as kept: every string scrubbed by [scrub] and cleaned, a web address in the form it opens in ([opened]). */
+    /**
+     * [block] as kept: every string cleaned and then scrubbed by [scrub], a web address in the form it opens in
+     * ([opened]). Scrubbed last, since cleaning or the host's ASCII form can put together a secret sent in pieces.
+     */
     fun of(block: ResourceLink, scrub: (String) -> String = { it }): ToolExtra.Link {
-        val sent = shown(scrub(block.uri), MAX_URL)
-        val url = opened(sent) ?: sent
-        val label = shown(scrub(block.title?.takeIf { it.isNotBlank() } ?: block.name), MAX_LABEL).ifEmpty { url.take(MAX_LABEL) }
-        val type = block.mimeType?.let { shown(scrub(it), MAX_TYPE) }?.ifEmpty { null }
+        val sent = scrub(cleaned(block.uri)).take(MAX_URL)
+        val url = scrub(opened(sent) ?: sent)
+        val label = scrub(cleaned(block.title?.takeIf { it.isNotBlank() } ?: block.name)).take(MAX_LABEL).ifEmpty { url.take(MAX_LABEL) }
+        val type = block.mimeType?.let { scrub(cleaned(it)).take(MAX_TYPE) }?.ifEmpty { null }
         return ToolExtra.Link(url, label, hostOf(url), type, block.size?.toLong()?.takeIf { it >= 0 })
     }
 
@@ -52,8 +55,10 @@ object McpLinks {
     }?.lowercase()?.takeIf { it.isNotEmpty() }
 
     /** [text] on one line, without hidden or control characters, at most [max] characters. */
-    fun shown(text: String, max: Int): String =
-        HiddenText.strip(text).filterNot { Character.isISOControl(it) || Character.getType(it) == Character.FORMAT.toInt() }.trim().take(max)
+    fun shown(text: String, max: Int): String = cleaned(text).take(max)
+
+    private fun cleaned(text: String): String =
+        HiddenText.strip(text).filterNot { Character.isISOControl(it) || Character.getType(it) == Character.FORMAT.toInt() }.trim()
 
     private const val MAX_URL = 2_000
     private const val MAX_LABEL = 200

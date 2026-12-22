@@ -233,6 +233,19 @@ class McpFilesTest {
     }
 
     @Test
+    fun `a secret sent in pieces that cleaning would put together is scrubbed too`() = runBlocking {
+        val reply = readWithSecrets(
+            textResource("a-sk-l%69ve-1234.md", "k=sk-li\u200Bve-1234"),
+            textResource("b-sk-li\u200Bve-1234.md", "x"),
+            ResourceLink(name = "sk-li\u200Bve-1234", uri = "https://docs.example.com/?k=sk-li\u200Bve-1234", mimeType = "text/sk-li\u200Bve-1234"),
+            ResourceLink(name = "Wide", uri = "https://\uFF53\uFF4B-live-1234.example.com/x"),
+        )
+        assertEquals(listOf("a-[secret].md", "b-[secret].md"), saved(reply).map { it.name })
+        assertFalse("sk-live-1234" in reply.extras.toString(), reply.extras.toString())
+        assertFalse("sk-live-1234" in dev.locus.core.model.HiddenText.strip(reply.text), reply.text)
+    }
+
+    @Test
     fun `an embedded text never pushes a later file or link line past the cut`() = runBlocking {
         val reply = read(textResource("big.txt", "x".repeat(60_000)), blob("after.pdf", FileBytes.pdf), ResourceLink(name = "Spec", uri = "https://docs.example.com/s"))
         val cut = reply.text.take(40_000)
@@ -291,7 +304,9 @@ class McpFilesTest {
         }
         val reply = reader(files = failing).read(listOf(blob("a.pdf", FileBytes.pdf)), call(), "docs")
         assertEquals(listOf(ToolExtra.FileNotSaved(FileRefusal.WRITE_FAILED)), reply.extras)
-        assertEquals(listOf("a.pdf"), folder().list()!!.toList())
+        // NoFollowDelete deletes nothing where the JDK has no SecureDirectoryStream (macOS); Android and Linux have one.
+        val secure = java.nio.file.Files.newDirectoryStream(ws.base.toPath()).use { it is java.nio.file.SecureDirectoryStream<*> }
+        assertEquals(if (secure) listOf("a.pdf") else listOf("a (1).pdf", "a.pdf"), folder().list()!!.sorted())
         assertTrue(FileBytes.pdf.contentEquals(File(folder(), "a.pdf").readBytes()))
     }
 

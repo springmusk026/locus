@@ -137,8 +137,6 @@ class LocalMcpServers(
         val stderr: StderrTail,
         /** Its standard output, capped per line ([LineCap]). */
         val reply: LineCap,
-        /** Its environment's values of [MIN_SECRET] characters or more, for the files it returns ([secretsOf]). */
-        val secrets: Set<String> = emptySet(),
     ) {
         val inUse = java.util.concurrent.atomic.AtomicInteger()
         @Volatile var lastUsed = 0L
@@ -170,11 +168,14 @@ class LocalMcpServers(
     fun scrub(text: String): String = redactor?.scrub(text) ?: text
 
     /**
-     * The secret values (environment values of [MIN_SECRET] characters or more) of running server [id], or of every
-     * running server when [id] is null: what a file a server returns is checked and scrubbed against (McpFiles).
+     * The secret values (environment values of [MIN_SECRET] characters or more) server [id] was started with since
+     * Locus started, or every server's when [id] is null: what a file a server returns is checked and scrubbed against
+     * (McpFiles). Kept after it stops, since a server can reply and exit before its reply is read.
      */
     fun secretsOf(id: String?): Set<String> =
-        if (id == null) live.values.flatMapTo(HashSet()) { it.secrets } else live[id]?.secrets.orEmpty()
+        if (id == null) seenSecrets.values.flatMapTo(HashSet()) { it } else seenSecrets[id].orEmpty()
+
+    private val seenSecrets = ConcurrentHashMap<String, Set<String>>()
 
     /**
      * Runs [block] with a connected client for the local server [connector], starting it if needed.
@@ -287,6 +288,7 @@ class LocalMcpServers(
             throw StartFailure("couldn't launch: ${scrub(e.message ?: e.toString(), launch)}", "")
         }
         redactor?.register(id, launch.env.values)
+        seenSecrets.merge(id, launch.env.values.filter { it.length >= MIN_SECRET }.toSet()) { before, now -> before + now }
         val stderr = StderrTail(process.stderr, scope) { scrub(it, launch) }
         val reply = LineCap(process.stdout, maxLine)
         val transport = StdioClientTransport(reply.asSource().buffered(), process.stdin.asSink().buffered())
@@ -311,7 +313,7 @@ class LocalMcpServers(
             }
             throw StartFailure(reason, tail)
         }
-        return Live(id, local, process, client, stderr, reply, launch.env.values.filter { it.length >= MIN_SECRET }.toSet())
+        return Live(id, local, process, client, stderr, reply)
     }
 
     private fun release(server: Live) {

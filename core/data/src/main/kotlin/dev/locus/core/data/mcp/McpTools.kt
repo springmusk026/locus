@@ -463,21 +463,19 @@ private class McpCall(private val clients: McpClients) : Tool {
             // way, and marked like its results, since the server wrote it (#543).
             throw McpErrors.forModel(e, args.str("connector").orEmpty(), clients.local::scrub)
         }
+        // A local server's secrets never reach a saved file, a link, a name or the model, even if it exited after replying.
+        val secrets = McpSecrets(clients.local.secretsOf(args.str("connector").orEmpty()), clients.local.secretsOf(null))
         // Pictures are checked and kept, files saved to the workspace and links shown, never fetched (McpPictures,
         // McpFiles). Text alone reads as before.
         val reply = try {
-            clients.pictures.read(
-                result.content, currentCoroutineContext()[dev.locus.core.agent.ToolCallContext], args.str("connector").orEmpty(),
-                // A local server's secrets never reach a saved file, a link or a name either.
-                McpSecrets(clients.local.secretsOf(args.str("connector").orEmpty()), clients.local.secretsOf(null)),
-            )
+            clients.pictures.read(result.content, currentCoroutineContext()[dev.locus.core.agent.ToolCallContext], args.str("connector").orEmpty(), secrets)
         } catch (_: OutOfMemoryError) {
             throw ToolException("The call ran, but Locus ran out of memory reading the pictures or files in its reply. Ask for fewer or smaller ones.")
         }
         val text = reply.text
             .ifBlank { result.structuredContent?.toString().orEmpty() }
             // A local server's secrets never reach the model, even if a server returns them.
-            .let(clients.local::scrub)
+            .let(clients.local::scrub).let(secrets::scrub)
         // What an MCP server returns is written by the service and the people using it (issues, pages,
         // messages), so it's marked like web pages (see UntrustedContent).
         val server = args.str("connector").orEmpty()

@@ -31,7 +31,6 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.SocketException
 import java.util.Base64
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -113,10 +112,10 @@ class McpCallFilesTest {
     fun `a link is never fetched`() = runBlocking<Unit> {
         setUp()
         val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
-        val hits = AtomicInteger()
+        val callers = java.util.concurrent.LinkedBlockingQueue<Int>()
         val accepting = thread(isDaemon = true) {
             try {
-                while (true) server.accept().use { hits.incrementAndGet() }
+                while (true) server.accept().use { callers += it.port }
             } catch (_: SocketException) {
                 // Closed at the end of the test.
             }
@@ -126,8 +125,10 @@ class McpCallFilesTest {
             val result = callDocs()
             assertTrue("(not fetched)" in result.content)
             assertEquals("127.0.0.1", result.extras.filterIsInstance<ToolExtra.Link>().single().host)
-            Thread.sleep(200)
-            assertEquals(0, hits.get())
+            // Connections are accepted in order, so a fetch would come before this one.
+            java.net.Socket(server.inetAddress, server.localPort).use { probe ->
+                assertEquals(probe.localPort, callers.poll(10, java.util.concurrent.TimeUnit.SECONDS))
+            }
         } finally {
             server.close()
             accepting.join(1_000)
@@ -172,5 +173,9 @@ class McpCallFilesTest {
         assertEquals("https://docs.example.com/?key=[secret]", link.url)
         assertEquals("[secret]", link.label)
         assertTrue("sk-fake" !in result.content && "sk-fake" !in result.extras.toString(), result.content)
+        // A server can exit before its reply is read: what it was started with still counts.
+        val id = g.home.connectors().single { it.isLocalMcp }.id
+        g.mcp.local.stop(id)
+        assertEquals(setOf("sk-fake-key-0042"), g.mcp.local.secretsOf(id))
     }
 }
