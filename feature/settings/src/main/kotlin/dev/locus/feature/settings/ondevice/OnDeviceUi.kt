@@ -9,6 +9,7 @@ import dev.locus.core.ondevice.MemoryGate
 import dev.locus.core.ondevice.ModelState
 import dev.locus.core.ondevice.OnDeviceModel
 import dev.locus.core.ondevice.RamCheck
+import dev.locus.core.ondevice.gguf.BackgroundMemoryWarning
 import dev.locus.core.ondevice.gguf.DownloadException
 import dev.locus.core.ondevice.gguf.GgufCatalogEntry
 import dev.locus.core.ondevice.gguf.GgufDownloadState
@@ -111,6 +112,8 @@ data class DiscoverItem(
      * filter and the suggestions read it, so a moment of low memory warns on the rows but hides nothing.
      */
     val steadyFit: Fit = fit,
+    /** A GGUF file over Google Play's background memory limit on this phone ([GgufMemory.backgroundWarning]); a note, never a block. */
+    val background: BackgroundMemoryWarning? = null,
 ) {
     val small: Boolean get() = sizeBytes < SMALL_BYTES
 
@@ -152,6 +155,7 @@ data class DiscoverItem(
                 params = e.sizeLabel,
                 warning = GgufMemory.warning(e.name, ram, memory),
                 steadyFit = steady(memory).let { ggufFit(e.ramBytes(it), it) },
+                background = e.backgroundWarning(memory),
             )
         }
 
@@ -338,12 +342,18 @@ data class Problem(val message: UiText, val kind: Kind) {
 sealed interface OfferCheck {
     data object Idle : OfferCheck
     data class Checking(val label: String) : OfferCheck
-    data class Ready(val offer: GgufOffer, val warning: String?, val fit: Fit) : OfferCheck
+    /** [background]: the file goes over Google Play's background memory limit on this phone, a note beside [warning]. */
+    data class Ready(val offer: GgufOffer, val warning: String?, val fit: Fit, val background: BackgroundMemoryWarning? = null) : OfferCheck
     data class Failed(val label: String, val problem: Problem) : OfferCheck
 
     companion object {
         fun ready(offer: GgufOffer, memory: DeviceMemory) =
-            Ready(offer, offer.ramBytes?.let { GgufMemory.warning(offer.name, it, memory) }, ggufFit(offer.ramBytes, memory))
+            Ready(
+                offer,
+                offer.ramBytes?.let { GgufMemory.warning(offer.name, it, memory) },
+                ggufFit(offer.ramBytes, memory),
+                offer.anonymousBytes?.let { GgufMemory.overBackgroundLimit(it, memory) },
+            )
     }
 }
 
