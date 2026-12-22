@@ -123,11 +123,11 @@ class ExternalMissedTest {
     }
 
     @Test
-    fun `nothing here is removed or moved, user messages in the replay's tail aren't added, and a call that finished here keeps its own`() {
+    fun `nothing here is removed or moved, a later message in the replay and its answer aren't added, and a call that finished here keeps its own`() {
         val mine = ExternalTranscript().user("Go", 1).tool(call("t1", AcpToolStatus.COMPLETED, "Mine")).agent("Here.").settle().notice(ExternalItem.Notice.Kind.DROPPED)
         val replay = ExternalTranscript().user("Go", 0).tool(call("t1", AcpToolStatus.FAILED, "Theirs")).agent("Here.").user("A later message", 0).agent("Later answer.")
         val merged = mine.withMissed(replay)
-        assertEquals(listOf("user: Go", "tool t1: completed", "agent: Here.", "notice: DROPPED", "agent: Later answer."), shown(merged))
+        assertEquals(listOf("user: Go", "tool t1: completed", "agent: Here.", "notice: DROPPED"), shown(merged), "a later message's answer isn't this turn's")
         assertEquals("Mine", (merged.items[1] as ExternalItem.Tool).call.title)
     }
 
@@ -148,5 +148,12 @@ class ExternalMissedTest {
         // The second one did reach it: its answer is what was missed.
         val reached = replay.user("continue", 0).agent("Step two is done.")
         assertEquals(shown(here) + "agent: Step two is done.", shown(here.withMissed(reached)))
+    }
+
+    @Test
+    fun `a thought cut while it streamed is completed in place`() {
+        val mine = ExternalTranscript().user("Go", 1).agent("Looking.").thought("Checking depen").settle()
+        val replay = ExternalTranscript().user("Go", 0).agent("Looking.").thought("Checking dependencies.").agent("Done.")
+        assertEquals(listOf("user: Go", "agent: Looking.", "thought: Checking dependencies.", "agent: Done."), shown(mine.withMissed(replay)))
     }
 }

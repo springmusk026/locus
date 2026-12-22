@@ -11,6 +11,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -166,8 +167,8 @@ class ExternalAgentSession(
     private val questionDesk = ExternalQuestionDesk { qs -> _state.update { it.copy(questions = qs) } }
     private val reconnect: ExternalReconnect = ExternalReconnect(
         scope, _state, where, launcher, networkSwitches, linkTimings, onBusy,
-        attempt = { quiet = true; start() }, stopAttempt = { quietly(client) }, giveUp = { offline(ExternalProblem.SshDropped) },
-        relaunch = { turn -> connectJob = scope.launch { reconnect.run(turn) } }, saved = { outbox.save(); scope.launch { persistNow() } },
+        attempt = { quiet = true; start() }, stopAttempt = { connectJob?.cancelAndJoin(); if (_state.value.reconnecting) quietly(client) }, giveUp = { offline(ExternalProblem.SshDropped) },
+        relaunch = { turn -> connectJob.let { before -> connectJob = scope.launch { before?.cancelAndJoin(); reconnect.run(turn) } } }, saved = { outbox.save(); scope.launch { persistNow() } },
     )
 
     /** The reply and thought being streamed, joined before they reach [_state] ([ExternalChunks]). */
@@ -243,7 +244,7 @@ class ExternalAgentSession(
      * without checking the sign-in first, for when the user knows better than the check.
      */
     fun reconnect(anyway: Boolean = false) {
-        scope.launch {
+        reconnect.control {
             // While reconnecting: from the first try again, the foreground service still held.
             val again = reconnect.handOver()
             shutdown()

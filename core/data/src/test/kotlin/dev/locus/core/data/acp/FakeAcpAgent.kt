@@ -29,6 +29,9 @@ class FakeAcpAgent(private val scope: CoroutineScope) : AcpTransport {
     @Volatile var stderr: String = ""
     @Volatile var closed = false
 
+    /** Writes fail while nothing says yet that the connection ended, as on a socket that just broke. */
+    @Volatile var failWrites = false
+
     var loadSession = false
     var authMethods: JsonArray = JsonArray(emptyList())
     var version = 1
@@ -135,6 +138,7 @@ class FakeAcpAgent(private val scope: CoroutineScope) : AcpTransport {
 
     override suspend fun writeLine(line: String) {
         if (closed || end != null) throw java.io.IOException("closed")
+        if (failWrites) throw java.io.IOException("broken pipe")
         val o = Json.parseToJsonElement(line).jsonObject
         received += o
         inbox.trySend(o)

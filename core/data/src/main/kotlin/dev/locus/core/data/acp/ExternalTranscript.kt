@@ -279,3 +279,10 @@ private fun ExternalItem.renumbered(by: Int): ExternalItem {
         is ExternalItem.Notice -> copy(key = k)
     }
 }
+
+/** A call settled here (failed, or never finished) takes what the replay says of it; one that finished here keeps its own. */
+internal fun ExternalItem.Tool.withReplayed(replayed: AcpToolCall): ExternalItem.Tool {
+    val settledHere = call.status != AcpToolStatus.COMPLETED
+    if (!settledHere || replayed.status == AcpToolStatus.PENDING || replayed.status == AcpToolStatus.IN_PROGRESS) return this
+    return copy(call = call.copy(status = replayed.status, title = replayed.title.ifEmpty { call.title }, content = replayed.content.ifEmpty { call.content }))
+}

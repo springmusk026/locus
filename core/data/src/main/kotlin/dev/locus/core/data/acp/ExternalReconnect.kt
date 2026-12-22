@@ -4,13 +4,14 @@ import dev.locus.core.agent.ToolException
 import dev.locus.core.data.ssh.SshRefusedException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -44,7 +45,7 @@ internal class ExternalReconnect(
     private val onBusy: (Boolean) -> Unit,
     /** One start of the agent, as the session makes it: still [active] after it when it failed in a way worth another try. */
     private val attempt: suspend () -> Unit,
-    /** Stops whatever the attempt running now has started, without a word. */
+    /** Ends the loop ([relaunch]'s job) and stops whatever its attempt has started, without a word. */
     private val stopAttempt: suspend () -> Unit,
     /** The chat stops with [ExternalProblem.SshDropped]: a waiting message not sent, the queue held. */
     private val giveUp: () -> Unit,
@@ -65,7 +66,7 @@ internal class ExternalReconnect(
 
     /** The loop that lets the foreground service go when it ends; null while one hands over to the next. */
     @Volatile private var owner: Job? = null
-    @Volatile private var loop: Job? = null
+    private val controls = Mutex()
 
     /** The foreground service, held while reconnecting with a cut turn or a waiting message. */
     val busy = ExternalBusyHold(onBusy)
@@ -136,11 +137,16 @@ internal class ExternalReconnect(
         relaunch(null)
     }
 
+    /** Reconnect and Cancel, one at a time: two taps never make two loops, nor stop each other half way. */
+    fun control(act: suspend () -> Unit) {
+        scope.launch { controls.withLock { act() } }
+    }
+
     /** Cancel while reconnecting: it ends as giving up does, the waiting message not sent and the queue held. */
-    fun cancel() {
-        scope.launch {
-            loop?.cancelAndJoin()
-            stopAttempt()
+    fun cancel() = control {
+        if (active) stopAttempt()
+        // Not when the session opened just before: then there's nothing left to cancel.
+        if (active) {
             giveUp()
             busy.release()
         }
@@ -150,7 +156,6 @@ internal class ExternalReconnect(
     suspend fun run(turn: Job?) {
         val self = currentCoroutineContext()[Job]
         owner = self
-        loop = self
         try {
             // The cut turn ends first: its receipt, its save, and the foreground hold handed over.
             turn?.join()
@@ -175,7 +180,7 @@ internal class ExternalReconnect(
      * ([nothingSent]) and it isn't worth another try either.
      */
     fun keepsSession(e: Throwable, nothingSent: Boolean): Boolean =
-        activeWriter(e) || e is AcpClosedException || (active && (!nothingSent || worthRetry(e)))
+        activeWriter(e) || (where is ExternalWhere.Ssh && e is AcpClosedException) || (active && (!nothingSent || worthRetry(e)))
 
     /** Before any start: the program a dropped connection left running is stopped, then forgotten. Throws as a launch would. */
     suspend fun stopLeft() {

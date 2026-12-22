@@ -739,6 +739,41 @@ class ExternalReconnectTest {
         assertEquals(ExternalCutOff("Fix the build"), c.state.cutOff)
     }
 
+    @Test
+    fun `Reconnect tapped twice while an attempt hangs leaves one agent running`() = runTest {
+        val m = Machine()
+        m.setUp = { n -> if (n == 1) on["initialize"] = { awaitCancellation() } }
+        val c = chat(m)
+        c.session.connect()
+        c.session.ready()
+        m.agents[0].disconnect()
+        c.session.state.first { it.reconnecting }
+        settle()
+        c.session.reconnect()
+        c.session.reconnect()
+        settle()
+        assertEquals(ExternalPhase.Ready, c.state.phase)
+        assertEquals(1, m.agents.count { !it.closed && it.end == null }, "one agent is left: ${m.events}")
+        advanceTimeBy(600_000)
+        assertEquals(ExternalPhase.Ready, c.state.phase)
+    }
+
+    @Test
+    fun `a prompt whose write fails before the drop is known is cut off once, never also unsent`() = runTest {
+        val m = Machine()
+        val c = chat(m)
+        c.session.connect()
+        c.session.ready()
+        m.agents[0].failWrites = true
+        c.session.send("Fix the build")
+        c.session.reconnected()
+        settle()
+        assertNull(c.state.unsent)
+        assertEquals(ExternalCutOff("Fix the build"), c.state.cutOff)
+        assertTrue(m.sent("session/prompt").isEmpty())
+        assertHeldThrough(c.busy)
+    }
+
     private companion object {
         const val PID = 4_000L
     }

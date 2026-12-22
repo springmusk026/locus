@@ -53,8 +53,8 @@ data class ExternalLinkTimings(
  *   [ExternalLinkTimings.turnCheck], then once more.
  *
  * Anything heard (a line, or a check answered) counts as alive. With no answer at all it cuts the connection
- * ([AcpTransport.drop]), which then ends as [AcpEnd.Disconnected] and is picked up by [ExternalReconnect]. Nothing is
- * sent while the chat is idle.
+ * ([AcpTransport.drop]), which then ends as [AcpEnd.Disconnected] and is picked up by [ExternalReconnect]. While
+ * the chat is idle only a network switch causes a check: nothing is sent on a timer.
  */
 internal class ExternalLinkWatch(
     private val transport: AcpTransport,

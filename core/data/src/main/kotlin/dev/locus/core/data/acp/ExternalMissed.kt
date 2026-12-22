@@ -17,6 +17,7 @@ package dev.locus.core.data.acp
  * - What comes after the last match is added at the end, in order, with keys of its own: never a user message, and
  *   never a thought or a text already here. When the turn here has items of the agent's and none matches, only the
  *   replayed texts not already here are added.
+ * - Only that turn: what follows a later user message in the replay is left out.
  *
  * No item here is ever removed or moved.
  */
@@ -26,7 +27,8 @@ fun ExternalTranscript.withMissed(replay: ExternalTranscript): ExternalTranscrip
     // Where that turn starts in the replay: the last user message with its words.
     val anchor = if (words == null) -1 else replay.items.indexOfLast { it is ExternalItem.User && (words.isEmpty() || words in squeezed(it.text)) }
     val turn = { from: List<ExternalItem> -> from.filter { it !is ExternalItem.User && it !is ExternalItem.Notice } }
-    val tail = turn(replay.items.drop(anchor + 1))
+    // That turn only: a later message in the replay (another client's) and its answer aren't part of it.
+    val tail = turn(replay.items.drop(anchor + 1).takeWhile { it !is ExternalItem.User })
     return if (anchor < 0 || answersEarlier(tail, items.take(sentAt), words.orEmpty(), replay)) this else merged(tail, turn(items.drop(sentAt + 1)))
 }
 
@@ -67,7 +69,18 @@ private fun ExternalTranscript.matched(item: ExternalItem, local: List<ExternalI
         replaced(here.key) { (it as ExternalItem.Tool).withReplayed(item.call) }
     }
     is ExternalItem.Agent -> matchedText(item, local.filterIsInstance<ExternalItem.Agent>())
+    is ExternalItem.Thought -> matchedThought(item, local.filterIsInstance<ExternalItem.Thought>())
     else -> null
+}
+
+private fun ExternalTranscript.matchedThought(item: ExternalItem.Thought, thoughts: List<ExternalItem.Thought>): ExternalTranscript? {
+    val text = squeezed(item.text)
+    val last = thoughts.lastOrNull()
+    return when {
+        last != null && completes(text, squeezed(last.text)) -> replaced(last.key) { (it as ExternalItem.Thought).copy(text = item.text) }
+        thoughts.any { text in squeezed(it.text) } -> this
+        else -> null
+    }
 }
 
 private fun ExternalTranscript.matchedText(item: ExternalItem.Agent, agents: List<ExternalItem.Agent>): ExternalTranscript? {
@@ -89,13 +102,6 @@ private fun completes(text: String, here: String): Boolean = here.isNotEmpty() &
 /** Whether replayed [text] is in the texts here, one of them or all of them joined (split another way). */
 private fun contained(text: String, agents: List<ExternalItem.Agent>): Boolean =
     text.isNotEmpty() && (agents.any { text in squeezed(it.text) } || text in squeezed(agents.joinToString(" ") { it.text }))
-
-/** A call settled here (failed, or never finished) takes what the replay says of it; one that finished here keeps its own. */
-private fun ExternalItem.Tool.withReplayed(replayed: AcpToolCall): ExternalItem.Tool {
-    val settledHere = call.status != AcpToolStatus.COMPLETED
-    if (!settledHere || replayed.status == AcpToolStatus.PENDING || replayed.status == AcpToolStatus.IN_PROGRESS) return this
-    return copy(call = call.copy(status = replayed.status, title = replayed.title.ifEmpty { call.title }, content = replayed.content.ifEmpty { call.content }))
-}
 
 private fun ExternalTranscript.replaced(key: String, change: (ExternalItem) -> ExternalItem): ExternalTranscript =
     copy(items = items.map { if (it.key == key) change(it) else it })
