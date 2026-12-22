@@ -1,0 +1,2 @@
+### Fixed
+- **When a task moves to a backup model partway through, Locus now goes by the backup's context window.** It used to keep measuring against the window of the chat's own model. On a backup with a smaller window the task could run out of room before Locus summarised the earlier messages, and on one with a larger window it summarised too early. The ring in the chat's header and `/context` now measure against the backup too while it answers, and go back to the chat's own model when the task ends. When the backup's window isn't known, no ring is shown. (#765)

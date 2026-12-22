@@ -99,9 +99,9 @@ internal fun llmErrorInWords(resources: Resources, text: LlmErrorText, withIds: 
         LlmErrorText.Kind.CHATGPT_PLAN_UNAVAILABLE_DETAIL -> s(R.string.chat_error_chatgpt_plan_unavailable_detail, v[0])
         LlmErrorText.Kind.CHATGPT_PLAN_UNAVAILABLE -> s(R.string.chat_error_chatgpt_plan_unavailable)
         LlmErrorText.Kind.UNEXPLAINED -> s(R.string.chat_error_unexplained, v[0])
-        LlmErrorText.Kind.UNEXPLAINED_WITH_ID ->
-            if (withIds) s(R.string.chat_error_unexplained_with_id, v[0], v[1]) else s(R.string.chat_error_unexplained, v[0])
+        LlmErrorText.Kind.UNEXPLAINED_WITH_ID -> if (withIds) s(R.string.chat_error_unexplained_with_id, v[0], v[1]) else s(R.string.chat_error_unexplained, v[0])
         LlmErrorText.Kind.EMPTY_CONTENT_REFUSED -> s(R.string.chat_error_empty_content_refused, v[0], v[1])
+        LlmErrorText.Kind.MODEL_SWITCHED_OFF, LlmErrorText.Kind.MODEL_PLANNED_OFF -> retiredModelInWords(resources, text, v)
         LlmErrorText.Kind.REASONING_ONLY, LlmErrorText.Kind.EMPTY_REPLY, LlmErrorText.Kind.OUTPUT_LIMIT_NO_ANSWER,
         LlmErrorText.Kind.SCHEMA_FAILED, LlmErrorText.Kind.UNKNOWN_STOP, LlmErrorText.Kind.DATA_RETENTION,
         -> replyErrorInWords(resources, text.kind, v)

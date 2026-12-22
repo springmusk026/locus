@@ -210,6 +210,7 @@ One term per concept, reused across modules. New translations follow this table;
 | knowledge graph | grafo de conocimiento | grafo de conhecimento | 知识图谱 |
 | custom (provider) | personalizado | personalizado | 自定义 |
 | backup model | modelo de respaldo | modelo de reserva | 备用模型 |
+| retire / switched off (a model) | retirar / desactivado | desativar / desativado | 停用 / 已停用 |
 | voice mode | modo de voz | modo de voz | 语音模式 |
 
 Notes:

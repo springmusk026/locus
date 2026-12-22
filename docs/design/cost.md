@@ -75,6 +75,71 @@ Chat Completions reads `prompt_tokens_details.cache_write_tokens`, which the
 [API reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
 lists ("The unadjusted number of prompt tokens written to cache") and OpenRouter also reports.
 
+### Cache writes on Gemini 4 (#784)
+
+From 2027-01-12 Google bills cache writes on Gemini 4. Sources, read 2026-12-22: the caching guide,
+[Gemini 4 caching pricing changes](https://aistudio.google.com/docs/caching?generate-content=true#gemini-4-caching-pricing-changes),
+and the [changelog](https://aistudio.google.com/docs/changelog) entry of 2026-12-11.
+
+- Every Gemini 4 model on the Gemini API, gemini-helium included, pays 1.25x the input price for a write. Gemini 3
+  and earlier don't, and neither does Batch. Cached reads stay at 0.05x.
+- The minimum cacheable prompt is 4,096 tokens. "Gemini 4 always processes at least the last 2,050 tokens of every
+  request at the standard input rate."
+- `"cacheControl": {"mode": "OFF"}` at the top level of a `generateContent` body turns writes off for that request
+  (billed at 1.0x); reads still work. It is accepted now and takes effect on 2027-01-12.
+- `usageMetadata` has no write count in the API reference, and models.dev lists no `cache_write` price for these
+  models.
+
+The pages give the date without a time zone. Locus takes 2027-01-12T00:00Z (`GeminiCacheWrites.BILLED_FROM_MS`).
+
+**The estimate.** `GeminiCacheWrites` (core/llm, with an injected clock) works out one request's writes at the time
+it is made: 0 before the date, for a model that isn't Gemini 4, for a prompt under 4,096 tokens, or when the request
+sent `cacheControl` OFF and it was accepted; else `max(0, prompt - cached - 2,050)`. It goes in
+`TokenUsage.cacheWrite`, so receipts, budgets, Insights and the cache line count it like any write.
+
+- The native adapter applies it to the first usage report (`UsageSoFar`) and to the finished turn alike.
+- Gemini's OpenAI-compatible endpoint (host `generativelanguage.googleapis.com`) is sent no `cacheControl`, so
+  one-off requests count there too. A `prompt_tokens_details.cache_write_tokens` the endpoint reports wins over the
+  estimate. When that endpoint reports no cached part, the estimate counts everything but the last 2,050 tokens as
+  written, so it can be high.
+- OpenRouter and every other host, a proxy speaking Gemini's own format included, are left as they report and get no
+  `cacheControl`.
+- No native field name is guessed: if Google adds a write count, it will need its own change.
+
+**The price.** `ModelCatalogIndex.lookup` prices at its clock (`ModelCatalog`'s `now`, the same index instance as
+before). For a Gemini 4 model on host `generativelanguage.googleapis.com` whose listed `cache_write` is null, a write
+costs 1.25x input from the date on, at every step (`tiers`, `context_over_200k`), each step's own input. A write price
+models.dev lists is kept, and before the date nothing changes. Budgets (`RunBudget`), receipts, Insights, Compare and
+Run with estimates all take their prices from the lookup, so they follow. A request recorded before the date was
+estimated at 0 writes, so it costs what it did.
+
+**One-off requests turn writes off.** On the native adapter a Gemini 4 request sends `cacheControl` OFF when its
+`ChatRequest.cache` is false (titles, suggestions and other `HelperModel.complete` jobs, text actions, the connection
+test) or it is marked `ChatRequest.oneOff`, which only the Gemini adapter reads, so what the Anthropic and OpenAI
+adapters send is unchanged:
+
+| `ChatRequest(` call | Decision |
+|---|---|
+| `AgentLoop` step (chats, agent runs, helpers) | caching on, nothing sent |
+| `AgentLoop` usage estimate, `ModelFit.chatNeeds` | never sent |
+| `Compaction.request` (every summary, `compactionRequest` included) | `oneOff` |
+| `sideQuestionRequest` | `oneOff` |
+| `ReviewerModel` (the tool reviewer) | `oneOff` |
+| `HelperModel.complete` (titles and other side jobs), `TextActionRunner`, `ConnectionTest` | `cache = false` already |
+| Onboarding's test message | `oneOff` |
+| A comparison's second answer (an `AgentLoop` run) | caching on, nothing sent |
+
+A 400 that names `cacheControl` (`FieldRefusal`) gets the request once more without it, remembered for half an hour
+(`RejectedFields.Field.CACHE_CONTROL`), and that request's writes are then counted.
+
+A comparison's second answer keeps caching on: it is a whole agent turn, and each tool step reads the prefix the step
+before it wrote (0.05x), which costs less than sending that prefix again at the full input price.
+
+**Saying so.** Wherever Gemini 4 writes or their cost show, Locus says the count is its estimate from the prompt
+size because Google doesn't report it: the cache line in "What was sent" (`about 6K written, estimated`, never a plain
+count, plus a translated row), the chat's context sheet, Insights' token line and spend card, the task budget sheet
+and the receipt's cost. Each row's format, provider and model are already stored, so no schema change was needed.
+
 ### Price steps
 
 Some models charge more for a long prompt. models.dev lists the steps in `cost.tiers`, each
@@ -376,13 +441,16 @@ nothing of it leaves the phone (#573, docs/design/privacy-map.md).
 **Automatic** (`HelperModelChoice`, core/llm) picks a cheaper model of the chat's own provider, on the
 same key. With no pick it uses the chat's own model.
 
-1. Never for a chat already on a cheap tier (a Haiku, mini, nano, Flash or Lite model), an on-device
+1. Never for a chat already on a cheap tier (a Haiku, mini, nano, Luna, Flash or Lite model), an on-device
    model or a local server.
 2. With the models.dev catalogue on: the newest model on the same endpoint, of the same maker (the
    `vendor/` prefix) and model line ("claude", "gpt", "gemini"), whose name marks a cheap tier (`haiku`,
-   `mini`, `flash`). It must not be deprecated, must call tools, must have at least 128,000 tokens of
+   `mini`, `flash`, `luna`: GPT-6 Luna is $0.10 / $0.50 per million tokens against $0.75 / $4.50 for GPT-5.4
+   mini, [OpenAI pricing](https://developers.openai.com/api/docs/pricing), read 2026-12-22). It must not be
+   deprecated, nor retiring or retired on that provider (docs/design/model-retirements.md), must call tools, must have at least 128,000 tokens of
    context, and must cost less than the chat's model for input and no more for output. Nano and Lite
-   tiers and special-purpose models (image, audio, realtime, search, deep research) are left out. The
+   tiers and special-purpose models (image, audio, realtime, search, deep research, and trade models such as
+   `gpt-6-luna-healthcare`, newer than `gpt-6-luna` at the same price) are left out. The
    catalogue now keeps `release_date` and `status` (cache version 4).
 3. Without the catalogue: the documented default for Claude only. That's `claude-haiku-5-5` on Anthropic's
    API ([models overview](https://platform.claude.com/docs/en/about-claude/models/overview): "From $0.10
@@ -397,10 +465,11 @@ same key. With no pick it uses the chat's own model.
 |---|---|---|
 | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-fable-5-1` (Anthropic API) | `claude-haiku-5-5` | catalogue, else the documented default |
 | `anthropic/claude-*` (OpenRouter) | `anthropic/claude-haiku-5.5` | catalogue, else the documented default |
-| `gpt-6.1` and other GPT models | the newest `gpt-…-mini` (not nano, realtime or o-series) | catalogue only |
+| `gpt-6.1` and other GPT models | the newest `gpt-…-mini` or `gpt-…-luna` (not nano, realtime, healthcare, o-series or a retiring model) | catalogue only |
+| `gpt-6.3-astra`, `gpt-6.2-sol` | `gpt-6-luna` | catalogue only |
 | `gemini-3-pro` | the newest `gemini-…-flash` (not Flash-Lite or image) | catalogue only |
 | `openai/…`, `google/…` on OpenRouter | the same, under OpenRouter's ids | catalogue only |
-| `claude-haiku-5-5`, `gpt-…-mini`, `gemini-…-flash-lite` | itself | already cheap |
+| `claude-haiku-5-5`, `gpt-…-mini`, `gpt-6-luna`, `gemini-…-flash-lite` | itself | already cheap |
 | a model with no cheaper line-mate (Mistral Large, Llama on Groq whose mini has 32K) | itself | nothing fits |
 | local servers, on-device, unknown hosts | itself | unknown |
 

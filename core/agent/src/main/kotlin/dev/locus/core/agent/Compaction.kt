@@ -147,7 +147,8 @@ object Compaction {
     ): ChatRequest {
         require(ask.role == Role.USER)
         val withPrompt = ask.copy(parts = listOf(Part.Text(prompt)))
-        return ChatRequest(system, ColdClearing.view(transcript.map { it.forModel() }, clearing) + withPrompt, tools, cacheKey, taskBudget = taskBudget)
+        // A one-off: it reads the chat's cache, but no request continues from it (Gemini 4 writes nothing for it, GeminiCacheWrites).
+        return ChatRequest(system, ColdClearing.view(transcript.map { it.forModel() }, clearing) + withPrompt, tools, cacheKey, taskBudget = taskBudget, oneOff = true)
     }
 
     /** How the view of a summary of the later part starts (Summarise from here): the messages before it are kept. */

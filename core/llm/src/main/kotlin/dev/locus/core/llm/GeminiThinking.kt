@@ -30,8 +30,12 @@ internal object GeminiThinking {
     private val LOW_TO_HIGH = listOf("low", "medium", "high")
     private val LOW_TO_XHIGH = listOf("low", "medium", "high", "xhigh")
 
-    /** Levels each model takes, by id prefix; a more specific id comes before one it starts with. */
+    /**
+     * Levels each model takes, by id prefix; a more specific id comes before one it starts with. Gemini Helium takes
+     * all five (https://aistudio.google.com/docs/whats-new-gemini-helium, read 2026-12-22).
+     */
     private val LEVELS: List<Pair<String, List<String>>> = listOf(
+        "gemini-helium" to ORDER,
         "gemini-4-carbon" to LOW_TO_HIGH,
         "gemini-4-neon" to LOW_TO_XHIGH,
         "gemini-4-hydrogen" to LOW_TO_XHIGH,

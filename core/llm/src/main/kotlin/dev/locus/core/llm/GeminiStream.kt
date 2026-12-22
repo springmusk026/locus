@@ -26,6 +26,8 @@ internal class GeminiStream(
     private val provider: String,
     /** The ids the chat's calls already have; a call with none, or with one of these, gets a fresh id ([CallIds]). */
     usedIds: Set<String>,
+    /** The request's usage with its estimated cache writes ([GeminiCacheWrites]), for the first report and the turn alike. */
+    private val withWrites: (dev.locus.core.model.TokenUsage) -> dev.locus.core.model.TokenUsage = { it },
 ) {
     private val parts = mutableListOf<Built>()
     private val calls = mutableListOf<Part.ToolCall>()
@@ -52,7 +54,7 @@ internal class GeminiStream(
         (chunk["usageMetadata"] as? JsonObject)?.let { u ->
             // The prompt is billed from the first count on, even if the stream breaks later (#529). Reported once per
             // request: core/agent AttemptSpend takes each report as a request of its own.
-            if (usage == null) events += ChatEvent.UsageSoFar(GeminiErrors.usage(u))
+            if (usage == null) events += ChatEvent.UsageSoFar(withWrites(GeminiErrors.usage(u)))
             usage = u
         }
         ((chunk["promptFeedback"] as? JsonObject)?.string("blockReason"))?.takeIf { it.isNotBlank() }?.let { blockReason = it }
@@ -113,7 +115,7 @@ internal class GeminiStream(
             refusalDetail = refused?.let { reason ->
                 if (blockReason != null) "The prompt was blocked ($reason)." else listOfNotNull(reason, finishMessage?.takeIf { it.isNotBlank() }).joinToString(": ")
             },
-            usage = usage?.let(GeminiErrors::usage),
+            usage = usage?.let { withWrites(GeminiErrors.usage(it)) },
         )
     }
 

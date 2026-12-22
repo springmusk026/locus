@@ -96,7 +96,7 @@ internal fun CurrentModelCard(row: PickerRow, controls: ChatControls, home: Bool
             titleMaxLines = 2,
             subtitleMaxLines = 2,
             leading = { ModelLogo(row.id, size = IconSize.tileSmall) },
-            meta = effort?.takeIf { large },
+            meta = retirementMeta(row, effort?.takeIf { large }),
             trailing = {
                 row.caps.contextWindow?.let { ContextLabel(it) }
                 if (!large) effort?.invoke()
@@ -173,6 +173,7 @@ internal fun PickerModelRow(
                     onLongClick(label = optionsLabel) { open = true; true }
                 },
             leading = { ModelLogo(row.id, size = IconSize.tileSmall) },
+            meta = retirementMeta(row),
             trailing = { ModelRowTrailing(row, onAdd) },
         )
         ModelRowMenuItems(row, open, menu, onClose = { open = false })

@@ -301,6 +301,8 @@ object CapabilityRules {
         Regex("""^o[1-9](-|$)""").containsMatchIn(id) -> ModelCapabilities(tools = Y, vision = Y, reasoning = Y)
         id.startsWith("gemini-1.5") || id.startsWith("gemini-2.0") -> ModelCapabilities(tools = Y, vision = Y, reasoning = if ("thinking" in id) Y else N)
         Regex("""^gemini-(2\.5|[3-9])""").containsMatchIn(id) -> ModelCapabilities(tools = Y, vision = Y, reasoning = Y)
+        // Named, not numbered: tools, vision and thinking (https://aistudio.google.com/docs/whats-new-gemini-helium, read 2026-12-22).
+        id == "gemini-helium" || id.startsWith("gemini-helium-") -> ModelCapabilities(tools = Y, vision = Y, reasoning = Y)
         id == "deepseek-chat" -> ModelCapabilities(tools = Y, vision = N, reasoning = N)
         id == "deepseek-reasoner" -> ModelCapabilities(vision = N, reasoning = Y)
         else -> ModelCapabilities.UNKNOWN

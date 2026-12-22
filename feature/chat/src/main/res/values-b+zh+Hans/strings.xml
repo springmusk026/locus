@@ -53,6 +53,10 @@
     <string name="chat_error_reasoning_only">%1$s 只返回了推理过程，没有回答。Locus 又请求了一次，结果相同。请重试，或选择其他模型。</string>
     <string name="chat_error_empty_reply">%1$s 返回了空回复。Locus 又请求了一次，结果相同。请重试，或选择其他模型。</string>
     <string name="chat_error_output_limit_no_answer">%1$s 在给出回答之前就达到了输出上限，很可能是在推理时用完的。请降低推理强度，或选择其他模型。</string>
+    <string name="chat_error_model_switched_off">%1$s 已于 %3$s 停用 %2$s。替代模型是 %4$s。</string>
+    <string name="chat_error_model_switched_off_no_day">%1$s 已停用 %2$s。替代模型是 %3$s。</string>
+    <string name="chat_error_model_planned_off">%1$s 曾计划在 %3$s底前停用 %2$s，现在提示找不到该模型。替代模型是 %4$s。</string>
+    <string name="chat_error_model_planned_off_no_day">%1$s 曾计划停用 %2$s，现在提示找不到该模型。替代模型是 %3$s。</string>
     <string name="chat_error_schema_failed">%1$s 没能写出符合该工具格式的工具调用，重试也没有用。那条回复中的内容都没有执行。请重试、换个说法提出请求，或选择其他模型。</string>
     <string name="chat_error_unknown_stop">%1$s 以 Locus 无法识别的方式结束了回复（%2$s），因此其中的工具调用没有执行。请重试，或选择其他模型。</string>
     <string name="chat_error_data_retention">%1$s 需要开启 30 天数据保留才能使用，而此 API 密钥所属的组织或工作区未开启。请在 Claude Console 的 Data retention 中开启，或使用已开启该功能的工作区的密钥，或改用不需要它的 Claude Opus 5.5。</string>
@@ -296,6 +300,7 @@
     <string name="chat_budget_this_task">本任务</string>
     <string name="chat_budget_used">已用 %1$s</string>
     <string name="chat_budget_limits">限制：%1$s</string>
+    <string name="chat_budget_writes_estimated">包含 Locus 根据提示词大小估算的 Gemini 缓存写入，因为 Google 不报告这些写入。</string>
     <string name="chat_budget_next_task">以下更改将应用于下一个任务。</string>
     <string name="chat_budget_use_default">使用默认值</string>
     <string name="chat_budget_default_for_every">%1$s，所有对话的默认值。</string>
@@ -443,6 +448,7 @@
     <string name="chat_tokens_from_cache">%1$d%% 来自缓存</string>
     <string name="chat_tokens_out">输出令牌</string>
     <string name="chat_tokens_written">写入缓存</string>
+    <string name="chat_tokens_written_estimated">Gemini 的写入是根据提示词大小估算的：Google 不报告这些写入。</string>
     <string name="chat_tokens_cache_latest">缓存，最近的请求</string>
     <string name="chat_tokens_step">"#%1$d  输入 %2$s · 读取 %3$s · 写入 %4$s"</string>
     <string name="chat_tokens_step_hour">%1$s 1 小时</string>
@@ -935,6 +941,7 @@
     <string name="chat_receipt_cost">费用</string>
     <string name="chat_receipt_cost_unknown">未知：models.dev 没有列出这些模型的价格</string>
     <string name="chat_receipt_cost_estimate">%1$s · 按 models.dev 价格估算</string>
+    <string name="chat_receipt_cost_estimate_gemini">%1$s · 按 models.dev 价格估算，其中 Gemini 缓存写入按提示词大小估算，因为 Google 不报告这些写入</string>
     <string name="chat_receipt_files">文件</string>
     <plurals name="chat_receipt_files_changed">
         <item quantity="other">已更改 %1$d 个</item>
@@ -1348,6 +1355,8 @@
     <string name="chat_sent_row_format">格式</string>
     <string name="chat_sent_row_prompt_tokens">提示词令牌</string>
     <string name="chat_sent_row_cache">缓存</string>
+    <string name="chat_sent_row_cache_writes">缓存写入</string>
+    <string name="chat_sent_cache_writes_estimated">由 Locus 根据提示词大小估算。Google 不报告 Gemini 的缓存写入。</string>
     <string name="chat_sent_on_this_phone">在这部手机上</string>
     <string name="chat_sent_format_chatgpt">Responses（ChatGPT 套餐）</string>
     <plurals name="chat_sent_reported">
@@ -2274,6 +2283,7 @@
     <string name="agents_pick_needs_computer">需要与此项目关联的电脑</string>
     <string name="agents_pick_failed">此对话无法变成编程智能体的对话。</string>
     <string name="agents_pick_failed_because">无法启动编程智能体：%1$s</string>
+    <string name="agents_open_refused">无法打开对话。该编程智能体或机器已不在设置中。</string>
     <string name="agents_pick_more">更多智能体</string>
     <string name="agents_pick_unavailable">无法在此运行</string>
     <string name="agents_pick_current">编程智能体 · %1$s</string>

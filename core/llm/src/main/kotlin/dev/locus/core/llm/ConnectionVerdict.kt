@@ -145,7 +145,9 @@ object ConnectionErrors {
     /** A model or deployment said to be missing: "The model `x` does not exist", "model \"x\" not found", "x is not a valid model ID". */
     private val MODEL_WORDS = Regex(
         """(?i)\b(models?|deployments?)\b[^\n]{0,160}?\b(does not exist|doesn't exist|do not exist|not found|was not found|is not found)\b|""" +
-            """\b(unknown|invalid|no such|not a valid) (model|deployment)\b""",
+            """\b(unknown|invalid|no such|not a valid) (model|deployment)\b|""" +
+            // The other word order: "Not found the model x".
+            """\bnot found the (model|deployment)\b""",
     )
 
     private val TOOL_WORDS = Regex("""(?i)\b(tools?|tool_choice|tool[ _]use|tool[ _]calling|functions?|function[ _]calling)\b""")

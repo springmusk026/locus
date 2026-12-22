@@ -63,4 +63,14 @@ class SentSheetTest {
         assertEquals("1 cleared · ≈900 tokens saved", requestRows(testResources, v.copy(cleared = dev.locus.core.agent.ColdClearing.Cleared(1, 900))).first { it.first == "Earlier tool results" }.second)
         assertTrue(requestRows(testResources, view("api.openai.com", ApiFormat.OPENAI_RESPONSES, emptyList(), 10_000)).none { it.first == "Earlier tool results" })
     }
+
+    @Test
+    fun `a Gemini 4 request says its cache writes are an estimate, and one with none reads as before`() {
+        val gemini = view("generativelanguage.googleapis.com", ApiFormat.GEMINI, emptyList(), 10_000, model = "gemini-helium")
+        val after = requestRows(testResources, gemini.copy(reportedUsage = dev.locus.core.model.TokenUsage(10_000, 5, cacheRead = 3_000, cacheWrite = 4_950)))
+        assertTrue(after.any { it.first == "Cache" && it.second.endsWith("written, estimated") })
+        assertTrue(after.any { it.first == "Cache writes" && "Google doesn't report" in it.second })
+        val before = requestRows(testResources, gemini.copy(reportedUsage = dev.locus.core.model.TokenUsage(10_000, 5, cacheRead = 3_000)))
+        assertEquals("Cache" to "warm · 30% read · 0 written", before.last())
+    }
 }

@@ -80,6 +80,12 @@ enum class AgentPhoneStatus {
     RUNNING,
 }
 
+/**
+ * [ExternalAgents.create] refused the chat: the agent isn't known (a custom agent removed meanwhile), or the project
+ * isn't linked to the machine asked for. An [IllegalArgumentException] as before, so callers that catch that still do.
+ */
+class AgentRefusedException(message: String) : IllegalArgumentException(message)
+
 /** An external-agent chat in a list: its title, its agent, and where it runs ([hostId] null: the phone). */
 data class ExternalChatInfo(
     val id: String,
@@ -573,12 +579,12 @@ class ExternalAgents @Inject constructor(
      */
     suspend fun create(agentId: String, projectId: String?, hostId: String?, sessionId: String? = null, title: String? = null): String {
         val s = settings.current()
-        val spec = AgentCatalog.find(agentId, s.customAgents) ?: throw IllegalArgumentException("Unknown agent $agentId")
+        val spec = AgentCatalog.find(agentId, s.customAgents) ?: throw AgentRefusedException("Unknown agent $agentId")
         val project = projects.get(projectId)
         val cwd = if (hostId == null) {
             ExternalWhere.Phone(project?.folder.orEmpty()).cwd
         } else {
-            val remote = projectId?.let { s.projectRemotes[it] }?.takeIf { it.hostId == hostId } ?: throw IllegalArgumentException("The project isn't linked to that machine.")
+            val remote = projectId?.let { s.projectRemotes[it] }?.takeIf { it.hostId == hostId } ?: throw AgentRefusedException("The project isn't linked to that machine.")
             remote.folder
         }
         val id = UUID.randomUUID().toString()
