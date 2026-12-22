@@ -109,6 +109,51 @@ Deleting a project, or switching it back to the phone, removes the setting. File
 
   If the second rename fails, the old file goes back. If even that fails, the error says where the old file is. The sync skips `.locus-part-` and `.locus-old-` files.
 
+### Interrupted syncs (#808)
+
+Before #808 the new state was saved only when a whole sync went through. A sync cut off after copying `a.txt` left it unknown to the state, so the next up kept the machine's old copy (#741), the command ran on it, and the sync back put the phone's edit in the trash.
+
+**Journal.** `SyncStore` keeps the state (`<hash>.json`) and a journal next to it (`<hash>.journal`, JSON lines). Loading is the state plus a replay of the journal. Saving writes the whole state to a temporary file, fsyncs, renames it into place, fsyncs the folder and then deletes the journal. The folder is fsynced after creating a journal too. Every save raises `gen`. The journal's first line names the gen, machine and folder it was written against; a journal for another state is ignored (a crash between the rename and the delete, another machine). With no state file yet, gen 0 for the journal's machine and folder is used, so a first link that is cut off can still be replayed. A torn or unreadable line ends the replay, and the next write cuts it off first.
+
+A sync appends: an intent batch before it changes anything (fsynced before any change on the machine), then `agreed`, `forgotten` or `settled` per file. A journal write that fails stops the sync before the change it describes.
+
+**Settling.** Both up and down first settle the intents left by a sync that was cut off (`SyncSettle`). A lookup that fails throws and keeps them.
+
+| Cut off after … | The next sync |
+|---|---|
+| an upload intent, nothing placed | `recover` puts back a file a replace had moved aside and removes the part file. The machine's file isn't the intent's content: intent dropped, the usual rules apply. |
+| an upload placed, not yet agreed | The machine's file has the intent's size and hash: agreed, with the phone's stamps from the intent. Known stamps alone don't decide it (SFTP mtimes are in seconds). |
+| an upload, and the machine's file is gone | Intent and known entry are forgotten, so the phone's file is uploaded as new rather than read as "deleted on the machine". |
+| an upload, and someone changed the machine's file since | Not the intent's hash: intent dropped, known entry kept. Up then sees both sides changed and leaves the machine's file. |
+| a delete on the machine | Gone: forgotten. Still there: intent dropped, and the usual stamp rule decides. |
+| a pull, applied | The phone's file has the pulled hash: agreed with the machine's stamps from the intent. |
+| a pull, not applied | The phone's file still has the size and mtime the intent recorded (or there is still none): intent dropped, and the pull is done again. |
+| a pull, and the phone's file was edited, put back or deleted since | It can't be told whether the pull was applied first, so the known entry is dropped too. A phone file that differs then counts as changed on both sides: the machine's version stays, the phone's goes to the trash, and both are named. |
+| a delete on the phone | Gone: forgotten. Still there: the entry stays, and the next down deletes it again (to the trash) when its hash is the known one, and keeps it when it differs. |
+
+**Both changed, in up.** A known file changed on the phone is also looked up on the machine (8 at once). Missing: uploaded as new. Same stamps: uploaded over exactly that file. Other stamps: hashed if the size fits; the agreed content (only touched) is uploaded, the phone's new content just becomes agreed, and anything else is left and named in `SyncReport.changedOnBoth`. The sync back then brings the machine's version and the phone's goes to the trash.
+
+**The upload itself.** `RemoteFs.upload(…, expected)` places a file only over what was checked: nothing (`Expected.Nothing`) or a file with given stamps (`Expected.Stat`). `SftpFs` refuses a plain rename onto a file that appeared, and moves an old file back if its stamps aren't the expected ones (`RemoteChangedException`, reported as kept or changed on both). It returns the part file's stamps, taken before the renames, so a change made right after isn't recorded as agreed. A leftover backup that isn't the expected file is moved to `.locus-old-<n>-<name>`, never deleted. The renames run in `NonCancellable` within 20 s. The upload stream is hashed as it is read; if the file changed since it was hashed, the upload stops before the rename and a snapshot in private storage is checked for secrets, journaled and uploaded instead, agreed with an mtime no file has, so the phone's file is hashed again next time.
+
+**Deletes on the machine** are journaled first, each file is looked up again right before its remove, and an entry is forgotten only once a second look finds the file gone.
+
+**Down** journals each pull or delete right before it is applied and agrees it right after. A file the state doesn't know, where the phone has different content, is a conflict too. Conflicts are written to `SyncConflicts` (`<hash>.conflicts.json`, atomic) once the phone's copy is in the trash and before the file is agreed; the intent says it is a conflict, so a sync cut off in between has it recorded by the next settle, and the banner never names a copy that isn't in the trash yet. A known path missing from the machine's listing is deleted on the phone only when a `stat` finds nothing there: one the rules skip now (a new `.locusignore` line), one over 100 MB or a link keeps its entry and the phone's file. Also, and the changes card records applied files even when the sync fails or is stopped.
+
+**Linking.** A link works on `<hash>.link.json` unless the main state is for the same machine and folder, so a failed link to another machine leaves the current one's state alone. It settles, then keeps only entries for files both sides have, so a link never deletes anything. On success the setting is saved first, then the link state becomes the main one.
+
+**Notes for the agent.** Files changed on both sides open the sync note with an "IMPORTANT:" paragraph naming up to 20 of them, saying which version the command ran with and where the phone's version is, including ones from an earlier sync the agent wasn't told of. A file up left that down didn't bring back is named too, as still on the phone.
+
+**Notes for the user.** A banner over the composer (`SyncConflictBanner`) names the files until it is dismissed, with Open trash.
+
+**Still possible:**
+
+- A machine edit with the same size in the same second as Locus's own write isn't seen: SFTP stamps are a size and whole seconds. A later phone edit then replaces it.
+- A machine edit in the instant between the last `stat` and a delete is deleted: SFTP has no conditional delete.
+- A file deleted on one side and changed on the other: the changed file wins and comes back, with no conflict named.
+- A file deleted on the phone by a sync back that was killed before its journal line, then restored from the trash, goes to the trash once more at the next sync.
+- Two uploads to one path at once (`sftp_upload` during a sync) share the part file's name.
+- The machine itself losing power right after an upload: SFTP has no fsync here, so its file may be cut short, and the next sync back brings that copy to the phone, with the phone's in the trash.
+
 ### What is never copied
 
 `SyncRules`:
@@ -233,6 +278,8 @@ All confirmations are sheets.
 Also:
 
 - `RemoteSyncRestoreTest` (core/data/remote): a stat that fails stops the sync without uploading or deleting, and with more than 64 new files one the listing leaves out isn't overwritten. A project synced, a file added and another changed on the phone and synced again, then the workspace replaced by the first copy with an empty state, as a restore does. The run's up uploads nothing and removes nothing, the newer file keeps its content on the machine, and the sync back brings the machine's files to the phone with the phone's copy handed over for the trash. An empty state still uploads a file the machine doesn't have and deletes nothing; a known file is still uploaded when it changes.
+- `InterruptedSyncTest` (core/data/remote): the real `RemoteSync`, `SftpFs` and `SyncStore` against an in-memory SFTP server (`MemorySftp`). For uploads of new and known files, a phone delete, a rename and a sync back (created, changed and deleted on the machine), every SFTP request and every change applied on the phone is cut off in turn, before and after, by a dropped connection, a cancel and process death (the store reloaded from disk as it was, every other time with a torn last line). With and without a phone edit before the retry, both sides end with the phone's latest content, nothing edited goes to the trash, and nothing is reported as both changed. Also: two interruptions in a row, a file put back to the agreed content, a file changed on the machine before the retry (never overwritten or deleted; both versions kept and named), a state dropped by a restore, a file edited during its upload (snapshot), a secret written in during the upload, a file appearing or changing between the check and the rename, and a journal that can't be written.
+- `RemoteExecutionInterruptedTest`, `RemoteExecutionConflictTest`: the same end to end over the test SSH server: an edit after a failed sync up or sync back, a link cut off and retried, a failed link to another folder; and the note, the trash and the kept conflict when both sides changed. `SyncPullSettleTest`, `SyncIgnoredTest`, `SyncRaceTest`, `SyncDurabilityTest`, `SyncStoreTest`, `SyncNotesTest` and `SftpFsExpectedTest` cover the single rules above.
 - `SyncRulesTest`: secret names, folders, `.locusignore`, vault values, job ids and `cwd` mapping; the job script run with `/bin/sh` for folders and machine names holding shell syntax, and control characters refused.
 - `ProjectRemoteTest` (core/model): folder checks, the seal over `projectRemotes`, and the verification card's host.
 

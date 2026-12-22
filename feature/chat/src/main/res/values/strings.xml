@@ -1094,6 +1094,21 @@
         <item quantity="one">%1$d file</item>
         <item quantity="other">%1$d files</item>
     </plurals>
+    <plurals name="chat_sync_conflict_title">
+        <item quantity="one">%1$d file changed on both sides</item>
+        <item quantity="other">%1$d files changed on both sides</item>
+    </plurals>
+    <!-- %1$s the SSH machine's name, %2$s the files' names (chat_sync_conflict_list_join, chat_sync_conflict_more). -->
+    <string name="chat_sync_conflict_body">%1$s\'s version is in the project now. The version from this phone is in the workspace trash, so nothing is lost: %2$s</string>
+    <!-- Joins two file names in the conflict banner's list. -->
+    <string name="chat_sync_conflict_list_join">%1$s, %2$s</string>
+    <!-- %1$s the first file names, %2$d how many others. -->
+    <plurals name="chat_sync_conflict_more">
+        <item quantity="one">%1$s and %2$d more</item>
+        <item quantity="other">%1$s and %2$d more</item>
+    </plurals>
+    <string name="chat_sync_conflict_open_trash">Open trash</string>
+    <string name="chat_sync_conflict_dismiss">Dismiss</string>
     <!-- ReviewerBlocks -->
     <string name="chat_reviewer_blocked">Blocked: %1$s — %2$s</string>
     <string name="chat_reviewer_queued">Runs at the next step</string>

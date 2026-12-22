@@ -1,0 +1,93 @@
+package dev.locus.core.data.remote
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * A sync back cut off around applying a pull (#808): the next settle tells "not applied" from "applied and touched
+ * since" by the phone's stamps recorded in the intent, and a conflict is told only once its copy is in the trash.
+ */
+class SyncPullSettleTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private val workspace by lazy { tmp.newFolder("workspace") }
+    private val project by lazy { File(workspace, "app").apply { mkdirs() } }
+    private val machine = MemorySftp().apply { dirs += listOf("/home", "/home/u", ROOT) }
+    private val store by lazy { SyncStore(File(tmp.root, "state/p.json")) }
+    private val told = mutableListOf<String>()
+
+    private fun sync(journal: SyncJournal) =
+        RemoteSync(SftpFs(machine), project, ROOT, SyncRules(null), emptyList(), tmp.newFolder(), workspace, journal) { told += it }
+
+    private fun phone(path: String) = File(project, path)
+
+    /** b.txt agreed as "B1" on both sides, then changed on both: the machine's "B machine" is pulled over the phone's "B phone". */
+    private fun conflict(): SyncState {
+        phone("b.txt").writeText("B1")
+        val state = runBlocking { store.save(sync(store.journal(store.load())).up(store.load()).first) }
+        phone("b.txt").writeText("B phone")
+        machine.put("$ROOT/b.txt", "B machine")
+        return state
+    }
+
+    /** A down whose [apply] runs [inApply] and then dies; the store as it is on disk afterwards. */
+    private fun cutInApply(state: SyncState, inApply: (File, File?) -> Unit): SyncState {
+        runCatching {
+            runBlocking {
+                sync(store.journal(state)).down(state) { _, target, downloaded, _ ->
+                    inApply(target, downloaded)
+                    throw ProcessDeath()
+                }
+            }
+        }
+        return store.load()
+    }
+
+    @Test
+    fun `cut after the backup but before the write is not applied, and no conflict is claimed`() {
+        val loaded = cutInApply(conflict()) { _, _ -> }
+        assertEquals(emptyList(), told, "the phone's copy wasn't replaced, so nothing is claimed to be in the trash")
+        val settled = runBlocking { sync(store.journal(loaded)).settle(loaded) }
+        assertEquals(emptyList(), told)
+        assertEquals(RemoteSync.sha256("B1".byteInputStream()), settled.files.getValue("b.txt").hash, "still known as agreed")
+    }
+
+    @Test
+    fun `cut after the write, the next settle agrees it and tells the conflict`() {
+        val loaded = cutInApply(conflict()) { target, downloaded -> downloaded!!.copyTo(target, overwrite = true) }
+        assertEquals(emptyList(), told)
+        val settled = runBlocking { sync(store.journal(loaded)).settle(loaded) }
+        assertEquals(listOf("b.txt"), told)
+        assertEquals(RemoteSync.sha256("B machine".byteInputStream()), settled.files.getValue("b.txt").hash)
+    }
+
+    @Test
+    fun `applied and then put back to the old content is forgotten, so the next sync keeps both and names it`() {
+        val loaded = cutInApply(conflict()) { target, downloaded -> downloaded!!.copyTo(target, overwrite = true) }
+        phone("b.txt").writeText("B phone")
+        phone("b.txt").setLastModified(System.currentTimeMillis() + 5_000)
+        val settled = runBlocking { sync(store.journal(loaded)).settle(loaded) }
+        assertTrue("b.txt" !in settled.files, "the known entry goes")
+        assertEquals(listOf("b.txt"), told, "the conflict's copy did go to the trash")
+
+        val saved = store.save(settled)
+        val (afterUp, up) = runBlocking { sync(store.journal(saved)).up(saved) }
+        assertEquals(listOf("b.txt"), up.keptOnMachine)
+        assertEquals("B machine", machine.text("$ROOT/b.txt"))
+        val replaced = mutableListOf<String>()
+        val (_, down) = runBlocking {
+            sync(store.journal(afterUp)).down(afterUp) { _, target, downloaded, _ -> replaced += target.readText(); downloaded!!.copyTo(target, overwrite = true) }
+        }
+        assertEquals(listOf("b.txt"), down.conflicts)
+        assertEquals(listOf("B phone"), replaced, "the phone's version is handed over for the trash")
+    }
+
+    private companion object {
+        const val ROOT = "/home/u/app"
+    }
+}
