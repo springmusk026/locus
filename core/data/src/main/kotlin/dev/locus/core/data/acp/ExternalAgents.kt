@@ -762,8 +762,7 @@ class ExternalAgents @Inject constructor(
         queues.save(chatId, emptyList())
         runs.busy(chatId, false)
         conversations.delete(chatId)
-        transcripts.forget(chatId)
-        withContext(Dispatchers.IO) { agentFiles.forget(chatId) }
+        transcripts.forget(chatId) { agentFiles.forget(chatId) }
     }
 
 
