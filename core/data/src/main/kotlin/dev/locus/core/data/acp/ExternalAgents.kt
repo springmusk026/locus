@@ -738,7 +738,10 @@ class ExternalAgents @Inject constructor(
     suspend fun transcript(chatId: String): ExternalTranscript? =
         sessions[chatId]?.state?.value?.transcript ?: transcripts.row(chatId)?.let { transcripts.read(chatId, it.transcript) }
 
-    /** Deletes the chat: stops its agent, then its rows (the transcript goes with the conversation). */
+    /**
+     * Deletes the chat: stops its agent, then its rows (the transcript goes with the conversation), and the copies
+     * of Linux files Locus made for it ([AgentFileResolver.forget]).
+     */
     suspend fun delete(chatId: String) = sessionLock.withLock {
         // Under the sessions' lock: an [open] of this chat (its screen, a notification's tap) can't make a session for it
         // mid-delete and start its agent again.
@@ -751,6 +754,7 @@ class ExternalAgents @Inject constructor(
         runs.busy(chatId, false)
         conversations.delete(chatId)
         transcripts.forget(chatId)
+        withContext(Dispatchers.IO) { agentFiles.forget(chatId) }
     }
 
 

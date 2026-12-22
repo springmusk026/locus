@@ -161,7 +161,8 @@ class WorkspaceRepository @Inject constructor(
 
     /**
      * Copies the stream [open] gives into the inbox as [name], within [limit]: its name and [declaredSize] checked
-     * before [open] is called, then the copy capped at [ImportLimit.maxBytes] (a partial copy is removed).
+     * before [open] is called, then the copy capped at [ImportLimit.maxBytes]. A partial copy is removed, past the cap or when
+     * the read fails.
      */
     internal suspend fun importStream(
         name: String,
@@ -175,7 +176,13 @@ class WorkspaceRepository @Inject constructor(
         if (declaredSize != null && declaredSize > limit.maxBytes) throw AttachmentRefusedException(name, tooBig = true)
         withContext(ChatScope.element(scope)) {
             val target = uniqueFile(workspace.resolve(INBOX), name)
-            val copied = open().use { source -> workspace.write(target) { out -> copyCapped(source, out, limit.maxBytes) } }
+            val copied = try {
+                open().use { source -> workspace.write(target) { out -> copyCapped(source, out, limit.maxBytes) } }
+            } catch (e: Exception) {
+                // A read that failed half-way: the part copied goes, so the name stays free.
+                FileTrees.delete(target)
+                throw e
+            }
             if (copied == null) {
                 // More than the provider said, or it didn't say: what was copied goes.
                 FileTrees.delete(target)
@@ -213,12 +220,18 @@ class WorkspaceRepository @Inject constructor(
 
     /**
      * Writes a new attachment named [name] into `inbox/` of [scope]'s root (see [importAttachment]),
-     * under a free name, never through a link (Workspace.write).
+     * under a free name, never through a link (Workspace.write). When [write] throws, the partial file
+     * is removed.
      */
     internal suspend fun saveAttachment(name: String, mime: String, scope: ChatScopeSpec?, write: (java.io.OutputStream) -> Unit): Part.Attachment =
         withContext(io + ChatScope.element(scope)) {
             val target = uniqueFile(workspace.resolve(INBOX), name)
-            workspace.write(target, write)
+            try {
+                workspace.write(target, write)
+            } catch (e: Exception) {
+                FileTrees.delete(target)
+                throw e
+            }
             attachment(target, mime)
         }
 
