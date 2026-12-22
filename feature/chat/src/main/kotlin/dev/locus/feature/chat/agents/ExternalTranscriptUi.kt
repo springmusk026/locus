@@ -51,7 +51,7 @@ internal fun Transcript(
 ) {
     val working = rows.any { it is ExternalRow.Working || it is ExternalRow.Live || (it as? ExternalRow.Reply)?.streaming == true }
     LaunchedEffect(working) { if (working) parts.readAloud.stop() }
-    CompositionLocalProvider(LocalLinkContext provides parts.links) {
+    CompositionLocalProvider(LocalLinkContext provides parts.links, dev.locus.feature.chat.LocalQuoteHandler provides parts.quote) {
         ChatTranscriptList(
             list, rows, key = { it.key }, contentType = { it::class },
             top = top, bottom = bottom, flashKey = flashKey,
@@ -120,7 +120,7 @@ private fun ReplyLine(row: ExternalRow.Reply, parts: TranscriptParts) {
 private fun LiveReply(live: LiveParts) {
     val text = live.streamed()
     live.probe?.let { probe -> SideEffect { probe(LIVE_REPLY) } }
-    if (text.isNotEmpty()) StreamingAssistantMarkdown(text)
+    if (text.isNotEmpty()) StreamingAssistantMarkdown(text, quotable = true)
 }
 
 @Composable

@@ -230,6 +230,7 @@ Pages inside one screen use the same two, and their back is predictive too: a `S
 | A time of day | `TimeSheet` | Material's clock dial (`TimePicker`) on a `LocusSheet`, in the phone's 12- or 24-hour format; Done picks, swiping away keeps the old time. `clearLabel` + `onClear` for a choice that isn't a time ("Right after saving"). Tasks' "Starting at" and an edited task's "Time of day" (no clear choice there). |
 | Search in a list | `SearchField` | The pill with a search icon, the query and Clear. Search IME action; `requestFocus` for a screen opened to search. |
 | A count | `LocusChip(variant = Count)` | `chipCount(n)` caps it at "99+". Always give it a `contentDescription` ("3 tabs"). |
+| A passage quoted from a reply | `LocusIcons.Quote` | Two quotation marks, primary-tinted at `IconSize.small`: the composer's quote cards, their sheet, a sent message's quotes and Quote reply in a reply's menu (docs/design/quote-reply.md). |
 | A quiet action under a message | `CompactIconButton` | A 16dp icon in a 32dp button with the full 48dp touch target: copy, regenerate, a branch arrow, copy code. |
 | A button floating over content | `FloatingIconButton` | Round, raised, hairline edge; "Jump to latest". `rotation` turns the icon. |
 | The kinds of tools a run used | `AccentTileStack` | Small (20dp) `AccentTile`s side by side, 2dp apart, so each icon reads on its own. Decorative; the text beside it says what it means. |
