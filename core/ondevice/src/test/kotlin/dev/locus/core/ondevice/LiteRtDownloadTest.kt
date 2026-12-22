@@ -114,6 +114,49 @@ class LiteRtDownloadTest {
         assertFalse(d.installed(model))
     }
 
+    /** A server whose file is [shortBy] bytes shorter than the catalogue says (upstream replaced it), honouring Range. */
+    private fun replacedFile(shortBy: Int): (SeenRequest) -> FakeResponse = { req ->
+        val other = content.copyOf(content.size - shortBy)
+        val from = req.headers["Range"]?.removePrefix("bytes=")?.removeSuffix("-")?.toInt()
+        if (from == null) {
+            FakeResponse(200, other, mapOf("Content-Length" to "${other.size}"))
+        } else {
+            FakeResponse(206, other.copyOfRange(from, other.size), mapOf("Content-Range" to "bytes $from-${other.size - 1}/${other.size}"))
+        }
+    }
+
+    @Test
+    fun `a partial file stays as it was when the server's file has another size, and the next try resumes it`() {
+        val partial = content.copyOf(100_000)
+        val (d, _) = download(replacedFile(shortBy = 1000))
+        d.part(model).writeBytes(partial)
+        val e = assertFailsWith<DownloadException> { d.go() }
+        assertFalse(e.autoRetry)
+        assertTrue(partial.contentEquals(d.part(model).readBytes()), "the good bytes are untouched")
+        assertFalse(d.installed(model))
+
+        val (again, network) = download(ranged)
+        again.go()
+        assertEquals("bytes=100000-", network.requests.single().headers["Range"])
+        assertTrue(again.installed(model))
+        assertTrue(content.contentEquals(again.file(model).readBytes()))
+        assertFalse(again.part(model).exists())
+    }
+
+    @Test
+    fun `a whole file of the wrong length writes no partial file, and the next try installs`() {
+        val (d, _) = download(replacedFile(shortBy = 1000))
+        val e = assertFailsWith<DownloadException> { d.go() }
+        assertFalse(e.autoRetry)
+        assertFalse(d.part(model).exists())
+        assertFalse(d.installed(model))
+
+        val (again, _) = download(ranged)
+        again.go()
+        assertTrue(again.installed(model))
+        assertTrue(content.contentEquals(again.file(model).readBytes()))
+    }
+
     @Test
     fun `transient failures are counted per download, across restarts, until reset`() {
         val counts = TransientFailures(dir)

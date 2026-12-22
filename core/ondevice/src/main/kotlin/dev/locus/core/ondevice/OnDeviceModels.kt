@@ -46,6 +46,8 @@ data class OnDeviceModel(
  * model cards' S26 Ultra figures (2K context) agree in shape: E2B uses about 0.7 GB of CPU memory on
  * GPU and 1.7 GB on CPU; E4B 0.7 GB on GPU and 3.3 GB on CPU, on top of what Android and other apps
  * hold. Locus asks for a 16K context, which needs more KV cache than those benchmarks.
+ *
+ * Download URLs name a commit, never a branch, because the size and SHA-256 are fixed.
  */
 object OnDeviceCatalog {
     val models = listOf(
@@ -53,7 +55,7 @@ object OnDeviceCatalog {
             id = "gemma-4-e2b",
             name = "Gemma 4 E2B",
             description = "Fast, good for everyday tasks. Best on phones with 8 GB of memory or more.",
-            url = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm",
+            url = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/0cf3bf1bda4b23e529296ca85ea8ba97807e027c/gemma-4-E2B-it.litertlm",
             sizeBytes = 2_588_147_712,
             sha256 = "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c",
             minRamGb = 8,
@@ -63,7 +65,7 @@ object OnDeviceCatalog {
             id = "gemma-4-e4b",
             name = "Gemma 4 E4B",
             description = "Smarter but slower. Best on phones with 12 GB of memory or more.",
-            url = "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it.litertlm",
+            url = "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/f254b5ba6e36f7d89cc7892e268e9877bc20f0a0/gemma-4-E4B-it.litertlm",
             sizeBytes = 3_659_530_240,
             sha256 = "0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0",
             minRamGb = 12,
