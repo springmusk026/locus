@@ -514,7 +514,8 @@ class SubagentEngine(
     private suspend fun start(run: ChildRun, ctx: ToolCallContext, verb: String): ToolResult {
         if (run.background) {
             // execute() ends every run with a report (a failure as FAILED) and logs what went wrong; only cancellation leaves it.
-            scope.launch { execute(run, ctx) }
+            // It outlives the parent's run, so it is a run of its own for the on-device model it uses (ModelRun, #811).
+            scope.launch { dev.locus.core.llm.asModelRun { execute(run, ctx) } }
             return ToolResult(
                 "$verb ${run.label} in the background (agentId \"${run.agentId}\"). Keep working on other parts; collect its report with " +
                     "agent_wait({\"ids\": [\"${run.agentId}\"]}). If your turn ends first, its report arrives as a new message.",

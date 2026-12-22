@@ -578,7 +578,8 @@ class AgentRunner @Inject constructor(
 
     /**
      * As [awaitApproval], with the user's "don't ask again" choice when the card offered one, or the reason
-     * they gave when they denied it there ([denyWithReason]).
+     * they gave when they denied it there ([denyWithReason]). The wait is part of the run, so an on-device model the
+     * run used stays loaded through it ([dev.locus.core.llm.ModelRun]); once the run parks, it no longer does ([ParkHold]).
      */
     private suspend fun awaitReply(conversationId: String, request: ApprovalRequest, park: Boolean = false): dev.locus.core.agent.ApprovalReply {
         val answer = CompletableDeferred<dev.locus.core.agent.ApprovalReply>()
@@ -1169,7 +1170,9 @@ class AgentRunner @Inject constructor(
         // runs nothing and changes nothing.
         val job = scope.launch(start = CoroutineStart.LAZY) {
             record.ran = true
-            runJob(conversationId, record, task, coroutineContext[Job]!!, block)
+            val self = coroutineContext[Job]!!
+            // Its model requests belong to this run: an on-device model it used stays loaded until the job ends (#811).
+            kotlinx.coroutines.withContext(dev.locus.core.llm.ModelRun(self)) { runJob(conversationId, record, task, self, block) }
         }
         val started = takeSlot(conversationId, job, replacing) && startHeld(conversationId, auto, record, job)
         // Stopped after it started but before its first line ran, runJob never runs: its cleanup does it here.
@@ -1481,10 +1484,11 @@ class AgentRunner @Inject constructor(
 
     /**
      * Runs [block] (a scheduled run's turn) as a job that deleting the chat cancels ([forget]). Stopped so, it ends as a
-     * stopped task whose chat was deleted; the worker's own coroutine goes on to record that.
+     * stopped task whose chat was deleted; the worker's own coroutine goes on to record that. The job is the run's
+     * [dev.locus.core.llm.ModelRun]: an on-device model it used stays loaded until it ends (#811).
      */
     private suspend fun deletable(conversationId: String, block: suspend () -> Unit) = coroutineScope {
-        val job = launch { block() }
+        val job = launch { dev.locus.core.llm.asModelRun { block() } }
         scheduledRuns[conversationId] = job
         try {
             job.join()
@@ -1619,7 +1623,9 @@ class AgentRunner @Inject constructor(
     /**
      * A parked run's hold on its chat (docs/design/approvals-waiting.md, "Parked approvals"). It holds the slot as a
      * quiet job, so the service and the wake lock see nothing running and nothing else starts on the unanswered call,
-     * and waits for the answer (which resumes the run in a run of its own), a dismissal, or the expiry.
+     * and waits for the answer (which resumes the run in a run of its own), a dismissal, or the expiry. Nothing runs
+     * meanwhile, for up to days, so it isn't a [dev.locus.core.llm.ModelRun]: the on-device model the run used counts as
+     * idle from when the run parked, and the run's live wait before parking held it (#811).
      */
     private inner class ParkHold(
         val conversationId: String,
