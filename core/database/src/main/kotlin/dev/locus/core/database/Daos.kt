@@ -191,6 +191,10 @@ interface ConversationDao {
     @Query("DELETE FROM conversations WHERE id IN (:ids)")
     suspend fun deleteAll(ids: List<String>)
 
+    /** Those of [ids] that are chats still in the database. Read-only; at most a few hundred ids per call. */
+    @Query("SELECT id FROM conversations WHERE id IN (:ids)")
+    suspend fun existingIds(ids: List<String>): List<String>
+
     /**
      * Deletes chat [id] with all its helper chats, in one transaction (their messages and the rest go by cascade).
      * Returns the chats deleted.
@@ -331,6 +335,15 @@ interface MessageDao {
 
     @Query("SELECT parentId FROM messages WHERE id = :id")
     suspend fun parentOf(id: String): String?
+
+    /**
+     * The parts of every message, in any chat, whose JSON holds [fragment] as written (`instr`, so `%` and `_`
+     * are plain characters): which kept files a connector-pictures folder's remaining messages still name
+     * (docs/design/mcp-connectors.md, "Pictures in replies"). Read-only; scans the table, so only for a folder
+     * whose chat is gone. See [MESSAGES_MENTIONING].
+     */
+    @Query(MESSAGES_MENTIONING)
+    suspend fun partsMentioning(fragment: String): List<String>
 
     @Query("UPDATE conversations SET activeLeafId = :leafId, updatedAt = :updatedAt WHERE id = :conversationId")
     suspend fun moveLeaf(conversationId: String, leafId: String, updatedAt: Long)
@@ -543,6 +556,9 @@ const val RUN_CHATS = "SELECT c.id AS id, c.pinned AS pinned, $RUN_USER_MESSAGES
 const val RUN_CHATS_STILL_PRUNABLE = "SELECT c.id FROM conversations c WHERE c.id IN (:ids) AND c.runOfTaskId = :taskId " +
     "AND c.parentConversationId IS NULL AND c.pinned = 0 AND $RUN_USER_MESSAGES <= $RUN_OWN_USER_MESSAGES " +
     "AND NOT $RUN_WAITING AND NOT $RUN_IN_FLIGHT"
+
+/** [MessageDao.partsMentioning]: the parts of the messages whose JSON holds `:fragment` exactly. */
+const val MESSAGES_MENTIONING = "SELECT partsJson FROM messages WHERE instr(partsJson, :fragment) > 0"
 
 /** How many ids one statement of [ConversationDao.deleteRunChats] takes, well under SQLite's bound-variable limit. */
 const val RUN_CHAT_BATCH = 500

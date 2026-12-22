@@ -2185,7 +2185,7 @@ class AgentLoop(
         // bound(), so neither is cut off with a long result or saved to its file.
         val noted = ran.note?.let { "${bounded.content}\n\n$it" } ?: bounded.content
         val content = approvalLine(decision)?.let { line -> "$noted\n\n$line" } ?: noted
-        return Part.ToolResult(ran.original.id, ran.original.name, content, bounded.isError, decision, bounded.images) to event
+        return Part.ToolResult(ran.original.id, ran.original.name, content, bounded.isError, decision, bounded.images, bounded.extras) to event
     }
 
     /**

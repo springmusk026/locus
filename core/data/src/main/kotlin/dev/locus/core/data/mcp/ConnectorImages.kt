@@ -1,0 +1,159 @@
+package dev.locus.core.data.mcp
+
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.locus.core.agent.ToolException
+import dev.locus.core.agent.tools.PreparedImage
+import dev.locus.core.agent.tools.ToolImageStore
+import dev.locus.core.data.backup.PendingRestore
+import dev.locus.core.database.ConversationDao
+import dev.locus.core.database.MessageDao
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** The database reads [ConnectorImages.sweep] needs: which chats still exist, and which messages name a folder's files. */
+interface KeptPictureRows {
+    /** Those of [chatIds] that are still chats. */
+    suspend fun existing(chatIds: List<String>): Set<String>
+
+    /** The parts JSON of every message that holds [fragment]. */
+    suspend fun mentioning(fragment: String): List<String>
+
+    companion object {
+        fun of(conversations: ConversationDao, messages: MessageDao) = object : KeptPictureRows {
+            override suspend fun existing(chatIds: List<String>) = conversations.existingIds(chatIds).toSet()
+            override suspend fun mentioning(fragment: String) = messages.partsMentioning(fragment)
+        }
+    }
+}
+
+/**
+ * Private copies of the pictures MCP servers returned (docs/design/mcp-connectors.md, "Pictures in replies"):
+ * `filesDir/connector-images/<chat id>/<sha256>.png|jpg`, each written once and made read-only
+ * ([ToolImageStore]), at most [maxChatBytes] per chat. Names come only from the content's hash and the chat's
+ * id, which must look like an id ([safe]); nothing a server sends becomes a name or a path. Not in backups.
+ *
+ * A forked chat's copied messages keep pointing at the source chat's folder, so a chat's folder isn't simply
+ * deleted with it: [sweep] removes, from each folder whose chat is gone, the files no remaining message names.
+ * Writes and sweeps take one lock, so a sweep never sees half a copy, and a sweep waits while a restore can
+ * still roll back ([restoreSettled]): the database in place then may not be the one that stays.
+ */
+@Singleton
+class ConnectorImages(
+    private val root: File,
+    private val rows: KeptPictureRows,
+    private val restoreSettled: () -> Boolean = { true },
+    private val maxChatBytes: Long = MAX_CHAT_BYTES,
+) {
+    @Inject constructor(@ApplicationContext context: Context, conversations: ConversationDao, messages: MessageDao) : this(
+        File(context.filesDir, DIR),
+        KeptPictureRows.of(conversations, messages),
+        { !PendingRestore.forApp(context).swapInProgress() },
+    )
+
+    private val lock = Mutex()
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Keeps [image] for chat [chatId] and returns its file, the same one for the same bytes. Null when the chat's
+     * pictures would go over [maxChatBytes], the id isn't one, or the copy couldn't be written.
+     */
+    suspend fun save(chatId: String, image: PreparedImage): File? = lock.withLock {
+        withContext(Dispatchers.IO) {
+            val folder = safe(chatId)?.let { File(root, it) } ?: return@withContext null
+            val store = ToolImageStore { folder }
+            val target = store.fileFor(image)
+            val used = folder.listFiles().orEmpty().sumOf { it.length() }
+            when {
+                target.isFile && target.length() == image.bytes.size.toLong() -> target
+                used + image.bytes.size > maxChatBytes -> null
+                else -> try {
+                    store.save(image)
+                } catch (_: IOException) {
+                    null
+                } catch (_: ToolException) {
+                    null
+                }
+            }
+        }
+    }
+
+    /** [sweep] in the background, after chats were deleted ([dev.locus.core.data.repository.ConversationRepository.forgetDeleted]). */
+    fun sweepSoon() {
+        background.launch { sweep() }
+    }
+
+    /** Waits until every [sweepSoon] started so far has finished (tests check the files). */
+    suspend fun awaitSweeps() {
+        background.coroutineContext[Job]!!.children.toList().forEach { it.join() }
+    }
+
+    /**
+     * For each folder whose chat is gone: deletes the files no remaining message names, then the folder if it's
+     * empty. [atStart] also deletes the `.tmp` files a process that died mid-write left. Finds no such folder,
+     * it reads no messages; a database error deletes nothing; a restore that may still roll back skips it.
+     * Returns how many files went.
+     */
+    suspend fun sweep(atStart: Boolean = false): Int {
+        if (!restoreSettled()) return 0
+        return lock.withLock { withContext(Dispatchers.IO) { sweepLocked(atStart) } }
+    }
+
+    private suspend fun sweepLocked(atStart: Boolean): Int {
+        val folders = root.listFiles { f -> f.isDirectory }.orEmpty()
+        // Under the lock no copy is being written, so every temporary file is a leftover.
+        if (atStart) folders.forEach { f -> f.listFiles { x -> x.name.endsWith(TEMP) }?.forEach(File::delete) }
+        val byId = folders.filter { safe(it.name) != null }.associateBy { it.name }
+        // Every read before any delete: a failure part-way deletes nothing.
+        val kept = byId.takeIf { it.isNotEmpty() }?.let { read { orphansOf(it) } } ?: return 0
+        var deleted = 0
+        for ((folder, names) in kept) {
+            folder.listFiles().orEmpty().filter { it.name !in names }.forEach { if (it.delete()) deleted++ }
+            if (folder.list().isNullOrEmpty()) folder.delete()
+        }
+        return deleted
+    }
+
+    /** Each folder of [byId] whose chat is gone, with the file names messages still name in it. */
+    private suspend fun orphansOf(byId: Map<String, File>): Map<File, Set<String>> {
+        val existing = byId.keys.toList().chunked(ID_CHUNK).flatMap { rows.existing(it) }.toSet()
+        return (byId - existing).values.associateWith { folder ->
+            val fragment = "$DIR/${folder.name}/"
+            // What follows each mention is the file's name.
+            rows.mentioning(fragment).flatMapTo(HashSet()) { json -> json.split(fragment).drop(1).mapNotNull { NAME.find(it)?.value } }
+        }
+    }
+
+    /** [block]'s value, or null when the database failed. */
+    private suspend fun <T> read(block: suspend () -> T): T? = runCatching { block() }
+        .onFailure { if (it is CancellationException) throw it }
+        .getOrNull()
+
+    companion object {
+        const val DIR = "connector-images"
+        const val MAX_CHAT_BYTES = 100L * 1024 * 1024
+        private const val TEMP = ".tmp"
+
+        /** Well under SQLite's bound-variable limit. */
+        private const val ID_CHUNK = 500
+
+        /** A kept file's name as [ToolImageStore] writes it. */
+        private val NAME = Regex("^[0-9a-f]{64}\\.(?:png|jpg)")
+
+        /** A chat id as a folder name, the rule [dev.locus.core.browser.BrowserPages] keeps (UUIDs, `imported-…`). */
+        internal fun safe(id: String): String? = id.takeIf { SAFE.matches(it) && it.trim('.').isNotEmpty() }
+
+        private val SAFE = Regex("[A-Za-z0-9_.:-]{1,128}")
+    }
+}

@@ -742,7 +742,7 @@
     <string name="settings_backup_dismiss">忽略</string>
     <string name="settings_backup_try_again">重试</string>
     <string name="settings_backup_ok">确定</string>
-    <string name="settings_backup_note">文件使用你的密码加密（AES-256）。Locus 没有服务器，没有密码就无法打开备份，也无法找回忘记的密码。浏览器的登录状态（Cookie）不会备份；若包含了密钥和密码，则会备份你已保存的登录，以便智能体重新为你登录。</string>
+    <string name="settings_backup_note">文件使用你的密码加密（AES-256）。Locus 没有服务器，没有密码就无法打开备份，也无法找回忘记的密码。浏览器的登录状态（Cookie）不会备份；若包含了密钥和密码，则会备份你已保存的登录，以便智能体重新为你登录。来自连接器的图片不会备份。</string>
     <string name="settings_backup_restore_section">恢复</string>
     <string name="settings_backup_restore_title">从备份恢复</string>
     <string name="settings_backup_restore_subtitle">将替换这部手机上的对话、设置、记忆和技能</string>

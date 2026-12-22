@@ -166,7 +166,24 @@ class TestGraph(
     val keyOrigins = dev.locus.core.data.mcp.ConnectorKeyOrigins(secrets, home, io)
     /** The approved MCP tool definitions, in [settingsStore]. */
     val mcpPins = dev.locus.core.data.mcp.McpToolPinStore(settingsStore, database.conversationDao)
-    val mcp = McpClients(home, secretResolver, mcpSignIn, localMcp, okhttp3.OkHttpClient(), keyOrigins, mcpPins)
+    /** Pictures MCP servers returned, kept per chat and swept after deletes, in [context]'s files. */
+    val connectorImages = dev.locus.core.data.mcp.ConnectorImages(
+        File(context.filesDir, dev.locus.core.data.mcp.ConnectorImages.DIR),
+        dev.locus.core.data.mcp.KeptPictureRows.of(database.conversationDao, database.messageDao),
+    )
+
+    /** Reads MCP pictures' sizes and prepares them; nothing decodes on the JVM, so tests that need it set their own. */
+    var pictureDecoder: dev.locus.core.data.mcp.PictureDecoder = dev.locus.core.data.mcp.PictureDecoder.NONE
+    val mcp = McpClients(
+        home, secretResolver, mcpSignIn, localMcp, okhttp3.OkHttpClient(), keyOrigins, mcpPins,
+        dev.locus.core.data.mcp.McpPictures(
+            object : dev.locus.core.data.mcp.PictureDecoder {
+                override fun size(bytes: ByteArray) = pictureDecoder.size(bytes)
+                override fun prepare(bytes: ByteArray, mimeType: String) = pictureDecoder.prepare(bytes, mimeType)
+            },
+            connectorImages,
+        ),
+    )
     val mcpPreference = McpPreference(home, secrets, settingsStore, mcp)
     val projects = dev.locus.core.data.repository.ProjectRepository(database.projectDao, database.conversationDao, home, settingsRepository, workspace, io)
     /**
@@ -185,6 +202,7 @@ class TestGraph(
         browserPages = browserPages,
         externalChats = database.externalAgentChatDao,
         windowRule = { p, m -> (chatWindowRule ?: dev.locus.core.data.repository.ModelChatWindowRule(settingsRepository, directory)).contextWindow(p, m) },
+        connectorImages = connectorImages,
     )
     val library = LibraryRepository(home, secrets, mcp, mcpSignIn, linux, httpClient, secretResolver, context, io, database.conversationDao, database.projectDao, keyOrigins)
     val ssh = SshService(settingsRepository)

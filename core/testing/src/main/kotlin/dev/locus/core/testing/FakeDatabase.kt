@@ -292,6 +292,7 @@ class FakeDatabase {
         override suspend fun tree(id: String) = tables.value.chatTree(id)
         override suspend fun orphanHelpers() = tables.value.orphanHelpers()
         override suspend fun deleteAll(ids: List<String>) = write { t -> t.without(ids.toSet()) }
+        override suspend fun existingIds(ids: List<String>) = tables.value.conversations.keys.filter { it in ids.toSet() }
         // One write each, as Room's @Transaction commits them.
         override suspend fun deleteTree(id: String): List<String> = synchronized(this@FakeDatabase) {
             tables.value.chatTree(id).also { ids -> tables.value = tables.value.without(ids.toSet()) }
@@ -431,6 +432,7 @@ class FakeDatabase {
         }
         override suspend fun links(conversationId: String) = tables.value.tree(conversationId).map { LinkRow(it.message.id, it.message.parentId, it.activeLeafId) }
         override suspend fun parentOf(id: String) = tables.value.messages.firstOrNull { it.id == id }?.parentId
+        override suspend fun partsMentioning(fragment: String) = tables.value.messages.filter { fragment in it.partsJson }.map { it.partsJson }
         override suspend fun moveLeaf(conversationId: String, leafId: String, updatedAt: Long) =
             updateConversation(conversationId) { it.copy(activeLeafId = leafId, updatedAt = updatedAt) }
 

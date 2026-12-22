@@ -778,7 +778,7 @@
     <string name="settings_backup_dismiss">Descartar</string>
     <string name="settings_backup_try_again">Reintentar</string>
     <string name="settings_backup_ok">OK</string>
-    <string name="settings_backup_note">El archivo se cifra con tu contraseña (AES-256). Locus no tiene servidor y no puede abrir una copia sin la contraseña, ni recuperar una olvidada. Los inicios de sesión del navegador (cookies) no se incluyen en la copia; con claves y contraseñas incluidas, sí se incluyen tus inicios de sesión guardados, para que el agente pueda volver a iniciarte sesión.</string>
+    <string name="settings_backup_note">El archivo se cifra con tu contraseña (AES-256). Locus no tiene servidor y no puede abrir una copia sin la contraseña, ni recuperar una olvidada. Los inicios de sesión del navegador (cookies) no se incluyen en la copia; con claves y contraseñas incluidas, sí se incluyen tus inicios de sesión guardados, para que el agente pueda volver a iniciarte sesión. Las imágenes de los conectores no se incluyen en la copia.</string>
     <string name="settings_backup_restore_section">Restaurar</string>
     <string name="settings_backup_restore_title">Restaurar desde una copia</string>
     <string name="settings_backup_restore_subtitle">Reemplaza los chats, ajustes, memoria y habilidades de este teléfono</string>
