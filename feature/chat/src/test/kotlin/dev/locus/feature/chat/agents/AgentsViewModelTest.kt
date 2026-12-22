@@ -16,7 +16,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -64,6 +66,13 @@ class AgentsViewModelTest {
 
     /** Waits for the screen's state to say [ok], however many emissions that takes. */
     private suspend fun Screen.until(ok: (AgentsUiState) -> Boolean): AgentsUiState = vm.state.first { it.loaded && ok(it) }
+
+    /** Every value [this] takes from now on, as the screen would see it. */
+    private fun TestScope.recorded(flow: kotlinx.coroutines.flow.StateFlow<Boolean>): List<Boolean> {
+        val seen = mutableListOf<Boolean>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { flow.collect { seen += it } }
+        return seen
+    }
 
     /** Waits in real time: deletes and share copies run on the real IO dispatcher. */
     private suspend fun eventually(check: suspend () -> Boolean) = withContext(Dispatchers.Default) { withTimeout(WAIT_MS) { while (!check()) delay(POLL_MS) } }
@@ -118,26 +127,43 @@ class AgentsViewModelTest {
         val s = screen()
         val opened = CompletableDeferred<String>()
         var opens = 0
-        s.vm.start("claude-acp", projectId = null, hostId = null) { opens++; opened.complete(it) }
-        assertTrue(s.vm.starting.value)
-        s.vm.start("claude-acp", projectId = null, hostId = null) { opens++ }
+        var startingWhileOpening = false
+        s.vm.start("claude-acp", projectId = null, hostId = null) { id ->
+            opens++
+            // Pressed again while the first press is still under way: ignored.
+            startingWhileOpening = s.vm.starting.value
+            s.vm.start("claude-acp", projectId = null, hostId = null) { opens++ }
+            opened.complete(id)
+        }
         val id = opened.await()
+        assertTrue(startingWhileOpening)
+        assertFalse(s.vm.refused.value)
         s.vm.starting.first { !it }
         assertEquals(1, opens)
         assertEquals(listOf(id), s.until { it.chats.isNotEmpty() }.chats.map { it.id })
     }
 
     @Test
-    fun `Start for a machine the project is no longer linked to, or an agent that's gone, opens nothing and can be pressed again`() = runTest {
+    fun `Start for a machine the project is no longer linked to, or an agent that's gone, says so once and can be pressed again`() = runTest {
         val s = screen()
+        val said = recorded(s.vm.refused)
         val garden = assertNotNull(s.graph.projects.create("Garden"))
         var opened = 0
         s.vm.start("claude-acp", garden.id, hostId = "h1") { opened++ }
         s.vm.starting.first { !it }
+        assertTrue(s.vm.refused.value)
+        // The screen showed the message.
+        s.vm.refusedShown()
         s.vm.start("custom-removed", projectId = null, hostId = null) { opened++ }
         s.vm.starting.first { !it }
+        s.vm.refusedShown()
         assertEquals(0, opened)
         assertEquals(emptyList(), s.graph.externalAgents.chats.first())
+        // Start still works afterwards, and says nothing.
+        val next = CompletableDeferred<String>()
+        s.vm.start("claude-acp", projectId = null, hostId = null) { next.complete(it) }
+        assertEquals(listOf(next.await()), s.graph.externalAgents.chats.first().map { it.id })
+        assertEquals(listOf(false, true, false, true, false), said)
     }
 
     @Test
@@ -210,8 +236,9 @@ class AgentsViewModelTest {
     }
 
     @Test
-    fun `an earlier session of an agent removed meanwhile opens nothing`() = runTest {
+    fun `an earlier session of an agent removed meanwhile opens nothing and says so once`() = runTest {
         val s = screen()
+        val said = recorded(s.vm.refused)
         s.vm.saveCustom("Mine", "my-acp")
         val custom = s.until { it.agents.size == AgentCatalog.builtIn.size + 1 }.agents.last().spec.id
         s.vm.showSessions(custom, projectId = null)
@@ -223,6 +250,15 @@ class AgentsViewModelTest {
         assertNull(s.vm.sessions.value)
         assertFalse(opened)
         assertEquals(emptyList(), s.graph.externalAgents.chats.first())
+        assertTrue(s.vm.refused.value)
+        s.vm.refusedShown()
+        // A session of an agent that's there opens, and says nothing.
+        s.vm.showSessions("claude-acp", projectId = null)
+        val next = CompletableDeferred<String>()
+        s.vm.openSession(AcpSessionInfo("session-2", "/workspace", null, null)) { next.complete(it) }
+        next.await()
+        advanceUntilIdle()
+        assertEquals(listOf(false, true, false), said)
     }
 
     private companion object {

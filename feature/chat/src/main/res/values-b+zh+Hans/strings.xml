@@ -2268,6 +2268,7 @@
     <string name="agents_pick_needs_computer">需要与此项目关联的电脑</string>
     <string name="agents_pick_failed">此对话无法变成编程智能体的对话。</string>
     <string name="agents_pick_failed_because">无法启动编程智能体：%1$s</string>
+    <string name="agents_open_refused">无法打开对话。该编程智能体或机器已不在设置中。</string>
     <string name="agents_pick_more">更多智能体</string>
     <string name="agents_pick_unavailable">无法在此运行</string>
     <string name="agents_pick_current">编程智能体 · %1$s</string>

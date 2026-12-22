@@ -22,7 +22,9 @@ import dev.locus.feature.chat.StagedChatDeletes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import org.junit.Rule
 import org.junit.Test
@@ -190,21 +192,32 @@ class ExternalChatViewModelTest {
         val again = CompletableDeferred<String>()
         c.vm.openSession(info) { again.complete(it) }
         assertEquals(id, again.await())
+        assertFalse(c.vm.refused.value, "an open that works says nothing")
     }
 
     @Test
-    fun `an earlier session of a custom agent removed meanwhile opens nothing`() = runTest {
+    fun `an earlier session of a custom agent removed meanwhile opens nothing and says so once`() = runTest {
         val g = graph()
         val custom = CustomAgent("custom-12345678", "Mine", "my-acp")
         g.settingsRepository.putCustomAgent(custom)
         val c = chat(g, agentId = custom.id)
         c.vm.header.first { it != null }
+        val said = mutableListOf<Boolean>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { c.vm.refused.collect { said += it } }
         g.settingsRepository.putCustomAgent(custom, remove = true)
+        c.vm.showSessions()
+        c.vm.sessions.first { it is SessionsUi.Failed }
         var opened = false
         c.vm.openSession(AcpSessionInfo("session-1", "/workspace", null, null)) { opened = true }
         advanceUntilIdle()
         assertFalse(opened)
+        assertNull(c.vm.sessions.value, "the sheet closes: it would cover the message")
         assertEquals(listOf(c.id), g.externalAgents.chats.first().map { it.id })
+        assertTrue(c.vm.refused.value)
+        // The screen showed the message.
+        c.vm.refusedShown()
+        advanceUntilIdle()
+        assertEquals(listOf(false, true, false), said)
     }
 
     @Test

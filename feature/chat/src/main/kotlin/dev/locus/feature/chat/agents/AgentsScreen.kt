@@ -76,6 +76,7 @@ fun AgentsRoute(
             viewModel.signedOutShown()
         }
     }
+    OpenRefusedMessage(viewModel.refused, viewModel::refusedShown)
     AgentsScreen(
         state = state,
         install = install,
