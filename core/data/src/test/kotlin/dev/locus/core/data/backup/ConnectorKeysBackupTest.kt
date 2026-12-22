@@ -67,6 +67,27 @@ class ConnectorKeysBackupTest {
         assertEquals(secret, entries(home, vault = mapOf("a" to "b")).getValue("agent-home/connectors/zap.json"))
     }
 
+    @Test
+    fun `a temporary file a write cut short left in agent-home isn't backed up`() {
+        val home = tmp.newFolder("agent-home")
+        val secret = """{"id":"zap","kind":"mcp","name":"Zap","baseUrl":"https://mcp.example/s/a1B2c3D4e5F6g7H8i9J0k/mcp?api_key=sk-live-1"}"""
+        File(home, "connectors").mkdirs()
+        // What a connector save that died before its rename leaves: the scrubbing reads only .json files.
+        File(home, "connectors/.locus-8123456789.tmp").writeText(secret)
+        File(home, "memory").mkdirs()
+        File(home, "memory/.coffee.md.tmp").writeText("half a note")
+        File(home, "memory/coffee.md").writeText("Flat white.")
+
+        // A skill's own file isn't one, whatever its folder is called.
+        File(home, "skills/weekly/memory").mkdirs()
+        File(home, "skills/weekly/memory/.notes.tmp").writeText("the skill's own")
+
+        val names = entries(home, vault = null).keys
+        assertEquals(setOf("agent-home/memory/coffee.md", "agent-home/skills/weekly/memory/.notes.tmp"), names.filter { it.startsWith("agent-home/") }.toSet())
+        assertTrue(names.none { "sk-live-1" in it || "/.locus-" in it }, names.toString())
+        assertFalse(entries(home, vault = null).values.any { "sk-live-1" in it })
+    }
+
     private fun entries(home: File, vault: Map<String, String>?): Map<String, String> {
         val snapshot = File(tmp.newFolder(), "locus.db").apply { writeBytes(ByteArray(100)) }
         val plan = BackupArchive.plan(BackupSources(snapshot, settingsFile = null, agentHome = home, workspace = null, vault = vault))

@@ -307,7 +307,7 @@ private class ProfileFiles(private val file: File, private val record: File, pri
             file.delete()
         } else {
             file.parentFile?.mkdirs()
-            file.writeText(HEADER + lines.joinToString("") { "- ${it.text}\n" })
+            writeAtomically(file, HEADER + lines.joinToString("") { "- ${it.text}\n" })
         }
         store(ProfileRecord(lines, load().undo))
     }
@@ -317,7 +317,7 @@ private class ProfileFiles(private val file: File, private val record: File, pri
     }.getOrDefault(ProfileRecord())
 
     fun store(rec: ProfileRecord) {
-        if (rec.lines.isEmpty() && rec.undo.isEmpty()) record.delete() else record.writeText(profileJson.encodeToString(ProfileRecord.serializer(), rec))
+        if (rec.lines.isEmpty() && rec.undo.isEmpty()) record.delete() else writeAtomically(record, profileJson.encodeToString(ProfileRecord.serializer(), rec))
     }
 
     fun fingerprint(lines: List<StoredLine>): String =

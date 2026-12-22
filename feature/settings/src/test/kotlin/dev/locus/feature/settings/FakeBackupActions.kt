@@ -5,6 +5,7 @@ import dev.locus.core.data.backup.BackupEstimate
 import dev.locus.core.data.backup.BackupManifest
 import dev.locus.core.data.backup.BackupOptions
 import dev.locus.core.data.backup.BackupSection
+import dev.locus.core.data.backup.RecoveryCopy
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -40,6 +41,14 @@ internal class FakeBackupActions : BackupActions {
     var restoreFailure: Exception? = null
 
     var discards = 0
+
+    /** The kept copies of earlier backups, as the manager lists them. */
+    val recovery = MutableStateFlow<List<RecoveryCopy>>(emptyList())
+    val recoverySaves = mutableListOf<Pair<String, Uri>>()
+    var recoverySaveGate: CompletableDeferred<Unit>? = null
+    var recoverySaveFailure: Exception? = null
+    val recoveryDeletes = mutableListOf<RecoveryCopy>()
+    var recoveryDeleteFailure: Exception? = null
 
     override suspend fun estimate(): BackupEstimate = estimateResult ?: error("Couldn't size the workspace")
 
@@ -80,6 +89,26 @@ internal class FakeBackupActions : BackupActions {
 
     override fun discardVerified() {
         discards++
+    }
+
+    /** When set, [recoveryCopies] throws it on collection (a folder that can't be read). */
+    var recoveryListFailure: Exception? = null
+
+    override fun recoveryCopies(): kotlinx.coroutines.flow.Flow<List<RecoveryCopy>> =
+        recoveryListFailure?.let { failure -> kotlinx.coroutines.flow.flow { throw failure } } ?: recovery
+
+    override suspend fun saveRecoveryCopy(name: String, target: Uri) {
+        recoverySaves += name to target
+        recoverySaveGate?.await()
+        recoverySaveFailure?.let { throw it }
+    }
+
+    /** Deletes it from [recovery], as the manager's list would after a delete. */
+    override suspend fun deleteRecoveryCopy(copy: RecoveryCopy): Boolean {
+        recoveryDeletes += copy
+        recoveryDeleteFailure?.let { throw it }
+        recovery.value -= copy
+        return true
     }
 
     companion object {

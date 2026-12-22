@@ -81,6 +81,8 @@ class RestoreTest : LocusTest() {
         assertEquals("from the backup\n", workspace.resolve("restored.txt").readText())
         assertFalse(workspace.resolve("later.txt").exists())
         assertNull(runBlocking { backup.get().restoreFailure() })
+        // The previous data is kept until Room has opened the restored database; startup does that on IO.
+        assertTrue(runBlocking { backup.get().confirmRestoredDatabase() })
         assertFalse(PendingRestore.forApp(context).staged.parentFile!!.exists())
 
         launchHome()

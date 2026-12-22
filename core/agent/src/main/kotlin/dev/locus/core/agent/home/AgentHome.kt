@@ -67,7 +67,8 @@ class AgentHome(
     private val historyDir = File(dir, "history")
 
     init {
-        listOf(memoryDir, skillsDir, skillDraftsDir, connectorsDir, connectorDraftsDir, agentsDir, agentDraftsDir, historyDir).forEach { it.mkdirs() }
+        // With the temporary files a process that died mid-write left gone, before anything lists, reads or seals the folders.
+        AtomicTemps.prepare(dir, listOf(memoryDir, skillsDir, skillDraftsDir, connectorsDir, connectorDraftsDir, agentsDir, agentDraftsDir, historyDir))
     }
 
     // ---- Memory ---------------------------------------------------------------------------------
@@ -142,7 +143,7 @@ class AgentHome(
     fun writeProjectInstructions(projectId: String, content: String) {
         val file = File(projectDir(projectId).apply { mkdirs() }, PROJECT_INSTRUCTIONS)
         if (file.exists()) archive(file, "projects/$projectId")
-        if (content.isBlank()) file.delete() else file.writeText(content.trim() + "\n")
+        if (content.isBlank()) file.delete() else writeAtomically(file, content.trim() + "\n")
     }
 
     /** Removes a project's instructions and memory (kept in history). */
@@ -268,10 +269,10 @@ class AgentHome(
             val target = File(dir, path).canonicalFile
             require(target.path.startsWith(root) && path != "SKILL.md" && path != SkillImport.SOURCE_FILE) { "Invalid file path $path" }
             target.parentFile?.mkdirs()
-            target.writeBytes(bytes)
+            writeAtomically(target, bytes)
         }
-        File(dir, "SKILL.md").writeText(if (name == bundle.name) bundle.skillMd else SkillFrontmatter.rename(bundle.skillMd, name))
-        File(dir, SkillImport.SOURCE_FILE).writeText(json.encodeToString(SkillSource.serializer(), bundle.source))
+        writeAtomically(File(dir, "SKILL.md"), if (name == bundle.name) bundle.skillMd else SkillFrontmatter.rename(bundle.skillMd, name))
+        writeAtomically(File(dir, SkillImport.SOURCE_FILE), json.encodeToString(SkillSource.serializer(), bundle.source))
     }
 
     /**
@@ -287,13 +288,13 @@ class AgentHome(
         FileTrees.delete(dir)
         dir.mkdirs()
         val manifest = SkillManifestInference.infer(body, files)
-        File(dir, "SKILL.md").writeText(skillMarkdown(name, description, body, manifest))
-        File(dir, INFERRED_FILE).writeText("Locus inferred this skill's manifest from its text.\n")
+        writeAtomically(File(dir, "SKILL.md"), skillMarkdown(name, description, body, manifest))
+        writeAtomically(File(dir, INFERRED_FILE), "Locus inferred this skill's manifest from its text.\n")
         files.forEach { (path, content) ->
             val target = File(dir, path).canonicalFile
             require(target.path.startsWith(dir.canonicalPath + File.separator) && !path.equals("SKILL.md", true)) { "Invalid file path $path" }
             target.parentFile?.mkdirs()
-            target.writeText(content)
+            writeAtomically(target, content)
         }
     }
 
@@ -325,7 +326,7 @@ class AgentHome(
         val md = File(dir, "SKILL.md").takeIf { it.isFile }?.readText() ?: return null
         val (front, body) = splitFrontmatter(md)
         val name = front["name"] ?: dir.name
-        val files = dir.walkTopDown().filter { it.isFile }.map { it.relativeTo(dir).path }
+        val files = dir.walkTopDown().filter { it.isFile && !AtomicTemps.isTemp(it.name) }.map { it.relativeTo(dir).path }
             .filter { it != "SKILL.md" && it != SkillImport.SOURCE_FILE && it != INFERRED_FILE && it != InstructionSeal.CHANGED_FILE }.sorted().toList()
         val source = File(dir, SkillImport.SOURCE_FILE).takeIf { it.isFile }
             ?.let { runCatching { json.decodeFromString(SkillSource.serializer(), it.readText()) }.getOrNull() }
@@ -376,7 +377,7 @@ class AgentHome(
         requireConnectorSeal()
         val target = File(connectorsDir, "${connector.id}.json")
         if (target.exists()) archive(target, "connectors")
-        target.writeText(json.encodeToString(Connector.serializer(), connector))
+        writeAtomically(target, json.encodeToString(Connector.serializer(), connector))
         connectorSeal?.write(connectorsDir)
     }
 
@@ -402,7 +403,7 @@ class AgentHome(
                 "“${reused.first()}” was saved for ${current.host}, so it can't be sent to ${connector.host}. Name a new secret, e.g. “${connector.id}-key”."
             }
         }
-        File(connectorDraftsDir, "${connector.id}.json").writeText(json.encodeToString(Connector.serializer(), connector))
+        writeAtomically(File(connectorDraftsDir, "${connector.id}.json"), json.encodeToString(Connector.serializer(), connector))
     }
 
     @Synchronized
@@ -522,8 +523,9 @@ class AgentHome(
         if (File(dir, "AGENT.md").isFile) throw AgentDraftWaiting(definition.name)
         // A leftover folder with no AGENT.md isn't listed for review, so nothing the user could approve is lost.
         FileTrees.delete(dir)
-        File(dir.apply { mkdirs() }, "AGENT.md").writeText(agentMarkdown(definition))
-        AgentDraftTaint.write(dir, definition.taintSources)
+        // The outside-content mark first: a crash in between never leaves a draft that looks clean.
+        AgentDraftTaint.write(dir.apply { mkdirs() }, definition.taintSources)
+        writeAtomically(File(dir, "AGENT.md"), agentMarkdown(definition))
     }
 
     /** Adds or replaces a definition the user wrote themselves; active immediately. */
@@ -533,7 +535,7 @@ class AgentHome(
         if (FileTrees.exists(dir)) archive(dir, "agents")
         FileTrees.delete(dir)
         dir.mkdirs()
-        File(dir, "AGENT.md").writeText(agentMarkdown(definition))
+        writeAtomically(File(dir, "AGENT.md"), agentMarkdown(definition))
     }
 
     /** Activates a draft (one held because it was changed outside Locus too: approving it is the user's choice). */
@@ -607,7 +609,7 @@ class AgentHome(
         val target = File(dir, file.fileName)
         if (target.isFile && target.readText().trim() == content.trim()) return@changing
         if (FileTrees.exists(target)) archive(target, "persona")
-        if (content.isBlank()) FileTrees.delete(target) else target.writeText(content.trim() + "\n")
+        if (content.isBlank()) FileTrees.delete(target) else writeAtomically(target, content.trim() + "\n")
     }
 
     /**
@@ -1497,17 +1499,6 @@ class MemoryStore internal constructor(
 
     private fun writeIndex(entries: Map<String, String>) {
         writeAtomically(index, entries.toSortedMap().entries.joinToString("\n") { (k, v) -> "- [$k]($k.md) — $v" } + "\n")
-    }
-
-    /**
-     * Writes [text] to [file] whole or not at all: a temporary file beside it, then renamed over it, so a reader (a new
-     * chat's prompt, another save) never sees half of it (#566). The temporary name doesn't end in `.md`, so it's never
-     * taken for a note.
-     */
-    private fun writeAtomically(file: File, text: String) {
-        val tmp = File(dir, ".${file.name}.tmp")
-        tmp.writeText(text)
-        java.nio.file.Files.move(tmp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
     }
 }
 

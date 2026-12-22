@@ -70,6 +70,8 @@ class PendingRestoreTest {
 
         // The next process: applied from attachBaseContext.
         assertTrue(PendingRestore.forApp(DirsContext(root, attached = false)).apply())
+        // Room opened the restored database: only then do the previous files go (#744).
+        PendingRestore.forApp(app).databaseOpened()
 
         assertEquals("new db", db.readText())
         assertFalse(File(db.path + "-wal").exists())
@@ -113,6 +115,7 @@ class PendingRestoreTest {
         before.markReady()
 
         assertTrue(PendingRestore.forApp(DirsContext(root, attached = false)).apply())
+        PendingRestore.forApp(app).databaseOpened()
 
         // The old workspace (with its link) was deleted; the database the restore put in place wasn't.
         assertEquals("new db", db.readText())

@@ -378,6 +378,40 @@ class ManualBackupTest {
         assertFalse(scratch.exists())
     }
 
+    /**
+     * The kept copy can't be moved (another file system) and the copy that stands in for the move fails part-way: no
+     * cut-off `<millis>.locusbackup` is left for Settings to list as a good copy, and no part file either.
+     */
+    @Test
+    fun `a kept copy cut short is never left where it would be listed`() = runBlocking {
+        val doc = doc(oldBackup).apply { failWriteAfter = 100_000; failPutBack = true }
+        val manual = ManualBackup(
+            scratch, doc, password,
+            move = { from, to -> from.name != "previous" && from.renameTo(to) },
+            copy = { from, to ->
+                to.outputStream().use { it.write(from.readBytes(), 0, 1_000) }
+                throw IOException("write failed: ENOSPC (No space left on device)")
+            },
+        )
+        val e = assertFailsWith<BackupNotRestoredException> { manual.write(writes(full)) }
+        assertEquals(null, e.kept)
+        val recovery = File(cache, "backup-recovery")
+        assertEquals(emptyList(), recovery.listFiles().orEmpty().map { it.name })
+        RecoveryCopies(recovery).apply { refresh() }.copies.value.let { assertEquals(emptyList(), it) }
+    }
+
+    /** The move fails but a whole copy succeeds: it is renamed into place under the name Settings lists. */
+    @Test
+    fun `a kept copy that had to be copied is renamed into place once complete`() = runBlocking {
+        val doc = doc(oldBackup).apply { failWriteAfter = 100_000; failPutBack = true }
+        val manual = ManualBackup(scratch, doc, password, move = { from, to -> from.name != "previous" && from.renameTo(to) })
+        val e = assertFailsWith<BackupNotRestoredException> { manual.write(writes(full)) }
+        val kept = assertNotNull(e.kept)
+        assertContentEquals(oldBackup, kept.readBytes())
+        assertTrue(kept.name.endsWith(".locusbackup"))
+        assertEquals(listOf(kept.name), kept.parentFile.listFiles().orEmpty().map { it.name })
+    }
+
     @Test
     fun `a cancel while the earlier backup is copied aside leaves the picked file alone`() = runBlocking {
         val doc = doc(oldBackup)

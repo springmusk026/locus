@@ -39,6 +39,17 @@ object Failover {
     fun switchesAfterRetries(e: LlmException): Boolean = e.retryable
 
     /**
+     * Retries a reply the adapter discarded gets ([AnthropicFailures]: a strict tool call that never fit its schema,
+     * or calls behind a stop reason Locus doesn't know). Each such reply is billed in full and the same request tends
+     * to end the same way, so a few are enough before the fallback chain or the error.
+     */
+    const val DISCARDED_REPLY_RETRIES = 2
+
+    /** How many times [e] is retried on one model, when the loop's own setting is [configured]. */
+    fun retriesFor(e: LlmException, configured: Int): Int =
+        if (e.errorCode in AnthropicFailures.DISCARDED_REPLY_CODES) minOf(configured, DISCARDED_REPLY_RETRIES) else configured
+
+    /**
      * The shortest wait before a retry, also when the provider asked for less: `retry-after: 0` (or
      * Gemini's `retryDelay: "0s"`) would otherwise spend every retry within milliseconds. `retry-after`
      * counts whole seconds, so 0 means "under a second".

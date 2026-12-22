@@ -40,12 +40,26 @@ class AcpPiecesTest {
     }
 
     @Test
-    fun `Antigravity installs Google's musl build, checked against its SHA-512`() {
-        val script = AgentCatalog.builtIn.first { it.id == "antigravity-acp" }.installScript()!!
-        assertTrue("cli_linux_arm64_musl.tar.gz" in script && "cli_linux_x64_musl.tar.gz" in script)
-        assertTrue("sha512sum -c -" in script)
-        assertTrue("78a311f74f2f0ed0f5e296329c885979d8ed9e2026cb95212b641c5d900d661cbcf29ef850c376da48d0dc611d282227fdd707119674a024ac240aad8d5f75c7" in script)
-        assertTrue("/usr/local/bin/agy" in script)
+    fun `Antigravity isn't installed on the phone any more, but runs there once it is, and on a computer over SSH`() {
+        val agy = AgentCatalog.builtIn.first { it.id == "antigravity-acp" }
+        // Google removed its musl builds (#780): no install, so ExternalAgents.install refuses it.
+        assertEquals(null, agy.installScript())
+        assertTrue(agy.phoneWithdrawn)
+        assertTrue(agy.runsOnPhone)
+        assertEquals("curl -fsSL https://antigravity.google/cli/install.sh | bash", agy.desktopInstall)
+        assertEquals("agy acp", agy.launchCommand(ExternalWhere.Ssh("h", "mac", "/src")))
+        // Only Antigravity is withdrawn; the other built-ins still install.
+        assertEquals(listOf("antigravity-acp"), AgentCatalog.builtIn.filter { it.phoneWithdrawn }.map { it.id })
+        assertTrue(AgentCatalog.builtIn.filter { it.id != "antigravity-acp" }.all { it.installScript() != null && !it.phoneWithdrawn })
+    }
+
+    @Test
+    fun `no built-in agent's script fetches Google's withdrawn musl builds`() {
+        val scripts = (AgentCatalog.builtIn + AgentCatalog.legacy).flatMap { listOfNotNull(it.installScript(), it.phoneRestore) }
+        assertTrue(scripts.isNotEmpty())
+        for (script in scripts) {
+            assertTrue("linux-arm-musl/cli_linux" !in script && "linux-x64-musl/cli_linux" !in script, script)
+        }
     }
 
     @Test
@@ -157,7 +171,6 @@ class AcpPiecesTest {
             "claude-acp" to "v0.118.1",
             "opencode" to "v2.5.1",
             "kiro" to "/3.11.1/",
-            "antigravity-acp" to "/1.5.32-",
         )
         for ((id, version) in expected) {
             val script = AgentCatalog.builtIn.first { it.id == id }.installScript()!!
