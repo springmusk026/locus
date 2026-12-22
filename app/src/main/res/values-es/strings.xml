@@ -95,6 +95,7 @@
     <string name="widget_needs_you_result">Resultado nuevo</string>
     <string name="assist_label">Locus</string>
     <string name="app_restore_unfinished_title">La restauración no terminó</string>
+    <string name="app_restore_connectors_title">Algunos conectores necesitan datos de nuevo</string>
     <string name="app_restore_tasks_off_title">Las tareas programadas están desactivadas</string>
     <string name="app_integrity_title">Los ajustes se cambiaron fuera de Locus</string>
     <string name="app_storage_keys_locked_title">Vuelve a ingresar tus claves guardadas</string>
@@ -107,6 +108,16 @@
     <string name="app_restore_rolled_back">La restauración de la copia de seguridad no terminó; tus datos y claves guardadas siguen como estaban. Vuelve a intentarlo desde Ajustes → Copia de seguridad y restauración.</string>
     <string name="app_restore_retrying">La restauración de la copia de seguridad no terminó y aún no se pudieron recuperar algunos de tus datos. Locus lo intentará de nuevo la próxima vez que se inicie. Reinicia Locus antes de volver a restaurar.</string>
     <string name="app_restore_tasks_failed">Tus tareas programadas no se pudieron volver a configurar después de la restauración (%1$s). No se ejecutarán hasta que se configuren; Locus lo intentará de nuevo la próxima vez que se inicie.</string>
+    <plurals name="app_restore_connectors_missing">
+        <item quantity="one">Algunos datos de este conector no estaban en la copia de seguridad: %1$s. Abre Biblioteca → Conectores y vuelve a escribirlos.</item>
+        <item quantity="many">Algunos datos de estos conectores no estaban en la copia de seguridad: %1$s. Abre Biblioteca → Conectores y vuelve a escribirlos.</item>
+        <item quantity="other">Algunos datos de estos conectores no estaban en la copia de seguridad: %1$s. Abre Biblioteca → Conectores y vuelve a escribirlos.</item>
+    </plurals>
+    <plurals name="app_restore_connectors_more">
+        <item quantity="one">%1$s y %2$d más</item>
+        <item quantity="many">%1$s y %2$d más</item>
+        <item quantity="other">%1$s y %2$d más</item>
+    </plurals>
     <plurals name="app_share_failures_title">
         <item quantity="one">No se importó un archivo compartido</item>
         <item quantity="many">No se importaron %1$d archivos compartidos</item>

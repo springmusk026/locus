@@ -326,6 +326,7 @@
     <string name="library_localmcp_command_draft">Ao aprovar, o Locus pode executar este comando dentro do sistema Linux quando um chat usar este servidor:</string>
     <string name="library_localmcp_command_active">Comando, executado em /workspace dentro do Linux:</string>
     <string name="library_localmcp_key_missing">Chave ainda não adicionada</string>
+    <string name="library_localmcp_backup_missing">Parte deste comando não estava no backup e aparece como REMOVED. Adicione o servidor de novo com o mesmo nome e o comando completo.</string>
     <string name="library_localmcp_key_saved">Chave salva neste telefone</string>
     <string name="library_localmcp_stop">Parar</string>
     <string name="library_localmcp_start">Iniciar</string>

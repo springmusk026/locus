@@ -367,12 +367,18 @@ internal fun waitingBannerShown(route: NavKey?): Boolean = when (route) {
     else -> false
 }
 
-/** A restore that didn't finish at startup, or restored tasks that couldn't be scheduled, said once. */
+/** A restore that didn't finish at startup, restored tasks that couldn't be scheduled, or restored connectors missing details, said once. */
 @Composable
 private fun RestoreNotice() {
     val notice: RestoreNoticeViewModel = hiltViewModel()
     val paragraphs = notice.message.collectAsStateWithLifecycle().value ?: return
-    val title = stringResource(if (notice.restoreUnfinished) R.string.app_restore_unfinished_title else R.string.app_restore_tasks_off_title)
+    val title = stringResource(
+        when {
+            notice.restoreUnfinished -> R.string.app_restore_unfinished_title
+            notice.tasksOff -> R.string.app_restore_tasks_off_title
+            else -> R.string.app_restore_connectors_title
+        },
+    )
     val message = paragraphs.map { it.asString() }.joinToString("\n\n")
     LocusSheet(title = title, onDismiss = notice::dismiss, action = stringResource(DesignR.string.common_ok), onAction = notice::dismiss) {
         Text(message, style = LocusType.rowSupporting)

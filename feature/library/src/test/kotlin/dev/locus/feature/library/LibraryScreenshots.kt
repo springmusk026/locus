@@ -1043,6 +1043,23 @@ class LibraryScreenshots : ScreenshotTest() {
         }
     }
 
+    /** A server restored from a backup without keys: the part it left out shows as REMOVED, said the way a missing key is (docs/design/backup.md). */
+    @Test
+    fun localMcpLeftOutOfBackup() = snapAfter("library-local-mcp-left-out-of-backup", listOf(Step.Tap("Brave Search")), heightDp = 900) {
+        val brave = Connector(
+            id = "brave-search", kind = "mcp", name = "Brave Search", description = "Web and news search from Brave's index.",
+            local = Connector.Local("npx -y @brave/brave-search-mcp-server --api-key REMOVED", listOf("--max-tokens", "4096")), createdBy = "user",
+        )
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            CardGroup(Modifier.padding(Spacing.lg)) {
+                LocalMcpRow(
+                    ConnectorEntry(brave, draft = false, hasSecret = true, health = LocalMcpHealth.Stopped()),
+                    onAddSecret = {}, onStart = {}, onStop = {}, onApprove = {}, onReject = {}, onRemove = {},
+                )
+            }
+        }
+    }
+
     @Test
     fun workflowRun() {
         val g = populated()
