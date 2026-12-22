@@ -121,6 +121,17 @@ class ChatRetirementTest {
     }
 
     @Test
+    fun `a tap on a banner drawn before the model was changed by hand leaves the new choice`() = runTest {
+        val (g, chat, vm) = chat("2027-01-14T00:00:00Z")
+        val stale = assertNotNull(vm.retirementNotice.first { it != null })
+        vm.setModel("o", "gpt-6.2-sol")
+        runCurrent()
+        vm.switchRetiredModel(stale)
+        runCurrent()
+        assertEquals("gpt-6.2-sol", g.conversations.get(chat)?.modelOverride)
+    }
+
+    @Test
     fun `dismiss hides the banner without changing the model`() = runTest {
         val (g, chat, vm) = chat("2026-12-22T00:00:00Z")
         val notice = assertNotNull(vm.retirementNotice.first { it != null })

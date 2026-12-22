@@ -103,7 +103,7 @@ class TaskRetirementTest {
     fun `nothing changes until the switch, which sets the default provider's model to the replacement`() = runTest {
         try {
             val g = graph()
-            g.settingsRepository.saveProvider(openAi, apiKey = null)
+            g.settingsRepository.saveProvider(openAi.copy(contextWindow = 128_000, maxOutputTokens = 9_000), apiKey = null)
             g.tasks.create("Weather", "Will it rain?", 60)
             val settingsBefore = g.settingsRepository.current()
             val vm = vm(g, "2027-01-14T00:00:00Z")
@@ -124,6 +124,9 @@ class TaskRetirementTest {
             val after = g.settingsRepository.current()
             assertEquals("gpt-6-luna", after.provider("openai")?.model)
             assertEquals("openai", after.defaultProviderId)
+            // The window was GPT-4o's; the other settings stay.
+            assertNull(after.provider("openai")?.contextWindow)
+            assertEquals(9_000, after.provider("openai")?.maxOutputTokens)
             assertEquals("gpt-6-luna", inheritedModel(item.task, after, emptyList())?.model)
             // The task itself is as it was: it stores no model.
             assertEquals(item.task, g.tasks.tasks.first().single())

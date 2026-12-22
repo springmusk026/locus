@@ -524,8 +524,15 @@ class ChatViewModel @AssistedInject constructor(
         }
     }.distinctUntilChanged().flowOn(compute).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** "Switch to" on the banner: the replacement, through the model sheet's own path ([setModel]). */
-    fun switchRetiredModel(notice: ChatRetirementNotice) = setModel(notice.providerId, notice.replacement)
+    /**
+     * "Switch to" on the banner: the replacement, through the model sheet's own path ([setModel]). Nothing when the
+     * chat has moved to another model since the banner was drawn.
+     */
+    fun switchRetiredModel(notice: ChatRetirementNotice) = viewModelScope.launch {
+        val chat = conversations.get(conversationId)
+        val provider = settings.current().provider(chat?.providerId)
+        if (provider?.id == notice.providerId && provider.effectiveModel(chat?.modelOverride) == notice.model) setModel(notice.providerId, notice.replacement)
+    }
 
     /** Dismiss on the banner: gone for this chat until the model reaches its next phase (switched off) or changes. */
     fun dismissRetirement(notice: ChatRetirementNotice) {

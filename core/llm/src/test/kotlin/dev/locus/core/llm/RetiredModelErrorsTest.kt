@@ -58,7 +58,7 @@ class RetiredModelErrorsTest {
         assertSame(e, e.llmFailure())
 
         val opus = failure(anthropicGone, ApiFormat.ANTHROPIC_MESSAGES, "https://api.anthropic.com", "claude-opus-4-5", "2027-01-22T00:00:00Z")
-        assertEquals("Anthropic switched off Claude Opus 4.5 on 22 January 2027. Its replacement is Claude Opus 5.5.", opus.message)
+        assertEquals("Anthropic switched off Claude Opus 4.5 on 22 January 2027. Its replacement is Claude Opus 5.6.", opus.message)
     }
 
     @Test

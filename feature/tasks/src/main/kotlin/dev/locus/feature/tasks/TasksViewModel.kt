@@ -462,8 +462,8 @@ class TasksViewModel @Inject constructor(
         if (project != null) {
             projects?.update(project.copy(model = replacement))
         } else {
-            // A null key keeps the saved one: only the model changes.
-            settings.saveProvider(from.provider.copy(model = replacement), apiKey = null)
+            // A null key keeps the saved one. The saved context window was for the old model, so it goes, as in Settings.
+            settings.saveProvider(from.provider.copy(model = replacement, contextWindow = null), apiKey = null)
         }
     }
 
