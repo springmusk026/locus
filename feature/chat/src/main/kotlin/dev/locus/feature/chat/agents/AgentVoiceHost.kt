@@ -182,7 +182,7 @@ internal fun agentVoiceAgent(
     }
 
     override fun fill(key: String, text: String): String? = questionOf(state(), key)?.let { q ->
-        voiceFill(q.request, text, words.choices)?.also { onFilled(q.id, it) }?.let { spokenLine(words.scrub(it.said), cap = false, link = words.link) }
+        voiceFill(q.request, text, words.choices)?.also { onFilled(q.id, it) }?.let { echoLine(words.scrub(it.said), words.link) }
     }
 
     override fun stop() = actions.onStop()

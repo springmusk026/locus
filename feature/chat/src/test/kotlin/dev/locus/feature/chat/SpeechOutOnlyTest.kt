@@ -5,8 +5,9 @@ import java.io.File
 import kotlin.test.assertTrue
 
 /**
- * Everything Locus says aloud is cleaned in one place ([SpeechOut.say]): no other main source in any module hands text
- * to Android's TextToSpeech, by `speak` or by `synthesizeToFile`.
+ * Everything Locus says aloud is cleaned in one place ([SpeechOut.say]). Fails when another main source in any module
+ * mentions `synthesizeToFile`, or mentions `TextToSpeech` and has a `.speak`, `?.speak` or `::speak`. It reads text, so
+ * a bare `speak(…)` inside `with(tts) { … }` would pass it.
  */
 class SpeechOutOnlyTest {
 

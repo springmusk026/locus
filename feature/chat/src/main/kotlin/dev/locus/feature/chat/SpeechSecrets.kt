@@ -19,8 +19,9 @@ internal object SpeechSecrets {
     fun clean(text: String, label: String = SpeechText.SECRET): String {
         if (text.isEmpty()) return text
         var out = visible(text)
-        // One word with the address, so it is still said as one ("link").
-        out = USERINFO.replace(out, "$1${Regex.escapeReplacement(label.replace(' ', NO_BREAK))}@")
+        // The user and password go altogether, so the address stays one word, said as one ("link").
+        out = USERINFO.replace(out, "$1")
+        out = BARE_USERINFO.replace(out, "")
         out = QUERY.replace(out) { m -> queryValue(m, label) }
         out = scrubber(label).scrub(out)
         out = PROSE.replace(out) { m -> proseValue(m, label) }
@@ -54,7 +55,8 @@ internal object SpeechSecrets {
     private fun queryValue(m: MatchResult, label: String): String {
         val (lead, name, value) = m.destructured
         val already = m.value.regionMatches(lead.length + name.length + 1, label, 0, label.length)
-        return if (KEY_NAME.containsMatchIn(name) && !already) "$lead$name=$label" else m.value
+        val words = HUMP.replace(name, " ").lowercase(java.util.Locale.ROOT).split(' ', '-', '_', '.')
+        return if (words.any { it in KEY_WORDS } && !already) "$lead$name=$label" else m.value
     }
 
     /** A credential word's value in prose, when it looks like one ([SpeechTokens.valueLike]); else as it was. */
@@ -63,7 +65,10 @@ internal object SpeechSecrets {
         val raw = m.groupValues[VALUE_GROUP]
         val value = raw.trimEnd { it in VALUE_TRAIL }
         val numeric = NUMERIC_WORD.containsMatchIn(word)
-        if (value.isEmpty() || !SpeechTokens.valueLike(value, numeric, quoted = quote.isNotEmpty())) return m.value
+        // A PIN or a bare code is a number only: "the reset pin is GPIO0" and "exit code is 1" are said.
+        val digitsOnly = DIGITS_WORD.matches(word)
+        val fits = if (digitsOnly) value.length in MIN_DIGITS..MAX_DIGITS && value.all { it in '0'..'9' } else SpeechTokens.valueLike(value, numeric, quoted = quote.isNotEmpty())
+        if (value.isEmpty() || !fits) return m.value
         return word + between + quote + label + raw.substring(value.length)
     }
 
@@ -71,7 +76,6 @@ internal object SpeechSecrets {
     private fun fullWidth(c: Char): Boolean = c in '\uFF10'..'\uFF19' || c in '\uFF21'..'\uFF3A' || c in '\uFF41'..'\uFF5A'
 
     private const val FULL_WIDTH_OFFSET = 0xFEE0
-    private const val NO_BREAK = '\u00A0'
 
     /** Han characters (written without spaces), as ranges: Android's and the JVM's pattern syntax agree on these. */
     private const val HAN = """\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF"""
@@ -80,14 +84,30 @@ internal object SpeechSecrets {
      * A URL's user and password in any scheme: from `://` to the last `@` before the path, at most 256 characters on.
      * A scheme starts only where a run of its characters does.
      */
+    /**
+     * A user and password before `@host` with no scheme (`admin:pw@db.internal`): a run with a colon, starting where a
+     * word does, its `@` followed by a host. Removed with the `@`.
+     */
+    private val BARE_USERINFO = Regex("""(?<![A-Za-z0-9._%+/:@\-])[A-Za-z0-9._%+\-]{0,64}+:[^\s/@:]{1,128}+@(?=[A-Za-z0-9])""")
+
     private val USERINFO = Regex("""(?<![A-Za-z0-9+.\-])([A-Za-z][A-Za-z0-9+.\-]{0,30}+://)[^\s/?#]{1,256}@""")
 
     /** A query's name and value (`?api_key=…`, `&X-Amz-Signature=…`). */
     private val QUERY = Regex("""([?&;])([A-Za-z0-9_.\-]{1,60}+)=([^\s&#"'<>]{1,2000}+)""")
-    private val KEY_NAME = Regex("""(?i)key|token|secret|signature|credential|passw|pwd|auth|session|jwt|otp|^(?:code|sig|pin|sid|pass)$""")
+    /** A query name's words (split at `-`, `_`, `.` and camel case) that make its value a credential. */
+    private val KEY_WORDS = setOf(
+        "key", "apikey", "token", "secret", "signature", "sig", "credential", "credentials", "password", "passwd", "pwd", "pass",
+        "auth", "session", "sid", "jwt", "otp", "code", "pin",
+    )
+    private val HUMP = Regex("""(?<=[a-z0-9])(?=[A-Z])""")
+
+    /** Words whose value is a number of [MIN_DIGITS] to [MAX_DIGITS] digits, nothing else. */
+    private val DIGITS_WORD = Regex("""pin|code|pin码""", RegexOption.IGNORE_CASE)
+    private const val MIN_DIGITS = 4
+    private const val MAX_DIGITS = 10
 
     /** Credential words whose value may be a number alone (a PIN, a code). */
-    private val NUMERIC_WORD = Regex("""pass|pwd|pin|otp|code|c[óo]digo|contrase|senha|palavra|密码|口令|验证码|访问码|通行码""", RegexOption.IGNORE_CASE)
+    private val NUMERIC_WORD = Regex("""pass|pwd|pin|otp|code|c[óo]digo|contrase|clave|senha|palavra|密码|口令|验证码|访问码|通行码""", RegexOption.IGNORE_CASE)
 
     private const val VALUE_GROUP = 4
     private const val VALUE_TRAIL = ".,;:!?)]}…。，；：！？）"
@@ -102,10 +122,10 @@ internal object SpeechSecrets {
         """|(?:verification|security|access|one-time|recovery|backup|2fa|login) code""" +
         """|contrase[ñn]a|clave (?:de acceso|secreta|privada|de (?:la )?api|api)""" +
         """|c[óo]digo de (?:verificaci[óo]n|verifica[çc][ãa]o|acceso|acesso|seguridad|seguran[çc]a)""" +
-        """|senha|palavra-passe|chave (?:de acesso|secreta|privada|d[ae] api|api)"""
+        """|senha|palavra-passe|chave (?:de acesso|secreta|privada|d[ae] api|api)|clave|code"""
 
     /** A word between the credential and its verb that says it's about something else ("password length is 1024"). */
-    private const val ABOUT = """(?:length|limit|size|count|field|policy|rules?|requirements?|longitud|tamaño|campo|comprimento|tamanho)(?![\p{L}\p{N}])"""
+    private const val ABOUT = """(?:length|limit|size|count|field|policy|rules?|requirements?|budget|usage|window|cost|longitud|tamaño|campo|presupuesto|uso|ventana|costo|coste|comprimento|tamanho|orçamento|janela|custo)(?![\p{L}\p{N}])"""
 
     /** Up to five words, then `is`/`es`/`é`/`是`, or `:` or `=`. */
     private const val VERB = """((?:[ \t]{1,4}+(?!$ABOUT)[\p{L}\p{N}_'’\-]{1,30}+){0,5}?""" +
@@ -116,6 +136,6 @@ internal object SpeechSecrets {
 
     /** Chinese: a credential word, up to six characters, then 是, 为 or a colon ("数据库密码是 hunter2", "密码为123456"). */
     private val PROSE_ZH = Regex(
-        """(密码|口令|令牌|密钥|私钥|秘钥|验证码|访问码|通行码|凭据|凭证)([$HAN]{0,6}?(?:是|为|為|：|:|=)[ \t]{0,4}+)$QUOTE($VALUE)""",
+        """((?i:pin)码|密码|口令|令牌|密钥|私钥|秘钥|验证码|访问码|通行码|凭据|凭证|授权码|安全码)([$HAN]{0,6}?(?:是|为|為|：|:|=)[ \t]{0,4}+)$QUOTE($VALUE)""",
     )
 }

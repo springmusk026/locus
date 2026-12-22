@@ -46,7 +46,8 @@ object SecretAsk {
     /**
      * [text] as the patterns read it: full-width letters and digits as ASCII, format characters (zero-width spaces and
      * joiners, soft hyphens) gone, camelCase split ("dbPassword" → "db password"), lower case, Latin accents gone, and
-     * anything that isn't a letter or a digit a single space.
+     * anything that isn't a letter or a digit a single space. A Latin word or a number written against a Chinese one
+     * ("你的key是什么", "输入PIN码") is a word of its own.
      */
     fun normalize(text: String): String {
         val split = StringBuilder(text.length + EXTRA)
@@ -62,7 +63,7 @@ object SecretAsk {
         }
         val lower = split.toString().lowercase(java.util.Locale.ROOT)
         val bare = Normalizer.normalize(COMBINING.replace(Normalizer.normalize(lower, Normalizer.Form.NFD), ""), Normalizer.Form.NFC)
-        return NOT_WORD.replace(bare, " ").trim()
+        return HAN_EDGE.replace(NOT_WORD.replace(bare, " "), " ").trim()
     }
 
     /** Most of [text]'s letters are in a script other than Latin and Han, which the word lists don't cover. */
@@ -88,38 +89,50 @@ object SecretAsk {
     private val COMBINING = Regex("[\\u0300-\\u036F]")
     private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
 
+    /** Between a Han character and a Latin letter or a digit, either way round. */
+    private val HAN_EDGE = Regex("(?<=[\\u3400-\\u9FFF])(?=[a-z0-9])|(?<=[a-z0-9])(?=[\\u3400-\\u9FFF])")
+
     /** The English pattern Locus used before (AcpElicitField.SECRET), on the text as it is and [plain]. */
     private val LEGACY = Regex(
         """pass(word|phrase|code)|\bpwd\b|token|secret|(api|access|private)[ _-]?key|credential|\bpin\b|\botp\b""",
         RegexOption.IGNORE_CASE,
     )
 
-    private const val START = """(?<![\p{L}\p{N}])"""
-    private const val END = """(?![\p{L}\p{N}])"""
+    /**
+     * Word edges as explicit ranges (Latin with accents, Cyrillic, digits): ICU and the JVM disagree on `\b` and `\w`
+     * next to Han, and [normalize] already puts a space between Han and a Latin word.
+     */
+    private const val LETTER = """a-z0-9\u00DF-\u024F\u0400-\u04FF"""
+    private const val START = """(?<![$LETTER])"""
+    private const val END = """(?![$LETTER])"""
 
     /** Words that ask for a secret, on [normalize]d text. */
     private val CERTAIN = Regex(
         "$START(?:" +
             // English.
-            "pass ?(?:word|phrase|code)s?|passwd|pwd|pin|otp|2fa|mfa|tokens?|secrets?|credentials?" +
-            "|(?:api|access|private|secret|encryption|ssh|signing|auth) ?keys?" +
-            "|(?:verification|security|one ?time|recovery|backup|access|auth|authentication|login|2fa|mfa) codes?" +
-            "|one ?time password|(?:seed|recovery|mnemonic) phrases?|connection strings?" +
+            "pass ?(?:word|phrase|code)s?|passwd|pwd|pin|otp|tokens?|secrets?|credentials?" +
+            "|(?:api|access|private|secret|auth) ?keys?" +
+            "|(?:verification|one ?time|recovery|backup|access|2fa|mfa) (?:codes?|代码|验证码)" +
+            "|one ?time password|(?:seed|recovery|mnemonic) phrases?|jwt|cvv|cvc" +
             // Spanish.
             "|contrasenas?|claves? (?:de (?:la )?)?(?:acceso|api)|claves? (?:secretas?|privadas?)|credencial(?:es)?" +
-            "|codigos? (?:de )?(?:verificacion|acceso|seguridad)|frases? de contrasena" +
+            "|codigos? (?:de )?(?:verificacion|acceso)|frases? (?:de contrasena|semilla|(?:de )?recuperacion)" +
             // Portuguese.
             "|senhas?|palavras? ?passe|chaves? (?:de |da |do )?(?:acesso|api)|chaves? (?:privadas?|secretas?)|credenciais" +
-            "|codigos? (?:de )?(?:verificacao|acesso|seguranca)" +
+            "|codigos? (?:de )?(?:verificacao|acesso)|frases? (?:semente|(?:de )?recuperacao)" +
             ")$END" +
             // Chinese, written without spaces.
-            "|密码|口令|令牌|密钥|私钥|秘钥|凭据|凭证|验证码|访问码|助记词|通行码",
+            "|密码|口令|令牌|密钥|私钥|秘钥|凭据|凭证|验证码|访问码|助记词|通行码|动态码|校验码|恢复短语|授权码|安全码",
     )
 
-    /** Words that may ask for one: a bare key or code, and password words in other languages. */
+    /**
+     * Words that may ask for one: a bare key or code, codes, keys and strings that also name a part of a program
+     * ("the authentication code", "Which SSH key?", "the connection string"), 2FA alone, and password words in other
+     * languages.
+     */
     private val MAYBE = Regex(
-        "$START(?:keys?|claves?|llaves?|chaves?|codes?|codigos?" +
+        "$START(?:pass|keys?|claves?|llaves?|chaves?|codes?|codigos?|2fa|mfa|connection strings?|cadenas? de conexion|strings? de conexao" +
             "|mot de passe|passwort|kennwort|wachtwoord|haslo|hasło|sifre|parola|пароль|ключ|код)$END" +
-            "|密|パスワード|暗証番号|비밀번호|암호",
+            "|密|连接字符串|パスワード|暗証番号|비밀번호|암호",
     )
 }

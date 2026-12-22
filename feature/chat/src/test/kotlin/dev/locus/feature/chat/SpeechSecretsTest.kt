@@ -14,23 +14,23 @@ class SpeechSecretsTest {
     private fun clean(text: String) = SpeechSecrets.clean(text)
 
     private fun gone(text: String, secret: String) {
-        val said = clean(text).replace('\u00A0', ' ')
+        val said = clean(text)
         assertFalse(secret in said, "\"$secret\" is said in: $said")
         assertTrue(SpeechText.SECRET in said, "no \"${SpeechText.SECRET}\" in: $said")
     }
 
     @Test
     fun `a URL's user and password are taken out in any scheme, and key-like query values`() {
-        gone("postgresql://admin:Tr0ub4dor9@db.internal/prod", "Tr0ub4dor9")
-        gone("postgresql://admin:Tr0ub4dor9@db.internal/prod", "admin")
-        gone("Connect to mongodb+srv://app:hunter2@cluster0.example.net now", "hunter2")
-        gone("redis://:pass@word@cache:6379", "word")
-        gone("amqp://guest:guestpass@rabbit/", "guestpass")
+        for ((text, secret) in listOf(
+            "postgresql://admin:Tr0ub4dor9@db.internal/prod" to "Tr0ub4dor9", "postgresql://admin:Tr0ub4dor9@db.internal/prod" to "admin",
+            "Connect to mongodb+srv://app:hunter2@cluster0.example.net now" to "hunter2", "redis://:pass@word@cache:6379" to "word",
+            "amqp://guest:guestpass@rabbit/" to "guestpass",
+        )) assertFalse(secret in clean(text), text)
         gone("see ftp://files.example.com/a?token=abc&x=1", "abc")
         gone("example.com/hook?api_key=letmein&mode=a", "letmein")
         gone("s3.example.com/f?X-Amz-Signature=deadbeef", "deadbeef")
-        // The word keeps the address one word (a no-break space), so voice mode still says it as "link".
-        assertEquals("postgresql://a\u00A0secret@db.internal/prod", clean("postgresql://admin:Tr0ub4dor9@db.internal/prod"))
+        // The user and password are dropped, so the address stays one word, said as "link".
+        assertEquals("postgresql://db.internal/prod", clean("postgresql://admin:Tr0ub4dor9@db.internal/prod"))
         assertEquals("link", SpeechPaths.forSpeech(clean("postgresql://admin:Tr0ub4dor9@db.internal/prod"), "link"))
         // Not credentials: an address without a user, an email, git's own address form, an ordinary query.
         for (text in listOf("https://example.com/a?page=2&sort=asc", "me@example.com", "git@github.com:me/app.git", "https://example.com/@user")) {

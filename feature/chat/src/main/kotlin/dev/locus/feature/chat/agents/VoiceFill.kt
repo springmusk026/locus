@@ -34,18 +34,22 @@ internal data class VoiceSuggestion(val seq: Int, val fill: VoiceFill) {
 
 /** The choice and the text field a spoken answer can go into, or null when voice can't fill [request] in. */
 internal fun voiceFillFields(request: AcpElicitation): Pair<AcpElicitField.Choice?, AcpElicitField.Text?>? {
-    val replies = QuestionReplies.of(request).takeIf { request.mode == AcpElicitation.Mode.FORM && voiceSecret(request) == null }
-    return replies?.takeIf { it.choice != null || it.reply != null }?.let { it.choice to it.reply }
+    val level = request.secretLevel
+    val replies = QuestionReplies.of(request).takeIf { request.mode == AcpElicitation.Mode.FORM && level != SecretLevel.CERTAIN }
+    // A question that may ask for a secret keeps its choice, never the spoken text ([voiceSecret]).
+    val text = replies?.reply?.takeIf { level == SecretLevel.NONE }
+    return replies?.takeIf { it.choice != null || text != null }?.let { it.choice to text }
 }
 
 /**
  * Why voice takes no spoken answer to [request] for its secret ([AcpElicitation.secretLevel]): [SecretLevel.CERTAIN] when
- * its words or a text field surely ask for a password, token or key; [SecretLevel.MAYBE] when they may and the answer
- * would be spoken text (a pure choice may still be said: nothing secret is). Null: voice may take it.
+ * its words or a text field surely ask for a password, token or key; [SecretLevel.MAYBE] when they may and the only
+ * answer voice could take is spoken text. A maybe question with a choice keeps the choice: it is read and its choice
+ * can be said, and words that name no option are missed, not typed in. Null: voice may take it.
  */
 internal fun voiceSecret(request: AcpElicitation): SecretLevel? = when (request.secretLevel) {
     SecretLevel.CERTAIN -> SecretLevel.CERTAIN
-    SecretLevel.MAYBE -> SecretLevel.MAYBE.takeIf { QuestionReplies.of(request).reply != null }
+    SecretLevel.MAYBE -> SecretLevel.MAYBE.takeIf { voiceFillFields(request) == null && QuestionReplies.of(request).reply != null }
     SecretLevel.NONE -> null
 }
 

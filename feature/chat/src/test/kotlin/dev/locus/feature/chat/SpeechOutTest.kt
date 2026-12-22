@@ -12,7 +12,10 @@ import dev.locus.feature.chat.voice.SystemMouth
 import dev.locus.feature.chat.voice.VoiceWords
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -79,7 +82,8 @@ class SpeechOutTest {
 
     @Test
     fun `read aloud gets only cleaned text, a bearer token cut from its scheme by a chunk included`() {
-        val scope = CoroutineScope(Dispatchers.Unconfined)
+        val reading = SupervisorJob()
+        val scope = CoroutineScope(reading + Dispatchers.Unconfined)
         val readAloud = ReadAloud(context, scope) { error(it) }
         val max = TextToSpeech.getMaxSpeechInputLength() - 1
         // ReadAloud ends a line with a full stop, so the head is counted without it.
@@ -87,19 +91,15 @@ class SpeechOutTest {
         readAloud.start("r1", markdown)
         val tts = ShadowTextToSpeech.getLastTextToSpeechInstance()
         shadowOf(tts).onInitListener.onInit(TextToSpeech.SUCCESS)
-        val until = System.currentTimeMillis() + WAIT_MS
-        // Read aloud queues from a worker thread: wait for the last chunk, the reply's last paragraph.
-        while (spoken(tts).none { "The password is" in it } && System.currentTimeMillis() < until) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(POLL_MS)
-        }
+        shadowOf(Looper.getMainLooper()).idle()
+        // Read aloud prepares and queues the reply in its own coroutine: once that ends, all of it is queued.
+        runBlocking { withTimeout(WAIT_MS) { reading.children.forEach { it.join() } } }
         assertClean(spoken(tts), "abcdefgh12345678", "hunter2")
         readAloud.shutdown()
         scope.cancel()
     }
 
     private companion object {
-        const val WAIT_MS = 5_000L
-        const val POLL_MS = 20L
+        const val WAIT_MS = 30_000L
     }
 }

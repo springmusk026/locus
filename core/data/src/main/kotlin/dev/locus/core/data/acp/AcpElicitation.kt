@@ -57,6 +57,12 @@ data class AcpElicitation(
     val secretLevel: SecretLevel get() =
         maxOf(SecretAsk.level(listOf(message, title, description)), fields.filterIsInstance<AcpElicitField.Text>().maxOfOrNull { it.secretLevel } ?: SecretLevel.NONE)
 
+    /**
+     * Whether the card masks [field] and warns: it asks for a secret itself, or the request does ([secret]) and [field]
+     * is its only text field, so the answer can only go there (#829).
+     */
+    fun masks(field: AcpElicitField.Text): Boolean = field.secret || (secret && fields.count { it is AcpElicitField.Text } == 1 && field in fields)
+
     /** The URL's host, for the consent card ("github.com"); null when the URL has none. */
     val host: String? get() = url?.let { runCatching { java.net.URI(it).host }.getOrNull() }?.takeIf { it.isNotEmpty() }
 

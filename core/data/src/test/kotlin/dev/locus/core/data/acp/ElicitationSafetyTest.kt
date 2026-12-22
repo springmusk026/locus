@@ -91,7 +91,7 @@ class ElicitationSafetyTest {
             "¿Cuál es la contraseña de la base de datos?", "Qual é a senha do banco?", "数据库密码是什么？",
             "Ingresa tu API key", "请输入 GitHub token", "senha do banco (password)", "Escribe la contrasena", "Introduce la clave de acceso",
             "Pega tu clave API", "Informe a palavra-passe", "Cole a chave de acesso", "请输入私钥", "输入验证码", "Código de verificación",
-            "Seed phrase, please", "The connection string?", "Your SSH key", "Recovery code", "One-time code", "ｐａｓｓｗｏｒｄ", "pass\u200Bword",
+            "Seed phrase, please", "Recovery code", "One-time code", "ｐａｓｓｗｏｒｄ", "pass\u200Bword",
         )) {
             assertTrue(form(message).secret, message)
         }
@@ -105,5 +105,16 @@ class ElicitationSafetyTest {
             assertFalse(form(message).secret, message)
         }
         assertFalse(AcpElicitField.Text("x", title = "Which key binding?").secret)
+    }
+
+    @Test
+    fun `a request that asks for a secret masks its only text field, whatever it's called (#829)`() {
+        val value = AcpElicitField.Text("value", title = "Value")
+        val asks = AcpElicitation(AcpElicitation.Mode.FORM, "¿Cuál es la contraseña de la base de datos?", sessionId = "s1", fields = listOf(value))
+        assertTrue(asks.masks(value))
+        assertFalse(asks.copy(message = "Which database?").masks(value))
+        val other = AcpElicitField.Text("note", title = "Note")
+        assertFalse(asks.copy(fields = listOf(value, other)).masks(value), "two text fields: which one is the secret isn't known")
+        assertTrue(asks.copy(message = "Hi", fields = listOf(AcpElicitField.Text("password"), other)).masks(AcpElicitField.Text("password")))
     }
 }

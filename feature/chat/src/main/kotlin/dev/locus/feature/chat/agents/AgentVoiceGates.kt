@@ -86,6 +86,9 @@ internal fun spokenLine(text: String, cap: Boolean = true, link: String = Speech
     return line.take(MAX_LINE).substringBeforeLast(' ').trimEnd(',', ';', ':') + "…"
 }
 
+/** What voice says it filled in: as it is (no Markdown reading: "> 1 GB" stays), addresses as [link], paths as file names. */
+internal fun echoLine(text: String, link: String): String = SpeechPaths.forSpeech(text, link).replace(SPACES, " ").trim()
+
 private fun sentence(text: String): String = if (text.lastOrNull() in SENTENCE_ENDS) text else "$text."
 
 private const val PERMISSION = "permission:"

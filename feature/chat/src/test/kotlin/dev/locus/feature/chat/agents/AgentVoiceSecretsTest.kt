@@ -160,6 +160,18 @@ class AgentVoiceSecretsTest {
         }
     }
 
+    @Test
+    fun `a maybe question with a choice and Other is read, its choice can be said, and other words aren't put in as text (review 4)`() {
+        val q = choices("Which code formatter should I use?", "Prettier", "Biome")
+        val s = session(q)
+        assertEquals("Claude Code asks: Which code formatter should I use? You can say Prettier, or Biome. Say your answer, then tap Send.", mouth.lastText)
+        s.spoken(mouth.last)
+        s.heard("the second")
+        assertEquals(AcpElicitValue.Text("Biome"), filled?.values?.get("question_0"))
+        assertNull(voiceFill(q, "dprint"), "a word that names no option isn't typed into Other")
+        assertNull(voiceFill(choices("Which token should I use?", "A", "B"), "the first"), "a certain one stays refused")
+    }
+
     private fun stateWith(question: AcpElicitation) =
         ExternalChatState(phase = ExternalPhase.Working(1), transcript = transcript, questions = listOf(ExternalQuestion(3, question)))
 

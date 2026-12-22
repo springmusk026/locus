@@ -35,4 +35,14 @@ class AgentVoiceFillWordsTest {
         assertEquals(long, notes.fill(questionKey(other.questions.single()), long), "not cut at 140 characters")
         assertEquals("the password is a secret", notes.fill(questionKey(other.questions.single()), "the password is hunter2"))
     }
+
+    @Test
+    fun `the echo of a picked option isn't read as Markdown (review 9)`() {
+        val state = ExternalChatState(phase = ExternalPhase.Working(1), transcript = transcript, questions = listOf(ExternalQuestion(3, choices("Which?", "> 1 GB", "# of retries", "src/app/Main.kt"))))
+        val agent = agentVoiceAgent({ state }, ExternalChatActions(), onSend = {}) { _, _ -> }
+        val key = questionKey(state.questions.single())
+        assertEquals("> 1 GB", agent.fill(key, "the first"))
+        assertEquals("# of retries", agent.fill(key, "the second"))
+        assertEquals("Main.kt", agent.fill(key, "the third"))
+    }
 }
