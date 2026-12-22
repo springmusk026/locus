@@ -132,6 +132,8 @@ internal fun ConnectorGroup(
     ui: ConnectorsTabState,
     onAddingMcp: (String?) -> Unit,
     actions: ConnectorActions,
+    /** Servers whose last tool listing stopped before the end of the list ([dev.locus.core.data.mcp.McpToolPages]). */
+    partLists: Map<String, dev.locus.core.data.mcp.McpListing.Partial> = emptyMap(),
 ) {
     CardGroup {
         connectors.forEachIndexed { i, entry ->
@@ -148,9 +150,10 @@ internal fun ConnectorGroup(
                     onRemove = { ui.removing = entry },
                     toolChanges = toolChanges[c.id].orEmpty(),
                     onReviewTools = { ui.reviewingTools = c.id },
+                    partList = partLists[c.id],
                 )
             } else {
-                ConnectorRow(entry, toolChanges[c.id].orEmpty(), ui, onAddingMcp, actions)
+                ConnectorRow(entry, toolChanges[c.id].orEmpty(), ui, onAddingMcp, actions, partLists[c.id])
             }
         }
         if (connectors.isNotEmpty()) GroupDivider(inset = Insets.iconRow)
@@ -168,6 +171,7 @@ private fun ConnectorRow(
     ui: ConnectorsTabState,
     onAddingMcp: (String?) -> Unit,
     actions: ConnectorActions,
+    partList: dev.locus.core.data.mcp.McpListing.Partial?,
 ) {
     val c = entry.connector
     ExpandableRow(
@@ -178,6 +182,7 @@ private fun ConnectorRow(
         startExpanded = entry.draft || pending.isNotEmpty(),
     ) {
         if (pending.isNotEmpty()) ToolChangesBanner(pending, onReview = { ui.reviewingTools = c.id })
+        partList?.let { PartToolListBanner(it) }
         Text(c.descriptionText(LocalResources.current), style = LocusType.rowSupporting)
         SupportingText(stringResource(R.string.library_connectors_only_talks_to, c.host))
         c.operations.forEach { op ->

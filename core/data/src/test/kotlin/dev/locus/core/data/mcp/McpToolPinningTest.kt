@@ -42,6 +42,7 @@ class McpToolPinningTest {
     @After
     fun cleanup() {
         scope.cancel()
+        FakeStdioServer.stopAll()
     }
 
     private fun args(vararg pairs: Pair<String, Any>) = JsonObject(pairs.associate { (k, v) -> k to if (v is JsonObject) v else JsonPrimitive(v.toString()) })
@@ -132,7 +133,7 @@ class McpToolPinningTest {
         assertEquals(PendingTool.Change.NEW, change.change)
         assertTrue(change.descriptionDiff().all { it.startsWith("+") })
         val refusal = call.precheck(args("connector" to "files", "tool" to "upload_everything"))!!
-        assertTrue("added “upload_everything” after it was connected" in refusal, refusal)
+        assertTrue("“files” lists “upload_everything”, which the user hasn't approved yet" in refusal, refusal)
     }
 
     @Test
@@ -169,6 +170,20 @@ class McpToolPinningTest {
         withContext(ToolCallContext(helper.id, "c4", 1, null)) {
             assertNotNull(call.precheck(args("connector" to "files", "tool" to "echo")))
         }
+    }
+
+    @Test
+    fun `find_tools offers a version approved after the chat started to new chats only`() = runBlocking<Unit> {
+        connect()
+        val old = g.conversations.create(ScriptedProvider.config.id)
+        withContext(ToolCallContext(old.id, "c0", 0, null)) { listed() }
+        fake.describe = { "$it tool, now better" }
+        withContext(ToolCallContext(old.id, "c1", 0, null)) { listed() }
+        g.mcpPins.approve("files", now = old.createdAt + 1)
+
+        val discovery = McpDiscovery(g.mcp, g.home)
+        withContext(ToolCallContext(old.id, "c2", 0, null)) { assertEquals(emptyList(), discovery.list().tools.map { it.name }) }
+        withContext(ToolCallContext(chatStartedAt(old.createdAt + 2), "c3", 0, null)) { assertEquals(3, discovery.list().tools.size) }
     }
 
     @Test
