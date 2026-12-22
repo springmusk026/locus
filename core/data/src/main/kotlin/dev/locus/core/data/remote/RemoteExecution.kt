@@ -93,6 +93,16 @@ class RemoteExecution @Inject constructor(
     /** Per project id: syncing or running right now. Absent when idle. */
     val activity: StateFlow<Map<String, RemoteActivity>> = _activity.asStateFlow()
 
+    private val syncConflicts = SyncConflicts(stateDir)
+
+    /** Per project id: files that changed on both sides, until the user dismisses them. */
+    val conflicts: StateFlow<Map<String, SyncConflict>> get() = syncConflicts.flow
+
+    /** The user has seen [projectId]'s conflicts. */
+    suspend fun dismissConflicts(projectId: String) {
+        withContext(Dispatchers.IO) { syncConflicts.dismiss(projectId) }
+    }
+
     // ---------------------------------------------------------------------------------------------
     // Linking (the project editor)
     // ---------------------------------------------------------------------------------------------
@@ -127,26 +137,36 @@ class RemoteExecution @Inject constructor(
     /**
      * Links the project to [folder] on [hostId] and does the first sync both ways: the user saw it in
      * [preview] and confirmed. [onProgress] gets files done and the total, for the sheet.
+     *
+     * Until it succeeds, the state of the machine the project is linked to now stays as it was: a link to another
+     * machine or folder works on a state of its own ([ProjectSyncStores.link]). A link that is cut off and tried again
+     * goes on from what the first try copied.
      */
     suspend fun link(projectId: String, projectFolder: String, hostId: String, folder: String, onProgress: (Int, Int) -> Unit = { _, _ -> }): SyncReport = withContext(Dispatchers.IO) {
         val target = RemoteTarget(projectId, hostId, aliasOf(hostId), folder, projectFolder)
-        stateFile(projectId).delete()
-        val report = busy(projectId, RemoteActivity.SYNCING) {
+        val stores = stores(projectId)
+        val (report, store) = busy(projectId, RemoteActivity.SYNCING) {
             ssh.withClient(hostId) { client, host ->
                 val fs = sftp(client, host)
                 fs.mkdirs(folder)
-                lock(projectId) { syncBoth(fs, target, owner = null, toolName = "", onProgress) }
+                lock(projectId) { linkSync(fs, target, stores, onProgress) }
             }
         }
-        // Saved only once the first copy went through; sealed with the permissions.
+        // Saved only once the first copy went through; sealed with the permissions. Only then is its state the project's.
         settings.setProjectRemote(projectId, ProjectRemote(hostId, folder, System.currentTimeMillis()))
+        if (store === stores.link) lock(projectId) { stores.promoteLink() }
         report
     }
 
     /** Commands run on the phone again. Files on the machine stay there. */
     suspend fun unlink(projectId: String) {
         settings.setProjectRemote(projectId, null)
-        withContext(Dispatchers.IO) { stateFile(projectId).delete() }
+        withContext(Dispatchers.IO) {
+            lock(projectId) {
+                stores(projectId).delete()
+                syncConflicts.remove(projectId)
+            }
+        }
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -203,7 +223,8 @@ class RemoteExecution @Inject constructor(
                 )
             }
             if (!end.done) {
-                return@withContext RemoteRun(null, scrubber.scrub(log.text()), stillRunning = true, jobId = id, durationMs = null, syncNote = upNote(upReport), attached = attached)
+                val note = important(target, upReport, null, "The command is running") + upNote(upReport)
+                return@withContext RemoteRun(null, scrubber.scrub(log.text()), stillRunning = true, jobId = id, durationMs = null, syncNote = note, attached = attached)
             }
             val down = busy(target.projectId, RemoteActivity.SYNCING) {
                 ssh.withClient(target.hostId) { client, host ->
@@ -226,7 +247,7 @@ class RemoteExecution @Inject constructor(
             }
             RemoteRun(
                 end.exitCode, scrubber.scrub(log.text()), stillRunning = false, jobId = id, durationMs = duration,
-                syncNote = upNote(upReport) + " " + downNote(down, target), attached = attached,
+                syncNote = important(target, upReport, down, "The command ran") + upNote(upReport) + " " + downNote(down, target), attached = attached,
                 savedTo = saved, savedBytes = saved?.length() ?: 0, savedCapped = log.capped,
             )
         } finally {
@@ -249,7 +270,7 @@ class RemoteExecution @Inject constructor(
             }
         }
         val tail = tail(target, id, probe.home, 1_500)
-        val note = "[On ${target.alias} in ${target.folder}, not on the phone. ${upNote(up)}]"
+        val note = "[On ${target.alias} in ${target.folder}, not on the phone. ${important(target, up, null, "The service runs")}${upNote(up)}]"
         if (probe.running) {
             RemoteText(
                 "Service “$name” is running on ${target.alias} as job $id. It keeps running there until stopped, also while the phone sleeps or Locus is closed. " +
@@ -288,7 +309,7 @@ class RemoteExecution @Inject constructor(
             "done" -> "finished, exit code ${probe.exitCode}"
             else -> "stopped without finishing (killed, or the machine restarted)"
         }
-        val sync = synced?.let { " " + downNote(it, target) }.orEmpty()
+        val sync = synced?.let { " " + important(target, null, it, "") + downNote(it, target) }.orEmpty()
         RemoteText("$name on ${target.alias} ($state).$sync\n" + untrusted(picked))
     }
 
@@ -302,10 +323,11 @@ class RemoteExecution @Inject constructor(
             }
             out to down
         }
+        val note = important(target, null, down, "") + downNote(down, target)
         when (text) {
-            "stopped" -> RemoteText("Stopped “$name” on ${target.alias}. ${downNote(down, target)}")
-            "already finished" -> RemoteText("“$name” had already finished on ${target.alias}. ${downNote(down, target)}")
-            else -> RemoteText("No running service “$name” on ${target.alias}.", isError = true)
+            "stopped" -> RemoteText("Stopped “$name” on ${target.alias}. $note")
+            "already finished" -> RemoteText("“$name” had already finished on ${target.alias}. $note")
+            else -> RemoteText("No running service “$name” on ${target.alias}. $note", isError = true)
         }
     }
 
@@ -402,60 +424,93 @@ class RemoteExecution @Inject constructor(
     // ---------------------------------------------------------------------------------------------
 
     private suspend fun syncUp(fs: RemoteFs, target: RemoteTarget): SyncReport {
-        val sync = syncer(fs, target.localFolder, target.folder)
-        val (state, report) = sync.up(state(target))
-        saveState(target, state)
+        val (store, state) = stores(target.projectId).open(target.hostId, target.folder)
+        val (after, report) = syncer(fs, target.localFolder, target.folder, store.journal(state), conflictsOf(target)).up(state)
+        store.save(after)
         return report
     }
 
-    private suspend fun syncDown(fs: RemoteFs, target: RemoteTarget, ctx: ToolCallContext?, toolName: String): SyncReport {
-        val sync = syncer(fs, target.localFolder, target.folder)
+    /**
+     * Brings the machine's changes back from [from] (the project's store and state by default). Each file changed on
+     * both sides is kept in [syncConflicts] once the phone's copy is in the trash, before it is agreed. The changes already made are recorded
+     * for the changes card even when the sync fails or is stopped midway.
+     */
+    private suspend fun syncDown(
+        fs: RemoteFs,
+        target: RemoteTarget,
+        ctx: ToolCallContext?,
+        toolName: String,
+        from: Pair<SyncStore, SyncState>? = null,
+    ): SyncReport {
+        val (store, state) = from ?: stores(target.projectId).open(target.hostId, target.folder)
+        val sync = syncer(fs, target.localFolder, target.folder, store.journal(state), conflictsOf(target))
         val root = localRoot(target.localFolder)
         val touched = mutableListOf<Triple<File, Boolean, String?>>()
-        val (state, report) = sync.down(state(target)) { _, file, downloaded, kind ->
-            // [file] was checked to be inside the project, with no link on the way, right before this.
-            check(file.canonicalPath.startsWith(root.canonicalPath + File.separator)) { "outside the project: $file" }
-            val existed = file.exists()
-            val trashId = when {
-                kind == PulledChange.Kind.DELETED -> workspace.trash(file, TrashEntry.Reason.DELETED).id
-                existed -> workspace.backup(file, TrashEntry.Reason.OVERWRITTEN).id
-                else -> null
-            }
-            if (downloaded != null) {
-                // Never through a link a Linux program put at the name or on the way meanwhile (Workspace.write).
-                workspace.write(file) { out -> downloaded.inputStream().use { it.copyTo(out) } }
-            }
-            touched += Triple(file, existed, trashId)
-        }
-        saveState(target, state)
-        // Changes made on the machine show on the turn's changes card, with undo, like the file tools' own.
-        val owner = ctx?.changeOwner
-        if (owner != null) {
-            touched.forEach { (file, existed, trashId) ->
-                try {
-                    changes.record(FileChange(owner, ctx.callId, toolName, workspace.stored(file), existed, trashId))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
+        try {
+            val (after, report) = sync.down(state) { _, file, downloaded, kind ->
+                // [file] was checked to be inside the project, with no link on the way, right before this.
+                check(file.canonicalPath.startsWith(root.canonicalPath + File.separator)) { "outside the project: $file" }
+                val existed = file.exists()
+                val trashId = when {
+                    kind == PulledChange.Kind.DELETED -> workspace.trash(file, TrashEntry.Reason.DELETED).id
+                    existed -> workspace.backup(file, TrashEntry.Reason.OVERWRITTEN).id
+                    else -> null
+                }
+                // Tracked from here on: the old version is in the trash, whatever happens to the write.
+                touched += Triple(file, existed, trashId)
+                if (downloaded != null) {
+                    // Never through a link a Linux program put at the name or on the way meanwhile (Workspace.write).
+                    workspace.write(file) { out -> downloaded.inputStream().use { it.copyTo(out) } }
                 }
             }
+            store.save(after)
+            return report
+        } finally {
+            withContext(NonCancellable) { record(ctx, toolName, touched) }
         }
-        return report
     }
 
-    /** Both ways, for the first link (no chat, so nothing is tracked). */
-    private suspend fun syncBoth(fs: RemoteFs, target: RemoteTarget, owner: ToolCallContext?, toolName: String, onProgress: (Int, Int) -> Unit): SyncReport {
-        val sync = syncer(fs, target.localFolder, target.folder)
-        val (afterUp, up) = sync.up(SyncState(target.hostId, target.folder), onProgress = onProgress)
-        saveState(target, afterUp)
-        val down = syncDown(fs, target, owner, toolName)
-        return up.copy(pulled = down.pulled, conflicts = down.conflicts)
+    /** Changes made on the machine show on the turn's changes card, with undo, like the file tools' own. */
+    private suspend fun record(ctx: ToolCallContext?, toolName: String, touched: List<Triple<File, Boolean, String?>>) {
+        val owner = ctx?.changeOwner ?: return
+        touched.forEach { (file, existed, trashId) ->
+            try {
+                changes.record(FileChange(owner, ctx.callId, toolName, workspace.stored(file), existed, trashId))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
     }
 
-    private suspend fun syncer(fs: RemoteFs, projectFolder: String, remoteFolder: String): RemoteSync {
+    /**
+     * A link's first sync both ways (no chat, so nothing is tracked), on the state [ProjectSyncStores.openForLink]
+     * gives. What an earlier try copied is settled first; then only files both sides have stay agreed, so a link never
+     * deletes anything on either side. Returns the report and the store it used.
+     */
+    private suspend fun linkSync(fs: RemoteFs, target: RemoteTarget, stores: ProjectSyncStores, onProgress: (Int, Int) -> Unit): Pair<SyncReport, SyncStore> {
+        val (store, loaded) = stores.openForLink(target.hostId, target.folder)
+        val first = syncer(fs, target.localFolder, target.folder, store.journal(loaded), conflictsOf(target))
+        val settled = first.settle(loaded)
+        val local = first.scanLocal()
+        val remote = first.scanRemote().files.orEmpty()
+        val base = store.save(settled.copy(files = settled.files.filterKeys { it in local.files && it in remote }))
+        val (afterUp, up) = syncer(fs, target.localFolder, target.folder, store.journal(base), conflictsOf(target)).up(base, local, onProgress)
+        val saved = store.save(afterUp)
+        val down = syncDown(fs, target, null, "", store to saved)
+        return up.copy(pulled = down.pulled, conflicts = down.conflicts) to store
+    }
+
+    private suspend fun syncer(
+        fs: RemoteFs,
+        projectFolder: String,
+        remoteFolder: String,
+        journal: SyncJournal = SyncJournal.NONE,
+        onConflict: (String) -> Unit = {},
+    ): RemoteSync {
         val root = localRoot(projectFolder)
         val ignore = File(root, SyncRules.IGNORE_FILE).takeIf { it.isFile }?.readText()
-        return RemoteSync(fs, root, remoteFolder, SyncRules(ignore), vaultValues(), tmpRoot, workspace.base)
+        return RemoteSync(fs, root, remoteFolder, SyncRules(ignore), vaultValues(), tmpRoot, workspace.base, journal, onConflict)
     }
 
     /** The project's folder on the phone, which must really be in the workspace: not a link to elsewhere. */
@@ -468,15 +523,11 @@ class RemoteExecution @Inject constructor(
         return dir
     }
 
-    private fun stateFile(projectId: String) = File(stateDir, "${hash(projectId).take(24)}.json")
+    /** Keeps a file of [target] changed on both sides for the user and the agent ([syncConflicts]). */
+    private fun conflictsOf(target: RemoteTarget): (String) -> Unit = { path -> syncConflicts.add(target.projectId, target.alias, listOf(path)) }
 
-    /** The last agreed state, or a fresh one when the project was linked to another machine or folder since. */
-    private fun state(target: RemoteTarget): SyncState {
-        val saved = SyncState.read(stateFile(target.projectId))
-        return if (saved != null && saved.hostId == target.hostId && saved.folder == target.folder) saved else SyncState(target.hostId, target.folder)
-    }
-
-    private fun saveState(target: RemoteTarget, state: SyncState) = SyncState.write(stateFile(target.projectId), state.copy(hostId = target.hostId, folder = target.folder))
+    /** [projectId]'s sync state files: `<hash>.json` (and `.journal`), and `<hash>.link.json` for a link in progress. */
+    private fun stores(projectId: String) = ProjectSyncStores(stateDir, hash(projectId).take(STATE_NAME_CHARS))
 
     private suspend fun sftp(client: SshClient, host: SshHost): RemoteFs = when (val r = client.openSftp()) {
         is SftpResult.Success -> SftpFs(r.value)
@@ -524,7 +575,6 @@ class RemoteExecution @Inject constructor(
             val shown = r.pulled.take(8).joinToString { "${it.path} (${it.kind.name.lowercase()})" }
             append("Brought back ${files(r.pulled.size)}: $shown" + (if (r.pulled.size > 8) " and ${r.pulled.size - 8} more" else "") + ".")
         }
-        if (r.conflicts.isNotEmpty()) append(" Changed on both sides, ${target.alias}'s version kept (the phone's is in the workspace trash): ${r.conflicts.joinToString()}.")
         (r.refused - r.swapped.toSet()).takeIf { it.isNotEmpty() }?.let {
             append(" Left on ${target.alias}, as their names or places on the phone aren't safe (a `..` name, or a link on the way): ${shown(it)}.")
         }
@@ -533,6 +583,22 @@ class RemoteExecution @Inject constructor(
     }
 
     private fun files(n: Int) = if (n == 1) "1 file" else "$n files"
+
+    /**
+     * The paragraph that opens a sync note when files changed on both sides ([SyncNotes.important]): those [down]
+     * brought back (the phone's copy in the trash), those [up] left that [down] didn't (none yet, or left out of it),
+     * and those an earlier sync brought back without the agent being told. They count as told once this is built.
+     */
+    private fun important(target: RemoteTarget, up: SyncReport?, down: SyncReport?, what: String): String {
+        val left = up?.changedOnBoth.orEmpty()
+        val resolved = down?.conflicts.orEmpty()
+        val unresolved = left.filter { it !in resolved }
+        val ranWith = (left + up?.keptOnMachine.orEmpty().filter { it in resolved }).distinct()
+        val earlier = syncConflicts.untold(target.projectId).filter { it !in resolved && it !in unresolved }
+        val note = SyncNotes.important(target.alias, SyncNotes.Files(resolved, unresolved, earlier), ranWith, what)
+        syncConflicts.told(target.projectId, resolved + unresolved + earlier)
+        return note
+    }
 
     private fun untrusted(text: String) = UntrustedContent.wrap(text.ifBlank { "(no output yet)" }, UntrustedContent.note("command output"))
 
@@ -593,6 +659,7 @@ class RemoteExecution @Inject constructor(
         private const val LOG_WINDOW = 512 * 1024
         private const val KEEP = 30_000
         private const val MAX_SAVED = 8L * 1024 * 1024
+        private const val STATE_NAME_CHARS = 24
 
         private fun hash(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 

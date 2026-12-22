@@ -746,7 +746,7 @@
     <string name="settings_backup_dismiss">忽略</string>
     <string name="settings_backup_try_again">重试</string>
     <string name="settings_backup_ok">确定</string>
-    <string name="settings_backup_note">文件使用你的密码加密（AES-256）。Locus 没有服务器，没有密码就无法打开备份，也无法找回忘记的密码。浏览器的登录状态（Cookie）不会备份；若包含了密钥和密码，则会备份你已保存的登录，以便智能体重新为你登录。</string>
+    <string name="settings_backup_note">文件使用你的密码加密（AES-256）。Locus 没有服务器，没有密码就无法打开备份，也无法找回忘记的密码。浏览器的登录状态（Cookie）不会备份；若包含了密钥和密码，则会备份你已保存的登录，以便智能体重新为你登录。来自连接器的图片不会备份。</string>
     <string name="settings_backup_restore_section">恢复</string>
     <string name="settings_backup_restore_title">从备份恢复</string>
     <string name="settings_backup_restore_subtitle">将替换这部手机上的对话、设置、记忆和技能</string>
@@ -1690,4 +1690,8 @@
     <plurals name="settings_models_test_timeout">
         <item quantity="other">%1$d 秒内没有回复。</item>
     </plurals>
+    <string name="settings_models_retirement_default">%1$s 的默认模型。%2$s</string>
+    <string name="settings_models_retirement_backup">%2$s 上的备用模型 %1$d。%3$s</string>
+    <string name="settings_extras_retirement_helper">%1$s 上的辅助模型。%2$s</string>
+    <string name="settings_extras_retirement_helper_reviewer">%1$s 上的辅助模型，安全审查器也使用它。%2$s</string>
 </resources>

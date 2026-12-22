@@ -64,6 +64,9 @@ class FakeStdioServer(
     /** The cursor each tools/list request sent, in order (null: none). */
     val listCursors = CopyOnWriteArrayList<String?>()
 
+    /** A tools/call reply's `content` for a tool, in place of the usual answer; null: the usual answer. */
+    @Volatile var content: (tool: String) -> kotlinx.serialization.json.JsonArray? = { null }
+
     /** Every line the client wrote, across processes. */
     val received = CopyOnWriteArrayList<String>()
     private val listCount = AtomicInteger()
@@ -183,6 +186,11 @@ class FakeStdioServer(
                         "tools/call" -> {
                             val params = msg["params"]!!.jsonObject
                             val args = params["arguments"]?.jsonObject ?: JsonObject(emptyMap())
+                            val custom = content(params["name"]?.jsonPrimitive?.content.orEmpty())
+                            if (custom != null) {
+                                send(result(id) { put("content", custom) })
+                                continue
+                            }
                             when (params["name"]?.jsonPrimitive?.content) {
                                 "crash" -> {
                                     stderr(crashMessage + " " + env.values.joinToString(" "))

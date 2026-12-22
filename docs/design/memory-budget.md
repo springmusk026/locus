@@ -217,8 +217,19 @@ driver charges them to anonymous RSS is also unverified. Measure both on the pho
   waits longer than it would have with the app open, and when memory is short it is still 20 s. Locus
   counts its started activities for this instead of relying on `TRIM_MEMORY_UI_HIDDEN`, which Android
   doesn't send while `AgentService` runs, and which a process started for a scheduled run never gets
-  because it never showed a screen. A model that is still
-  generating is never unloaded mid-run.
+  because it never showed a screen. The count is seeded from `ProcessLifecycleOwner` (STARTED or not)
+  rather than the process's importance, which is already foreground in `Application.onCreate` before the
+  first activity, so opening Locus from the launcher and leaving it counted as still visible (#810).
+- **Not while a run still uses the model (#811).** A model that is still generating is never unloaded.
+  Neither is one an agent run used while that run is still going, though the model itself is not
+  generating: a long tool call, a live wait for an approval or a question to the user. Each run's job
+  travels with its model requests (`ModelRun`, core/llm); the on-device engines note which runs used the
+  loaded model (`RunHolds`) until their jobs end. The idle time, and so the hidden minute, starts when the
+  last such run ends. A scheduled run and a background helper, which outlives its parent's turn, are runs
+  of their own. A parked approval is not: after its live wait the run's job ends and the chat waits, for
+  up to days, with nothing running, so the minute starts when the run parks. When Android says memory is
+  short the old rule stays: 20 s after the model stopped generating, even mid-run. Explicit unloads
+  (Settings, deleting the model, Try GPU again, the benchmark) don't wait for runs.
 - **Bitmaps.** The two process-wide bitmap caches (Mermaid diagrams and artifact snapshots) and Mermaid's
   WebView are released when the last Locus screen stops. Android doesn't send `TRIM_MEMORY_UI_HIDDEN` while
   a foreground service keeps the process running (Android 18 pages above), which is the state Play

@@ -421,4 +421,8 @@
     <string name="tasks_sheet_from_agent">Leia o que ela deve fazer antes de criar: cada execução segue o texto como está escrito. Nada é salvo até você tocar em Criar.</string>
     <string name="tasks_sheet_tainted_title">Rascunhado após ler conteúdo externo</string>
     <string name="tasks_sheet_tainted">O agente rascunhou isto depois de ler %1$s, que pode dizer a ele o que escrever. Confira se a instrução é a que você pediu: toda execução a segue.</string>
+    <string name="tasks_row_retirement">%1$s: %2$s</string>
+    <string name="tasks_retirement_default">Esta tarefa usa o modelo padrão de %1$s. Ao mudar, você altera esse padrão, então os chats novos também usarão %2$s.</string>
+    <string name="tasks_retirement_project">Esta tarefa é executada no projeto %1$s e usa o modelo dele. Ao mudar, você altera o modelo do projeto, então os chats novos dele também usarão %2$s.</string>
+    <string name="tasks_failure_switch_model">Não foi possível mudar o modelo.</string>
 </resources>

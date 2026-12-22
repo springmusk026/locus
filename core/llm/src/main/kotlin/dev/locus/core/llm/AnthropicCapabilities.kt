@@ -75,9 +75,11 @@ object AnthropicCapabilities {
 
     /**
      * Fallback when the Models API hasn't answered: the `supportedModels` of
-     * https://platform.claude.com/docs/en/build-with-claude/compaction-threshold (read 2026-10-31).
+     * https://platform.claude.com/docs/en/build-with-claude/compaction-threshold (read 2026-10-31; Opus 5.6, Sonnet 5.6,
+     * Fable 5.2, Mythos 5.2 and Haiku 4.5 by its dated id added, read 2026-12-22). Matched exactly.
      */
     internal val STATIC_COMPACTION_MODELS = setOf(
+        "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-mythos-5-2", "claude-haiku-4-5-20251001",
         "claude-fable-5-1", "claude-mythos-5-1", "claude-fable-5", "claude-mythos-5", "claude-mythos-preview",
         "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-sonnet-5", "claude-haiku-5-5",
         "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6", "claude-sonnet-4-6",

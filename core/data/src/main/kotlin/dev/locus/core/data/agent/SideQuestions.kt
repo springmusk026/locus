@@ -71,6 +71,7 @@ class SideQuestions @Inject constructor(
     private val tools: ToolCatalog,
     private val usage: UsageLog,
     private val runner: AgentRunner,
+    private val directory: dev.locus.core.data.repository.ModelDirectory,
 ) {
     private val _threads = MutableStateFlow<Map<String, SideThread>>(emptyMap())
     val threads: StateFlow<Map<String, SideThread>> = _threads.asStateFlow()
@@ -125,7 +126,7 @@ class SideQuestions @Inject constructor(
         }
         access.missing(provider)?.let { error(it) }
         // A snapshot of the chat as it is now; the task appending meanwhile doesn't change it.
-        val history = modelContext(conversations.history(conversationId))
+        val history = directory.picturesFor(provider, modelContext(conversations.history(conversationId)))
         val chatTools = tools.forChat(conversation)
         val model = access.chatModel(provider)
         val clearing = dev.locus.core.agent.ColdClearing.policyFor(model.format, settings.current().clearColdToolResults)
@@ -213,7 +214,8 @@ internal fun sideQuestionRequest(
     } else {
         copy + Message(id, conversation.id, Role.USER, listOf(ask), now)
     }
-    return ChatRequest(conversation.systemPrompt, messages, tools, PromptCacheKey.forChat(conversation.id), taskBudget = taskBudget)
+    // Reads the chat's cache; nothing continues from it, so Gemini 4 writes nothing for it (GeminiCacheWrites).
+    return ChatRequest(conversation.systemPrompt, messages, tools, PromptCacheKey.forChat(conversation.id), taskBudget = taskBudget, oneOff = true)
 }
 
 /** [history] with every call that has no result yet answered by [STILL_RUNNING], in one tool message at the end. */

@@ -782,7 +782,7 @@
     <string name="settings_backup_dismiss">Descartar</string>
     <string name="settings_backup_try_again">Reintentar</string>
     <string name="settings_backup_ok">OK</string>
-    <string name="settings_backup_note">El archivo se cifra con tu contraseña (AES-256). Locus no tiene servidor y no puede abrir una copia sin la contraseña, ni recuperar una olvidada. Los inicios de sesión del navegador (cookies) no se incluyen en la copia; con claves y contraseñas incluidas, sí se incluyen tus inicios de sesión guardados, para que el agente pueda volver a iniciarte sesión.</string>
+    <string name="settings_backup_note">El archivo se cifra con tu contraseña (AES-256). Locus no tiene servidor y no puede abrir una copia sin la contraseña, ni recuperar una olvidada. Los inicios de sesión del navegador (cookies) no se incluyen en la copia; con claves y contraseñas incluidas, sí se incluyen tus inicios de sesión guardados, para que el agente pueda volver a iniciarte sesión. Las imágenes de los conectores no se incluyen en la copia.</string>
     <string name="settings_backup_restore_section">Restaurar</string>
     <string name="settings_backup_restore_title">Restaurar desde una copia</string>
     <string name="settings_backup_restore_subtitle">Reemplaza los chats, ajustes, memoria y habilidades de este teléfono</string>
@@ -1806,4 +1806,8 @@
         <item quantity="many">Sin respuesta en %1$d segundos.</item>
         <item quantity="other">Sin respuesta en %1$d segundos.</item>
     </plurals>
+    <string name="settings_models_retirement_default">Modelo predeterminado de %1$s. %2$s</string>
+    <string name="settings_models_retirement_backup">Modelo de respaldo %1$d en %2$s. %3$s</string>
+    <string name="settings_extras_retirement_helper">Modelo auxiliar en %1$s. %2$s</string>
+    <string name="settings_extras_retirement_helper_reviewer">Modelo auxiliar en %1$s, que también usa el revisor de seguridad. %2$s</string>
 </resources>

@@ -65,6 +65,11 @@ class ConversationRepository @Inject constructor(
     private val windowRule: ChatWindowRule = ChatWindowRule.Saved,
     /** On-device KV caches saved per chat (docs/design/llamacpp.md): deleted with the chat, an edit or a rewind. Null in tests. */
     private val kvCache: dev.locus.core.ondevice.OnDeviceKvCache? = null,
+    /**
+     * Pictures MCP servers returned (docs/design/mcp-connectors.md, "Pictures in replies"): swept after a delete, since a
+     * fork's copied messages may still show the deleted chat's. Null in tests without them.
+     */
+    private val connectorImages: dev.locus.core.data.mcp.ConnectorImages? = null,
 ) : TranscriptStore {
 
     /** A project's name, for a memory write's approval card (docs/design/memory-approval.md); null when unknown. */
@@ -503,11 +508,15 @@ class ConversationRepository @Inject constructor(
         return gone.size
     }
 
-    /** What deleted chats [ids] leave outside the database: their "Allow for this chat" approvals and kept browser pages. */
+    /**
+     * What deleted chats [ids] leave outside the database: their "Allow for this chat" approvals, kept browser pages
+     * and on-device caches, and (in the background) the connector pictures no remaining message shows.
+     */
     suspend fun forgetDeleted(ids: Collection<String>) {
         settings.forgetChatApprovals(ids)
         forgetBrowserPages(ids)
         kvCache?.forget(ids)
+        connectorImages?.sweepSoon()
     }
 
     /**

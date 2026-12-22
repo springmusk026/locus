@@ -127,6 +127,8 @@ internal fun ModelsSettings(
     /** Each saved provider's Test connection (docs/design/test-connection.md), and how to run it. */
     connectionTests: ConnectionTests = ConnectionTests(),
     connectionTestActions: ConnectionTestActions = ConnectionTestActions.None,
+    /** A retirement warning's Switch (docs/design/model-retirements.md): the only path that changes a retiring model. */
+    onSwitchRetiring: (RetiringModel) -> Unit = {},
 ) {
     var editing by rememberSaveable(stateSaver = EditingSaver) { mutableStateOf<Editing?>(null) }
     LaunchedEffect(openDraft, state.providerDrafts) {
@@ -187,6 +189,16 @@ internal fun ModelsSettings(
                 AddRow(stringResource(R.string.settings_models_add_provider)) { editing = Editing.PickPreset }
             }
         }
+        // A default model its maker retires: one warning per provider, right under them.
+        state.retirements.defaults.forEach { notice ->
+            item(key = "retiring-${notice.provider.id}") {
+                DefaultModelRetirement(notice, onSwitch = {
+                    // A test result was for the old model, as after a save in the editor.
+                    connectionTestActions.clear(it.provider.id)
+                    onSwitchRetiring(it)
+                })
+            }
+        }
         item {
             SectionNote(
                 stringResource(if (state.providerDrafts.isNotEmpty()) R.string.settings_models_providers_note_drafts else R.string.settings_models_providers_note),
@@ -217,6 +229,9 @@ internal fun ModelsSettings(
                     onChange = onSetFallbacks,
                     onAdd = { editing = Editing.AddFallback },
                 )
+            }
+            state.retirements.backups.forEach { notice ->
+                item(key = "retiring-backup-${(notice.slot as ModelSlot.Backup).index}") { BackupModelRetirement(notice, onSwitch = onSwitchRetiring) }
             }
             item {
                 SectionNote(

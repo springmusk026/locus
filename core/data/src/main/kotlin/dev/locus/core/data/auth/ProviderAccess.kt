@@ -114,7 +114,9 @@ class ProviderAccess @Inject constructor(
         // The provider's own keys too (#326): nothing from them while the vault is closed, when no request can send them either.
         val secretValues = errorSecretValues(client.secretValues, savedProviderKeys(secrets, provider.id), provider.baseUrl)
         val scrubbed = if (secretValues.isEmpty()) model else ScrubbingChatModel(model, secretValues)
-        return InterruptOnNetworkSwitch(errors.watch(scrubbed, provider.name, provider.model), switches)
+        // A model its maker switched off says so, with its replacement (docs/design/model-retirements.md).
+        val retirement = dev.locus.core.llm.RetirementAwareChatModel(scrubbed, provider.baseUrl, provider.model)
+        return InterruptOnNetworkSwitch(errors.watch(retirement, provider.name, provider.model), switches)
     }
 
     /** The provider's models; [typedKey] is a key typed in the editor but not saved yet. */

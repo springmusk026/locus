@@ -135,6 +135,8 @@ class LocalMcpServers(
         val process: StdioProcess,
         val client: Client,
         val stderr: StderrTail,
+        /** Its standard output, capped per line ([LineCap]). */
+        val reply: LineCap,
     ) {
         val inUse = java.util.concurrent.atomic.AtomicInteger()
         @Volatile var lastUsed = 0L
@@ -146,6 +148,9 @@ class LocalMcpServers(
     }
 
     private class StartFailure(val reason: String, val stderrTail: String) : Exception(reason)
+
+    /** The longest line a server may write ([LineCap]), the SDK's own limit; tests lower it. */
+    internal var maxLine: Long = McpReplyCaps.MAX_BYTES
 
     private val live = ConcurrentHashMap<String, Live>()
     private val locks = ConcurrentHashMap<String, Mutex>()
@@ -174,7 +179,12 @@ class LocalMcpServers(
                 return block(server.client)
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: OutOfMemoryError) {
+                // Reading or parsing a reply ran memory out: the same as a reply over the cap.
+                throw tooLarge(connector, server, e)
             } catch (e: Exception) {
+                // One message over the cap: this process is stopped, and the next call starts a fresh one.
+                if (server.reply.tripped || McpReplyCaps.hit(e)) throw tooLarge(connector, server, e)
                 if (!diedAfter(server)) throw e
                 val message = crashed(connector.id, server)
                 if (idempotent && !retried) {
@@ -186,6 +196,15 @@ class LocalMcpServers(
                 release(server)
             }
         }
+    }
+
+    private suspend fun tooLarge(connector: Connector, server: Live, cause: Throwable): ToolException {
+        lockFor(connector.id).withLock {
+            if (live[connector.id] === server) live.remove(connector.id)
+            discard(server)
+            if (live[connector.id] == null) setHealth(connector.id, LocalMcpHealth.Stopped("Stopped: a reply was over ${McpReplyCaps.MAX_MB} MB"))
+        }
+        return ToolException(McpReplyCaps.message(connector.name.ifBlank { connector.id })).apply { initCause(cause) }
     }
 
     /** Stops [id]'s server if it runs. */
@@ -260,7 +279,8 @@ class LocalMcpServers(
         }
         redactor?.register(id, launch.env.values)
         val stderr = StderrTail(process.stderr, scope) { scrub(it, launch) }
-        val transport = StdioClientTransport(process.stdout.asSource().buffered(), process.stdin.asSink().buffered())
+        val reply = LineCap(process.stdout, maxLine)
+        val transport = StdioClientTransport(reply.asSource().buffered(), process.stdin.asSink().buffered())
         val client = Client(Implementation(name = "locus", version = "0.1.0"), ClientOptions().apply { timeout = requestTimeout })
         try {
             withTimeout(startTimeout) { client.connect(transport) }
@@ -282,7 +302,7 @@ class LocalMcpServers(
             }
             throw StartFailure(reason, tail)
         }
-        return Live(id, local, process, client, stderr)
+        return Live(id, local, process, client, stderr, reply)
     }
 
     private fun release(server: Live) {

@@ -7,16 +7,13 @@ import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.str
-import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ApprovalLineText
-import dev.locus.core.model.AzureEndpoint
 import dev.locus.core.model.ApprovalPhrase
 import dev.locus.core.model.HeaderRules
 import dev.locus.core.model.HeaderVerdict
 import dev.locus.core.model.ProviderDraft
 import dev.locus.core.model.ProviderDraftApi
 import dev.locus.core.model.ProviderDrafts
-import dev.locus.core.model.ServiceAddress
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
 import kotlinx.coroutines.currentCoroutineContext
@@ -76,8 +73,8 @@ class ProviderDraftTool(
     override fun describe(args: JsonObject) = describeText(args).english
 
     override fun describeText(args: JsonObject): ApprovalLineText {
-        val host = args.str("base_url")?.let { dev.locus.core.model.LocalNetwork.hostOf(it) }
-            ?: ProviderDraftApi.of(args.str("api_type"))?.defaultBaseUrl?.let { dev.locus.core.model.LocalNetwork.hostOf(it) }
+        // The host of the address parse() would save; none when it would refuse it.
+        val host = ProviderDrafts.savedHost(ProviderDraftApi.of(args.str("api_type")), args.str("base_url"))
         val name = args.str("name").orEmpty().take(ProviderDrafts.MAX_NAME)
         return host?.let { ApprovalLineText(ApprovalPhrase.DRAFT_PROVIDER_AT, name, it) } ?: ApprovalLineText(ApprovalPhrase.DRAFT_PROVIDER, name)
     }
@@ -117,7 +114,7 @@ class ProviderDraftTool(
         val api = ProviderDraftApi.of(args.str("api_type"))
             ?: throw ToolException("api_type must be one of ${ProviderDraftApi.entries.joinToString { it.id }}.")
         val rawName = args.str("name")?.trim().orEmpty()
-        val rawUrl = args.str("base_url")?.trim().orEmpty().ifBlank { api.defaultBaseUrl.orEmpty() }
+        val rawUrl = ProviderDrafts.baseUrl(api, args.str("base_url"))
         val models = when (val m = args["models"]) {
             null, is JsonNull -> emptyList()
             is JsonArray -> m.map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.trim() ?: throw ToolException("models must be a list of model id strings.") }
@@ -141,7 +138,7 @@ class ProviderDraftTool(
 
         val name = rawName.take(ProviderDrafts.MAX_NAME).ifBlank { api.label }
         if (rawUrl.isBlank()) throw ToolException("base_url is required for ${api.id}: the server's address, e.g. http://192.168.1.10:11434/v1 or https://api.example.com/v1.")
-        if (!Regex("^[A-Za-z][A-Za-z0-9+.-]*://").containsMatchIn(rawUrl)) throw ToolException("base_url must start with https:// (or http:// for a server on this phone or the local network).")
+        if (!ProviderDrafts.SCHEME.containsMatchIn(rawUrl)) throw ToolException("base_url must start with https:// (or http:// for a server on this phone or the local network).")
         if (models.size > ProviderDrafts.MAX_MODELS) throw ToolException("At most ${ProviderDrafts.MAX_MODELS} model ids.")
         models.firstOrNull { it.length > 200 || it.any(Char::isWhitespace) }?.let { throw ToolException("“${it.take(60)}” isn't a model id.") }
         if (headers.size > ProviderDrafts.MAX_HEADERS) throw ToolException("At most ${ProviderDrafts.MAX_HEADERS} headers.")
@@ -155,17 +152,15 @@ class ProviderDraftTool(
             HeaderRules.checkValue(v)?.let { throw ToolException("Header “$k”: $it") }
         }
 
-        // An Azure OpenAI resource in any form its portal shows becomes its v1 address; a legacy deployment URL's
-        // deployment is the first model (docs/design/test-connection.md, "Azure OpenAI").
-        val azure = AzureEndpoint.parse(rawUrl).takeIf { api.format == ApiFormat.OPENAI_CHAT || api.format == ApiFormat.OPENAI_RESPONSES }
-        val checked = ServiceAddress.check(azure?.baseUrl ?: rawUrl)
-        val url = checked.url ?: throw ToolException("base_url: ${addressProblem(checked.error.orEmpty())}")
+        // An Azure OpenAI resource's address becomes its v1 address; a legacy deployment URL's deployment is the first model.
+        val address = ProviderDrafts.address(api, rawUrl)
+        val url = address.checked.url ?: throw ToolException("base_url: ${addressProblem(address.checked.error.orEmpty())}")
         return ProviderDraft(
             id = ids(),
             name = name,
             api = api,
             baseUrl = url,
-            models = (listOfNotNull(azure?.deployment) + models).distinct().take(ProviderDrafts.MAX_MODELS),
+            models = (listOfNotNull(address.deployment) + models).distinct().take(ProviderDrafts.MAX_MODELS),
             headers = headers.toList().sortedBy { it.first.lowercase() }.toMap(),
             createdAt = now(),
         )

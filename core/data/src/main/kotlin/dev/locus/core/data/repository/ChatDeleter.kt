@@ -25,12 +25,18 @@ class ChatDeleter @Inject constructor(
     private val external: ExternalAgents?,
     private val appLock: AppLock?,
     private val shareCopies: ShareCopies? = null,
+    /**
+     * Connector pictures (docs/design/mcp-connectors.md, "Pictures in replies"): an agent's chat is deleted by
+     * [ExternalAgents], not through [ConversationRepository.forgetDeleted], so the sweep is started here.
+     */
+    private val connectorImages: dev.locus.core.data.mcp.ConnectorImages? = null,
 ) {
     /** Deletes chat [id]; [external] says it is a coding agent's chat ([dev.locus.core.model.Conversation.external]). */
     suspend fun delete(id: String, external: Boolean) {
         val agents = this.external
         if (agents != null && external) {
             agents.delete(id)
+            connectorImages?.sweepSoon()
         } else {
             runner.forget(id)
             browser?.forget(id)

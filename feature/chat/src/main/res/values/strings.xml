@@ -53,6 +53,10 @@
     <string name="chat_error_reasoning_only">%1$s returned only its reasoning, no answer. Locus asked once more and got the same. Try again, or pick another model.</string>
     <string name="chat_error_empty_reply">%1$s returned an empty reply. Locus asked once more and got the same. Try again, or pick another model.</string>
     <string name="chat_error_output_limit_no_answer">%1$s reached its output limit before it gave an answer, most likely while reasoning. Lower the reasoning effort, or pick another model.</string>
+    <string name="chat_error_model_switched_off">%1$s switched off %2$s on %3$s. Its replacement is %4$s.</string>
+    <string name="chat_error_model_switched_off_no_day">%1$s switched off %2$s. Its replacement is %3$s.</string>
+    <string name="chat_error_model_planned_off">%1$s planned to switch off %2$s by the end of %3$s, and it now says the model can\'t be found. Its replacement is %4$s.</string>
+    <string name="chat_error_model_planned_off_no_day">%1$s planned to switch off %2$s, and it now says the model can\'t be found. Its replacement is %3$s.</string>
     <string name="chat_error_schema_failed">%1$s couldn\'t write a tool call that fits the tool\'s format, and trying again didn\'t help. Nothing from that reply was run. Try again, reword the request, or pick another model.</string>
     <string name="chat_error_unknown_stop">%1$s ended the reply in a way Locus doesn\'t know (%2$s), so its tool calls weren\'t run. Try again, or pick another model.</string>
     <string name="chat_error_data_retention">%1$s only works with 30-day data retention, and it\'s off for this API key\'s organization or workspace. Turn it on in the Claude Console under Data retention, use a key from a workspace that has it, or switch to Claude Opus 5.5, which doesn\'t need it.</string>
@@ -324,6 +328,7 @@
     <string name="chat_budget_this_task">This task</string>
     <string name="chat_budget_used">Used %1$s</string>
     <string name="chat_budget_limits">Limits: %1$s</string>
+    <string name="chat_budget_writes_estimated">Includes Gemini cache writes that Locus estimates from the prompt size, because Google doesn\'t report them.</string>
     <string name="chat_budget_next_task">Changes below apply to the next task.</string>
     <string name="chat_budget_use_default">Use the default</string>
     <string name="chat_budget_default_for_every">%1$s, the default for every chat.</string>
@@ -476,6 +481,7 @@
     <string name="chat_tokens_from_cache">%1$d%% from cache</string>
     <string name="chat_tokens_out">Tokens out</string>
     <string name="chat_tokens_written">Written to cache</string>
+    <string name="chat_tokens_written_estimated">Gemini\'s are estimated from the prompt size: Google doesn\'t report them.</string>
     <string name="chat_tokens_cache_latest">Cache, latest requests</string>
     <string name="chat_tokens_step">"#%1$d  %2$s in · %3$s read · %4$s written"</string>
     <string name="chat_tokens_step_hour">%1$s 1 h</string>
@@ -1015,6 +1021,7 @@
     <string name="chat_receipt_cost">Cost</string>
     <string name="chat_receipt_cost_unknown">Unknown: models.dev lists no price for these models</string>
     <string name="chat_receipt_cost_estimate">%1$s · estimate from models.dev prices</string>
+    <string name="chat_receipt_cost_estimate_gemini">%1$s · estimate from models.dev prices, with Gemini cache writes estimated from the prompt size because Google doesn\'t report them</string>
     <string name="chat_receipt_files">Files</string>
     <plurals name="chat_receipt_files_changed">
         <item quantity="one">%1$d changed</item>
@@ -1094,6 +1101,21 @@
         <item quantity="one">%1$d file</item>
         <item quantity="other">%1$d files</item>
     </plurals>
+    <plurals name="chat_sync_conflict_title">
+        <item quantity="one">%1$d file changed on both sides</item>
+        <item quantity="other">%1$d files changed on both sides</item>
+    </plurals>
+    <!-- %1$s the SSH machine's name, %2$s the files' names (chat_sync_conflict_list_join, chat_sync_conflict_more). -->
+    <string name="chat_sync_conflict_body">%1$s\'s version is in the project now. The version from this phone is in the workspace trash, so nothing is lost: %2$s</string>
+    <!-- Joins two file names in the conflict banner's list. -->
+    <string name="chat_sync_conflict_list_join">%1$s, %2$s</string>
+    <!-- %1$s the first file names, %2$d how many others. -->
+    <plurals name="chat_sync_conflict_more">
+        <item quantity="one">%1$s and %2$d more</item>
+        <item quantity="other">%1$s and %2$d more</item>
+    </plurals>
+    <string name="chat_sync_conflict_open_trash">Open trash</string>
+    <string name="chat_sync_conflict_dismiss">Dismiss</string>
     <!-- ReviewerBlocks -->
     <string name="chat_reviewer_blocked">Blocked: %1$s — %2$s</string>
     <string name="chat_reviewer_queued">Runs at the next step</string>
@@ -1466,6 +1488,8 @@
     <string name="chat_sent_row_format">Format</string>
     <string name="chat_sent_row_prompt_tokens">Prompt tokens</string>
     <string name="chat_sent_row_cache">Cache</string>
+    <string name="chat_sent_row_cache_writes">Cache writes</string>
+    <string name="chat_sent_cache_writes_estimated">Estimated by Locus from the prompt size. Google doesn\'t report cache writes for Gemini.</string>
     <string name="chat_sent_on_this_phone">On this phone</string>
     <string name="chat_sent_format_chatgpt">Responses (ChatGPT plan)</string>
     <plurals name="chat_sent_reported">
@@ -2061,6 +2085,86 @@
     <string name="chat_voice_answer_confirm" tools:ignore="Typos">confirm confirmed</string>
     <string name="chat_voice_answer_no" tools:ignore="Typos">no nope nah deny denied don\'t dont not cancel stop reject never decline</string>
     <string name="chat_voice_answer_negators" tools:ignore="Typos">don\'t dont not never</string>
+    <!-- Voice mode in a coding agent's chat (docs/design/voice-mode.md, "Coding-agent chats"). VoiceWords' are English as VoiceWords() says it (VoiceWordsTest). -->
+    <string name="chat_voice_say_stopping">Stopping</string>
+    <string name="chat_voice_say_still_working">Still working.</string>
+    <string name="chat_voice_say_filled">I\'ve put in %1$s. Tap Send on the screen.</string>
+    <string name="chat_voice_say_fill_missed">That doesn\'t fit the question. Answer it on the screen.</string>
+    <!-- Whole utterances that stop a coding agent's turn, separated by |: what the recognizer writes when someone says only that. English is always understood too. -->
+    <string name="chat_voice_answer_stop" tools:ignore="Typos">stop|stop it|cancel|stop working</string>
+    <string name="chat_voice_listen_deny">Say “no” to refuse</string>
+    <string name="chat_voice_listen_fill">Say your answer</string>
+    <string name="chat_voice_listen_stop">Say “stop” to stop it</string>
+    <string name="chat_voice_agent_asks">%1$s asks</string>
+    <string name="chat_voice_tap_screen">Answer on the screen</string>
+    <string name="chat_voice_working_hint_agent">Tap to tell %1$s something. It gets it when it\'s done.</string>
+    <string name="external_voice_mode_hint">Talk with the agent hands-free; it reads replies aloud. Also: hold the mic.</string>
+    <!-- What voice mode says in a coding agent's chat (agents/AgentVoiceWords.kt): English as AgentVoiceWords() says it. %1$s is the agent's name. -->
+    <string name="agent_voice_starting">Starting %1$s</string>
+    <string name="agent_voice_reading">Reading files</string>
+    <string name="agent_voice_deleting">Deleting files</string>
+    <string name="agent_voice_moving">Moving files</string>
+    <string name="agent_voice_searching">Searching</string>
+    <string name="agent_voice_running">Running a command</string>
+    <string name="agent_voice_thinking">Thinking</string>
+    <string name="agent_voice_fetching">Reading a page</string>
+    <string name="agent_voice_switching">Changing mode</string>
+    <string name="agent_voice_working">Working</string>
+    <plurals name="agent_voice_editing">
+        <item quantity="one">Editing a file</item>
+        <item quantity="other">Editing %1$d files</item>
+    </plurals>
+    <plurals name="agent_voice_changed_files">
+        <item quantity="one">It changed a file; it\'s on the screen.</item>
+        <item quantity="other">It changed %1$d files; they\'re on the screen.</item>
+    </plurals>
+    <plurals name="agent_voice_waiting">
+        <item quantity="one">%1$d message waiting for %2$s</item>
+        <item quantity="other">%1$d messages waiting for %2$s</item>
+    </plurals>
+    <string name="agent_voice_code_on_screen">There\'s code on the screen.</string>
+    <string name="agent_voice_stopped">Stopped.</string>
+    <string name="agent_voice_stopped_held">Stopped. What you said meanwhile wasn\'t sent; it goes with your next message.</string>
+    <string name="agent_voice_refused">%1$s refused to go on.</string>
+    <string name="agent_voice_limit">%1$s hit its limit before it finished.</string>
+    <string name="agent_voice_failed">%1$s couldn\'t finish. %2$s</string>
+    <string name="agent_voice_failed_plain">%1$s couldn\'t finish.</string>
+    <string name="agent_voice_note_ack">Got it. %1$s gets that when it\'s done.</string>
+    <string name="agent_voice_did_not_start">%1$s didn\'t start on that.</string>
+    <string name="agent_voice_asks_run">%1$s asks to run: %2$s</string>
+    <string name="agent_voice_asks_edit">%1$s asks to edit %2$s</string>
+    <string name="agent_voice_asks_delete">%1$s asks to delete %2$s</string>
+    <string name="agent_voice_asks_move">%1$s asks to move %2$s</string>
+    <string name="agent_voice_asks_read">%1$s asks to read %2$s</string>
+    <string name="agent_voice_asks_search">%1$s asks to search: %2$s</string>
+    <string name="agent_voice_asks_fetch">%1$s asks to open %2$s</string>
+    <string name="agent_voice_asks_other">%1$s asks: %2$s</string>
+    <string name="agent_voice_locus_asks">Locus asks before changing %1$s\'s settings: %2$s</string>
+    <string name="agent_voice_permission_tail">To refuse, say no. Allowing needs a tap on the screen.</string>
+    <string name="agent_voice_permission_reason">Allowing needs a tap. Choose on the card below.</string>
+    <string name="agent_voice_question_asks">%1$s asks: %2$s</string>
+    <string name="agent_voice_question_say">Say your answer, then tap Send.</string>
+    <string name="agent_voice_question_tap">Answer it on the screen.</string>
+    <string name="agent_voice_link_asks">%1$s asks you to open a link. It\'s on the screen.</string>
+    <string name="agent_voice_secret_asks">%1$s asks for a password, token or key. Enter it on the screen; voice doesn\'t take it.</string>
+    <string name="agent_voice_fill_reason">Check the answer on the card, then tap Send.</string>
+    <string name="agent_voice_tap_reason">Answer on the card below.</string>
+    <string name="agent_voice_sign_in">%1$s isn\'t signed in. Go back to the chat to sign in.</string>
+    <string name="agent_voice_linux_missing">Locus\'s Linux isn\'t set up, so %1$s can\'t start. Set it up from the chat.</string>
+    <string name="agent_voice_not_installed">%1$s isn\'t installed. Install it from the chat.</string>
+    <string name="agent_voice_bad_system_call">%1$s can\'t run on this phone. Run it on a computer instead.</string>
+    <string name="agent_voice_version">%1$s speaks a different protocol version, so Locus can\'t talk to it.</string>
+    <string name="agent_voice_ended">%1$s\'s program ended. Reconnect to start it again.</string>
+    <string name="agent_voice_timed_out">%1$s didn\'t answer in time. Reconnect to try again.</string>
+    <string name="agent_voice_ssh_failed">Couldn\'t reach the computer %1$s runs on. Reconnect to try again.</string>
+    <string name="agent_voice_ssh_dropped">The connection to %1$s\'s computer dropped. Reconnect to try again.</string>
+    <string name="agent_voice_stopped_with_error">%1$s stopped with an error. Reconnect to start it again.</string>
+    <string name="agent_voice_secret">a secret</string>
+    <!-- Picking a question's choice by its number (agents/VoiceFill.kt): positions separated by |, each position's words by spaces; English is always understood too. -->
+    <string name="agent_voice_choice_numbers" tools:ignore="Typos">one|two|three|four|five|six|seven|eight|nine|ten</string>
+    <string name="agent_voice_choice_ordinals" tools:ignore="Typos">first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth</string>
+    <!-- Words said around a choice's number, separated by spaces ("the second option, please"). -->
+    <string name="agent_voice_choice_fillers" tools:ignore="Typos">the option number choice answer please</string>
     <!-- Read aloud and voice mode: what is said in place of code, tables and links (SpeechText.kt); English as SpeechWords() says it. -->
     <string name="chat_speech_code">Code block.</string>
     <string name="chat_speech_table">Table.</string>
@@ -2637,4 +2741,26 @@
     <string name="chat_sources_open">Open %1$s, %2$s</string>
     <string name="chat_sources_show">Show sources</string>
     <string name="chat_sources_hide">Hide sources</string>
+    <string name="chat_tool_picture_only_you">Only you can see this picture. It wasn\'t sent to the model.</string>
+    <string name="chat_tool_pictures_only_you">Only you can see these pictures. They weren\'t sent to the model.</string>
+    <plurals name="chat_tool_pictures_too_large">
+        <item quantity="one">%1$d picture not shown: larger than %2$d MB or %3$d million pixels</item>
+        <item quantity="other">%1$d pictures not shown: larger than %2$d MB or %3$d million pixels</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_broken">
+        <item quantity="one">%1$d picture not shown: it can\'t be read</item>
+        <item quantity="other">%1$d pictures not shown: they can\'t be read</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_unsupported">
+        <item quantity="one">%1$d picture not shown: a type Locus doesn\'t show</item>
+        <item quantity="other">%1$d pictures not shown: a type Locus doesn\'t show</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_too_many">
+        <item quantity="one">%1$d picture not shown: more than %2$d in one result</item>
+        <item quantity="other">%1$d pictures not shown: more than %2$d in one result</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_storage_full">
+        <item quantity="one">%1$d picture not shown: Locus couldn\'t keep a copy of it</item>
+        <item quantity="other">%1$d pictures not shown: Locus couldn\'t keep a copy of them</item>
+    </plurals>
 </resources>

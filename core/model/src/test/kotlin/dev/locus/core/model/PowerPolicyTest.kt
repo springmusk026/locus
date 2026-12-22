@@ -101,6 +101,21 @@ class PowerPolicyTest {
         assertEquals(10 * min, PowerPolicy.idleUnloadAt(DeviceState(), idleSince = 0, hiddenSince = null))
     }
 
+    @Test fun `a model a run still uses has no unload time unless memory is short, and the wait starts at the run's end`() {
+        val hidden = DeviceState(uiHidden = true)
+        val min = 60_000L
+        assertNull(PowerPolicy.idleUnloadAt(hidden, idleSince = 0, hiddenSince = 0, inUse = true, usedUntil = null))
+        assertNull(PowerPolicy.idleUnloadAt(saver, idleSince = 0, hiddenSince = null, inUse = true, usedUntil = null))
+        assertEquals(20_000L, PowerPolicy.idleUnloadAt(hidden.copy(lowMemory = true), idleSince = 0, hiddenSince = 0, inUse = true, usedUntil = null))
+        // Hidden all along, the run ends at 5 min: a minute from then.
+        assertEquals(6 * min, PowerPolicy.idleUnloadAt(hidden, idleSince = 0, hiddenSince = 0, inUse = false, usedUntil = 5 * min))
+        // Visible: ten minutes from the run's end.
+        assertEquals(15 * min, PowerPolicy.idleUnloadAt(DeviceState(), idleSince = 0, hiddenSince = null, inUse = false, usedUntil = 5 * min))
+        // A run that ended before the model last went idle (a title asked after it) changes nothing.
+        assertEquals(PowerPolicy.idleUnloadAt(hidden, 3 * min, 0), PowerPolicy.idleUnloadAt(hidden, idleSince = 3 * min, hiddenSince = 0, inUse = false, usedUntil = min))
+        assertEquals(PowerPolicy.idleUnloadAt(hidden, 0, 2 * min), PowerPolicy.idleUnloadAt(hidden, idleSince = 0, hiddenSince = 2 * min, inUse = false, usedUntil = null))
+    }
+
     @Test fun `services are suggested for stopping only at critical with some running`() {
         assertFalse(PowerPolicy.suggestStoppingServices(hot, 2))
         assertFalse(PowerPolicy.suggestStoppingServices(critical, 0))

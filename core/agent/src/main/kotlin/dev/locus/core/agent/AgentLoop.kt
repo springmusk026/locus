@@ -189,8 +189,30 @@ enum class ApprovalFlag(val label: String) {
 }
 
 /** How [AgentLoop.runApproved] went: [decision] (USER_APPROVED when it ran), and its result as the model would read it. */
-data class ApprovedCall(val decision: ApprovalDecision, val content: String, val isError: Boolean) {
+data class ApprovedCall(
+    val decision: ApprovalDecision,
+    val content: String,
+    val isError: Boolean,
+    /** The result's pictures, as the call's [Part.ToolResult] would hold them. */
+    val images: List<Part.Attachment> = emptyList(),
+    val extras: List<dev.locus.core.model.ToolExtra> = emptyList(),
+) {
     val ran: Boolean get() = decision == ApprovalDecision.USER_APPROVED || decision == ApprovalDecision.AUTO_ALLOWED
+
+    /** [content] as a note passes it on, saying the pictures it names didn't come with it ([passedOnText]). */
+    fun passedOn(limit: Int): String = passedOnText(content.take(limit), images, extras)
+}
+
+/**
+ * A result passed on as a note's text only (Run anyway, an approved proposal from Needs you): a note is a user message
+ * and can't carry a result's pictures, so when the result names any, a line in Locus's voice says they were left out.
+ * [content] as it is otherwise.
+ */
+fun passedOnText(content: String, images: List<Part.Attachment>, extras: List<dev.locus.core.model.ToolExtra>): String {
+    val n = images.size + extras.count { it is dev.locus.core.model.ToolExtra.Picture }
+    if (n == 0) return content
+    val what = if (n == 1) "the picture this result names wasn't" else "the $n pictures this result names weren't"
+    return "$content\n(Passed on as text only: $what kept with it, so neither you nor the user can see ${if (n == 1) "it" else "them"} here.)"
 }
 
 /** Which helper an approval request came from. */
@@ -223,6 +245,11 @@ class ToolCallContext(
      * backup's after a fallback). view_image refuses without preparing anything when it's NO.
      */
     val vision: dev.locus.core.llm.Support = dev.locus.core.llm.Support.UNKNOWN,
+    /**
+     * How many more MCP servers' pictures the model's context may take (docs/design/mcp-connectors.md, "Pictures in
+     * replies"); null outside a run, where a call starts from an empty context.
+     */
+    val pictures: ConnectorPictureBudget? = null,
 ) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<ToolCallContext>
 
@@ -239,7 +266,7 @@ class ToolCallContext(
     val scope: dev.locus.core.model.ChatScopeSpec? get() = run.project
 
     /** The same run's context for another call: how a call run at a step boundary (Run anyway) joins the run. */
-    fun forCall(callId: String) = ToolCallContext(conversationId, callId, depth, reviewer, budget, author, changeOwner, run, vision)
+    fun forCall(callId: String) = ToolCallContext(conversationId, callId, depth, reviewer, budget, author, changeOwner, run, vision, pictures)
 }
 
 /** Asks the user. Suspends until they answer; returning false (or timing out) means deny. */
@@ -282,6 +309,8 @@ sealed interface AgentEvent {
         val skipped: List<String> = emptyList(),
         /** What couldn't be confirmed about [to] ("vision"): it was tried anyway, since unknown isn't "no". */
         val unconfirmed: String? = null,
+        /** [to]'s context window in tokens ([FallbackWindow.window]), for the chat's meter while it serves; null when unknown. */
+        val window: Int? = null,
     ) : AgentEvent
     data class TextDelta(val text: String) : AgentEvent
     data class ReasoningDelta(val text: String) : AgentEvent
@@ -611,8 +640,20 @@ class FallbackModel(
     val model: String,
     val label: String,
     val capabilities: ModelCapabilities = ModelCapabilities.UNKNOWN,
+    /**
+     * The backup's own window, read once it serves the run (#765): most runs never fall back, and a backup's window
+     * may need its provider's model list fetched. Null: the run's own [AgentConfig.compaction] and no window to show.
+     */
+    val window: (suspend () -> FallbackWindow)? = null,
     val open: suspend () -> ChatModel,
 )
+
+/**
+ * What changes with the model once a backup serves a run (#765): how the run compacts ([compaction], built from the
+ * backup's window, server-side compaction and price step as [AgentConfig.compaction] is from the run's own), and the
+ * window the chat measures it against ([window], told in [AgentEvent.FellBack]); each null when unknown.
+ */
+class FallbackWindow(val compaction: CompactionSetup?, val window: Int?)
 
 class AgentLoop(
     private val model: ChatModel,
@@ -855,20 +896,22 @@ class AgentLoop(
             // cleared only past a cold-cache boundary, for the model serving it (rebuilt after a fallback).
             val build = {
                 ChatRequest(
-                    conversation.systemPrompt, ColdClearing.view(transcript.map { it.forModel() }, clearingFor(serving)), specsFor(conversation.id), cacheKey,
+                    conversation.systemPrompt, ColdClearing.view(sendable(transcript.map { it.forModel() }, serving), clearingFor(serving)), specsFor(conversation.id), cacheKey,
                     taskBudget = serverBudget, deferredTools = deferredFor(conversation.id), longCache = config.longCache,
                     chatId = conversation.id.takeIf { config.keepsChatState },
                 ).also { request = it }
             }
-            val e = attempt(s, build) { request } ?: break
+            val e = attemptServing(s, build) { request } ?: break
             val overflow = ContextOverflow.isOverflow(e)
             // Too long for the window: summarise, then send the step once more.
-            if (overflow && !compactedForOverflow && config.compaction != null) {
+            // The serving model's setup: a backup that took over summarises for its own window (#765).
+            val setup = serving.compaction
+            if (overflow && !compactedForOverflow && setup != null) {
                 compactedForOverflow = true
                 // A background summary keeps the turns after it, and the request didn't fit: summarise all of it.
                 unused(early.leftover())
                 early.tried = false
-                if (compact(conversation, transcript, serving, cacheKey, serverBudget, budget, config.compaction, taint.sources, overflow = true)) {
+                if (compact(conversation, transcript, serving, cacheKey, serverBudget, budget, setup, taint.sources, overflow = true)) {
                     summarised = true
                     continue
                 }
@@ -878,6 +921,15 @@ class AgentLoop(
             return Outcome.Failed(message, e.llmFailure(), serving.servedBy.first, serving.servedBy.second, overflowText)
         }
         null
+    }
+
+    /** [attempt], then what a move to a backup during it changes for a background summary ([dropStaleEarly]). */
+    private suspend fun FlowCollector<AgentEvent>.attemptServing(s: StepRun, build: () -> ChatRequest, last: () -> ChatRequest): Exception? {
+        val model = s.serving.model
+        val setup = s.serving.compaction
+        val failure = attempt(s, build, last)
+        if (s.serving.model !== model) dropStaleEarly(s, setup)
+        return failure
     }
 
     /**
@@ -1049,6 +1101,7 @@ class AgentLoop(
         val done = resume.step.done
         // The results it had are those of the calls before the parked one, in order; anything else can't be trusted.
         check(at >= 0 && done.map { it.callId } == turn.toolCalls.take(at).map { it.id }) { "The parked step doesn't match its message." }
+        taint.pictures.resume(done)
         return done + executeAll(conversation.id, turn.toolCalls.drop(at), transcript, review, taint, notes, prior = done, parked = resume, onStored = { dangling = emptyList() })
     }
 
@@ -1088,7 +1141,8 @@ class AgentLoop(
     private suspend fun FlowCollector<AgentEvent>.atBoundary(s: StepRun, turn: AssistantTurn, tailFrom: Int): Unit = with(s) {
         // Compaction comes first, with every call of this step answered, so no call is cut off
         // from its result; the user's messages then follow the summary, mid-task notes and all.
-        config.compaction?.let { setup -> compactAtBoundary(s, turn, tailFrom, setup) }
+        // By the serving model's window: a backup's own after a fallback (#765).
+        serving.compaction?.let { setup -> compactAtBoundary(s, turn, tailFrom, setup) }
         // It runs with this step's tool-call context, so a call the user runs here (Run anyway)
         // belongs to this turn: its workspace changes, budget, project and taint.
         config.atStepBoundary?.let { boundary ->
@@ -1132,6 +1186,19 @@ class AgentLoop(
         }
     }
 
+    /**
+     * The run just moved from a model that compacted by [before] to a backup (#765). A background summary still out is
+     * dropped: it would be waited for on the model that just failed. So is one that came back when the backup compacts
+     * later: by then too much would follow it, and it would keep the backup's own from starting. So is one that failed,
+     * for the same reason. One that came back for a backup that compacts no later is kept for the threshold.
+     */
+    private suspend fun FlowCollector<AgentEvent>.dropStaleEarly(s: StepRun, before: CompactionSetup?): Unit = with(s) {
+        val now = serving.compaction?.limit ?: Int.MAX_VALUE
+        if (early.succeeded && now <= (before?.limit ?: 0)) return
+        unused(early.leftover())
+        early.tried = false
+    }
+
     /** Whether a summary may start in the background now: not right after one, with enough to summarise, on a model that keeps turns. */
     private fun startsEarly(s: StepRun): Boolean = with(s) {
         !early.tried && step > compactedAtStep + 1 && transcript.size >= MIN_COMPACT_MESSAGES && Compaction.keepsTurnsAfterSummary(serving.model.format)
@@ -1146,7 +1213,7 @@ class AgentLoop(
         early.tried = true
         val covered = transcript.toList()
         val ask = Message(ids(), conversation.id, Role.USER, emptyList(), clock())
-        val request = Compaction.request(conversation.systemPrompt, covered, specsFor(conversation.id), cacheKey, serverBudget, setup.prompt, ask, clearingFor(serving))
+        val request = Compaction.request(conversation.systemPrompt, sendable(covered, serving), specsFor(conversation.id), cacheKey, serverBudget, setup.prompt, ask, clearingFor(serving))
             .copy(deferredTools = deferredFor(conversation.id))
         // If it's cancelled before it comes back, its prompt is counted from this: the context plus the
         // question, the part the last request read or wrote in the provider's cache read from it again.
@@ -1334,6 +1401,13 @@ class AgentLoop(
         var fellBackFrom: String? = null
             private set
 
+        /**
+         * How the run compacts on the model serving it: [AgentConfig.compaction] on its own model, a backup's own
+         * ([FallbackWindow.compaction]) once it serves (#765), so the threshold and an overflow's summary follow its window.
+         */
+        var compaction: CompactionSetup? = config.compaction
+            private set
+
         val canSwitch: Boolean get() = next < config.fallbacks.size
 
         /** Backups passed over so far because they can't serve the request, with why. */
@@ -1373,11 +1447,26 @@ class AgentLoop(
                 servedBy = candidate.providerId to candidate.model
                 fellBackTo = candidate.label
                 vision = candidate.capabilities.vision
-                emit(AgentEvent.FellBack(from, candidate.label, reason.message.orEmpty(), passedOver.toList(), fit.unconfirmedLabel))
+                val own = ownWindow(candidate)
+                // A run without compaction stays without; else the backup's setup, or the run's own when it has none.
+                if (config.compaction != null) compaction = own?.compaction ?: config.compaction
+                emit(AgentEvent.FellBack(from, candidate.label, reason.message.orEmpty(), passedOver.toList(), fit.unconfirmedLabel, own?.window))
                 return true
             }
             return false
         }
+    }
+
+    /**
+     * [candidate]'s own window ([FallbackModel.window]), or null when it has none or reading it failed: the backup
+     * still serves, on the run's own setup. Never fails the run; a cancelled run still stops.
+     */
+    private suspend fun ownWindow(candidate: FallbackModel): FallbackWindow? = try {
+        candidate.window?.invoke()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     /**
@@ -1410,7 +1499,7 @@ class AgentLoop(
         for (attempt in 1..MAX_COMPACTION_TRIES) {
             val ask = Message(ids(), conversation.id, Role.USER, emptyList(), clock())
             try {
-                val summaryRequest = Compaction.request(conversation.systemPrompt, source, specsFor(conversation.id), cacheKey, taskBudget, setup.prompt, ask, clearingFor(serving))
+                val summaryRequest = Compaction.request(conversation.systemPrompt, sendable(source, serving), specsFor(conversation.id), cacheKey, taskBudget, setup.prompt, ask, clearingFor(serving))
                 summary = complete(summaryRequest.copy(deferredTools = deferredFor(conversation.id)), serving.model)
                 break
             } catch (e: CancellationException) {
@@ -1458,6 +1547,10 @@ class AgentLoop(
 
         /** Whether it came back (or failed) already. */
         val done: Boolean get() = pending?.job?.isCompleted == true
+
+        /** Whether it came back with a reply; one that failed has nothing to keep. */
+        @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+        val succeeded: Boolean get() = pending?.job?.let { it.isCompleted && it.getCompleted().isSuccess } == true
 
         /**
          * [estimate] is what the request costs if it's cancelled before its usage comes back: the provider read the
@@ -1556,6 +1649,7 @@ class AgentLoop(
         val text = turn.text.trim()
         val last = covered.lastOrNull()
         val kept = transcript.drop(covered.size)
+        // The serving model's limit: one started before a fallback is judged by the backup's window (#765).
         val limit = setup.limit
         // Checked as the ordinary summary is: one cut off, calling a tool or too short is never stored.
         val usable = last != null && Compaction.summaryProblem(turn) == null && limit != null &&
@@ -2027,7 +2121,7 @@ class AgentLoop(
         val quiet = FlowCollector<AgentEvent> { }
         val ran = quiet.runCall(conversationId, ResolvedCall(call, call), history, review = null, taint)
         val part = quiet.finish(conversationId, ran, taint)
-        return ApprovedCall(ran.decision, part.content, part.isError)
+        return ApprovedCall(ran.decision, part.content, part.isError, part.images, part.extras)
     }
 
     /**
@@ -2185,7 +2279,7 @@ class AgentLoop(
         // bound(), so neither is cut off with a long result or saved to its file.
         val noted = ran.note?.let { "${bounded.content}\n\n$it" } ?: bounded.content
         val content = approvalLine(decision)?.let { line -> "$noted\n\n$line" } ?: noted
-        return Part.ToolResult(ran.original.id, ran.original.name, content, bounded.isError, decision, bounded.images) to event
+        return Part.ToolResult(ran.original.id, ran.original.name, content, bounded.isError, decision, bounded.images, bounded.extras) to event
     }
 
     /**
@@ -2772,6 +2866,9 @@ class AgentLoop(
          */
         val repaired: MutableSet<String> = concurrentSetOf(emptyList())
 
+        /** The step's picture budget ([ConnectorPictureBudget.Steps]), which the step's calls share. */
+        val pictures = ConnectorPictureBudget.Steps()
+
         /** Whether the user allowed the host [tool] opens, or the page it acts on, for the rest of this run ([Taint.siteOf]). */
         suspend fun siteAllowed(tool: Tool, args: JsonObject): Boolean =
             allowedSites.isNotEmpty() && Taint.siteOf(tool, args)?.let { it in allowedSites } == true
@@ -2951,6 +3048,15 @@ class AgentLoop(
             Checked(ReviewAction.ASK, shown.first, ReviewAudit(fallback = "unavailable: ${why.take(120)}", latencyMs = latencyMs), shown.second)
     }
 
+    /**
+     * [messages] as the model serving the run may get them: an MCP server's pictures only when it's known to see images,
+     * else a note in their place ([dev.locus.core.llm.withoutConnectorPictures]). Decided per request, by the model actually
+     * asked (after a fallback, the backup), so a picture a vision backup got never reaches a model without vision. The
+     * stored transcript doesn't change, and a request without such pictures is the same list.
+     */
+    private fun sendable(messages: List<Message>, serving: Serving): List<Message> =
+        if (serving.vision == dev.locus.core.llm.Support.YES) messages else dev.locus.core.llm.withoutConnectorPictures(messages)
+
     /** The context [callId] runs with in this run (see [ToolCallContext]). */
     private suspend fun callContext(conversationId: String, callId: String, transcript: List<Message>, review: RunReview?, taint: RunTaint) = ToolCallContext(
         conversationId, callId, config.depth,
@@ -2960,6 +3066,7 @@ class AgentLoop(
         config.changeOwner ?: turnOwner(conversationId, transcript),
         limits.with(taint.seed(), taint.skills.seed(), readOnly = limits.readOnly || config.chatReadOnly?.invoke() == true),
         taint.vision(),
+        taint.pictures.of(transcript),
     )
 
     /**

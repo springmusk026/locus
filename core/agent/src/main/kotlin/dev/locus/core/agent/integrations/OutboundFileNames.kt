@@ -1,20 +1,21 @@
 package dev.locus.core.agent.integrations
 
-import dev.locus.core.agent.PublicSuffixes
 import dev.locus.core.agent.Taint
 
 /**
  * Dotted words [OutboundText] reads as file names and leaves as written (docs/design/reach-me-channels.md,
- * "Link-safe text"): `README.md`, `build.gradle.kts`, `src/app/notes.txt`. A word is one only when all of these hold:
+ * "Link-safe text"): `build.gradle.kts`, `src/app/notes.txt`, `../src/Main.kt:42`. A word is one only when no part of
+ * it could be read as an address:
  *
- * - its last label is a common file extension ([Taint.FILE_EXTENSIONS], the list the taint rules read file names by);
+ * - it is plain ASCII, its last label is a common file extension ([Taint.FILE_EXTENSIONS], the list the taint rules
+ *   read file names by), and its first label isn't `www`;
+ * - no label after the first, the extension included, could end a host ([OutboundLabels.mayEndHost]): `README.md`
+ *   and `main.py` are not file names here, since `md` and `py` are top-level domains;
+ * - no four of its labels hold an IPv4 address ([OutboundLabels.ipv4At], with parts of any length);
  * - nothing around it makes it part of an address: what comes before it back to a space is a plain path (letters,
- *   digits, `_`, `-`, single `/`), with no scheme, `//`, `@`, dot or other punctuation; nothing after it but sentence
- *   dots is `/`, `\`, `?`, `#`, `@` or a port; and its first label isn't `www`;
- * - when the extension is also a top-level domain (`md`, `py`, `zip`), it has only one dot, so no data can sit in a
- *   subdomain (`x.attacker.md` stays broken); with more dots, it is plain ASCII and no label after the first is a
- *   top-level domain, so no part of it ends where a host could (`build.gradle.kts` stays, `x.attacker.com.json`
- *   doesn't).
+ *   digits, `_`, `-`, single `/`), which may start with `./` or `../` segments, with no scheme, `//`, `@`, other dot
+ *   or other punctuation; and what follows it, past a line number (`:42`, `:42:7`) and sentence dots, isn't `/`,
+ *   `\`, `?`, `#`, `@` or a port.
  *
  * It reads the text [OutboundText] checks, already normalised, so hidden characters can't change the answer.
  */
@@ -31,35 +32,55 @@ internal object OutboundFileNames {
     /** Characters after the word that would make it the host of an address. */
     private const val URL_AFTER = "/\\?#@"
 
+    /** A line number, and a column, after a file name. */
+    private val LINE = Regex(":[0-9]++(?::[0-9]++)?+")
+
+    /** The `./` and `../` segments a path before the word may start with. */
+    private val RELATIVE = Regex("(?:\\.\\.?/)++")
+
     /**
      * Whether the dotted word at [run] in [text] is a file name (see the class). [afterKept]: [text] starts right
      * after an address kept as written, so a word at its very start isn't known to stand on its own.
      */
-    fun isFileName(text: String, run: IntRange, afterKept: Boolean): Boolean {
-        val labels = text.substring(run).split('.')
-        val named = labels.last().lowercase() in Taint.FILE_EXTENSIONS && !labels.first().equals("www", ignoreCase = true) &&
-            (labels.size == 2 || labels.all { l -> l.all { it.code < ASCII_END } } && labels.drop(1).none(PublicSuffixes::isTopLevelDomain))
-        return named && plainAfter(text, run.last + 1) && plainBefore(text, run.first, afterKept)
-    }
+    fun isFileName(text: String, run: IntRange, afterKept: Boolean): Boolean =
+        named(text.substring(run).split('.')) && plainAfter(text, run.last + 1) && plainBefore(text, run.first, afterKept)
 
-    /** Whether what follows [end], past sentence dots, ends the word as prose: not a path, query, fragment, `@` or port. */
+    /** Whether [labels] make a name no part of which could be read as an address (see the class). */
+    private fun named(labels: List<String>): Boolean =
+        labels.all { l -> l.all { it.code < ASCII_END } } && labels.last().lowercase() in Taint.FILE_EXTENSIONS &&
+            !labels.first().equals("www", ignoreCase = true) && labels.drop(1).none(OutboundLabels::mayEndHost) &&
+            OutboundLabels.ipv4At(labels, OutboundLabels.ANY_DIGITS) < 0
+
+    /**
+     * Whether what follows [end], past a line number and sentence dots, ends the word as prose: not a path, query,
+     * fragment, `@` or port.
+     */
     private fun plainAfter(text: String, end: Int): Boolean {
-        var i = end
+        var i = LINE.matchAt(text, end)?.range?.last?.plus(1) ?: end
         while (text.getOrNull(i) == '.') i++
         val next = text.getOrNull(i)
         val port = next == ':' && text.getOrNull(i + 1)?.let { it.isDigit() || it == '/' } == true
         return next == null || (next !in URL_AFTER && !port)
     }
 
-    /** Whether what comes before [start], back to a space or prose punctuation, is a plain path or nothing. */
+    /**
+     * Whether what comes before [start], back to a space or prose punctuation, is nothing or a plain path, which may
+     * start with `./` and `../` segments.
+     */
     private fun plainBefore(text: String, start: Int, afterKept: Boolean): Boolean {
         var i = start
-        while (i > 0 && !text[i - 1].isWhitespace() && text[i - 1] !in STOPS) {
-            val c = text[i - 1]
-            val plain = c.isLetterOrDigit() || c in PATH
-            if (!plain || text.startsWith("//", i - 2)) return false
-            i--
-        }
-        return i > 0 || !afterKept
+        while (i > 0 && pathChar(text, i - 1)) i--
+        var from = i
+        while (from > 0 && text[from - 1] in "./") from--
+        // The walk over the path took the slash after the last segment's dots, so the segments end one further on.
+        val relative = from == i || RELATIVE.matches(text.substring(from, i + 1))
+        val alone = from == 0 || text[from - 1].isWhitespace() || text[from - 1] in STOPS
+        return relative && alone && (from > 0 || !afterKept)
+    }
+
+    /** Whether [text]'s character at [at] belongs to a plain path: a letter, digit or one of [PATH], not a second `/`. */
+    private fun pathChar(text: String, at: Int): Boolean {
+        val c = text[at]
+        return (c.isLetterOrDigit() || c in PATH) && !text.startsWith("//", at - 1)
     }
 }

@@ -22,6 +22,7 @@
     <string name="analytics_tokens_output">输出 %1$s</string>
     <string name="analytics_tokens_cached">%1$d%% 已缓存</string>
     <string name="analytics_tokens_cache">缓存：读取 %1$s · 写入 %2$s</string>
+    <string name="analytics_tokens_cache_estimated">其中 %1$s 为 Gemini 的写入，按提示词大小估算，因为 Google 不报告这些写入。</string>
     <string name="analytics_tokens_cache_1h">缓存：读取 %1$s · 写入 %2$s（其中 1 小时缓存 %3$s）</string>
     <string name="analytics_tokens_thinking">其中思考 %1$s</string>
     <string name="analytics_tokens_chart_day">每日令牌数，共 %1$s</string>
@@ -113,6 +114,7 @@
         <item quantity="other">基于 models.dev 的价格。30 天内的 %2$d 次请求中有 %1$d 次没有价格，因此标有 + 的总额是最低值。</item>
     </plurals>
     <string name="analytics_cost_note_priced">基于 models.dev 的标价；你的提供商账单可能有所不同。</string>
+    <string name="analytics_cost_note_gemini_writes">Gemini 缓存写入的费用按 Locus 根据提示词大小做出的估算计算，因为 Google 不报告这些写入。</string>
     <string name="analytics_locked_chat">已锁定的对话</string>
     <string name="analytics_section_agents">编程智能体</string>
     <string name="analytics_agents_note">编程智能体报告的每轮费用，按它们自己的套餐计算。不计入 Locus 的花费。</string>

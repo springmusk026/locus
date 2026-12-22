@@ -772,7 +772,7 @@
     <string name="settings_backup_dismiss">Dismiss</string>
     <string name="settings_backup_try_again">Try again</string>
     <string name="settings_backup_ok">OK</string>
-    <string name="settings_backup_note">The file is encrypted with your password (AES-256). Locus has no server and can\'t open a backup without the password, or recover a forgotten one. Browser sign-ins (cookies) aren\'t backed up; with keys and passwords included, your saved logins are, so the agent can sign you back in.</string>
+    <string name="settings_backup_note">The file is encrypted with your password (AES-256). Locus has no server and can\'t open a backup without the password, or recover a forgotten one. Browser sign-ins (cookies) aren\'t backed up; with keys and passwords included, your saved logins are, so the agent can sign you back in. Pictures from connectors aren\'t backed up.</string>
     <string name="settings_backup_restore_section">Restore</string>
     <string name="settings_backup_restore_title">Restore from a backup</string>
     <string name="settings_backup_restore_subtitle">Replaces chats, settings, memory and skills on this phone</string>
@@ -1769,4 +1769,8 @@
         <item quantity="one">No answer within %1$d second.</item>
         <item quantity="other">No answer within %1$d seconds.</item>
     </plurals>
+    <string name="settings_models_retirement_default">Default model of %1$s. %2$s</string>
+    <string name="settings_models_retirement_backup">Backup model %1$d on %2$s. %3$s</string>
+    <string name="settings_extras_retirement_helper">Helper model on %1$s. %2$s</string>
+    <string name="settings_extras_retirement_helper_reviewer">Helper model on %1$s, also used by the safety reviewer. %2$s</string>
 </resources>
