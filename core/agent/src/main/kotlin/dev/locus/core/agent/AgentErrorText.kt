@@ -150,6 +150,7 @@ enum class AgentErrorPhrase(val english: String) {
     // ---- Both sign-ins' browser redirect (core/data LoopbackRedirect) ----
     SIGN_IN_TIMED_OUT("Sign-in timed out. Try again."),
     SIGN_IN_NOT_REOPENED("Sign-in wasn't finished: Locus wasn't reopened. Try again."),
+    SIGN_IN_NO_REASON("Sign-in was not completed, and the sign-in server gave no reason. Try again."),
 
     // ---- ChatGPT sign-in (ChatGptOAuth, core/data ChatGptSignIn) ----
     CHATGPT_UNREACHABLE("Couldn't reach OpenAI's sign-in service. Check the connection and try again."),

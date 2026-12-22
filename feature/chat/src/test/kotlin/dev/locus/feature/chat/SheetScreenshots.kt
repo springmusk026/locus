@@ -96,6 +96,13 @@ class SheetScreenshots : ScreenshotTest() {
         LinkConfirmSheet(dev.locus.core.agent.LinkGuard.check(url, outsideContent = false, namedHosts = setOf("bbc.co.uk"))!!, onOpen = {}, onDismiss = {})
     }
 
+    /** A link whose host uses a Cyrillic letter to pass for a Latin name: shown in its xn-- form, with its own line. */
+    @Test
+    fun linkConfirmLookAlike() = snap("sheet-link-confirm-look-alike", heightDp = 900) {
+        val url = "https://\u0430pple.com/account/verify?id=48213"
+        LinkConfirmSheet(dev.locus.core.agent.LinkGuard.check(url, outsideContent = true, namedHosts = setOf("apple.com"))!!, onOpen = {}, onDismiss = {})
+    }
+
     @Test
     fun budgetDefault() = snap("sheet-budget-default", heightDp = 800) {
         BudgetSheet(Fx.controls.copy(defaultBudget = TaskBudget(tokens = 500_000, minutes = 30)), onSet = {}, onDismiss = {})
