@@ -141,11 +141,12 @@ class Workspace(
 
     /**
      * Streams content into [file] (from [resolve]) with the same checks as [writeText]: downloads,
-     * imports, screenshots, synced and copied files. A partly written file is left when [block] throws.
+     * imports, screenshots, synced and copied files. A partly written file is left when [block] throws. With
+     * [createNew], [file] must be a new file ([java.nio.file.FileAlreadyExistsException] otherwise, before [block] runs).
      */
-    inline fun <T> write(file: File, block: (java.io.OutputStream) -> T): T =
+    inline fun <T> write(file: File, createNew: Boolean = false, block: (java.io.OutputStream) -> T): T =
         try {
-            NoFollowFiles.writeStream(base, file, block = block)
+            NoFollowFiles.writeStream(base, file, createNew = createNew, block = block)
         } catch (e: NoFollowFiles.LinkException) {
             throw ToolException("${e.message} A program in Linux may have put it there.")
         }

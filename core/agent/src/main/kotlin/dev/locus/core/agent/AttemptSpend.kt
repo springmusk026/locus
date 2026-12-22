@@ -15,21 +15,37 @@ import dev.locus.core.model.TokenUsage
  *
  * Each request reports its usage once, so several reports in one attempt are several requests: a key pool that moved
  * to its next key after the first one failed (core/llm `KeyPool`). Each is counted, including when the attempt then
- * completes ([abandoned]).
+ * completes ([abandoned]). A [ChatEvent.UsageSoFar.final] report is the same request's whole bill (a finished reply the
+ * adapter discarded): it replaces that request's report and is counted as it is.
  */
 internal class AttemptSpend {
     private val reports = mutableListOf<TokenUsage>()
     private var started = false
     private var chars = 0
 
+    /** Whether the last report is a request's final bill, not raised to what streamed. */
+    private var lastFinal = false
+
+    /** The last report, when it's a final bill: who served the reply, and the attempts that declined before it. */
+    private var bill: ChatEvent.UsageSoFar? = null
+
+    /** What one request, or one model's attempt in it, was billed; [model] null for the model the request went to. */
+    data class Billed(val usage: TokenUsage, val model: String? = null)
+
     fun seen(event: ChatEvent) {
         when (event) {
-            is ChatEvent.UsageSoFar -> reports += event.usage
+            is ChatEvent.UsageSoFar -> report(event)
             is ChatEvent.TextDelta -> started(event.text.length)
             is ChatEvent.ReasoningDelta -> started(event.text.length)
             is ChatEvent.ToolCallStarted -> started(event.name.length)
             is ChatEvent.Completed, ChatEvent.StrictOff -> Unit
         }
+    }
+
+    private fun report(event: ChatEvent.UsageSoFar) {
+        if (event.final && reports.isNotEmpty() && !lastFinal) reports[reports.lastIndex] = event.usage else reports += event.usage
+        lastFinal = event.final
+        bill = event.takeIf { it.final }
     }
 
     private fun started(length: Int) {
@@ -39,12 +55,14 @@ internal class AttemptSpend {
 
     /**
      * What the failed attempt at [request] was billed, one entry per request; empty when the provider never started
-     * answering it. The last request's output is at least what streamed from it.
+     * answering it. The last request's output is at least what streamed from it, unless its final bill came.
      */
-    fun billed(request: ChatRequest): List<TokenUsage> {
+    fun billed(request: ChatRequest): List<Billed> {
         val estimate = UsageEstimate.of(request, chars)
-        val last = reports.lastOrNull() ?: return if (started) listOf(estimate) else emptyList()
-        return abandoned() + last.copy(output = maxOf(last.output, estimate.output))
+        val last = reports.lastOrNull() ?: return if (started) listOf(Billed(estimate)) else emptyList()
+        val earlier = abandoned().map { Billed(it) }
+        val latest = bill?.let { b -> listOf(Billed(last, b.servedModel)) + b.declined.map { Billed(it.usage, it.model) } }
+        return earlier + (latest ?: listOf(Billed(last.copy(output = maxOf(last.output, estimate.output)))))
     }
 
     /** Requests of an attempt that were billed but gave way to a later one (a completed turn reports its own usage). */

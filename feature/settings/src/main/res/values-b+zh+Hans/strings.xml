@@ -732,9 +732,9 @@
     <string name="settings_backup_title">备份与恢复</string>
     <string name="settings_backup_section">备份</string>
     <string name="settings_backup_workspace_title">包含工作区文件</string>
-    <string name="settings_backup_workspace_size">%1$s · 智能体处理的文件</string>
-    <string name="settings_backup_workspace_estimating">智能体处理的文件 · 正在计算大小…</string>
-    <string name="settings_backup_workspace_subtitle">智能体处理的文件</string>
+    <string name="settings_backup_workspace_size">%1$s · 智能体的文件和对话附件</string>
+    <string name="settings_backup_workspace_estimating">智能体的文件和对话附件 · 正在计算大小…</string>
+    <string name="settings_backup_workspace_subtitle">智能体的文件和对话附件</string>
     <string name="settings_backup_vault_title">包含密钥与密码</string>
     <string name="settings_backup_vault_subtitle">API 密钥、登录凭据、已保存的登录、SSH 和连接器机密。关闭后，恢复后需要重新输入。</string>
     <string name="settings_backup_keys_warning_title">密钥会写入文件</string>

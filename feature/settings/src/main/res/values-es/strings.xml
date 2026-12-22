@@ -768,9 +768,9 @@
     <string name="settings_backup_title">Copia de seguridad y restauración</string>
     <string name="settings_backup_section">Copia de seguridad</string>
     <string name="settings_backup_workspace_title">Incluir archivos del espacio de trabajo</string>
-    <string name="settings_backup_workspace_size">%1$s · los archivos en los que trabaja el agente</string>
-    <string name="settings_backup_workspace_estimating">Los archivos en los que trabaja el agente · Calculando el tamaño…</string>
-    <string name="settings_backup_workspace_subtitle">Los archivos en los que trabaja el agente</string>
+    <string name="settings_backup_workspace_size">%1$s · los archivos del agente y los adjuntos de los chats</string>
+    <string name="settings_backup_workspace_estimating">Los archivos del agente y los adjuntos de los chats · Calculando el tamaño…</string>
+    <string name="settings_backup_workspace_subtitle">Los archivos del agente y los adjuntos de los chats</string>
     <string name="settings_backup_vault_title">Incluir claves y contraseñas</string>
     <string name="settings_backup_vault_subtitle">Claves de API, inicios de sesión, inicios de sesión guardados, SSH y secretos de conectores. Desactivado: los introduces de nuevo tras restaurar.</string>
     <string name="settings_backup_keys_warning_title">Las claves van en el archivo</string>

@@ -53,6 +53,9 @@
     <string name="chat_error_reasoning_only">%1$s returned only its reasoning, no answer. Locus asked once more and got the same. Try again, or pick another model.</string>
     <string name="chat_error_empty_reply">%1$s returned an empty reply. Locus asked once more and got the same. Try again, or pick another model.</string>
     <string name="chat_error_output_limit_no_answer">%1$s reached its output limit before it gave an answer, most likely while reasoning. Lower the reasoning effort, or pick another model.</string>
+    <string name="chat_error_schema_failed">%1$s couldn\'t write a tool call that fits the tool\'s format, and trying again didn\'t help. Nothing from that reply was run. Try again, reword the request, or pick another model.</string>
+    <string name="chat_error_unknown_stop">%1$s ended the reply in a way Locus doesn\'t know (%2$s), so its tool calls weren\'t run. Try again, or pick another model.</string>
+    <string name="chat_error_data_retention">%1$s only works with 30-day data retention, and it\'s off for this API key\'s organization or workspace. Turn it on in the Claude Console under Data retention, use a key from a workspace that has it, or switch to Claude Opus 5.5, which doesn\'t need it.</string>
     <string name="chat_error_overflow">This task no longer fits in %1$s\'s context window.</string>
     <string name="chat_error_overflow_after_summary">This task no longer fits in %1$s\'s context window, even after summarising the earlier messages.</string>
     <string name="chat_error_overflow_next">Start a new chat for the rest (the agent there can read this one with chat_history_read), or switch to a model with a larger window.</string>

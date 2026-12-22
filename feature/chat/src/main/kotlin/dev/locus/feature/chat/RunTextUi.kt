@@ -102,10 +102,20 @@ internal fun llmErrorInWords(resources: Resources, text: LlmErrorText, withIds: 
         LlmErrorText.Kind.UNEXPLAINED_WITH_ID ->
             if (withIds) s(R.string.chat_error_unexplained_with_id, v[0], v[1]) else s(R.string.chat_error_unexplained, v[0])
         LlmErrorText.Kind.EMPTY_CONTENT_REFUSED -> s(R.string.chat_error_empty_content_refused, v[0], v[1])
-        LlmErrorText.Kind.REASONING_ONLY -> s(R.string.chat_error_reasoning_only, v[0])
-        LlmErrorText.Kind.EMPTY_REPLY -> s(R.string.chat_error_empty_reply, v[0])
-        LlmErrorText.Kind.OUTPUT_LIMIT_NO_ANSWER -> s(R.string.chat_error_output_limit_no_answer, v[0])
+        LlmErrorText.Kind.REASONING_ONLY, LlmErrorText.Kind.EMPTY_REPLY, LlmErrorText.Kind.OUTPUT_LIMIT_NO_ANSWER,
+        LlmErrorText.Kind.SCHEMA_FAILED, LlmErrorText.Kind.UNKNOWN_STOP, LlmErrorText.Kind.DATA_RETENTION,
+        -> replyErrorInWords(resources, text.kind, v)
     }
+}
+
+/** A reply that couldn't be used, or a model that needs data retention: [v] names the model (or provider) first. */
+private fun replyErrorInWords(resources: Resources, kind: LlmErrorText.Kind, v: List<String>): String = when (kind) {
+    LlmErrorText.Kind.REASONING_ONLY -> resources.getString(R.string.chat_error_reasoning_only, v[0])
+    LlmErrorText.Kind.EMPTY_REPLY -> resources.getString(R.string.chat_error_empty_reply, v[0])
+    LlmErrorText.Kind.OUTPUT_LIMIT_NO_ANSWER -> resources.getString(R.string.chat_error_output_limit_no_answer, v[0])
+    LlmErrorText.Kind.SCHEMA_FAILED -> resources.getString(R.string.chat_error_schema_failed, v[0])
+    LlmErrorText.Kind.UNKNOWN_STOP -> resources.getString(R.string.chat_error_unknown_stop, v[0], v[1])
+    else -> resources.getString(R.string.chat_error_data_retention, v[0])
 }
 
 /** When a ChatGPT usage limit resets, as core/llm says it (a time today, else a date and time), in the user's language. */
