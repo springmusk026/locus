@@ -58,7 +58,7 @@ internal fun ReviewerBlockChips(
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         // Chosen to run, but the task ended first: say whether it may have done part of its work.
-                        block.interruption?.let { how ->
+                        block.interruption?.takeIf { !block.queued }?.let { how ->
                             val line = if (how == ReviewerBlock.Interruption.CUT_OFF) R.string.chat_reviewer_cut_off else R.string.chat_reviewer_not_run
                             Text(stringResource(line), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
                         }

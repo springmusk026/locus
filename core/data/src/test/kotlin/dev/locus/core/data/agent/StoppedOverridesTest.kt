@@ -101,14 +101,14 @@ class StoppedOverridesTest {
     }
 
     /** Three calls blocked in one step; Run anyway on each while the last reply streams, so they wait for the turn's end. */
-    private suspend fun Fixture.threeQueued(first: Triple<String, String, String>): Reply {
+    private suspend fun Fixture.threeQueued(first: Triple<String, String, String>, chosen: List<String> = listOf("c1", "c2", "c3")): Reply {
         val last = Reply(ScriptedProvider.text("I couldn't do those."), hold = CompletableDeferred())
         replies(Reply(calls(first, write("c2", "two.md"), write("c3", "three.md"))), last, Reply(ScriptedProvider.text("never asked")))
         runner.send(chat, "do three things")
         last.asked.await()
         state { it.reviewerBlocks.size == 3 }
-        listOf("c1", "c2", "c3").forEach { runner.runAnyway(chat, it) }
-        val queued = state { b -> b.reviewerBlocks.count { it.queued } == 3 }
+        chosen.forEach { runner.runAnyway(chat, it) }
+        val queued = state { b -> b.reviewerBlocks.count { it.queued } == chosen.size }
         assertTrue(queued.running)
         return last
     }
@@ -146,6 +146,38 @@ class StoppedOverridesTest {
         assertEquals("c2\n", f.graph.workspace.resolve("two.md").readText())
         assertEquals(listOf("c1", "c3"), f.state().reviewerBlocks.map { it.callId })
         assertEquals(listOf(ReviewerBlock.Interruption.CUT_OFF, ReviewerBlock.Interruption.NOT_STARTED), f.state().reviewerBlocks.map { it.interruption })
+    }
+
+    @Test
+    fun `Run anyway tapped while the stopped run is still ending runs the call once it has ended`() = runTest {
+        val f = fixture()
+        val other = f.graph.conversations.create(reviewed.defaultProviderId).id
+        val last = f.threeQueued(write("c1", "one.md"), chosen = listOf("c1", "c2"))
+        val storing = CompletableDeferred<Unit>()
+        val unlock = CompletableDeferred<Unit>()
+        backgroundScope.launch {
+            f.runner.states.first { it[f.chat]?.activeTool == "write_file" }
+            f.graph.conversations.adoptForAgent(other) { storing.complete(Unit); unlock.await(); null }
+        }
+        last.hold!!.complete(Unit)
+        storing.await()
+        f.state { it.activeTool == null && f.graph.workspace.resolve("one.md").exists() }
+        runCurrent()
+        f.runner.cancel(f.chat)
+        // The stopped run still stores the first call's result, so it holds the chat. A second tap adds nothing.
+        f.replies(Reply(ScriptedProvider.text("Three is written.")))
+        f.runner.runAnyway(f.chat, "c3")
+        f.runner.runAnyway(f.chat, "c3")
+        assertFalse(f.graph.workspace.resolve("three.md").exists())
+        unlock.complete(Unit)
+
+        f.state { !it.running && f.graph.workspace.resolve("three.md").exists() }
+        runCurrent()
+        assertEquals(1, f.history().count { it.role == Role.USER && it.text.startsWith("Run anyway") && "three.md" in it.text })
+        assertEquals("c3\n", f.graph.workspace.resolve("three.md").readText())
+        // The one chosen before the Stop waits for another tap.
+        assertEquals(listOf("c2" to ReviewerBlock.Interruption.NOT_STARTED), f.state().reviewerBlocks.map { it.callId to it.interruption })
+        assertFalse(f.graph.workspace.resolve("two.md").exists())
     }
 
     @Test

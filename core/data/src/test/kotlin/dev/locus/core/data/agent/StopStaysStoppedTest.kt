@@ -337,6 +337,50 @@ class StopStaysStoppedTest {
     }
 
     @Test
+    fun `Continue then Stop while a stopped chat's report is being stored stays stopped`() = runTest {
+        val g = TestGraph(backgroundScope, settings)
+        val chat = g.conversations.create(ScriptedProvider.config.id).id
+        val other = g.conversations.create(ScriptedProvider.config.id).id
+        reportWaitingMidTurn(g, chat)
+        val unlock = CompletableDeferred<Unit>()
+        holdStore(g, other, unlock)
+        g.runner.cancel(chat)
+        runCurrent()
+
+        g.runner.resume(chat)
+        g.runner.cancel(chat)
+        unlock.complete(Unit)
+        runCurrent()
+
+        assertEquals(3, g.chatRequests())
+        assertEquals(1, g.reports(chat).size)
+        assertTrue(g.runner.states.value.getValue(chat).interrupted)
+    }
+
+    @Test
+    fun `a chat deleted while its stopped run's report is being stored gets nothing after forget returns`() = runTest {
+        val g = TestGraph(backgroundScope, settings)
+        val chat = g.conversations.create(ScriptedProvider.config.id).id
+        val other = g.conversations.create(ScriptedProvider.config.id).id
+        reportWaitingMidTurn(g, chat)
+        val unlock = CompletableDeferred<Unit>()
+        holdStore(g, other, unlock)
+        g.runner.cancel(chat)
+        runCurrent()
+
+        val forgotten = backgroundScope.launch { g.runner.forget(chat) }
+        runCurrent()
+        assertFalse(forgotten.isCompleted, "waits for the report being stored")
+        unlock.complete(Unit)
+        runCurrent()
+        assertTrue(forgotten.isCompleted)
+        val kept = g.conversations.history(chat).size
+        runCurrent()
+        assertEquals(kept, g.conversations.history(chat).size)
+        assertEquals(3, g.chatRequests())
+    }
+
+    @Test
     fun `a message sent while a stopped chat's report is being stored goes on with it`() = runTest {
         val g = TestGraph(backgroundScope, settings)
         val chat = g.conversations.create(ScriptedProvider.config.id).id

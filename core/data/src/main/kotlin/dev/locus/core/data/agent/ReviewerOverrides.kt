@@ -66,21 +66,11 @@ internal class ReviewerOverrides(
         queued.remove(conversationId)
     }
 
-    /** The run ended (cancelled) with calls still queued: their cards are offered again rather than run, where they are. */
-    fun offerAgain(conversationId: String) {
+    /** The run ended (cancelled) with calls still queued: their cards are offered again rather than run, where they are. Not "the task ended" when it only waits ([parked]). */
+    fun offerAgain(conversationId: String, parked: Boolean) {
         queued.remove(conversationId)?.let { left ->
-            update(conversationId) { st -> st.copy(reviewerBlocks = st.reviewerBlocks.map { b -> if (left.any { it.callId == b.callId }) b.copy(queued = false, interruption = ReviewerBlock.Interruption.NOT_STARTED) else b }) }
+            update(conversationId) { st -> st.copy(reviewerBlocks = st.reviewerBlocks.map { b -> if (left.any { it.callId == b.callId }) b.copy(queued = false, interruption = b.interruption ?: ReviewerBlock.Interruption.NOT_STARTED.takeIf { !parked }) else b }) }
         }
-    }
-
-    /**
-     * [block]'s card, taken off to run it, back as it was before it ran (#821): just before the calls still queued
-     * after it, so the cards keep the order the user chose them in.
-     */
-    private fun offerOne(conversationId: String, block: ReviewerBlock, how: ReviewerBlock.Interruption) = update(conversationId) { st ->
-        val others = st.reviewerBlocks.filterNot { it.callId == block.callId }
-        val at = others.indexOfFirst { it.queued }.takeIf { it >= 0 } ?: others.size
-        st.copy(reviewerBlocks = others.take(at) + block.copy(queued = false, interruption = how) + others.drop(at))
     }
 
     /**
@@ -146,9 +136,9 @@ internal class ReviewerOverrides(
             val result = execute(conversationId, block, call, midTask) { began = true }
             settled = true
             withContext(NonCancellable) { record(conversationId, block, result, startedAt) }
-            return message(conversationId, block, result, midTask)
+            return ranAnywayMessage(conversationId, block, result, midTask)
         } finally {
-            if (!settled) offerOne(conversationId, block, if (began) ReviewerBlock.Interruption.CUT_OFF else ReviewerBlock.Interruption.NOT_STARTED)
+            if (!settled) update(conversationId) { it.offeredAgain(block, if (began) ReviewerBlock.Interruption.CUT_OFF else block.interruption ?: ReviewerBlock.Interruption.NOT_STARTED) }
         }
     }
 
@@ -222,23 +212,6 @@ internal class ReviewerOverrides(
         )
     }
 
-    /** The message that carries [result] to the agent (see [run]). */
-    private fun message(conversationId: String, block: ReviewerBlock, result: ToolResult, midTask: Boolean): Message {
-        // Output from a tool that reads outside text is marked as such, so it taints the run (Taint.sourcesIn).
-        val output = dev.locus.core.agent.passedOnText(result.content.take(OVERRIDE_RESULT_CHARS), result.images, result.extras).let { out ->
-            if (Taint.isSource(block.toolName, out) && !UntrustedContent.isMarked(out)) {
-                UntrustedContent.wrap(out, UntrustedContent.note("${block.toolName} output"))
-            } else {
-                out
-            }
-        }
-        val note = "[From Locus, not typed by the user] The user overrode the safety reviewer and ran your blocked ${block.toolName} call " +
-            "(${block.callId}) themselves, with the same arguments. " + (if (result.isError) "It failed:" else "Its result:") +
-            "\n$output\nContinue the task from here."
-        val head = if (midTask) Part.Text(ModeNote.wrap(ModeNote.ranAnyway(block.summary))) else Part.Text("Run anyway: ${block.summary}")
-        return Message(UUID.randomUUID().toString(), conversationId, Role.USER, listOf(head, Part.Text(ModeNote.result(note))), System.currentTimeMillis())
-    }
-
     private companion object {
         /** How much of the result the audit log keeps. */
         const val AUDIT_PREVIEW_CHARS = 500
@@ -253,4 +226,31 @@ private fun failedResult(e: Throwable): ToolResult = when (e) {
     is ToolException -> ToolResult.error(e.message.orEmpty())
     is Exception -> ToolResult.error("${e::class.simpleName}: ${e.message}")
     else -> throw e
+}
+
+/** The message that carries [result] to the agent (see [ReviewerOverrides.run]). */
+private fun ranAnywayMessage(conversationId: String, block: ReviewerBlock, result: ToolResult, midTask: Boolean): Message {
+    // Output from a tool that reads outside text is marked as such, so it taints the run (Taint.sourcesIn).
+    val output = dev.locus.core.agent.passedOnText(result.content.take(OVERRIDE_RESULT_CHARS), result.images, result.extras).let { out ->
+        if (Taint.isSource(block.toolName, out) && !UntrustedContent.isMarked(out)) {
+            UntrustedContent.wrap(out, UntrustedContent.note("${block.toolName} output"))
+        } else {
+            out
+        }
+    }
+    val note = "[From Locus, not typed by the user] The user overrode the safety reviewer and ran your blocked ${block.toolName} call " +
+        "(${block.callId}) themselves, with the same arguments. " + (if (result.isError) "It failed:" else "Its result:") +
+        "\n$output\nContinue the task from here."
+    val head = if (midTask) Part.Text(ModeNote.wrap(ModeNote.ranAnyway(block.summary))) else Part.Text("Run anyway: ${block.summary}")
+    return Message(UUID.randomUUID().toString(), conversationId, Role.USER, listOf(head, Part.Text(ModeNote.result(note))), System.currentTimeMillis())
+}
+
+/**
+ * [block]'s card, taken off to run it, back as it was before it ran (#821): just before the calls still queued after
+ * it, so the cards keep the order the user chose them in.
+ */
+private fun RunState.offeredAgain(block: ReviewerBlock, how: ReviewerBlock.Interruption): RunState {
+    val others = reviewerBlocks.filterNot { it.callId == block.callId }
+    val at = others.indexOfFirst { it.queued }.takeIf { it >= 0 } ?: others.size
+    return copy(reviewerBlocks = others.take(at) + block.copy(queued = false, interruption = how) + others.drop(at))
 }

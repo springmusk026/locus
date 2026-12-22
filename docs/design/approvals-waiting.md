@@ -69,4 +69,4 @@ Calls chosen with Run anyway while a task works run at its next step or when its
 - `NOT_STARTED`: "Not run: the task ended first."
 - `CUT_OFF`: its tool had begun. "Stopped before it finished. It may have done part of its work."
 
-None of them runs until the user taps Run anyway again. Results of calls that did finish are stored in the chat. All such cards are shown, not only the latest two. Like the other blocked-call cards they are in memory only.
+None of them runs until the user taps Run anyway again. Results of calls that did finish are stored in the chat. Tapped while the stopped run is still ending, the call runs once it has ended (`runAnywayAfter`). A task that parks for an approval hasn't ended: its waiting calls are offered again without a line. All such cards are shown, not only the latest two. Like the other blocked-call cards they are in memory only.
