@@ -19,6 +19,7 @@ import dev.locus.core.llm.ChatEvent
 import dev.locus.core.llm.ChatModel
 import dev.locus.core.llm.ChatRequest
 import dev.locus.core.llm.LlmException
+import dev.locus.core.llm.ModelRun
 import dev.locus.core.llm.StopReason
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.Message
@@ -44,6 +45,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -151,6 +153,9 @@ class OnDeviceEngines @Inject constructor(
 
     private val tracker = EngineStatusTracker()
 
+    /** The agent runs still going that used the loaded model ([ModelRun]): it isn't idle meanwhile ([IdleUnloader]). */
+    private val runHolds = RunHolds()
+
     /**
      * "Try GPU again" for [modelId]: GPU is first again at its next load. A copy of it loaded on CPU is
      * unloaded so that load comes on the next use, unless it is replying (then it stays until idle).
@@ -175,10 +180,12 @@ class OnDeviceEngines @Inject constructor(
 
     init {
         // An idle model holds gigabytes: unload it after a while, sooner in battery saver, when hot or when memory is short.
+        // Not while an agent run that used it is still going (a long tool call, an approval), unless memory is short.
         IdleUnloader(
             background,
             idle = status.map { it.loaded && !it.busy && !it.benchmarking },
             conditions = conditions.state,
+            inUse = runHolds.holding(status.map { it.modelId }),
             unload = ::unload,
         )
         // Light mode ends once the phone is back to normal.
@@ -195,10 +202,14 @@ class OnDeviceEngines @Inject constructor(
 
     internal fun ggufSendsTools(modelId: String): Boolean = gguf.model(modelId)?.callsTools == true
 
-    /** Runs [block] with the GGUF model [modelId] loaded in llama.cpp, loading it first if needed. */
+    /**
+     * Runs [block] with the GGUF model [modelId] loaded in llama.cpp, loading it first if needed. Called within an agent
+     * run ([ModelRun]), the run holds the model until it ends ([RunHolds]); so does [withEngine].
+     */
     internal suspend fun <T> withLlama(modelId: String, block: suspend (GgufModel, Long) -> T): T = lock.withLock {
         val model = gguf.model(modelId) ?: throw LlmException("This imported model was deleted. Pick another model for this chat.")
         val current = llama?.takeIf { it.modelId == modelId } ?: loadLlama(model)
+        currentCoroutineContext()[ModelRun]?.let { runHolds.hold(it.job, modelId) }
         tracker.busy(true)
         try {
             // A load can find the template takes no tools (GgufModels.confirmTools): this turn already
@@ -285,6 +296,7 @@ class OnDeviceEngines @Inject constructor(
         val threads = if (_lightMode.value) LIGHT_CPU_THREADS else null
         // A CPU engine is created with its thread count, so a change of light mode means loading it again.
         val current = loaded?.takeIf { it.modelId == modelId && (it.backend == Accelerator.GPU || it.threads == threads) } ?: load(modelId, threads)
+        currentCoroutineContext()[ModelRun]?.let { runHolds.hold(it.job, modelId) }
         tracker.busy(true)
         try {
             block(current.engine, current.backend)
@@ -379,7 +391,8 @@ class OnDeviceEngines @Inject constructor(
 
     /**
      * Frees the loaded engine. Returns false, leaving it loaded, while a reply is being generated; an
-     * agent run that is between steps simply loads it again for its next step.
+     * agent run that is between steps simply loads it again for its next step. Explicit unloads (Settings, a delete,
+     * Try GPU again) don't wait for the runs holding it ([RunHolds]): only [IdleUnloader] does.
      */
     suspend fun unload(): Boolean = withContext(dispatcher) {
         if (!lock.tryLock()) return@withContext false
