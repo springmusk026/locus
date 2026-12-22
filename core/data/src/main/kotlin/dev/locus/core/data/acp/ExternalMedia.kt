@@ -6,6 +6,7 @@ import dev.locus.core.data.acp.AcpConnection.Companion.obj
 import dev.locus.core.data.acp.AcpConnection.Companion.str
 import dev.locus.core.model.BoundedRead
 import dev.locus.core.model.FileTrees
+import dev.locus.core.model.NoFollowDelete
 import dev.locus.core.model.NoFollowFiles
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -339,13 +340,31 @@ class AgentFileResolver(private val workspace: Workspace, private val paths: Lin
 
     /**
      * Removes the copies of Linux files made for chat [chatId] ([copied]), when the chat is deleted; what its agent
-     * sent and anything else in its folder stay. Nothing is removed when a folder on the way is a link.
+     * sent and anything else in its folder stay. Linux can write the workspace while this runs, so it's deleted
+     * relative to open folders from `files/` down, never through a link, even one swapped in meanwhile
+     * ([NoFollowDelete]). False when it couldn't be deleted that way; [sweep] tries again at a later start.
      */
-    fun forget(chatId: String) {
-        val copies = File(workspace.base, WorkspaceMediaSink.linuxCopies(chatId))
-        val onTheWay = generateSequence(copies.parentFile) { it.parentFile }.takeWhile { it != workspace.base }
-        if (onTheWay.any { FileTrees.isLink(it) }) return
-        FileTrees.delete(copies)
+    fun forget(chatId: String): Boolean {
+        val parts = WorkspaceMediaSink.linuxCopies(chatId).split('/')
+        val anchor = workspace.base.parentFile
+        val removed = parts.none { it.isEmpty() } && anchor != null && NoFollowDelete.deleteBelow(anchor, listOf(workspace.base.name) + parts)
+        if (!removed) android.util.Log.w("Locus", "Couldn't delete chat $chatId's Linux copies safely; a later start tries again")
+        return removed
+    }
+
+    /**
+     * Removes the copies of Linux files of chats that are gone (a delete killed or cancelled after the chat's rows
+     * went, a restored backup): `linux/` in each folder of `inbox/agents/` named by a chat id [exists] says is gone.
+     * Nothing else: not a folder with another name, nor anything beside `linux/`. Safe to run again.
+     */
+    suspend fun sweep(exists: suspend (String) -> Boolean) {
+        val folders = File(workspace.base, WorkspaceMediaSink.FOLDER).list().orEmpty().filter { CHAT_ID.matches(it) }
+        for (id in folders) if (!exists(id)) forget(id)
+    }
+
+    private companion object {
+        /** Chat ids are UUIDs; a folder named otherwise is never a chat's. */
+        val CHAT_ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     }
 
     private fun ready(f: File, name: String, mimeType: String?) =

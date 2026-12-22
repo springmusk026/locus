@@ -67,7 +67,8 @@ class AgentHome(
     private val historyDir = File(dir, "history")
 
     init {
-        listOf(memoryDir, skillsDir, skillDraftsDir, connectorsDir, connectorDraftsDir, agentsDir, agentDraftsDir, historyDir).forEach { it.mkdirs() }
+        // With the temporary files a process that died mid-write left gone, before anything lists, reads or seals the folders.
+        AtomicTemps.prepare(dir, listOf(memoryDir, skillsDir, skillDraftsDir, connectorsDir, connectorDraftsDir, agentsDir, agentDraftsDir, historyDir))
     }
 
     // ---- Memory ---------------------------------------------------------------------------------
@@ -325,7 +326,7 @@ class AgentHome(
         val md = File(dir, "SKILL.md").takeIf { it.isFile }?.readText() ?: return null
         val (front, body) = splitFrontmatter(md)
         val name = front["name"] ?: dir.name
-        val files = dir.walkTopDown().filter { it.isFile }.map { it.relativeTo(dir).path }
+        val files = dir.walkTopDown().filter { it.isFile && !AtomicTemps.isTemp(it.name) }.map { it.relativeTo(dir).path }
             .filter { it != "SKILL.md" && it != SkillImport.SOURCE_FILE && it != INFERRED_FILE && it != InstructionSeal.CHANGED_FILE }.sorted().toList()
         val source = File(dir, SkillImport.SOURCE_FILE).takeIf { it.isFile }
             ?.let { runCatching { json.decodeFromString(SkillSource.serializer(), it.readText()) }.getOrNull() }
@@ -523,8 +524,7 @@ class AgentHome(
         // A leftover folder with no AGENT.md isn't listed for review, so nothing the user could approve is lost.
         FileTrees.delete(dir)
         // The outside-content mark first: a crash in between never leaves a draft that looks clean.
-        dir.mkdirs()
-        AgentDraftTaint.write(dir, definition.taintSources)
+        AgentDraftTaint.write(dir.apply { mkdirs() }, definition.taintSources)
         writeAtomically(File(dir, "AGENT.md"), agentMarkdown(definition))
     }
 

@@ -235,6 +235,32 @@ class WorkspaceRepositoryTest {
     }
 
     @Test
+    fun `a failed import never removes or writes into a file something else made at its name`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val limit = ImportLimit(maxBytes = 1_000_000, refuseName = { false })
+        val theirs = File(g.workspace.resolve("inbox").apply { mkdirs() }, "report.pdf")
+        // Another writer takes the free name while the source is being opened, and then the source fails half-way.
+        assertFailsWith<java.io.IOException> {
+            g.workspaceRepository.importStream("report.pdf", "application/pdf", declaredSize = null, limit = limit) {
+                theirs.writeText("theirs")
+                failingHalfWay()
+            }
+        }
+        assertEquals("theirs", theirs.readText())
+        assertEquals(listOf("report.pdf"), g.workspace.resolve("inbox").list()?.toList(), "only the other writer's file is left")
+
+        // The source can't even be opened, after the other writer took the name: theirs stays too.
+        theirs.delete()
+        assertFailsWith<java.io.IOException> {
+            g.workspaceRepository.importStream("report.pdf", "application/pdf", declaredSize = null, limit = limit) {
+                theirs.writeText("theirs again")
+                throw java.io.IOException("provider went away")
+            }
+        }
+        assertEquals("theirs again", theirs.readText())
+    }
+
+    @Test
     fun `an attachment brought into a project is never copied through a swapped inbox`() = runTest {
         val g = TestGraph(backgroundScope)
         val before = g.workspaceRepository.saveAttachment("data.csv", "text/csv", null) { it.write("a,b".toByteArray()) }

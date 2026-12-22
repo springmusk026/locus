@@ -10,8 +10,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Agent-home files are written whole or not at all (#744): a write that fails partway leaves the old version and no
- * temporary file. The failure is made by a folder standing where the temporary file goes, so writing it fails.
+ * Agent-home files are written whole or not at all (#744): a write that fails leaves the old version and no temporary
+ * file. Saves through [AgentHome] are made to fail by a folder that can't take a new file (a plain overwrite of the
+ * existing file would still go through there); the helper's own clean-up by a rename that can't replace the target.
  */
 class AtomicWriteTest {
     private val dir: File = Files.createTempDirectory("home").toFile()
@@ -23,13 +24,69 @@ class AtomicWriteTest {
         dir.deleteRecursively()
     }
 
-    /** Makes the next atomic write of [file] fail. */
+    /** Makes the next atomic write of [file] fail: its folder can't take a new file, though [file] itself stays writable. */
     private fun blockWrite(file: File) {
-        assertTrue(File(file.parentFile, ".${file.name}.tmp").mkdirs())
+        assertTrue(file.canWrite())
+        assertTrue(file.parentFile.setWritable(false))
     }
 
     private fun assertNoTempFiles(folder: File) {
         assertEquals(emptyList(), folder.list().orEmpty().filter { it.endsWith(".tmp") })
+    }
+
+    @Test
+    fun `a write whose rename fails removes its temporary file and leaves the target`() {
+        // A folder with something in it can't be replaced by a file.
+        val target = File(dir, "notes.md").apply { mkdirs() }
+        File(target, "inside.txt").writeText("kept")
+        assertFails { writeAtomically(target, "new") }
+        assertEquals("kept", File(target, "inside.txt").readText())
+        assertNoTempFiles(dir)
+    }
+
+    @Test
+    fun `writers of the same file at once each use their own temporary file`() {
+        val target = File(home.connectorsDir, "todo.json")
+        val failures = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
+        val texts = (0 until 8).map { t -> "writer $t ".repeat(2_000) }
+        val threads = texts.map { text ->
+            Thread { repeat(50) { runCatching { writeAtomically(target, text) }.onFailure { failures += it } } }
+        }
+        threads.forEach(Thread::start)
+        threads.forEach(Thread::join)
+        assertEquals(emptyList(), failures.toList())
+        assertTrue(target.readText() in texts, "the file is one writer's whole text")
+        assertNoTempFiles(home.connectorsDir)
+    }
+
+    @Test
+    fun `a file whose name is near the limit can still be written`() {
+        // 253 bytes: the name fits (255 at most), a temporary name derived from it wouldn't.
+        val target = File(dir, "n".repeat(248) + ".json")
+        writeAtomically(target, "{}")
+        assertEquals("{}", target.readText())
+        assertNoTempFiles(dir)
+    }
+
+    @Test
+    fun `temporary files a process left when it died are swept at the next start`() {
+        val old = System.currentTimeMillis() - 60_000
+        fun leftover(path: String) = File(dir, path).apply { parentFile.mkdirs(); writeText("x"); setLastModified(old) }
+        val connector = leftover("connectors/.locus-8123456789.tmp")
+        val skill = leftover("skills/weekly/.locus-1.tmp")
+        val note = leftover("memory/.coffee.md.tmp")
+        val projectNote = leftover("projects/0b6a4f1e-2c3d-4e5f-8a9b-0c1d2e3f4a5b/memory/.MEMORY.md.tmp")
+        // Not leftovers: history keeps what it copied, a skill's own dotted file isn't a temp, and one being written now stays.
+        val history = leftover("history/connectors/.locus-2.tmp")
+        val skillFile = leftover("skills/weekly/.notes.tmp")
+        val skillMemory = leftover("skills/weekly/assets/memory/.notes.tmp")
+        val skillNamed = leftover("skills/weekly/.locus-notes.tmp")
+        val now = File(dir, "connectors/.locus-3.tmp").apply { writeText("x"); setLastModified(System.currentTimeMillis() + 60_000) }
+
+        AgentHome(dir)
+
+        listOf(connector, skill, note, projectNote).forEach { assertFalse(it.exists(), it.path) }
+        listOf(history, skillFile, skillMemory, skillNamed, now).forEach { assertTrue(it.exists(), it.path) }
     }
 
     private fun connector(description: String) = Connector(

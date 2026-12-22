@@ -103,11 +103,10 @@ class WorkspaceRepository @Inject constructor(
     suspend fun importShared(uri: Uri, intoFolder: String): String = withContext(io) {
         SharedImport.refusal(uri.scheme, uri.authority, context.packageName)?.let { throw SharedImportException(it) }
         val name = displayName(uri) ?: "shared-${System.currentTimeMillis()}"
-        val target = uniqueFile(workspace.resolve(intoFolder), name)
-        try {
+        val target = try {
             val input = context.contentResolver.openInputStream(uri) ?: throw SharedImportException(SharedImport.UNREADABLE)
             input.use { source ->
-                workspace.write(target) { out ->
+                createNew(workspace.resolve(intoFolder), name) { out ->
                     val buffer = ByteArray(64 * 1024)
                     var copied = 0L
                     while (true) {
@@ -117,10 +116,10 @@ class WorkspaceRepository @Inject constructor(
                         SharedImport.checkSize(copied)
                         out.write(buffer, 0, n)
                     }
-                }
+                }.first
             }
         } catch (e: Exception) {
-            target.delete()
+            // createNew removed what it had copied; nothing else is touched.
             if (e is SharedImportException || e is kotlinx.coroutines.CancellationException) throw e
             throw SharedImportException(e.message ?: SharedImport.UNREADABLE)
         }
@@ -175,14 +174,8 @@ class WorkspaceRepository @Inject constructor(
         if (limit.refuseName(name)) throw AttachmentRefusedException(name, tooBig = false)
         if (declaredSize != null && declaredSize > limit.maxBytes) throw AttachmentRefusedException(name, tooBig = true)
         withContext(ChatScope.element(scope)) {
-            val target = uniqueFile(workspace.resolve(INBOX), name)
-            val copied = try {
-                open().use { source -> workspace.write(target) { out -> copyCapped(source, out, limit.maxBytes) } }
-            } catch (e: Exception) {
-                // A read that failed half-way: the part copied goes, so the name stays free.
-                FileTrees.delete(target)
-                throw e
-            }
+            // A read that fails half-way: createNew removes the part copied, so the name stays free.
+            val (target, copied) = open().use { source -> createNew(workspace.resolve(INBOX), name) { out -> copyCapped(source, out, limit.maxBytes) } }
             if (copied == null) {
                 // More than the provider said, or it didn't say: what was copied goes.
                 FileTrees.delete(target)
@@ -225,13 +218,7 @@ class WorkspaceRepository @Inject constructor(
      */
     internal suspend fun saveAttachment(name: String, mime: String, scope: ChatScopeSpec?, write: (java.io.OutputStream) -> Unit): Part.Attachment =
         withContext(io + ChatScope.element(scope)) {
-            val target = uniqueFile(workspace.resolve(INBOX), name)
-            try {
-                workspace.write(target, write)
-            } catch (e: Exception) {
-                FileTrees.delete(target)
-                throw e
-            }
+            val (target, _) = createNew(workspace.resolve(INBOX), name, write)
             attachment(target, mime)
         }
 
@@ -322,6 +309,9 @@ class WorkspaceRepository @Inject constructor(
         /** Where attachments go, inside the chat's root. */
         const val INBOX = "inbox"
 
+        /** Names [createNew] tries when each one it picks is taken before it can create it. */
+        const val MAX_NAME_TRIES = 100
+
         /** Attached photos are saved as JPEG at this quality. */
         const val JPEG_QUALITY = 85
     }
@@ -338,6 +328,30 @@ class WorkspaceRepository @Inject constructor(
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null
         }?.replace('/', '_')
+
+    /**
+     * Writes a new file into [dir] with [block], named [name] or the next free "name (n)", never through a link
+     * (Workspace.write). It's created exclusively (`O_EXCL`): a name something else takes between the choice and the
+     * create is skipped for the next one, so [block] only ever writes into a file this call made. When [block]
+     * throws, that file is removed; nothing else is.
+     */
+    private fun <T> createNew(dir: File, name: String, block: (java.io.OutputStream) -> T): Pair<File, T> {
+        var attempts = 0
+        while (true) {
+            val target = uniqueFile(dir, name)
+            var created = false
+            try {
+                val result = workspace.write(target, createNew = true) { out ->
+                    created = true
+                    block(out)
+                }
+                return target to result
+            } catch (e: Exception) {
+                if (created) FileTrees.delete(target)
+                if (created || e !is java.nio.file.FileAlreadyExistsException || ++attempts >= MAX_NAME_TRIES) throw e
+            }
+        }
+    }
 
     private fun uniqueFile(dir: File, name: String): File {
         dir.mkdirs()

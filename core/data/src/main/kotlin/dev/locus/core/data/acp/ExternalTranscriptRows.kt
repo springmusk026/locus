@@ -71,10 +71,16 @@ internal class ExternalTranscriptRows(private val dao: ExternalAgentChatDao, pri
 
     suspend fun forget(chatId: String) = fullTexts.delete(chatId)
 
-    /** Full texts of chats that are gone (a restored backup, a delete cut short), cleared once a run. */
-    fun sweepOnce() {
+    /**
+     * Full texts of chats that are gone (a restored backup, a delete cut short), cleared once a run, and then [alsoSweep]
+     * (the chats' copies of Linux files, [AgentFileResolver.sweep]).
+     */
+    fun sweepOnce(alsoSweep: suspend () -> Unit = {}) {
         if (!swept.compareAndSet(false, true)) return
-        scope.launch { runCatching { fullTexts.sweep { id -> dao.transcriptBytes(id) != null } } }
+        scope.launch {
+            runCatching { fullTexts.sweep { id -> dao.transcriptBytes(id) != null } }
+            runCatching { alsoSweep() }
+        }
     }
 
     private companion object {
