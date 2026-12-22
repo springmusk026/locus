@@ -67,6 +67,9 @@ class FakeStdioServer(
     /** A tools/call reply's `content` for a tool, in place of the usual answer; null: the usual answer. */
     @Volatile var content: (tool: String) -> kotlinx.serialization.json.JsonArray? = { null }
 
+    /** The error message the unlisted `fail` tool answers with, given the server's environment. */
+    @Volatile var failMessage: (Map<String, String>) -> String = { env -> "Bad credentials: " + env.values.joinToString(" ") }
+
     /** Every line the client wrote, across processes. */
     val received = CopyOnWriteArrayList<String>()
     private val listCount = AtomicInteger()
@@ -201,7 +204,7 @@ class FakeStdioServer(
                                 // Not listed: an error reply that quotes the server's own key.
                                 "fail" -> send(buildJsonObject {
                                     put("jsonrpc", "2.0"); put("id", id)
-                                    putJsonObject("error") { put("code", -32000); put("message", "Bad credentials: " + env.values.joinToString(" ")) }
+                                    putJsonObject("error") { put("code", -32000); put("message", failMessage(env)) }
                                 })
                                 else -> send(text(id, args["text"]?.jsonPrimitive?.content.orEmpty()))
                             }
