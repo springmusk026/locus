@@ -3,6 +3,8 @@ package dev.locus.feature.settings.ondevice
 import dev.locus.core.ui.onDeviceDescriptionText
 import android.content.res.Configuration
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -273,15 +275,16 @@ private fun Header(state: DetailUiState, info: ModelInfo) {
 @Composable
 private fun FitBanners(state: DetailUiState) {
     val fitBanner = state.fit == Fit.Tight || state.fit == Fit.TooLarge
-    if (fitBanner) {
-        Banner(
-            text = fitSentence(state.fit, state.installed?.ramBytes ?: state.selectedOption?.ramBytes, state.memory),
-            tone = if (state.fit == Fit.TooLarge) Tone.Critical else Tone.Caution,
-            title = stringResource(state.fit.labelRes),
-            modifier = Modifier.padding(top = Spacing.md),
-        )
+    Column(Modifier.padding(top = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        if (fitBanner) {
+            Banner(
+                text = fitSentence(state.fit, state.installed?.ramBytes ?: state.selectedOption?.ramBytes, state.memory),
+                tone = if (state.fit == Fit.TooLarge) Tone.Critical else Tone.Caution,
+                title = stringResource(state.fit.labelRes),
+            )
+        }
+        state.background?.let { BackgroundMemoryBanner(it, titled = !fitBanner) }
     }
-    state.background?.let { BackgroundMemoryBanner(it, titled = !fitBanner, Modifier.padding(top = if (fitBanner) Spacing.sm else Spacing.md)) }
 }
 
 @Composable

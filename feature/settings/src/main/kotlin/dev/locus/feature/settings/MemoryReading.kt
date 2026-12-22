@@ -22,9 +22,9 @@ internal data class MemoryReading(
          * pages) plus `VmSwap` (swapped out, zram on Android), both in kB. Null when either line is missing or garbled.
          */
         fun anonymousFromStatus(status: String): Long? {
-            val anon = kilobytes(status, "RssAnon") ?: return null
-            val swap = kilobytes(status, "VmSwap") ?: return null
-            return (anon + swap) * KIB
+            val anon = kilobytes(status, "RssAnon")
+            val swap = kilobytes(status, "VmSwap")
+            return if (anon == null || swap == null) null else (anon + swap) * KIB
         }
 
         private fun kilobytes(status: String, key: String): Long? =
