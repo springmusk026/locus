@@ -79,6 +79,7 @@ internal fun BackupRoute(
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { viewModel.pickedRestoreFile(it) }
     // Saved: turning the phone mid-way keeps the password sheet open; its fields are kept by the view model.
     var askPassword by rememberSaveable { mutableStateOf(false) }
+    val recoveryActions = rememberRecoveryActions(viewModel, state.recovery)
 
     BackupSettings(
         state = state,
@@ -95,6 +96,7 @@ internal fun BackupRoute(
         onSuggestMemories = onSuggestMemories,
         autoBackup = autoState.copy(notificationsOff = notificationsOff),
         autoBackupActions = autoController.actions,
+        recoveryActions = recoveryActions,
     )
     AutoBackupSheets(autoController)
 
@@ -140,10 +142,14 @@ internal fun BackupSettings(
     /** Automatic backups (docs/design/backup.md); null leaves the section out. */
     autoBackup: AutoBackupUiState? = null,
     autoBackupActions: AutoBackupActions = AutoBackupActions.None,
+    /** Saving and deleting the earlier backups kept after a failed backup ([BackupUiState.recovery]). */
+    recoveryActions: RecoveryActions = RecoveryActions.None,
 ) {
     val estimate = state.estimate
     val busy = state.backupProgress != null
     SettingsPageScaffold(stringResource(R.string.settings_backup_title), onBack) {
+        // First: while it is kept, the only copy of an earlier backup may be this one, inside Locus.
+        recoverySection(state.recovery, recoveryActions)
         item { SectionLabel(stringResource(R.string.settings_backup_section), SectionPadding) }
         item {
             CardGroup {
