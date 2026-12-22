@@ -409,8 +409,11 @@ class LocalMcpServers(
     private fun tailNote(tail: String, id: String) =
         if (tail.isBlank()) " It printed nothing to stderr." else "\nLast stderr output:\n" + McpErrors.server(tail.takeLast(1_500), id)
 
-    private fun scrub(text: String, launch: LocalLaunch): String =
-        launch.env.values.filter { it.length >= MIN_SECRET }.sortedByDescending { it.length }.fold(text) { acc, v -> acc.replace(v, "[secret]") }
+    private fun scrub(text: String, launch: LocalLaunch): String {
+        val values = launch.env.values.filter { it.length >= MIN_SECRET }.sortedByDescending { it.length }
+        // One split by characters a person can't see first (#836).
+        return values.fold(dev.locus.core.model.SplitSecrets.values(text, values, "[secret]", MIN_SECRET)) { acc, v -> acc.replace(v, "[secret]") }
+    }
 
     private companion object {
         /** Shorter values aren't treated as secrets: they'd match ordinary text. */

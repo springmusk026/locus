@@ -1,5 +1,6 @@
 package dev.locus.core.agent
 
+import dev.locus.core.model.SplitSecrets
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -30,18 +31,37 @@ class SecretScrubber(
     /** What a pattern's match becomes: [SECRET], or a chat export's own `[redacted]`. */
     patternLabel: String = SECRET,
 ) {
-    private val patterns: List<Pair<Regex, String>> = patternsFor(patternLabel)
+    private val patterns: List<Rule> = patternsFor(patternLabel)
 
     /** Longest first, so a value is replaced before any shorter value inside it. */
     private val secrets: List<String> = known.flatMap(::candidates).filter { it.isNotBlank() }.distinct().sortedByDescending { it.length }
 
-    /** [text] with every known secret and credential-looking token replaced. */
+    /** Whether a vault value holds a character a person can't see, so text without it must be searched too. */
+    private val secretsHide = secrets.any(SplitSecrets::hasInvisible)
+
+    /**
+     * [text] with every known secret and credential-looking token replaced. One split by characters a person can't
+     * see (`sk-ab<U+200B>cd…`) is replaced too ([SplitSecrets], #836), and nothing else in the text changes; text without
+     * such a character goes the way it always has.
+     */
     fun scrub(text: String): String {
-        var out = text
+        // Split ones first: the exact pass would otherwise replace the part before the invisible character and leave
+        // the rest, which no pattern sees as a secret any more. Without such a character both return the text as it is.
+        val split = secretsHide || SplitSecrets.hasInvisible(text)
+        var out = if (split) SplitSecrets.values(text, secrets, vaultLabel, MIN_VALUE) else text
         for (s in secrets) if (out.contains(s)) out = out.replace(s, vaultLabel)
-        for ((pattern, replacement) in patterns) out = pattern.replace(out, replacement)
+        for (rule in patterns) {
+            if (split) out = SplitSecrets.pattern(out, rule.regex, rule.keep, rule.rest)
+            out = rule.regex.replace(out, rule.replacement)
+        }
         return out
     }
+
+    /**
+     * A credential pattern and its [replacement] (a regex template); for a split match, the groups up to [keep] stay
+     * and [rest] replaces what follows them, which is what [replacement] does.
+     */
+    private class Rule(val regex: Regex, val replacement: String, val keep: Int, val rest: String)
 
     /**
      * [element] with attachment payloads replaced by labels and every string [scrub]bed. Object keys
@@ -294,10 +314,14 @@ class SecretScrubber(
         )
 
         /** Credentials found by the words around them, then the shapes; each match becomes [label]. */
-        private fun patternsFor(label: String): List<Pair<Regex, String>> {
+        private fun patternsFor(label: String): List<Rule> {
             val l = Regex.escapeReplacement(label)
-            return listOf(BEARER to "$1 $l", CREDENTIAL to "$1$2$l", AWS_LABELLED to "$1$2$l", AWS_SECRET_KEY to "$1$2$l") +
-                TOKEN_SHAPES.map { it to l }
+            return listOf(
+                Rule(BEARER, "$1 $l", 1, " $label"),
+                Rule(CREDENTIAL, "$1$2$l", 2, label),
+                Rule(AWS_LABELLED, "$1$2$l", 2, label),
+                Rule(AWS_SECRET_KEY, "$1$2$l", 2, label),
+            ) + TOKEN_SHAPES.map { Rule(it, l, 0, label) }
         }
 
         /**
