@@ -141,6 +141,10 @@ class MainActivity : ComponentActivity() {
     /** The intents not handled yet, kept across recreation and process death (see [PendingIntents]). */
     private val launches: LaunchIntentsViewModel by viewModels()
 
+    /** The launch intent's extras never seed a ViewModel's saved state: another app chooses them ([withoutLaunchExtras]). */
+    override val defaultViewModelCreationExtras: androidx.lifecycle.viewmodel.CreationExtras
+        get() = withoutLaunchExtras(super.defaultViewModelCreationExtras)
+
     @Inject lateinit var terminals: TerminalSessions
 
     @Inject lateinit var appLock: AppLock

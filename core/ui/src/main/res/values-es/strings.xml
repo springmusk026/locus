@@ -704,6 +704,8 @@
     <string name="ui_catalog_mcp_memory_name">Grafo de conocimiento</string>
     <string name="ui_connector_remote_description">Servidor MCP en %1$s</string>
     <string name="ui_connector_local_description">Servidor MCP local: %1$s</string>
+    <string name="ui_connector_local_server_description">Servidor MCP local, en Linux.</string>
+    <string name="ui_connector_remote_unnamed_description">Servidor MCP.</string>
     <string name="ui_connector_home_assistant_full">Tu Home Assistant, con acceso completo (todos los conjuntos de herramientas que activaste).</string>
     <string name="ui_connector_home_assistant_assist">Tu Home Assistant: los dispositivos que expusiste a Assist.</string>
     <string name="ui_models_browser_title">Modelos en el selector</string>
@@ -828,6 +830,7 @@
     <string name="ui_agent_error_mcp_response_unexpected_server">La respuesta de inicio de sesión vino de un servidor inesperado; se ignoró.</string>
     <string name="ui_agent_error_mcp_response_no_issuer">A la respuesta de inicio de sesión le falta su emisor; se ignoró.</string>
     <string name="ui_agent_error_mcp_not_completed">No se completó el inicio de sesión: %1$s.</string>
+    <string name="ui_agent_error_sign_in_no_reason">No se completó el inicio de sesión y el servidor de inicio de sesión no dio ningún motivo. Inténtalo de nuevo.</string>
     <string name="ui_agent_error_mcp_no_code">El inicio de sesión no devolvió ningún código de autorización.</string>
     <string name="ui_agent_error_mcp_expired">El inicio de sesión caducó. Vuelve a iniciar sesión en Biblioteca → Conectores.</string>
     <string name="ui_agent_error_mcp_no_access_token">El servidor no devolvió ningún token de acceso.</string>

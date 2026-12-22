@@ -6,8 +6,8 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * A web page a turn read or found, for the Sources row under its reply (docs/design/web-sources.md). [url] is the
- * address as the call or result had it, [host] the site it is on (without `www.`), [title] the page's title when
- * the result carried one.
+ * address as the call or result had it, [host] the site it is on (without `www.`) as it is shown ([HostDisplay]: a
+ * label that could pass for another is in its `xn--` form), [title] the page's title when the result carried one.
  */
 data class WebSource(val url: String, val host: String, val title: String?)
 
@@ -104,7 +104,7 @@ object WebSources {
         // A page on this phone or the home network isn't a source to show (or to open from a tap).
         return LocalNetwork.plainHostOf(u)
             ?.takeIf { u.length <= MAX_URL && it.isNotEmpty() && key(u) != null && !LocalNetwork.isLoopback(it) && !LocalNetwork.isLocalHost(it) }
-            ?.let { WebSource(u, it.removePrefix("www."), tidy(title, u)) }
+            ?.let { WebSource(u, HostDisplay.of(it.removePrefix("www.")).text, tidy(title, u)) }
     }
 
     private fun tidy(title: String?, url: String): String? =

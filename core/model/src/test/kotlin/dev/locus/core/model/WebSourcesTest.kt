@@ -278,4 +278,11 @@ class WebSourcesTest {
         val sources = WebSources.of(listOf(fetch("http://example.com/a", "Page A"), search("Page A" to "https://example.com/a")))
         assertEquals(listOf(WebSource("https://example.com/a", "example.com", "Page A")), sources)
     }
+
+    @Test
+    fun `a host that could pass for another is shown in its xn-- form, the address as it was`() {
+        val url = "https://www.\u0430pple.com/login"
+        val sources = WebSources.of(listOf(fetch(url, "Apple"), search("B\u00FCcher" to "https://b\u00FCcher.de/")))
+        assertEquals(listOf(WebSource(url, "xn--pple-43d.com", "Apple"), WebSource("https://b\u00FCcher.de/", "b\u00FCcher.de", "B\u00FCcher")), sources)
+    }
 }

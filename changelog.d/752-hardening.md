@@ -1,0 +1,6 @@
+### Security
+- **MCP server details stay private.** The description Locus writes for an MCP server now names only its host, and never the command of a server that runs in Linux. An address with a user name or password in it is refused when you or the agent add a server: use the token field instead. Servers you already saved keep working. A backup without keys and passwords also leaves keys out of a connector's description, command and arguments. Not yet tried on a phone. (#752)
+- **Look-alike web addresses are easier to spot.** When a site's name uses letters that can pass for others, the Sources row and the link sheet show its plain `xn--` form, and the sheet says why. Not yet tried on a phone. (#752)
+- **Other apps can't fill the list of waiting shares.** What another app adds when it opens Locus is no longer read as saved work, and can't stop Locus from starting. Not yet tried on a phone. (#752)
+- **Link-safe text covers more dot characters.** Link-safe messages sent to your chat channels now also break up web addresses written entirely in Chinese, Japanese or Korean characters. Ordinary sentences stay as written. Not yet tried on a phone. (#752)
+- **Sign-in errors are cleaned up.** A reason given by an MCP or ChatGPT sign-in server is cut to 200 characters, without credentials or hidden characters. Not yet tried on a phone. (#752)
