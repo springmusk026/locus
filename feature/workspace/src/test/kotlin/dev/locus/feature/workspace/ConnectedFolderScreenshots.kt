@@ -56,13 +56,13 @@ class ConnectedFolderScreenshots : ScreenshotTest() {
     }
 
     private fun vm(g: TestGraph): WorkspaceViewModel {
-        val vm = WorkspaceViewModel(g.workspaceRepository, g.workspace, g.io, folders = g.connectedFolders)
+        val vm = main.own(WorkspaceViewModel(g.workspaceRepository, g.workspace, g.io, folders = g.connectedFolders))
         vm.uiState.await { !it.loading && it.connected.size == 2 && it.connected.all { r -> r.status != null } }
         return vm
     }
 
     private fun screen(g: TestGraph, vm: WorkspaceViewModel): @androidx.compose.runtime.Composable () -> Unit = {
-        WithViewModels(LinuxViewModel(g.linuxSetup, g.linux, g.settingsRepository, g.io) {}) { Settled { WorkspaceRoute(onBack = {}, onOpenHealth = {}, viewModel = vm) } }
+        WithViewModels(main.own(LinuxViewModel(g.linuxSetup, g.linux, g.settingsRepository, g.io) {})) { Settled { WorkspaceRoute(onBack = {}, onOpenHealth = {}, viewModel = vm) } }
     }
 
     @Test
@@ -74,7 +74,7 @@ class ConnectedFolderScreenshots : ScreenshotTest() {
     @Test
     fun noConnectedFolders() {
         val g = TestGraph(scope, dispatcher = Dispatchers.Unconfined)
-        val vm = WorkspaceViewModel(g.workspaceRepository, g.workspace, g.io, folders = g.connectedFolders)
+        val vm = main.own(WorkspaceViewModel(g.workspaceRepository, g.workspace, g.io, folders = g.connectedFolders))
         vm.uiState.await { !it.loading }
         snap("workspace-connected-folders-none", heightDp = 1300, content = screen(g, vm))
     }

@@ -2802,6 +2802,26 @@
     <string name="chat_sources_open">Abrir %1$s, %2$s</string>
     <string name="chat_sources_show">Mostrar fontes</string>
     <string name="chat_sources_hide">Ocultar fontes</string>
+    <!-- Quote part of a reply (docs/design/quote-reply.md) -->
+    <string name="chat_quote_action">Citar</string>
+    <string name="chat_quote_reply">Citar resposta</string>
+    <string name="chat_quote_added">Citação adicionada</string>
+    <string name="chat_quote_full">Uma mensagem pode citar até %1$d trechos.</string>
+    <string name="chat_quote_shortened_notice">Trecho longo: só o início e o fim foram citados.</string>
+    <string name="chat_quote_shortened">Encurtada</string>
+    <string name="chat_quote_shortened_counts">Encurtada: %1$s caracteres do meio foram omitidos para ficar com %2$s no total.</string>
+    <string name="chat_quote_omitted_line">[… %1$s caracteres omitidos …]</string>
+    <string name="chat_quote_remove">Remover a citação “%1$s”</string>
+    <string name="chat_quote_remove_button">Remover</string>
+    <string name="chat_quote_done">Concluído</string>
+    <string name="chat_quote_sheet_title">Trecho citado</string>
+    <string name="chat_quote_comment_placeholder">Seu comentário sobre este trecho</string>
+    <string name="chat_quote_open">Mostrar o trecho e comentar</string>
+    <string name="chat_quote_numbered">[%1$d] %2$s</string>
+    <string name="chat_quote_show_all">Mostrar tudo</string>
+    <string name="chat_quote_show_less">Mostrar menos</string>
+    <string name="chat_home_draft_quote">Citação</string>
+    <string name="chat_receipt_source_quoted_replies">respostas citadas</string>
     <string name="chat_tool_picture_only_you">Só você pode ver esta imagem. Ela não foi enviada ao modelo.</string>
     <string name="chat_tool_pictures_only_you">Só você pode ver estas imagens. Elas não foram enviadas ao modelo.</string>
     <plurals name="chat_tool_pictures_too_large">
@@ -2828,5 +2848,49 @@
         <item quantity="one">%1$d imagem não mostrada: o Locus não conseguiu guardar uma cópia</item>
         <item quantity="many">%1$d imagens não mostradas: o Locus não conseguiu guardar uma cópia</item>
         <item quantity="other">%1$d imagens não mostradas: o Locus não conseguiu guardar uma cópia</item>
+    </plurals>
+    <string name="chat_tool_links_heading">Links do servidor. O Locus não os abriu.</string>
+    <string name="chat_tool_link_open">Abrir link</string>
+    <string name="chat_tool_link_label">%1$s, link, %2$s</string>
+    <string name="chat_tool_link_not_web">%1$s: %2$s (não é um link da web, então não pode ser aberto aqui)</string>
+    <plurals name="chat_tool_links_not_shown">
+        <item quantity="one">Mais %1$d link não mostrado: mais de %2$d em um resultado</item>
+        <item quantity="many">Mais %1$d links não mostrados: mais de %2$d em um resultado</item>
+        <item quantity="other">Mais %1$d links não mostrados: mais de %2$d em um resultado</item>
+    </plurals>
+    <plurals name="chat_tool_files_too_large">
+        <item quantity="one">%1$d arquivo não salvo: maior que %2$d MB</item>
+        <item quantity="many">%1$d arquivos não salvos: maiores que %2$d MB</item>
+        <item quantity="other">%1$d arquivos não salvos: maiores que %2$d MB</item>
+    </plurals>
+    <plurals name="chat_tool_files_broken">
+        <item quantity="one">%1$d arquivo não salvo: não dá para ler</item>
+        <item quantity="many">%1$d arquivos não salvos: não dá para ler</item>
+        <item quantity="other">%1$d arquivos não salvos: não dá para ler</item>
+    </plurals>
+    <plurals name="chat_tool_files_too_many">
+        <item quantity="one">%1$d arquivo não salvo: mais de %2$d em um resultado</item>
+        <item quantity="many">%1$d arquivos não salvos: mais de %2$d em um resultado</item>
+        <item quantity="other">%1$d arquivos não salvos: mais de %2$d em um resultado</item>
+    </plurals>
+    <plurals name="chat_tool_files_no_room">
+        <item quantity="one">%1$d arquivo não salvo: a pasta de arquivos de conectores está cheia (%2$d MB)</item>
+        <item quantity="many">%1$d arquivos não salvos: a pasta de arquivos de conectores está cheia (%2$d MB)</item>
+        <item quantity="other">%1$d arquivos não salvos: a pasta de arquivos de conectores está cheia (%2$d MB)</item>
+    </plurals>
+    <plurals name="chat_tool_files_write_failed">
+        <item quantity="one">%1$d arquivo não salvo: não foi possível gravá-lo</item>
+        <item quantity="many">%1$d arquivos não salvos: não foi possível gravá-los</item>
+        <item quantity="other">%1$d arquivos não salvos: não foi possível gravá-los</item>
+    </plurals>
+    <plurals name="chat_tool_files_read_only">
+        <item quantity="one">%1$d arquivo não salvo: esta execução não pode gravar no espaço de trabalho</item>
+        <item quantity="many">%1$d arquivos não salvos: esta execução não pode gravar no espaço de trabalho</item>
+        <item quantity="other">%1$d arquivos não salvos: esta execução não pode gravar no espaço de trabalho</item>
+    </plurals>
+    <plurals name="chat_tool_files_secret">
+        <item quantity="one">%1$d arquivo não salvo: contém um dos valores secretos deste conector</item>
+        <item quantity="many">%1$d arquivos não salvos: contêm um dos valores secretos deste conector</item>
+        <item quantity="other">%1$d arquivos não salvos: contêm um dos valores secretos deste conector</item>
     </plurals>
 </resources>

@@ -28,6 +28,7 @@ class LocalMcpToolsTest {
     @After
     fun cleanup() {
         scope.cancel()
+        FakeStdioServer.stopAll()
     }
 
     private fun args(vararg pairs: Pair<String, Any>) = JsonObject(

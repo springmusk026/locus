@@ -37,10 +37,11 @@ object AgentTitles {
     /**
      * The chat's name from what the user wrote ([userTexts], oldest first): the first line of the first message that
      * isn't small talk ([HelperModel.isSmallTalk]: "hi", "thanks"), else of the first message while that's all there
-     * is. Null when there's nothing better to say (only small talk after the first message).
+     * is. Null when there's nothing better to say (only small talk after the first message). A message that starts with
+     * quoted passages (`>` lines, docs/design/quote-reply.md) is named from what follows them: the quote is the reply's.
      */
     fun fromUserWords(userTexts: List<String>): String? {
-        val texts = userTexts.map { it.trim() }.filter { it.isNotEmpty() }
+        val texts = userTexts.map { it.lines().dropWhile { line -> line.isBlank() || line.trimStart().startsWith(">") }.joinToString("\n").trim() }.filter { it.isNotEmpty() }
         val substantive = texts.firstOrNull { !HelperModel.isSmallTalk(it) }
         return (substantive ?: texts.singleOrNull())?.let(::firstLine)
     }
@@ -60,10 +61,13 @@ object AgentTitles {
 
     /**
      * The messages the user typed in Locus (they have a time), oldest first: not those an agent replayed from an
-     * earlier session, which the agent wrote down and may have added to.
+     * earlier session, which the agent wrote down and may have added to. Without the replies they quoted.
      */
     fun typedTexts(transcript: ExternalTranscript): List<String> =
-        transcript.items.filterIsInstance<ExternalItem.User>().filter { it.at > 0 }.map { it.text }
+        transcript.items.filterIsInstance<ExternalItem.User>().filter { it.at > 0 }.map { withoutQuotes(it.text) }
+
+    /** [text] without its `>` lines: passages quoted from a reply aren't the user's words (docs/design/quote-reply.md). */
+    private fun withoutQuotes(text: String): String = text.lines().filterNot { it.trimStart().startsWith(">") }.joinToString("\n").trim()
 
     /** The user's own words for a helper-model title: never the agent's replies, which may hold code or secrets. */
     fun userExcerpt(userTexts: List<String>): String =

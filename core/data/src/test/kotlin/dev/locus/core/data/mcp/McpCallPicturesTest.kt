@@ -41,6 +41,7 @@ class McpCallPicturesTest {
 
     @After
     fun cleanup() {
+        FakeStdioServer.stopAll()
         // Stopped, so no reader thread stays blocked on its pipes after the test.
         runBlocking { g.localMcp.stop("charts") }
         scope.cancel()
