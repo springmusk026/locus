@@ -15,7 +15,7 @@ internal class HostFinder(private val trusted: Set<String>) {
     /** What [text] still holds that isn't on a trusted host: hosts, IPv4 addresses and schemes; empty when it is safe. */
     fun find(text: String): List<String> = readings(text).flatMap { read ->
         val rest = withoutTrusted(read)
-        words(rest).flatMap(::hosts) + SCHEME.findAll(rest).map { "scheme ${it.value}" }
+        words(rest).flatMap { it.split(EMPTY_LABEL) }.flatMap(::hosts) + SCHEME.findAll(rest).map { "scheme ${it.value}" }
     }.distinct()
 
     private fun readings(text: String): Set<String> {
@@ -108,6 +108,8 @@ internal class HostFinder(private val trusted: Set<String>) {
         private const val IPV4_PARTS = 4
         private const val MAX_LABEL = 63
         private val REFERENCE = Regex("&#(?:([0-9]{1,7})|[xX]([0-9A-Fa-f]{1,6}));?")
+        /** Two dots or more in a row: no host goes on past an empty label. */
+        private val EMPTY_LABEL = Regex("(?<=[.\u3002\uFF0E\uFF61])(?=[.\u3002\uFF0E\uFF61])")
         private val PAST_ASCII = Regex("[^\\x00-\\x7F]+")
         /** Named references that fold to letters, digits or nothing. */
         private val NAMES = mapOf(

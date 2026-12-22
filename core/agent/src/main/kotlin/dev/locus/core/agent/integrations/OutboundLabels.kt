@@ -64,11 +64,11 @@ internal object OutboundLabels {
     fun mayEndHost(label: String): Boolean {
         val lead = tldLength(label)
         val letters = label.take(lead)
-        val script = letters.takeWhile { group(it) == group(letters[0]) || Character.getType(it) in MARKS }
-        val unmarked = script.takeWhile { Character.getType(it) !in MARKS }
+        // Every place a word may end in it: at a mark, and where the group of letters changes.
+        val ends = (1..lead).filter { it == lead || Character.getType(letters[it]) in MARKS || group(letters[it]) != group(letters[it - 1]) }
         val unknown = OutboundView.OPAQUE in label
         return unknown || label.startsWith("xn--", ignoreCase = true) || PublicSuffixes.isTopLevelDomain(label) ||
-            lead > 0 && listOf(letters, script, unmarked).any(PublicSuffixes::isTopLevelDomain)
+            ends.any { PublicSuffixes.isTopLevelDomain(letters.take(it)) }
     }
 
     /** The letters [c] is grouped with where a word may end: plain ASCII, surrogate pairs, CJK, or its own script. */
