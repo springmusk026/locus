@@ -1160,12 +1160,12 @@ class AgentLoop(
     /**
      * The run just moved from a model that compacted by [before] to a backup (#765). A background summary still out is
      * dropped: it would be waited for on the model that just failed. So is one that came back when the backup compacts
-     * later: by then too much would follow it, and it would keep the backup's own from starting. One that came back for
-     * a backup that compacts no later is kept for the threshold.
+     * later: by then too much would follow it, and it would keep the backup's own from starting. So is one that failed,
+     * for the same reason. One that came back for a backup that compacts no later is kept for the threshold.
      */
     private suspend fun FlowCollector<AgentEvent>.dropStaleEarly(s: StepRun, before: CompactionSetup?): Unit = with(s) {
         val now = serving.compaction?.limit ?: Int.MAX_VALUE
-        if (early.done && now <= (before?.limit ?: 0)) return
+        if (early.succeeded && now <= (before?.limit ?: 0)) return
         unused(early.leftover())
         early.tried = false
     }
@@ -1518,6 +1518,10 @@ class AgentLoop(
 
         /** Whether it came back (or failed) already. */
         val done: Boolean get() = pending?.job?.isCompleted == true
+
+        /** Whether it came back with a reply; one that failed has nothing to keep. */
+        @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+        val succeeded: Boolean get() = pending?.job?.let { it.isCompleted && it.getCompleted().isSuccess } == true
 
         /**
          * [estimate] is what the request costs if it's cancelled before its usage comes back: the provider read the

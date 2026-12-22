@@ -169,7 +169,7 @@ class FallbackCompactionTest {
     }
 
     /** Answers a summary request (its last message is the prompt) after [delayMs], and the run's own steps from [steps]. */
-    private class Early(private val delayMs: Long, private val summary: AssistantTurn, vararg steps: Any) : ChatModel {
+    private class Early(private val delayMs: Long, private val summary: Any, vararg steps: Any) : ChatModel {
         private val steps = ArrayDeque(steps.toList())
         var summaries = 0
         override val format = ApiFormat.OPENAI_CHAT
@@ -177,7 +177,8 @@ class FallbackCompactionTest {
             if (request.messages.last().text == PROMPT) {
                 summaries++
                 delay(delayMs)
-                emit(ChatEvent.Completed(summary))
+                if (summary is Throwable) throw summary
+                emit(ChatEvent.Completed(summary as AssistantTurn))
             } else {
                 delay(STEP_MS)
                 when (val next = steps.removeFirst()) {
@@ -227,6 +228,18 @@ class FallbackCompactionTest {
         assertTrue(testScheduler.currentTime < 1_000_000, "waited for the failed model: ${testScheduler.currentTime} ms")
         assertEquals("b", events.filterIsInstance<AgentEvent.Compacted>().single().providerId)
         assertEquals(1, events.count { it is AgentEvent.SummaryUnused })
+    }
+
+    @Test
+    fun `a summary that failed with the model doesn't stop an equal backup from starting its own`() = runTest {
+        val primary = Early(delayMs = 1, quota, touch("c1", 720), quota)
+        val backup = Early(delayMs = 1, summary, touch("c2", 700), touch("c3", 850), done)
+        val store = Store().apply { messages += task }
+        val events = earlyLoop(primary, backup, backupWindow = 1_000, store).run(conversation, listOf(task)).toList()
+
+        assertIs<Outcome.Completed>(events.filterIsInstance<AgentEvent.Finished>().single().outcome)
+        val stored = store.messages.flatMap { it.parts }.filterIsInstance<Part.Checkpoint>().single()
+        assertTrue(stored.coversUpTo != null, "the backup's own early summary was used at the threshold")
     }
 
     private companion object {
