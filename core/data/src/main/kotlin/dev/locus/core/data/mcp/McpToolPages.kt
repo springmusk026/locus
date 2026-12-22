@@ -104,8 +104,8 @@ object McpToolPages {
         val read = progress.pages
         // Locus's own errors after a retry (an expired sign-in, a failed connect, a server that crashed again) aren't a
         // page the server failed to send: they fail the listing as before.
-        val pageFailed = generateSequence(e) { it.cause }.any { it === progress.failure }
-        if (e is CancellationException || e !is Exception || read.isEmpty() || !pageFailed) return null
+        val pageFailed = e is Exception && e !is CancellationException && generateSequence<Throwable>(e) { it.cause }.any { it === progress.failure }
+        if (!pageFailed || read.isEmpty()) return null
         val reason = ServerReason.clean(scrub(e.message?.takeIf { it.isNotBlank() } ?: e::class.simpleName.orEmpty()))
         return McpToolList(keep(read, earlier), McpListing.Partial(McpListing.Why.PAGE_FAILED, read.sumOf { it.size }, reason))
     }
