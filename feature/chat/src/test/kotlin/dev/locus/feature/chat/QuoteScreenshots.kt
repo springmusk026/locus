@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
@@ -62,7 +63,7 @@ class QuoteScreenshots : ScreenshotTest() {
     @Test
     fun cards() = snap("quote-cards", heightDp = 420) {
         Surface(color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.padding(16.dp).fillMaxWidth().floatingSurface()) { ComposerQuoteCards(ComposerQuotes(several, null, QuoteActions()), FocusRequester()) }
+            Column(Modifier.padding(16.dp).fillMaxWidth().floatingSurface()) { ComposerQuoteCards(ComposerQuotes(several, null, QuoteActions()), remember { FocusRequester() }) }
         }
     }
 
