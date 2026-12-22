@@ -247,7 +247,9 @@ class RemoteExecution @Inject constructor(
             }
             RemoteRun(
                 end.exitCode, scrubber.scrub(log.text()), stillRunning = false, jobId = id, durationMs = duration,
-                syncNote = important(target, upReport, down, "The command ran") + upNote(upReport) + " " + downNote(down, target), attached = attached,
+                syncNote = important(target, upReport, down, "The command ran") + upNote(upReport) + " " +
+                    downNote(down.copy(blocked = down.blocked - upReport.blocked.toSet()), target),
+                attached = attached,
                 savedTo = saved, savedBytes = saved?.length() ?: 0, savedCapped = log.capped,
             )
         } finally {
@@ -498,7 +500,7 @@ class RemoteExecution @Inject constructor(
         val (afterUp, up) = syncer(fs, target.localFolder, target.folder, store.journal(base), conflictsOf(target)).up(base, local, onProgress)
         val saved = store.save(afterUp)
         val down = syncDown(fs, target, null, "", store to saved)
-        return up.copy(pulled = down.pulled, conflicts = down.conflicts) to store
+        return up.copy(pulled = down.pulled, conflicts = down.conflicts, blocked = (up.blocked + down.blocked).distinct()) to store
     }
 
     private suspend fun syncer(
@@ -557,6 +559,12 @@ class RemoteExecution @Inject constructor(
         r.keptOnMachine.takeIf { it.isNotEmpty() }?.let {
             append(" Not copied over, as the machine already has a file there that Locus hadn't synced: its copy was kept (if the phone's differed, the phone's is in the workspace trash): ${shown(it)}.")
         }
+        r.blocked.takeIf { it.isNotEmpty() }?.let {
+            append(
+                " Not copied, and nothing was changed on either side, as the machine has a file where the phone has a folder of the same name " +
+                    "(or the other way round), or the names differ only in case and the machine's disk ignores case: ${shown(it)}. Tell the user.",
+            )
+        }
         swappedNote(r)
     }
 
@@ -577,6 +585,12 @@ class RemoteExecution @Inject constructor(
         }
         (r.refused - r.swapped.toSet()).takeIf { it.isNotEmpty() }?.let {
             append(" Left on ${target.alias}, as their names or places on the phone aren't safe (a `..` name, or a link on the way): ${shown(it)}.")
+        }
+        r.blocked.takeIf { it.isNotEmpty() }?.let {
+            append(
+                " Not brought back, and nothing was changed on either side, as the phone has a file where ${target.alias} has a folder of the same name " +
+                    "(or the other way round) with changes Locus can't put aside: ${shown(it)}. Tell the user.",
+            )
         }
         swappedNote(r)
         append(" Build outputs and dependency folders (build/, node_modules/, …) stay on ${target.alias}; copy one back with sftp_download.")

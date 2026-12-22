@@ -24,11 +24,15 @@ internal class SyncSettle(private val sync: RemoteSync, private val journal: Syn
         data object Settled : Outcome
     }
 
-    suspend fun settle(state: SyncState): SyncState {
-        if (state.pending.isEmpty()) return state
+    suspend fun settle(loaded: SyncState): SyncState {
+        if (loaded.pending.isEmpty()) return loaded
+        // Renames first, one by one: the other intents' paths may be under their new names.
+        val state = SyncCaseRename(sync, journal).settle(loaded)
+        // Paths with a part of the same fold as another known or uploaded one's: those are checked for their spelling.
+        val twins = RemoteNames.suspects(state.files.keys + state.pending.filterValues { it.kind == SyncState.Pending.Kind.UPLOAD }.keys)
         val outcomes = ConcurrentHashMap<String, Outcome>()
         SftpTransfer.forEachConcurrent(state.pending.entries.toList(), SftpTransfer.PARALLEL_REQUESTS) { (path, intent) ->
-            outcomes[path] = outcome(path, intent)
+            outcomes[path] = outcome(path, intent, Known(state.files, twins))
         }
         val files = state.files.toMutableMap()
         for ((path, intent) in state.pending) {
@@ -50,12 +54,16 @@ internal class SyncSettle(private val sync: RemoteSync, private val journal: Syn
         return state.copy(files = files, pending = emptyMap())
     }
 
-    private suspend fun outcome(path: String, intent: SyncState.Pending): Outcome = when {
+    /** What the state knows, for an upload's settle: the [files], and the paths whose spelling must be checked. */
+    private class Known(val files: Map<String, SyncState.Synced>, val twins: Set<String>)
+
+    private suspend fun outcome(path: String, intent: SyncState.Pending, known: Known): Outcome = when {
         !RemoteSync.isSafeRelative(path) -> Outcome.Settled
-        intent.kind == SyncState.Pending.Kind.UPLOAD -> uploaded(path, intent)
+        intent.kind == SyncState.Pending.Kind.UPLOAD -> uploaded(path, intent, known)
         intent.kind == SyncState.Pending.Kind.PULL -> pulled(path, intent)
+        // A folder there now: the file is gone all the same.
         intent.kind == SyncState.Pending.Kind.DELETE_REMOTE ->
-            if (sync.fs.stat(sync.remote(path)) == null) Outcome.Forgotten else Outcome.Settled
+            if (sync.fs.stat(sync.remote(path))?.folder != false) Outcome.Forgotten else Outcome.Settled
         // Gone from the phone: the delete was made. Still there: not made, or put back since. The entry stays and the
         // usual rules decide: the next down deletes it again (to the trash) when its hash is the known one, and keeps
         // it when it differs; it is never brought back to the machine on a guess.
@@ -63,24 +71,30 @@ internal class SyncSettle(private val sync: RemoteSync, private val journal: Syn
     }
 
     /**
-     * An upload: after putting back what a replace cut off between its renames left, the machine's file is either
-     * gone (forgotten, with any known entry, so it is a new file to the next upload rather than one "deleted on the
-     * machine"), or Locus's exactly when it has the intent's size and hash. Known stamps don't settle it on their own:
-     * SFTP mtimes are in seconds, so a file placed in the same second with the same size looks the same.
+     * An upload: after putting back what a replace cut off between its renames left (only the file it replaced, #830),
+     * the machine's file is either gone (forgotten, with any known entry, so it is a new file to the next upload rather
+     * than one "deleted on the machine"), or Locus's exactly when it has the intent's size and hash. Known stamps don't
+     * settle it on their own: SFTP mtimes are in seconds, so a file placed in the same second with the same size looks
+     * the same. A folder there is settled; so is a file the machine only finds under another known name's spelling.
      */
-    private suspend fun uploaded(path: String, intent: SyncState.Pending): Outcome {
+    private suspend fun uploaded(path: String, intent: SyncState.Pending, known: Known): Outcome {
         val remote = sync.remote(path)
-        sync.fs.recover(remote)
+        val replaced = if (intent.existed) Expected.Stat(intent.remoteSize, intent.remoteMtime) else Expected.Nothing
+        sync.fs.recover(remote, replaced, known.files[path]?.hash)
         val stat = sync.fs.stat(remote)
         // SFTP mtimes are in seconds: with the intent's size, the known stamps can't rule out that Locus placed it.
-        val hash = if (stat != null && stat.size == intent.size) sync.fs.hashOf(remote) else null
+        val hash = if (stat != null && !stat.folder && stat.size == intent.size) sync.fs.hashOf(remote) else null
         return when {
             stat == null -> Outcome.Forgotten
-            hash != null && hash == intent.hash ->
+            hash != null && hash == intent.hash && spelled(path, known) ->
                 Outcome.Agreed(SyncState.Synced(intent.hash, intent.size, intent.mtime, stat.size, stat.mtime))
             else -> Outcome.Settled
         }
     }
+
+    /** With another known path of the same fold, whether the machine has [path] spelled exactly so, not that one (#832). */
+    private suspend fun spelled(path: String, known: Known): Boolean =
+        path !in known.twins || RemoteNames(sync.fs, sync.remoteRoot).spell(path) == RemoteNames.Spelling.Exact
 
     /**
      * A pull: made if the phone's file has the pulled hash now (agreed, with the machine's stamps it was pulled at).
