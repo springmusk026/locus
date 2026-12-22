@@ -1,48 +1,61 @@
 # Distribution
 
-Where Locus is published, and what only the owner can do. Updated 2026-11-05; the Google Play row on 2026-11-27.
+Where Locus is published, and what only the owner can do. Updated 2026-11-05; the Google Play row on 2026-11-27, F-Droid and developer verification on 2026-12-22.
 
 | Channel | State | Details |
 |---|---|---|
 | GitHub releases | Live. One signed APK per ABI per release. | [RELEASING.md](RELEASING.md) |
-| F-Droid | Submitted 2026-11-05 as fdroiddata [MR !55897](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/55897), closed the same day as too new (Quality point 6: 3 months of development). Resubmit on or after 2027-01-31; 0.1.6 reproduces against its release APKs. | [FDROID.md](FDROID.md) |
+| F-Droid | Submitted 2026-11-05 as fdroiddata [MR !55897](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/55897), closed the same day as too new (Quality point 6). F-Droid now asks for 6 months in public, so resubmit on or after 2027-04-30; 0.1.6 reproduces against its release APKs. | [FDROID.md](FDROID.md) |
 | IzzyOnDroid | Request text ready. Likely declined under its generative-AI policy; owner's call. | [FDROID.md](FDROID.md#izzyondroid) |
 | Google Play | **Closed testing** since 2026-12-08: 0.2.0 approved for the closed track; production access needs 12 testers for 14 days. Built with `-Plocus.store=play` (`:app:bundleRelease`), signed with the owner's upload key, Play App Signing. Testers join through the README's Google Play steps. Updates through Play's in-app updates (`:store:play`, only in this build; [updates](design/updates.md#play-build)). | [research/google-play.md](research/google-play.md), [ROADMAP.md](ROADMAP.md#recommended-next-after-020) |
-| Android developer verification | Not registered. Needed before the 2027 global rollout. | Below |
+| Android developer verification | Play's registration of `dev.locus` and the GitHub release key's are both unconfirmed. The global rollout starts in January 2027 ([#770](https://github.com/springmusk026/locus/issues/770)). | [Owner checklist](#owner-checklist-register-the-github-release-key) |
 
 ## Android developer verification
 
-Sources, read 2026-11-03: [Android developer verification](https://developer.android.com/developer-verification), its [guides overview](https://developer.android.com/developer-verification/guides), [FAQ](https://developer.android.com/developer-verification/guides/faq), [full distribution account](https://developer.android.com/developer-verification/guides/full-distribution), [Android Developer Console guide](https://developer.android.com/developer-verification/guides/android-developer-console), [open-source app registration](https://developer.android.com/developer-verification/guides/open-source-app-registration), and the March 2026 [Android Developers Blog post](https://android-developers.googleblog.com/2026/03/android-developer-verification.html).
+Read again on 2026-12-22. Dated sources: [Android Developers Blog, 2026-11-19](https://developer.android.com/blog/posts/android-developer-verification-2027) and the [FAQ](https://developer.android.com/developer-verification/guides/faq), whose entries carry their own dates (given below). These pages show no date: [guides overview](https://developer.android.com/developer-verification/guides), [Play Console guide](https://developer.android.com/developer-verification/guides/google-play-console), [open-source app registration](https://developer.android.com/developer-verification/guides/open-source-app-registration), [limited distribution](https://developer.android.com/developer-verification/guides/limited-distribution), [Play Console Help: register package names](https://support.google.com/googleplay/android-developer/answer/16761053) and [Android Help: advanced flow](https://support.google.com/android/answer/17588095).
 
 ### What it is
 
-"Android requires all apps to be registered by verified developers for users to install them on certified Android devices" ([guides](https://developer.android.com/developer-verification/guides)). A developer proves their identity to Google, then registers each package name with its signing key. It's enforced by Google Play services on "all certified Android devices running Android 7 or higher" ([FAQ](https://developer.android.com/developer-verification/guides/faq)), whatever the install source: "If your app runs on a certified device, these requirements apply to you, regardless of your app's download source."
+"Android requires all apps to be registered by verified developers for users to install them on certified Android devices" ([guides](https://developer.android.com/developer-verification/guides)). A developer proves their identity to Google, then registers each package name with its signing keys. It applies to "all certified Android devices running Android 8 (API level 26) or higher" and arrives through Google Play services (FAQ, 2026-11-10). That is every Android version Locus supports. Once the rollout is complete it applies "regardless of your app's download source" (guides).
 
 ### Timeline
 
-- **August 2026**: "Developer APIs, limited distribution accounts, and power user advanced flow launch" ([overview](https://developer.android.com/developer-verification)).
-- **30 September 2026**: enforcement for users in Brazil, Indonesia, Singapore and Thailand, only for installs from participating stores: Google Play, HONOR App Market, OPPO App Market, Galaxy Store, Palm Store, V-Appstore and GetApps ([guides](https://developer.android.com/developer-verification/guides)). "If you distribute your app through other stores, or if users sideload your app directly, these new verification requirements won't apply to your app yet" ([FAQ](https://developer.android.com/developer-verification/guides/faq), updated July 2026).
-- **2027**: "Verification capability will be expanded globally for all apps on certified Android devices"; "The verification capability will soon be expanded to all third-party Android app stores."
+- **30 September 2026**: live for users in Brazil, Indonesia, Singapore and Thailand, only for installs from seven participating stores. Direct downloads and other stores aren't checked yet (FAQ, 2026-07-15).
+- **January 2027**: "Our global rollout will begin in January 2027", with Google Play, Galaxy Store, Honor, Oppo, Xiaomi, Transsion and Vivo. Protections then "gradually expand to all countries to cover all installation sources" on certified devices "over several months" (blog, 2026-11-19).
+- **Not published**: a country schedule, or a date for apps installed directly from GitHub. Plan for January.
 
 ### What it means for Locus
 
-- **Today**: nothing changes. Locus is installed from GitHub (sideloaded) and, later, F-Droid/IzzyOnDroid, none of which are in the September 2026 list.
-- **From the 2027 rollout, if Locus isn't registered**: users can only install or update it after enabling the **advanced flow**: turn on developer options, confirm no one is coaching them, restart, wait "a one-time, one-day wait", confirm with biometrics or PIN, then choose 7 days or indefinitely; each install still warns "unverified developer" with **Install anyway** ([FAQ](https://developer.android.com/developer-verification/guides/faq)). Worse for existing users: "Unregistered apps can only be installed or updated when the advanced flow is enabled or by using ADB", so **in-place updates of an unregistered Locus would fail** for anyone without the advanced flow, including updates through F-Droid clients and Locus's own update check.
-- **ADB is exempt**: "you are free to install apps without verification with ADB", so development and `adb install` testing are unaffected.
-- **If Locus is registered**: "No changes for your users" ([open-source guide](https://developer.android.com/developer-verification/guides/open-source-app-registration)).
-- **One key covers every channel.** F-Droid will publish Locus's own signed APK (reproducible builds, [FDROID.md](FDROID.md#reproducible-builds)), and IzzyOnDroid ships the GitHub APK, so registering `dev.locus` with the release key covers GitHub, F-Droid and IzzyOnDroid installs: "If the open-source repository uses your signing key to distribute the app, you don't need to complete any further steps." Only if F-Droid ever signs Locus with its own key does that key need adding too (the guide's re-signed flow, below).
-- **The account type**: a public app needs a **full distribution** account. The free limited distribution account is for "up to 20 devices" without ID, which doesn't fit.
+- **Today**: nothing changes for GitHub installs.
+- **Once direct installs are checked, if the release key isn't registered**: "Unregistered apps can only be installed or updated when the advanced flow is enabled or by using ADB so if the advanced flow is disabled updates to unregistered apps will fail" (FAQ, 2026-03-25). That stops GitHub downloads, F-Droid copies carrying our signature, and Locus's own updater.
+- **The advanced flow** is a one-time setup by the user: Settings → System → Developer options → "Allow apps from unverified developers", then a 24-hour wait. Each install still shows a warning with **Install anyway** (Android Help).
+- **If it's registered**: "No changes for your users" (open-source guide).
+- **The Play key and the release key are separate registrations.** Play registers `dev.locus` with the key it signs with. If Google generated that key ([the recommended setup](research/google-play.md#can-locus-upload-its-release-key)), GitHub APKs carry a different one, so the release key has to be added too. Google allows several keys for one package (FAQ, 2026-03-23), but doesn't describe this exact case.
+- **The release key covers GitHub, F-Droid and IzzyOnDroid**, as long as they ship Locus's own signed APK ([reproducible builds](FDROID.md#reproducible-builds)). If F-Droid ever signs Locus with its own key, that key needs adding as well.
+- **Limited distribution accounts don't fit**: they cover "up to 50 devices" (the limit was 20 before; blog, 2026-11-19).
+- **F-Droid's position**: it advises developers against signing up ([open letter, 2026-02-24](https://f-droid.org/en/2026/02/24/open-letter-opposing-developer-verification.html)). Its Inclusion Policy has no rule against registered apps.
 
-### What the owner has to do
+### Owner checklist: register the GitHub release key
 
-1. **Create an Android Developer Console account** (for apps "distributed exclusively outside of Google Play") at <https://android.google.com/developerconsole>, choosing **full distribution**. As an individual: a government-issued photo ID and a proof of address, plus a private email and phone verified by one-time code ([full distribution](https://developer.android.com/developer-verification/guides/full-distribution)); "typically takes about 10 minutes". Registering as an organization additionally needs a D-U-N-S number (free, "can take up to 28 days") and a website verified in Search Console. Fee: **US$25** ("The $25 fee for the Full Distribution account in the ADC", [FAQ](https://developer.android.com/developer-verification/guides/faq)). If you already have a Play Console account, use its Android developer verification tab instead.
-2. **Register the package name `dev.locus`** (Package names → Register package name). Not `dev.locus.debug`: debug builds are never distributed.
-3. **Add the release key**: SHA-256 certificate fingerprint `0fc4ab07aa5522dfabac92d818fd5cf075ead96da4e2b40a757ac80541490e1b` (the same value as `AllowedAPKSigningKeys` in the F-Droid recipe). Check it with `apksigner verify --print-certs locus-v<version>-arm64-v8a.apk`.
-4. **Prove you own the key.** `dev.locus` already has installs, so the console will most likely ask for an APK signed with the release key that carries its challenge: "Copy the provided snippet, go to your app's source tree, create a file named `adi-registration.properties` in the `assets` folder, and paste the snippet in the file" ([open-source guide](https://developer.android.com/developer-verification/guides/open-source-app-registration)), then upload the signed APK. For Locus: commit the snippet as `app/src/main/assets/adi-registration.properties`, cut a normal release (the workflow signs with the release key; a committed asset doesn't affect reproducible builds), and upload `locus-v<version>-arm64-v8a.apk`. Keep the file afterwards; removing it is another release.
-5. **Check the status** under Package names (Registered / Not registered / Draft). Android Studio Panda 4+ also shows it when building a signed APK.
-6. **Only if F-Droid signs Locus with its own key** (the recipe's fallback without `binary`): download F-Droid's APK, take its SHA-256 fingerprint, and on `dev.locus` click **Add key** (under 50 F-Droid installs) or **Select key**, then follow the guide's upload steps with that APK.
+Do this before January 2027, in the **existing Play Console account**. Don't open an Android Developer Console account: "If you have a Play Console account, use it to complete the verification requirements" (guides).
 
-Nothing here has been registered; it needs the owner's identity and payment. Do it before the 2027 rollout starts, and preferably before submitting to F-Droid, so F-Droid users never see the "unverified developer" warning.
+1. [ ] Open Play Console → **Android developer verification** ([direct link](https://play.google.com/console/u/0/developers/android-developer-verification)). Identity is under Settings → Developer account.
+2. [ ] On the **Package names** tab, find `dev.locus`, check that it says **Registered**, and look at its SHA-256 fingerprints. If the release key below is listed, you're done.
+3. [ ] If it isn't, open `dev.locus` and choose **Add key**. If `dev.locus` isn't there at all, use **Register package name** first. Give the release key's SHA-256 certificate fingerprint:
+
+   ```
+   0F:C4:AB:07:AA:55:22:DF:AB:AC:92:D8:18:FD:5C:F0:75:EA:D9:6D:A4:E2:B4:0A:75:7A:C8:05:41:49:0E:1B
+   ```
+
+   The same value without colons: `0fc4ab07aa5522dfabac92d818fd5cf075ead96da4e2b40a757ac80541490e1b`. It was read from the published v0.5.0 APK on 2026-12-22 with `apksigner verify --print-certs locus-v0.5.0-arm64-v8a.apk`. It's public; the keystore and its passwords are never needed in the console.
+4. [ ] Expect Google to ask for **proof** (**Upload APK**): its help page lists this for every additional key. It needs a release, so allow time for one. The console shows a snippet that ties the APK to your account:
+   1. Copy the snippet into a new file, `app/src/main/assets/adi-registration.properties`, exactly as given, and merge it.
+   2. Cut a normal release ([RELEASING.md](RELEASING.md)); the workflow signs it with the release key.
+   3. Upload that release's `locus-v<version>-arm64-v8a.apk` in the console. Don't upload the Play bundle or an APK downloaded from Play: they carry the wrong key.
+5. [ ] If the console says the key isn't eligible, choose it under the other keys, prove ownership as in step 4 and give a reason: it signs every GitHub release of the same app. Google reviews these requests and can refuse them.
+6. [ ] Wait for Google's email, check that the release key is listed for `dev.locus`, then close [#770](https://github.com/springmusk026/locus/issues/770).
+
+Register only `dev.locus`. `dev.locus.debug` is never distributed.
 
 ## Google Play: in-app updates
 
