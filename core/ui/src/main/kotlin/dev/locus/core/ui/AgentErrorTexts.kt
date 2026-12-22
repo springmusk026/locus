@@ -113,6 +113,7 @@ private val AGENT_ERROR_RES: Map<AgentErrorPhrase, Int> = mapOf(
     AgentErrorPhrase.MCP_RESPONSE_UNEXPECTED_SERVER to R.string.ui_agent_error_mcp_response_unexpected_server,
     AgentErrorPhrase.MCP_RESPONSE_NO_ISSUER to R.string.ui_agent_error_mcp_response_no_issuer,
     AgentErrorPhrase.MCP_NOT_COMPLETED to R.string.ui_agent_error_mcp_not_completed,
+    AgentErrorPhrase.SIGN_IN_NO_REASON to R.string.ui_agent_error_sign_in_no_reason,
     AgentErrorPhrase.MCP_NO_CODE to R.string.ui_agent_error_mcp_no_code,
     AgentErrorPhrase.MCP_EXPIRED to R.string.ui_agent_error_mcp_expired,
     AgentErrorPhrase.MCP_NO_ACCESS_TOKEN to R.string.ui_agent_error_mcp_no_access_token,

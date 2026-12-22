@@ -39,6 +39,7 @@ import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
+import dev.locus.core.model.HostDisplay
 import kotlinx.coroutines.launch
 
 /**
@@ -93,7 +94,8 @@ internal fun GuardedLinks(content: @Composable () -> Unit) {
 
 /**
  * Asks before opening a link that could carry data out: the whole address with its host picked out, why
- * it asks, Copy link, and Open.
+ * it asks, Copy link, and Open. The host is shown as [HostDisplay] shows it (a name that could pass for another
+ * in its `xn--` form); Copy link and Open use the address as it is.
  */
 @Composable
 internal fun LinkConfirmSheet(confirm: LinkGuard.Confirm, onOpen: () -> Unit, onDismiss: () -> Unit) {
@@ -111,7 +113,7 @@ internal fun LinkConfirmSheet(confirm: LinkGuard.Confirm, onOpen: () -> Unit, on
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             SupportingText(stringResource(if (confirm.host != null) R.string.chat_link_goes_to else R.string.chat_link_opens))
-            Text(confirm.host ?: confirm.url.substringBefore(':') + ":", style = LocusType.cardTitle, color = MaterialTheme.colorScheme.onSurface)
+            Text(confirm.host?.let { HostDisplay.of(it).text } ?: confirm.url.substringBefore(':') + ":", style = LocusType.cardTitle, color = MaterialTheme.colorScheme.onSurface)
         }
         CodeSurface(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -134,10 +136,11 @@ internal fun LinkConfirmSheet(confirm: LinkGuard.Confirm, onOpen: () -> Unit, on
     }
 }
 
-/** The sheet's explanation: why this link didn't open at once. */
+/** The sheet's explanation: why this link didn't open at once. A host that could pass for another comes first. */
 internal fun linkWhy(confirm: LinkGuard.Confirm): List<UiText> {
     val reasons = confirm.reasons
     val parts = buildList {
+        if (confirm.host?.let { HostDisplay.of(it).lookAlike } == true) add(UiText.Res(R.string.chat_link_why_look_alike))
         if (LinkGuard.Reason.OUTSIDE_CONTENT in reasons) {
             add(UiText.Res(R.string.chat_link_why_outside))
         }
@@ -149,12 +152,14 @@ internal fun linkWhy(confirm: LinkGuard.Confirm): List<UiText> {
     return parts + UiText.Res(R.string.chat_link_why_check)
 }
 
-/** [confirm]'s address with its host in bold, brand-coloured; the rest muted. */
+/** [confirm]'s address with its host in bold, brand-coloured and as [HostDisplay] shows it; the rest muted. */
 @Composable
 private fun highlightedUrl(confirm: LinkGuard.Confirm) = buildAnnotatedString {
-    val url = confirm.url
-    val host = confirm.host
-    val at = host?.let { url.lowercase().indexOf(it, startIndex = url.indexOf(':').coerceAtLeast(0)) } ?: -1
+    val raw = confirm.url
+    val real = confirm.host
+    val at = real?.let { raw.lowercase().indexOf(it, startIndex = raw.indexOf(':').coerceAtLeast(0)) } ?: -1
+    val host = real?.let { HostDisplay.of(it).text }
+    val url = if (at < 0 || real == null || host == null) raw else raw.substring(0, at) + host + raw.substring(at + real.length)
     val muted = SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant) // design-exception: a span inside one address, beside the highlighted host; SupportingText can't style part of a string
     if (host == null || at < 0) {
         withStyle(muted) { append(url) }

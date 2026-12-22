@@ -761,6 +761,8 @@
     <string name="ui_catalog_mcp_memory_name">Knowledge graph</string>
     <string name="ui_connector_remote_description">MCP server at %1$s</string>
     <string name="ui_connector_local_description">Local MCP server: %1$s</string>
+    <string name="ui_connector_local_server_description">Local MCP server, run in Linux.</string>
+    <string name="ui_connector_remote_unnamed_description">MCP server.</string>
     <string name="ui_connector_home_assistant_full">Your Home Assistant, with full access (every tool set you enabled).</string>
     <string name="ui_connector_home_assistant_assist">Your Home Assistant: the devices you exposed to Assist.</string>
     <!-- ModelBrowser: "Models in the picker" (docs/design/model-picker.md) -->
@@ -884,6 +886,7 @@
     <string name="ui_agent_error_mcp_response_unexpected_server">Sign-in response came from an unexpected server; ignored it.</string>
     <string name="ui_agent_error_mcp_response_no_issuer">Sign-in response is missing its issuer; ignored it.</string>
     <string name="ui_agent_error_mcp_not_completed">Sign-in was not completed: %1$s.</string>
+    <string name="ui_agent_error_sign_in_no_reason">Sign-in was not completed, and the sign-in server gave no reason. Try again.</string>
     <string name="ui_agent_error_mcp_no_code">Sign-in returned no authorization code.</string>
     <string name="ui_agent_error_mcp_expired">Sign-in expired. Sign in again in Library → Connectors.</string>
     <string name="ui_agent_error_mcp_no_access_token">The server returned no access token.</string>
