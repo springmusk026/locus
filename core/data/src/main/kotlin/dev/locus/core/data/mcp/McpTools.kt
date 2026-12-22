@@ -175,7 +175,9 @@ class McpClients @Inject constructor(
     /** Everything the server lists, approved or not. */
     private suspend fun listed(id: String, refresh: Boolean): List<McpTool> {
         if (!refresh) toolLists[id]?.let { return it }
-        return runCatching { use(id, idempotent = true) { it.listTools().tools } }
+        return runCatching { use(id, idempotent = true) { it.listTools() } }
+            .onSuccess { if (it.nextCursor == null) partlyListed -= id else partlyListed += id }
+            .map { it.tools }
             .also { noteHealth(id, it.exceptionOrNull()) }
             .getOrThrow()
             .also { toolLists[id] = it }
@@ -190,8 +192,11 @@ class McpClients @Inject constructor(
     /** Whether [id] is a connected MCP server (remote or local), as [use] needs it. */
     fun connected(id: String): Boolean = home.connector(id)?.kind == "mcp"
 
-    /** Whether [id]'s last listing has [tool], approved or not; null when Locus hasn't listed it in this run. */
-    fun lists(id: String, tool: String): Boolean? = toolLists[id]?.any { it.name == tool }
+    /** Servers whose list has more pages than the first, the only one Locus reads: a tool missing from it isn't known to be gone. */
+    private val partlyListed: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Whether [id]'s last listing has [tool], approved or not; null when Locus can't tell (not listed in this run, or only in part). */
+    fun lists(id: String, tool: String): Boolean? = toolLists[id]?.any { it.name == tool }?.takeIf { it || id !in partlyListed }
 
     /** [id]'s approved tools if Locus has already fetched its list, without asking the server; null otherwise. */
     fun cachedTools(id: String): List<McpTool>? = toolLists[id]?.let { pins.cachedFilter(id, it) }

@@ -14,6 +14,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -105,9 +106,19 @@ class DiscardedRepliesTest {
         assertEquals(StopReason.MAX_TOKENS, turn.stopReason)
         assertTrue(turn.toolCalls.isEmpty())
         assertEquals(listOf("text"), LlmJson.parseToJsonElement(turn.rawPayload!!).jsonArray.map { (it.jsonObject["type"] as JsonPrimitive).content })
+        assertTrue(turn.callCutOff)
         // A closed call at the output limit is kept as before (the agent doesn't run a cut-off reply's calls either way).
         val (closed, _) = run(*(listOf(start, toolStart(0, "toolu_1"), toolArgs(0, "{}"), stop(0)) + end("max_tokens")).toTypedArray())
         assertEquals(1, (closed.last() as ChatEvent.Completed).turn.toolCalls.size)
+        assertFalse((closed.last() as ChatEvent.Completed).turn.callCutOff)
+    }
+
+    @Test
+    fun `another host's own stop reason for a finished call still runs it`() = runTest {
+        val events = listOf(start, toolStart(0, "toolu_1"), toolArgs(0, """{"q":"a"}"""), stop(0)) + end("tool_calls")
+        val server = ScriptedServer(listOf(200 to anthropicSse(*events.toTypedArray())))
+        val gateway = AnthropicChatModel(server.client, ProviderConfig("g", "Proxy", ApiFormat.ANTHROPIC_MESSAGES, "https://proxy.example", "claude-opus-5-5"), "k")
+        assertEquals(1, (gateway.stream(request).toList().last() as ChatEvent.Completed).turn.toolCalls.size)
     }
 
     @Test

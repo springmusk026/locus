@@ -35,14 +35,16 @@ internal object AnthropicFailures {
      * The failure a finished reply ends with instead of being used, or null to use it: [stopReason] is
      * `schema_enforcement_failed`, or present and unknown while the reply has tool calls ([hasCalls]), which Locus
      * can't tell are safe to run. A stop reason that's unknown without calls is an ordinary end (`StopReason.OTHER`),
-     * and a missing one too: some gateways leave it out. [model] names the model in the message.
+     * and a missing one too: some gateways leave it out. Other hosts ([ownApi] false: not Anthropic's API, Bedrock or
+     * Vertex) also have stop reasons of their own for an ordinary call, so theirs run as they always did; a call left
+     * open there is dropped all the same ([AnthropicHistory.replyBlocks]). [model] names the model in the message.
      */
-    fun discarded(stopReason: String?, hasCalls: Boolean, model: String): LlmException? = when {
+    fun discarded(stopReason: String?, hasCalls: Boolean, model: String, ownApi: Boolean = true): LlmException? = when {
         stopReason == SCHEMA_ENFORCEMENT_FAILED -> {
             val text = LlmErrorText(LlmErrorText.Kind.SCHEMA_FAILED, listOf(model))
             LlmException(text.english, retryable = true, errorCode = SCHEMA_ENFORCEMENT_FAILED, text = text)
         }
-        stopReason != null && stopReason !in KNOWN_STOP_REASONS && hasCalls -> {
+        stopReason != null && stopReason !in KNOWN_STOP_REASONS && hasCalls && ownApi -> {
             val text = LlmErrorText(LlmErrorText.Kind.UNKNOWN_STOP, listOf("Anthropic", stopReason))
             LlmException(text.english, retryable = true, errorCode = UNKNOWN_STOP_REASON, text = text)
         }

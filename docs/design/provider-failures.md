@@ -253,7 +253,7 @@ adapter (`ThinkingBinding`) sends the request again, one step further each time:
 
 1. with `thinking.block_binding.prefix_mismatch_behavior: "drop_block"` and the `thinking-binding-controls-2026-08-01`
    beta: the API leaves out only the blocks that don't match;
-2. without any thinking block, if the setting didn't get through (a gateway dropped it);
+2. without any thinking block, if the setting didn't get through (a gateway dropped it, or refused it in its own words);
 3. then the error is shown.
 
 The turn that recovered carries `Part.ThinkingDropped`, so the chat's later requests on that model start from what
@@ -268,9 +268,11 @@ that once fell back sends the beta from then on. Other hosts don't know the bloc
 **Replies that are thrown away.** `stop_reason: "schema_enforcement_failed"` means a strict tool call never fitted its
 schema ([docs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs/output-that-never-matches)).
 Nothing of the reply is run or stored, its cost is counted in full, and the step is sent again at most twice; then the
-fallback chain, or an error. A reply with tool calls and a stop reason Locus doesn't know is treated the same. Without
+fallback chain, or an error. A reply with tool calls and a stop reason Locus doesn't know is treated the same, on
+Anthropic's API, Bedrock and Vertex (other hosts use names of their own for an ordinary call). Without
 calls, an unknown stop reason still ends the reply as an ordinary answer. A call that was still open when a reply stopped
-early (the output limit, a refusal) is neither run nor sent back.
+early (the output limit, a refusal) is neither run nor sent back; at the output limit the model is asked to make it again
+with smaller arguments (`OutputLimit.CALL_NOTE`).
 
 **Data retention.** The 400 for a model that needs 30-day data retention says what to do and names Claude Opus 5.5, which
 doesn't need it (`LlmErrorText.Kind.DATA_RETENTION`).

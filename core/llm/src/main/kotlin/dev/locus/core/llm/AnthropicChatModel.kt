@@ -76,7 +76,10 @@ class AnthropicChatModel(
         while (true) {
             val perMessage = plan?.takeIf { it.any }
             val body = buildBody(sending, plan, rung)
-            val refusable = Refusable(perMessage != null, !loose && StrictFallback.sent(body), reauthorized, rung, ThinkingBinding.mayRefuse(sending.messages, rung))
+            val refusable = Refusable(
+                perMessage != null, !loose && StrictFallback.sent(body), reauthorized, rung, ThinkingBinding.mayRefuse(sending.messages, rung),
+                probing = !firstParty && rung == ThinkingBinding.Rung.SETTING && rung != ThinkingBinding.start(request.messages, wireModel),
+            )
             var retry = Retry.NONE
             val text = LlmJson.encodeToString(JsonObject.serializer(), body)
             // Bedrock signs these exact bytes (SigV4); Vertex mints or reuses an OAuth token.
@@ -142,8 +145,8 @@ class AnthropicChatModel(
         rung: ThinkingBinding.Rung,
     ): AssistantTurn {
         val turn = acc.overflow()?.let { throw it } ?: acc.finish()
-        AnthropicFailures.discarded(acc.stopReason, turn.toolCalls.isNotEmpty(), wireModel)?.let { e ->
-            turn.usage?.let { emit(ChatEvent.UsageSoFar(it, final = true)) }
+        AnthropicFailures.discarded(acc.stopReason, turn.toolCalls.isNotEmpty(), wireModel, ownApi = firstParty || cloud != null)?.let { e ->
+            turn.usage?.let { emit(ChatEvent.UsageSoFar(it, final = true, turn.servedModel, turn.declinedAttempts)) }
             throw e
         }
         val recorded = if (recordsEffort()) turn.copy(turnEffort = Part.TurnEffort(config.effort, plan?.topLevel ?: config.effort)) else turn
@@ -159,9 +162,17 @@ class AnthropicChatModel(
     /**
      * What a request may be refused for, so its 400 is worth reading: per-message effort ([perMessage]), strict
      * schemas ([strictSent]), thinking blocks bound to another prefix ([binding], on [rung]). [reauthorized]: a new
-     * Vertex token was already tried.
+     * Vertex token was already tried. [probing]: a host other than Anthropic's own gets the binding setting for the
+     * first time in this chat, and may refuse it or its beta in words of its own.
      */
-    private class Refusable(val perMessage: Boolean, val strictSent: Boolean, val reauthorized: Boolean, val rung: ThinkingBinding.Rung, val binding: Boolean)
+    private class Refusable(
+        val perMessage: Boolean,
+        val strictSent: Boolean,
+        val reauthorized: Boolean,
+        val rung: ThinkingBinding.Rung,
+        val binding: Boolean,
+        val probing: Boolean,
+    )
 
     /**
      * Whether [response] calls for the request once more ([Retry]), else [Retry.NONE] for the caller to read or fail on.
@@ -185,6 +196,7 @@ class AnthropicChatModel(
     /** What a read 400 ([refusal]) calls for; null when it's the error. Bound thinking on the last rung is the error too. */
     private fun refusalRetry(refusal: String, r: Refusable): Retry? = when {
         r.binding && ThinkingBinding.refuses(refusal, r.rung) -> Retry.CLIMB.takeIf { r.rung.next != null }
+        r.probing && !ContextOverflow.matches(null, refusal) -> Retry.CLIMB
         r.perMessage && refusesPerMessageEffort(refusal) -> Retry.OLD_WAY.also { MidChatEffort.reject(config) }
         r.strictSent && StrictFallback.refuses(refusal) -> Retry.LOOSE
         else -> null
@@ -551,6 +563,9 @@ class AnthropicChatModel(
             errorCode = CONTEXT_WINDOW_EXCEEDED,
         )
 
+        /** Whether the output limit ended the reply inside a tool call ([AssistantTurn.callCutOff]). */
+        private fun callCutOff(): Boolean = stopReason == "max_tokens" && blocks.values.lastOrNull()?.let { it.type == "tool_use" && !it.closed } == true
+
         fun finish(): AssistantTurn {
             // Open calls of a reply that didn't stop for them, and what a mid-stream fallback declined, aren't kept.
             val finalBlocks = AnthropicHistory.replyBlocks(blocks.values.map { it.build() to it.closed }, stopReason)
@@ -584,6 +599,7 @@ class AnthropicChatModel(
                 },
                 servedModel = served?.model,
                 declinedAttempts = declined(blocks.values.map { it.build() }),
+                callCutOff = callCutOff(),
             )
         }
 

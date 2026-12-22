@@ -21,7 +21,8 @@ import kotlinx.serialization.json.putJsonObject
  * The adapter climbs one [Rung] per such refusal and never goes back down within a request: as it was, then with
  * `thinking.block_binding.prefix_mismatch_behavior: "drop_block"` and its beta (the API drops the blocks that don't
  * match), then with every thinking block left out (the setting didn't get through: a gateway stripped the header, or
- * answered "block_binding: Extra inputs are not permitted"), then the error. The turn whose request recovered
+ * answered "block_binding: Extra inputs are not permitted", or any 400 of its own to the first request with the
+ * setting), then the error. The turn whose request recovered
  * carries a [Part.ThinkingDropped] marker, read from the request's messages alone, so later requests of the chat
  * start where it got to, and forks, restarts and helpers too. A chat without markers sends exactly what it did.
  */

@@ -146,6 +146,19 @@ class ThinkingBindingTest {
     }
 
     @Test
+    fun `a gateway that refuses the setting in its own words gets the request without thinking`() = runTest {
+        val server = ScriptedServer(listOf(mismatch, anthropic400("unknown beta flag"), 200 to anthropicHi))
+        val gateway = AnthropicChatModel(server.client, ProviderConfig("g", "Proxy", ApiFormat.ANTHROPIC_MESSAGES, "https://proxy.example", "claude-opus-5-6"), "k")
+        val turn = (gateway.stream(ChatRequest("sys", history, emptyList())).toList().last() as ChatEvent.Completed).turn
+        assertEquals(0, server.json(2).thinkingBlocks())
+        assertEquals(Part.ThinkingDropped("claude-opus-5-6", byHand = true), turn.thinkingDropped)
+        // On Anthropic's own API another 400 is about something else.
+        val own = ScriptedServer(listOf(mismatch, anthropic400("messages: something else"), 200 to anthropicHi))
+        assertFailsWith<LlmException> { model(own.client).stream(ChatRequest("sys", history, emptyList())).toList() }
+        assertEquals(2, own.requests.size)
+    }
+
+    @Test
     fun `naming tools and schemas while strict was sent, it's still the binding refusal`() = runTest {
         val strictTool = ToolSpec(
             "find", "Finds", LlmJson.parseToJsonElement("""{"type":"object","properties":{"q":{"type":"string"},"n":{"type":"integer"}},"required":["q","n"]}""").jsonObject, strict = true,

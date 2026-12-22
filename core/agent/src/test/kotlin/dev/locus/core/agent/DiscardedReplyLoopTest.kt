@@ -132,6 +132,45 @@ class DiscardedReplyLoopTest {
     }
 
     @Test
+    fun `a discarded reply after a server-side fallback is billed per model`() = runTest {
+        val fellBack = schemaFailed.replace(
+            """"usage":{"output_tokens":300}""",
+            """"usage":{"output_tokens":300,"iterations":[{"type":"message","model":"claude-opus-5-5","input_tokens":1000,"output_tokens":40},{"type":"fallback_message","model":"claude-opus-4-8","input_tokens":1200,"output_tokens":300}]}""",
+        )
+        val events = loop(Server(listOf(200 to fellBack, 200 to done)), Lookup(), Store()).run(conversation, listOf(user)).toList()
+        assertEquals(
+            listOf("claude-opus-4-8" to TokenUsage(1200, 300), "claude-opus-5-5" to TokenUsage(1000, 40)),
+            events.filterIsInstance<AgentEvent.AttemptBilled>().map { it.model to it.usage },
+        )
+    }
+
+    @Test
+    fun `half a call at the output limit is asked for again in smaller parts, with or without text`() = runTest {
+        val call = listOf(
+            """{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_1","name":"lookup","input":{}}}""",
+            """{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"q\":\"half"}}""",
+            """{"type":"message_delta","delta":{"stop_reason":"max_tokens"},"usage":{"output_tokens":300}}""",
+            """{"type":"message_stop"}""",
+        )
+        val text = listOf(
+            """{"type":"content_block_start","index":0,"content_block":{"type":"text","text":"Writing it."}}""",
+            """{"type":"content_block_stop","index":0}""",
+        )
+        listOf(emptyList(), text).forEach { before ->
+            val tool = Lookup()
+            val store = Store()
+            val cut = sse(*(listOf(start) + before + call).toTypedArray())
+            val events = loop(Server(listOf(200 to cut, 200 to done)), tool, store).run(conversation, listOf(user)).toList()
+            assertEquals(Outcome.Completed, outcome(events))
+            assertEquals(0, tool.runs)
+            assertTrue(store.messages.any { it.role == Role.USER && OutputLimit.CALL_NOTE in it.text })
+            // Never ending: the same reply every time stops as cut off.
+            val endless = loop(Server(listOf(200 to cut)), tool, Store()).run(conversation, listOf(user)).toList()
+            assertEquals(Outcome.CutOff(paused = false), outcome(endless))
+        }
+    }
+
+    @Test
     fun `a thinking recovery is stored on the turn that recovered`() = runTest {
         val mismatch = 400 to """{"type":"error","error":{"type":"invalid_request_error","message":"messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation."}}"""
         val server = Server(listOf(mismatch, 200 to done))
