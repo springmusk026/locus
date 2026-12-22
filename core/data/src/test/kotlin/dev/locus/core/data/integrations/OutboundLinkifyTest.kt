@@ -38,7 +38,8 @@ class OutboundLinkifyTest {
         listOf("https://example.com${c}evil.com/x", "example.com${c}evil.com/x")
     } + listOf(
         "https://example.com%zevil.com/x", "https://example.com:80:90/evil.com", "https://example.com..evil.com/x",
-        "https://example.com./evil.com/x", "x_app.example.com/secret",
+        "https://example.com./evil.com/x", "x_app.example.com/secret", "x\u2122example.com/secret", "x\u24B6example.com",
+        "\uD83D\uDE00example.com/x", "https://example.com.)evil.com/x", "https://example.com.\u03B5\u03BB/x",
     )
 
     /** Every ASCII punctuation mark. */

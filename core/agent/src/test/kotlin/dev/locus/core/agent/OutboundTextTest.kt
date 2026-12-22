@@ -184,6 +184,9 @@ class OutboundTextTest {
         "Open docs.trusted.com/files/report.final.pdf now" to "docs.trusted.com/files/report.final.pdf",
         "[plan](https://trusted.com/plan)" to "https://trusted.com/plan",
         "Mail me at me@trusted.com" to "me@trusted.com",
+        "(see https://trusted.com.)" to "https://trusted.com",
+        "\"Visit https://trusted.com.\"" to "https://trusted.com",
+        "Is it [https://trusted.com?]" to "https://trusted.com",
         "Status: http://localhost:8080/status" to "http://localhost:8080/status",
         "Local: http://127.0.0.1:8080/x" to "http://127.0.0.1:8080/x",
         "Wiki: https://www.trusted.com/wiki/Foo_(bar)" to "https://www.trusted.com/wiki/Foo_",
@@ -248,7 +251,15 @@ class OutboundTextTest {
             assertTrue("x_app[.]trusted[.]com" in sent, "$row -> $sent")
             assertEquals(sent, OutboundText.neutralise(sent, named), row)
         }
+        for (before in listOf("x\u2122", "x\u24B6", "x\u2121", "\uD83D\uDE00", "x\u30FB", "x\u00B7")) {
+            val sent = OutboundText.neutralise("see ${before}app.trusted.com/secret", named)
+            assertTrue("app[.]trusted[.]com" in sent, sent)
+            assertEquals(sent, OutboundText.neutralise(sent, named))
+        }
         assertEquals("app.trusted.com/secret", OutboundText.neutralise("app.trusted.com/secret", named))
+        for (before in listOf("(", "\u201C", "\u300C", "\u2014", "\u2026", "\u3001", "\u00A0")) {
+            assertTrue("app.trusted.com/secret" in OutboundText.neutralise("see ${before}app.trusted.com/secret", named), before)
+        }
     }
 
     @Test

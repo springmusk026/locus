@@ -49,8 +49,30 @@ internal object OutboundLabels {
             labels[i + IPV4_PARTS - 1].takeWhile(Char::isDigit).length in digits
     } ?: -1
 
-    /** Whether a word at [at] in [text] goes on a label before it: a `_` before it, which linkifiers read as part of a host. */
-    fun inLabel(text: String, at: Int) = text.getOrNull(at - 1) == '_'
+    /**
+     * Whether a word at [at] in [text] goes on a label before it, as a linkifier may read it: after a `_`, or after any
+     * character past plain ASCII but a space, a bracket, a quote, a dash or one of [PROSE] (a symbol such as `™` can be
+     * part of a host name).
+     */
+    fun inLabel(text: String, at: Int): Boolean {
+        val before = if (at > 0) text.codePointBefore(at) else ' '.code
+        return if (before < ASCII_END) before == '_'.code else !endsLabel(before)
+    }
+
+    /** Whether [c], past plain ASCII, is a space, a bracket, a quote, a dash or one of [PROSE]. */
+    private fun endsLabel(c: Int): Boolean = Character.isWhitespace(c) || Character.isSpaceChar(c) ||
+        Character.getType(c) in BOUNDARIES || c <= Char.MAX_VALUE.code && c.toChar() in PROSE
+
+    private const val ASCII_END = 0x80
+
+    /** Sentence marks past plain ASCII that never belong to a host name: `、`, `。`, `…`, `•`, `¡`, `¿`. */
+    private const val PROSE = "\u3001\u3002\u2026\u2022\u00A1\u00BF"
+
+    /** Brackets, quotes and dashes. */
+    private val BOUNDARIES = setOf(
+        Character.START_PUNCTUATION, Character.END_PUNCTUATION, Character.INITIAL_QUOTE_PUNCTUATION, Character.FINAL_QUOTE_PUNCTUATION,
+        Character.DASH_PUNCTUATION,
+    ).map { it.toInt() }.toSet()
 
     /** Combining marks, which labels in many scripts carry. */
     private val MARKS = setOf(Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK).map { it.toInt() }.toSet()

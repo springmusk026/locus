@@ -77,6 +77,9 @@ object OutboundText {
         "tg", "matrix", "sip", "sips", "xmpp", "irc", "ircs", "magnet", "skype", "whatsapp", "viber",
     )
 
+    /** Closing brackets and quotes, which end a host as every linkifier reads it. */
+    private const val HOST_STOPS = ")]}>\"'"
+
     /** What ends an authority as every parser reads it. */
     private const val AUTHORITY_END = "/?#"
 
@@ -141,8 +144,8 @@ object OutboundText {
 
     /**
      * Whether the authority of [web], a [WEB_URL] match in [text], is all of it as any parser reads it: one that ends in
-     * punctuation is followed by nothing but a space or the end, and no `@` follows it before a path, query, fragment
-     * or space, which would make it user info before another host.
+     * punctuation is followed by the end, a space or a plain ASCII mark no host holds (a closing bracket or quote), and
+     * no `@` follows it before a path, query, fragment or space, which would make it user info before another host.
      */
     private fun wholeAuthority(text: String, web: MatchResult): Boolean {
         val (authority, tail) = web.destructured
@@ -151,7 +154,10 @@ object OutboundText {
         if (tail.isNotEmpty()) return !punctuated
         var i = end
         while (i < text.length && text[i] !in AUTHORITY_END && !text[i].isWhitespace()) i++
-        return (!punctuated || text.getOrNull(end)?.isWhitespace() != false) && '@' !in text.substring(end, i)
+        val next = text.getOrNull(end)
+        // Not after a `_`, which a linkifier may read as part of the host.
+        val closed = next == null || next.isWhitespace() || next in HOST_STOPS && !authority.endsWith('_')
+        return (!punctuated || closed) && '@' !in text.substring(end, i)
     }
 
     /** Whether [at] falls inside one of [web] (sorted, not overlapping; [ends] their last indexes). */
