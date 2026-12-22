@@ -379,10 +379,10 @@
     <string name="library_rules_sheet_subtitle">Para %1$s. O Locus pergunta antes de cada alteração na sua casa; estas também não podem ser lembradas nem respondidas remotamente.</string>
     <string name="library_toolchanges_badge_changed">Ferramentas alteradas</string>
     <string name="library_toolchanges_badge_duplicate">Ferramenta repetida</string>
-    <string name="library_toolchanges_summary_both">%1$s e %2$s desde que você aprovou este servidor. Os chats não os recebem até você revisar e aprovar.</string>
+    <string name="library_toolchanges_summary_both">%1$s desde que você aprovou este servidor, e %2$s. Os chats não as recebem até você revisar e aprovar.</string>
     <string name="library_toolchanges_review">Revisar alterações</string>
     <string name="library_toolchanges_sheet_title">Revisar alterações de ferramentas</string>
-    <string name="library_toolchanges_sheet_body">“%1$s” descreve estas ferramentas de forma diferente de quando você a aprovou ou as adicionou. A descrição é o que a IA lê, então uma mudança pode influenciá-la. Aprove só o que você espera; vale para novos chats.</string>
+    <string name="library_toolchanges_sheet_body">“%1$s” oferece estas ferramentas e você não as aprovou como estão agora: são novas para o Locus ou têm uma descrição diferente de quando você as aprovou. A descrição é o que a IA lê, então ela pode influenciá-la. Aprove só o que você espera; vale para novos chats.</string>
     <string name="library_toolchanges_until_approved">Até você aprovar, os chats não podem chamar estas ferramentas. Remover o servidor em Conectores o interrompe por completo.</string>
     <string name="library_toolchanges_chip_new">Nova</string>
     <string name="library_toolchanges_chip_hints_changed">Dicas alteradas</string>
@@ -410,9 +410,9 @@
         <item quantity="other">Este servidor lista %1$d nomes de ferramentas mais de uma vez, então todas as cópias ficam retidas. Os chats não podem usá-las até o servidor listar cada uma uma só vez.</item>
     </plurals>
     <plurals name="library_toolchanges_summary_new">
-        <item quantity="one">%1$d nova ferramenta desde que você aprovou este servidor. Os chats não a recebem até você revisar e aprovar.</item>
-        <item quantity="many">%1$d novas ferramentas desde que você aprovou este servidor. Os chats não as recebem até você revisar e aprovar.</item>
-        <item quantity="other">%1$d novas ferramentas desde que você aprovou este servidor. Os chats não as recebem até você revisar e aprovar.</item>
+        <item quantity="one">%1$d ferramenta ainda não foi aprovada. Os chats não a recebem até você revisar e aprovar.</item>
+        <item quantity="many">%1$d ferramentas ainda não foram aprovadas. Os chats não as recebem até você revisar e aprovar.</item>
+        <item quantity="other">%1$d ferramentas ainda não foram aprovadas. Os chats não as recebem até você revisar e aprovar.</item>
     </plurals>
     <plurals name="library_toolchanges_count_changed">
         <item quantity="one">%1$d ferramenta alterada</item>
@@ -420,9 +420,9 @@
         <item quantity="other">%1$d ferramentas alteradas</item>
     </plurals>
     <plurals name="library_toolchanges_count_new">
-        <item quantity="one">%1$d nova ferramenta</item>
-        <item quantity="many">%1$d novas ferramentas</item>
-        <item quantity="other">%1$d novas ferramentas</item>
+        <item quantity="one">%1$d ferramenta ainda não foi aprovada</item>
+        <item quantity="many">%1$d ferramentas ainda não foram aprovadas</item>
+        <item quantity="other">%1$d ferramentas ainda não foram aprovadas</item>
     </plurals>
     <plurals name="library_toolchanges_approve" tools:ignore="ImpliedQuantity">
         <item quantity="one">Aprovar</item>
@@ -439,6 +439,19 @@
         <item quantity="many">… mais %1$d linhas</item>
         <item quantity="other">… mais %1$d linhas</item>
     </plurals>
+    <string name="library_toollist_title">Lista de ferramentas incompleta</string>
+    <plurals name="library_toollist_cap">
+        <item quantity="one">Este servidor oferece mais ferramentas do que o Locus lê. O Locus só lê %1$d ferramenta da lista, então os chats não podem usar o resto.</item>
+        <item quantity="many">Este servidor oferece mais ferramentas do que o Locus lê. O Locus só lê as primeiras %1$d ferramentas da lista, então os chats não podem usar o resto.</item>
+        <item quantity="other">Este servidor oferece mais ferramentas do que o Locus lê. O Locus só lê as primeiras %1$d ferramentas da lista, então os chats não podem usar o resto.</item>
+    </plurals>
+    <plurals name="library_toollist_page_cap">
+        <item quantity="one">A lista de ferramentas deste servidor é mais longa do que o Locus lê: no máximo %2$d páginas ou %3$s ferramentas. O Locus leu %1$d ferramenta em %2$d páginas, então os chats não podem usar o resto.</item>
+        <item quantity="many">A lista de ferramentas deste servidor é mais longa do que o Locus lê: no máximo %2$d páginas ou %3$s ferramentas. O Locus leu %1$d ferramentas em %2$d páginas, então os chats não podem usar o resto.</item>
+        <item quantity="other">A lista de ferramentas deste servidor é mais longa do que o Locus lê: no máximo %2$d páginas ou %3$s ferramentas. O Locus leu %1$d ferramentas em %2$d páginas, então os chats não podem usar o resto.</item>
+    </plurals>
+    <string name="library_toollist_repeated">Este servidor enviou duas vezes a mesma parte da lista de ferramentas, então o Locus parou de ler ali. Algumas ferramentas podem estar faltando.</string>
+    <string name="library_toollist_failed">Uma parte da lista de ferramentas deste servidor não carregou, então algumas ferramentas podem estar faltando. O erro foi: %1$s</string>
 
     <!-- Library: messages the view model makes, connector key notes and where a memory came from -->
     <string name="library_load_failed_body">Algo deu errado ao ler os arquivos do Locus.</string>

@@ -39,6 +39,7 @@ class FoundToolCallsTest {
     @After
     fun cleanup() {
         scope.cancel()
+        FakeStdioServer.stopAll()
     }
 
     private val registry by lazy { g.tools.registry.deferring(ToolDiscovery.CORE_V2, McpDiscovery(g.mcp, g.home), strict = true) }

@@ -41,6 +41,7 @@ class LocalMcpServersTest {
     @After
     fun cleanup() {
         scope.cancel()
+        FakeStdioServer.stopAll()
     }
 
     private val connector = Connector(
