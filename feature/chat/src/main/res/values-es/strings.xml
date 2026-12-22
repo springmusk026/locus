@@ -2441,7 +2441,16 @@
     <string name="external_problem_timeout_body">%1$s se inició pero no respondió a tiempo.</string>
     <string name="external_problem_ssh_title">No se pudo conectar con %1$s</string>
     <string name="external_problem_dropped_title">Se cortó la conexión con %1$s</string>
-    <string name="external_problem_dropped_body">%1$s se detuvo con ella. Reconecta para seguir.</string>
+    <string name="external_problem_dropped_body">Locus dejó de intentar reconectar. Reconecta para intentarlo de nuevo.</string>
+    <string name="external_connecting_reconnecting">Reconectando con %1$s…</string>
+    <string name="external_notice_dropped">La conexión se cortó durante este turno</string>
+    <string name="external_notice_resumed_without_missed">Este agente no puede enviar lo que hizo mientras la conexión estaba caída</string>
+    <string name="external_cut_off_title">La conexión se cortó durante este turno</string>
+    <string name="external_cut_off_body">Puede que %1$s haya hecho parte. Revisa arriba lo que hizo antes de enviarlo otra vez, para que nada se ejecute dos veces.</string>
+    <string name="external_cut_off_send_again">Enviar otra vez</string>
+    <string name="external_cut_off_dismiss">Descartar</string>
+    <string name="agent_voice_reconnecting">Reconectando con %1$s</string>
+    <string name="agent_voice_dropped">La conexión se cortó durante este turno. Revísalo en el chat antes de enviarlo otra vez.</string>
     <string name="external_problem_version_title">Otra versión del protocolo</string>
     <string name="external_problem_version_body">%1$s habla la versión %2$d del Agent Client Protocol; Locus habla la versión 1. Actualízalo, o actualiza Locus.</string>
     <string name="external_problem_failed_title">%1$s no pudo iniciarse</string>

@@ -14,6 +14,7 @@ import dev.locus.feature.chat.voice.VoiceWords
 internal data class AgentVoiceWords(
     // What the agent is doing, by its running tool's kind (never its title or arguments).
     val starting: String = "Starting %1\$s",
+    val reconnecting: String = "Reconnecting to %1\$s",
     val reading: String = "Reading files",
     val deleting: String = "Deleting files",
     val moving: String = "Moving files",
@@ -34,6 +35,7 @@ internal data class AgentVoiceWords(
     val limit: String = "%1\$s hit its limit before it finished.",
     val failed: String = "%1\$s couldn't finish. %2\$s",
     val failedPlain: String = "%1\$s couldn't finish.",
+    val dropped: String = "The connection dropped during this turn. Check it in the chat before you send it again.",
     // Voice mode's own lines with the agent's name (VoiceWords' are Locus's).
     val noteAck: String = "Got it. %1\$s gets that when it's done.",
     val didNotStart: String = "%1\$s didn't start on that.",
@@ -131,6 +133,7 @@ private fun doingWords(resources: Resources): AgentVoiceWords {
     fun s(id: Int) = resources.getString(id)
     return AgentVoiceWords(
         starting = s(R.string.agent_voice_starting),
+        reconnecting = s(R.string.agent_voice_reconnecting),
         reading = s(R.string.agent_voice_reading),
         deleting = s(R.string.agent_voice_deleting),
         moving = s(R.string.agent_voice_moving),
@@ -149,6 +152,7 @@ private fun doingWords(resources: Resources): AgentVoiceWords {
         limit = s(R.string.agent_voice_limit),
         failed = s(R.string.agent_voice_failed),
         failedPlain = s(R.string.agent_voice_failed_plain),
+        dropped = s(R.string.agent_voice_dropped),
         noteAck = s(R.string.agent_voice_note_ack),
         didNotStart = s(R.string.agent_voice_did_not_start),
     )

@@ -77,26 +77,30 @@ class SshService @Inject constructor(private val settings: SettingsRepository) {
         return ApprovalPreview(listOf(ApprovalPreview.Row(label.english, "${host.user}@${host.host}:${host.port}", labelText = ApprovalLineText(label))))
     }
 
-    /** Runs [block] on an authenticated connection to [hostRef] (alias or id), then disconnects. */
+    /**
+     * Runs [block] on an authenticated connection to [hostRef] (alias or id), then disconnects. The machine, its host key
+     * and its credentials are read again on every call. Throws [SshRefusedException] where trying again can't help, and a
+     * plain [ToolException] where it can (the machine can't be reached, the connection broke).
+     */
     suspend fun <T> withClient(hostRef: String, block: suspend (SshClient, SshHost) -> T): T = withContext(Dispatchers.IO) {
         val host = find(hostRef)
-            ?: throw ToolException("No SSH machine “$hostRef”. Known: ${settings.current().sshHosts.joinToString { it.alias }.ifEmpty { "none, ask the user to add one in Settings" }}")
-        if (host.fingerprint.isBlank()) throw ToolException("${host.alias}'s host key hasn't been confirmed yet. Ask the user to confirm it in Settings → SSH machines.")
+            ?: throw SshRefusedException("No SSH machine “$hostRef”. Known: ${settings.current().sshHosts.joinToString { it.alias }.ifEmpty { "none, ask the user to add one in Settings" }}")
+        if (host.fingerprint.isBlank()) throw SshRefusedException("${host.alias}'s host key hasn't been confirmed yet. Ask the user to confirm it in Settings → SSH machines.")
         val client = SshClient(host.host, port = host.port, hostKeyVerifier = object : HostKeyVerifier {
             override suspend fun verify(key: PublicKey) = KeyFingerprint.sha256(key.encoded) == host.fingerprint
         })
         when (val result = client.connect()) {
             ConnectResult.Success -> Unit
-            is ConnectResult.HostKeyRejected -> throw ToolException(
+            is ConnectResult.HostKeyRejected -> throw SshRefusedException(
                 "SECURITY: ${host.alias} presented a different host key (${KeyFingerprint.sha256(result.key.encoded)}) than the one the user confirmed. Not connecting. Tell the user.",
             )
             is ConnectResult.TransportError -> throw ToolException("Can't reach ${host.host}:${host.port} (${result.cause.message}).")
-            is ConnectResult.AlgorithmMismatch -> throw ToolException("No common SSH algorithms: ${result.message}")
+            is ConnectResult.AlgorithmMismatch -> throw SshRefusedException("No common SSH algorithms: ${result.message}")
             is ConnectResult.ProtocolError -> throw ToolException("SSH error: ${result.message}")
         }
         try {
             val (password, key, passphrase) = settings.sshCredentials(host.id)
-            val login = SshLogin.choose(host, password, key, passphrase) ?: throw ToolException("No credentials saved for ${host.alias}.")
+            val login = SshLogin.choose(host, password, key, passphrase) ?: throw SshRefusedException("No credentials saved for ${host.alias}.")
             val auth = when (login) {
                 is SshLogin.Key -> client.authenticatePublicKey(host.user, login.privateKey, login.passphrase)
                 is SshLogin.Password -> client.authenticatePassword(host.user, login.password)
@@ -104,11 +108,11 @@ class SshService @Inject constructor(private val settings: SettingsRepository) {
             }
             when (auth) {
                 AuthResult.Success -> Unit
-                is AuthResult.Failure if login == SshLogin.NoCredentials -> throw ToolException(
+                is AuthResult.Failure if login == SshLogin.NoCredentials -> throw SshRefusedException(
                     "${host.alias} wants credentials (server allows: ${auth.allowedMethods.joinToString()}). " +
                         "Ask the user to set a key or password for it in Settings → SSH machines.",
                 )
-                is AuthResult.Failure -> throw ToolException("${host.alias} rejected the login (server allows: ${auth.allowedMethods.joinToString()}).")
+                is AuthResult.Failure -> throw SshRefusedException("${host.alias} rejected the login (server allows: ${auth.allowedMethods.joinToString()}).")
                 is AuthResult.Error -> throw ToolException("Login to ${host.alias} failed: ${auth.message}")
                 else -> throw ToolException("Login to ${host.alias} failed.")
             }

@@ -12,6 +12,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import dev.locus.core.data.acp.AgentOutput
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalPhase
@@ -31,7 +34,10 @@ internal fun PhaseBanner(header: ExternalChatHeader, state: ExternalChatState, a
         is ExternalPhase.Connecting -> ConnectingLine(header, phase.step, actions.onStop)
         is ExternalPhase.SignIn -> SignInBanner(header, phase, state.queued != null, actions, sheets)
         is ExternalPhase.Offline -> phase.problem?.let { ProblemBanner(header, it, actions, sheets) }
-        ExternalPhase.Ready -> state.failed?.let { FailureBanner(header, it, actions) }
+        ExternalPhase.Ready -> {
+            state.failed?.let { FailureBanner(header, it, actions) }
+            state.cutOff?.let { CutOffBanner(header, actions) }
+        }
         else -> Unit
     }
 }
@@ -39,10 +45,15 @@ internal fun PhaseBanner(header: ExternalChatHeader, state: ExternalChatState, a
 @Composable
 private fun ConnectingLine(header: ExternalChatHeader, step: ExternalPhase.Connecting.Step, onCancel: () -> Unit) {
     // Quiet: the agent starts by itself when the chat opens, and the box takes a message meanwhile. Only a sign-in the
-    // agent runs itself (it can take minutes, waiting for a browser) can be cancelled here; a waiting message has Stop.
+    // agent runs itself (it can take minutes, waiting for a browser) and a reconnect can be cancelled here; a waiting
+    // message has Stop. Reconnecting is announced politely, once: its attempts don't change the line.
     val name = header.spec.name
     val machine = (header.where as? ExternalWhere.Ssh)?.hostLabel
-    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+    val announced = if (step == ExternalPhase.Connecting.Step.RECONNECTING) Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite } else Modifier
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.xs).then(announced),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         StatusLine(
             when (step) {
                 ExternalPhase.Connecting.Step.STARTING -> machine?.let { stringResource(R.string.external_connecting_machine, name, it) } ?: stringResource(R.string.external_connecting_start, name)
@@ -50,11 +61,12 @@ private fun ConnectingLine(header: ExternalChatHeader, step: ExternalPhase.Conne
                 ExternalPhase.Connecting.Step.SESSION -> stringResource(R.string.external_connecting_session)
                 ExternalPhase.Connecting.Step.HISTORY -> stringResource(R.string.external_connecting_history)
                 ExternalPhase.Connecting.Step.SIGN_IN -> stringResource(R.string.external_connecting_sign_in, name)
+                ExternalPhase.Connecting.Step.RECONNECTING -> stringResource(R.string.external_connecting_reconnecting, machine ?: name)
             },
             Tone.Live,
             Modifier.weight(1f),
         )
-        if (step == ExternalPhase.Connecting.Step.SIGN_IN) TextButton(onClick = onCancel) { Text(stringResource(R.string.external_cancel)) }
+        if (step == ExternalPhase.Connecting.Step.SIGN_IN || step == ExternalPhase.Connecting.Step.RECONNECTING) TextButton(onClick = onCancel) { Text(stringResource(R.string.external_cancel)) }
     }
 }
 
@@ -93,7 +105,7 @@ private fun problemText(header: ExternalChatHeader, problem: ExternalProblem): P
         is ExternalProblem.Exited -> stringResource(R.string.external_problem_exited_title, name) to stringResource(R.string.external_problem_exited_body, problem.code)
         is ExternalProblem.Timeout -> stringResource(R.string.external_problem_timeout_title, name) to timeoutBody(name, problem.method)
         is ExternalProblem.SshFailed -> stringResource(R.string.external_problem_ssh_title, machine) to problem.message
-        ExternalProblem.SshDropped -> stringResource(R.string.external_problem_dropped_title, machine) to stringResource(R.string.external_problem_dropped_body, name)
+        ExternalProblem.SshDropped -> stringResource(R.string.external_problem_dropped_title, machine) to stringResource(R.string.external_problem_dropped_body)
         is ExternalProblem.Version -> stringResource(R.string.external_problem_version_title) to stringResource(R.string.external_problem_version_body, name, problem.version)
         is ExternalProblem.Failed -> stringResource(R.string.external_problem_failed_title, name) to problem.message
     }

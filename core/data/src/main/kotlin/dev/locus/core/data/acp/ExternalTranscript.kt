@@ -74,6 +74,12 @@ sealed interface ExternalItem {
 
             /** The prompt failed with an error from the agent; [detail] is its message. */
             FAILED,
+
+            /** The SSH connection dropped while this turn ran ([ExternalReconnect]): what the agent did of it is unknown. */
+            DROPPED,
+
+            /** Reconnected with session/resume after a drop: this agent can't send what it did while the connection was down. */
+            RESUMED_WITHOUT_MISSED,
         }
     }
 }
@@ -235,6 +241,15 @@ data class ExternalTitles(
 
 /** A full tool_call as a patch, so a repeated tool_call for a known id updates it. */
 internal fun AcpToolCall.asPatch() = AcpToolCallPatch(id, title.ifEmpty { null }, kind, status, content, locations, input)
+
+/** [kind]'s note at the end; one "picked up again" or "new session" note in a row says it all, so a second isn't added. */
+internal fun ExternalTranscript.noted(kind: ExternalItem.Notice.Kind): ExternalTranscript {
+    val repeat = kind in SESSION_NOTES && (items.lastOrNull() as? ExternalItem.Notice)?.let { it.kind == kind && it.detail == null } == true
+    return if (repeat) this else notice(kind)
+}
+
+/** Notes about the session itself, not said twice in a row ([noted]). */
+private val SESSION_NOTES = setOf(ExternalItem.Notice.Kind.RESUMED, ExternalItem.Notice.Kind.NEW_SESSION)
 
 /** The user's messages [keys] marked as not having reached the agent ([notSent]) or as sent. */
 fun ExternalTranscript.markNotSent(keys: Collection<String>, notSent: Boolean): ExternalTranscript =

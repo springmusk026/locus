@@ -96,6 +96,32 @@ class FakeAcpAgent(private val scope: CoroutineScope) : AcpTransport {
         return answer.await()
     }
 
+    /** The program as an agent over SSH announces it ([AcpTransport.program]). */
+    @Volatile override var program: RemoteProgram? = null
+
+    /** Whether a check of the link is answered ([AcpTransport.alive]); null: never (a link that died without a word). */
+    @Volatile var answering: Boolean? = true
+
+    /** How many checks of the link it was asked, and why it was cut ([AcpTransport.drop]). */
+    val checks = java.util.concurrent.atomic.AtomicInteger()
+    val drops = CopyOnWriteArrayList<String>()
+
+    override suspend fun alive(): Boolean {
+        checks.incrementAndGet()
+        return answering ?: kotlinx.coroutines.awaitCancellation()
+    }
+
+    override suspend fun drop(reason: String) {
+        drops += reason
+        disconnect(reason)
+    }
+
+    /** The SSH connection dropped ([reason]): it ends as [AcpEnd.Disconnected], and nothing more reaches it. */
+    fun disconnect(reason: String? = "connection lost") {
+        end = AcpEnd.Disconnected(reason)
+        toClient.close()
+    }
+
     /** The program ends by itself with [code] after printing [stderr]. */
     fun exit(code: Int, stderr: String = "") {
         this.stderr = stderr

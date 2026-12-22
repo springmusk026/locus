@@ -2211,7 +2211,16 @@
     <string name="external_problem_timeout_body">%1$s 已启动，但没有及时响应。</string>
     <string name="external_problem_ssh_title">无法连接到 %1$s</string>
     <string name="external_problem_dropped_title">与 %1$s 的连接已断开</string>
-    <string name="external_problem_dropped_body">%1$s 随之停止。重新连接即可继续。</string>
+    <string name="external_problem_dropped_body">Locus 已停止尝试重新连接。点按“重新连接”可再试一次。</string>
+    <string name="external_connecting_reconnecting">正在重新连接到 %1$s…</string>
+    <string name="external_notice_dropped">这一轮进行时连接断开了</string>
+    <string name="external_notice_resumed_without_missed">此代理无法发送连接断开期间所做的事</string>
+    <string name="external_cut_off_title">这一轮进行时连接断开了</string>
+    <string name="external_cut_off_body">%1$s 可能已完成其中一部分。再次发送前请先查看上面它做了什么，以免重复执行。</string>
+    <string name="external_cut_off_send_again">再次发送</string>
+    <string name="external_cut_off_dismiss">忽略</string>
+    <string name="agent_voice_reconnecting">正在重新连接到 %1$s</string>
+    <string name="agent_voice_dropped">这一轮进行时连接断开了。再次发送前请先在聊天中查看。</string>
     <string name="external_problem_version_title">协议版本不同</string>
     <string name="external_problem_version_body">%1$s 使用 Agent Client Protocol 第 %2$d 版；Locus 使用第 1 版。请更新它或更新 Locus。</string>
     <string name="external_problem_failed_title">%1$s 无法启动</string>

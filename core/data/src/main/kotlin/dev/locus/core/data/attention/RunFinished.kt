@@ -77,6 +77,10 @@ data class TurnSnapshot(
     /** The turn's last word: a stop notice (Stop, refusal, limit) or the agent's reply. */
     val lastNotice: ExternalItem.Notice.Kind?,
     val lastReply: String?,
+    /** Locus is reconnecting by itself after the SSH connection dropped. */
+    val reconnecting: Boolean = false,
+    /** A turn the connection dropped in waits to be checked ([dev.locus.core.data.acp.ExternalChatState.cutOff]). */
+    val cutOff: Boolean = false,
 ) {
     companion object {
         fun of(s: ExternalChatState): TurnSnapshot {
@@ -91,13 +95,19 @@ data class TurnSnapshot(
                 queued = s.queued != null,
                 lastNotice = (last as? ExternalItem.Notice)?.kind,
                 lastReply = s.transcript.items.lastOrNull { it is ExternalItem.Agent }?.let { (it as ExternalItem.Agent).text },
+                reconnecting = s.reconnecting,
+                cutOff = s.cutOff != null,
             )
         }
     }
 }
 
-/** How an agent chat's turn ended going from [before] to [after], or null when nothing ended worth saying. Pure. */
+/**
+ * How an agent chat's turn ended going from [before] to [after], or null when nothing ended worth saying. Pure. A turn
+ * the SSH connection dropped in ends when reconnecting does ([droppedTurn]), not at the drop.
+ */
 fun agentTurnEnd(before: TurnSnapshot, after: TurnSnapshot): Pair<RunEnd, String?>? = when {
+    droppedTurn(before, after) -> RunEnd.FAILED to null
     // A message waiting for the agent to start didn't go: the start failed.
     notSent(before, after) -> RunEnd.NOT_SENT to null
     !before.working || after.working -> null
@@ -106,6 +116,16 @@ fun agentTurnEnd(before: TurnSnapshot, after: TurnSnapshot): Pair<RunEnd, String
     // Signing in is on the needs-you list instead.
     after.signIn -> null
     else -> workedEnd(after)
+}
+
+/**
+ * Reconnecting with a turn the connection dropped in ended, back in the session or given up (not for a sign-in, which is
+ * on the needs-you list): the turn's one "failed", said as [dev.locus.core.data.R.string.data_notif_agent_dropped]. Also
+ * when the states between were too quick to be seen: a turn that was working, now cut off. Pure.
+ */
+fun droppedTurn(before: TurnSnapshot, after: TurnSnapshot): Boolean {
+    val cut = (before.reconnecting && before.cutOff) || (before.working && !before.cutOff)
+    return cut && after.cutOff && !after.reconnecting && !after.signIn
 }
 
 /** A queued message stopped waiting without the agent starting, ready or asking for a sign-in: it never went. */
@@ -229,7 +249,13 @@ class RunFinishedWatch @Inject constructor(
             RunEnd.NOT_SENT -> EngineText.Res(R.string.data_notif_agent_not_sent, agent)
         }
         val text = detail?.lineSequence()?.firstOrNull { it.isNotBlank() }?.take(TEXT_CHARS)?.let(EngineText::Plain)
-            ?: EngineText.Res(if (end == RunEnd.DONE) R.string.data_notif_finished_open else R.string.data_notif_failed_open)
+            ?: EngineText.Res(
+                when {
+                    droppedTurn(before.second, after.second) -> R.string.data_notif_agent_dropped
+                    end == RunEnd.DONE -> R.string.data_notif_finished_open
+                    else -> R.string.data_notif_failed_open
+                },
+            )
         FinishedNotices.chat(context, chatId, title, text, AskLock.of(appLock.status.value?.settings))
     }
 

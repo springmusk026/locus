@@ -31,8 +31,9 @@ internal fun agentVoiceView(
     val at = items.indexOfLast { it is ExternalItem.Agent }
     val reply = items.getOrNull(at) as ExternalItem.Agent?
     return VoiceAgentView(
-        // A message waiting for the agent to start runs too: it goes once the agent is ready.
-        running = state.working || state.queued != null,
+        // A message waiting for the agent to start runs too: it goes once the agent is ready. A turn the connection dropped
+        // in runs until reconnecting ends: voice neither says it finished nor listens meanwhile.
+        running = state.working || state.queued != null || (state.reconnecting && state.cutOff != null),
         replyKey = reply?.key,
         replyText = reply?.let { replySpeech(it.text, turnAround(items, at), words, voice.speech) },
         activity = activity(state, agentName, words, voice),
@@ -59,7 +60,7 @@ internal fun replySpeech(markdown: String, turn: List<ExternalItem>, words: Agen
 /** What the agent is doing: starting, stopping, or its running tool's kind (never the tool's title or arguments). */
 private fun activity(state: ExternalChatState, agentName: String, words: AgentVoiceWords, voice: VoiceWords): String? =
     when (val phase = state.phase) {
-        is ExternalPhase.Connecting -> words.fill(words.starting, agentName)
+        is ExternalPhase.Connecting -> words.fill(if (state.reconnecting) words.reconnecting else words.starting, agentName)
         is ExternalPhase.Working -> if (phase.stopping) voice.stopping else runningTool(state)?.let { kind ->
             words.activity(kind, editedFiles(currentTurn(state.transcript.items)).size)
         }
@@ -90,6 +91,8 @@ private fun turnAround(items: List<ExternalItem>, at: Int): List<ExternalItem> {
 /** How the last turn ended when not with a reply: the notice that closes it. */
 private fun ending(state: ExternalChatState, agentName: String, words: AgentVoiceWords, link: String): String? {
     val last = state.transcript.items.lastOrNull() as? ExternalItem.Notice
+    // A turn the connection dropped in, once reconnecting ended (back, or given up): check before sending it again.
+    if (state.cutOff != null && !state.reconnecting) return words.dropped
     return when (last?.kind) {
         ExternalItem.Notice.Kind.STOPPED -> if (state.queueHeld && state.queue.isNotEmpty()) words.stoppedHeld else words.stopped
         ExternalItem.Notice.Kind.REFUSED -> words.fill(words.refused, agentName)

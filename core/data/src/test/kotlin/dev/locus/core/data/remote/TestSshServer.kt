@@ -24,6 +24,9 @@ import java.security.PublicKey
  * Logins: [PASSWORD]; with [keyless], any password (keyboard-interactive with an empty answer, what
  * Locus's no-credentials login sends); with [publicKey], that key. [port] 0 picks a free one; pass the
  * old port and the same [keyDir] to bring the "same machine" back after [close].
+ *
+ * With [halfOpen], a command gets the client's input, and one whose connection ended keeps running with its input open,
+ * as under a real sshd that hasn't noticed a dropped link.
  */
 class TestSshServer(
     val home: File,
@@ -31,6 +34,7 @@ class TestSshServer(
     private val keyless: Boolean = false,
     private val publicKey: PublicKey? = null,
     port: Int = 0,
+    private val halfOpen: Boolean = false,
 ) : AutoCloseable {
     private val server: SshServer = SshServer.setUpDefaultServer().apply {
         host = "127.0.0.1"
@@ -54,7 +58,9 @@ class TestSshServer(
         private lateinit var exit: ExitCallback
         private var process: Process? = null
 
-        override fun setInputStream(input: InputStream) = Unit
+        private var input: InputStream? = null
+
+        override fun setInputStream(input: InputStream) { this.input = input }
         override fun setOutputStream(output: OutputStream) { this.output = output }
         override fun setErrorStream(error: OutputStream) { this.error = error }
         override fun setExitCallback(callback: ExitCallback) { exit = callback }
@@ -66,8 +72,8 @@ class TestSshServer(
                 .start()
             process = p
             Thread({
-                p.outputStream.close()
-                val out = Thread { runCatching { p.inputStream.copyTo(output); output.flush() } }.apply { start() }
+                if (halfOpen) Thread({ feed(p) }, "test-ssh-stdin").apply { isDaemon = true }.start() else p.outputStream.close()
+                val out = Thread { runCatching { if (halfOpen) passOn(p.inputStream, output) else p.inputStream.copyTo(output); output.flush() } }.apply { start() }
                 val err = Thread { runCatching { p.errorStream.copyTo(error); error.flush() } }.apply { start() }
                 val code = p.waitFor()
                 out.join()
@@ -76,8 +82,24 @@ class TestSshServer(
             }, "test-ssh-exec").apply { isDaemon = true }.start()
         }
 
+        /** The client's input to the program as it comes; its end is not passed on. */
+        private fun feed(p: Process) {
+            input?.let { runCatching { passOn(it, p.outputStream) } }
+        }
+
+        /** Each chunk of [from] sent on at once. */
+        private fun passOn(from: InputStream, to: OutputStream) {
+            val chunk = ByteArray(4_096)
+            while (true) {
+                val n = from.read(chunk)
+                if (n < 0) break
+                to.write(chunk, 0, n)
+                to.flush()
+            }
+        }
+
         override fun destroy(channel: ChannelSession) {
-            process?.destroyForcibly()
+            if (!halfOpen) process?.destroyForcibly()
         }
     }
 

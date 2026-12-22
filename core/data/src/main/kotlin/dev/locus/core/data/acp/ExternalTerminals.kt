@@ -264,6 +264,10 @@ class ExternalTerminals(
     }
 }
 
+/** The chat with the terminals that [ended] (closed with the agent) out of the live ones, each kept in its tool call. */
+internal fun ExternalChatState.withEnded(ended: List<ExternalTerminalView>): ExternalChatState =
+    copy(transcript = ended.fold(transcript) { t, v -> t.withTerminal(v) }, terminals = terminals - ended.map { it.id }.toSet())
+
 /** The terminal [view] as it ended, kept in each tool call that shows it, so the chat shows it after a restart. */
 fun ExternalTranscript.withTerminal(view: ExternalTerminalView): ExternalTranscript = copy(
     items = items.map { i ->

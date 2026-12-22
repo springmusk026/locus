@@ -117,6 +117,7 @@ Voice mode over a chat with Claude Code, Codex, OpenCode, Kiro or any other [ext
 - Any address (`ssh://…`, `git@host:path`, `www.…`, not only web links) is said as "link".
 - Credentials are never said: replies, permission titles, questions and their choices, and the agent's errors go through the patterns of Locus's `SecretScrubber` (core/agent) first, a match said as "a secret". The cards still show everything as it is.
 - A turn that ends another way says how: stopped, refused, hit its limit, or failed with the agent's error.
+- A turn the SSH connection dropped in ([When the SSH connection drops](external-agents.md#when-the-ssh-connection-drops)) still counts as running while Locus reconnects ("Reconnecting to Claude Code" as its status), so voice doesn't say it finished or start listening. When reconnecting ends, back or given up, it says "The connection dropped during this turn. Check it in the chat before you send it again." Voice never sends it again; Send again is on the chat's banner. An idle reconnect only shows its status.
 
 **Long turns.** Status comes from the running tool's kind ("Running a command", "Editing 3 files"), never its title or arguments. The first is said at once, later ones only when it changed and at least 45 s after the last, and "Still working" after 2 minutes of the same. "Say what it's doing" turns all of it off; the screen always shows it.
 
