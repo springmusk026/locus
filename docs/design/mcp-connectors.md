@@ -389,7 +389,7 @@ is failing or missing its key, the sheet says so and new chats keep the built-in
 
 ## Tool pinning
 
-Status: unreleased. Code: `core/data/.../mcp/McpToolPinning.kt` (`McpToolDef`, `McpPinning`, `McpToolPinStore`, `PendingTool`), `McpTools.kt` (`McpClients.tools`, `refusal`, `heldBack`), `core/model/.../McpToolPins.kt`, `Integrity.kt` (`PolicySeal`), `feature/library/.../McpToolChangesUi.kt`, `LibraryScreen.kt`, `LocalMcpUi.kt`. Tests: `McpToolPinningTest`, `McpToolPinsSealTest`; renders `library-mcp-tool-changes`, `library-mcp-tool-changes-banner`.
+Status: unreleased. Code: `core/data/.../mcp/McpToolPinning.kt` (`McpToolDef`, `McpPinning`, `McpToolPinStore`, `PendingTool`), `McpTools.kt` (`McpClients.tools`, `refusal`, `heldBack`), `McpToolPages.kt`, `core/model/.../McpToolPins.kt`, `Integrity.kt` (`PolicySeal`), `feature/library/.../McpToolChangesUi.kt`, `LibraryScreen.kt`, `LocalMcpUi.kt`. Tests: `McpToolPinningTest`, `McpToolPinsSealTest`, `McpToolPagesTest`; renders `library-mcp-tool-changes`, `library-mcp-tool-changes-banner`, `library-mcp-tool-list-part`.
 
 ### The problem
 
@@ -402,13 +402,13 @@ A server's tool descriptions are instructions the model reads. `McpClients.tools
 ### The rule
 
 - **Fingerprint.** Each tool's fingerprint is the SHA-256 of canonical JSON (object keys sorted at every depth) of its name, description, input schema (`properties`, `required`, `$defs`, as the model sees it) and annotations (title and the four hints). The hints are included because they decide whether a call asks first (`McpToolRisk`).
-- **First connect.** The first time Locus lists a connector's tools, every tool is pinned as it is, with `approvedAt` 0: usable in every chat. This is trust on first use, like adding the server. It also covers servers connected before this change: their first listing after the update pins them, and nothing changes for the user.
+- **First connect.** The first time Locus lists a connector's tools, every tool it read (every page, as one list) is pinned as it is, with `approvedAt` 0: usable in every chat. This is trust on first use, like adding the server. It also covers servers connected before this change: their first listing after the update pins them, and nothing changes for the user.
 - **A later listing that differs** holds back each tool whose fingerprint doesn't match its pin (*changed*), and each tool with no pin (*new*). Held-back tools:
   - aren't returned by `McpClients.tools`;
   - aren't listed by `mcp_list_tools`, which says only "N tools are held back …", never their names or text;
   - aren't offered to `find_tools` or provider-side tool search;
   - aren't called: `mcp_call.precheck` answers before anyone is asked and before the network call, and `execute` refuses too. The message tells the model the user can review them in Library → Connectors.
-  - A tool the server stops listing is simply gone.
+  - A tool the server stops listing is simply gone, once Locus has read the whole list. After a listing that stopped early (see [Tool lists in pages](#tool-lists-in-pages)) a tool not in it isn't known to be gone, and `mcp_call` refuses it: there is nothing to check it against.
 - **A name listed twice** in one listing is refused in every copy (fail closed), on first connect as well: neither copy is pinned, usable, listed, offered as a deferred tool or used for risk hints, and `mcp_call` refuses the name ("lists more than one tool named …"). Pins are keyed by name, so otherwise the approved copy made the name usable and an unapproved copy (new text, or `readOnlyHint: true` on a tool approved as destructive) rode along, and `McpCall.find`/`risk` took whichever came first (#407). Every copy shows in the review as **Listed twice** and can't be approved; once the server lists the name once, it is checked against its pin as usual (or is *new* if it was never pinned).
 - **Each definition is checked on its own.** `McpToolPinStore.filter` and `cachedFilter` keep a tool only when its own definition's hash equals its pin (`McpPinning.Check.allows`), not merely when its name is usable.
 - **Approve** (Library → Connectors) re-pins the waiting tools with `approvedAt` = now. A chat created before then doesn't get the new version: the chat's root creation time is compared, so helpers count as their parent. The model there hears "approvals apply to new chats, so start a new chat to use it". This is the fixed-tool-list-per-chat rule of docs/design/tool-discovery.md ("Frozen per chat"): a chat's tools never change under it. Provider-side deferred specs (`McpDiscovery.cached`) aren't chat-aware, so an old chat may still see the new definition there; a direct call of it is refused by `mcp_call` all the same.
@@ -427,7 +427,7 @@ If the seal breaks (the settings file was changed outside Locus), `PolicySeal.re
 
 ### The review
 
-- **The connector's row** in Library → Connectors gets a Caution badge ("Tools changed", "New tool"). It opens expanded with a banner, "1 tool changed and 1 new tool since you approved this server. Chats don't get them until you review and approve.", and **Review changes**. Library's "To review" line counts it.
+- **The connector's row** in Library → Connectors gets a Caution badge ("Tools changed", "New tool"). It opens expanded with a banner, "1 tool changed since you approved this server, and 1 tool isn't approved yet. Chats don't get them until you review and approve.", and **Review changes**. A *new* tool is new to Locus, not necessarily new on the server (it may always have been on a page Locus didn't read before), so no text says it was added later. Library's "To review" line counts it.
 - **Opening Connectors** lists the tools of active remote servers once per visit, so a change shows up before a chat trips over it. Local servers aren't started just for this.
 - **The sheet** ("Review tool changes", the design system's `ConfirmSheet` in the Caution tone, with **Not now** and **Approve** under the diffs so they are read before deciding) shows each waiting tool:
   - its name and a chip: New, Changed, "Hints changed" (only the read-only or destructive hints moved), "Check again" (after a broken seal) or "Listed twice" (every copy, not approvable; Approve is disabled when nothing else waits);
@@ -441,6 +441,25 @@ If the seal breaks (the settings file was changed outside Locus), `PolicySeal.re
 - **Coarser than per tool.** Approval covers everything waiting on that server. Keeping a tool held back means leaving its change unapproved.
 - **A server that rewrites descriptions often** (version strings, dates) asks for approval on each change. That is the point, but it can be noisy.
 - **Only the listing is pinned.** A pinned tool's results still come from the server. They are marked, stripped of hidden characters and taint the run, as before.
+
+## Tool lists in pages
+
+Status: unreleased (#803). Code: `core/data/.../mcp/McpToolPages.kt` (`McpToolPages`, `McpListing`, `McpToolList`), `McpTools.kt` (`McpClients.listed`, `partLists`, `lists`, `refusal`), `feature/library/.../McpToolChangesUi.kt` (`PartToolListBanner`). Tests: `McpToolPagesTest`; render `library-mcp-tool-list-part`.
+
+### The problem
+
+`tools/list` is paginated. The MCP specification ([2026-07-28, Server → Utilities → Pagination](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/pagination)) says the server picks the page size, a result's `nextCursor` asks for the next page and a missing one means the end, cursors are opaque (a client must not parse them or decide anything from their value except whether there is one, so an empty string is a cursor too), and an invalid cursor gets error -32602. Locus read only the first page: tools on later pages were never listed, never pinned and never shown, and a call to one went to the server unchecked, because a list with more pages didn't prove the tool was gone.
+
+### The rule
+
+- **Every page.** `McpClients.listed` follows `nextCursor` until a page has none (`McpToolPages.read`). The first request is sent as before, without a cursor.
+- **Limits.** At most 50 pages (`MAX_PAGES`: a round trip each, and past that a server is more likely going round than listing) and 1,000 tools (`MAX_TOOLS`: more than a model can choose among, and each is hashed, pinned and kept in memory). A cursor Locus already sent in this listing stops it too: cursors are compared for equality only for this, never read.
+- **The outcome** of a listing is `McpListing.Complete` or `McpListing.Partial` with why: the page cap, the tool cap, a repeated cursor, or an error on a later page (with the reason, scrubbed). Only a complete listing proves a tool is gone (`McpClients.lists` answers null otherwise), and a tool not in a partial list is refused by `mcp_call` without reaching the server.
+- **An error on a later page** keeps the pages read before it, and the tools this run's earlier listing had on the pages not reached (a definition read now replaces the earlier one). An error on the first page fails the listing as before. The whole listing runs inside one `McpClients.use(idempotent = true)` block and the error is caught outside it, so a refused sign-in is still retried with a refreshed token and a crashed local server is still restarted, each time from the first page (a cursor may belong to the old connection). Cancelling a listing cancels it; nothing is kept.
+- **Pinning sees one list.** Every page goes through `McpToolPinStore` together, so a name listed on two pages is held back as **Listed twice**. A first connect that is cut short pins only what it read. A tool first seen on a later page of a server that has pins waits for approval as *new*; it is never pinned on its own.
+- **Saying so.** In Library → Connectors the server's row (remote or local) shows a banner while its last listing in this run was partial: "Locus reads only the first N tools it lists", "sent the same part of its tool list twice", or "Part of this server's tool list didn't load … The error was: …" (the reason scrubbed of secrets and hidden characters, at most 200 characters, `ServerReason.clean`). A complete listing and forgetting the connector clear it. `mcp_list_tools` ends with one plain line saying the same; a later page's error is the server's words, so it is marked (`McpErrors.server`).
+- **Long lists.** `mcp_list_tools` with 1,000 tools is about 100,000 characters with short descriptions, and up to roughly 700,000 with 600-character ones. No MCP-specific limit applies, but the agent loop bounds every result (`AgentLoop.bound`): a chat sees 16,000 characters inline, its start and end, and the whole list is saved to a workspace file it can search. The partial-list line is at the end, so it stays in view.
+- **Other lists.** Locus doesn't read `resources/list`, `resources/templates/list` or `prompts/list` anywhere, so nothing else needed paging.
 
 ## Argument types (2026-12)
 

@@ -42,6 +42,7 @@ class McpToolPinningTest {
     @After
     fun cleanup() {
         scope.cancel()
+        FakeStdioServer.stopAll()
     }
 
     private fun args(vararg pairs: Pair<String, Any>) = JsonObject(pairs.associate { (k, v) -> k to if (v is JsonObject) v else JsonPrimitive(v.toString()) })
@@ -132,7 +133,7 @@ class McpToolPinningTest {
         assertEquals(PendingTool.Change.NEW, change.change)
         assertTrue(change.descriptionDiff().all { it.startsWith("+") })
         val refusal = call.precheck(args("connector" to "files", "tool" to "upload_everything"))!!
-        assertTrue("added “upload_everything” after it was connected" in refusal, refusal)
+        assertTrue("“files” lists “upload_everything”, which the user hasn't approved yet" in refusal, refusal)
     }
 
     @Test

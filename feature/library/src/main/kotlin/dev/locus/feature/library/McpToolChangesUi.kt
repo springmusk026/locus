@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import dev.locus.core.data.mcp.McpListing
 import dev.locus.core.data.mcp.PendingTool
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CodeSurface
@@ -26,7 +27,7 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 
-/** The badge on a connector whose server changed or added tools since the user approved it. */
+/** The badge on a connector whose server lists tools the user hasn't approved as they are: new to Locus, or changed. */
 @Composable
 internal fun toolChangesBadge(pending: List<PendingTool>): String? = when {
     pending.isEmpty() -> null
@@ -67,6 +68,21 @@ internal fun ToolChangesBanner(pending: List<PendingTool>, onReview: () -> Unit)
     Banner(toolChangesSummary(pending), Tone.Caution, title = toolChangesBadge(pending)) {
         TextButton(onClick = onReview) { Text(stringResource(R.string.library_toolchanges_review)) }
     }
+}
+
+/**
+ * A server's last tool listing stopped before the end of its list ([McpListing.Partial]): Locus read only as many
+ * tools as it reads, the server sent the same page again, or a later page failed (with the reason, scrubbed).
+ * Gone after a complete listing (docs/design/mcp-connectors.md, "Tool lists in pages").
+ */
+@Composable
+internal fun PartToolListBanner(part: McpListing.Partial) {
+    val text = when (part.why) {
+        McpListing.Why.PAGE_CAP, McpListing.Why.TOOL_CAP -> pluralStringResource(R.plurals.library_toollist_cap, part.read, part.read)
+        McpListing.Why.REPEATED_CURSOR -> stringResource(R.string.library_toollist_repeated)
+        McpListing.Why.PAGE_FAILED -> stringResource(R.string.library_toollist_failed, part.error.orEmpty())
+    }
+    Banner(text, if (part.why == McpListing.Why.PAGE_FAILED) Tone.Caution else Tone.Info, title = stringResource(R.string.library_toollist_title))
 }
 
 /**
