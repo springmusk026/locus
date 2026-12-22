@@ -2453,6 +2453,7 @@
     <string name="agents_pick_needs_computer">Needs a computer linked to this project</string>
     <string name="agents_pick_failed">This chat can\'t become a coding agent\'s chat.</string>
     <string name="agents_pick_failed_because">Couldn\'t start the coding agent: %1$s</string>
+    <string name="agents_open_refused">Couldn\'t open the chat. The agent or machine is no longer set up.</string>
     <string name="agents_pick_more">More agents</string>
     <string name="agents_pick_unavailable">Can\'t run here</string>
     <string name="agents_pick_current">Coding agent · %1$s</string>
