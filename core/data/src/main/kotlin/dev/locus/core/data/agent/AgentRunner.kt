@@ -1912,20 +1912,27 @@ class AgentRunner @Inject constructor(
      * joins as a note the next request sees); when the chat is idle, now, starting a turn.
      */
     fun runAnyway(conversationId: String, callId: String) {
-        if (conversationId to callId in runAnywayStarting) return
-        val block = _states.value[conversationId]?.reviewerBlocks?.firstOrNull { it.callId == callId && !it.queued } ?: return
+        // The card is read after the check: once a run has got to a call, its card is gone.
+        val starting = conversationId to callId in runAnywayStarting
+        val block = _states.value[conversationId]?.reviewerBlocks?.firstOrNull { !starting && it.callId == callId && !it.queued } ?: return
         // No step is coming in a stopped run that's still ending, or in a moment's hold: queued there, nothing would run it.
         val ending = briefHold(conversationId) ?: jobs[conversationId]?.takeIf { it !in quietJobs && !it.isActive && !it.isCompleted }
-        if (ending != null) return runAnywayAfter(ending, conversationId, callId)
-        if (jobs.containsKey(conversationId)) {
-            update(conversationId) { st -> st.copy(reviewerBlocks = st.reviewerBlocks.map { if (it.callId == callId) it.copy(queued = true) else it }) }
-            overrides.enqueue(conversationId, block)
-            // Chosen after a Stop, while the stopped run still holds the chat: the user goes on (#821).
-            goOn(conversationId)
-            return
+        when {
+            ending != null -> runAnywayAfter(ending, conversationId, callId)
+            jobs.containsKey(conversationId) -> {
+                update(conversationId) { st -> st.copy(reviewerBlocks = st.reviewerBlocks.map { if (it.callId == callId) it.copy(queued = true) else it }) }
+                overrides.enqueue(conversationId, block)
+                // Chosen after a Stop, while a run being taken over still holds the chat: the user goes on (#821).
+                goOn(conversationId)
+            }
+            else -> runAnywayNow(conversationId, block)
         }
+    }
+
+    /** Run anyway in an idle chat: the call runs and starts a turn with its result. */
+    private fun runAnywayNow(conversationId: String, block: ReviewerBlock) {
         // Its card goes once the run gets to it: a second tap before that must not run it twice.
-        val key = conversationId to callId
+        val key = conversationId to block.callId
         if (!runAnywayStarting.add(key)) return
         val started = start(conversationId) {
             // Refused (the tool is gone, or a limit now says no): the chat says why and no turn starts,
