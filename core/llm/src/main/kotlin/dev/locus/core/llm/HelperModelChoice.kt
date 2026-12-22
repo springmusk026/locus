@@ -1,6 +1,7 @@
 package dev.locus.core.llm
 
 import dev.locus.core.model.ApiFormat
+import dev.locus.core.model.ModelRetirements
 import java.net.URI
 
 /**
@@ -17,10 +18,11 @@ import java.net.URI
  * model (core/agent `AgentProfile`).
  *
  * How it's chosen, without a request:
- * 1. Not for a chat that is already on a cheap tier (a Haiku, mini, nano, Flash or Lite model), nor
+ * 1. Not for a chat that is already on a cheap tier (a Haiku, mini, nano, Luna, Flash or Lite model), nor
  *    on-device or local servers.
  * 2. From the models.dev catalogue, when it's on: the newest model of the same maker and family on the
- *    same endpoint whose name marks a cheap tier ([TIERS]), that isn't deprecated, calls tools, has at
+ *    same endpoint whose name marks a cheap tier ([TIERS]), that isn't deprecated or retiring there
+ *    ([ModelRetirements]), calls tools, has at
  *    least [MIN_CONTEXT] tokens of context, and costs less than the chat's model for both input and
  *    output. Narrower tiers (nano, Lite) and special-purpose models (audio, realtime, image, search) are
  *    left out: they're cheaper still, but weaker at tool use.
@@ -36,8 +38,12 @@ object HelperModelChoice {
     /** Helpers read files and pages over many steps; a smaller window would compact constantly. */
     const val MIN_CONTEXT = 128_000
 
-    /** Cheap tiers that still do agent work well, by name, in order of preference between equally new ones. */
-    val TIERS = listOf("haiku", "mini", "flash")
+    /**
+     * Cheap tiers that still do agent work well, by name, in order of preference between equally new ones. Luna is
+     * OpenAI's cheap GPT-6 tier: GPT-6 Luna is $0.10 / $0.50 per million input / output tokens, against $0.75 / $4.50
+     * for GPT-5.4 mini (https://developers.openai.com/api/docs/pricing, read 2026-12-22).
+     */
+    val TIERS = listOf("haiku", "mini", "flash", "luna")
 
     /** Cheaper tiers that are a step too small for helpers' tool use. */
     private val SMALLER_TIERS = setOf("nano", "lite")
@@ -46,6 +52,8 @@ object HelperModelChoice {
     private val SPECIAL = setOf(
         "image", "audio", "tts", "realtime", "transcribe", "search", "embedding", "embed", "live", "moderation", "guard", "computer", "deep",
         "research", "codex", "instruct", "exp",
+        // A model for one trade (models.dev lists `gpt-6-luna-healthcare`, newer than gpt-6-luna at the same price).
+        "healthcare",
     )
 
     const val ANTHROPIC_HAIKU = "claude-haiku-5-5"
@@ -57,7 +65,7 @@ object HelperModelChoice {
         return catalog?.let { fromCatalog(format, baseUrl, chatModel, it) } ?: documented(format, baseUrl, chatModel)
     }
 
-    /** Whether [modelId]'s name marks a cheap tier already (Haiku, mini, nano, Flash, Lite). */
+    /** Whether [modelId]'s name marks a cheap tier already (Haiku, mini, nano, Luna, Flash, Lite). */
     fun isCheapTier(modelId: String): Boolean = tokens(modelId).any { it in TIERS || it in SMALLER_TIERS }
 
     /**
@@ -84,6 +92,8 @@ object HelperModelChoice {
                     vendorOf(id) == vendor && familyOf(id) == family &&
                     words.any { it in TIERS } && words.none { it in SMALLER_TIERS || it in SPECIAL } &&
                     m.deprecated != true && m.tools == true &&
+                    // Retiring or retired on this provider (docs/design/model-retirements.md): never a new helper.
+                    ModelRetirements.find(format, baseUrl, id) == null &&
                     (m.context ?: 0) >= MIN_CONTEXT &&
                     m.price.let { p -> p != null && p.input < chatPrice.input && p.output <= chatPrice.output }
             }

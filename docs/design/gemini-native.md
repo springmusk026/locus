@@ -43,7 +43,9 @@ streams, so `generateContent` is never called.
   (`GeminiThinking`); a blank effort sends no level.
 - A 400 that refuses the level, `includeThoughts` or the output limit gets the request once more without it, and the
   refusal is remembered for half an hour (`RejectedFields`).
-- No cache fields: implicit caching is automatic on 2.5 and later.
+- No cache fields: implicit caching is automatic on 2.5 and later. The one exception is a one-off request to a
+  Gemini 4 model, which sends `"cacheControl": {"mode": "OFF"}` so it pays for no cache write; a 400 that names it
+  gets the request once more without it (`RejectedFields`). See [cost](cost.md#cache-writes-on-gemini-4-784).
 
 ## Reply
 
@@ -54,7 +56,8 @@ joined only while neither has a signature, and a part with a signature is kept e
 
 `usageMetadata`: input is `promptTokenCount + toolUsePromptTokenCount` (the prompt count includes the cached part),
 cache reads are `cachedContentTokenCount`, output is `candidatesTokenCount + thoughtsTokenCount` (thinking is billed
-as output), reasoning is `thoughtsTokenCount`. No cache writes are reported.
+as output), reasoning is `thoughtsTokenCount`. No cache writes are reported: from 2027-01-12 Gemini 4's are estimated
+from the prompt size (`GeminiCacheWrites`, [cost](cost.md#cache-writes-on-gemini-4-784)).
 
 Usage is reported to the agent once per request (`UsageSoFar` on the first `usageMetadata`), also when the reply then
 fails: the agent counts each report as a billed request.
@@ -89,4 +92,3 @@ repeated 500s read as a likely request problem, as for other providers. An `erro
 
 - Explicit context caching (`cachedContents`).
 - `functionResponse.parts` for tool images (Gemini 3 and later); images follow the responses instead, which every model takes.
-- Gemini 4's cache writes, billed from 2027-01-12 at 1.25x input, aren't in `usageMetadata`, so they aren't counted.

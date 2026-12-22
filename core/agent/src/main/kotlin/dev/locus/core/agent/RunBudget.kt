@@ -21,6 +21,11 @@ data class BudgetMeter(
     val costUnavailable: String? = null,
     /** Some requests (a helper on another model) had no price, so the cost is a lower bound. */
     val costPartial: Boolean = false,
+    /**
+     * Some requests' cache writes, and so their cost, are Locus's estimate from the prompt size (Gemini 4, which
+     * doesn't report them: [dev.locus.core.llm.GeminiCacheWrites]).
+     */
+    val writesEstimated: Boolean = false,
 )
 
 /**
@@ -45,12 +50,15 @@ class RunBudget(
     private val clock: () -> Long = System::currentTimeMillis,
     /** Called after every change (a request recorded, Continue, a wait for the user ending). */
     private val onChange: (RunBudget) -> Unit = {},
+    /** Whether a request to (provider id, model id) has estimated cache writes ([BudgetMeter.writesEstimated]). */
+    private val estimatedWrites: (providerId: String?, model: String?) -> Boolean = { _, _ -> false },
 ) {
     private val lock = Any()
     private val startedAt = clock()
     private var tokens = 0L
     private var cost = 0.0
     private var costPartial = false
+    private var writesEstimated = false
     private var extraTokens = 0L
     private var extraCost = 0.0
     private var extraMs = 0L
@@ -71,6 +79,7 @@ class RunBudget(
         synchronized(lock) {
             tokens += TaskBudget.budgetTokens(usage)
             if (p != null) cost += p.cost(usage) else costPartial = true
+            if (usage.cacheWrite > 0 && estimatedWrites(providerId, model)) writesEstimated = true
         }
         onChange(this)
     }
@@ -141,6 +150,7 @@ class RunBudget(
             timeLimitMs = budget.minutes?.let { it * MINUTE + extraMs },
             costUnavailable = costUnavailable.takeIf { budget.costUsd != null && !costKnown },
             costPartial = costPartial && costKnown,
+            writesEstimated = writesEstimated,
         )
     }
 

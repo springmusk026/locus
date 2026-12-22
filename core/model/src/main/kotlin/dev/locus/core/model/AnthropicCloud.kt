@@ -55,8 +55,12 @@ sealed interface AnthropicCloud {
             "anthropic.claude-opus-4-8", "anthropic.claude-opus-4-7", "anthropic.claude-sonnet-5-5", "anthropic.claude-sonnet-5",
             "anthropic.claude-haiku-5-5", "anthropic.claude-haiku-4-5",
         )
+        /**
+         * Bedrock leaves out Claude Opus 5.6 and Sonnet 5.6: the bedrock-mantle endpoint Locus uses doesn't serve them,
+         * while Vertex does (https://platform.claude.com/docs/en/about-claude/models/overview, read 2026-12-22).
+         */
         val VERTEX_MODELS = listOf(
-            "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8",
+            "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8",
             "claude-opus-4-7", "claude-opus-4-6", "claude-sonnet-5-5", "claude-sonnet-5", "claude-sonnet-4-6", "claude-haiku-5-5",
             "claude-haiku-4-5@20251001",
         )
@@ -65,10 +69,11 @@ sealed interface AnthropicCloud {
          * Each listed model's context window in tokens, by its Claude API id ([canonicalModel], without a date), so a
          * model picked from the list stores its window and a chat on it compacts before it overflows. From Anthropic's
          * models overview, "All models" table (https://platform.claude.com/docs/en/about-claude/models/overview), read
-         * 2026-12-20, and AWS's Opus 5.5 model card
+         * 2026-12-20 (Opus 5.6 and Sonnet 5.6 read 2026-12-22), and AWS's Opus 5.5 model card
          * (https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5.html).
          */
         private val CONTEXT_WINDOWS = mapOf(
+            "claude-opus-5-6" to 1_000_000, "claude-sonnet-5-6" to 1_000_000,
             "claude-fable-5-2" to 1_000_000, "claude-fable-5-1" to 1_000_000, "claude-fable-5" to 1_000_000,
             "claude-opus-5-5" to 1_000_000, "claude-opus-5" to 1_000_000, "claude-opus-4-8" to 1_000_000,
             "claude-opus-4-7" to 1_000_000, "claude-opus-4-6" to 1_000_000,

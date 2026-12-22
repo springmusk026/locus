@@ -877,4 +877,15 @@
     <string name="designsystem_chart_next">Próxima barra</string>
     <string name="designsystem_chart_clear">Limpar seleção</string>
     <string name="designsystem_chart_bar_of">Barra %1$d de %2$d</string>
+    <!-- Model retirements (docs/design/model-retirements.md) -->
+    <string name="common_retirement_label_retiring">Será desativado em %1$s</string>
+    <string name="common_retirement_label_planned">Desativação prevista: %1$s</string>
+    <string name="common_retirement_label_off">Desativado</string>
+    <string name="common_retirement_label_may_be_off">Pode estar desativado</string>
+    <string name="common_retirement_label_deprecated">Sendo desativado</string>
+    <string name="common_retirement_ahead">A %1$s vai desativar o %2$s em %3$s. O substituto é o %4$s.</string>
+    <string name="common_retirement_off">A %1$s desativou o %2$s em %3$s, então os pedidos a ele falham. O substituto é o %4$s.</string>
+    <string name="common_retirement_planned_ahead">A %1$s planeja desativar o %2$s até o fim de %3$s. O substituto é o %4$s.</string>
+    <string name="common_retirement_planned_past">A %1$s planejava desativar o %2$s até o fim de %3$s, então ele pode não responder mais. O substituto é o %4$s.</string>
+    <string name="common_retirement_switch">Mudar para %1$s</string>
 </resources>

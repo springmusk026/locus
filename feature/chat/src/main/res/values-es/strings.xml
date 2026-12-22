@@ -53,6 +53,10 @@
     <string name="chat_error_reasoning_only">%1$s solo devolvió su razonamiento, sin respuesta. Locus lo pidió una vez más y obtuvo lo mismo. Vuelve a intentarlo o elige otro modelo.</string>
     <string name="chat_error_empty_reply">%1$s devolvió una respuesta vacía. Locus lo pidió una vez más y obtuvo lo mismo. Vuelve a intentarlo o elige otro modelo.</string>
     <string name="chat_error_output_limit_no_answer">%1$s llegó a su límite de salida antes de dar una respuesta, probablemente mientras razonaba. Baja el esfuerzo de razonamiento o elige otro modelo.</string>
+    <string name="chat_error_model_switched_off">%1$s desactivó %2$s el %3$s. Su sustituto es %4$s.</string>
+    <string name="chat_error_model_switched_off_no_day">%1$s desactivó %2$s. Su sustituto es %3$s.</string>
+    <string name="chat_error_model_planned_off">%1$s planeaba desactivar %2$s antes de que terminara %3$s, y ahora dice que no encuentra el modelo. Su sustituto es %4$s.</string>
+    <string name="chat_error_model_planned_off_no_day">%1$s planeaba desactivar %2$s, y ahora dice que no encuentra el modelo. Su sustituto es %3$s.</string>
     <string name="chat_error_schema_failed">%1$s no logró escribir una llamada a herramienta que se ajuste al formato de la herramienta, y volver a intentarlo no sirvió. No se ejecutó nada de esa respuesta. Vuelve a intentarlo, reformula la petición o elige otro modelo.</string>
     <string name="chat_error_unknown_stop">%1$s terminó la respuesta de una forma que Locus no conoce (%2$s), así que sus llamadas a herramientas no se ejecutaron. Vuelve a intentarlo o elige otro modelo.</string>
     <string name="chat_error_data_retention">%1$s solo funciona con la retención de datos de 30 días, y está desactivada en la organización o el espacio de trabajo de esta clave de API. Actívala en Claude Console, en Data retention, usa una clave de un espacio de trabajo que la tenga o cambia a Claude Opus 5.5, que no la necesita.</string>
@@ -346,6 +350,7 @@
     <string name="chat_budget_this_task">Esta tarea</string>
     <string name="chat_budget_used">Usado: %1$s</string>
     <string name="chat_budget_limits">Límites: %1$s</string>
+    <string name="chat_budget_writes_estimated">Incluye escrituras en la caché de Gemini que Locus estima por el tamaño del prompt, porque Google no las informa.</string>
     <string name="chat_budget_next_task">Los cambios de abajo se aplican a la próxima tarea.</string>
     <string name="chat_budget_use_default">Usar el valor predeterminado</string>
     <string name="chat_budget_default_for_every">%1$s, el valor predeterminado para todos los chats.</string>
@@ -499,6 +504,7 @@
     <string name="chat_tokens_from_cache">%1$d%% de la caché</string>
     <string name="chat_tokens_out">Tokens de salida</string>
     <string name="chat_tokens_written">Escritos en la caché</string>
+    <string name="chat_tokens_written_estimated">Las de Gemini son una estimación por el tamaño del prompt: Google no las informa.</string>
     <string name="chat_tokens_cache_latest">Caché, últimas solicitudes</string>
     <string name="chat_tokens_step">"#%1$d  %2$s entrada · %3$s leído · %4$s escrito"</string>
     <string name="chat_tokens_step_hour">%1$s 1 h</string>
@@ -1055,6 +1061,7 @@
     <string name="chat_receipt_cost">Costo</string>
     <string name="chat_receipt_cost_unknown">Desconocido: models.dev no indica precio para estos modelos</string>
     <string name="chat_receipt_cost_estimate">%1$s · estimación con precios de models.dev</string>
+    <string name="chat_receipt_cost_estimate_gemini">%1$s · estimación con precios de models.dev, con las escrituras en la caché de Gemini estimadas por el tamaño del prompt porque Google no las informa</string>
     <string name="chat_receipt_files">Archivos</string>
     <plurals name="chat_receipt_files_changed">
         <item quantity="one">%1$d cambiado</item>
@@ -1518,6 +1525,8 @@
     <string name="chat_sent_row_format">Formato</string>
     <string name="chat_sent_row_prompt_tokens">Tokens del prompt</string>
     <string name="chat_sent_row_cache">Caché</string>
+    <string name="chat_sent_row_cache_writes">Escrituras en la caché</string>
+    <string name="chat_sent_cache_writes_estimated">Estimación de Locus por el tamaño del prompt. Google no informa las escrituras en la caché de Gemini.</string>
     <string name="chat_sent_on_this_phone">En este teléfono</string>
     <string name="chat_sent_format_chatgpt">Responses (plan de ChatGPT)</string>
     <plurals name="chat_sent_reported">

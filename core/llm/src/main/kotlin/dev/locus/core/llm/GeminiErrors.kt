@@ -88,7 +88,8 @@ internal object GeminiErrors {
      * part (`cachedContentTokenCount`, read from the implicit or explicit cache); `toolUsePromptTokenCount` is
      * input too. Thinking is billed as output ("response pricing is the sum of output tokens and thinking
      * tokens", thinking guide), so output is `candidatesTokenCount + thoughtsTokenCount`, with the thoughts also
-     * as [TokenUsage.reasoning]. The API reports no cache writes.
+     * as [TokenUsage.reasoning]. The API reports no cache writes: Gemini 4's are estimated from the prompt size by
+     * [GeminiCacheWrites], which [GeminiStream] applies to this.
      */
     fun usage(u: JsonObject): TokenUsage {
         val thoughts = u.int("thoughtsTokenCount") ?: 0

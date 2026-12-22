@@ -47,7 +47,8 @@ class ReviewerModel @Inject constructor(
         return ToolReviewer { ctx ->
             val startedAt = System.currentTimeMillis()
             val message = Message(UUID.randomUUID().toString(), "reviewer", Role.USER, listOf(Part.Text(ctx.render())), startedAt)
-            val turn = model.stream(ChatRequest(ReviewerPrompt.SYSTEM, listOf(message), tools = emptyList()))
+            // The fixed reviewer prompt stays cached where caching is opt-in; on Gemini 4 a one-off writes nothing (GeminiCacheWrites).
+            val turn = model.stream(ChatRequest(ReviewerPrompt.SYSTEM, listOf(message), tools = emptyList(), oneOff = true))
                 .filterIsInstance<ChatEvent.Completed>().first().turn
             usage.record(UsageSource.REVIEWER, conversationId, provider.id, provider.model, turn.usage, System.currentTimeMillis() - startedAt)
             if (turn.stopReason == StopReason.REFUSAL) throw ReviewerUnavailable("the reviewer model declined", refused = true)

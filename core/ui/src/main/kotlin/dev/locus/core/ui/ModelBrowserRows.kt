@@ -37,6 +37,8 @@ data class BrowserRow(
     val chosen: Boolean,
     val isDefault: Boolean = false,
     val listed: Boolean = true,
+    /** Being retired or switched off on this provider (docs/design/model-retirements.md); null for neither. */
+    val retirement: dev.locus.core.designsystem.RetirementLabel? = null,
 )
 
 /** A context window this large or larger passes the "Long context" filter. */
@@ -52,6 +54,7 @@ fun browserRows(
     choice: PickerChoice,
     default: String,
     describe: (id: String, listed: RemoteModel?) -> Pair<ModelCapabilities, Boolean> = { _, _ -> ModelCapabilities.UNKNOWN to false },
+    retirement: (id: String) -> dev.locus.core.designsystem.RetirementLabel? = { null },
 ): List<BrowserRow> {
     fun row(id: String, listed: RemoteModel?): BrowserRow {
         val (caps, free) = describe(id, listed)
@@ -65,6 +68,7 @@ fun browserRows(
             isDefault = id == default,
             // Before the list loads (or when it can't) nothing is known to be missing from it.
             listed = listed != null || models == null,
+            retirement = retirement(id),
         )
     }
     val listed = models.orEmpty().distinctBy { it.id }.filter { it.id.isNotBlank() }

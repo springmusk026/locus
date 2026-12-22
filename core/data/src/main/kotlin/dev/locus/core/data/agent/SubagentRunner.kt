@@ -116,6 +116,8 @@ class SubagentRunner @Inject constructor(
         val base = current.provider(parentChat.providerId) ?: throw ToolException("No model provider is set up.")
         val chat = chatProvider(base, parentChat)
         val profile = request.profile
+        // A chosen helper model its maker switched off: the helper runs on the chat's model (providerFor) and its report says why.
+        val retired = if (request.helperModel && !request.fork) helper.retiredChoice(chat, parentChat.id) else null
         var provider = when {
             request.fork -> chat
             request.helperModel -> helper.providerFor(chat, parentChat.id)?.let { h -> h.copy(maxOutputTokens = current.provider(h.id)?.maxOutputTokens ?: chat.maxOutputTokens) } ?: chat
@@ -178,6 +180,7 @@ class SubagentRunner @Inject constructor(
             price = price,
             spill = tools.outputSpill,
             coldClearing = current.clearColdToolResults,
+            note = retired?.let { (model, status) -> retiredHelperNote(model, status, provider.model) },
         )
     }
 

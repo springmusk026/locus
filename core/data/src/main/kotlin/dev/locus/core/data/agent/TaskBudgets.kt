@@ -93,6 +93,9 @@ internal class TaskBudgets(
             costKnown = chatPrice != null,
             costUnavailable = why,
             onChange = { b -> slot.update(conversationId) { it.copy(budget = b.meter()) } },
+            estimatedWrites = { providerId, model ->
+                current.provider(providerId)?.let { p -> dev.locus.core.llm.GeminiCacheWrites.estimated(p.format, model?.ifBlank { null } ?: p.model, p.baseUrl) } == true
+            },
         ).also { b -> slot.update(conversationId) { it.copy(budget = b.meter()) } }
     }
 
