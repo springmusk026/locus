@@ -66,6 +66,21 @@ sealed interface UpdateProblem {
     /** The user cancelled the system installer. */
     data object InstallCancelled : UpdateProblem
 
+    /** Android's developer verification blocked the update: it couldn't confirm the developer is registered with Google. */
+    data object VerificationBlocked : UpdateProblem
+
+    /** Android's developer verification needed a connection it didn't have. */
+    data object VerificationNoNetwork : UpdateProblem
+
+    /** Android's developer verification failed without saying why. */
+    data object VerificationUnknown : UpdateProblem
+
+    /** The installer aborted on an Android (before 36.1) that doesn't say whether the user cancelled or verification blocked it. */
+    data object InstallCancelledOrBlocked : UpdateProblem
+
+    /** The installer was blocked, by a package verifier or device policy, with "Install unknown apps" on. */
+    data object InstallBlocked : UpdateProblem
+
     /** Not enough space to download or install. */
     data object Storage : UpdateProblem
 
@@ -361,21 +376,38 @@ class Updates(
         if (platform.canInstall() && downloadedApk(s.release) != null) _state.value = UpdateState.ReadyToInstall(s.release)
     }
 
-    /** Android's installer answered ([PackageInstaller.EXTRA_STATUS]). PENDING_USER_ACTION is handled by the receiver. */
-    fun onInstallResult(status: Int, message: String?) {
+    /**
+     * Android's installer answered ([PackageInstaller.EXTRA_STATUS]). PENDING_USER_ACTION is handled by the receiver.
+     * [verification] is what the result said about developer verification ([developerVerification]).
+     */
+    fun onInstallResult(status: Int, message: String?, verification: DeveloperVerification = DeveloperVerification.NotReported) {
         val release = releaseInHand() ?: return
-        when (status) {
-            PackageInstaller.STATUS_SUCCESS -> {
-                clearDownloads()
-                _state.value = UpdateState.UpToDate(release.version)
-            }
-            PackageInstaller.STATUS_FAILURE_ABORTED -> fail(UpdateProblem.InstallCancelled, release)
-            // "conflicts with another package already installed": in practice a different signing key.
-            PackageInstaller.STATUS_FAILURE_CONFLICT -> fail(UpdateProblem.SignatureMismatch, release)
-            PackageInstaller.STATUS_FAILURE_STORAGE -> fail(UpdateProblem.Storage, release)
-            PackageInstaller.STATUS_FAILURE_BLOCKED -> fail(UpdateProblem.InstallNotAllowed, release)
-            else -> fail(UpdateProblem.InstallFailed(message), release)
+        if (status == PackageInstaller.STATUS_SUCCESS) {
+            clearDownloads()
+            _state.value = UpdateState.UpToDate(release.version)
+        } else {
+            fail(verificationProblem(verification) ?: installProblem(status, message, verification), release)
         }
+    }
+
+    /** A failed developer verification decides the problem, whatever failure status came with it. */
+    private fun verificationProblem(verification: DeveloperVerification): UpdateProblem? = when (verification) {
+        DeveloperVerification.Blocked -> UpdateProblem.VerificationBlocked
+        DeveloperVerification.NoNetwork -> UpdateProblem.VerificationNoNetwork
+        DeveloperVerification.Unknown -> UpdateProblem.VerificationUnknown
+        DeveloperVerification.NotReported, DeveloperVerification.CannotTell -> null
+    }
+
+    private fun installProblem(status: Int, message: String?, verification: DeveloperVerification): UpdateProblem = when (status) {
+        // "Actively aborted, e.g. user declined": before 36.1 a blocked developer looks the same.
+        PackageInstaller.STATUS_FAILURE_ABORTED ->
+            if (verification == DeveloperVerification.CannotTell) UpdateProblem.InstallCancelledOrBlocked else UpdateProblem.InstallCancelled
+        // "conflicts with another package already installed": in practice a different signing key.
+        PackageInstaller.STATUS_FAILURE_CONFLICT -> UpdateProblem.SignatureMismatch
+        PackageInstaller.STATUS_FAILURE_STORAGE -> UpdateProblem.Storage
+        // A device policy or a package verifier; "Install unknown apps" being off is the one Locus can fix.
+        PackageInstaller.STATUS_FAILURE_BLOCKED -> if (platform.canInstall()) UpdateProblem.InstallBlocked else UpdateProblem.InstallNotAllowed
+        else -> UpdateProblem.InstallFailed(message)
     }
 
     /** Back to the release's card after a failure (Try again, Dismiss). */

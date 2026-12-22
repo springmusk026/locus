@@ -719,10 +719,14 @@
     <string name="settings_updates_problem_cancelled">更新已取消</string>
     <string name="settings_updates_problem_update">无法更新到 %1$s</string>
     <string name="settings_updates_problem_check">无法检查更新</string>
+    <string name="settings_updates_problem_blocked">Android 阻止了此更新</string>
+    <string name="settings_updates_problem_unchecked">Android 无法检查此更新</string>
+    <string name="settings_updates_problem_cancelled_or_blocked">更新已取消或被阻止</string>
     <string name="settings_updates_dismiss">忽略</string>
     <string name="settings_updates_open_setting">打开设置项</string>
     <string name="settings_updates_install_again">重新安装</string>
     <string name="settings_updates_try_again">重试</string>
+    <string name="settings_updates_google_guide">Google 指南</string>
 
     <!-- Settings → Backup & restore -->
     <string name="settings_backup_title">备份与恢复</string>
@@ -1288,6 +1292,11 @@
     <string name="settings_updates_problem_bad_apk">下载的不是更新版本的 Locus，因此 Locus 已将其删除。</string>
     <string name="settings_updates_problem_install_not_allowed">Android 需要你允许 Locus 安装应用。请为 Locus 开启“允许来自此来源的应用”，然后返回这里。</string>
     <string name="settings_updates_problem_install_cancelled">更新已在 Android 安装程序中取消。已验证的下载内容会保留。</string>
+    <string name="settings_updates_problem_verification_blocked">Android 无法确认此版本来自已在 Google 注册的开发者，因此未安装。此手机上的 Locus 没有变化。请查看发布页面了解最新消息。Android 还有一项允许安装未验证开发者应用的设置；开启需要 24 小时，Google 会说明其中的风险。</string>
+    <string name="settings_updates_problem_verification_no_network">Android 需要网络连接来检查此版本是否来自已验证的开发者，但无法连接。请连接互联网后重试。下载内容会保留。</string>
+    <string name="settings_updates_problem_verification_unknown">Android 的开发者检查未完成，且 Android 没有说明原因。请过几分钟再试。下载内容会保留。</string>
+    <string name="settings_updates_problem_install_cancelled_or_blocked">更新已被取消，或被 Android 阻止；此 Android 版本不会说明是哪一种。如果你没有取消，可能是 Android 无法确认开发者：请检查网络连接后重试。下载内容会保留。</string>
+    <string name="settings_updates_problem_install_blocked">此手机上的安全检查，或其管理者设定的规则，阻止了此更新。Android 没有说明是哪一种。如果此手机由你的工作单位或学校管理，请询问他们。否则请重试，或查看发布页面。</string>
     <string name="settings_updates_problem_storage">可用空间不足，无法更新。请释放一些空间后重试。</string>
     <string name="settings_updates_problem_install_failed">Android 无法安装此更新。</string>
     <string name="settings_updates_problem_install_failed_reason">Android 无法安装此更新：%1$s</string>
