@@ -293,6 +293,7 @@
     <string name="chat_budget_this_task">本任务</string>
     <string name="chat_budget_used">已用 %1$s</string>
     <string name="chat_budget_limits">限制：%1$s</string>
+    <string name="chat_budget_writes_estimated">包含 Locus 根据提示词大小估算的 Gemini 缓存写入，因为 Google 不报告这些写入。</string>
     <string name="chat_budget_next_task">以下更改将应用于下一个任务。</string>
     <string name="chat_budget_use_default">使用默认值</string>
     <string name="chat_budget_default_for_every">%1$s，所有对话的默认值。</string>
@@ -440,6 +441,7 @@
     <string name="chat_tokens_from_cache">%1$d%% 来自缓存</string>
     <string name="chat_tokens_out">输出令牌</string>
     <string name="chat_tokens_written">写入缓存</string>
+    <string name="chat_tokens_written_estimated">Gemini 的写入是根据提示词大小估算的：Google 不报告这些写入。</string>
     <string name="chat_tokens_cache_latest">缓存，最近的请求</string>
     <string name="chat_tokens_step">"#%1$d  输入 %2$s · 读取 %3$s · 写入 %4$s"</string>
     <string name="chat_tokens_step_hour">%1$s 1 小时</string>
@@ -931,6 +933,7 @@
     <string name="chat_receipt_cost">费用</string>
     <string name="chat_receipt_cost_unknown">未知：models.dev 没有列出这些模型的价格</string>
     <string name="chat_receipt_cost_estimate">%1$s · 按 models.dev 价格估算</string>
+    <string name="chat_receipt_cost_estimate_gemini">%1$s · 按 models.dev 价格估算，其中 Gemini 缓存写入按提示词大小估算，因为 Google 不报告这些写入</string>
     <string name="chat_receipt_files">文件</string>
     <plurals name="chat_receipt_files_changed">
         <item quantity="other">已更改 %1$d 个</item>
@@ -1344,6 +1347,8 @@
     <string name="chat_sent_row_format">格式</string>
     <string name="chat_sent_row_prompt_tokens">提示词令牌</string>
     <string name="chat_sent_row_cache">缓存</string>
+    <string name="chat_sent_row_cache_writes">缓存写入</string>
+    <string name="chat_sent_cache_writes_estimated">由 Locus 根据提示词大小估算。Google 不报告 Gemini 的缓存写入。</string>
     <string name="chat_sent_on_this_phone">在这部手机上</string>
     <string name="chat_sent_format_chatgpt">Responses（ChatGPT 套餐）</string>
     <plurals name="chat_sent_reported">
