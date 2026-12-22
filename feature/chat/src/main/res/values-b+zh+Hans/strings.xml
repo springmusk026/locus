@@ -2540,4 +2540,21 @@
     <string name="chat_sources_open">打开 %1$s，%2$s</string>
     <string name="chat_sources_show">显示来源</string>
     <string name="chat_sources_hide">隐藏来源</string>
+    <string name="chat_tool_picture_only_you">只有你能看到这张图片，它没有发送给模型。</string>
+    <string name="chat_tool_pictures_only_you">只有你能看到这些图片，它们没有发送给模型。</string>
+    <plurals name="chat_tool_pictures_too_large">
+        <item quantity="other">%1$d 张图片未显示：超过 %2$d MB 或 %3$d 百万像素</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_broken">
+        <item quantity="other">%1$d 张图片未显示：无法读取</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_unsupported">
+        <item quantity="other">%1$d 张图片未显示：Locus 不显示这种类型</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_too_many">
+        <item quantity="other">%1$d 张图片未显示：一个结果中超过 %2$d 张</item>
+    </plurals>
+    <plurals name="chat_tool_pictures_storage_full">
+        <item quantity="other">%1$d 张图片未显示：Locus 无法保存副本</item>
+    </plurals>
 </resources>

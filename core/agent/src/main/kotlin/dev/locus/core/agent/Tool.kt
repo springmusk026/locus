@@ -16,14 +16,17 @@ import kotlinx.serialization.json.JsonObject
  * saving its own copy (see [LongOutput]).
  */
 /**
- * What a tool returns. [images] are pictures the model sees with [content] (view_image): private copies
- * Locus wrote once ([dev.locus.core.model.Part.ToolResult.images]); empty for every other tool.
+ * What a tool returns. [images] are pictures the model sees with [content] (view_image, and mcp_call when
+ * the model can see images): private copies Locus wrote once ([dev.locus.core.model.Part.ToolResult.images]);
+ * empty for every other tool.
  */
 data class ToolResult(
     val content: String,
     val isError: Boolean = false,
     val savedTo: String? = null,
     val images: List<dev.locus.core.model.Part.Attachment> = emptyList(),
+    /** What only the user sees ([dev.locus.core.model.Part.ToolResult.extras]); never sent to a model. */
+    val extras: List<dev.locus.core.model.ToolExtra> = emptyList(),
 ) {
     companion object {
         fun error(message: String) = ToolResult(message, isError = true)
