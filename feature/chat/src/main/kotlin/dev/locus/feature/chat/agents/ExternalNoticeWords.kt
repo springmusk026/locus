@@ -15,4 +15,7 @@ internal fun noticePlain(kind: ExternalItem.Notice.Kind): Int = when (kind) {
     ExternalItem.Notice.Kind.FAILED -> R.string.external_notice_failed
     ExternalItem.Notice.Kind.DROPPED -> R.string.external_notice_dropped
     ExternalItem.Notice.Kind.RESUMED_WITHOUT_MISSED -> R.string.external_notice_resumed_without_missed
+    ExternalItem.Notice.Kind.KEPT -> R.string.external_notice_kept_plain
+    ExternalItem.Notice.Kind.KEPT_LIMIT -> R.string.external_notice_kept_limit
+    ExternalItem.Notice.Kind.KEPT_DISK -> R.string.external_notice_kept_disk
 }

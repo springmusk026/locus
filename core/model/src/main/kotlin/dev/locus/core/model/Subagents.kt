@@ -1,5 +1,7 @@
 package dev.locus.core.model
 
+import kotlin.time.Duration.Companion.hours
+
 /** Where a sub-agent (helper) got to. Stored by [wire] name, so values may be added but never renamed. */
 enum class SubagentStatus(val wire: String, val label: String) {
     RUNNING("running", "Working"),
@@ -51,6 +53,20 @@ object HelperTimeLimit {
     fun normalized(minutes: Int): Int = CHOICES.minBy { kotlin.math.abs(it - minutes) }
 
     fun label(minutes: Int): String = if (minutes % 60 == 0) "${minutes / 60} h" else "$minutes min"
+}
+
+/** How long a coding agent works on without the phone when its SSH connection dropped (Settings → SSH machines). */
+object AgentAwayLimit {
+    const val DEFAULT_HOURS = 4
+
+    /** Hours; 0 is Off. */
+    val CHOICES = listOf(0, 1, 4, 12, 24)
+
+    /** [hours] as a supported choice: the nearest one, so a hand-edited or old value still works. */
+    fun normalized(hours: Int): Int = CHOICES.minBy { kotlin.math.abs(it - hours) }
+
+    /** The limit [hours] stands for; null: Off. */
+    fun of(hours: Int): kotlin.time.Duration? = normalized(hours).takeIf { it > 0 }?.hours
 }
 
 /** Names of the sub-agent tools; the chat renders `agent_spawn` and `agent_send` as nested helper rows. */

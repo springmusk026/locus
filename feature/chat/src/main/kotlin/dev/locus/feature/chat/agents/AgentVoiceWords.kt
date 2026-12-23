@@ -73,6 +73,7 @@ internal data class AgentVoiceWords(
     val timedOut: String = "%1\$s didn't answer in time. Reconnect to try again.",
     val sshFailed: String = "Couldn't reach the computer %1\$s runs on. Reconnect to try again.",
     val sshDropped: String = "The connection to %1\$s's computer dropped. Reconnect to try again.",
+    val sshAway: String = "%1\$s's computer can't be reached. It may still be working there. Reconnect to try again.",
     val stoppedWithError: String = "%1\$s stopped with an error. Reconnect to start it again.",
     /** What a credential in what's said becomes ([scrub]). */
     val secret: String = "a secret",
@@ -203,6 +204,7 @@ private fun blockWords(resources: Resources, words: AgentVoiceWords): AgentVoice
         timedOut = s(R.string.agent_voice_timed_out),
         sshFailed = s(R.string.agent_voice_ssh_failed),
         sshDropped = s(R.string.agent_voice_ssh_dropped),
+        sshAway = s(R.string.agent_voice_ssh_away),
         stoppedWithError = s(R.string.agent_voice_stopped_with_error),
     )
 }

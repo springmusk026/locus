@@ -1725,6 +1725,9 @@
     <string name="settings_privacy_backup_same_only">在%1$s中，仅作为使用%2$s的对话的备用模型</string>
     <string name="settings_models_backup_scope">项目和对话可以关闭或限制这些备用模型。</string>
     <string name="settings_models_backup_scope_count">目前在%1$s中受限。</string>
+    <string name="settings_ssh_drop_section">如果连接断开</string>
+    <string name="settings_ssh_drop_off">关闭</string>
+    <string name="settings_ssh_drop_note">编程代理在没有手机连接时，可在电脑上继续当前这一轮多久。Locus 会重新连接并显示它做了什么。权限请求会等你处理。下次启动代理时生效。关闭：连接断开时这一轮随之结束。</string>
     <string name="settings_voice_own_section">语音</string>
     <string name="settings_voice_phone_title">手机的语音</string>
     <string name="settings_voice_phone_subtitle">使用上方设置的语音和引擎。</string>

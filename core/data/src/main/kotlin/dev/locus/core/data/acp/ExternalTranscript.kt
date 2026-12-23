@@ -80,6 +80,15 @@ sealed interface ExternalItem {
 
             /** Reconnected with session/resume after a drop: this agent can't send what it did while the connection was down. */
             RESUMED_WITHOUT_MISSED,
+
+            /** Said once in a chat: the agent goes on working on its machine when the connection drops, for [detail] hours. */
+            KEPT,
+
+            /** The machine stopped the agent: no phone for the time the user allows ([detail] hours). */
+            KEPT_LIMIT,
+
+            /** The machine stopped the agent: its output took too much room on the disk. */
+            KEPT_DISK,
         }
     }
 }
@@ -129,6 +138,11 @@ data class ExternalTranscript(
     val ended: Boolean = false,
     /** How the chat's title came about, for naming it without overriding the user ([ExternalTitles]). */
     val titles: ExternalTitles = ExternalTitles(),
+    /**
+     * Which of the saved runs ([KeptStore]) this transcript was saved with; 0: no turn ran on a kept agent,
+     * [ExternalKept.UNSAVED]: one ran that can't be attached to again.
+     */
+    val kept: Long = 0,
 ) {
     private fun key(prefix: String) = "$prefix${next}"
 

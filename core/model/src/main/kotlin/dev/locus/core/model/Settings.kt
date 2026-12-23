@@ -150,6 +150,12 @@ data class AppSettings(
      */
     val customAgents: List<CustomAgent> = emptyList(),
     /**
+     * How many hours a coding agent on an SSH machine goes on with its turn after the connection dropped, with no phone
+     * (one of [AgentAwayLimit.CHOICES]; 0: it ends with the connection). docs/design/external-agents.md, "Keeping the
+     * turn alive". Not sealed: it lets the agent do nothing new, and the chat says so once.
+     */
+    val agentAwayHours: Int = AgentAwayLimit.DEFAULT_HOURS,
+    /**
      * Projects (by id) whose folder is snapshotted before each shell command, so the files a command
      * changes show on the changes card and can be undone (docs/design/shell-snapshots.md). Off by default.
      * Not sealed: it only adds a safety net, it never lets a project do more.

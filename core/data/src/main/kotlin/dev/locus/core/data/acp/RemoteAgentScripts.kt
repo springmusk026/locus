@@ -38,30 +38,37 @@ internal object RemoteAgentScripts {
      */
     fun stop(program: RemoteProgram): String {
         require(program.valid) { "not a program to stop" }
-        return RemoteJobs.portable(
-            $$"""
-            p=$${program.pid}; s=$${program.start}
-            st() { x=$(sed -n "s/.*) //p" /proc/$1/stat 2>/dev/null | cut -d" " -f20); [ -n "$x" ] || x=$(echo $(LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null) | tr " " _); echo "$x"; }
-            dead() { [ "$(sed -n "s/.*) //p" /proc/$1/stat 2>/dev/null | cut -d" " -f1)" = Z ]; }
-            same() { [ -n "$2" ] && kill -0 "$1" 2>/dev/null && [ "$(st "$1")" = "$2" ] && ! dead "$1"; }
-            if command -v pgrep >/dev/null 2>&1; then kids() { pgrep -P "$1" 2>/dev/null; }
-            elif [ -r /proc/self/stat ]; then kids() { for f in /proc/[0-9]*/stat; do [ "$(sed -n "s/.*) //p" "$f" 2>/dev/null | cut -d" " -f2)" = "$1" ] && { f=${f#/proc/}; echo "${f%/stat}"; }; done; }
-            else echo "$$CANT"; exit 0; fi
-            same "$p" "$s" || { echo "$$GONE"; exit 0; }
-            tree() { echo "$1=$(st "$1")"; for c in $(kids "$1"); do tree "$c"; done; }
-            pids() { for e in $1; do echo "${e%%=*}"; done; }
-            alive() { for e in $1; do same "${e%%=*}" "${e#*=}" && echo "$e"; done; }
-            all=$(tree "$p")
-            k=$(pids "$all")
-            kill -STOP $k 2>/dev/null; kill -TERM $k 2>/dev/null; kill -CONT $k 2>/dev/null
-            i=0
-            while [ $i -lt 15 ] && [ -n "$(alive "$all")" ]; do sleep 0.2 2>/dev/null || sleep 1; i=$((i + 1)); done
-            same "$p" "$s" && all="$all $(tree "$p")"
-            k=$(pids "$(alive "$all")")
-            [ -z "$k" ] || { kill -KILL $k 2>/dev/null; sleep 1; }
-            [ -z "$(alive "$all")" ] || { echo "$$CANT"; exit 0; }
-            echo "$$STOPPED"
-            """.trimIndent(),
-        )
+        val check = $$"""command -v pgrep >/dev/null 2>&1 || [ -r /proc/self/stat ] || { echo "$$CANT"; exit 0; }"""
+        val stop = $$"""
+            same "$${program.pid}" "$${program.start}" || { echo "$$GONE"; exit 0; }
+            if halt "$${program.pid}" "$${program.start}"; then echo "$$STOPPED"; else echo "$$CANT"; fi
+        """.trimIndent()
+        return RemoteJobs.portable(listOf(check, PROCESSES, stop).joinToString("\n"))
     }
+
+    /**
+     * Shell functions about processes, for [stop] and [KeptScripts]: `st PID` prints a process's start, `same PID START`
+     * whether that very process still runs, and `halt PID START` stops it and everything it started, false when some of
+     * it still runs.
+     */
+    val PROCESSES = $$"""
+        st() { x=$(sed -n "s/.*) //p" /proc/$1/stat 2>/dev/null | cut -d" " -f20); [ -n "$x" ] || x=$(echo $(LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null) | tr " " _); echo "$x"; }
+        dead() { [ "$(sed -n "s/.*) //p" /proc/$1/stat 2>/dev/null | cut -d" " -f1)" = Z ]; }
+        same() { [ -n "$2" ] && kill -0 "$1" 2>/dev/null && [ "$(st "$1")" = "$2" ] && ! dead "$1"; }
+        if command -v pgrep >/dev/null 2>&1; then kids() { pgrep -P "$1" 2>/dev/null; }
+        else kids() { for q in /proc/[0-9]*/stat; do [ "$(sed -n "s/.*) //p" "$q" 2>/dev/null | cut -d" " -f2)" = "$1" ] && { q=${q#/proc/}; echo "${q%/stat}"; }; done; }; fi
+        tree() { echo "$1=$(st "$1")"; for y in $(kids "$1"); do tree "$y"; done; }
+        pids() { for q in $1; do echo "${q%%=*}"; done; }
+        alive() { for q in $1; do same "${q%%=*}" "${q#*=}" && echo "$q"; done; }
+        halt() {
+          same "$1" "$2" || return 0
+          all=$(tree "$1"); k=$(pids "$all")
+          kill -STOP $k 2>/dev/null; kill -TERM $k 2>/dev/null; kill -CONT $k 2>/dev/null
+          i=0; while [ $i -lt 15 ] && [ -n "$(alive "$all")" ]; do sleep 0.2 2>/dev/null || sleep 1; i=$((i + 1)); done
+          same "$1" "$2" && all="$all $(tree "$1")"
+          k=$(pids "$(alive "$all")")
+          [ -z "$k" ] || { kill -KILL $k 2>/dev/null; sleep 1; }
+          [ -z "$(alive "$all")" ]
+        }
+    """.trimIndent()
 }

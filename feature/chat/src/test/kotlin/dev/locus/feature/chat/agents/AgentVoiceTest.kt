@@ -322,6 +322,14 @@ class AgentVoiceTest {
     }
 
     @Test
+    fun `a turn that goes on while the connection is down is running, and voice says it's reconnecting`() {
+        val away = agentVoiceView(state(user(), phase = ExternalPhase.Working(0)).copy(away = true), name)
+        assertTrue(away.running)
+        assertEquals("Reconnecting to Claude Code", away.activity)
+        assertEquals(VoiceFix.RECONNECT, agentBlock(ExternalPhase.Offline(ExternalProblem.SshAway(null)), name)?.fix)
+    }
+
+    @Test
     fun `addresses in what an agent says are said as link`() {
         val reply = agentVoiceView(state(user(), ExternalItem.Agent("a1", "Pushed to git@github.com:me/app.git, see ssh://box/srv/app and www.example.com/docs.")), name).replyText
         assertEquals("Pushed to link, see link and link.", reply)

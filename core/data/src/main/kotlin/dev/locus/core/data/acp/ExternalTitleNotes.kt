@@ -1,5 +1,6 @@
 package dev.locus.core.data.acp
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
@@ -19,10 +20,13 @@ internal class ExternalTitleNotes(private val state: MutableStateFlow<ExternalCh
         persist()
     }
 
-    /** The agent stored [title] (session/set_title). */
-    fun stored(title: String) {
-        state.update { s -> s.withTitles(s.transcript.titles.copy(sent = title)) }
+    /** Has the agent store a title by [setTitle] (session/set_title); returns the title it stored, noted, or null when it refused. */
+    suspend fun push(setTitle: suspend () -> String?): String? {
+        // runCatching: an agent refuses a title in its own ways; the chat keeps the user's all the same.
+        val stored = runCatching { setTitle() }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return null
+        state.update { s -> s.withTitles(s.transcript.titles.copy(sent = stored)) }
         persist()
+        return stored
     }
 
     private fun ExternalChatState.withTitles(titles: ExternalTitles) = copy(transcript = transcript.copy(titles = titles))

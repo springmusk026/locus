@@ -22,13 +22,27 @@ import java.io.OutputStream
  * (no vault secret is ever added), the login shell's on the machine.
  */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class AgentLauncher(
+class AgentLauncher internal constructor(
     private val linux: LinuxEnvironment,
     private val ssh: SshService,
+    /** Keeps agents on SSH machines working when the connection drops; null: never (tests of the plain channel). */
+    private val keeper: KeptOverSsh? = null,
 ) : ExternalLauncher {
     override suspend fun launch(command: String, where: ExternalWhere, scope: CoroutineScope): AcpTransport = when (where) {
         is ExternalWhere.Phone -> phone(command, where, scope)
-        is ExternalWhere.Ssh -> machine(command, where, scope)
+        is ExternalWhere.Ssh -> machine(command, where, scope, null)
+    }
+
+    override suspend fun launchFor(chatId: String, command: String, where: ExternalWhere, scope: CoroutineScope): AcpTransport {
+        val keep = (where as? ExternalWhere.Ssh)?.let { keeper?.wanted(chatId, command, it) }
+        return if (keep != null) machine(command, keep.where, scope, keep) else launch(command, where, scope)
+    }
+
+    override suspend fun attach(chatId: String, run: KeptRun, where: ExternalWhere, scope: CoroutineScope): AcpTransport? =
+        (where as? ExternalWhere.Ssh)?.let { keeper?.attach(chatId, run, it, scope) }
+
+    override suspend fun stopKept(chatId: String, run: KeptRun, where: ExternalWhere) {
+        if (where is ExternalWhere.Ssh) keeper?.stop(chatId, run.run, where)
     }
 
     private suspend fun phone(command: String, where: ExternalWhere.Phone, scope: CoroutineScope): AcpTransport {
@@ -48,32 +62,40 @@ class AgentLauncher(
     }
 
     /**
-     * One SSH connection for the agent's life: an exec channel running the agent in the project's folder,
-     * through the user's login shell so the PATH their terminal has (nvm, Homebrew) is there.
+     * The agent on the machine, through the user's login shell so the PATH their terminal has (nvm, Homebrew) is there.
+     * With [keep] it runs so that it outlives the connection
+     * ([KeptOverSsh]); where the machine can't do that, and without [keep], it is an exec channel of one SSH connection
+     * for the agent's life.
      */
-    private suspend fun machine(command: String, where: ExternalWhere.Ssh, scope: CoroutineScope): AcpTransport {
+    private suspend fun machine(command: String, where: ExternalWhere.Ssh, scope: CoroutineScope, keep: KeptOverSsh.Start?): AcpTransport {
         val ready = CompletableDeferred<AcpTransport>()
         val job = scope.launch {
-            // runCatching: whatever fails the connection (SSH, auth, the exec) is the launch's failure.
-            runCatching { ssh.withClient(where.hostId) { client, host -> serve(client, host.alias, agentCommand(command, where.cwd), scope, ready) } }
-                .onFailure { ready.completeExceptionally(it) }
+            // runCatching: whatever fails the connection (SSH, auth, the exec) is the launch's failure, or the connection's end.
+            var kept: KeptTransport? = null
+            runCatching {
+                ssh.withClient(where.hostId) { client, host ->
+                    // The agent's channel first: sshlib ends the connection when its last channel closes, as one that ran a
+                    // short command does. And a server that allows one channel at a time still runs the agent on it.
+                    val session = client.openSession() ?: throw ToolException("Couldn't open a session on ${host.alias}.")
+                    if (keeper != null) runCatching { keeper.stopOrphans(client, host) }
+                    if (keep != null) kept = keeper?.start(keep, SshLink(client, host, session), ready)
+                    if (kept == null && !ready.isCompleted) serve(SshLink(client, host, session), agentCommand(command, where.cwd), scope, ready)
+                }
+            }.onFailure { ready.completeExceptionally(it) }
+            // The connection is over; the agent isn't while a turn runs.
+            if (ready.isCompleted && !ready.isCancelled) (kept ?: ready.await().takeIf { it.kept != null } as KeptTransport?)?.keepUp()
         }
         return runCatching { ready.await() }.onFailure { job.cancel() }.getOrThrow()
     }
 
-    /** Runs [remote] (the agent, see [remoteCommand]) on [client] and hands its transport to [ready]; returns once the agent or the connection ends. */
-    private suspend fun serve(
-        client: SshClient,
-        alias: String,
-        remote: String,
-        scope: CoroutineScope,
-        ready: CompletableDeferred<AcpTransport>,
-    ) {
+    /** Runs [remote] (the agent, see [remoteCommand]) on [link] and hands its transport to [ready]; returns once the agent or the connection ends. */
+    private suspend fun serve(link: SshLink, remote: String, scope: CoroutineScope, ready: CompletableDeferred<AcpTransport>) {
+        val client = link.client
+        val session = link.session
         val done = CompletableDeferred<Unit>()
-        val session = client.openSession() ?: throw ToolException("Couldn't open a session on $alias.")
         if (!session.requestExec(remote)) {
             session.close()
-            throw ToolException("$alias refused to run the agent.")
+            throw ToolException("${link.host.alias} refused to run the agent.")
         }
         val dropped = java.util.concurrent.atomic.AtomicReference<String?>(null)
         val watcher = scope.launch {
@@ -104,7 +126,7 @@ class AgentLauncher(
                 }
             },
             scope = scope,
-            ping = { alive(client) },
+            ping = { client.answers() },
             // The connection stopped answering: let it go now ([AcpTransport.drop]); withClient disconnects it.
             cut = { done.complete(Unit) },
         )
@@ -115,13 +137,6 @@ class AgentLauncher(
             session.exitInfo.onAwait { }
         }
         watcher.cancel()
-    }
-
-    /** A round trip to the machine: SSH's ping (OpenSSH 9.5+), else a session channel opened and closed, which any server answers. */
-    private suspend fun alive(client: SshClient): Boolean = when (client.ping()) {
-        is PingResult.Success -> true
-        PingResult.NotSupported -> client.openSession()?.also { runCatching { it.close() } } != null
-        else -> false
     }
 
     /**
@@ -155,6 +170,16 @@ class AgentLauncher(
             return "exec \"\${SHELL:-/bin/sh}\" -lc ${LocalLaunch.shellQuote(inner)}"
         }
     }
+}
+
+/** A connection to [host] with the channel the agent (or what it's attached through) is to run on, open but nothing on it yet. */
+internal class SshLink(val client: SshClient, val host: dev.locus.core.model.SshHost, val session: org.connectbot.sshlib.SshSession)
+
+/** A round trip to the machine: SSH's ping (OpenSSH 9.5+), else a session channel opened and closed, which any server answers. */
+internal suspend fun SshClient.answers(): Boolean = when (ping()) {
+    is PingResult.Success -> true
+    PingResult.NotSupported -> openSession()?.also { runCatching { it.close() } } != null
+    else -> false
 }
 
 /**

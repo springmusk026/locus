@@ -61,7 +61,7 @@ internal fun replySpeech(markdown: String, turn: List<ExternalItem>, words: Agen
 private fun activity(state: ExternalChatState, agentName: String, words: AgentVoiceWords, voice: VoiceWords): String? =
     when (val phase = state.phase) {
         is ExternalPhase.Connecting -> words.fill(if (state.reconnecting) words.reconnecting else words.starting, agentName)
-        is ExternalPhase.Working -> if (phase.stopping) voice.stopping else runningTool(state)?.let { kind ->
+        is ExternalPhase.Working -> if (phase.stopping) voice.stopping else if (state.away) words.fill(words.reconnecting, agentName) else runningTool(state)?.let { kind ->
             words.activity(kind, editedFiles(currentTurn(state.transcript.items)).size)
         }
         else -> null
@@ -125,6 +125,7 @@ private fun problemBlock(problem: ExternalProblem, agentName: String, words: Age
         is ExternalProblem.Timeout -> words.timedOut to VoiceFix.RECONNECT
         is ExternalProblem.SshFailed -> words.sshFailed to VoiceFix.RECONNECT
         ExternalProblem.SshDropped -> words.sshDropped to VoiceFix.RECONNECT
+        is ExternalProblem.SshAway -> words.sshAway to VoiceFix.RECONNECT
         is ExternalProblem.Failed -> words.stoppedWithError to VoiceFix.RECONNECT
     }
     return VoiceBlock(words.fill(template, agentName), fix)
