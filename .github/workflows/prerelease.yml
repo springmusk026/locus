@@ -41,6 +41,8 @@ permissions:
 
 # Inputs reach the steps only through these, and each job checks them before using them.
 env:
+  # As in ci.yml: refused downloads are tried again for about a minute.
+  GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
   COMMIT: ${{ inputs.commit }}
   RUN_ID: ${{ inputs.run_id || github.run_id }}
   PREVIOUS: ${{ inputs.previous }}
@@ -158,8 +160,11 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: robolectric-
+          # The newest one ci.yml saved: its full name also holds the tests' Android versions.
+          key: robolectric-sdk
+          restore-keys: |
+            robolectric-sdk
+            robolectric-
 
       - name: Enable KVM
         if: matrix.emulator
