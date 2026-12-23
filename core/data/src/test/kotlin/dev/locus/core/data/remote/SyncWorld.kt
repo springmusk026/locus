@@ -18,6 +18,9 @@ class SyncWorld(dir: File, base: Map<String, String>, ignoreCase: Boolean = fals
         this.ignoreCase = ignoreCase
     }
     val trash = mutableListOf<String>()
+
+    /** Files told as changed on both sides, also by a sync that was cut off after. */
+    val conflicts = mutableListOf<String>()
     private var clock = 1_000_000L
 
     /** A sync's up and down reports. */
@@ -57,7 +60,7 @@ class SyncWorld(dir: File, base: Map<String, String>, ignoreCase: Boolean = fals
         Unit
     }
 
-    fun sync(journal: SyncJournal) = RemoteSync(SftpFs(machine), project, ROOT, SyncRules(null), emptyList(), tmpParent, workspace, journal)
+    fun sync(journal: SyncJournal) = RemoteSync(SftpFs(machine), project, ROOT, SyncRules(null), emptyList(), tmpParent, workspace, journal) { conflicts += it }
 
     fun run(command: (MemorySftp) -> Unit = {}): Run = runBlocking {
         val store = SyncStore(stateFile)

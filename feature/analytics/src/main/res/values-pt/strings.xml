@@ -159,6 +159,7 @@
     <string name="limits_open_row">Uso e limites</string>
     <string name="limits_open_row_hint">Saldos, limites de taxa e planos dos agentes de código</string>
     <string name="limits_headline_label">Mais perto de um limite</string>
+    <string name="limits_section_chat">Este chat</string>
     <string name="limits_section_providers">Provedores</string>
     <string name="limits_providers_note">O gasto é a estimativa do Locus para os últimos 30 dias. Saldos e limites de taxa vêm de cada provedor.</string>
     <string name="limits_section_agents">Agentes de código</string>

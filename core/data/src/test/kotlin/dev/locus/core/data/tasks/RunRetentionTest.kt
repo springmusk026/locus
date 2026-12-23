@@ -47,6 +47,13 @@ class RunRetentionTest {
 
         /** The chats "on screen". */
         @Volatile var shown: Set<String> = emptySet()
+
+        /** The retention of a new process over the same database. */
+        fun restarted(checked: RunChatsChecked, chats: ConversationDao = graph.database.conversationDao) = RunRetention(
+            chats, graph.database.scheduledTaskDao, graph.settingsRepository, graph.runner,
+            ChatDeleter(graph.conversations, graph.runner, browser = null, drafts = null, external = null, appLock = null),
+            notices = null, drafts = null, scope = graph.scope, checked = checked,
+        )
         val run = ScheduledRun(graph.tasks, graph.conversations, graph.settingsRepository, graph.runner, graph.secrets, retention)
 
         private var stamp = 0L
@@ -108,6 +115,57 @@ class RunRetentionTest {
         assertEquals(listOf(false, true), untouched.map(f::exists))
         f.retention.pruneAll()
         assertTrue(f.exists(renamed))
+    }
+
+    @Test
+    fun `a chat with an automatic title is still its run's and goes`() = runTest {
+        val f = fixture(keep = 1)
+        val titled = f.go().also { id -> assertTrue(f.graph.conversations.renameIf(id, f.graph.conversations.get(id)!!.title, "Rain today")) }
+        val later = f.go()
+        assertEquals(listOf(false, true), listOf(titled, later).map(f::exists))
+    }
+
+    /** #856: as the upgrade to v25 leaves a phone, already linked, whatever version it had since. */
+    @Test
+    fun `chats the user renamed in part are given back before the first prune, once, and don't count`() = runTest {
+        val f = fixture(keep = 0)
+        val chats = List(5) { f.go() }
+        val dao = f.graph.database.conversationDao
+        val date = dao.get(chats[0])!!.title.substringAfterLast(" · ")
+        dao.rename(chats[0], "Scheduled: Weather · notes to keep")
+        // The date is still there: only the exact title gives it away.
+        dao.rename(chats[3], "Scheduled: Weather · umbrella · $date")
+        dao.rename(chats[4], "Scheduled: Weather · $date (2)")
+        f.graph.database.scheduledTaskDao.setKeepRuns(TASK, 1)
+        // The next start: a new process, with nothing checked yet.
+        val marker = java.io.File(f.graph.context.noBackupFilesDir, dev.locus.core.data.backup.PendingRestore.RUN_CHATS_CHECKED_FILE)
+        val started = f.restarted(RunChatsChecked(marker))
+        assertEquals(1, started.pruneAll())
+        assertEquals(listOf(true, false, true, true, true), chats.map(f::exists))
+        assertEquals(listOf(null, TASK, null, null), listOf(0, 2, 3, 4).map { f.runOf(chats[it]) })
+        assertTrue(marker.isFile)
+
+        // Checked once: a task renamed later keeps pruning the chats its runs named before.
+        val task = f.graph.database.scheduledTaskDao.get(TASK)!!
+        f.graph.database.scheduledTaskDao.upsert(task.copy(title = "Rain", lastConversationId = null))
+        assertEquals(0, f.restarted(RunChatsChecked(marker)).pruneAll())
+        assertEquals(TASK, f.runOf(chats[2]))
+        // Again without the marker (a restored database): safe, it only gives back.
+        assertEquals(0, f.restarted(RunChatsChecked(null)).pruneAll())
+        assertNull(f.runOf(chats[2]))
+        assertTrue(f.exists(chats[2]))
+    }
+
+    @Test
+    fun `nothing is deleted when the renamed chats can't be checked`() = runTest {
+        val f = fixture(keep = 0)
+        val chats = List(3) { f.go() }
+        f.graph.database.scheduledTaskDao.setKeepRuns(TASK, 1)
+        val broken = object : ConversationDao by f.graph.database.conversationDao { override suspend fun linkedRuns() = error("disk I/O error") }
+        val checked = RunChatsChecked(null)
+        assertTrue(runCatching { f.restarted(checked, broken).pruneAll() }.isFailure)
+        assertTrue(chats.all(f::exists))
+        assertTrue(!checked.done(), "tried again")
     }
 
     @Test

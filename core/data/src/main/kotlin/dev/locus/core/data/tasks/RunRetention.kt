@@ -9,6 +9,7 @@ import dev.locus.core.data.repository.ChatDeleter
 import dev.locus.core.data.repository.ChatDrafts
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.database.ConversationDao
+import dev.locus.core.database.RUN_CHAT_BATCH
 import dev.locus.core.database.RUN_OWN_USER_MESSAGES
 import dev.locus.core.database.RunChatRow
 import dev.locus.core.database.ScheduledTaskDao
@@ -50,6 +51,8 @@ class RunRetention @Inject constructor(
     @ApplicationScope private val scope: CoroutineScope,
     /** Quotes waiting in a chat's composer are part of its draft (docs/design/quote-reply.md). */
     private val quotes: dev.locus.core.data.repository.QuoteDrafts? = null,
+    /** Whether this database's links from before v25 were checked ([releaseRenamed]). */
+    private val checked: RunChatsChecked = RunChatsChecked(null),
 ) {
     /** The chats on screen now; replaced in tests. */
     internal var onScreen: () -> Set<String> = { ChatPresence.shown.value }
@@ -87,6 +90,7 @@ class RunRetention @Inject constructor(
 
     /** Applies task [taskId]'s retention; returns how many chats went. Nothing for a task that's gone. */
     suspend fun prune(taskId: String): Int = lock.withLock {
+        releaseRenamed()
         val task = tasks.get(taskId) ?: return@withLock 0
         pruneLocked(task.id, task.keepRuns)
     }
@@ -96,6 +100,7 @@ class RunRetention @Inject constructor(
      * deleted task stay as they are: no task, no retention.
      */
     suspend fun pruneAll(): Int = lock.withLock {
+        releaseRenamed()
         tasks.observeAll().first().sumOf { task ->
             try {
                 pruneLocked(task.id, task.keepRuns)
@@ -107,10 +112,26 @@ class RunRetention @Inject constructor(
         }
     }
 
+    /**
+     * Once per database, before anything is deleted: gives back the chats the upgrade to database v25 linked to a task
+     * by how their title starts although the user had changed the rest of it ([RunTitles.changed], #856). A failure
+     * stops the prune, and the next one tries again. Doing it again is safe: it only ever unlinks, and a chat unlinked
+     * needlessly (its task was renamed since) is just kept.
+     */
+    private suspend fun releaseRenamed() {
+        if (checked.done()) return
+        val names = tasks.observeAll().first().associate { it.id to it.title }
+        val titles = RunTitles()
+        val renamed = chats.linkedRuns().filter { titles.changed(it.title, names[it.runOfTaskId]) }.map { it.id }
+        renamed.chunked(RUN_CHAT_BATCH).forEach { chats.detachRuns(it) }
+        checked.markDone()
+    }
+
     private suspend fun pruneLocked(taskId: String, keep: Int): Int {
         val candidates = if (keep <= KeepRuns.ALL) emptyList() else toDelete(taskId, keep)
         // Checked again just before the rows go: a chat opened, locked, written in or started meanwhile stays.
-        val going = candidates.filter { mayGoNow(it) && namedByRun(it) }
+        val titles = RunTitles()
+        val going = candidates.filter { mayGoNow(it) && namedByLocus(it, titles) }
         if (going.isEmpty()) return 0
         // Their notices go first, so a tap on one doesn't open a chat that's going; and again once they're gone.
         notices?.clear(going)
@@ -133,11 +154,10 @@ class RunRetention @Inject constructor(
     private fun hasDraft(id: String): Boolean = drafts?.get(id)?.isNotBlank() == true || quotes?.has(id) == true
 
     /**
-     * Whether the chat still has the name its run gave it. A rename detaches a chat from its task, but one renamed
-     * before there was a link (the upgrade to database v25 went by how the title starts) may only have lost its date:
-     * it is the user's and stays (#856).
+     * A second check of the name, should a chat [releaseRenamed] was to give back still be linked: one whose title
+     * starts as a run's but doesn't end in a date is the user's and stays (#856).
      */
-    private suspend fun namedByRun(id: String): Boolean = chats.get(id)?.let { hasRunDate(it.title) } == true
+    private suspend fun namedByLocus(id: String, titles: RunTitles): Boolean = chats.get(id)?.let { titles.namedByLocus(it.title) } == true
 
     /** What the database can't check in the delete itself: the lock, the screen, the draft and the runner. */
     private suspend fun mayGoNow(id: String): Boolean =

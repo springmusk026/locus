@@ -2,6 +2,7 @@ package dev.locus
 
 import androidx.navigation3.runtime.NavKey
 import dev.locus.core.model.SettingsDestination
+import dev.locus.core.ui.UsageTarget
 import kotlinx.serialization.Serializable
 
 @Serializable data object ConversationsRoute : NavKey
@@ -83,8 +84,14 @@ import kotlinx.serialization.Serializable
 /** Insights: tokens, reply times, tool outcomes and scheduled runs, counted from local data. */
 @Serializable data object AnalyticsRoute : NavKey
 
-/** Usage & limits: spend, provider balances and rate limits, plan limits (docs/design/usage-limits.md). */
-@Serializable data object UsageLimitsRoute : NavKey
+/**
+ * Usage & limits: spend, provider balances and rate limits, plan limits (docs/design/usage-limits.md). [providerId] or
+ * [agentId]: whose card comes first, where a chat opened it.
+ */
+@Serializable data class UsageLimitsRoute(val providerId: String? = null, val agentId: String? = null) : NavKey
+
+/** Where a link to Usage & limits goes: the page, with this target's card first. */
+internal fun UsageTarget.route(): NavKey = UsageLimitsRoute(providerId, agentId)
 
 /** Every project (docs/design/projects.md). */
 @Serializable data object ProjectsRoute : NavKey

@@ -2666,6 +2666,7 @@ class AgentRunner @Inject constructor(
             // The user pauses between turns (reading, approving, answering): keep the conversation cached
             // for an hour (docs/design/cost.md). A scheduled or triggered run has nobody pausing it.
             longCache = !background,
+            think = dev.locus.core.model.EffortDefaults.picked(current, provider, turn.conversation.effort),
             // Old tool results leave what's sent after a day's gap, never on Anthropic (docs/design/cold-cache-clearing.md).
             coldClearing = current.clearColdToolResults,
             // A scheduled or triggered task's outward calls wait in Needs you instead of being refused (docs/design/needs-you.md).
@@ -2738,9 +2739,8 @@ class AgentRunner @Inject constructor(
         // The turn's checklist ([RunState.todos]): a `todo_write` call's list, once its result says it ran.
         private val checklist = TurnChecklist()
 
-        // Thinking time for the live block: from the step's first reasoning to its first answer text or tool call.
-        private var thinkingSince: Long? = null
-        private var thoughtDone = false
+        // Thinking time for the live block: from where the step's thinking began to its first answer text or tool call.
+        private val thought = LiveThought()
 
         // Taking a snapshot and applying it happen under one lock, so the ticker can never apply stale
         // text after the collector has cleared it. Text held back for the next interval wakes the ticker ([held]).
@@ -2756,10 +2756,7 @@ class AgentRunner @Inject constructor(
         val held = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
         private fun endThinking() {
-            val since = thinkingSince ?: return
-            if (thoughtDone) return
-            thoughtDone = true
-            update(conversationId) { it.copy(thoughtMs = System.currentTimeMillis() - since) }
+            if (thought.end()) update(conversationId) { it.copy(thinkingSince = thought.since, thoughtMs = thought.ms) }
         }
 
         private fun resetting(block: () -> Unit) = synchronized(stream) { block() }
@@ -2783,19 +2780,13 @@ class AgentRunner @Inject constructor(
         }
 
         private fun reasoning(event: AgentEvent.ReasoningDelta) {
-            if (thinkingSince == null || thoughtDone) {
-                // First reasoning of the step, or thinking resumed after the answer began.
-                if (thinkingSince == null) thinkingSince = System.currentTimeMillis()
-                thoughtDone = false
-                val since = thinkingSince
-                update(conversationId) { it.copy(thinkingSince = since, thoughtMs = null) }
-            }
-            publish { stream.reasoning(event.text) }
+            // First thinking of the step, or thinking resumed after the answer began.
+            if (thought.go(event.text)) update(conversationId) { it.copy(thinkingSince = thought.since, thoughtMs = null) }
+            if (event.text.isNotEmpty()) publish { stream.reasoning(event.text) }
         }
 
         private fun stepStarted(event: AgentEvent.StepStarted) {
-            thinkingSince = null
-            thoughtDone = false
+            thought.reset()
             resetting {
                 stream.reset()
                 update(conversationId) { it.copy(streamingText = "", progress = "", reasoning = "", thinkingSince = null, thoughtMs = null, activeTool = null, step = event.step) }
@@ -2810,8 +2801,7 @@ class AgentRunner @Inject constructor(
                 is AgentEvent.Compacting -> RunNote.Compacting(event.overflow)
                 else -> null
             }
-            thinkingSince = null
-            thoughtDone = false
+            thought.reset()
             resetting {
                 stream.reset()
                 // A retry also drops a tool call that had started streaming, so its name goes too.
@@ -2836,8 +2826,7 @@ class AgentRunner @Inject constructor(
                 if (event.message.role == Role.ASSISTANT) {
                     // The saved turn now carries its reasoning ("Thought for Ns"); drop the live block.
                     stream.reset()
-                    thinkingSince = null
-                    thoughtDone = false
+                    thought.reset()
                     update(conversationId) { it.copy(streamingText = "", reasoning = "", thinkingSince = null, thoughtMs = null) }
                 } else {
                     update(conversationId) { it.copy(streamingText = "") }

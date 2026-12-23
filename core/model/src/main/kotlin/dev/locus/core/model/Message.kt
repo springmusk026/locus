@@ -165,6 +165,15 @@ sealed interface Part {
     @Serializable
     @SerialName("thinking_dropped")
     data class ThinkingDropped(val model: String, val byHand: Boolean = false) : Part
+
+    /**
+     * On a reply from a Claude model that thinks only when asked (core/llm `ChosenThinking`): the wire [model] id and
+     * whether its request turned thinking [on], so later requests of the chat keep the cached prefix. A chat from
+     * before this has none. Never shown and never sent as content; other adapters ignore it.
+     */
+    @Serializable
+    @SerialName("turn_thinking")
+    data class TurnThinking(val model: String, val on: Boolean) : Part
 }
 
 /**
@@ -199,8 +208,8 @@ data class Message(
     /** Tokens the provider reported for the request that produced this assistant turn. */
     val usage: TokenUsage? = null,
     /**
-     * Which model produced this assistant turn and how long it took. Bookkeeping for Insights only:
-     * adapters never read it, so it never changes a request. Null for other roles and older turns.
+     * Which model produced this assistant turn and how long it took. Bookkeeping for Insights; the one adapter
+     * that reads it takes only the model (core/llm `ChosenThinking`). Null for other roles and older turns.
      */
     val reply: ReplyInfo? = null,
 ) {

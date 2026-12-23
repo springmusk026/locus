@@ -2,7 +2,7 @@
 
 Status: v1 shipped in 0.1.5, *not yet tried on the phone*. Roadmap: "Voice mode" under Product and platform; research: [product C2](../research/product-platform-2026.md#c-competitor-features).
 
-v1 is a hands-free loop on Android's own speech services: the system speech recognizer, the normal agent in the current chat, and the system text-to-speech engine. It adds no network service and no library.
+v1 is a hands-free loop on Android's own speech services: the system speech recognizer, the normal agent in the current chat, and the system text-to-speech engine. It adds no network service and no library. Since then the voice (not the listening) can be [the user's own](#your-own-voice), from a provider they choose; off by default.
 
 Code:
 - `feature/chat/.../voice/VoiceSession.kt`: the loop as a pure, single-threaded state machine (listening, sending, working, speaking, approvals, barge-in, pauses, errors), with `BargeIn` and `hearError`.
@@ -140,6 +140,54 @@ Ordinary questions stay voice-fillable: "Which database?", "¿Qué nombre le pon
 
 **Limits.** In conversation, "yes" said to an agent that asked something in its reply is a message like any other. What the agent may then do is still decided by its own permission mode; one set to skip permissions doesn't ask, by voice or by keyboard.
 
+## Your own voice
+
+Status: built 2026-12-23 (#897, step 1), unit-tested against fake servers; *not tried on a phone or against a real service*. Settings → Voice → **Your own voice** lets Read aloud and voice mode speak with a speech model at one of the user's providers. The owner decided on one generic voice in OpenAI's format and no code or preset for any provider. Mistral's format differs (`voice_id`, base64 audio in JSON), so it isn't supported directly. Cloud listening and realtime are later steps.
+
+Code: `OwnVoice` in `VoiceSettings` (core/model), `SpeechClient` (core/llm, the request and its answer), `OwnVoiceSpeech` and `AndroidSpeechPlayer` (core/data `speech/`), `OwnSpeech` (feature/chat: pieces, fetching ahead, handing over), used by `OwnMouth` (voice mode) and `ReadAloud`; `OwnVoiceSection` (feature/settings).
+
+### What servers accept (read 2026-12-23)
+
+| Server | Formats | Input limit | Notes |
+|---|---|---|---|
+| [OpenAI](https://developers.openai.com/api/reference/resources/audio/subresources/speech/methods/create) | mp3 (default), opus, aac, flac, wav, pcm | 4,096 characters | `model`, `input`, `voice` required; `speed` 0.25 to 4; answers `application/octet-stream`. [Deprecations](https://developers.openai.com/api/docs/deprecations): `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` shut down **2027-01-06**, and the replacement "can't run on /v1/audio/speech" |
+| [OpenRouter](https://openrouter.ai/docs/api/api-reference/tts/create-speech) | pcm (default), mp3, wav, opus, flac; some models refuse mp3 | by model, e.g. 3,000 | some models refuse `voice`, or a `speed` other than 1 ([guide](https://openrouter.ai/docs/guides/overview/multimodal/tts.md)); JSON errors, 402 for no credit |
+| [Groq (Orpheus)](https://console.groq.com/docs/text-to-speech/orpheus) | wav only | **200 characters** | its general [API reference](https://console.groq.com/docs/api-reference) says mp3 is the default; the model's page is stricter |
+| [AssemblyAI](https://www.assemblyai.com/docs/tts/api-reference/http-api/create-speech-openai.md) | mp3 (default), wav, pcm | 5,000 | accepts `speed` only as 1 |
+| [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) (self-hosted) | mp3, wav, opus, flac, aac, pcm | splits long text itself | no key by default; a WAV's sizes are placeholders |
+| [speaches](https://raw.githubusercontent.com/speaches-ai/speaches/master/src/speaches/routers/speech.py) (self-hosted) | pcm, mp3, wav, flac, opus, aac | none stated | 422 for a speed out of range |
+
+So OpenAI itself is about to leave this format, while others offer it. Settings suggests no model and says that not every provider has speech. These are the servers' documents; none was called.
+
+### The request
+
+- `model`, `input`, `voice` (left out when blank, for models with one voice) and `response_format`, always, because the default differs. Mp3 first; when a 400, 415 or 422 names the format, once more as wav, and that address and model is asked for wav from then on (until Locus restarts). Models that only give raw `pcm` don't work: nothing in the answer says its rate.
+- `speed` isn't sent: the player applies the Settings speed (`PlaybackParams`), so it works everywhere.
+- At most 200 characters a request, cut between sentences (`SpeechText.chunks`, now also after 。！？); only a longer sentence is cut between words.
+- An answer is audio when its first bytes are (MP3 or AAC, WAV, FLAC, Ogg), whatever its content type. It's read into memory, at most 8 MB, played from there with `MediaPlayer`, and never written to disk. A WAV whose size is 0 or a placeholder gets the real one.
+- The address, key, extra headers, proxy and certificates are the provider's own ([network](network.md)), so cleartext and private addresses follow the same rules. A redirect isn't followed, so neither key nor text goes elsewhere. The first key only, not the backup keys. A provider whose address was changed outside Locus gets nothing until it's confirmed.
+- Only providers in OpenAI's formats are offered. A speech server that isn't a chat provider is added as a Custom provider, with its speech model as the model. A separate address and key just for speech would need its own seal, network settings and vault entries for the same thing.
+
+### Speaking
+
+One piece plays while the next is fetched, never more than one ahead, so little is paid for speech nobody hears. Stopping (a tap, barge-in, a pause, leaving, a call) cancels the request and releases the player in the same call. Audio is `USAGE_ASSISTANT`; voice mode's focus and barge-in are unchanged. Read aloud takes transient focus while the own voice reads and stops when it loses it, and it stops when Locus leaves the screen: Android 17 lets an app start no sound from there without a service (above). With the phone's voice, Read aloud works as before.
+
+When a piece fails, the phone's voice says it and the rest. One message says why and "Using the phone's voice", once per screen until the voice's settings change. After a refused key, no credit, a timeout (20 s for one piece), an answer that isn't audio or any other refusal, the phone's voice is used until the chat is opened again or the setting changes. After no network or a busy service, the next reply tries again.
+
+### What leaves the phone
+
+The text said, after `SpeechText` and `SpeechSecrets` ([What is never said](#what-is-never-said)): replies, and in voice mode also spoken status, questions and approval prompts. `OwnSpeech.say` cleans the whole text before cutting it. The choice in Settings says that replies are sent and may cost money, before it's turned on. The [privacy map](privacy-map.md) shows the provider while it's on. Neither text nor key is logged, and a failure carries no cause.
+
+- **Chats on a model on this phone** always use the phone's voice (`VoiceSettings.forChat`), since those promise that nothing leaves.
+- **Temporary chats** use it: their messages already go to a provider, and nothing about the speech is kept.
+- **Coding-agent chats** use it too; the setting says so.
+- **Lock Locus** takes the chat off the screen, which ends the speech.
+- **Backups** hold the setting (provider id, model, voice name); the key follows the vault toggle, as for any provider. Deleting the provider turns the own voice off.
+
+### Cost
+
+The answer is only audio: no tokens and no price, and services charge by character, by second or by token. Locus shows no made-up price, so speech isn't in Insights and doesn't count towards a task budget. Settings says that and points to the provider's own usage page.
+
 ## Exiting and pausing
 
 - **End voice mode**: the big button at the bottom, the close icon or Back. The agent's task goes on in the chat.
@@ -151,7 +199,7 @@ Ordinary questions stay voice-fillable: "Which database?", "¿Qué nombre le pon
 
 ## What is never said
 
-Locus says nothing aloud but through one function, `SpeechOut.say` (feature/chat): voice mode's `SystemMouth` and Read aloud's `ReadAloud` both call it. A test (`SpeechOutOnlyTest`) fails when any other main source of any module mentions `synthesizeToFile`, or mentions `TextToSpeech` and has a `.speak`, `?.speak` or `::speak`; a bare `speak(…)` inside `with(tts) { … }` would pass it. It cleans the whole text first, then cuts it into the chunks the engine takes and queues them, so a password whose name ends one chunk, or a key a cut would split, is gone before the cut. Voice mode also cleans in `VoiceDevices.speak`, before the text becomes the caption (`VoicePhase.Speaking`), a reply kept to be said again after a pause, what the microphone's words are compared with for barge-in, and what the voice gets. Cleaning again changes nothing, so every layer may.
+With the phone's voice, Locus says nothing aloud but through one function, `SpeechOut.say` (feature/chat); the own voice has `OwnSpeech.say`, which cleans the same way. Voice mode's `SystemMouth` and Read aloud's `ReadAloud` both call `SpeechOut.say`. A test (`SpeechOutOnlyTest`) fails when any other main source of any module mentions `synthesizeToFile`, or mentions `TextToSpeech` and has a `.speak`, `?.speak` or `::speak`; a bare `speak(…)` inside `with(tts) { … }` would pass it. It cleans the whole text first, then cuts it into the chunks the engine takes and queues them, so a password whose name ends one chunk, or a key a cut would split, is gone before the cut. Voice mode also cleans in `VoiceDevices.speak`, before the text becomes the caption (`VoicePhase.Speaking`), a reply kept to be said again after a pause, what the microphone's words are compared with for barge-in, and what the voice gets. Cleaning again changes nothing, so every layer may.
 
 The cleaner is `SpeechSecrets.clean`, built on `SecretScrubber` (core/agent): its patterns first (values after a credential's name, `Bearer …`, the shapes of well-known keys, private key blocks), then what only matters for speech:
 - A URL's user and password after any scheme (`postgresql://admin:pw@host`, `mongodb+srv://…`, `redis://:pw@…`), up to 256 characters, and `user:password@host` with no scheme. They are dropped, so the address stays one word and is said as "link". A password holding an unencoded `/`, `?` or `#`, or a longer user and password, is missed.
@@ -182,6 +230,7 @@ A match is said as the app's word for "a secret" (`agent_voice_secret`, also in 
 
 - **Speed** (0.5×–2×), for read-aloud and voice mode.
 - **Voice and speech engine** opens Android's Text-to-speech settings.
+- **Voice**: the phone's (default) or [your own](#your-own-voice), with its provider, speech model, voice name and **Play a sample**, which says what went wrong when it fails and never falls back.
 - **Listen after each reply** (on).
 - **Say what it's doing** (on): spoken status.
 - **Interrupt by speaking** (on). Turn it off if a speaker setup keeps hearing itself.
@@ -227,3 +276,6 @@ Plan (roadmap "On-device speech"): swap `SystemEars` for sherpa-onnx streaming A
 - [ ] During a long agent turn: tap and add a message, see it waiting, tap Send now. Say "stop" after a spoken status: the turn stops. The Stop button does the same.
 - [ ] Voice mode with the agent signed out, and with its program ended: it says why, and goes on after signing in or Reconnect.
 - [ ] Settings → Voice: speed changes read-aloud and voice mode. On Android 17 the volume keys during a reply change the Assistant volume.
+- [ ] Settings → Voice → Your own voice, with a speech server you use: Play a sample. Then a wrong model name, a wrong key and airplane mode: each says what's wrong.
+- [ ] Read a long reply aloud with it: no long gaps, the speed applies, Stop and a phone call silence it at once. In voice mode, interrupt it by a tap and by speaking.
+- [ ] Turn on airplane mode in the middle of a reply: the phone's voice goes on with the next piece, and one message says why.

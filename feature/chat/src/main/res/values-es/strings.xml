@@ -418,6 +418,7 @@
     <string name="chat_thought_hide">Ocultar razonamiento</string>
     <string name="chat_thought_show">Mostrar razonamiento</string>
     <string name="chat_thought_thinking">Pensando · %1$d s</string>
+    <string name="chat_thought_thinking_minutes">Pensando · %1$d min %2$d s</string>
     <string name="chat_project_title">Proyectos</string>
     <string name="chat_project_subtitle">Proyecto de este chat</string>
     <string name="chat_project_subtitle_none">Este chat no está en un proyecto</string>
@@ -2278,6 +2279,7 @@
     <string name="chat_command_test">Pedir que ejecute las pruebas del proyecto y corrija lo que falle</string>
     <string name="chat_command_init">Pedir que escriba o actualice el AGENTS.md del proyecto</string>
     <string name="chat_command_context">Qué ocupa el contexto del modelo: prompt del sistema, herramientas, memoria, historial</string>
+    <string name="chat_command_usage">Lo que queda: gasto, saldos y límites del plan</string>
     <string name="chat_command_context_external">Cuánto ocupa el contexto del agente, según lo que informa</string>
     <string name="chat_command_review_prompt">Revisa los cambios sin confirmar de este proyecto: míralos con git_inspect y luego enumera los problemas que encuentres (errores, pruebas que faltan, código poco claro), de más a menos grave, cada uno con su archivo y línea. No cambies nada todavía.</string>
     <string name="chat_command_test_prompt">Encuentra las pruebas de este proyecto con project_info y ejecútalas. Si alguna falla, busca la causa, corrígela y vuelve a ejecutar las pruebas hasta que pasen; luego dime qué cambiaste.</string>
@@ -2957,4 +2959,5 @@
     <string name="chat_projecteditor_delete_backups">Sus chats conservan su ajuste de modelos de respaldo. Sus tareas programadas usarán tus modelos de respaldo habituales.</string>
     <string name="chat_backup_change_project">Puedes cambiarlo en los ajustes del proyecto.</string>
     <string name="chat_backup_change_chat">Puedes cambiarlo en las opciones de este chat.</string>
+    <string name="chat_own_voice_failed">%1$s Se usa la voz del teléfono.</string>
 </resources>

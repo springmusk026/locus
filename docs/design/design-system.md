@@ -295,7 +295,8 @@ While the agent works, the line that says what it's doing moves, left to right: 
 | Place | Now |
 |---|---|
 | The chat's live line under the turn ("Thinking…", "Running a command", the agent's progress) | `WorkingStatusLine`; a wait on the user ("Waiting for your answer") keeps the caution dot |
-| The thinking block's header while it thinks | `WorkingMark` + `ShimmerText` |
+| Thinking that shows nothing yet (Claude Opus 5.6 and Sonnet 5.6 send their summary at the end): the live line in its place, with the time from where the thinking began, "Thinking · 12s". TalkBack hears "Thinking", not the seconds | `WorkingStatusLine` |
+| The thinking block's header once some of it shows, with the same time | `WorkingMark` + `ShimmerText` |
 | A side question being answered, a helper's transcript while it runs | `WorkingMark` + `ShimmerText` |
 | A running tool call, a step group still running, a helper or a helper's call running, a verification check running, the checklist's current step and its in-progress item, the remote chip while it syncs or runs | `WorkingMark(compact = true)` |
 | Home's status ("2 working"), a chat row's "Working", the featured card, a project card's working status, a running proposal in Needs you, Tasks' "1 running" | `WorkingStatusLine` |

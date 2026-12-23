@@ -67,6 +67,7 @@ import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.ProvideSettingsLinks
+import dev.locus.core.ui.ProvideUsageLinks
 import dev.locus.core.designsystem.SettingsLinks
 import dev.locus.core.designsystem.SettingsLinkIn
 import androidx.compose.runtime.remember
@@ -311,7 +312,10 @@ private fun LocusNavigation(pending: PendingIntents, appLock: AppLock, fixWithAg
     }
     // "Fix with …" opens its new chat, whose draft is already its unsent text (docs/design/fix-with-agent.md).
     val fixLinks = rememberFixWithAgentLinks(fixWithAgent) { id -> backStack.add(ChatRoute(id)) }
+    // Usage & limits from a chat, its messages about limits, and Settings (docs/design/usage-limits.md, "Ways in").
+    val usageLinks = rememberUsageLinks { target -> AppNavigation.openOnce(backStack, target.route()) }
     ProvideSettingsLinks(settingsLinks) {
+    ProvideUsageLinks(usageLinks) {
     dev.locus.core.designsystem.ProvideFixWithAgent(fixLinks) {
     NotificationPermissionOnFirstChat(inChat = backStack.lastOrNull() is ChatRoute)
     PhoneRequestHost()
@@ -356,13 +360,14 @@ private fun LocusNavigation(pending: PendingIntents, appLock: AppLock, fixWithAg
         )
     }
     } // ProvideFixWithAgent
+    } // ProvideUsageLinks
     } // ProvideSettingsLinks
 }
 
 /** Whether the app-wide waiting banner shows over [route]: the lists and settings, not home, a chat or a screen with its own bottom controls. */
 internal fun waitingBannerShown(route: NavKey?): Boolean = when (route) {
     is SettingsRoute, OnDeviceModelsRoute, is OnDeviceSearchRoute, is OnDeviceModelRoute, is WorkspaceRoute, is AgentsRoute,
-    LinuxHealthRoute, LinuxPackagesRoute, is ActivityRoute, is LibraryRoute, TasksRoute, AnalyticsRoute, UsageLimitsRoute, ProjectsRoute, is ProjectRoute,
+    LinuxHealthRoute, LinuxPackagesRoute, is ActivityRoute, is LibraryRoute, TasksRoute, AnalyticsRoute, is UsageLimitsRoute, ProjectsRoute, is ProjectRoute,
     -> true
     else -> false
 }

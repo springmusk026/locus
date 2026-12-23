@@ -54,6 +54,8 @@ import dev.locus.core.model.ReceiptApprovals
 import dev.locus.core.model.TaskActivityFilter
 import dev.locus.core.model.TaskOutcome
 import dev.locus.core.model.TaskReceipt
+import dev.locus.core.ui.UsageLink
+import dev.locus.core.ui.UsageTarget
 
 /** Where a receipt's links go; supplied by the chat screen. */
 class ReceiptActions(
@@ -63,6 +65,8 @@ class ReceiptActions(
     val openActivity: (TaskActivityFilter) -> Unit = {},
     /** Drafts a workflow from this task (its id) for review; null where that isn't offered. */
     val saveWorkflow: ((taskId: String) -> Unit)? = null,
+    /** Usage & limits at the chat's provider, under what the task cost; null where there is no provider to show. */
+    val usage: UsageTarget? = null,
 )
 
 /** The tone of a receipt's outcome: done is calm, a failure is critical, anything cut short asks for a look. */
@@ -324,6 +328,7 @@ internal fun ReceiptSheet(
                         )
                     }
                 }
+                actions.usage?.takeIf { it.providerId != null }?.let { UsageLink(it, beforeOpen = onDismiss) }
                 actions.saveWorkflow?.takeIf { r.outcome == TaskOutcome.DONE }?.let { save ->
                     androidx.compose.material3.TextButton(onClick = { onDismiss(); save(r.taskId) }, modifier = Modifier.padding(horizontal = Spacing.xs)) {
                         Icon(LocusIcons.Play, contentDescription = null, modifier = Modifier.size(IconSize.small))

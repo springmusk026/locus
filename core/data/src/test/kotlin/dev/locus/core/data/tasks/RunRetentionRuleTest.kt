@@ -93,4 +93,44 @@ class RunRetentionRuleTest {
         // Made in English before the phone's language changed.
         assertEquals(true, hasRunDate("Scheduled: Inbox · 12/1/26, 9:00 AM", java.util.Locale.GERMANY))
     }
+
+    /** #856: each of Locus's languages, with a 24-hour and a 12-hour clock. */
+    private val written = listOf(
+        "en-US" to "1/5/26, 9:00 AM", "en-US" to "1/5/26, 21:00", "es-ES" to "5/1/26, 9:00", "es-ES" to "5/1/26, 9:00 a.\u00A0m.",
+        "pt-BR" to "05/01/2026, 09:00", "pt-BR" to "05/01/2026, 9:00 PM", "zh-CN" to "2026/1/5 09:00", "zh-CN" to "2026/1/5 上午9:00",
+        // Other phone languages.
+        "de-DE" to "05.01.26, 09:00", "fr-FR" to "05/01/2026 09:00", "ja-JP" to "2026/01/05 9:00", "ko-KR" to "26. 1. 5. 오전 9:00",
+    )
+
+    private fun changed(title: String, language: String, task: String? = "Inbox") = RunTitles(java.util.Locale.forLanguageTag(language)).changed(title, task)
+
+    @Test
+    fun `a run's own title isn't changed, in every language and with both clocks`() {
+        assertEquals(emptyList(), written.filter { (language, date) -> changed("Scheduled: Inbox · $date", language) || changed("Event: Inbox · $date", language) })
+    }
+
+    @Test
+    fun `a title changed in any place after the task's name is the user's, in every language`() {
+        val edits = listOf<(String) -> String>(
+            { "notes to keep" }, { "" }, { "$it!" }, { "$it (2)" }, { "$it (fork)" }, { "$it 2" }, { "$it · keep" }, { "notes · $it" }, { "keep $it" }, { "$it " },
+        )
+        val missed = written.flatMap { (language, date) -> edits.map { language to "Scheduled: Inbox · ${it(date)}" } }.filterNot { (language, title) -> changed(title, language) }
+        assertEquals(emptyList(), missed)
+        // The space after the task's name, or the date's own separator, gone.
+        listOf("Scheduled: Inbox", "Scheduled: Inbox 1/5/26, 9:00 AM", "Event: Inbox- 1/5/26, 9:00 AM").forEach { assertEquals(true, changed(it, "en-US"), it) }
+    }
+
+    @Test
+    fun `when unsure whose title it is, it counts as changed`() {
+        // The task was renamed since, or is gone.
+        assertEquals(true, changed("Scheduled: Inbox · 1/5/26, 9:00 AM", "en-US", task = "Mail"))
+        assertEquals(true, changed("Scheduled: Inbox · 1/5/26, 9:00 AM", "en-US", task = null))
+        // Written in a language the phone no longer uses.
+        assertEquals(true, changed("Scheduled: Inbox · 2026/1/5 上午9:00", "pt-BR"))
+        // A task whose own name holds the separator.
+        assertEquals(false, changed("Scheduled: Inbox · Work · 1/5/26, 9:00 AM", "en-US", task = "Inbox · Work"))
+        assertEquals(true, changed("Scheduled: Inbox · Work · 1/5/26, 9:00 AM", "en-US", task = "Inbox"))
+        // Not a run's name at all: an automatic title, never linked by the upgrade.
+        assertEquals(false, changed("Rain today", "en-US"))
+    }
 }

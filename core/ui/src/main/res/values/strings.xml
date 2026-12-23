@@ -1041,4 +1041,14 @@
     <string name="ui_cloud_vertex_key_not_service_account">That JSON isn\'t a service-account key. Create a key for a service account in the Google Cloud console.</string>
     <string name="ui_cloud_vertex_key_incomplete">The key file is missing client_email or private_key.</string>
     <string name="ui_cloud_vertex_key_foreign_token_uri">The key file names a token address other than Google\'s (token_uri), so Locus won\'t use it. Download a new key from the Google Cloud console.</string>
+    <string name="ui_speech_no_provider">The voice\'s provider is no longer set up.</string>
+    <string name="ui_speech_key">The provider\'s key is missing or was refused.</string>
+    <string name="ui_speech_balance">The provider account is out of credit or quota.</string>
+    <string name="ui_speech_busy">The speech service is busy or not working right now.</string>
+    <string name="ui_speech_network">Couldn\'t reach the speech service.</string>
+    <string name="ui_speech_timeout">The speech service took too long.</string>
+    <string name="ui_speech_not_audio">The speech service didn\'t answer with audio this phone can play.</string>
+    <string name="ui_speech_refused">The speech service refused the request. Check the address, model and voice name.</string>
+    <string name="ui_usage_title">Usage &amp; limits</string>
+    <string name="ui_usage_hint">Balances, rate limits and coding agents\' plans</string>
 </resources>

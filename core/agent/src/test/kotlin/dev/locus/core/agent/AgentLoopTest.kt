@@ -285,6 +285,28 @@ class AgentLoopTest {
     }
 
     @Test
+    fun `a summary that comes when the thinking ends is timed from where it began`() = runTest {
+        var now = 0L
+        val model = object : ChatModel {
+            override val format = ApiFormat.ANTHROPIC_MESSAGES
+            override fun stream(request: ChatRequest): Flow<ChatEvent> = flow {
+                now += 300
+                emit(ChatEvent.ReasoningDelta(""))
+                now += 40_000
+                emit(ChatEvent.ReasoningDelta("Compared both."))
+                emit(ChatEvent.TextDelta(done.text))
+                emit(ChatEvent.Completed(done))
+            }
+        }
+        val store = MemoryStore()
+        AgentLoop(model, ToolRegistry(emptyList()), { ToolPolicy.ALLOW }, { true }, store, AgentConfig(), ids = { "id${nextId++}" }, clock = { now })
+            .run(conversation, listOf(userMessage)).toList()
+        val reply = store.messages.single { it.role == Role.ASSISTANT }
+        assertEquals(Part.Reasoning("Compared both.", 40_000), reply.reasoning)
+        assertEquals(300, reply.reply?.firstTokenMs)
+    }
+
+    @Test
     fun `without a configured model the conversation's own is recorded, and retries aren't timed`() = runTest {
         var now = 0L
         val model = object : ChatModel {

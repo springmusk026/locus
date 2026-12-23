@@ -1843,4 +1843,24 @@
     <string name="settings_privacy_backup_same_only">Reserva em %1$s só para chats com %2$s</string>
     <string name="settings_models_backup_scope">Projetos e chats podem desativá-los ou limitá-los.</string>
     <string name="settings_models_backup_scope_count">Limitados agora em %1$s.</string>
+    <string name="settings_voice_own_section">Voz</string>
+    <string name="settings_voice_phone_title">A voz do celular</string>
+    <string name="settings_voice_phone_subtitle">A voz e o mecanismo definidos acima.</string>
+    <string name="settings_voice_own_title">Sua própria voz</string>
+    <string name="settings_voice_own_subtitle">Uma voz gerada por IA de um provedor que você adicionou, com a sua chave. As respostas lidas em voz alta são enviadas a esse provedor, que pode cobrar por elas.</string>
+    <string name="settings_voice_own_provider">Provedor</string>
+    <string name="settings_voice_own_add">Adicionar um provedor ou servidor de voz</string>
+    <string name="settings_voice_own_provider_note">Qualquer serviço, ou um servidor seu, que ofereça voz no formato da OpenAI (/audio/speech). Nem todo provedor oferece.</string>
+    <string name="settings_voice_own_model">Modelo de voz</string>
+    <string name="settings_voice_own_model_note">O ID, como o provedor escreve.</string>
+    <string name="settings_voice_own_name">Nome da voz</string>
+    <string name="settings_voice_own_name_note">Da lista de vozes do provedor. Deixe vazio se o modelo tiver só uma.</string>
+    <string name="settings_voice_own_note">Usada na leitura em voz alta e no modo de voz, também em chats com agentes de programação. Chats com um modelo neste celular usam sempre a voz do celular. Antes, as senhas e chaves que o Locus reconhece são removidas. Se a voz falhar, a do celular continua. O Locus não consegue ver quanto a voz custa, então ela não aparece em Estatísticas nem nos orçamentos; consulte o seu provedor.</string>
+    <string name="settings_voice_sample">Ouvir uma amostra</string>
+    <string name="settings_voice_sample_stop">Parar</string>
+    <string name="settings_voice_sample_text">Olá. É assim que o Locus soa com esta voz.</string>
+    <string name="settings_voice_sample_incomplete">Escolha um provedor e digite o modelo de voz para testar.</string>
+    <string name="settings_voice_sample_played">A voz funciona.</string>
+    <string name="settings_privacy_own_voice_title">Respostas lidas em voz alta</string>
+    <string name="settings_privacy_own_voice_body">A leitura em voz alta e o modo de voz enviam o que dizem a %1$s (%2$s) para ser falado, sem as senhas e chaves que o Locus reconhece. Chats com um modelo neste celular não fazem isso.</string>
 </resources>

@@ -1,6 +1,8 @@
 package dev.locus.core.data.agent
 
+import dev.locus.core.datastore.SecretStore
 import dev.locus.core.model.AppSettings
+import dev.locus.core.model.Effort
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModelRef
 import dev.locus.core.model.Part
@@ -104,6 +106,76 @@ class RunTurnTest {
         val reply = g.conversations.history(chat).last()
         assertEquals("Answer.", reply.text)
         assertEquals("Let me see.", reply.parts.filterIsInstance<Part.Reasoning>().single().content)
+    }
+
+    private val claude = ScriptedProvider.config.copy(
+        id = "claude", format = dev.locus.core.model.ApiFormat.ANTHROPIC_MESSAGES, baseUrl = "https://api.anthropic.com", model = "claude-opus-4-8",
+    )
+    private val onClaude = settings.copy(providers = listOf(claude), defaultProviderId = claude.id)
+
+    private fun event(json: String) = "event: ${Json.parseToJsonElement(json).jsonObject.getValue("type").jsonPrimitive.content}\ndata: $json\n\n"
+    private val opened = event("""{"type":"message_start","message":{"id":"m","role":"assistant","content":[],"usage":{"input_tokens":1,"output_tokens":0}}}""") +
+        event("""{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}""")
+    private val answered = event("""{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig"}}""") + event("""{"type":"content_block_stop","index":0}""") +
+        event("""{"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}""") +
+        event("""{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Answer."}}""")
+    private val ended = event("""{"type":"content_block_stop","index":1}""") +
+        event("""{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":1}}""") + event("""{"type":"message_stop"}""")
+
+    @Test
+    fun `thinking is timed from its start when nothing of it shows, and leaves no thought behind`() = runTest {
+        val g = TestGraph(backgroundScope, onClaude)
+        g.secrets.put(SecretStore.providerKey(claude.id), "KEY")
+        val body = ByteChannel()
+        g.http = { request ->
+            if (request.url.encodedPath.endsWith("/messages")) respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream")) else respond("", HttpStatusCode.NotFound)
+        }
+        val chat = g.conversations.create(claude.id).id
+        val runner = g.runner
+        runCurrent()
+
+        runner.send(chat, "think long")
+        body.writeStringUtf8(opened)
+        body.flush()
+        val thinking = runner.states.first { it[chat]?.thinkingSince != null }.getValue(chat)
+        assertNull(thinking.thoughtMs)
+        assertEquals("", thinking.reasoning)
+
+        body.writeStringUtf8(answered)
+        body.flush()
+        val answering = runner.states.first { it[chat]?.streamingText == "Answer." }.getValue(chat)
+        assertNull(answering.thinkingSince)
+        assertNull(answering.thoughtMs)
+        body.writeStringUtf8(ended)
+        body.flush()
+        body.close()
+        runner.states.first { it[chat]?.running == false }
+        assertTrue(g.conversations.history(chat).last().parts.none { it is Part.Reasoning })
+    }
+
+    @Test
+    fun `a level picked for a chat turns thinking on in all of its requests, Off and no level don't`() = runTest {
+        for ((level, on) in listOf(Effort.HIGH to true, Effort.OFF to false, null to false)) {
+            val g = TestGraph(backgroundScope, onClaude)
+            g.secrets.put(SecretStore.providerKey(claude.id), "KEY")
+        g.secrets.put(SecretStore.providerKey(claude.id), "KEY")
+            g.http = { request ->
+                if (request.url.encodedPath.endsWith("/messages")) respond(opened + answered + ended, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream")) else respond("", HttpStatusCode.NotFound)
+            }
+            val chat = g.conversations.create(claude.id).id
+            g.conversations.setEffort(chat, level)
+            val runner = g.runner
+            runCurrent()
+            repeat(2) { turn ->
+                runner.send(chat, "go")
+                runner.states.first { it[chat]?.running == false && g.conversations.history(chat).size == 2 * (turn + 1) }
+            }
+            val sent = synchronized(g.requests) { g.requests.filter { it.url.encodedPath.endsWith("/messages") }.map { Json.parseToJsonElement((it.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()).jsonObject } }
+            assertEquals(2, sent.size)
+            assertTrue(sent.all { ("thinking" in it) == on }, "$level")
+            val stored = g.conversations.history(chat).flatMap { it.parts }.filterIsInstance<Part.TurnThinking>()
+            assertEquals(List(2) { Part.TurnThinking("claude-opus-4-8", on) }, stored)
+        }
     }
 
     @Test

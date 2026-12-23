@@ -2,6 +2,7 @@ package dev.locus
 
 import androidx.navigation3.runtime.NavKey
 import dev.locus.core.model.SettingsDestination
+import dev.locus.core.ui.UsageTarget
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -123,6 +124,22 @@ class AppNavigationTest {
         val fromTasks = stack(ConversationsRoute, TasksRoute, ChatRoute("run"))
         AppNavigation.openTasks(fromTasks)
         assertEquals(listOf(ConversationsRoute, TasksRoute), fromTasks)
+    }
+
+    @Test
+    fun `a chat's link to Usage and limits opens it at the chat's provider or agent, and back returns to the chat`() {
+        val chat = stack(ConversationsRoute, ChatRoute("a"))
+        repeat(2) { AppNavigation.openOnce(chat, UsageTarget(providerId = "or").route()) }
+        assertEquals(listOf(ConversationsRoute, ChatRoute("a"), UsageLimitsRoute(providerId = "or")), chat)
+        AppNavigation.back(chat) { error("closed the app") }
+        assertEquals(listOf<NavKey>(ConversationsRoute, ChatRoute("a")), chat)
+        // From Settings → Models, and for an agent's plan.
+        val settings = stack(ConversationsRoute, SettingsRoute(SettingsDestination.Models))
+        AppNavigation.openOnce(settings, UsageTarget().route())
+        assertEquals(UsageLimitsRoute(), settings.last())
+        AppNavigation.back(settings) { error("closed the app") }
+        assertEquals<NavKey>(SettingsRoute(SettingsDestination.Models), settings.last())
+        assertEquals(UsageLimitsRoute(agentId = "claude-acp"), UsageTarget(agentId = "claude-acp").route())
     }
 
     @Test

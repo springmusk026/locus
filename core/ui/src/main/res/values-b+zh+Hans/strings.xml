@@ -955,4 +955,14 @@
     <string name="ui_cloud_vertex_key_not_service_account">该 JSON 不是服务账号密钥。请在 Google Cloud 控制台为服务账号创建密钥。</string>
     <string name="ui_cloud_vertex_key_incomplete">密钥文件缺少 client_email 或 private_key。</string>
     <string name="ui_cloud_vertex_key_foreign_token_uri">该密钥文件指定的令牌地址（token_uri）不是 Google 的，Locus 不会使用它。请在 Google Cloud 控制台下载新的密钥。</string>
+    <string name="ui_speech_no_provider">语音的提供商已不再配置。</string>
+    <string name="ui_speech_key">提供商的密钥缺失或被拒绝。</string>
+    <string name="ui_speech_balance">提供商账户的余额或配额已用完。</string>
+    <string name="ui_speech_busy">语音服务当前繁忙或不可用。</string>
+    <string name="ui_speech_network">无法连接到语音服务。</string>
+    <string name="ui_speech_timeout">语音服务响应超时。</string>
+    <string name="ui_speech_not_audio">语音服务返回的内容不是本机可播放的音频。</string>
+    <string name="ui_speech_refused">语音服务拒绝了请求。请检查地址、模型和语音名称。</string>
+    <string name="ui_usage_title">用量与限额</string>
+    <string name="ui_usage_hint">余额、速率限制和编程智能体的套餐</string>
 </resources>

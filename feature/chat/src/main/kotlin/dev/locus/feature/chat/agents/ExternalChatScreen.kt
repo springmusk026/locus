@@ -39,6 +39,7 @@ import dev.locus.core.designsystem.rememberLocusFeedbackState
 import dev.locus.core.model.ChatScopeSpec
 import dev.locus.core.model.MemoryScope
 import dev.locus.core.model.Part
+import dev.locus.core.model.VoiceSettings
 import dev.locus.feature.chat.TranscriptFollower
 import dev.locus.feature.chat.ChatFrame
 import dev.locus.feature.chat.ComposerMentions
@@ -134,6 +135,7 @@ fun ExternalChatRoute(
             liveSteps = remember(liveSteps) { { liveSteps.value } },
             chrome = chrome,
             voice = voice,
+            voiceSettings = voiceSettings ?: VoiceSettings(),
             onOpenWorkspaceFile = onOpenWorkspaceFile,
             quotes = viewModel.quotes.collectAsStateWithLifecycle().value,
         )
@@ -286,6 +288,7 @@ internal fun ExternalChatScreen(
     chrome: ExternalChrome = ExternalChrome(),
     /** Voice mode: opened from the mic's long-press and the + sheet; while it's open, read-aloud stops. */
     voice: AgentVoiceOpen? = null,
+    voiceSettings: VoiceSettings = VoiceSettings(),
     /** Opens a workspace file (relative path) at a line: a file link in a reply. */
     onOpenWorkspaceFile: (String, Int?) -> Unit = { _, _ -> },
     feedbackState: LocusFeedbackState = rememberLocusFeedbackState(),
@@ -355,7 +358,7 @@ internal fun ExternalChatScreen(
     ) { padding ->
         val extras = TranscriptExtras(files, ExternalToolActions(actions.onStopTerminal, actions.onOpenFile), fullTexts)
         val live = LiveParts(streamingText, terminals, liveSteps, rowProbe)
-        val body = BodyParts(rows, list, extras, live, ui.flashKey, follower, onPick = setText, openFile = rememberFileOpener(header?.where, onOpenWorkspaceFile), queue = queueRowActions(edit, text, setText, actions.queue), quote = quoting?.handler, voiceActive = voice?.open == true)
+        val body = BodyParts(rows, list, extras, live, ui.flashKey, follower, onPick = setText, openFile = rememberFileOpener(header?.where, onOpenWorkspaceFile), queue = queueRowActions(edit, text, setText, actions.queue), quote = quoting?.handler, voiceActive = voice?.open == true, voice = voiceSettings)
         ChatBody(header, found, shown, actions, padding, body)
     }
     if (header != null) AgentSheets(header, shown, actions, sessions, ui.sheet, UsagePlan(plan, now, chatCredits)) { ui.sheet = null }
@@ -408,6 +411,8 @@ internal class BodyParts(
     val quote: dev.locus.feature.chat.QuoteHandler? = null,
     /** Voice mode is open over the chat: read-aloud stops. */
     val voiceActive: Boolean = false,
+    /** Settings → Voice, for read-aloud. */
+    val voice: VoiceSettings = VoiceSettings(),
 )
 
 @Composable
@@ -439,7 +444,7 @@ private fun ChatBody(
             onPick = body.onPick,
         )
         else -> {
-            val readAloud = rememberReadAloud()
+            val readAloud = rememberReadAloud(body.voice)
             // Voice mode speaks instead: the chat's read-aloud stops while it's open.
             LaunchedEffect(body.voiceActive) { if (body.voiceActive) readAloud.stop() }
             // The hosts the user named in this chat count as theirs for its links, as in a Locus chat.

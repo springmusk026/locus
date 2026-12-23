@@ -278,6 +278,12 @@ class FakeDatabase {
             updateConversation(id) { it.copy(runOfTaskId = null) }
             1
         }
+        override suspend fun linkedRuns() = tables.value.conversations.values.mapNotNull { c ->
+            c.runOfTaskId?.let { dev.locus.core.database.LinkedRunRow(c.id, c.title, it) }
+        }
+        override suspend fun detachRuns(ids: List<String>) = write { t ->
+            t.copy(conversations = t.conversations.mapValues { (id, c) -> if (id in ids) c.copy(runOfTaskId = null) else c })
+        }
         override suspend fun stillPrunable(taskId: String, ids: List<String>) = tables.value.stillPrunable(taskId, ids)
         // One write, as Room's @Transaction commits it.
         override suspend fun deleteRunChats(taskId: String, ids: List<String>): List<String> = synchronized(this@FakeDatabase) {

@@ -85,9 +85,14 @@ data class LocalScan(
 
 /**
  * The project folder on the machine, as listed over SFTP; null [files] when the folder doesn't exist yet.
- * [refused] are entries whose names can't be a file in a folder (`..`, a `/`, a NUL), never copied.
+ * [refused] are entries whose names can't be a file in a folder (`..`, a `/`, a NUL), never copied. [listings] are the
+ * folders as listed, whatever is in them, by path in the project ("" for the project folder).
  */
-data class RemoteScan(val files: Map<String, RemoteStat>?, val refused: List<String> = emptyList())
+data class RemoteScan(
+    val files: Map<String, RemoteStat>?,
+    val refused: List<String> = emptyList(),
+    val listings: Map<String, List<RemoteEntry>> = emptyMap(),
+)
 
 /** One change sync-back made on the phone, for change tracking. */
 data class PulledChange(val path: String, val kind: Kind) {
@@ -255,11 +260,13 @@ class RemoteSync(
         val top = fs.list(remoteRoot) ?: return RemoteScan(null)
         val files = linkedMapOf<String, RemoteStat>()
         val refused = mutableListOf<String>()
+        val listings = HashMap<String, List<RemoteEntry>>()
         // (folder on the machine, its path in the project with a trailing '/', its entries)
         var level = listOf(Triple(remoteRoot, "", top))
         while (level.isNotEmpty()) {
             val folders = mutableListOf<Pair<String, String>>()
             for ((dir, prefix, entries) in level) {
+                listings[prefix.removeSuffix("/")] = entries
                 for (e in entries.sortedBy { it.name }) {
                     // A name is one path part: a server sending "..", "a/b" or a NUL is refused, not followed.
                     if (!isSafeName(e.name)) {
@@ -282,7 +289,7 @@ class RemoteSync(
             }
             level = folders.mapNotNull { (dir, prefix) -> listed[dir]?.let { Triple(dir, prefix, it) } }
         }
-        return RemoteScan(files, refused)
+        return RemoteScan(files, refused, listings)
     }
 
     /**

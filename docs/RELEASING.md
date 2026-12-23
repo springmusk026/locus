@@ -52,9 +52,11 @@ Sizes measured from `./gradlew :app:assembleRelease` on 2026-11-01 (0.1.3 source
 
 ## APK size
 
-IzzyOnDroid takes "up to 30 megabytes per app" per APK ([FDROID.md](FDROID.md#izzyondroid)), so the release workflow's build job runs `tools/apk_size.py` on both APKs it has just built: it prints what takes the space, and stops the release when the arm64-v8a APK is above **28 MiB** (29,360,128 bytes). Signing adds a few KB. The x86_64 APK is printed but not limited: IzzyOnDroid is asked for the arm64-v8a one.
+The release workflow's build job runs `tools/apk_size.py` on both APKs it has just built: it prints what takes the space, and stops the release when the arm64-v8a APK is above **40 MiB**. Signing adds a few KB. That line is Locus's own, to catch something big added by accident. No store Locus is in needs it: GitHub and Google Play allow far larger files.
 
-Run it yourself on any APK: `python3 tools/apk_size.py [--max-mib 28] <apk>`. Native libraries are stored compressed (`useLegacyPackaging = true`, for proot), so the compressed column is the download.
+Until 2026-12-23 the line was 28 MiB, because [IzzyOnDroid](FDROID.md#izzyondroid) takes "up to 30 megabytes per app". Locus isn't there, and its AI policy would likely turn Locus down, so features no longer wait for that. A smaller download is still better: when a change adds a lot, ask whether it's worth it.
+
+Run it yourself on any APK: `python3 tools/apk_size.py [--max-mib 40] <apk>`. Native libraries are stored compressed (`useLegacyPackaging = true`, for proot), so the compressed column is the download.
 
 v0.4.0's arm64-v8a APK, 28,334,232 bytes (27.0 MiB):
 
@@ -68,7 +70,7 @@ v0.4.0's arm64-v8a APK, 28,334,232 bytes (27.0 MiB):
 | other native (SQLite, proot, terminal, …) | 0.8 MB | 1.6 MB |
 | assets (Mermaid 0.75 MB) | 1.1 MB | 3.6 MB |
 
-From 2026-12-19 one duplicate ggml CPU variant is gone (0.37 MB; [llamacpp.md](design/llamacpp.md#cpu-variants)). `main` on that day, with it gone, built a 28,652,280-byte (27.32 MiB) unsigned arm64-v8a APK: dex and resources had grown 0.7 MB since v0.4.0, so about 0.7 MiB was left below the limit. Release 0.6.0 is about 27.85 MiB, which leaves 0.15 MiB (#894). If the check fails, look at the table it prints against this one before raising the limit; IzzyOnDroid's 30 MB is the hard ceiling.
+From 2026-12-19 one duplicate ggml CPU variant is gone (0.37 MB; [llamacpp.md](design/llamacpp.md#cpu-variants)). `main` on that day, with it gone, built a 28,652,280-byte (27.32 MiB) unsigned arm64-v8a APK: dex and resources had grown 0.7 MB since v0.4.0. Release 0.6.0 is about 27.85 MiB. If the check fails, look at the table it prints against this one before raising the line.
 
 ## Steps
 

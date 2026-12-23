@@ -30,7 +30,7 @@ sealed interface AnthropicCloud {
          * version, or be the ARN of an inference profile that ends in the id.
          */
         fun endpoint(model: String): BedrockEndpoint =
-            if (canonicalModel(model.substringAfterLast('/').lowercase()).replace(BEDROCK_VERSION, "") in RUNTIME_MODELS) {
+            if (apiModel(model) in RUNTIME_MODELS) {
                 BedrockEndpoint("bedrock-runtime.$region.amazonaws.com", BEDROCK_RUNTIME_SERVICE, runtime = true)
             } else {
                 BedrockEndpoint(host, BEDROCK_SERVICE, runtime = false)
@@ -190,6 +190,13 @@ sealed interface AnthropicCloud {
             val bare = text.removePrefix(geo.orEmpty()).removePrefix(BEDROCK_MODEL_PREFIX)
             return bare.replace('@', '-')
         }
+
+        /**
+         * The Claude API's undated id for any documented form of a platform model id: [canonicalModel], also of an
+         * inference profile's ARN, with Bedrock's version (`-v1`, `-v1:0`) and a snapshot date (`@20251001`) left out.
+         */
+        fun apiModel(id: String): String =
+            canonicalModel(id.substringAfterLast('/').lowercase()).replace(BEDROCK_VERSION, "").replace(DATE_SUFFIX, "")
 
         /**
          * The documented context window of platform model [id] (`us.anthropic.claude-opus-5-5`, `claude-haiku-4-5@20251001`),

@@ -1318,7 +1318,7 @@ class ChatViewModel @AssistedInject constructor(
             browserHasPage = browserState.hasPage,
             browserTitle = browserState.title,
             browserUrl = browserState.url,
-            voice = s.voice,
+            voice = s.voice.forChat(provider.takeIf { conversation != null }),
             messageActions = transcript.actions,
             laterBranch = transcript.continuation,
             editableCheckpoint = transcript.editableCheckpoint,

@@ -171,4 +171,12 @@ class CloudContextWindowsTest {
         assertEquals(32_000, PlatformContextWindow.forModel(other, "m"))
         assertNull(PlatformContextWindow.forModel(other, "m2"))
     }
+
+    @Test
+    fun `every documented form of a model id leads to its Claude API id`() {
+        val opus = listOf("claude-opus-4-6", "anthropic.claude-opus-4-6-v1", "us.anthropic.claude-opus-4-6-v1", "arn:aws:bedrock:us-east-1:123456789012:inference-profile/global.anthropic.claude-opus-4-6-v1")
+        assertEquals(setOf("claude-opus-4-6"), opus.map(AnthropicCloud::apiModel).toSet())
+        assertEquals("claude-haiku-4-5", AnthropicCloud.apiModel("claude-haiku-4-5@20251001"))
+        assertEquals("claude-haiku-4-5", AnthropicCloud.apiModel("eu.anthropic.claude-haiku-4-5-20251001-v1:0"))
+    }
 }
