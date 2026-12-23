@@ -78,7 +78,7 @@ internal object SettingsCopy {
 
     /**
      * The string fields of the classes [LISTS] reads that are kept as they are, by list and dotted path: ids, model and
-     * header names, hosts. With [LISTS], every string field of each is decided (`SettingsCopyTest` checks).
+     * header names, hosts. With [LISTS], every string field of each is decided (`NoKeysReviewTest` checks).
      */
     val KEPT: Map<String, Set<String>> = mapOf(
         "providers" to setOf("id", "model", "effort", "network.headerNames", "network.proxy.host", "network.certificateIds"),
