@@ -35,6 +35,7 @@ import dev.locus.core.designsystem.rememberLocusHaptics
 import dev.locus.core.model.ModelRef
 import dev.locus.core.model.PickerChange
 import dev.locus.core.model.SettingsDestination
+import dev.locus.core.ui.NearLimitLink
 
 /**
  * Pick the model for this chat (docs/design/model-picker.md): the model in use pinned on top, one search, then
@@ -137,6 +138,10 @@ internal fun ModelSheet(
         when {
             chosenAgent != null && offeredAgents != null -> CurrentAgentCard(agentPickRows(offeredAgents, "").first { it.id == chosenAgent.spec.id }, offeredAgents.machine)
             current != null -> CurrentModelCard(current, state.controls, home, onEffort?.takeIf { state.provider?.supportsEffort == true })
+        }
+        // Reached or nearly: said where the model is picked, with the way to Usage & limits. Not under a picked agent.
+        if (!other && chosenAgent == null) state.provider?.let { p ->
+            if (!p.onDevice) NearLimitLink(p.id, beforeOpen = onDismiss)
         }
         // With no provider and no agents there is nothing to search; the empty state says what to do.
         val noProviders = state.providers.isEmpty()

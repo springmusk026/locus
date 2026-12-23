@@ -87,6 +87,7 @@ import dev.locus.core.ondevice.ModelState
 import dev.locus.core.ondevice.OnDeviceModel
 import dev.locus.core.ui.displayName
 import dev.locus.core.ui.noteText
+import dev.locus.core.ui.UsageLimitsRow
 import dev.locus.core.ui.providerName
 import java.net.URI
 import java.util.UUID
@@ -205,6 +206,8 @@ internal fun ModelsSettings(
                 NotePadding,
             )
         }
+        // What's left of balances and plans, one tap from where providers are set up (docs/design/usage-limits.md).
+        item { UsageLimitsRow(Modifier.padding(top = Spacing.lg)) }
         // Coding agents aren't a default model: each chat picks one in its model sheet.
         if (onOpenAgents != null) {
             item {

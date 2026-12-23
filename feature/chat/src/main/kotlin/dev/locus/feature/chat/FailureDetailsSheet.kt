@@ -1,5 +1,7 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.ui.UsageLink
+import dev.locus.core.ui.UsageTarget
 import dev.locus.core.ui.providerName
 import android.content.res.Resources
 import androidx.annotation.StringRes
@@ -44,7 +46,7 @@ import java.util.Date
  * ([RunFailure.rawBody]). Never the request, the auth header or the chat's messages.
  */
 @Composable
-internal fun FailureDetailsSheet(failure: RunFailure, message: String, onDismiss: () -> Unit) {
+internal fun FailureDetailsSheet(failure: RunFailure, message: String, onDismiss: () -> Unit, usage: UsageTarget? = null) {
     val clipboard = androidx.compose.ui.platform.LocalClipboard.current
     val scope = rememberCoroutineScope()
     var copied by remember { mutableStateOf(false) }
@@ -65,6 +67,8 @@ internal fun FailureDetailsSheet(failure: RunFailure, message: String, onDismiss
         // In words: the ids are in the table below, and the next step follows when the advice doesn't give one.
         SupportingText(runErrorInWords(resources, message, failure), style = LocusType.rowSupporting)
         (failureAdviceInWords(resources, failure) ?: failureNextStep(failure, message)?.asString())?.let { SupportingText(it, style = LocusType.rowSupporting) }
+        // A limit: what's left and when it starts again is on Usage & limits, at this provider.
+        usage?.let { UsageLink(it, beforeOpen = onDismiss) }
         SelectionContainer {
             CardGroup {
                 Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs)) {

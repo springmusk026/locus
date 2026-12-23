@@ -1049,4 +1049,6 @@
     <string name="ui_speech_timeout">The speech service took too long.</string>
     <string name="ui_speech_not_audio">The speech service didn\'t answer with audio this phone can play.</string>
     <string name="ui_speech_refused">The speech service refused the request. Check the address, model and voice name.</string>
+    <string name="ui_usage_title">Usage &amp; limits</string>
+    <string name="ui_usage_hint">Balances, rate limits and coding agents\' plans</string>
 </resources>

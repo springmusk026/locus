@@ -56,6 +56,13 @@ class ConnectionTestScreenshots : ScreenshotTest() {
 
     private val open = listOf(Step.Tap(ProviderPresets.AZURE))
 
+    /** Out of credit: the way to Usage & limits under the checks. */
+    @Test fun outOfCredit() = snapAfter("settings-models-test-quota", open, heightDp = 2600, variants = variants) {
+        val limit = kotlinx.coroutines.flow.flowOf(null)
+        val quota = ConnectionReport(refused.checks.map { if (it.outcome == CheckOutcome.FAIL) it.copy(problem = ConnectionProblem.QUOTA, status = 402) else it })
+        dev.locus.core.ui.ProvideUsageLinks(dev.locus.core.ui.UsageLinks({}, limit, { limit }, { _, _, _ -> "" }), editor(ConnectionTestState.Done(azure, quota)))
+    }
+
     @Test fun results() = snapAfter("settings-models-test-results", open, heightDp = 2600, variants = variants, content = editor(ConnectionTestState.Done(azure, mixed)))
 
     @Test fun running() = snapAfter("settings-models-test-running", open, heightDp = 2400, variants = variants, content = editor(ConnectionTestState.Running))
