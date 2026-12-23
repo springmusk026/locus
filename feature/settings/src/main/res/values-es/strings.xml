@@ -1040,6 +1040,7 @@
     <string name="settings_ondevice_announce_paused">%1$s en pausa</string>
     <string name="settings_ondevice_announce_waiting_wifi">%1$s esperando Wi-Fi</string>
     <string name="settings_ondevice_announce_waiting">%1$s en espera</string>
+    <string name="settings_ondevice_announce_waiting_connection">%1$s esperando conexión</string>
     <string name="settings_ondevice_announce_downloading_at">%1$s descargando, %2$d por ciento</string>
     <string name="settings_ondevice_announce_downloading">%1$s descargando</string>
     <string name="settings_ondevice_use_mobile_data">Usar datos móviles</string>
@@ -1428,6 +1429,7 @@
     <string name="settings_ondevice_fitchip_unknown_spoken">ajuste desconocido</string>
     <string name="settings_ondevice_status_waiting_wifi">Esperando Wi-Fi</string>
     <string name="settings_ondevice_status_waiting">Esperando para empezar</string>
+    <string name="settings_ondevice_status_waiting_connection">Esperando conexión</string>
     <string name="settings_ondevice_status_paused">En pausa</string>
     <string name="settings_ondevice_spoken_tools">admite herramientas</string>
     <string name="settings_ondevice_spoken_chat_only">solo chat</string>

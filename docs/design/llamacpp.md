@@ -653,8 +653,13 @@ failure.
 - If Android refuses the foreground start, the row fails with that reason instead of waiting forever,
   and so does any unexpected error during the download (a bad redirect address, a `SecurityException`),
   instead of leaving the row on "Downloading".
-- Whether the job waits for Wi-Fi is in its work data, so a retry after Locus restarted still shows
-  "Waiting for Wi-Fi".
+- The row says "Waiting" only while no bytes arrive: before the job starts, between retries, and
+  after Android stopped it. "Waiting for Wi-Fi" is for a job that needs an unmetered network (its
+  work data says so, so a retry after Locus restarted still shows it); while bytes arrive the row
+  shows speed and time left. After a restart, a job WorkManager still holds shows as waiting.
+- When Android stops a job (Wi-Fi lost, the network switched), WorkManager keeps it and carries it
+  on by itself, so the row (and a GGUF row too) waits again from the partial file; only Pause,
+  Cancel or Delete, recorded in memory before the cancel (`stopped`), shows it paused.
 
 No Room schema changed: downloads and the new model fields (`source`, `sha256`, `verified`) are in the
 GGUF JSON index files.

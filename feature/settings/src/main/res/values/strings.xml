@@ -1021,6 +1021,7 @@
     <string name="settings_ondevice_announce_paused">%1$s paused</string>
     <string name="settings_ondevice_announce_waiting_wifi">%1$s waiting for Wi-Fi</string>
     <string name="settings_ondevice_announce_waiting">%1$s waiting</string>
+    <string name="settings_ondevice_announce_waiting_connection">%1$s waiting for a connection</string>
     <string name="settings_ondevice_announce_downloading_at" tools:ignore="PluralsCandidate">%1$s downloading, %2$d percent</string>
     <string name="settings_ondevice_announce_downloading">%1$s downloading</string>
     <string name="settings_ondevice_use_mobile_data">Use mobile data</string>
@@ -1409,6 +1410,7 @@
     <string name="settings_ondevice_fitchip_unknown_spoken">fit unknown</string>
     <string name="settings_ondevice_status_waiting_wifi">Waiting for Wi-Fi</string>
     <string name="settings_ondevice_status_waiting">Waiting to start</string>
+    <string name="settings_ondevice_status_waiting_connection">Waiting for a connection</string>
     <string name="settings_ondevice_status_paused">Paused</string>
     <string name="settings_ondevice_spoken_tools">supports tools</string>
     <string name="settings_ondevice_spoken_chat_only">chat only</string>

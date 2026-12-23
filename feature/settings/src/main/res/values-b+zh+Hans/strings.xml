@@ -986,6 +986,7 @@
     <string name="settings_ondevice_announce_paused">%1$s 已暂停</string>
     <string name="settings_ondevice_announce_waiting_wifi">%1$s 正在等待 Wi-Fi</string>
     <string name="settings_ondevice_announce_waiting">%1$s 等待中</string>
+    <string name="settings_ondevice_announce_waiting_connection">%1$s 正在等待网络连接</string>
     <string name="settings_ondevice_announce_downloading_at">%1$s 正在下载，百分之 %2$d</string>
     <string name="settings_ondevice_announce_downloading">%1$s 正在下载</string>
     <string name="settings_ondevice_use_mobile_data">使用移动数据</string>
@@ -1352,6 +1353,7 @@
     <string name="settings_ondevice_fitchip_unknown_spoken">适配情况未知</string>
     <string name="settings_ondevice_status_waiting_wifi">等待 Wi-Fi</string>
     <string name="settings_ondevice_status_waiting">等待开始</string>
+    <string name="settings_ondevice_status_waiting_connection">等待网络连接</string>
     <string name="settings_ondevice_status_paused">已暂停</string>
     <string name="settings_ondevice_spoken_tools">支持工具</string>
     <string name="settings_ondevice_spoken_chat_only">仅对话</string>
