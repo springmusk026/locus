@@ -1529,7 +1529,8 @@ private fun Transcript(
                     }
                 }
                 if (content.showLive) item(key = "live", contentType = "live") {
-                    Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) { LiveTurn(state, streamed = content.streamed, reasoning = content.reasoning) }
+                    // Nor does it glide: it grows while the list follows its end, and a glide would trail behind the text.
+                    Box(Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null)) { LiveTurn(state, streamed = content.streamed, reasoning = content.reasoning) }
                 }
                 // Sent while the agent works: they join the chat at its next step (or start the next turn).
                 items(state.run.queued, key = { "queued:${it.id}" }, contentType = { "queued" }) { queued ->

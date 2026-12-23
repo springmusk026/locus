@@ -200,17 +200,34 @@ private fun rememberHighlighted(code: String, syntax: SyntaxLanguage?, isDark: B
         return remember(code, syntax, isDark) { SavedHighlights[HighlightKey(code, syntax, isDark)] }
     }
     val now by rememberUpdatedState(code)
-    val latest by produceState(AnnotatedString(""), syntax, theme) {
+    // Never empty: a block that ends is composed afresh, and an empty card for a frame would make the chat jump.
+    val first = remember(syntax, theme) { firstColours(code, syntax, isDark) }
+    val latest by produceState(first, syntax, theme) {
         // One pass at a time, always ending with the newest text: a pass isn't cancelled by the next append, so a
         // slow one still shows.
         snapshotFlow { now }.conflate().collect { text ->
             if (streaming && text.length > STREAMING_HIGHLIGHT_CHARS) settle { now }
             val newest = now
             value = withContext(Dispatchers.Default) { highlightCode(newest, syntax, theme) }
+            if (streaming) lastStreamed = StreamedColours(HighlightKey(newest, syntax, isDark), value)
         }
     }
     return remember(latest, code, streaming) { shownCode(latest, code, streaming) }
 }
+
+/**
+ * What a block starts with: a small one's colours at once, a longer one's if the same text was just coloured (the block
+ * as it was while being written), else the plain text.
+ */
+private fun firstColours(code: String, syntax: SyntaxLanguage, isDark: Boolean): AnnotatedString {
+    if (code.length <= IMMEDIATE_HIGHLIGHT_CHARS) return highlightCode(code, syntax, SyntaxThemes.atom(darkMode = isDark))
+    return lastStreamed?.takeIf { it.key == HighlightKey(code, syntax, isDark) }?.colours ?: AnnotatedString(code)
+}
+
+/** The newest colours of a block being written, for the finished block that replaces it. */
+@Volatile private var lastStreamed: StreamedColours? = null
+
+private class StreamedColours(val key: HighlightKey, val colours: AnnotatedString)
 
 /** Waits until [text] has stayed the same for [STREAMING_SETTLE_MS]. */
 private suspend fun settle(text: () -> String) {
