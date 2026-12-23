@@ -57,18 +57,31 @@ private fun rememberColouring(code: String, syntax: SyntaxLanguage, isDark: Bool
 }
 
 /**
- * What a block starts with: a small one's colours at once, a longer one's if the same text was just coloured (the block
- * as it was while being written), else the plain text.
+ * What a block starts with: a small one's colours at once, a longer one's as far as it was just coloured while being
+ * written ([colouredSoFar]), else the plain text.
  */
 private fun firstColours(code: String, syntax: SyntaxLanguage, isDark: Boolean): AnnotatedString {
     if (code.length <= IMMEDIATE_HIGHLIGHT_CHARS) return highlightCode(code, syntax, SyntaxThemes.atom(darkMode = isDark))
-    return lastStreamed?.takeIf { it.key == HighlightKey(code, syntax, isDark) }?.colours ?: AnnotatedString(code)
+    return colouredSoFar(lastStreamed, code, syntax, isDark)
+}
+
+/**
+ * [code] with the colours [last] has for its beginning: a block's last characters often arrive together with its closing
+ * fence, after the last colouring, and showing all of it plain for that would flash.
+ */
+internal fun colouredSoFar(last: StreamedColours?, code: String, syntax: SyntaxLanguage, isDark: Boolean): AnnotatedString {
+    val seen = last?.takeIf { it.key.language == syntax && it.key.dark == isDark }?.colours
+    return when {
+        seen == null -> AnnotatedString(code)
+        seen.text.startsWith(code) -> seen.subSequence(0, code.length) // the block lost its last line break
+        else -> shownCode(seen, code, streaming = false)
+    }
 }
 
 /** The newest colours of a block being written, for the finished block that replaces it. */
 @Volatile private var lastStreamed: StreamedColours? = null
 
-private class StreamedColours(val key: HighlightKey, val colours: AnnotatedString)
+internal class StreamedColours(val key: HighlightKey, val colours: AnnotatedString)
 
 /** Waits until [text] has stayed the same for [STREAMING_SETTLE_MS]. */
 private suspend fun settle(text: () -> String) {

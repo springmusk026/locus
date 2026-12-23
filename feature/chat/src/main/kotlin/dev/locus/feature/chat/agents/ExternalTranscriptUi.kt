@@ -58,6 +58,7 @@ internal fun Transcript(
             // The live line and the reply being written go without fading, as the normal chat's live turn does: a
             // fading row the reply replaces while the list scrolls can be left drawn over the reply.
             instant = { it is ExternalRow.Working || it is ExternalRow.Live || (it as? ExternalRow.Reply)?.streaming == true },
+            replying = working,
             follower = follower,
             row = row,
         )
