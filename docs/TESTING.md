@@ -12,6 +12,11 @@ Three suites, plus a build check:
 - **The R8 kept-names check**: a release build fails when a class found by name at run time was
   renamed or removed by R8. See [Release builds and R8](#release-builds-and-r8).
 
+A run that finds no tests can still end green, so each test job then compares the reports with the
+source: `python3 tools/check_tests_ran.py unit` (or `screenshots`, or `device`) counts every class's
+`@Test` methods and fails when a report is missing or short (#862). It's in CI's `unit-tests`,
+`screenshots` and `play` jobs, the release workflow and the device-test workflow.
+
 `tools/stats.sh` counts them. On 2026-11-26 (commit `2f5cd0c9`) it found 4,576 `@Test` methods:
 4,490 JVM unit and screenshot tests, 48 in the benchmark harness and 38 instrumentation tests, in
 88k lines of test code. The script's header says how it counts.
@@ -252,10 +257,14 @@ With several devices connected, every one runs the suite; set `ANDROID_SERIAL` t
 | `ScheduledRunTest` | A scheduled task through WorkManager's test driver: the real worker runs and its result is recorded; a worker Android stops is recorded as stopped. |
 | `UndoTest` | Change tracking (#68): a scripted turn edits files, the card shows them, and Undo all puts them back (the agent's version goes to the trash). |
 | `DropdownsTest` | The browser's page helper and `browser_select` in a real WebView, on hand-written fixture pages (`androidTest/assets/dropdowns`): native and multi selects, a portal listbox outside a modal, an async autocomplete, a virtualised list, Bootstrap-style and hover menus, shadow DOM, a same-origin frame, overlays, re-rendered options, a date field. One class: `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.locus.browser.DropdownsTest`. |
+| `EarlyBroadcastTest` | A broadcast to a Hilt receiver before any test has built the graph is dropped instead of ending the run (#862; see [How it's built](#how-its-built)). |
 | `StoreScreenshotsTest` | Not a check: takes the README and store screenshots from demo content, and only with `-Pandroid.testInstrumentationRunnerArguments.storeScreenshots=true` (skipped otherwise). See [docs/screenshots/README.md](screenshots/README.md). |
 
-**Not validated on a device yet** (written against the code, compiled, never run when they were
-added): all of the above. Most likely to need adjusting on a given phone: `ApprovalTest.allowFromTheNotification`
+**Where it has run.** Only on the CI emulator (API 35, x86_64). It last ran in full there on
+2026-12-04 and before that on 2 to 6 November; the other nightly runs since 7 November that got as far
+as the emulator took too short a time to have run it, and the reports that still exist say 0 tests
+(#862). `StoreScreenshotsTest` has also run on a phone; nothing records the other classes running on one.
+Most likely to need adjusting on a given phone: `ApprovalTest.allowFromTheNotification`
 (it drives SystemUI's shade, whose layout differs by manufacturer), `LifecycleTest`'s rotation
 (phones that ignore a forced orientation), and `RestoreTest.c_`/`d_` (they rely on Android enforcing
 file modes for the app's own files, and fail early with a clear message if it doesn't).
@@ -265,7 +274,10 @@ file modes for the app's own files, and fail early with a clear message if it do
 - **Runner and application** (`testing/LocusTestRunner.kt`): `LocusTestRunner` runs every test in a
   Hilt test application (`@CustomTestApplication`) that starts like `LocusApplication`: a confirmed
   restore is applied in `attachBaseContext`, through the same `LocusStartup` code. The rest of
-  startup runs once the test's Hilt graph exists.
+  startup runs once the test's Hilt graph exists. Until then a system broadcast to a Hilt receiver
+  (`BOOT_COMPLETED` to `ReminderReceiver` on an emulator that has just booted) would crash the process,
+  which the app itself can't do: its graph is always there. The runner drops such a broadcast
+  (`onException`); every other exception still ends the run.
 - **Orchestrator**: each test runs in its own process (`testOptions.execution` in
   `app/build.gradle.kts`). Hilt builds a new graph per test, and two DataStores on one file in one
   process fail; it also gives the two-phase tests their real restart. There's no `clearPackageData`:
@@ -307,6 +319,13 @@ demand** (Actions → Instrumentation tests → Run workflow), not on PRs: booti
 process per test takes far longer than the JVM suite, and emulators on shared runners are slower and
 less predictable. It doesn't block PRs until it has been reliably green. Gradle Managed Devices was
 the alternative; it needs the same KVM setup on GitHub's runners and adds AVD management to the build.
+
+The job runs `tools/device_tests.sh`: the suite, with logcat kept beside it, then
+`tools/check_tests_ran.py device`. That fails the job when any test in the source didn't run or was
+skipped, except `StoreScreenshotsTest`. Android's test orchestrator reports "OK (0 tests)" when the app
+crashes while it lists the tests ([android-test #1834](https://github.com/android/android-test/issues/1834)),
+and Gradle passes; so check the count, not just the tick. The `instrumentation-reports` artifact holds the
+reports, `logcat.txt` and `crashes.txt` (the crash lines from it) for 14 days, whether or not the run passed.
 
 ### Sources
 
