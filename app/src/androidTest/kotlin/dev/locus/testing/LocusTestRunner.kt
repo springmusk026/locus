@@ -28,6 +28,10 @@ class LocusTestRunner : AndroidJUnitRunner() {
     override fun onException(obj: Any?, e: Throwable): Boolean {
         if (obj !is BroadcastReceiver || !e.isMissingTestGraph()) return super.onException(obj, e)
         Log.w("LocusTestRunner", "Dropped a broadcast to ${obj.javaClass.name}: no test has built the Hilt graph yet")
+        // ActivityThread.handleReceiver has already told the system this broadcast is over, and once the
+        // exception is handled it would do so again ("Broadcast already finished") unless the receiver has
+        // given up its pending result, which is what goAsync does.
+        obj.goAsync()
         droppedBroadcasts.incrementAndGet()
         return true
     }
