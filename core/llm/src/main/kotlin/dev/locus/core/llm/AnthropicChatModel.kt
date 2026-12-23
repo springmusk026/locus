@@ -82,8 +82,8 @@ class AnthropicChatModel(
             )
             var retry = Retry.NONE
             val text = LlmJson.encodeToString(JsonObject.serializer(), body)
-            // Bedrock signs these exact bytes (SigV4); Vertex mints or reuses an OAuth token.
-            val cloudHeaders = cloud?.let { AnthropicCloudAuth.headers(http, it, apiKey, text.toByteArray()) }
+            // Bedrock signs these exact bytes (SigV4) for the model's endpoint; Vertex mints or reuses an OAuth token.
+            val cloudHeaders = cloud?.let { AnthropicCloudAuth.headers(http, it, apiKey, text.toByteArray(), model = wireModel) }
             http.preparePost(cloud?.let { AnthropicCloudAuth.url(it, wireModel) } ?: "${config.baseUrl.trimEnd('/')}/v1/messages") {
                 messageHeaders(cloudHeaders, betas(sending, perMessage != null, rung))
                 contentType(ContentType.Application.Json)
@@ -92,7 +92,7 @@ class AnthropicChatModel(
                 observer?.seen(config.id, response.status.value) { response.headers[it] }
                 retry = retryFor(response, refusable)
                 if (retry != Retry.NONE) return@execute
-                AnthropicFailures.throwIfFailed(response, wireModel)
+                AnthropicFailures.throwIfFailed(response, wireModel, cloud)
                 if (loose) emit(ChatEvent.StrictOff)
                 val acc = StreamAccumulator()
                 response.forEachSseEvent { sse ->
@@ -188,7 +188,7 @@ class AnthropicChatModel(
         return when {
             !r.reauthorized && staleToken(status) -> Retry.TOKEN
             refusal == null -> Retry.NONE
-            else -> refusalRetry(refusal, r) ?: throw AnthropicFailures.http(400, refusal.take(2000), response.retryAfterMs(), wireModel)
+            else -> refusalRetry(refusal, r) ?: throw AnthropicFailures.http(400, refusal.take(2000), response.retryAfterMs(), wireModel, cloud)
         }
     }
 
@@ -254,11 +254,12 @@ class AnthropicChatModel(
                 put("system", request.system)
             }
         }
-        // Thinking blocks a recovery left out (ThinkingBinding), and `fallback` blocks off Anthropic's own API, aren't sent.
-        val history = AnthropicHistory.forWire(request.messages, ThinkingBinding.stripBefore(request.messages, rung), dropFallback = !firstParty)
+        val search = toolSearchFor(request)
+        // Thinking blocks a recovery left out (ThinkingBinding), `fallback` blocks off Anthropic's own API, and tool
+        // search blocks in a request without tool search (#804) aren't sent.
+        val history = AnthropicHistory.forWire(request.messages, ThinkingBinding.stripBefore(request.messages, rung), !firstParty, dropToolSearch = !search)
         val messages = toWireMessages(history, plan?.changes.orEmpty(), plan?.pending)
         put("messages", if (cache) withCacheBreakpointOnLastMessage(messages, messageCacheControl(request)) else messages)
-        val search = toolSearchFor(request)
         if (request.tools.isNotEmpty()) {
             // Strict tool use for a chat created with it, on Anthropic's own API and a model that has it (StrictTools).
             // Without a system prompt, the frozen prefix ends at the last tool loaded up front instead.
