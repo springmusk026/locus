@@ -33,7 +33,7 @@ class LaunchTest : LocusTest() {
     @Test
     fun homeAndItsDoorsOpen() {
         launchHome()
-        val doors = listOf("Library", "Tasks", "Workspace files and Linux", "Activity, everything it did", "Insights: tokens, speed and tools", "Settings")
+        val doors = listOf("Library", "Tasks", "Workspace, files and Linux", "Activity, everything it did", "Insights: tokens, speed and tools", "Settings")
         doors.forEach { door ->
             compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription(door, substring = true)).fetchSemanticsNodes().isNotEmpty() }
             compose.onAllNodes(hasContentDescription(door, substring = true)).onFirst().performClick()
