@@ -1561,6 +1561,31 @@ class SubagentsTest {
     }
 
     @Test
+    fun `a helper whose provider reports no usage still stops at its token budget, and says the figure is estimated`() = runTest {
+        // #858: without usage the helper's limit used to count nothing, so it never stopped.
+        val model = Scripted(listOf(Turn("Checked airline A.", listOf(call("web_search")))))
+        val backend = Backend({ model })
+        val engine = engine(work(), backend, SubagentLimits(tokenBudget = 1_000))
+        val result = engine.spawn(ctx, "researcher", task)
+        assertTrue("status=\"partial\" stopped=\"token_budget\"" in result.content, result.content)
+        assertTrue("token budget (about " in result.content && "estimated because the provider didn't report usage" in result.content, result.content)
+        assertTrue(model.requests < SubagentLimits.MAX_STEPS, "stopped by the budget, not the step limit")
+        // The helper's shown tokens are what the provider reported: none.
+        assertEquals(0L, engine.states.value.values.single().tokens)
+    }
+
+    @Test
+    fun `estimated tokens count toward a turn's helper allowance, and the refusal says so`() = runTest {
+        val backend = Backend({ Scripted(listOf(Turn("## Result\nDone."))) })
+        val engine = engine(work(), backend, SubagentLimits(turnSpendCap = 500))
+        assertFalse(engine.spawn(ctx, "researcher", task).isError)
+        val refused = engine.spawn(ctx, "explorer", task)
+        assertTrue(refused.isError, refused.content)
+        assertTrue(refused.content.startsWith("Helpers in this turn have used their token allowance (about "), refused.content)
+        assertTrue("estimated because the provider didn't report usage" in refused.content, refused.content)
+    }
+
+    @Test
     fun `parallel helpers report in the order asked for, and late reports in the order they finished`() = runTest {
         val clock = { testScheduler.currentTime }
         fun setup(): Triple<SubagentEngine, Backend, Pair<CompletableDeferred<Unit>, CompletableDeferred<Unit>>> {

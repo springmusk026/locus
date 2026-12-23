@@ -71,6 +71,7 @@
     <string name="widget_usage_task">Tarea: %1$s</string>
     <string name="widget_usage_task_paused">Tarea en pausa: %1$s</string>
     <string name="widget_usage_of_tokens">%1$s de %2$s tokens</string>
+    <string name="widget_usage_estimated">~%1$s</string>
     <string name="widget_usage_of">%1$s de %2$s</string>
     <string name="widget_usage_parts">%1$s · %2$s</string>
     <string name="widget_needs_you_label">Te necesita</string>

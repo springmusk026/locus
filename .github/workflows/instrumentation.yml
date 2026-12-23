@@ -46,7 +46,7 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 45
     env:
       # API 35, Google APIs, x86_64: the newest image the emulator action installs by plain level
       # (API 37's package is android-37.0). Notifications need 33+; Live Updates (36+) aren't covered here.
@@ -130,7 +130,7 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-snapshot-save ${{ env.EMULATOR_OPTIONS }}
           disable-animations: true
-          script: ./gradlew :app:connectedDebugAndroidTest
+          script: tools/device_tests.sh
 
       - name: Upload test reports
         if: always()
@@ -140,4 +140,5 @@ jobs:
           path: |
             app/build/reports/androidTests/
             app/build/outputs/androidTest-results/
+            app/build/outputs/device-tests/
           retention-days: 14

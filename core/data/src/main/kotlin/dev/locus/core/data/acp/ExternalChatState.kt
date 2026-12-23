@@ -31,10 +31,14 @@ sealed interface ExternalProblem {
     /** It didn't answer [method] (initialize, session/new, …) in time; [stderr] is the end of its output. */
     data class Timeout(val stderr: String, val method: String? = null) : ExternalProblem
 
-    /** The SSH machine couldn't be reached or refused ([message], SshService's words). */
-    data class SshFailed(val message: String) : ExternalProblem
+    /**
+     * The SSH machine couldn't be reached or refused ([message], SshService's words). [refused]: trying again can't help
+     * ([dev.locus.core.data.ssh.SshRefusedException]: an unknown machine, a host key not confirmed or not the one
+     * confirmed, no credentials, the login rejected), so Locus doesn't by itself.
+     */
+    data class SshFailed(val message: String, val refused: Boolean = false) : ExternalProblem
 
-    /** The SSH connection dropped while the agent ran. */
+    /** The SSH connection dropped while the agent ran, and reconnecting didn't work for a few minutes ([ExternalReconnect]). */
     data object SshDropped : ExternalProblem
 
     /** It speaks another ACP version. */
@@ -60,6 +64,12 @@ sealed interface ExternalPhase {
 
             /** An agent-handled `authenticate` is running. */
             SIGN_IN,
+
+            /**
+             * The SSH connection dropped and Locus tries again by itself ([ExternalReconnect]): this step stays through
+             * every attempt, whatever it is doing, until the session is open again or Locus gives up.
+             */
+            RECONNECTING,
         }
     }
 
@@ -151,8 +161,16 @@ data class ExternalChatState(
     val queueHeld: Boolean = false,
     /** How the running agent takes a message mid-turn; [ExternalSteering.NONE] when it doesn't (or isn't running). */
     val steering: ExternalSteering = ExternalSteering.NONE,
+    /**
+     * The turn the SSH connection dropped in ([ExternalReconnect]): never sent again by itself. Its banner offers Send
+     * again once the session is open; any new message from the user clears it.
+     */
+    val cutOff: ExternalCutOff? = null,
 ) {
     val working: Boolean get() = phase is ExternalPhase.Working
+
+    /** Locus is reconnecting by itself after the SSH connection dropped ([ExternalPhase.Connecting.Step.RECONNECTING]). */
+    val reconnecting: Boolean get() = (phase as? ExternalPhase.Connecting)?.step == ExternalPhase.Connecting.Step.RECONNECTING
 
     /**
      * Send now can steer: a turn runs, the agent takes steering, and it isn't asking anything (steering into a pending
@@ -199,6 +217,13 @@ data class ExternalUnsent(
     }
 }
 
+/**
+ * The message whose turn the connection dropped in, as the user sent it: [text] (their words, without Locus's note),
+ * its files and pictures as they went ([blocks]) and as its bubble shows them ([attachments]). Send again sends it as
+ * a new message.
+ */
+data class ExternalCutOff(val text: String, val blocks: List<AcpPromptBlock> = emptyList(), val attachments: List<ExternalAttachment> = emptyList())
+
 /** A turn the agent refused with an error ([message], as it wrote it, links included); Retry sends [prompt] and [blocks] again. */
 data class ExternalFailure(val message: String, val prompt: String, val blocks: List<AcpPromptBlock> = emptyList()) {
     /** The first web link in the agent's message (a support page, say), for Open link. */
@@ -213,3 +238,21 @@ data class ExternalFailure(val message: String, val prompt: String, val blocks: 
         fun readable(message: String): String = message.replace(REQUEST_ID, "").replace(UUID, "").trim()
     }
 }
+
+/** An update that goes into the transcript, not the mode switcher, the commands or the options. */
+internal val AcpUpdate.shown: Boolean
+    get() = this !is AcpUpdate.ModeChanged && this !is AcpUpdate.Commands && this !is AcpUpdate.ConfigOptions
+
+/** The chat after the agent's [update]: its mode, commands or options, or the transcript ([shown]). */
+internal fun ExternalChatState.with(update: AcpUpdate): ExternalChatState = when (update) {
+    is AcpUpdate.ModeChanged -> copy(modes = modes?.with(update.modeId))
+    is AcpUpdate.Commands -> copy(commands = update.commands)
+    is AcpUpdate.ConfigOptions -> copy(options = update.options)
+    else -> copy(transcript = transcript.apply(update))
+}
+
+/** The chat after its agent ended by itself with [problem]: said in the transcript ([detail]: how it ended), unless nothing was written yet. */
+internal fun ExternalChatState.endedWith(problem: ExternalProblem, detail: String?): ExternalChatState = copy(
+    phase = ExternalPhase.Offline(problem),
+    transcript = if (transcript.items.isEmpty()) transcript else transcript.settle().notice(ExternalItem.Notice.Kind.ENDED, detail),
+)

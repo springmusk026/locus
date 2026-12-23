@@ -12,6 +12,11 @@ Three suites, plus a build check:
 - **The R8 kept-names check**: a release build fails when a class found by name at run time was
   renamed or removed by R8. See [Release builds and R8](#release-builds-and-r8).
 
+A run that finds no tests can still end green, so each test job then compares the reports with the
+source: `python3 tools/check_tests_ran.py unit` (or `screenshots`, or `device`) counts every class's
+`@Test` methods and fails when a report is missing or short (#862). It's in CI's `unit-tests`,
+`screenshots` and `play` jobs, the release workflow and the device-test workflow.
+
 `tools/stats.sh` counts them. On 2026-11-26 (commit `2f5cd0c9`) it found 4,576 `@Test` methods:
 4,490 JVM unit and screenshot tests, 48 in the benchmark harness and 38 instrumentation tests, in
 88k lines of test code. The script's header says how it counts.
@@ -237,6 +242,28 @@ each test). The release app, `dev.locus`, is a different app and is never touche
 
 With several devices connected, every one runs the suite; set `ANDROID_SERIAL` to pick one.
 
+### The check app
+
+The check app, "Locus Check" (`dev.locus.check`), is a third app for running the suite on your own
+phone. It shares nothing with Locus or Locus Debug, so the tests can wipe its data and leave your
+Locus Debug chats alone. Build it with:
+
+```sh
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -Plocus.check=true
+```
+
+`./gradlew :app:connectedDebugAndroidTest -Plocus.check=true` runs the suite in it and doesn't
+touch Locus Debug. The test APK is `dev.locus.check.test`. The APKs land in the same folder as
+normal debug builds, so check the package name before you install one by hand. With the flag there
+is no release variant.
+
+One test reaches outside the check app: `ApprovalTest.allowFromTheNotification` taps the first "Allow" in
+the notification shade, which could be another app's, also a real approval in Locus. On a phone you use, leave
+it out: `-Pandroid.testInstrumentationRunnerArguments.notClass=dev.locus.ApprovalTest#allowFromTheNotification`.
+
+No workflow uses the flag, on a pull request or a release
+(`tools/test_check_app.py` checks this).
+
 ### What's covered
 
 | Test | What it checks |
@@ -252,10 +279,14 @@ With several devices connected, every one runs the suite; set `ANDROID_SERIAL` t
 | `ScheduledRunTest` | A scheduled task through WorkManager's test driver: the real worker runs and its result is recorded; a worker Android stops is recorded as stopped. |
 | `UndoTest` | Change tracking (#68): a scripted turn edits files, the card shows them, and Undo all puts them back (the agent's version goes to the trash). |
 | `DropdownsTest` | The browser's page helper and `browser_select` in a real WebView, on hand-written fixture pages (`androidTest/assets/dropdowns`): native and multi selects, a portal listbox outside a modal, an async autocomplete, a virtualised list, Bootstrap-style and hover menus, shadow DOM, a same-origin frame, overlays, re-rendered options, a date field. One class: `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.locus.browser.DropdownsTest`. |
+| `EarlyBroadcastTest` | A broadcast to a Hilt receiver before any test has built the graph is dropped instead of ending the run (#862; see [How it's built](#how-its-built)). |
 | `StoreScreenshotsTest` | Not a check: takes the README and store screenshots from demo content, and only with `-Pandroid.testInstrumentationRunnerArguments.storeScreenshots=true` (skipped otherwise). See [docs/screenshots/README.md](screenshots/README.md). |
 
-**Not validated on a device yet** (written against the code, compiled, never run when they were
-added): all of the above. Most likely to need adjusting on a given phone: `ApprovalTest.allowFromTheNotification`
+**Where it has run.** Only on the CI emulator (API 35, x86_64): all 39 tests passed there on
+2026-12-23. Between 7 November and that day it ran in full once, on 2026-12-04; the other nightly runs
+that got as far as the emulator were too short to have run it, and the reports that still exist say 0
+tests (#862). `StoreScreenshotsTest` has also run on a phone; nothing records the other classes running on one.
+Most likely to need adjusting on a given phone: `ApprovalTest.allowFromTheNotification`
 (it drives SystemUI's shade, whose layout differs by manufacturer), `LifecycleTest`'s rotation
 (phones that ignore a forced orientation), and `RestoreTest.c_`/`d_` (they rely on Android enforcing
 file modes for the app's own files, and fail early with a clear message if it doesn't).
@@ -265,7 +296,10 @@ file modes for the app's own files, and fail early with a clear message if it do
 - **Runner and application** (`testing/LocusTestRunner.kt`): `LocusTestRunner` runs every test in a
   Hilt test application (`@CustomTestApplication`) that starts like `LocusApplication`: a confirmed
   restore is applied in `attachBaseContext`, through the same `LocusStartup` code. The rest of
-  startup runs once the test's Hilt graph exists.
+  startup runs once the test's Hilt graph exists. Until then a system broadcast to a Hilt receiver
+  (`BOOT_COMPLETED` to `ReminderReceiver` on an emulator that has just booted) would crash the process,
+  which the app itself can't do: its graph is always there. The runner drops such a broadcast
+  (`onException`); every other exception still ends the run.
 - **Orchestrator**: each test runs in its own process (`testOptions.execution` in
   `app/build.gradle.kts`). Hilt builds a new graph per test, and two DataStores on one file in one
   process fail; it also gives the two-phase tests their real restart. There's no `clearPackageData`:
@@ -308,6 +342,13 @@ process per test takes far longer than the JVM suite, and emulators on shared ru
 less predictable. It doesn't block PRs until it has been reliably green. Gradle Managed Devices was
 the alternative; it needs the same KVM setup on GitHub's runners and adds AVD management to the build.
 
+The job runs `tools/device_tests.sh`: the suite, with logcat kept beside it, then
+`tools/check_tests_ran.py device`. That fails the job when any test in the source didn't run or was
+skipped, except `StoreScreenshotsTest`. Android's test orchestrator reports "OK (0 tests)" when the app
+crashes while it lists the tests ([android-test #1834](https://github.com/android/android-test/issues/1834)),
+and Gradle passes; so check the count, not just the tick. The `instrumentation-reports` artifact holds the
+reports, `logcat.txt` and `crashes.txt` (the crash lines from it) for 14 days, whether or not the run passed.
+
 ### Sources
 
 - Hilt testing: https://developer.android.com/training/dependency-injection/hilt-testing, https://dagger.dev/hilt/testing
@@ -316,6 +357,29 @@ the alternative; it needs the same KVM setup on GitHub's runners and adds AVD ma
 - WorkManager: https://developer.android.com/develop/background-work/background-tasks/testing/persistent/integration-testing
 - UiAutomator: https://developer.android.com/training/testing/other-components/ui-automator
 - Versions in `gradle/libs.versions.toml`, checked against Google Maven on 2026-11-01.
+
+## Update test
+
+`.github/workflows/update-test.yml` checks that updating Locus keeps people's data. On an API 35 x86_64
+emulator it installs the last published release (`FROM_TAG`), sets it up through its own screens, installs
+this tree's release build (with R8) over it, and looks again:
+
+- the chat and its reply are there, and a new message carries the earlier ones;
+- the model still works, with the saved key (the script's own model server sees the same one);
+- the scheduled task is there and on, and the theme is the one picked;
+- Locus didn't crash or freeze (Android's crash and ANR logs).
+
+It runs weekly, on demand (Actions → Update test → Run workflow), and on PRs that change
+`core/database/schemas` or the test itself. After a release, move `FROM_TAG` on.
+
+`tools/update_test.py` drives the app from outside with `uiautomator dump` and `input`, because a release
+build can't be instrumented by the debug test APK. It finds things by their English labels, so a renamed
+label on setup, home, Tasks or Appearance needs a change there. It accepts only an `emulator-NNNN` serial:
+it removes Locus first. `--lose-data` clears the app after the update, and the run must then fail (at home, the first check).
+
+Both APKs are signed with a key made for the run, since Android only updates an app when the signatures
+match. So the real release signature isn't tested, nor the in-app updater, arm64, or what the script
+doesn't create: files, memory, connectors, an installed Linux, backups.
 
 ## Known gaps
 

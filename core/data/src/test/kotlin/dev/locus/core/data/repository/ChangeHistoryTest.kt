@@ -3,6 +3,7 @@ package dev.locus.core.data.repository
 import dev.locus.core.agent.tools.ChangeOwner
 import dev.locus.core.agent.tools.FileChange
 import dev.locus.core.agent.tools.FileReads
+import dev.locus.core.agent.tools.LeftState
 import dev.locus.core.agent.tools.TrashEntry
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.database.ConversationEntity
@@ -175,5 +176,24 @@ class ChangeHistoryTest {
         }
         store.retain(setOf("t3"))
         assertEquals(onDisk(), store.trackedBytes)
+    }
+
+    @Test
+    fun `another app's save before an edit was recorded shows as a change in between at the next edit`() = runTest {
+        db.conversationDao.upsert(ConversationEntity("c", "Chat", null, "", 0, 0))
+        ws.resolve("a.txt").writeText("one\n")
+        val first = ws.backup(ws.resolve("a.txt"), TrashEntry.Reason.OVERWRITTEN)
+        ws.resolve("a.txt").writeText("two\n")
+        // Another app saves its version before the edit is recorded (#857).
+        ws.resolve("a.txt").writeText("theirs\n")
+        repo.record(FileChange(ChangeOwner("c", "t1"), "k1", "edit_file", "a.txt", true, first.id, left = LeftState.of("two\n")))
+        now = 2_000
+        edit("a.txt", "theirs\nmore\n", call = "k2")
+
+        val edits = changes().single().edits
+        assertEquals(listOf("k1", "", "k2"), edits.map { it.callId })
+        assertTrue(edits[1].outside)
+        assertEquals(LeftState.of("two\n").sha256, edits[0].afterSha256)
+        assertTrue("+two" in edits[0].diff.orEmpty() && "theirs" !in edits[0].diff.orEmpty(), edits[0].diff)
     }
 }

@@ -1,5 +1,6 @@
 package dev.locus.core.agent.workflow
 
+import dev.locus.core.agent.StaleText
 import dev.locus.core.model.ReceiptCheck
 import dev.locus.core.model.Verification
 import dev.locus.core.model.WorkflowCheck
@@ -63,13 +64,20 @@ object WorkflowChecks {
 
     private fun normalPath(p: String) = p.trim().trimStart('/').removePrefix("./")
 
-    /** The last run of [kind] decides: a fix after a failing run counts. */
+    /**
+     * The last run of [kind] decides: a fix after a failing run counts. A pass that files changed after isn't one any
+     * more: not checked, and the note names them ([StaleChecks][dev.locus.core.agent.StaleChecks]).
+     */
     private fun verification(check: WorkflowCheck, runs: List<ReceiptCheck>, kind: Verification.Kind, what: String): WorkflowCheckResult {
         val last = runs.lastOrNull { it.kind == kind } ?: return WorkflowCheckResult(check, null, "No $what run in this task")
         return when (last.passed) {
             // Its exit status hid the result (piped into tail, a `;` chain): don't call it a pass.
-            true -> if (last.uncertain) WorkflowCheckResult(check, null, "The last $what run's result was unclear (its exit status was piped or chained)")
-            else WorkflowCheckResult(check, true, "The last $what run passed")
+            true -> when {
+                last.uncertain -> WorkflowCheckResult(check, null, "The last $what run's result was unclear (its exit status was piped or chained)")
+                last.outdated -> WorkflowCheckResult(check, null, "The last $what run passed, but files changed after it: ${StaleText.files(last)}")
+                last.mayBeOutdated -> WorkflowCheckResult(check, true, "The last $what run passed. ${StaleText.MAY_HAVE_CHANGED}")
+                else -> WorkflowCheckResult(check, true, "The last $what run passed")
+            }
             false -> WorkflowCheckResult(check, false, "The last $what run failed")
             null -> WorkflowCheckResult(check, false, "The last $what run timed out")
         }

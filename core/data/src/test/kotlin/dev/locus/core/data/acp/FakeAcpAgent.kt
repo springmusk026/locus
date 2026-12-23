@@ -29,6 +29,9 @@ class FakeAcpAgent(private val scope: CoroutineScope) : AcpTransport {
     @Volatile var stderr: String = ""
     @Volatile var closed = false
 
+    /** Writes fail while nothing says yet that the connection ended, as on a socket that just broke. */
+    @Volatile var failWrites = false
+
     var loadSession = false
     var authMethods: JsonArray = JsonArray(emptyList())
     var version = 1
@@ -96,6 +99,32 @@ class FakeAcpAgent(private val scope: CoroutineScope) : AcpTransport {
         return answer.await()
     }
 
+    /** The program as an agent over SSH announces it ([AcpTransport.program]). */
+    @Volatile override var program: RemoteProgram? = null
+
+    /** Whether a check of the link is answered ([AcpTransport.alive]); null: never (a link that died without a word). */
+    @Volatile var answering: Boolean? = true
+
+    /** How many checks of the link it was asked, and why it was cut ([AcpTransport.drop]). */
+    val checks = java.util.concurrent.atomic.AtomicInteger()
+    val drops = CopyOnWriteArrayList<String>()
+
+    override suspend fun alive(): Boolean {
+        checks.incrementAndGet()
+        return answering ?: kotlinx.coroutines.awaitCancellation()
+    }
+
+    override suspend fun drop(reason: String) {
+        drops += reason
+        disconnect(reason)
+    }
+
+    /** The SSH connection dropped ([reason]): it ends as [AcpEnd.Disconnected], and nothing more reaches it. */
+    fun disconnect(reason: String? = "connection lost") {
+        end = AcpEnd.Disconnected(reason)
+        toClient.close()
+    }
+
     /** The program ends by itself with [code] after printing [stderr]. */
     fun exit(code: Int, stderr: String = "") {
         this.stderr = stderr
@@ -109,6 +138,7 @@ class FakeAcpAgent(private val scope: CoroutineScope) : AcpTransport {
 
     override suspend fun writeLine(line: String) {
         if (closed || end != null) throw java.io.IOException("closed")
+        if (failWrites) throw java.io.IOException("broken pipe")
         val o = Json.parseToJsonElement(line).jsonObject
         received += o
         inbox.trySend(o)

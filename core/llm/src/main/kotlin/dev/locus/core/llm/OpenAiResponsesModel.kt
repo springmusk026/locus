@@ -142,39 +142,44 @@ class OpenAiResponsesModel(
                 // Finished output items as they stream. Some servers (the ChatGPT plan route among them)
                 // send `response.completed` with an empty `output`; the turn is then rebuilt from these.
                 val doneItems = mutableListOf<JsonObject>()
-                response.forEachSseEvent { sse ->
-                    val data = sse.data.trim()
-                    if (data.isEmpty() || data == "[DONE]") return@forEachSseEvent
-                    val event = sseJson(config.name, data)
-                    responseIdOf(event)?.let { responseId = it }
-                    when (event.string("type")) {
-                        "response.output_text.delta" -> event.string("delta")?.takeIf { it.isNotEmpty() }?.let { emit(ChatEvent.TextDelta(it)) }
-                        "response.reasoning_summary_text.delta" -> event.string("delta")?.takeIf { it.isNotEmpty() }?.let { emit(ChatEvent.ReasoningDelta(it)) }
-                        "response.output_item.added" -> (event["item"] as? JsonObject)?.takeIf { it.string("type") == "function_call" }?.let { item ->
-                            emit(ChatEvent.ToolCallStarted(item.string("call_id").orEmpty(), item.string("name").orEmpty()))
+                // The last usage any event carried (the terminal ones above all), for a failure after it (#858).
+                var billed: JsonObject? = null
+                reportingBill({ responsesBill(billed, incomplete != null) }) {
+                    response.forEachSseEvent { sse ->
+                        val data = sse.data.trim()
+                        if (data.isEmpty() || data == "[DONE]") return@forEachSseEvent
+                        val event = sseJson(config.name, data)
+                        responseIdOf(event)?.let { responseId = it }
+                        ((event["response"] as? JsonObject)?.get("usage") as? JsonObject)?.let { billed = it }
+                        when (event.string("type")) {
+                            "response.output_text.delta" -> event.string("delta")?.takeIf { it.isNotEmpty() }?.let { emit(ChatEvent.TextDelta(it)) }
+                            "response.reasoning_summary_text.delta" -> event.string("delta")?.takeIf { it.isNotEmpty() }?.let { emit(ChatEvent.ReasoningDelta(it)) }
+                            "response.output_item.added" -> (event["item"] as? JsonObject)?.takeIf { it.string("type") == "function_call" }?.let { item ->
+                                emit(ChatEvent.ToolCallStarted(item.string("call_id").orEmpty(), item.string("name").orEmpty()))
+                            }
+                            "response.output_item.done" -> (event["item"] as? JsonObject)?.let { doneItems += it }
+                            "response.completed" -> final = event["response"] as? JsonObject
+                            // Kept as a turn (toTurn reads `incomplete_details`), unless it stopped before saying anything.
+                            "response.incomplete" -> {
+                                final = event["response"] as? JsonObject
+                                incomplete = event
+                            }
+                            "response.failed" -> throw streamFailure(ResponsesError.ofFailed(event), event, requestId, responseId)
+                            "error" -> throw streamFailure(ResponsesError.ofErrorEvent(event), event, requestId, responseId)
                         }
-                        "response.output_item.done" -> (event["item"] as? JsonObject)?.let { doneItems += it }
-                        "response.completed" -> final = event["response"] as? JsonObject
-                        // Kept as a turn (toTurn reads `incomplete_details`), unless it stopped before saying anything.
-                        "response.incomplete" -> {
-                            final = event["response"] as? JsonObject
-                            incomplete = event
+                    }
+                    val response = final ?: throw LlmException("${config.name} ended the stream without a response.", retryable = true, requestId = requestId, responseId = responseId)
+                    val turn = toTurn(withStreamedOutput(response, doneItems))
+                    // Stopped short with nothing to show or run (all its output went on reasoning, say): a turn
+                    // that says nothing would end the task as if it were done, so it fails with the reason.
+                    incomplete?.let { event ->
+                        if (turn.text.isBlank() && turn.toolCalls.isEmpty() && turn.stopReason != StopReason.REFUSAL) {
+                            throw incompleteFailure(incompleteReason(response), event, requestId, responseId)
                         }
-                        "response.failed" -> throw streamFailure(ResponsesError.ofFailed(event), event, requestId, responseId)
-                        "error" -> throw streamFailure(ResponsesError.ofErrorEvent(event), event, requestId, responseId)
                     }
+                    val recorded = if (recordsEffort()) turn.copy(turnEffort = Part.TurnEffort(config.effort, plan?.topLevel ?: config.effort)) else turn
+                    emit(ChatEvent.Completed(recorded.copy(systemInInput = systemInInput)))
                 }
-                val response = final ?: throw LlmException("${config.name} ended the stream without a response.", retryable = true, requestId = requestId, responseId = responseId)
-                val turn = toTurn(withStreamedOutput(response, doneItems))
-                // Stopped short with nothing to show or run (all its output went on reasoning, say): a turn
-                // that says nothing would end the task as if it were done, so it fails with the reason.
-                incomplete?.let { event ->
-                    if (turn.text.isBlank() && turn.toolCalls.isEmpty() && turn.stopReason != StopReason.REFUSAL) {
-                        throw incompleteFailure(incompleteReason(response), event, requestId, responseId)
-                    }
-                }
-                val recorded = if (recordsEffort()) turn.copy(turnEffort = Part.TurnEffort(config.effort, plan?.topLevel ?: config.effort)) else turn
-                emit(ChatEvent.Completed(recorded.copy(systemInInput = systemInInput)))
             }
             if (!retryWithout) break
         }
@@ -529,6 +534,19 @@ class OpenAiResponsesModel(
                 reasoning = reasoning,
                 cacheWrite12h = write12h.coerceIn(0, write),
             )
+        }
+
+        /**
+         * What a failed request reports as its bill ([reportingBill], #858): the last `response.usage` an event carried
+         * ([usage]), else, for a `response.incomplete` that stopped before saying anything ([incomplete]), a report with
+         * no figures, which core/agent `AttemptSpend` estimates. The reasoning guide: "you could incur costs for input
+         * and reasoning tokens without receiving a visible response", while the API reference's example incomplete event
+         * shows `usage: null`. A `response.failed` or `error` without usage reports nothing: nothing says it was billed.
+         */
+        internal fun responsesBill(usage: JsonObject?, incomplete: Boolean): ChatEvent.UsageSoFar? = when {
+            usage != null -> ChatEvent.UsageSoFar(responsesUsage(usage), final = true)
+            incomplete -> ChatEvent.UsageSoFar(dev.locus.core.model.TokenUsage(0, 0), final = true)
+            else -> null
         }
 
         /** The namespace Locus's function tools sit in on the ChatGPT plan route. */

@@ -45,6 +45,15 @@ as soon as it exists. Every module does: the root's Kover aggregation already ne
 apply Kover through those plugins. The Kover report tasks (`:koverHtmlReportUnit`,
 `:koverXmlReportUnit`) are unchanged and read the same test runs.
 
+## The tests really ran
+
+A test task that finds nothing can pass: the device tests were green in December 2026 with
+0 tests run (#862). After Gradle, `unit-tests`, `screenshots` and `play` run
+`tools/check_tests_ran.py`, which counts the `@Test` methods of every class in the source and fails
+when a class's JUnit report is missing or short, or a module ran nothing but skipped tests. The release
+workflow and `instrumentation.yml` run it too; device tests may not be skipped at all, except the
+classes listed with a reason in the script. `:bench:bench` already fails when no task matches.
+
 ## Screenshots run only screenshot tests
 
 `recordRoborazziDebug` is Roborazzi's wrapper around the module's whole `testDebugUnitTest`, with

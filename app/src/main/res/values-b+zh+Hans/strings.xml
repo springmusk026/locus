@@ -61,6 +61,7 @@
     <string name="widget_usage_task">任务：%1$s</string>
     <string name="widget_usage_task_paused">任务已暂停：%1$s</string>
     <string name="widget_usage_of_tokens">%1$s / %2$s 个令牌</string>
+    <string name="widget_usage_estimated">约 %1$s</string>
     <string name="widget_usage_of">%1$s / %2$s</string>
     <string name="widget_usage_parts">%1$s · %2$s</string>
     <string name="widget_needs_you_label">待你处理</string>

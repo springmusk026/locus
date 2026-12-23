@@ -172,11 +172,15 @@ internal class LoopbackRedirect private constructor(
 
         /**
          * Opens Locus from the browser (an intent filter on MainActivity); it carries no data. Debug
-         * builds are a separate app (dev.locus.debug) with their own scheme, so a sign-in in one never
-         * opens the other. Matches the returnScheme placeholder in app/build.gradle.kts.
+         * builds are a separate app (dev.locus.debug), and so is the check app (dev.locus.check, built
+         * with `-Plocus.check=true`), each with its own scheme, so a sign-in in one never opens another.
+         * Matches the returnScheme placeholder in app/build.gradle.kts (tools/test_check_app.py).
          */
-        fun returnUri(packageName: String): String =
-            if (packageName.endsWith(".debug")) "locus-debug://signed-in" else "locus://signed-in"
+        fun returnUri(packageName: String): String = when {
+            packageName.endsWith(".debug") -> "locus-debug://signed-in"
+            packageName.endsWith(".check") -> "locus-check://signed-in"
+            else -> "locus://signed-in"
+        }
 
         /**
          * Listens on [port], or on any free port when it's taken and [anyPortIfBusy] (only for flows

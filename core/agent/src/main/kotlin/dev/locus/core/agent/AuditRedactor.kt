@@ -36,10 +36,7 @@ class AuditRedactor(vaultValues: Collection<String> = emptyList()) {
 
     /** Free text (a result preview, an argument that isn't JSON). */
     fun text(value: String): String {
-        // Query values first, so `&token=…` says it was a query value rather than a credential by its name.
-        var out = scrubber.scrub(QUERY_SECRET.replace(value) { m -> m.groupValues[1] + label(QUERY) })
-        out = URL_PASSWORD.replace(out) { m -> m.groupValues[1] + ":" + label(URL_CREDENTIAL) + "@" }
-        return out.replace(SecretScrubber.SECRET, label(CREDENTIAL))
+        return withAddressSecrets(value, null, scrubber::scrub).replace(SecretScrubber.SECRET, label(CREDENTIAL))
     }
 
     private fun redact(element: JsonElement, key: String?): JsonElement = when (element) {
@@ -57,13 +54,10 @@ class AuditRedactor(vaultValues: Collection<String> = emptyList()) {
     }
 
     private fun redactObject(obj: JsonObject): JsonObject {
-        // A form field described by its name or label: {"name": "password", "value": "…"}.
-        val sensitiveField = obj.entries.any { (k, v) ->
-            k.lowercase() in FIELD_NAME_KEYS && (v as? JsonPrimitive)?.contentOrNull?.let { SENSITIVE_FIELD.containsMatchIn(it) } == true
-        }
+        val sensitiveField = formField(obj)
         return JsonObject(
             obj.mapValues { (k, v) ->
-                if (sensitiveField && k.lowercase() in FIELD_VALUE_KEYS && v is JsonPrimitive && v.contentOrNull?.isNotEmpty() == true) {
+                if (sensitiveField && formValue(k, v)) {
                     JsonPrimitive(label(FORM_FIELD))
                 } else {
                     redact(v, k)
@@ -85,6 +79,16 @@ class AuditRedactor(vaultValues: Collection<String> = emptyList()) {
 
         fun label(kind: String) = "[redacted: $kind]"
 
+        /**
+         * [value] through [scrub] with secret query values and the password in an address taken out first and last, as
+         * the Activity log shows free text ([text]): each becomes [replacement], or the label of its kind when null. Query
+         * values go first, so `&token=…` says it was a query value rather than a credential by its name.
+         */
+        fun withAddressSecrets(value: String, replacement: String?, scrub: (String) -> String): String {
+            val out = scrub(QUERY_SECRET.replace(value) { m -> m.groupValues[1] + (replacement ?: label(QUERY)) })
+            return URL_PASSWORD.replace(out) { m -> m.groupValues[1] + ":" + (replacement ?: label(URL_CREDENTIAL)) + "@" }
+        }
+
         /** The kind of secret a value under [key] is, or null for an ordinary key. */
         fun kindOfKey(key: String): String? {
             val k = key.lowercase().replace('-', '_')
@@ -97,6 +101,15 @@ class AuditRedactor(vaultValues: Collection<String> = emptyList()) {
             }
         }
 
+        /** A form field described by its name or label: {"name": "password", "value": "…"}. */
+        fun formField(obj: JsonObject): Boolean = obj.entries.any { (k, v) ->
+            k.lowercase() in FIELD_NAME_KEYS && (v as? JsonPrimitive)?.contentOrNull?.let { SENSITIVE_FIELD.containsMatchIn(it) } == true
+        }
+
+        /** In a [formField]'s object: whether [value], under [key], is the field's value, which goes. */
+        fun formValue(key: String, value: JsonElement): Boolean =
+            key.lowercase() in FIELD_VALUE_KEYS && value is JsonPrimitive && value.contentOrNull?.isNotEmpty() == true
+
         private val PASSWORD_KEY = Regex("""passw|passwd|passphrase|^pass$|^pin$|^otp$|^cvv$|^cvc$|card_?number""")
         private val TOKEN_KEY = Regex("""token|secret|api_?key|apikey|private_?key|credential|signature|^sig$|^x_api_key$|session_?id""")
 
@@ -105,8 +118,8 @@ class AuditRedactor(vaultValues: Collection<String> = emptyList()) {
         private val SENSITIVE_FIELD = Regex("""(?i)passw|passcode|\bpin\b|one[- ]time|\botp\b|cvv|cvc|card ?number|security code""")
 
         // Starts only where a scheme does and reads each part once, so crafted text costs one pass (#685).
-        private val URL_PASSWORD = Regex("""((?<![a-zA-Z0-9+.\-])[a-zA-Z][a-zA-Z0-9+.\-]{0,31}+://[^/\s:@"]{0,256}+):(?!\[)([^@\s/"]{1,256}+)@""")
-        private val QUERY_SECRET = Regex(
+        internal val URL_PASSWORD = Regex("""((?<![a-zA-Z0-9+.\-])[a-zA-Z][a-zA-Z0-9+.\-]{0,31}+://[^/\s:@"]{0,256}+):(?!\[)([^@\s/"]{1,256}+)@""")
+        internal val QUERY_SECRET = Regex(
             """(?i)([?&](?:access_token|refresh_token|id_token|token|api_key|apikey|key|secret|client_secret|sig|signature|password|pass|auth|code|session|sid|x-amz-signature|x-amz-credential)=)(?!\[)[^&#\s"]+""",
         )
     }

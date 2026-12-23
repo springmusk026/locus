@@ -4,6 +4,7 @@ import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.tools.ChangeOwner
 import dev.locus.core.agent.tools.ChangeRecorder
 import dev.locus.core.agent.tools.FileChange
+import dev.locus.core.agent.tools.LeftState
 import dev.locus.core.agent.tools.TrashEntry
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.model.BoundedRead
@@ -56,7 +57,9 @@ class ProjectFiles(
         } catch (e: ToolException) {
             throw AcpException(AcpException.INTERNAL_ERROR, e.message.orEmpty()).apply { initCause(e) }
         }
-        recorder.record(FileChange(ChangeOwner(chatId, turnKey), callId, TOOL_NAME, workspace.stored(file), existedBefore = existed, beforeTrashId = before?.id))
+        // What it wrote, not the file read back later: another app may save it in between.
+        val left = LeftState.of(content)
+        recorder.record(FileChange(ChangeOwner(chatId, turnKey), callId, TOOL_NAME, workspace.stored(file), existedBefore = existed, beforeTrashId = before?.id, left = left))
     }
 
     override fun asksFirst(cwd: String, path: String): Boolean {

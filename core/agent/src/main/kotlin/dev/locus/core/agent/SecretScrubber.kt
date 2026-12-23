@@ -227,7 +227,7 @@ class SecretScrubber(
             """(?:(?=[\x24<{%])[^\s"'`,;]{6,}+|[^\s"'`,;&]{6,}+)"""
 
         /** `Bearer …` and `Basic …`: the credential after the scheme. */
-        private val BEARER = Regex("""(?i)\b(bearer|basic)\s++[A-Za-z0-9._~+/=\-]{8,}+""")
+        internal val BEARER = Regex("""(?i)\b(bearer|basic)\s++[A-Za-z0-9._~+/=\-]{8,}+""")
 
         /**
          * A value under a credential's name: `password=…`, `DB_PASSWORD=…`, `x-api-key: …`, `"client_secret": "…"`,
@@ -312,6 +312,9 @@ class SecretScrubber(
             AWS_KEY_ID,
             BEDROCK_API_KEY,
         )
+
+        /** Every pattern [scrub] runs, in order: [ScrubAnchors] has an anchor for each (its test checks). */
+        internal val RULES: List<Regex> get() = patternsFor(SECRET).map { it.regex }
 
         /** Credentials found by the words around them, then the shapes; each match becomes [label]. */
         private fun patternsFor(label: String): List<Rule> {

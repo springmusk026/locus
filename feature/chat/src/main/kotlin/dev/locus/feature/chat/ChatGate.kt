@@ -92,6 +92,8 @@ class ChatGateNavigation(
     /** The chat a draft was just moved to: back to it when it's open further down, else on top (docs/design/move-draft.md). */
     val onOpenMovedDraft: (String) -> Unit = { onOpenChat(it, null) },
     val onOpenProject: (String) -> Unit = {},
+    /** A project's editor: a failure banner's way to the project's backup models (docs/design/fallbacks.md). */
+    val onEditProject: (String) -> Unit = onOpenProject,
     val onOpenActivity: (dev.locus.core.model.TaskActivityFilter) -> Unit = {},
     /** A workspace file in Locus's viewer, at a line when given. */
     val onOpenWorkspaceFile: (path: String, line: Int?) -> Unit = { _, _ -> },
@@ -134,6 +136,7 @@ fun UnifiedChatRoute(
             onOpenChat = navigation.onOpenChat,
             onOpenMovedDraft = navigation.onOpenMovedDraft,
             onOpenProject = navigation.onOpenProject,
+            onEditProject = navigation.onEditProject,
             focusMessageId = focusMessageId,
             startVoice = startVoice,
             onOpenWorkspaceFile = { path -> navigation.onOpenWorkspaceFile(path, null) },

@@ -279,4 +279,5 @@ early (the output limit, a refusal) is neither run nor sent back; at the output 
 with smaller arguments (`OutputLimit.CALL_NOTE`).
 
 **Data retention.** The 400 for a model that needs 30-day data retention says what to do and names Claude Opus 5.5, which
-doesn't need it (`LlmErrorText.Kind.DATA_RETENTION`).
+doesn't need it (`LlmErrorText.Kind.DATA_RETENTION`). Bedrock's data retention mode, a bare Bedrock id and Vertex's data
+sharing have words of their own ([Claude on cloud hosts](anthropic-cloud.md#how-these-refusals-are-handled), #785).

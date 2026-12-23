@@ -1,5 +1,6 @@
 package dev.locus.core.data.repository
 
+import dev.locus.core.agent.StaleChecks
 import dev.locus.core.agent.TaskReceipts
 import dev.locus.core.data.di.IoDispatcher
 import dev.locus.core.database.HelperUsageRow
@@ -18,11 +19,15 @@ import dev.locus.core.model.TokenUsage
 import dev.locus.core.model.UsageSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -47,12 +52,17 @@ data class ReceiptInputs(
     val price: PriceLookup = { _, _ -> null },
     /** Every reply of the chat by message id, on any branch (Compare models writes two per message). */
     val replies: List<Pair<String, TaskReceipts.Usage>> = emptyList(),
+    /**
+     * The chat's project folder, whether commands' changes are tracked there and which commands weren't: what decides
+     * whether a passing run is out of date (docs/design/task-receipt.md, "When a result is out of date").
+     */
+    val stale: StaleChecks.Scope = StaleChecks.Scope(),
 ) {
     /** The receipts for the chat's shown branch [path], with [changes] from [ChangeRepository.observe]. */
     fun receipts(path: List<Message>, changes: List<TrackedChange>): List<TaskReceipt> {
         val shown = path.mapTo(HashSet()) { it.id }
         val others = replies.filter { (id, _) -> id !in shown }.map { it.second }
-        return TaskReceipts.build(records, path, audit, standing(changes), helpers, side, price, others)
+        return TaskReceipts.build(records, path, audit, standing(changes), helpers, side, price, others, CodeChanges.byTurn(changes), stale)
     }
 
     companion object {
@@ -76,6 +86,7 @@ class TaskReceiptRepository @Inject constructor(
     private val settings: SettingsRepository,
     private val directory: ModelDirectory,
     @param:IoDispatcher private val io: CoroutineDispatcher,
+    private val projects: ProjectRepository,
 ) {
     internal var clock: () -> Long = System::currentTimeMillis
 
@@ -111,8 +122,31 @@ class TaskReceiptRepository @Inject constructor(
         ReceiptInputs(records.map { it.toModel() }, audit.mapNotNull { it.toModel() }, helpers(helpers), side.map { it.toUsage() }, price)
     }.combine(receiptDao.observeReplyUsage(conversationId)) { inputs, replies ->
         inputs.copy(replies = replies.map { r -> r.id to TaskReceipts.Usage(r.providerId, r.model, usage(r.usageJson), r.createdAt, UsageSource.CHAT, r.fallbackFrom) })
+    }.combine(staleScope(conversationId)) { inputs, stale -> inputs.copy(stale = stale) }
         // Only the latest matters, and each holds the chat's whole audit log: never queue them behind a slow reader.
-    }.flowOn(io).conflate()
+        .flowOn(io).conflate()
+
+    /**
+     * The chat's project folder; whether its commands' changes are tracked ("Snapshot before shell commands", or a
+     * linked machine's sync; the setting as it is now); and the commands whose snapshot was skipped. The project is
+     * observed, not read again on every settings write. When it can't be read, nothing is judged ([StaleChecks.Scope.known]).
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun staleScope(conversationId: String): Flow<StaleChecks.Scope> {
+        val untracked = changes.observeNotes(conversationId).map { notes -> notes.values.flatten().mapTo(HashSet()) { it.callId } }
+        return conversations.observe(conversationId).map { it?.projectId }.distinctUntilChanged().flatMapLatest { projectId ->
+            if (projectId == null) untracked.map { StaleChecks.Scope(untrackedCalls = it) } else projectScope(projectId, untracked)
+        }.distinctUntilChanged()
+    }
+
+    /** A project chat's [staleScope]: its project's folder (null when it can't be read) and this project's two settings. */
+    private fun projectScope(projectId: String, untracked: Flow<Set<String>>): Flow<StaleChecks.Scope> = combine(
+        projects.observe(projectId).map { p -> p?.folder?.trim('/') }.catch { emit(null) }.distinctUntilChanged(),
+        settings.settings.map { s -> (projectId in s.shellSnapshotProjects) to (projectId in s.projectRemotes) }.distinctUntilChanged(),
+        untracked,
+    ) { folder, (snapshots, remote), calls ->
+        StaleChecks.Scope(projectFolder = folder?.ifEmpty { null }, commandsTracked = snapshots || remote, untrackedCalls = calls, known = folder != null)
+    }
 
     /** The receipt of [conversationId]'s latest finished task (a scheduled run's notification); null when it has none. */
     suspend fun latest(conversationId: String): TaskReceipt? = guarded {

@@ -3,6 +3,7 @@ package dev.locus.core.data.repository
 import dev.locus.core.agent.tools.ChangeRecorder
 import dev.locus.core.agent.tools.FileChange
 import dev.locus.core.agent.tools.FileReads
+import dev.locus.core.agent.tools.LeftState
 import dev.locus.core.agent.tools.LineDiff
 import dev.locus.core.agent.tools.ShellSnapshots
 import dev.locus.core.agent.tools.StoredItem
@@ -51,6 +52,11 @@ data class TrackedChange(
     val byCommand: Boolean = false,
     /** Its state before the turn is in a command snapshot, not the workspace trash (what [canUndo] false then means). */
     val beforeInSnapshot: Boolean = false,
+    /** The call and tool that changed it last: what a receipt goes by when no [edits] were kept. */
+    val callId: String = "",
+    val toolName: String = "",
+    /** When the user undid it; null while it stands. */
+    val undoneAt: Long? = null,
 ) {
     enum class Kind { CREATED, MODIFIED, DELETED }
 
@@ -159,9 +165,9 @@ class ChangeRepository @Inject constructor(
     /**
      * Adds this call's change of [change]'s path to the turn's edit history: first a change found in
      * between, when the file wasn't as the previous edit left it, then the edit itself with its own diff
-     * (this call's trash copy against the file now).
+     * (this call's trash copy against what the agent left, [After]).
      */
-    private fun recordEdit(change: FileChange, file: StoredItem, afterExists: Boolean, isDirectory: Boolean, now: Long) {
+    private fun recordEdit(change: FileChange, after: After, isDirectory: Boolean, now: Long) {
         val turnId = change.owner.turnId
         val before = if (change.existedBefore) beforePayload(change.beforeTrashId) else null
         val previous = history.forTurn(turnId).lastOrNull { it.path == change.path && !it.outside }
@@ -180,9 +186,10 @@ class ChangeRepository @Inject constructor(
             null
         } else {
             val beforeText = if (change.existedBefore) before?.takeIf { it.isFile }?.let { textOf(it) ?: BINARY } else null
-            val afterText = if (afterExists && file.isFile) textOf(file) ?: BINARY else null
+            val afterText = after.text
             when {
                 change.existedBefore && before == null -> null
+                afterText === UNKNOWN -> null
                 beforeText === BINARY || afterText === BINARY -> LineDiff.Result(0, 0, null, binary = true)
                 else -> LineDiff.diff(change.path, beforeText, afterText, maxChars = ChangeHistory.MAX_EDIT_CHARS)
             }
@@ -192,9 +199,48 @@ class ChangeRepository @Inject constructor(
             FileEdit(
                 path = change.path, callId = change.callId, toolName = change.toolName, at = now,
                 added = diff?.added ?: 0, removed = diff?.removed ?: 0, diff = diff?.unified, binary = diff?.binary == true,
-                afterSha256 = if (afterExists && file.isFile) sha256(file) else null,
+                afterSha256 = after.sha256,
             ),
         )
+    }
+
+    /**
+     * What the agent left at a path, as change records keep it: its SHA-256 (null: nothing there, or a folder), and its
+     * text for the diff (null: nothing there; [BINARY]: not text, or too large; [UNKNOWN]: no diff can be shown).
+     */
+    private class After(val sha256: String?, val text: String?)
+
+    /**
+     * [After] for [file], where [left] says what the tool left ([FileChange.left]; null: read [file] now, as before).
+     * While [file] is still as the agent left it, everything is read from it, exactly as without [left]. Once it isn't
+     * (another app saved it in between), the other version is never shown as the agent's: the diff is of the text
+     * the tool wrote, or there's none.
+     */
+    private fun afterOf(left: LeftState?, file: StoredItem, afterExists: Boolean, isDirectory: Boolean): After {
+        val present = left as? LeftState.Present
+        val same = present == null || (file.isFile && sha256(file) == present.sha256)
+        val sha256 = present?.sha256 ?: if (afterExists && file.isFile) sha256(file) else null
+        val written = present?.text
+        val text = when {
+            isDirectory || !afterExists -> null
+            same -> textOf(file) ?: BINARY
+            // As textOf would have read it: too large or not text can't be diffed.
+            written != null -> written.takeUnless { it.toByteArray().size > MAX_DIFF_FILE_BYTES || LineDiff.isBinary(it) } ?: BINARY
+            else -> UNKNOWN
+        }
+        return After(sha256, text)
+    }
+
+    /**
+     * [left], or null (read the file, as before) when the turn's row for the path already holds what's on disk now and
+     * [left] says otherwise: this record came after a later edit by another run of the same turn (a helper released the
+     * file's lock before recording), so the disk is the agents' own newer version, not another app's.
+     */
+    private fun leftOf(left: LeftState?, base: FileChangeEntity?, file: StoredItem): LeftState? {
+        val present = left as? LeftState.Present
+        val standing = base?.afterSha256
+        val newer = present != null && standing != null && standing != present.sha256 && file.isFile && sha256(file) == standing
+        return if (newer) null else left
     }
 
     override suspend fun record(change: FileChange) = withContext(io) {
@@ -212,8 +258,10 @@ class ChangeRepository @Inject constructor(
             val beforeTrashId = if (base != null) base.beforeTrashId else change.beforeTrashId
             // A workspace file, or one in a connected folder (docs/design/connected-folders.md).
             val file = workspace.storedItem(change.path)
-            val afterExists = file.exists
-            val isDirectory = change.isDirectory || (afterExists && file.isDirectory) || base?.isDirectory == true
+            // What the tool left decides, not what's there by now (docs/design/change-tracking.md, "What the agent left").
+            val left = leftOf(change.left, base, file)
+            val afterExists = left?.let { it is LeftState.Present } ?: file.exists
+            val isDirectory = change.isDirectory || (left == null && afterExists && file.isDirectory) || base?.isDirectory == true
             if (!existedBefore && !afterExists) {
                 // Created and removed within the turn: nothing to show or undo.
                 base?.let { dao.delete(it.seq) }
@@ -221,10 +269,11 @@ class ChangeRepository @Inject constructor(
                 counted(-(base?.diffLength ?: 0))
                 return@withLock
             }
-            val diff = if (isDirectory) null else diffOf(change.path, existedBefore, beforeTrashId, file.takeIf { afterExists })
+            val after = afterOf(left, file, afterExists, isDirectory)
+            val diff = if (isDirectory) null else diffOf(change.path, existedBefore, beforeTrashId, after.text)
             val now = clock()
             // The edit history never fails the record: it's detail on top of the row.
-            runCatching { recordEdit(change, file, afterExists, isDirectory, now) }
+            runCatching { recordEdit(change, after, isDirectory, now) }
             val row = FileChangeEntity(
                 seq = base?.seq ?: 0,
                 conversationId = change.owner.conversationId,
@@ -235,7 +284,7 @@ class ChangeRepository @Inject constructor(
                 existedBefore = existedBefore,
                 beforeTrashId = beforeTrashId,
                 isDirectory = isDirectory,
-                afterSha256 = if (afterExists && file.isFile) sha256(file) else null,
+                afterSha256 = after.sha256,
                 afterExists = afterExists,
                 added = diff?.added ?: 0,
                 removed = diff?.removed ?: 0,
@@ -365,14 +414,16 @@ class ChangeRepository @Inject constructor(
         return !file.isFile || sha256(file) != row.afterSha256
     }
 
-    private fun diffOf(path: String, existedBefore: Boolean, beforeTrashId: String?, after: StoredItem?): LineDiff.Result? {
+    /** The net diff from the path's "before" to [afterText] ([After.text]). */
+    private fun diffOf(path: String, existedBefore: Boolean, beforeTrashId: String?, afterText: String?): LineDiff.Result? {
         val before = if (existedBefore) {
             val payload = beforePayload(beforeTrashId)?.takeIf { it.isFile } ?: return null
             textOf(payload) ?: return LineDiff.Result(0, 0, null, binary = true)
         } else {
             null
         }
-        val afterText = after?.let { textOf(it) ?: return LineDiff.Result(0, 0, null, binary = true) }
+        if (afterText === UNKNOWN) return null
+        if (afterText === BINARY) return LineDiff.Result(0, 0, null, binary = true)
         return LineDiff.diff(path, before, afterText, maxChars = MAX_DIFF_CHARS_PER_FILE)
     }
 
@@ -457,6 +508,9 @@ class ChangeRepository @Inject constructor(
         edits = edits,
         byCommand = toolName == ShellSnapshots.TOOL || edits.any { it.toolName == ShellSnapshots.TOOL } || ShellSnapshots.parseRef(beforeTrashId) != null,
         beforeInSnapshot = ShellSnapshots.parseRef(beforeTrashId) != null,
+        callId = callId,
+        toolName = toolName,
+        undoneAt = undoneAt,
     )
 
     private fun sha256(file: File): String = sha256(FileStored(file))
@@ -492,5 +546,8 @@ class ChangeRepository @Inject constructor(
 
         /** Stands for a file that can't be diffed as text (binary, or too large); compared by identity. */
         private val BINARY = String(charArrayOf('\u0000'))
+
+        /** Stands for an "after" whose text isn't known (the file changed since, and the tool didn't give it); compared by identity. */
+        private val UNKNOWN = String(charArrayOf('\u0000'))
     }
 }

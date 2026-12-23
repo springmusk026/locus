@@ -134,10 +134,26 @@ data class ReceiptCost(val usd: Double, val partial: Boolean, val writesEstimate
  * One build, test or check run: [messageId] and [callId] find its card in the chat. [passed] null: it timed out.
  * [uncertain]: it exited 0 but its status can't be trusted (a pipe, a `;` chain) or its output listed failures, so it
  * doesn't count as passed ([Verification.Verdict.UNCERTAIN]).
+ *
+ * [outdatedBy]: it passed, but files that matter changed after it (core/agent `StaleChecks`), so it no longer
+ * vouches for the code: the first few paths, [outdatedCount] of them in all. [mayBeOutdated]: it passed and no
+ * tracked change came after it, but a later command whose changes aren't tracked in this chat may have changed files.
  */
-data class ReceiptCheck(val messageId: String, val callId: String, val kind: Verification.Kind, val passed: Boolean?, val uncertain: Boolean = false) {
-    /** Passed, and the status can be trusted. */
-    val confirmed: Boolean get() = passed == true && !uncertain
+data class ReceiptCheck(
+    val messageId: String,
+    val callId: String,
+    val kind: Verification.Kind,
+    val passed: Boolean?,
+    val uncertain: Boolean = false,
+    val outdatedBy: List<String> = emptyList(),
+    val outdatedCount: Int = outdatedBy.size,
+    val mayBeOutdated: Boolean = false,
+) {
+    /** Passed, the status can be trusted, and nothing that matters changed after it. */
+    val confirmed: Boolean get() = passed == true && !uncertain && !outdated
+
+    /** It passed, then files changed. */
+    val outdated: Boolean get() = outdatedBy.isNotEmpty()
 }
 
 /**

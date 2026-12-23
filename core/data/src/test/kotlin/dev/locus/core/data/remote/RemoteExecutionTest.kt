@@ -9,6 +9,7 @@ import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.tools.ChangeOwner
+import dev.locus.core.data.repository.RewindFile
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.llm.LlmJson
 import dev.locus.core.model.ChatMode
@@ -381,5 +382,18 @@ class RemoteExecutionTest {
         assertTrue("\ncd -- '-rf' || " in script, script)
         val home = RemoteExecution.script(folder = "~/-x", alias = "build", cwd = "/workspace", command = "ls")
         assertTrue("\ncd -- \"\$HOME\"" in home, home)
+    }
+
+    @Test
+    fun `a file the command replaced with a folder comes back whole on a rewind`() = runBlocking<Unit> {
+        setUp(server())
+        link()
+        val result = call("run_command", "command" to "rm gone.txt && mkdir gone.txt && echo y > gone.txt/x")
+        assertFalse(result.isError, result.content)
+        assertTrue(File(local(), "gone.txt/x").isFile)
+        val plan = graph.changes.rewindPlan(chatId, listOf("turn-1"))
+        assertTrue(plan.all { it.state == RewindFile.State.RESTORE }, plan.toString())
+        graph.changes.rewind(chatId, listOf("turn-1"))
+        assertEquals("to be deleted on the machine\n", File(local(), "gone.txt").readText())
     }
 }

@@ -10,6 +10,7 @@ import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.str
 import dev.locus.core.agent.tools.ChangeRecorder
 import dev.locus.core.agent.tools.FileChange
+import dev.locus.core.agent.tools.LeftState
 import dev.locus.core.agent.tools.TrashEntry
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.model.ApprovalLineText
@@ -107,11 +108,13 @@ internal class GitRestoreFile(
         // What's there now goes to the trash first, as an overwrite by the file tools does, so Undo can put it back.
         val before = if (existed) withContext(Dispatchers.IO) { ws.backup(target.file, TrashEntry.Reason.OVERWRITTEN) } else null
         val result = linux.run(GIT_PRELUDE + restoreCommand(target.inRepo), cwd = target.cwd, timeoutMs = 60_000)
+        // Hashed right after git, as close to what it wrote as can be told from here, not when the change is recorded.
+        val left = if (result.exitCode == 0 && !result.timedOut) withContext(Dispatchers.IO) { LeftState.of(target.file) } else null
         return when {
             result.timedOut -> ToolResult.error("git took too long and was stopped.\n${result.output}")
             result.exitCode != 0 -> ToolResult.error("git failed (exit code ${result.exitCode}).\n${result.output.ifBlank { "(no output)" }}")
             else -> {
-                record(target, existed, before?.id)
+                record(target, existed, before?.id, left)
                 val kept = if (existed) " What was there is in the trash, and the user can undo this from the chat's changes." else ""
                 ToolResult("Restored ${target.inRepo} to how it is in the last commit (${if (existed) "its uncommitted changes are gone" else "it was deleted, and is back"}).$kept")
             }
@@ -119,13 +122,13 @@ internal class GitRestoreFile(
     }
 
     /** Tells change tracking about the restore; like the file tools, a failure here never fails the call. */
-    private suspend fun record(target: Target, existed: Boolean, beforeTrashId: String?) {
+    private suspend fun record(target: Target, existed: Boolean, beforeTrashId: String?, left: LeftState?) {
         val ctx = currentCoroutineContext()[ToolCallContext]
         val owner = ctx?.changeOwner
         val recorder = changes
         if (ctx == null || owner == null || recorder == null) return
         try {
-            recorder.record(FileChange(owner, ctx.callId, spec.name, ws.stored(target.file), existedBefore = existed, beforeTrashId = beforeTrashId))
+            recorder.record(FileChange(owner, ctx.callId, spec.name, ws.stored(target.file), existedBefore = existed, beforeTrashId = beforeTrashId, left = left))
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {

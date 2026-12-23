@@ -12,20 +12,21 @@ This page was updated on 2026-12-23, after release 0.6.0. Earlier plans, the ful
 
 ## In progress
 
+Merged since 0.6.0, for the next release:
+
+- Coding agents over SSH reconnect by themselves after a dropped connection (#841).
+- Projects and chats can limit backup models or turn them off (#850).
+- A test, build or lint result stops counting as passed once the code changes after it (#849).
+- Backups without keys also leave out the keys Locus recognises in chats and the Activity log (#847), and automatic backups count and delete only this phone's own (#861).
+- Weekly tasks keep their weekday, and task times and quiet hours stay right across clock changes (#854).
+- Budgets count failed replies that were billed (#858), and Rewind and Undo leave a file saved by another app alone (#857).
+- The newest Claude models on Bedrock, and plain words when a cloud setup is refused (#785, #804).
+- For releases: one command for every pre-release check, a separate app for tests on a phone (#871), an update test with data, and device tests that really run (#862).
+
 Open pull requests:
 
-- #900: projects and chats can limit backup models or turn them off (#850).
+- #905: a finished scheduled run is never sent twice, and daily tasks never lose their next run (#853).
 - #899: messages keep their order at startup, and helper reports survive a restart (#857, #852).
-- #891: one command runs every pre-release check and writes one report (#871).
-- #889: budgets count failed replies that were billed, and show replies without usage as a labelled estimate (#858).
-- #886: Rewind and Undo leave a file saved by another app alone (#857).
-- #885: automatic backups count and delete only this phone's own, and a finished backup is never taken for an unfinished one (#861).
-- #884: the newest Claude models on Bedrock, plain words when a cloud setup is refused, and tool-search chats on other hosts (#785, #804).
-- #883: Locus Check, a separate app for tests on a phone (#871).
-- #882: an update test from 0.5.0 to a new build with data (#862).
-- #881: device tests run again, and a test job that ran nothing fails (#862).
-- #868: weekly tasks keep their weekday, and task times and quiet hours stay right across clock changes (#854).
-- #851: coding agents over SSH reconnect by themselves after a dropped connection (#841).
 
 ## Next
 
@@ -33,17 +34,16 @@ Best value first.
 
 1. **Room in the APK** (#894). The arm64 APK is 0.15 MiB under its 28 MiB limit, so the next release needs savings first.
 2. **Developer verification** (#770). The owner registers the GitHub release key for `dev.locus` before the rollout starts in January 2027.
-3. **Scheduled tasks that end cleanly** (#853, #647). A crash as a run ends must not repeat the run or lose the next one, and a failed claim release must not rewrite a recorded run as failed.
-4. **Codex commands on the phone** (#880). Codex's own sandbox doesn't start in Locus's Linux, so Codex can't run commands there.
-5. **Backups without keys leave keys out** (#847, #866). A key typed in a chat or the Activity log still gets into such a backup, and a connector can lose ordinary parts and fail to start after a restore.
-6. **Receipts that stay true** (#849). A test or build result should stop counting as passed once the code changes again.
-7. **Faster cold start** (#557). Startup still reads every chat in full and builds most of the app on the main thread.
-8. **On-device models under the new memory limits** (#772, #658). Test them under Android 18's background limits and Google Play's thresholds from 2027-02-15.
-9. **Model downloads in the background** (#888). A download that restarts while Locus is in the background should carry on instead of failing.
-10. **Quotes after a rewind** (#865). Rewinding can put a comment on the wrong passage, and a held spoken message can take the waiting quotes.
-11. **SSH sync edge cases** (#870, #822). A new phone file can land in a folder whose name differs only in case, and a few narrow cases can still lose or hide an edit.
-12. **Your own request fields and other small wins** (#898, #901). Extra fields in a provider's request body, a longest-reply setting, connector keys in a named header, and saved prompts in coding-agent chats.
-13. **Open security issues** (#376, #370, #687).
+3. **Codex commands on the phone** (#880). Codex's own sandbox doesn't start in Locus's Linux, so Codex can't run commands there.
+4. **Backups without keys** (#866, #906). A connector can lose ordinary parts and fail to start after a restore, and with a very large history such a backup is slow.
+5. **Faster cold start** (#557). Startup still reads every chat in full and builds most of the app on the main thread.
+6. **On-device models under the new memory limits** (#772, #658). Test them under Android 18's background limits and Google Play's thresholds from 2027-02-15.
+7. **Model downloads in the background** (#888). A download that restarts while Locus is in the background should carry on instead of failing.
+8. **Quotes after a rewind** (#865). Rewinding can put a comment on the wrong passage, and a held spoken message can take the waiting quotes.
+9. **SSH sync edge cases** (#870, #822). A new phone file can land in a folder whose name differs only in case, and a few narrow cases can still lose or hide an edit.
+10. **Your own request fields and other small wins** (#898, #901). Extra fields in a provider's request body, a longest-reply setting, connector keys in a named header, and saved prompts in coding-agent chats.
+11. **Open security issues** (#376, #370, #687).
+12. **A failed claim release** (#647) must not rewrite a recorded scheduled run as failed.
 
 ## Later
 

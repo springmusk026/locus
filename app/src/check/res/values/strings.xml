@@ -1,0 +1,4 @@
+<resources>
+    <!-- With -Plocus.check=true the debug build is a third app (dev.locus.check) for tests on a phone. -->
+    <string name="app_name" translatable="false">Locus Check</string>
+</resources>
