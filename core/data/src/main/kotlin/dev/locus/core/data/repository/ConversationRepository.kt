@@ -292,8 +292,9 @@ class ConversationRepository @Inject constructor(
 
     /** The user renamed chat [id]: a task's run chat becomes theirs ([detachRun]). Automatic titles use [renameIf]. */
     suspend fun rename(id: String, title: String) {
-        conversations.rename(id, title)
+        // Unlinked first: a process that dies in between leaves no chat with the user's name that its task may still delete.
         conversations.detachRun(id)
+        conversations.rename(id, title)
     }
 
     /**

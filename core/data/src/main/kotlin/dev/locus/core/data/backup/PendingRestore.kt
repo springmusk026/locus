@@ -68,6 +68,11 @@ class PendingRestore internal constructor(
      */
     internal val stagedDeletes: File = File(root.path + "-staged-deletes"),
     /**
+     * Says the database's old run chats were checked (`no_backup/run-chats-checked`, `RunChatsChecked`). True of the old
+     * database only: a restored one goes without it, so its run chats are checked before any is deleted (#856).
+     */
+    internal val runChatsChecked: File = File(root.path + "-run-chats-checked"),
+    /**
      * The names of the restored connectors something was left out of (a backup without keys), one per line, for the
      * restore notice; written when a restore is final ([finish]), deleted when the user has seen it. Outside [root].
      */
@@ -105,6 +110,7 @@ class PendingRestore internal constructor(
             VAULT to vault,
             REMOTE_SYNC to remoteSync,
             STAGED_DELETES to stagedDeletes,
+            RUN_CHATS_CHECKED to runChatsChecked,
         )
 
     /** Marks the stage as confirmed; it's applied on the next start. */
@@ -259,7 +265,7 @@ class PendingRestore internal constructor(
         // workspace is replaced: nothing comes in their place, and they're put back by a rollback like any other old copy.
         val aside = moves.flatMap { (_, key) ->
             when (key) {
-                DB -> targets.keys.filter { it.startsWith(DB) } + STAGED_DELETES
+                DB -> targets.keys.filter { it.startsWith(DB) } + OF_DATABASE
                 WORKSPACE -> listOf(WORKSPACE, REMOTE_SYNC)
                 else -> listOf(key)
             }
@@ -500,8 +506,8 @@ class PendingRestore internal constructor(
         }
         val databaseBack = ok
         others.forEach { (key, entry) ->
-            // The old staged deletes only go back beside the old database: beside the backup's, they'd delete chats it brought back.
-            if (key == STAGED_DELETES && !databaseBack) return@forEach
+            // These only go back beside the old database: beside the backup's, staged deletes would delete chats it brought back.
+            if (key in OF_DATABASE && !databaseBack) return@forEach
             try {
                 rollBackTarget(entry.first, entry.second)
             } catch (_: Exception) {
@@ -592,6 +598,10 @@ class PendingRestore internal constructor(
         private const val VAULT = "vault"
         private const val REMOTE_SYNC = "remote-sync"
         private const val STAGED_DELETES = "staged-deletes"
+        private const val RUN_CHATS_CHECKED = "run-chats-checked"
+
+        /** What describes the database it was made beside, and goes aside and comes back with it. */
+        private val OF_DATABASE = listOf(STAGED_DELETES, RUN_CHATS_CHECKED)
 
         /** Not an archive entry: the archive's vault is JSON and stays in memory until it's staged as this. */
         internal const val STAGED_VAULT = "vault.enc"
@@ -610,6 +620,7 @@ class PendingRestore internal constructor(
             vault = DataStoreFiles.file(context, DataStoreFiles.SECRETS),
             remoteSync = File(context.filesDir, REMOTE_SYNC_DIR),
             stagedDeletes = File(context.noBackupFilesDir, STAGED_DELETES_FILE),
+            runChatsChecked = File(context.noBackupFilesDir, RUN_CHATS_CHECKED_FILE),
         )
 
         const val AGENT_HOME_DIR = "agent-home"
@@ -620,6 +631,9 @@ class PendingRestore internal constructor(
 
         /** Under `noBackupFilesDir`; where the chat list's `StagedDeleteStore` keeps deletes still in their undo window. */
         const val STAGED_DELETES_FILE = "staged-deletes.json"
+
+        /** Under `noBackupFilesDir`; where `RunChatsChecked` notes that the database's old run chats were checked. */
+        const val RUN_CHATS_CHECKED_FILE = "run-chats-checked"
     }
 }
 
