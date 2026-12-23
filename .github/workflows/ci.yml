@@ -21,6 +21,11 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # A refused or broken download (Maven Central's 429, a 5xx, a dropped connection) is tried 6 times over about
+  # a minute, not Gradle's 3 times in 3 seconds (#909). Downloads only: a failing test is never tried again.
+  GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+
 jobs:
   # Whether the PR touches anything but docs. A workflow-level paths-ignore would leave the required
   # `build` check pending forever on a docs-only PR; a job skipped by `if:` reports success instead.

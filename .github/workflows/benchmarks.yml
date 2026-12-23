@@ -42,6 +42,10 @@ concurrency:
   group: benchmarks
   cancel-in-progress: false
 
+env:
+  # As in ci.yml: refused downloads are tried again for about a minute.
+  GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+
 jobs:
   bench:
     runs-on: ubuntu-latest

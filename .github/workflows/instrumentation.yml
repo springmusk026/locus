@@ -18,6 +18,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # As in ci.yml: refused downloads are tried again for about a minute.
+  GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+
 jobs:
   # The nightly run boots an emulator (the costliest minutes here), so it runs only when main moved since
   # the last nightly run that finished (not cancelled, not a startup failure). Compared by commit, not by a time window, so a merge

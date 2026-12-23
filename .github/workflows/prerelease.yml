@@ -41,6 +41,8 @@ permissions:
 
 # Inputs reach the steps only through these, and each job checks them before using them.
 env:
+  # As in ci.yml: refused downloads are tried again for about a minute.
+  GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
   COMMIT: ${{ inputs.commit }}
   RUN_ID: ${{ inputs.run_id || github.run_id }}
   PREVIOUS: ${{ inputs.previous }}

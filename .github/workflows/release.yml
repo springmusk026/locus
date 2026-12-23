@@ -44,6 +44,10 @@ concurrency:
   group: ${{ inputs.dry-run == true && format('release-dry-run-{0}', github.ref) || format('release-{0}', inputs.tag || github.ref_name) }}
   cancel-in-progress: false
 
+env:
+  # As in ci.yml: refused downloads are tried again for about a minute.
+  GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+
 jobs:
   checks:
     name: Release checks
