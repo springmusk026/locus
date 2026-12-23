@@ -138,6 +138,9 @@ class AgentChatFrameTest {
             compose.runOnIdle { state.grow(chunk) }
             compose.waitForIdle()
         }
+        // Streamed text is added at most every 48 ms, so the last chunk may still be waiting for its turn.
+        compose.mainClock.advanceTimeBy(100)
+        compose.waitForIdle()
         // The reply shows what streamed in (the streaming renderer may keep appended pieces apart until the turn ends)…
         compose.onNodeWithText("Hono.", substring = true, useUnmergedTree = true).assertIsDisplayed()
         // …it was drawn again for the chunks, and no row was: the live reply reads the stream itself.
