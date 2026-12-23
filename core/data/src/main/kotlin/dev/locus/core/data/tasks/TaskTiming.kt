@@ -98,7 +98,7 @@ internal object TaskTiming {
      * The next [minuteOfDay] by the wall clock after [now]: today's while that minute is still ahead of the time on
      * the clock now, else tomorrow's. The day comes first, so a time skipped today (02:30, when the clocks jump to
      * 03:00) can't turn tomorrow's into 03:30 too. A time that happens twice is the first one, or the second when
-     * [now] is already past the first. For a time that isn't a whole-day schedule's own: quiet hours ending, and the
+     * the clocks have gone back and it is ahead on the clock again. For a time that isn't a whole-day schedule's own: quiet hours ending, and the
      * first run of a task every few hours that starts at a time of day.
      */
     fun nextOnClock(minuteOfDay: Int, now: Instant, zone: ZoneId): Instant {
