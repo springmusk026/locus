@@ -169,16 +169,28 @@ jobs:
           if [ -z "$NDK_VERSION" ]; then echo "::error::No ndk = \"...\" line in gradle/libs.versions.toml."; exit 1; fi
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
 
-      # Robolectric fetches its android-all jars from Maven Central into ~/.m2 on first use; a failed
-      # fetch failed whole test classes (MavenArtifactFetcher). Cached by the dependency versions file,
-      # so a run downloads them only after a Robolectric or SDK change.
-      - name: Robolectric jars
+      # Robolectric fetches its android-all jars (one per Android version, 100 to 200 MB) from Maven Central
+      # into ~/.m2 on first use; a failed fetch fails whole test classes (MavenArtifactFetcher). The cache is
+      # named after the Android versions the tests ask for as well as the versions file: a cache is never
+      # rewritten under the same name, so a test for one more version would download its jar on every run (#909).
+      - name: Android versions the tests use
+        id: sdks
         if: matrix.robolectric
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        run: |
+          sdks=$(git grep -hoE 'sdk = \[[0-9, ]+\]' -- '*.kt' | grep -oE '[0-9]+' | sort -un | paste -sd- -)
+          if [ -z "$sdks" ]; then echo "::error::No @Config(sdk = [...]) found in the tests."; exit 1; fi
+          echo "list=$sdks" >> "$GITHUB_OUTPUT"
+
+      - name: Robolectric jars
+        id: robolectric
+        if: matrix.robolectric
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: robolectric-
+          key: robolectric-sdk${{ steps.sdks.outputs.list }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            robolectric-sdk
+            robolectric-
 
       - name: Gradle
         run: ./gradlew ${{ matrix.tasks }}
@@ -188,6 +200,15 @@ jobs:
       - name: The tests really ran
         if: matrix.ran
         run: python3 tools/check_tests_ran.py ${{ matrix.ran }}
+
+      # Saved only by the job that runs every test (another would store a cache with a jar missing), and only
+      # on main, whose caches every PR can read.
+      - name: Save the Robolectric jars
+        if: matrix.name == 'unit-tests' && github.ref == 'refs/heads/main' && steps.robolectric.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric.outputs.cache-primary-key }}
 
       # Room writes the current version's schema into core/database/schemas while compiling. An entity
       # change without a version bump rewrites the committed file here (and SchemaIdentityTest fails);

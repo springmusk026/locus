@@ -24,8 +24,7 @@ Merged since 0.6.0, for the next release:
 - Budgets count failed replies that were billed (#858), and Rewind and Undo leave a file saved by another app alone (#857).
 - The newest Claude models on Bedrock, and plain words when a cloud setup is refused (#785, #804).
 - For releases: one command for every pre-release check, a separate app for tests on a phone (#871), an update test with data, and device tests that really run (#862).
-
-Being worked on: a jump of the chat at the start and end of a reply.
+- A reply starts and ends without the chat jumping, and tests watch a streaming reply frame by frame (#910).
 
 ## Next
 
