@@ -77,6 +77,9 @@ import kotlin.coroutines.ContinuationInterceptor
  *
  * The temp directory [root] defaults to is deleted when [scope] ends (runTest's backgroundScope ends with
  * the test), and at the latest when the JVM exits. A [root] passed in is the caller's to delete.
+ *
+ * A second graph over the same [root] and [database] stands for the app started again after its process died: what
+ * was on disk and in the database is there, nothing the first graph held in memory is.
  */
 class TestGraph(
     val scope: CoroutineScope,
@@ -88,6 +91,8 @@ class TestGraph(
      * real provider and local fixture servers). With it, [http] and [requests] are unused.
      */
     realEngine: (() -> HttpClientEngine)? = null,
+    /** The database; another graph's, to start over the same storage. */
+    val database: FakeDatabase = FakeDatabase(),
 ) {
     init {
         if (ownedRoots.remove(root)) scope.coroutineContext[Job]?.invokeOnCompletion { root.deleteRecursively() }
@@ -126,7 +131,6 @@ class TestGraph(
     val httpClient = HttpClient(engine()) { expectSuccess = false }
 
     val context = TestContext(root)
-    val database = FakeDatabase()
     val settingsStore = InMemoryDataStore(settings)
     val secretStore = InMemoryDataStore(emptyMap<String, String>())
     val secrets = SecretStore(secretStore)
