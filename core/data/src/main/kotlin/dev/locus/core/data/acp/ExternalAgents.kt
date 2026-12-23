@@ -106,10 +106,10 @@ data class ExternalChatInfo(
  */
 data class ExternalActivity(val working: Boolean, val asking: Boolean) {
     companion object {
-        /** [state] as the lists show it; null when the agent is idle and needs nothing. */
+        /** [state] as the lists show it; null when the agent is idle and needs nothing. A turn cut by a drop works until reconnecting ends. */
         fun of(state: ExternalChatState): ExternalActivity? {
             val asking = state.permissions.isNotEmpty() || state.questions.any { it.waiting } || (state.phase is ExternalPhase.SignIn && state.queued != null)
-            return ExternalActivity(state.working, asking).takeIf { it.working || it.asking }
+            return ExternalActivity(state.working || (state.reconnecting && state.cutOff != null), asking).takeIf { it.working || it.asking }
         }
     }
 }
@@ -164,6 +164,8 @@ class ExternalAgents @Inject constructor(
     val turnLog: AgentTurns,
     /** The full text of items shortened for storage (docs/design/external-agents.md, "Storage"). */
     fullTexts: ExternalFullTexts,
+    /** The phone's default-network switches: an SSH agent's link is checked after each (docs/design/external-agents.md, "When the SSH connection drops"). */
+    private val networkSwitches: dev.locus.core.llm.NetworkSwitches,
 ) {
     /** Transcripts stored within their cap, and their full texts. */
     private val transcripts = ExternalTranscriptRows(dao, fullTexts, scope)
@@ -448,14 +450,7 @@ class ExternalAgents @Inject constructor(
         val check = spec.credentialCheck ?: return null
         return when (where) {
             is ExternalWhere.Phone -> signIns.signedIn(spec)
-            is ExternalWhere.Ssh -> runCatching {
-                val out = ssh.exec(where.hostId, AgentLauncher.remoteCommand("($check); echo \"$CHECK_MARK\$?\"", where.cwd), timeoutMs = CHECK_TIMEOUT_MS, maxChars = CHECK_CHARS)
-                when (out.substringAfterLast(CHECK_MARK, "").trim().substringBefore('\n').trim()) {
-                    "0" -> true
-                    "1" -> false
-                    else -> null
-                }
-            }.getOrElse { if (it is CancellationException) throw it else null }
+            is ExternalWhere.Ssh -> ssh.signedIn(where, check)
         }
     }
 
@@ -713,6 +708,7 @@ class ExternalAgents @Inject constructor(
             media = media,
             initialQueue = queues.load(chatId),
             events = extras,
+            networkSwitches = networkSwitches.generation,
         )
         extras.watch(session)
         sessions[chatId] = session
@@ -735,6 +731,8 @@ class ExternalAgents @Inject constructor(
         val session = sessions[chatId] ?: return
         leaving[chatId]?.cancel()
         leaving[chatId] = scope.launch {
+            // Reconnecting with nothing to pick up or send stops now; with a cut turn it goes on, and closes once that's saved.
+            session.leaving()
             // A message waiting for a sign-in doesn't keep the agent: it starts again after the sign-in.
             session.state.first { !it.working && it.permissions.isEmpty() && it.questions.none { q -> q.waiting } && (it.queued == null || it.phase is ExternalPhase.SignIn) && !it.connecting }
             session.close()
@@ -908,10 +906,6 @@ class ExternalAgents @Inject constructor(
     }
 
     companion object {
-        /** Marks the credential check's exit status in an SSH command's output. */
-        private const val CHECK_MARK = "@@locus-signed-in "
-        private const val CHECK_TIMEOUT_MS = 15_000L
-        private const val CHECK_CHARS = 2_000
         private const val BUFFER = 4_096
 
         /** How long the model sheet's agent states count as fresh ([refreshIfStale]). */

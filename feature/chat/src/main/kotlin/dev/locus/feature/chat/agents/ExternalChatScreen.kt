@@ -240,6 +240,7 @@ private fun externalActions(
         discard = viewModel::discardQueue,
     ),
     onDismissAttachNotice = viewModel::dismissAttachNotice,
+    cutOff = CutOffActions(onSendAgain = { viewModel.sendAgain() }, onDismiss = { viewModel.dismissCutOff() }),
     quotes = viewModel.quoteActions(),
 )
 

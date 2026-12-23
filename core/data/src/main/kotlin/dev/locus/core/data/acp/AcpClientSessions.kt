@@ -107,3 +107,16 @@ suspend fun AcpClient.setConfigOption(sessionId: String, option: AcpConfigOption
     ).obj()
     return result?.get("configOptions")?.let { AcpConfigOption.parseAll(it) }
 }
+
+/**
+ * Picks session [sessionId] up again in [cwd]: session/load when [load] (its replay comes as updates first), else
+ * session/resume; timed for chat [chatId]'s timing lines.
+ */
+internal suspend fun AcpClient.reopen(chatId: String, sessionId: String, cwd: String, load: Boolean, timeout: Duration?): AcpSessionStart =
+    AcpTimings.time(chatId, if (load) "session/load" else "session/resume") { if (load) loadSession(sessionId, cwd, timeout) else resumeSession(sessionId, cwd, timeout) }
+
+/**
+ * Whether picking a session up again uses session/load: when the agent has it, and either the replay is wanted
+ * ([replay]: there's no transcript here yet, or what a turn cut by a drop missed) or it can't resume.
+ */
+internal fun AcpAgentInfo?.loads(replay: Boolean): Boolean = this?.loadSession == true && (replay || !resumeSession)

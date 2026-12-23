@@ -13,6 +13,7 @@ import dev.locus.core.data.acp.AcpToolKind
 import dev.locus.core.data.acp.AcpToolStatus
 import dev.locus.core.data.acp.ExternalAgentSession
 import dev.locus.core.data.acp.ExternalChatState
+import dev.locus.core.data.acp.ExternalCutOff
 import dev.locus.core.data.acp.ExternalFailure
 import dev.locus.core.data.acp.ExternalItem
 import dev.locus.core.data.acp.ExternalPermission
@@ -354,5 +355,39 @@ class AgentVoiceTest {
         assertEquals(setOf("question_0_custom"), fill.cleared)
         val typed = mapOf("urgent" to AcpElicitValue.Bool(true), "question_0_custom" to AcpElicitValue.Text("MySQL"))
         assertEquals(mapOf("urgent" to AcpElicitValue.Bool(true), "question_0" to AcpElicitValue.Text("sqlite")), VoiceSuggestion(1, fill).applyTo(typed))
+    }
+
+    // ------------------------------------------------------------ a dropped SSH connection
+
+    private val reconnecting = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.RECONNECTING)
+    private val dropped = arrayOf(user(), ExternalItem.Agent("a1", "Looking at the build."), ExternalItem.Notice("n2", ExternalItem.Notice.Kind.DROPPED))
+
+    @Test
+    fun `reconnecting with a cut turn says so and still runs, so voice neither ends the turn nor listens`() {
+        val view = agentVoiceView(state(*dropped, phase = reconnecting).copy(cutOff = ExternalCutOff("fix it")), name)
+        assertEquals("Reconnecting to Claude Code", view.activity)
+        assertTrue(view.running)
+        assertNull(view.ending)
+        assertNull(view.blocked)
+    }
+
+    @Test
+    fun `an idle reconnect says so without running`() {
+        val view = agentVoiceView(state(user(), ExternalItem.Agent("a1", "Done."), phase = reconnecting), name)
+        assertEquals("Reconnecting to Claude Code", view.activity)
+        assertFalse(view.running)
+    }
+
+    @Test
+    fun `once reconnected, or given up, the cut turn ends with the word to check it first`() {
+        val words = "The connection dropped during this turn. Check it in the chat before you send it again."
+        val back = agentVoiceView(state(*dropped, ExternalItem.Notice("n3", ExternalItem.Notice.Kind.RESUMED)).copy(cutOff = ExternalCutOff("fix it")), name)
+        assertFalse(back.running)
+        assertEquals(words, back.ending)
+        val gaveUp = agentVoiceView(state(*dropped, phase = ExternalPhase.Offline(ExternalProblem.SshDropped)).copy(cutOff = ExternalCutOff("fix it")), name)
+        assertEquals(words, gaveUp.ending)
+        assertEquals(VoiceFix.RECONNECT, gaveUp.blocked?.fix)
+        // Dismissed, it's said no more.
+        assertNull(agentVoiceView(state(*dropped, ExternalItem.Notice("n3", ExternalItem.Notice.Kind.RESUMED)), name).ending)
     }
 }

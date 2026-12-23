@@ -2393,7 +2393,16 @@
     <string name="external_problem_timeout_body">%1$s started but didn\'t answer in time.</string>
     <string name="external_problem_ssh_title">Couldn\'t reach %1$s</string>
     <string name="external_problem_dropped_title">The connection to %1$s dropped</string>
-    <string name="external_problem_dropped_body">%1$s stopped with it. Reconnect to go on.</string>
+    <string name="external_problem_dropped_body">Locus stopped trying to reconnect. Reconnect to try again.</string>
+    <string name="external_connecting_reconnecting">Reconnecting to %1$s…</string>
+    <string name="external_notice_dropped">The connection dropped during this turn</string>
+    <string name="external_notice_resumed_without_missed">This agent can\'t send what it did while the connection was down</string>
+    <string name="external_cut_off_title">The connection dropped during this turn</string>
+    <string name="external_cut_off_body">%1$s may have done part of it. Check what it did above before you send it again, so nothing runs twice.</string>
+    <string name="external_cut_off_send_again">Send again</string>
+    <string name="external_cut_off_dismiss">Dismiss</string>
+    <string name="agent_voice_reconnecting">Reconnecting to %1$s</string>
+    <string name="agent_voice_dropped">The connection dropped during this turn. Check it in the chat before you send it again.</string>
     <string name="external_problem_version_title">Another protocol version</string>
     <string name="external_problem_version_body">%1$s speaks version %2$d of the Agent Client Protocol; Locus speaks version 1. Update it, or Locus.</string>
     <string name="external_problem_failed_title">%1$s couldn\'t start</string>

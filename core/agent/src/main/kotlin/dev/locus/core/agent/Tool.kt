@@ -162,8 +162,11 @@ enum class ReviewerClearance {
     USER_ONLY,
 }
 
-/** Raised by tools for expected failures (bad path, file missing); reported to the model, not crashed on. */
-class ToolException(message: String) : Exception(message)
+/**
+ * Raised by tools for expected failures (bad path, file missing); reported to the model, not crashed on. Open, so a
+ * caller can tell kinds apart (an SSH machine that refused, rather than one that can't be reached).
+ */
+open class ToolException(message: String) : Exception(message)
 
 interface Tool {
     val spec: ToolSpec

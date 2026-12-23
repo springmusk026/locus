@@ -467,6 +467,12 @@ class ExternalChatViewModel @AssistedInject constructor(
 
     fun dismissFailure() = session.value?.dismissFailure()
 
+    /** Sends the message of the turn the connection dropped in again, as a new message ([ExternalChatState.cutOff]). */
+    fun sendAgain() = session.value?.sendAgain()
+
+    /** Closes the banner of the turn the connection dropped in. */
+    fun dismissCutOff() = session.value?.dismissCutOff()
+
     /** Starts the agent without Locus's sign-in check, for when the user knows it's signed in another way. */
     fun tryAnyway() = session.value?.reconnect(anyway = true)
 

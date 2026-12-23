@@ -92,3 +92,13 @@ internal fun ExternalChatState.drained(now: Long): Pair<ExternalChatState, Exter
     val (t, message) = transcript.withQueued(going)
     return afterSending().copy(transcript = t, phase = ExternalPhase.Working(now)) to message
 }
+
+/**
+ * The waiting message ([ExternalChatState.queued]) didn't go: [outgoing] (or, for a retry or a sign-in that requeued
+ * without a message of its own, the last bubble) becomes [ExternalChatState.unsent], its bubbles marked not sent.
+ */
+internal fun ExternalChatState.notSent(outgoing: ExternalUnsent?): ExternalChatState {
+    val bubble = transcript.items.lastOrNull { it is ExternalItem.User } as ExternalItem.User?
+    val kept = outgoing ?: bubble?.let { ExternalUnsent(listOf(it.key), it.text, blocks = queuedBlocks) }
+    return copy(queued = null, queuedBlocks = emptyList(), unsent = kept ?: unsent, transcript = transcript.markNotSent(kept?.keys.orEmpty(), notSent = true))
+}

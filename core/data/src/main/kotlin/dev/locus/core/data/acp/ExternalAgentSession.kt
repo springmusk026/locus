@@ -1,6 +1,7 @@
 package dev.locus.core.data.acp
 
 import dev.locus.core.agent.ToolException
+import dev.locus.core.data.ssh.SshRefusedException
 import dev.locus.core.linux.LinuxNotInstalledException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableJob
@@ -10,12 +11,14 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -59,6 +62,12 @@ interface ExternalSessionEvents {
 /** Starts an agent's program: in Locus's Linux, over SSH, or a fake in tests. */
 fun interface ExternalLauncher {
     suspend fun launch(command: String, where: ExternalWhere, scope: CoroutineScope): AcpTransport
+
+    /**
+     * Stops [program], an agent a dropped connection left running on the machine [where] ([ExternalReconnect]), before the
+     * chat starts its agent again; throws when the machine can't be reached or refuses.
+     */
+    suspend fun stopLeft(program: RemoteProgram, where: ExternalWhere.Ssh) = Unit
 }
 
 /** Where an external chat's transcript and session id are kept. */
@@ -88,6 +97,7 @@ interface ExternalFiles {
  *
  * - [send] while offline starts the agent and sends once it's ready; [reconnect] picks the session up
  *   again with session/load when the agent supports it, else starts a new one and says so.
+ * - An SSH connection that drops is reconnected by itself ([ExternalReconnect]), its link watched ([ExternalLinkWatch]).
  * - [stop] sends session/cancel, answers waiting permission requests "cancelled" (the spec requires it),
  *   and if the agent hasn't ended the turn within [stopGrace], stops its program.
  * - [close] stops the program (the chat was left with nothing running, or deleted).
@@ -133,6 +143,10 @@ class ExternalAgentSession(
     initialQueue: List<ExternalQueued> = emptyList(),
     /** The chat's title, receipts and project, kept by [ExternalAgents]; nothing in tests that don't need them. */
     private val events: ExternalSessionEvents = ExternalSessionEvents.NONE,
+    /** The phone's default-network switches ([dev.locus.core.llm.NetworkSwitches.generation]): an SSH link is checked after each. */
+    private val networkSwitches: StateFlow<Long> = MutableStateFlow(0L),
+    /** The SSH link's checks and the reconnect's pauses. */
+    private val linkTimings: ExternalLinkTimings = ExternalLinkTimings(),
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
     // A message left not sent last time is still not sent (its bubbles are marked in the saved transcript).
@@ -151,6 +165,11 @@ class ExternalAgentSession(
     private val switches = ExternalSessionSwitches(scope, _state)
     private val outbox = ExternalOutbox(chatId, scope, _state, store, clock, persistTranscript = { persistNow() })
     private val questionDesk = ExternalQuestionDesk { qs -> _state.update { it.copy(questions = qs) } }
+    private val reconnect: ExternalReconnect = ExternalReconnect(
+        scope, _state, where, launcher, networkSwitches, linkTimings, onBusy,
+        attempt = { quiet = true; start() }, stopAttempt = { connectJob?.cancelAndJoin(); if (_state.value.reconnecting) quietly(client) }, giveUp = { offline(ExternalProblem.SshDropped) },
+        relaunch = { turn -> connectJob.let { before -> connectJob = scope.launch { before?.cancelAndJoin(); reconnect.run(turn) } } }, saved = { outbox.save(); scope.launch { persistNow() } },
+    )
 
     /** The reply and thought being streamed, joined before they reach [_state] ([ExternalChunks]). */
     private val chunks = ExternalChunks(_state, scope)
@@ -198,6 +217,7 @@ class ExternalAgentSession(
     fun connect() = connect(onOpen = false)
 
     private fun connect(onOpen: Boolean) {
+        reconnect.waiting()
         if (client?.connection?.isOpen == true || connectJob?.isActive == true) return
         quiet = onOpen
         connectJob = scope.launch { start() }
@@ -206,11 +226,13 @@ class ExternalAgentSession(
     /**
      * The chat opened: the agent starts in the background, picking the session up again, so the user never has to
      * press Reconnect for it. Not when it's running or starting, waits for a sign-in, or stopped with a problem
-     * (that stays, with its own action, until the user acts on it).
+     * (that stays, with its own action, until the user acts on it), except a dropped SSH connection or a machine that
+     * couldn't be reached: those reconnect by themselves again.
      */
     fun connectOnOpen() {
         val phase = _state.value.phase
         if (phase is ExternalPhase.Offline && phase.problem == null) connect(onOpen = true)
+        if (phase is ExternalPhase.Offline && where.reconnectsAfter(phase.problem) && connectJob?.isActive != true) reconnect.again()
     }
 
     /** Set by [reconnect] with `anyway`: the next start doesn't ask [signedIn] first (Locus's check may be wrong). */
@@ -222,10 +244,12 @@ class ExternalAgentSession(
      * without checking the sign-in first, for when the user knows better than the check.
      */
     fun reconnect(anyway: Boolean = false) {
-        scope.launch {
+        reconnect.control {
+            // While reconnecting: from the first try again, the foreground service still held.
+            val again = reconnect.handOver()
             shutdown()
             skipCheck = anyway
-            connect(onOpen = false)
+            if (again) reconnect.again() else connect(onOpen = false)
         }
     }
 
@@ -316,12 +340,10 @@ class ExternalAgentSession(
      */
     private fun ExternalChatState.queuedUnsent(): ExternalChatState {
         if (queued == null) return this
-        val bubble = transcript.items.lastOrNull { it is ExternalItem.User } as ExternalItem.User?
-        // A retry or a sign-in requeues without a message of its own: then it's the last bubble.
-        val kept = outgoing ?: bubble?.let { ExternalUnsent(listOf(it.key), it.text, blocks = queuedBlocks) }
-        outgoing = null
-        persistSoon()
-        return copy(queued = null, queuedBlocks = emptyList(), unsent = kept ?: unsent, transcript = transcript.markNotSent(kept?.keys.orEmpty(), notSent = true))
+        return notSent(outgoing).also {
+            outgoing = null
+            persistSoon()
+        }
     }
 
     /** Stop: cancels the turn; stops the program if the agent doesn't end it in time. Queued messages stay, held back. */
@@ -332,7 +354,10 @@ class ExternalAgentSession(
 
     private fun stopTurn() {
         val phase = _state.value.phase
-        if (phase is ExternalPhase.Connecting || _state.value.queued != null) {
+        // Cancel while reconnecting: it ends as giving up does.
+        if (reconnect.active) {
+            reconnect.cancel()
+        } else if (phase is ExternalPhase.Connecting || _state.value.queued != null) {
             _state.update { it.queuedUnsent().holdQueue() }
             scope.launch { shutdown() }
             return
@@ -451,6 +476,7 @@ class ExternalAgentSession(
     /** [close], then ends everything this session runs. */
     suspend fun dispose() {
         close()
+        reconnect.busy.release()
         scope.cancel()
     }
 
@@ -462,40 +488,62 @@ class ExternalAgentSession(
         val check = !skipCheck
         skipCheck = false
         // runCatching: opening the session fails in many ways (timeout, the agent ending); all are reported, not thrown.
-        runCatching { openSession(c, check, announce) }.exceptionOrNull()?.let { e -> if (e is CancellationException) throw e else failed(e, c) }
+        runCatching { openSession(c, check, announce) }.exceptionOrNull()?.let { e -> if (e is CancellationException) throw e else lost(e, c) }
         AcpTimings.log(chatId, "ready", (System.nanoTime() - began) / AcpTimings.NANOS_PER_MS, _state.value.phase::class.simpleName.orEmpty())
     }
 
     /** Starts the agent's program and does the handshake; null (with the chat's problem shown) when either fails. */
     private suspend fun launchAndGreet(): AcpClient? {
         closing = false
-        _state.update { it.copy(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.STARTING)) }
-        // runCatching: a launch fails in many ways (Linux, SSH, the program); each becomes the chat's problem.
-        val transport = runCatching { AcpTimings.time(chatId, "spawn") { launcher.launch(spec.launchCommand(where), where, scope) } }.getOrElse { e ->
+        step(ExternalPhase.Connecting.Step.STARTING)
+        // runCatching: a launch fails in many ways (Linux, SSH, the program); each becomes the chat's problem. A program a
+        // dropped connection left running is stopped first.
+        val transport = runCatching { reconnect.stopLeft(); AcpTimings.time(chatId, "spawn") { launcher.launch(spec.launchCommand(where), where, scope) } }.getOrElse { e ->
             if (e is CancellationException) throw e
-            offline(launchProblem(e, where))
+            if (!(reconnect.active && worthRetry(e))) offline(launchProblem(e, where))
             return null
         }
-        val c = AcpClient(transport, scope, Host(), files = files != null, terminalAuth = where is ExternalWhere.Phone, terminals = terminalStarter != null, elicitation = true)
+        val watch = (where as? ExternalWhere.Ssh)?.let { ExternalLinkWatch(transport, networkSwitches, _state.map { s -> s.working }, linkTimings) }
+        val c = AcpClient(watch ?: transport, scope, Host(), files = files != null, terminalAuth = where is ExternalWhere.Phone, terminals = terminalStarter != null, elicitation = true)
         client = c
         terminals = terminalStarter?.let { starter -> ExternalTerminals(scope, starter, where.cwd, blockReason, onChange = ::terminalChanged) }
         c.start()
+        val watching = watch?.let { w -> scope.launch { w.run() } }
         scope.launch {
             val end = c.connection.awaitEnd()
+            watching?.cancel()
             if (client === c) ended(end, transport)
         }
         // runCatching: the handshake's failures (timeout, version, the agent ending) are all reported, not thrown.
         return runCatching {
-            _state.update { it.copy(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.HANDSHAKE)) }
+            step(ExternalPhase.Connecting.Step.HANDSHAKE)
             val info = AcpTimings.time(chatId, "initialize") { c.initialize(handshakeTimeout) }
             _state.update { it.copy(agent = info, steering = ExternalSteering.of(info, spec.id)) }
             c
         }.getOrElse { e ->
             if (e is CancellationException) throw e
-            failed(e, c)
+            lost(e, c)
             null
         }
     }
+
+    /** [e] ended a start: a drop, or while reconnecting a failure worth another try ([worthRetry]), stops [c] quietly; anything else is the chat's problem. */
+    private suspend fun lost(e: Throwable, c: AcpClient) {
+        val dropped = e is AcpClosedException && reconnectAfter(e.end, c.transport)
+        if (dropped || (reconnect.active && worthRetry(e))) quietly(c) else failed(e, c)
+    }
+
+    /** Stops [c] without a word: its end isn't the chat's (an attempt that failed, a start a drop took over). */
+    private suspend fun quietly(c: AcpClient?) {
+        if (client === c) client = null
+        c?.let { withContext(NonCancellable) { runCatching { it.stop() } } }
+    }
+
+    /** The connection running [transport] ended with [end]: a drop turns the chat to reconnecting by itself (true). */
+    private fun reconnectAfter(end: AcpEnd?, transport: AcpTransport) = !closing && reconnect.dropped(end, transport.program, outgoing, turnJob)
+
+    /** The chat is at [step] of starting; while reconnecting it says only that, whatever the attempt is doing. */
+    private fun step(step: ExternalPhase.Connecting.Step) = _state.update { it.copy(phase = ExternalPhase.Connecting(if (it.reconnecting) ExternalPhase.Connecting.Step.RECONNECTING else step)) }
 
     /**
      * session/load when there is one to resume and the agent can, else session/new; then the queued prompt.
@@ -504,7 +552,7 @@ class ExternalAgentSession(
      * while the agent isn't signed in is a sign-in too, not a broken agent.
      */
     private suspend fun openSession(c: AcpClient, check: Boolean, announce: Boolean = true) {
-        _state.update { it.copy(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.SESSION)) }
+        step(ExternalPhase.Connecting.Step.SESSION)
         val info = _state.value.agent
         val previous = sessionId
         val why = if (check) signInFirst(where, info, { AcpTimings.time(chatId, "auth-check") { signedIn() } }, spec.signInOptional) { AcpTimings.time(chatId, "auth/status") { c.authStatus(AUTH_STATUS_TIMEOUT) } } else null
@@ -546,20 +594,18 @@ class ExternalAgentSession(
     private suspend fun resume(c: AcpClient, info: AcpAgentInfo?, previous: String, announce: Boolean): AcpSessionStart? {
         val waiting = outgoing?.keys.orEmpty().toSet()
         val empty = _state.value.transcript.items.all { it.key in waiting }
-        val load = info?.loadSession == true && (empty || info.resumeSession != true)
+        // After a drop that cut a turn, session/load whenever the agent has it: its replay has what was missed.
+        val replay = empty || reconnect.pickUp
+        val load = info.loads(replay)
         replayed = 0
         replaying = true
-        if (empty && load) {
-            history = ExternalReplay()
-            _state.update { it.copy(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.HISTORY)) }
-        }
+        if (replay && load) history = ExternalReplay()
+        if (empty && load) step(ExternalPhase.Connecting.Step.HISTORY)
         val began = System.nanoTime()
         return try {
-            val method = if (load) "session/load" else "session/resume"
-            val opened = runCatching {
-                AcpTimings.time(chatId, method) { if (load) c.loadSession(previous, where.cwd, sessionTimeout) else c.resumeSession(previous, where.cwd, sessionTimeout) }
-            }
-            opened.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            val opened = runCatching { c.reopen(chatId, previous, where.cwd, load, sessionTimeout) }
+            // Not a new session in place of one the agent may still have: what that would lose is the user's.
+            opened.exceptionOrNull()?.let { if (it is CancellationException || reconnect.keepsSession(it, empty)) throw it }
             opened.getOrNull()?.also { resumed(empty, load, announce) }
         } finally {
             endReplay(began)
@@ -569,6 +615,8 @@ class ExternalAgentSession(
     /** The session was picked up: a note when that's news, or the replayed history as the transcript. */
     private fun resumed(empty: Boolean, load: Boolean, announce: Boolean) {
         when {
+            // What the cut turn did while the connection was down, merged in; never shown as the replay comes.
+            !empty && reconnect.pickUp -> history.let { replay -> _state.update { it.copy(transcript = reconnect.pickedUp(it.transcript, replay?.result()?.takeIf { load })) } }
             !empty -> if (announce) add(ExternalItem.Notice.Kind.RESUMED)
             // A session picked from the agent's list that it can't replay: say its messages aren't shown.
             !load -> add(ExternalItem.Notice.Kind.RESUMED_WITHOUT_HISTORY)
@@ -597,8 +645,8 @@ class ExternalAgentSession(
         c.newSession(where.cwd, sessionTimeout).also { if (previous != null) add(ExternalItem.Notice.Kind.NEW_SESSION) }
     } catch (e: AcpException) {
         when {
-            wantsSignIn(e) -> signIn(info)
-            noFreeModels(e) -> signIn(info, ExternalPhase.SignIn.Why.NO_FREE_MODELS, stop = true)
+            spec.wantsSignIn(e, signedIn) -> signIn(info)
+            spec.noFreeModels(e, signedIn) -> signIn(info, ExternalPhase.SignIn.Why.NO_FREE_MODELS, stop = true)
             else -> throw e
         }
         null
@@ -608,23 +656,6 @@ class ExternalAgentSession(
         signIn(info, ExternalPhase.SignIn.Why.TIMED_OUT, stop = true, stderr = c.stderrTail())
         null
     }
-
-    /**
-     * Whether an error from the agent means "sign in": ACP's auth_required code, and either the agent's words
-     * say so ([AcpException.mentionsSignIn]) or Locus's check finds no sign-in. A -32000 about something else
-     * from an agent that is signed in (Kiro's "temporarily suspended") is the agent's error, not a sign-in.
-     */
-    private suspend fun wantsSignIn(e: AcpException): Boolean =
-        e.code == AcpException.AUTH_REQUIRED && (e.mentionsSignIn || (!spec.signInOptional && signedIn() == false))
-
-    /**
-     * Whether an agent that needs no sign-in ([ExternalAgentSpec.signInOptional]) failed session/new for want of a model
-     * it can use without one: OpenCode's "No models are available" (-32603, anomalyco/opencode v2.5.1
-     * packages/cli/src/acp/catalog.ts) when its free models are gone or turned off, and it isn't signed in.
-     */
-    private suspend fun noFreeModels(e: AcpException): Boolean =
-        spec.signInOptional && (e.message.orEmpty() + " " + e.data?.toString().orEmpty()).contains(NO_MODELS, ignoreCase = true) &&
-            signedIn() == false
 
     /** Sends the message the agent last answered with an error again ([ExternalChatState.failed]). */
     fun retry() {
@@ -644,6 +675,15 @@ class ExternalAgentSession(
     /** Closes the error banner ([ExternalChatState.failed]); the notice stays in the transcript. */
     fun dismissFailure() = _state.update { it.copy(failed = null) }
 
+    /** Sends the message of the turn the connection dropped in ([ExternalChatState.cutOff]) again, as a new message of its own. */
+    fun sendAgain() = _state.value.cutOff.let { cut -> if (cut != null) send(cut.text, cut.blocks, cut.attachments) }
+
+    /** Closes the banner of the turn the connection dropped in; the notice stays in the transcript. */
+    fun dismissCutOff() = _state.update { it.copy(cutOff = null) }
+
+    /** The chat was left: reconnecting with no cut turn to pick up and no message waiting stops now (nothing would use it). */
+    fun leaving() = if (reconnect.active && !reconnect.pickUp && _state.value.queued == null) stop() else Unit
+
     /**
      * Shows the sign-in. [stop]: the agent's program is stopped first (it was waiting for a sign-in rather
      * than answering, or Locus's check found none); signing in then starts it again. The queued message stays.
@@ -661,8 +701,9 @@ class ExternalAgentSession(
         // Set before the turn's coroutine runs, so a Stop straight away waits for this prompt.
         val first = Job().also { promptEnd = it }
         val firstTurn = turnLog.start(_state.value)
-        turnJob = scope.launch {
-            onBusy(true)
+        // Held before this returns (a reconnect lets its own hold go right after) and, ATOMIC, always let go at the end.
+        onBusy(true)
+        turnJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.ATOMIC) {
             try {
                 // A turn that ends with messages queued goes straight on with them: still busy, no "finished" between.
                 var next: ExternalUnsent? = turn(c, id, ExternalUnsent(emptyList(), text, blocks = blocks), drained = false, firstTurn, first)
@@ -691,11 +732,12 @@ class ExternalAgentSession(
             return outbox.turnEnded(stop, current = client === c).also { outgoing = it }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: AcpClosedException) {
+        } catch (e: AcpClosedException) {
             // The connection's end is reported by its watcher; a Stop that had to end the program is still a Stop.
             outcome = turnLog.closed(turn)
-            // Queued messages the agent died before answering at all didn't reach it, as far as anyone can tell: Not sent.
-            if (drained) _state.update { it.unanswered(message) }
+            // Queued messages the agent died before answering at all didn't reach it, as far as anyone can tell: Not sent. After a
+            // drop over SSH nobody can tell ([ExternalReconnect]), and the foreground service is held from here.
+            if (!reconnect.cutBy(e.end) && drained) _state.update { it.unanswered(message) }
         } catch (e: AcpException) {
             outcome = dev.locus.core.model.TaskOutcome.FAILED to (ExternalFailure.readable(e.message.orEmpty()).ifBlank { null })
             turnFailed(e, message.wire, message.blocks)
@@ -708,7 +750,7 @@ class ExternalAgentSession(
 
     /** The agent answered the prompt with an error: a sign-in (the message goes again after it), or its words with Retry. */
     private suspend fun turnFailed(e: AcpException, text: String, blocks: List<AcpPromptBlock>) {
-        if (wantsSignIn(e)) {
+        if (spec.wantsSignIn(e, signedIn)) {
             // The message goes again once the user has signed in, and the queue after it.
             _state.update { it.copy(transcript = it.transcript.settle(), queued = text, queuedBlocks = blocks) }
             signIn(_state.value.agent)
@@ -751,31 +793,20 @@ class ExternalAgentSession(
         client = null
         cancelPermissions()
         scope.launch { closeTerminals() }
+        // An attempt to reconnect sees its own connection's end; a drop reconnects by itself.
+        if (reconnect.active || reconnectAfter(end, transport)) return
         if (closing || end == AcpEnd.Stopped) {
-            _state.update { it.copy(phase = ExternalPhase.Offline(), transcript = it.transcript.settle()) }
+            _state.update { it.copy(phase = ExternalPhase.Offline(), transcript = it.transcript.settle()).holdQueue() }
         } else {
             val problem = problemOf(end, transport.stderrTail())
-            _state.update { s ->
-                s.copy(
-                    phase = ExternalPhase.Offline(problem),
-                    transcript = if (s.transcript.items.isEmpty()) s.transcript else s.transcript.settle().notice(ExternalItem.Notice.Kind.ENDED, endDetail(end)),
-                ).queuedUnsent().holdQueue()
-            }
+            _state.update { it.endedWith(problem, endDetail(end)).queuedUnsent().holdQueue() }
         }
-        if (closing || end == AcpEnd.Stopped) _state.update { it.holdQueue() }
         outbox.save()
         scope.launch { persistNow() }
     }
 
     private suspend fun failed(e: Throwable, c: AcpClient? = client) {
-        val tail = c?.stderrTail().orEmpty()
-        val problem = when (e) {
-            is AcpTimeoutException -> ExternalProblem.Timeout(tail, e.method)
-            is TimeoutCancellationException -> ExternalProblem.Timeout(tail)
-            is AcpVersionException -> ExternalProblem.Version(e.version)
-            is AcpClosedException -> problemOf(e.end, e.stderrTail)
-            else -> ExternalProblem.Failed(e.message ?: e::class.simpleName.orEmpty(), tail)
-        }
+        val problem = failureProblem(e, c?.stderrTail().orEmpty())
         shutdown()
         offline(problem)
     }
@@ -816,19 +847,10 @@ class ExternalAgentSession(
     private suspend fun closeTerminals() {
         val t = terminals ?: return
         terminals = null
-        val ended = t.closeAll()
-        if (ended.isEmpty()) return
-        _state.update { s -> s.copy(transcript = ended.fold(s.transcript) { tr, v -> tr.withTerminal(v) }, terminals = s.terminals - ended.map { it.id }.toSet()) }
+        t.closeAll().takeIf { it.isNotEmpty() }?.let { ended -> _state.update { it.withEnded(ended) } }
     }
 
-    private fun add(kind: ExternalItem.Notice.Kind, detail: String? = null) {
-        _state.update { s ->
-            // One "picked up again" or "new session" note in a row says it all: a second would only repeat it.
-            val last = s.transcript.items.lastOrNull() as? ExternalItem.Notice
-            val repeat = last != null && last.kind == kind && kind in SESSION_NOTES && last.detail == detail
-            if (repeat) s else s.copy(transcript = s.transcript.notice(kind, detail))
-        }
-    }
+    private fun add(kind: ExternalItem.Notice.Kind) = _state.update { it.copy(transcript = it.transcript.noted(kind)) }
 
     private fun persistSoon() {
         if (persistJob?.isActive == true) return
@@ -851,14 +873,7 @@ class ExternalAgentSession(
             // The agent's name for the session counts however it comes, replayed or live: it's what the agent lists.
             if (update is AcpUpdate.Title) events.titled(this@ExternalAgentSession, update.title)
             // A replayed session's old usage says nothing about the plan now.
-            if (!replaying) {
-                when (update) {
-                    is AcpUpdate.Usage -> update.planLimit?.let { onQuota(QuotaSignal.Window(it)) }
-                    is AcpUpdate.PlanLimit -> onQuota(QuotaSignal.Window(update.window))
-                    is AcpUpdate.Metering -> onQuota(QuotaSignal.Credits(update.credits))
-                    else -> Unit
-                }
-            }
+            if (!replaying) QuotaSignal.of(update)?.let(onQuota)
             if (replaying) replayed++
             // A replay Locus already has the transcript of changes nothing shown: its files aren't saved again.
             if (replaying && history == null && update.shown) return
@@ -884,33 +899,11 @@ class ExternalAgentSession(
             }
             // More of the message being written waits to be joined: not a transcript copy and a state change per chunk.
             if (chunks.held(update)) return
-            _state.update { s ->
-                when (update) {
-                    is AcpUpdate.ModeChanged -> s.copy(modes = s.modes?.with(update.modeId))
-                    is AcpUpdate.Commands -> s.copy(commands = update.commands)
-                    is AcpUpdate.ConfigOptions -> s.copy(options = update.options)
-                    else -> s.copy(transcript = s.transcript.apply(update))
-                }
-            }
+            _state.update { it.with(update) }
             if (update is AcpUpdate.ToolCall || update is AcpUpdate.ToolCallUpdate || update is AcpUpdate.AgentFile) persistSoon()
         }
 
-        /** An update that goes into the transcript, not the mode switcher, the commands or the options. */
-        private val AcpUpdate.shown: Boolean
-            get() = this !is AcpUpdate.ModeChanged && this !is AcpUpdate.Commands && this !is AcpUpdate.ConfigOptions
-
-        private fun saved(update: AcpUpdate): AcpUpdate = when (update) {
-            is AcpUpdate.AgentFile -> update.copy(file = save(update.file))
-            is AcpUpdate.ToolCall -> if (update.call.content.any { it.inline }) update.copy(call = update.call.copy(content = update.call.content.map(::save))) else update
-            is AcpUpdate.ToolCallUpdate -> if (update.patch.content.orEmpty().any { it.inline }) update.copy(patch = update.patch.copy(content = update.patch.content?.map(::save))) else update
-            else -> update
-        }
-
-        private val AcpToolContent.inline get() = this is AcpToolContent.File && file.inline
-
-        private fun save(content: AcpToolContent): AcpToolContent = if (content is AcpToolContent.File && content.file.inline) AcpToolContent.File(save(content.file)) else content
-
-        private fun save(file: ExternalFile): ExternalFile = if (!file.inline) file else media?.save(chatId, file) ?: file.copy(data = null, text = null)
+        private fun saved(update: AcpUpdate): AcpUpdate = update.savedBy(media, chatId)
 
         override suspend fun requestPermission(request: AcpPermissionRequest): String? {
             // The card shows the call as it stands: what the agent already said about it, with this request's details.
@@ -946,10 +939,8 @@ class ExternalAgentSession(
 
         override suspend fun writeTextFile(sessionId: String, path: String, content: String) {
             val f = files ?: throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: fs/write_text_file")
-            if (f.asksFirst(where.cwd, path)) {
-                val call = AcpToolCall("locus-write-${writes.incrementAndGet()}", path, AcpToolKind.EDIT, AcpToolStatus.PENDING, listOf(AcpToolContent.Diff(path, null, content)), listOf(AcpLocation(path)))
-                val options = listOf(AcpPermissionOption(ALLOW, ALLOW, AcpOptionKind.ALLOW_ONCE), AcpPermissionOption(REJECT, REJECT, AcpOptionKind.REJECT_ONCE))
-                if (permissionDesk.ask(call, options, fromLocus = true) != ALLOW) throw AcpException(AcpException.INTERNAL_ERROR, "The user didn't allow writing $path.")
+            if (f.asksFirst(where.cwd, path) && !permissionDesk.allowsWrite("locus-write-${writes.incrementAndGet()}", path, content)) {
+                throw AcpException(AcpException.INTERNAL_ERROR, "The user didn't allow writing $path.")
             }
             val turn = _state.value.transcript.turnKey ?: "agent"
             f.write(chatId, where.cwd, path, content, turn, "acp-write-${writes.incrementAndGet()}")
@@ -964,11 +955,7 @@ class ExternalAgentSession(
         /** Kiro's own notification with the turn's context use and the credits it cost (kiro.dev/docs/cli/acp). */
         const val KIRO_METADATA = "_kiro.dev/metadata"
 
-        /** OpenCode's session/new error when it has no model to use ([noFreeModels]). */
-        private const val NO_MODELS = "No models are available"
 
-        /** Notes about the session itself, not said twice in a row ([add]). */
-        private val SESSION_NOTES = setOf(ExternalItem.Notice.Kind.RESUMED, ExternalItem.Notice.Kind.NEW_SESSION)
 
         /** The agent's word that a link opened from a question is done (protocol/v1/elicitation, "URL completion"). */
         const val ELICITATION_COMPLETE = "elicitation/complete"
@@ -987,10 +974,19 @@ private const val NOT_FOUND = 127
 /** 128 + SIGSYS (31): seccomp refused a system call ("Bad system call"). */
 private const val SIGSYS_EXIT = 159
 
+/** What a start or a session that failed with [e] means for the user; [tail] is the end of the agent's stderr. */
+private fun failureProblem(e: Throwable, tail: String): ExternalProblem = when (e) {
+    is AcpTimeoutException -> ExternalProblem.Timeout(tail, e.method)
+    is TimeoutCancellationException -> ExternalProblem.Timeout(tail)
+    is AcpVersionException -> ExternalProblem.Version(e.version)
+    is AcpClosedException -> agentProblemOf(e.end, e.stderrTail)
+    else -> ExternalProblem.Failed(e.message ?: e::class.simpleName.orEmpty(), tail)
+}
+
 /** Why the agent's program didn't start, for the user. */
 private fun launchProblem(e: Throwable, where: ExternalWhere): ExternalProblem = when {
     e is LinuxNotInstalledException -> ExternalProblem.LinuxMissing(e.unavailableReason)
-    e is ToolException && where is ExternalWhere.Ssh -> ExternalProblem.SshFailed(e.message.orEmpty())
+    e is ToolException && where is ExternalWhere.Ssh -> ExternalProblem.SshFailed(e.message.orEmpty(), refused = e is SshRefusedException)
     e is ToolException -> ExternalProblem.Failed(e.message.orEmpty())
     else -> ExternalProblem.Failed(e.message ?: e::class.simpleName.orEmpty())
 }
