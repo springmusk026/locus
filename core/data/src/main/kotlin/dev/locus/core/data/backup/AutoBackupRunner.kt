@@ -3,8 +3,13 @@ package dev.locus.core.data.backup
 import dev.locus.core.datastore.AutoBackupPassword
 import dev.locus.core.datastore.AutoBackupStore
 import dev.locus.core.model.AutoBackupOutcome
+import dev.locus.core.model.AutoBackupSettings
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -88,8 +93,14 @@ class AutoBackupRunner(
     /** One run at a time in the process: the periodic job and Back up now never write at once. */
     private val lock = Mutex()
 
-    /** [attempt] counts from 0, as WorkManager's `runAttemptCount` does. Another run under way: [AutoBackupRun.Retry]. */
-    suspend fun run(attempt: Int = 0): AutoBackupRun {
+    /** Whether this run's file is whole: a stop after that lost nothing. */
+    @Volatile private var whole = false
+
+    /**
+     * [attempt] counts from 0, as WorkManager's `runAttemptCount` does. Another run under way: [AutoBackupRun.Retry].
+     * [outOfTime] is asked when the job is stopped: whether that was for the time Android gives background work.
+     */
+    suspend fun run(attempt: Int = 0, outOfTime: () -> Boolean = { false }): AutoBackupRun {
         if (!lock.tryLock()) return AutoBackupRun.Retry
         try {
             val settings = store.current()
@@ -97,10 +108,32 @@ class AutoBackupRunner(
             return when {
                 !settings.enabled || uri == null -> AutoBackupRun.Done
                 busy() -> AutoBackupRun.Retry
-                else -> attemptBackup(uri, settings.keep, attempt)
+                else -> notingTimeLimit(outOfTime) { attemptBackup(uri, settings.keep, attempt) }
             }
         } finally {
             lock.unlock()
+        }
+    }
+
+    /**
+     * [backup], with a stop for time recorded and told (#906): what a stopped job returns is ignored, so without this the
+     * same backup could be cut off every night without a word. It's noted at the stop, beside [backup], which may need a
+     * while to see it: Android may freeze or end the process by then. A stop for any other reason (unplugged, picked up) is
+     * tried again as before.
+     */
+    private suspend fun notingTimeLimit(outOfTime: () -> Boolean, backup: suspend () -> AutoBackupRun): AutoBackupRun = coroutineScope {
+        whole = false
+        val watch = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                if (outOfTime() && !whole) withContext(NonCancellable) { record(Step(AutoBackupOutcome.OutOfTime)) }
+            }
+        }
+        try {
+            backup()
+        } finally {
+            watch.cancel()
         }
     }
 
@@ -137,6 +170,7 @@ class AutoBackupRunner(
             val created = folder.create(name).also { file = it }
             writer.write(created::output, password)
             file = null
+            whole = true
             // Recorded in the same update that clears the note: a kill between the two can't lose it.
             store.update { it.copy(writing = null, writingIn = null, checking = null).withRecorded(uri, listOf(name)) }
             prune(folder, uri, keep, name)
@@ -177,6 +211,7 @@ class AutoBackupRunner(
 
     private suspend fun record(step: Step) {
         val now = clock()
+        val before = store.current()
         store.update {
             it.copy(
                 lastRunAt = now,
@@ -185,13 +220,18 @@ class AutoBackupRunner(
                 lastSuccessAt = if (step.outcome == AutoBackupOutcome.Success) now else it.lastSuccessAt,
             )
         }
-        if (step.outcome == AutoBackupOutcome.Success) alerts.clear() else alerts.failed(step.outcome, step.message)
+        if (step.outcome == AutoBackupOutcome.Success) alerts.clear() else if (!toldToday(before, step, now)) alerts.failed(step.outcome, step.message)
         // Without a readable password every run would fail and notify again: stop until it's entered again.
         if (step.outcome == AutoBackupOutcome.KeyLost || step.outcome == AutoBackupOutcome.PasswordNeeded) stopSchedule()
     }
 
+    /** Android starts a job stopped for time again and again: one notice a day is enough. */
+    private fun toldToday(before: AutoBackupSettings, step: Step, now: Long): Boolean =
+        step.outcome == AutoBackupOutcome.OutOfTime && before.lastOutcome == step.outcome && before.lastRunAt?.let { it / MILLIS_PER_DAY } == now / MILLIS_PER_DAY
+
     companion object {
         const val MAX_ATTEMPTS = 3
+        private const val MILLIS_PER_DAY = 86_400_000L
         private const val MILLIS_PER_SECOND = 1000L
 
         private fun describe(e: Throwable) = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName

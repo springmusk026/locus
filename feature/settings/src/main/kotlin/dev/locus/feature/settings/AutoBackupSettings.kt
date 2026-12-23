@@ -254,6 +254,8 @@ private fun AutoBackupProblem(state: AutoBackupUiState, actions: AutoBackupActio
             (stringResource(R.string.settings_backup_try_again) to actions.onBackUpNow)
         AutoBackupOutcome.KeyUnavailable -> stringResource(R.string.settings_auto_backup_key_unavailable) to
             (stringResource(R.string.settings_backup_try_again) to actions.onBackUpNow)
+        AutoBackupOutcome.OutOfTime -> stringResource(R.string.settings_auto_backup_out_of_time) to
+            (stringResource(R.string.settings_backup_try_again) to actions.onBackUpNow)
         AutoBackupOutcome.Success, null -> return
     }
     val lost = state.lastOutcome == AutoBackupOutcome.KeyLost || state.lastOutcome == AutoBackupOutcome.PasswordNeeded

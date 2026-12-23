@@ -82,10 +82,13 @@ class AuditRedactor(vaultValues: Collection<String> = emptyList()) {
         /**
          * [value] through [scrub] with secret query values and the password in an address taken out first and last, as
          * the Activity log shows free text ([text]): each becomes [replacement], or the label of its kind when null. Query
-         * values go first, so `&token=…` says it was a query value rather than a credential by its name.
+         * values go first, so `&token=…` says it was a query value rather than a credential by its name. Each pattern
+         * runs only on text with the signs every match of it has (#906): `?` or `&` and `=`; `://` and `@`.
          */
         fun withAddressSecrets(value: String, replacement: String?, scrub: (String) -> String): String {
-            val out = scrub(QUERY_SECRET.replace(value) { m -> m.groupValues[1] + (replacement ?: label(QUERY)) })
+            val query = '=' in value && ('?' in value || '&' in value)
+            val out = scrub(if (query) QUERY_SECRET.replace(value) { m -> m.groupValues[1] + (replacement ?: label(QUERY)) } else value)
+            if ("://" !in out || '@' !in out) return out
             return URL_PASSWORD.replace(out) { m -> m.groupValues[1] + ":" + (replacement ?: label(URL_CREDENTIAL)) + "@" }
         }
 

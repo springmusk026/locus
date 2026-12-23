@@ -1730,6 +1730,7 @@
     <string name="settings_auto_backup_enter_password">Digitar senha</string>
     <string name="settings_auto_backup_failed">Não foi possível gravar o último backup automático.</string>
     <string name="settings_auto_backup_key_unavailable">O armazenamento de chaves do celular não estava pronto, então o último backup automático não foi feito. O Locus tenta de novo no próximo backup.</string>
+    <string name="settings_auto_backup_out_of_time">O Android interrompeu o último backup automático porque ele demorou demais. Seus backups anteriores foram mantidos, e o Locus tenta de novo mais tarde. Se isso continuar, use Fazer backup agora, no topo desta tela, e deixe a tela aberta até terminar: assim não há limite de tempo.</string>
     <string name="settings_auto_backup_save_failed">Não foi possível salvar as configurações de backup automático. Tente de novo.</string>
     <string name="settings_auto_backup_notifications_off">As notificações do Locus estão desativadas, então um backup com falha aparece só aqui.</string>
     <string name="settings_auto_backup_folder_refused">O Locus não conseguiu manter o acesso a essa pasta. Escolha outra.</string>

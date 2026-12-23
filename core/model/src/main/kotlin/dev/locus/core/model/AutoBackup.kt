@@ -19,6 +19,9 @@ enum class AutoBackupOutcome {
     /** The phone's key store wasn't ready (a passing Keystore error); tried again at the next backup. */
     KeyUnavailable,
 
+    /** Android stopped it before it was done, for the time it gives background work (about 10 minutes); tried again later. */
+    OutOfTime,
+
     /** Anything else, with [AutoBackupSettings.lastMessage] saying what. */
     Failed,
 }

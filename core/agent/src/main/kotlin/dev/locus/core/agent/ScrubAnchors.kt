@@ -11,9 +11,9 @@ import dev.locus.core.model.SplitSecrets
  * it contains (case is ignored): `bearer`, `key`, `token`, `sk-`, `eyJ`, `://`… The Activity log's own rules have
  * theirs ([REDACTOR]). Each vault value adds its longest run of printable ASCII characters other than `"`, `\` and `/`, which JSON escaping
  * can't change; a value without such a run of [MIN_RUN] makes every text a yes. So does text with a `\u` or `\/` escape, a
- * character a person can't see ([SplitSecrets]), a letter Android's case folding matches ([UNICODE_FOLDS]), and a run
+ * character a person can't see ([SplitSecrets]), a letter Android's case folding matches ([AnchorMachine.FOLDED]), and a run
  * of eight or more digits before `:` (a Telegram bot token).
- * One pass over the text, whatever the number of anchors (an Aho-Corasick automaton over ASCII).
+ * One pass over the text, whatever the number of anchors ([AnchorMachine]).
  */
 class ScrubAnchors(known: Collection<String> = emptyList()) {
     private val runs: List<String> = known.flatMap { SecretScrubber.candidates(it) }.filter { it.isNotBlank() }.map(::longestRun)
@@ -21,95 +21,14 @@ class ScrubAnchors(known: Collection<String> = emptyList()) {
     /** A vault value with no run long enough to look for: every text may hold it. */
     private val always = runs.any { it.length < MIN_RUN }
 
-    private val machine = Machine(FIXED + runs.filter { it.length >= MIN_RUN }.map { Anchor(it) })
+    private val machine = AnchorMachine(FIXED + runs.filter { it.length >= MIN_RUN }.map { Anchor(it) }, digitBits = 1, escapes = true)
 
     /** False only when neither [SecretScrubber.scrub] nor [AuditRedactor] would change [text], or any JSON it is part of. */
-    fun mayHold(text: String): Boolean = always || machine.finds(text) || SplitSecrets.hasInvisible(text)
-
-    /** A word to look for; [bounded] ones only where no ASCII letter, digit or `_` touches them on either side. */
-    internal class Anchor(text: String, val bounded: Boolean = false) {
-        val text: String = text.lowercase()
-    }
-
-    /** The anchors as one automaton: a state per prefix, each with its next state for every ASCII character. */
-    private class Machine(anchors: List<Anchor>) {
-        private val next = mutableListOf(IntArray(ASCII))
-        private val ends = mutableListOf<List<Anchor>>(emptyList())
-
-        init {
-            anchors.forEach(::add)
-            link()
-        }
-
-        private fun add(anchor: Anchor) {
-            var state = 0
-            for (c in anchor.text) {
-                val code = c.code.takeIf { it < ASCII } ?: return
-                if (next[state][code] == 0) {
-                    next += IntArray(ASCII)
-                    ends += emptyList<Anchor>()
-                    next[state][code] = next.size - 1
-                }
-                state = next[state][code]
-            }
-            ends[state] = ends[state] + anchor
-        }
-
-        /** Breadth first, each state's missing moves become its longest proper suffix's, and it ends what that one ends. */
-        private fun link() {
-            val fail = IntArray(next.size)
-            val queue = ArrayDeque<Int>()
-            for (code in 0 until ASCII) next[0][code].takeIf { it != 0 }?.let(queue::addLast)
-            while (queue.isNotEmpty()) {
-                val state = queue.removeFirst()
-                ends[state] = ends[state] + ends[fail[state]]
-                for (code in 0 until ASCII) {
-                    val to = next[state][code]
-                    if (to == 0) {
-                        next[state][code] = next[fail[state]][code]
-                    } else {
-                        fail[to] = next[fail[state]][code]
-                        queue.addLast(to)
-                    }
-                }
-            }
-        }
-
-        fun finds(text: String): Boolean {
-            var state = 0
-            var digits = 0
-            var found = false
-            var i = 0
-            while (!found && i < text.length) {
-                val c = text[i]
-                found = (c == ':' && digits >= TELEGRAM_DIGITS) || always(text, i, c)
-                digits = if (c in '0'..'9') digits + 1 else 0
-                val code = (if (c in 'A'..'Z') c + CASE else c).code
-                state = if (code < ASCII) next[state][code] else 0
-                found = found || ends[state].any { !it.bounded || bounded(text, i, it.text.length) }
-                i++
-            }
-            return found
-        }
-
-        /** A `\u` or `\/` escape, or a letter Android's case folding matches: always looked at. */
-        private fun always(text: String, i: Int, c: Char): Boolean =
-            c in UNICODE_FOLDS || (c == '\\' && text.getOrNull(i + 1).let { it == 'u' || it == 'U' || it == '/' })
-
-        private fun bounded(text: String, end: Int, length: Int): Boolean =
-            !word(text.getOrNull(end - length)) && !word(text.getOrNull(end + 1))
-
-        /** ASCII only: a pattern's `\b` sees at least these boundaries, so a bounded anchor is never missed. */
-        private fun word(c: Char?) = c != null && (c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_')
-    }
+    fun mayHold(text: String): Boolean = always || machine.scan(text) != 0 || SplitSecrets.hasInvisible(text)
 
     companion object {
         /** A vault value's run shorter than this is too common to look for: its value makes every text a yes. */
         const val MIN_RUN = 4
-
-        private const val ASCII = 128
-        private const val CASE = 'a' - 'A'
-        private const val TELEGRAM_DIGITS = 8
 
         /** The longest run of printable ASCII characters JSON never escapes in [value]. */
         internal fun longestRun(value: String): String =
@@ -118,17 +37,11 @@ class ScrubAnchors(known: Collection<String> = emptyList()) {
         /** Printable ASCII JSON never escapes: everything but a quote, a backslash and a slash (`\/`, which is always looked at). */
         private val RUN = Regex("""[!#-.0-\[\]-~]+""")
 
-        /**
-         * Letters a case-insensitive pattern matches on Android, whose regex folds case across Unicode, but this automaton
-         * doesn't: the long s (U+017F, as `s`) and the Kelvin sign (U+212A, as `k`). Text with either is always looked at.
-         */
-        private val UNICODE_FOLDS = charArrayOf('\u017F', '\u212A')
-
         private fun words(vararg text: String) = text.map { Anchor(it) }
 
         /**
          * For each of [SecretScrubber.RULES], by its pattern, words every match contains. The Telegram token's is the
-         * run of digits before `:`, which [Machine.finds] counts itself.
+         * run of digits before `:`, which [AnchorMachine] counts itself.
          */
         internal val BY_PATTERN: Map<String, List<Anchor>> = mapOf(
             SecretScrubber.BEARER.pattern to words("bearer", "basic"),
@@ -164,7 +77,7 @@ class ScrubAnchors(known: Collection<String> = emptyList()) {
             "kindOfKey" to words("authorization", "cookie", "passw", "passphrase", "card", "token", "secret", "key", "credential", "signature", "session") +
                 listOf("pass", "pin", "otp", "cvv", "cvc", "sig").flatMap { listOf(Anchor("$it\""), Anchor("$it\\")) },
             "formField" to words("passw", "passcode", "one-time", "one time", "cvv", "cvc", "card", "security code") +
-                listOf(Anchor("pin", bounded = true), Anchor("otp", bounded = true)),
+                listOf(Anchor("pin", Then.Alone), Anchor("otp", Then.Alone)),
         )
 
         private val QUERY_NAMES get() = listOf(

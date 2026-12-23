@@ -363,6 +363,7 @@
     <string name="data_auto_backup_password_needed">尚未保存备份密码。请在“设置 → 备份与恢复”中输入。</string>
     <string name="data_auto_backup_failed_text">无法写入上次自动备份。</string>
     <string name="data_auto_backup_key_unavailable">手机的密钥库尚未就绪，因此自动备份没有运行。Locus 会在下次备份时重试。</string>
+    <string name="data_auto_backup_out_of_time">自动备份耗时过长，已被 Android 停止。之前的备份仍然保留，Locus 稍后会重试。</string>
     <string name="data_notif_packages_done">软件包已重新安装</string>
     <plurals name="data_notif_packages_failed">
         <item quantity="other">%1$d 个软件包无法安装</item>

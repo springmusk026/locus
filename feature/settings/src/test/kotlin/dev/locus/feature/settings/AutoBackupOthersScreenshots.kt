@@ -34,6 +34,9 @@ class AutoBackupOthersScreenshots : ScreenshotTest() {
 
     @Test fun running() = snap("settings-backup-auto-others-running", heightDp = 2600, content = page(on.copy(running = true)))
 
+    /** Android stopped the last one for time (#906): what happened, and that the earlier copies are kept. */
+    @Test fun outOfTime() = snap("settings-backup-auto-out-of-time", heightDp = 2600, content = page(on.copy(lastOutcome = AutoBackupOutcome.OutOfTime, otherBackups = 0)))
+
     @Test fun confirm() = snap("settings-backup-auto-others-confirm", heightDp = 900) {
         OtherBackupsSheet(on.copy(askingOthers = 4), onConfirm = {}, onDismiss = {})
     }
