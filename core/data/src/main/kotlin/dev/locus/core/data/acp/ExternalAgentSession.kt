@@ -814,6 +814,9 @@ class ExternalAgentSession(
         return sessionId?.let { id -> titleNotes.push { c.setTitle(id, title, sessionTimeout) } }
     }
 
+    /** Runs [block] for as long as this session lives (until [dispose]). */
+    fun launchWhileOpen(block: suspend CoroutineScope.() -> Unit): Job = scope.launch(block = block)
+
     private suspend fun ended(end: AcpEnd?, transport: AcpTransport) {
         client = null
         val parked = transport.kept?.parked
