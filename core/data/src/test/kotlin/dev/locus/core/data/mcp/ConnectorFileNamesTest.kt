@@ -22,6 +22,12 @@ class ConnectorFileNamesTest {
     }
 
     @Test
+    fun `an emoji stays whole next to an encoded character`() {
+        assertEquals("my cat\uD83D\uDE00.txt", ConnectorFileNames.clean("my%20cat\uD83D\uDE00.txt"))
+        assertEquals("\uD83D\uDE00 caf\u00E9 100%.txt", ConnectorFileNames.clean("\uD83D\uDE00%20caf%C3%A9 100%.txt"))
+    }
+
+    @Test
     fun `no dots that climb, no leading dots, no runs of dots`() {
         assertEquals(ConnectorFileNames.FALLBACK, clean(".."))
         assertEquals(ConnectorFileNames.FALLBACK, clean("."))

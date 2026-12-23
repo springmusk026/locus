@@ -130,6 +130,16 @@ class OutboundLinkPropertyTest {
         assertEquals("", problems.joinToString("\n"))
     }
 
+    /** #867: a backslash stays after marks that end an address, so each character is tried before one, and each flag that keeps its tags. */
+    @Test
+    fun `no character before a backslash makes an address, nor does a flag`() {
+        val chars = (32..126).toList() + LinkTextGenerator.FOLDING + LinkTextGenerator.INVISIBLE
+        val problems = chars.distinct().parallelStream().flatMap { c -> ESCAPED_PLACES.stream().map { it.replace("*", Character.toString(c)) } }
+            .map { problem(it) }.filter { it != null }.limit(SHOWN.toLong()).toList()
+        assertEquals("", problems.joinToString("\n"))
+        check(FLAGS.flatMap { flag -> PLACES.map { it.replace("*", flag) } })
+    }
+
     @Test
     fun `no generated text leaves an address`() {
         val each = CASES / PARTS
@@ -161,6 +171,15 @@ class OutboundLinkPropertyTest {
         const val DEFAULT_CASES = 40_000
         val CASES = System.getenv("LOCUS_LINK_SAFE_CASES")?.toIntOrNull() ?: DEFAULT_CASES
         val SEED = System.getenv("LOCUS_LINK_SAFE_SEED")?.toLongOrNull() ?: 826L
+
+        /** Where a character (`*`) is tried before a backslash. */
+        val ESCAPED_PLACES = listOf(
+            "evil*\\.com/c", "*\\.evil.com/c", "evil.*\\.com", "https:*\\//evil.com", "https*\\://evil.com", "https:/*\\/evil.com",
+            "https://example.com*\\.evil.com/c", "https://example.com*\\@evil.com/c", "https://example.com/a*\\.evil.com", "203.0*\\.113.7",
+        )
+        val FLAGS = listOf("gbeng", "gbsct", "gbwls", "ev.il").map { region ->
+            Character.toString(0x1F3F4) + region.map { Character.toString(0xE0000 + it.code) }.joinToString("") + Character.toString(0xE007F)
+        }
 
         /** Seeds that hold no address as written. */
         val SAFE_AS_WRITTEN = setOf("build.gradle.kts", "src/Main.kt:42", "evil\u2025com")

@@ -145,6 +145,21 @@ class OutboundFoldedTest {
         "\u201C.gitignore\u201D", "wait\u2026what", "wait\u2025what", "file\uFF1A\u62A5\u544A",
     )
 
+    /** #867: code, Windows paths and the flags of England, Scotland and Wales are sent as they are. */
+    @Test
+    fun `backslashes in code and paths stay, and so do region flags`() {
+        val flags = listOf("gbeng", "gbsct", "gbwls").joinToString(" ") { region ->
+            Character.toString(0x1F3F4) + region.map { Character.toString(0xE0000 + it.code) }.joinToString("") + Character.toString(0xE007F)
+        }
+        listOf(
+            "split(\"\\\\.\")", "split(\"\\.\")", "\\d+\\.\\d+", "[0-9]*\\.[0-9]+", "^(a|b)\\.(c|d)$", "..\\..\\build", "'\\/'", flags, "Go $flags!",
+        ).forEach { assertEquals(it, OutboundText.neutralise(it, trusted)) }
+        // An escaped dot in a name is still read as a dot, and tags that make no flag still go.
+        assertEquals("evil[.]com/x", OutboundText.neutralise("evil\\.com/x", trusted))
+        val hidden = Character.toString(0x1F3F4) + "evil.com".map { Character.toString(0xE0000 + it.code) }.joinToString("") + Character.toString(0xE007F)
+        assertEquals(Character.toString(0x1F3F4), OutboundText.neutralise(hidden, trusted))
+    }
+
     @Test
     fun `folded characters count by what they fold to`() {
         for ((row, hosts, sent) in rows) {

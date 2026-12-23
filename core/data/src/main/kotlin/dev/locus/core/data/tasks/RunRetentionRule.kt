@@ -1,6 +1,7 @@
 package dev.locus.core.data.tasks
 
 import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Date
@@ -50,12 +51,29 @@ fun hasRunDate(title: String, locale: Locale = Locale.getDefault()): Boolean {
 /** [text] with each number as one 0 and each space alike: "12/1/26, 9:00 AM" is "0/0/0, 0:0 AM". */
 private fun shape(text: String) = text.replace(NUMBER, "0").replace(SPACE, " ")
 
-/** The shapes [locale]'s short date and time takes over a day and a year (day periods, and month names where it has them). */
+/**
+ * The shapes [locale]'s short date and time takes over a day and a year (day periods, and month names where it has them),
+ * with a 12-hour and a 24-hour clock: Android writes the one set on the phone, which can change after a run.
+ */
 private fun dateShapes(locale: Locale): Set<String> {
     val format = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, locale)
     val day = LocalDateTime.of(2026, 1, 1, 0, 0)
     val times = (0L until 24L).map(day::plusHours) + (1L until 12L).map(day::plusMonths)
-    return times.mapTo(HashSet()) { shape(format.format(Date.from(it.atZone(ZoneId.systemDefault()).toInstant()))) }
+    val dates = times.map { Date.from(it.atZone(ZoneId.systemDefault()).toInstant()) }
+    val formats = listOf(format) + (format as? SimpleDateFormat)?.let { f -> otherClock(f.toPattern()).map { SimpleDateFormat(it, locale) } }.orEmpty()
+    return formats.flatMapTo(HashSet()) { f -> dates.map { shape(f.format(it)) } }
+}
+
+private val DAY_PERIOD = Regex("[\\s\\u00A0\\u202F\\u2009]*[aB]+[\\s\\u00A0\\u202F\\u2009]*")
+private val TIME = Regex("[Hk]+[^A-Za-z']*m+")
+
+/** [pattern] with the other clock: without its day period, or with one after or before the time, as locales write it. */
+private fun otherClock(pattern: String): List<String> = when {
+    'h' in pattern || 'K' in pattern -> listOf(pattern.replace(DAY_PERIOD, " ").trim().replace('h', 'H').replace('K', 'H'))
+    else -> TIME.find(pattern)?.let { time ->
+        val twelve = time.value.replace('H', 'h').replace('k', 'h')
+        listOf("$twelve a", "a $twelve", "a$twelve").map { pattern.replaceRange(time.range, it) }
+    }.orEmpty()
 }
 
 /** The choices the task sheet offers for [dev.locus.core.model.ScheduledTask.keepRuns]: the last 10, 50 or 200, or all (0). */
