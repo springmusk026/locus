@@ -166,6 +166,8 @@ class ExternalAgents @Inject constructor(
     fullTexts: ExternalFullTexts,
     /** The phone's default-network switches: an SSH agent's link is checked after each (docs/design/external-agents.md, "When the SSH connection drops"). */
     private val networkSwitches: dev.locus.core.llm.NetworkSwitches,
+    /** The runs of agents that outlive their SSH connection (docs/design/external-agents.md, "Keeping the turn alive"). */
+    private val keptRuns: KeptStore,
 ) {
     /** Transcripts stored within their cap, and their full texts. */
     private val transcripts = ExternalTranscriptRows(dao, fullTexts, scope)
@@ -173,8 +175,10 @@ class ExternalAgents @Inject constructor(
     /** The work around each chat's turns: title, receipt, project recency. */
     private val extras = AgentChatExtras(titles, turnLog, projects, conversations, scope)
 
+    private val kept = KeptChats(keptRuns, transcripts)
+
     /** Starts agents' programs; a fake in tests. */
-    internal var launcher: ExternalLauncher = AgentLauncher(linux, ssh)
+    internal var launcher: ExternalLauncher = AgentLauncher(linux, ssh, KeptOverSsh(ssh, keptRuns, networkSwitches.generation, scope, { dev.locus.core.model.AgentAwayLimit.of(settings.current().agentAwayHours) }))
     private val files: ExternalFiles = ProjectFiles(workspace, changes)
     private val terminals: TerminalStarter = LinuxTerminalStarter(linux)
     private val media: ExternalMediaSink = WorkspaceMediaSink(workspace)
@@ -678,10 +682,7 @@ class ExternalAgents @Inject constructor(
         val row = transcripts.row(chatId) ?: return@withLock null
         val s = settings.current()
         val spec = AgentCatalog.find(row.agentId, s.customAgents) ?: return@withLock null
-        val where = row.hostId?.let { hostId ->
-            val host = s.sshHosts.firstOrNull { it.id == hostId }
-            ExternalWhere.Ssh(hostId, host?.alias ?: hostId, row.cwd)
-        } ?: ExternalWhere.Phone(row.cwd.removePrefix(ProjectFiles.GUEST_ROOT).trim('/'))
+        val where = row.where(s.sshHosts)
         val projectId = conversations.get(chatId)?.projectId
         // Unreadable: the chat shows as not found rather than opening empty and saving that over it.
         val initial = transcripts.initial(chatId, row) ?: return@withLock null
@@ -709,6 +710,7 @@ class ExternalAgents @Inject constructor(
             initialQueue = queues.load(chatId),
             events = extras,
             networkSwitches = networkSwitches.generation,
+            savedRun = kept.of(chatId, initial),
         )
         extras.watch(session)
         sessions[chatId] = session
@@ -758,8 +760,9 @@ class ExternalAgents @Inject constructor(
         // Out of the open sessions before it stops, so its stopping isn't taken for a turn that ended (a "finished" notice).
         val session = sessions.remove(chatId)
         opened.value = sessions.toMap()
-        session?.dispose()
+        session?.dispose() ?: kept.stop(chatId, launcher)
         queues.save(chatId, emptyList())
+        keptRuns.save(chatId, 0, null)
         runs.busy(chatId, false)
         conversations.delete(chatId)
         transcripts.forget(chatId) { agentFiles.forget(chatId) }
@@ -903,6 +906,8 @@ class ExternalAgents @Inject constructor(
         override suspend fun saveSession(chatId: String, sessionId: String?) = dao.setSession(chatId, sessionId, System.currentTimeMillis())
 
         override suspend fun saveQueue(chatId: String, queue: List<ExternalQueued>) = queues.save(chatId, queue)
+
+        override suspend fun saveKept(chatId: String, number: Long, run: KeptRun?) = keptRuns.save(chatId, number, run)
     }
 
     companion object {
@@ -975,3 +980,7 @@ class ExternalAgents @Inject constructor(
         }
     }
 }
+
+/** Where the chat's agent runs, a machine by its name among [hosts]. */
+private fun dev.locus.core.database.ExternalAgentChatEntity.where(hosts: List<dev.locus.core.model.SshHost>): ExternalWhere =
+    hostId?.let { id -> ExternalWhere.Ssh(id, hosts.firstOrNull { it.id == id }?.alias ?: id, cwd) } ?: ExternalWhere.Phone(cwd.removePrefix(ProjectFiles.GUEST_ROOT).trim('/'))

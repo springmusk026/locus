@@ -26,6 +26,16 @@ internal class ExternalPermissionDesk(private val state: MutableStateFlow<Extern
         }
     }
 
+    /** The agent's own [request]. The card shows the call as it stands: what the agent already said about it, with this request's details. */
+    suspend fun ask(request: AcpPermissionRequest): String? {
+        var shown: AcpToolCall? = null
+        state.update { s ->
+            val t = s.transcript.upsertTool(request.toolCall.id) { old -> (old?.apply(request.toolCall) ?: request.toolCall.toCall()).also { shown = it } }
+            s.copy(transcript = t)
+        }
+        return ask(shown ?: request.toolCall.toCall(), request.options, fromLocus = false)
+    }
+
     /** Locus's own question before the agent writes [content] to [path], a file that steers it or the project's tools ([id]: the card's call). */
     suspend fun allowsWrite(id: String, path: String, content: String): Boolean {
         val call = AcpToolCall(id, path, AcpToolKind.EDIT, AcpToolStatus.PENDING, listOf(AcpToolContent.Diff(path, null, content)), listOf(AcpLocation(path)))

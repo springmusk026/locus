@@ -41,6 +41,12 @@ sealed interface ExternalProblem {
     /** The SSH connection dropped while the agent ran, and reconnecting didn't work for a few minutes ([ExternalReconnect]). */
     data object SshDropped : ExternalProblem
 
+    /**
+     * The agent may still work on the machine ([KeptTransport]), and Locus stopped trying to reach it: after the time it
+     * may work without the phone, or because the machine refused ([refused], SshService's words). Reconnect attaches again.
+     */
+    data class SshAway(val refused: String?) : ExternalProblem
+
     /** It speaks another ACP version. */
     data class Version(val version: Int) : ExternalProblem
 
@@ -166,6 +172,11 @@ data class ExternalChatState(
      * again once the session is open; any new message from the user clears it.
      */
     val cutOff: ExternalCutOff? = null,
+    /**
+     * A turn runs on the machine while the connection to it is down: the agent goes on, and Locus attaches again by itself
+     * ([KeptLink.away]). The phase stays [ExternalPhase.Working].
+     */
+    val away: Boolean = false,
 ) {
     val working: Boolean get() = phase is ExternalPhase.Working
 

@@ -59,7 +59,6 @@ internal class ExternalReconnect(
 
     /** A turn was cut by a drop and what was missed of it isn't picked up yet: the next session/load merges it. */
     @Volatile var pickUp = false
-        private set
 
     /** When the drop (or the reconnect started again) was, by [ExternalLinkTimings.now]. */
     @Volatile private var since = 0L
@@ -91,22 +90,22 @@ internal class ExternalReconnect(
     }
 
     /**
-     * The connection ended with [end] running [program], [outgoing] the message on its way: a drop turns the chat to
+     * The connection ended with [end] on [transport], [outgoing] the message on its way: a drop turns the chat to
      * reconnecting ([droppedWith]), saved, and reconnects once [turn] (the turn it cut) ended; true then. Once: false when
      * it's reconnecting already.
      */
-    fun dropped(end: AcpEnd?, program: RemoteProgram?, outgoing: ExternalUnsent?, turn: Job?): Boolean {
+    fun dropped(end: AcpEnd?, transport: AcpTransport, outgoing: ExternalUnsent?, turn: Job?): Boolean {
         var turned = false
         var cut = false
         var waiting = false
         if (where.drops(end)) {
             // An attempt's own program too, when its connection dropped as it started.
-            program?.let { left = it }
+            transport.program?.let { left = it }
             state.update { s ->
                 turned = !s.reconnecting
                 cut = (s.phase as? ExternalPhase.Working)?.stopping == false
                 waiting = s.queued != null
-                if (turned) s.droppedWith(outgoing) else s
+                if (turned) s.droppedWith(outgoing, transport.kept.whyCut()) else s
             }
         }
         if (turned) {
@@ -222,7 +221,7 @@ private fun ExternalWhere.drops(end: AcpEnd?) = this is ExternalWhere.Ssh && end
 
 /** Whether opening a chat here that stopped with [problem] reconnects by itself: a drop, or a machine that couldn't be reached. */
 internal fun ExternalWhere.reconnectsAfter(problem: ExternalProblem?): Boolean =
-    this is ExternalWhere.Ssh && (problem == ExternalProblem.SshDropped || (problem is ExternalProblem.SshFailed && !problem.refused))
+    this is ExternalWhere.Ssh && (problem == ExternalProblem.SshDropped || problem == ExternalProblem.SshAway(null) || (problem is ExternalProblem.SshFailed && !problem.refused))
 
 /** Waits [pause]; true when the phone switched networks ([this] went up) first. */
 private suspend fun StateFlow<Long>.switchedWithin(pause: Duration): Boolean {
@@ -236,18 +235,36 @@ private suspend fun StateFlow<Long>.switchedWithin(pause: Duration): Boolean {
  * by itself; one the user was stopping gets [ExternalItem.Notice.Kind.STOPPED] instead. An idle chat changes nothing
  * else. A message that waited for the session ([ExternalChatState.queued]) still waits.
  */
-internal fun ExternalChatState.droppedWith(outgoing: ExternalUnsent?): ExternalChatState {
+internal fun ExternalChatState.droppedWith(outgoing: ExternalUnsent?, why: Pair<ExternalItem.Notice.Kind, String?> = DROPPED): ExternalChatState {
     val working = phase as? ExternalPhase.Working
     val reconnecting = copy(phase = ExternalPhase.Connecting(ExternalPhase.Connecting.Step.RECONNECTING)).holdQueue()
     return when {
         working == null -> reconnecting
         working.stopping -> reconnecting.copy(transcript = transcript.settle().notice(ExternalItem.Notice.Kind.STOPPED))
-        else -> reconnecting.copy(transcript = transcript.settle().notice(ExternalItem.Notice.Kind.DROPPED), cutOff = cutOffOf(outgoing))
+        else -> reconnecting.copy(transcript = transcript.settle().notice(why.first, why.second), cutOff = cutOffOf(outgoing))
     }
 }
 
+private val DROPPED = ExternalItem.Notice.Kind.DROPPED to null
+
+/** Why a turn was cut, as its notice says it: the connection, or the machine that stopped a kept agent. */
+private fun KeptLink?.whyCut(): Pair<ExternalItem.Notice.Kind, String?> = when (this?.stopped) {
+    KeptStop.LIMIT -> ExternalItem.Notice.Kind.KEPT_LIMIT to this.limit.inWholeHours.toString()
+    KeptStop.DISK -> ExternalItem.Notice.Kind.KEPT_DISK to null
+    null -> DROPPED
+}
+
+/**
+ * A turn that ran on a kept agent when Android ended Locus can't be attached to again: it's a turn cut by a drop, so the
+ * session's start that follows picks up what was missed.
+ */
+internal fun ExternalReconnect.lostTurn(state: MutableStateFlow<ExternalChatState>) {
+    pickUp = true
+    state.update { it.copy(transcript = it.transcript.settle().notice(ExternalItem.Notice.Kind.DROPPED), cutOff = it.cutOffOf(null)) }
+}
+
 /** The cut turn's message: [outgoing] when Locus has it, else the last bubble (Retry sends without one). */
-private fun ExternalChatState.cutOffOf(outgoing: ExternalUnsent?): ExternalCutOff {
+internal fun ExternalChatState.cutOffOf(outgoing: ExternalUnsent?): ExternalCutOff {
     val keys = outgoing?.keys?.takeIf { it.isNotEmpty() } ?: listOfNotNull(transcript.turnKey)
     val bubbles = transcript.items.filterIsInstance<ExternalItem.User>().filter { it.key in keys }
     return ExternalCutOff(outgoing?.text ?: bubbles.joinToString("\n\n") { it.text }, outgoing?.blocks.orEmpty(), bubbles.flatMap { it.attachments })
