@@ -346,11 +346,17 @@ class TaskRepository(
      * of two workers starting the same task at once, exactly one gets it. Null when another live run holds
      * it; otherwise the claim, with the stale marker it replaced, if any, for the caller to close.
      */
-    suspend fun claim(id: String, workId: String, now: Long): RunClaim? {
-        val before = dao.claimRun(id, workId, now, staleBefore = now - ScheduledRun.MARKER_STALE.inWholeMilliseconds) ?: return null
-        val replaced = before.marker()?.takeIf { it.workId != workId && it.conversationId.isNotEmpty() }
-        return RunClaim(replaced)
+    suspend fun claim(id: String, workId: String, now: Long): RunClaim? = locked(id) {
+        dao.claimRun(id, workId, now, staleBefore = now - ScheduledRun.MARKER_STALE.inWholeMilliseconds)?.let { before ->
+            RunClaim(before.marker()?.takeIf { it.workId != workId && it.conversationId.isNotEmpty() })
+        }
     }
+
+    /**
+     * Runs [body], a retry closing its earlier attempt, under [id]'s lock, which [claim] takes too: no other run can take
+     * the task over between its look at the marker and its writes. [body] calls nothing that takes the lock itself.
+     */
+    internal suspend fun <T> closing(id: String, body: suspend () -> T): T = locked(id, body)
 
     /**
      * Records the chat [workId]'s claimed run sends its prompt to, just before it goes out: from then on a

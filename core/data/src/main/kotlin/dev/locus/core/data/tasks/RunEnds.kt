@@ -26,8 +26,13 @@ internal class RunEnds(private val tasks: TaskRepository, private val records: R
      */
     suspend fun retried(taskId: String, title: String, workId: String, fromEvent: Boolean, notify: (EngineText, String, String) -> Unit): RunReport? {
         val chat = records?.sentChat(workId) ?: return null
+        return tasks.closing(taskId) { close(taskId, title, workId, chat, fromEvent, notify) }
+    }
+
+    /** [retried] for a run that sent its prompt in [chat], under the task's lock: no run takes the task over meanwhile. */
+    private suspend fun close(taskId: String, title: String, workId: String, chat: String, fromEvent: Boolean, notify: (EngineText, String, String) -> Unit): RunReport {
         val ours = tasks.marker(taskId)?.takeIf { it.workId == workId }
-        val end = records.read(workId)
+        val end = records?.read(workId)
         val report = when {
             end != null -> end.also { if (ours != null) completeRecorded(taskId, ours) }
             ours != null -> closeInterrupted(taskId, title, ours, notify)

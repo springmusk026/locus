@@ -183,7 +183,7 @@ the first attempt of each period and 1 or more on every retry of the same one
 ([`WorkerWrapper.kt`](https://raw.githubusercontent.com/androidx/androidx/androidx-main/work/work-runtime/src/main/java/androidx/work/impl/WorkerWrapper.kt):
 `trySetRunning` counts up, `resetPeriodic` sets it back). A first attempt therefore drops whatever is recorded under its
 id, before anything else. A retry that finds a record sends nothing and reports it (`RunEnds.retried`). It writes to the
-task's row only while the marker is still its own, so it never covers a newer run. Records go after 30 days, since a phone
+task's row only while the marker is still its own, under the lock a run claims the task with, so it never covers a newer run. Records go after 30 days, since a phone
 that was off can retry days later.
 
 The steps in order, and what a process death right after each one leaves. "Reports" means the retry returns what the run
@@ -211,14 +211,15 @@ What is still lost:
 - A death in steps 1 and 2 ends an occurrence that may have cost nothing. Sending again could pay twice, so it isn't sent.
 - A death between a new period's start and the drop of the last period's record (the worker's first line) makes that
   period's retry report the last one: one period is skipped, never sent twice.
-- A record that can't be written (a full disk) leaves only the marker, as before.
+- On a full disk: a record that can't be written leaves only the marker, as before, and a time that can't be saved holds
+  until Locus restarts, when the older one is back.
 - A run that failed before its prompt went out can be tried again by a retry: nothing was paid for.
 
 ### One lock per task
 
 `TaskLocks` has one lock per task, held by `TaskRepository` around everything that reads the row and then changes the
 schedule: create, edit, conditions, pause, delete, a restore's cancel and reschedule, a run's hand-off to its next one
-and the start-up check. Whichever comes first, the other sees all of it, so a time saved as a run ends always wins. In the hand-off
+and the start-up check. A run's claim and a retry closing its earlier attempt take it too. Whichever comes first, the other sees all of it, so a time saved as a run ends always wins. In the hand-off
 (`ScheduleKeeper.handOff`):
 
 - The task is off, gone or started by events, or this work was cancelled: nothing.
@@ -228,7 +229,7 @@ and the start-up check. Whichever comes first, the other sees all of it, so a ti
   time the worker was given.
 
 The locked sections run off the main thread, because the slot is written through to disk (`commit`): WorkManager must
-never hold a run whose time isn't saved.
+never hold a run whose time isn't saved, short of a full disk.
 
 ### The start-up check
 

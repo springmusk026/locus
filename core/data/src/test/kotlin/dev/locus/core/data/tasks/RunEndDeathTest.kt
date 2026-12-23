@@ -113,12 +113,14 @@ class RunEndDeathTest(private val kind: Kind, private val step: Step) {
         }
     }
 
+    private val die: suspend () -> Unit = { throw ProcessDeath() }
+
     /** The first attempt, up to [step], where the process dies. */
     private suspend fun dieAt(f: TaskWorkerFixture, input: androidx.work.Data, tags: List<String>, id: UUID) {
         when {
             step == Step.RETURNED -> assertTrue(f.worker(input, tags, id).doWork() is ListenableWorker.Result.Success)
             step.handOff -> {
-                if (step == Step.SLOT) f.work.keeper.afterSlot = { throw ProcessDeath() } else f.work.keeper.afterEnqueue = { throw ProcessDeath() }
+                if (step == Step.SLOT) f.work.keeper.afterSlot = die else f.work.keeper.afterEnqueue = die
                 assertFailsWith<ProcessDeath> { f.worker(input, tags, id).doWork() }
                 f.work.keeper.afterSlot = {}
                 f.work.keeper.afterEnqueue = {}
@@ -126,9 +128,9 @@ class RunEndDeathTest(private val kind: Kind, private val step: Step) {
             else -> {
                 val run = f.newRun()
                 when (step) {
-                    Step.RECORD_ENDED -> run.betweenWrites = { throw ProcessDeath() }
-                    Step.TASK_ROW -> run.afterRecord = { throw ProcessDeath() }
-                    else -> run.afterRelease = { throw ProcessDeath() }
+                    Step.RECORD_ENDED -> run.betweenWrites = die
+                    Step.TASK_ROW -> run.afterRecord = die
+                    else -> run.afterRelease = die
                 }
                 assertFailsWith<ProcessDeath> {
                     run.run(TASK, id.toString(), runNow = kind == Kind.RUN_NOW, stopReason = { 0 }, notify = { _, _, _ -> }, eventId = EVENT.takeIf { kind == Kind.EVENT })

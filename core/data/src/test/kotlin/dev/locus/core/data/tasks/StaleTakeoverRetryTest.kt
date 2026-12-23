@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.io.File
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -142,6 +143,30 @@ class StaleTakeoverRetryTest {
         assertNull(row.runWorkId)
         assertEquals(RunReport(TaskRunOutcome.STOPPED, ScheduledRun.INTERRUPTED_SUMMARY, noNews = false, conversationId = chat), f.reports.single())
         assertTrue(f.notified.single().startsWith("Stopped: Locus was closed"))
+    }
+
+    @Test
+    fun `a Run now can't take the task over while a retry is closing its earlier attempt`() = runTest {
+        val f = fixture()
+        val chat = f.graph.conversations.create(ScriptedProvider.config.id).id
+        f.graph.database.scheduledTaskDao.upsert(f.row().copy(runWorkId = "w1", runConversationId = chat, runStartedAt = T0))
+        f.records.sent("w1", chat)
+        val inside = CompletableDeferred<Unit>()
+        val go = CompletableDeferred<Unit>()
+        f.graph.tasks.whileLocked = { if (inside.complete(Unit)) go.await() }
+
+        val retry = with(f) { async { run(T0 + STALE).go("w1", runNow = false, attempt = 1) } }
+        inside.await()
+        // The marker is stale by now, so only the lock keeps this claim out.
+        val claim = async { f.graph.tasks.claim(TASK, "w2", T0 + STALE) }
+        testScheduler.runCurrent()
+        assertFalse(claim.isCompleted, "the claim waits for the retry")
+        assertEquals("w1", f.row().runWorkId)
+
+        go.complete(Unit)
+        assertEquals(ScheduledRun.Result.SKIPPED, retry.await())
+        assertNull(claim.await()!!.abandoned, "the retry closed its own run first")
+        assertEquals(ScheduledRun.INTERRUPTED_SUMMARY, f.row().lastSummary)
     }
 
     private companion object {

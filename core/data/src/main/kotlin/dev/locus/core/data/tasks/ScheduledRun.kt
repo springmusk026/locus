@@ -175,13 +175,14 @@ class ScheduledRun @Inject constructor(
         // Before the pause, the event and the marker are looked at: a run that sent its prompt is answered by its
         // record whatever happened since (paused, the event pruned, a newer run holding the task).
         val earlier = if (attempt >= 1) ends.retried(taskId, task.title, workId, fromEvent = eventId != null, notify) else null
-        if (earlier != null) {
+        return if (earlier != null) {
             report(earlier)
-            return Result.SKIPPED
+            Result.SKIPPED
+        } else {
+            // An event's row goes with its task; one pruned or gone has nothing left to run.
+            val event = eventId?.let { tasks.event(it) }
+            Attempt(task, taskId, workId, runNow, stopReason, notify, fromApp, eventId, event, report).go()
         }
-        // An event's row goes with its task; one pruned or gone has nothing left to run.
-        val event = eventId?.let { tasks.event(it) }
-        return Attempt(task, taskId, workId, runNow, stopReason, notify, fromApp, eventId, event, report).go()
     }
 
     /**
