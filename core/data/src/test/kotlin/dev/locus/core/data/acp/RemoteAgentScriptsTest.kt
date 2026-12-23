@@ -35,11 +35,19 @@ class RemoteAgentScriptsTest {
         return out.trim()
     }
 
+    /** The children this process runs, by their command line (a shell about to become one counts: it keeps its pid). */
+    private fun ProcessHandle.sleeps() = descendants().toList().filter { it.info().commandLine().orElse("").contains("sleep 300") }
+
     private fun started(): RemoteProgram {
         val p = ProcessBuilder("/bin/sh", "-c", "sh -c '${RemoteAgentScripts.ANNOUNCE}'; sleep 300 & sleep 300; true").start().also { agent = it }
         return assertNotNull(RemoteProgram.parse(p.inputStream.bufferedReader().readLine())).also {
             assertTrue(it.valid, "$it")
-            children = ProcessHandle.of(it.pid).get().descendants().toList()
+            // The line comes before the two sleeps start, and the shell that printed it may still be ending.
+            val root = ProcessHandle.of(it.pid).get()
+            val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(START_SECONDS)
+            while (root.sleeps().size < SLEEPS && System.nanoTime() < end) Thread.sleep(POLL_MS)
+            children = root.sleeps()
+            assertEquals(SLEEPS, children.size, "the agent's children")
         }
     }
 
@@ -47,7 +55,6 @@ class RemoteAgentScriptsTest {
     fun `on Linux the children are found in proc and stopped too`() {
         assumeTrue(File("/proc/self/stat").exists())
         val program = started()
-        assertTrue(children.isNotEmpty())
         assertEquals(RemoteAgentScripts.STOPPED, run(RemoteAgentScripts.stop(program)))
         assertTrue(agent!!.waitFor(5, TimeUnit.SECONDS))
         assertTrue(children.none { it.isAlive })
@@ -59,5 +66,12 @@ class RemoteAgentScriptsTest {
         val program = started()
         assertEquals(RemoteAgentScripts.CANT, run(RemoteAgentScripts.stop(program)))
         assertTrue(agent!!.isAlive)
+    }
+
+    private companion object {
+        /** What the stand-in agent starts: one in the background, one it waits for. */
+        const val SLEEPS = 2
+        const val START_SECONDS = 10L
+        const val POLL_MS = 20L
     }
 }
