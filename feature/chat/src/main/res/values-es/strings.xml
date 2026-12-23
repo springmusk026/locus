@@ -418,6 +418,7 @@
     <string name="chat_thought_hide">Ocultar razonamiento</string>
     <string name="chat_thought_show">Mostrar razonamiento</string>
     <string name="chat_thought_thinking">Pensando · %1$d s</string>
+    <string name="chat_thought_thinking_minutes">Pensando · %1$d min %2$d s</string>
     <string name="chat_project_title">Proyectos</string>
     <string name="chat_project_subtitle">Proyecto de este chat</string>
     <string name="chat_project_subtitle_none">Este chat no está en un proyecto</string>

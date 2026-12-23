@@ -394,6 +394,7 @@
     <string name="chat_thought_hide">Hide reasoning</string>
     <string name="chat_thought_show">Show reasoning</string>
     <string name="chat_thought_thinking">Thinking · %1$ds</string>
+    <string name="chat_thought_thinking_minutes">Thinking · %1$dm %2$ds</string>
     <!-- ChatProjectSheet -->
     <string name="chat_project_title">Projects</string>
     <string name="chat_project_subtitle">This chat\'s project</string>

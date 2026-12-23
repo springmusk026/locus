@@ -58,6 +58,9 @@ class AnthropicChatModel(
 
     /** The Claude API's id for [wireModel], which the capability tables below are keyed on. */
     private val model = if (cloud != null) AnthropicCloud.canonicalModel(wireModel) else wireModel
+
+    /** [model] as the thinking tables have it: in the cloud also without a version or date ([AnthropicCloud.apiModel]). */
+    private val thinkingModel = if (cloud != null) AnthropicCloud.apiModel(wireModel) else model
     private val firstParty = config.baseUrl.trimEnd('/').equals(DEFAULT_BASE_URL, ignoreCase = true)
 
     override fun stream(request: ChatRequest): Flow<ChatEvent> = flow {
@@ -78,6 +81,7 @@ class AnthropicChatModel(
             val refusable = Refusable(
                 perMessage != null, !loose && StrictFallback.sent(body), reauthorized, rung, ThinkingBinding.mayRefuse(sending.messages, rung),
                 probing = !firstParty && rung == ThinkingBinding.Rung.SETTING && rung != ThinkingBinding.start(request.messages, wireModel),
+                thinking = "thinking" in body && !thinkingRefused() && (cloud != null || thinkingModel in ChosenThinking.MODELS),
             )
             var retry = Retry.NONE
             val text = LlmJson.encodeToString(JsonObject.serializer(), body)
@@ -117,6 +121,7 @@ class AnthropicChatModel(
                     loose = true
                 }
                 Retry.OLD_WAY -> plan = null
+                Retry.UNASKED -> RejectedFields.reject(config, RejectedFields.Field.REASONING)
                 Retry.CLIMB -> rung = checkNotNull(rung.next)
                 Retry.NONE -> break
             }
@@ -152,17 +157,19 @@ class AnthropicChatModel(
         return recorded.copy(
             foundTools = FrozenTools.recorded(sent, turn.rawPayload, body),
             thinkingDropped = ThinkingBinding.marker(sent.messages, wireModel, rung),
+            turnThinking = if (asksToThink()) ChosenThinking.record(sent.messages, wireModel, "thinking" in body) else null,
         )
     }
 
-    /** What [stream] sends once more after a refusal: nothing, with a new token, without strict schemas, the old way, or a rung up. */
-    private enum class Retry { NONE, TOKEN, LOOSE, OLD_WAY, CLIMB }
+    /** What [stream] sends once more after a refusal: nothing, with a new token, without strict schemas, the old way, without `thinking`, or a rung up. */
+    private enum class Retry { NONE, TOKEN, LOOSE, OLD_WAY, UNASKED, CLIMB }
 
     /**
      * What a request may be refused for, so its 400 is worth reading: per-message effort ([perMessage]), strict
      * schemas ([strictSent]), thinking blocks bound to another prefix ([binding], on [rung]). [reauthorized]: a new
      * Vertex token was already tried. [probing]: a host other than Anthropic's own gets the binding setting for the
-     * first time in this chat, and may refuse it or its beta in words of its own.
+     * first time in this chat, and may refuse it or its beta in words of its own. [thinking]: the request has a `thinking`
+     * the model or its cloud could refuse.
      */
     private class Refusable(
         val perMessage: Boolean,
@@ -171,6 +178,7 @@ class AnthropicChatModel(
         val rung: ThinkingBinding.Rung,
         val binding: Boolean,
         val probing: Boolean,
+        val thinking: Boolean,
     )
 
     /**
@@ -183,7 +191,7 @@ class AnthropicChatModel(
      */
     private suspend fun retryFor(response: HttpResponse, r: Refusable): Retry {
         val status = response.status.value
-        val reads = (r.perMessage || r.strictSent || r.binding) && status == 400
+        val reads = (r.perMessage || r.strictSent || r.binding || r.thinking) && status == 400
         val refusal = if (reads) runCatching { response.bodyAsText() }.getOrDefault("") else null
         return when {
             !r.reauthorized && staleToken(status) -> Retry.TOKEN
@@ -196,6 +204,7 @@ class AnthropicChatModel(
     private fun refusalRetry(refusal: String, r: Refusable): Retry? = when {
         r.binding && ThinkingBinding.refuses(refusal, r.rung) -> Retry.CLIMB.takeIf { r.rung.next != null }
         r.probing && !ContextOverflow.matches(null, refusal) -> Retry.CLIMB
+        r.thinking && ChosenThinking.refuses(refusal) -> Retry.UNASKED
         r.perMessage && refusesPerMessageEffort(refusal) -> Retry.OLD_WAY.also { MidChatEffort.reject(config) }
         r.strictSent && StrictFallback.refuses(refusal) -> Retry.LOOSE
         else -> null
@@ -266,7 +275,7 @@ class AnthropicChatModel(
             val lastControl = prefixCacheControl.takeIf { cache && !hasSystem }
             put("tools", AnthropicTools.of(request, search, strictModel = firstParty && StrictTools.anthropicModel(model), lastControl))
         }
-        ThinkingBinding.thinking(showsThinking(), rung)?.let { put("thinking", it) }
+        ThinkingBinding.thinking(showsThinking() || (asksToThink() && ChosenThinking.on(request, wireModel, level = config.effort.isNotBlank())), rung)?.let { put("thinking", it) }
         // With per-message effort the top-level value stays what the chat's requests have carried (MidChatEffort).
         val effort = (plan?.topLevel ?: config.effort).takeIf { supportsEffort() && it.isNotBlank() }
         val taskBudget = taskBudgetFor(request)
@@ -450,7 +459,12 @@ class AnthropicChatModel(
     // Capability tables from the Claude API docs (bundled claude-api skill, cached 2026-10-06).
     // Unknown model IDs get the conservative request: no betas, no effort.
     // Bedrock and Vertex get no beta features their pages don't list (server compaction).
-    private fun showsThinking() = cloud == null && THINKS_BY_DEFAULT_MODELS.any { model == it }
+    private fun showsThinking() = thinkingModel in THINKS_BY_DEFAULT_MODELS && (cloud == null || !thinkingRefused())
+
+    /** Whether the model thinks only when asked, on a host documented to take that. Not other hosts, which may not know the field. */
+    private fun asksToThink() = supportsEffort() && !thinkingRefused() &&
+        (if (cloud is AnthropicCloud.Bedrock) thinkingModel in ChosenThinking.BEDROCK_MODELS else (firstParty || cloud != null) && thinkingModel in ChosenThinking.MODELS)
+    private fun thinkingRefused() = RejectedFields.refused(config, RejectedFields.Field.REASONING)
     private fun supportsDefaultFallback() = DEFAULT_FALLBACK_MODELS.any { model == it }
     private fun supportsEffort() = EFFORT_MODEL_PREFIXES.any { model.startsWith(it) }
     private fun supportsCompaction() = compactsOnServer(model, config.baseUrl)
@@ -494,8 +508,10 @@ class AnthropicChatModel(
                     val block = event["content_block"]?.jsonObject ?: return null
                     val builder = BlockBuilder(block)
                     blocks[index] = builder
-                    if (builder.type == "tool_use") {
-                        return ChatEvent.ToolCallStarted(block.string("id").orEmpty(), block.string("name").orEmpty())
+                    when (builder.type) {
+                        "tool_use" -> return ChatEvent.ToolCallStarted(block.string("id").orEmpty(), block.string("name").orEmpty())
+                        // Opus 5.6 and Sonnet 5.6 send the summary only once the thinking is over: the time runs from here.
+                        "thinking", "redacted_thinking" -> return ChatEvent.ReasoningDelta("")
                     }
                 }
                 // A block that never closes is half a call when the reply stops for another reason (AnthropicHistory.replyBlocks).
@@ -778,7 +794,8 @@ class AnthropicChatModel(
          * Models that think when a request has no `thinking`, and leave the text of it out unless asked. For these,
          * `adaptive` is the same as no field, for behaviour and caching, and `display` changes only what is returned,
          * not the answer, the bill or the signature (https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration,
-         * read 2026-12-23). Opus 4.8 and earlier are left out: there the field would turn thinking on. Matched exactly.
+         * read 2026-12-23), on Bedrock and Vertex too. Opus 4.8 and earlier are left out: there the field turns thinking
+         * on ([ChosenThinking]). Matched exactly.
          */
         private val THINKS_BY_DEFAULT_MODELS = listOf(
             "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-mythos-5-2", "claude-haiku-5-5",

@@ -5,6 +5,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.designsystem.ShimmerText
 import dev.locus.core.designsystem.WorkingMark
+import dev.locus.core.designsystem.WorkingStatusLine
 import dev.locus.core.designsystem.descriptionRes
 import dev.locus.core.designsystem.labelRes
 import dev.locus.core.ui.largeFont
@@ -48,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -464,6 +466,16 @@ internal fun thoughtLabel(resources: Resources, durationMs: Long): String {
     }
 }
 
+/** "Thinking", "Thinking · 12s", "Thinking · 2m 5s". */
+internal fun thinkingLabel(resources: Resources, elapsedMs: Long): String {
+    val s = (elapsedMs / 1000).toInt()
+    return when {
+        s < 1 -> resources.getString(R.string.chat_screen_thinking)
+        s < 60 -> resources.getString(R.string.chat_thought_thinking, s)
+        else -> resources.getString(R.string.chat_thought_thinking_minutes, s / 60, s % 60)
+    }
+}
+
 /**
  * Reasoning while it streams: open with the latest lines while the model thinks, then folded to
  * "Thought for Ns" once the answer or a tool call begins. Plain text, so growing text never re-lays
@@ -474,6 +486,7 @@ internal fun LiveThinking(reasoning: () -> String, since: Long, thoughtMs: Long?
     val thinking = thoughtMs == null
     // Follows the phase until the user taps; then their choice sticks for this step.
     var userChoice by remember(since) { mutableStateOf<Boolean?>(null) }
+    val shown by remember(reasoning) { derivedStateOf { reasoning().isNotBlank() } }
     val open = userChoice ?: thinking
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(thinking) {
@@ -482,16 +495,24 @@ internal fun LiveThinking(reasoning: () -> String, since: Long, thoughtMs: Long?
             delay(1_000)
         }
     }
-    val label = if (thinking) stringResource(R.string.chat_thought_thinking, ((now - since).coerceAtLeast(0) / 1000)) else thoughtLabel(LocalResources.current, thoughtMs ?: 0)
+    val still = stringResource(R.string.chat_screen_thinking)
+    val label = if (thinking) thinkingLabel(LocalResources.current, now - since) else thoughtLabel(LocalResources.current, thoughtMs ?: 0)
+    // Some models show nothing until they're done thinking: until then the live line stays where it was, with the time.
+    if (thinking && !shown) {
+        WorkingStatusLine(label, Modifier.semantics(mergeDescendants = true) { contentDescription = still })
+        return
+    }
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.minimumInteractiveComponentSize().clip(MaterialTheme.shapes.small).clickable(onClickLabel = stringResource(if (open) R.string.chat_thought_hide else R.string.chat_thought_show)) { userChoice = !open }
+            Modifier.minimumInteractiveComponentSize().clip(MaterialTheme.shapes.small)
+                .clickable(onClickLabel = stringResource(if (open) R.string.chat_thought_hide else R.string.chat_thought_show)) { userChoice = !open }
                 .padding(vertical = Spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (thinking) {
                 WorkingMark()
-                ShimmerText(label, Modifier.padding(start = Spacing.sm), style = LocusType.chip)
+                // TalkBack hears "Thinking": the seconds would be a new text each second.
+                ShimmerText(label, Modifier.padding(start = Spacing.sm).semantics { contentDescription = still }, style = LocusType.chip)
             } else {
                 Icon(ChatGlyphs.Thought, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IconSize.small))
                 SupportingText(label, Modifier.padding(start = Spacing.xs), style = LocusType.chip)

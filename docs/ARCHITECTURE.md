@@ -146,7 +146,7 @@ The trade-off is that we maintain the wire formats ourselves. Request shapes are
 Anthropic specifics implemented:
 
 - No sampling parameters (rejected from API version 2026-10-21).
-- Adaptive thinking with `display: "summarized"` on models that think by default, so a summary of the thinking and the notes between tool calls show while the model works.
+- Adaptive thinking with `display: "summarized"` on models that think by default, so a summary of the thinking and the notes between tool calls show while the model works, on Bedrock and Vertex too. On models that think only when asked, when the user picked a level ([design/cost.md](design/cost.md#thinking-on-claude-models-that-need-asking)).
 - `output_config.effort`.
 - `eager_input_streaming` on tools.
 - Server-side `fallbacks: "default"` on the first-party API.
