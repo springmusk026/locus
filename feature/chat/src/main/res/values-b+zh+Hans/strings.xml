@@ -304,6 +304,7 @@
     <string name="chat_budget_used">已用 %1$s</string>
     <string name="chat_budget_limits">限制：%1$s</string>
     <string name="chat_budget_writes_estimated">包含 Locus 根据提示词大小估算的 Gemini 缓存写入，因为 Google 不报告这些写入。</string>
+    <string name="chat_budget_tokens_estimated">其中约 %1$s 令牌是 Locus 的估算，因为提供商没有报告用量。</string>
     <string name="chat_budget_next_task">以下更改将应用于下一个任务。</string>
     <string name="chat_budget_use_default">使用默认值</string>
     <string name="chat_budget_default_for_every">%1$s，所有对话的默认值。</string>

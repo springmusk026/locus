@@ -121,6 +121,17 @@ class SheetScreenshots : ScreenshotTest() {
         )
     }
 
+    /** Part of the task's tokens is Locus's estimate: a provider sent replies without usage (#858). */
+    @Test
+    fun budgetEstimatedTokens() = snap("sheet-budget-estimated-tokens", heightDp = 1150) {
+        val own = TaskBudget(tokens = 200_000, minutes = 20)
+        val controls = Fx.controls.copy(defaultBudget = TaskBudget(tokens = 500_000), disabledTools = TaskBudget.withOverride(emptySet(), own))
+        BudgetSheet(
+            controls, onSet = {}, onDismiss = {},
+            meter = BudgetMeter(tokens = 38_000, tokenLimit = 200_000, costUsd = null, costLimit = null, elapsedMs = 252_000, timeLimitMs = 1_200_000, estimatedTokens = 12_000),
+        )
+    }
+
     @Test
     fun tools() = snap("sheet-tools", heightDp = 1250) {
         ToolsSheet(Fx.controls.copy(disabledTools = setOf(dev.locus.core.model.ToolGroup.EMAIL.key, dev.locus.core.model.ToolGroup.connectorKey("linear"))), Fx.connectors, onSetEnabled = { _, _ -> }, onDismiss = {})

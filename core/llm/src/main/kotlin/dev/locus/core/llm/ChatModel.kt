@@ -165,16 +165,20 @@ sealed interface ChatEvent {
      * agent loop counts it when the attempt fails after this, since the provider bills it all the same (#529); a
      * completed turn's own [AssistantTurn.usage] replaces it.
      *
-     * [final]: the request's whole bill, reported just before the adapter discards a finished reply it was charged for
-     * in full (Anthropic's `schema_enforcement_failed`, [AnthropicFailures]). It replaces this request's earlier report
-     * rather than counting as another request, and is taken as it is, never raised to what streamed. [servedModel] and
-     * [declined] are then the reply's [AssistantTurn.servedModel] and [AssistantTurn.declinedAttempts].
+     * [final]: the request's whole bill, reported just before the request fails (#858, [reportingBill]; Anthropic's
+     * `schema_enforcement_failed`, say). It replaces this request's earlier report rather than counting as another
+     * request, and is taken as it is, never raised to what streamed unless it's [partial]. [servedModel] and [declined]
+     * are then the reply's [AssistantTurn.servedModel] and [AssistantTurn.declinedAttempts].
+     *
+     * [partial]: a final report of a reply that broke before its end, from a provider that counts as it goes (Gemini):
+     * the last count may miss what streamed after it, so the output is at least what streamed, the rest an estimate.
      */
     data class UsageSoFar(
         val usage: dev.locus.core.model.TokenUsage,
         val final: Boolean = false,
         val servedModel: String? = null,
         val declined: List<AttemptUsage> = emptyList(),
+        val partial: Boolean = false,
     ) : ChatEvent
 
     /**

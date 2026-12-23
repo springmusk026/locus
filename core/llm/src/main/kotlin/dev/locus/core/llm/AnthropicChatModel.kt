@@ -16,7 +16,6 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -95,14 +94,18 @@ class AnthropicChatModel(
                 AnthropicFailures.throwIfFailed(response, wireModel, cloud)
                 if (loose) emit(ChatEvent.StrictOff)
                 val acc = StreamAccumulator()
-                response.forEachSseEvent { sse ->
-                    if (sse.data.isBlank()) return@forEachSseEvent
-                    acc.handle(sseJson("Anthropic", sse.data))?.let { emit(it) }
+                // Once message_delta gave the stop reason, a failure (the reply discarded or over the window, an
+                // error event, the connection lost) reports the whole bill first (#858).
+                reportingBill(acc::bill) {
+                    response.forEachSseEvent { sse ->
+                        if (sse.data.isBlank()) return@forEachSseEvent
+                        acc.handle(sseJson("Anthropic", sse.data))?.let { emit(it) }
+                    }
+                    // Streams that end early (docs/design/stream-timeouts.md): partial text, a tool call's half-sent
+                    // input and output tokens that only message_delta reports would otherwise pass as a reply.
+                    if (!acc.finished) throw streamCutOff("Anthropic", "its final event (message_stop)")
+                    emit(ChatEvent.Completed(completed(acc, sending, body, plan, rung)))
                 }
-                // Streams that end early (docs/design/stream-timeouts.md): partial text, a tool call's half-sent
-                // input and output tokens that only message_delta reports would otherwise pass as a reply.
-                if (!acc.finished) throw streamCutOff("Anthropic", "its final event (message_stop)")
-                emit(ChatEvent.Completed(completed(acc, sending, body, plan, rung)))
             }
             when (retry) {
                 Retry.TOKEN -> {
@@ -133,10 +136,10 @@ class AnthropicChatModel(
     /**
      * [acc]'s turn for the request [sent] (as [body]), with what it records for later requests: the effort, the found
      * tools ([FrozenTools]) and a thinking recovery ([ThinkingBinding]). A reply that filled the window, or one whose
-     * stop reason means it's discarded ([AnthropicFailures.discarded]), is thrown instead; a discarded one is billed in
-     * full, so its final usage is reported first.
+     * stop reason means it's discarded ([AnthropicFailures.discarded]), is thrown instead; both were billed in full, and
+     * [reportingBill] reports their final usage first ([StreamAccumulator.bill]).
      */
-    private suspend fun FlowCollector<ChatEvent>.completed(
+    private fun completed(
         acc: StreamAccumulator,
         sent: ChatRequest,
         body: JsonObject,
@@ -144,10 +147,7 @@ class AnthropicChatModel(
         rung: ThinkingBinding.Rung,
     ): AssistantTurn {
         val turn = acc.overflow()?.let { throw it } ?: acc.finish()
-        AnthropicFailures.discarded(acc.stopReason, turn.toolCalls.isNotEmpty(), wireModel, ownApi = firstParty || cloud != null)?.let { e ->
-            turn.usage?.let { emit(ChatEvent.UsageSoFar(it, final = true, turn.servedModel, turn.declinedAttempts)) }
-            throw e
-        }
+        AnthropicFailures.discarded(acc.stopReason, turn.toolCalls.isNotEmpty(), wireModel, ownApi = firstParty || cloud != null)?.let { throw it }
         val recorded = if (recordsEffort()) turn.copy(turnEffort = Part.TurnEffort(config.effort, plan?.topLevel ?: config.effort)) else turn
         return recorded.copy(
             foundTools = FrozenTools.recorded(sent, turn.rawPayload, body),
@@ -562,6 +562,18 @@ class AnthropicChatModel(
             kind = LlmFailure.CONTEXT_OVERFLOW,
             errorCode = CONTEXT_WINDOW_EXCEEDED,
         )
+
+        /**
+         * The request's whole bill once the reply ended (`message_delta` gave its stop reason), as a failure after it
+         * reports it ([reportingBill], #858): the final usage, a server-side summary, who served the reply and the
+         * attempts that declined before it, as the turn would have them. Null before: `message_start`'s report and what
+         * streamed are all that's known then.
+         */
+        fun bill(): ChatEvent.UsageSoFar? {
+            if (stopReason == null) return null
+            val turn = finish()
+            return turn.usage?.let { ChatEvent.UsageSoFar(it, final = true, turn.servedModel, turn.declinedAttempts) }
+        }
 
         /** Whether the output limit ended the reply inside a tool call ([AssistantTurn.callCutOff]). */
         private fun callCutOff(): Boolean = stopReason == "max_tokens" && blocks.values.lastOrNull()?.let { it.type == "tool_use" && !it.closed } == true
