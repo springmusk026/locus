@@ -3,8 +3,8 @@
 The version lives in source, in `app/build.gradle.kts`:
 
 ```kotlin
-versionCode = 7
-versionName = "0.1.6"
+versionCode = 13
+versionName = "0.6.0"
 ```
 
 Every build reads it from there: local builds, the GitHub release workflow and F-Droid's build server, which builds from the tagged commit and takes the version from source ([Build Metadata Reference](https://f-droid.org/docs/Build_Metadata_Reference/#UpdateCheckMode), `UpdateCheckMode: Tags`). Nothing overrides it from the environment.
@@ -68,7 +68,7 @@ v0.4.0's arm64-v8a APK, 28,334,232 bytes (27.0 MiB):
 | other native (SQLite, proot, terminal, …) | 0.8 MB | 1.6 MB |
 | assets (Mermaid 0.75 MB) | 1.1 MB | 3.6 MB |
 
-From 2026-12-19 one duplicate ggml CPU variant is gone (0.37 MB; [llamacpp.md](design/llamacpp.md#cpu-variants)). `main` on that day, with it gone, built a 28,652,280-byte (27.32 MiB) unsigned arm64-v8a APK: dex and resources had grown 0.7 MB since v0.4.0, so about 0.7 MiB is left below the limit. If the check fails, look at the table it prints against this one before raising the limit; IzzyOnDroid's 30 MB is the hard ceiling.
+From 2026-12-19 one duplicate ggml CPU variant is gone (0.37 MB; [llamacpp.md](design/llamacpp.md#cpu-variants)). `main` on that day, with it gone, built a 28,652,280-byte (27.32 MiB) unsigned arm64-v8a APK: dex and resources had grown 0.7 MB since v0.4.0, so about 0.7 MiB was left below the limit. Release 0.6.0 is about 27.85 MiB, which leaves 0.15 MiB (#894). If the check fails, look at the table it prints against this one before raising the limit; IzzyOnDroid's 30 MB is the hard ceiling.
 
 ## Steps
 
@@ -78,21 +78,22 @@ From 2026-12-19 one duplicate ggml CPU variant is gone (0.37 MB; [llamacpp.md](d
 2. **Write the changelogs:**
    - `CHANGELOG.md`: first run `python3 tools/changelog.py`, which moves the entries in `changelog.d/` under `## [Unreleased]`; then rename `## [Unreleased]` to `## [<versionName>] - <YYYY-MM-DD>` and start a new empty `## [Unreleased]` above it.
    - `fastlane/metadata/android/en-US/changelogs/<code>.txt`: a plain-text summary for F-Droid's "What's new", at most 500 characters ([All About Descriptions](https://f-droid.org/docs/All_About_Descriptions_Graphics_and_Screenshots/)). The file name is the APK's versionCode, with no padding, and each ABI has its own: for `versionCode = 5`, write `53.txt` and `54.txt` with the same text.
-3. **Commit** (`Release 0.1.2`) and merge to `main`.
-4. **Run the pre-release checks** on that commit: `tools/prerelease.sh --serial <phone> --previous v<last version>` ([design/prerelease.md](design/prerelease.md)). Tag only when the report says READY. A failed or missing check stops the release, unless its reason is written in the release issue (and given with `--reason`).
-5. **Tag that commit** `v<versionName>` and push the tag:
+3. **Update docs/ROADMAP.md: what shipped, what is in progress, what is next.**
+4. **Commit** (`Release 0.1.2`) and merge to `main`.
+5. **Run the pre-release checks** on that commit: `tools/prerelease.sh --serial <phone> --previous v<last version>` ([design/prerelease.md](design/prerelease.md)). Tag only when the report says READY. A failed or missing check stops the release, unless its reason is written in the release issue (and given with `--reason`).
+6. **Tag that commit** `v<versionName>` and push the tag:
    ```sh
    git tag -a v0.1.2 -m "Locus 0.1.2"
    git push origin v0.1.2
    ```
    Or run the Release workflow by hand on `main` with a new tag as input; it tags the commit it runs on. The workflow refuses any commit that isn't on `main`, and a tag that already exists on another commit ([What the workflow enforces](#what-the-workflow-enforces)). To retry a failed run for an existing tag, run the workflow from the tag (Use workflow from → the tag), not from `main`; that runs the tag's own copy of `release.yml`. If the fix is a new commit (including a fix to `release.yml`), bump the version and release a new tag.
-6. **The Release workflow** (`.github/workflows/release.yml`, see [How the workflow signs](#how-the-workflow-signs)):
+7. **The Release workflow** (`.github/workflows/release.yml`, see [How the workflow signs](#how-the-workflow-signs)):
    - fails before building if the signing key is missing, the commit isn't on `main`, or the tag already exists on another commit ([What the workflow enforces](#what-the-workflow-enforces));
    - fails unless the tag is exactly `v` + `versionName` and both per-ABI changelogs exist;
    - runs the tests and builds unsigned release APKs in one job, one ABI at a time (`:app:clean :app:assembleRelease -Plocus.abi=<abi> -Plocus.unsigned=true`, exactly as F-Droid's recipe builds them, so they reproduce). A second job signs them with Locus's key, attests their build provenance and publishes `locus-<tag>-arm64-v8a.apk` and `locus-<tag>-x86_64.apk` as a GitHub release, with `SHA256SUMS.txt` and the R8 mapping (one mapping: the code is the same in both APKs, and the job checks the two are identical).
    - publishes no debug APK. A debuggable APK lets anyone with adb read the app's data, so debug builds are never signed with the release key and are a separate app (`dev.locus.debug`, "Locus Debug") that can't install over Locus. Use the R8 mapping to read release stack traces.
    If the check fails, fix the version or delete the tag (`git push origin :refs/tags/v0.1.2`), then tag again.
-7. **F-Droid** (once Locus is in F-Droid): nothing to do. With `AutoUpdateMode: Version` and `UpdateCheckMode: Tags`, F-Droid's `checkupdates` finds the new tag, reads the version from source and adds a build ([fdroiddata CONTRIBUTING.md](https://gitlab.com/fdroid/fdroiddata/-/blob/master/CONTRIBUTING.md): "F-Droid will build new versions from tags automatically"). If reproducible builds are set up (`Binaries:` in the F-Droid metadata, see [FDROID.md](FDROID.md)), F-Droid downloads `locus-v<versionName>-<abi>.apk` from the GitHub release and publishes it only if its own build matches byte for byte. So:
+8. **F-Droid** (once Locus is in F-Droid): nothing to do. With `AutoUpdateMode: Version` and `UpdateCheckMode: Tags`, F-Droid's `checkupdates` finds the new tag, reads the version from source and adds a build ([fdroiddata CONTRIBUTING.md](https://gitlab.com/fdroid/fdroiddata/-/blob/master/CONTRIBUTING.md): "F-Droid will build new versions from tags automatically"). If reproducible builds are set up (`Binaries:` in the F-Droid metadata, see [FDROID.md](FDROID.md)), F-Droid downloads `locus-v<versionName>-<abi>.apk` from the GitHub release and publishes it only if its own build matches byte for byte. So:
    - don't rename the release assets;
    - don't re-upload or rebuild an APK after the tag;
    - build the published APK from a clean checkout of the tag (the workflow does).

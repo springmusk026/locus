@@ -237,11 +237,11 @@ Locus is Kotlin, Jetpack Compose and MVVM across 26 Gradle modules.
 
 Near-term focus, from [docs/ROADMAP.md](docs/ROADMAP.md):
 
-- **Bugs from the November code review**, then **phone checks** for everything marked "not yet tried on the phone" in [STATE.md](docs/STATE.md#tested-on-the-phone-vs-not-yet), including the translated screens.
+- **Reliability:** scheduled tasks, backups and rewinds that survive crashes and other apps, and Codex commands on the phone.
+- **Phone checks** for everything marked "not yet tried on the phone" in [STATE.md](docs/STATE.md#tested-on-the-phone-vs-not-yet).
+- **More control:** your own fields in a provider's requests, your own voice model, and other small settings that are missing today.
+- **Faster start and a smaller app.**
 - **Distribution:** Google Play's closed test, then production once it has enough testers; an F-Droid resubmission once Locus meets its age requirement.
-- **More local models:** faster GGUF chats (a saved KV cache, GPU offload), image input for GGUF models, and Gemini Nano where supported.
-- **Providers:** a native Gemini adapter, and Bedrock, Vertex and Azure OpenAI routes.
-- **Harder benchmarks**, so the suite can rank current models.
 - **Stronger Linux isolation**, researched in [Linux isolation](docs/design/linux-isolation.md).
 
 ## FAQ
