@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -23,7 +24,15 @@ CHECK = {"id": "phone-suite", "title": "Phone", "where": "phone", "protects": "S
          "leave_out": {LEFT_OUT: "it could approve a real request"}}
 BAD = ["dev.locus", "dev.locus.debug", "dev.locus.check ", "dev.locus.check;pm clear dev.locus", "DEV.LOCUS.CHECK", "", None]
 NOTHING = "ACTIVITY MANAGER SERVICES (dumpsys activity services)\n  (nothing)\n"
-FOREGROUND = "ACTIVITY MANAGER SERVICES (dumpsys activity services)\n  * ServiceRecord{1 u0 dev.locus.debug/.AgentService}\n    isForeground=true foregroundId=7\n"
+HEADER = "ACTIVITY MANAGER SERVICES (dumpsys activity services)\n  User 0 active services:\n"
+
+
+def record(package, foreground="false"):
+    line = f"    isForeground={foreground} foregroundId=7 foregroundNoti=null\n" if foreground is not None else ""
+    return f"  * ServiceRecord{{1a2b u0 {package}/dev.locus.AgentService}}\n    packageName={package}\n{line}    startRequested=true\n\n"
+
+
+FOREGROUND = HEADER + record("dev.locus.debug", "true")
 SOURCES = {
     "ATest.kt": "package dev.locus\n\nclass ATest {\n    @Test\n    fun a() = Unit\n\n    @Test\n    fun b() = Unit\n}\n",
     "ApprovalTest.kt": "package dev.locus\n\nclass ApprovalTest {\n    @Test\n    fun allowFromTheNotification() = Unit\n\n"
@@ -42,8 +51,11 @@ def output(test, code=0, end="OK (1 test)", final=-1):
     return status(test, 1) + status(test, code) + f"INSTRUMENTATION_RESULT: stream=\n\nTime: 0.5\n\n{end}\n\n\nINSTRUMENTATION_CODE: {final}\n"
 
 
-def resumed(package):
-    return f"  topResumedActivity=ActivityRecord{{a1b2 u0 {package}/.Main t12}}\n  mResumedActivity: ActivityRecord{{a1b2 u0 {package}/.Main t12}}\n"
+def resumed(*packages):
+    """`dumpsys activity activities` with [packages] resumed: the first on top, the others in split screen
+    or on another display."""
+    top = f"  topResumedActivity=ActivityRecord{{a1b2 u0 {packages[0]}/.Main t12}}\n"
+    return top + "".join(f"    ResumedActivity: ActivityRecord{{c3d4 u0 {p}/.Main t{i}}}\n" for i, p in enumerate(packages))
 
 
 class FakeAdb:
@@ -54,7 +66,7 @@ class FakeAdb:
         self.devices = f"List of devices attached\n{SERIAL}\tdevice\n"
         self.front, self.fronts = "com.example.launcher", []
         self.services = {"dev.locus": NOTHING, "dev.locus.debug": NOTHING}
-        self.target, self.tamper = APP, False
+        self.target, self.tamper, self.delay = APP, False, 0
         self.results = {t: output(t) for t in TESTS}
         self.on_test = {}  # test -> function run when it starts
         self.stopped = threading.Event()  # set by am force-stop
@@ -75,7 +87,11 @@ class FakeAdb:
                        "ro.build.id": "BP2A.250605"}[cmd[2]] + "\n"
         if shell == "dumpsys activity activities":
             front = self.fronts.pop(0) if self.fronts else self.front
-            return (0, resumed(front)) if front else (0, "garbage")
+            if self.delay:
+                delay, self.delay = self.delay, 0
+                time.sleep(delay)
+            front = (front,) if isinstance(front, str) else front
+            return (0, resumed(*front)) if front else (0, "garbage")
         if shell.startswith("dumpsys activity services "):
             answer = self.services[cmd[-1]]
             return (0, answer) if answer is not None else (1, "error")
@@ -258,8 +274,50 @@ class PhoneTest(unittest.TestCase):
         self.assert_nothing_changed()
 
     def test_foreground_service_message(self):
-        self.fake.services["dev.locus"] = FOREGROUND
-        self.assertIn("dev.locus has a foreground service running: a run is active", self.run_phone()["problems"][0])
+        self.fake.services["dev.locus"] = HEADER + record("dev.locus", "true")
+        self.assertIn("dev.locus has a foreground service running, or one that can't be read", self.run_phone()["problems"][0])
+
+    def test_services_are_matched_by_exact_package_and_fail_closed(self):
+        # dumpsys filters by substring: dev.locus's answer also lists Locus Debug's and Locus Check's.
+        self.fake.services["dev.locus"] = HEADER + record("dev.locus.check", "true") + record("dev.locus.debug", "false")
+        self.fake.services["dev.locus.debug"] = HEADER + record("dev.locus.debug", "false")
+        self.assertEqual("passed", self.run_phone()["status"])
+        self.fake.services["dev.locus"] = "  (nothing)\n"
+        self.assertEqual("passed", self.run_phone()["status"])
+        for answer in (HEADER + record("dev.locus.debug", None), HEADER + "  * ServiceRecord{garbage}\n", ""):
+            self.fake.calls.clear()
+            self.fake.services["dev.locus.debug"] = answer
+            result = self.run_phone()
+            self.assertIn("refused", result["problems"][0], answer)
+            self.assert_nothing_changed()
+
+    def test_any_resumed_activity_counts(self):
+        self.fake.front = ("com.example.launcher", "dev.locus.debug")  # Locus Debug on a second display
+        self.assertIn("refused: dev.locus.debug is in front", self.run_phone()["problems"][0])
+        self.assert_nothing_changed()
+
+    def test_split_screen_app_mid_run(self):
+        def split(fake):
+            fake.front = (APP, "com.whatsapp")
+            return 0, output(TESTS[0])
+        self.fake.on_test[TESTS[0]] = split
+        result = self.run_phone(watch=3600)
+        self.assertIn("stopped: com.whatsapp came to the front", result["problems"])
+
+    def test_a_stop_found_by_a_slow_last_read_still_fails(self):
+        def last(fake):
+            fake.front, fake.delay = "com.whatsapp", 5.5  # the watcher's next read takes 5.5 s
+            time.sleep(0.3)
+            return 0, output(TESTS[3])
+        self.fake.on_test[TESTS[3]] = last
+        result = self.run_phone(watch=0.01)
+        self.assertEqual("failed", result["status"])
+        self.assertIn("stopped: com.whatsapp came to the front", result["problems"])
+
+    def test_untracked_file_refuses(self):
+        open(os.path.join(self.root, "Extra.kt"), "w").close()
+        self.assertEqual("before the run the tree has changes: ?? Extra.kt", self.run_phone()["problems"][0])
+        self.assertEqual([], self.fake.calls)
 
     def test_another_app_in_front_between_tests(self):
         def switch(fake):

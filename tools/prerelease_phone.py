@@ -44,8 +44,11 @@ SYSTEM_FRONT = ("android", "com.android.systemui", "com.android.permissioncontro
                 "com.google.android.permissioncontroller")
 TEST_SECONDS = 5 * 60
 UNREADABLE_LIMIT = 10
+FRONT_SECONDS = 20  # the most one read of the front apps may take
 SERIAL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,63}")  # never starting with "-": adb would read an option
 TEST_NAME = prerelease.TEST_NAME
+RESUMED = re.compile(r"\b(?:topResumedActivity|mResumedActivity|ResumedActivity)\s*[=:]\s*ActivityRecord\{[^}]*?\s([A-Za-z0-9_.]+)/")
+SERVICE = re.compile(r"[ \t]*\* ServiceRecord\{\S+\s+u\d+\s+([A-Za-z0-9_.]+)/")
 RUNNER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
 APK_PATH = re.compile(r"/data/app/[A-Za-z0-9._~=+/-]+/base\.apk")
 PROPS = ("ro.product.cpu.abi", "ro.product.model", "ro.build.version.release", "ro.build.id")
@@ -162,7 +165,7 @@ class Adb:
         return self._read("prop", prop=name)
 
     def activities(self):
-        return self._read("activities", timeout=20)
+        return self._read("activities", timeout=FRONT_SECONDS)
 
     def services(self, package):
         return self._read("services", package=package)
@@ -329,12 +332,28 @@ class PhoneRun:
 
     # The phone's state
     def front(self):
-        """The package of the resumed activity, or None when it can't be read."""
+        """The packages of every resumed activity (split screen, other displays), or None when none can be read."""
         code, out = self.adb.activities()
         if code != 0:
             return None
-        m = re.search(r"(?:topResumedActivity|mResumedActivity|ResumedActivity)\s*[=:]\s*ActivityRecord\{[^}]*?\s([A-Za-z0-9_.]+)/", out)
-        return m.group(1) if m else None
+        found = RESUMED.findall(out)
+        return frozenset(found) or None
+
+    def services_running(self, package):
+        """Whether [package] may have a foreground service: True unless every one of its services says
+        isForeground=false. `dumpsys activity services dev.locus` also lists dev.locus.debug's, so each
+        ServiceRecord block is matched by its exact package."""
+        code, out = self.adb.services(package)
+        if code != 0 or not ("ACTIVITY MANAGER SERVICES" in out or "(nothing)" in out):
+            raise Refused(f"can't read {package}'s services")
+        blocks = re.split(r"(?m)^(?=[ \t]*\* ServiceRecord\{)", out)[1:]
+        for block in blocks:
+            m = SERVICE.match(block)
+            if m is None:
+                return True  # a record that can't be read
+            if m.group(1) == package and not re.search(r"\bisForeground=false\b", block):
+                return True
+        return False
 
     def preflight(self):
         code, out = self.adb.devices()
@@ -344,14 +363,11 @@ class PhoneRun:
         front = self.front()
         if front is None:
             raise Refused("can't read which app is in front")
-        if front in OWNERS:
-            raise Refused(f"{front} is in front: close it first")
+        for package in sorted(front & set(OWNERS)):
+            raise Refused(f"{package} is in front: close it first")
         for package in OWNERS:
-            code, out = self.adb.services(package)
-            if code != 0 or "ACTIVITY MANAGER SERVICES" not in out:
-                raise Refused(f"can't read {package}'s services")
-            if "isForeground=true" in out:
-                raise Refused(f"{package} has a foreground service running: a run is active")
+            if self.services_running(package):
+                raise Refused(f"{package} has a foreground service running, or one that can't be read: a run may be active")
 
     def _launcher(self):
         code, out = self.adb.home()
@@ -400,8 +416,8 @@ class PhoneRun:
         if front is None:
             if unreadable >= UNREADABLE_LIMIT:
                 self._stop(f"the front app couldn't be read {UNREADABLE_LIMIT} times in a row")
-        elif front not in self.allowed_front:
-            self._stop(f"{front} came to the front")
+        elif front - self.allowed_front:
+            self._stop(f"{', '.join(sorted(front - self.allowed_front))} came to the front")
 
     def _watch(self):
         while not self._done.wait(self.watch_seconds):
@@ -413,7 +429,7 @@ class PhoneRun:
         problems = result["problems"]
         try:
             before = result["commit"] = prerelease.head(self.root)
-            problems += [f"before the run the tree has changes: {line}" for line in prerelease.dirty(self.root)]
+            problems += [f"before the run the tree has changes: {line}" for line in prerelease.dirty(self.root, untracked=True)]
             if not problems:
                 self._run(result)
             if self.stopped:
@@ -433,6 +449,8 @@ class PhoneRun:
         finally:
             self._done.set()
             self._clear()
+        if self.stopped and f"stopped: {self.stopped}" not in problems:
+            problems.append(f"stopped: {self.stopped}")  # found by the watcher after the last check
         prerelease.finish(result, self.check, completed and not self.stopped, started)
         prerelease.write_atomic(os.path.join(self.out, f"{CHECK_ID}.json"), result)
         return result
@@ -499,7 +517,10 @@ class PhoneRun:
                     self.log(f"  failed: {detail}")
         finally:
             self._done.set()
-            watcher.join(5)
+            # Longer than one read of the front apps, so a stop it finds at the very end still counts.
+            watcher.join(FRONT_SECONDS + 10)
+            if watcher.is_alive():
+                self._stop("the front-app watcher didn't finish")
         return outcomes
 
     def _count(self, result, expected, outcomes):

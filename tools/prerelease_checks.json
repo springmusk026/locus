@@ -97,7 +97,7 @@
       "where": "ci",
       "protects": "Every model, image and agent the code pins still answers with the file the pin names.",
       "run": [["python3", "-I", "tools/pinned_downloads.py", "--json", "build/prerelease/pinned-downloads.json"]],
-      "expect": ["(?m)^\\d+ pins: [1-9]\\d* OK, 0 BROKEN, \\d+ UNCHECKED\\.$"],
+      "expect": ["(?m)^\\d+ pins: [1-9]\\d* OK, 0 BROKEN, 0 UNCHECKED\\.$"],
       "proof": ["build/prerelease/pinned-downloads.json"],
       "timeout_minutes": 10
     },

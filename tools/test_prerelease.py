@@ -9,8 +9,10 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import prerelease  # noqa: E402
@@ -22,6 +24,7 @@ CHECKS = {c["id"]: c for c in DATA["checks"]}
 PERSON = [c["id"] for c in DATA["checks"] if c["where"] == "person"]
 RUNS = [c["id"] for c in DATA["checks"] if c["where"] != "person"]
 DONE = [f"{cid}=Looked at it on the Pixel 8 today" for cid in PERSON]
+LIST_REASON = "list-changes=The real repository's tags aren't fetched in CI"
 WORKFLOWS = os.path.join(prerelease.ROOT, ".github", "workflows")
 
 
@@ -41,7 +44,8 @@ def git(root, *args):
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def make_repo(root):
+def make_repo(root, tag="v0.0.1"):
+    """A repository with one commit, tagged [tag] (a release from before the list existed)."""
     os.makedirs(root, exist_ok=True)
     git(root, "init", "-q")
     with open(os.path.join(root, "README.md"), "w") as f:
@@ -50,10 +54,31 @@ def make_repo(root):
         f.write("build/\n")
     git(root, "add", ".")
     git(root, "commit", "-q", "-m", "first")
+    git(root, "tag", tag)
     return root
 
 
+def tag_list(root, tag, data):
+    """Commits [data] as the list and tags it [tag]."""
+    path = os.path.join(root, prerelease.LIST_PATH)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(data, f)
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", tag)
+    git(root, "tag", tag)
+
+
 class Results(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.repo_tmp = tempfile.TemporaryDirectory()
+        cls.repo = make_repo(cls.repo_tmp.name)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.repo_tmp.cleanup()
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = self.tmp.name
@@ -72,8 +97,8 @@ class Results(unittest.TestCase):
             if cid not in skip:
                 self.put(cid, good(cid))
 
-    def report(self, asked=("ci", "phone"), jobs=None, reasons=(), done=DONE):
-        return prerelease.report(DATA, self.dir, COMMIT, RUN, list(asked), jobs, list(reasons), list(done))
+    def report(self, asked=("ci", "phone"), jobs=None, reasons=(), done=DONE, previous="v0.0.1"):
+        return prerelease.report(DATA, self.dir, COMMIT, RUN, list(asked), jobs, list(reasons), list(done), previous, self.repo)
 
     def failed_with(self, cid, result, words):
         self.all_good(skip=[cid])
@@ -159,6 +184,19 @@ class ReportTest(Results):
             self.assertIn(f"the workflow's jobs ended {jobs}, but no check says so", text)
         text, code = self.report(jobs="success")
         self.assertEqual(0, code)
+
+    def test_jobs_failed_is_judged_by_the_ci_rows_only(self):
+        self.all_good(skip=["phone-suite"])  # the phone failed: that says nothing about the CI jobs
+        text, code = self.report(jobs="failure")
+        self.assertIn("the workflow's jobs ended failure, but no check says so", text)
+        text, code = self.report(asked=(), jobs="cancelled")
+        self.assertEqual(1, code)
+        self.assertIn("the workflow's jobs ended cancelled", text)
+        self.tearDown(), self.setUp()
+        self.all_good(skip=["lint"])  # a dead job leaves its placeholder: a failed CI row explains it
+        self.put("lint", good("lint", status="failed", problems=["the job started, but left no result"]))
+        text, code = self.report(jobs="failure", reasons=["lint=Lint's runner died twice, ran it by hand"])
+        self.assertNotIn("no check says so", text)
 
     def test_empty_or_missing_results_folder(self):
         text, code = self.report()
@@ -272,12 +310,92 @@ class ReportTest(Results):
         md = os.path.join(self.dir, "summary.md")
         args = ["report", "--results", self.dir, "--commit", COMMIT, "--run-id", RUN, "--markdown", md]
         with contextlib.redirect_stdout(io.StringIO()) as out:
-            code = prerelease.main(args + ["--asked", "ci", "--jobs-result", "success"])
+            code = prerelease.main(args + ["--asked", "ci", "--jobs-result", "success", "--reason", LIST_REASON])
         self.assertEqual(3, code)
         with open(md) as f:
             self.assertEqual(out.getvalue(), f.read())
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(0, prerelease.main(args + ["--asked", "ci,phone"] + [x for d in DONE for x in ("--done", d)]))
+            self.assertEqual(0, prerelease.main(args + ["--asked", "ci,phone", "--reason", LIST_REASON] + [x for d in DONE for x in ("--done", d)]))
+
+
+class ListChangesTest(Results):
+    """The list compared with the last release's (list-changes)."""
+
+    def weaker(self, change, cid="unit-tests"):
+        new = copy.deepcopy(DATA)
+        change(next(c for c in new["checks"] if c["id"] == cid), new)
+        return prerelease.weakenings(copy.deepcopy(DATA), new)
+
+    def test_each_weakening_is_named(self):
+        cases = [
+            (lambda c, d: d["checks"].remove(c), "unit-tests was removed"),
+            (lambda c, d: c.update(where="phone"), "unit-tests: where changed from ci to phone"),
+            (lambda c, d: c.update(min_tests=8999), "unit-tests: min_tests went from 9000 to 8999"),
+            (lambda c, d: c.pop("min_tests"), "unit-tests: min_tests went from 9000 to none"),
+            (lambda c, d: c.update(count="screenshots"), 'unit-tests: count changed from "unit" to "screenshots"'),
+            (lambda c, d: c.pop("count"), 'unit-tests: count changed from "unit" to null'),
+            (lambda c, d: c.update(modules=["core/data"]), "(modules None to ['core/data'])"),
+            (lambda c, d: c.update(expect=[]), "translations: expect (?m)^PASSED$ was removed or changed", "translations"),
+            (lambda c, d: c.update(proof=["build/x"]), "lint: proof app/build/reports/detekt/detekt.* was removed or changed", "lint"),
+            (lambda c, d: c["leave_out"].update({"dev.locus.LaunchTest#a": "too risky here"}),
+             "phone-suite: newly leaves out dev.locus.LaunchTest#a", "phone-suite"),
+        ]
+        for change, words, *cid in cases:
+            self.assertTrue(any(words in w for w in self.weaker(change, *cid)), (words, self.weaker(change, *cid)))
+
+    def test_max_skipped(self):
+        old = copy.deepcopy(DATA)
+        next(c for c in old["checks"] if c["id"] == "unit-tests")["max_skipped"] = 2
+        new = copy.deepcopy(old)
+        unit = next(c for c in new["checks"] if c["id"] == "unit-tests")
+        unit["max_skipped"] = 3
+        self.assertEqual(["unit-tests: max_skipped went from 2 to 3"], prerelease.weakenings(old, new))
+        del unit["max_skipped"]
+        self.assertEqual(["unit-tests: max_skipped went from 2 to none"], prerelease.weakenings(old, new))
+
+    def test_stronger_or_new_is_fine(self):
+        self.assertEqual([], self.weaker(lambda c, d: c.update(min_tests=9500)))
+        self.assertEqual([], self.weaker(lambda c, d: d["checks"].append(dict(c, id="more-tests"))))
+        self.assertEqual([], self.weaker(lambda c, d: d["planned"].clear()))
+
+    def test_report_row(self):
+        self.all_good()
+        old = copy.deepcopy(DATA)
+        next(c for c in old["checks"] if c["id"] == "unit-tests")["min_tests"] = 9500
+        tag_list(self.repo, "v0.2.0", old)
+        tag_list(self.repo, "v0.3.0", DATA)
+        text, code = self.report(previous="v0.2.0")
+        self.assertEqual(1, code)
+        self.assertRegex(text.split("## Not run")[0], r"\(list-changes\)[^|]*\| list \| unit-tests: min_tests went from 9500 to 9000")
+        text, code = self.report(previous="v0.2.0", reasons=["list-changes=9500 was a typo in 0.2.0, 9000 is right"])
+        self.assertTrue(text.startswith("READY, with 1 written reason"), text)
+        self.assertIn("Going ahead: 9500 was a typo", text)
+        text, code = self.report(previous="v0.3.0")
+        self.assertEqual(0, code)
+        self.assertIn("(list-changes). compared with v0.3.0 |", text.split("## Passed")[1])
+        text, code = self.report(previous="v0.0.1")
+        self.assertIn("(list-changes). v0.0.1 has no list yet, nothing to compare", text.split("## Passed")[1])
+
+    def test_missing_tag_is_failed_and_no_previous_is_not_run(self):
+        self.all_good()
+        text, code = self.report(previous="v9.9.9")
+        self.assertEqual(1, code)
+        self.assertIn("v9.9.9 can't be found here", text.split("## Not run")[0])
+        text, code = self.report(previous=None)
+        self.assertEqual(3, code)
+        self.assertIn("(list-changes) | list | No --previous given", text.split("## Not run")[1])
+        with self.assertRaises(prerelease.UsageError):
+            self.report(previous="0.6.0")
+
+    def test_the_id_is_reserved(self):
+        data = copy.deepcopy(DATA)
+        data["checks"][0]["id"] = "list-changes"
+        with self.assertRaises(prerelease.ListError):
+            prerelease.validate_list(data)
+        data = copy.deepcopy(DATA)
+        data["planned"][0]["id"] = "list-changes"
+        with self.assertRaises(prerelease.ListError):
+            prerelease.validate_list(data)
 
 
 class ListTest(unittest.TestCase):
@@ -338,6 +456,13 @@ class ListTest(unittest.TestCase):
         self.invalid(lambda c, d: c.update(leave_out={"dev.locus.A#b": "short"}), "phone-suite")
         self.invalid(lambda c, d: c.update(run=[["x"]]), "phone-suite")
         self.invalid(lambda c, d: c.update(min_tests=5), "person-talkback")
+        self.invalid(lambda c, d: c.update(max_skipped=0), "tools-tests")  # an output count has no skips
+
+    def test_pinned_downloads_needs_every_pin_checked(self):
+        expect = CHECKS["pinned-downloads"]["expect"]
+        self.assertTrue(all(re.search(e, "20 pins: 20 OK, 0 BROKEN, 0 UNCHECKED.") for e in expect))
+        for bad in ("20 pins: 1 OK, 0 BROKEN, 19 UNCHECKED.", "20 pins: 0 OK, 0 BROKEN, 20 UNCHECKED.", "20 pins: 19 OK, 1 BROKEN, 0 UNCHECKED."):
+            self.assertFalse(all(re.search(e, bad) for e in expect), bad)
 
 
 class MatrixTest(unittest.TestCase):
@@ -375,6 +500,51 @@ class WorkflowTest(unittest.TestCase):
         for use in uses:
             self.assertRegex(use, r"^[\w./-]+@[0-9a-f]{40} # v[\d.]+$")
             self.assertIn(use, known)
+
+    def job(self, name):
+        return re.search(rf"^  {name}:\n((?:    .*\n|\n)*)", self.text, re.M).group(1)
+
+    def test_name_is_what_start_checks(self):
+        self.assertIn(f"\nname: {prerelease.WORKFLOW_NAME}\n", self.text)
+
+    def test_placeholder_result_comes_first_and_is_a_valid_failure(self):
+        check = self.job("check")
+        first_checkout = check.index("actions/checkout@")
+        self.assertLess(check.index("- name: Placeholder result"), first_checkout)
+        self.assertLess(check.index("path: ${{ runner.temp }}/placeholder/"), first_checkout)
+        script = re.search(r"- name: Placeholder result\n        run: \|\n((?:          .*\n)+)", check).group(1)
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, CHECK="lint", COMMIT=COMMIT, RUN_ID=RUN, RUNNER_TEMP=tmp)
+            subprocess.run(["bash", "-euo", "pipefail", "-c", script], env=env, check=True)
+            with open(os.path.join(tmp, "placeholder", "lint.json")) as f:
+                result = json.load(f)
+        self.assertEqual(["status is failed", "reported: the job started, but left no result"],
+                         prerelease.result_problems(CHECKS["lint"], result, COMMIT, RUN)[:2])
+        self.assertFalse(any("field" in p for p in prerelease.result_problems(CHECKS["lint"], result, COMMIT, RUN)))
+        uploads = re.findall(r"name: result-\$\{\{ matrix.id \}\}\n          path: (.+)\n          overwrite: true", check)
+        self.assertEqual(["${{ runner.temp }}/placeholder/${{ matrix.id }}.json", "${{ runner.temp }}/results/${{ matrix.id }}.json"], uploads)
+
+    def test_only_commits_on_main_or_a_release_branch_run(self):
+        plan = self.job("plan")
+        first = plan.index("actions/checkout@")
+        checkout = plan[first:plan.index("- ", first + 10)]
+        for line in ("ref: ${{ github.event.repository.default_branch }}", "fetch-depth: 0", "filter: blob:none", "persist-credentials: false"):
+            self.assertIn(line, checkout)
+        ancestry = plan.index("merge-base --is-ancestor")
+        self.assertLess(first, ancestry)
+        self.assertLess(ancestry, plan.index("tools/prerelease.py"))
+        self.assertIn("refs/remotes/origin/release/", plan)
+        self.assertIn("needs: plan", self.job("check"))
+
+    def test_report_fails_before_checkout_when_plan_failed(self):
+        report = self.job("report")
+        self.assertIn("needs: [plan, check]", report)
+        self.assertIn("if: always()", report)
+        gate = report.index('if [ "$PLAN" != success ]')
+        self.assertLess(report.index("Check the inputs"), gate)
+        self.assertLess(gate, report.index("actions/checkout@"))
+        self.assertIn('${PREVIOUS:+--previous "$PREVIOUS"}', report)
+        self.assertRegex(report, r'git fetch .*--depth=1 origin "refs/tags/\$PREVIOUS:refs/tags/\$PREVIOUS"')
 
     def test_title_and_inputs(self):
         title = prerelease.TITLE.format(commit="${{ inputs.commit }}", run_id="${{ inputs.run_id || github.run_id }}")
@@ -425,6 +595,64 @@ class RunTest(unittest.TestCase):
         self.assertEqual(["the output doesn't show (?m)^PASSED$"], r["problems"])
         r = self.run_it(self.check("pass", proof=["build/out/*.json"]))
         self.assertEqual(["no proof file matches build/out/*.json"], r["problems"])
+
+    def test_folder_of_a_fixed_proof_path_is_created(self):
+        write = "f = open('build/prerelease/out.json', 'w'); f.write('{}'); f.close()"
+        r = self.run_it(self.check(write, proof=["build/prerelease/out.json"]))
+        self.assertEqual(("passed", []), (r["status"], r["problems"]))
+        self.assertFalse(os.path.exists(os.path.join(self.root, "build", "x")))
+        r = self.run_it(self.check("pass", proof=["build/x/*.json"]))  # a pattern: nothing is made for it
+        self.assertFalse(os.path.exists(os.path.join(self.root, "build", "x")))
+
+    def test_untracked_file_before_the_run(self):
+        with open(os.path.join(self.root, "Extra.kt"), "w") as f:
+            f.write("class Extra\n")
+        marker = os.path.join(self.tmp.name, "ran")
+        r = self.run_it(self.check(f"open({marker!r}, 'w').close()", expect=["x"]))
+        self.assertEqual(["before the run the tree has changes: ?? Extra.kt"], r["problems"])
+        self.assertFalse(os.path.exists(marker))
+
+    def test_emulator_check_runs_only_in_github_actions(self):
+        check = self.check("print('ok')", expect=["ok"], needs=["emulator"])
+        marker = os.path.join(self.tmp.name, "ran")
+        check["run"] = [[sys.executable, "-c", f"open({marker!r}, 'w').close(); print('ok')"]]
+        for env in ({}, {"GITHUB_ACTIONS": "false"}):
+            with self.assertRaisesRegex(prerelease.UsageError, "wipe Locus Debug"):
+                prerelease.run_check(self.root, check, self.out, "r1", env=env)
+        self.assertFalse(os.path.exists(marker) or os.path.exists(self.out))
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}), contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(2, prerelease.main(["run", "device-suite", "--out", self.out, "--run-id", "r1"]))
+        self.assertIn("runs only in GitHub Actions", err.getvalue())
+        self.assertEqual("passed", self.run_it(check, env={"GITHUB_ACTIONS": "true"})["status"])
+
+    @staticmethod
+    def grandchild(marker):
+        """A command that starts a grandchild, which writes [marker] after 1.5 s unless it is killed."""
+        inner = f"import time; time.sleep(1.5); open({marker!r}, 'w').close()"
+        return [sys.executable, "-c", f"import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', {inner!r}]); "
+                "print('started', flush=True); time.sleep(30)"]
+
+    def test_timeout_kills_the_whole_group(self):
+        marker = os.path.join(self.tmp.name, "grandchild")
+        started = time.monotonic()
+        with contextlib.redirect_stdout(io.StringIO()):
+            code, _ = prerelease.tee(self.grandchild(marker), self.root, None, 0.5)
+        self.assertIsNone(code)
+        self.assertLess(time.monotonic() - started, 1.4)  # not held open by the grandchild's pipe
+        time.sleep(1.6)
+        self.assertFalse(os.path.exists(marker))
+
+    def test_ctrl_c_kills_the_whole_group(self):
+        marker = os.path.join(self.tmp.name, "grandchild")
+
+        class Interrupt(io.StringIO):
+            def write(self, text):
+                raise KeyboardInterrupt
+
+        with contextlib.redirect_stdout(Interrupt()), self.assertRaises(KeyboardInterrupt):
+            prerelease.tee(self.grandchild(marker), self.root, None, 30)
+        time.sleep(1.6)
+        self.assertFalse(os.path.exists(marker))
 
     def test_failing_command(self):
         r = self.run_it(self.check("raise SystemExit(3)", "print('never')", expect=["never"]))
@@ -525,8 +753,8 @@ class RunTest(unittest.TestCase):
 class FakeGh:
     """gh as start uses it: answers each call, and writes one passed result (lint) on download."""
 
-    def __init__(self, commit, title=None):
-        self.calls, self.commit, self.title = [], commit, title
+    def __init__(self, commit, title=None, **run):
+        self.calls, self.commit, self.title, self.run = [], commit, title, run
 
     def __call__(self, argv, cwd):
         self.calls.append(argv)
@@ -539,7 +767,8 @@ class FakeGh:
         if argv[:3] == ["gh", "run", "list"]:
             return json.dumps([{"databaseId": 99, "displayTitle": "other"}, {"databaseId": 42, "displayTitle": self.title}])
         if argv[:3] == ["gh", "run", "view"] and "displayTitle" in argv[5]:
-            return self.title + "\n"
+            return json.dumps({"workflowName": "Pre-release checks", "event": "workflow_dispatch", "headBranch": "main",
+                               "displayTitle": self.title, **self.run})
         if argv[:3] == ["gh", "run", "view"]:
             return json.dumps({"status": "completed", "conclusion": "success"})
         if argv[:3] == ["gh", "run", "download"]:
@@ -601,6 +830,21 @@ class StartTest(unittest.TestCase):
         other = prerelease.TITLE.format(commit="e" * 40, run_id="pabc")
         with self.assertRaises(prerelease.UsageError):
             self.start(FakeGh(self.commit, other), resume="7")
+
+    def test_the_run_must_be_this_workflow_from_ref(self):
+        title = prerelease.TITLE.format(commit=self.commit, run_id="pabc")
+        for wrong in ({"workflowName": "CI"}, {"event": "push"}, {"headBranch": "feature/x"}):
+            with self.assertRaisesRegex(prerelease.UsageError, "is not a pre-release run", msg=wrong):
+                self.start(FakeGh(self.commit, title, **wrong), resume="7")
+            with self.assertRaisesRegex(prerelease.UsageError, "is not a pre-release run", msg=wrong):
+                self.start(FakeGh(self.commit, **wrong))
+        code, *_ = self.start(FakeGh(self.commit, title, headBranch="release/0.7"), resume="7", ref="release/0.7")
+        self.assertEqual(1, code)
+
+    def test_untracked_file_refuses(self):
+        open(os.path.join(self.root, "Extra.kt"), "w").close()
+        with self.assertRaisesRegex(prerelease.UsageError, "Extra.kt"):
+            self.start(FakeGh(self.commit))
 
     def test_dry_run_and_skip_ci(self):
         code, calls, phone, log = self.start(FakeGh(self.commit), dry_run=True, serial="R5CT")

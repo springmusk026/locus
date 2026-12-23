@@ -8,6 +8,8 @@
 # (#862: a job that ran 0 tests was green for weeks). Without the phone and person parts the report is
 # NOT READY: the job then ends green with a warning (exit 3), and red when anything failed.
 #
+# Only commits on main or a release/* branch run: the plan job checks that before any of the commit's
+# code runs, because these jobs read main's caches. The check and report jobs need the plan job.
 # It reads no secrets and only reports: it never tags, publishes or signs.
 name: Pre-release checks
 run-name: Pre-release ${{ inputs.commit }} run ${{ inputs.run_id || github.run_id }}
@@ -56,13 +58,25 @@ jobs:
           [[ "$RUN_ID" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo "::error::run_id: 1 to 64 letters, digits, - or _."; exit 1; }
           [[ -z "$PREVIOUS" || "$PREVIOUS" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::previous must be vX.Y.Z."; exit 1; }
 
+      # Every branch's history, without file contents: enough to ask where the commit is.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.commit }}
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
+
+      - name: The commit is on main or a release branch
+        run: |
+          for branch in refs/remotes/origin/main $(git for-each-ref --format='%(refname)' refs/remotes/origin/release/); do
+            if git merge-base --is-ancestor "$COMMIT" "$branch" 2>/dev/null; then echo "$COMMIT is on ${branch#refs/remotes/}."; exit 0; fi
+          done
+          echo "::error::$COMMIT is on neither main nor a release/* branch: merge it first."
+          exit 1
 
       - name: The commit asked for
         run: |
+          git checkout -q --detach "$COMMIT"
           head=$(git rev-parse HEAD)
           if [ "$head" != "$COMMIT" ]; then echo "::error::Checked out $head, not $COMMIT."; exit 1; fi
 
@@ -89,6 +103,23 @@ jobs:
           [[ "$RUN_ID" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo "::error::run_id: 1 to 64 letters, digits, - or _."; exit 1; }
           [[ -z "$PREVIOUS" || "$PREVIOUS" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::previous must be vX.Y.Z."; exit 1; }
           [[ "$CHECK" =~ ^[a-z0-9-]+$ ]] || { echo "::error::bad check id."; exit 1; }
+
+      # Before anything else, so a job that dies early leaves a failed result, and a re-run replaces an
+      # earlier attempt's passed one. "Upload the result" overwrites it with the real one.
+      - name: Placeholder result
+        run: |
+          mkdir -p "$RUNNER_TEMP/placeholder"
+          printf '{"id":"%s","status":"failed","problems":["the job started, but left no result"],"tests":null,"skipped":null,"commit":"%s","apks":{},"proof":{},"expect":[],"left_out":[],"device":null,"seconds":0,"run_id":"%s"}\n' \
+            "$CHECK" "$COMMIT" "$RUN_ID" > "$RUNNER_TEMP/placeholder/$CHECK.json"
+
+      - name: Upload the placeholder
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: result-${{ matrix.id }}
+          path: ${{ runner.temp }}/placeholder/${{ matrix.id }}.json
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 14
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -156,7 +187,7 @@ jobs:
           disable-animations: true
           script: python3 tools/prerelease.py run "$CHECK" --out "$RUNNER_TEMP/results" --run-id "$RUN_ID" ${PREVIOUS:+--previous "$PREVIOUS"}
 
-      # Only the result file. A missing one is the report's to call failed.
+      # Only the result file. Without one (the check died), the placeholder stays: failed.
       - name: Upload the result
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -192,6 +223,19 @@ jobs:
         run: |
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full 40-character sha."; exit 1; }
           [[ "$RUN_ID" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo "::error::run_id: 1 to 64 letters, digits, - or _."; exit 1; }
+          [[ -z "$PREVIOUS" || "$PREVIOUS" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::previous must be vX.Y.Z."; exit 1; }
+
+      # Without the plan job, the commit wasn't checked to be on main or a release branch: none of its
+      # code runs here.
+      - name: The plan job succeeded
+        env:
+          PLAN: ${{ needs.plan.result }}
+        run: |
+          if [ "$PLAN" != success ]; then
+            echo "NOT READY: the plan job ended $PLAN, so no check ran." >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::The plan job ended $PLAN."
+            exit 1
+          fi
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -203,6 +247,12 @@ jobs:
           head=$(git rev-parse HEAD)
           if [ "$head" != "$COMMIT" ]; then echo "::error::Checked out $head, not $COMMIT."; exit 1; fi
 
+      # The last release's list, to compare with this one. A tag that can't be fetched leaves the
+      # comparison failed in the report, never skipped.
+      - name: The last release's tag
+        if: env.PREVIOUS != ''
+        run: git fetch -q --no-tags --depth=1 origin "refs/tags/$PREVIOUS:refs/tags/$PREVIOUS" || echo "::warning::Couldn't fetch $PREVIOUS."
+
       # No results at all is not an error here: the report then calls every check failed.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
@@ -211,20 +261,16 @@ jobs:
           path: results
 
       # Exit 0: ready; 3: nothing failed, but the phone and person parts are still to do (green with a
-      # warning); 1, 2 or anything else: red. A failed plan job is red too.
+      # warning); 1, 2 or anything else: red.
       - name: Report
         env:
-          PLAN: ${{ needs.plan.result }}
           CHECKS: ${{ needs.check.result }}
         run: |
-          jobs="$CHECKS"
-          if [ "$PLAN" != success ]; then jobs=failure; fi
           set +e
           python3 tools/prerelease.py report --results results --commit "$COMMIT" --run-id "$RUN_ID" \
-            --asked ci --jobs-result "$jobs" --markdown "$GITHUB_STEP_SUMMARY"
+            --asked ci --jobs-result "$CHECKS" ${PREVIOUS:+--previous "$PREVIOUS"} --markdown "$GITHUB_STEP_SUMMARY"
           code=$?
           set -e
-          if [ "$PLAN" != success ]; then echo "::error::The plan job ended $PLAN."; exit 1; fi
           case "$code" in
             0) echo "READY." ;;
             3) echo "::warning::NOT READY: nothing failed in CI, but the phone and person checks are still to do (tools/prerelease.sh)." ;;

@@ -30,6 +30,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -39,8 +40,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_tests_ran  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LIST = os.path.join(ROOT, "tools", "prerelease_checks.json")
+LIST_PATH = "tools/prerelease_checks.json"
+LIST = os.path.join(ROOT, LIST_PATH)
 WORKFLOW = "prerelease.yml"
+WORKFLOW_NAME = "Pre-release checks"  # its name:, which gh reports as workflowName
 # The workflow's run-name; start finds its run by this exact title.
 TITLE = "Pre-release {commit} run {run_id}"
 TITLE_RE = re.compile(r"Pre-release ([0-9a-f]{40}) run ([A-Za-z0-9_-]{1,64})")
@@ -63,6 +66,9 @@ PLANNED_KEYS = {"id", "title", "issue"}
 JOBS_RESULTS = ("success", "failure", "cancelled", "skipped")
 MIN_NOTE = 10
 SCHEMAS = "core/database/schemas"
+# A built-in row: the list compared with the last release's, so a check can't be quietly weakened.
+LIST_CHECK = {"id": "list-changes", "title": "The list of checks itself", "where": "list",
+              "protects": "No check was removed or weakened since the last release."}
 
 
 class ListError(ValueError):
@@ -110,6 +116,7 @@ def _check_entry(c):
     _must(isinstance(c, dict), "every check must be an object")
     cid = c.get("id")
     _must(isinstance(cid, str) and ID.fullmatch(cid), f"bad id {cid!r}")
+    _must(cid != LIST_CHECK["id"], f"{cid} is reserved for the built-in list comparison")
     where = c.get("where")
     _must(where in WHERE, f"{cid}: where must be one of {', '.join(WHERE)}")
     unknown = set(c) - (PERSON_KEYS if where == "person" else KEYS)
@@ -151,7 +158,7 @@ def _check_entry(c):
         _must(type(c["timeout_minutes"]) is int and 1 <= c["timeout_minutes"] <= 300, f"{cid}: timeout_minutes must be 1 to 300")
     if "max_skipped" in c:
         _must(type(c["max_skipped"]) is int and c["max_skipped"] >= 0, f"{cid}: max_skipped must be >= 0")
-        _must(count is not None, f"{cid}: max_skipped needs a count")
+        _must(count in COUNTS, f"{cid}: max_skipped needs a count of {', '.join(COUNTS)}")
     if "leave_out" in c:
         _check_leave_out(cid, where, c["leave_out"])
 
@@ -177,7 +184,8 @@ def validate_list(data):
         seen.add(c["id"])
     for p in data["planned"]:
         _must(isinstance(p, dict) and set(p) == PLANNED_KEYS, f"a planned check needs exactly {sorted(PLANNED_KEYS)}")
-        _must(isinstance(p["id"], str) and ID.fullmatch(p["id"]) and p["id"] not in seen, f"bad or duplicate planned id {p['id']!r}")
+        _must(isinstance(p["id"], str) and ID.fullmatch(p["id"]) and p["id"] not in seen | {LIST_CHECK["id"]},
+              f"bad, reserved or duplicate planned id {p['id']!r}")
         _must(isinstance(p["title"], str) and p["title"].strip(), f"{p['id']}: title is missing")
         _must(type(p["issue"]) is int and p["issue"] > 0, f"{p['id']}: issue must be an issue number")
         seen.add(p["id"])
@@ -204,9 +212,13 @@ def head(root):
     return sha
 
 
-def dirty(root):
-    """Changed tracked files, plus anything new in the Room schemas (a version bump without its file)."""
-    lines = git(root, "status", "--porcelain", "--untracked-files=no").splitlines()
+def dirty(root, untracked=False):
+    """Changed tracked files, plus anything new in the Room schemas (a version bump without its file).
+
+    [untracked]: also every untracked file that isn't ignored. Before a run it would be built and tested
+    under this commit's name; after one, build output that isn't ignored is the build's business.
+    """
+    lines = git(root, "status", "--porcelain", f"--untracked-files={'all' if untracked else 'no'}").splitlines()
     lines += git(root, "status", "--porcelain", "--untracked-files=all", "--", SCHEMAS).splitlines()
     return sorted(set(line for line in lines if line.strip()))
 
@@ -272,12 +284,13 @@ def child_env(previous, base=None):
 def tee(argv, cwd, env, timeout):
     """(exit code or None on timeout, output). stderr goes in too: unittest prints its count there."""
     try:
+        # Its own session, so a timeout or Ctrl-C ends Gradle's daemons and test processes with it.
         proc = subprocess.Popen(argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                text=True, errors="replace", bufsize=1)
+                                text=True, errors="replace", bufsize=1, start_new_session=True)
     except OSError as e:
         return 127, f"{argv[0]}: {e}\n"
     timed_out = []
-    timer = threading.Timer(max(timeout, 0), lambda: (timed_out.append(True), proc.kill()))
+    timer = threading.Timer(max(timeout, 0), lambda: (timed_out.append(True), kill_group(proc)))
     timer.start()
     chunks = []
     try:
@@ -285,11 +298,24 @@ def tee(argv, cwd, env, timeout):
             sys.stdout.write(line)
             chunks.append(line)
         code = proc.wait()
+    except KeyboardInterrupt:
+        kill_group(proc)
+        raise
     finally:
         timer.cancel()
         proc.stdout.close()
     sys.stdout.flush()
     return (None if timed_out else code), "".join(chunks)
+
+
+def kill_group(proc):
+    """Kills the child's own process group, never ours (start_new_session made the child its leader)."""
+    try:
+        group = os.getpgid(proc.pid)
+        if group == proc.pid and group != os.getpgrp():
+            os.killpg(group, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass  # already gone
 
 
 def evidence(root, check):
@@ -305,17 +331,26 @@ def evidence(root, check):
     return paths
 
 
-def clean_evidence(root, check):
-    top = os.path.realpath(root)
+def _in_build(root, path, what):
+    real = os.path.realpath(path)
+    rel = os.path.relpath(real, os.path.realpath(root)).split(os.sep)
+    if rel[0] == ".." or "build" not in rel[:-1] + (["build"] if rel[-1] == "build" else []):
+        raise RuntimeError(f"refusing to {what} {path}: not in a build folder of {root}")
+    return real
+
+
+def prepare_evidence(root, check):
+    """Deletes the old evidence, and makes the folder of each fixed proof path: a tool that writes there
+    (pinned_downloads.py --json) doesn't create it."""
     for path in evidence(root, check):
-        real = os.path.realpath(path)
-        rel = os.path.relpath(real, top).split(os.sep)
-        if rel[0] == ".." or "build" not in rel[:-1] + (["build"] if rel[-1] == "build" else []):
-            raise RuntimeError(f"refusing to delete {path}: not in a build folder of {root}")
+        real = _in_build(root, path, "delete")
         if os.path.isdir(real) and not os.path.islink(path):
             shutil.rmtree(real)
         elif os.path.lexists(path):
             os.remove(path)
+    for pattern in check.get("proof", []) + check.get("apks", []):
+        if not glob.has_magic(pattern):
+            os.makedirs(_in_build(root, os.path.join(root, os.path.dirname(pattern)), "create"), exist_ok=True)
 
 
 def hashes(root, patterns, problems, label):
@@ -330,7 +365,7 @@ def hashes(root, patterns, problems, label):
 
 
 def _run_commands(root, check, result, previous, env):
-    clean_evidence(root, check)
+    prepare_evidence(root, check)
     child = child_env(previous, env)
     deadline = time.monotonic() + 60 * check.get("timeout_minutes", 60)
     output = []
@@ -366,11 +401,15 @@ def _measure(root, check, result, output):
 
 def run_check(root, check, out, run_id, previous=None, env=None):
     """Runs one CI check and writes out/<id>.json once, at the end."""
+    if "emulator" in check.get("needs", []) and (os.environ if env is None else env).get("GITHUB_ACTIONS") != "true":
+        # connectedDebugAndroidTest installs on, and wipes Locus Debug on, every device adb sees.
+        raise UsageError(f"{check['id']} runs only in GitHub Actions: here Gradle would install the tests on every "
+                         "attached phone and wipe Locus Debug's data. On a phone, use tools/prerelease.sh --serial.")
     started, result, completed = time.monotonic(), new_result(check["id"], run_id), False
     problems = result["problems"]
     try:
         before = result["commit"] = head(root)
-        problems += [f"before the run the tree has changes: {line}" for line in dirty(root)]
+        problems += [f"before the run the tree has changes: {line}" for line in dirty(root, untracked=True)]
         if not problems:
             output = _run_commands(root, check, result, previous, env)
             _measure(root, check, result, output)
@@ -441,6 +480,54 @@ def result_problems(check, r, commit, run_id):
     return p
 
 
+def weakenings(old, new):
+    """How [new] (a list) asks less than [old]: each removed check and each weaker rule, named."""
+    now, out = {c["id"]: c for c in new["checks"]}, []
+    for o in old["checks"]:
+        cid, n = o["id"], now.get(o["id"])
+        if n is None:
+            out.append(f"{cid} was removed")
+            continue
+        if n.get("where") != o.get("where"):
+            out.append(f"{cid}: where changed from {o.get('where')} to {n.get('where')}")
+        if "min_tests" in o and not n.get("min_tests", 0) >= o["min_tests"]:
+            out.append(f"{cid}: min_tests went from {o['min_tests']} to {n.get('min_tests', 'none')}")
+        if "max_skipped" in o and not n.get("max_skipped", float("inf")) <= o["max_skipped"]:
+            out.append(f"{cid}: max_skipped went from {o['max_skipped']} to {n.get('max_skipped', 'none')}")
+        out += [f"{cid}: newly leaves out {t}" for t in sorted(set(n.get("leave_out", {})) - set(o.get("leave_out", {})))]
+        if "count" in o and (o["count"], o.get("modules")) != (n.get("count"), n.get("modules")):
+            out.append(f"{cid}: count changed from {json.dumps(o['count'])} to {json.dumps(n.get('count'))}"
+                       + (f" (modules {o.get('modules')} to {n.get('modules')})" if o.get("modules") != n.get("modules") else ""))
+        for key in ("expect", "proof", "apks"):
+            out += [f"{cid}: {key} {e} was removed or changed" for e in o.get(key, []) if e not in n.get(key, [])]
+    return out
+
+
+def list_changes(root, previous, data):
+    """(problems, what was compared) of today's list against the one at tag [previous]."""
+    ref = f"refs/tags/{previous}"
+    try:
+        git(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
+    except RuntimeError:
+        return [f"{previous} can't be found here: fetch the tag (git fetch origin tag {previous})"], ""
+    if not git(root, "ls-tree", "--name-only", ref, "--", LIST_PATH).strip():
+        return [], f"{previous} has no list yet, nothing to compare"
+    try:
+        old = json.loads(git(root, "show", f"{ref}:{LIST_PATH}"))
+        return weakenings(old, data), f"compared with {previous}"
+    except (ValueError, TypeError, KeyError, AttributeError) as e:  # its list must still be readable
+        return [f"{previous}'s list can't be read or compared: {type(e).__name__}"], ""
+
+
+def _list_row(root, previous, data, row):
+    if not previous:
+        row.update(state="not run", why="No --previous given: nothing to compare with.")
+        return
+    row["problems"], row["detail"] = list_changes(root, previous, data)
+    row["state"] = "failed" if row["problems"] else "passed"
+    row["result"] = {"tests": None, "skipped": None, "seconds": 0, "device": None, "apks": {}}
+
+
 def read_results(folder):
     """{id from the file name: [(path, data or None, error or None)]}, from every *.json under [folder]."""
     found = {}
@@ -477,15 +564,17 @@ def parse_notes(checks, values, kind):
     return notes
 
 
-def evaluate(data, results, commit, run_id, asked, jobs_result=None, reasons=(), done=()):
+def evaluate(data, results, commit, run_id, asked, jobs_result=None, reasons=(), done=(), previous=None, root=ROOT):
     """(rows, problems outside any check). A row: check, state, problems, reason, note, result."""
-    checks = data["checks"]
+    checks = [LIST_CHECK] + data["checks"]
     reasons, done = parse_notes(checks, reasons, "reason"), parse_notes(checks, done, "done")
     found = read_results(results)
-    rows, extra = [], [f"a result for {cid}, which is not in the list" for cid in sorted(set(found) - {c["id"] for c in checks})]
+    rows, extra = [], [f"a result for {cid}, which is not in the list" for cid in sorted(set(found) - {c["id"] for c in data["checks"]})]
     for c in checks:
         row = {"check": c, "problems": [], "reason": reasons.get(c["id"]), "note": done.get(c["id"]), "result": None}
-        if c["where"] == "person":
+        if c is LIST_CHECK:
+            _list_row(root, previous, data, row)
+        elif c["where"] == "person":
             row["state"] = "confirmed" if row["note"] else "to check"
         elif c["where"] not in asked:
             row["state"] = "not run"
@@ -495,8 +584,9 @@ def evaluate(data, results, commit, run_id, asked, jobs_result=None, reasons=(),
         if row["reason"] and row["state"] in ("passed", "confirmed"):
             raise UsageError(f"--reason {c['id']}: that check {'passed' if row['state'] == 'passed' else 'is confirmed'}; a reason is only for one that didn't")
         rows.append(row)
-    asked_rows = [r for r in rows if r["check"]["where"] in asked]
-    if jobs_result not in (None, "success") and asked_rows and all(r["state"] == "passed" for r in asked_rows):
+    # A job that dies early leaves its placeholder result (failed), so a failed job shows as a failed CI
+    # check. When none failed, the failure is unexplained, whatever the phone rows or reasons say.
+    if jobs_result not in (None, "success") and not any(r["check"]["where"] == "ci" and r["state"] == "failed" for r in rows):
         extra.append(f"the workflow's jobs ended {jobs_result}, but no check says so")
     return rows, extra
 
@@ -536,7 +626,8 @@ def _name(row):
     """The check, and the tests it leaves out: shown in every state, so leaving one out is never silent."""
     c = row["check"]
     left = "".join(f". Left out: {esc(t)}: {esc(why.rstrip('.'))}" for t, why in sorted(c.get("leave_out", {}).items()))
-    return f"{esc(c['title'])} ({c['id']}){left}"
+    detail = f". {esc(row['detail'])}" if row.get("detail") else ""
+    return f"{esc(c['title'])} ({c['id']}){left}{detail}"
 
 
 def _ahead(row):
@@ -563,7 +654,7 @@ def render(data, rows, extra, commit, run_id):
     failed += [f"| (the run) | - | {esc(p)}. |" for p in extra]
     _table(out, "Failed", "| Check | Where | What went wrong |", failed)
     _table(out, "Not run", "| Check | Where | Why |",
-           [f"| {_name(r)} | {r['check']['where']} | Not asked in this run.{_ahead(r)} |" for r in by("not run")])
+           [f"| {_name(r)} | {r['check']['where']} | {r.get('why', 'Not asked in this run.')}{_ahead(r)} |" for r in by("not run")])
     _table(out, "To check by a person", "| Check | What to look at | State |",
            [f"| {_name(r)} | {esc(r['check']['protects'])} | "
             + (f"confirmed by a person: {esc(r['note'])}" if r["state"] == "confirmed" else "to check." + _ahead(r)) + " |"
@@ -574,8 +665,10 @@ def render(data, rows, extra, commit, run_id):
     return "\n".join(out) + "\n", code
 
 
-def report(data, results, commit, run_id, asked, jobs_result=None, reasons=(), done=()):
+def report(data, results, commit, run_id, asked, jobs_result=None, reasons=(), done=(), previous=None, root=ROOT):
     """(report text, exit code)."""
+    if previous is not None and not VERSION.fullmatch(previous):
+        raise UsageError("--previous must look like v1.2.3")
     if not SHA.fullmatch(commit or ""):
         raise UsageError("--commit must be a full 40-character sha")
     if not RUN_ID.fullmatch(run_id or ""):
@@ -584,7 +677,7 @@ def report(data, results, commit, run_id, asked, jobs_result=None, reasons=(), d
         raise UsageError("--asked: ci, phone, or both")
     if jobs_result is not None and jobs_result not in JOBS_RESULTS:
         raise UsageError(f"--jobs-result: one of {', '.join(JOBS_RESULTS)}")
-    rows, extra = evaluate(data, results, commit, run_id, asked, jobs_result, reasons, done)
+    rows, extra = evaluate(data, results, commit, run_id, asked, jobs_result, reasons, done, previous, root)
     return render(data, rows, extra, commit, run_id)
 
 
@@ -612,8 +705,8 @@ class Start:
     def run(self):
         a = self.args
         reasons, done = list(a.reason), list(a.done)
-        parse_notes(self.data["checks"], reasons, "reason")
-        parse_notes(self.data["checks"], done, "done")
+        parse_notes([LIST_CHECK] + self.data["checks"], reasons, "reason")
+        parse_notes([LIST_CHECK] + self.data["checks"], done, "done")
         if a.previous and not VERSION.fullmatch(a.previous):
             raise UsageError("--previous must look like v1.2.3")
         if a.resume and not re.fullmatch(r"\d{1,20}", a.resume):
@@ -621,7 +714,7 @@ class Start:
         if a.serial is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,63}", a.serial):
             raise UsageError("--serial: the serial adb devices shows")
         commit = head(self.root)
-        changes = dirty(self.root)
+        changes = dirty(self.root, untracked=True)
         if changes:
             raise UsageError("the tree has changes; the report must be about one commit:\n  " + "\n  ".join(changes[:10]))
         run_id = "p" + secrets.token_hex(6)
@@ -631,11 +724,7 @@ class Start:
             raise UsageError(f"{commit} is not on GitHub: push it first")
         gh_run = None
         if a.resume:
-            title = self.gh(["gh", "run", "view", a.resume, "--json", "displayTitle", "--jq", ".displayTitle"], self.root).strip()
-            m = TITLE_RE.fullmatch(title)
-            if not m or m.group(1) != commit:
-                raise UsageError(f"run {a.resume} ({title!r}) is not a pre-release run of {commit}")
-            gh_run, run_id = a.resume, m.group(2)
+            gh_run, run_id = a.resume, self._check_run(a.resume, commit)
         elif not a.skip_ci:
             gh_run = self._dispatch(commit, run_id)
         folder = os.path.join(self.root, "build", "prerelease", f"{commit[:12]}-{run_id}")
@@ -649,7 +738,7 @@ class Start:
             jobs = self._wait(gh_run)
             self.gh(["gh", "run", "download", gh_run, "--pattern", "result-*", "--dir", os.path.join(results, "ci")], self.root)
         asked = (["ci"] if gh_run else []) + (["phone"] if a.serial else [])
-        text, code = report(self.data, results, commit, run_id, asked, jobs, reasons, done)
+        text, code = report(self.data, results, commit, run_id, asked, jobs, reasons, done, a.previous, self.root)
         with open(os.path.join(folder, "report.md"), "w", encoding="utf-8") as f:
             f.write(text)
         self.log(text + f"\nSaved in {os.path.relpath(folder, self.root)}/report.md")
@@ -679,12 +768,26 @@ class Start:
                                          "--limit", "50", "--json", "databaseId,displayTitle"], self.root))
             ids = [str(r["databaseId"]) for r in listed if r.get("displayTitle") == title]
             if len(ids) == 1:
+                if self._check_run(ids[0], commit) != run_id:
+                    raise RuntimeError(f"run {ids[0]} is not the one just started")
                 self.log(f"CI run {ids[0]}: {title}")
                 return ids[0]
             if len(ids) > 1:
                 raise RuntimeError(f"{len(ids)} runs are titled {title!r}")
             self.sleep(5)
         raise RuntimeError(f"no run titled {title!r} appeared within 5 minutes")
+
+    def _check_run(self, gh_run, commit):
+        """The run id in [gh_run]'s title, once it is this workflow, dispatched from --ref, about [commit]."""
+        run = json.loads(self.gh(["gh", "run", "view", gh_run, "--json", "workflowName,headBranch,event,displayTitle"], self.root))
+        m = TITLE_RE.fullmatch(str(run.get("displayTitle")))
+        wrong = [f"{k} is {run.get(k)!r}, not {v!r}" for k, v in (("workflowName", WORKFLOW_NAME), ("event", "workflow_dispatch"),
+                                                                    ("headBranch", self.args.ref)) if run.get(k) != v]
+        if not m or m.group(1) != commit:
+            wrong.append(f"its title {run.get('displayTitle')!r} doesn't name {commit}")
+        if wrong:
+            raise UsageError(f"run {gh_run} is not a pre-release run of {commit}: " + "; ".join(wrong))
+        return m.group(2)
 
     def _wait(self, gh_run):
         for _ in range(4 * 60 * 6):  # 6 hours at 15 s
@@ -737,10 +840,11 @@ def _parser():
     rep.add_argument("--asked", required=True, help="ci, phone or ci,phone (empty: nothing)")
     rep.add_argument("--jobs-result")
     rep.add_argument("--markdown")
+    rep.add_argument("--previous", help="the last release, vX.Y.Z: its list is compared with this one")
     st = sub.add_parser("start")
     st.add_argument("--serial", help="the phone for the phone part (adb devices); without it, that part is not run")
     st.add_argument("--skip-ci", action="store_true")
-    st.add_argument("--previous", help="the last release, vX.Y.Z")
+    st.add_argument("--previous", help="the last release, vX.Y.Z: passed to the checks, and its list is compared with this one")
     st.add_argument("--ref", default="main", help="the branch holding the workflow (default main)")
     st.add_argument("--resume", metavar="RUN", help="report on an earlier workflow run instead of starting one")
     st.add_argument("--dry-run", action="store_true")
@@ -788,7 +892,7 @@ def _run_main(data, args):
 
 def _report_main(data, args):
     asked = [a for a in args.asked.split(",") if a]
-    text, code = report(data, args.results, args.commit, args.run_id, asked, args.jobs_result, args.reason, args.done)
+    text, code = report(data, args.results, args.commit, args.run_id, asked, args.jobs_result, args.reason, args.done, args.previous)
     sys.stdout.write(text)
     if args.markdown:
         with open(args.markdown, "a", encoding="utf-8") as f:
