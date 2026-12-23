@@ -1517,6 +1517,7 @@ private fun Transcript(
             top = top, bottom = bottom, modifier = modifier, flashKey = ui.flashKey, follower = content.follower,
             // Replies swap in for the streamed turn in the same frame: no fade, so nothing flashes.
             instant = { row -> row is TranscriptRow.Single && row.item is ChatItem.Assistant },
+            replying = content.showLive,
             trailing = {
                 // After a rewind: the later messages are one tap away, on their branch.
                 if (state.laterBranch != null && !state.run.running) item(key = "later-branch", contentType = "later-branch") {
