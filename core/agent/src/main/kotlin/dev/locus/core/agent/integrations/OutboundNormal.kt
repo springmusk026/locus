@@ -37,16 +37,16 @@ internal object OutboundNormal {
 
     /**
      * Backslashes escaping address punctuation, with characters that show nothing between them or not, but at the start of a
-     * word, where they may be a path's.
+     * word, where they may be a path's, or after an ASCII mark no address goes on past, where they are code's or a path's
+     * (`split("\\.")`, `\d+\.\d+`, `..\..\build`).
      */
-    private val ESCAPE = Regex("(?<=[^\\\\\\s\\p{Z}])\\\\++(?=[\\p{Mn}\\p{Cn}\\u1806]{0,8}[.:/@])")
+    private val ESCAPE = Regex("(?<=[^\\\\\\s\\p{Z}\"'`()\\[\\]{}*+?.^$|,=<>!])\\\\++(?=[\\p{Mn}\\p{Cn}\\u1806]{0,8}[.:/@])")
 
     /** Invisible format characters that are always taken out, besides every other Unicode format character. */
     private val INVISIBLE = setOf(0x00AD, 0x180E, 0x034F, 0x115F, 0x1160, 0x3164, 0xFFA0)
 
-    /** Joiners and tag characters, kept only inside emoji sequences (between two non-ASCII symbols). */
+    /** Joiners, kept only inside emoji sequences (between two non-ASCII symbols). */
     private val JOINERS = setOf(0x200C, 0x200D)
-    private val TAGS = 0xE0020..0xE007F
 
     private val EMOJI_TYPES = setOf(
         Character.OTHER_SYMBOL, Character.MODIFIER_SYMBOL, Character.MATH_SYMBOL, Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.FORMAT,
@@ -126,9 +126,12 @@ internal object OutboundNormal {
     private fun stripInvisible(text: String): String {
         val cps = text.codePoints().toArray()
         val out = StringBuilder(text.length)
+        // Where the last flag found ends: the tags before it are part of it.
+        var flagEnd = 0
         cps.forEachIndexed { i, cp ->
-            val invisible = cp in INVISIBLE || cp in JOINERS || cp in TAGS || Character.getType(cp) == Character.FORMAT.toInt()
-            val inEmoji = (cp in JOINERS || cp in TAGS) && symbol(cps.getOrNull(i - 1)) && symbol(cps.getOrNull(i + 1))
+            flagEnd = maxOf(flagEnd, i + OutboundFlags.lengthAt(cps, i))
+            val invisible = cp in INVISIBLE || cp in JOINERS || Character.getType(cp) == Character.FORMAT.toInt()
+            val inEmoji = i < flagEnd || cp in JOINERS && symbol(cps.getOrNull(i - 1)) && symbol(cps.getOrNull(i + 1))
             val control = Character.getType(cp) == Character.CONTROL.toInt() && cp.toChar() !in KEPT_CONTROLS
             val space = cp == NEXT_LINE || Character.getType(cp) == Character.SPACE_SEPARATOR.toInt() && cp !in KEPT_SPACES
             when {

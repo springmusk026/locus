@@ -54,8 +54,10 @@ object ConnectorFileNames {
                 out.write(hex)
                 i += ESCAPE
             } else {
-                out.write(s[i].toString().toByteArray())
-                i++
+                // A whole character: half of an emoji on its own has no bytes.
+                val next = s.offsetByCodePoints(i, 1)
+                out.write(s.substring(i, next).toByteArray())
+                i = next
             }
         }
         return out.toByteArray().decodeToString()

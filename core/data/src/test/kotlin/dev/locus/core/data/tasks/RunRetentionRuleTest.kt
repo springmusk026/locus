@@ -65,6 +65,21 @@ class RunRetentionRuleTest {
         assertEquals(emptyList(), missed.distinct())
     }
 
+    /** #867: a phone set to the other clock than when the run was made. */
+    @Test
+    fun `a run's date is known after a switch between a 12-hour and a 24-hour clock`() {
+        val runs = listOf(
+            java.util.Locale.US to "1/5/26, 09:00", java.util.Locale.US to "1/5/26, 21:30",
+            java.util.Locale.UK to "05/01/2026, 9:00 am", java.util.Locale.GERMANY to "05.01.26, 9:00 PM",
+            java.util.Locale.KOREA to "26. 1. 5. 21:00", java.util.Locale.forLanguageTag("hi-IN") to "5/1/26, 21:00",
+            java.util.Locale.FRANCE to "05/01/2026 9:00 AM",
+        )
+        assertEquals(emptyList(), runs.filterNot { (locale, date) -> hasRunDate("Scheduled: Inbox · $date", locale) })
+        listOf("1/5/26", "09:00", "1/5/26, 09:00 (2)", "1/5/26, 09:00 done", "at 09:00").forEach {
+            assertEquals(false, hasRunDate("Scheduled: Inbox · $it", java.util.Locale.US), it)
+        }
+    }
+
     @Test
     fun `a chat the user gave another ending isn't a run's any more`() {
         listOf(
