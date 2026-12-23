@@ -9,6 +9,7 @@ import dev.locus.core.linux.EngineText
 import dev.locus.core.agent.AgentEvent
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import dev.locus.core.agent.AgentLoop
 import dev.locus.core.agent.ApprovalGate
 import dev.locus.core.agent.ApprovalRequest
@@ -2428,6 +2429,8 @@ class AgentRunner @Inject constructor(
             approvals = if (readOnly) null else ChatApprovalMemory(settings, conversationId, chatScope?.projectId),
             // Ending with open todos, a failed command or unchecked edits gets one nudge (never in scheduled runs).
             completionCheck = !readOnly && compare == null,
+            // What it counts beside the transcript: the task's tracked changes, a helper's and a command's included.
+            trackedChanges = { turns -> dev.locus.core.data.repository.CodeChanges.of(changes.observe(conversationId).first().filter { it.turnId in turns }) },
             // The user pauses between turns (reading, approving, answering): keep the conversation cached
             // for an hour (docs/design/cost.md). A scheduled or triggered run has nobody pausing it.
             longCache = !background,

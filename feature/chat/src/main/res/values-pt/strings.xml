@@ -141,6 +141,14 @@
     <string name="chat_receipt_checks_timed_out">verificações esgotaram o tempo</string>
     <string name="chat_receipt_checks_finished">verificações concluídas</string>
     <string name="chat_receipt_checks_passed">verificações aprovadas</string>
+    <string name="chat_receipt_tests_outdated">testes aprovados, depois os arquivos mudaram</string>
+    <string name="chat_receipt_build_outdated">build aprovado, depois os arquivos mudaram</string>
+    <string name="chat_receipt_checks_outdated">verificações aprovadas, depois os arquivos mudaram</string>
+    <string name="chat_receipt_changed_after_tests">Alterado depois dos testes: %1$s</string>
+    <string name="chat_receipt_changed_after_build">Alterado depois do build: %1$s</string>
+    <string name="chat_receipt_changed_after_check">Alterado depois da verificação: %1$s</string>
+    <string name="chat_receipt_changed_join">%1$s, %2$s</string>
+    <string name="chat_receipt_may_have_changed">Um comando posterior pode ter alterado arquivos. O Locus não acompanha isso neste chat.</string>
     <string name="chat_receipt_model_backup">%1$s (reserva de %2$s)</string>
     <string name="chat_receipt_model_helper">%1$s (ajudante)</string>
     <string name="chat_receipt_model_reviewer">%1$s (revisor)</string>
@@ -236,6 +244,16 @@
         <item quantity="one">%1$d incerta</item>
         <item quantity="many">%1$d incertas</item>
         <item quantity="other">%1$d incertas</item>
+    </plurals>
+    <plurals name="chat_receipt_checks_outdated_count">
+        <item quantity="one">%1$d desatualizada</item>
+        <item quantity="many">%1$d desatualizadas</item>
+        <item quantity="other">%1$d desatualizadas</item>
+    </plurals>
+    <plurals name="chat_receipt_changed_more">
+        <item quantity="one">%1$s e mais %2$d</item>
+        <item quantity="many">%1$s e mais %2$d</item>
+        <item quantity="other">%1$s e mais %2$d</item>
     </plurals>
     <plurals name="chat_receipt_checks_failed_count">
         <item quantity="one">%1$d com falha</item>

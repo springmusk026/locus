@@ -141,6 +141,14 @@
     <string name="chat_receipt_checks_timed_out">comprobaciones sin tiempo</string>
     <string name="chat_receipt_checks_finished">comprobaciones terminadas</string>
     <string name="chat_receipt_checks_passed">comprobaciones superadas</string>
+    <string name="chat_receipt_tests_outdated">pruebas superadas, luego cambiaron archivos</string>
+    <string name="chat_receipt_build_outdated">compilación correcta, luego cambiaron archivos</string>
+    <string name="chat_receipt_checks_outdated">comprobaciones superadas, luego cambiaron archivos</string>
+    <string name="chat_receipt_changed_after_tests">Cambiado tras las pruebas: %1$s</string>
+    <string name="chat_receipt_changed_after_build">Cambiado tras la compilación: %1$s</string>
+    <string name="chat_receipt_changed_after_check">Cambiado tras la comprobación: %1$s</string>
+    <string name="chat_receipt_changed_join">%1$s, %2$s</string>
+    <string name="chat_receipt_may_have_changed">Puede que un comando posterior haya cambiado archivos. Locus no lo sigue en este chat.</string>
     <string name="chat_receipt_model_backup">%1$s (respaldo de %2$s)</string>
     <string name="chat_receipt_model_helper">%1$s (ayudante)</string>
     <string name="chat_receipt_model_reviewer">%1$s (revisor)</string>
@@ -236,6 +244,16 @@
         <item quantity="one">%1$d dudosa</item>
         <item quantity="many">%1$d dudosas</item>
         <item quantity="other">%1$d dudosas</item>
+    </plurals>
+    <plurals name="chat_receipt_checks_outdated_count">
+        <item quantity="one">%1$d desactualizada</item>
+        <item quantity="many">%1$d desactualizadas</item>
+        <item quantity="other">%1$d desactualizadas</item>
+    </plurals>
+    <plurals name="chat_receipt_changed_more">
+        <item quantity="one">%1$s y %2$d más</item>
+        <item quantity="many">%1$s y %2$d más</item>
+        <item quantity="other">%1$s y %2$d más</item>
     </plurals>
     <plurals name="chat_receipt_checks_failed_count">
         <item quantity="one">%1$d con error</item>
