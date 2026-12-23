@@ -10,6 +10,7 @@ import androidx.work.workDataOf
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.ondevice.DownloadOutcome
 import dev.locus.core.ondevice.DownloadRetry
+import dev.locus.core.ondevice.ModelJobs
 import dev.locus.core.ondevice.TransientFailures
 import dev.locus.core.ondevice.downloadNetwork
 import kotlinx.coroutines.CancellationException
@@ -71,6 +72,7 @@ class GgufDownloads @Inject constructor(
     @param:ApplicationContext private val context: Context,
     network: ModelNetwork,
     private val models: GgufModels,
+    private val jobs: ModelJobs = ModelJobs(context),
 ) {
     private val http = ModelHttp(network)
     val sources = GgufSources(http)
@@ -87,6 +89,9 @@ class GgufDownloads @Inject constructor(
     val downloads: StateFlow<List<GgufDownload>> = _downloads.asStateFlow()
 
     private val watchers = java.util.concurrent.ConcurrentHashMap<String, Job>()
+
+    /** Ids the user paused or cancelled since they last started them: a cancelled run of one stays paused. */
+    private val stopped: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     init {
         scope.launch {
@@ -109,9 +114,7 @@ class GgufDownloads @Inject constructor(
         }
     }
 
-    private fun running(id: String): Boolean =
-        runCatching { WorkManager.getInstance(context).getWorkInfosForUniqueWork(workName(id)).get() }.getOrNull().orEmpty()
-            .any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.BLOCKED }
+    private fun running(id: String): Boolean = jobs.pending(workName(id)) != null
 
     /**
      * Follows the job of [id] until it ends. A job that ends while the row still says it's working
@@ -186,7 +189,8 @@ class GgufDownloads @Inject constructor(
     /** Stops the transfer and keeps what's downloaded; [resume] carries on from there. */
     fun pause(id: String) {
         val d = download(id) ?: return
-        WorkManager.getInstance(context).cancelUniqueWork(workName(id))
+        stopped.add(id) // before the cancel, so the run it stops sees it was the user
+        jobs.cancel(workName(id))
         setState(id) { GgufDownloadState.Paused(partBytes(d), d.offer.sizeBytes) }
     }
 
@@ -194,7 +198,8 @@ class GgufDownloads @Inject constructor(
     fun cancel(id: String) {
         _downloads.update { list -> list.filterNot { it.id == id } }
         writeIndex()
-        WorkManager.getInstance(context).cancelUniqueWork(workName(id))
+        stopped.add(id)
+        jobs.cancel(workName(id))
         part(id).delete()
         failures.reset(id)
     }
@@ -225,15 +230,16 @@ class GgufDownloads @Inject constructor(
             fail(id, "Not enough free storage: the download needs ${gb(need)} GB more and ${gb(free)} GB is free.", retryable = true)
             return
         }
+        stopped.remove(id)
         setState(id) { GgufDownloadState.Queued(partBytes(d), d.offer.sizeBytes, unmeteredOnly) }
         failures.reset(id) // the user started it: a full set of automatic retries again
-        WorkManager.getInstance(context).enqueueUniqueWork(
+        jobs.enqueue(
             workName(id),
-            policy,
             OneTimeWorkRequestBuilder<GgufDownloadWorker>()
                 .setInputData(workDataOf(GgufDownloadWorker.KEY_ID to id))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(downloadNetwork(unmeteredOnly)).build())
                 .build(),
+            policy,
         )
         watch(id)
     }
@@ -241,12 +247,15 @@ class GgufDownloads @Inject constructor(
     /**
      * Called by [GgufDownloadWorker]: the transfer, the checks and the install. A lost connection or a server error leaves the row waiting and asks
      * to be tried again later ([DownloadRetry]); every other way it can end (Errors included) leaves
-     * the row in a final state. A cancel that surfaces as an error stays a cancel (the row is paused).
+     * the row in a final state. A cancel that surfaces as an error stays a cancel ([afterStop] says
+     * what the row shows then).
      */
     suspend fun run(id: String, onProgress: suspend (GgufDownloadState.Running) -> Unit): DownloadOutcome {
         val d = download(id) ?: return DownloadOutcome.Failed
         val part = part(id)
         val rate = TransferRate()
+        // Running now, so the row stops saying it waits while the connection opens.
+        setState(id) { GgufDownloadState.Running(partBytes(d), d.offer.sizeBytes, null, null) }
         return try {
             val sha = transfer.download(
                 GgufTransfer.Target(d.offer.url, d.offer.sizeBytes, d.offer.sha256),
@@ -271,12 +280,12 @@ class GgufDownloads @Inject constructor(
             failures.reset(id)
             DownloadOutcome.Done
         } catch (e: CancellationException) {
-            paused(d)
+            afterStop(d)
             throw e
         } catch (e: DownloadException) {
             if (!coroutineContext.isActive) {
-                // Paused or cancelled, and the transfer noticed it as an error first: still a pause.
-                paused(d)
+                // Stopped, and the transfer noticed it as an error first: still a stop.
+                afterStop(d)
                 coroutineContext.ensureActive()
             }
             if (e.autoRetry && DownloadRetry.retryLater(e, failures.record(id))) {
@@ -296,9 +305,21 @@ class GgufDownloads @Inject constructor(
         }
     }
 
-    /** The row of [d] after its job was cancelled: paused with what's downloaded, unless it was already installed. */
-    private fun paused(d: GgufDownload) {
-        if (download(d.id) != null) setState(d.id) { s -> if (s is GgufDownloadState.Installed) s else GgufDownloadState.Paused(partBytes(d), d.offer.sizeBytes) }
+    /**
+     * The row of [d] after its run was cancelled, unless it was already installed. Stopped by the
+     * user: paused with what's downloaded. Stopped by Android (Wi-Fi lost, the network switched):
+     * WorkManager still holds the job and carries it on by itself, so it's queued again.
+     */
+    private fun afterStop(d: GgufDownload) {
+        if (download(d.id) == null) return
+        val job = if (d.id in stopped) null else jobs.pending(workName(d.id))
+        setState(d.id) { s ->
+            when {
+                s is GgufDownloadState.Installed -> s
+                job != null -> GgufDownloadState.Queued(partBytes(d), d.offer.sizeBytes, job.unmeteredOnly)
+                else -> GgufDownloadState.Paused(partBytes(d), d.offer.sizeBytes)
+            }
+        }
     }
 
     /** Called by [GgufDownloadWorker] when the job failed outside [run]. */
