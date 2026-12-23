@@ -31,7 +31,7 @@ class AutomationViewModelTest {
     fun `forgetting an app's answer can be undone`() = runTest {
         try {
             val g = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
-            g.settingsRepository.setAutomationCaller("org.example.tasker", true)
+            g.settingsRepository.setAutomationCaller("org.example.tasker", true, "aa")
             g.settingsRepository.setAutomationCaller("org.example.spam", false)
             val vm = host.add(AutomationViewModel(g.settingsRepository, ApplicationProvider.getApplicationContext<Context>()))
             backgroundScope.launch { vm.state.collect {} }
@@ -44,6 +44,10 @@ class AutomationViewModelTest {
             vm.restore(tasker)
             val back = vm.state.first { it.apps.size == 2 }.apps.first { it.packageName == tasker.packageName }
             assertEquals(true, back.allowed)
+            assertEquals("aa", back.signer)
+            vm.forget(tasker.packageName)
+            vm.state.first { it.apps.size == 1 }
+            assertEquals(emptyMap(), g.settingsRepository.current().automationSigners)
         } finally {
             host.clear()
         }

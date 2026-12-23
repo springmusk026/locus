@@ -81,6 +81,9 @@
     <string name="ui_ssh_auth_none_warning">Locus no envía clave ni contraseña, y responde a cualquier solicitud de inicio de sesión con una respuesta vacía. Solo para equipos desechables o de pruebas: cualquiera que pueda llegar a este equipo puede iniciar sesión igual. La clave del host se sigue comprobando.</string>
     <string name="ui_ssh_key_paste">Pega la clave privada (formato OpenSSH)</string>
     <string name="ui_ssh_key_saved">Clave privada (guardada — pega para reemplazar)</string>
+    <string name="ui_mcp_sign_in_title">¿Iniciar sesión en %1$s?</string>
+    <string name="ui_mcp_sign_in_message">El servidor de %1$s usa %2$s para iniciar sesión. El servidor podrá hacer con tu cuenta de ese sitio todo lo que permitas en esa página. Continúa solo si conoces ambos.</string>
+    <string name="ui_mcp_sign_in_open">Abrir navegador</string>
     <string name="ui_ssh_key_passphrase">Frase de contraseña de la clave (si hay)</string>
     <string name="ui_ssh_password_saved">Contraseña (guardada — escribe para reemplazar)</string>
     <string name="ui_telegram_subtitle">Notificaciones y resultados de tareas programadas desde tu propio bot.</string>

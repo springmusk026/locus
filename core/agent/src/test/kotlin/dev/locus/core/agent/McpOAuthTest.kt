@@ -1,5 +1,7 @@
 package dev.locus.core.agent
 
+import dev.locus.core.agent.mcp.SignInAddresses
+import dev.locus.core.agent.mcp.SignInPage
 import dev.locus.core.agent.mcp.McpAuthException
 import dev.locus.core.agent.mcp.McpOAuth
 import io.ktor.client.HttpClient
@@ -143,10 +145,38 @@ class McpOAuthTest {
     @Test
     fun `insecure endpoints and mismatched metadata are refused`() = runTest {
         assertFailsWith<McpAuthException> { oauth(AS_META.replace("https://auth.test/token", "http://auth.test/token")).discover("https://mcp.test/v1/mcp") }
-        assertTrue(McpOAuth.isSecure("http://127.0.0.1:8080/x"))
-        assertTrue(!McpOAuth.isSecure("intent://x#Intent;end"))
+        assertTrue(!SignInAddresses.isSecure("intent://x#Intent;end", "https://mcp.test/v1/mcp"))
         assertEquals(null, McpOAuth.withOfflineAccess(null, listOf("offline_access")))
         assertEquals("a offline_access", McpOAuth.withOfflineAccess("a", listOf("offline_access")))
+    }
+
+    @Test
+    fun `only a server on this phone names sign-in addresses on this phone`() = runTest {
+        val local = "http://localhost:3000/mcp"
+        for (own in listOf("http://127.0.0.1:8080/x", "http://localhost:3000/token", "http://[::1]/x", "https://localhost/x")) {
+            assertTrue(SignInAddresses.isSecure(own, local), own)
+            for (server in listOf("https://mcp.test/v1/mcp", "http://192.168.1.20:8080/mcp")) assertFalse(SignInAddresses.isSecure(own, server), "$own for $server")
+        }
+        // Another machine: https only, whoever names it.
+        for (server in listOf(local, "https://mcp.test/v1/mcp")) {
+            assertTrue(SignInAddresses.isSecure("https://auth.test/token", server))
+            assertFalse(SignInAddresses.isSecure("http://auth.test/token", server))
+        }
+        for (endpoint in listOf("authorize", "token", "register")) {
+            seen.clear()
+            assertFailsWith<McpAuthException>(endpoint) { oauth(AS_META.replace("https://auth.test/$endpoint", "http://127.0.0.1:8080/$endpoint")).discover("https://mcp.test/v1/mcp") }
+            assertTrue(seen.none { it.url.host == "127.0.0.1" })
+        }
+    }
+
+    @Test
+    fun `a sign-in page on another site than the server is named, as it is looked up`() = runTest {
+        val d = oauth().discover("https://mcp.test/v1/mcp")!!
+        assertEquals(SignInPage("mcp.test", "auth.test"), SignInAddresses.page("https://MCP.test/v1/mcp", d))
+        fun at(url: String) = d.copy(server = d.server.copy(authorizationEndpoint = url))
+        assertNull(SignInAddresses.page("https://mcp.test/v1/mcp", at("https://mcp.test/authorize")))
+        assertEquals("other.test", SignInAddresses.page("https://auth.test/mcp", at("https://other.test/authorize"))?.page)
+        assertEquals("xn--bcher-kva.example", SignInAddresses.page("https://mcp.test/v1/mcp", at("https://b\u00fccher.example/a"))?.page)
     }
 
     @Test

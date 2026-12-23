@@ -17,6 +17,11 @@ class AutomationSealTest {
         // An app allowed from outside Locus (a Linux program editing the settings file) breaks the seal.
         val forged = sealed.copy(automationCallers = sealed.automationCallers + ("com.evil" to true))
         assertEquals(SealCheck.TAMPERED, PolicySeal.check(forged, key))
+        // Which app an answer is for is part of it.
+        val signed = PolicySeal.sealed(on.copy(automationSigners = mapOf("net.dinglisch.android.taskerm" to "aa")), key)
+        assertEquals(SealCheck.VALID, PolicySeal.check(signed, key))
+        assertEquals(SealCheck.TAMPERED, PolicySeal.check(signed.copy(automationSigners = mapOf("net.dinglisch.android.taskerm" to "bb")), key))
+        assertEquals(emptyMap(), PolicySeal.restricted(signed).automationSigners)
         val restricted = PolicySeal.restricted(forged)
         assertFalse(restricted.automationEnabled)
         // Only the "never" answers survive.

@@ -1,5 +1,6 @@
 package dev.locus.core.data.repository
 
+import dev.locus.core.data.mcp.SignInConsent
 import dev.locus.core.agent.AgentErrorPhrase
 import android.content.Context
 import android.net.Uri
@@ -324,16 +325,16 @@ class LibraryRepository @Inject constructor(
 
     /**
      * A server the user adds themselves is trusted and active right away. Without a token, Locus
-     * asks the server whether it needs OAuth and, if so, starts the browser sign-in.
+     * asks the server whether it needs OAuth and, if so, starts the browser sign-in ([consent] first, when it's on another site).
      */
-    suspend fun addMcpServer(name: String, url: String, token: String?) {
+    suspend fun addMcpServer(name: String, url: String, token: String?, consent: SignInConsent = SignInConsent.None) {
         refuseUserInfo(url)
         val id = TitleIds.from(name, "server", maxLength = 48)
         // Only the host: an address's user info, path or query can hold a key, and the model reads this.
         val description = ConnectorDescriptions.remote(url.trim())
         // A server that can't be reached or misdescribes its sign-in is reported, not saved without auth.
         if (token.isNullOrBlank() && mcpSignIn.requiresSignIn(url.trim())) {
-            saveRemoteMcp(id, name, description, url, Connector.Auth("oauth", secret = "$id-oauth"), null)
+            saveRemoteMcp(id, name, description, url, Connector.Auth("oauth", secret = "$id-oauth"), null, consent)
             return
         }
         val auth = if (token.isNullOrBlank()) Connector.Auth() else Connector.Auth("bearer", secret = "$id-token")
@@ -357,6 +358,7 @@ class LibraryRepository @Inject constructor(
         key: String? = null,
         env: List<Pair<String, String>> = emptyList(),
         useSavedKey: Boolean = false,
+        consent: SignInConsent = SignInConsent.None,
     ) {
         template.local?.let { local ->
             addLocalMcpServer(template.name, local.command, emptyList(), env)
@@ -377,7 +379,7 @@ class LibraryRepository @Inject constructor(
         val pasted = key?.trim()?.takeIf { it.isNotEmpty() }
         when {
             pasted != null && template.key != null -> saveRemoteMcp(id, template.name, template.description, target, template.key.auth("$id-token"), pasted)
-            template.signIn -> saveRemoteMcp(id, template.name, template.description, target, Connector.Auth("oauth", secret = "$id-oauth"), null)
+            template.signIn -> saveRemoteMcp(id, template.name, template.description, target, Connector.Auth("oauth", secret = "$id-oauth"), null, consent)
             template.key == null || template.key.optional -> saveRemoteMcp(id, template.name, template.description, target, Connector.Auth(), null)
             else -> throw IllegalArgumentException("${template.name} needs a ${template.key.label.lowercase()}.")
         }
@@ -507,7 +509,15 @@ class LibraryRepository @Inject constructor(
     }
 
     /** Saves a remote MCP connector the user added (trusted, active), its [token] to the vault, and signs in for OAuth. */
-    private suspend fun saveRemoteMcp(id: String, name: String, description: String, url: String, auth: Connector.Auth, token: String?) {
+    private suspend fun saveRemoteMcp(
+        id: String,
+        name: String,
+        description: String,
+        url: String,
+        auth: Connector.Auth,
+        token: String?,
+        consent: SignInConsent = SignInConsent.None,
+    ) {
         val connector = Connector(
             id = id,
             kind = "mcp",
@@ -523,11 +533,11 @@ class LibraryRepository @Inject constructor(
         if (auth.type in ConnectorKeys.KEY_TYPES) keyOrigins.saved(auth.secret, url)
         io { home.addConnector(connector) }
         mcp.forget(id)
-        if (auth.type == "oauth") signIn(id)
+        if (auth.type == "oauth") signIn(id, consent)
     }
 
     /** Browser sign-in for an OAuth MCP connector. Throws with a readable message on failure. */
-    suspend fun signIn(id: String) {
+    suspend fun signIn(id: String, consent: SignInConsent = SignInConsent.None) {
         var connector = home.connector(id) ?: home.connectors().firstOrNull { it.id == id } ?: return
         // A connector from before sign-ins were tied to their connector may name a session another one
         // shares: signing in again gives it its own.
@@ -536,7 +546,7 @@ class LibraryRepository @Inject constructor(
             connector = connector.copy(auth = connector.auth.copy(secret = own))
             io { home.addConnector(connector) }
         }
-        mcpSignIn.signIn(connector.baseUrl, connector.auth.secret)
+        mcpSignIn.signIn(connector.baseUrl, connector.auth.secret, consent)
         mcp.forget(id)
         refresh()
     }

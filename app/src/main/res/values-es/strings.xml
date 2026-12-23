@@ -132,6 +132,7 @@
     <string name="app_automation_run_once">Ejecutar una vez</string>
     <string name="app_automation_asked">%1$s pidió a Locus lo siguiente: %2$s.</string>
     <string name="app_automation_note">Se ejecuta en un chat nuevo con tus aprobaciones habituales. Locus trata lo que envió la app como no confiable, así que cualquier cosa que envíe o cambie algo fuera del teléfono te lo pregunta antes.</string>
+    <string name="app_automation_answer_note">Cuando termine, su respuesta se envía a la app que lo pidió.</string>
     <string name="app_automation_deny">No permitir</string>
     <string name="app_automation_never">Nunca</string>
     <string name="app_automation_always">Permitir siempre</string>

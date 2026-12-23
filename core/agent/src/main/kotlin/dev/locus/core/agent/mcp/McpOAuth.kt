@@ -100,7 +100,7 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
         }
         if (probe.status.value != 401) return null
         val challenge = parseChallenge(probe.headers["WWW-Authenticate"].orEmpty())
-        val prm = (listOfNotNull(challenge["resource_metadata"]?.takeIf(::isSecure)) + protectedResourceMetadataUrls(serverUrl))
+        val prm = (listOfNotNull(challenge["resource_metadata"]?.takeIf { SignInAddresses.isSecure(it, serverUrl) }) + protectedResourceMetadataUrls(serverUrl))
             .firstNotNullOfOrNull { url -> fetchJson(url) }
             ?: throw McpAuthException(AgentErrorPhrase.MCP_NO_METADATA)
         // RFC 9728 §3.3: the metadata must describe this very server.
@@ -110,13 +110,13 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
         }
         val issuer = (prm["authorization_servers"] as? JsonArray)?.firstNotNullOfOrNull { (it as? JsonPrimitive)?.contentOrNull }
             ?: throw McpAuthException(AgentErrorPhrase.MCP_NO_AUTH_SERVER)
-        if (!isSecure(issuer)) throw McpAuthException(AgentErrorPhrase.MCP_AUTH_SERVER_NOT_HTTPS)
-        val server = authServer(issuer)
+        if (!SignInAddresses.isSecure(issuer, serverUrl)) throw McpAuthException(AgentErrorPhrase.MCP_AUTH_SERVER_NOT_HTTPS)
+        val server = authServer(issuer, serverUrl)
         val scope = challenge["scope"] ?: (prm["scopes_supported"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.joinToString(" ")?.ifBlank { null }
         return Discovery(resource, scope, server)
     }
 
-    private suspend fun authServer(issuer: String): AuthServer {
+    private suspend fun authServer(issuer: String, serverUrl: String): AuthServer {
         val meta = authServerMetadataUrls(issuer).firstNotNullOfOrNull { url ->
             // The document must be for exactly this issuer, or it can't be trusted.
             fetchJson(url)?.takeIf { (it["issuer"] as? JsonPrimitive)?.contentOrNull == issuer }
@@ -125,7 +125,7 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
         val methods = (meta["code_challenge_methods_supported"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
         if (methods == null || "S256" !in methods) throw McpAuthException(AgentErrorPhrase.MCP_NO_PKCE)
         // Codes, verifiers and tokens travel to these, and the first one is opened in the browser.
-        fun secure(k: String) = s(k)?.also { if (!isSecure(it)) throw McpAuthException(AgentErrorPhrase.MCP_ENDPOINT_NOT_HTTPS, k) }
+        fun secure(k: String) = s(k)?.also { if (!SignInAddresses.isSecure(it, serverUrl)) throw McpAuthException(AgentErrorPhrase.MCP_ENDPOINT_NOT_HTTPS, k) }
         return AuthServer(
             issuer = issuer,
             authorizationEndpoint = secure("authorization_endpoint") ?: throw McpAuthException(AgentErrorPhrase.MCP_NO_AUTHORIZATION_ENDPOINT),
@@ -202,7 +202,9 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
     fun needsRefresh(session: OAuthSession) = session.expiresAt != null && session.expiresAt - now() < 60_000
 
     suspend fun refresh(session: OAuthSession): OAuthSession {
-        val refreshToken = session.refreshToken ?: throw McpAuthException(AgentErrorPhrase.MCP_EXPIRED)
+        // A session saved before its address was checked as [SignInAddresses.isSecure] does now needs a new sign-in.
+        val refreshToken = session.refreshToken?.takeIf { SignInAddresses.isSecure(session.tokenEndpoint, session.resource) }
+            ?: throw McpAuthException(AgentErrorPhrase.MCP_EXPIRED)
         val response = postToken(
             session.tokenEndpoint,
             parameters {
@@ -355,12 +357,6 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
             if (scope.isNullOrBlank() || "offline_access" !in supported) return scope
             val parts = scope?.split(' ')?.filter { it.isNotBlank() }.orEmpty()
             return (parts + "offline_access").distinct().joinToString(" ")
-        }
-
-        /** HTTPS, or plain http only to this device (local development servers). */
-        fun isSecure(url: String): Boolean {
-            val u = runCatching { Url(url) }.getOrNull() ?: return false
-            return u.protocol.name == "https" || (u.protocol.name == "http" && u.host in setOf("127.0.0.1", "localhost", "[::1]", "::1"))
         }
 
         private fun Url.hostWithPortIfSpecified() = if (port == protocol.defaultPort) host else "$host:$port"

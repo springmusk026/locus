@@ -1,5 +1,6 @@
 package dev.locus.feature.onboarding
 
+import dev.locus.core.ui.McpSignInSheet
 import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.ui.platform.LocalResources
 import dev.locus.core.designsystem.PasswordField
@@ -325,6 +326,7 @@ internal fun ColumnScope.ConnectorsStep(state: OnboardingUiState, viewModel: Onb
             } else {
                 JobStatus(viewModel.mcpAdd, "")
             }
+            McpSignInSheet(viewModel.mcpConsent, onCancel = viewModel::cancelMcp)
             // Clear the form once the server is added, so it's ready for another.
             LaunchedEffect(viewModel.mcpAdd.result) {
                 if (viewModel.mcpAdd.result != null) { name = ""; url = ""; token = "" }

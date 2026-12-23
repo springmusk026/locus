@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.ui.McpSignInConsent
 import dev.locus.core.model.SettingsDestination
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -177,12 +178,12 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
     fun setSecret(connectorId: String, name: String, value: String) = act(UiText.Res(R.string.library_error_save_key)) { repository.setConnectorSecret(name, value, connectorId) }
     /** The user confirmed where an older saved key goes (it was saved before Locus recorded that). */
     fun confirmKey(id: String) = act(UiText.Res(R.string.library_error_confirm_key)) { repository.confirmConnectorKey(id) }
-    fun addMcpServer(name: String, url: String, token: String?) = signingIn(name) { repository.addMcpServer(name, url, token) }
+    fun addMcpServer(name: String, url: String, token: String?) = signingIn(name) { repository.addMcpServer(name, url, token, consent) }
     /** Adds a server from the catalogue; signing in, when it needs to, shows in the same banner. */
     /** [useSavedKey]: copy the built-in integration's saved key (inside the vault; it never comes here). */
     fun addMcpTemplate(template: McpTemplate, url: String, key: String?, env: List<Pair<String, String>>, useSavedKey: Boolean = false) {
         if (template.local == null && template.signIn && key.isNullOrBlank() && !useSavedKey) {
-            signingIn(template.name) { repository.addMcpTemplate(template, url, key, env) }
+            signingIn(template.name) { repository.addMcpTemplate(template, url, key, env, consent = consent) }
             return
         }
         viewModelScope.launch {
@@ -196,7 +197,7 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
         }
     }
     /** Signs in to connector [id]; [name] is what the banner calls it. */
-    fun signIn(id: String, name: String) = signingIn(name) { repository.signIn(id) }
+    fun signIn(id: String, name: String) = signingIn(name) { repository.signIn(id, consent) }
 
     /** Saves a local (Linux) MCP server; [env] pairs are variable name and secret value. Nothing starts yet. */
     fun addLocalMcpServer(name: String, command: String, args: List<String>, env: List<Pair<String, String>>) = viewModelScope.launch {
@@ -290,6 +291,9 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
 
     /** Progress or the outcome of an MCP sign-in, shown as a banner on the Connectors tab. */
     val signInStatus: StateFlow<SignInStatus?> = _signIn
+
+    /** The other site a sign-in is about to open, for the user to confirm first. */
+    val consent = McpSignInConsent()
 
     private var signInJob: kotlinx.coroutines.Job? = null
 

@@ -45,8 +45,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** One app the user answered for: [allowed] always (true) or never (false). */
-data class AutomationApp(val packageName: String, val label: String, val allowed: Boolean)
+/** One app the user answered for: [allowed] always (true, for the app signed by [signer]) or never (false). */
+data class AutomationApp(val packageName: String, val label: String, val allowed: Boolean, val signer: String? = null)
 
 data class AutomationUiState(val enabled: Boolean = false, val apps: List<AutomationApp> = emptyList(), val permission: String = AutomationContract.PERMISSION)
 
@@ -59,7 +59,7 @@ class AutomationViewModel @Inject constructor(
     val state: StateFlow<AutomationUiState> = settings.settings.map { s ->
         AutomationUiState(
             enabled = s.automationEnabled,
-            apps = s.automationCallers.map { (pkg, allowed) -> AutomationApp(pkg, labelOf(pkg), allowed) }.sortedForDisplay { it.label },
+            apps = s.automationCallers.map { (pkg, allowed) -> AutomationApp(pkg, labelOf(pkg), allowed, s.automationSigners[pkg]) }.sortedForDisplay { it.label },
             permission = AutomationContract.permission(context.packageName),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AutomationUiState())
@@ -74,7 +74,7 @@ class AutomationViewModel @Inject constructor(
     fun forget(pkg: String) = viewModelScope.launch { settings.setAutomationCaller(pkg, null) }
 
     /** Puts back an answer [forget] dropped (the snackbar's Undo). */
-    fun restore(app: AutomationApp) = viewModelScope.launch { settings.setAutomationCaller(app.packageName, app.allowed) }
+    fun restore(app: AutomationApp) = viewModelScope.launch { settings.setAutomationCaller(app.packageName, app.allowed, app.signer) }
 }
 
 @Composable
