@@ -1,10 +1,13 @@
 package dev.locus.testing
 
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.util.Log
 import androidx.test.runner.AndroidJUnitRunner
 import dagger.hilt.android.testing.CustomTestApplication
 import dev.locus.LocusStartup
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The instrumentation runner (app/build.gradle.kts): runs every test in [LocusTestApplication_Application],
@@ -14,6 +17,34 @@ import dev.locus.LocusStartup
 class LocusTestRunner : AndroidJUnitRunner() {
     override fun newApplication(cl: ClassLoader?, className: String?, context: Context?): Application =
         super.newApplication(cl, LocusTestApplication_Application::class.java.name, context)
+
+    /**
+     * A broadcast to one of Locus's Hilt receivers (ReminderReceiver gets BOOT_COMPLETED, for one) can reach
+     * a test process before a test has built the graph: while the orchestrator lists the tests, or before
+     * HiltAndroidRule runs. In the app the graph is always there; Hilt's test application throws instead,
+     * and that crash made the whole suite pass with 0 tests (#862). Such a broadcast is dropped: no test
+     * waits for it yet. Every other exception, a receiver's own included, still ends the run.
+     */
+    override fun onException(obj: Any?, e: Throwable): Boolean {
+        if (obj !is BroadcastReceiver || !e.isMissingTestGraph()) return super.onException(obj, e)
+        Log.w("LocusTestRunner", "Dropped a broadcast to ${obj.javaClass.name}: no test has built the Hilt graph yet")
+        droppedBroadcasts.incrementAndGet()
+        return true
+    }
+
+    /** Hilt's "The component was not created", by where it's thrown rather than by its words. */
+    private fun Throwable.isMissingTestGraph(): Boolean = this is IllegalStateException &&
+        stackTrace.take(GRAPH_FRAMES).any { it.className == TEST_COMPONENT_MANAGER && it.methodName == "generatedComponent" }
+
+    companion object {
+        /** Broadcasts this process dropped because no graph existed yet. */
+        val droppedBroadcasts = AtomicInteger()
+
+        private const val TEST_COMPONENT_MANAGER = "dagger.hilt.android.internal.testing.TestApplicationComponentManager"
+
+        /** Preconditions.checkState, then generatedComponent itself. */
+        private const val GRAPH_FRAMES = 2
+    }
 }
 
 /**
