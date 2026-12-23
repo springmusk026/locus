@@ -56,16 +56,16 @@ internal fun retirementDock(notice: ChatRetirementNotice?, viewModel: ChatViewMo
     notice?.let { n -> RetirementDock(n, onSwitch = { viewModel.switchRetiredModel(n) }, onDismiss = { viewModel.dismissRetirement(n) }) }
 
 /** Whether one of the run's own banners shows: an error, a notice, an interrupted run, unsent messages or "no reply". */
-internal fun runBannerShown(state: ChatUiState): Boolean {
+internal fun runBannerShown(state: ChatUiState, noReply: Boolean = endsWithoutReply(state)): Boolean {
     val run = state.run
-    val stopped = !run.running && (run.interrupted || run.queued.isNotEmpty() || state.items.lastOrNull() is ChatItem.User)
-    return stopped || run.error != null || run.notice != null
+    val stopped = !run.running && (run.interrupted || run.queued.isNotEmpty())
+    return noReply || stopped || run.error != null || run.notice != null
 }
 
 /** [RetirementBanner], only when no banner of the run's shows: it never takes the place of an error. */
 @Composable
-internal fun RetirementBannerUnlessRunBanner(state: ChatUiState, dock: RetirementDock?, modifier: Modifier = Modifier) {
-    if (dock != null && !runBannerShown(state)) RetirementBanner(dock, modifier)
+internal fun RetirementBannerUnlessRunBanner(state: ChatUiState, noReply: Boolean, dock: RetirementDock?, modifier: Modifier = Modifier) {
+    if (dock != null && !runBannerShown(state, noReply)) RetirementBanner(dock, modifier)
 }
 
 /** The dock's banner for a retiring or switched-off model. Nothing changes until "Switch to" is tapped. */

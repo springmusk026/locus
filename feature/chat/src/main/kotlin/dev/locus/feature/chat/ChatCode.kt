@@ -14,22 +14,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import com.mikepenz.markdown.compose.LocalMarkdownColors
 import com.mikepenz.markdown.compose.components.MarkdownComponents
 import com.mikepenz.markdown.compose.components.markdownComponents
@@ -53,16 +48,9 @@ import dev.locus.core.markdown.artifact.Artifact
 import dev.locus.core.markdown.artifact.ArtifactCard
 import dev.locus.core.markdown.artifact.parseArtifactFence
 import dev.locus.core.markdown.isFenceClosed
-import dev.snipme.highlights.Highlights
-import dev.snipme.highlights.model.BoldHighlight
-import dev.snipme.highlights.model.ColorHighlight
 import dev.snipme.highlights.model.SyntaxLanguage
-import dev.snipme.highlights.model.SyntaxTheme
 import dev.snipme.highlights.model.SyntaxThemes
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Markdown components for chat: code fences and indented code render as [LocusCodeCard], except
@@ -180,64 +168,6 @@ private fun CopyCodeButton(code: String) {
             }
         },
     )
-}
-
-/**
- * The highlighted code. Small finished blocks highlight during composition so a saved message never
- * flashes uncoloured; everything else highlights off the main thread. While a block streams, the
- * last result is kept for the part of the text it covers and new text shows plain until the next
- * pass. A long block that is still growing waits for appends to pause, so it isn't re-highlighted
- * on every tick; finished blocks don't change, so they get coloured once.
- */
-@Composable
-private fun rememberHighlighted(code: String, syntax: SyntaxLanguage?, isDark: Boolean, streaming: Boolean): AnnotatedString {
-    if (syntax == null) return remember(code) { AnnotatedString(code) }
-    val theme = remember(isDark) { SyntaxThemes.atom(darkMode = isDark) }
-    if (!streaming && code.length <= IMMEDIATE_HIGHLIGHT_CHARS) {
-        // From the cache: a block scrolled back into view isn't highlighted again.
-        return remember(code, syntax, isDark) { SavedHighlights[HighlightKey(code, syntax, isDark)] }
-    }
-    val latest by produceState(AnnotatedString(""), code, syntax, theme) {
-        if (streaming && code.length > STREAMING_HIGHLIGHT_CHARS) delay(STREAMING_SETTLE_MS)
-        value = withContext(Dispatchers.Default) { highlightCode(code, syntax, theme) }
-    }
-    return remember(latest, code) {
-        when {
-            latest.text == code -> latest
-            latest.text.isNotEmpty() && code.startsWith(latest.text) -> buildAnnotatedString {
-                append(latest)
-                append(code.substring(latest.length))
-            }
-            else -> AnnotatedString(code)
-        }
-    }
-}
-
-private const val IMMEDIATE_HIGHLIGHT_CHARS = 1_500
-private const val STREAMING_HIGHLIGHT_CHARS = 4_000
-private const val STREAMING_SETTLE_MS = 400L
-
-/*
- * Adapted from buildHighlightedAnnotatedString in multiplatform-markdown-renderer-code 0.46.0
- * (MarkdownHighlightedCode.kt, Copyright Mike Penz, Apache License 2.0). Changed: a fresh
- * Highlights.Builder per call, because the builder is mutable and calls may run concurrently; spans
- * outside the text are skipped.
- */
-internal fun highlightCode(code: String, language: SyntaxLanguage, theme: SyntaxTheme): AnnotatedString {
-    val highlights = Highlights.Builder().code(code).language(language).theme(theme).build().getHighlights()
-    return buildAnnotatedString {
-        append(code)
-        highlights.forEach {
-            val start = it.location.start
-            val end = it.location.end
-            if (start < 0 || end > code.length || start >= end) return@forEach
-            val style = when (it) {
-                is ColorHighlight -> SpanStyle(color = Color(it.rgb).copy(alpha = 1f))
-                is BoldHighlight -> SpanStyle(fontWeight = FontWeight.Bold)
-            }
-            addStyle(style, start, end)
-        }
-    }
 }
 
 /** The fence's language word, lowercased: "```Kotlin title=x" gives "kotlin". */

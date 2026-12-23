@@ -6,8 +6,11 @@ import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
 import androidx.work.workDataOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,6 +19,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import dev.locus.core.ondevice.gguf.DownloadException
+import dev.locus.core.ondevice.gguf.TransferRate
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -76,8 +80,19 @@ object OnDeviceCatalog {
 
 sealed interface ModelState {
     data object NotDownloaded : ModelState
-    /** [wifiOnly]: the download waits for an unmetered network. */
-    data class Downloading(val bytes: Long, val total: Long, val wifiOnly: Boolean = false) : ModelState
+    /**
+     * [waiting]: no bytes are arriving; the job waits for its network or its next try. [wifiOnly]: it
+     * waits for an unmetered one, so it's only set together with [waiting]. While bytes arrive,
+     * [bytesPerSecond] and [etaSeconds] say how fast, once they're known.
+     */
+    data class Downloading(
+        val bytes: Long,
+        val total: Long,
+        val wifiOnly: Boolean = false,
+        val waiting: Boolean = wifiOnly,
+        val bytesPerSecond: Long? = null,
+        val etaSeconds: Long? = null,
+    ) : ModelState
     data object Verifying : ModelState
     data object Ready : ModelState
     data class Failed(val message: String) : ModelState
@@ -87,6 +102,7 @@ sealed interface ModelState {
 class OnDeviceModels @Inject constructor(
     @param:ApplicationContext private val context: Context,
     network: dev.locus.core.ondevice.gguf.ModelNetwork,
+    private val jobs: ModelJobs = ModelJobs(context),
 ) {
 
     val catalog = OnDeviceCatalog.models
@@ -97,6 +113,22 @@ class OnDeviceModels @Inject constructor(
 
     private val _states = MutableStateFlow(catalog.associate { it.id to initialState(it) })
     val states: StateFlow<Map<String, ModelState>> = _states.asStateFlow()
+
+    /** Ids the user paused, cancelled or deleted since they last started them: a cancelled run of one stays stopped. */
+    private val stopped: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    init {
+        // After a restart, a job WorkManager still holds carries on by itself: show it waiting, not stopped.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            catalog.forEach { m ->
+                if (_states.value[m.id] != ModelState.NotDownloaded) return@forEach
+                val job = jobs.pending(workName(m.id)) ?: return@forEach
+                _states.update { s ->
+                    if (s[m.id] == ModelState.NotDownloaded && m.id !in stopped) s + (m.id to waiting(m, job.unmeteredOnly)) else s
+                }
+            }
+        }
+    }
 
     fun model(id: String): OnDeviceModel? = catalog.firstOrNull { it.id == id }
 
@@ -146,18 +178,35 @@ class OnDeviceModels @Inject constructor(
     fun downloadOverAnyNetwork(id: String) = enqueue(id, unmeteredOnly = false, ExistingWorkPolicy.REPLACE)
 
     private fun enqueue(id: String, unmeteredOnly: Boolean, policy: ExistingWorkPolicy) {
-        if (model(id) == null || isReady(id)) return
-        set(id, ModelState.Downloading(File(dir, "$id.part").takeIf { it.exists() }?.length() ?: 0, model(id)!!.sizeBytes, wifiOnly = unmeteredOnly))
+        val model = model(id) ?: return
+        if (isReady(id)) return
+        stopped.remove(id)
+        set(id, waiting(model, unmeteredOnly))
         failures.reset(id) // the user started it: a full set of automatic retries again
-        WorkManager.getInstance(context).enqueueUniqueWork(
+        jobs.enqueue(
             workName(id),
-            policy,
             OneTimeWorkRequestBuilder<ModelDownloadWorker>()
                 .setInputData(workDataOf(ModelDownloadWorker.KEY_MODEL to id, ModelDownloadWorker.KEY_WIFI_ONLY to unmeteredOnly))
                 // Gigabytes: by default only on an unmetered network (Settings → Battery & heat).
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(downloadNetwork(unmeteredOnly)).build())
                 .build(),
+            policy,
         )
+    }
+
+    /** [model]'s row while its job waits for a network ([wifiOnly]: an unmetered one) or its next try. */
+    private fun waiting(model: OnDeviceModel, wifiOnly: Boolean) =
+        ModelState.Downloading(partialBytes(model.id), model.sizeBytes, wifiOnly = wifiOnly, waiting = true)
+
+    /**
+     * The row after [model]'s run was cancelled. Stopped by the user: not downloaded (the partial file
+     * stays for Resume). Stopped by Android (Wi-Fi lost, the network switched): WorkManager still
+     * holds the job and carries it on by itself, so it's waiting again.
+     */
+    private fun afterStop(model: OnDeviceModel) {
+        val waiting = jobs.pending(workName(model.id))?.let { waiting(model, it.unmeteredOnly) }
+        // [stopped] is read as the row is written, so a Pause during the read above isn't written over.
+        _states.update { s -> s + (model.id to if (waiting != null && model.id !in stopped) waiting else ModelState.NotDownloaded) }
     }
 
     /**
@@ -165,18 +214,23 @@ class OnDeviceModels @Inject constructor(
      * place. A lost connection or a server error asks to be tried again later, while [DownloadRetry]
      * allows; anything else ends in [ModelState.Failed] with the reason, never a row left on
      * "Downloading". A cancel is rethrown, never turned into a failure, even when it reached the
-     * download as an error. [wifiOnly] is the job's own network rule (its work data), for the row.
+     * download as an error ([afterStop] says what the row shows then). [wifiOnly] is the job's own
+     * network rule (its work data), for the row while it waits for the next try.
      */
     suspend fun runDownload(id: String, wifiOnly: Boolean, onProgress: suspend (Long, Long) -> Unit): DownloadOutcome {
         val model = model(id) ?: return DownloadOutcome.Failed
+        val rate = TransferRate()
+        // Running now, so the row stops saying it waits while the connection opens.
+        set(id, ModelState.Downloading(partialBytes(id), model.sizeBytes))
         val failure = try {
             files.run(model, onVerifying = { set(id, ModelState.Verifying) }) { bytes, _ ->
-                set(id, ModelState.Downloading(bytes, model.sizeBytes, wifiOnly))
+                val r = rate.sample(System.nanoTime(), bytes, model.sizeBytes)
+                set(id, ModelState.Downloading(bytes, model.sizeBytes, bytesPerSecond = r.bytesPerSecond, etaSeconds = r.etaSeconds))
                 onProgress(bytes, model.sizeBytes)
             }
             null
         } catch (e: kotlinx.coroutines.CancellationException) {
-            set(id, ModelState.NotDownloaded)
+            afterStop(model)
             throw e
         } catch (e: DownloadException) {
             e
@@ -185,7 +239,7 @@ class OnDeviceModels @Inject constructor(
             DownloadException("Locus couldn't finish this download: ${dev.locus.core.ondevice.gguf.GgufErrorText.scrub(e)}", autoRetry = false, cause = e)
         }
         if (failure != null && !currentCoroutineContext().isActive) {
-            set(id, ModelState.NotDownloaded)
+            afterStop(model)
             currentCoroutineContext().ensureActive()
         }
         return settle(model, failure, wifiOnly)
@@ -199,7 +253,7 @@ class OnDeviceModels @Inject constructor(
             DownloadOutcome.Done
         }
         failure.autoRetry && DownloadRetry.retryLater(failure, failures.record(model.id)) -> {
-            set(model.id, ModelState.Downloading(partialBytes(model.id), model.sizeBytes, wifiOnly))
+            set(model.id, waiting(model, wifiOnly))
             DownloadOutcome.RetryLater
         }
         else -> {
@@ -213,7 +267,8 @@ class OnDeviceModels @Inject constructor(
     internal fun failed(id: String, message: String) = set(id, ModelState.Failed(message))
 
     fun cancel(id: String) {
-        WorkManager.getInstance(context).cancelUniqueWork(workName(id))
+        stopped.add(id) // before the cancel, so the run it stops sees it was the user
+        jobs.cancel(workName(id))
         set(id, ModelState.NotDownloaded)
     }
 

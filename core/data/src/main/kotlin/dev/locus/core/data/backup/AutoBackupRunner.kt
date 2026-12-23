@@ -95,7 +95,7 @@ class AutoBackupRunner(
             AutoBackupPassword.Loaded.KeyLost -> Step(AutoBackupOutcome.KeyLost)
             AutoBackupPassword.Loaded.Unavailable -> Step(AutoBackupOutcome.KeyUnavailable, transient = true)
             is AutoBackupPassword.Loaded.Present -> try {
-                backUp(folders(uri), loaded.password, keep)
+                backUp(uri, loaded.password, keep)
             } finally {
                 loaded.password.fill('\u0000')
             }
@@ -106,20 +106,23 @@ class AutoBackupRunner(
         return AutoBackupRun.Done
     }
 
-    private suspend fun backUp(folder: BackupFolder, password: CharArray, keep: Int): Step {
+    private suspend fun backUp(uri: String, password: CharArray, keep: Int): Step {
+        val folder = folders(uri)
         var file: NewBackupFile? = null
         @Suppress("TooGenericExceptionCaught") // Anything that stops the backup is reported, never thrown at WorkManager.
         return try {
             // Lists first, so a folder Locus can't open any more is found before anything is made.
             folder.names()
-            deleteLeftover(folder)
-            val name = autoBackupName(clock())
+            deleteLeftover(folder, uri)
+            // A name nothing in the folder has (a clock set back, two runs in one second): what is there is never the
+            // file this run writes, so it can't be deleted as this run's leftover (#855).
+            val name = freeName(folder.names().toSet())
             // Named before the file exists: if the process dies mid-write, the next run deletes it.
-            store.update { it.copy(writing = name) }
+            store.update { it.copy(writing = name, writingIn = uri) }
             val created = folder.create(name).also { file = it }
             writer.write(created::output, password)
             file = null
-            store.update { it.copy(writing = null) }
+            store.update { it.copy(writing = null, writingIn = null) }
             prune(folder, keep, name)
             Step(AutoBackupOutcome.Success)
         } catch (e: CancellationException) {
@@ -134,14 +137,22 @@ class AutoBackupRunner(
 
     private suspend fun discard(file: NewBackupFile) {
         // Still named in the store if it couldn't be deleted now: the next run tries again.
-        if (runCatching { file.discard() }.isSuccess) store.update { it.copy(writing = null) }
+        if (runCatching { file.discard() }.isSuccess) store.update { it.copy(writing = null, writingIn = null) }
     }
 
-    /** A file an earlier process was writing when it died: deleted by its exact name, and only if it's one of ours. */
-    private suspend fun deleteLeftover(folder: BackupFolder) {
-        val left = store.current().writing ?: return
-        if (AUTO_BACKUP_NAME.matches(left)) folder.delete(left)
-        store.update { it.copy(writing = null) }
+    /** The name for a backup made now; a second later for each one in [taken]. */
+    private fun freeName(taken: Set<String>): String =
+        generateSequence(clock()) { it + MILLIS_PER_SECOND }.map(::autoBackupName).first { it !in taken }
+
+    /**
+     * A file an earlier process was writing when it died: deleted by its exact name, only if it's one of ours, and only
+     * in the folder it was written to. A synced or copied backup of that name in another folder is a good one (#855).
+     */
+    private suspend fun deleteLeftover(folder: BackupFolder, uri: String) {
+        val settings = store.current()
+        val left = settings.writing ?: return
+        if (settings.writingIn == uri && AUTO_BACKUP_NAME.matches(left)) folder.delete(left)
+        store.update { it.copy(writing = null, writingIn = null) }
     }
 
     private fun prune(folder: BackupFolder, keep: Int, written: String) {
@@ -172,6 +183,7 @@ class AutoBackupRunner(
 
     companion object {
         const val MAX_ATTEMPTS = 3
+        private const val MILLIS_PER_SECOND = 1000L
 
         private fun describe(e: Throwable) = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
     }
