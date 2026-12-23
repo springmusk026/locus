@@ -220,6 +220,12 @@ private fun LazyListScope.agentsSection(map: PrivacyMap, nav: PrivacyNavigation)
             PrivacyRow(stringResource(R.string.settings_privacy_voice_title), stringResource(R.string.settings_privacy_voice_body), LocusIcons.Mic) {
                 nav.page(SettingsPage.Voice)
             }
+            map.voice?.let { p ->
+                GroupDivider(inset = Insets.iconRow)
+                PrivacyRow(stringResource(R.string.settings_privacy_own_voice_title), stringResource(R.string.settings_privacy_own_voice_body, p.name, providerHost(p).orEmpty()), LocusIcons.Speaker) {
+                    nav.page(SettingsPage.Voice)
+                }
+            }
         }
     }
 }

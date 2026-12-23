@@ -43,9 +43,43 @@ private val SPACE = Regex("[\\s\\u00A0\\u202F\\u2009]+")
  * last " · " has the shape a short date and time has in [locale] or in English, with nothing added. False when unsure,
  * for example for a run made in a language used before: a chat kept too long is no harm.
  */
-fun hasRunDate(title: String, locale: Locale = Locale.getDefault()): Boolean {
-    val end = shape(title.substringAfterLast(" · ", missingDelimiterValue = ""))
-    return end.isNotEmpty() && (end in dateShapes(locale) || end in dateShapes(Locale.ENGLISH))
+fun hasRunDate(title: String, locale: Locale = Locale.getDefault()): Boolean = RunTitles(locale).dated(title)
+
+/**
+ * The names runs give their chats, read back (#856): "Scheduled: <task> · <date>" or "Event: <task> · <date>". Made once
+ * for many chats: the date shapes of [locale] and English are worked out once.
+ */
+internal class RunTitles(locale: Locale = Locale.getDefault()) {
+    private val shapes by lazy { dateShapes(locale) + dateShapes(Locale.ENGLISH) }
+
+    /** See [hasRunDate]. */
+    fun dated(title: String): Boolean = isRunDate(title.substringAfterLast(SEPARATOR, missingDelimiterValue = ""))
+
+    /**
+     * Whether [title] starts as a run's but isn't what a run of the task named [task] wrote, to the letter: something
+     * was added or changed between the task's name and the date, in the date or after it. True when unsure (the task was
+     * renamed or is gone, null; the run was made in another language).
+     */
+    fun changed(title: String, task: String?): Boolean {
+        val rest = PREFIXES.firstOrNull(title::startsWith)?.let(title::removePrefix) ?: return false
+        return task == null || !rest.startsWith(task + SEPARATOR) || !isRunDate(rest.removePrefix(task + SEPARATOR))
+    }
+
+    /**
+     * Whether a chat still linked to its task has a name Locus gave it: a run's, or an automatic title (which doesn't
+     * start as a run's). A rename by the user unlinks the chat, and the upgrade to database v25 linked only names that
+     * start as a run's, so only those can be the user's.
+     */
+    fun namedByLocus(title: String): Boolean = PREFIXES.none(title::startsWith) || dated(title)
+
+    private fun isRunDate(text: String): Boolean = shape(text).let { it.isNotEmpty() && it in shapes }
+
+    private companion object {
+        const val SEPARATOR = " · "
+
+        /** As `ScheduledRun` writes them, in every language. */
+        val PREFIXES = listOf("Scheduled: ", "Event: ")
+    }
 }
 
 /** [text] with each number as one 0 and each space alike: "12/1/26, 9:00 AM" is "0/0/0, 0:0 AM". */

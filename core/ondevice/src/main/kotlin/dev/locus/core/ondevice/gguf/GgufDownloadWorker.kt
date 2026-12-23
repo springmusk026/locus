@@ -14,7 +14,9 @@ import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dev.locus.core.ondevice.DownloadOutcome
+import dev.locus.core.ondevice.DownloadRetry
 import dev.locus.core.ondevice.R
+import dev.locus.core.ondevice.inForegroundIfAllowed
 import java.util.Locale
 
 /**
@@ -33,37 +35,7 @@ class GgufDownloadWorker @AssistedInject constructor(
         val id = inputData.getString(KEY_ID) ?: return Result.failure()
         val download = downloads.download(id) ?: return Result.failure()
         val name = download.offer.name
-        try {
-            setForeground(foregroundInfo(id, name, null))
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            // Android can refuse a foreground service from the background; the row must say so.
-            downloads.failed(id, e)
-            return Result.failure()
-        }
-        var lastUpdate = 0L
-        val outcome = try {
-            downloads.run(id) { running ->
-                val now = System.currentTimeMillis()
-                if (now - lastUpdate >= 1_000) {
-                    lastUpdate = now
-                    setForeground(foregroundInfo(id, name, running))
-                }
-            }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            // run() records its own failures; this is the boundary for anything that still escapes.
-            downloads.failed(id, e)
-            DownloadOutcome.Failed
-        }
-        return when (outcome) {
-            DownloadOutcome.Done -> Result.success()
-            // WorkManager's backoff (exponential from 30 s); the row shows the download queued meanwhile.
-            DownloadOutcome.RetryLater -> Result.retry()
-            DownloadOutcome.Failed -> Result.failure()
-        }
+        return job(downloads, id) { running -> setForeground(foregroundInfo(id, name, running)) }
     }
 
     private fun foregroundInfo(id: String, name: String, running: GgufDownloadState.Running?): ForegroundInfo {
@@ -86,6 +58,38 @@ class GgufDownloadWorker @AssistedInject constructor(
 
     companion object {
         const val KEY_ID = "gguf-download"
+
+        /**
+         * The job itself, apart from Android's worker: [foreground] shows the notification (first with null, then at most
+         * once a second). What [doWork] returns: retry for a transient failure while [DownloadRetry] allows, failure for
+         * anything else or once it no longer does.
+         */
+        suspend fun job(downloads: GgufDownloads, id: String, foreground: suspend (GgufDownloadState.Running?) -> Unit): Result {
+            var lastUpdate = 0L
+            val outcome = try {
+                inForegroundIfAllowed { foreground(null) }
+                downloads.run(id) { running ->
+                    val now = System.currentTimeMillis()
+                    if (now - lastUpdate >= 1_000) {
+                        lastUpdate = now
+                        inForegroundIfAllowed { foreground(running) }
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
+                // run() records its own failures; this is the boundary for anything that still escapes.
+                downloads.failed(id, e)
+                DownloadOutcome.Failed
+            }
+            return when (outcome) {
+                DownloadOutcome.Done -> Result.success()
+                // WorkManager's backoff (exponential from 30 s); the row shows the download queued meanwhile.
+                DownloadOutcome.RetryLater -> Result.retry()
+                DownloadOutcome.Failed -> Result.failure()
+            }
+        }
+
         /** The LiteRT-LM downloads' channel: one "Model downloads" channel in Android's settings. */
         private const val CHANNEL = "model_downloads"
     }

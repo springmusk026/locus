@@ -9,6 +9,7 @@ import dev.locus.core.ondevice.ModelState
 import dev.locus.core.ondevice.OnDeviceCatalog
 import dev.locus.core.ondevice.OnDeviceModels
 import dev.locus.core.ondevice.gguf.GgufDownloadState
+import dev.locus.core.ondevice.gguf.GgufDownloadWorker
 import dev.locus.core.ondevice.gguf.GgufDownloads
 import dev.locus.core.ondevice.gguf.GgufErrorText
 import dev.locus.core.ondevice.gguf.GgufModels
@@ -325,6 +326,49 @@ class GgufInstallTest {
         val gone = OnDeviceModels(g.context, answering(404))
         assertEquals(ListenableWorker.Result.failure(), ModelDownloadWorker.job(gone, id, wifiOnly = false) { _, _ -> })
         assertTrue((gone.states.value[id] as ModelState.Failed).message.contains("404"))
+    }
+
+    /** Android 12 and later refuse a foreground start from the background (ForegroundServiceStartNotAllowedException). */
+    private fun refused(): Nothing = throw IllegalStateException("startForegroundService() not allowed due to mAllowStartForeground false")
+
+    @Test
+    fun aGgufDownloadGoesOnWhenAndroidRefusesTheForeground() = runBlocking {
+        val g = graph(this)
+        pending(g, offer())
+        val sending = object : ModelNetwork {
+            override suspend fun <T> get(url: Url, headers: Map<String, String>, block: suspend (ModelNetwork.Response) -> T): T = block(object : ModelNetwork.Response {
+                override val status = 200
+                override fun header(name: String): String? = null
+                override val body = gguf.inputStream()
+            })
+            override suspend fun refusal(url: Url): String? = null
+        }
+        val downloads = GgufDownloads(g.context, sending, g.ggufModels)
+        val id = GgufDownloads.idFor(offer())
+        val asked = mutableListOf<GgufDownloadState.Running?>()
+        val result = GgufDownloadWorker.job(downloads, id) { asked += it; refused() }
+        assertEquals(ListenableWorker.Result.success(), result, "${downloads.download(id)?.state}")
+        assertTrue(downloads.download(id)!!.state is GgufDownloadState.Installed)
+        assertTrue(asked.first() == null && asked.any { it != null }, "asked again with the progress: $asked")
+    }
+
+    @Test
+    fun aLiteRtDownloadGoesOnWhenAndroidRefusesTheForeground() = runBlocking {
+        val g = graph(this)
+        val id = OnDeviceCatalog.models.first().id
+        val models = OnDeviceModels(g.context, offline)
+        // It got as far as the network, which is down: tried again later, not failed for good.
+        assertEquals(ListenableWorker.Result.retry(), ModelDownloadWorker.job(models, id, wifiOnly = true) { _, _ -> refused() })
+        assertTrue(models.states.value[id] is ModelState.Downloading)
+    }
+
+    @Test
+    fun aCancelWhileMovingToTheForegroundStaysACancel() = runBlocking {
+        val g = graph(this)
+        pending(g, offer())
+        val downloads = GgufDownloads(g.context, offline, g.ggufModels)
+        val caught = runCatching { GgufDownloadWorker.job(downloads, GgufDownloads.idFor(offer())) { throw CancellationException("stopped") } }.exceptionOrNull()
+        assertTrue(caught is CancellationException, "got $caught")
     }
 
     @Test

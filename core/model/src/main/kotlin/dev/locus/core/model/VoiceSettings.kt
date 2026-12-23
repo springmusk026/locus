@@ -3,8 +3,8 @@ package dev.locus.core.model
 import kotlinx.serialization.Serializable
 
 /**
- * Settings → Voice (docs/design/voice-mode.md). The voice itself and the speech engine are Android's
- * Text-to-speech settings, which Locus opens rather than copies; only the speed is Locus's own.
+ * Settings → Voice (docs/design/voice-mode.md). The phone's voice and speech engine are Android's
+ * Text-to-speech settings, which Locus opens rather than copies; the speed and [own] are Locus's own.
  */
 @Serializable
 data class VoiceSettings(
@@ -16,12 +16,48 @@ data class VoiceSettings(
     val spokenStatus: Boolean = true,
     /** In voice mode, speaking while Locus talks stops it and starts listening (tapping always does). */
     val interruptByVoice: Boolean = true,
+    /** A voice from one of the user's providers instead of the phone's. */
+    val own: OwnVoice = OwnVoice(),
 ) {
     /** [speechRate] within what the speed control offers. */
     val rate: Float get() = speechRate.coerceIn(MIN_RATE, MAX_RATE)
 
+    /**
+     * These settings for a chat with [provider]: a chat on a model on this phone promises that nothing leaves it, so its
+     * replies are never sent to [own]'s provider; nor while the chat's provider isn't known.
+     */
+    fun forChat(provider: ProviderConfig?): VoiceSettings =
+        if (provider == null || provider.format == ApiFormat.ON_DEVICE) copy(own = OwnVoice()) else this
+
     companion object {
         const val MIN_RATE = 0.5f
         const val MAX_RATE = 2.0f
+    }
+}
+
+/**
+ * The user's own voice (docs/design/voice-mode.md, "Your own voice"): a speech model at one of their providers, over
+ * OpenAI's `POST {base}/audio/speech`. Off by default. The address and key are the provider's; neither is kept here.
+ */
+@Serializable
+data class OwnVoice(
+    val on: Boolean = false,
+    val providerId: String = "",
+    val model: String = "",
+    /** The voice's name at the provider; blank sends none, for models that have one voice. */
+    val voice: String = "",
+) {
+    /** Enough is filled in to ask for speech. */
+    val complete: Boolean get() = providerId.isNotBlank() && model.isNotBlank()
+
+    val ready: Boolean get() = on && complete
+
+    /** The one of [providers] it speaks through, or null when it's gone or can't. Never another one instead. */
+    fun providerIn(providers: List<ProviderConfig>): ProviderConfig? = providers.firstOrNull { it.id == providerId && canSpeak(it) }
+
+    companion object {
+        /** Whether [provider] is reached in OpenAI's format with a key of its own, so `/audio/speech` can be asked of it. */
+        fun canSpeak(provider: ProviderConfig): Boolean =
+            provider.format == ApiFormat.OPENAI_CHAT || provider.format == ApiFormat.OPENAI_RESPONSES
     }
 }

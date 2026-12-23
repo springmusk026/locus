@@ -983,4 +983,12 @@
     <string name="ui_cloud_vertex_key_not_service_account">Esse JSON não é uma chave de conta de serviço. Crie uma chave para uma conta de serviço no console do Google Cloud.</string>
     <string name="ui_cloud_vertex_key_incomplete">Falta client_email ou private_key no arquivo de chave.</string>
     <string name="ui_cloud_vertex_key_foreign_token_uri">O arquivo de chave indica um endereço de tokens que não é o do Google (token_uri), então o Locus não vai usá-lo. Baixe uma chave nova no console do Google Cloud.</string>
+    <string name="ui_speech_no_provider">O provedor da voz não está mais configurado.</string>
+    <string name="ui_speech_key">A chave do provedor está faltando ou foi recusada.</string>
+    <string name="ui_speech_balance">A conta do provedor está sem saldo ou cota.</string>
+    <string name="ui_speech_busy">O serviço de voz está ocupado ou não está funcionando agora.</string>
+    <string name="ui_speech_network">Não foi possível acessar o serviço de voz.</string>
+    <string name="ui_speech_timeout">O serviço de voz demorou demais.</string>
+    <string name="ui_speech_not_audio">O serviço de voz não respondeu com um áudio que este celular possa reproduzir.</string>
+    <string name="ui_speech_refused">O serviço de voz recusou a solicitação. Confira o endereço, o modelo e o nome da voz.</string>
 </resources>
