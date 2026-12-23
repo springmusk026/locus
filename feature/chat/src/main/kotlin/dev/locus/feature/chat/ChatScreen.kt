@@ -1859,9 +1859,10 @@ private fun RunBanners(state: ChatUiState, ui: ChatScreenState, dock: DockAction
             }
         }
     }
-    NoReplyBanner(state, canResume, dock.onResume, bannerModifier)
+    val noReply = rememberNoReply(state)
+    if (noReply) NoReplyBanner(dock.onResume, bannerModifier)
     // A retiring model, last: never in place of an error, a notice, unsent messages or "no reply" (one banner at a time).
-    RetirementBannerUnlessRunBanner(state, dock.retirement, bannerModifier)
+    RetirementBannerUnlessRunBanner(state, noReply, dock.retirement, bannerModifier)
 }
 
 /**
@@ -1869,10 +1870,8 @@ private fun RunBanners(state: ChatUiState, ui: ChatScreenState, dock: DockAction
  * came): offer to run it again, e.g. after switching to another model.
  */
 @Composable
-private fun NoReplyBanner(state: ChatUiState, canResume: Boolean, onResume: () -> Unit, modifier: Modifier = Modifier) {
-    if (!canResume && !state.run.running && state.run.notice == null && state.run.queued.isEmpty() && state.items.lastOrNull() is ChatItem.User) {
-        Banner(stringResource(R.string.chat_screen_no_reply), Tone.Neutral, modifier) { TextButton(onClick = onResume) { Text(stringResource(R.string.chat_screen_run_again)) } }
-    }
+private fun NoReplyBanner(onResume: () -> Unit, modifier: Modifier = Modifier) {
+    Banner(stringResource(R.string.chat_screen_no_reply), Tone.Neutral, modifier) { TextButton(onClick = onResume) { Text(stringResource(R.string.chat_screen_run_again)) } }
 }
 
 /** The cards' padding in the dock above the composer. */

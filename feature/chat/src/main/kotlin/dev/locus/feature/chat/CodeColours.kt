@@ -31,11 +31,15 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun rememberHighlighted(code: String, syntax: SyntaxLanguage?, isDark: Boolean, streaming: Boolean): AnnotatedString {
     if (syntax == null) return remember(code) { AnnotatedString(code) }
+    // Small and finished, from the cache: a block scrolled back into view isn't highlighted again.
+    val saved = !streaming && code.length <= IMMEDIATE_HIGHLIGHT_CHARS
+    return if (saved) remember(code, syntax, isDark) { SavedHighlights[HighlightKey(code, syntax, isDark)] } else rememberColouring(code, syntax, isDark, streaming)
+}
+
+/** [rememberHighlighted] for a block being written or a long one: coloured off the main thread. */
+@Composable
+private fun rememberColouring(code: String, syntax: SyntaxLanguage, isDark: Boolean, streaming: Boolean): AnnotatedString {
     val theme = remember(isDark) { SyntaxThemes.atom(darkMode = isDark) }
-    if (!streaming && code.length <= IMMEDIATE_HIGHLIGHT_CHARS) {
-        // From the cache: a block scrolled back into view isn't highlighted again.
-        return remember(code, syntax, isDark) { SavedHighlights[HighlightKey(code, syntax, isDark)] }
-    }
     val now by rememberUpdatedState(code)
     // Never empty: a block that ends is composed afresh, and an empty card for a frame would make the chat jump.
     val first = remember(syntax, theme) { firstColours(code, syntax, isDark) }
