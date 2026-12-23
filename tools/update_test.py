@@ -14,6 +14,7 @@ Needs only Python and adb.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -175,6 +176,15 @@ class Phone:
         return f"{found.group(2)} ({found.group(1)})"
 
 
+def check_installed(phone, apk):
+    """The app on the device is [apk]: main carries the last release's version until the next one, so that can't tell."""
+    path = phone.adb("shell", "pm", "path", PACKAGE).strip().removeprefix("package:")
+    with open(apk, "rb") as f:
+        wanted = hashlib.sha256(f.read()).hexdigest()
+    if phone.adb("shell", "sha256sum", path).split()[0] != wanted:
+        raise AssertionError(f"The installed app isn't {apk}")
+
+
 def add_data(phone, model):
     """In the old version: a model with a key, a chat, a scheduled task and the dark theme."""
     phone.open()
@@ -299,10 +309,12 @@ def main():
 
         phone.adb("install", args.old)
         phone.adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
+        check_installed(phone, args.old)
         print("old version:", phone.version())
         add_data(phone, model)
 
         phone.adb("install", "-r", args.new)
+        check_installed(phone, args.new)
         print("new version:", phone.version())
         if args.lose_data:
             phone.adb("shell", "pm", "clear", PACKAGE)
