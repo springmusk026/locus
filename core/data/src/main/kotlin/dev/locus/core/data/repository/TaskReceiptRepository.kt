@@ -19,10 +19,13 @@ import dev.locus.core.model.TokenUsage
 import dev.locus.core.model.UsageSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -125,20 +128,25 @@ class TaskReceiptRepository @Inject constructor(
 
     /**
      * The chat's project folder; whether its commands' changes are tracked ("Snapshot before shell commands", or a
-     * linked machine's sync; the setting as it is now); and the commands whose snapshot was skipped.
+     * linked machine's sync; the setting as it is now); and the commands whose snapshot was skipped. The project is
+     * observed, not read again on every settings write. When it can't be read, nothing is judged ([StaleChecks.Scope.known]).
      */
-    private fun staleScope(conversationId: String): Flow<StaleChecks.Scope> = combine(
-        conversations.observe(conversationId).map { it?.projectId }.distinctUntilChanged(),
-        settings.settings,
-        changes.observeNotes(conversationId),
-    ) { projectId, s, notes ->
-        val project = projectId?.let { guarded { projects.get(it) } }
-        StaleChecks.Scope(
-            projectFolder = project?.folder?.trim('/')?.ifEmpty { null },
-            commandsTracked = project != null && (project.id in s.shellSnapshotProjects || project.id in s.projectRemotes),
-            untrackedCalls = notes.values.flatten().mapTo(HashSet()) { it.callId },
-        )
-    }.distinctUntilChanged()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun staleScope(conversationId: String): Flow<StaleChecks.Scope> {
+        val untracked = changes.observeNotes(conversationId).map { notes -> notes.values.flatten().mapTo(HashSet()) { it.callId } }
+        return conversations.observe(conversationId).map { it?.projectId }.distinctUntilChanged().flatMapLatest { projectId ->
+            if (projectId == null) untracked.map { StaleChecks.Scope(untrackedCalls = it) } else projectScope(projectId, untracked)
+        }.distinctUntilChanged()
+    }
+
+    /** A project chat's [staleScope]: its project's folder (null when it can't be read) and this project's two settings. */
+    private fun projectScope(projectId: String, untracked: Flow<Set<String>>): Flow<StaleChecks.Scope> = combine(
+        projects.observe(projectId).map { p -> p?.folder?.trim('/') }.catch { emit(null) }.distinctUntilChanged(),
+        settings.settings.map { s -> (projectId in s.shellSnapshotProjects) to (projectId in s.projectRemotes) }.distinctUntilChanged(),
+        untracked,
+    ) { folder, (snapshots, remote), calls ->
+        StaleChecks.Scope(projectFolder = folder?.ifEmpty { null }, commandsTracked = snapshots || remote, untrackedCalls = calls, known = folder != null)
+    }
 
     /** The receipt of [conversationId]'s latest finished task (a scheduled run's notification); null when it has none. */
     suspend fun latest(conversationId: String): TaskReceipt? = guarded {

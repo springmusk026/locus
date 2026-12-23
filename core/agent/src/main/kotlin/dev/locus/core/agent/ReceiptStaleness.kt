@@ -7,6 +7,7 @@ import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.ReceiptCheck
 import dev.locus.core.model.Role
+import dev.locus.core.model.TaskRecord
 import dev.locus.core.model.ToolPairs
 import dev.locus.core.model.Verification
 import dev.locus.core.model.WorkflowCheck
@@ -24,24 +25,30 @@ internal object ReceiptStaleness {
     private const val KEPT = 5
 
     /**
-     * [checks] (the task's runs, in order) marked from the task's [messages], their tool [results], the task's tracked
-     * [changes] and the [audit] log, where a run's start is.
+     * [checks] (the task's runs, in order) marked from the task's [messages], their tool [results], the [audit] log
+     * (where a run's start is) and [log]: the chat's tracked changes, with the turns of the task that have none filled
+     * in from their file tool calls ([TranscriptEdits]), so a turn whose rows were pruned still counts. An undo after
+     * the [record] ended doesn't change it: the receipt is about the task.
      */
     fun mark(
         checks: List<ReceiptCheck>,
         messages: List<Message>,
         results: Map<String, Part.ToolResult>,
-        changes: List<CodeChange>,
         audit: List<AuditEntry>,
-        scope: StaleChecks.Scope,
+        record: TaskRecord,
+        log: TaskReceipts.StaleInputs,
     ): List<ReceiptCheck> {
         val last = checks.groupBy { it.kind }.values.map { it.last() }.filter { it.confirmed }
         if (last.isEmpty()) return checks
         val calls = calls(messages, results)
-        val runs = checks.map { StaleChecks.Run(it.callId, it.kind, it.confirmed, start(it, messages, results, audit)) }
-        val verdicts = StaleChecks.judge(runs, calls, changes, scope.copy(ignored = scope.ignored + reports(messages)))
+        val end = record.endedAt ?: Long.MAX_VALUE
+        val tracked = messages.flatMap { log.changes[it.id].orEmpty() }.map { c -> if ((c.undoneAt ?: 0L) > end) c.copy(undoneAt = null) else c }
+        val untracked = TranscriptEdits.of(messages, log.scope.projectFolder).filter { it.turn !in log.trackedTurns }
+        val ownAudit = audit.filter { it.conversationId == record.conversationId && it.startedAt in record.startedAt..end }
+        val runs = checks.map { StaleChecks.Run(it.callId, it.kind, it.confirmed, start(it, messages, results, ownAudit), it.messageId) }
+        val verdicts = StaleChecks.judge(runs, calls, tracked + untracked, log.scope.copy(ignored = log.scope.ignored + reports(messages)))
         return checks.map { c ->
-            val v = verdicts[c.callId]?.takeIf { last.any { l -> l === c } } ?: return@map c
+            val v = verdicts[StaleChecks.key(c.messageId, c.callId)]?.takeIf { last.any { l -> l === c } } ?: return@map c
             c.copy(outdatedBy = v.changed.take(KEPT), outdatedCount = v.changed.size, mayBeOutdated = v.mayHaveChanged)
         }
     }
@@ -53,17 +60,18 @@ internal object ReceiptStaleness {
                 val (name, args) = DiscoveryTools.unwrap(c.name, c.argumentsJson)
                 val r = results[ToolPairs.key(m.id, c.id)]
                 val ran = r != null && if (name == "run_command") r.content.startsWith("Exit code") || r.content.startsWith("Stopped after") else !r.isError
-                StaleChecks.Call(c.id, name, arg(args, "command"), arg(args, "cwd"), ran)
+                StaleChecks.Call(c.id, name, arg(args, "command"), arg(args, "cwd"), ran, m.id)
             }
         }
 
     /**
-     * When the run started: its audit entry's start; else its result's time less the duration the status line gives;
-     * else when the reply that asked for it was stored.
+     * When the run started: its entry in this chat's [audit] log within the task; else the time of the result that
+     * answers its reply less the duration the status line gives; else when the reply was stored.
      */
     private fun start(c: ReceiptCheck, messages: List<Message>, results: Map<String, Part.ToolResult>, audit: List<AuditEntry>): Long {
         audit.firstOrNull { it.callId == c.callId }?.let { return it.startedAt }
-        val reply = messages.firstOrNull { it.id == c.messageId }
+        val at = messages.indexOfFirst { it.id == c.messageId }
+        val reply = messages.getOrNull(at)
         val result = results[ToolPairs.key(c.messageId, c.callId)]
         val call = reply?.toolCalls?.firstOrNull { it.id == c.callId }
         val duration = if (call != null && result != null) {
@@ -71,8 +79,8 @@ internal object ReceiptStaleness {
         } else {
             null
         }
-        val resultAt = messages.firstOrNull { m -> m.role == Role.TOOL && m.parts.any { it is Part.ToolResult && it.callId == c.callId } }?.createdAt
-        return if (resultAt != null && duration != null) resultAt - duration else reply?.createdAt ?: 0
+        val resultAt = messages.drop(at + 1).firstOrNull { m -> m.role == Role.TOOL && m.parts.any { it is Part.ToolResult && it.callId == c.callId } }?.createdAt
+        return if (at >= 0 && resultAt != null && duration != null) resultAt - duration else reply?.createdAt ?: 0
     }
 
     /** What the task's workflow names as its research report: never a reason for a run to be out of date. */

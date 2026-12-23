@@ -120,6 +120,23 @@ class CompletionCheckStaleTest {
     }
 
     @Test
+    fun `a file made and removed in one turn isn't asked about`() {
+        val made = transcript(run("pytest"), "write_file" to """{"path":"scratch.py","content":"x"}""", "delete_path" to """{"path":"scratch.py"}""")
+        assertTrue(CompletionCheck.open(made).isEmpty, CompletionCheck.open(made).toString())
+        // A file that was there and is deleted is a change.
+        assertEquals(listOf("old.py"), CompletionCheck.open(transcript(run("pytest"), edit("old.py"), "delete_path" to """{"path":"old.py"}""")).unverifiedEdits)
+    }
+
+    @Test
+    fun `a turn that has tracked rows goes by them, its transcript calls aren't added again`() {
+        val t = transcript(run("pytest"), edit("parse.py"))
+        // The task's turn (the first message after the user's) has a row, from before the tests ran.
+        val rows = listOf(CodeChange("lexer.py", 1_000, "earlier", "edit_file", turn = "a0"))
+        assertTrue(CompletionCheck.open(t, rows, null).isEmpty)
+        assertEquals(listOf("parse.py"), CompletionCheck.open(t, rows.map { it.copy(turn = "elsewhere") }, null).unverifiedEdits)
+    }
+
+    @Test
     fun `a project chat's own edits are its folder's`() {
         val open = CompletionCheck.open(transcript(run("pytest"), edit("src/a.py"), edit("notes/plan.md")), null, "projects/app")
         assertEquals(listOf("src/a.py"), open.unverifiedEdits)

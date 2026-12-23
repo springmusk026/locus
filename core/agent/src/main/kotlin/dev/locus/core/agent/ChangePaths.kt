@@ -42,7 +42,9 @@ internal object ChangePaths {
      * covers, so a project called `app` doesn't make its notes program input.
      */
     fun matters(path: String, projectFolder: String?, runFolder: String?, ignored: Set<String> = emptySet(), byCommand: Boolean = false): Boolean {
-        val covered = projectFolder ?: runFolder
+        // A run in a connected folder covers that folder, in a project chat too.
+        val inConnected = runFolder?.startsWith(ConnectedFolders.PREFIX + "/") == true
+        val covered = if (inConnected) runFolder else projectFolder ?: runFolder
         val inner = covered?.let { path.removePrefix("$it/") } ?: path
         val left = isNote(inner) || byCommand && isOutput(inner)
         return inside(path, covered) && !left && ignored.none { path == it || path.endsWith("/$it") }

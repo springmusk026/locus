@@ -7,18 +7,26 @@ import dev.locus.core.model.Verification
  * When a passing test, build or check run no longer vouches for the code (docs/design/task-receipt.md, "When a
  * result is out of date"): for each kind, the task's last run, if it passed, is out of date once a change that
  * matters came after it. A failed, timed out or unclear run keeps its status. One rule for the task receipt, the
- * workflow checks and the completion check, so they never disagree. Pure: calls, runs and changes in, paths out.
+ * workflow checks and the completion check (which reads its runs a little differently, see [CompletionEdits]).
+ * Pure: calls, runs and changes in, paths out.
  *
  * "After" is the transcript's order for a change one of the chat's own calls made (a test and an edit can share a
  * reply and a millisecond), and the clock for anyone else's (a helper, a command found between two edits, an
  * undo): later than the run's start, so a helper's edit while the tests ran counts.
  */
 object StaleChecks {
-    /** A tool call of the chat, in transcript order: its [command] and [cwd] when it ran one, and whether it [ran]. */
-    data class Call(val id: String, val name: String, val command: String? = null, val cwd: String? = null, val ran: Boolean = true)
+    /**
+     * A tool call of the chat, in transcript order: its [command] and [cwd] when it ran one, whether it [ran], and the
+     * reply it's in ([messageId]): call ids repeat in chats saved before they were unique, so a call is both.
+     */
+    data class Call(val id: String, val name: String, val command: String? = null, val cwd: String? = null, val ran: Boolean = true, val messageId: String = "") {
+        val key: String get() = StaleChecks.key(messageId, id)
+    }
 
-    /** A test, build or check run: its call, whether it [passed] (and can be trusted), and when it started. */
-    data class Run(val callId: String, val kind: Verification.Kind, val passed: Boolean, val startedAt: Long)
+    /** A test, build or check run: its call (in reply [messageId]), whether it [passed] (and can be trusted), and when it started. */
+    data class Run(val callId: String, val kind: Verification.Kind, val passed: Boolean, val startedAt: Long, val messageId: String = "") {
+        val key: String get() = StaleChecks.key(messageId, callId)
+    }
 
     /** What the chat is: its project's folder (workspace-relative; null outside projects) and what's tracked there. */
     data class Scope(
@@ -29,6 +37,8 @@ object StaleChecks {
         val untrackedCalls: Set<String> = emptySet(),
         /** Paths that never count: what a workflow's `research_report` check names. */
         val ignored: Set<String> = emptySet(),
+        /** False when the chat's project couldn't be read: nothing is then judged, rather than the whole workspace. */
+        val known: Boolean = true,
     )
 
     /**
@@ -43,11 +53,18 @@ object StaleChecks {
     /** Tools that run a command or fetch files, whose changes Locus may not see. */
     private val MAY_CHANGE = setOf(RUN_COMMAND, "ssh_exec", "ssh_job_start", "linux_service_start", "sftp_download")
 
-    /** The verdict for each kind's last run in [runs] that passed, by call id. */
+    /** A call's key: its reply's id and its own ([Call.key], [Run.key]). */
+    fun key(messageId: String, callId: String): String = "$messageId/$callId"
+
+    /** The verdict for each kind's last run in [runs] that passed, by [Run.key]; none when the [scope] isn't [Scope.known]. */
     fun judge(runs: List<Run>, calls: List<Call>, changes: List<CodeChange>, scope: Scope = Scope()): Map<String, Verdict> =
-        runs.groupBy { it.kind }.values.map { it.last() }.filter { it.passed }.associate { run ->
-            val changed = changedAfter(run, calls, changes, scope)
-            run.callId to Verdict(changed, mayHaveChanged = changed.isEmpty() && untrackedAfter(run, calls, scope))
+        if (!scope.known) {
+            emptyMap()
+        } else {
+            runs.groupBy { it.kind }.values.map { it.last() }.filter { it.passed }.associate { run ->
+                val changed = changedAfter(run, calls, changes, scope)
+                run.key to Verdict(changed, mayHaveChanged = changed.isEmpty() && untrackedAfter(run, calls, scope))
+            }
         }
 
     /** The paths that matter and changed after [run], in the order they first did, as the chat shows them. */
@@ -65,7 +82,7 @@ object StaleChecks {
      * here: a command that does more than read, check or commit, over SSH, or in a chat without command tracking.
      */
     fun untrackedAfter(run: Run, calls: List<Call>, scope: Scope = Scope()): Boolean {
-        val at = calls.indexOfFirst { it.id == run.callId }
+        val at = calls.indexOfFirst { it.key == run.key }
         if (at < 0) return false
         val own = calls[at].takeIf { CommandSteps.editsAfterCheck(it.command) }
         return (listOfNotNull(own) + calls.drop(at + 1)).any { c ->
@@ -105,16 +122,22 @@ object StaleChecks {
     private const val RUN_COMMAND = "run_command"
 
     /** One run's view of the chat: where each call stands relative to it, and which folder it covers. */
-    private class Timeline(val run: Run, calls: List<Call>, val scope: Scope) {
-        private val position = calls.withIndex().filter { it.value.id.isNotEmpty() }.associate { it.value.id to it.index }
-        private val byId = calls.associateBy { it.id }
-        private val runAt = position[run.callId]
-        private val runCall = byId[run.callId]
+    private class Timeline(val run: Run, private val calls: List<Call>, val scope: Scope) {
+        private val position = calls.withIndex().filter { it.value.id.isNotEmpty() }.associate { it.value.key to it.index }
+
+        /** Call ids the chat has once: only those name a call alone (a tracked change knows no reply). */
+        private val unique = calls.withIndex().filter { it.value.id.isNotEmpty() }.groupBy { it.value.id }
+            .filterValues { it.size == 1 }.mapValues { it.value.single().index }
+        private val runAt = position[run.key]
+        private val runCall = runAt?.let { calls[it] }
         private val folder = CommandSteps.folder(runCall?.cwd, runCall?.command)
+
+        /** Where [c]'s call is: by its reply and id, else by its id when that's the chat's only call with it. */
+        private fun indexOf(c: CodeChange): Int? = if (c.messageId.isNotEmpty()) position[key(c.messageId, c.callId)] else unique[c.callId]
 
         /** The chat's own calls by their order; the run's own changes only past its check; anyone else's by time. */
         fun after(c: CodeChange): Boolean {
-            val at = position[c.callId]
+            val at = indexOf(c)
             return when {
                 at == null || runAt == null -> c.at > run.startedAt
                 at == runAt -> CommandSteps.editsAfterCheck(runCall?.command)
@@ -124,7 +147,7 @@ object StaleChecks {
 
         /** Not what a build left (by a command that only checks, or a command's write to an output folder), and it matters. */
         fun counts(c: CodeChange): Boolean {
-            val call = byId[c.callId]
+            val call = indexOf(c)?.let { calls[it] }
             val byChecks = call != null && call.name == RUN_COMMAND && CommandSteps.allChecks(call.command)
             return !byChecks && ChangePaths.matters(c.path, scope.projectFolder, folder, scope.ignored, byCommand = c.toolName !in FILE_TOOLS)
         }

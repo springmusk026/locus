@@ -24,6 +24,16 @@ internal object CommandSteps {
     /** A flag that makes a check rewrite files: `--fix`, `--write`, `--fix-type=…`. */
     private val FIXING = Regex("(?<!\\S)--(?:fix|write)(?:[=-]\\S*)?(?!\\S)")
 
+    /**
+     * A task, goal, target or script that rewrites source: Gradle's `spotlessApply`, `ktlintFormat`, `lintFix`; Maven's
+     * `spotless:apply`; make's or npm's `fmt`, `format`, `fix`, `lint:fix`.
+     */
+    private val FIXING_WORD = Regex("(?:.*[a-z0-9])?(?:Apply|Format|Fix)|(?:.*[:-])?(?:apply|format|fmt|fix)")
+
+    /** `fmt` and `format` only look with these (`fmt --check`). */
+    private val CHECK_ONLY = Regex("(?<!\\S)--(?:check|verify)(?!\\S)")
+    private val FORMAT_WORD = Regex("(?:.*[:-])?(?:format|fmt)")
+
     /** `> file`, `>> file`, `2> file`, but not `2>&1` or `> /dev/null`. */
     private val WRITES = Regex(">>?\\s*(?!&|/dev/null(?:\\s|$))\\S")
     private val CD = Regex("^cd\\s+(\\S+)$")
@@ -35,7 +45,15 @@ internal object CommandSteps {
     /** Every step is a build, test or check, or harmless, and nothing asks it to fix files: what it writes is output. */
     fun allChecks(command: String?): Boolean {
         val steps = command?.let(::steps).orEmpty()
-        return steps.any(::isCheck) && steps.all { isCheck(it) || harmless(it) } && !FIXING.containsMatchIn(command.orEmpty())
+        return steps.any(::isCheck) && steps.all { isCheck(it) || harmless(it) } && !FIXING.containsMatchIn(command.orEmpty()) &&
+            steps.none { isCheck(it) && fixes(it) }
+    }
+
+    /** A check step that also rewrites files: one of its words after the program is a [FIXING_WORD] (`make fmt test`). */
+    private fun fixes(step: String): Boolean {
+        val words = step.replace(LEADING_ENV, "").split(WHITESPACE).filter { it.isNotEmpty() }.drop(1).filterNot { it.startsWith("-") }
+        val checkOnly = CHECK_ONLY.containsMatchIn(step)
+        return words.any { w -> FIXING_WORD.matches(w) && !(checkOnly && FORMAT_WORD.matches(w)) }
     }
 
     /** Something other than a check or a harmless step comes after the command's last check (`npm test && sed -i …`). */

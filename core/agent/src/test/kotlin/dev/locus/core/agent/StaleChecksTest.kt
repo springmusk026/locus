@@ -370,10 +370,98 @@ class StaleChecksTest {
     }
 
     @Test
-    fun `without tracked changes nothing is out of date, as before`() {
+    fun `a turn with no tracked rows (pruned) counts its file tool calls from the transcript`() {
         run(tests())
         run(edit("src/a.ts"))
-        val r = TaskReceipts.build(listOf(TaskRecord("t", "c", t0, clock + 1, TaskOutcome.DONE)), messages).single()
-        assertTrue(r.tests.confirmed)
+        val record = listOf(TaskRecord("t", "c", t0, clock + 1, TaskOutcome.DONE))
+        assertEquals(listOf("src/a.ts"), TaskReceipts.build(record, messages).single().tests.outdatedBy)
+        // In a project chat as the chat names it; a turn that has rows goes by its rows alone.
+        val project = StaleChecks.Scope(projectFolder = "projects/app")
+        assertEquals(listOf("src/a.ts"), TaskReceipts.build(record, messages, stale = project).single().tests.outdatedBy)
+        val rows = mapOf(messages[1].id to listOf(CodeChange("projects/app/src/old.ts", t0, "earlier", "edit_file")))
+        assertTrue(TaskReceipts.build(record, messages, changeLog = rows, stale = project).single().tests.confirmed)
+    }
+
+    @Test
+    fun `a file made and removed in one turn isn't a change, a file that was there and is deleted is`() {
+        run(tests())
+        run(call("write_file", """{"path":"scratch.py","content":"x"}""", "Wrote scratch.py."))
+        run(call("copy_path", """{"from":"a.py","to":"copy.py"}""", "Copied."))
+        run(call("delete_path", """{"path":"scratch.py"}""", "Deleted."))
+        run(call("delete_path", """{"path":"copy.py"}""", "Deleted."))
+        val record = listOf(TaskRecord("t", "c", t0, clock + 1, TaskOutcome.DONE))
+        assertTrue(TaskReceipts.build(record, messages).single().tests.confirmed)
+        run(edit("old.py"))
+        run(call("delete_path", """{"path":"old.py"}""", "Deleted."))
+        assertEquals(listOf("old.py"), TaskReceipts.build(listOf(TaskRecord("t", "c", t0, clock + 1, TaskOutcome.DONE)), messages).single().tests.outdatedBy)
+    }
+
+    @Test
+    fun `a run in a connected folder covers that folder, in a project chat too`() {
+        run(tests(cwd = "/workspace/folders/Phone"))
+        tracked(run(edit("src/b.ts")), "projects/app/src/b.ts")
+        val project = StaleChecks.Scope(projectFolder = "projects/app")
+        assertTrue(receipt(project).tests.confirmed)
+        tracked(run(edit("folders/Phone/a.ts")), "folders/Phone/a.ts")
+        assertEquals(listOf("folders/Phone/a.ts"), receipt(project).tests.outdatedBy)
+    }
+
+    @Test
+    fun `with call ids that repeat, a tracked change is ordered by time`() {
+        // Chats saved before ids were unique have `call_1` in every step (ToolPairs).
+        run(tests().copy(id = "call_1"))
+        tracked(run(edit("src/a.ts").copy(id = "call_1")), "src/a.ts")
+        assertEquals(listOf("src/a.ts"), receipt().tests.outdatedBy)
+    }
+
+    @Test
+    fun `with call ids that repeat, a run starts from the result after its own reply`() {
+        run(call("read_file", """{"path":"src/a.ts"}""", "text").copy(id = "call_1"))
+        val test = run(tests().copy(id = "call_1"))
+        // Before the tests started, after the earlier result with the same id less the run's 30 s.
+        helper("src/a.ts", test.at - 500)
+        assertTrue(receipt().tests.confirmed)
+    }
+
+    @Test
+    fun `only this chat's audit entry within the task gives the run's start`() {
+        val test = run(tests())
+        helper("src/a.ts", test.at + 10_000)
+        val helperChat = AuditEntry("x", "helper-chat", test.id, "run_command", "{}", ApprovalDecision.AUTO_ALLOWED, "", false, test.at + 20_000, clock)
+        assertFalse(receipt(audit = listOf(helperChat)).tests.confirmed)
+        val afterTask = AuditEntry("y", "c", test.id, "run_command", "{}", ApprovalDecision.AUTO_ALLOWED, "", false, clock + 100_000, clock + 100_001)
+        assertFalse(receipt(audit = listOf(afterTask)).tests.confirmed)
+    }
+
+    @Test
+    fun `a formatter task in a check command rewrites source`() {
+        run(tests())
+        tracked(run(command("./gradlew spotlessApply build")), "src/a.kt")
+        assertEquals(listOf("src/a.kt"), receipt().tests.outdatedBy)
+        for (fixing in listOf("./gradlew spotlessApply build", "./gradlew :app:ktlintFormat test", "mvn spotless:apply verify", "make fmt test", "npm run format")) {
+            assertFalse(CommandSteps.allChecks(fixing), fixing)
+        }
+        for (checking in listOf("./gradlew spotlessCheck test", "make fmt --check test", "npm test && npm run build", "./gradlew test")) {
+            assertTrue(CommandSteps.allChecks(checking), checking)
+        }
+    }
+
+    @Test
+    fun `when the project can't be read nothing is claimed`() {
+        run(tests())
+        tracked(run(edit("src/a.ts")), "src/a.ts")
+        run(command("python gen.py"))
+        val t = receipt(StaleChecks.Scope(known = false)).tests
+        assertTrue(t.confirmed && !t.mayBeOutdated)
+    }
+
+    @Test
+    fun `an undo after the task ended doesn't change its receipt, one during it does`() {
+        val before = run(edit("src/a.ts"))
+        run(tests())
+        changes += CodeChange("src/a.ts", before.at + 1, before.id, "edit_file", undoneAt = clock + 120_000, row = 1)
+        assertTrue(receipt().tests.confirmed)
+        changes[0] = changes[0].copy(undoneAt = clock + 30_000)
+        assertEquals(listOf("src/a.ts"), receipt().tests.outdatedBy)
     }
 }

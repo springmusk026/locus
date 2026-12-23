@@ -1,6 +1,5 @@
 package dev.locus.core.agent
 
-import dev.locus.core.model.ConnectedFolders
 import dev.locus.core.model.DiscoveryTools
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
@@ -16,8 +15,10 @@ import kotlinx.serialization.json.contentOrNull
 /**
  * The completion check's "files changed after the last test or build, not checked since" ([CompletionCheck]), by
  * the same rule as the receipt ([StaleChecks]), per kind: tests, then an edit, then a passing build still leaves the
- * tests to run. The changes are the task's file tool calls in the transcript and, when the run can see them, its
- * tracked changes ([AgentConfig.trackedChanges]): a helper's edits, a command's under snapshots, a linked machine's.
+ * tests to run. The changes are the task's tracked changes when the run can see them ([AgentConfig.trackedChanges]:
+ * a helper's edits, a command's under snapshots, a linked machine's), and the file tool calls of each turn that has
+ * none ([TranscriptEdits], as the receipt reads them). Unlike the receipt it also takes tests and builds from an
+ * earlier task, and reads a run's exit code alone.
  */
 internal object CompletionEdits {
     /** The paths that changed (as the chat names them) and the kinds of run they came after, in kind order. */
@@ -46,11 +47,12 @@ internal object CompletionEdits {
         val runs = Verification.Kind.entries.mapNotNull { kind ->
             entries.lastOrNull { e -> kindOf(e) == kind && (kind != Verification.Kind.CHECK || e.index >= taskFrom) }
                 ?.takeIf { e -> e.index < taskFrom || exitCode(e.result) == 0 }
-                ?.let { e -> StaleChecks.Run(e.call.id, kind, passed = true, startedAt(e, transcript)) }
+                ?.let { e -> StaleChecks.Run(e.call.id, kind, passed = true, startedAt(e, transcript), e.message.id) }
         }
-        val own = tracked.orEmpty().mapTo(HashSet()) { it.callId }
-        val edits = entries.filter { it.index >= taskFrom && it.call.name in CompletionCheck.EDIT_TOOLS && !it.result.isError && it.call.id !in own }
-            .map { e -> CodeChange(inProject(pathOf(e), projectFolder), e.message.createdAt, e.call.id, e.call.name) }
+        // The task's own file tool calls, for the turns nothing was tracked for (no hook, or rows not there yet).
+        val trackedTurns = tracked.orEmpty().mapTo(HashSet()) { it.turn }
+        val taskIds = transcript.drop(taskFrom).mapTo(HashSet()) { it.id }
+        val edits = TranscriptEdits.of(transcript, projectFolder).filter { it.messageId in taskIds && it.turn !in trackedTurns }
         val scope = StaleChecks.Scope(projectFolder, ignored = ReceiptStaleness.reports(listOfNotNull(transcript.getOrNull(taskFrom - 1))))
         val stale = runs.map { it.kind to StaleChecks.changedAfter(it, calls, edits + tracked.orEmpty(), scope) }.filter { it.second.isNotEmpty() }
         return Result(stale.flatMap { it.second }.distinct(), stale.map { it.first })
@@ -64,7 +66,7 @@ internal object CompletionEdits {
                 val r = results[ToolPairs.key(m.id, c.id)] ?: return@mapNotNull null
                 val (name, args) = DiscoveryTools.unwrap(c.name, c.argumentsJson)
                 val ran = if (name == "run_command") r.content.startsWith("Exit code") || r.content.startsWith("Stopped after") else !r.isError
-                Entry(i, m, StaleChecks.Call(c.id, name, arg(args, "command"), arg(args, "cwd"), ran), args, r)
+                Entry(i, m, StaleChecks.Call(c.id, name, arg(args, "command"), arg(args, "cwd"), ran, m.id), args, r)
             }
         }
     }
@@ -78,13 +80,6 @@ internal object CompletionEdits {
         val resultAt = transcript.drop(e.index + 1).firstOrNull { m -> m.parts.any { it is Part.ToolResult && it.callId == e.call.id } }?.createdAt
         return if (duration != null && resultAt != null) resultAt - duration else e.message.createdAt
     }
-
-    private fun pathOf(e: Entry): String =
-        (arg(e.args, "path") ?: arg(e.args, "to"))?.trim()?.removePrefix("./")?.trimStart('/')?.ifEmpty { null } ?: "a file (${e.call.name})"
-
-    /** A file tool's path is the project folder's in a project chat (a connected folder's stays as it is). */
-    private fun inProject(path: String, folder: String?): String =
-        if (folder == null || path.startsWith(ConnectedFolders.PREFIX + "/")) path else "$folder/$path"
 
     private val EXIT = Regex("^Exit code (-?\\d+)")
 

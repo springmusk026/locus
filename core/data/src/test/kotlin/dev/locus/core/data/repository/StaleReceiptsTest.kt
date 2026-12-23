@@ -19,6 +19,7 @@ import dev.locus.core.model.TaskOutcome
 import dev.locus.core.model.TaskRecord
 import dev.locus.core.model.Verification
 import dev.locus.core.testing.FakeDatabase
+import dev.locus.core.testing.TestGraph
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -28,6 +29,8 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -100,16 +103,40 @@ class StaleReceiptsTest {
         assertEquals(listOf("src/cart.ts", "src/checkout.ts"), tests.outdatedBy)
         assertTrue(!tests.confirmed && !tests.mayBeOutdated)
 
-        // The user undoes the new src/cart.ts (made only after the tests): the formatter's change still counts.
-        repo.clock = { t0 + 30_000 }
+        // The user undoes the new src/cart.ts (made only after the tests) while the task runs: the formatter's change still counts.
+        repo.clock = { t0 + 15_000 }
         repo.undo(listOf(tracked.single { it.path.endsWith("cart.ts") }.id))
         val undone = repo.observe("c").first()
-        assertEquals(t0 + 30_000, undone.single { it.path.endsWith("cart.ts") }.undoneAt)
+        assertEquals(t0 + 15_000, undone.single { it.path.endsWith("cart.ts") }.undoneAt)
         assertEquals(listOf("src/checkout.ts"), testsIn(undone).outdatedBy)
 
         // After a restored backup there's no edit history: each row's own call and time decide.
         val restored = ChangeRepository(db.fileChangeDao, ws, reads, Dispatchers.IO).observe("c").first()
         assertTrue(restored.all { it.edits.isEmpty() })
         assertEquals(listOf("src/checkout.ts"), testsIn(restored).outdatedBy)
+
+        // Undoing the formatter's change after the task ended (at 20 s) doesn't change the task's receipt.
+        repo.clock = { t0 + 40_000 }
+        repo.undo(listOf(undone.single { it.path.endsWith("checkout.ts") }.id))
+        val later = repo.observe("c").first()
+        assertEquals(t0 + 40_000, later.single { it.path.endsWith("checkout.ts") }.undoneAt)
+        assertEquals(listOf("src/checkout.ts"), testsIn(later).outdatedBy)
+    }
+
+    @Test
+    fun `the scope follows the chat's project and its own settings, and claims nothing when the project can't be read`() = runTest {
+        val g = TestGraph(backgroundScope)
+        g.database.conversationDao.upsert(ConversationEntity("gone", "Chat", null, "", 0, 0, projectId = "deleted-project"))
+        val gone = g.receipts.inputs("gone").first().stale
+        assertFalse(gone.known, gone.toString())
+
+        val project = assertNotNull(g.projects.create("Shop"))
+        g.database.conversationDao.upsert(ConversationEntity("shop", "Chat", null, "", 0, 0, projectId = project.id))
+        assertEquals(StaleChecks.Scope(projectFolder = project.folder), g.receipts.inputs("shop").first().stale)
+        g.settingsRepository.setShellSnapshots(project.id, true)
+        assertTrue(g.receipts.inputs("shop").first().stale.commandsTracked)
+        // A chat outside projects covers the workspace, as before.
+        g.database.conversationDao.upsert(ConversationEntity("plain", "Chat", null, "", 0, 0))
+        assertEquals(StaleChecks.Scope(), g.receipts.inputs("plain").first().stale)
     }
 }

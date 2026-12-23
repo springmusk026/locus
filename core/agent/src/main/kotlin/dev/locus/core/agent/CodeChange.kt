@@ -24,4 +24,11 @@ data class CodeChange(
     val undoneAt: Long? = null,
     /** The tracked change (one file in one turn) this belongs to, so its edits are undone together. */
     val row: Long? = null,
+    /**
+     * The reply that made the call, when known (a change read from the transcript): with [callId] it names the call
+     * even in chats whose call ids repeat. Empty for tracked changes, which know only their call id.
+     */
+    val messageId: String = "",
+    /** The turn it belongs to ([dev.locus.core.agent.tools.ChangeOwner.turnId]); empty when unknown. */
+    val turn: String = "",
 )

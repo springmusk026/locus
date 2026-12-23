@@ -17,13 +17,13 @@ object CodeChanges {
         val created = c.kind == TrackedChange.Kind.CREATED
         val deleted = c.kind == TrackedChange.Kind.DELETED
         if (c.edits.isEmpty()) {
-            return listOf(CodeChange(c.path, c.updatedAt, c.callId, c.toolName, created, deleted, undoneAt = c.undoneAt, row = c.id))
+            return listOf(CodeChange(c.path, c.updatedAt, c.callId, c.toolName, created, deleted, undoneAt = c.undoneAt, row = c.id, turn = c.turnId))
         }
         return c.edits.mapIndexed { i, e ->
             CodeChange(
                 path = c.path, at = e.at, callId = e.callId, toolName = e.toolName,
                 created = created && i == 0, deleted = deleted && i == c.edits.lastIndex,
-                afterSha256 = e.afterSha256, undoneAt = c.undoneAt, row = c.id,
+                afterSha256 = e.afterSha256, undoneAt = c.undoneAt, row = c.id, turn = c.turnId,
             )
         }
     }

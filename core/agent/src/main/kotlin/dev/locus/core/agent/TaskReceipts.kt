@@ -85,7 +85,8 @@ object TaskReceipts {
         if (records.isEmpty() || path.isEmpty()) return emptyList()
         // By message and call (dev.locus.core.model.ToolPairs): ids repeat in chats saved before they were unique.
         val results = dev.locus.core.model.ToolPairs.results(path)
-        val log = StaleInputs(changeLog, stale)
+        // A turn has tracked rows when either list names it (undone rows are in the change log only).
+        val log = StaleInputs(changeLog, stale, changeLog.filterValues { it.isNotEmpty() }.keys + changes.filterValues { it.isNotEmpty() }.keys)
         val built = records.sortedBy { it.startedAt }.mapNotNull { receipt(it, path, results, audit, changes, helpers, side, price, otherBranches, log) }
         return withPlans(built, path)
     }
@@ -182,7 +183,7 @@ object TaskReceipts {
             }
         }
         // A passing run that files changed after isn't a pass any more (docs/design/task-receipt.md, "When a result is out of date").
-        val checks = ReceiptStaleness.mark(runs, messages, results, ids.flatMap { log.changes[it].orEmpty() }, audit, log.scope)
+        val checks = ReceiptStaleness.mark(runs, messages, results, audit, record, log)
 
         val chats = started.mapTo(HashSet()) { it.conversationId } + record.conversationId
         val decisions = audit.filter { it.conversationId in chats && inTask(it.startedAt) && it.toolName !in NOT_DECISIONS }.map { it.decision }
@@ -476,6 +477,10 @@ object TaskReceipts {
 
     private fun plural(n: Int, word: String) = "$n $word${if (n == 1) "" else "s"}"
 
-    /** What [ReceiptStaleness] reads beside the transcript: the tracked changes by turn, and the chat's scope. */
-    internal class StaleInputs(val changes: Map<String, List<CodeChange>> = emptyMap(), val scope: StaleChecks.Scope = StaleChecks.Scope())
+    /** What [ReceiptStaleness] reads beside the transcript: the tracked changes by turn, the chat's scope, and the turns with tracked rows. */
+    internal class StaleInputs(
+        val changes: Map<String, List<CodeChange>> = emptyMap(),
+        val scope: StaleChecks.Scope = StaleChecks.Scope(),
+        val trackedTurns: Set<String> = emptySet(),
+    )
 }
