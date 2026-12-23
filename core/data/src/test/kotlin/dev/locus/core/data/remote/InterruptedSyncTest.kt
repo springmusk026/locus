@@ -4,6 +4,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.supervisorScope
 import org.junit.After
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -206,6 +207,24 @@ class InterruptedSyncTest {
             base = mapOf("lib/x.kt" to "X1", "lib/y.kt" to "Y1"),
         ),
         Scenario(
+            "file to folder in another case",
+            change = { delete("Conf"); write("conf/app.yml", "Y1"); write("conf/b.yml", "Z1") },
+            edit = { write("conf/app.yml", "EDIT y, longer") },
+            withEdit = mapOf("conf/app.yml" to "EDIT y, longer", "conf/b.yml" to "Z1"),
+            withoutEdit = mapOf("conf/app.yml" to "Y1", "conf/b.yml" to "Z1"),
+            base = mapOf("Conf" to "C1"),
+            ignoreCase = true,
+        ),
+        Scenario(
+            "folder to file in another case",
+            change = { delete("Lib/x.kt"); delete("Lib/y.kt"); delete("Lib"); write("lib", "L1") },
+            edit = { write("lib", "EDIT lib, longer") },
+            withEdit = mapOf("lib" to "EDIT lib, longer"),
+            withoutEdit = mapOf("lib" to "L1"),
+            base = mapOf("Lib/x.kt" to "X1", "Lib/y.kt" to "Y1"),
+            ignoreCase = true,
+        ),
+        Scenario(
             "kinds changed on the machine",
             change = { write("a.txt", "A2") },
             edit = { write("a.txt", "EDIT a") },
@@ -331,6 +350,37 @@ class InterruptedSyncTest {
             w.retry()
             w.assertBoth(mapOf("Src/a.kt" to "A1", "Src/b.kt" to "B1"), "$trap")
             assertEquals(emptyList(), w.trash, "$trap")
+        }
+    }
+
+    /** #870: the machine has `Src/`, empty or not, that neither the state nor the phone knows. */
+    @Test
+    fun `a new file in a folder the machine spells otherwise is never uploaded or moved, wherever a sync is cut off`() {
+        for (filled in listOf(true, false)) for (downFirst in listOf(true, false)) {
+            val change: World.() -> Unit = {
+                machine.dirs += "$ROOT/Src"
+                if (filled) machine.put("$ROOT/Src/sub/own.kt", "the machine's")
+                write("src/new.kt", "N1")
+                write("src/sub/deep.kt", "D1")
+                write("docs/ok.md", "OK")
+            }
+            val s = Scenario("alias", change, {}, emptyMap(), emptyMap(), base = mapOf("a.txt" to "A1"), ignoreCase = true)
+            everyTrap(s) { trap ->
+                val what = "filled $filled, down first $downFirst, $trap"
+                val w = s.world(::World)
+                assumeTrue("this folder ignores case", SyncWorld.caseSensitive(w.dir))
+                s.change(w)
+                w.interrupted(trap)
+                w.write("src/new.kt", "EDIT new, longer")
+                if (downFirst) w.retryDownFirst()
+                val (up, down) = w.retry()
+                assertEquals(setOf("src/new.kt", "src/sub/deep.kt"), up.blocked.toSet(), what)
+                val own = if (filled) mapOf("Src/sub/own.kt" to "the machine's") else emptyMap()
+                val synced = mapOf("a.txt" to "A1", "docs/ok.md" to "OK") + own
+                assertEquals(synced, w.machine.tree(ROOT), what)
+                assertEquals(synced + mapOf("src/new.kt" to "EDIT new, longer", "src/sub/deep.kt" to "D1"), w.phone(), what)
+                assertEquals(emptyList(), w.trash + down.conflicts, what)
+            }
         }
     }
 

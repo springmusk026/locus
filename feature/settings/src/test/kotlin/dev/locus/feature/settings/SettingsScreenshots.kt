@@ -168,6 +168,14 @@ class SettingsScreenshots : ScreenshotTest() {
     @Test fun languageSheetChosen() = snap("settings-language-sheet-chosen", heightDp = 600) { LanguageSheet(current = "pt", onPick = {}, onDismiss = {}) }
 
     @Test fun models() = snap("settings-models", heightDp = 1200) { SettingsScreenHost(populated, SettingsDestination.Models) }
+    /** Usage & limits under the providers, with its headline (docs/design/usage-limits.md, "Ways in"). */
+    @Test fun modelsUsage() = snap("settings-models-usage", heightDp = 1500) {
+        val limit = kotlinx.coroutines.flow.MutableStateFlow(dev.locus.core.data.usage.LimitHeadline.Reached("OpenRouter", null))
+        dev.locus.core.ui.ProvideUsageLinks(dev.locus.core.ui.UsageLinks({}, limit, { limit }, { _, _, _ -> "OpenRouter · $1.80 left of $10.00 · resets Sat 9:05" })) {
+            SettingsScreenHost(populated, SettingsDestination.Models)
+        }
+    }
+
     @Test fun modelsLoading() = snap("settings-models-loading") { SettingsScreenHost(SettingsUiState(), SettingsDestination.Models) }
     @Test fun modelsEmpty() = snap("settings-models-empty") { SettingsScreenHost(fresh, SettingsDestination.Models) }
 

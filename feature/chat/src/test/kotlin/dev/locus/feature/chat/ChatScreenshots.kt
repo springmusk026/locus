@@ -182,6 +182,28 @@ class ChatScreenshots : ScreenshotTest() {
         )
     }
 
+    /** Long thinking with nothing to show of it yet (Claude Opus 5.6 sends its summary at the end). */
+    @Test
+    fun thinkingUnseen() = snap("chat-thinking-unseen") {
+        Chat(Fx.state(transcriptItems(Fx.runningMessages.take(3)), run = RunState(running = true, step = 3, thinkingSince = System.currentTimeMillis() - 125_500)))
+    }
+
+    /** The moment before: the line the thinking's row takes the place of. */
+    @Test
+    fun beforeThinking() = snap("chat-before-thinking") {
+        Chat(Fx.state(transcriptItems(Fx.runningMessages.take(3)), run = RunState(running = true, step = 3)))
+    }
+
+    @Test
+    fun thinkingSeen() = snap("chat-thinking-seen") {
+        Chat(
+            Fx.state(
+                transcriptItems(Fx.runningMessages.take(3)),
+                run = RunState(running = true, step = 3, thinkingSince = System.currentTimeMillis() - 125_500, reasoning = "The mock still returns the old field, so the test can't pass before it changes."),
+            ),
+        )
+    }
+
     @Test
     fun runningStreaming() = snap("chat-running-streaming") {
         Chat(

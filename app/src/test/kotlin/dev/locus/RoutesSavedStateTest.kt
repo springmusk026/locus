@@ -49,6 +49,8 @@ class RoutesSavedStateTest {
             OnboardingRoute,
             PersonaRoute,
             AnalyticsRoute,
+            UsageLimitsRoute(),
+            UsageLimitsRoute(providerId = "or", agentId = "claude-acp"),
             ProjectsRoute,
             ProjectRoute("p1"),
             ProjectEditRoute(),

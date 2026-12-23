@@ -991,4 +991,6 @@
     <string name="ui_speech_timeout">El servicio de voz tardó demasiado.</string>
     <string name="ui_speech_not_audio">El servicio de voz no respondió con audio que este teléfono pueda reproducir.</string>
     <string name="ui_speech_refused">El servicio de voz rechazó la solicitud. Revisa la dirección, el modelo y el nombre de la voz.</string>
+    <string name="ui_usage_title">Uso y límites</string>
+    <string name="ui_usage_hint">Saldos, límites de frecuencia y planes de los agentes de código</string>
 </resources>

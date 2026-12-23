@@ -7,7 +7,8 @@ import java.util.concurrent.ConcurrentHashMap
  * One [RemoteSync.up] from a settled [state]: what changed on the phone since is uploaded, and what was deleted there
  * is deleted on the machine, but never over or instead of a file that changed on the machine meanwhile.
  *
- * - A path the state doesn't know is uploaded only when the machine has nothing there (#741).
+ * - A path the state doesn't know is uploaded only when the machine has nothing there (#741), in any case (#870;
+ *   [SyncLookup]).
  * - A known path is uploaded only over the file the state agreed on: one only touched there (same hash) counts as
  *   that; one with other content is left, and named in [SyncReport.changedOnBoth]; one with the phone's new content
  *   just becomes agreed.
@@ -56,7 +57,7 @@ internal class SyncUp(
 
     suspend fun run(onProgress: (done: Int, total: Int) -> Unit): Pair<SyncState, SyncReport> {
         case.renames()
-        val changed = changedOnPhone(case.blockAliases())
+        val changed = changedOnPhone(case.blockAliases(kinds))
         val plans = plan(changed)
         val upload = SyncUpload(sync, journal, swapped)
         val sent = mutableListOf<SyncUpload.Plan>()
@@ -105,15 +106,19 @@ internal class SyncUp(
     private suspend fun plan(changed: List<Change>): List<SyncUpload.Plan> {
         val (unknown, known) = changed.partition { files[it.path] == null }
         // A file the state doesn't know is never uploaded over one the machine already has (a state dropped by a
-        // restore, a first link to a folder with files in it).
+        // restore, a first link to a folder with files in it), nor into a folder it spells in another case.
         // A folder there may be one the phone turned into this file ([SyncKinds.folderToFile]).
-        val onMachine = onMachine(unknown.map { it.path })
+        val vouched = if (unknown.isEmpty()) emptySet() else RemoteNames.folders(files.keys.filter { it in scan.files })
+        val found = SyncLookup(sync, vouched).look(unknown.map { it.path })
         val plans = mutableMapOf<String, SyncUpload.Plan>()
         for (c in unknown) {
-            val found = onMachine[c.path]
+            val there = found.files[c.path]
+            val alias = found.aliases[c.path]
+            val free = if (there == null) alias == null else there.folder && kinds.folderToFile(c.path, alias?.actual ?: c.path)
             when {
-                found == null || (found.folder && kinds.folderToFile(c.path)) -> plans[c.path] = SyncUpload.Plan(c, Expected.Nothing, known = false)
-                !found.folder -> kept += c.path
+                free -> plans[c.path] = SyncUpload.Plan(c, Expected.Nothing, known = false)
+                alias != null -> case.block(c.path, alias)
+                there?.folder == false -> kept += c.path
             }
         }
         plans.putAll(checkKnown(known))
@@ -172,32 +177,6 @@ internal class SyncUp(
             secret == null -> null
             secret -> { secretFiles++; null }
             else -> p.copy(file = file)
-        }
-    }
-
-    /**
-     * What the machine already has at each of [paths], by path. A few are looked up one by one; more take one scan, and
-     * what the scan leaves out (files over [RemoteSync.MAX_FILE], folders, links and other kinds, rule-skipped names)
-     * is looked up one by one too, so both agree. A lookup that fails (anything but "no such file") throws: the sync
-     * stops rather than upload over a file it couldn't see.
-     */
-    private suspend fun onMachine(paths: List<String>): Map<String, RemoteStat> {
-        suspend fun exist(some: List<String>): Map<String, RemoteStat> {
-            val found = ConcurrentHashMap<String, RemoteStat>()
-            SftpTransfer.forEachConcurrent(some, SftpTransfer.PARALLEL_REQUESTS) { path ->
-                sync.fs.stat(sync.remote(path))?.let { found[path] = it }
-            }
-            return found
-        }
-        return when {
-            paths.isEmpty() -> emptyMap()
-            paths.size <= RemoteSync.STAT_ONE_BY_ONE -> exist(paths)
-            else -> {
-                // No folder on the machine yet (null): nothing is there.
-                val listed = sync.scanRemote().files
-                val wanted = paths.toSet()
-                if (listed == null) emptyMap() else listed.filterKeys { it in wanted } + exist(paths.filter { it !in listed })
-            }
         }
     }
 

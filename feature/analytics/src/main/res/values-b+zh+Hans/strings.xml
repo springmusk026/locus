@@ -132,6 +132,7 @@
     <string name="limits_open_row">用量与限额</string>
     <string name="limits_open_row_hint">余额、速率限制和编程智能体的套餐</string>
     <string name="limits_headline_label">最接近限额</string>
+    <string name="limits_section_chat">此对话</string>
     <string name="limits_section_providers">提供商</string>
     <string name="limits_providers_note">花费是 Locus 对最近 30 天的估算。余额和速率限制来自各提供商。</string>
     <string name="limits_section_agents">编程智能体</string>

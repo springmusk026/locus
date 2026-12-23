@@ -327,6 +327,20 @@ and they don't. It's also Claude API only, and it keeps a fingerprint at Anthrop
     (one cache miss on models without per-message effort; none on those with it, see
     [mid-chat changes](#cache-safe-mid-chat-changes)). New chats, and chats with nothing sent yet, use the model's
     default. Helper chats keep their profile's effort. No Room schema change: the column existed (v5).
+- <a id="thinking-on-claude-models-that-need-asking"></a>**Thinking on Claude models that need asking (#895).**
+  Claude Opus 4.8, 4.7 and 4.6 and Sonnet 4.6 don't think without a `thinking` field, whatever the effort
+  ([thinking types by model](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration), read
+  2026-12-23). When the user picked a level (the chat's own, or a provider's they chose; `EffortDefaults.picked`),
+  Locus sends `{"type": "adaptive", "display": "summarized"}`. "Off" and no level send nothing. Changing the type
+  [misses the cached messages](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/context-and-caching)
+  (read 2026-12-23), so each reply of these models records what its request sent (`Part.TurnThinking`, no schema
+  change), and a chat whose last reply of that model has no record is from before this and stays as it was. It starts
+  thinking only once nothing is cached for that model: after a summary replaced its replies, or on another model. Within a chat that has records, a new level
+  counts from the next turn, never between a call and its result
+  ([changes during a turn](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/tool-use), read
+  2026-12-23). Summaries, side questions and forks send what the chat last sent. Fresh helpers and side jobs don't
+  ask. Other hosts that speak this format aren't asked either: they may not know the field. Rules: core/llm
+  `ChosenThinking`; tests: `ChosenThinkingTest`.
 - **Side jobs.** Titles and follow-up suggestions run at `low` (`HelperModel.QUICK_EFFORT`), as the
   reviewer already did. Anthropic recommends low for "simpler tasks that need the best speed and lowest
   costs, such as subagents". `low` rather than `minimal`, because GPT-6.1 Sol takes neither `none` nor

@@ -32,6 +32,13 @@ object EffortDefaults {
     /** What [ProviderConfig.effort] defaulted to before. */
     const val LEGACY_DEFAULT = "high"
 
+    /**
+     * Whether the user picked a thinking level: the chat's own ([chat]), else [provider]'s setting. "Off" isn't one,
+     * and neither is a stored "high" nobody is known to have chosen ([AppSettings.effortChosen]).
+     */
+    fun picked(settings: AppSettings, provider: ProviderConfig, chat: Effort?): Boolean =
+        chat?.let { it != Effort.OFF } ?: (provider.effort.isNotBlank() && (provider.effort != LEGACY_DEFAULT || provider.id in settings.effortChosen))
+
     // ---- One-tap move to the model's default (docs/design/cost.md#effort) -------------------------
 
     /**

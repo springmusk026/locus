@@ -156,6 +156,13 @@ fun limitHeadline(providers: List<ProviderLimitsRow>, agents: List<AgentLimitsRo
     return scored.maxByOrNull { it.first }?.second
 }
 
+/**
+ * [provider]'s own limit when it's worth a word before it stops work: reached and not yet reset, out of balance, or a
+ * key cap at least 80% used at [now]. Null below that, and when Locus has no reading. Pure.
+ */
+fun nearLimit(provider: ProviderLimitsRow, now: Long): LimitHeadline? =
+    providerScores(provider, now).filter { it.first >= WARNING_SCORE }.maxByOrNull { it.first }?.second
+
 private fun ProviderLimitsRow.currentHit(now: Long): LimitHit? = hit?.takeIf { h -> h.resetsAt?.let { it > now } ?: (now - h.at < HIT_FRESH_MS) }
 
 private fun providerScores(p: ProviderLimitsRow, now: Long): List<Pair<Double, LimitHeadline>> {

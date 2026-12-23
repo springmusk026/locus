@@ -61,7 +61,8 @@ for Diagnostics.
 ## What the user sees
 
 - **The banner** shows the error in words. For a model failure, it also shows **Details** and, where they
-  apply, **Summarise chat** and **Switch model**. A failure that keeps coming back adds a line saying it's
+  apply, **Summarise chat** and **Switch model**. A usage, spending or rate limit also gets **Usage & limits**, which
+  opens that page at the provider ([ways in](usage-limits.md#ways-in)). A failure that keeps coming back adds a line saying it's
   probably something in the request, with the chat's size.
 - **A retired model** (#781): a "model not found" refusal for a model its maker switched off on that provider says
   so, with the day and the replacement, and offers **Switch model** the first time

@@ -2,7 +2,7 @@
 
 Status: built 2026-12-17. Not yet tried on the phone. Code: `core/llm/.../RateLimits.kt` (header parsing, `ResponseObserver`), `core/data/.../usage/` (`Balances.kt` sources and parsers, `ProviderLimits.kt` the store, `LimitWatchingChatModel.kt`, `UsageLimits.kt` the report and the headline, `UsageLimitsRepository.kt`), `feature/analytics/.../limits/` (the page and its words), and the usage widget in `app/.../widget/`.
 
-The most repeated request in the December research (openai/codex#58530, Happy #2035, OpenMinis, Operit, ACP #3012 and #3027; [market research](../ROADMAP-HISTORY.md#december-2026-opportunities) item 3): see plan usage, balances and limits in one place on the phone. **Usage & limits** is one page, opened from the top of Insights and from the usage widget. It puts together what Locus already knew in three places (Insights' spend, the coding agents' plans, the ChatGPT plan's limit errors) and adds two things it didn't read before: rate-limit headers and, for three providers, the provider's own balance.
+The most repeated request in the December research (openai/codex#58530, Happy #2035, OpenMinis, Operit, ACP #3012 and #3027; [market research](../ROADMAP-HISTORY.md#december-2026-opportunities) item 3): see plan usage, balances and limits in one place on the phone. **Usage & limits** is one page, opened from the top of Insights, from the usage widget and from where the question comes up ([Ways in](#ways-in)). It puts together what Locus already knew in three places (Insights' spend, the coding agents' plans, the ChatGPT plan's limit errors) and adds two things it didn't read before: rate-limit headers and, for three providers, the provider's own balance.
 
 ## What it shows
 
@@ -19,6 +19,24 @@ The most repeated request in the December research (openai/codex#58530, Happy #2
 **Coding agents** with a plan reading or a reported cost: the plan's windows with meters and resets, as [external agents](external-agents.md#plan-quota) reads them (nothing new is asked here), the reading's time, why a check failed, and what the agent said its turns cost in the last 30 days (#508). Antigravity says its plan is in its terminal; OpenCode that it uses its provider's.
 
 States: loading, empty ("Add a provider or set up a coding agent…"), checking (a spinner per balance and per plan, and in the top bar instead of Refresh), offline and other failures (the last reading stays, with its time and why), not checked yet, unsupported. "Open Insights" at the end goes back to Insights, or opens it from the widget.
+
+## Ways in
+
+Added 2026-12-23 (#842): the page was built, but only Insights and the widget led to it. Links are provided once at the app root (`ProvideUsageLinks`, core/ui `UsageLinks.kt`), as Settings links are, and Back returns to where the link was.
+
+| From | Opens |
+|---|---|
+| `/usage` (or `/limits`) in a Locus chat ([built-in commands](saved-prompts.md#built-in-commands)) | The page with the chat's provider first |
+| Settings → Models → **Usage & limits**, whose second line is the page's own headline, or what the page holds when no limit is known | The page |
+| A run stopped by a usage, spending or rate limit (`LlmFailure.QUOTA`, `RATE_LIMIT`): the banner, also with queued messages, and its Details | The provider that refused first, a backup's own when it was the backup |
+| The task budget's pause, and the notice after stopping at it | The chat's provider first |
+| A task's details, under what it cost | The chat's provider first |
+| The model picker, under the model in use: one line with the provider's limit, only once it's reached, out of balance or at least 80% used (`nearLimit`) | That provider first |
+| Test connection, when the provider says out of credit or rate limited | That provider first |
+
+Opened for a chat, the page has a **This chat** section under the headline with that provider's card (`UsageLimitsRoute.providerId`) or that coding agent's (`agentId`); the others follow as usual. When the page has nothing for it (a model on the phone, an agent with no reading yet), the section isn't shown. None of the links reads anything new: they use readings Locus already has, and balances are still read only when the page opens or on Refresh.
+
+**Not linked yet:** a coding agent's chat. Its composer, plan sheet and limit messages have no way to the page; the route and `UsageTarget.agentId` are ready for it.
 
 ## Balances
 
@@ -68,6 +86,6 @@ A provider whose balance Locus reads says so on the [privacy map](privacy-map.md
 
 ## Tests
 
-`RateLimitHeadersTest` (OpenAI's, Groq's and Anthropic's documented samples, durations, junk, and that each model tells the observer), `BalanceParsersTest` (each provider's documented sample, capless and spent OpenRouter keys, other shapes, host matching), `ProviderLimitsTest` (headers, a success clearing a hit, each failure state, the 15-minute rule, an unconfirmed address, the file across a restart, the quota watch), `UsageLimitsTest` (rows, sorting, agents, the headline's order), `WidgetLayoutTest` (where the limit line fits), `PrivacyMapTest`. Screenshots: `usage-limits`, `usage-limits-plan`, `usage-limits-empty`, `usage-limits-loading`, in light, dark and 200% font.
+`RateLimitHeadersTest` (OpenAI's, Groq's and Anthropic's documented samples, durations, junk, and that each model tells the observer), `BalanceParsersTest` (each provider's documented sample, capless and spent OpenRouter keys, other shapes, host matching), `ProviderLimitsTest` (headers, a success clearing a hit, each failure state, the 15-minute rule, an unconfirmed address, the file across a restart, the quota watch), `UsageLimitsTest` (rows, sorting, agents, the headline's order), `WidgetLayoutTest` (where the limit line fits), `PrivacyMapTest`, `UsageLinksTest` and `ChatUsageTest` (each way in and what it opens), `AppNavigationTest` (Back). Screenshots: `usage-limits`, `usage-limits-plan`, `usage-limits-empty`, `usage-limits-loading`, `usage-limits-from-chat`, `usage-limits-from-agent-chat`, `usage-link-*` (the chat's links) and `settings-models-usage`, in light, dark and 200% font.
 
 Not verified on the phone: a real OpenRouter, DeepSeek or Moonshot answer (the parsers follow the docs' samples), and which OpenAI-compatible hosts beyond OpenAI and Groq send the headers.

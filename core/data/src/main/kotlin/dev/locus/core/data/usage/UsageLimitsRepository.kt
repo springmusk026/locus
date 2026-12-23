@@ -56,12 +56,24 @@ class UsageLimitsRepository @Inject constructor(
      * The tightest limit known, for the usage widget: no spend figures, so no report is built for it. Worked out again
      * when a limit resets or a reached limit goes stale ([nextLimitChange]), so "Limit reached" never outlives it.
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun headline(now: () -> Long = System::currentTimeMillis, zone: ZoneId = ZoneId.systemDefault()): Flow<LimitHeadline?> =
-        inputs(flowOf(null), zone).map { usageLimitsReport(it) }.transformLatest { r ->
+        inputs(flowOf(null), zone).map { usageLimitsReport(it) }.followingClock(now) { r, at -> limitHeadline(r.providers, r.agents, at) }
+
+    /**
+     * [providerId]'s own limit while it's reached or at least 80% used ([dev.locus.core.data.usage.nearLimit]), for the
+     * model picker: only what Locus already read, so nothing is asked for it.
+     */
+    fun nearLimit(providerId: String, now: () -> Long = System::currentTimeMillis): Flow<LimitHeadline?> =
+        combine(settings.settings, limits.hits, limits.balances) { s, hits, balances ->
+            usageLimitsReport(UsageLimitsInputs(s.providers.filter { it.id == providerId }, emptyList(), null, emptyMap(), hits, balances, emptyMap(), emptyList()))
+        }.followingClock(now) { r, at -> r.providers.firstOrNull()?.let { nearLimit(it, at) } }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun Flow<UsageLimitsReport>.followingClock(now: () -> Long, pick: (UsageLimitsReport, Long) -> LimitHeadline?): Flow<LimitHeadline?> =
+        distinctUntilChanged().transformLatest { r ->
             while (true) {
                 val at = now()
-                emit(limitHeadline(r.providers, r.agents, at))
+                emit(pick(r, at))
                 val next = nextLimitChange(r.providers, r.agents, at) ?: break
                 delay((next - at).coerceAtLeast(MIN_WAIT_MS))
             }

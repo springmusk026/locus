@@ -418,6 +418,7 @@
     <string name="chat_thought_hide">Ocultar raciocínio</string>
     <string name="chat_thought_show">Mostrar raciocínio</string>
     <string name="chat_thought_thinking">Pensando · %1$d s</string>
+    <string name="chat_thought_thinking_minutes">Pensando · %1$d min %2$d s</string>
     <string name="chat_project_title">Projetos</string>
     <string name="chat_project_subtitle">Projeto deste chat</string>
     <string name="chat_project_subtitle_none">Este chat não está em um projeto</string>
@@ -2283,6 +2284,7 @@
     <string name="chat_command_test">Pedir para rodar os testes do projeto e corrigir o que falhar</string>
     <string name="chat_command_init">Pedir para escrever ou atualizar o AGENTS.md do projeto</string>
     <string name="chat_command_context">O que ocupa o contexto do modelo: prompt do sistema, ferramentas, memória, histórico</string>
+    <string name="chat_command_usage">O que resta: gastos, saldos e limites do plano</string>
     <string name="chat_command_context_external">Quanto do contexto do agente está ocupado, como ele informa</string>
     <string name="chat_command_review_prompt">Revise as alterações não confirmadas deste projeto: veja-as com git_inspect e depois liste os problemas que encontrar (bugs, testes faltando, código pouco claro), do mais grave ao menos grave, cada um com o arquivo e a linha. Não altere nada ainda.</string>
     <string name="chat_command_test_prompt">Encontre os testes deste projeto com project_info e rode-os. Se algum falhar, encontre a causa, corrija e rode os testes de novo até passarem; depois me diga o que você alterou.</string>

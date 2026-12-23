@@ -105,7 +105,7 @@ internal object ThinkingBinding {
 
     /**
      * The request's `thinking`: `{"type": "adaptive", "display": "summarized"}` where the model thinks by default
-     * ([shown]), so the user sees a summary of the thinking and the notes between tool calls instead of a long
+     * or the user picked a level ([shown]), so the user sees a summary of the thinking and the notes between tool calls instead of a long
      * pause; with `block_binding` added on [Rung.SETTING]. `type: adaptive` is needed for the setting; on these
      * models it changes nothing for a request that had no `thinking`. Null when neither applies.
      */

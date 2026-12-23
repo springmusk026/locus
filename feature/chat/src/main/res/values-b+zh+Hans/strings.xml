@@ -364,6 +364,7 @@
     <string name="chat_thought_hide">隐藏思考过程</string>
     <string name="chat_thought_show">显示思考过程</string>
     <string name="chat_thought_thinking">思考中 · %1$d 秒</string>
+    <string name="chat_thought_thinking_minutes">思考中 · %1$d 分 %2$d 秒</string>
     <string name="chat_project_title">项目</string>
     <string name="chat_project_subtitle">此对话的项目</string>
     <string name="chat_project_subtitle_none">此对话不在任何项目中</string>
@@ -2051,6 +2052,7 @@
     <string name="chat_command_test">请求运行项目的测试并修复失败项</string>
     <string name="chat_command_init">请求编写或更新项目的 AGENTS.md</string>
     <string name="chat_command_context">模型上下文由什么组成：系统提示词、工具、记忆、历史记录</string>
+    <string name="chat_command_usage">剩余额度：支出、余额和套餐限额</string>
     <string name="chat_command_context_external">代理上下文的占用情况，以其报告为准</string>
     <string name="chat_command_review_prompt">审查此项目中尚未提交的更改：先用 git_inspect 查看，再按严重程度从高到低列出发现的问题（缺陷、缺少的测试、不清楚的代码），每项注明文件和行号。暂时不要做任何修改。</string>
     <string name="chat_command_test_prompt">用 project_info 找到此项目的测试并运行。如果有失败，找出原因并修复，然后重新运行测试直到全部通过，最后告诉我你改了什么。</string>
