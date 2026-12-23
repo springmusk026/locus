@@ -69,7 +69,7 @@ Shipped in 0.1.4, unit-tested, and **not yet tried on the phone**:
 - Projects (#86, #89) and the v15 database upgrade; workflows and scheduled workflows (#94, #95).
 - Run anyway at the next step (#92).
 - From #100: tool discovery and provider tool search, skill manifests and their import review, `RunScope` inheritance, Battery & heat, and remote execution (Doze with a remote job running needs a check).
-- The instrumentation suite (#84) compiles; it hasn't been run on a phone yet.
+- The instrumentation suite (#84) runs on the CI emulator only; apart from the store screenshots, no run on a phone is recorded.
 
 Shipped in 0.1.7 and 0.2.0, and on `main` since: each changelog entry says *Not yet tried on the phone* where that's so, and most of them do. Tried on the phone: in 0.1.7, a saved login, Linux coding, a connected folder, the browser and the model picker (while recording the release video); in 0.2.0, the fix for long chats slowing down.
 
@@ -105,7 +105,7 @@ Older, still untried on the phone or with real accounts:
 - Projects: no per-project skills or helper types, no project knowledge beyond the folder (docs/design/projects.md).
 - Diagnostics: native crash tombstones aren't read (docs/design/diagnostics.md).
 - The benchmark has one published real-model run so far (`claude-haiku-5-5`, 2026-11-05: 97.4% pass@1 at k = 3, $0.19 for all 114 trials; the one failing task was a grader bug, since fixed). The standard tier is close to saturated for a current model; a hard tier of 15 tasks is built and verified with scripted transcripts but not yet run against a real model. On the JVM it runs Linux commands in the host shell and leaves out the browser and phone intents (docs/benchmarks/README.md).
-- The instrumentation suite runs nightly and on demand, not on PRs, until it has been reliably green.
+- The instrumentation suite runs nightly and on demand on an API 35 emulator, not on PRs, until it has been reliably green. Most nightly runs from 7 November to 22 December 2026 passed too quickly to have run it, and every report still kept says 0 tests (#862); a run that misses tests now fails.
 
 ## What can be done next
 
