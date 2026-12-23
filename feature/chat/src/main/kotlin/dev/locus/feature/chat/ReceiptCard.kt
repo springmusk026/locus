@@ -248,8 +248,8 @@ internal fun ReceiptLine(item: ChatItem.Receipt, actions: ReceiptActions, modifi
             tint = tone.color(),
             modifier = Modifier.size(IconSize.small),
         )
-        // A sentence, not an id: the supporting role, and room for its approvals at a large font.
-        SupportingText(summary, Modifier.weight(1f).padding(horizontal = Spacing.sm), maxLines = 3)
+        // A sentence, not an id: the supporting role, and room at a large font for its approvals and "then files changed".
+        SupportingText(summary, Modifier.weight(1f).padding(horizontal = Spacing.sm), maxLines = 5)
         Icon(LocusIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(IconSize.small))
     }
     if (open) ReceiptSheet(r, actions, onDismiss = { open = false })

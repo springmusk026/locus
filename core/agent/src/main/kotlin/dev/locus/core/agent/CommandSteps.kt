@@ -34,6 +34,9 @@ internal object CommandSteps {
     private val CHECK_ONLY = Regex("(?<!\\S)--(?:check|verify)(?!\\S)")
     private val FORMAT_WORD = Regex("(?:.*[:-])?(?:format|fmt)")
 
+    /** What a test runner is told to pick is a name, not a task: `go test -run TestFormat`, `cargo test format`. */
+    private val PICKED = Regex("(?<!\\S)(?:-run|-k|-t|--tests|--filter)[= ]\\s*\\S+|(?<=^cargo test )[^-\\s]\\S*")
+
     /** `> file`, `>> file`, `2> file`, but not `2>&1` or `> /dev/null`. */
     private val WRITES = Regex(">>?\\s*(?!&|/dev/null(?:\\s|$))\\S")
     private val CD = Regex("^cd\\s+(\\S+)$")
@@ -51,7 +54,7 @@ internal object CommandSteps {
 
     /** A check step that also rewrites files: one of its words after the program is a [FIXING_WORD] (`make fmt test`). */
     private fun fixes(step: String): Boolean {
-        val words = step.replace(LEADING_ENV, "").split(WHITESPACE).filter { it.isNotEmpty() }.drop(1).filterNot { it.startsWith("-") }
+        val words = step.replace(LEADING_ENV, "").replace(PICKED, "").split(WHITESPACE).filter { it.isNotEmpty() }.drop(1).filterNot { it.startsWith("-") }
         val checkOnly = CHECK_ONLY.containsMatchIn(step)
         return words.any { w -> FIXING_WORD.matches(w) && !(checkOnly && FORMAT_WORD.matches(w)) }
     }

@@ -25,14 +25,15 @@ internal object ReceiptStaleness {
     private const val KEPT = 5
 
     /**
-     * [checks] (the task's runs, in order) marked from the task's [messages], their tool [results], the [audit] log
+     * [checks] (the task's runs, in order) marked from the task's part of [path], its tool [results], the [audit] log
      * (where a run's start is) and [log]: the chat's tracked changes, with the turns of the task that have none filled
-     * in from their file tool calls ([TranscriptEdits]), so a turn whose rows were pruned still counts. An undo after
-     * the [record] ended doesn't change it: the receipt is about the task.
+     * in from their file tool calls ([TranscriptEdits]), so a turn whose rows were pruned still counts. Turns are read
+     * from the whole [path]: a task that goes on after a parked approval or Continue starts inside one. A change or an
+     * undo after the [record] ended doesn't count: the receipt is about the task.
      */
     fun mark(
         checks: List<ReceiptCheck>,
-        messages: List<Message>,
+        path: List<Message>,
         results: Map<String, Part.ToolResult>,
         audit: List<AuditEntry>,
         record: TaskRecord,
@@ -40,10 +41,13 @@ internal object ReceiptStaleness {
     ): List<ReceiptCheck> {
         val last = checks.groupBy { it.kind }.values.map { it.last() }.filter { it.confirmed }
         if (last.isEmpty()) return checks
-        val calls = calls(messages, results)
         val end = record.endedAt ?: Long.MAX_VALUE
-        val tracked = messages.flatMap { log.changes[it.id].orEmpty() }.map { c -> if ((c.undoneAt ?: 0L) > end) c.copy(undoneAt = null) else c }
-        val untracked = TranscriptEdits.of(messages, log.scope.projectFolder).filter { it.turn !in log.trackedTurns }
+        val messages = path.filter { it.createdAt in record.startedAt..end }
+        val own = messages.mapTo(HashSet()) { it.id }
+        val turns = TranscriptEdits.turns(path).filterKeys { it in own }.values.toSet()
+        val calls = calls(messages, results)
+        val tracked = turns.flatMap { log.changes[it].orEmpty() }.filter { it.at <= end }.map { c -> if ((c.undoneAt ?: 0L) > end) c.copy(undoneAt = null) else c }
+        val untracked = TranscriptEdits.of(path, log.scope.projectFolder).filter { it.messageId in own && it.turn !in log.trackedTurns }
         val ownAudit = audit.filter { it.conversationId == record.conversationId && it.startedAt in record.startedAt..end }
         val runs = checks.map { StaleChecks.Run(it.callId, it.kind, it.confirmed, start(it, messages, results, ownAudit), it.messageId) }
         val verdicts = StaleChecks.judge(runs, calls, tracked + untracked, log.scope.copy(ignored = log.scope.ignored + reports(messages)))

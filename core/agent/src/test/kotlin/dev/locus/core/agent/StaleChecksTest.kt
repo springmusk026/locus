@@ -464,4 +464,53 @@ class StaleChecksTest {
         changes[0] = changes[0].copy(undoneAt = clock + 30_000)
         assertEquals(listOf("src/a.ts"), receipt().tests.outdatedBy)
     }
+
+    /** The receipts of two tasks in one turn: the second goes on after [cut] with no message from the user. */
+    private fun twoTasks(cut: Long, rows: Boolean = true): List<TaskReceipt> = TaskReceipts.build(
+        listOf(TaskRecord("t1", "c", t0, cut, TaskOutcome.DONE), TaskRecord("t2", "c", cut + 1, clock + 1, TaskOutcome.DONE)), messages,
+        changeLog = if (rows) mapOf(messages[1].id to changes.toList()) else emptyMap(), stale = StaleChecks.Scope(projectFolder = "app", commandsTracked = true),
+    )
+
+    @Test
+    fun `a task that goes on in the middle of a turn reads that turn's changes`() {
+        tracked(run(edit("src/a.ts")), "app/src/a.ts")
+        val cut = clock
+        run(tests())
+        tracked(run(command("sed -i s/a/b/ src/checkout.ts")), "app/src/checkout.ts")
+        assertEquals(listOf("src/checkout.ts"), twoTasks(cut).last().tests.outdatedBy)
+    }
+
+    @Test
+    fun `what the next task changes in the same turn isn't this task's`() {
+        run(tests())
+        val cut = clock
+        tracked(run(edit("src/b.ts")), "app/src/b.ts")
+        run(tests())
+        assertTrue(twoTasks(cut).all { it.tests.confirmed })
+        assertTrue(twoTasks(cut, rows = false).all { it.tests.confirmed })
+    }
+
+    @Test
+    fun `an edit after a background summary is counted once, by its tracked row`() {
+        run(tests())
+        run(edit("src/before.ts"))
+        val kept = messages[3].id
+        clock += 1_000
+        messages += Message("sum", "c", Role.USER, listOf(Part.Checkpoint("so far", replacedMessages = 3, coversUpTo = messages[2].id)), clock)
+        val c = run(edit("src/a.ts"))
+        // The run names the turn after the first message the summary kept; the edit was undone during the task.
+        val undone = CodeChange("src/a.ts", c.at + 1, c.id, "edit_file", undoneAt = c.at + 2, row = 1)
+        val rows = mapOf(messages[1].id to listOf(CodeChange("src/x.ts", t0, "earlier", "edit_file")), kept to listOf(undone))
+        assertTrue(TaskReceipts.build(listOf(TaskRecord("t", "c", t0, clock + 1, TaskOutcome.DONE)), messages, changeLog = rows).single().tests.confirmed)
+    }
+
+    @Test
+    fun `replacing a file and then deleting it is a change, and a picked test's name isn't a formatter`() {
+        run(tests())
+        run(call("write_file", """{"path":"old.py","content":"x"}""", "Replaced old.py (1 byte)."))
+        run(call("delete_path", """{"path":"old.py"}""", "Deleted."))
+        assertEquals(listOf("old.py"), TaskReceipts.build(listOf(TaskRecord("t", "c", t0, clock + 1, TaskOutcome.DONE)), messages).single().tests.outdatedBy)
+        listOf("go test -run TestFormat ./...", "cargo test format", "./gradlew test --tests DateFormat").forEach { assertTrue(CommandSteps.allChecks(it), it) }
+        assertFalse(CommandSteps.allChecks("make fmt test"))
+    }
 }

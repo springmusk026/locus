@@ -183,7 +183,7 @@ object TaskReceipts {
             }
         }
         // A passing run that files changed after isn't a pass any more (docs/design/task-receipt.md, "When a result is out of date").
-        val checks = ReceiptStaleness.mark(runs, messages, results, audit, record, log)
+        val checks = ReceiptStaleness.mark(runs, path, results, audit, record, log)
 
         val chats = started.mapTo(HashSet()) { it.conversationId } + record.conversationId
         val decisions = audit.filter { it.conversationId in chats && inTask(it.startedAt) && it.toolName !in NOT_DECISIONS }.map { it.decision }

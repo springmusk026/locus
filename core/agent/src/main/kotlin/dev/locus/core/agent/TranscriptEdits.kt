@@ -3,6 +3,7 @@ package dev.locus.core.agent
 import dev.locus.core.model.ConnectedFolders
 import dev.locus.core.model.DiscoveryTools
 import dev.locus.core.model.Message
+import dev.locus.core.model.Part
 import dev.locus.core.model.Role
 import dev.locus.core.model.ToolPairs
 import dev.locus.core.model.startsTurn
@@ -22,35 +23,55 @@ internal object TranscriptEdits {
     /** Calls that may create the file they name: a first one of these with a last [DELETE] is no change. */
     private val CREATES = setOf("write_file", "copy_path")
 
-    /** [messages]' successful file tool calls; paths in [projectFolder] in a project chat, a connected folder's as it is. */
+    /** How `write_file` answers when the file was there before: then removing it is a change. */
+    private const val REPLACED = "Replaced "
+
+    /**
+     * [messages]' successful file tool calls; paths in [projectFolder] in a project chat, a connected folder's as it is.
+     * Give it the whole transcript, not a task's part: a task can start in the middle of a turn.
+     */
     fun of(messages: List<Message>, projectFolder: String?): List<CodeChange> {
         val results = ToolPairs.results(messages)
-        val out = ArrayList<CodeChange>()
-        var turn = ""
-        var fresh = true
-        messages.forEach { m ->
-            if (m.startsTurn()) {
-                fresh = true
-                return@forEach
-            }
-            if (fresh) turn = m.id
-            fresh = false
-            if (m.role != Role.ASSISTANT) return@forEach
-            m.toolCalls.forEach { c ->
+        val turns = turns(messages)
+        val made = HashSet<CodeChange>()
+        val out = messages.filter { it.role == Role.ASSISTANT }.flatMap { m ->
+            m.toolCalls.mapNotNull { c ->
                 val (name, args) = DiscoveryTools.unwrap(c.name, c.argumentsJson)
-                val ok = results[ToolPairs.key(m.id, c.id)]?.isError == false
-                if (ok && name in CompletionCheck.EDIT_TOOLS) {
-                    out += CodeChange(path(name, args, projectFolder), m.createdAt, c.id, name, deleted = name == DELETE, messageId = m.id, turn = turn)
-                }
+                val result = results[ToolPairs.key(m.id, c.id)]?.takeIf { !it.isError && name in CompletionCheck.EDIT_TOOLS } ?: return@mapNotNull null
+                CodeChange(path(name, args, projectFolder), m.createdAt, c.id, name, deleted = name == DELETE, messageId = m.id, turn = turns[m.id].orEmpty())
+                    .also { if (name in CREATES && !result.content.startsWith(REPLACED)) made += it }
             }
         }
-        return withoutPassingFiles(out)
+        // A file a turn first made and last deleted was never there after it: change tracking keeps no row for it.
+        val passing = out.groupBy { it.turn to it.path }.filterValues { it.first() in made && it.last().toolName == DELETE }.keys
+        return out.filterNot { (it.turn to it.path) in passing }
     }
 
-    /** A file a turn wrote first and deleted last was made and removed within it: change tracking keeps no row for it. */
-    private fun withoutPassingFiles(changes: List<CodeChange>): List<CodeChange> {
-        val passing = changes.groupBy { it.turn to it.path }.filterValues { it.first().toolName in CREATES && it.last().toolName == DELETE }.keys
-        return changes.filterNot { (it.turn to it.path) in passing }
+    /**
+     * Each message's turn, as change tracking names it ([dev.locus.core.agent.tools.ChangeOwner.turnId]): the first
+     * message after the latest one that starts a turn. The run counts that in its own transcript, where a background
+     * summary goes before the messages it kept ([Compaction.place]), not where it's stored.
+     */
+    fun turns(messages: List<Message>): Map<String, String> {
+        val out = HashMap<String, String>()
+        var turn: String? = null
+        messages.forEachIndexed { i, m ->
+            if (m.startsTurn()) {
+                val kept = keptBy(m, messages, i)
+                // A message that starts a turn among the kept ones still does, so its turn goes on.
+                if (kept.none { it.startsTurn() }) turn = kept.firstOrNull()?.id
+            } else {
+                out[m.id] = turn ?: m.id.also { turn = it }
+            }
+        }
+        return out
+    }
+
+    /** The messages a background summary stored at [at] left in place: those after the last one it covers. */
+    private fun keptBy(m: Message, messages: List<Message>, at: Int): List<Message> {
+        val covers = m.parts.filterIsInstance<Part.Checkpoint>().lastOrNull()?.coversUpTo ?: return emptyList()
+        val last = messages.indexOfFirst { it.id == covers }
+        return if (last in 0 until at) messages.subList(last + 1, at) else emptyList()
     }
 
     /** The path a call changed (`path`, else `to`), as change tracking names it. */
