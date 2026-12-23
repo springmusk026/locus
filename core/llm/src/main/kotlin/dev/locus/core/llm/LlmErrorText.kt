@@ -133,6 +133,15 @@ data class LlmErrorText(
 
         /** The model id: the model needs the organization's or workspace's 30-day data retention, which is off. */
         DATA_RETENTION,
+
+        /** The model id: Amazon Bedrock serves it in this region only through an inference profile (`global.`, `us.`), not by its bare id. */
+        BEDROCK_PROFILE_NEEDED,
+
+        /** The model id, the AWS region: the model needs Bedrock's data retention mode `aws_review` there. */
+        BEDROCK_DATA_RETENTION,
+
+        /** The model id, the Google Cloud location: on Vertex AI the model needs data sharing with Anthropic there, which is off. */
+        VERTEX_DATA_SHARING,
     }
 
     /** The message in English, exactly as [LlmException.message] has it. */
@@ -195,13 +204,14 @@ data class LlmErrorText(
             Kind.EMPTY_REPLY -> "${v[0]} returned an empty reply. Locus asked once more and got the same. Try again, or pick another model."
             Kind.OUTPUT_LIMIT_NO_ANSWER -> "${v[0]} reached its output limit before it gave an answer, most likely while reasoning. Lower the reasoning effort, or pick another model."
             Kind.MODEL_SWITCHED_OFF, Kind.MODEL_PLANNED_OFF -> retired(kind, v, day)
-            Kind.SCHEMA_FAILED, Kind.UNKNOWN_STOP, Kind.DATA_RETENTION -> anthropic(kind, v)
+            Kind.SCHEMA_FAILED, Kind.UNKNOWN_STOP, Kind.DATA_RETENTION, Kind.BEDROCK_PROFILE_NEEDED, Kind.BEDROCK_DATA_RETENTION, Kind.VERTEX_DATA_SHARING -> anthropic(kind, v)
         }
     }
 
     private companion object {
-        /** The messages for what Anthropic's API alone sends (core/llm `AnthropicFailures`). */
+        /** The messages for what Anthropic's API, Bedrock and Vertex send about Claude (core/llm `AnthropicFailures`). */
         fun anthropic(kind: Kind, v: List<String>): String = when (kind) {
+            Kind.BEDROCK_PROFILE_NEEDED, Kind.BEDROCK_DATA_RETENTION, Kind.VERTEX_DATA_SHARING -> cloud(kind, v)
             Kind.SCHEMA_FAILED ->
                 "${v[0]} couldn't write a tool call that fits the tool's format, and trying again didn't help. Nothing from that reply was run. " +
                     "Try again, reword the request, or pick another model."
@@ -209,6 +219,21 @@ data class LlmErrorText(
             else ->
                 "${v[0]} only works with 30-day data retention, and it's off for this API key's organization or workspace. Turn it on in the " +
                     "Claude Console under Data retention, use a key from a workspace that has it, or switch to Claude Opus 5.5, which doesn't need it."
+        }
+
+        /** The messages for what Amazon Bedrock and Vertex AI refuse a Claude model for (core/llm `AnthropicFailures`). */
+        fun cloud(kind: Kind, v: List<String>): String = when (kind) {
+            Kind.BEDROCK_PROFILE_NEEDED ->
+                "Amazon Bedrock can't run ${v[0]} by its bare ID in this region. In Settings → Models, put global. (any region) " +
+                    "or us. (US regions only) in front of the model ID."
+            Kind.BEDROCK_DATA_RETENTION ->
+                "${v[0]} needs Amazon Bedrock's data retention mode set to aws_review in ${v[1]}. AWS then keeps prompts and replies " +
+                    "for up to 30 days and may review them. Set it with the AWS CLI: aws bedrock put-account-data-retention --mode aws_review " +
+                    "--region ${v[1]}. Claude Opus 5.5 works without it."
+            else ->
+                "${v[0]} needs data sharing with Anthropic, and it's off. It gives Anthropic access to the prompts and replies for this model. " +
+                    "To turn it on, enable the model in Google Cloud's Model Garden, then send Google's setPublisherModelConfig request for the " +
+                    "location ${v[1]} with dataSharingEnabledProvider set to ANTHROPIC. Claude Opus 5.5 doesn't need it."
         }
 
         const val SIGN_IN_REFUSED = "ChatGPT didn't accept this sign-in. Sign in again in Settings → Models."

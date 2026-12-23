@@ -103,18 +103,24 @@ internal fun llmErrorInWords(resources: Resources, text: LlmErrorText, withIds: 
         LlmErrorText.Kind.EMPTY_CONTENT_REFUSED -> s(R.string.chat_error_empty_content_refused, v[0], v[1])
         LlmErrorText.Kind.MODEL_SWITCHED_OFF, LlmErrorText.Kind.MODEL_PLANNED_OFF -> retiredModelInWords(resources, text, v)
         LlmErrorText.Kind.REASONING_ONLY, LlmErrorText.Kind.EMPTY_REPLY, LlmErrorText.Kind.OUTPUT_LIMIT_NO_ANSWER,
-        LlmErrorText.Kind.SCHEMA_FAILED, LlmErrorText.Kind.UNKNOWN_STOP, LlmErrorText.Kind.DATA_RETENTION,
-        -> replyErrorInWords(resources, text.kind, v)
+        LlmErrorText.Kind.SCHEMA_FAILED, LlmErrorText.Kind.UNKNOWN_STOP, LlmErrorText.Kind.DATA_RETENTION, LlmErrorText.Kind.BEDROCK_PROFILE_NEEDED,
+        LlmErrorText.Kind.BEDROCK_DATA_RETENTION, LlmErrorText.Kind.VERTEX_DATA_SHARING -> replyErrorInWords(resources, text.kind, v)
     }
 }
 
-/** A reply that couldn't be used, or a model that needs data retention: [v] names the model (or provider) first. */
+/**
+ * A reply that couldn't be used, or a model its account must set up first (data retention, a Bedrock inference
+ * profile, Vertex data sharing): [v] names the model (or provider) first.
+ */
 private fun replyErrorInWords(resources: Resources, kind: LlmErrorText.Kind, v: List<String>): String = when (kind) {
     LlmErrorText.Kind.REASONING_ONLY -> resources.getString(R.string.chat_error_reasoning_only, v[0])
     LlmErrorText.Kind.EMPTY_REPLY -> resources.getString(R.string.chat_error_empty_reply, v[0])
     LlmErrorText.Kind.OUTPUT_LIMIT_NO_ANSWER -> resources.getString(R.string.chat_error_output_limit_no_answer, v[0])
     LlmErrorText.Kind.SCHEMA_FAILED -> resources.getString(R.string.chat_error_schema_failed, v[0])
     LlmErrorText.Kind.UNKNOWN_STOP -> resources.getString(R.string.chat_error_unknown_stop, v[0], v[1])
+    LlmErrorText.Kind.BEDROCK_PROFILE_NEEDED -> resources.getString(R.string.chat_error_bedrock_profile_needed, v[0])
+    LlmErrorText.Kind.BEDROCK_DATA_RETENTION -> resources.getString(R.string.chat_error_bedrock_data_retention, v[0], v[1])
+    LlmErrorText.Kind.VERTEX_DATA_SHARING -> resources.getString(R.string.chat_error_vertex_data_sharing, v[0], v[1])
     else -> resources.getString(R.string.chat_error_data_retention, v[0])
 }
 
