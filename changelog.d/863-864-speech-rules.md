@@ -1,0 +1,3 @@
+### Fixed
+- **Prices such as US$450 and R$1500 are read aloud.** Voice mode and Read aloud said "a secret" instead of a price written without a separator after a currency such as US$, R$, HK$ or MX$. They now say the price. Passwords that have a dollar sign in them are still left out. Not tried on a phone yet. (#863)
+- **"All tests pass. Code is ready. Merge now?" is no longer taken for a password question.** When a coding agent's question had "pass" at the end of one sentence and "code" at the start of the next, its card hid what you typed and voice mode refused the answer. You can now pick one of its choices by voice again, and the card shows what you type. Questions that ask for a password or a code are still never answered by voice. Not tried on a phone yet. (#864)

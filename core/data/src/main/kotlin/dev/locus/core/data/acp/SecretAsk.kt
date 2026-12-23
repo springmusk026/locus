@@ -22,7 +22,9 @@ enum class SecretLevel {
  * is, and in mixed text ("Ingresa tu API key", "请输入 GitHub token"). The text is normalised first: case, accents
  * ("contrasena"), full-width forms, zero-width and other format characters, separators, and camelCase or snake_case
  * field names ("dbPassword", "api_key", "claveAcceso"). Everything the earlier English pattern matched still matches
- * ([LEGACY]). Every pattern is a list of words, so a check is linear in the text.
+ * ([LEGACY]). The surest words ([CERTAIN]) are looked for in each sentence on its own ([SENTENCE_END]), and "pass code" in
+ * each part of one ([PAUSE], [PASS]), so "Tests pass. Code is ready" asks for nothing certain. Every pattern is a list
+ * of words or bounded, so a check is linear in the text.
  */
 object SecretAsk {
 
@@ -32,10 +34,16 @@ object SecretAsk {
     fun level(text: String): SecretLevel {
         val words = normalize(text)
         return when {
-            LEGACY.containsMatchIn(text) || LEGACY.containsMatchIn(plain(text)) || CERTAIN.containsMatchIn(words) -> SecretLevel.CERTAIN
-            MAYBE.containsMatchIn(words) || unfamiliarScript(text) -> SecretLevel.MAYBE
+            LEGACY.containsMatchIn(text) || LEGACY.containsMatchIn(plain(text)) || certain(text) -> SecretLevel.CERTAIN
+            // Sure words that only meet across a sentence end ("Recovery? Phrase it so") stay unsure, never nothing.
+            MAYBE.containsMatchIn(words) || CERTAIN.containsMatchIn(words) || unfamiliarScript(text) -> SecretLevel.MAYBE
             else -> SecretLevel.NONE
         }
+    }
+
+    /** A sentence of [text] has a sure word ([CERTAIN]), or a part of one asks for a pass code ([PASS]). */
+    private fun certain(text: String): Boolean = SENTENCE_END.split(text).any { sentence ->
+        CERTAIN.containsMatchIn(normalize(sentence)) || PAUSE.split(sentence).any { PASS.containsMatchIn(normalize(it)) }
     }
 
     /** [text] with full-width letters and digits as ASCII and format characters gone, nothing else changed. */
@@ -106,11 +114,11 @@ object SecretAsk {
     private const val START = """(?<![$LETTER])"""
     private const val END = """(?![$LETTER])"""
 
-    /** Words that ask for a secret, on [normalize]d text. */
+    /** Words that ask for a secret, on each [normalize]d sentence. */
     private val CERTAIN = Regex(
         "$START(?:" +
             // English.
-            "pass ?(?:word|phrase|code)s?|passwd|pwd|pin|otp|tokens?|secrets?|credentials?" +
+            "passwd|pwd|pin|otp|tokens?|secrets?|credentials?" +
             "|(?:api|access|private|secret|auth) ?keys?" +
             "|(?:verification|one ?time|recovery|backup|access|2fa|mfa) (?:codes?|代码|验证码)" +
             "|one ?time password|(?:seed|recovery|mnemonic) phrases?|jwt|cvv|cvc" +
@@ -123,6 +131,34 @@ object SecretAsk {
             ")$END" +
             // Chinese, written without spaces.
             "|密码|口令|令牌|密钥|私钥|秘钥|凭据|凭证|验证码|访问码|助记词|通行码|动态码|校验码|恢复短语|授权码|安全码",
+    )
+
+    /**
+     * The end of a sentence in raw text: `。？！；` anywhere; `?`, `!` or `;`, up to three closing quotes, brackets or
+     * asterisks, and a space; a `.` the same, unless a lower-case letter comes next ("Enter your auth. key"). Without a
+     * space nothing ends ("api.key", "/access?code="), nor at `:`, `,`, `…` or a new line ("2FA: code", "your recovery… code").
+     */
+    private val SENTENCE_END = Regex(
+        """[。？！；]|[?!;]["'”’»)\]}*」』）]{0,3}+\s++|\.["'”’»)\]}*」』）]{0,3}+\s++(?!\p{Ll})""",
+    )
+
+    /**
+     * A pause inside a sentence, in raw text, between parts read for [PASS]: `,` `:` `(` `)` and their full-width forms,
+     * `、`, a new line, a dash, a hyphen with spaces around it, a `.` and a space, and the space after "pass" when the next
+     * word goes on with `_`, `-` or a camel hump ("pass word_count", "pass codeBlock").
+     */
+    private val PAUSE = Regex(
+        """[,:()，：（）、\n\r–—]|\s-\s|\.\s|(?<=[Pp][Aa][Ss][Ss])\s++(?=(?i:word|phrase|code)(?i:s)?+(?:[_\-]|(?<=[a-z])[A-Z]))""",
+    )
+
+    /**
+     * "pass word", "pass phrase" or "pass code", on a [normalize]d part of a sentence, unless "pass" is a verb: after I,
+     * we, they, "me to", "us to", tests, checks or builds ("Should I pass code to the parser?"), or before review,
+     * coverage or quality ("Does this pass code review?"). Those are only [MAYBE].
+     */
+    private val PASS = Regex(
+        "(?<!(?:^| )(?:i|we|they|me to|us to|tests|checks|builds) )$START" +
+            "pass ?(?:word|phrase|code)s?$END(?! (?:reviews?|coverage|quality)$END)",
     )
 
     /**
