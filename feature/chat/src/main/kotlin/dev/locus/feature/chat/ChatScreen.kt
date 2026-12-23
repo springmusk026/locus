@@ -6,6 +6,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.ui.asString
 import dev.locus.core.ui.QuestionCard
+import dev.locus.core.ui.UsageAction
+import dev.locus.core.ui.UsageTarget
+import dev.locus.core.ui.rememberOpenUsage
 import dev.locus.core.ui.largeFont
 import androidx.compose.runtime.getValue
 import dev.locus.core.designsystem.WorkingStatusLine
@@ -790,7 +793,7 @@ internal fun ChatScreen(
     val live = rememberLiveTranscript(state, listState, streamingText, reasoningText, holdPosition = ui.focus != null)
     val scope = rememberCoroutineScope()
     TranscriptEffects(state, state.rows, listState, ui, branches)
-    val receiptActions = rememberReceiptActions(listState, state.rows, scope, ui, workflows, onOpenActivity)
+    val receiptActions = rememberReceiptActions(listState, state.rows, scope, ui, workflows, state.usageTarget(), onOpenActivity)
     // Not in an imported archive, nor while the composer is closed (an approval waiting): there'd be nowhere to quote to.
     val quoting = rememberComposerQuotes(quoteActions?.takeIf { state.importedFrom == null }, quotes, feedbackState, available = state.composerOpen)
     // The chat hosts its own messages, so they show above the composer rather than over it.
@@ -1079,14 +1082,17 @@ private fun rememberChatCommands(state: ChatUiState, dock: DockActions, ui: Chat
         rewindTo = rewindTo,
         canSummarise = !running && state.items.size >= 4,
     )
+    val openUsage = rememberOpenUsage()
+    val usage = state.usageTarget()
     if (changesOpen && changeCards.isNotEmpty()) ChatChangesSheet(changeCards, tools.changes, onDismiss = { changesOpen = false })
-    return remember(context, tools, dock.onCompact, ui) {
+    return remember(context, tools, dock.onCompact, ui, openUsage, usage) {
         ComposerCommands(SlashCommands.available(context)) { c ->
             when (c) {
                 SlashCommand.DIFF -> changesOpen = true
                 SlashCommand.REWIND -> context.rewindTo?.let(tools.history.prepareRewind)
                 // The same sheet as the header's meter, which is hidden until something has been counted.
                 SlashCommand.CONTEXT -> ui.showTokens = true
+                SlashCommand.USAGE -> openUsage?.invoke(usage)
                 SlashCommand.SUMMARISE -> dock.onCompact()
                 // The others only fill the box (LocusComposer).
                 SlashCommand.REVIEW, SlashCommand.TEST, SlashCommand.INIT -> Unit
@@ -1285,7 +1291,7 @@ private fun ChatInfoSheets(
     val failure = state.run.failure
     val failureMessage = state.run.error
     if (ui.showFailure && failure != null && failureMessage != null) {
-        FailureDetailsSheet(failure, failureMessage, onDismiss = { ui.showFailure = false })
+        FailureDetailsSheet(failure, failureMessage, onDismiss = { ui.showFailure = false }, usage = state.limitTarget())
     }
 }
 
@@ -1443,11 +1449,13 @@ private fun rememberReceiptActions(
     scope: kotlinx.coroutines.CoroutineScope,
     ui: ChatScreenState,
     workflows: WorkflowActions,
+    usage: UsageTarget,
     onOpenActivity: (dev.locus.core.model.TaskActivityFilter) -> Unit,
 ): ReceiptActions {
     val currentRows by rememberUpdatedState(rows)
-    return remember(listState, onOpenActivity, workflows) {
+    return remember(listState, onOpenActivity, workflows, usage) {
         ReceiptActions(
+            usage = usage,
             saveWorkflow = workflows.saveFromTask,
             showCard = { key ->
                 val index = currentRows.indexOfFirst { it.containsKey(key) }
@@ -1855,7 +1863,7 @@ private fun DockCards(state: ChatUiState, ui: ChatScreenState, dock: DockActions
         }
         EditingBanners(ui)
         ReviewerBlockChips(state.run.reviewerBlocks, dock.controls.runAnyway, dock.controls.dismissReviewerBlock, bannerModifier)
-        state.run.budgetPause?.let { pause -> BudgetPauseCard(pause, state.run.budget, budgetAnswer(dock), bannerModifier) }
+        state.run.budgetPause?.let { pause -> BudgetPauseCard(pause, state.run.budget, state.usageTarget(), budgetAnswer(dock), bannerModifier) }
         DockApprovalCard(state.pendingApproval, state.run.parked, dock.onAnswer, dock.onRemember, dock.onDenyWithReason, dock.controls.dismissParked, bannerModifier)
         state.pendingQuestion?.let { QuestionCard(it, dock.onAnswerQuestion, bannerModifier) }
         dock.aside?.takeIf { it.open }?.let { thread ->
@@ -1888,6 +1896,7 @@ private fun RunBanners(state: ChatUiState, ui: ChatScreenState, dock: DockAction
         onSwitchModel = { ui.sheet = ControlSheet.Model },
         // A backup the chat's or its project's setting left out: that setting (docs/design/fallbacks.md).
         onBackupLimit = { limit -> dock.backups?.openerFor(limit) { ui.sheet = ControlSheet.Backups } },
+        usage = state.limitTarget(),
     )
     // Queued messages that weren't sent (Stop, an error, or Locus closed): send them now or drop them.
     val unsent = if (state.run.running) 0 else state.run.queued.size
@@ -1952,6 +1961,7 @@ private fun StoppedWithQueuedBanner(
     ) {
         SettingsActionFor(run.error)
         if (run.failure != null && run.error != null) TextButton(onClick = failureActions.onDetails) { Text(stringResource(R.string.chat_screen_details)) }
+        UsageAction(failureActions.usage)
         TextButton(onClick = onDiscard) { Text(stringResource(R.string.chat_screen_discard)) }
         TextButton(onClick = onResume) { Text(stringResource(R.string.chat_screen_continue)) }
     }
@@ -2855,6 +2865,8 @@ internal class FailureActions(
      * its project's editor; null for a limit with nothing to open, and then no button shows.
      */
     val onBackupLimit: ((dev.locus.core.model.BackupLimit) -> (() -> Unit)?)? = null,
+    /** Usage & limits at this provider, for a banner about a limit ([limitTarget]); null for any other. */
+    val usage: UsageTarget? = null,
 )
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -2883,9 +2895,10 @@ private fun MessagesBanner(
     Banner(text, if (error != null) Tone.Critical else Tone.Neutral, modifier, actionsBelow = model != null || hasSettingsAction(error), onDismiss = onDismiss) {
         if (model == null) {
             SettingsActionFor(error) // "… Add it in Settings → Models." gets "Open Models"
+            UsageAction(failureActions.usage)
             onContinue?.let { TextButton(onClick = it) { Text(continueLabel) } }
         } else {
-            // Up to five actions: they wrap rather than run off a narrow phone.
+            // Up to six actions: they wrap rather than run off a narrow phone.
             androidx.compose.foundation.layout.FlowRow(
                 Modifier.weight(1f),
                 horizontalArrangement = Arrangement.End,
@@ -2896,6 +2909,7 @@ private fun MessagesBanner(
                 if (model.suggestCompact) failureActions.onCompact?.let { TextButton(onClick = it) { Text(stringResource(R.string.chat_screen_summarise_chat)) } }
                 if (model.suggestSwitchModel) failureActions.onSwitchModel?.let { TextButton(onClick = it) { Text(stringResource(R.string.chat_screen_switch_model)) } }
                 BackupLimitAction(model, failureActions)
+                UsageAction(failureActions.usage)
                 onContinue?.let { TextButton(onClick = it) { Text(continueLabel) } }
             }
         }
@@ -2937,11 +2951,12 @@ private fun budgetAnswer(dock: DockActions): (Boolean) -> Unit = { go ->
     dock.controls.answerBudget(go)
 }
 
-/** "Paused at the task budget": which limit, what's been used, with Stop and Continue under it. */
+/** "Paused at the task budget": which limit, what's been used, with Usage & limits, Stop and Continue under it. */
 @Composable
-private fun BudgetPauseCard(pause: dev.locus.core.data.agent.BudgetPause, meter: dev.locus.core.agent.BudgetMeter?, onAnswer: (Boolean) -> Unit, modifier: Modifier) {
+private fun BudgetPauseCard(pause: dev.locus.core.data.agent.BudgetPause, meter: dev.locus.core.agent.BudgetMeter?, usage: UsageTarget, onAnswer: (Boolean) -> Unit, modifier: Modifier) {
     val haptics = dev.locus.core.designsystem.rememberLocusHaptics()
     Banner(budgetPauseText(LocalResources.current, pause.message, meter, pause.reached), Tone.Caution, modifier, title = stringResource(R.string.chat_screen_budget_paused), actionsBelow = true) {
+        UsageAction(usage)
         TextButton(onClick = { haptics.reject(); onAnswer(false) }) { Text(stringResource(R.string.chat_screen_stop)) }
         Button(onClick = { haptics.confirm(); onAnswer(true) }) { Text(stringResource(R.string.chat_screen_continue)) }
     }

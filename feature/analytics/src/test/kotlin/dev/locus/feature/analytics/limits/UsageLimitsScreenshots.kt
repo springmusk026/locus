@@ -98,6 +98,16 @@ class UsageLimitsScreenshots : ScreenshotTest() {
     /** A provider that needs nothing read yet, and the plan alone. */
     @Test fun plan() = snap("usage-limits-plan", content = screen(state(listOf(chatGpt.copy(hit = null)), emptyList())))
 
+    /** Opened from a chat: its provider first, then the rest. */
+    @Test fun fromChat() = snap("usage-limits-from-chat", heightDp = 1500) {
+        UsageLimitsScreen(state(listOf(anthropic, openRouter), listOf(claude)), onBack = {}, onRefresh = {}, onOpenInsights = {}, firstProvider = "or")
+    }
+
+    /** For a coding agent's chat: the agent's plan first. */
+    @Test fun fromAgentChat() = snap("usage-limits-from-agent-chat", heightDp = 1500) {
+        UsageLimitsScreen(state(listOf(openRouter), listOf(claude, codex)), onBack = {}, onRefresh = {}, onOpenInsights = {}, firstAgent = "codex-acp")
+    }
+
     @Test fun empty() = snap("usage-limits-empty", content = screen(state(emptyList(), emptyList())))
 
     @Test fun loading() = snap("usage-limits-loading", content = screen(UsageLimitsUiState()))

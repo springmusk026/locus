@@ -2222,6 +2222,7 @@
     <string name="chat_command_test">Ask to run the project\'s tests and fix what fails</string>
     <string name="chat_command_init">Ask to write or update the project\'s AGENTS.md</string>
     <string name="chat_command_context">What fills the model\'s context: system prompt, tools, memory, history</string>
+    <string name="chat_command_usage">What\'s left: spend, balances and plan limits</string>
     <string name="chat_command_context_external">How full the agent\'s context is, as it reports it</string>
     <string name="chat_command_review_prompt">Review the uncommitted changes in this project: look at them with git_inspect, then list the problems you find (bugs, missing tests, unclear code), most serious first, each with its file and line. Don\'t change anything yet.</string>
     <string name="chat_command_test_prompt">Find this project\'s tests with project_info and run them. If any fail, find the cause, fix it and run the tests again until they pass, then tell me what you changed.</string>

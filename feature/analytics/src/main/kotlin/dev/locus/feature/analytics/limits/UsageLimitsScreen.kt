@@ -18,7 +18,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.locus.core.data.usage.AgentLimitsRow
 import dev.locus.core.data.usage.LimitHeadline
+import dev.locus.core.data.usage.ProviderLimitsRow
 import dev.locus.core.designsystem.EmptyState
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.InlineSpinner
@@ -37,7 +39,8 @@ import dev.locus.feature.analytics.R
 
 /**
  * Usage & limits (docs/design/usage-limits.md): spend, balances and plan limits in one place. [providerName] is how a
- * saved provider's name shows (the app's `providerName`, as Insights takes it).
+ * saved provider's name shows (the app's `providerName`, as Insights takes it). Opened from a chat, its provider
+ * ([firstProvider]) or coding agent ([firstAgent]) comes first, under "This chat".
  */
 @Composable
 fun UsageLimitsRoute(
@@ -45,10 +48,12 @@ fun UsageLimitsRoute(
     onOpenInsights: () -> Unit,
     viewModel: UsageLimitsViewModel = hiltViewModel(),
     providerName: (android.content.res.Resources, String) -> String = { _, name -> name },
+    firstProvider: String? = null,
+    firstAgent: String? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val resources = LocalContext.current.resources
-    UsageLimitsScreen(state, onBack, viewModel::refresh, onOpenInsights, providerName = { providerName(resources, it) })
+    UsageLimitsScreen(state, onBack, viewModel::refresh, onOpenInsights, providerName = { providerName(resources, it) }, firstProvider, firstAgent)
 }
 
 @Composable
@@ -58,6 +63,8 @@ internal fun UsageLimitsScreen(
     onRefresh: () -> Unit,
     onOpenInsights: () -> Unit,
     providerName: (String) -> String = { it },
+    firstProvider: String? = null,
+    firstAgent: String? = null,
 ) {
     LocusListScreen(
         stringResource(R.string.limits_title),
@@ -71,7 +78,7 @@ internal fun UsageLimitsScreen(
             report.providers.isEmpty() && report.agents.isEmpty() -> item(key = "empty") {
                 EmptyState(stringResource(R.string.limits_empty_title), stringResource(R.string.limits_empty_body), Modifier.fillParentMaxHeight(LOADING_HEIGHT), icon = LocusIcons.Gauge)
             }
-            else -> content(state, providerName)
+            else -> content(state, providerName, firstProvider, firstAgent)
         }
         item(key = "insights") {
             TextButton(onClick = onOpenInsights, modifier = Modifier.padding(top = Spacing.lg)) { Text(stringResource(R.string.limits_open_insights)) }
@@ -81,22 +88,34 @@ internal fun UsageLimitsScreen(
 
 private const val LOADING_HEIGHT = 0.7f
 
-private fun LazyListScope.content(state: UsageLimitsUiState, providerName: (String) -> String) {
+private fun LazyListScope.content(state: UsageLimitsUiState, providerName: (String) -> String, firstProvider: String?, firstAgent: String?) {
     val report = state.report ?: return
+    // The chat's own; none when the page has nothing for it (a model on this phone, an agent with no reading yet).
+    val (chatProviders, providers) = report.providers.partition { it.providerId == firstProvider }
+    val (chatAgents, agents) = report.agents.partition { it.agentId == firstAgent }
     state.headline?.let { h -> item(key = "headline") { HeadlineCard(h, state.now, providerName) } }
-    if (report.providers.isNotEmpty()) {
+    if (chatProviders.isNotEmpty() || chatAgents.isNotEmpty()) {
+        item(key = "chat-label") { SectionLabel(stringResource(R.string.limits_section_chat)) }
+        providerCards(chatProviders, report.pricesOn, state.now, providerName)
+        agentCards(chatAgents, state.now)
+    }
+    if (providers.isNotEmpty()) {
         item(key = "providers-label") { SectionLabel(stringResource(R.string.limits_section_providers)) }
         item(key = "providers-note") { SectionNote(stringResource(R.string.limits_providers_note)) }
-        items(report.providers, key = { "p-" + it.providerId }) { row ->
-            ProviderLimitsCard(row, report.pricesOn, state.now, providerName(row.name), Modifier.padding(bottom = Spacing.md))
-        }
+        providerCards(providers, report.pricesOn, state.now, providerName)
     }
-    if (report.agents.isNotEmpty()) {
+    if (agents.isNotEmpty()) {
         item(key = "agents-label") { SectionLabel(stringResource(R.string.limits_section_agents)) }
         item(key = "agents-note") { SectionNote(stringResource(R.string.limits_agents_note)) }
-        items(report.agents, key = { "a-" + it.agentId }) { row -> AgentLimitsCard(row, state.now, Modifier.padding(bottom = Spacing.md)) }
+        agentCards(agents, state.now)
     }
 }
+
+private fun LazyListScope.providerCards(rows: List<ProviderLimitsRow>, pricesOn: Boolean, now: Long, providerName: (String) -> String) =
+    items(rows, key = { "p-" + it.providerId }) { row -> ProviderLimitsCard(row, pricesOn, now, providerName(row.name), Modifier.padding(bottom = Spacing.md)) }
+
+private fun LazyListScope.agentCards(rows: List<AgentLimitsRow>, now: Long) =
+    items(rows, key = { "a-" + it.agentId }) { row -> AgentLimitsCard(row, now, Modifier.padding(bottom = Spacing.md)) }
 
 /** Refresh in the top bar, a spinner while anything is being read. */
 @Composable
@@ -113,12 +132,7 @@ private fun RefreshAction(refreshing: Boolean, enabled: Boolean, onRefresh: () -
 private fun HeadlineCard(h: LimitHeadline, now: Long, providerName: (String) -> String) {
     val context = LocalContext.current
     val tone = LimitWords.headlineTone(h)
-    val named = when (h) {
-        is LimitHeadline.Window -> h
-        is LimitHeadline.Cap -> h.copy(name = providerName(h.name))
-        is LimitHeadline.Balance -> h.copy(name = providerName(h.name))
-        is LimitHeadline.Reached -> h.copy(name = providerName(h.name))
-    }
+    val named = LimitWords.named(h, providerName)
     LocusCard(Modifier.padding(top = Spacing.sm).semantics(mergeDescendants = true) {}) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             SupportingText(stringResource(R.string.limits_headline_label), style = LocusType.label)

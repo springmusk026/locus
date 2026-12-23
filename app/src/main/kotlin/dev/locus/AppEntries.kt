@@ -144,15 +144,17 @@ internal fun EntryProviderScope<NavKey>.chatEntries(backStack: MutableList<NavKe
             onBack = pop,
             onOpenConversation = { backStack.add(ChatRoute(it)) },
             providerName = { r, name -> r.providerName(name) },
-            onOpenLimits = { backStack.add(UsageLimitsRoute) },
+            onOpenLimits = { backStack.add(UsageLimitsRoute()) },
         )
     }
-    entry<UsageLimitsRoute> {
+    entry<UsageLimitsRoute> { key ->
         dev.locus.feature.analytics.limits.UsageLimitsRoute(
             onBack = pop,
             // Back to Insights when it opened this page, else Insights on top.
             onOpenInsights = { if (backStack.getOrNull(backStack.lastIndex - 1) == AnalyticsRoute) pop() else backStack.add(AnalyticsRoute) },
             providerName = { r, name -> r.providerName(name) },
+            firstProvider = key.providerId,
+            firstAgent = key.agentId,
         )
     }
 }

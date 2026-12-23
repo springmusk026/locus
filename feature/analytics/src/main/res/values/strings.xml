@@ -168,6 +168,7 @@
     <string name="limits_open_row">Usage &amp; limits</string>
     <string name="limits_open_row_hint">Balances, rate limits and coding agents\' plans</string>
     <string name="limits_headline_label">Closest to a limit</string>
+    <string name="limits_section_chat">This chat</string>
     <string name="limits_section_providers">Providers</string>
     <string name="limits_providers_note">Spend is Locus\'s estimate for the last 30 days. Balances and rate limits come from each provider.</string>
     <string name="limits_section_agents">Coding agents</string>

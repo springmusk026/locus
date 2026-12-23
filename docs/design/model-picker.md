@@ -65,7 +65,8 @@ the foot. The sheet now reads top to bottom:
    ("Next chat · provider" on home), its context window, and the chat's thinking level as a chip where the provider
    has effort (`onEffort` opens the composer's own `EffortSheet`; no second copy of the state). From 150% font the
    chip goes under the name. On home with an agent picked, the agent is pinned instead (`CurrentAgentCard`). Not in
-   Compare or Run with, whose header says what's picked.
+   Compare or Run with, whose header says what's picked. Under it, only when the provider's limit is reached or at
+   least 80% used: that limit in one line and a link to [Usage & limits](usage-limits.md#ways-in) (`NearLimitLink`).
 3. **Search**, "Search models and agents" when there are tabs.
 4. **Models | Coding agents** (`Segmented`), only where agents are offered and there are some or a computer
    (`agentsTabShown`). It opens on Coding agents for `/acp` and when home has an agent picked (`initialPickerTab`).

@@ -2277,6 +2277,7 @@
     <string name="chat_command_test">Pedir para rodar os testes do projeto e corrigir o que falhar</string>
     <string name="chat_command_init">Pedir para escrever ou atualizar o AGENTS.md do projeto</string>
     <string name="chat_command_context">O que ocupa o contexto do modelo: prompt do sistema, ferramentas, memória, histórico</string>
+    <string name="chat_command_usage">O que resta: gastos, saldos e limites do plano</string>
     <string name="chat_command_context_external">Quanto do contexto do agente está ocupado, como ele informa</string>
     <string name="chat_command_review_prompt">Revise as alterações não confirmadas deste projeto: veja-as com git_inspect e depois liste os problemas que encontrar (bugs, testes faltando, código pouco claro), do mais grave ao menos grave, cada um com o arquivo e a linha. Não altere nada ainda.</string>
     <string name="chat_command_test_prompt">Encontre os testes deste projeto com project_info e rode-os. Se algum falhar, encontre a causa, corrija e rode os testes de novo até passarem; depois me diga o que você alterou.</string>
