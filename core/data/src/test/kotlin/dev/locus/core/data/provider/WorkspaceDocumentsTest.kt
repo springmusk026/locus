@@ -109,4 +109,35 @@ class WorkspaceDocumentsTest {
         ws.restore(entry.id)
         assertEquals("before", File(ws.root, "notes.md").readText())
     }
+
+    @Test
+    fun `git's and Locus's own folders are read, never changed`() {
+        File(ws.root, "app/.git/hooks").mkdirs()
+        File(ws.root, "app/.git/config").writeText("[core]")
+        File(ws.root, "app/.locus").mkdirs()
+        File(ws.root, "app/src").mkdirs()
+        assertEquals("[core]", docs.beforeOpen("app/.git/config", "r").readText())
+        for (mode in listOf("w", "wt", "wa", "rw", "rwt")) assertFailsWith<java.io.FileNotFoundException>(mode) { docs.beforeOpen("app/.git/config", mode) }
+        for (parent in listOf("app/.git", "app/.git/hooks", "app/.locus", "app/src/../.git")) {
+            assertFailsWith<UnsupportedOperationException>(parent) { docs.create(parent, directory = false, displayName = "a") }
+        }
+        for (name in listOf(".git", ".locus", ".GIT")) {
+            assertFailsWith<UnsupportedOperationException>(name) { docs.create("app/src", directory = true, displayName = name) }
+            assertFailsWith<UnsupportedOperationException>(name) { docs.rename("app/src", name) }
+        }
+        assertFailsWith<UnsupportedOperationException> { docs.rename("app/.git", "old") }
+        assertFailsWith<UnsupportedOperationException> { docs.rename("app/.git/config", "old") }
+        assertFailsWith<UnsupportedOperationException> { docs.delete("app/.git") }
+        assertTrue(File(ws.root, "app/.git/config").isFile)
+    }
+
+    @Test
+    fun `a project with a repository in it is still managed as any folder`() {
+        File(ws.root, "app/.git").mkdirs()
+        for (name in listOf(".gitignore", ".github", "a.git", "notes.md")) assertEquals(name, docs.create("app", directory = false, displayName = name).name)
+        docs.beforeOpen("app/.gitignore", "wt")
+        assertEquals("renamed", docs.rename("app", "renamed").name)
+        docs.delete("renamed")
+        assertFalse(File(ws.root, "renamed").exists())
+    }
 }

@@ -80,6 +80,9 @@
     <string name="ui_telegram_bot_token">机器人令牌</string>
     <string name="ui_telegram_token_keep">留空则保留已保存的令牌</string>
     <string name="ui_telegram_no_messages">还没有消息。请在 Telegram 中打开 %1$s，点击“开始”，然后再次点按“查找我的对话”。</string>
+    <string name="ui_telegram_pick_chat">请选择你的对话。任何给机器人发过消息的人都会列在这里，请确认是你自己的。</string>
+    <string name="ui_ntfy_problem">这不是主题 URL，例如 https://ntfy.sh/your-topic（后面可以跟一个 tk_ 令牌）。</string>
+    <string name="ui_ntfy_needs_https">请使用该主题的 https:// 地址。未加密的 http:// 仅适用于本手机或家庭网络中的服务器。</string>
     <string name="ui_telegram_your_bot">你的机器人</string>
     <string name="ui_telegram_find_chat">查找我的对话</string>
     <string name="ui_telegram_open_bot">打开 @%1$s</string>

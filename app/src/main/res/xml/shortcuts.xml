@@ -27,7 +27,7 @@
         <intent
             android:action="dev.locus.action.VOICE"
             android:targetPackage="@string/locus_application_id"
-            android:targetClass="dev.locus.MainActivity" />
+            android:targetClass="dev.locus.VoiceEntry" />
     </shortcut>
     <shortcut
         android:shortcutId="workspace"

@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import dev.locus.core.agent.integrations.Ntfy
 import dev.locus.core.agent.integrations.TelegramRemote
 import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.designsystem.ConfirmSheet
@@ -97,7 +98,7 @@ class TelegramActions(
 
 /**
  * Telegram setup, shown from Settings → Integrations and from onboarding: paste the bot token, message the bot, then "Find my chat" reads the bot's
- * pending messages once (getUpdates) to fill in the chat id. Nothing keeps polling afterwards.
+ * pending messages once (getUpdates) and lists the chats, for the user to pick theirs. Nothing keeps polling afterwards.
  */
 @Composable
 fun TelegramSheet(integration: Integration, hasKey: Boolean, actions: TelegramActions, onDismiss: () -> Unit) {
@@ -148,9 +149,8 @@ fun TelegramSheet(integration: Integration, hasKey: Boolean, actions: TelegramAc
                         r.onSuccess { d ->
                             running = null
                             found = d
-                            val first = d.chats.firstOrNull()
-                            if (first != null) chatText = first.id.toString()
-                            else note = UiText.Res(R.string.ui_telegram_no_messages, d.botUsername?.let { UiText.Plain("@$it") } ?: UiText.Res(R.string.ui_telegram_your_bot))
+                            // Never picked for the user: only they know which chat is theirs.
+                            if (d.chats.isEmpty()) note = UiText.Res(R.string.ui_telegram_no_messages, d.botUsername?.let { UiText.Plain("@$it") } ?: UiText.Res(R.string.ui_telegram_your_bot))
                         }.onFailure(::failed)
                     }
                 },
@@ -160,6 +160,7 @@ fun TelegramSheet(integration: Integration, hasKey: Boolean, actions: TelegramAc
             }
         }
         found?.chats?.takeIf { it.isNotEmpty() }?.let { chats ->
+            SupportingText(stringResource(R.string.ui_telegram_pick_chat))
             Column {
                 chats.forEach { chat ->
                     Row(
@@ -301,3 +302,10 @@ private fun BusyLabel(text: String, busy: Boolean) {
  */
 fun integrationRows(keys: Set<String>, telegramConnected: Boolean): List<Pair<Integration, Boolean>> =
     Integrations.all.map { it to if (it.id == Integrations.telegram.id) telegramConnected else it.secret in keys }
+
+/** Why [value] can't work as the ntfy topic, or null when it can (or nothing is typed yet). */
+fun ntfyProblem(value: String): UiText? = when {
+    value.isBlank() || Ntfy.parse(value) != null -> null
+    Ntfy.needsHttps(value) -> UiText.Res(R.string.ui_ntfy_needs_https)
+    else -> UiText.Res(R.string.ui_ntfy_problem)
+}

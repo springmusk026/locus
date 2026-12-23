@@ -44,6 +44,12 @@ object ServiceAddress {
         return '@' in rest.takeWhile { it != '/' && it != '\\' && it != '?' && it != '#' }
     }
 
+    /**
+     * Whether [url] is plain http that Locus doesn't use: to anywhere but this phone or the local network, or an
+     * address [check] refuses. For addresses with their own form (an ntfy topic), checked apart from it.
+     */
+    fun refusesHttp(url: String): Boolean = url.trim().startsWith("http://", ignoreCase = true) && !check(url).ok
+
     fun check(input: String): Checked {
         val raw = input.trim()
         if (raw.isEmpty()) return fail(Problem.EMPTY, "Enter your server's address.")

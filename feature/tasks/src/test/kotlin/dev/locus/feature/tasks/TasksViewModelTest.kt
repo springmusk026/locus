@@ -364,6 +364,8 @@ class TasksViewModelTest {
         // The trigger's own check is core's English, shown as it is.
         assertEquals(UiText.Plain("Enter the topic's address, like https://ntfy.sh/a-long-secret-name."), base.problem)
         assertFalse(base.valid)
+        assertEquals(UiText.Res(R.string.tasks_trigger_ntfy_needs_https), base.copy(trigger = base.trigger.copy(topicUrl = "http://ntfy.example.com/t")).problem)
+        assertTrue(base.copy(trigger = base.trigger.copy(topicUrl = "http://192.168.1.20:8080/t")).valid)
         val quiet = base.copy(trigger = base.trigger.copy(topicUrl = "https://ntfy.sh/t"), quietOn = true, quietFrom = "late")
         assertEquals(UiText.Res(R.string.tasks_trigger_quiet_problem), quiet.problem)
         // On a schedule, the trigger's fields don't matter.

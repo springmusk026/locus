@@ -33,6 +33,7 @@ import dev.locus.core.model.WorkflowCheck
 import dev.locus.core.model.WorkflowParam
 import dev.locus.core.model.WorkflowParamType
 import dev.locus.core.screenshot.ScreenshotTest
+import dev.locus.core.screenshot.Step
 import dev.locus.core.screenshot.Variant
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Test
@@ -72,6 +73,11 @@ class UiScreenshots : ScreenshotTest() {
             remote = flowOf(TelegramRemoteSettings()),
         )
         TelegramSheet(Integrations.telegram, hasKey = true, actions = actions, onDismiss = {})
+    }
+
+    @Test
+    fun telegramFound() = snapAfter("telegram-sheet-found", listOf(Step.Tap("Find my chat")), heightDp = 1500) {
+        TelegramSheet(Integrations.telegram, hasKey = true, actions = finding(null), onDismiss = {})
     }
 
     // ---- Gotify and Webhook

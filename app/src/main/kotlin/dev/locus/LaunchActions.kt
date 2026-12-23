@@ -1,5 +1,7 @@
 package dev.locus
 
+import android.content.Intent
+
 /**
  * Actions MainActivity takes from Locus's own ways in (docs/design/android-bridge.md): the static
  * launcher shortcuts (res/xml/shortcuts.xml, which repeats these strings) and the quick settings tile.
@@ -8,6 +10,13 @@ package dev.locus
 object LaunchActions {
     const val NEW_CHAT = "dev.locus.action.NEW_CHAT"
     const val VOICE = "dev.locus.action.VOICE"
+
+    /**
+     * The way in for [VOICE]: an alias of MainActivity that isn't exported, so only Locus (its tile) and Android
+     * opening Locus's own shortcut reach it.
+     */
+    const val VOICE_ENTRY = "dev.locus.VoiceEntry"
+
     const val WORKSPACE = "dev.locus.action.WORKSPACE"
 
     /** Home with the ask bar focused (the tile). */
@@ -30,12 +39,17 @@ object LaunchActions {
 
     val ALL = setOf(NEW_CHAT, VOICE, WORKSPACE, ASK, UPDATES, INSIGHTS, USAGE_LIMITS, MODELS, NEEDS_YOU)
 
+    /** [intent] as MainActivity takes it: [VOICE] that didn't come through [VOICE_ENTRY] opens a new chat, without voice mode. */
+    fun accepted(intent: Intent): Intent = intent.apply {
+        if (action == VOICE && component?.className != VOICE_ENTRY) action = NEW_CHAT
+    }
+
     /**
      * The action to take for an intent's [action]: Android's assist gesture (Locus as the default digital
      * assistant, the AssistLocus alias) opens the ask bar like the tile. Its extras are never read.
      */
     fun resolve(action: String?): String? = when (action) {
-        android.content.Intent.ACTION_ASSIST -> ASK
+        Intent.ACTION_ASSIST -> ASK
         in ALL -> action
         else -> null
     }

@@ -172,6 +172,7 @@ class NtfyEvents(
 ) : EventSource {
     override suspend fun poll(taskId: String, trigger: TaskTrigger, state: TriggerState, now: Long): Poll {
         val url = trigger.topicUrl.trim().trimEnd('/')
+        if (trigger.needsHttps) return Poll.Problem(TriggerHealth.NOT_SET_UP, TaskTrigger.NEEDS_HTTPS)
         if (trigger.problem != null) return Poll.Problem(TriggerHealth.NOT_SET_UP, "Set the ntfy topic's address in the task.")
         // Results of tasks go to the reach-me topic; a task started by it would start itself again with every result.
         val results = reachMe.resolve(Integrations.ntfy.secret)?.let(Ntfy::parse)?.url?.trimEnd('/')

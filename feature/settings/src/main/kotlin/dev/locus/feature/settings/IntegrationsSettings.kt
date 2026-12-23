@@ -62,7 +62,9 @@ import dev.locus.core.ui.descriptionText
 import dev.locus.core.ui.displayName
 import dev.locus.core.ui.keyHelpText
 import dev.locus.core.ui.keyLabelText
+import dev.locus.core.designsystem.asString
 import dev.locus.core.ui.linkLabelText
+import dev.locus.core.ui.ntfyProblem
 import dev.locus.core.ui.summaryText
 import androidx.compose.ui.platform.LocalResources
 import android.content.res.Resources
@@ -286,12 +288,13 @@ private fun IntegrationKeySheet(
     // A key: kept across a rotation in memory only, never in saved state (#554).
     var value by dev.locus.core.designsystem.rememberTypedSecret("integration-sheet-key:${integration.id}")
     var confirmRemove by remember { mutableStateOf(false) }
+    val problem = if (integration.id == Integrations.ntfy.id) ntfyProblem(value) else null
     LocusSheet(
         // No subtitle: the description below starts with the same words.
         title = integration.displayName(res),
         onDismiss = onDismiss,
         action = stringResource(R.string.settings_integrations_save),
-        actionEnabled = value.isNotBlank(),
+        actionEnabled = value.isNotBlank() && problem == null,
         onAction = { onSave(value) },
     ) {
         SupportingText(integration.descriptionText(res))
@@ -300,7 +303,8 @@ private fun IntegrationKeySheet(
         PasswordField(
             value, { value = it },
             label = integration.keyLabelText(res).let { if (hasKey) stringResource(R.string.settings_integrations_key_saved, it) else it },
-            supportingText = integration.keyHelpText(res),
+            isError = problem != null,
+            supportingText = problem?.asString() ?: integration.keyHelpText(res),
         )
         SupportingText(stringResource(R.string.settings_integrations_key_stored))
         // Side by side while they fit; at a large font "Remove key" moves to its own line instead of breaking.

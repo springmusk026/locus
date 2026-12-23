@@ -31,4 +31,16 @@ class TelegramSetupTest {
         g.telegram.remove()
         assertFalse(g.telegram.connected.first())
     }
+
+    @Test
+    fun `a saved ntfy topic counts as connected only when Locus sends to it`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val ntfy = SecretStore.connectorSecret(Integrations.ntfy.secret)
+        for (topic in listOf("https://ntfy.sh/alerts", "http://192.168.1.20:8080/alerts tk_abc")) {
+            g.secrets.put(ntfy, topic)
+            assertTrue(Integrations.ntfy.secret in g.settingsRepository.integrationKeys.first(), topic)
+        }
+        g.secrets.put(ntfy, "http://ntfy.example.com/alerts tk_abc")
+        assertFalse(Integrations.ntfy.secret in g.settingsRepository.integrationKeys.first())
+    }
 }

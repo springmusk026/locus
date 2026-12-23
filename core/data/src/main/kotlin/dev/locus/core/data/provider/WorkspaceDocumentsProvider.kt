@@ -134,6 +134,8 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
     private fun addFile(cursor: MatrixCursor, id: String, file: File) {
         var flags = Document.FLAG_SUPPORTS_DELETE or Document.FLAG_SUPPORTS_RENAME
         flags = if (file.isDirectory) flags or Document.FLAG_DIR_SUPPORTS_CREATE else flags or Document.FLAG_SUPPORTS_WRITE
+        // Shown and readable, without offering what WorkspaceDocuments refuses.
+        if (documents.protects(file)) flags = 0
         cursor.newRow().apply {
             add(Document.COLUMN_DOCUMENT_ID, id)
             add(Document.COLUMN_DISPLAY_NAME, if (id == ROOT_DOC) "Locus workspace" else file.name)

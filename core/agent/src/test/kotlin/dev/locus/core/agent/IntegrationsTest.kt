@@ -116,6 +116,34 @@ class IntegrationsTest {
     }
 
     @Test
+    fun `ntfy takes https anywhere, and http on this phone or the home network`() {
+        val ntfy = dev.locus.core.agent.integrations.Ntfy
+        for (home in listOf("http://192.168.1.20:8080/alerts", "http://nas.local/alerts", "http://nas:2586/alerts", "http://100.101.102.103/alerts", "http://localhost:8080/alerts", "https://ntfy.example.com/alerts")) {
+            assertEquals(home, ntfy.parse("$home tk_abc")?.url)
+            assertEquals(false, ntfy.needsHttps("$home tk_abc"), home)
+        }
+        for (public in listOf("http://ntfy.sh/alerts", "http://ntfy.example.com/alerts", "http://192.168.1.20@ntfy.example.com/alerts")) {
+            assertEquals(null, ntfy.parse("$public tk_abc"), public)
+            assertEquals(true, ntfy.needsHttps("$public tk_abc"), public)
+        }
+        assertEquals(false, ntfy.needsHttps("not a url"))
+    }
+
+    @Test
+    fun `a saved ntfy topic that needs https is said, and nothing is sent to it`() {
+        val sent = mutableListOf<String>()
+        val http = HttpClient(MockEngine { sent += it.url.toString(); respond("{}") })
+        val outcomes = runTestResult2 {
+            dev.locus.core.agent.integrations.ReachMe.send(http, SecretResolver { if (it == "integration-ntfy") "http://ntfy.example.com/alerts tk_abc" else null }, null, "Done")
+        }
+        assertEquals(emptyList(), sent)
+        val only = outcomes.single()
+        assertTrue("https://" in only.error!! && "tk_abc" !in only.error!!, only.error)
+    }
+
+    private fun <T> runTestResult2(block: suspend () -> T): T = kotlinx.coroutines.runBlocking { block() }
+
+    @Test
     fun `ntfy posts to the user's topic with headers and token`() {
         assertEquals(null, dev.locus.core.agent.integrations.Ntfy.parse("not a url"))
         assertEquals(null, dev.locus.core.agent.integrations.Ntfy.parse("https://ntfy.sh/bad topic!"))

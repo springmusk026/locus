@@ -53,11 +53,7 @@ object ReachMe {
         val outcomes = mutableListOf<Outcome>()
         fun wanted(channel: String) = only == null || channel in only
         val silent = priority != null && priority <= 2
-        if (wanted(NTFY)) {
-            secrets.resolve(Integrations.ntfy.secret)?.let(Ntfy::parse)?.let { target ->
-                outcomes += attempt(NTFY, listOfNotNull(target.url, target.token)) { Ntfy.publish(http, target, title, message, priority, click, guard) }
-            }
-        }
+        if (wanted(NTFY)) outcomes += listOfNotNull(ntfy(secrets) { Ntfy.publish(http, it, title, message, priority, click, guard) })
         if (wanted(TELEGRAM)) {
             secrets.resolve(Integrations.telegram.secret)?.let(Telegram::parse)?.let { target ->
                 outcomes += attempt(TELEGRAM, listOf(target.token)) {
@@ -83,6 +79,14 @@ object ReachMe {
             }
         }
         return outcomes
+    }
+
+    /** The ntfy topic's outcome; null when none is set up. One saved before Locus asked for https is said, not skipped. */
+    private suspend fun ntfy(secrets: SecretResolver, publish: suspend (Ntfy.Target) -> Unit): Outcome? {
+        val saved = secrets.resolve(Integrations.ntfy.secret) ?: return null
+        val target = Ntfy.parse(saved)
+        return if (target != null) attempt(NTFY, listOfNotNull(target.url, target.token)) { publish(target) }
+        else Outcome(NTFY, Ntfy.NEEDS_HTTPS).takeIf { Ntfy.needsHttps(saved) }
     }
 
     private suspend fun attempt(channel: String, secrets: List<String>, block: suspend () -> Unit): Outcome = try {

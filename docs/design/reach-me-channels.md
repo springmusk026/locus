@@ -20,7 +20,7 @@ Tests: `ReachMeChannelsTest` and `MatrixTest` (core/agent), `ReachMeSetupTest` (
 
 ## Addresses
 
-Gotify's server address, the Matrix homeserver and the webhook URL follow the self-hosted rule ([integrations](integrations.md#server-addresses-serviceaddress)): `https://` by default; `http://` only for this phone or the local network, with the "Not encrypted" banner; no user name or password; no fragment. The webhook URL also keeps its query (`?key=…`) and its path exactly as typed, trailing slash included, since receivers may depend on either. A LAN address goes through `LocalNetworkGate` before Send a test or Save.
+An ntfy topic, Gotify's server address, the Matrix homeserver and the webhook URL follow the self-hosted rule ([integrations](integrations.md#server-addresses-serviceaddress)): `https://` by default; `http://` only for this phone or the local network, with the "Not encrypted" banner; no user name or password; no fragment. The webhook URL also keeps its query (`?key=…`) and its path exactly as typed, trailing slash included, since receivers may depend on either. A LAN address goes through `LocalNetworkGate` before Send a test or Save.
 
 Redirects are never followed (Ktor doesn't follow them for POST, and Send a test turns them off): a token or signature only goes to the address the user typed. A redirect is reported with "use the address it redirects to".
 

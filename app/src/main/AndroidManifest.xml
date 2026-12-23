@@ -94,6 +94,14 @@
             </intent-filter>
         </activity>
 
+        <!-- Voice mode's way in for the Voice shortcut and the Talk to Locus tile. Not exported: Android starts
+             a shortcut as the app that published it, and other apps can't start listening
+             (LaunchActions.VOICE_ENTRY). -->
+        <activity-alias
+            android:name=".VoiceEntry"
+            android:exported="false"
+            android:targetActivity=".MainActivity" />
+
         <!-- The default digital assistant (docs/design/android-bridge.md): an exported activity handling
              ACTION_ASSIST is enough for Android to list Locus under Settings → Default apps → Digital
              assistant app (no VoiceInteractionService). The assist gesture, or holding the power button

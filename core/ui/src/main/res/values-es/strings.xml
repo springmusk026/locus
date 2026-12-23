@@ -88,6 +88,9 @@
     <string name="ui_telegram_bot_token">Token del bot</string>
     <string name="ui_telegram_token_keep">Déjalo vacío para conservar el guardado</string>
     <string name="ui_telegram_no_messages">Aún no hay mensajes. Abre %1$s en Telegram, pulsa Iniciar y toca Buscar mi chat de nuevo.</string>
+    <string name="ui_telegram_pick_chat">Elige tu chat. Aquí aparece cualquiera que haya escrito al bot, así que comprueba que sea el tuyo.</string>
+    <string name="ui_ntfy_problem">Eso no es una URL de tema como https://ntfy.sh/tu-tema (opcionalmente seguida de un token tk_).</string>
+    <string name="ui_ntfy_needs_https">Usa la dirección https:// del tema. http:// sin cifrar solo funciona con un servidor en este teléfono o en tu red doméstica.</string>
     <string name="ui_telegram_your_bot">tu bot</string>
     <string name="ui_telegram_find_chat">Buscar mi chat</string>
     <string name="ui_telegram_open_bot">Abrir @%1$s</string>

@@ -15,7 +15,6 @@ import dev.locus.core.agent.home.AgentHome.PersonaFile
 import dev.locus.core.agent.integrations.Integration
 import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.agent.integrations.EmailConfig
-import dev.locus.core.agent.integrations.Ntfy
 import dev.locus.core.data.agent.HelperModel
 import dev.locus.core.data.auth.ChatGptSignIn
 import dev.locus.core.data.auth.KeyCheck
@@ -50,6 +49,7 @@ import dev.locus.core.model.SetupItem
 import dev.locus.core.data.integrations.TelegramSetup
 import dev.locus.core.ui.TelegramActions
 import dev.locus.core.ui.integrationRows
+import dev.locus.core.ui.ntfyProblem
 import dev.locus.core.ui.sshEditorSave
 import dev.locus.core.ui.sshSecretReady
 import dev.locus.core.ui.toUiText
@@ -848,7 +848,7 @@ class OnboardingViewModel @Inject constructor(
 internal fun keyProblem(integration: Integration, value: String): UiText? {
     if (value.isBlank()) return null
     return when (integration.id) {
-        Integrations.ntfy.id -> if (Ntfy.parse(value) == null) UiText.Res(R.string.onboarding_connectors_ntfy_problem) else null
+        Integrations.ntfy.id -> ntfyProblem(value)
         // The parser says what's wrong (core's words); ours when it doesn't.
         Integrations.email.id -> runCatching { EmailConfig.parse(value) }.exceptionOrNull()
             ?.let { e -> e.message?.let(UiText::Plain) ?: UiText.Res(R.string.onboarding_connectors_email_problem) }

@@ -162,6 +162,7 @@ data class TaskDraft(
         get() = when {
             mode == StartMode.SCHEDULE -> null
             quietOn && quietHours == null -> UiText.Res(R.string.tasks_trigger_quiet_problem)
+            toTrigger?.needsHttps == true -> UiText.Res(R.string.tasks_trigger_ntfy_needs_https)
             // The trigger's own check is core's, in English.
             else -> toTrigger?.problem?.let(UiText::Plain)
         }

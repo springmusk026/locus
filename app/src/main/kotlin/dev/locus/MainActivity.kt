@@ -109,14 +109,14 @@ class MainActivity : ComponentActivity() {
         }
         // Only on a fresh start: after recreation (or the process dying) the back stack holds what this intent opened,
         // and [launches] what still waits for setup (#678).
-        if (savedInstanceState == null) intent?.let { launches.pending.offer(it) }
+        if (savedInstanceState == null) intent?.let { launches.pending.offer(LaunchActions.accepted(it)) }
     }
 
     /** Shares and notification taps that arrive while Locus is already open come through here. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent) // getIntent() is the latest intent, which handle() clears once consumed
-        launches.pending.offer(intent)
+        launches.pending.offer(LaunchActions.accepted(intent))
     }
 
     /**
