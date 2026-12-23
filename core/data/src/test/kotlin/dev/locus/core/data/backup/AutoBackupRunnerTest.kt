@@ -33,7 +33,7 @@ class AutoBackupRunnerTest {
     private val secret = "correct horse battery staple"
 
     /** A folder on disk; [lost] makes it behave like a revoked SAF grant. */
-    private class DirFolder(val dir: File) : BackupFolder {
+    private open class DirFolder(val dir: File) : BackupFolder {
         var lost = false
 
         override fun names(): List<String> {
@@ -112,15 +112,16 @@ class AutoBackupRunnerTest {
         busy: Boolean = false,
         password: () -> AutoBackupPassword.Loaded = { AutoBackupPassword.Loaded.Present(secret.toCharArray()) },
         clock: () -> Long = { 1_767_225_600_000 },
+        folder: (File) -> DirFolder = ::DirFolder,
     ): Setup {
         val store = AutoBackupStore.inFile(File(tmp.root, "auto_backup.json"), scope)
         store.update { it.copy(enabled = true, folderUri = "content://tree/backups", keep = keep) }
-        val folder = DirFolder(tmp.newFolder("backups"))
+        val made = folder(tmp.newFolder("backups"))
         val alerts = Alerts()
         val pw = FakePassword(password)
         var setup: Setup? = null
-        val runner = AutoBackupRunner(store, pw, writer ?: writer(sources()), { folder }, { busy }, alerts, clock, stopSchedule = { setup!!.stopped++ })
-        return Setup(runner, store, folder, alerts, pw).also { setup = it }
+        val runner = AutoBackupRunner(store, pw, writer ?: writer(sources()), { made }, { busy }, alerts, clock, stopSchedule = { setup!!.stopped++ })
+        return Setup(runner, store, made, alerts, pw).also { setup = it }
     }
 
     @Test fun `writes a backup the restore code opens with the same password`() = runTest {
@@ -195,15 +196,52 @@ class AutoBackupRunnerTest {
         // A process died writing this one; a near-miss name in `writing` is never deleted.
         File(s.folder.dir, "locus-auto-20251231-000000.locusbackup").writeText("half")
         File(s.folder.dir, "locus-2025-12-31.locusbackup").writeText("manual")
-        s.store.update { it.copy(writing = "locus-auto-20251231-000000.locusbackup") }
+        s.store.update { it.copy(writing = "locus-auto-20251231-000000.locusbackup", writingIn = it.folderUri) }
         s.runner.run()
         assertEquals("locus-auto-20260101-000000.locusbackup", seen)
         assertNull(s.store.current().writing)
         assertEquals(listOf("locus-2025-12-31.locusbackup", "locus-auto-20260101-000000.locusbackup"), s.folder.dir.list()!!.sorted())
-        s.store.update { it.copy(writing = "locus-2025-12-31.locusbackup") }
+        s.store.update { it.copy(writing = "locus-2025-12-31.locusbackup", writingIn = it.folderUri) }
         s.runner.run()
         assertTrue(File(s.folder.dir, "locus-2025-12-31.locusbackup").isFile)
         assertNull(s.store.current().writing)
+    }
+
+    @Test fun `a leftover in the folder before isn't looked for in the new one`() = runTest {
+        val s = setup()
+        // The same name in the new folder: a synced or copied backup, whole.
+        val good = File(s.folder.dir, "locus-auto-20251231-000000.locusbackup").apply { writeText("whole") }
+        s.store.update { it.copy(writing = good.name, writingIn = "content://tree/before") }
+        s.runner.run()
+        assertEquals("whole", good.readText())
+        assertNull(s.store.current().writing)
+        assertNull(s.store.current().writingIn)
+        // From a version that didn't note the folder: nobody can say, so nothing is deleted.
+        s.store.update { it.copy(writing = good.name, writingIn = null) }
+        s.runner.run()
+        assertEquals("whole", good.readText())
+    }
+
+    @Test fun `a backup that can't make its file never costs one that is there`() = runTest {
+        var now = 1_767_225_600_000
+        var full = false
+        val s = setup(clock = { now }, folder = { dir -> object : DirFolder(dir) {
+            override fun create(name: String): NewBackupFile = if (full) throw IOException("The folder is full") else super.create(name)
+        } })
+        s.runner.run()
+        val good = File(s.folder.dir, "locus-auto-20260101-000000.locusbackup")
+        val bytes = good.readBytes()
+        // The same second again (a clock set back), and the file can't be made; then a retry a minute later.
+        full = true
+        s.runner.run()
+        now += 60_000
+        s.runner.run()
+        assertContentEquals(bytes, good.readBytes())
+        full = false
+        now -= 60_000
+        s.runner.run()
+        assertContentEquals(bytes, good.readBytes())
+        assertEquals(listOf(good.name, "locus-auto-20260101-000001.locusbackup"), s.folder.dir.list()!!.sorted())
     }
 
     @Test fun `a failed write clears the name once its file is deleted`() = runTest {
