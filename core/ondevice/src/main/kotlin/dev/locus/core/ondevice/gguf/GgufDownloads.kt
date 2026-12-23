@@ -312,11 +312,12 @@ class GgufDownloads @Inject constructor(
      */
     private fun afterStop(d: GgufDownload) {
         if (download(d.id) == null) return
-        val job = if (d.id in stopped) null else jobs.pending(workName(d.id))
+        val job = jobs.pending(workName(d.id))
         setState(d.id) { s ->
             when {
                 s is GgufDownloadState.Installed -> s
-                job != null -> GgufDownloadState.Queued(partBytes(d), d.offer.sizeBytes, job.unmeteredOnly)
+                // Read as the row is written, so a Pause during the read above isn't written over.
+                job != null && d.id !in stopped -> GgufDownloadState.Queued(partBytes(d), d.offer.sizeBytes, job.unmeteredOnly)
                 else -> GgufDownloadState.Paused(partBytes(d), d.offer.sizeBytes)
             }
         }

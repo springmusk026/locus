@@ -195,7 +195,7 @@ sealed interface DownloadUi {
     val total: Long?
 
     data class Waiting(override val bytes: Long, override val total: Long?, val wifiOnly: Boolean) : DownloadUi {
-        /** Stopped part way on any network (the connection dropped, or a retry is due): waiting for a connection, not to start. */
+        /** Part way on any network: the connection dropped or a retry is due (or, for a moment, Resume was just tapped). */
         val forConnection: Boolean get() = !wifiOnly && bytes > 0
 
         /** What TalkBack hears for this row of [name]. */

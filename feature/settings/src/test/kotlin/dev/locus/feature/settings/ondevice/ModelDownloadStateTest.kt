@@ -50,13 +50,18 @@ class ModelDownloadStateTest {
         val asked = CopyOnWriteArrayList<String>()
         val cancelled = CopyOnWriteArrayList<String>()
         @Volatile var running: Job? = null
+        /** Runs once during the next [pending], after it found the job. */
+        @Volatile var duringRead: (() -> Unit)? = null
 
         override fun enqueue(workName: String, request: OneTimeWorkRequest, policy: ExistingWorkPolicy) = Unit
         override fun cancel(workName: String) {
             cancelled += workName
             running?.cancel()
         }
-        override fun pending(workName: String): PendingJob? = held[workName].also { asked += workName }
+        override fun pending(workName: String): PendingJob? = held[workName].also {
+            asked += workName
+            duringRead?.let { duringRead = null; it() }
+        }
     }
 
     /**
@@ -193,6 +198,35 @@ class ModelDownloadStateTest {
         val kept = models.partialBytes(model.id)
         assertTrue(kept >= 2L * CHUNK, "the partial file is kept: $kept")
         assertEquals(DownloadUi.Paused(kept, model.sizeBytes), liteRtDownloadUi(ModelState.NotDownloaded, kept, model.sizeBytes))
+    }
+
+    /** Android stops the run, and the user's Pause lands while the run reads WorkManager: the Pause wins. */
+    @Test
+    fun aPauseDuringAStopByAndroidIsntWrittenOver() = runBlocking {
+        val g = graph()
+        assumeRoomFor(model.sizeBytes, g)
+        val jobs = FakeJobs(g.context)
+        val server = Server(model.sizeBytes, { liteRtPart(g) }, jobs).apply { keepSending = true }
+        val models = liteRt(g, server, jobs)
+        jobs.held[liteRtWork] = PendingJob(unmeteredOnly = true)
+        server.afterChunks = {
+            jobs.duringRead = { models.cancel(model.id) }
+            jobs.running?.cancel()
+        }
+        launch { models.runDownload(model.id, wifiOnly = true) { _, _ -> } }.join()
+        assertEquals(ModelState.NotDownloaded, models.states.value[model.id])
+
+        val g2 = graph()
+        val jobs2 = FakeJobs(g2.context)
+        val server2 = Server(ggufSize, { ggufPart(g2) }, jobs2).apply { keepSending = true }
+        val downloads = gguf(g2, server2, jobs2)
+        jobs2.held[ggufWork] = PendingJob(unmeteredOnly = true)
+        server2.afterChunks = {
+            jobs2.duringRead = { downloads.pause(ggufId) }
+            jobs2.running?.cancel()
+        }
+        launch { downloads.run(ggufId) {} }.join()
+        assertTrue(downloads.download(ggufId)!!.state is GgufDownloadState.Paused, "was ${downloads.download(ggufId)!!.state}")
     }
 
     @Test

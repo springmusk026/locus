@@ -203,9 +203,10 @@ class OnDeviceModels @Inject constructor(
      * stays for Resume). Stopped by Android (Wi-Fi lost, the network switched): WorkManager still
      * holds the job and carries it on by itself, so it's waiting again.
      */
-    private fun stoppedState(model: OnDeviceModel): ModelState {
-        val job = if (model.id in stopped) null else jobs.pending(workName(model.id))
-        return if (job != null) waiting(model, job.unmeteredOnly) else ModelState.NotDownloaded
+    private fun afterStop(model: OnDeviceModel) {
+        val waiting = jobs.pending(workName(model.id))?.let { waiting(model, it.unmeteredOnly) }
+        // [stopped] is read as the row is written, so a Pause during the read above isn't written over.
+        _states.update { s -> s + (model.id to if (waiting != null && model.id !in stopped) waiting else ModelState.NotDownloaded) }
     }
 
     /**
@@ -213,7 +214,7 @@ class OnDeviceModels @Inject constructor(
      * place. A lost connection or a server error asks to be tried again later, while [DownloadRetry]
      * allows; anything else ends in [ModelState.Failed] with the reason, never a row left on
      * "Downloading". A cancel is rethrown, never turned into a failure, even when it reached the
-     * download as an error ([stoppedState] says what the row shows then). [wifiOnly] is the job's own
+     * download as an error ([afterStop] says what the row shows then). [wifiOnly] is the job's own
      * network rule (its work data), for the row while it waits for the next try.
      */
     suspend fun runDownload(id: String, wifiOnly: Boolean, onProgress: suspend (Long, Long) -> Unit): DownloadOutcome {
@@ -229,7 +230,7 @@ class OnDeviceModels @Inject constructor(
             }
             null
         } catch (e: kotlinx.coroutines.CancellationException) {
-            set(id, stoppedState(model))
+            afterStop(model)
             throw e
         } catch (e: DownloadException) {
             e
@@ -238,7 +239,7 @@ class OnDeviceModels @Inject constructor(
             DownloadException("Locus couldn't finish this download: ${dev.locus.core.ondevice.gguf.GgufErrorText.scrub(e)}", autoRetry = false, cause = e)
         }
         if (failure != null && !currentCoroutineContext().isActive) {
-            set(id, stoppedState(model))
+            afterStop(model)
             currentCoroutineContext().ensureActive()
         }
         return settle(model, failure, wifiOnly)
