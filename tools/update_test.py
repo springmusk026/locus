@@ -306,6 +306,9 @@ def main():
         # The emulator's own apps can freeze while it starts, and Android's "isn't responding" would cover Locus.
         # Locus's own crashes and freezes are read from the log (crashes()), dialog or not.
         phone.adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+        # One that's already up stays: close it. Locus isn't installed yet, so it can't be Locus's.
+        while phone.find("isn't responding$"):
+            phone.tap("^Close app$")
         # The default virtual device is 320 x 640; a phone's size leaves room for the screens' content.
         phone.adb("shell", "wm", "size", "720x1520")
         phone.adb("shell", "wm", "density", "280")
