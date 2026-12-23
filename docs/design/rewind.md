@@ -40,7 +40,9 @@ already, `ChangeRepository.rewindPlan` says what happens:
   undo, so a move is undone before the delete that preceded it, what's there now goes to the workspace trash first,
   and readers must read the file again (`FileReads.invalidate`);
 - **left as it is** when it changed since the newest of those turns left it (SHA-256 against what the agent left,
-  as Undo checks): you, a command or another app changed it, and a rewind never overwrites that. This is stricter
+  as Undo checks): you, a command or another app changed it, and a rewind never overwrites that. What the agent
+  left is the hash of what the tool wrote, not the file read when the change was recorded, so an app that saved it
+  in between counts as a change since (#857; change-tracking.md, "What the agent left"). This is stricter
   than Undo, which warns and goes ahead: a rewind touches many files at once, and you can still Undo one by hand;
 - **can't be put back** when an earlier version is no longer in the trash (or, for a command's change, in its
   snapshot).

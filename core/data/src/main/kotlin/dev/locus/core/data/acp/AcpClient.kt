@@ -67,7 +67,7 @@ private fun notOffered(method: String): Nothing = throw AcpException(AcpExceptio
  * Codex answers its own questions with nothing. A method Locus doesn't offer is answered "method not found".
  */
 class AcpClient(
-    private val transport: AcpTransport,
+    internal val transport: AcpTransport,
     scope: CoroutineScope,
     private val host: AcpClientHost,
     private val files: Boolean,

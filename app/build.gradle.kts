@@ -20,6 +20,14 @@ val store = providers.gradleProperty("locus.store").orNull?.trim()?.lowercase() 
 require(store == "github" || store == "play") { "locus.store must be github or play, was $store" }
 val playStore = store == "play"
 
+// `-Plocus.check=true`: the debug build becomes "Locus Check" (dev.locus.check), a third app for
+// instrumentation tests on a real phone (docs/TESTING.md). The tests wipe the app's data, so they must
+// not run in Locus Debug, which may hold someone's own chats. No release variant exists with it.
+val checkFlag = providers.gradleProperty("locus.check").orNull?.trim()?.lowercase() ?: "false"
+require(checkFlag == "true" || checkFlag == "false") { "locus.check must be true or false, was $checkFlag" }
+val checkApp = checkFlag == "true"
+require(!(checkApp && playStore)) { "locus.check can't be combined with locus.store=play" }
+
 android {
     namespace = "dev.locus"
 
@@ -28,16 +36,16 @@ android {
         // The canonical version, read from source by every build (F-Droid's included). Bump both
         // before tagging; the release workflow fails if the tag isn't v<versionName>. See docs/RELEASING.md.
         // This is the base code: each APK gets versionCode * 10 + its ABI's digit (abiDigits above).
-        versionCode = 12
-        versionName = "0.5.0"
+        versionCode = 13
+        versionName = "0.6.0"
         // The scheme the browser sign-in page returns to (LoopbackRedirect.returnUri); debug has its own.
         manifestPlaceholders["returnScheme"] = "locus"
         // res/xml/shortcuts.xml names the app's own package, which debug builds change (docs/design/android-bridge.md).
         resValue("string", "locus_application_id", "dev.locus")
         // The opt-in GitHub update check (docs/design/updates.md). On by default for GitHub release
         // builds; a build for a store that updates Locus itself passes `-Plocus.updateCheck=false`,
-        // which removes the toggle, the daily check and the installer path.
-        val updateCheck = if (playStore) "false" else providers.gradleProperty("locus.updateCheck").orNull?.trim()?.lowercase() ?: "true"
+        // which removes the toggle, the daily check and the installer path. The check app never updates itself.
+        val updateCheck = if (playStore || checkApp) "false" else providers.gradleProperty("locus.updateCheck").orNull?.trim()?.lowercase() ?: "true"
         require(updateCheck == "true" || updateCheck == "false") { "locus.updateCheck must be true or false, was $updateCheck" }
         buildConfigField("boolean", "UPDATE_CHECK_ENABLED", updateCheck)
         // Play compliance (docs/research/google-play.md §5, §6, §9). `-Plocus.reportUrl=https://…` is where
@@ -135,9 +143,15 @@ android {
         debug {
             // A separate app, "Locus Debug" (src/debug/res), that never installs over the real one or
             // shares its data. Provider authorities use ${applicationId}, so they follow the suffix.
-            applicationIdSuffix = ".debug"
-            manifestPlaceholders["returnScheme"] = "locus-debug"
-            resValue("string", "locus_application_id", "dev.locus.debug")
+            // With `-Plocus.check=true` it is "Locus Check" (src/check/res) instead, a third such app.
+            // The scheme must match LoopbackRedirect.returnUri (tools/test_check_app.py checks it).
+            val suffix = if (checkApp) ".check" else ".debug"
+            applicationIdSuffix = suffix
+            manifestPlaceholders["returnScheme"] = if (checkApp) "locus-check" else "locus-debug"
+            resValue("string", "locus_application_id", "dev.locus$suffix")
+            // src/check/res replaces src/debug/res (it defines the same names); src/debug's manifest
+            // and Kotlin stay.
+            if (checkApp) sourceSets.getByName("debug").res.directories.run { clear(); add("src/check/res") }
             // en-XA (long, accented) and ar-XB (right to left) in the phone's language list, to find text
             // that isn't a resource yet or doesn't fit (docs/design/localization.md).
             isPseudoLocalesEnabled = true
@@ -183,6 +197,8 @@ tasks.withType<Test>().configureEach {
 // devices that can also translate ARM. F-Droid's recipe mirrors this with VercodeOperation
 // `10 * %c + 3` and `10 * %c + 4` (docs/FDROID.md); the release workflow names the APKs by ABI.
 androidComponents {
+    // With `-Plocus.check=true` there is no release variant, so the flag can never build an APK with the id dev.locus.
+    if (checkApp) beforeVariants(selector().withBuildType("release")) { it.enable = false }
     onVariants { variant ->
         val base = checkNotNull(android.defaultConfig.versionCode)
         variant.outputs.forEach { output ->

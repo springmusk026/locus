@@ -61,6 +61,8 @@ class AutoBackupWorkerTest {
             }
         }
 
+        override fun open(name: String): java.io.InputStream = files[name]?.toByteArray()?.inputStream() ?: throw IOException("no $name")
+
         override fun delete(name: String) {
             files.remove(name)
         }

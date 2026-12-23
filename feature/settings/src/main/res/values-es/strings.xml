@@ -772,7 +772,7 @@
     <string name="settings_backup_workspace_estimating">Los archivos del agente y los adjuntos de los chats · Calculando el tamaño…</string>
     <string name="settings_backup_workspace_subtitle">Los archivos del agente y los adjuntos de los chats</string>
     <string name="settings_backup_vault_title">Incluir claves y contraseñas</string>
-    <string name="settings_backup_vault_subtitle">Claves de API, inicios de sesión, inicios de sesión guardados, SSH y secretos de conectores. Desactivado: los introduces de nuevo tras restaurar. Los chats y la Actividad se copian tal como están, así que una clave escrita ahí queda en el archivo.</string>
+    <string name="settings_backup_vault_subtitle">Claves de API, inicios de sesión, inicios de sesión guardados, SSH y secretos de conectores. Si está desactivado, los introduces de nuevo tras restaurar. En la copia, Locus también cambia por una etiqueta como [secret] las claves que reconoce en los chats, la Actividad, la memoria y los ajustes. Las claves que no reconoce se quedan, igual que las de los archivos del espacio de trabajo y las imágenes.</string>
     <string name="settings_backup_keys_warning_title">Las claves van en el archivo</string>
     <string name="settings_backup_keys_warning_text">Se cifran con tu contraseña de la copia, pero cualquiera que tenga el archivo y la contraseña puede usar tus cuentas. Guarda la contraseña en un lugar seguro, o deja esto desactivado.</string>
     <string name="settings_backup_now_title">Hacer copia ahora</string>
@@ -1712,7 +1712,7 @@
     <string name="settings_auto_backup_folder">Carpeta de copias</string>
     <string name="settings_auto_backup_folder_none">No se eligió ninguna carpeta</string>
     <string name="settings_auto_backup_keep">Copias que conservar</string>
-    <string name="settings_auto_backup_keep_note">Las copias automáticas más antiguas se eliminan. Las copias manuales y los demás archivos de la carpeta nunca se tocan.</string>
+    <string name="settings_auto_backup_keep_note">Solo cuentan las copias automáticas hechas en este teléfono. Las más antiguas se eliminan. Las copias manuales y los demás archivos de la carpeta nunca se tocan.</string>
     <string name="settings_auto_backup_password">Cambiar contraseña</string>
     <string name="settings_auto_backup_password_subtitle">Se usa en las copias automáticas a partir de ahora. Las copias anteriores conservan su contraseña.</string>
     <string name="settings_auto_backup_last">Última copia automática</string>
@@ -1734,6 +1734,22 @@
     <string name="settings_auto_backup_notifications_off">Las notificaciones de Locus están desactivadas, así que una copia fallida solo se muestra aquí.</string>
     <string name="settings_auto_backup_folder_refused">Locus no pudo conservar el acceso a esa carpeta. Elige otra.</string>
     <string name="settings_auto_backup_note">Las copias automáticas se hacen mientras el teléfono se carga y está en reposo. Usan el mismo archivo cifrado con contraseña que Hacer copia ahora, sin el espacio de trabajo ni las claves guardadas. La contraseña se guarda solo en este teléfono, con su propia clave, y nunca entra en una copia.</string>
+    <plurals name="settings_auto_backup_others">
+        <item quantity="one">Solo las copias hechas en este teléfono cuentan para el número que conservar. En esta carpeta hay %1$d copia automática más, que Locus no toca.</item>
+        <item quantity="many">Solo las copias hechas en este teléfono cuentan para el número que conservar. En esta carpeta hay otras %1$d copias automáticas, que Locus no toca.</item>
+        <item quantity="other">Solo las copias hechas en este teléfono cuentan para el número que conservar. En esta carpeta hay otras %1$d copias automáticas, que Locus no toca.</item>
+    </plurals>
+    <string name="settings_auto_backup_count_too">Contarlas también</string>
+    <plurals name="settings_auto_backup_count_title">
+        <item quantity="one">¿Contar %1$d copia más?</item>
+        <item quantity="many">¿Contar %1$d copias más?</item>
+        <item quantity="other">¿Contar %1$d copias más?</item>
+    </plurals>
+    <plurals name="settings_auto_backup_count_message">
+        <item quantity="one">Hazlo solo si ningún otro teléfono guarda copias en esta carpeta. Las más antiguas se eliminarán después de la próxima copia, para que solo quede %1$d.</item>
+        <item quantity="many">Hazlo solo si ningún otro teléfono guarda copias en esta carpeta. Las más antiguas se eliminarán después de la próxima copia, para que solo queden %1$d.</item>
+        <item quantity="other">Hazlo solo si ningún otro teléfono guarda copias en esta carpeta. Las más antiguas se eliminarán después de la próxima copia, para que solo queden %1$d.</item>
+    </plurals>
 
     <!-- Settings → Appearance -->
     <string name="settings_hub_appearance_title">Apariencia</string>
@@ -1812,4 +1828,19 @@
     <string name="settings_models_retirement_backup">Modelo de respaldo %1$d en %2$s. %3$s</string>
     <string name="settings_extras_retirement_helper">Modelo auxiliar en %1$s. %2$s</string>
     <string name="settings_extras_retirement_helper_reviewer">Modelo auxiliar en %1$s, que también usa el revisor de seguridad. %2$s</string>
+    <plurals name="settings_backup_scope_projects">
+        <item quantity="one">%1$d proyecto</item>
+        <item quantity="many">%1$d proyectos</item>
+        <item quantity="other">%1$d proyectos</item>
+    </plurals>
+    <plurals name="settings_backup_scope_chats">
+        <item quantity="one">%1$d chat</item>
+        <item quantity="many">%1$d chats</item>
+        <item quantity="other">%1$d chats</item>
+    </plurals>
+    <string name="settings_backup_scope_and">%1$s y %2$s</string>
+    <string name="settings_privacy_backup_not_in">Respaldo, salvo en %1$s</string>
+    <string name="settings_privacy_backup_same_only">Respaldo en %1$s solo para chats con %2$s</string>
+    <string name="settings_models_backup_scope">Los proyectos y los chats pueden desactivarlos o limitarlos.</string>
+    <string name="settings_models_backup_scope_count">Ahora limitados en %1$s.</string>
 </resources>

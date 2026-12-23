@@ -1,0 +1,190 @@
+{
+  "checks": [
+    {
+      "id": "tools-tests",
+      "title": "Tools' Python tests",
+      "where": "ci",
+      "protects": "The scripts that guard releases, CI and these checks do what their tests say.",
+      "run": [["python3", "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"]],
+      "count": {"output": "Ran (\\d+) tests? in "},
+      "min_tests": 150,
+      "timeout_minutes": 10
+    },
+    {
+      "id": "changelog",
+      "title": "Changelog fragments",
+      "where": "ci",
+      "protects": "Every changelog fragment can be folded into CHANGELOG.md at release time.",
+      "run": [["python3", "tools/changelog.py", "--check"]],
+      "expect": ["(?m)^\\d+ fragment\\(s\\) OK$"],
+      "timeout_minutes": 5
+    },
+    {
+      "id": "translations",
+      "title": "Translations",
+      "where": "ci",
+      "protects": "Every translated string has the keys, plurals and placeholders of the English one.",
+      "run": [["python3", "tools/i18n_check.py", "--strict"]],
+      "expect": ["(?m)^ok +\\S+ \\(\\d+ languages\\)$", "(?m)^PASSED$"],
+      "timeout_minutes": 5
+    },
+    {
+      "id": "unit-tests",
+      "title": "JVM unit tests and coverage",
+      "where": "ci",
+      "protects": "Every module's JVM tests pass and line coverage stays above its bound.",
+      "run": [["./gradlew", "--no-build-cache", "unitTests", ":koverVerifyUnit"]],
+      "count": "unit",
+      "min_tests": 9000,
+      "needs": ["java", "robolectric"],
+      "timeout_minutes": 60
+    },
+    {
+      "id": "screenshots",
+      "title": "Screenshot tests and the render guard",
+      "where": "ci",
+      "protects": "Every screen in the screenshot tests draws, with readable contrast, labels and touch sizes.",
+      "run": [["./gradlew", "--no-build-cache", "recordRoborazziDebug"]],
+      "count": "screenshots",
+      "min_tests": 1100,
+      "needs": ["java", "robolectric"],
+      "timeout_minutes": 45
+    },
+    {
+      "id": "lint",
+      "title": "Android lint and detekt",
+      "where": "ci",
+      "protects": "No new lint or detekt finding against the baselines.",
+      "run": [["./gradlew", "--no-build-cache", "lintDebug", "detekt", "--continue"]],
+      "proof": ["app/build/reports/lint-results-debug.*", "app/build/reports/detekt/detekt.*"],
+      "needs": ["java"],
+      "timeout_minutes": 45
+    },
+    {
+      "id": "release-build",
+      "title": "Release build with R8",
+      "where": "ci",
+      "protects": "The release APK builds with R8, holds no Play code and stays under 28 MiB.",
+      "run": [
+        ["./gradlew", "--no-build-cache", ":app:assembleRelease", "-Plocus.abi=arm64-v8a"],
+        ["python3", "tools/check_no_play_services.py", "app/build/outputs/apk/release/app-arm64-v8a-release.apk"],
+        ["python3", "tools/apk_size.py", "--max-mib", "28", "app/build/outputs/apk/release/app-arm64-v8a-release.apk"]
+      ],
+      "proof": ["app/build/outputs/apk/release/app-arm64-v8a-release.apk"],
+      "apks": ["app/build/outputs/apk/release/app-arm64-v8a-release.apk"],
+      "needs": ["java", "ndk"],
+      "timeout_minutes": 45
+    },
+    {
+      "id": "play-build",
+      "title": "Play build",
+      "where": "ci",
+      "protects": "The Play bundle builds, holds Google's in-app update library, and its module's tests pass.",
+      "run": [
+        ["./gradlew", "--no-build-cache", "-Plocus.store=play", "-Plocus.privacyUrl=https://locus.basanta.app/", ":store:play:testDebugUnitTest", ":app:bundleRelease"],
+        ["python3", "tools/check_no_play_services.py", "--expect-present", "app/build/outputs/bundle/release/app-release.aab"]
+      ],
+      "count": "unit",
+      "modules": ["store/play"],
+      "min_tests": 9,
+      "proof": ["app/build/outputs/bundle/release/app-release.aab"],
+      "needs": ["java", "ndk", "robolectric"],
+      "timeout_minutes": 45
+    },
+    {
+      "id": "pinned-downloads",
+      "title": "Pinned downloads",
+      "where": "ci",
+      "protects": "Every model, image and agent the code pins still answers with the file the pin names.",
+      "run": [["python3", "-I", "tools/pinned_downloads.py", "--json", "build/prerelease/pinned-downloads.json"]],
+      "expect": ["(?m)^\\d+ pins: [1-9]\\d* OK, 0 BROKEN, 0 UNCHECKED\\.$"],
+      "proof": ["build/prerelease/pinned-downloads.json"],
+      "timeout_minutes": 10
+    },
+    {
+      "id": "device-suite",
+      "title": "Device suite on the emulator",
+      "where": "ci",
+      "protects": "The app starts, runs tasks, survives process death and restores backups on an emulator.",
+      "run": [["tools/device_tests.sh"]],
+      "count": "device",
+      "min_tests": 38,
+      "apks": ["app/build/outputs/apk/debug/app-*-debug.apk"],
+      "needs": ["java", "ndk", "emulator"],
+      "timeout_minutes": 70
+    },
+    {
+      "id": "phone-suite",
+      "title": "Device suite in Locus Check on a real phone",
+      "where": "phone",
+      "protects": "The device suite passes on the owner's arm64 phone, not only on an x86_64 emulator.",
+      "count": "device",
+      "min_tests": 37,
+      "leave_out": {
+        "dev.locus.ApprovalTest#allowFromTheNotification": "It taps the first Allow in the notification shade; on a personal phone that could approve a real request in the real Locus. The emulator check runs it."
+      }
+    },
+    {
+      "id": "person-streaming",
+      "title": "Replies while they stream",
+      "where": "person",
+      "protects": "A streaming reply doesn't flicker or jump at the phone's real refresh rate."
+    },
+    {
+      "id": "person-changed-screens",
+      "title": "Look and feel of changed screens",
+      "where": "person",
+      "protects": "Screens changed since the last release look and feel right."
+    },
+    {
+      "id": "person-speech",
+      "title": "Real speech and Bluetooth",
+      "where": "person",
+      "protects": "Voice input and output work with a real voice and a Bluetooth headset."
+    },
+    {
+      "id": "person-talkback",
+      "title": "TalkBack",
+      "where": "person",
+      "protects": "The main screens can be used with TalkBack."
+    },
+    {
+      "id": "person-ondevice-model",
+      "title": "On-device model speed and heat",
+      "where": "person",
+      "protects": "An on-device model answers at a usable speed without overheating the phone."
+    },
+    {
+      "id": "person-battery-rules",
+      "title": "The phone maker's battery rules",
+      "where": "person",
+      "protects": "A long task in the background is not stopped by the phone maker's battery rules."
+    },
+    {
+      "id": "person-sign-ins",
+      "title": "Real sign-ins",
+      "where": "person",
+      "protects": "Signing in to the real providers and connectors works."
+    },
+    {
+      "id": "person-updater",
+      "title": "In-app updater with the real key",
+      "where": "person",
+      "protects": "The in-app updater installs a release signed with the real key over the last one."
+    }
+  ],
+  "planned": [
+    {"id": "update-lane", "title": "Update from the last release with data in it", "issue": 862},
+    {"id": "release-opens-every-screen", "title": "The release build opens every screen", "issue": 862},
+    {"id": "streaming-over-time", "title": "A reply streaming over time: no flicker or jump (tools/smoothness)", "issue": 872},
+    {"id": "stop-every-step-runs", "title": "Stop at every step: agent runs, message queue, deletes", "issue": 873},
+    {"id": "stop-every-step-backup", "title": "Stop at every step: backup, restore, sync", "issue": 874},
+    {"id": "provider-faults", "title": "Provider contract tests with faults, through the real HTTP client", "issue": 875},
+    {"id": "seeded-random", "title": "Seeded random text and times", "issue": 876},
+    {"id": "random-actions", "title": "Random action sequences against the rules", "issue": 877},
+    {"id": "every-route", "title": "Every route and settings page opens", "issue": 878},
+    {"id": "linux-isolation-phone", "title": "Linux isolation on a phone", "issue": 862},
+    {"id": "background-doze", "title": "A long task in the background and in Doze", "issue": 862},
+    {"id": "scheduled-stop-each-step", "title": "Scheduled tasks stopped at each step", "issue": 853}
+  ]
+}

@@ -10,40 +10,40 @@ import java.time.Instant
  * The request address and credential headers for Claude on a cloud platform ([AnthropicCloud]). The secret is the one
  * stored for the provider (encrypted, never sent to the model):
  *
- * - Bedrock: a Bedrock API key goes as `Authorization: Bearer` (the docs: "pass the token in the x-api-key header or as
- *   Authorization: Bearer"); AWS access keys, stored as [CloudSecrets.awsKeys],
- *   sign the request with SigV4 for `bedrock-mantle` in the provider's region.
+ * - Bedrock: each request goes to the endpoint its model is served on ([AnthropicCloud.Bedrock.endpoint]). On
+ *   `bedrock-mantle` a Bedrock API key goes as `Authorization: Bearer` (the docs: "pass the token in the x-api-key
+ *   header or as Authorization: Bearer"); on `bedrock-runtime` as `x-api-key`, as AWS's Messages API samples send it.
+ *   AWS access keys, stored as [CloudSecrets.awsKeys], sign the request with SigV4 for that endpoint's host and
+ *   service in the provider's region.
  * - Vertex: a service-account key file mints OAuth tokens ([GoogleServiceAccount]); any other text is an access token
  *   used as it is (`gcloud auth print-access-token`, good for about an hour).
  */
 internal object AnthropicCloudAuth {
     /** Where the Messages request for [model] goes on [cloud]. */
     fun url(cloud: AnthropicCloud, model: String): String = when (cloud) {
-        is AnthropicCloud.Bedrock -> "${cloud.baseUrl}/v1/messages"
+        is AnthropicCloud.Bedrock -> cloud.endpoint(model).url
         is AnthropicCloud.Vertex -> "${cloud.baseUrl}/$model:streamRawPredict"
     }
 
     /**
-     * The headers that carry [secret] for a POST of [body] to [cloud], at [now] (SigV4's clock). Every credential is
+     * The headers that carry [secret] for a POST of [body] for [model] to [cloud], at [now] (SigV4's clock). Every credential is
      * read [CloudSecrets.cleanCredential]ed, so a key saved with a line break where it wrapped (before typed keys were
      * cleaned) just works. A value still holding a character outside printable ASCII (an accented letter, a zero-width
      * space) is refused with an [LlmException] that doesn't quote it: Ktor's own header error would put the whole value
      * in the message the chat shows.
      */
-    suspend fun headers(http: HttpClient, cloud: AnthropicCloud, secret: String, body: ByteArray, now: Instant = Instant.now()): Map<String, String> =
-        sendable(cloud, credentialHeaders(http, cloud, secret, body, now))
+    suspend fun headers(
+        http: HttpClient,
+        cloud: AnthropicCloud,
+        secret: String,
+        body: ByteArray,
+        now: Instant = Instant.now(),
+        model: String = "",
+    ): Map<String, String> = sendable(cloud, credentialHeaders(http, cloud, secret, body, now, model))
 
-    private suspend fun credentialHeaders(http: HttpClient, cloud: AnthropicCloud, secret: String, body: ByteArray, now: Instant): Map<String, String> =
+    private suspend fun credentialHeaders(http: HttpClient, cloud: AnthropicCloud, secret: String, body: ByteArray, now: Instant, model: String): Map<String, String> =
         when (cloud) {
-            is AnthropicCloud.Bedrock -> {
-                val keys = awsKeys(secret)
-                if (keys == null) {
-                    mapOf("Authorization" to "Bearer ${CloudSecrets.cleanCredential(secret)}")
-                } else {
-                    val path = "/anthropic/v1/messages"
-                    SigV4.sign("POST", path, mapOf("host" to cloud.host), body, keys, cloud.region, AnthropicCloud.BEDROCK_SERVICE, now)
-                }
-            }
+            is AnthropicCloud.Bedrock -> bedrockHeaders(cloud.endpoint(model), cloud.region, secret, body, now)
             is AnthropicCloud.Vertex -> {
                 val token = if (GoogleServiceAccount.looksLikeJson(secret)) {
                     GoogleServiceAccount.accessToken(http, GoogleServiceAccount.parse(secret))
@@ -53,6 +53,15 @@ internal object AnthropicCloudAuth {
                 mapOf("Authorization" to "Bearer $token")
             }
         }
+
+    private fun bedrockHeaders(endpoint: AnthropicCloud.BedrockEndpoint, region: String, secret: String, body: ByteArray, now: Instant): Map<String, String> {
+        val keys = awsKeys(secret)
+        return when {
+            keys != null -> SigV4.sign("POST", AnthropicCloud.MESSAGES_PATH, mapOf("host" to endpoint.host), body, keys, region, endpoint.service, now)
+            endpoint.runtime -> mapOf("x-api-key" to CloudSecrets.cleanCredential(secret))
+            else -> mapOf("Authorization" to "Bearer ${CloudSecrets.cleanCredential(secret)}")
+        }
+    }
 
     /** [headers] when every value is printable ASCII (0x20 to 0x7E), else an error that names the platform, never the value. */
     internal fun sendable(cloud: AnthropicCloud, headers: Map<String, String>): Map<String, String> {

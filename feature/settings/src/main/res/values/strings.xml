@@ -762,7 +762,7 @@
     <string name="settings_backup_workspace_estimating">The agent\'s files and chat attachments · Working out the size…</string>
     <string name="settings_backup_workspace_subtitle">The agent\'s files and chat attachments</string>
     <string name="settings_backup_vault_title">Include keys and passwords</string>
-    <string name="settings_backup_vault_subtitle">API keys, sign-ins, saved logins, SSH and connector secrets. Off: you enter them again after restoring. Chats and Activity are backed up as they are, so a key written there stays in the file.</string>
+    <string name="settings_backup_vault_subtitle">API keys, sign-ins, saved logins, SSH and connector secrets. When this is off, you enter them again after restoring. In the backup, Locus also replaces the keys it recognises in chats, Activity, memory and settings with a label such as [secret]. Keys it doesn\'t recognise stay, and so do keys in workspace files and pictures.</string>
     <string name="settings_backup_keys_warning_title">Keys go in the file</string>
     <string name="settings_backup_keys_warning_text">They\'re encrypted with your backup password, but anyone who has the file and the password can use your accounts. Keep the password somewhere safe, or leave this off.</string>
     <string name="settings_backup_now_title">Back up now</string>
@@ -1676,7 +1676,7 @@
     <string name="settings_auto_backup_folder">Backup folder</string>
     <string name="settings_auto_backup_folder_none">No folder chosen</string>
     <string name="settings_auto_backup_keep">Copies to keep</string>
-    <string name="settings_auto_backup_keep_note">Older automatic backups are deleted. Manual backups and other files in the folder are never touched.</string>
+    <string name="settings_auto_backup_keep_note">Counts only the automatic backups this phone made. Older ones are deleted. Manual backups and other files in the folder are never touched.</string>
     <string name="settings_auto_backup_password">Change password</string>
     <string name="settings_auto_backup_password_subtitle">Used for automatic backups from now on. Older backups keep their old password.</string>
     <string name="settings_auto_backup_last">Last automatic backup</string>
@@ -1698,6 +1698,19 @@
     <string name="settings_auto_backup_notifications_off">Notifications are off for Locus, so a failed backup shows only here.</string>
     <string name="settings_auto_backup_folder_refused">Locus couldn\'t keep access to that folder. Pick another one.</string>
     <string name="settings_auto_backup_note">Automatic backups run while the phone charges and is idle. They use the same password-encrypted file as Back up now, and leave out the workspace and saved keys. The password is kept on this phone only, under its own key, and never goes into a backup.</string>
+    <plurals name="settings_auto_backup_others">
+        <item quantity="one">Only backups made by this phone count towards the number to keep. %1$d other automatic backup in this folder is left alone.</item>
+        <item quantity="other">Only backups made by this phone count towards the number to keep. %1$d other automatic backups in this folder are left alone.</item>
+    </plurals>
+    <string name="settings_auto_backup_count_too">Count them too</string>
+    <plurals name="settings_auto_backup_count_title">
+        <item quantity="one">Count %1$d more backup?</item>
+        <item quantity="other">Count %1$d more backups?</item>
+    </plurals>
+    <plurals name="settings_auto_backup_count_message">
+        <item quantity="one">Do this only if no other phone saves backups to this folder. The oldest will be deleted after the next backup, so that only %1$d remains.</item>
+        <item quantity="other">Do this only if no other phone saves backups to this folder. The oldest will be deleted after the next backup, so that only %1$d remain.</item>
+    </plurals>
 
     <!-- Settings → Appearance -->
     <string name="settings_hub_appearance_title">Appearance</string>
@@ -1775,4 +1788,17 @@
     <string name="settings_models_retirement_backup">Backup model %1$d on %2$s. %3$s</string>
     <string name="settings_extras_retirement_helper">Helper model on %1$s. %2$s</string>
     <string name="settings_extras_retirement_helper_reviewer">Helper model on %1$s, also used by the safety reviewer. %2$s</string>
+    <plurals name="settings_backup_scope_projects">
+        <item quantity="one">%1$d project</item>
+        <item quantity="other">%1$d projects</item>
+    </plurals>
+    <plurals name="settings_backup_scope_chats">
+        <item quantity="one">%1$d chat</item>
+        <item quantity="other">%1$d chats</item>
+    </plurals>
+    <string name="settings_backup_scope_and">%1$s and %2$s</string>
+    <string name="settings_privacy_backup_not_in">Backup, not in %1$s</string>
+    <string name="settings_privacy_backup_same_only">Backup in %1$s only for chats on %2$s</string>
+    <string name="settings_models_backup_scope">Projects and chats can turn these off or limit them.</string>
+    <string name="settings_models_backup_scope_count">Limited now in %1$s.</string>
 </resources>

@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import org.connectbot.sshlib.PingResult
 import org.connectbot.sshlib.SessionExit
 import org.connectbot.sshlib.SshClient
 import java.io.InputStream
@@ -54,7 +55,7 @@ class AgentLauncher(
         val ready = CompletableDeferred<AcpTransport>()
         val job = scope.launch {
             // runCatching: whatever fails the connection (SSH, auth, the exec) is the launch's failure.
-            runCatching { ssh.withClient(where.hostId) { client, host -> serve(client, host.alias, remoteCommand(command, where.cwd), scope, ready) } }
+            runCatching { ssh.withClient(where.hostId) { client, host -> serve(client, host.alias, agentCommand(command, where.cwd), scope, ready) } }
                 .onFailure { ready.completeExceptionally(it) }
         }
         return runCatching { ready.await() }.onFailure { job.cancel() }.getOrThrow()
@@ -103,6 +104,9 @@ class AgentLauncher(
                 }
             },
             scope = scope,
+            ping = { alive(client) },
+            // The connection stopped answering: let it go now ([AcpTransport.drop]); withClient disconnects it.
+            cut = { done.complete(Unit) },
         )
         ready.complete(transport)
         // Keep the connection open until the agent ends, Locus stops it, or the connection drops.
@@ -113,7 +117,34 @@ class AgentLauncher(
         watcher.cancel()
     }
 
+    /** A round trip to the machine: SSH's ping (OpenSSH 9.5+), else a session channel opened and closed, which any server answers. */
+    private suspend fun alive(client: SshClient): Boolean = when (client.ping()) {
+        is PingResult.Success -> true
+        PingResult.NotSupported -> client.openSession()?.also { runCatching { it.close() } } != null
+        else -> false
+    }
+
+    /**
+     * Stops [program], the agent a dropped connection left running on the machine, over a connection of its own (the
+     * machine, its host key and credentials checked again): only while its pid still runs and started when it said
+     * ([RemoteAgentScripts.stop]). Throws as [SshService.withClient] does when the machine can't be reached or refuses.
+     */
+    override suspend fun stopLeft(program: RemoteProgram, where: ExternalWhere.Ssh) {
+        if (!program.valid) return
+        val out = ssh.withClient(where.hostId) { client, host -> ssh.execOn(client, host, RemoteAgentScripts.stop(program), STOP_TIMEOUT_MS) }
+        if (RemoteAgentScripts.STOPPED !in out && RemoteAgentScripts.GONE !in out) throw ToolException("Couldn't stop the agent left running on ${where.hostLabel}.")
+    }
+
     companion object {
+        /** How long stopping a program left behind may take: its own 3 s, and the round trips around it. */
+        private const val STOP_TIMEOUT_MS = 20_000L
+
+        /**
+         * [remoteCommand] for the agent itself: before it starts, the line that says which process runs it
+         * ([RemoteAgentScripts.ANNOUNCE], read by [ChannelTransport] into [AcpTransport.program]).
+         */
+        fun agentCommand(command: String, cwd: String): String = remoteCommand("sh -c ${LocalLaunch.shellQuote(RemoteAgentScripts.ANNOUNCE)} && $command", cwd)
+
         /**
          * The command line the machine runs: the user's login shell (so their PATH is set up), `cd` into
          * the project's folder, then the agent. Every part is quoted for the outer `sh`.
@@ -124,6 +155,25 @@ class AgentLauncher(
         }
     }
 }
+
+/**
+ * Whether the agent's sign-in [check] passes on the machine [where] runs it, in its folder through the login shell: true,
+ * false, or null when it can't tell (asked only after the agent stopped answering, to tell a missing sign-in from a
+ * broken agent).
+ */
+internal suspend fun SshService.signedIn(where: ExternalWhere.Ssh, check: String): Boolean? = runCatching {
+    val out = exec(where.hostId, AgentLauncher.remoteCommand("($check); echo \"$CHECK_MARK\$?\"", where.cwd), timeoutMs = CHECK_TIMEOUT_MS, maxChars = CHECK_CHARS)
+    when (out.substringAfterLast(CHECK_MARK, "").trim().substringBefore('\n').trim()) {
+        "0" -> true
+        "1" -> false
+        else -> null
+    }
+}.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
+
+/** Marks the credential check's exit status in an SSH command's output. */
+private const val CHECK_MARK = "@@locus-signed-in "
+private const val CHECK_TIMEOUT_MS = 15_000L
+private const val CHECK_CHARS = 2_000
 
 /**
  * Runs an agent's terminal commands in Locus's Linux (terminal/create): `/bin/sh -c` in the folder the

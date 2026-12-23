@@ -60,6 +60,9 @@
     <string name="chat_error_schema_failed">%1$s não conseguiu escrever uma chamada de ferramenta que siga o formato da ferramenta, e tentar de novo não adiantou. Nada dessa resposta foi executado. Tente de novo, reformule o pedido ou escolha outro modelo.</string>
     <string name="chat_error_unknown_stop">%1$s terminou a resposta de um jeito que o Locus não conhece (%2$s), então as chamadas de ferramenta dela não foram executadas. Tente de novo ou escolha outro modelo.</string>
     <string name="chat_error_data_retention">%1$s só funciona com a retenção de dados de 30 dias, e ela está desativada na organização ou no workspace desta chave de API. Ative-a no Claude Console, em Data retention, use uma chave de um workspace que a tenha ou mude para o Claude Opus 5.5, que não precisa dela.</string>
+    <string name="chat_error_bedrock_profile_needed">O Amazon Bedrock não consegue executar %1$s pelo ID sem prefixo nesta região. Em Configurações → Modelos, coloque global. (qualquer região) ou us. (só regiões dos EUA) antes do ID do modelo.</string>
+    <string name="chat_error_bedrock_data_retention">%1$s precisa que o modo de retenção de dados do Amazon Bedrock seja aws_review em %2$s. Com ele, a AWS guarda os pedidos e as respostas por até 30 dias e pode revisá-los. O Claude Opus 5.5 funciona sem ele. Para mudar, execute: %3$s</string>
+    <string name="chat_error_vertex_data_sharing">%1$s precisa do compartilhamento de dados com a Anthropic, e ele está desativado. Ele dá à Anthropic acesso aos pedidos e às respostas deste modelo. Para ativá-lo, habilite o modelo no Model Garden do Google Cloud e depois envie a solicitação setPublisherModelConfig do Google para o local %2$s com dataSharingEnabledProvider definido como ANTHROPIC. O Claude Opus 5.5 não precisa dele.</string>
     <string name="chat_error_overflow">Esta tarefa não cabe mais na janela de contexto de %1$s.</string>
     <string name="chat_error_overflow_after_summary">Esta tarefa não cabe mais na janela de contexto de %1$s, mesmo depois de resumir as mensagens anteriores.</string>
     <string name="chat_error_overflow_next">Comece um novo chat para o restante (o agente de lá pode ler este com chat_history_read) ou mude para um modelo com uma janela maior.</string>
@@ -138,6 +141,14 @@
     <string name="chat_receipt_checks_timed_out">verificações esgotaram o tempo</string>
     <string name="chat_receipt_checks_finished">verificações concluídas</string>
     <string name="chat_receipt_checks_passed">verificações aprovadas</string>
+    <string name="chat_receipt_tests_outdated">testes aprovados, depois os arquivos mudaram</string>
+    <string name="chat_receipt_build_outdated">build aprovado, depois os arquivos mudaram</string>
+    <string name="chat_receipt_checks_outdated">verificações aprovadas, depois os arquivos mudaram</string>
+    <string name="chat_receipt_changed_after_tests">Alterado depois dos testes: %1$s</string>
+    <string name="chat_receipt_changed_after_build">Alterado depois do build: %1$s</string>
+    <string name="chat_receipt_changed_after_check">Alterado depois da verificação: %1$s</string>
+    <string name="chat_receipt_changed_join">%1$s, %2$s</string>
+    <string name="chat_receipt_may_have_changed">Um comando posterior pode ter alterado arquivos. O Locus não acompanha isso neste chat.</string>
     <string name="chat_receipt_model_backup">%1$s (reserva de %2$s)</string>
     <string name="chat_receipt_model_helper">%1$s (ajudante)</string>
     <string name="chat_receipt_model_reviewer">%1$s (revisor)</string>
@@ -233,6 +244,16 @@
         <item quantity="one">%1$d incerta</item>
         <item quantity="many">%1$d incertas</item>
         <item quantity="other">%1$d incertas</item>
+    </plurals>
+    <plurals name="chat_receipt_checks_outdated_count">
+        <item quantity="one">%1$d desatualizada</item>
+        <item quantity="many">%1$d desatualizadas</item>
+        <item quantity="other">%1$d desatualizadas</item>
+    </plurals>
+    <plurals name="chat_receipt_changed_more">
+        <item quantity="one">%1$s e mais %2$d</item>
+        <item quantity="many">%1$s e mais %2$d</item>
+        <item quantity="other">%1$s e mais %2$d</item>
     </plurals>
     <plurals name="chat_receipt_checks_failed_count">
         <item quantity="one">%1$d com falha</item>
@@ -351,6 +372,7 @@
     <string name="chat_budget_used">Usado: %1$s</string>
     <string name="chat_budget_limits">Limites: %1$s</string>
     <string name="chat_budget_writes_estimated">Inclui gravações no cache do Gemini que o Locus estima pelo tamanho do prompt, porque o Google não as informa.</string>
+    <string name="chat_budget_tokens_estimated">Cerca de %1$s destes tokens são uma estimativa do Locus, porque o provedor não informou o uso.</string>
     <string name="chat_budget_next_task">As alterações abaixo valem para a próxima tarefa.</string>
     <string name="chat_budget_use_default">Usar o padrão</string>
     <string name="chat_budget_default_for_every">%1$s, o padrão de todos os chats.</string>
@@ -2444,7 +2466,16 @@
     <string name="external_problem_timeout_body">%1$s iniciou, mas não respondeu a tempo.</string>
     <string name="external_problem_ssh_title">Não foi possível acessar %1$s</string>
     <string name="external_problem_dropped_title">A conexão com %1$s caiu</string>
-    <string name="external_problem_dropped_body">%1$s parou junto. Reconecte para continuar.</string>
+    <string name="external_problem_dropped_body">O Locus parou de tentar reconectar. Reconecte para tentar de novo.</string>
+    <string name="external_connecting_reconnecting">Reconectando a %1$s…</string>
+    <string name="external_notice_dropped">A conexão caiu durante este turno</string>
+    <string name="external_notice_resumed_without_missed">Este agente não consegue enviar o que fez enquanto a conexão estava caída</string>
+    <string name="external_cut_off_title">A conexão caiu durante este turno</string>
+    <string name="external_cut_off_body">%1$s pode ter feito parte. Confira acima o que ele fez antes de enviar de novo, para nada rodar duas vezes.</string>
+    <string name="external_cut_off_send_again">Enviar de novo</string>
+    <string name="external_cut_off_dismiss">Dispensar</string>
+    <string name="agent_voice_reconnecting">Reconectando a %1$s</string>
+    <string name="agent_voice_dropped">A conexão caiu durante este turno. Confira no chat antes de enviar de novo.</string>
     <string name="external_problem_version_title">Outra versão do protocolo</string>
     <string name="external_problem_version_body">%1$s fala a versão %2$d do Agent Client Protocol; o Locus fala a versão 1. Atualize-o, ou atualize o Locus.</string>
     <string name="external_problem_failed_title">%1$s não conseguiu iniciar</string>
@@ -2896,4 +2927,32 @@
         <item quantity="many">%1$d arquivos não salvos: contêm um dos valores secretos deste conector</item>
         <item quantity="other">%1$d arquivos não salvos: contêm um dos valores secretos deste conector</item>
     </plurals>
+    <string name="chat_backup_off_project">Os modelos de reserva estão desativados neste projeto.</string>
+    <string name="chat_backup_same_project">Este projeto só permite modelos de reserva do mesmo provedor.</string>
+    <string name="chat_backup_off_chat">Os modelos de reserva estão desativados neste chat.</string>
+    <string name="chat_backup_same_chat">Este chat só permite modelos de reserva do mesmo provedor.</string>
+    <string name="chat_backup_next_project">Tente de novo, escolha outro modelo ou mude isso nas configurações do projeto.</string>
+    <string name="chat_backup_next_chat">Tente de novo, escolha outro modelo ou mude isso nas opções deste chat.</string>
+    <string name="chat_backup_action_project">Configurações do projeto</string>
+    <string name="chat_backup_action_chat">Modelos de reserva</string>
+    <string name="chat_backup_title">Modelos de reserva</string>
+    <string name="chat_backup_subtitle">Para quais dos seus modelos de reserva este chat pode mudar quando o modelo dele não consegue responder</string>
+    <string name="chat_backup_use_list">Usar minha lista</string>
+    <string name="chat_backup_use_list_hint">Qualquer um dos seus modelos de reserva, na sua ordem</string>
+    <string name="chat_backup_use_same">Só o mesmo provedor</string>
+    <string name="chat_backup_use_same_hint">Só modelos de reserva do provedor do chat</string>
+    <string name="chat_backup_use_none">Nenhum</string>
+    <string name="chat_backup_use_none_hint">Se o modelo não conseguir responder, a resposta falha</string>
+    <string name="chat_backup_use_project">Igual ao projeto</string>
+    <string name="chat_backup_use_project_hint">Este projeto: %1$s</string>
+    <string name="chat_backup_none_set">Você ainda não tem modelos de reserva</string>
+    <string name="chat_backup_keys_note">Outra chave de API do mesmo provedor continua funcionando com qualquer opção: ela não é um modelo de reserva.</string>
+    <string name="chat_backup_chat_note">Uma opção mais restrita vale na hora, mas uma resposta que já está num modelo de reserva termina nele. Uma mais ampla vale a partir da próxima mensagem. Um chat pode restringir o que o projeto permite, nunca ampliar.</string>
+    <string name="chat_projecteditor_backups">Modelos de reserva</string>
+    <string name="chat_projecteditor_backups_row">Reservas para os chats deste projeto</string>
+    <string name="chat_projecteditor_backups_subtitle">Para quais dos seus modelos de reserva os chats deste projeto podem mudar quando o modelo deles não consegue responder</string>
+    <string name="chat_projecteditor_backups_note">Uma opção mais restrita vale na hora em todos os chats do projeto, incluindo as execuções agendadas, mas uma resposta que já está num modelo de reserva termina nele. Uma mais ampla vale a partir da próxima mensagem. Um chat pode restringir isso nas opções dele.</string>
+    <string name="chat_projecteditor_delete_backups">Os chats dele mantêm a configuração de modelos de reserva. As tarefas agendadas dele vão usar seus modelos de reserva de sempre.</string>
+    <string name="chat_backup_change_project">Você pode mudar isso nas configurações do projeto.</string>
+    <string name="chat_backup_change_chat">Você pode mudar isso nas opções deste chat.</string>
 </resources>

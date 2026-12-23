@@ -303,6 +303,7 @@
     <string name="data_notif_failed_open">Tap to see what went wrong.</string>
     <string name="data_notif_agent_done">%1$s finished</string>
     <string name="data_notif_agent_failed">%1$s stopped with an error</string>
+    <string name="data_notif_agent_dropped">The connection dropped during this turn. Open the chat to check it.</string>
     <string name="data_notif_agent_not_sent">Your message to %1$s wasn\'t sent</string>
     <string name="data_notif_install_done">%1$s is installed</string>
     <string name="data_notif_install_failed">%1$s didn\'t install</string>

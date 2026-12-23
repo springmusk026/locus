@@ -359,6 +359,8 @@ class ConversationRepository @Inject constructor(
             ),
         )
         messages.insertAll(copies.mapIndexed { i, copy -> copy.toEntity(parentId = copies.getOrNull(i - 1)?.id, copiedFrom = path[i].id) })
+        // The copy uses the backup models the source may (docs/design/fallbacks.md, "Per project and chat").
+        settings.copyChatBackupUse(conversationId, id)
         // Forked mid-step: answer calls that have no result yet, as recovery would, so the new chat can continue.
         val missing = dev.locus.core.agent.recoverTranscript(copies).missingResults
         if (missing.isNotEmpty()) append(Message(UUID.randomUUID().toString(), id, Role.TOOL, missing, now))
@@ -509,14 +511,38 @@ class ConversationRepository @Inject constructor(
     }
 
     /**
-     * What deleted chats [ids] leave outside the database: their "Allow for this chat" approvals, kept browser pages
-     * and on-device caches, and (in the background) the connector pictures no remaining message shows.
+     * What deleted chats [ids] leave outside the database: their "Allow for this chat" approvals, backup choices, kept
+     * browser pages and on-device caches, and (in the background) the connector pictures no remaining message shows.
      */
     suspend fun forgetDeleted(ids: Collection<String>) {
         settings.forgetChatApprovals(ids)
+        forgetBackupUse(ids)
         forgetBrowserPages(ids)
         kvCache?.forget(ids)
         connectorImages?.sweepSoon()
+    }
+
+    /**
+     * Drops deleted chats' backup choices ([dev.locus.core.model.AppSettings.chatBackupUse]): with [forgetDeleted], and
+     * for a coding agent's chat, which [dev.locus.core.data.acp.ExternalAgents] deletes without it (an adopted chat may
+     * have had one).
+     */
+    suspend fun forgetBackupUse(ids: Collection<String>) = settings.forgetChatBackupUse(ids)
+
+    /**
+     * At start-up: drops backup choices whose chat or project no longer exists, so the privacy map's counts stay true.
+     * The choices are read before the rows, so one set meanwhile for a new chat is never taken for stale. A chat staged
+     * for delete still has its row and keeps its choice. Nothing is pruned from a read that found no chat or no project
+     * (more likely a database not ready than every one gone: deletes clear their own). Returns whether anything went.
+     */
+    suspend fun pruneBackupUse(): Boolean {
+        val s = settings.current()
+        if (s.chatBackupUse.isEmpty() && s.projectBackupUse.isEmpty()) return false
+        val chats = conversations.observeAll().first().mapTo(HashSet()) { it.id }
+        val projectIds = projects?.allOnce()?.mapTo(HashSet()) { it.id }
+        val staleChats = if (chats.isEmpty()) emptySet() else s.chatBackupUse.keys - chats
+        val staleProjects = if (projectIds.isNullOrEmpty()) emptySet() else s.projectBackupUse.keys - projectIds
+        return settings.dropBackupUse(staleChats, staleProjects)
     }
 
     /**

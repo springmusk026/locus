@@ -60,6 +60,9 @@
     <string name="chat_error_schema_failed">%1$s couldn\'t write a tool call that fits the tool\'s format, and trying again didn\'t help. Nothing from that reply was run. Try again, reword the request, or pick another model.</string>
     <string name="chat_error_unknown_stop">%1$s ended the reply in a way Locus doesn\'t know (%2$s), so its tool calls weren\'t run. Try again, or pick another model.</string>
     <string name="chat_error_data_retention">%1$s only works with 30-day data retention, and it\'s off for this API key\'s organization or workspace. Turn it on in the Claude Console under Data retention, use a key from a workspace that has it, or switch to Claude Opus 5.5, which doesn\'t need it.</string>
+    <string name="chat_error_bedrock_profile_needed">Amazon Bedrock can\'t run %1$s by its bare ID in this region. In Settings → Models, put global. (any region) or us. (US regions only) in front of the model ID.</string>
+    <string name="chat_error_bedrock_data_retention">%1$s needs Amazon Bedrock\'s data retention mode set to aws_review in %2$s. AWS then keeps prompts and replies for up to 30 days and may review them. Claude Opus 5.5 works without it. To set it, run: %3$s</string>
+    <string name="chat_error_vertex_data_sharing">%1$s needs data sharing with Anthropic, and it\'s off. It gives Anthropic access to the prompts and replies for this model. To turn it on, enable the model in Google Cloud\'s Model Garden, then send Google\'s setPublisherModelConfig request for the location %2$s with dataSharingEnabledProvider set to ANTHROPIC. Claude Opus 5.5 doesn\'t need it.</string>
     <string name="chat_error_overflow">This task no longer fits in %1$s\'s context window.</string>
     <string name="chat_error_overflow_after_summary">This task no longer fits in %1$s\'s context window, even after summarising the earlier messages.</string>
     <string name="chat_error_overflow_next">Start a new chat for the rest (the agent there can read this one with chat_history_read), or switch to a model with a larger window.</string>
@@ -138,6 +141,14 @@
     <string name="chat_receipt_checks_timed_out">checks timed out</string>
     <string name="chat_receipt_checks_finished">checks finished</string>
     <string name="chat_receipt_checks_passed">checks passed</string>
+    <string name="chat_receipt_tests_outdated">tests passed, then files changed</string>
+    <string name="chat_receipt_build_outdated">build passed, then files changed</string>
+    <string name="chat_receipt_checks_outdated">checks passed, then files changed</string>
+    <string name="chat_receipt_changed_after_tests">Changed after the tests: %1$s</string>
+    <string name="chat_receipt_changed_after_build">Changed after the build: %1$s</string>
+    <string name="chat_receipt_changed_after_check">Changed after the check: %1$s</string>
+    <string name="chat_receipt_changed_join">%1$s, %2$s</string>
+    <string name="chat_receipt_may_have_changed">A later command may have changed files. Locus doesn\'t track that in this chat.</string>
     <string name="chat_receipt_model_backup">%1$s (backup for %2$s)</string>
     <string name="chat_receipt_model_helper">%1$s (helper)</string>
     <string name="chat_receipt_model_reviewer">%1$s (reviewer)</string>
@@ -219,6 +230,14 @@
     <plurals name="chat_receipt_checks_unclear_count">
         <item quantity="one">%1$d unclear</item>
         <item quantity="other">%1$d unclear</item>
+    </plurals>
+    <plurals name="chat_receipt_checks_outdated_count">
+        <item quantity="one">%1$d out of date</item>
+        <item quantity="other">%1$d out of date</item>
+    </plurals>
+    <plurals name="chat_receipt_changed_more">
+        <item quantity="one">%1$s and %2$d more</item>
+        <item quantity="other">%1$s and %2$d more</item>
     </plurals>
     <plurals name="chat_receipt_checks_failed_count">
         <item quantity="one">%1$d failed</item>
@@ -329,6 +348,7 @@
     <string name="chat_budget_used">Used %1$s</string>
     <string name="chat_budget_limits">Limits: %1$s</string>
     <string name="chat_budget_writes_estimated">Includes Gemini cache writes that Locus estimates from the prompt size, because Google doesn\'t report them.</string>
+    <string name="chat_budget_tokens_estimated">About %1$s of these tokens are Locus\'s estimate, because the provider didn\'t report usage.</string>
     <string name="chat_budget_next_task">Changes below apply to the next task.</string>
     <string name="chat_budget_use_default">Use the default</string>
     <string name="chat_budget_default_for_every">%1$s, the default for every chat.</string>
@@ -2393,7 +2413,16 @@
     <string name="external_problem_timeout_body">%1$s started but didn\'t answer in time.</string>
     <string name="external_problem_ssh_title">Couldn\'t reach %1$s</string>
     <string name="external_problem_dropped_title">The connection to %1$s dropped</string>
-    <string name="external_problem_dropped_body">%1$s stopped with it. Reconnect to go on.</string>
+    <string name="external_problem_dropped_body">Locus stopped trying to reconnect. Reconnect to try again.</string>
+    <string name="external_connecting_reconnecting">Reconnecting to %1$s…</string>
+    <string name="external_notice_dropped">The connection dropped during this turn</string>
+    <string name="external_notice_resumed_without_missed">This agent can\'t send what it did while the connection was down</string>
+    <string name="external_cut_off_title">The connection dropped during this turn</string>
+    <string name="external_cut_off_body">%1$s may have done part of it. Check what it did above before you send it again, so nothing runs twice.</string>
+    <string name="external_cut_off_send_again">Send again</string>
+    <string name="external_cut_off_dismiss">Dismiss</string>
+    <string name="agent_voice_reconnecting">Reconnecting to %1$s</string>
+    <string name="agent_voice_dropped">The connection dropped during this turn. Check it in the chat before you send it again.</string>
     <string name="external_problem_version_title">Another protocol version</string>
     <string name="external_problem_version_body">%1$s speaks version %2$d of the Agent Client Protocol; Locus speaks version 1. Update it, or Locus.</string>
     <string name="external_problem_failed_title">%1$s couldn\'t start</string>
@@ -2822,4 +2851,32 @@
         <item quantity="one">%1$d file not saved: it holds one of this connector\'s secret values</item>
         <item quantity="other">%1$d files not saved: they hold one of this connector\'s secret values</item>
     </plurals>
+    <string name="chat_backup_off_project">Backup models are off for this project.</string>
+    <string name="chat_backup_same_project">This project only allows backup models from the same provider.</string>
+    <string name="chat_backup_off_chat">Backup models are off for this chat.</string>
+    <string name="chat_backup_same_chat">This chat only allows backup models from the same provider.</string>
+    <string name="chat_backup_next_project">Try again, pick another model, or change it in the project\'s settings.</string>
+    <string name="chat_backup_next_chat">Try again, pick another model, or change it in this chat\'s options.</string>
+    <string name="chat_backup_action_project">Project settings</string>
+    <string name="chat_backup_action_chat">Backup models</string>
+    <string name="chat_backup_title">Backup models</string>
+    <string name="chat_backup_subtitle">Which of your backup models this chat may switch to when its model can\'t answer</string>
+    <string name="chat_backup_use_list">Use my list</string>
+    <string name="chat_backup_use_list_hint">Any of your backup models, in your order</string>
+    <string name="chat_backup_use_same">Same provider only</string>
+    <string name="chat_backup_use_same_hint">Only backup models from the chat\'s own provider</string>
+    <string name="chat_backup_use_none">None</string>
+    <string name="chat_backup_use_none_hint">If the model can\'t answer, the reply fails instead</string>
+    <string name="chat_backup_use_project">Same as project</string>
+    <string name="chat_backup_use_project_hint">This project: %1$s</string>
+    <string name="chat_backup_none_set">You have no backup models yet</string>
+    <string name="chat_backup_keys_note">Another API key of the same provider still works under every choice: it isn\'t a backup model.</string>
+    <string name="chat_backup_chat_note">A stricter choice applies at once, but a reply already on a backup finishes there. A looser one applies from the next message. A chat can narrow what its project allows, never widen it.</string>
+    <string name="chat_projecteditor_backups">Backup models</string>
+    <string name="chat_projecteditor_backups_row">Backups for this project\'s chats</string>
+    <string name="chat_projecteditor_backups_subtitle">Which of your backup models this project\'s chats may switch to when their model can\'t answer</string>
+    <string name="chat_projecteditor_backups_note">A stricter choice applies at once in every chat of the project, scheduled runs included, but a reply already on a backup finishes there. A looser one applies from the next message. A chat can narrow it in its options.</string>
+    <string name="chat_projecteditor_delete_backups">Its chats keep its backup models setting. Its scheduled tasks will use your usual backup models.</string>
+    <string name="chat_backup_change_project">You can change it in the project\'s settings.</string>
+    <string name="chat_backup_change_chat">You can change it in this chat\'s options.</string>
 </resources>

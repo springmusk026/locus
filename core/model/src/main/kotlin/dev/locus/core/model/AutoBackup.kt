@@ -52,6 +52,17 @@ data class AutoBackupSettings(
     val writingIn: String? = null,
     /** Turning on: the password is saved and the folder picker is open (it survives the process dying). */
     val setupPending: Boolean = false,
+    /**
+     * Per folder URI, the automatic backups this install made there (or was told to count). Retention deletes only
+     * these. Kept when the folder changes or automatic backups are turned off, so picking the same folder again
+     * carries on. This file never goes into a backup, so a restored phone starts with no records.
+     */
+    val recorded: Map<String, List<String>> = emptyMap(),
+    /**
+     * [writing] is being checked: set before the check opens the file. Still set at the next run means that check
+     * never ended (the provider blocked, or the job was stopped), so the next run gives up on it.
+     */
+    val checking: String? = null,
 ) {
     val configured: Boolean get() = enabled && folderUri != null
 

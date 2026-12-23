@@ -485,6 +485,49 @@ class TranscriptScreenshots : ScreenshotTest() {
         ReceiptSheet(receipt(TaskOutcome.FAILED, "Anthropic returned HTTP 529: Overloaded", 74), ReceiptActions(), onDismiss = {})
     }
 
+    /**
+     * A task whose tests passed and then five files changed, and whose build passed before a command Locus can't see
+     * ran (docs/design/task-receipt.md, "When a result is out of date").
+     */
+    private fun outdated(outcome: TaskOutcome) = receipt(outcome, null, 191).copy(
+        checks = listOf(
+            dev.locus.core.model.ReceiptCheck(
+                "m", "c1", dev.locus.core.model.Verification.Kind.TEST, true,
+                outdatedBy = listOf("src/checkout/payment.ts", "src/checkout/refund.ts", "src/checkout/retry.ts", "src/api/plants.ts", "package.json"),
+                outdatedCount = 5,
+            ),
+            dev.locus.core.model.ReceiptCheck("m", "c2", dev.locus.core.model.Verification.Kind.BUILD, true, mayBeOutdated = true),
+        ),
+    )
+
+    @Test
+    fun receiptLineOutdated() = snap("receipt-line-outdated", heightDp = 260) {
+        OnScreen {
+            ReceiptLine(ChatItem.Receipt("r4", outdated(TaskOutcome.DONE)), ReceiptActions())
+            ReceiptLine(ChatItem.Receipt("r5", outdated(TaskOutcome.STOPPED)), ReceiptActions())
+        }
+    }
+
+    @Test
+    fun receiptOutdated() = snap("sheet-receipt-outdated", heightDp = 1000) {
+        ReceiptSheet(outdated(TaskOutcome.DONE), ReceiptActions(), onDismiss = {})
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+es")
+    fun receiptLineOutdatedSpanish() = snap("receipt-line-outdated-es", heightDp = 260) {
+        OnScreen {
+            ReceiptLine(ChatItem.Receipt("r4", outdated(TaskOutcome.DONE)), ReceiptActions())
+            ReceiptLine(ChatItem.Receipt("r5", outdated(TaskOutcome.STOPPED)), ReceiptActions())
+        }
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+es")
+    fun receiptOutdatedSpanish() = snap("sheet-receipt-outdated-es", heightDp = 1000) {
+        ReceiptSheet(outdated(TaskOutcome.DONE), ReceiptActions(), onDismiss = {})
+    }
+
     // ---- Sent files, the send warning without a model to suggest
 
     @Test

@@ -54,8 +54,8 @@ fun workspaceTools(ws: Workspace, syntaxCheck: SyntaxCheck? = null, reads: FileR
     MovePath(ws), CopyPath(ws), DeletePath(ws), MakeDirectory(ws),
 ).onEach { it.recorder = changes } + codeTools(ws)
 
-/** A path a tool changed, with where its earlier state is kept (see [FileChange]). */
-internal data class Touched(val path: String, val existedBefore: Boolean, val beforeTrashId: String?, val isDirectory: Boolean = false)
+/** A path a tool changed, with where its earlier state is kept and what the tool left there (see [FileChange]). */
+internal data class Touched(val path: String, val existedBefore: Boolean, val beforeTrashId: String?, val isDirectory: Boolean = false, val left: LeftState? = null)
 
 private abstract class WorkspaceTool(protected val ws: Workspace) : Tool {
     /** Told about the paths this tool changes; set once when the tools are made. */
@@ -113,7 +113,7 @@ private abstract class WorkspaceTool(protected val ws: Workspace) : Tool {
             touched.forEach { t ->
                 // Tracking is a convenience: it never fails the change itself.
                 try {
-                    recorder.record(FileChange(owner, ctx.callId, spec.name, t.path, t.existedBefore, t.beforeTrashId, t.isDirectory))
+                    recorder.record(FileChange(owner, ctx.callId, spec.name, t.path, t.existedBefore, t.beforeTrashId, t.isDirectory, t.left))
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -193,7 +193,7 @@ private abstract class ChangingTool(ws: Workspace, protected val reads: FileRead
         val notes = edited.notes.map { (i, note) -> if (multi) "Edit ${i + 1}: $note" else note }.toMutableList()
         val before = file.backup()
         file.write(content)
-        changes += Touched(file.stored, existedBefore = true, beforeTrashId = before.id)
+        changes += Touched(file.stored, existedBefore = true, beforeTrashId = before.id, left = LeftState.of(content))
         if (chat != null) file.record(chat)
         val what = when {
             multi -> " (${edits.size} ${if (edits.size == 1) "change" else "changes"})"
@@ -813,7 +813,7 @@ private class WriteFile(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : 
             val before = if (existed) ws.backup(file, TrashEntry.Reason.OVERWRITTEN) else null
             // Folders are created and the file opened without following a link (Workspace.writeText).
             ws.writeText(file, content)
-            changes += Touched(ws.stored(file), existedBefore = existed, beforeTrashId = before?.id)
+            changes += Touched(ws.stored(file), existedBefore = existed, beforeTrashId = before?.id, left = LeftState.of(content))
             if (chat != null) reads.record(chat, file)
             existed to file.length()
         }
@@ -852,7 +852,8 @@ private class WriteFile(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : 
     private fun writeConnected(t: ConnectedFiles.Target, args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
         val c = ws.connected!!
         c.requireWritable(t)
-        val bytes = arg(args, "content").toByteArray()
+        val content = arg(args, "content")
+        val bytes = content.toByteArray()
         if (bytes.size > ConnectedFiles.MAX_FILE_BYTES) throw ToolException("That's over ${ConnectedFiles.MAX_FILE_BYTES / 1024 / 1024} MB, too large to write to a connected folder.")
         // As in run: one step from the check to the new stamp.
         val existed = reads.locked(t.readKey) {
@@ -861,7 +862,7 @@ private class WriteFile(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : 
             if (e != null && chat != null) readProblem(chat, ConnectedEdit(c, reads, t))?.let { throw ToolException(it) }
             val before = if (e != null) c.backup(t, TrashEntry.Reason.OVERWRITTEN) else null
             c.writeFile(t, bytes)
-            changes += Touched(t.path, existedBefore = e != null, beforeTrashId = before?.id)
+            changes += Touched(t.path, existedBefore = e != null, beforeTrashId = before?.id, left = LeftState.of(bytes, content))
             if (chat != null) c.recordRead(reads, chat, t, bytes)
             e != null
         }
@@ -1044,8 +1045,9 @@ private class MovePath(ws: Workspace) : WorkspaceTool(ws) {
             FileTrees.delete(from)
         }
         if (kept != null) {
-            changes += Touched(fromPath, existedBefore = true, beforeTrashId = kept.id)
-            changes += Touched(ws.stored(to), existedBefore = replaced != null, beforeTrashId = replaced?.id)
+            // What's at each end is known from the move itself, never read back: the kept copy is the moved file.
+            changes += Touched(fromPath, existedBefore = true, beforeTrashId = kept.id, left = LeftState.Absent)
+            changes += Touched(ws.stored(to), existedBefore = replaced != null, beforeTrashId = replaced?.id, left = LeftState.of(ws.trashPayload(kept.id)))
         }
         return ToolResult("Moved ${args.str("from")} → ${ws.relative(to)}.")
     }
@@ -1072,8 +1074,8 @@ private class MovePath(ws: Workspace) : WorkspaceTool(ws) {
         val kept = move(c, TransferEnd(fromT, fromFile), to, isFile)
         // A moved file can be undone; folders aren't tracked.
         if (kept != null) {
-            changes += Touched(fromStored, existedBefore = true, beforeTrashId = kept.id)
-            changes += Touched(stored(to), existedBefore = replaced != null, beforeTrashId = replaced?.id)
+            changes += Touched(fromStored, existedBefore = true, beforeTrashId = kept.id, left = LeftState.Absent)
+            changes += Touched(stored(to), existedBefore = replaced != null, beforeTrashId = replaced?.id, left = LeftState.of(ws.trashPayload(kept.id)))
         }
         return ToolResult("Moved ${args.str("from")} → $toShown.")
     }
@@ -1135,7 +1137,8 @@ private class CopyPath(ws: Workspace) : WorkspaceTool(ws) {
         if (to.path.startsWith(from.path + File.separator)) throw ToolException("Cannot copy a folder into itself.")
         // Links inside the folder are copied as links: a folder Linux made can link to Locus's own files.
         FileTrees.copy(from, to)
-        changes += Touched(ws.stored(to), existedBefore = false, beforeTrashId = null, isDirectory = to.isDirectory)
+        // A copied file holds what its source does (folders are read when recorded, as before).
+        changes += Touched(ws.stored(to), existedBefore = false, beforeTrashId = null, isDirectory = to.isDirectory, left = LeftState.of(from))
         return ToolResult("Copied to ${ws.relative(to)}.")
     }
 
@@ -1151,10 +1154,15 @@ private class CopyPath(ws: Workspace) : WorkspaceTool(ws) {
         if (intoItself(fromT, toT)) throw ToolException("Cannot copy a folder into itself.")
         copyBetween(ws, c, TransferEnd(fromT, fromFile), TransferEnd(toT, toFile), fromIsFile = fromEntry?.isDirectory == false)
         val isDirectory = fromEntry?.isDirectory ?: fromFile!!.isDirectory
-        changes += Touched(toT?.path ?: ws.stored(toFile!!), existedBefore = false, beforeTrashId = null, isDirectory = isDirectory)
+        val left = if (isDirectory) null else copiedFile(c, fromT, fromFile)
+        changes += Touched(toT?.path ?: ws.stored(toFile!!), existedBefore = false, beforeTrashId = null, isDirectory = isDirectory, left = left)
         val note = if (toT == null) " Linux sees it at /workspace/${ws.relative(toFile!!)}." else ""
         return ToolResult("Copied to ${toT?.path ?: ws.relative(toFile!!)}.$note")
     }
+
+    /** What a copied file holds: its source's content, never the destination read back. */
+    private fun copiedFile(c: ConnectedFiles, fromT: ConnectedFiles.Target?, fromFile: File?) =
+        if (fromT != null) LeftState.read { c.open(fromT) } else LeftState.of(fromFile)
 }
 
 // ---- move_path and copy_path with a connected folder at either end
@@ -1208,13 +1216,13 @@ private class DeletePath(ws: Workspace) : WorkspaceTool(ws) {
             val c = ws.connected!!
             c.requireWritable(t)
             val entry = c.trash(t, TrashEntry.Reason.DELETED)
-            changes += Touched(entry.originalPath, existedBefore = true, beforeTrashId = entry.id, isDirectory = entry.isDirectory)
+            changes += Touched(entry.originalPath, existedBefore = true, beforeTrashId = entry.id, isDirectory = entry.isDirectory, left = LeftState.Absent)
             return ToolResult("Deleted ${t.path} from the connected folder; a copy is in Locus's trash.")
         }
         val file = ws.existing(arg(args, "path"))
         if (file == ws.resolve(".")) throw ToolException("The workspace root cannot be deleted.")
         val entry = ws.trash(file, TrashEntry.Reason.DELETED)
-        changes += Touched(entry.originalPath, existedBefore = true, beforeTrashId = entry.id, isDirectory = entry.isDirectory)
+        changes += Touched(entry.originalPath, existedBefore = true, beforeTrashId = entry.id, isDirectory = entry.isDirectory, left = LeftState.Absent)
         return ToolResult("Moved ${ws.relative(file).ifEmpty { args.str("path").orEmpty() }} to the trash.")
     }
 }

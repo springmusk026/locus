@@ -1,0 +1,104 @@
+# Updates the last published release to this tree's release build on an emulator and checks that chats, the
+# saved key, scheduled tasks and settings survive (tools/update_test.py; docs/TESTING.md, "Update test").
+#
+# Weekly, on demand before a release, and on PRs that change the database schema or this test. Both APKs are
+# signed with a key made for the run: Android only updates an app when the signatures match, and the release
+# key never leaves the release workflow. So this doesn't test the release signature itself.
+name: Update test
+
+on:
+  schedule:
+    - cron: '30 4 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'core/database/schemas/**'
+      - 'tools/update_test.py'
+      - '.github/workflows/update-test.yml'
+
+concurrency:
+  group: update-test-${{ github.ref }}
+  # A manual run before a release and the weekly one don't cancel each other.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # The release people update from. Move it on after each release.
+      FROM_TAG: v0.5.0
+      BUILD_TOOLS: 36.1.0
+      API_LEVEL: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Install the NDK and apksigner
+        run: |
+          NDK_VERSION=$(sed -nE 's/^ndk = "([^"]+)"$/\1/p' gradle/libs.versions.toml)
+          if [ -z "$NDK_VERSION" ]; then echo "::error::No ndk = \"...\" line in gradle/libs.versions.toml."; exit 1; fi
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" "build-tools;$BUILD_TOOLS" > /dev/null
+
+      - name: The published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p build/update-test/apks
+          cd build/update-test/apks
+          gh release download "$FROM_TAG" -R "$GITHUB_REPOSITORY" -p "locus-$FROM_TAG-x86_64.apk" -p SHA256SUMS.txt
+          sha256sum --check --ignore-missing SHA256SUMS.txt
+          mv "locus-$FROM_TAG-x86_64.apk" old.apk
+
+      - name: This tree's release build
+        run: |
+          ./gradlew :app:assembleRelease -Plocus.abi=x86_64 -Plocus.unsigned=true
+          cp app/build/outputs/apk/release/app-x86_64-release-unsigned.apk build/update-test/apks/new.apk
+
+      - name: Sign both with a throwaway key
+        run: |
+          KS="$RUNNER_TEMP/throwaway.p12"
+          KS_PASS=$(openssl rand -hex 24)
+          export KS_PASS
+          keytool -genkeypair -keystore "$KS" -storetype PKCS12 -storepass "$KS_PASS" -alias throwaway \
+            -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Locus throwaway key" > /dev/null
+          for APK in old new; do
+            "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" sign --ks "$KS" --ks-pass env:KS_PASS --ks-key-alias throwaway "build/update-test/apks/$APK.apk"
+          done
+          rm -f "$KS"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Update and check
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ env.API_LEVEL }}
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: timeout -k 30s 12m python3 -u tools/update_test.py --serial emulator-5554 --old build/update-test/apks/old.apk --new build/update-test/apks/new.apk --out build/update-test/logs
+
+      # The screens are saved as text (uiautomator's XML), never as pictures.
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: update-test-logs
+          path: build/update-test/logs/
+          retention-days: 14

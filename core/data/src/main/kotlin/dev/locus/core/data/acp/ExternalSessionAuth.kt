@@ -86,3 +86,22 @@ internal suspend fun AcpClient.deleteIfOffered(info: AcpAgentInfo?, sessionId: S
     if (info?.deleteSession != true) throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: session/delete")
     deleteSession(sessionId, timeout)
 }
+
+/**
+ * Whether [e] from the agent means "sign in": ACP's auth_required code, and either the agent's words say so
+ * ([AcpException.mentionsSignIn]) or Locus's check ([signedIn]) finds no sign-in. A -32000 about something else from an
+ * agent that is signed in (Kiro's "temporarily suspended") is the agent's error, not a sign-in.
+ */
+internal suspend fun ExternalAgentSpec.wantsSignIn(e: AcpException, signedIn: suspend () -> Boolean?): Boolean =
+    e.code == AcpException.AUTH_REQUIRED && (e.mentionsSignIn || (!signInOptional && signedIn() == false))
+
+/**
+ * Whether an agent that needs no sign-in ([ExternalAgentSpec.signInOptional]) failed session/new for want of a model it
+ * can use without one: OpenCode's "No models are available" (-32603, anomalyco/opencode v2.5.1
+ * packages/cli/src/acp/catalog.ts) when its free models are gone or turned off, and it isn't signed in.
+ */
+internal suspend fun ExternalAgentSpec.noFreeModels(e: AcpException, signedIn: suspend () -> Boolean?): Boolean =
+    signInOptional && (e.message.orEmpty() + " " + e.data?.toString().orEmpty()).contains(NO_MODELS, ignoreCase = true) && signedIn() == false
+
+/** OpenCode's session/new error when it has no model to use ([noFreeModels]). */
+private const val NO_MODELS = "No models are available"

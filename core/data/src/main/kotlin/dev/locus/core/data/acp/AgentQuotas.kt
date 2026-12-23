@@ -77,6 +77,16 @@ sealed interface QuotaSignal {
 
     /** Credits a turn used (Kiro's `meteringUsage`). */
     data class Credits(val credits: Double) : QuotaSignal
+
+    companion object {
+        /** What [update] says about the plan, if anything. */
+        fun of(update: AcpUpdate): QuotaSignal? = when (update) {
+            is AcpUpdate.Usage -> update.planLimit?.let(::Window)
+            is AcpUpdate.PlanLimit -> Window(update.window)
+            is AcpUpdate.Metering -> Credits(update.credits)
+            else -> null
+        }
+    }
 }
 
 /** One run of a probe in Locus's Linux. [exitCode] null: it was stopped at its time limit. */

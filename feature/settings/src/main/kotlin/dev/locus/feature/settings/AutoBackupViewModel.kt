@@ -33,6 +33,10 @@ data class AutoBackupUiState(
     val saveFailed: Boolean = false,
     /** Locus's notifications are off, so a failure shows only here. Set by the screen. */
     val notificationsOff: Boolean = false,
+    /** Automatic backups in the folder this phone has no record of: left alone by retention. */
+    val otherBackups: Int = 0,
+    /** The sheet that counts them too is open, for this many. */
+    val askingOthers: Int? = null,
 )
 
 /**
@@ -45,7 +49,15 @@ class AutoBackupViewModel @Inject constructor(private val autoBackups: AutoBacku
     private val folderRefused = MutableStateFlow(false)
     private val saveFailed = MutableStateFlow(false)
 
-    val state: StateFlow<AutoBackupUiState> = combine(autoBackups.settings, autoBackups.running, folderRefused, saveFailed) { s, running, refused, failed ->
+    /** Older automatic backups in the folder, and the sheet that counts them too. */
+    val others = AutoBackupOthers(autoBackups.takeOver, autoBackups.settings, autoBackups.running, viewModelScope) { saveFailed.value = true }
+
+    val state: StateFlow<AutoBackupUiState> = combine(
+        autoBackups.settings,
+        autoBackups.running,
+        combine(folderRefused, saveFailed) { refused, failed -> refused to failed },
+        others.state,
+    ) { s, running, (refused, failed), folder ->
         AutoBackupUiState(
             enabled = s.enabled,
             everyDays = s.everyDays,
@@ -57,6 +69,8 @@ class AutoBackupViewModel @Inject constructor(private val autoBackups: AutoBacku
             running = running,
             folderRefused = refused,
             saveFailed = failed,
+            otherBackups = folder.listed?.names?.size ?: 0,
+            askingOthers = folder.asking?.names?.size,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), AutoBackupUiState())
 

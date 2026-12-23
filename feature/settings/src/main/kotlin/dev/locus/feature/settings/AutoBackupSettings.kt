@@ -61,6 +61,8 @@ internal class AutoBackupActions(
     val onChangePassword: () -> Unit = {},
     val onBackUpNow: () -> Unit = {},
     val onDismissNotice: () -> Unit = {},
+    /** "Count them too": opens the sheet that counts the folder's other automatic backups. */
+    val onCountOthers: () -> Unit = {},
 ) {
     companion object {
         val None = AutoBackupActions()
@@ -90,6 +92,7 @@ internal class AutoBackupController(
         onChangePassword = { sheet = AutoPasswordSheet.Change },
         onBackUpNow = viewModel::backUpNow,
         onDismissNotice = viewModel::dismissNotices,
+        onCountOthers = viewModel.others::ask,
     )
 
     fun passwordDone(password: String) {
@@ -133,9 +136,10 @@ internal fun rememberNotificationsOff(): Boolean {
     return off
 }
 
-/** The same new-password sheet as a manual backup: the same strength rules, autofill off. */
+/** The same new-password sheet as a manual backup (the same strength rules, autofill off), and counting others. */
 @Composable
-internal fun AutoBackupSheets(controller: AutoBackupController) {
+internal fun AutoBackupSheets(controller: AutoBackupController, state: AutoBackupUiState) {
+    OtherBackupsSheet(state, onConfirm = controller.viewModel.others::confirm, onDismiss = controller.viewModel.others::dismiss)
     if (controller.sheet == AutoPasswordSheet.None) return
     NewPasswordSheet(
         includesVault = false,
@@ -149,6 +153,7 @@ internal fun AutoBackupSheets(controller: AutoBackupController) {
 internal fun LazyListScope.autoBackupSection(state: AutoBackupUiState, actions: AutoBackupActions, enabled: Boolean) {
     item { SectionLabel(stringResource(R.string.settings_auto_backup_section), SectionPadding) }
     item { AutoBackupCard(state, actions) }
+    if (state.enabled && state.otherBackups > 0) item { OtherBackupsNote(state, actions) }
     if (state.saveFailed) {
         item {
             Banner(text = stringResource(R.string.settings_auto_backup_save_failed), tone = Tone.Critical, modifier = NotePadding, onDismiss = actions.onDismissNotice)
