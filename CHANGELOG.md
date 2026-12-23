@@ -6,7 +6,9 @@ All notable changes to Locus are recorded here. The format follows [Keep a Chang
 
 ## [0.6.0] - <release day>
 
-These changes passed Locus's automated tests, but most haven't been tried on a phone yet.
+These changes passed Locus's automated tests. On one phone (Android 17), a test build of this version was also tried for: updating from 0.5.0, restoring a 0.5.0 backup, a chat with Claude Opus 5.6 that runs a Linux command, stopping a reply, quoting a reply, how smoothly replies appear, and downloading Gemma 4 E2B and chatting with it. The rest hasn't been tried on a phone yet.
+
+**Known problem:** Codex running on the phone may not be able to run commands, because its own sandbox doesn't start there. This was already so in 0.5.0. (#880)
 
 ### Fixed
 - **Downloading Gemma 4 E2B and E4B works again.** In 0.5.0, new downloads of these two on-device models failed, because the files at the download address were replaced on 2026-12-14 and no longer matched the size and checksum Locus checks. Locus now downloads the exact version it checks against. Models already on the phone are unaffected. (#779)
