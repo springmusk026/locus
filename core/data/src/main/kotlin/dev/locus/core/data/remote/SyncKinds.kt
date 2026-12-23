@@ -36,17 +36,30 @@ internal class SyncKinds(
     }
 
     /**
-     * A new phone file [path] where the machine has a folder: when the folder holds only known files that are unchanged
+     * Whether what the machine has under [alias], which phone file [path] can't go to, was cleared away for it: the
+     * known file the phone replaced with a folder of another case (`Config` to `config/app.yml`), or the folder it
+     * replaced with a file (`Lib/` to `lib`), as [fileToFolder] and [folderToFile] do for names spelled the same (#867).
+     */
+    suspend fun recased(path: String, alias: RemoteNames.Spelling.Alias): Boolean {
+        val old = alias.actual
+        return when {
+            alias.asked != path -> old in files && old !in scan.files && old in deletes.delete(listOf(old))
+            else -> path !in files && sync.fs.stat(sync.remote(old))?.folder == true && folderToFile(path, old)
+        }
+    }
+
+    /**
+     * A new phone file [path] where the machine has a folder ([old], the same name or one in another case): when the folder holds only known files that are unchanged
      * there and gone from the phone (and folders), they are deleted and the folders removed, bottom up; true, so the
      * file goes up expecting nothing there. Otherwise nothing in it is deleted, [path] is blocked and its known files
      * are [spared].
      */
-    suspend fun folderToFile(path: String): Boolean {
-        val tree = contents(path)
-        val cleared = tree != null && deletes.delete(tree.files).containsAll(tree.files) && removeFolders(tree.folders + path)
+    suspend fun folderToFile(path: String, old: String = path): Boolean {
+        val tree = contents(old)
+        val cleared = tree != null && deletes.delete(tree.files).containsAll(tree.files) && removeFolders(tree.folders + old)
         if (!cleared) {
             blocked += path
-            spared += files.keys.filter { it.startsWith("$path/") }
+            spared += files.keys.filter { it.startsWith("$old/") }
         }
         return cleared
     }

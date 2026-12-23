@@ -9,9 +9,10 @@ import java.util.Locale
  * ignores case (macOS, Windows) finds `foo.kt` when asked for `Foo.kt`, so a stat alone can't tell two names apart.
  * This walks the path's parts and lists each folder: read only, per path, never a probe file, never the OS name.
  *
- * Each folder is listed once per instance; make a new one after anything changed there.
+ * Each folder is listed once per instance; make a new one after anything changed there. [known] are listings just made
+ * ([RemoteScan.listings]), used instead of asking again.
  */
-internal class RemoteNames(private val fs: RemoteFs, private val root: String) {
+internal class RemoteNames(private val fs: RemoteFs, private val root: String, known: Map<String, List<RemoteEntry>> = emptyMap()) {
     sealed interface Spelling {
         /** Every part is listed with exactly this spelling. */
         data object Exact : Spelling
@@ -23,15 +24,26 @@ internal class RemoteNames(private val fs: RemoteFs, private val root: String) {
         data object Missing : Spelling
     }
 
-    private val listings = Collections.synchronizedMap(HashMap<String, List<RemoteEntry>?>())
+    private val listings = Collections.synchronizedMap(HashMap<String, List<RemoteEntry>?>(known))
 
     suspend fun spell(path: String): Spelling = walk(path.split('/'), 0)
 
-    /** The machine path [path]'s first [Spelling.Alias] part stands for, or [path] itself. */
-    suspend fun actual(path: String): String = when (val s = spell(path)) {
-        is Spelling.Alias -> s.actual + path.removePrefix(s.asked)
-        else -> path
+    /** As [spell] for the last part of [path] only: the folders above it are taken as spelled right. */
+    suspend fun last(path: String): Spelling {
+        val parts = path.split('/')
+        val entries = listing(path.substringBeforeLast('/', ""))
+        return when {
+            entries == null -> Spelling.Missing
+            entries.any { it.name == parts.last() } -> Spelling.Exact
+            else -> aliasOf(parts, parts.lastIndex, entries)
+        }
     }
+
+    /** Whether a listing already made has [path] with exactly this spelling; asks nothing. */
+    fun seen(path: String): Boolean = listings[path.substringBeforeLast('/', "")]?.any { it.name == path.substringAfterLast('/') } == true
+
+    /** Lists [folders] not listed yet, several at once. */
+    suspend fun list(folders: Collection<String>) = SftpTransfer.forEachConcurrent(folders.distinct(), SftpTransfer.PARALLEL_REQUESTS) { listing(it) }
 
     private suspend fun walk(parts: List<String>, i: Int): Spelling {
         val entries = listing(parts.take(i).joinToString("/"))
@@ -63,6 +75,16 @@ internal class RemoteNames(private val fs: RemoteFs, private val root: String) {
     companion object {
         /** What two names are the same as on a disk that ignores case. */
         fun fold(name: String): String = Normalizer.normalize(name, Normalizer.Form.NFC).uppercase(Locale.ROOT).lowercase(Locale.ROOT)
+
+        /** Every folder on the way to [paths]. */
+        fun folders(paths: Collection<String>): Set<String> {
+            val found = HashSet<String>()
+            for (path in paths) {
+                var folder = path.substringBeforeLast('/', "")
+                while (folder.isNotEmpty() && found.add(folder)) folder = folder.substringBeforeLast('/', "")
+            }
+            return found
+        }
 
         /** [path] and every folder above it, top first: `a`, `a/b`, `a/b/c.txt`. */
         fun prefixes(path: String): List<String> {

@@ -20,8 +20,8 @@ class ProcessDeath : Error("process died")
  * a numbered operation, and [trap] can cut the sync off before or after any of them: a dropped connection (that and
  * every later request fails), a cancel (Stop), or process death ([ProcessDeath]; [onDeath] runs first).
  *
- * With [ignoreCase], it is a disk that ignores case (macOS, Windows): each part of a path finds a name of any case,
- * and names keep the spelling they were made with. A rename onto an existing name is refused, also one that differs
+ * With [ignoreCase], it is a disk that ignores case (macOS, Windows): each part of a path finds a name of any case (or
+ * Unicode normalization, as APFS does), and names keep the spelling they were made with. A rename onto an existing name is refused, also one that differs
  * only in case (OpenSSH renames a file with link()). Folders rename with what is in them; rmdir needs an empty one;
  * anything below a plain file is "no such file".
  */
@@ -77,7 +77,7 @@ class MemorySftp : SftpClient {
             at = if (want in dirs || want in files) {
                 want
             } else {
-                (dirs.asSequence() + files.keys.asSequence()).firstOrNull { it.substringBeforeLast('/') == at && it.substringAfterLast('/').equals(part, ignoreCase = true) } ?: want
+                (dirs.asSequence() + files.keys.asSequence()).firstOrNull { it.substringBeforeLast('/') == at && RemoteNames.fold(it.substringAfterLast('/')) == RemoteNames.fold(part) } ?: want
             }
         }
         return at
