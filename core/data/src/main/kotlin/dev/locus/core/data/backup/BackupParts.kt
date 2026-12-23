@@ -54,7 +54,7 @@ internal object BackupParts {
         is Part.Checkpoint -> p.copy(summary = t.text(p.summary), recentUserMessages = p.recentUserMessages.map(t::text), todos = p.todos?.let(t::text))
         is Part.Reasoning -> p.copy(content = t.text(p.content))
         is Part.FoundTools -> p.copy(tools = p.tools.map { tool(it, t) })
-        is Part.TurnEffort, Part.SystemInInput, Part.StrictContent, is Part.ThinkingDropped -> p
+        is Part.TurnEffort, Part.SystemInInput, Part.StrictContent, is Part.ThinkingDropped, is Part.TurnThinking -> p
     }
 
     private fun attachment(a: Part.Attachment, t: BackupText) = a.copy(name = t.text(a.name))

@@ -59,6 +59,12 @@ data class ChatRequest(
      * exactly what they sent before.
      */
     val oneOff: Boolean = false,
+    /**
+     * Whether the user picked a thinking level for the chat, "Off" not counted: a Claude model that thinks only when
+     * asked is then asked ([ChosenThinking]). Null, for everything but a chat's own steps: as the chat's last reply of
+     * that model was asked, else not. Only the Anthropic adapter reads it.
+     */
+    val think: Boolean? = null,
 )
 
 /** The names of the client-side discovery tools, which adapters with native search defer too. */
@@ -143,6 +149,11 @@ data class AssistantTurn(
      */
     val thinkingDropped: Part.ThinkingDropped? = null,
     /**
+     * Whether this turn's request asked a model that thinks only when asked ([ChosenThinking]); stored on the turn so
+     * later requests of the chat keep their cached prefix. Null on other models and in chats from before it.
+     */
+    val turnThinking: Part.TurnThinking? = null,
+    /**
      * The output limit cut the reply off inside a tool call that isn't in [toolCalls] or [rawPayload]: half a call can't
      * be sent back ([AnthropicHistory.replyBlocks]). The agent loop asks for it again with smaller arguments.
      */
@@ -155,7 +166,7 @@ data class AttemptUsage(val model: String, val usage: dev.locus.core.model.Token
 sealed interface ChatEvent {
     data class TextDelta(val text: String) : ChatEvent
 
-    /** Reasoning or progress notes the provider chose to show. */
+    /** Reasoning or progress notes the provider chose to show. Empty: the model began to think and shows nothing of it yet. */
     data class ReasoningDelta(val text: String) : ChatEvent
     data class ToolCallStarted(val id: String, val name: String) : ChatEvent
     data class Completed(val turn: AssistantTurn) : ChatEvent

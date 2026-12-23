@@ -10,6 +10,7 @@ import dev.locus.core.model.Part
  * - where the request put the system prompt, for the Responses adapter on GPT-6.2 and later;
  * - whether the chat sends the strict content shape, for the Chat Completions adapter;
  * - the deferred tools a search returned, as the request sent them (core/llm `FrozenTools`);
+ * - whether the request asked a model that thinks only when asked (core/llm `ChosenThinking`);
  * - a recovery from thinking blocks bound to another prefix (core/llm `ThinkingBinding`).
  *
  * An unanswered reply keeps only the strict content shape and the thinking recovery, which say how the chat is sent
@@ -21,7 +22,7 @@ internal object TurnRecords {
         return if (unanswered) {
             listOfNotNull(strict, turn.thinkingDropped)
         } else {
-            listOfNotNull(turn.turnEffort, Part.SystemInInput.takeIf { turn.systemInInput }, strict, turn.foundTools, turn.thinkingDropped)
+            listOfNotNull(turn.turnEffort, Part.SystemInInput.takeIf { turn.systemInInput }, strict, turn.foundTools, turn.turnThinking, turn.thinkingDropped)
         }
     }
 }

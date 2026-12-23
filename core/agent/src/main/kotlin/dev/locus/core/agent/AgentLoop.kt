@@ -618,6 +618,8 @@ class AgentConfig(
      * reflection and background runs work in short bursts and keep the default.
      */
     val longCache: Boolean = false,
+    /** Whether the user picked a thinking level for this chat ([ChatRequest.think]). Null for helpers. */
+    val think: Boolean? = null,
     /**
      * Clear old tool results from what's sent once the provider's cache has surely expired ([ColdClearing];
      * Settings → Agent). Applied per request with the serving model's format, so never on Anthropic, and
@@ -912,7 +914,7 @@ class AgentLoop(
                 ChatRequest(
                     conversation.systemPrompt, ColdClearing.view(sendable(transcript.map { it.forModel() }, serving), clearingFor(serving)), specsFor(conversation.id), cacheKey,
                     taskBudget = serverBudget, deferredTools = deferredFor(conversation.id), longCache = config.longCache,
-                    chatId = conversation.id.takeIf { config.keepsChatState },
+                    chatId = conversation.id.takeIf { config.keepsChatState }, think = config.think,
                 ).also { request = it }
             }
             val e = attemptServing(s, build) { request } ?: break
@@ -1761,7 +1763,7 @@ class AgentLoop(
 
     /**
      * Streams one model turn, retrying transient failures. Also returns what the model showed of its
-     * reasoning, timed from the first reasoning delta until the answer or a tool call began, and how
+     * reasoning, timed from where the thinking began (the first reasoning delta) until the answer or a tool call began, and how
      * long the turn took to start streaming and to finish.
      *
      * A connection that drops mid-stream (an [IOException]: reset, unexpected EOF, timeout) is retried

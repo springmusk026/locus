@@ -364,6 +364,7 @@
     <string name="chat_thought_hide">隐藏思考过程</string>
     <string name="chat_thought_show">显示思考过程</string>
     <string name="chat_thought_thinking">思考中 · %1$d 秒</string>
+    <string name="chat_thought_thinking_minutes">思考中 · %1$d 分 %2$d 秒</string>
     <string name="chat_project_title">项目</string>
     <string name="chat_project_subtitle">此对话的项目</string>
     <string name="chat_project_subtitle_none">此对话不在任何项目中</string>

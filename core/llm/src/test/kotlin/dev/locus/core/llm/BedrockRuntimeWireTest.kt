@@ -25,7 +25,8 @@ import kotlin.test.assertTrue
 /**
  * #785: Claude Opus 5.6, Sonnet 5.6, Fable 5.2 and Mythos 5.2 on a Bedrock provider go to bedrock-runtime's Messages
  * API (`POST https://bedrock-runtime.{region}.amazonaws.com/anthropic/v1/messages`, AWS's Messages API page, read
- * 2026-12-23), with the stored bedrock-mantle address unchanged; every other request is what it was, byte for byte.
+ * 2026-12-23), with the stored bedrock-mantle address unchanged; every other request is what it was, byte for byte,
+ * but for the `thinking` of #895.
  * Fake keys only.
  */
 class BedrockRuntimeWireTest {
@@ -101,7 +102,7 @@ class BedrockRuntimeWireTest {
     }
 
     @Test
-    fun `mantle models keep their request byte for byte, with an API key`() = runTest {
+    fun `mantle models have their exact request, with an API key`() = runTest {
         for (model in listOf("anthropic.claude-opus-5-5", "us.anthropic.claude-opus-5-5", "anthropic.claude-fable-5-1")) {
             val (server, _) = send("us-east-1", model, "fake-bedrock-api-key")
             val sent = server.requests.single()
@@ -109,7 +110,7 @@ class BedrockRuntimeWireTest {
             assertEquals(mapOf("Authorization" to "Bearer fake-bedrock-api-key", "anthropic-version" to "2026-10-21", "Accept" to "*/*"), sent.headerMap())
             assertEquals(
                 """{"model":"$model","max_tokens":64000,"stream":true,"system":[{"type":"text","text":"sys","cache_control":{"type":"ephemeral"}}],""" +
-                    """"messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"ephemeral"}}]}],"output_config":{"effort":"high"}}""",
+                    """"messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"ephemeral"}}]}],"thinking":{"type":"adaptive","display":"summarized"},"output_config":{"effort":"high"}}""",
                 server.body(0),
             )
         }
@@ -134,7 +135,7 @@ class BedrockRuntimeWireTest {
         val (v55, _) = send("us-east-1", "claude-opus-5-5", "fake-access-token", baseUrl = vertex)
         assertEquals(
             """{"anthropic_version":"2026-10-21","max_tokens":64000,"stream":true,"system":[{"type":"text","text":"sys","cache_control":{"type":"ephemeral"}}],""" +
-                """"messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"ephemeral"}}]}],"output_config":{"effort":"high"}}""",
+                """"messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"ephemeral"}}]}],"thinking":{"type":"adaptive","display":"summarized"},"output_config":{"effort":"high"}}""",
             v55.body(0),
         )
 

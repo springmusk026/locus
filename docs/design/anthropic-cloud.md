@@ -127,6 +127,14 @@ neither lists the betas Locus sends to Anthropic's own API. The tool search tool
 is now available on Bedrock and Vertex, but Locus doesn't turn it on there yet (a separate change). On Bedrock and
 Vertex Locus sends no `anthropic-beta` header (no thinking progress updates, no server-side compaction, no task
 budgets), no `fallbacks`, no tool search and no strict tools; the agent compacts long chats on the phone instead (`AnthropicChatModel.compactsOnServer(model, baseUrl)`).
+`thinking: {"type": "adaptive", "display": "summarized"}` is sent as on Anthropic's own API (#895): the
+[configuration page](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration) (read
+2026-12-23) lists both Bedrock endpoints and Google-managed Vertex as stable, and says `display` changes neither the
+answer nor the bill. The model is looked up without its prefix, ARN, `-v1` / `-v1:0` or date (`AnthropicCloud.apiModel`). A cloud
+that refuses the field gets the request again without it (`ChosenThinking.refuses`), and for half an hour after.
+Of the models that think only when asked, Bedrock gets it for Opus 4.8 and 4.7: Opus 4.6 and Sonnet 4.6 aren't in the
+model table of the `bedrock-mantle` endpoint, where Locus sends them. An application inference profile's ARN doesn't
+name its model, so nothing is sent for one.
 Effort and the rest of the 2026-10-21 request shape are sent, with capabilities looked up by the Claude API id
 (`AnthropicCloud.canonicalModel`: `us.anthropic.claude-opus-4-8` → `claude-opus-4-8`, `claude-haiku-4-5@20251001` →
 `claude-haiku-4-5-20251001`). The model list is the ids each page documents (`AnthropicCloud.BEDROCK_MODELS`,

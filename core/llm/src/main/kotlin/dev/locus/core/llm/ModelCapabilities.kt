@@ -210,12 +210,10 @@ data class ModelRequirements(
                 is Part.ToolResult -> chars(p.content) + p.images.sumOf { if (isImage(it)) IMAGE_TOKENS else 50 }
                 is Part.Attachment -> if (isImage(p)) IMAGE_TOKENS else 50
                 is Part.Checkpoint -> chars(p.summary) + p.recentUserMessages.sumOf(::chars) + chars(p.todos.orEmpty())
-                is Part.Reasoning -> 0
-                is Part.TurnEffort -> 0
-                is Part.SystemInInput -> 0
-                is Part.StrictContent -> 0
-                is Part.FoundTools -> 0
-                is Part.ThinkingDropped -> 0
+                // Never sent.
+                is Part.Reasoning, is Part.TurnEffort, is Part.SystemInInput, is Part.StrictContent, is Part.FoundTools,
+                is Part.ThinkingDropped, is Part.TurnThinking,
+                -> 0
             }
         }
 
