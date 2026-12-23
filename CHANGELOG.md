@@ -4,7 +4,7 @@ All notable changes to Locus are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
-## [0.6.0] - <release day>
+## [0.6.0] - 2026-12-23
 
 These changes passed Locus's automated tests. On one phone (Android 17), a test build of this version was also tried for: updating from 0.5.0, restoring a 0.5.0 backup, a chat with Claude Opus 5.6 that runs a Linux command, stopping a reply, quoting a reply, how smoothly replies appear, and downloading Gemma 4 E2B and chatting with it. The rest hasn't been tried on a phone yet.
 
