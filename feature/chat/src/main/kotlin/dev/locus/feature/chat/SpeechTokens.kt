@@ -12,6 +12,8 @@ package dev.locus.feature.chat
  * - Inside any word, a run of 16 or more base64 characters that switches between letters and digits at least six
  *   times (seven runs), or 20 or more whose letters are rarely vowels (random, not words): a key. Names joined by `-`, `.` or `_`
  *   (`Llama-3.1-8B-Instruct`, `Qwen3-Coder-480B`) are runs of their own, each short.
+ * - A whole word that is a price in dollars, pesos or reais is said ([PRICE]): a known prefix or code with `$` and a
+ *   number (`US$450`, `R$1500/mês`, `450$US`, `HK$500~600`). `XY$1234` and `admin:US$4500` still go.
  *
  * Words are runs between spaces, Han, kana, Hangul and full-width punctuation, so a key inside Chinese is found too.
  * Each word is read once, so the whole check is linear in the text.
@@ -45,6 +47,7 @@ internal object SpeechTokens {
         val core = token.substring(lead.length, token.length - trail.length)
         return when {
             core.isEmpty() || core == label -> token
+            PRICE.matches(core) -> token
             passwordWord(core) -> lead + label + trail
             else -> lead + pieces(core, label) + trail
         }
@@ -129,6 +132,21 @@ internal object SpeechTokens {
 
     /** `!`, `$` or `#` between letters and digits, which names and code seldom have. */
     private val STRONG_SYMBOL = Regex("""[A-Za-z0-9][!$#]++[A-Za-z0-9]""")
+
+    /** Prefixes really written before `$` (upper case, and `us` and `r`), and ISO dollar, peso and real codes. */
+    private const val DOLLAR_PREFIX = "USD|CAD|AUD|NZD|HKD|SGD|TWD|BRL|MXN|ARS|CLP|COP|UYU|DOP" +
+        "|US|U|CA|C|CDN|CAN|A|AU|NZ|HK|S|SG|NT|R|BR|MX|MEX|AR|CL|CO|COL|UY|RD|J|JM|TT|BZ|BB|BS|BD|FJ|GY|NA|N|EC|MOP|us|r"
+
+    /** Codes of two or three letters written after the amount: `450$US`, `1500$CAD`. */
+    private const val DOLLAR_CODE = "USD|CAD|AUD|NZD|HKD|SGD|TWD|BRL|MXN|ARS|CLP|COP|UYU|DOP" +
+        "|US|CA|CDN|CAN|AU|NZ|HK|SG|NT|BR|MX|MEX|AR|CL|CO|COL|UY|RD|JM|TT|BZ|BB|BS|BD|FJ|GY|NA|EC|MOP"
+
+    /** A whole number without a leading zero, then perhaps a magnitude: `450`, `5k`, `2bn`, `3mil`. */
+    private const val PRICE_NUMBER = """[1-9][0-9]{0,8}+(?:bn|mn|mil|mi|[kKmMBT])?"""
+    private const val PRICE_AMOUNT = """(?:(?:$DOLLAR_PREFIX)[$]$PRICE_NUMBER|$PRICE_NUMBER[$](?:$DOLLAR_CODE))"""
+
+    /** A price: `US$450`, `~R$1500`, `US$450~500`, `US$450/R$2400`, `R$1500/mês`, `US$450/user/month`. */
+    private val PRICE = Regex("""~?$PRICE_AMOUNT(?:[~/=](?:$PRICE_AMOUNT|$PRICE_NUMBER)){0,3}+(?:/[\p{L}\-]{1,20}+){0,2}+""")
 
     /** `Admin@123`: a word and three digits or more. */
     private val WORD_AT_NUMBER = Regex("""[A-Za-z]++@[0-9]{3,}+""")
