@@ -9,6 +9,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.lang.management.ManagementFactory
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import kotlin.test.assertTrue
 
@@ -111,14 +113,12 @@ class NoKeysBackupBenchTest {
         }
 
         fun <T> during(block: () -> T): T {
-            val running = java.util.concurrent.atomic.AtomicBoolean(true)
+            val done = CountDownLatch(1)
             val sampler = Thread {
-                while (running.get()) {
-                    peak = maxOf(peak, memory.heapMemoryUsage.used)
-                    Thread.sleep(SAMPLE_MS)
-                }
+                // Until the block ends, a reading each time the wait for that times out.
+                do peak = maxOf(peak, memory.heapMemoryUsage.used) while (!done.await(SAMPLE_MS, TimeUnit.MILLISECONDS))
             }.apply { start() }
-            return try { block() } finally { running.set(false); sampler.join() }
+            return try { block() } finally { done.countDown(); sampler.join() }
         }
     }
 
