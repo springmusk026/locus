@@ -1,5 +1,6 @@
 package dev.locus.feature.onboarding
 
+import dev.locus.core.ui.McpSignInConsent
 import dev.locus.core.ui.userText
 import dev.locus.core.data.di.IoDispatcher
 import androidx.annotation.StringRes
@@ -710,6 +711,8 @@ class OnboardingViewModel @Inject constructor(
 
     var mcpAdd by mutableStateOf(Job())
         private set
+    /** The other site a sign-in is about to open, for the user to confirm first. */
+    val mcpConsent = McpSignInConsent()
     private var mcpRun: kotlinx.coroutines.Job? = null
 
     fun setIntegrationKey(integration: Integration, key: String?) = viewModelScope.launch { settings.setIntegrationKey(integration.secret, key) }
@@ -717,7 +720,7 @@ class OnboardingViewModel @Inject constructor(
     /** Without a token, a server that needs sign-in opens the browser to sign in. */
     fun addMcp(name: String, url: String, token: String) {
         runJob(mcpAdd, { mcpAdd = it }) {
-            library.addMcpServer(name, url, token.takeIf { it.isNotBlank() })
+            library.addMcpServer(name, url, token.takeIf { it.isNotBlank() }, mcpConsent)
             UiText.Res(R.string.onboarding_added, name.trim())
         }?.let { mcpRun = it }
     }

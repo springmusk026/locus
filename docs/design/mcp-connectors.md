@@ -110,6 +110,10 @@ Supabase's `?project_ref=…&read_only=true`), and the key field when it takes o
   as that request. Its error names the HTTP status and, for a non-2xx JSON answer only, its `error_description`
   (at most 200 characters, credentials scrubbed) or else its OAuth `error` code. Nothing else of the answer is
   quoted, and nothing of a 2xx or 3xx one, which could carry a token (#709, `McpOAuthTokenTest`).
+- **The sign-in page's site is named first** (#687). The MCP server chooses where to sign in. When that page is on another
+  host than the server, Locus shows both hosts (letters outside ASCII as punycode) and opens the browser only once you go
+  on; Cancel stops before Locus registers with that site (`McpSignInSheet`, `SignInAddresses.page`). Addresses on this phone are
+  accepted in a server's sign-in metadata only when the server itself runs on this phone (`SignInAddresses.isSecure`).
 - A key inside a custom server's address (its path or query) is saved in the connector file, not the vault;
   a backup without keys and passwords leaves it out ([backup](backup.md)).
 - No key and the key is optional (DeepWiki, Exa, Context7…): added without auth.

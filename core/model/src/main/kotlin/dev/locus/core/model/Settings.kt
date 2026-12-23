@@ -176,6 +176,8 @@ data class AppSettings(
      * listed is asked about each time. Sealed, so a change made outside Locus can't allow an app.
      */
     val automationCallers: Map<String, Boolean> = emptyMap(),
+    /** Who signed the apps allowed in [automationCallers], by package, so "always" stays with that app. Sealed with them. */
+    val automationSigners: Map<String, String> = emptyMap(),
     /**
      * The Telegram remote channel (docs/design/telegram-remote.md): approvals by button and remote
      * mode. Off by default; sealed with the permissions, since both let a Telegram chat act for the user.

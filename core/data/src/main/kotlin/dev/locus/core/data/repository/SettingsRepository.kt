@@ -272,9 +272,15 @@ class SettingsRepository @Inject constructor(
     /** Lets other apps ask Locus to start tasks (docs/design/android-bridge.md). */
     suspend fun setAutomationEnabled(enabled: Boolean) = store.updateData { it.copy(automationEnabled = enabled) }
 
-    /** Remembers the user's answer for app [packageName]: true always allow, false never, null ask each time. */
-    suspend fun setAutomationCaller(packageName: String, allowed: Boolean?) = store.updateData {
-        it.copy(automationCallers = if (allowed == null) it.automationCallers - packageName else it.automationCallers + (packageName to allowed))
+    /**
+     * Remembers the user's answer for app [packageName]: true always allow, false never, null ask each time. "Always"
+     * is for the app signed by [signer]; null when Android didn't say.
+     */
+    suspend fun setAutomationCaller(packageName: String, allowed: Boolean?, signer: String? = null) = store.updateData {
+        it.copy(
+            automationCallers = if (allowed == null) it.automationCallers - packageName else it.automationCallers + (packageName to allowed),
+            automationSigners = if (allowed == true && signer != null) it.automationSigners + (packageName to signer) else it.automationSigners - packageName,
+        )
     }
 
     /** Changes the Telegram remote channel's settings (docs/design/telegram-remote.md); sealed with the permissions. */

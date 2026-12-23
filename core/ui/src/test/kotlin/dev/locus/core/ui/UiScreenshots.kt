@@ -1,5 +1,7 @@
 package dev.locus.core.ui
 
+import dev.locus.core.agent.mcp.SignInPage
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -119,6 +121,15 @@ class UiScreenshots : ScreenshotTest() {
     @Test
     fun webhookSavedSigned() = snap("webhook-sheet-saved", heightDp = 1200) {
         ReachMeSheet(Integrations.webhook, hasKey = true, actions = ReachMeActions.None, onDismiss = {}, initial = ReachMeForm(url = "https://hooks.example.com/locus", savedSecret = true))
+    }
+
+    // ---- MCP sign-in
+
+    @Test
+    fun mcpSignIn() = snap("mcp-sign-in", heightDp = 700) {
+        val consent = remember { McpSignInConsent() }
+        LaunchedEffect(consent) { consent.ask(SignInPage("mcp.example.com", "accounts.example.org")) }
+        McpSignInSheet(consent, onCancel = {})
     }
 
     // ---- Matrix

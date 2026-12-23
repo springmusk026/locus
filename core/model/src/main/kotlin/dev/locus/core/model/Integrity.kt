@@ -108,6 +108,7 @@ object PolicySeal {
                 // The automation intents (docs/design/android-bridge.md): which apps may start tasks.
                 if (s.automationEnabled) put("automationEnabled", JsonPrimitive(true))
                 if (s.automationCallers.isNotEmpty()) put("automationCallers", JsonObject(s.automationCallers.toSortedMap().mapValues { JsonPrimitive(it.value) }))
+                if (s.automationSigners.isNotEmpty()) put("automationSigners", JsonObject(s.automationSigners.toSortedMap().mapValues { JsonPrimitive(it.value) }))
                 // The Telegram remote channel (docs/design/telegram-remote.md): what the bot chat may do.
                 // The chat id decides where remote messages go and which chat is read-only; since, which messages count.
                 val t = s.telegramRemote
@@ -278,6 +279,7 @@ object PolicySeal {
         // Other apps can't start tasks again until the user turns it back on; "never" answers stay.
         automationEnabled = false,
         automationCallers = s.automationCallers.filterValues { !it },
+        automationSigners = emptyMap(),
         // The Telegram chat can't approve or start anything until the user turns it on again, and its
         // chat id isn't trusted either: the next remote message makes a new Telegram chat.
         telegramRemote = s.telegramRemote.copy(approvals = false, inbound = false, widened = false, chatId = null, since = 0L),

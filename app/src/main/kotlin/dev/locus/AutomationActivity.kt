@@ -24,6 +24,7 @@ import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import dev.locus.core.data.agent.OpenChatLink
 import dev.locus.core.data.automation.AccessDecision
+import dev.locus.core.data.automation.AppSigner
 import dev.locus.core.data.automation.AutomationAccess
 import dev.locus.core.data.automation.AutomationBridge
 import dev.locus.core.data.automation.AutomationContract
@@ -40,6 +41,7 @@ import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.color
+import dev.locus.core.model.AppSettings
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -119,7 +121,7 @@ class AutomationActivity : ComponentActivity() {
             caller = caller,
             permissionIsOurs = permissionIsOurs(permission),
             holdsPermission = pkg != null && packageManager.checkPermission(permission, pkg) == PackageManager.PERMISSION_GRANTED,
-            remembered = pkg?.let { current.automationCallers[it] },
+            remembered = pkg?.let { remembered(it, current) },
             ownPackage = packageName,
         )
         when (decision) {
@@ -128,6 +130,15 @@ class AutomationActivity : ComponentActivity() {
             AccessDecision.Off -> prompt = Prompt(request, caller, off = true)
             is AccessDecision.Refuse -> refuse(decision.reason, request.requestId)
         }
+    }
+
+    /** The user's saved answer for [pkg]. An "always" from before signers were saved is tied to the app as it is signed now. */
+    private suspend fun remembered(pkg: String, current: AppSettings): Boolean? {
+        val signer = AppSigner.of(packageManager, pkg)
+        val saved = current.automationSigners[pkg]
+        val answer = AutomationAccess.remembered(current.automationCallers[pkg], saved, signer)
+        if (answer == true && saved == null && signer != null) settings.setAutomationCaller(pkg, true, signer.current)
+        return answer
     }
 
     private fun permissionIsOurs(permission: String): Boolean = try {
@@ -194,6 +205,7 @@ class AutomationActivity : ComponentActivity() {
             Text(stringResource(R.string.app_automation_asked, who, p.request.summary), style = LocusType.rowSupporting)
             details(p.request)?.let { SupportingText(it) }
             SectionNote(stringResource(R.string.app_automation_note))
+            if (reply.goesOut) SectionNote(stringResource(R.string.app_automation_answer_note))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = decline) { Text(stringResource(R.string.app_automation_deny)) }
                 if (pkg != null) {
@@ -207,7 +219,7 @@ class AutomationActivity : ComponentActivity() {
                     TextButton(onClick = {
                         prompt = null
                         lifecycleScope.launch {
-                            settings.setAutomationCaller(pkg, true)
+                            settings.setAutomationCaller(pkg, true, AppSigner.of(packageManager, pkg)?.current)
                             run(p.request, p.caller)
                         }
                     }) { Text(stringResource(R.string.app_automation_always)) }
@@ -228,6 +240,9 @@ class AutomationActivity : ComponentActivity() {
 
     /** Where the result goes: the caller's own PendingIntent, else a broadcast to the package Android named, else nowhere. */
     private class Reply(private val pendingIntent: PendingIntent?, private val broadcastTo: String?) {
+        /** Whether the request's answer leaves Locus. */
+        val goesOut: Boolean get() = pendingIntent != null || broadcastTo != null
+
         fun send(context: android.content.Context, result: AutomationResult) {
             val fill = Intent(AutomationContract.ACTION_RESULT)
                 .putExtra(AutomationContract.EXTRA_STATUS, result.status.wire)

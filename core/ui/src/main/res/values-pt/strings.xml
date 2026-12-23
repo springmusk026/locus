@@ -81,6 +81,9 @@
     <string name="ui_ssh_auth_none_warning">O Locus não envia chave nem senha e responde a qualquer pedido de login com uma resposta vazia. Só para máquinas descartáveis ou de teste: qualquer pessoa que alcance esta máquina pode entrar da mesma forma. A chave do host ainda é verificada.</string>
     <string name="ui_ssh_key_paste">Cole a chave privada (formato OpenSSH)</string>
     <string name="ui_ssh_key_saved">Chave privada (salva — cole para substituir)</string>
+    <string name="ui_mcp_sign_in_title">Entrar em %1$s?</string>
+    <string name="ui_mcp_sign_in_message">O servidor em %1$s usa %2$s para o login. O servidor poderá fazer com sua conta nesse site tudo o que você permitir nessa página. Continue somente se conhecer os dois.</string>
+    <string name="ui_mcp_sign_in_open">Abrir navegador</string>
     <string name="ui_ssh_key_passphrase">Frase secreta da chave (se houver)</string>
     <string name="ui_ssh_password_saved">Senha (salva — digite para substituir)</string>
     <string name="ui_telegram_subtitle">Notificações e resultados de tarefas agendadas do seu próprio bot.</string>

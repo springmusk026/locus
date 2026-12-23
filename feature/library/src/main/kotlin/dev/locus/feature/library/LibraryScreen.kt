@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.ui.McpSignInSheet
 import dev.locus.core.designsystem.shownChatTitle
 import dev.locus.core.designsystem.rememberTypedSecret
 import dev.locus.core.model.SettingsDestination
@@ -455,6 +456,7 @@ private fun ConnectorsTab(
         KeySheet(entry to secretName, value, { value = it }, ui, actions)
     }
     ToolReviewHost(library, toolChanges, ui, actions)
+    McpSignInSheet(viewModel.consent, onCancel = actions.cancelSignIn)
     ui.removing?.let { entry -> RemoveConnectorSheet(entry, ui, actions) }
 }
 

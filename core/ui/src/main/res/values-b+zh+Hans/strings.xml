@@ -73,6 +73,9 @@
     <string name="ui_ssh_auth_none_warning">Locus 不会发送密钥或密码，对任何登录提示都回复空内容。仅适用于临时或沙盒主机：任何能访问这台主机的人都可以用同样的方式登录。仍会校验主机密钥。</string>
     <string name="ui_ssh_key_paste">粘贴私钥（OpenSSH 格式）</string>
     <string name="ui_ssh_key_saved">私钥（已保存，粘贴可替换）</string>
+    <string name="ui_mcp_sign_in_title">在 %1$s 登录？</string>
+    <string name="ui_mcp_sign_in_message">%1$s 上的服务器使用 %2$s 登录。你在该页面允许的任何操作，该服务器都可以用你在那里的账号执行。仅在你了解这两个网站时才继续。</string>
+    <string name="ui_mcp_sign_in_open">打开浏览器</string>
     <string name="ui_ssh_key_passphrase">密钥口令（如有）</string>
     <string name="ui_ssh_password_saved">密码（已保存，输入可替换）</string>
     <string name="ui_telegram_subtitle">来自你自己的机器人的通知和定时任务结果。</string>

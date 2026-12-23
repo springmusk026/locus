@@ -1,5 +1,7 @@
 package dev.locus.core.data.mcp
 
+import dev.locus.core.agent.mcp.SignInAddresses
+import dev.locus.core.agent.mcp.SignInPage
 import dev.locus.core.agent.AgentErrorPhrase
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -16,6 +18,19 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/**
+ * Asks the user before their browser opens a sign-in page on another site than the MCP server's: returns once they
+ * go on, and is cancelled when they don't.
+ */
+fun interface SignInConsent {
+    suspend fun ask(page: SignInPage)
+
+    companion object {
+        /** For a caller with no one to ask: such a sign-in doesn't start. */
+        val None = SignInConsent { error("No one to confirm the sign-in page with.") }
+    }
+}
 
 /**
  * Signs in to an MCP server in the user's browser. The MCP spec requires a localhost or HTTPS
@@ -47,9 +62,10 @@ class McpSignIn @Inject constructor(
     }
 
     /** Runs the whole browser sign-in and stores the session under [secretName]. */
-    suspend fun signIn(serverUrl: String, secretName: String) = signInLock.withLock {
+    suspend fun signIn(serverUrl: String, secretName: String, consent: SignInConsent) = signInLock.withLock {
         withContext(Dispatchers.IO) {
             val discovery = oauth.discover(serverUrl) ?: throw McpAuthException(AgentErrorPhrase.MCP_NO_SIGN_IN)
+            SignInAddresses.page(serverUrl, discovery)?.let { consent.ask(it) }
             // One registration per authorization server, reused for later sign-ins.
             val clientKey = SecretStore.mcpOAuthClient(discovery.server.issuer)
             val clientId = secrets.get(clientKey) ?: oauth.register(discovery.server, REDIRECT_URI).also { secrets.put(clientKey, it) }

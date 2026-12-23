@@ -101,6 +101,9 @@
     <string name="ui_ssh_key_paste">Paste private key (OpenSSH format)</string>
     <string name="ui_ssh_key_saved">Private key (saved — paste to replace)</string>
     <string name="ui_ssh_key_passphrase">Key passphrase (if any)</string>
+    <string name="ui_mcp_sign_in_title">Sign in at %1$s?</string>
+    <string name="ui_mcp_sign_in_message">The server at %1$s uses %2$s for sign-in. Whatever you allow on that page, the server can do with your account there. Go on only if you know both.</string>
+    <string name="ui_mcp_sign_in_open">Open browser</string>
     <string name="ui_ssh_password_saved">Password (saved — type to replace)</string>
 
     <!-- Telegram sheet (TelegramSheet.kt). -->

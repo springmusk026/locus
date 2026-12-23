@@ -137,6 +137,7 @@
     <string name="app_automation_run_once">Run once</string>
     <string name="app_automation_asked">%1$s asked Locus to %2$s.</string>
     <string name="app_automation_note">It runs in a new chat with your usual approvals. Locus treats what the app sent as untrusted, so anything that would send or change something outside the phone asks you first.</string>
+    <string name="app_automation_answer_note">When it finishes, its answer is sent to the app that asked.</string>
     <string name="app_automation_deny">Don\'t allow</string>
     <string name="app_automation_never">Never</string>
     <string name="app_automation_always">Always allow</string>
