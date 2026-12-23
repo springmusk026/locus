@@ -249,21 +249,60 @@ From the `initialize` answers in `core/data/src/test/resources/acp/` and the age
 
 Waiting for it would mean waiting up to about two hours for sshd's TCP to give up, with the turn invisible meanwhile. Two copies of the agent in one folder on one session would both write files and the session's history, and Codex refuses the load while the old one holds it. The old one's output can't be read again anyway, so it's stopped, and only when its pid and start still match.
 
-### Keeping the turn alive (not built)
+### Keeping the turn alive
 
-The agent's program could outlive the connection with only what a Linux or macOS machine has: `sh`, `mkfifo`, `nohup`, `tail` and `cat`. Nothing would be installed. It isn't built, because it leaves something running on the user's computer and needs its own decisions first.
+Built 2026-12-23 (#841, step 3). Code: `KeptScripts` (the shell), `KeptTransport` and `KeptLedger` (the phone's side), `KeptStore` (what is saved), `ExternalKept` (the session's side) in `core/data/.../acp/`. The rest of this section says what each part must keep true.
 
-**How it would work.** The agent starts under a small detached shell in `~/.locus-jobs/agents/<chat>/` (mode 700), as [remote commands](remote-execution.md) already do. Its stdin is a FIFO that the shell also holds open, so the agent gets no end of input when Locus goes away. Its stdout goes to a file. Attaching is an SSH channel that runs `tail -c +<offset> -f` on that file and copies complete lines from Locus into the FIFO. Locus keeps the JSON-RPC connection (request ids, the open `session/prompt`, the open permission requests) and only changes what carries it, so the turn goes on, and a permission request waits for the user.
+**What it does.** An agent on an SSH machine runs under a small detached shell, not under the connection. When the connection drops while a turn runs, the agent goes on; Locus attaches again and shows everything it did, and the same turn ends as usual. Only a running turn is kept: an idle chat that loses its connection reconnects as in "What's built" above.
 
-**Tried** on 2026-12-22 on macOS with `/bin/sh` and a fake agent, not a real one and not on Linux: the reader was killed in the middle of a slow answer, the agent went on, and a second reader got exactly the bytes after the first one's offset. Half a line sent before a drop never reached the agent, because `read` only hands on complete lines.
+**On the machine.** Only POSIX `sh` and ordinary tools (`mkfifo`, `nohup`, `tail`, `grep`, `ps` or `/proc`…); nothing is installed. Everything is in `~/.locus-jobs/agents/<chat>/<run>/`, folders 700, files 600:
 
-**To decide and build first:**
+| File | What |
+|---|---|
+| `keep`, `attach`, `stop` | the three scripts, written at the start: fixed text, no secrets, nothing of the user's in them (the agent's command line is an argument of `keep`, as it is of today's shell) |
+| `in`, `to` | FIFOs: from the phone to the feeder, from the feeder to the agent |
+| `out`, `err` | the agent's stdout and stderr, appended |
+| `got`, `beat`, `turn` | the last line handed to the agent; a counter that goes up with everything heard from the phone; the running turn's request id |
+| `pid`, `prog`, `att` | the keeper, the agent and the attached channel, each by pid and start (as `RemoteProgram`), so a pid used again (after a reboot) is never taken for them |
+| `why`, `end` | how the agent ended and `out`'s size then |
 
-- **Exactly once.** A line Locus wrote just before the drop may or may not have arrived. The copying side has to count the lines it handed on, and Locus sends again only those after the count. Without this an "Allow" could be lost or given twice.
-- **An end.** An agent nobody comes back to must stop by itself after a set time, and before the next one starts for the same chat. How long is the user's call: a sleeping phone may be away for hours.
-- **What stays on the disk.** The output file holds the conversation and grows with the turn. It needs a size limit and has to be deleted with the session.
-- **Android ending Locus.** Attaching after that also needs the offset and the open request ids to be saved. Until then, that case stays with `session/load`.
-- **Consent.** Today, leaving the chat ends everything on the computer. This would change that, so the chat has to say it, with a way to stop the agent.
+- **keep** opens `in` for reading and writing (so it never sees an end of input), runs the *feeder* (`in` to the agent) and the agent (`"$SHELL" -lc 'cd … && agent'`, as without this), and every 10 s looks at what may stop it (below).
+- **attach `<offset>`** runs on an SSH channel: it stops the attach before it, prints `@@locus-attach <run> <got>`, then `out` from the offset on (`tail -c +N -f`), and copies the channel's input to `in`. On stderr it says `@@locus-keep <run> got <n>` as lines are handed on, and `… end <code> <why> <size>` once the agent ended.
+- **stop** stops the attached channel, lets the agent end on its end of input for 2 s, then stops the whole tree as `RemoteAgentScripts.stop` does, and deletes the folder.
+
+**Exactly once.** To the phone: `out` is a file, and the phone asks for it from the byte after the last whole line it took, so a line cut in half comes again whole and none comes twice. To the agent: each line goes as `<number> <length> <json>`. The feeder outlives connections; it hands on only the next number, only when the length is right, then writes it to `got`. A line cut in half (its length is wrong; every attach first ends it with a line break) or sent again (its number was taken) is dropped. Each attach says `got`, and the phone sends what comes after it. The JSON goes as plain ASCII (`\uXXXX`), so lengths are the same in every locale and no shell's `read` can damage a byte.
+
+**One at a time.** An attach takes a lock (`mkdir`), stops the one before it with its children, then takes over; one that finds it was replaced ends. A start for a chat first stops every earlier run of that chat, and starts nothing when it can't. So there are never two agents on one session from one chat.
+
+**An end.** The phone sends a beat every minute while a turn runs. The keeper counts how long it heard nothing:
+
+- a turn runs: the agent is stopped at the user's limit;
+- no turn runs, or the turn's answer is in `out` (a response with its id, not a request): stopped after 3 minutes with no phone;
+- `out` and `err` together pass 256 MB: stopped, phone or not;
+- its folder is gone: stopped.
+
+The time is counted in the keeper's own waits, so a computer that slept doesn't use it up. After the end, `out` waits for the phone for 24 hours, then the folder is deleted; Locus deletes it as soon as it has read it, and when the chat closes or is deleted. A machine that restarted leaves the folder with no keeper: an attach still gets `out` and then `lost`, and any later start on that machine deletes folders without a keeper that are older than two days.
+
+**On the phone.** `KeptTransport` is the agent's `AcpTransport`; it outlives connections, so the JSON-RPC connection, the open `session/prompt` and the open permission requests stay as they are. While the link is down `ExternalChatState.away` is set and the turn stays Working: the chat says that Locus is reconnecting and the agent goes on working, with Try now. It tries at once, then after 1, 2, 4, 8, 15, 30, 60, 120, 120… s; a network switch tries at once. A machine that refuses (its host key, the login) isn't tried again by itself. After the user's limit it stops trying; both leave the chat with its problem and Reconnect, and the run saved, so opening the chat or Reconnect attaches. The foreground service is held as for any turn.
+
+- **Permission requests and questions** stay open. An answer given while the link is down waits on the phone and goes with its number once attached.
+- **Stop** while the link is down: `session/cancel` waits the same way, and the chat says that the agent stops as soon as the machine can be reached. The 10 s until Locus stops the program itself count from there. If the phone never gets back, the limit is the end.
+- **The agent ended meanwhile:** what it wrote comes first. A turn it finished ends as usual. At the limit, the disk limit or after a restart of the machine the turn is a cut turn, said so, and Locus goes on as in "What's built" (`session/load`, Send again).
+
+**Android ending Locus.** With every save of the transcript while a turn is kept, `KeptStore` saves the run: its id, the offset, the lines not confirmed yet, the open requests as they came, the turn's request id and what `initialize` answered. It's a file per chat in no-backup storage, not in the database: a restored backup or another phone never attaches to a run. The transcript has only the save's number (`kept`), and the file holds the last two, so the pair always matches, wherever Android ended Locus. The transcript and the offset are taken together, with no line half applied. Every line to the agent is saved before it's sent, so an answer is never forgotten and asked for again. Opening the chat shows the turn as working and attaches; the open requests show again. Once that turn ended Locus opens the session again (`session/resume` or `load`), which brings the options back. When the run can't be used (no file, more than 4 MB unconfirmed, the machine took more lines than were saved, the folder is gone), the agent is stopped and the chat goes on with `session/load`.
+
+**When a machine can't.** Without `mkfifo` or a FIFO that opens both ways, a home that can be written, `pgrep` or `/proc`, or a `printf` built into `sh` (long lines don't fit a program's arguments), or when the login shell can't run the start (Windows; it's one `echo … | base64 -d | sh`, which fish and csh take), the agent runs as before, with no error. The same with the setting Off.
+
+**Consent.** Settings, SSH machines, "If the connection drops": Off, 1 h, 4 h (the default), 12 h, 24 h, read when an agent starts. The first message to an agent that is kept adds one note to the chat: that it goes on working on that machine without the phone, for how long, and that Stop ends it.
+
+**Why so.**
+
+- `tail -c +N -f`: "+ … relative to the beginning of the file", and on a regular file -f keeps copying "further bytes from the input file when they become available" ([POSIX tail](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/tail.html), read 2026-12-23).
+- POSIX leaves a FIFO opened for reading and writing undefined, "Under Linux, opening a FIFO for read and write will succeed" ([fifo(7)](https://man7.org/linux/man-pages/man7/fifo.7.html), read 2026-12-23), and it works on macOS (tried). The start tries it first.
+- A command started with `&` ignores SIGINT and SIGQUIT ([POSIX shell, 2.12](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html), read 2026-12-23), so an agent's tools started this way can't be interrupted with Ctrl-C's signal unless they set their own; agents stop theirs with TERM and KILL.
+- systemd's `KillUserProcesses` "defaults to yes" and then ends everything of a login session with it ([logind.conf(5)](https://www.freedesktop.org/software/systemd/man/latest/logind.conf.html), read 2026-12-23); distributions that want `nohup` and `tmux` to work turn it off. Where it's on, the agent ends with the connection and the chat goes on with `session/load`.
+
+**What it doesn't do.** A link that dies without a word while the agent is idle keeps the idle agent until the machine's sshd notices, as before: nothing is sent on a timer in an idle chat. A reply over 20,000 characters that was still being written when Android ended Locus keeps the cut that storage made in it. Deleting a chat while its machine can't be reached leaves the agent to the limits above; Locus stops it the next time an agent chat reaches that machine.
 
 ## Signing in
 
