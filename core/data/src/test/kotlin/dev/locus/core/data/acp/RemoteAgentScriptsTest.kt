@@ -35,8 +35,9 @@ class RemoteAgentScriptsTest {
         return out.trim()
     }
 
+    /** A stand-in agent. Its first child starts before the line that says it runs, so it's there once the line is read. */
     private fun started(): RemoteProgram {
-        val p = ProcessBuilder("/bin/sh", "-c", "sh -c '${RemoteAgentScripts.ANNOUNCE}'; sleep 300 & sleep 300; true").start().also { agent = it }
+        val p = ProcessBuilder("/bin/sh", "-c", "sleep 300 & sh -c '${RemoteAgentScripts.ANNOUNCE}'; sleep 300; true").start().also { agent = it }
         return assertNotNull(RemoteProgram.parse(p.inputStream.bufferedReader().readLine())).also {
             assertTrue(it.valid, "$it")
             children = ProcessHandle.of(it.pid).get().descendants().toList()
