@@ -111,6 +111,19 @@ class AgentReplyScreenshots : ScreenshotTest() {
         }
     }
 
+    /** What a cell holds shows whole: a sentence wraps, and a wide formula's column is as wide as it is (#914). */
+    @Test
+    fun chatTableCells() = snap("chat-table-cells", heightDp = 700) {
+        val root = "\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}"
+        androidx.compose.foundation.layout.Column(
+            androidx.compose.ui.Modifier.padding(dev.locus.core.designsystem.Spacing.lg),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(dev.locus.core.designsystem.Spacing.lg),
+        ) {
+            dev.locus.feature.chat.AssistantMarkdown("| Step | Why it's slow |\n|---|---|\n| Install | It downloads every dependency again on each run |\n| Tests | They run twice: in `check` and in `ci:all` |")
+            dev.locus.feature.chat.AssistantMarkdown("| Case | Roots | Note |\n|---|---|---|\n| Two | \$x = $root\$ | real |\n| One | \$x\$ | double |")
+        }
+    }
+
     /** Narration as Markdown, long command titles over two lines with code as code, paths cut in the middle, a long permission. */
     @Test
     fun narrationAndTitles() = snap("agent-narration-titles", heightDp = 1500) {

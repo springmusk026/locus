@@ -36,6 +36,7 @@ import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
+import dev.locus.core.markdown.LocusTable
 import dev.locus.core.markdown.FenceKind
 import dev.locus.core.markdown.MathBlock
 import dev.locus.core.markdown.artifact.ArtifactSandbox
@@ -75,6 +76,7 @@ internal fun MarkdownViewer(text: String, modifier: Modifier = Modifier, notices
             },
             codeBlock = { m -> MarkdownCodeBlock(m.content, m.node, m.typography.code) { code, language, style -> FenceCard(code, language, style) } },
             checkbox = { MarkdownCheckBox(it.content, it.node, it.typography.text) },
+            table = { LocusTable(it) },
         )
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
