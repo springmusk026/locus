@@ -108,6 +108,14 @@ object LimitWords {
         return listOfNotNull(h.name, what, resets).joinToString(" · ")
     }
 
+    /** [h] with a provider's saved name as [providerName] shows it; an agent's name is its own. */
+    fun named(h: LimitHeadline, providerName: (String) -> String): LimitHeadline = when (h) {
+        is LimitHeadline.Window -> h
+        is LimitHeadline.Cap -> h.copy(name = providerName(h.name))
+        is LimitHeadline.Balance -> h.copy(name = providerName(h.name))
+        is LimitHeadline.Reached -> h.copy(name = providerName(h.name))
+    }
+
     /** How [h] reads: critical at a limit or out of balance, caution near one. */
     fun headlineTone(h: LimitHeadline): Tone = when (h) {
         is LimitHeadline.Window -> tone(h.window)

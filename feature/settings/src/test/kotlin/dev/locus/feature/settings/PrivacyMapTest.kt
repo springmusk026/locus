@@ -11,6 +11,7 @@ import dev.locus.core.model.BackupUse
 import dev.locus.core.model.CustomAgent
 import dev.locus.core.model.ModelRef
 import dev.locus.core.model.NetworkDefaults
+import dev.locus.core.model.OwnVoice
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.ProviderNetwork
 import dev.locus.core.model.ProxyConfig
@@ -18,6 +19,7 @@ import dev.locus.core.model.ProxyMode
 import dev.locus.core.model.ReviewerMode
 import dev.locus.core.model.SshHost
 import dev.locus.core.model.TelegramRemoteSettings
+import dev.locus.core.model.VoiceSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -63,6 +65,17 @@ class PrivacyMapTest {
         assertTrue(m.providers[0].isDefault)
         assertEquals("192.168.1.20:11434", m.providers[1].host)
         assertNull(m.providers[2].host)
+    }
+
+    @Test
+    fun `an own voice shows its provider only while it's on and can speak`() {
+        val voice = OwnVoice(on = true, providerId = "o", model = "kokoro")
+        fun shown(own: OwnVoice) = map(AppSettings(providers = listOf(anthropic, ollama), defaultProviderId = "a", voice = VoiceSettings(own = own))).voice?.id
+        assertEquals("o", shown(voice))
+        assertNull(shown(voice.copy(on = false)))
+        assertNull(shown(voice.copy(model = "")))
+        assertNull(shown(voice.copy(providerId = "a")))
+        assertNull(shown(voice.copy(providerId = "gone")))
     }
 
     @Test

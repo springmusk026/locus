@@ -59,4 +59,17 @@ class EffortOfferRulesTest {
         // Saving still marks the settings as past the first migration, as before.
         assertEquals(EffortDefaults.CURRENT, EffortDefaults.saved(settings, previous = a, saved = a).effortDefaults)
     }
+
+    @Test
+    fun `a picked level is the chat's own or a provider's chosen one, never Off or a high nobody chose`() {
+        fun provider(effort: String) = ProviderConfig("p", "Claude", ApiFormat.ANTHROPIC_MESSAGES, "https://api.anthropic.com", "claude-opus-4-8", effort = effort)
+        val none = AppSettings()
+        val chosen = AppSettings(effortChosen = setOf("p"))
+        assertTrue(EffortDefaults.picked(none, provider(""), Effort.LOW))
+        assertFalse(EffortDefaults.picked(chosen, provider("high"), Effort.OFF))
+        assertFalse(EffortDefaults.picked(chosen, provider(""), null))
+        assertFalse(EffortDefaults.picked(none, provider("high"), null))
+        assertTrue(EffortDefaults.picked(chosen, provider("high"), null))
+        assertTrue(EffortDefaults.picked(none, provider("medium"), null))
+    }
 }

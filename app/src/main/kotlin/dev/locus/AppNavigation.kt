@@ -124,7 +124,7 @@ internal object AppNavigation {
             LaunchActions.NEEDS_YOU -> home(backStack, twoPane)
             LaunchActions.WORKSPACE -> openOnce(backStack, WorkspaceRoute())
             LaunchActions.INSIGHTS -> openOnce(backStack, AnalyticsRoute)
-            LaunchActions.USAGE_LIMITS -> openOnce(backStack, UsageLimitsRoute)
+            LaunchActions.USAGE_LIMITS -> openOnce(backStack, UsageLimitsRoute())
             LaunchActions.UPDATES -> openOnce(backStack, SettingsRoute(SettingsDestination.About))
             LaunchActions.MODELS -> openOnce(backStack, SettingsRoute(SettingsDestination.Models))
         }

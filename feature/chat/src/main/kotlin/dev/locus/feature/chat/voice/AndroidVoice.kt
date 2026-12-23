@@ -265,7 +265,7 @@ internal class SystemMouth(
  * while Locus listens and talks. A call takes focus away; voice mode pauses and goes on when it ends.
  * Android 15+ grants focus only to the top app or one with a foreground service, which voice mode is.
  */
-internal class VoiceFocus(context: Context, private val session: () -> VoiceSession?) {
+internal class VoiceFocus(context: Context, private val gained: () -> Unit = {}, private val lost: (transient: Boolean) -> Unit) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
@@ -275,9 +275,9 @@ internal class VoiceFocus(context: Context, private val session: () -> VoiceSess
         .setAcceptsDelayedFocusGain(true)
         .setOnAudioFocusChangeListener({ change ->
             when (change) {
-                AudioManager.AUDIOFOCUS_LOSS -> session()?.focusLost(transient = false)
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> session()?.focusLost(transient = true)
-                AudioManager.AUDIOFOCUS_GAIN -> session()?.focusGained()
+                AudioManager.AUDIOFOCUS_LOSS -> lost(false)
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> lost(true)
+                AudioManager.AUDIOFOCUS_GAIN -> gained()
                 // A notification sound: speech isn't ducked by the system, and a ding isn't worth a pause.
                 else -> Unit
             }
@@ -287,7 +287,7 @@ internal class VoiceFocus(context: Context, private val session: () -> VoiceSess
     /** Asks for focus; a call in progress pauses voice mode until it ends. */
     fun request() {
         when (audio?.requestAudioFocus(request)) {
-            AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> session()?.focusLost(transient = true)
+            AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> lost(true)
             else -> Unit
         }
     }

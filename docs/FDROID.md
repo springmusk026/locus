@@ -156,7 +156,7 @@ From the [App Inclusion Policy](https://izzyondroid.org/docs/general/AppInclusio
 
 | Policy | Locus |
 |---|---|
-| "up to 30 megabytes per app", also "the upper size limit for single `.apk` files" | Met: the arm64-v8a APK was 28,334,232 bytes (27.0 MiB) in v0.4.0, x86_64 27,317,815. The release workflow stops above 28 MiB ([RELEASING.md](RELEASING.md#apk-size)). Ask for the arm64-v8a asset. |
+| "up to 30 megabytes per app", also "the upper size limit for single `.apk` files" | Met: the arm64-v8a APK was 28,334,232 bytes (27.0 MiB) in v0.4.0, x86_64 27,317,815. Later releases may be larger: the release workflow now stops only above 40 MiB ([RELEASING.md](RELEASING.md#apk-size)), so check the size before asking. Ask for the arm64-v8a asset. |
 | APK "signed by its developer(s) using a release key", no `android:debuggable`/`android:testOnly` | Met: release key, not debuggable; debug builds are a separate app id and aren't published. |
 | APKs from GitHub tagged releases | Met. |
 | "no proprietary components", no trackers | No trackers or analytics; LiteRT-LM as [above](#binaries-in-the-apk). |

@@ -27,6 +27,8 @@ The details sheet:
 | Helpers it started | Helper chats whose parent call is in the task |
 | "Locus asked it to finish N open items", when the completion check fired | The check's hidden note in the task's messages (`CompletionCheck`, core/agent) |
 
+Under the fields, **Usage & limits** opens that page at the chat's provider ([ways in](usage-limits.md#ways-in)).
+
 "Share chat" adds a short block after each task, and a scheduled run's notification gets the line under its answer.
 
 ## When a result is out of date

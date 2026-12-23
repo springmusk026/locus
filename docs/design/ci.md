@@ -192,7 +192,12 @@ llama.cpp), so after changing the NDK, run it by hand.
   Cache keys include the job id and a hash of the matrix values, so each Gradle job gets its own
   entry. By default only the default branch writes to the cache; PRs only read from it
   ([cache-read-only](https://github.com/gradle/actions/blob/v6.4.1/docs/setup-gradle.md#using-the-cache-read-only)).
-  Now that main isn't rebuilt on push, the nightly run on main is what refreshes these entries.
+  Every merge refreshes these entries, and so does the nightly run ([below](#each-merge-runs-on-main)).
+- The matrix holds only the jobs' names; what each one runs comes from the `changes` job's `specs`
+  output. The hash in the cache key covers the matrix values, so when the tasks sat in the matrix, any
+  edit to them gave the job a new key. It then restored whichever job had saved last. On 2026-12-23
+  adding a field for `check_tests_ran.py` (#881) did that to `unit-tests` and `screenshots`: both read
+  the `play` job's cache, and cached tasks in `unit-tests` fell from 276-280 of 860 to 98.
 - Lint analysis tasks are incremental and cacheable
   ([AGP 7.0: lint tasks can be UP-TO-DATE](https://developer.android.com/build/releases/past-releases/agp-7-0-0-release-notes#lint-behavior-changes)).
   Their results come from the build cache for modules a PR doesn't touch.
@@ -222,17 +227,47 @@ API (`gh api …/pulls/N/files`). It needs no third-party action. The Gradle job
 `if: needs.changes.outputs.code == 'true'`. A Markdown file anywhere else, such as a `NOTICE.md` or a
 skill, counts as code.
 
-## Main is not rebuilt on push
+## Each merge runs on main
 
-There is no `push` trigger. Main only receives squash merges of PR heads that were tested up to date
-with main. When a squash merge is made from a head that already contains main, its tree is exactly
-the tree that head had, and CI already ran on that tree. Building main again would repeat the same
-work with the same inputs.
+A push to main (docs-only ones aside) runs the four usual PR jobs: `unit-tests`, `screenshots`, `lint` and
+`debug-apk`. The reason is the cache. A PR can read Gradle caches only from its own runs and from main
+([restrictions](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)),
+and setup-gradle writes them only on main. From #146 to 2026-12-23 only the nightly run did, so every PR
+compiled and tested again whatever had merged since. On the morning of 2026-12-23 a PR for the update test
+(#882) and one for the app's backups (#885) each took the same 280 of 860 `unit-tests` tasks from the cache.
 
-This relies on the merge tooling: it merges only green PRs that are up to date with main. GitHub
-does not enforce this for this repository, because there is no branch protection or ruleset that
-requires up-to-date branches. A merge made by hand from a stale branch, or with a merge or rebase
-commit, gives main a tree no run has seen. Two runs on main cover that:
+Measured on the 373 successful PR runs from 2026-11-28 to 2026-12-23 that ran both jobs and whose cached commit
+is on main, by how many code commits main had gained since that commit:
+
+| Code commits since the cache | Runs | `unit-tests`, median | `lint`, median | The slower of the two, median |
+|---|---|---|---|---|
+| 0 | 16 | 563 s | 522 s | 590 s |
+| 1-2 | 26 | 642 s | 601 s | 717 s |
+| 3-5 | 44 | 696 s | 656 s | 774 s |
+| 6-10 | 84 | 720 s | 674 s | 795 s |
+| 11-20 | 115 | 763 s | 721 s | 833 s |
+| 21 or more | 88 | 835 s | 725 s | 850 s |
+
+These are different PRs on shared runners, not the same PR twice, and single runs vary by minutes. More than
+half the runs were 11 or more commits behind; a run per merge should keep most within 5, so expect one to two
+minutes off a typical PR, and more off one that touches few modules (a workflow-only PR on the cached commit:
+114 s and 99 s). A PR that changes a core module still tests everything that depends on it.
+
+Splitting `unit-tests` in two was considered and not done: `lint` takes nearly as long, both halves would
+compile the same modules, and the merged coverage bound needs a third job after them.
+
+- A merge doesn't cancel the run before it. GitHub keeps one run going and only the newest waiting one, so
+  a burst of merges makes two runs, not ten. The event is part of the concurrency group's name, so a merge
+  can't push out a waiting nightly run.
+- It is also a check of the merged tree. A PR is merged on its own green run without being brought up to
+  date first ([below](#only-the-jobs-a-change-needs)), so main can hold a combination no PR run saw.
+- Runner time is free: standard runners cost nothing in a public repository
+  ([billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)). The rule was set
+  when the repository had run out of minutes.
+- Caches share 10 GB per repository, and GitHub removes the entries unused for longest first. A run
+  writes new build-cache and transform entries (about 0.3 to 0.6 GB a job) and reuses the dependency ones.
+
+Two more runs on main:
 
 - **Nightly** (`schedule`, 02:00 UTC): the full suite on main, the Play build included, but only when
   main's head differs from the commit the last successful nightly run checked (the
@@ -248,7 +283,7 @@ commit, gives main a tree no run has seen. Two runs on main cover that:
 
 Nothing depends on a CI artifact from main. Releases build their own APKs from the tag
 (`release.yml`, a full `assembleRelease` with R8 and the kept-names check). The README badge shows
-the latest run on main, which is now the nightly run.
+the latest run on main, a merge's or the nightly one.
 
 ## Only the jobs a change needs
 
@@ -266,7 +301,7 @@ Gradle jobs its files can affect. The `changes` job lists the PR's files and bui
 Build setup is `gradle/`, any `*.gradle.kts`, `build-logic/`, `gradle.properties` and `ci.yml`; it
 runs everything. Logic in core modules can't change what a screen draws, and a missing keep rule in
 other modules is still caught by R8 in the nightly run and in every release build (`release.yml`).
-Nightly and manual runs run all six. A matrix job skipped with `if:` would still start a runner and
+Nightly and manual runs run all six; a merge to main runs unit-tests, screenshots, lint and debug-apk. A matrix job skipped with `if:` would still start a runner and
 bill a minute, which is why the matrix itself is filtered.
 
 Robolectric (unit-tests and screenshots) fetches its `android-all` jars from Maven Central into

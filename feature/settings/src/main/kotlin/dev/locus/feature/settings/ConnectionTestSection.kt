@@ -27,7 +27,10 @@ import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.color
 import dev.locus.core.llm.CheckOutcome
 import dev.locus.core.llm.CheckResult
+import dev.locus.core.llm.ConnectionProblem
 import dev.locus.core.model.ProviderConfig
+import dev.locus.core.ui.UsageLink
+import dev.locus.core.ui.UsageTarget
 import dev.locus.core.ui.asString
 
 /**
@@ -57,8 +60,12 @@ internal fun ConnectionTestSection(
         // Why the button is off; a result from before stays below it.
         if (block != null) SupportingText(stringResource(block.textRes))
         TestResults(config, state)
+        // Out of credit or rate limited: what's left is on Usage & limits, at this provider.
+        if (state is ConnectionTestState.Done && state.report.checks.any { it.problem in LIMIT_PROBLEMS }) UsageLink(UsageTarget(config.id))
     }
 }
+
+private val LIMIT_PROBLEMS = setOf(ConnectionProblem.QUOTA, ConnectionProblem.RATE_LIMITED)
 
 @Composable
 private fun TestResults(config: ProviderConfig, state: ConnectionTestState) {

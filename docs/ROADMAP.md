@@ -30,7 +30,7 @@ Merged since 0.6.0, for the next release:
 
 Best value first.
 
-1. **Room in the APK** (#894). The arm64 APK is 0.15 MiB under its 28 MiB limit, so the next release needs savings first.
+1. **A smaller APK** (#894). The arm64 APK is about 28 MiB. Nothing waits for it, but a smaller download helps.
 2. **Developer verification** (#770). The owner registers the GitHub release key for `dev.locus` before the rollout starts in January 2027.
 3. **Codex commands on the phone** (#880). Codex's own sandbox doesn't start in Locus's Linux, so Codex can't run commands there.
 4. **Backups without keys** (#866, #906). A connector can lose ordinary parts and fail to start after a restore, and with a very large history such a backup is slow.

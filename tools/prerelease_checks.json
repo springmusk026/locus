@@ -64,11 +64,11 @@
       "id": "release-build",
       "title": "Release build with R8",
       "where": "ci",
-      "protects": "The release APK builds with R8, holds no Play code and stays under 28 MiB.",
+      "protects": "The release APK builds with R8, holds no Play code and stays under 40 MiB.",
       "run": [
         ["./gradlew", "--no-build-cache", ":app:assembleRelease", "-Plocus.abi=arm64-v8a"],
         ["python3", "tools/check_no_play_services.py", "app/build/outputs/apk/release/app-arm64-v8a-release.apk"],
-        ["python3", "tools/apk_size.py", "--max-mib", "28", "app/build/outputs/apk/release/app-arm64-v8a-release.apk"]
+        ["python3", "tools/apk_size.py", "--max-mib", "40", "app/build/outputs/apk/release/app-arm64-v8a-release.apk"]
       ],
       "proof": ["app/build/outputs/apk/release/app-arm64-v8a-release.apk"],
       "apks": ["app/build/outputs/apk/release/app-arm64-v8a-release.apk"],

@@ -333,7 +333,7 @@ internal fun SettingsScreen(
             SettingsPage.Logins -> SavedLoginsRoute(onBack = back)
             SettingsPage.Network -> NetworkRoute(onBack = back)
             SettingsPage.Battery -> BatteryRoute(onBack = back)
-            SettingsPage.Voice -> VoiceRoute(onBack = back)
+            SettingsPage.Voice -> VoiceRoute(onBack = back, onOpenModels = { open(SettingsPage.Models) })
             SettingsPage.Appearance -> AppearanceRoute(onBack = back)
             SettingsPage.Automation -> AutomationRoute(onBack = back)
             SettingsPage.Phone -> PhoneRoute(onBack = back)

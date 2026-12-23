@@ -1846,4 +1846,24 @@
     <string name="settings_ssh_drop_section">Si se corta la conexión</string>
     <string name="settings_ssh_drop_off">No</string>
     <string name="settings_ssh_drop_note">Cuánto tiempo sigue un agente de programación con su turno en el ordenador sin el teléfono. Locus se reconecta y muestra lo que hizo. Las solicitudes de permiso te esperan. Se aplica la próxima vez que se inicie un agente. No: el turno termina con la conexión.</string>
+    <string name="settings_voice_own_section">Voz</string>
+    <string name="settings_voice_phone_title">La voz del teléfono</string>
+    <string name="settings_voice_phone_subtitle">La voz y el motor elegidos arriba.</string>
+    <string name="settings_voice_own_title">Tu propia voz</string>
+    <string name="settings_voice_own_subtitle">Una voz generada por IA de un proveedor que agregaste, con tu clave. Las respuestas leídas en voz alta se envían a ese proveedor, que puede cobrarte por ellas.</string>
+    <string name="settings_voice_own_provider">Proveedor</string>
+    <string name="settings_voice_own_add">Agregar un proveedor o servidor de voz</string>
+    <string name="settings_voice_own_provider_note">Cualquier servicio, o un servidor tuyo, que ofrezca voz en el formato de OpenAI (/audio/speech). No todos los proveedores lo hacen.</string>
+    <string name="settings_voice_own_model">Modelo de voz</string>
+    <string name="settings_voice_own_model_note">Su ID, tal como lo escribe el proveedor.</string>
+    <string name="settings_voice_own_name">Nombre de la voz</string>
+    <string name="settings_voice_own_name_note">De la lista de voces del proveedor. Déjalo vacío si el modelo solo tiene una.</string>
+    <string name="settings_voice_own_note">Se usa en la lectura en voz alta y el modo de voz, también en chats con agentes de programación. Los chats con un modelo en este teléfono usan siempre la voz del teléfono. Antes se quitan las contraseñas y claves que Locus reconoce. Si la voz falla, sigue la del teléfono. Locus no puede ver cuánto cuesta la voz, así que no aparece en Estadísticas ni en los presupuestos; consúltalo con tu proveedor.</string>
+    <string name="settings_voice_sample">Reproducir una muestra</string>
+    <string name="settings_voice_sample_stop">Detener</string>
+    <string name="settings_voice_sample_text">Hola. Así suena Locus con esta voz.</string>
+    <string name="settings_voice_sample_incomplete">Elige un proveedor y escribe su modelo de voz para probarla.</string>
+    <string name="settings_voice_sample_played">La voz funciona.</string>
+    <string name="settings_privacy_own_voice_title">Respuestas leídas en voz alta</string>
+    <string name="settings_privacy_own_voice_body">La lectura en voz alta y el modo de voz envían lo que dicen a %1$s (%2$s) para convertirlo en voz, sin las contraseñas y claves que Locus reconoce. Los chats con un modelo en este teléfono no lo hacen.</string>
 </resources>

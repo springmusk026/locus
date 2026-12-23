@@ -73,6 +73,26 @@ class PendingRestoreTest {
     }
 
     @Test
+    fun `a restored database's run chats are checked anew, and a rollback brings the old note back`() = runTest {
+        val root = tmp.newFolder()
+        val app = DirsContext(root, attached = true)
+        app.getDatabasePath(DatabaseBackup.NAME).apply { parentFile.mkdirs(); writeText("old db") }
+        val note = dev.locus.core.data.tasks.RunChatsChecked(app).also { it.markDone() }
+        assertTrue(note.done())
+        val before = PendingRestore.forApp(app)
+        stage(before.staged)
+        before.markReady()
+
+        val restore = PendingRestore.forApp(DirsContext(root, attached = false))
+        assertTrue(restore.apply())
+        assertFalse(dev.locus.core.data.tasks.RunChatsChecked(app).done(), "the backup's database wasn't checked")
+
+        assertFalse(restore.confirmDatabase(pause = {}) { error("can't open") })
+        assertFalse(PendingRestore.forApp(DirsContext(root, attached = false)).apply())
+        assertTrue(dev.locus.core.data.tasks.RunChatsChecked(app).done(), "the old database was")
+    }
+
+    @Test
     fun `a rolled back restore puts the staged deletes back`() {
         val root = tmp.newFolder()
         val app = DirsContext(root, attached = true)

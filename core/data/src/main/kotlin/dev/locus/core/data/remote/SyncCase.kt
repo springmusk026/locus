@@ -4,10 +4,10 @@ package dev.locus.core.data.remote
  * What one [SyncUp] does about names that differ only in case (#832; docs/design/remote-execution.md, "Names that
  * differ only in case"). On a machine whose disk ignores case, `Foo.kt` and `foo.kt` are one file. "Suspects" are the
  * paths with a part spelled differently from another known or phone path's with the same fold; with none (the normal
- * case) nothing here asks the machine anything.
+ * case) nothing here asks the machine anything. A name only the machine spells otherwise is found by [SyncLookup].
  *
  * 1. [renames]: a known file or folder renamed on the phone in case only is renamed so on the machine.
- * 2. [blockAliases]: a phone file the machine would store under another spelling isn't uploaded ([blocked]).
+ * 2. [blockAliases], [block]: a phone file the machine would store under another spelling isn't uploaded ([blocked]).
  * 3. [rounds]: two phone files differing only in case are never uploaded at once, as their part files would be one.
  * 4. [spared]: a known path such a file aliases to is never deleted for it.
  */
@@ -50,9 +50,16 @@ internal class SyncCase(
         suspects = current
     }
 
-    /** Blocks the phone's suspect files the machine spells otherwise; returns every phone path blocked. */
-    suspend fun blockAliases(): Set<String> {
-        for (path in scan.files.keys.filter { it in suspects }) blockIfAlias(path)
+    /**
+     * Blocks the phone's suspect files the machine spells otherwise, unless that is only what the phone turned into
+     * another kind, which goes first ([SyncKinds.recased]); returns every phone path blocked.
+     */
+    suspend fun blockAliases(kinds: SyncKinds): Set<String> {
+        for (path in scan.files.keys.filter { it in suspects }) {
+            val alias = names.spell(path) as? RemoteNames.Spelling.Alias
+            if (alias != null && kinds.recased(path, alias)) names = fresh
+            blockIfAlias(path)
+        }
         return blocked.toSet()
     }
 
@@ -103,13 +110,16 @@ internal class SyncCase(
 
     private suspend fun blockIfAlias(path: String): Boolean {
         val alias = names.spell(path) as? RemoteNames.Spelling.Alias
-        if (alias != null) {
-            blocked += path
-            // Never known under a name the machine doesn't have: it can't lead to a delete.
-            if (files.containsKey(path)) forget(path)
-            aliasedTo += alias.actual + path.removePrefix(alias.asked)
-        }
+        if (alias != null) block(path, alias)
         return alias != null
+    }
+
+    /** Leaves phone file [path] out: the machine would store it as [alias]. */
+    fun block(path: String, alias: RemoteNames.Spelling.Alias) {
+        blocked += path
+        // Never known under a name the machine doesn't have: it can't lead to a delete.
+        if (files.containsKey(path)) forget(path)
+        aliasedTo += alias.actual + path.removePrefix(alias.asked)
     }
 
     /** (old spelling, new spelling) for each known path gone from the phone that the phone has under another spelling. */

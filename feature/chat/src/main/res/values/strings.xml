@@ -394,6 +394,7 @@
     <string name="chat_thought_hide">Hide reasoning</string>
     <string name="chat_thought_show">Show reasoning</string>
     <string name="chat_thought_thinking">Thinking · %1$ds</string>
+    <string name="chat_thought_thinking_minutes">Thinking · %1$dm %2$ds</string>
     <!-- ChatProjectSheet -->
     <string name="chat_project_title">Projects</string>
     <string name="chat_project_subtitle">This chat\'s project</string>
@@ -2222,6 +2223,7 @@
     <string name="chat_command_test">Ask to run the project\'s tests and fix what fails</string>
     <string name="chat_command_init">Ask to write or update the project\'s AGENTS.md</string>
     <string name="chat_command_context">What fills the model\'s context: system prompt, tools, memory, history</string>
+    <string name="chat_command_usage">What\'s left: spend, balances and plan limits</string>
     <string name="chat_command_context_external">How full the agent\'s context is, as it reports it</string>
     <string name="chat_command_review_prompt">Review the uncommitted changes in this project: look at them with git_inspect, then list the problems you find (bugs, missing tests, unclear code), most serious first, each with its file and line. Don\'t change anything yet.</string>
     <string name="chat_command_test_prompt">Find this project\'s tests with project_info and run them. If any fail, find the cause, fix it and run the tests again until they pass, then tell me what you changed.</string>
@@ -2889,4 +2891,5 @@
     <string name="external_notice_kept_limit">The agent was stopped: it had worked without the phone for as long as you allow</string>
     <string name="external_notice_kept_disk">The agent was stopped: its output took too much space on the computer</string>
     <string name="agent_voice_ssh_away">%1$s\'s computer can\'t be reached. It may still be working there. Reconnect to try again.</string>
+    <string name="chat_own_voice_failed">%1$s Using the phone\'s voice.</string>
 </resources>

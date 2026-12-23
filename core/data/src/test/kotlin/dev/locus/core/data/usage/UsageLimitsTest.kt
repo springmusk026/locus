@@ -130,6 +130,20 @@ class UsageLimitsTest {
     }
 
     @Test
+    fun `a provider's own limit is worth a word from 80 percent, when reached, or out of balance`() {
+        fun cap(left: Double) = row("or", ProviderBalance(left = listOf(Money(left, "USD")), cap = Money(10.0, "USD"), asOf = now))
+        assertNull(nearLimit(row("a"), now))
+        assertNull(nearLimit(cap(2.5), now))
+        assertIs<LimitHeadline.Cap>(nearLimit(cap(1.8), now))
+        // A plain balance has no share to judge; an exhausted one does.
+        assertNull(nearLimit(row("ds", ProviderBalance(left = listOf(Money(0.5, "USD")), asOf = now)), now))
+        assertIs<LimitHeadline.Balance>(nearLimit(row("ds", ProviderBalance(left = listOf(Money(0.0, "USD")), exhausted = true, asOf = now)), now))
+        // A limit reached, until it resets.
+        assertEquals(LimitHeadline.Reached("cg", now + hour), nearLimit(row("cg", hit = LimitHit(now - hour, now + hour)), now))
+        assertNull(nearLimit(row("cg", hit = LimitHit(now - 2 * hour, now - hour)), now))
+    }
+
+    @Test
     fun `the headline is worked out again when a limit resets or goes stale`() {
         assertNull(nextLimitChange(listOf(row("a")), emptyList(), now))
         // The earliest of a reached limit's reset, a key cap's reset and an agent window's reset.

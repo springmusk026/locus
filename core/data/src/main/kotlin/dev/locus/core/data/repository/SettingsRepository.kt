@@ -113,6 +113,7 @@ class SettingsRepository @Inject constructor(
                 recentModels = s.recentModels.filterNot { it.providerId == id },
                 effortChosen = s.effortChosen - id,
                 pickerModels = s.pickerModels - id,
+                voice = if (s.voice.own.providerId == id) s.voice.copy(own = dev.locus.core.model.OwnVoice()) else s.voice,
             )
         }
         secrets.put(SecretStore.providerKey(id), null)
