@@ -2575,6 +2575,7 @@
     <string name="chat_quote_reply">引用回复</string>
     <string name="chat_quote_added">已添加引用</string>
     <string name="chat_quote_full">一条消息最多可以引用 %1$d 段内容。</string>
+    <string name="chat_quote_rewind_left_out">部分待发送的引用已移除：一条消息最多可以引用 %1$d 段内容。</string>
     <string name="chat_quote_shortened_notice">段落较长：只引用了开头和结尾。</string>
     <string name="chat_quote_shortened">已缩短</string>
     <string name="chat_quote_shortened_counts">已缩短：省略了中间的 %1$s 个字符，共保留 %2$s 个。</string>

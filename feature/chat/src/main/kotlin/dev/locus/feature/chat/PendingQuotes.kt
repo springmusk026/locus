@@ -93,10 +93,19 @@ internal class PendingQuotes(
         store.update(chatId, inMemory) { list -> list.map { if (it.id == id) it.copy(comment = comment.trim()) else it } }
     }
 
-    /** Adds [list] after what waits (a rewound message's), as many as fit, each with an id of its own. */
-    fun put(list: List<QuotedPassage>) {
-        if (list.isEmpty()) return
-        store.update(chatId, inMemory) { now -> (now + list.map { it.copy(id = UUID.randomUUID().toString()) }).take(QuotedReplies.MAX_QUOTES) }
+    /**
+     * Puts a rewound message's [list] back, each with an id of its own: before what waits, since the message's words number
+     * its quotes from 1 (#865). Says how many of the waiting ones no longer fit and were dropped, the newest first.
+     */
+    fun putBack(list: List<QuotedPassage>): Int {
+        if (list.isEmpty()) return 0
+        var dropped = 0
+        store.update(chatId, inMemory) { now ->
+            val all = list.map { it.copy(id = UUID.randomUUID().toString()) } + now
+            dropped = (all.size - QuotedReplies.MAX_QUOTES).coerceAtLeast(0)
+            all.dropLast(dropped)
+        }
+        return dropped
     }
 
     /** [sent] went with a message: they leave the composer; one quoted meanwhile stays. */

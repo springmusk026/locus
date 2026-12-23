@@ -2841,6 +2841,7 @@
     <string name="chat_quote_reply">Citar resposta</string>
     <string name="chat_quote_added">Citação adicionada</string>
     <string name="chat_quote_full">Uma mensagem pode citar até %1$d trechos.</string>
+    <string name="chat_quote_rewind_left_out">Algumas citações pendentes foram removidas: uma mensagem pode citar até %1$d trechos.</string>
     <string name="chat_quote_shortened_notice">Trecho longo: só o início e o fim foram citados.</string>
     <string name="chat_quote_shortened">Encurtada</string>
     <string name="chat_quote_shortened_counts">Encurtada: %1$s caracteres do meio foram omitidos para ficar com %2$s no total.</string>

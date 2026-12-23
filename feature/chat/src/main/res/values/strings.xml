@@ -2778,6 +2778,7 @@
     <string name="chat_quote_reply">Quote reply</string>
     <string name="chat_quote_added">Quote added</string>
     <string name="chat_quote_full">A message can quote up to %1$d passages.</string>
+    <string name="chat_quote_rewind_left_out">Some waiting quotes were removed: a message can quote up to %1$d passages.</string>
     <string name="chat_quote_shortened_notice">Long passage: only its start and end were quoted.</string>
     <string name="chat_quote_shortened">Shortened</string>
     <string name="chat_quote_shortened_counts">Shortened: %1$s characters from the middle were left out, to keep %2$s in all.</string>

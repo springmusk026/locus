@@ -61,7 +61,7 @@ internal fun capabilitiesOf(p: ChatProvider, id: String, lists: Map<String, Mode
  * [fit] is what the model lacks ([Fit.lacks]); the screen says it in its language ([fitReason]).
  * [suggestion] is a model the user has picked before (favourites, recents, backups, then each
  * provider's default) known to serve it, [suggestionProvider] its provider's saved name, shown in the app's
- * language ([suggestionText]). [text] is what was typed, given back on Cancel.
+ * language ([suggestionText]). [text] is what was typed, given back on Cancel, [spoken] in voice mode.
  */
 internal data class SendWarning(
     val model: String,
@@ -70,6 +70,7 @@ internal data class SendWarning(
     val suggestionTitle: String? = null,
     val text: String = "",
     val suggestionProvider: String? = null,
+    val spoken: Boolean = false,
 ) {
     /** The suggested model, with its provider's name ([providerName]) when there is one: "GPT-5.2 (En este teléfono)". */
     fun suggestionText(resources: Resources): String? = suggestionTitle?.let { title ->
