@@ -956,6 +956,7 @@
     </plurals>
     <string name="chat_receipt_models">模型</string>
     <string name="chat_receipt_tokens">令牌</string>
+    <string name="chat_receipt_tokens_estimated">其中约 %1$s 由 Locus 估算</string>
     <string name="chat_receipt_cost">费用</string>
     <string name="chat_receipt_cost_unknown">未知：models.dev 没有列出这些模型的价格</string>
     <string name="chat_receipt_cost_estimate">%1$s · 按 models.dev 价格估算</string>

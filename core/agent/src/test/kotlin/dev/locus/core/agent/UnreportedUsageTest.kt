@@ -106,7 +106,7 @@ class UnreportedUsageTest {
     fun `a final report closes its request - counted when the next key completes, and a later break is estimated on its own`() {
         val bill = TokenUsage(5_000, 400)
         val completes = AttemptSpend().apply { seen(ChatEvent.UsageSoFar(bill, final = true)) }
-        assertEquals(listOf(AttemptSpend.Billed(bill)), completes.abandoned(request))
+        assertEquals(listOf(Billed(bill)), completes.abandoned(request))
 
         val breaks = AttemptSpend().apply {
             seen(ChatEvent.UsageSoFar(bill, final = true))
@@ -114,7 +114,7 @@ class UnreportedUsageTest {
         }
         val billed = breaks.billed(request)
         assertEquals(2, billed.size)
-        assertEquals(AttemptSpend.Billed(bill), billed[0])
+        assertEquals(Billed(bill), billed[0])
         assertEquals(UsageEstimate.of(request, 40), billed[1].usage)
         assertNull(billed[1].reported, "wholly estimated")
     }
@@ -125,15 +125,15 @@ class UnreportedUsageTest {
             seen(ChatEvent.TextDelta("x".repeat(8)))
             seen(ChatEvent.UsageSoFar(TokenUsage(0, 0), final = true))
         }
-        assertEquals(listOf(AttemptSpend.Billed(UsageEstimate.of(request, 8), reported = null)), none.billed(request))
-        assertEquals(listOf(AttemptSpend.Billed(UsageEstimate.of(request, 8), reported = null)), none.abandoned(request))
+        assertEquals(listOf(Billed(UsageEstimate.of(request, 8), reported = null)), none.billed(request))
+        assertEquals(listOf(Billed(UsageEstimate.of(request, 8), reported = null)), none.abandoned(request))
 
         val first = TokenUsage(900, 0)
         val open = AttemptSpend().apply {
             seen(ChatEvent.UsageSoFar(first))
             seen(ChatEvent.TextDelta("x".repeat(400)))
         }
-        assertEquals(listOf(AttemptSpend.Billed(TokenUsage(900, 100), reported = first)), open.billed(request))
+        assertEquals(listOf(Billed(TokenUsage(900, 100), reported = first)), open.billed(request))
         assertEquals(emptyList(), open.abandoned(request), "an open report is the completing request's own")
 
         val replaced = AttemptSpend().apply {
@@ -141,7 +141,7 @@ class UnreportedUsageTest {
             seen(ChatEvent.TextDelta("x".repeat(400)))
             seen(ChatEvent.UsageSoFar(TokenUsage(900, 320), final = true))
         }
-        assertEquals(listOf(AttemptSpend.Billed(TokenUsage(900, 320))), replaced.billed(request))
+        assertEquals(listOf(Billed(TokenUsage(900, 320))), replaced.billed(request))
     }
 
     @Test
@@ -153,7 +153,7 @@ class UnreportedUsageTest {
             seen(ChatEvent.TextDelta("x".repeat(400)))
             seen(ChatEvent.UsageSoFar(first, final = true, partial = true))
         }
-        val raised = listOf(AttemptSpend.Billed(TokenUsage(900, 100), reported = first))
+        val raised = listOf(Billed(TokenUsage(900, 100), reported = first))
         assertEquals(raised, short.billed(request))
         assertEquals(raised, short.abandoned(request), "also when another key then answered")
 
@@ -163,7 +163,7 @@ class UnreportedUsageTest {
             seen(ChatEvent.TextDelta("x".repeat(400)))
             seen(ChatEvent.UsageSoFar(thinking, final = true, partial = true))
         }
-        assertEquals(listOf(AttemptSpend.Billed(thinking)), long.billed(request))
+        assertEquals(listOf(Billed(thinking)), long.billed(request))
     }
 
     @Test
@@ -174,7 +174,7 @@ class UnreportedUsageTest {
             seen(ChatEvent.UsageSoFar(TokenUsage(820, 0)))
         }
         // The first gave way to the second, whose final bill closed it; the third's open report is the completing one's.
-        assertEquals(listOf(AttemptSpend.Billed(TokenUsage(810, 30))), spend.abandoned(request))
+        assertEquals(listOf(Billed(TokenUsage(810, 30))), spend.abandoned(request))
     }
 
     // ---- Through the adapters ---------------------------------------------------------------------------------------

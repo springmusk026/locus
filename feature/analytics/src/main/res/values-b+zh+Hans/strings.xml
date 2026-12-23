@@ -23,6 +23,7 @@
     <string name="analytics_tokens_cached">%1$d%% 已缓存</string>
     <string name="analytics_tokens_cache">缓存：读取 %1$s · 写入 %2$s</string>
     <string name="analytics_tokens_cache_estimated">其中 %1$s 为 Gemini 的写入，按提示词大小估算，因为 Google 不报告这些写入。</string>
+    <string name="analytics_tokens_estimated">其中约 %1$s 令牌是 Locus 的估算，对应提供商报告用量前就中断的请求。</string>
     <string name="analytics_tokens_cache_1h">缓存：读取 %1$s · 写入 %2$s（其中 1 小时缓存 %3$s）</string>
     <string name="analytics_tokens_thinking">其中思考 %1$s</string>
     <string name="analytics_tokens_chart_day">每日令牌数，共 %1$s</string>

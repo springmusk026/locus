@@ -41,7 +41,7 @@ class AnalyticsScreenshots : ScreenshotTest() {
         to = now,
         bucketDays = 1,
         buckets = buckets,
-        tokens = TokenTotals(input = 1_065_000, output = 271_000, cacheRead = 668_000, cacheWrite = 120_000, reasoning = 84_000),
+        tokens = TokenTotals(input = 1_065_000, output = 271_000, cacheRead = 668_000, cacheWrite = 120_000, reasoning = 84_000, estimated = 12_400),
         requests = 148,
         replyMedianMs = 6_400,
         replyP95Ms = 41_000,

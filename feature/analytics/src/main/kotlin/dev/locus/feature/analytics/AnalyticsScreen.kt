@@ -288,6 +288,10 @@ private fun TokensCard(report: AnalyticsReport, modifier: Modifier = Modifier) {
         if (t.reasoning > 0) {
             SupportingText(stringResource(R.string.analytics_tokens_thinking, compactCount(t.reasoning)), Modifier.padding(top = Spacing.xs), style = LocusType.mono)
         }
+        // Requests that broke off before the provider said what they used are in the counts from Locus's estimate.
+        if (t.estimated > 0) {
+            SupportingText(stringResource(R.string.analytics_tokens_estimated, compactCount(t.estimated)), Modifier.padding(top = Spacing.xs))
+        }
         val buckets = report.buckets
         BarChart(
             values = buckets.map { listOf(it.tokens.input.toFloat(), it.tokens.output.toFloat()) },

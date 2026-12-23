@@ -125,6 +125,7 @@ internal class ReflectionPass(
                 scope = projects.scopeOf(conversation),
                 // The chat's own view of its history, so this pass reads the chat's cached prefix.
                 coldClearing = settings.clearColdToolResults,
+                onStopped = { usage.record(dev.locus.core.model.UsageSource.REFLECTION, conversation.id, it.providerId, it.model, it.usage, null) },
             ),
             ids = { UUID.randomUUID().toString() },
         )

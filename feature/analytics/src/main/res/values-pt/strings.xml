@@ -23,6 +23,7 @@
     <string name="analytics_tokens_cached">%1$d%% em cache</string>
     <string name="analytics_tokens_cache">cache: %1$s lidos · %2$s gravados</string>
     <string name="analytics_tokens_cache_estimated">%1$s das gravações são do Gemini, estimadas pelo tamanho do prompt porque o Google não as informa.</string>
+    <string name="analytics_tokens_estimated">Cerca de %1$s destes tokens são uma estimativa do Locus, de solicitações interrompidas antes de o provedor informar o uso.</string>
     <string name="analytics_tokens_cache_1h">cache: %1$s lidos · %2$s gravados (%3$s por 1 h)</string>
     <string name="analytics_tokens_thinking">dos quais %1$s de raciocínio</string>
     <string name="analytics_tokens_chart_day">Tokens por dia, %1$s no total</string>

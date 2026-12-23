@@ -2597,6 +2597,12 @@ class AgentRunner @Inject constructor(
             window = directory.reportedWindow(config, current),
         )
 
+    /** Records a request of [conversationId] that was billed without a reply to show it, one a Stop cut off included. */
+    private suspend fun recordAttempt(conversationId: String, event: AgentEvent.AttemptBilled) {
+        val source = if (event.summary) dev.locus.core.model.UsageSource.COMPACTION else dev.locus.core.model.UsageSource.CHAT
+        usage.record(source, conversationId, event.providerId, event.model, event.usage, null)
+    }
+
     /** How the loop runs [turn]: its limits, checks, approvals, budget, compaction and project, each read as the turn starts. */
     private suspend fun turnConfig(conversationId: String, turn: Turn, inputs: LoopInputs): AgentConfig {
         val readOnly = turn.readOnly
@@ -2622,6 +2628,7 @@ class AgentRunner @Inject constructor(
             chatReadOnly = turnReadOnly(conversationId, compare),
             escalate = workflowPlan?.let { plan -> { tool, args -> dev.locus.core.agent.workflow.WorkflowScope.escalation(plan, tool, args) } },
             reviewer = inputs.reviewer,
+            onStopped = { recordAttempt(conversationId, it) },
             // "What was sent": keeps a reference to the request (no copy, no serialising), in memory only.
             onRequest = { request, replyId -> sent.record(conversationId, inputs.served.model, inputs.served.provider, request, replyId) },
             // Stored with each reply, so Insights knows exactly which model answered.
@@ -2863,7 +2870,7 @@ class AgentRunner @Inject constructor(
                 // A summary started in the background that wasn't used was billed: it counts like any other.
                 is AgentEvent.SummaryUnused -> usage.record(dev.locus.core.model.UsageSource.COMPACTION, conversationId, event.providerId, event.model, event.usage, event.durationMs)
                 // A failed attempt the provider billed (#529): recorded as the chat's, with no reply to show it.
-                is AgentEvent.AttemptBilled -> usage.record(dev.locus.core.model.UsageSource.CHAT, conversationId, event.providerId, event.model, event.usage, null)
+                is AgentEvent.AttemptBilled -> recordAttempt(conversationId, event)
                 is AgentEvent.Finished -> finished(event.outcome)
                 else -> Unit
             }

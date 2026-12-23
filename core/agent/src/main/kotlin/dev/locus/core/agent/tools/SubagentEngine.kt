@@ -740,6 +740,7 @@ class SubagentEngine(
                 // Over its own token budget: the step that crossed it runs all its calls, then the helper stops
                 // there, never mid-step (a cancel would answer its calls as cancelled by the user).
                 endAfterStep = { events.overBudget },
+                onStopped = { events.on(it) },
                 // The parent's task budget: the helper's requests count toward it, and once it's reached the
                 // helper stops at its next step boundary (after its current step) and reports what it had.
                 // Only the parent's run pauses to ask the user.
@@ -846,13 +847,16 @@ class SubagentEngine(
         /**
          * Adds a request's [usage] to the run's and the turn's tokens and to its cost; returns the run's total. Every
          * request checks the helper's limit, a summary's too (often its largest), so the run ends after its current
-         * step rather than at its next counted reply (#529).
+         * step rather than at its next counted reply (#529). What Locus estimated of it (a failed attempt's usage) goes
+         * with [estimate]'s, so the tokens the row shows are only what the provider reported.
          */
         private fun count(usage: dev.locus.core.model.TokenUsage, model: String?): Long {
             val used = TaskBudget.budgetTokens(usage)
-            val total = run.tokens.addAndGet(used)
-            if (total + run.estimated.get() >= limits.tokenBudget) overBudget = true
-            turn.tokens.addAndGet(used)
+            val estimated = usage.estimated.toLong().coerceIn(0, used)
+            val total = run.tokens.addAndGet(used - estimated)
+            if (total + run.estimated.addAndGet(estimated) >= limits.tokenBudget) overBudget = true
+            turn.tokens.addAndGet(used - estimated)
+            turn.estimated.addAndGet(estimated)
             run.spent(usage, model)
             // Shown as the helper's running total; the budget is per run (a continuation gets a fresh one).
             run.update { it.copy(tokens = run.baseTokens + total, spend = run.baseSpend + run.spend) }

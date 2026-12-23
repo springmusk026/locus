@@ -589,6 +589,12 @@ data class TokenUsage(
      * request, never counted in [context]. Null when none ran.
      */
     val serverCompaction: TokenUsage? = null,
+    /**
+     * How many of [input] + [output] are Locus's estimate, because the provider never reported them (a request that
+     * broke off, #858): a part of the counts above, not an addition. 0 when the provider reported them all. Gemini 4's
+     * estimated cache writes aren't in it: they're told apart by model (core/llm `GeminiCacheWrites.estimated`).
+     */
+    val estimated: Int = 0,
 ) {
     val context: Int get() = input + output
 

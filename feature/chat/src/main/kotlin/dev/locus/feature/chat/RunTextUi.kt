@@ -462,6 +462,7 @@ internal fun receiptTokens(resources: Resources, r: TaskReceipt): String = listO
     resources.getString(R.string.chat_reply_meta_in, RunBudget.compactTokens(r.tokens.input)),
     resources.getString(R.string.chat_reply_meta_out, RunBudget.compactTokens(r.tokens.output)),
     r.tokens.cachedPercent?.let { resources.getString(R.string.chat_reply_meta_cached, it) },
+    r.tokens.estimated.takeIf { it > 0 }?.let { resources.getString(R.string.chat_receipt_tokens_estimated, RunBudget.compactTokens(it)) },
 ).joinToString(" · ")
 
 /** Each helper with its cost and model ([TaskReceipts.helpersLabel]). */

@@ -155,6 +155,7 @@ object TaskReceipts {
             output = billed.sumOf { it.output.toLong() },
             cacheRead = billed.sumOf { it.cacheRead.toLong() },
             requests = billed.size,
+            estimated = billed.sumOf { it.estimated.toLong() },
         )
         val prices = counted.map { (r, u) -> price(r.providerId, r.model)?.cost(u) }
         val cost = costOf(prices)?.copy(writesEstimated = counted.any { (r, u) -> r.writesEstimated(u) })
@@ -414,6 +415,7 @@ object TaskReceipts {
         "${RunBudget.compactTokens(r.tokens.input)} in",
         "${RunBudget.compactTokens(r.tokens.output)} out",
         r.tokens.cachedPercent?.let { "$it% cached" },
+        r.tokens.estimated.takeIf { it > 0 }?.let { "about ${RunBudget.compactTokens(it)} estimated by Locus" },
     ).joinToString(" · ")
 
     /**

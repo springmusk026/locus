@@ -87,6 +87,11 @@ class EarlySummaryTest {
             }
             when (val next = (if (summary) summaryQueue else mainQueue).removeFirst()) {
                 is Throwable -> throw next
+                // The provider's whole bill, then the failure (core/llm `reportingBill`).
+                is Billed -> {
+                    emit(ChatEvent.UsageSoFar(next.usage, final = true))
+                    throw LlmException("server error", retryable = true)
+                }
                 is AssistantTurn -> emit(ChatEvent.Completed(next))
                 else -> error("bad script")
             }
@@ -242,6 +247,7 @@ class EarlySummaryTest {
         val estimate = unused.usage!!
         assertEquals(770 + Compaction.estimateTokens("renamed") + Compaction.estimateTokens(PROMPT), estimate.input)
         assertEquals(0, estimate.output)
+        assertEquals(estimate.input, estimate.estimated, "marked as Locus's estimate")
         assertTrue(events.indexOf(unused) < events.indexOfFirst { it is AgentEvent.Finished })
         val expected = listOf(TokenUsage(720, 50), done.usage!!, estimate).sumOf { TaskBudget.budgetTokens(it) }
         assertEquals(expected, budget.meter().tokens)
@@ -262,6 +268,30 @@ class EarlySummaryTest {
         // The task budget counts it with the run's own requests.
         val expected = listOf(TokenUsage(720, 50), done.usage!!, summary.usage!!).sumOf { TaskBudget.budgetTokens(it) }
         assertEquals(expected, budget.meter().tokens)
+    }
+
+    @Test
+    fun `an attempt that failed after it was billed is counted once, whether the summary is then used or not`() = runTest {
+        val failed = TokenUsage(710, 90)
+        fun spent(vararg usage: TokenUsage) = usage.sumOf { TaskBudget.budgetTokens(it) }
+
+        // Due at the second step: the run waits for the second attempt and uses it.
+        val used = RunBudget(TaskBudget(tokens = 1_000_000))
+        val waits = Split(listOf(call("c1", "web_search", 720), call("c2", "touch", 760), done), listOf(Billed(failed), summary), summaryDelay = 1)
+        val events = loop(waits, Store().apply { messages += task }, budget = used).run(conversation, listOf(task)).toList()
+        assertEquals(1, events.count { it is AgentEvent.Compacted })
+        val billed = events.filterIsInstance<AgentEvent.AttemptBilled>().single()
+        assertEquals(failed, billed.usage)
+        assertTrue(billed.summary)
+        assertEquals(spent(TokenUsage(720, 50), TokenUsage(760, 50), done.usage!!, failed, summary.usage!!), used.meter().tokens)
+
+        // The run ends while the second attempt is still to come.
+        val unused = RunBudget(TaskBudget(tokens = 1_000_000))
+        val ends = Split(listOf(call("c1", "touch", 720), done), listOf(Billed(failed), summary), summaryDelay = 1)
+        val short = loop(ends, Store().apply { messages += task }, budget = unused).run(conversation, listOf(task)).toList()
+        assertEquals(listOf(failed), short.filterIsInstance<AgentEvent.AttemptBilled>().map { it.usage })
+        val dropped = short.filterIsInstance<AgentEvent.SummaryUnused>().single().usage!!
+        assertEquals(spent(TokenUsage(720, 50), done.usage!!, failed, dropped), unused.meter().tokens)
     }
 
     @Test
@@ -332,16 +362,35 @@ class EarlySummaryTest {
     fun `stopping the run mid-summary cancels it and leaves storage as it was`() = runTest {
         val model = Split(listOf(call("c1", "touch", 720), call("c2", "touch", 720), done), listOf(summary), summaryDelay = 100 * STEP_MS)
         val store = Store().apply { messages += task }
-        val job = launch { loop(model, store).run(conversation, listOf(task)).toList() }
+        val budget = RunBudget(TaskBudget(tokens = 1_000_000))
+        val job = launch { loop(model, store, budget = budget).run(conversation, listOf(task)).toList() }
         advanceTimeBy(STEP_MS + 1)
         runCurrent()
         assertEquals(1, model.summaryRequests.size)
         job.cancel()
         job.join()
         assertTrue(model.summaryCancelled)
+        // The step, and the summary's prompt once, from its estimate; the step after it hadn't started answering.
+        val prompt = 770 + Compaction.estimateTokens("renamed") + Compaction.estimateTokens(PROMPT)
+        assertEquals(TaskBudget.budgetTokens(TokenUsage(720, 50)) + prompt, budget.meter().tokens)
+        assertEquals(prompt.toLong(), budget.meter().estimatedTokens)
         assertTrue(store.messages.none { m -> m.parts.any { it is Part.Checkpoint } })
         // What a restart rebuilds is the stored transcript, untouched.
         assertEquals(store.messages, Compaction.modelContext(store.messages))
+    }
+
+    @Test
+    fun `stopping the run while it waits for the summary counts the summary once`() = runTest {
+        val model = Split(listOf(call("c1", "touch", 720), call("c2", "touch", 760), done), listOf(summary), summaryDelay = 100 * STEP_MS)
+        val budget = RunBudget(TaskBudget(tokens = 1_000_000))
+        val job = launch { loop(model, Store().apply { messages += task }, budget = budget).run(conversation, listOf(task)).toList() }
+        advanceTimeBy(3 * STEP_MS)
+        runCurrent()
+        assertEquals(2, model.mainRequests.size, "due: the run waits")
+        job.cancel()
+        job.join()
+        val prompt = 770 + Compaction.estimateTokens("renamed") + Compaction.estimateTokens(PROMPT)
+        assertEquals(listOf(TokenUsage(720, 50), TokenUsage(760, 50)).sumOf { TaskBudget.budgetTokens(it) } + prompt, budget.meter().tokens)
     }
 
     @Test

@@ -215,8 +215,9 @@ class SubagentRunner @Inject constructor(
     }
 
     override fun attemptBilled(state: SubagentState, event: dev.locus.core.agent.AgentEvent.AttemptBilled) {
+        val source = if (event.summary) dev.locus.core.model.UsageSource.COMPACTION else dev.locus.core.model.UsageSource.HELPER
         scope.launch {
-            usage.record(dev.locus.core.model.UsageSource.HELPER, state.agentId, event.providerId, event.model, event.usage, null)
+            usage.record(source, state.agentId, event.providerId, event.model, event.usage, null)
         }
     }
 

@@ -311,6 +311,15 @@ class TaskReceiptsTest {
     }
 
     @Test
+    fun `tokens Locus estimated are said to be, apart from the reported ones`() {
+        assertFalse("estimated" in TaskReceipts.tokensLabel(build().single()))
+        val brokeOff = TaskReceipts.Usage("p", "claude-x", TokenUsage(5_000, 400, estimated = 5_400), start + 70_000, UsageSource.CHAT)
+        val r = build(side = listOf(brokeOff)).single()
+        assertEquals(5_400, r.tokens.estimated)
+        assertTrue(TaskReceipts.tokensLabel(r).endsWith("about 5.4k estimated by Locus"), TaskReceipts.tokensLabel(r))
+    }
+
+    @Test
     fun `a failing check wins over passing ones`() {
         val failing = path + listOf(
             msg("a3", Role.ASSISTANT, 241_000, Part.ToolCall("c9", "run_command", """{"command":"pytest"}""")),
