@@ -326,7 +326,7 @@ this tree's release build (with R8) over it, and looks again:
 - the chat and its reply are there, and a new message carries the earlier ones;
 - the model still works, with the saved key (the script's own model server sees the same one);
 - the scheduled task is there and on, and the theme is the one picked;
-- Locus didn't crash.
+- Locus didn't crash or freeze (Android's crash and ANR logs).
 
 It runs weekly, on demand (Actions → Update test → Run workflow), and on PRs that change
 `core/database/schemas` or the test itself. After a release, move `FROM_TAG` on.
@@ -334,7 +334,7 @@ It runs weekly, on demand (Actions → Update test → Run workflow), and on PRs
 `tools/update_test.py` drives the app from outside with `uiautomator dump` and `input`, because a release
 build can't be instrumented by the debug test APK. It finds things by their English labels, so a renamed
 label on setup, home, Tasks or Appearance needs a change there. It accepts only an `emulator-NNNN` serial:
-it removes Locus first. `--lose-data` clears the app after the update, and the run must then fail.
+it removes Locus first. `--lose-data` clears the app after the update, and the run must then fail (at home, the first check).
 
 Both APKs are signed with a key made for the run, since Android only updates an app when the signatures
 match. So the real release signature isn't tested, nor the in-app updater, arm64, or what the script

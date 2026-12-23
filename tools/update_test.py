@@ -17,6 +17,7 @@ import argparse
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -260,8 +261,14 @@ def check_data(phone, model):
 
 
 def crashes(phone):
-    log = phone.adb("logcat", "-b", "crash", "-d", check=False)
-    return [line for line in log.splitlines() if f"Process: {PACKAGE}," in line or f">>> {PACKAGE} <<<" in line]
+    """Locus's crashes (Kotlin and native) and its freezes (ANRs), since the logs were cleared."""
+    log = phone.adb("logcat", "-b", "crash", "-d")
+    found = [line for line in log.splitlines() if f"Process: {PACKAGE}," in line or f">>> {PACKAGE} <<<" in line]
+    return found + [line for line in phone.adb("logcat", "-b", "events", "-d").splitlines() if "am_anr" in line and PACKAGE in line]
+
+
+def stopped(*_):
+    raise AssertionError("Stopped from outside: out of time")
 
 
 def main():
@@ -277,6 +284,10 @@ def main():
 
     os.makedirs(args.out, exist_ok=True)
     phone, model = Phone(args.serial, args.out), FakeModel()
+    # A phone tunnelled to localhost can carry an emulator's serial, so the device itself is asked too.
+    if "1" not in [phone.adb("shell", "getprop", name).strip() for name in ("ro.boot.qemu", "ro.kernel.qemu")]:
+        parser.error(f"{args.serial} doesn't say it's an emulator")
+    signal.signal(signal.SIGTERM, stopped)  # `timeout` in CI: still write down what was on screen
     phone.adb("logcat", "-b", "all", "-c", check=False)
     log = open(os.path.join(args.out, "logcat.txt"), "wb")
     logcat = subprocess.Popen(["adb", "-s", args.serial, "logcat", "-b", "all", "-v", "threadtime"], stdout=log)
@@ -297,7 +308,7 @@ def main():
             phone.adb("shell", "pm", "clear", PACKAGE)
         check_data(phone, model)
         if crashes(phone):
-            raise AssertionError("Locus crashed during the run: " + "; ".join(crashes(phone)))
+            raise AssertionError("Locus crashed or froze during the run: " + "; ".join(crashes(phone)))
         print("The update kept everything.")
     except Exception:
         phone.save_screen("failed")
@@ -307,6 +318,8 @@ def main():
         print("model requests:", len(model.requests))
         raise
     finally:
+        phone.adb("shell", "wm", "size", "reset", check=False)
+        phone.adb("shell", "wm", "density", "reset", check=False)
         logcat.terminate()
         logcat.wait()
         log.close()

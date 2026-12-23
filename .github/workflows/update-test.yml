@@ -18,7 +18,8 @@ on:
 
 concurrency:
   group: update-test-${{ github.ref }}
-  cancel-in-progress: true
+  # A manual run before a release and the weekly one don't cancel each other.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -91,7 +92,7 @@ jobs:
           arch: x86_64
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: timeout 12m python3 tools/update_test.py --serial emulator-5554 --old build/update-test/apks/old.apk --new build/update-test/apks/new.apk --out build/update-test/logs
+          script: timeout -k 30s 12m python3 -u tools/update_test.py --serial emulator-5554 --old build/update-test/apks/old.apk --new build/update-test/apks/new.apk --out build/update-test/logs
 
       # The screens are saved as text (uiautomator's XML), never as pictures.
       - name: Upload the logs
