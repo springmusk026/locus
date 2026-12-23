@@ -1694,4 +1694,15 @@
     <string name="settings_models_retirement_backup">%2$s 上的备用模型 %1$d。%3$s</string>
     <string name="settings_extras_retirement_helper">%1$s 上的辅助模型。%2$s</string>
     <string name="settings_extras_retirement_helper_reviewer">%1$s 上的辅助模型，安全审查器也使用它。%2$s</string>
+    <plurals name="settings_backup_scope_projects">
+        <item quantity="other">%1$d 个项目</item>
+    </plurals>
+    <plurals name="settings_backup_scope_chats">
+        <item quantity="other">%1$d 个对话</item>
+    </plurals>
+    <string name="settings_backup_scope_and">%1$s和%2$s</string>
+    <string name="settings_privacy_backup_not_in">备用模型，%1$s中除外</string>
+    <string name="settings_privacy_backup_same_only">在%1$s中，仅作为使用%2$s的对话的备用模型</string>
+    <string name="settings_models_backup_scope">项目和对话可以关闭或限制这些备用模型。</string>
+    <string name="settings_models_backup_scope_count">目前在%1$s中受限。</string>
 </resources>

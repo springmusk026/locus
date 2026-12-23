@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.designsystem.CardGroup
@@ -40,7 +41,7 @@ internal fun ProviderDestinationRow(p: ModelDestination, onClick: () -> Unit) {
         subtitle = listOfNotNull(
             p.proxy?.let { summaryJoin(where, stringResource(R.string.settings_privacy_models_proxy, it)) } ?: where,
             stringResource(R.string.settings_privacy_models_balance).takeIf { p.balance },
-        ).joinToString("\n"),
+        ).plus(backupScopeLines(LocalResources.current, p.backupScopes, providerName(p.config.name))).joinToString("\n"),
         titleMaxLines = 2,
         subtitleMaxLines = Int.MAX_VALUE,
         onClick = onClick,

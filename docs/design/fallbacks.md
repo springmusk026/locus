@@ -135,6 +135,23 @@ Fallbacks apply to the user's chats and scheduled runs. Helpers (sub-agents), ti
 and compaction don't use the chain, but they do use key pools, which sit below every request. A
 summary written during a task runs on whichever model is serving the run, a backup included.
 
+### Per project and chat (#850)
+
+The list is one default for all chats. A project, and a single chat, can say how much of it applies (`BackupUse`):
+
+| Choice | What a failed run may move to |
+| --- | --- |
+| Use my list (default, never stored) | The whole list, as above |
+| Same provider only | Only the list's models on the chat's own provider (the same provider entry, by id) |
+| None | Nothing: the reply fails |
+
+- **The stricter one applies** (`BackupRules.effective`). A chat can narrow what its project allows, never widen it, so a sensitive project can't be opened up from one of its chats. In a project chat the default reads "Same as project", and a looser option is disabled with the reason.
+- **Read as each turn starts** (`TurnBackups.of`, the only place that builds a turn's chain). So scheduled and triggered runs, workflows, plan runs, resumed approvals, Telegram and voice mode follow their chat and its project. A chat moved into a project follows the new project; a branch keeps the source chat's own choice. On-device chats have no backups under any choice, and helpers still don't use the chain.
+- **Not backup models:** another API key of the same provider (key pools), and Anthropic's server-side fallback (below), which stays in the same provider and request. Both work under every choice.
+- **Where it's kept.** `AppSettings.projectBackupUse` and `chatBackupUse`, maps by id, so the database didn't change. Backups carry them with the settings. An entry goes with its project or chat, also when a scheduled task's old run chats are cleared. A name this version doesn't know reads as None. They aren't sealed: they only narrow a list the user made, which isn't sealed either.
+- **When a reply fails.** If the error is one a backup would have been tried for (`Failover`) and the setting left out at least one backup, the message adds "Backup models are off for this project. Try again, pick another model, or change it in the project's settings." (or the same-provider and chat wordings), and the banner has a button to that setting (`RunFailure.backupLimit`). A scheduled run's notice, Telegram and the receipt say it in English. Nothing is added for a dropped connection, a bad request, an on-device chat, or with no backup set up.
+- **Where it's set.** The project's editor → Backup models; a chat's + sheet → Backup models. Settings → Models says how many projects and chats narrow the list, and the [privacy map](privacy-map.md) says it on each backup provider's row.
+
 ### Never replay a partial reply
 
 A switch happens at the same clean point the existing retry uses. Errors can arrive at any time,
@@ -226,8 +243,8 @@ because chat replies are priced from the stored reply, which holds one model.
 
 ## Not done
 
-- **A chain per chat.** One default list covers the roadmap's "or as a default". A per-chat list
-  would need a column on conversations and a place in the model sheet.
+- **A chain per chat.** One list covers every chat; a project or chat can narrow it (above) but not have a list of its
+  own.
 - **Context-window fallbacks** (LiteLLM's `context_window_fallbacks`). A 400 for a prompt that's too
   long doesn't switch models (`LlmFailure.CONTEXT_OVERFLOW`): the run summarises and retries the
   step once instead (docs/design/compaction.md).

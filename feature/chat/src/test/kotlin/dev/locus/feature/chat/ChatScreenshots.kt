@@ -591,6 +591,36 @@ class ChatScreenshots : ScreenshotTest() {
         Chat(errorState())
     }
 
+    /**
+     * Out of credit in a project whose backup models are off (#850): the error, why no backup was tried and what to
+     * do, then Details, Switch model, Project settings and Try again.
+     */
+    @Test
+    fun errorBackupsOff() = snap("chat-error-backups-off") {
+        Chat(backupsOffState())
+    }
+
+    /** The same banner in Spanish. */
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+es")
+    fun errorBackupsOffSpanish() = snap("chat-error-backups-off-es") {
+        Chat(backupsOffState())
+    }
+
+    private fun backupsOffState(): ChatUiState {
+        val limit = dev.locus.core.model.BackupLimit(dev.locus.core.model.BackupUse.NONE, byChat = false)
+        val message = "Anthropic: your credit balance is too low to use the API (HTTP 402)."
+        val failure = RunFailure(
+            provider = "Anthropic", model = "claude-opus-5-5", httpStatus = 402, errorCode = "billing_error", requestId = null, responseId = null,
+            at = Fx.T0, rawBody = null, kind = LlmFailure.QUOTA, cause = LikelyCause.USAGE_LIMIT, backupLimit = limit,
+        )
+        return Fx.state(
+            Fx.conversation + ChatItem.User("u3", "Now write a test for it"),
+            title = "Debounce a search field",
+            run = RunState(error = message + dev.locus.core.model.BackupLimit.SEPARATOR + limit.english, failure = failure),
+        )
+    }
+
     /** A Qwen-style model answering twice with only its reasoning (#494): both thoughts, the failure, Try again. */
     @Test
     fun errorReasoningOnly() = snap("chat-error-reasoning-only") {

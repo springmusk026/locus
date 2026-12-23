@@ -48,6 +48,8 @@ internal data class ModelDestination(
     val proxy: String? = null,
     /** In the backup models list, so a chat can be sent here when its own model fails. */
     val fallback: Boolean = false,
+    /** Projects and chats that use backups less or not at all ([BackupScopes]); empty unless [fallback]. */
+    val backupScopes: BackupScopes = BackupScopes(),
     /**
      * Usage & limits reads this provider's balance from its documented endpoint, with its key, on its own host
      * (docs/design/usage-limits.md): when that page opens (at most every 15 minutes) and on its Refresh.
@@ -154,6 +156,7 @@ internal fun privacyMap(
 /** Every provider, the default first, then as Settings → Models lists them. */
 private fun modelDestinations(settings: AppSettings): List<ModelDestination> {
     val fallbackIds = settings.fallbackModels.map { it.providerId }.toSet()
+    val scopes = BackupScopes.of(settings)
     val defaultProxy = settings.network.proxy?.takeIf { it.isValid }
     return settings.providers.map { p ->
         val proxy = when (p.network.proxyMode) {
@@ -168,6 +171,7 @@ private fun modelDestinations(settings: AppSettings): List<ModelDestination> {
             // A model on the phone sends nothing, so nothing goes through a proxy.
             proxy = proxy?.takeIf { p.format != ApiFormat.ON_DEVICE }?.let { "${it.host}:${it.port}" },
             fallback = p.id in fallbackIds,
+            backupScopes = if (p.id in fallbackIds) scopes else BackupScopes(),
             helper = p.id == settings.helperProviderId,
             balance = dev.locus.core.data.usage.BalanceSource.of(p) != null,
         )

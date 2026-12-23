@@ -120,6 +120,7 @@ class ProjectRepository @Inject constructor(
         settings.setProjectRemote(id, null)
         settings.setProjectRules(id, emptyList())
         settings.setShellSnapshots(id, false)
+        settings.setProjectBackupUse(id, dev.locus.core.model.BackupUse.LIST)
         settings.forgetRememberedApprovals(projectId = id)
         withContext(io) { home.removeProject(id) }
     }

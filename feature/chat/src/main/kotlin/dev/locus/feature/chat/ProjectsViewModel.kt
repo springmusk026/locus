@@ -125,6 +125,10 @@ data class ProjectEditorState(
     val rulesSuspended: Int = 0,
     /** "Snapshot before shell commands" (docs/design/shell-snapshots.md); saved as it changes. */
     val shellSnapshots: Boolean = false,
+    /** Which backup models the project's chats may use (docs/design/fallbacks.md, "Per project and chat"); saved as it changes. */
+    val backupUse: dev.locus.core.model.BackupUse = dev.locus.core.model.BackupUse.LIST,
+    /** No backup model is set up in Settings → Models: the row says so. */
+    val noBackups: Boolean = true,
     /** The fields Save stores, as last loaded or saved; null while loading. */
     val savedFields: ProjectFields? = null,
 ) {
@@ -211,6 +215,8 @@ class ProjectEditorViewModel @AssistedInject constructor(
                         rulesSuspended = current?.let { s.projectRules[it]?.count { r -> r.suspended } } ?: 0,
                         remoteHosts = s.sshHosts.filter { it.fingerprint.isNotBlank() }.map { RemoteHostRow(it.id, it.alias, "${it.user}@${it.host}:${it.port}") },
                         shellSnapshots = current != null && current in s.shellSnapshotProjects,
+                        backupUse = dev.locus.core.model.BackupRules.ofProject(s, current),
+                        noBackups = s.fallbackModels.none { ref -> s.providers.any { it.id == ref.providerId } },
                     )
                 }
                 // Linked or unlinked: what the routed tools get changes with it (#574).
@@ -226,6 +232,12 @@ class ProjectEditorViewModel @AssistedInject constructor(
     fun setShellSnapshots(enabled: Boolean) {
         val id = currentId.value ?: return
         viewModelScope.launch { settings.setShellSnapshots(id, enabled) }
+    }
+
+    /** Which backup models the saved project's chats may use; saved at once, and the row follows the settings. */
+    fun setBackupUse(use: dev.locus.core.model.BackupUse) {
+        val id = currentId.value ?: return
+        viewModelScope.launch { settings.setProjectBackupUse(id, use) }
     }
 
     // Where commands run (docs/design/remote-execution.md): explicit, preview-first opt-in per project.

@@ -359,6 +359,8 @@ class ConversationRepository @Inject constructor(
             ),
         )
         messages.insertAll(copies.mapIndexed { i, copy -> copy.toEntity(parentId = copies.getOrNull(i - 1)?.id, copiedFrom = path[i].id) })
+        // The copy uses the backup models the source may (docs/design/fallbacks.md, "Per project and chat").
+        settings.copyChatBackupUse(conversationId, id)
         // Forked mid-step: answer calls that have no result yet, as recovery would, so the new chat can continue.
         val missing = dev.locus.core.agent.recoverTranscript(copies).missingResults
         if (missing.isNotEmpty()) append(Message(UUID.randomUUID().toString(), id, Role.TOOL, missing, now))
@@ -509,15 +511,23 @@ class ConversationRepository @Inject constructor(
     }
 
     /**
-     * What deleted chats [ids] leave outside the database: their "Allow for this chat" approvals, kept browser pages
-     * and on-device caches, and (in the background) the connector pictures no remaining message shows.
+     * What deleted chats [ids] leave outside the database: their "Allow for this chat" approvals, backup choices, kept
+     * browser pages and on-device caches, and (in the background) the connector pictures no remaining message shows.
      */
     suspend fun forgetDeleted(ids: Collection<String>) {
         settings.forgetChatApprovals(ids)
+        forgetBackupUse(ids)
         forgetBrowserPages(ids)
         kvCache?.forget(ids)
         connectorImages?.sweepSoon()
     }
+
+    /**
+     * Drops deleted chats' backup choices ([dev.locus.core.model.AppSettings.chatBackupUse]): with [forgetDeleted], and
+     * for a coding agent's chat, which [dev.locus.core.data.acp.ExternalAgents] deletes without it (an adopted chat may
+     * have had one).
+     */
+    suspend fun forgetBackupUse(ids: Collection<String>) = settings.forgetChatBackupUse(ids)
 
     /**
      * Deletes the on-device KV cache saved for [conversationId] (an edit or a rewind changed what it covers). Only

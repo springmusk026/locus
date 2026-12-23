@@ -2822,4 +2822,29 @@
         <item quantity="one">%1$d file not saved: it holds one of this connector\'s secret values</item>
         <item quantity="other">%1$d files not saved: they hold one of this connector\'s secret values</item>
     </plurals>
+    <string name="chat_backup_off_project">Backup models are off for this project.</string>
+    <string name="chat_backup_same_project">This project only allows backup models from the same provider.</string>
+    <string name="chat_backup_off_chat">Backup models are off for this chat.</string>
+    <string name="chat_backup_same_chat">This chat only allows backup models from the same provider.</string>
+    <string name="chat_backup_next_project">Try again, pick another model, or change it in the project\'s settings.</string>
+    <string name="chat_backup_next_chat">Try again, pick another model, or change it in this chat\'s options.</string>
+    <string name="chat_backup_action_project">Project settings</string>
+    <string name="chat_backup_action_chat">Backup models</string>
+    <string name="chat_backup_title">Backup models</string>
+    <string name="chat_backup_subtitle">Which of your backup models this chat may switch to when its model can\'t answer</string>
+    <string name="chat_backup_use_list">Use my list</string>
+    <string name="chat_backup_use_list_hint">Any of your backup models, in your order</string>
+    <string name="chat_backup_use_same">Same provider only</string>
+    <string name="chat_backup_use_same_hint">Only backup models from the chat\'s own provider</string>
+    <string name="chat_backup_use_none">None</string>
+    <string name="chat_backup_use_none_hint">If the model can\'t answer, the reply fails instead</string>
+    <string name="chat_backup_use_project">Same as project</string>
+    <string name="chat_backup_use_project_hint">This project: %1$s</string>
+    <string name="chat_backup_none_set">You have no backup models yet</string>
+    <string name="chat_backup_keys_note">Another API key of the same provider still works under every choice: it isn\'t a backup model.</string>
+    <string name="chat_backup_chat_note">Applies from this chat\'s next message. A chat can narrow what its project allows, never widen it.</string>
+    <string name="chat_projecteditor_backups">Backup models</string>
+    <string name="chat_projecteditor_backups_row">Backups for this project\'s chats</string>
+    <string name="chat_projecteditor_backups_subtitle">Which of your backup models this project\'s chats may switch to when their model can\'t answer</string>
+    <string name="chat_projecteditor_backups_note">Applies to every chat in the project from its next message, scheduled runs included. A chat can narrow it in its options.</string>
 </resources>

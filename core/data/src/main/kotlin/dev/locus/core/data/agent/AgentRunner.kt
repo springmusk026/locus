@@ -311,7 +311,12 @@ class AgentRunner @Inject constructor(
     private val lastFailures = ConcurrentHashMap<String, dev.locus.core.agent.RunFailure>()
 
     /** The failure to show for [outcome], counted against the chat's last one; null when it wasn't a model failure. */
-    internal suspend fun runFailure(conversationId: String, outcome: Outcome.Failed, provider: dev.locus.core.model.ProviderConfig): dev.locus.core.agent.RunFailure? {
+    internal suspend fun runFailure(
+        conversationId: String,
+        outcome: Outcome.Failed,
+        provider: dev.locus.core.model.ProviderConfig,
+        backupLimit: dev.locus.core.model.BackupLimit? = null,
+    ): dev.locus.core.agent.RunFailure? {
         val error = outcome.error ?: return null
         val served = outcome.providerId?.let { settings.current().provider(it) } ?: provider
         val history = conversations.history(conversationId)
@@ -329,7 +334,7 @@ class AgentRunner @Inject constructor(
             // The window of the model that ran (a backup after a fallback), by the rule compaction and the meter use (#671).
             contextWindow = directory.reportedWindow(served.copy(model = outcome.model ?: served.model), settings.current()),
             overflow = outcome.overflow,
-        )
+        ).copy(backupLimit = backupLimit)
         lastFailures[conversationId] = failure
         return failure
     }
@@ -2177,7 +2182,7 @@ class AgentRunner @Inject constructor(
         // Read once for the turn: the workflow, the reviewer and the model's context all come from the same transcript.
         val history = conversations.history(conversationId)
         val loop = turnLoop(conversationId, turn, history)
-        val events = TurnEvents(conversationId, turn.provider)
+        val events = TurnEvents(conversationId, turn.provider, turn.backups)
         // Each turn starts on its own model: a backup an earlier turn of this job fell back to no longer serves (#765).
         update(conversationId) { it.copy(servedWindow = null, fellBack = false) }
         streamTurn(conversation, loop, events, modelContext(history), resume)
@@ -2195,6 +2200,8 @@ class AgentRunner @Inject constructor(
         val readOnly: Boolean,
         val base: dev.locus.core.model.ProviderConfig,
         val provider: dev.locus.core.model.ProviderConfig,
+        /** The backups it may move to, as the chat and its project allow ([TurnBackups]). */
+        val backups: TurnBackups,
     )
 
     /**
@@ -2216,7 +2223,7 @@ class AgentRunner @Inject constructor(
         val planRun = if (compare == null && !background) planRuns[conversationId] else null
         val base = turnBase(conversationId, conversation, current, planRun, compare) ?: return null
         return readyProvider(conversationId, conversation, base, planRun, compare)?.let { provider ->
-            Turn(conversation, current, background, compare, readOnly, base, provider)
+            Turn(conversation, current, background, compare, readOnly, base, provider, TurnBackups.of(current, base, provider.model, conversation, compare))
         }
     }
 
@@ -2339,7 +2346,7 @@ class AgentRunner @Inject constructor(
         if (turn.compare != null) {
             emptyList()
         } else {
-            FallbackChain.resolve(turn.current, turn.base, turn.provider.model).map { (backup, backupModel) ->
+            turn.backups.chain.map { (backup, backupModel) ->
                 val config = chatProvider(backup, turn.conversation.copy(modelOverride = backupModel))
                 dev.locus.core.agent.FallbackModel(
                     config.id, config.model, FallbackChain.label(config, config.model), directory.capabilities(backup, config.model),
@@ -2476,7 +2483,11 @@ class AgentRunner @Inject constructor(
      * the tool running, notes and notices, and how the turn ended. Also counts the tools it used and
      * whether it completed, for the side jobs after it.
      */
-    private inner class TurnEvents(private val conversationId: String, private val provider: dev.locus.core.model.ProviderConfig) {
+    private inner class TurnEvents(
+        private val conversationId: String,
+        private val provider: dev.locus.core.model.ProviderConfig,
+        private val backups: TurnBackups,
+    ) {
         var toolsUsed = 0
             private set
         var completed = false
@@ -2626,9 +2637,11 @@ class AgentRunner @Inject constructor(
             }
         }
 
-        private suspend fun finished(outcome: Outcome) {
+        private suspend fun finished(reported: Outcome) {
+            // A failure a left-out backup might have saved says so (docs/design/fallbacks.md, "Per project and chat").
+            val outcome = backups.explain(reported)
             // A model failure gets its details and what to try next (docs/design/provider-failures.md).
-            val failure = (outcome as? Outcome.Failed)?.let { runFailure(conversationId, it, provider) }
+            val failure = (outcome as? Outcome.Failed)?.let { runFailure(conversationId, it, provider, backups.limitFor(it.error)) }
             if (outcome == Outcome.Completed) lastFailures.remove(conversationId)
             // Parked: saved before anything else, so a process that dies from here on still finds it.
             val parked = (outcome as? Outcome.Parked)?.let { park(conversationId, it.step) }

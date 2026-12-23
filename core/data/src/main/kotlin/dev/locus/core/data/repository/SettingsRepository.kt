@@ -223,6 +223,29 @@ class SettingsRepository @Inject constructor(
         it.copy(shellSnapshotProjects = if (enabled) it.shellSnapshotProjects + projectId else it.shellSnapshotProjects - projectId)
     }
 
+    /** Which backup models [projectId]'s chats may use ([dev.locus.core.model.BackupRules]); the default removes the entry. */
+    suspend fun setProjectBackupUse(projectId: String, use: dev.locus.core.model.BackupUse) = store.updateData {
+        it.copy(projectBackupUse = dev.locus.core.model.BackupRules.with(it.projectBackupUse, projectId, use))
+    }
+
+    /** Which backup models chat [conversationId] may use, within its project's; the default removes the entry. */
+    suspend fun setChatBackupUse(conversationId: String, use: dev.locus.core.model.BackupUse) = store.updateData {
+        it.copy(chatBackupUse = dev.locus.core.model.BackupRules.with(it.chatBackupUse, conversationId, use))
+    }
+
+    /** A copy of chat [from] (a branch) keeps its backup choice as [to]'s. Nothing is written when [from] has none. */
+    suspend fun copyChatBackupUse(from: String, to: String) {
+        if (current().chatBackupUse[from] == null) return
+        store.updateData { s -> s.chatBackupUse[from]?.let { s.copy(chatBackupUse = s.chatBackupUse + (to to it)) } ?: s }
+    }
+
+    /** Drops the backup choices of deleted chats [conversationIds], in one write, and none when none of them had one. */
+    suspend fun forgetChatBackupUse(conversationIds: Collection<String>) {
+        val ids = conversationIds.toSet()
+        if (current().chatBackupUse.keys.none { it in ids }) return
+        store.updateData { s -> s.copy(chatBackupUse = s.chatBackupUse - ids) }
+    }
+
     /** Lets other apps ask Locus to start tasks (docs/design/android-bridge.md). */
     suspend fun setAutomationEnabled(enabled: Boolean) = store.updateData { it.copy(automationEnabled = enabled) }
 

@@ -205,6 +205,10 @@ fun ProjectEditorRoute(
                     }
                 }
                 item(key = "snapshots-note") { SectionNote(snapshotsNote(), Modifier.padding(top = Spacing.sm)) }
+                // Which backup models its chats may use (docs/design/fallbacks.md, "Per project and chat"): saved as it changes.
+                item(key = "backups-label") { SectionLabel(stringResource(R.string.chat_projecteditor_backups)) }
+                item(key = "backups") { ProjectBackupRow(state.backupUse, state.noBackups, onPick = viewModel::setBackupUse) }
+                item(key = "backups-note") { ProjectBackupNote(state.noBackups) }
                 item(key = "perm-label") { SectionLabel(stringResource(R.string.chat_projecteditor_permissions)) }
                 item(key = "perm-note") {
                     SettingsLink(

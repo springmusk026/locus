@@ -2896,4 +2896,29 @@
         <item quantity="many">%1$d archivos no guardados: contienen uno de los valores secretos de este conector</item>
         <item quantity="other">%1$d archivos no guardados: contienen uno de los valores secretos de este conector</item>
     </plurals>
+    <string name="chat_backup_off_project">Los modelos de respaldo están desactivados en este proyecto.</string>
+    <string name="chat_backup_same_project">Este proyecto solo permite modelos de respaldo del mismo proveedor.</string>
+    <string name="chat_backup_off_chat">Los modelos de respaldo están desactivados en este chat.</string>
+    <string name="chat_backup_same_chat">Este chat solo permite modelos de respaldo del mismo proveedor.</string>
+    <string name="chat_backup_next_project">Vuelve a intentarlo, elige otro modelo o cámbialo en los ajustes del proyecto.</string>
+    <string name="chat_backup_next_chat">Vuelve a intentarlo, elige otro modelo o cámbialo en las opciones de este chat.</string>
+    <string name="chat_backup_action_project">Ajustes del proyecto</string>
+    <string name="chat_backup_action_chat">Modelos de respaldo</string>
+    <string name="chat_backup_title">Modelos de respaldo</string>
+    <string name="chat_backup_subtitle">A cuáles de tus modelos de respaldo puede pasar este chat cuando su modelo no puede responder</string>
+    <string name="chat_backup_use_list">Usar mi lista</string>
+    <string name="chat_backup_use_list_hint">Cualquiera de tus modelos de respaldo, en tu orden</string>
+    <string name="chat_backup_use_same">Solo el mismo proveedor</string>
+    <string name="chat_backup_use_same_hint">Solo modelos de respaldo del proveedor del chat</string>
+    <string name="chat_backup_use_none">Ninguno</string>
+    <string name="chat_backup_use_none_hint">Si el modelo no puede responder, la respuesta falla</string>
+    <string name="chat_backup_use_project">Igual que el proyecto</string>
+    <string name="chat_backup_use_project_hint">Este proyecto: %1$s</string>
+    <string name="chat_backup_none_set">Aún no tienes modelos de respaldo</string>
+    <string name="chat_backup_keys_note">Otra clave de API del mismo proveedor sigue funcionando con cualquier opción: no es un modelo de respaldo.</string>
+    <string name="chat_backup_chat_note">Se aplica desde el próximo mensaje de este chat. Un chat puede limitar lo que permite su proyecto, nunca ampliarlo.</string>
+    <string name="chat_projecteditor_backups">Modelos de respaldo</string>
+    <string name="chat_projecteditor_backups_row">Respaldos para los chats de este proyecto</string>
+    <string name="chat_projecteditor_backups_subtitle">A cuáles de tus modelos de respaldo pueden pasar los chats de este proyecto cuando su modelo no puede responder</string>
+    <string name="chat_projecteditor_backups_note">Se aplica a todos los chats del proyecto desde su próximo mensaje, incluidas las ejecuciones programadas. Un chat puede limitarlo en sus opciones.</string>
 </resources>

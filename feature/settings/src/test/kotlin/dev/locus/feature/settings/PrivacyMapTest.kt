@@ -7,6 +7,7 @@ import dev.locus.core.data.updates.UpdateAvailability
 import dev.locus.core.data.updates.UpdateInfo
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.AppSettings
+import dev.locus.core.model.BackupUse
 import dev.locus.core.model.CustomAgent
 import dev.locus.core.model.ModelRef
 import dev.locus.core.model.NetworkDefaults
@@ -102,6 +103,22 @@ class PrivacyMapTest {
         assertTrue(m.reviewer)
         assertTrue(m.catalog)
         assertEquals(HelperDestination.ChatModel, map(AppSettings(helperAutomatic = false)).helper)
+    }
+
+    @Test
+    fun `a backup provider counts the projects and chats that turned backups off or keep them to one provider`() {
+        val s = AppSettings(
+            providers = listOf(anthropic, ollama),
+            fallbackModels = listOf(ModelRef("o", "qwen")),
+            projectBackupUse = mapOf("p1" to BackupUse.NONE, "p2" to BackupUse.NONE, "p3" to BackupUse.SAME_PROVIDER),
+            chatBackupUse = mapOf("c1" to BackupUse.NONE),
+        )
+        val byId = map(s).providers.associateBy { it.config.id }
+        assertEquals(BackupScopes(offProjects = 2, offChats = 1, sameProjects = 1), byId.getValue("o").backupScopes)
+        // Not a backup: nothing to say.
+        assertTrue(byId.getValue("a").backupScopes.isEmpty)
+        // No project or chat narrows the list: the backup line stays as it was.
+        assertTrue(map(s.copy(projectBackupUse = emptyMap(), chatBackupUse = emptyMap())).providers.first { it.config.id == "o" }.backupScopes.isEmpty)
     }
 
     @Test

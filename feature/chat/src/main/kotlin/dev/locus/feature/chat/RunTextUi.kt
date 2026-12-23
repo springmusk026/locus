@@ -16,6 +16,7 @@ import dev.locus.core.data.agent.RunNote
 import dev.locus.core.data.agent.RunState
 import dev.locus.core.llm.ChatGptErrors
 import dev.locus.core.llm.LlmErrorText
+import dev.locus.core.model.BackupLimit
 import dev.locus.core.model.ModelNames
 import dev.locus.core.model.ReceiptModel
 import dev.locus.core.model.TaskOutcome
@@ -139,13 +140,16 @@ internal fun overflowInWords(resources: Resources, o: ContextOverflowText): Stri
  * its English; else as it came. Ids go to the Details table either way ([failureMessageInWords]).
  */
 internal fun runErrorInWords(resources: Resources, error: String, failure: RunFailure?, note: RunNote? = null, inWords: Boolean = true): String {
+    // The backup setting's sentence core adds after the error (core/data TurnBackups) is worded from the data instead.
+    val limit = failure?.backupLimit
+    val own = limit?.let { error.replace(BackupLimit.SEPARATOR + it.english, "") } ?: error
     val worded = failure?.overflow?.let { it.english to overflowInWords(resources, it) }
         ?: failure?.text?.let { it.english to llmErrorInWords(resources, it, withIds = !inWords) }
         ?: note?.let { it.english to runNoteInWords(resources, it) }
     val shown = backupsSkippedInWords(
         resources,
-        if (worded != null && error.startsWith(worded.first)) worded.second + error.removePrefix(worded.first) else error,
-    )
+        if (worded != null && own.startsWith(worded.first)) worded.second + own.removePrefix(worded.first) else own,
+    ).let { text -> limit?.let { text + BackupLimit.SEPARATOR + backupLimitInWords(resources, it) } ?: text }
     return if (inWords) failureMessageInWords(resources, shown) else shown
 }
 
