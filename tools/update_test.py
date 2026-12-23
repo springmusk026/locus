@@ -157,10 +157,15 @@ class Phone:
     def hide_keyboard(self):
         """It covers what's below, and takes a scroll for swipe typing. Back closes it, when it's really up."""
         deadline = time.monotonic() + 10
-        while "mInputShown=true" in self.adb("shell", "dumpsys", "input_method"):
+        while True:
+            # dumpsys can end with an error although it printed the state, so the line itself is what counts.
+            shown = re.search(r"mInputShown=(true|false)", self.adb("shell", "dumpsys", "input_method", check=False))
+            if shown and shown.group(1) == "false":
+                return
             if time.monotonic() > deadline:
-                raise AssertionError("The keyboard stayed up")
-            self.adb("shell", "input", "keyevent", "KEYCODE_BACK")
+                raise AssertionError("The keyboard stayed up" if shown else "Android doesn't say whether the keyboard is up")
+            if shown:
+                self.adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
     def open(self, action="android.intent.action.MAIN"):
         self.adb("shell", "am", "start", "-W", "-a", action, "-n", ACTIVITY)
