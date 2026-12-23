@@ -130,7 +130,17 @@ Locus only replaces what it recognises. These can still be in the file:
 
 ### Costs
 
-The time with a large history isn't measured yet. A backup with the keys does none of this and costs what it did. Without the keys, each text is read once by the first look, and parsed and cleaned when it says yes; how many texts that is depends on the chats, and isn't measured. For the database, memory holds a batch of 32 rows at a time, however long the history. Files are read one at a time, each whole. Cancelling a backup stops the database between batches and the files between files. Extra disk space: when something changed, the cleaned second copy of the database sits beside the snapshot until the snapshot is deleted, so the cache needs the database's size twice for a moment. The cleaned copies of agent-home's text files and of `settings.json` are in the scratch folder too, and go with it. A snapshot nothing changed in needs no second copy.
+Measured 2026-12-23 with `NoKeysBackupBenchTest` (off by default; `LOCUS_BACKUP_BENCH=1`): 5,000 made-up chats of 20 messages, a 436 MB database, a vault of 15 values, on a Mac (Apple M5, 10 cores, Java 21, a 512 MB heap). Not measured on a phone, which is slower.
+
+| Made-up text | Snapshot | Clean | Rebuild search | Second vacuum | Zip and encrypt | Total with keys | Total without keys |
+|---|---|---|---|---|---|---|---|
+| A word like "key" or "token" 1 in 60, a key in 1 chat in 50 | 0.7 s | 72.1 s | 1.2 s | 0.5 s | 14.4 s | 17.5 s | 88.9 s |
+| Such a word 1 in 400, a key in 1 chat in 50 | 0.5 s | 62.6 s | 1.2 s | 0.5 s | 14.5 s | 15.2 s | 79.3 s |
+| 1 in 60, no key planted | 0.5 s | 71.2 s | 1.2 s | 0.5 s | 13.6 s | 14.4 s | 87.0 s |
+
+So a backup without keys took five to six times as long, about 6 MB of database a second in the cleaning. The heap peaked at 96 MB, 42 MB above where it started. In a sampled run, about 80% of the cleaning was inside `SecretScrubber`'s patterns: a tool output of several KB nearly always has one word the first look can't rule out, and then every pattern runs over all of it. Running only the patterns whose words are in the text (`ScrubAnchors.BY_PATTERN` has them) is the next thing to try. With no key planted, 12,679 rows still changed, because the made-up text has word pairs such as "Bearer function" that the `Bearer` rule reads as a key.
+
+A backup with the keys does none of this and costs what it did. For the database, memory holds a batch of 32 rows at a time, however long the history. Files are read one at a time, each whole. Cancelling a backup stops the database between batches and the files between files. Extra disk space: when something changed, the cleaned second copy of the database sits beside the snapshot until the snapshot is deleted, so the cache needs the database's size twice for a moment. The cleaned copies of agent-home's text files and of `settings.json` are in the scratch folder too, and go with it. A snapshot nothing changed in needs no second copy.
 
 ## Choosing the password
 
