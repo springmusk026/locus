@@ -37,6 +37,7 @@ import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Future
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -262,16 +263,31 @@ class AutoBackupWorkerTest {
     fun `a backup stopped because the phone was picked up is left for the next try, as before`() = runBlocking {
         val s = setup()
         s.stoppedMidWrite(WorkInfo.STOP_REASON_CONSTRAINT_DEVICE_IDLE)
-        // Before Android 12 the reason is unknown; a stop this early wasn't for time.
-        s.stoppedMidWrite(WorkInfo.STOP_REASON_UNKNOWN)
         assertNull(s.store.current().lastOutcome)
         assertTrue(s.folder.files.isEmpty())
         assertEquals(emptyList(), context.postedTexts())
     }
 
     @Test
-    fun `before Android 12 a stop at the limit counts as one for time`() = runBlocking {
+    @Config(sdk = [29])
+    fun `before Android 12 a long run that fails by itself isn't called out of time`() = runTest {
         val s = setup()
+        s.midWrite = { ShadowSystemClock.advanceBy(Duration.ofMinutes(10)) }
+        s.writeError = IOException("disk went away")
+        assertEquals(Result.retry(), s.work(attempt = 0))
+        assertNull(s.store.current().lastOutcome)
+        assertEquals(emptyList(), context.postedTexts())
+        assertEquals(Result.success(), s.work(attempt = AutoBackupRunner.MAX_ATTEMPTS - 1))
+        assertEquals(AutoBackupOutcome.Failed, s.store.current().lastOutcome)
+        assertFalse(context.getString(R.string.data_auto_backup_out_of_time) in context.postedTexts())
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun `before Android 12 a stop at the limit counts as one for time, and an earlier one doesn't`() = runBlocking {
+        val s = setup()
+        s.stoppedMidWrite(WorkInfo.STOP_REASON_UNKNOWN)
+        assertNull(s.store.current().lastOutcome)
         val writing = CompletableDeferred<Unit>()
         s.midWrite = { writing.complete(Unit); awaitCancellation() }
         val worker = testWorker(context) { c, p -> AutoBackupWorker(c, p, s.runner) }

@@ -1,6 +1,7 @@
 package dev.locus.core.data.backup
 
 import android.content.Context
+import android.os.Build
 import android.os.SystemClock
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
@@ -29,11 +30,14 @@ class AutoBackupWorker @AssistedInject constructor(
         }
     }
 
-    /** Whether Android stopped this job for time. Before Android 12 it doesn't say why, so a stop at the limit counts. */
-    private fun outOfTime(ranMillis: Long): Boolean = when (stopReason) {
-        WorkInfo.STOP_REASON_TIMEOUT, WorkInfo.STOP_REASON_QUOTA -> true
-        WorkInfo.STOP_REASON_UNKNOWN -> ranMillis >= NEAR_LIMIT_MILLIS
-        else -> false
+    /**
+     * Whether Android stopped this job for time. Before Android 12 it doesn't say why, so a stop at the limit counts;
+     * a run that ends by itself, however long it took, wasn't stopped.
+     */
+    private fun outOfTime(ranMillis: Long): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        stopReason == WorkInfo.STOP_REASON_TIMEOUT || stopReason == WorkInfo.STOP_REASON_QUOTA
+    } else {
+        isStopped && ranMillis >= NEAR_LIMIT_MILLIS
     }
 
     private companion object {

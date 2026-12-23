@@ -140,6 +140,15 @@ Locus only replaces what it recognises. These can still be in the file:
 
 ### Costs
 
+Since #906 only the patterns that could match run. Old and new, in turns in one process, on the same made-up history as below but 1,000 chats (87 MB), on a 4-core build box with nothing else running (Java 21):
+
+| Made-up text | Clean, before | Clean, now | Whole backup without keys, before | Now | With keys |
+|---|---|---|---|---|---|
+| A word like "key" or "token" 1 in 60 (4 runs each) | 18.8 to 20.9 s | 1.6 to 2.1 s | 23.1 to 25.3 s | 6.0 to 6.9 s | 4.0 to 4.6 s |
+| Such a word 1 in 400 (2 runs each) | 16.3 to 16.7 s | 1.4 s | 20.7 to 21.2 s | 5.7 to 5.9 s | 4.0 to 4.2 s |
+
+The cleaned databases were the same byte for byte. Made-up text is kind to this: it has names such as "token" but almost never one with `=` after it. This repository's own 3,352 source and doc files (30 million characters) took 12.0 to 12.9 s before and 2.3 to 2.4 s now, with the same result. The table below is from before #906 and hasn't been measured again; neither has a phone.
+
 Measured 2026-12-23 with `NoKeysBackupBenchTest` (off by default; `LOCUS_BACKUP_BENCH=1`): 5,000 made-up chats of 20 messages, a 436 MB database, a vault of 15 values, on a Mac (Apple M5, 10 cores, Java 21, a 512 MB heap). Not measured on a phone, which is slower.
 
 | Made-up text | Snapshot | Clean | Rebuild search | Second vacuum | Zip and encrypt | Total with keys | Total without keys |
@@ -148,7 +157,7 @@ Measured 2026-12-23 with `NoKeysBackupBenchTest` (off by default; `LOCUS_BACKUP_
 | Such a word 1 in 400, a key in 1 chat in 50 | 0.5 s | 62.6 s | 1.2 s | 0.5 s | 14.5 s | 15.2 s | 79.3 s |
 | 1 in 60, no key planted | 0.5 s | 71.2 s | 1.2 s | 0.5 s | 13.6 s | 14.4 s | 87.0 s |
 
-So a backup without keys took five to six times as long, about 6 MB of database a second in the cleaning. The heap peaked at 96 MB, 42 MB above where it started. In a sampled run, about 80% of the cleaning was inside `SecretScrubber`'s patterns: a tool output of several KB nearly always has one word the first look can't rule out, and then every pattern runs over all of it. Running only the patterns whose words are in the text (`ScrubAnchors.BY_PATTERN` has them) is the next thing to try. With no key planted, 12,679 rows still changed, because the made-up text has word pairs such as "Bearer function" that the `Bearer` rule reads as a key.
+So, before #906, a backup without keys took five to six times as long, about 6 MB of database a second in the cleaning. The heap peaked at 96 MB, 42 MB above where it started. In a sampled run, about 80% of the cleaning was inside `SecretScrubber`'s patterns: a tool output of several KB nearly always has one word the first look can't rule out, and then every pattern runs over all of it. With no key planted, 12,679 rows still changed, because the made-up text has word pairs such as "Bearer function" that the `Bearer` rule reads as a key.
 
 A backup with the keys does none of this and costs what it did. For the database, memory holds a batch of 32 rows at a time, however long the history. Files are read one at a time, each whole. Cancelling a backup stops the database between batches and the files between files. Extra disk space: when something changed, the cleaned second copy of the database sits beside the snapshot until the snapshot is deleted, so the cache needs the database's size twice for a moment. The cleaned copies of agent-home's text files and of `settings.json` are in the scratch folder too, and go with it. A snapshot nothing changed in needs no second copy.
 
