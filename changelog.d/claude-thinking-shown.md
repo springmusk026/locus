@@ -1,2 +1,0 @@
-### Fixed
-- **You can see Claude's thinking.** Haiku 5.5, Sonnet 5 and later, Opus 5 and later and Fable 5 and later don't send the text of their thinking unless the app asks for it, and Locus didn't. A long think looked like a stuck chat. Locus now asks for the summary and shows it above the answer. Opus 5.6 and Sonnet 5.6 send it only when they've finished thinking. The answers and the price stay the same.
