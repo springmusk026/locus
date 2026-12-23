@@ -112,6 +112,9 @@ class MessageQueue(
 
     fun has(chatId: String): Boolean = get(chatId).isNotEmpty()
 
+    /** Whether a message queued after [ticket] was taken waits: one sent since then, not one saved before a restart. */
+    fun hasSince(chatId: String, ticket: Long): Boolean = synchronized(lock) { get(chatId).any { ticketOf(it) > ticket } }
+
     /** A new place in the order, after every message queued so far: what a send takes when it starts. */
     fun ticket(): Long = nextTicket.getAndIncrement()
 

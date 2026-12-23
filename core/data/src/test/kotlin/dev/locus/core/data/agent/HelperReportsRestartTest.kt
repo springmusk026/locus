@@ -264,9 +264,10 @@ class HelperReportsRestartTest {
     /**
      * The agent starts a background helper, then asks to write a note: the card parks, the helper finishes after that
      * (its report saved, nobody to take it), and the process dies. Answering the card later: the model's write result is
-     * "Saved.", or, with [continueHelper], it continues the helper in the background with agent_send.
+     * "Saved.", or, with [continueHelper], it continues the helper in the background with agent_send. With [collectFirst]
+     * the same step collects the report with agent_wait (call w1) before the write that parks.
      */
-    private fun TestGraph.parkedScript(release: CompletableDeferred<Unit>, continueHelper: Boolean = false) {
+    private fun TestGraph.parkedScript(release: CompletableDeferred<Unit>, continueHelper: Boolean = false, collectFirst: Boolean = false) {
         http = { request ->
             if (request.url.host != "llm.test") {
                 respond("", HttpStatusCode.NotFound)
@@ -278,6 +279,7 @@ class HelperReportsRestartTest {
                     "\"tool_call_id\":\"c2\"" in sent -> sse(ScriptedProvider.text("Sent."))
                     "\"tool_call_id\":\"k1\"" in sent && continueHelper -> sse(sendTo(helperIn(sent), background = true))
                     "\"tool_call_id\":\"k1\"" in sent -> sse(ScriptedProvider.text("Saved."))
+                    "\"tool_call_id\":\"s1\"" in sent && collectFirst -> sse(COLLECT_THEN_WRITE)
                     "\"tool_call_id\":\"s1\"" in sent -> sse(ScriptedProvider.toolCall("k1", "write_file", """{"path":"notes.md","content":"hello"}"""))
                     RIDDLE in sent -> {
                         release.await()
@@ -302,11 +304,12 @@ class HelperReportsRestartTest {
         }.toString(),
     )
 
-    private suspend fun TestScope.diedParked(continueHelper: Boolean = false): Died {
+    private suspend fun TestScope.diedParked(continueHelper: Boolean = false, collectFirst: Boolean = false): Died {
         val scope = ownScope()
         val g = TestGraph(scope, settings, root = root)
         val release = CompletableDeferred<Unit>()
-        g.parkedScript(release, continueHelper)
+        g.parkedScript(release, continueHelper, collectFirst)
+        if (collectFirst) release.complete(Unit)
         val chat = g.conversations.create(ScriptedProvider.config.id).id
         g.runner
         runCurrent()
@@ -436,6 +439,87 @@ class HelperReportsRestartTest {
     }
 
     @Test
+    fun `a restored card dismissed once Locus has started gets the report kept after it, without asking the model`() = runTest {
+        val died = diedParked()
+        val again = startParkedAgain(died)
+        val runner = again.runner
+        runner.states.first { it[died.chat]?.parked != null }
+        runCurrent()
+        assertEquals(0, again.reportsIn(died.chat), "it waits behind the card")
+        runner.dismissParked(died.chat)
+        runner.states.first { it[died.chat]?.parked == null }
+        assertKeptAfter(again, died, dev.locus.core.agent.ParkedApprovals.DISMISSED)
+    }
+
+    /** The step's own agent_wait result holds the report: no note adds it again. */
+    private suspend fun TestScope.assertOnlyInItsResult(again: TestGraph, died: Died) {
+        runCurrent()
+        val history = again.conversations.history(died.chat)
+        assertTrue(history.any { m -> m.toolResults.any { it.callId == "w1" && "Finding: 42." in it.content } }, history.joinToString { it.role.name })
+        assertEquals(1, again.reportsIn(died.chat))
+        assertTrue(history.none { "[sub-agent report]" in it.text })
+        assertEquals(0, again.chatRequests())
+        assertFalse(died.record.exists())
+    }
+
+    @Test
+    fun `a report its parked step had collected isn't added again when the card is dismissed`() = runTest {
+        val died = diedParked(collectFirst = true)
+        val again = startParkedAgain(died)
+        val runner = again.runner
+        runner.states.first { it[died.chat]?.parked != null }
+        runCurrent()
+        assertEquals(0, again.reportsIn(died.chat))
+        runner.dismissParked(died.chat)
+        runner.states.first { it[died.chat]?.parked == null }
+        assertOnlyInItsResult(again, died)
+    }
+
+    @Test
+    fun `a report its parked step had collected isn't added again when the card expires`() = runTest {
+        val died = diedParked(collectFirst = true)
+        val reading = CompletableDeferred<Unit>()
+        holdRecovery(died, reading)
+        val again = startParkedAgain(died)
+        again.runner.wallClock = { System.currentTimeMillis() + 8L * 24 * 60 * 60 * 1000 }
+        runCurrent()
+        assertEquals(true, again.runner.states.value.getValue(died.chat).parked?.expired)
+        reading.complete(Unit)
+        assertOnlyInItsResult(again, died)
+    }
+
+    @Test
+    fun `a message sent while the report is being added goes right after it`() = runTest {
+        val died = diedWithReportWaiting()
+        val storing = CompletableDeferred<Unit>()
+        val stored = CompletableDeferred<Unit>()
+        died.db.beforeLeafInsert = { row ->
+            if (row.conversationId == died.chat && "[sub-agent report]" in row.partsJson && !stored.isCompleted) {
+                storing.complete(Unit)
+                stored.await()
+            }
+        }
+        val again = startAgain(died)
+        val runner = again.runner
+        runCurrent()
+        assertTrue(storing.isCompleted, "the note is being stored")
+        runner.send(died.chat, "and what now?")
+        runCurrent()
+        assertEquals(0, again.chatRequests())
+
+        stored.complete(Unit)
+        runCurrent()
+        runner.states.first { it[died.chat]?.running == false && again.chatRequests() == 1 }
+        runCurrent()
+        val history = again.conversations.history(died.chat)
+        val note = history.indexOfFirst { "[sub-agent report]" in it.text }
+        val sent = history.indexOfFirst { it.role == Role.USER && it.userText == "and what now?" }
+        assertTrue(note in 0 until sent, history.joinToString { it.role.name })
+        assertEquals("Carrying on.", history.last().text)
+        assertTrue(runner.states.value.getValue(died.chat).queued.isEmpty())
+    }
+
+    @Test
     fun `a helper continued with agent_send drops its earlier report, so a restart doesn't pose it as the answer`() = runTest {
         val scope = ownScope()
         val g = TestGraph(scope, settings, root = root)
@@ -459,6 +543,13 @@ class HelperReportsRestartTest {
                 }
             }
         }
+        // Dropped before the follow-up is stored: a death in between never poses the old report as its answer.
+        var savedAtFollowUp: Boolean? = null
+        g.database.beforeLeafInsert = { row ->
+            if (FOLLOW_UP in row.partsJson && row.conversationId != chat) {
+                savedAtFollowUp = File(g.context.noBackupFilesDir, "helper-reports/${row.conversationId}.json").exists()
+            }
+        }
         g.runner
         runCurrent()
         g.runner.send(chat, "solve the riddle")
@@ -466,6 +557,7 @@ class HelperReportsRestartTest {
         val helper = g.conversations.helpers(chat).single().id
         val record = File(g.context.noBackupFilesDir, "helper-reports/$helper.json")
         assertEquals(SubagentStatus.RUNNING, g.conversations.get(helper)?.agentStatus, "continued")
+        assertEquals(false, savedAtFollowUp)
         assertFalse(record.exists(), "its earlier report is no longer the one to deliver")
         scope.cancel()
         runCurrent()
@@ -536,6 +628,16 @@ class HelperReportsRestartTest {
     }
 
     @Test
+    fun `with reports set not to continue, a record older than a week goes`() = runTest {
+        val died = diedWithReportWaiting()
+        val again = startAgain(died, with = settings.copy(subagentReportsContinue = false))
+        again.runner.wallClock = { System.currentTimeMillis() + 8L * 24 * 60 * 60 * 1000 }
+        runCurrent()
+        assertEquals(0, again.reportsIn(died.chat))
+        assertFalse(died.record.exists(), "it doesn't pile up, nor arrive the day the setting is turned on")
+    }
+
+    @Test
     fun `one unreadable record doesn't keep the others from their chat`() = runTest {
         val died = diedWithReportWaiting()
         val dir = died.record.parentFile
@@ -593,6 +695,17 @@ class HelperReportsRestartTest {
     }
 
     private companion object {
+        /** One step with two calls: agent_wait (w1), then the write that parks (k1). */
+        val COLLECT_THEN_WRITE: String = run {
+            fun call(index: Int, id: String, tool: String, arguments: String) = buildJsonObject {
+                put("index", index)
+                put("id", id)
+                put("function", buildJsonObject { put("name", tool); put("arguments", arguments) })
+            }
+            val calls = listOf(call(0, "w1", "agent_wait", """{"ids":[]}"""), call(1, "k1", "write_file", """{"path":"notes.md","content":"hello"}"""))
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[${calls.joinToString(",")}]},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n"
+        }
+
         /** How a helper's follow-up (agent_send) starts its note ([dev.locus.core.agent.tools.SubagentPrompts.followUp]). */
         const val FOLLOW_UP = "A follow-up from the main agent"
 

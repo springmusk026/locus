@@ -344,6 +344,8 @@ class SubagentEngine(
         val label = initial.label
         val result = CompletableDeferred<ChildResult>()
         @Volatile var reported = false
+        /** Stopped with its parent's run ([cancelChildren]) while it worked: nobody gets its report. */
+        @Volatile var stoppedWithParent = false
         @Volatile var loopJob: Job? = null
         @Volatile var stopReason: String? = null
         /** When it finished, in finishing order (0 while it works); the oldest collected ones are forgotten first. */
@@ -914,9 +916,10 @@ class SubagentEngine(
         runCatching { backend.finished(state, body) }
         val result = ChildResult(status, wrapped)
         run.finishedSeq = finishOrder.incrementAndGet()
-        // Stopped while it was being kept: nobody delivers it now, so it isn't kept either.
-        if (kept && run.reported) runCatching { backend.forgetReport(run.agentId) }
         run.result.complete(result)
+        // Stopped while it was being kept: nobody delivers it now, so it isn't kept either. Checked once it's complete:
+        // a Stop from here on finds it finished ([cancelChildren]).
+        if (kept && run.stoppedWithParent) runCatching { backend.forgetReport(run.agentId) }
         recount()
         if (run.background && !run.reported) backend.backgroundFinished(run.parentId)
         return result
@@ -935,12 +938,13 @@ class SubagentEngine(
         }
         val limit = (timeoutMs ?: limits.defaultWaitMs).coerceIn(1_000, limits.maxWaitMs)
         withTimeoutOrNull(limit) { wanted.forEach { it.result.await() } }
-        val collected = wanted.filter { it.result.isCompleted }.map { it.agentId }
-        if (collected.isNotEmpty()) runCatching { backend.collected(ctx.callId, collected) }
+        // Looked at once: a helper that finishes from here on is still working in this answer, and stays uncollected.
+        val finished = wanted.filter { it.result.isCompleted }
+        if (finished.isNotEmpty()) runCatching { backend.collected(ctx.callId, finished.map { it.agentId }) }
         return ToolResult(
             buildString {
                 wanted.forEach { run ->
-                    if (run.result.isCompleted) {
+                    if (run in finished) {
                         run.reported = true
                         appendLine(run.result.getCompleted().report)
                     } else {
@@ -984,8 +988,11 @@ class SubagentEngine(
     /** The parent's run was cancelled: its helpers stop too, and their reports don't restart it. */
     fun cancelChildren(parentConversationId: String) {
         runs.values.filter { it.parentId == parentConversationId && !it.result.isCompleted }.forEach {
+            it.stoppedWithParent = true
             it.reported = true
             stop(it.agentId, "the main task was stopped")
+            // It finished in this very moment, perhaps after its own check: the same goes for its kept report.
+            if (it.result.isCompleted) backend.forgetReport(it.agentId)
         }
     }
 

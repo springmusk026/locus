@@ -1932,6 +1932,8 @@ class AgentRunner @Inject constructor(
                     closeParked(conversationId, step, dev.locus.core.agent.ParkedApprovals.DISMISSED)
                     // Chosen while the task waited, which won't go on now (#821).
                     overrides.offerAgain(conversationId, parked = false)
+                    // Reports from before a restart go in without asking the model: the task stays ended.
+                    keepLaterReports(conversationId)
                     // The user is here: what they sent meanwhile goes now. After an expiry it waits for them instead.
                     scope.launch {
                         job.join()
@@ -1998,8 +2000,14 @@ class AgentRunner @Inject constructor(
         parkedAnswers.remove(step.request.key)
         val history = conversations.history(conversationId)
         dev.locus.core.agent.ParkedApprovals.closing(step, history, reason, UUID.randomUUID().toString(), System.currentTimeMillis())
-            ?.let { conversations.append(it) }
+            ?.let { storeClosing(it) }
         update(conversationId) { st -> st.copy(approvals = st.approvals.filterNot { it.key == step.request.key }, parked = null) }
+    }
+
+    /** Stores a parked step's [closing] results. One may be a helper's report the step collected before it parked: it's in the chat now. */
+    private suspend fun storeClosing(closing: Message) {
+        conversations.append(closing)
+        helperReports.storedIn(closing)
     }
 
     /** Nobody answered within [ParkedRuns.EXPIRY]: the call didn't run, the agent reads that, and the chat shows it expired. */
@@ -2007,7 +2015,7 @@ class AgentRunner @Inject constructor(
         approvals.remove(step.request.key)
         val history = conversations.history(conversationId)
         dev.locus.core.agent.ParkedApprovals.closing(step, history, dev.locus.core.agent.ParkedApprovals.EXPIRED, UUID.randomUUID().toString(), System.currentTimeMillis())
-            ?.let { conversations.append(it) }
+            ?.let { storeClosing(it) }
         val record = parkedRuns.expire(conversationId)
         update(conversationId) { st ->
             st.copy(approvals = st.approvals.filterNot { it.key == step.request.key }, parked = (st.parked ?: record?.shown())?.copy(expired = true))
@@ -2178,10 +2186,16 @@ class AgentRunner @Inject constructor(
      * process. One chat that fails doesn't keep the others from theirs.
      */
     private suspend fun recoverHelperReports(records: List<SavedHelperReport>) {
+        if (!settings.current().subagentReportsContinue) {
+            // Nobody takes them: no chat is read for them, and an old one goes, so they neither pile up nor all arrive
+            // the day the setting is turned on.
+            helperReports.drop(records.filter { wallClock() - it.finishedAt > ParkedRuns.EXPIRY.inWholeMilliseconds }.map { it.agentId })
+            return
+        }
         val due = HelperReportRecovery(conversations, helperReports).due(records)
-        if (!settings.current().subagentReportsContinue) return
         for ((chat, list) in due) {
             helperReports.keepForLater(chat, list)
+            val before = queue.ticket()
             val marker = Job()
             quietJobs += marker
             if (jobs.putIfAbsent(chat, marker) != null) {
@@ -2196,7 +2210,16 @@ class AgentRunner @Inject constructor(
                 quietJobs -= marker
                 marker.complete()
             }
+            sendQueuedSince(chat, before)
         }
+    }
+
+    /**
+     * A message sent while a report was being added ([keepLaterReports]) found the chat held and was queued: it goes now
+     * (#857). Messages saved before the restart alone wait for the user, as ever ([before] is a ticket taken first).
+     */
+    private fun sendQueuedSince(conversationId: String, before: Long) {
+        if (conversationId !in stoppedChats && queue.hasSince(conversationId, before)) resume(conversationId, auto = null)
     }
 
     /**
@@ -2225,7 +2248,11 @@ class AgentRunner @Inject constructor(
                 val holder = jobs[conversationId]
                 val unsettledCard = holds[conversationId]?.let { it.job == holder && !it.settled } == true
                 when {
-                    holder == null -> holdSlot(conversationId) { keepLaterReports(conversationId) }?.join()
+                    holder == null -> {
+                        val before = queue.ticket()
+                        holdSlot(conversationId) { keepLaterReports(conversationId) }?.join()
+                        sendQueuedSince(conversationId, before)
+                    }
                     holder !in quietJobs || unsettledCard -> return@launch
                     else -> holder.join()
                 }

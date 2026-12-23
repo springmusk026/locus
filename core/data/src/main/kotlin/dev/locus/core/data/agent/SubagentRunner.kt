@@ -268,9 +268,10 @@ class SubagentRunner @Inject constructor(
         // The follow-up becomes the new leaf of the helper's own chat: its transcript only grows. Marked
         // running first, so Recovery marks it interrupted if Locus is killed mid-run.
         conversations.setHelperStatus(helperChat.id, SubagentStatus.RUNNING)
-        conversations.append(Message(UUID.randomUUID().toString(), helperChat.id, Role.USER, request.parts, System.currentTimeMillis()))
         // Continued: a report of its earlier run still saved isn't its answer any more, after a restart or later (#857).
+        // Dropped before the follow-up is stored, so a restart never adds the old report as the follow-up's answer.
         parent?.dropReport(helperChat.id)
+        conversations.append(Message(UUID.randomUUID().toString(), helperChat.id, Role.USER, request.parts, System.currentTimeMillis()))
         val saved = conversations.history(helperChat.id)
         // Once the helper compacted, its summary covers the fork prefix too: the view starts there.
         val compacted = saved.any { m -> m.parts.any { it is Part.Checkpoint } }
