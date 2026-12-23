@@ -242,6 +242,28 @@ each test). The release app, `dev.locus`, is a different app and is never touche
 
 With several devices connected, every one runs the suite; set `ANDROID_SERIAL` to pick one.
 
+### The check app
+
+The check app, "Locus Check" (`dev.locus.check`), is a third app for running the suite on your own
+phone. It shares nothing with Locus or Locus Debug, so the tests can wipe its data and leave your
+Locus Debug chats alone. Build it with:
+
+```sh
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -Plocus.check=true
+```
+
+`./gradlew :app:connectedDebugAndroidTest -Plocus.check=true` runs the suite in it and doesn't
+touch Locus Debug. The test APK is `dev.locus.check.test`. The APKs land in the same folder as
+normal debug builds, so check the package name before you install one by hand. With the flag there
+is no release variant.
+
+One test reaches outside the check app: `ApprovalTest.allowFromTheNotification` taps the first "Allow" in
+the notification shade, which could be another app's, also a real approval in Locus. On a phone you use, leave
+it out: `-Pandroid.testInstrumentationRunnerArguments.notClass=dev.locus.ApprovalTest#allowFromTheNotification`.
+
+No workflow uses the flag, on a pull request or a release
+(`tools/test_check_app.py` checks this).
+
 ### What's covered
 
 | Test | What it checks |
