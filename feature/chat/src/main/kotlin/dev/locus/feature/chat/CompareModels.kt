@@ -95,6 +95,8 @@ data class CompareConfirm(
     val estimate: CompareEstimate,
     /** First time: the sheet explains what Compare does. Else the estimate was over the threshold. */
     val first: Boolean,
+    /** Said in voice mode: the quotes waiting stay in the composer. */
+    val spoken: Boolean = false,
 )
 
 /**

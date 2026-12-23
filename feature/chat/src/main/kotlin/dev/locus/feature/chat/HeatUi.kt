@@ -35,8 +35,8 @@ internal class HeatActions(
     val dismissServices: () -> Unit = {},
 )
 
-/** A message held before an on-device reply because the phone is hot or in battery saver; [text] goes back on Not now. */
-internal data class HeatHold(val warning: LocalWarning, val text: String) {
+/** A message held before an on-device reply because the phone is hot or in battery saver; [text] goes back on Not now, [spoken] in voice mode. */
+internal data class HeatHold(val warning: LocalWarning, val text: String, val spoken: Boolean = false) {
     val title: UiText
         get() = when (warning.reason) {
             PauseReason.HOT ->

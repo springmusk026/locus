@@ -1157,11 +1157,13 @@ private fun HeldSendSheets(
 /** Rewind here and Summarise from here (docs/design/rewind.md): the confirm sheets and the summary editor. */
 @Composable
 private fun HistorySheets(state: ChatUiState, ui: ChatScreenState, rewindPreview: dev.locus.core.data.agent.RewindPreview?, history: HistoryActions) {
+    val feedback = Locus.feedback
+    val leftOut = stringResource(R.string.chat_quote_rewind_left_out, dev.locus.core.agent.QuotedReplies.MAX_QUOTES)
     rewindPreview?.let { preview ->
         RewindSheet(
             preview,
             onConfirm = {
-                history.confirmRewind { draft ->
+                history.confirmRewind({ feedback.show(leftOut, Tone.Caution) }) { draft ->
                     // A user message rewound to goes back into the composer, as Edit would put it there.
                     ui.editing = null
                     ui.editingQueued = null
@@ -2112,8 +2114,8 @@ internal class BranchActions(
 /** Rewind here and Summarise from here (docs/design/rewind.md): the menus' entries, their sheets and the summary editor. */
 internal class HistoryActions(
     val prepareRewind: (messageId: String) -> Unit = {},
-    /** Confirms the open rewind; a user message's text comes back for the composer. */
-    val confirmRewind: (onDraft: (String) -> Unit) -> Unit = {},
+    /** Confirms the open rewind; a user message's text comes back for the composer, and its quotes may push out waiting ones. */
+    val confirmRewind: (onQuotesLeftOut: () -> Unit, onDraft: (String) -> Unit) -> Unit = { _, _ -> },
     val dismissRewind: () -> Unit = {},
     val summariseFrom: (messageId: String, instructions: String) -> Unit = { _, _ -> },
     val useSummary: (String) -> Unit = {},

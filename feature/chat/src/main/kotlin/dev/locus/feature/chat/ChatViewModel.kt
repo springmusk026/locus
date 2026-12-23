@@ -753,21 +753,21 @@ class ChatViewModel @AssistedInject constructor(
      * Sends [text] to the chat's model and to [other] as two sibling answers (docs/design/compare-models.md),
      * asking first the first time, or when the estimate is over [dev.locus.core.model.ModelCompare.CONFIRM_ABOVE_USD].
      */
-    private fun compareOrConfirm(text: String, other: ModelRef) {
+    private fun compareOrConfirm(text: String, other: ModelRef, spoken: Boolean) {
         val state = uiState.value
         val provider = state.provider
         if (provider == null) {
-            sendWithQuotes(text) { words, quotes -> runner.send(conversationId, words, pending.value, takePick(), shareNote(text), quotes) }
+            sendWithQuotes(text, spoken) { words, quotes -> runner.send(conversationId, words, pending.value, takePick(), shareNote(text), quotes) }
             pending.value = emptyList()
             return
         }
         val chat = ModelRef(provider.id, provider.model)
         val lists = state.picker.lists
         // The quotes go with it, so the estimate counts them.
-        val estimate = compareEstimate(state.providers, state.picker.catalog, state.tokens.context, text + quoting.modelText, pending.value, chat, other)
+        val estimate = compareEstimate(state.providers, state.picker.catalog, state.tokens.context, text + quotesText(spoken), pending.value, chat, other)
         val confirm = CompareConfirm(
             text, pending.value, CompareChoice(chat, compareTitle(chat, lists)), CompareChoice(other, compareTitle(other, lists)), estimate,
-            first = !compareConfirmed.value,
+            first = !compareConfirmed.value, spoken = spoken,
         )
         if (dev.locus.core.model.ModelCompare.needsConfirm(compareConfirmed.value, estimate)) {
             _compareConfirm.value = confirm
@@ -793,7 +793,7 @@ class ChatViewModel @AssistedInject constructor(
         val picked = takePick()
         val note = shareNote(c.text)
         // Composed now, not when it was held: a comparison not confirmed leaves the quotes waiting.
-        val quotes = if (spokenSend) emptyList() else quoting.current()
+        val quotes = quotesFor(c.spoken)
         val words = dev.locus.core.agent.QuoteWords.userWords(quotes, c.text)
         val started = runner.sendCompare(conversationId, words, c.attachments, c.other.ref, picked = picked, note = note, onSent = { userId ->
             settings.recordCompare(dev.locus.core.model.CompareTurn(conversationId, userId, c.chat.ref, c.other.ref))
@@ -969,25 +969,22 @@ class ChatViewModel @AssistedInject constructor(
     /** Quote, Quote reply, Remove and a comment, for the screen. */
     internal fun quoteActions() = QuoteActions(add = quoting::add, addWhole = quoting::add, remove = quoting::remove, setComment = quoting::setComment)
 
-    /** True while [sendSpoken] sends: the quotes stay in the composer. */
-    @Volatile private var spokenSend = false
-
     /**
      * Sends [text] said in voice mode (docs/design/voice-mode.md): as [send], but the quotes waiting stay for the box,
-     * since nothing on the voice screen shows them (docs/design/quote-reply.md, "Drafts").
+     * since nothing on the voice screen shows them (docs/design/quote-reply.md, "Drafts"). They stay too when it's held
+     * for a question first (a warning, a hot phone, a comparison's estimate) and sent later.
      */
-    fun sendSpoken(text: String) {
-        spokenSend = true
-        try {
-            send(text)
-        } finally {
-            spokenSend = false
-        }
-    }
+    fun sendSpoken(text: String) = send(text, spoken = true)
+
+    /** The quotes a message takes along: those waiting, or none when it was [spoken]. */
+    private fun quotesFor(spoken: Boolean) = if (spoken) emptyList() else quoting.current()
+
+    /** What the model would read for [quotesFor], for an estimate. */
+    private fun quotesText(spoken: Boolean) = if (spoken) "" else quoting.modelText
 
     /** Sends [text] with the quotes waiting through [send] (the user's words composed, the quotes), then lets them go. */
-    private inline fun sendWithQuotes(text: String, send: (String, List<dev.locus.core.model.QuotedPassage>) -> Unit) {
-        val quotes = if (spokenSend) emptyList() else quoting.current()
+    private inline fun sendWithQuotes(text: String, spoken: Boolean, send: (String, List<dev.locus.core.model.QuotedPassage>) -> Unit) {
+        val quotes = quotesFor(spoken)
         send(dev.locus.core.agent.QuoteWords.userWords(quotes, text), quotes)
         quoting.sent(quotes)
     }
@@ -1334,32 +1331,34 @@ class ChatViewModel @AssistedInject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ChatUiState())
 
-    fun send(text: String) {
-        // While the agent waits on a question, a typed message is the answer (attachments stay for later).
+    fun send(text: String) = send(text, spoken = false)
+
+    private fun send(text: String, spoken: Boolean) {
+        if (answersQuestion(text)) return
+        // When the chat's model is known not to take this message (images without vision, a context past its
+        // window), say so before sending instead of letting the request fail (docs/design/model-capabilities.md).
+        val warning = warningFor(uiState.value, text, spoken)
+        // An on-device reply while the phone is hot or in battery saver: ask first (docs/design/battery-thermal.md).
+        val heat = if (warning == null) heatHoldFor(uiState.value, text, spoken) else null
+        when {
+            warning != null -> _sendWarning.value = warning
+            heat != null -> _heatHold.value = heat
+            else -> sendNow(text, spoken)
+        }
+    }
+
+    /** While the agent waits on a question, a typed message is the answer (attachments stay for later): whether [text] was. */
+    private fun answersQuestion(text: String): Boolean {
         val question = runner.states.value[conversationId]?.pendingQuestion
         // If the question closed meanwhile (answered elsewhere, timed out, the run stopped), the text is sent as a
         // normal message instead of being dropped (#339).
-        if (question != null && text.isNotBlank()) {
-            // Another app's draft sent as the answer is still that app's words: marked in the result (#751).
-            val shared = sharedDrafts?.holds(conversationId) == true
-            if (runner.answerQuestion(question.key, dev.locus.core.agent.tools.QuestionAnswer(text = text, shared = shared))) {
-                // Used up as a sent message's mark is, so the user's next message isn't taken for the other app's.
-                if (shared) shareNote(text)
-                return
-            }
-        }
-        // When the chat's model is known not to take this message (images without vision, a context past its
-        // window), say so before sending instead of letting the request fail (docs/design/model-capabilities.md).
-        warningFor(uiState.value, text)?.let {
-            _sendWarning.value = it
-            return
-        }
-        // An on-device reply while the phone is hot or in battery saver: ask first (docs/design/battery-thermal.md).
-        heatHoldFor(uiState.value, text)?.let {
-            _heatHold.value = it
-            return
-        }
-        sendNow(text)
+        if (question == null || text.isBlank()) return false
+        // Another app's draft sent as the answer is still that app's words: marked in the result (#751).
+        val shared = sharedDrafts?.holds(conversationId) == true
+        val answered = runner.answerQuestion(question.key, dev.locus.core.agent.tools.QuestionAnswer(text = text, shared = shared))
+        // Used up as a sent message's mark is, so the user's next message isn't taken for the other app's.
+        if (answered && shared) shareNote(text)
+        return answered
     }
 
     private val power = settings.settings.map { it.power }
@@ -1373,7 +1372,7 @@ class ChatViewModel @AssistedInject constructor(
     /** A message held before an on-device reply because the phone is hot or in battery saver; null when none. */
     internal val heatHold: StateFlow<HeatHold?> = _heatHold
 
-    private fun heatHoldFor(state: ChatUiState, text: String): HeatHold? {
+    private fun heatHoldFor(state: ChatUiState, text: String, spoken: Boolean): HeatHold? {
         if (state.provider?.onDevice != true) return null
         val conditions = onDevice.conditions
         val warning = dev.locus.core.model.PowerPolicy.localWarning(
@@ -1385,7 +1384,7 @@ class ChatViewModel @AssistedInject constructor(
             return null
         }
         if (heatAnswered || onDevice.lightMode.value) return null
-        return HeatHold(warning, text)
+        return HeatHold(warning, text, spoken)
     }
 
     /** Light mode on (until the phone is back to normal), then sends the held message. */
@@ -1394,7 +1393,7 @@ class ChatViewModel @AssistedInject constructor(
         _heatHold.value = null
         heatAnswered = true
         onDevice.setLightMode(true)
-        sendNow(hold.text)
+        sendNow(hold.text, hold.spoken)
     }
 
     /** Sends the held message as it is. */
@@ -1402,7 +1401,7 @@ class ChatViewModel @AssistedInject constructor(
         val hold = _heatHold.value ?: return
         _heatHold.value = null
         heatAnswered = true
-        sendNow(hold.text)
+        sendNow(hold.text, hold.spoken)
     }
 
     /** Not now: nothing is sent; the screen puts the text back in the composer. */
@@ -1413,18 +1412,18 @@ class ChatViewModel @AssistedInject constructor(
     /** Runs this chat's side jobs held for heat or battery saver now. */
     fun runDeferredNow() = runner.runDeferredNow(conversationId)
 
-    private fun sendNow(text: String) {
+    private fun sendNow(text: String, spoken: Boolean) {
         // The draft moved here is sent: there's nothing to undo any more, even before the message shows.
         drafts?.moves?.clearRecord(conversationId)
         offeredMove = null
         _draftUndo.value = null
         // Compare models: two answers to this message, when the chat is free (a running task takes it as usual).
         compareWith.value?.let { other ->
-            if (runner.states.value[conversationId]?.running != true) return compareOrConfirm(text, other)
+            if (runner.states.value[conversationId]?.running != true) return compareOrConfirm(text, other, spoken)
         }
         // While the agent works, this queues for its next step boundary (steer and queue); see AgentRunner.send.
         // The quotes are composed now, so a held send dismissed (warning, heat) leaves them waiting.
-        sendWithQuotes(text) { words, quotes -> runner.send(conversationId, words, pending.value, takePick(), shareNote(text), quotes) }
+        sendWithQuotes(text, spoken) { words, quotes -> runner.send(conversationId, words, pending.value, takePick(), shareNote(text), quotes) }
         pending.value = emptyList()
         recordSentModel()
     }
@@ -1458,7 +1457,7 @@ class ChatViewModel @AssistedInject constructor(
     fun sendAnyway() {
         val w = _sendWarning.value ?: return
         _sendWarning.value = null
-        sendNow(w.text)
+        sendNow(w.text, w.spoken)
     }
 
     /** Switches this chat to the suggested model, then sends the held message on it. */
@@ -1468,7 +1467,7 @@ class ChatViewModel @AssistedInject constructor(
         _sendWarning.value = null
         viewModelScope.launch {
             setModel(target.providerId, target.model).join()
-            sendNow(w.text)
+            sendNow(w.text, w.spoken)
         }
     }
 
@@ -1477,11 +1476,11 @@ class ChatViewModel @AssistedInject constructor(
         _sendWarning.value = null
     }
 
-    private fun warningFor(state: ChatUiState, text: String): SendWarning? {
+    private fun warningFor(state: ChatUiState, text: String, spoken: Boolean): SendWarning? {
         val provider = state.provider ?: return null
         val picker = state.picker
         // The quotes go with it: they count toward the context too.
-        val needs = (picker.needs ?: return null).let { it.copy(contextTokens = it.contextTokens + (text.length + quoting.modelText.length + 3) / 4) }
+        val needs = (picker.needs ?: return null).let { it.copy(contextTokens = it.contextTokens + (text.length + quotesText(spoken).length + 3) / 4) }
         val byId = state.providers.associateBy { it.id }
         val current = capabilitiesOf(byId[provider.id] ?: provider, provider.model, picker.lists, picker.catalog)
         val refs = (picker.favorites + picker.recents + picker.backups + state.providers.map { ModelRef(it.id, it.model) })
@@ -1495,7 +1494,7 @@ class ChatViewModel @AssistedInject constructor(
             Triple(ref, title, capabilitiesOf(p, ref.model, picker.lists, picker.catalog))
         }
         // The provider's saved name goes beside the title on screen, worded there (providerName).
-        return sendWarning(needs, current, provider.model, candidates, text)?.let { w -> w.copy(suggestionProvider = w.suggestion?.let { byId[it.providerId]?.name }) }
+        return sendWarning(needs, current, provider.model, candidates, text)?.let { w -> w.copy(suggestionProvider = w.suggestion?.let { byId[it.providerId]?.name }, spoken = spoken) }
     }
 
     /**
@@ -1771,16 +1770,17 @@ class ChatViewModel @AssistedInject constructor(
 
     /**
      * Rewinds to the message in the open sheet. A user message's text comes back through [onDraft] for the
-     * composer (its attachments go back to the pending ones, its quotes to the composer's).
+     * composer (its attachments go back to the pending ones, its quotes to the composer's, before those waiting there).
+     * [onQuotesLeftOut] when waiting quotes no longer fit.
      */
-    fun confirmRewind(onDraft: (String) -> Unit) {
+    fun confirmRewind(onQuotesLeftOut: () -> Unit = {}, onDraft: (String) -> Unit) {
         val preview = _rewind.value ?: return
         _rewind.value = null
         viewModelScope.launch {
             val message = if (preview.userMessage) conversations.history(conversationId).firstOrNull { it.id == preview.messageId } else null
             val result = runner.rewind(conversationId, preview.messageId) ?: return@launch
             // Its quotes come back above the box, as its text comes back in it.
-            message?.let { quoting.put(dev.locus.core.agent.QuotedReplies.of(it)) }
+            if (message != null && quoting.putBack(dev.locus.core.agent.QuotedReplies.of(message)) > 0) onQuotesLeftOut()
             result.draft?.let(onDraft)
         }
     }

@@ -48,8 +48,8 @@ class ChatQuotesTest {
 
     private class Fixture(val graph: TestGraph, val quotes: QuoteDrafts, val drafts: ChatDrafts, val vm: (String) -> ChatViewModel)
 
-    private fun TestScope.fixture(quotes: QuoteDrafts = QuoteDrafts(null)): Fixture {
-        val g = TestGraph(backgroundScope, quiet, dispatcher = StandardTestDispatcher(testScheduler))
+    private fun TestScope.fixture(quotes: QuoteDrafts = QuoteDrafts(null), settings: AppSettings = quiet): Fixture {
+        val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
         val drafts = ChatDrafts(null)
         return Fixture(g, quotes, drafts) { id ->
             host.add(
@@ -165,6 +165,47 @@ class ChatQuotesTest {
         assertEquals(listOf("not spoken"), f.quotes.get(chat).map { it.text })
     }
 
+    /** #865: held for a question first, a spoken message still goes without the quotes the voice screen doesn't show. */
+    @Test
+    fun `a spoken message held for a comparison's estimate leaves the quotes waiting once confirmed`() = runTest {
+        val f = fixture()
+        val chat = f.graph.conversations.create(quiet.defaultProviderId).id
+        val vm = f.vm(chat)
+        vm.state { it.provider != null }
+        f.graph.script(ScriptedProvider.text("One."), ScriptedProvider.text("Two."))
+        vm.setCompare(ModelRef(other.id, other.model))
+        vm.quoteActions().add("not spoken")
+        runCurrent()
+        vm.sendSpoken("compare this")
+        assertNotNull(vm.compareConfirm.first { it != null })
+        vm.confirmCompare()
+        assertSentAlone(f, chat, vm, "compare this")
+    }
+
+    @Test
+    fun `a spoken message held by the model warning leaves the quotes waiting once sent anyway`() = runTest {
+        val f = fixture(settings = quiet.copy(providers = listOf(ScriptedProvider.config.copy(contextWindow = 1_000), other)))
+        val chat = f.graph.conversations.create(quiet.defaultProviderId).id
+        val vm = f.vm(chat)
+        vm.state { it.provider != null && it.picker.needs != null }
+        f.graph.script(ScriptedProvider.text("Ok."))
+        vm.quoteActions().add("not spoken")
+        runCurrent()
+        val long = "too long for it ".repeat(1_000).trim()
+        vm.sendSpoken(long)
+        assertNotNull(vm.sendWarning.first { it != null })
+        vm.sendAnyway()
+        assertSentAlone(f, chat, vm, long)
+    }
+
+    /** The message in [chat] is [text], without quotes, and the one quoted still waits. */
+    private suspend fun assertSentAlone(f: Fixture, chat: String, vm: ChatViewModel, text: String) {
+        val user = vm.state { it.items.any { i -> i is ChatItem.User } }.items.filterIsInstance<ChatItem.User>().single()
+        assertEquals(text, user.text)
+        assertTrue(user.quotes.isEmpty())
+        assertEquals(listOf("not spoken"), f.quotes.get(chat).map { it.text })
+    }
+
     @Test
     fun `quotes outlive the screen and the process, and a normal chat left at once keeps them`() = runTest {
         val dir = Files.createTempDirectory("quotes").toFile()
@@ -247,6 +288,39 @@ class ChatQuotesTest {
         runCurrent()
         assertEquals("[1] about it", draft)
         assertEquals(listOf("quoted then"), f.quotes.get(chat).map { it.text })
+    }
+
+    /** #865: "[1]" in the message's words must still mean its own first quote. */
+    @Test
+    fun `Rewind puts the message's quotes before the ones waiting, and says when those no longer fit`() = runTest {
+        val f = fixture()
+        val chat = f.graph.conversations.create(quiet.defaultProviderId).id
+        val vm = f.vm(chat)
+        f.graph.script(ScriptedProvider.text("Zero."))
+        vm.send("first")
+        vm.replies(1)
+        suspend fun sendAndRewind(waiting: List<String>): Int {
+            f.graph.script(ScriptedProvider.text("One."))
+            listOf("P1", "P2").forEach { vm.quoteActions().add(it) }
+            runCurrent()
+            vm.send("[1] too long [2] typo")
+            val user = vm.replies(2).items.filterIsInstance<ChatItem.User>().last()
+            waiting.forEach { vm.quoteActions().add(it) }
+            runCurrent()
+            vm.prepareRewind(user.key)
+            vm.rewindPreview.first { it != null }
+            var told = 0
+            vm.confirmRewind({ told++ }) {}
+            vm.state { it.items.count { i -> i is ChatItem.User } == 1 }
+            runCurrent()
+            return told
+        }
+        assertEquals(0, sendAndRewind(listOf("P3")))
+        assertEquals(listOf("P1", "P2", "P3"), f.quotes.get(chat).map { it.text })
+        f.quotes.get(chat).forEach { vm.quoteActions().remove(it.id) }
+        val nine = (3..11).map { "P$it" }
+        assertEquals(1, sendAndRewind(nine))
+        assertEquals((listOf("P1", "P2") + nine).take(QuotedReplies.MAX_QUOTES), f.quotes.get(chat).map { it.text })
     }
 
     @Test

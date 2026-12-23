@@ -67,7 +67,9 @@ temporary chat's quotes stay in memory. Deleting a chat deletes them.
 
 - **Move draft to…** takes the quotes along, and **Undo** brings them back; the target's own quotes stay.
 - **Switching to a coding agent**, and back, keeps them.
-- **Edit** of a sent message keeps the quotes it was sent with. **Rewind** to it puts them back above the box.
+- **Edit** of a sent message keeps the quotes it was sent with. **Rewind** to it puts them back above the box,
+  before any waiting there, so the numbers in its words still fit. If that makes more than ten, the newest waiting ones go,
+  and the chat says so.
 - An answer to the agent's open question leaves the quotes waiting, as it leaves attachments.
 - A message spoken in voice mode (a Locus chat's or a coding agent's) leaves the quotes waiting in the composer, as a
   coding agent's voice leaves its files: nothing on the voice screen shows them.
