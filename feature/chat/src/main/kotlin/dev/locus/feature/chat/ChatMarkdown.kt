@@ -17,6 +17,7 @@ import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.MarkdownTypography
 import com.mikepenz.markdown.model.MarkdownAnimations
 import com.mikepenz.markdown.model.markdownAnimations
+import com.mikepenz.markdown.model.StreamingMarkdownState
 import com.mikepenz.markdown.model.rememberStreamingMarkdownState
 import dev.locus.core.designsystem.CodeTextStyle
 import dev.locus.core.designsystem.InlineCodeChip
@@ -27,6 +28,9 @@ import dev.locus.core.designsystem.inTranscript
 import dev.locus.core.markdown.rememberMathText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.startCoroutine
 
 /**
  * Chat-sized headings; the library defaults are display sizes. Shared so streamed and saved text look identical.
@@ -160,7 +164,7 @@ internal fun ThoughtMarkdown(text: String) {
  * stay parsed and keep their composition, and only the unfinished tail is re-parsed. Deltas are
  * appended at most every [STREAM_TICK_MS], so a burst of tiny deltas costs one parse and one layout.
  * If the text stops extending what was appended (a new step or a retry), the state starts over. [quotable] as
- * [AssistantMarkdown]'s: a reply still being written can be quoted too.
+ * [AssistantMarkdown]'s: a reply still being written can be quoted too. Callers show it once [replyShows].
  */
 @Composable
 internal fun StreamingAssistantMarkdown(text: String, quotable: Boolean = false) {
@@ -170,8 +174,11 @@ internal fun StreamingAssistantMarkdown(text: String, quotable: Boolean = false)
     val latest by rememberUpdatedState(text)
     key(tracker.generation) {
         val state = rememberStreamingMarkdownState()
+        // A new state gets the text at once, so it's drawn in this frame, where the caller's status line was;
+        // appended by the effect below, it came a frame later.
+        val first = remember(state) { text.also { state.appendNow(it) } }
         LaunchedEffect(state) {
-            var sent = 0
+            var sent = first.length
             snapshotFlow { latest }.conflate().collect { now ->
                 if (now.length > sent) {
                     state.append(now.substring(sent))
@@ -197,6 +204,36 @@ internal fun StreamingAssistantMarkdown(text: String, quotable: Boolean = false)
 }
 
 private const val STREAM_TICK_MS = 48L
+
+/** [StreamingMarkdownState.append], run here: it parses on the caller's thread and suspends only while another append holds its lock. */
+private fun StreamingMarkdownState.appendNow(text: String) {
+    suspend { append(text) }.startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
+}
+
+/**
+ * Whether streamed reply [text] has anything for [StreamingAssistantMarkdown] to draw: more than blank lines and a
+ * block's opening marks (`## `, `- `, `1. `, `> `, emphasis), and for a code fence, more than its first line.
+ * Until then the renderer draws nothing or an empty block, so the status line in the reply's place stays.
+ */
+internal fun replyShows(text: String): Boolean {
+    var start = 0
+    var shows: Boolean? = null
+    while (shows == null && start < text.length) {
+        val end = text.indexOf('\n', start).let { if (it < 0) text.length else it }
+        val line = text.substring(start, end)
+        shows = when {
+            // Its card shows once something follows the fence's line.
+            FENCE_OPENING.containsMatchIn(line) -> end + 1 < text.length
+            line.replaceFirst(OPENING_MARKS, "").isNotBlank() -> true
+            else -> null
+        }
+        start = end + 1
+    }
+    return shows == true
+}
+
+private val FENCE_OPENING = Regex("""^ {0,3}(```|~~~)""")
+private val OPENING_MARKS = Regex("""^(?:\s|#{1,6}(?=\s|$)|[-+]+(?=\s|$)|\d{1,9}[.)](?=\s|$)|>|[*_`~])*""")
 
 /**
  * Text takes its size at once. The renderer's default animates every paragraph's size ([Modifier.animateContentSize]):

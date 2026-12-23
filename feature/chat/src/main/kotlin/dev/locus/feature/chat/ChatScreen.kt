@@ -787,7 +787,7 @@ internal fun ChatScreen(
     val status = rememberChatStatus(chatId, state, onStop)
     ChatInfoSheets(state, ui, sent, onCompact, showSent = onShowSent, hideSent = onHideSent, contextBreakdown = contextBreakdown)
     val listState = rememberLazyListState()
-    val live = rememberLiveTranscript(state, listState, streamingText, holdPosition = ui.focus != null)
+    val live = rememberLiveTranscript(state, listState, streamingText, reasoningText, holdPosition = ui.focus != null)
     val scope = rememberCoroutineScope()
     TranscriptEffects(state, state.rows, listState, ui, branches)
     val receiptActions = rememberReceiptActions(listState, state.rows, scope, ui, workflows, onOpenActivity)
@@ -816,7 +816,7 @@ internal fun ChatScreen(
             // The transcript, beside a live panel when one is open.
             // The same instance while its parts are: rows compare it by identity, so a new one would recompose them all.
             val actions = remember(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted, quoting?.handler) { TranscriptActions(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted, quoting?.handler) }
-            ChatBody(padding, state, ui, LivePanelHost(browserView, onOpenBrowser, onOpenTerminal), TranscriptContent(listState, state.rows, live.index, live.showLive, { live.shown.value }, reasoningText, live.follower), actions, onStarters = prompts?.openStarters, status = status)
+            ChatBody(padding, state, ui, LivePanelHost(browserView, onOpenBrowser, onOpenTerminal), TranscriptContent(listState, state.rows, live.index, live.showLive, live.shown, live.follower), actions, onStarters = prompts?.openStarters, status = status)
     }
 }
 
@@ -965,8 +965,7 @@ private class TranscriptContent(
     val rows: List<TranscriptRow>,
     val index: TranscriptIndex,
     val showLive: Boolean,
-    val streamed: () -> String,
-    val reasoning: () -> String,
+    val shown: ShownStream,
     /** Told about a mouse wheel over the list ([followsWheel]). */
     val follower: TranscriptFollower,
 )
@@ -1293,10 +1292,12 @@ private fun ChatInfoSheets(
  * What the live bubble shows. The runner clears the streamed text as soon as the message is saved, but the
  * saved message reaches us a moment later through the database. Keep showing the streamed text until the
  * transcript changes (or briefly, if it was discarded by a retry), so the reply doesn't vanish and reappear.
- * A derived state (not read here) so per-delta changes only reach the composables that read it.
+ * The live thought's header and reasoning, which the runner clears with the text, are held by the same rule, so
+ * the header stays until the saved Thought row takes its place. Derived states (not read here), so per-delta
+ * changes only reach the composables that read them.
  */
 @Composable
-private fun rememberShownStream(items: List<ChatItem>, streamingText: () -> String): androidx.compose.runtime.State<String> {
+private fun rememberShownStream(items: List<ChatItem>, run: dev.locus.core.data.agent.RunState, streamingText: () -> String, reasoning: () -> String): ShownStream {
     val held = remember { HeldStream() }
     val signature = rememberUpdatedState(items.size to items.lastOrNull()?.key)
     val expiredHold = remember { mutableStateOf<String?>(null) }
@@ -1318,22 +1319,67 @@ private fun rememberShownStream(items: List<ChatItem>, streamingText: () -> Stri
             expiredHold.value = text
         }
     }
-    return shownStream
+    return rememberShownThought(shownStream, held, run, reasoning) { holding }
 }
+
+/** [rememberShownStream]'s thought: the live one, else while the text is [holding], the one it last showed. */
+@Composable
+private fun rememberShownThought(
+    text: androidx.compose.runtime.State<String>,
+    held: HeldStream,
+    run: dev.locus.core.data.agent.RunState,
+    reasoning: () -> String,
+    holding: () -> Boolean,
+): ShownStream {
+    val liveRun = rememberUpdatedState(run)
+    val liveReasoning = rememberUpdatedState(reasoning)
+    val thought = remember {
+        derivedStateOf {
+            val live = liveRun.value.let { r -> r.thinkingSince?.takeIf { r.running }?.let { LiveThought(it, r.thoughtMs) } }
+            when {
+                live != null -> live.also { held.thought = it }
+                holding() -> held.thought
+                else -> null.also { held.thought = null }
+            }
+        }
+    }
+    val shownReasoning = remember {
+        derivedStateOf {
+            val live = liveReasoning.value()
+            when {
+                live.isNotEmpty() -> live.also { held.reasoning = it }
+                holding() -> held.reasoning
+                else -> "".also { held.reasoning = "" }
+            }
+        }
+    }
+    return remember { ShownStream(text, thought, shownReasoning) }
+}
+
+/** What the live turn shows ([rememberShownStream]): its text, its thought's header, the thought's reasoning. */
+private class ShownStream(
+    val text: androidx.compose.runtime.State<String>,
+    val thought: androidx.compose.runtime.State<LiveThought?>,
+    val reasoning: androidx.compose.runtime.State<String>,
+)
+
+/** The live thought's header: thinking since [since], for [thoughtMs] once it's done. */
+private data class LiveThought(val since: Long, val thoughtMs: Long?)
 
 /** The transcript's turn in progress, and how the list follows it. */
 private class LiveTranscript(
-    /** What the live bubble shows ([rememberShownStream]). */
-    val shown: androidx.compose.runtime.State<String>,
+    /** What the live turn shows ([rememberShownStream]). */
+    val shown: ShownStream,
     val showLive: Boolean,
     val index: TranscriptIndex,
     val follower: TranscriptFollower,
 )
 
 @Composable
-private fun rememberLiveTranscript(state: ChatUiState, listState: LazyListState, streamingText: () -> String, holdPosition: Boolean): LiveTranscript {
+private fun rememberLiveTranscript(state: ChatUiState, listState: LazyListState, streamingText: () -> String, reasoning: () -> String, holdPosition: Boolean): LiveTranscript {
     val rows = state.rows
-    val shownStream = rememberShownStream(state.items, streamingText)
+    val shown = rememberShownStream(state.items, state.run, streamingText, reasoning)
+    val shownStream = shown.text
     val hasStream by remember { derivedStateOf { shownStream.value.isNotEmpty() } }
     val showLive = state.run.running || hasStream
     // One pass over the transcript per change, not one per row (#321).
@@ -1347,7 +1393,7 @@ private fun rememberLiveTranscript(state: ChatUiState, listState: LazyListState,
         lastUserKey = index.lastUserKey,
         holdPosition = holdPosition,
     )
-    return LiveTranscript(shownStream, showLive, index, follower)
+    return LiveTranscript(shown, showLive, index, follower)
 }
 
 /**
@@ -1538,7 +1584,7 @@ private fun Transcript(
                 }
                 if (content.showLive) item(key = "live", contentType = "live") {
                     // Nor does it glide: it grows while the list follows its end, and a glide would trail behind the text.
-                    Box(Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null)) { LiveTurn(state, streamed = content.streamed, reasoning = content.reasoning) }
+                    Box(Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null)) { LiveTurn(state, content.shown) }
                 }
                 // Sent while the agent works: they join the chat at its next step (or start the next turn).
                 items(state.run.queued, key = { "queued:${it.id}" }, contentType = { "queued" }) { queued ->
@@ -2750,18 +2796,20 @@ internal fun CodeBlock(label: String, code: String) {
 
 /** The turn in progress: streamed text so far, then one live line saying what it's doing. */
 @Composable
-private fun LiveTurn(state: ChatUiState, streamed: () -> String, reasoning: () -> String = { state.run.reasoning }) {
+private fun LiveTurn(state: ChatUiState, shown: ShownStream) {
+    val streamed = remember(shown) { { shown.text.value } }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         // Compare models: whose answer this is while the second model writes, and that it only reads.
         state.run.comparing?.let { ComparingLabel(it) }
         // Plan mode's "Run with": the approved plan runs on another model than the chat's.
         state.run.planRun?.let { PlanRunLabel(it) }
-        val since = state.run.thinkingSince
-        val thinking = since != null && state.run.thoughtMs == null
-        if (since != null && state.run.running) LiveThinking(reasoning, since, state.run.thoughtMs)
+        val thought = shown.thought.value
+        val thinking = thought != null && thought.thoughtMs == null
+        val reasoning = remember(shown) { { shown.reasoning.value } }
+        thought?.let { LiveThinking(reasoning, it.since, it.thoughtMs) }
         // Its own scope: only this reads the text, so a delta recomposes just the bubble.
         LiveText(streamed)
-        val hasText by remember { derivedStateOf { streamed().isNotEmpty() } }
+        val hasText by remember { derivedStateOf { replyShows(streamed()) } }
         liveStatus(state, thinking, hasText, LocalResources.current)?.let { (text, tone) ->
             // Live is Locus at work: the moving mark and the light across the line; anything else waits on the user.
             if (tone == Tone.Live) WorkingStatusLine(text.asString()) else StatusLine(text.asString(), tone)
@@ -2789,7 +2837,7 @@ internal fun liveStatus(state: ChatUiState, thinking: Boolean, hasText: Boolean,
 @Composable
 private fun LiveText(streamed: () -> String) {
     val text = streamed()
-    if (text.isNotEmpty()) StreamingAssistantMarkdown(text, quotable = true)
+    if (replyShows(text)) StreamingAssistantMarkdown(text, quotable = true)
 }
 
 
@@ -2998,10 +3046,12 @@ internal enum class LivePanelKind { Terminal, Browser }
 
 private fun String.isBrowserTool() = startsWith("browser_")
 
-/** The streamed text kept on screen after the runner clears it, until the saved message arrives. */
+/** The streamed text kept on screen after the runner clears it, until the saved message arrives; its thought too. */
 private class HeldStream {
     var text: String = ""
     var signature: Any? = null
+    var thought: LiveThought? = null
+    var reasoning: String = ""
 }
 
 /** Which live panel toggles the composer shows. */

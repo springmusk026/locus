@@ -30,6 +30,7 @@ import dev.locus.feature.chat.ChatTranscriptList
 import dev.locus.feature.chat.LocalLinkContext
 import dev.locus.feature.chat.R
 import dev.locus.feature.chat.StreamingAssistantMarkdown
+import dev.locus.feature.chat.replyShows
 import dev.locus.feature.chat.ThoughtRow
 import dev.locus.feature.chat.UserBubble
 
@@ -103,7 +104,7 @@ private fun UserLine(row: ExternalRow.User, fullTexts: Map<String, java.io.File>
 private fun ReplyLine(row: ExternalRow.Reply, parts: TranscriptParts) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         if (row.streaming) {
-            LiveReply(parts.live)
+            LiveReply(parts.live, parts.agentName)
         } else if (row.text.isNotBlank()) {
             // Report and Hide in its menu, as a Locus reply has (docs/design/report-reply.md).
             ArchivedReplyText(
@@ -116,12 +117,19 @@ private fun ReplyLine(row: ExternalRow.Reply, parts: TranscriptParts) {
     }
 }
 
-/** The reply being written: reads the stream here, so only this recomposes as it grows. */
+/**
+ * The reply being written: reads the stream here, so only this recomposes as it grows. Until it has something to
+ * draw ([replyShows]), the working line it replaced stays, in its place.
+ */
 @Composable
-private fun LiveReply(live: LiveParts) {
+private fun LiveReply(live: LiveParts, agentName: String) {
     val text = live.streamed()
     live.probe?.let { probe -> SideEffect { probe(LIVE_REPLY) } }
-    if (text.isNotEmpty()) StreamingAssistantMarkdown(text, quotable = true)
+    if (replyShows(text)) {
+        StreamingAssistantMarkdown(text, quotable = true)
+    } else {
+        WorkingStatusLine(stringResource(R.string.external_working, agentName), Modifier.fillMaxWidth())
+    }
 }
 
 @Composable
