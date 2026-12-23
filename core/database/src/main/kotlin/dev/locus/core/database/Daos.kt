@@ -355,6 +355,24 @@ interface MessageDao {
         moveLeaf(message.conversationId, message.id, updatedAt)
     }
 
+    @Query("SELECT EXISTS(SELECT 1 FROM conversations WHERE id = :conversationId)")
+    suspend fun chatExists(conversationId: String): Boolean
+
+    /**
+     * [insertAsLeaf] only while the chat is there, checked in the same transaction (#852): a run or helper still
+     * stopping when its chat is deleted stores nothing after the delete. False when the chat is gone.
+     */
+    @Transaction
+    suspend fun insertAsLeafIfChat(message: MessageEntity, updatedAt: Long): Boolean {
+        if (!chatExists(message.conversationId)) return false
+        insertAsLeaf(message, updatedAt)
+        return true
+    }
+
+    /** Whether message [id] is stored, in any chat and on any branch. */
+    @Query("SELECT EXISTS(SELECT 1 FROM messages WHERE id = :id)")
+    suspend fun exists(id: String): Boolean
+
     @Upsert
     suspend fun upsertImportedConversation(conversation: ConversationEntity)
 

@@ -416,8 +416,21 @@ class SubagentsTest {
             finished += state to report
             records[state.agentId]?.let { records[state.agentId] = it.copy(status = state.status) }
         }
-        override suspend fun saveFullReport(state: SubagentState, report: String) = "helpers/${state.agentId}.md"
+        override suspend fun saveFullReport(state: SubagentState, report: String) = "helpers/${state.agentId}.md".also { savedFull += state.agentId }
         override fun backgroundFinished(parentConversationId: String) { late += parentConversationId }
+        /** Helpers whose full report was saved, whose uncollected report was kept, forgotten again, and which calls collected which. */
+        val savedFull = mutableListOf<String>()
+        val kept = mutableListOf<String>()
+        val forgotten = mutableListOf<String>()
+        val collectedBy = mutableListOf<Pair<String, List<String>>>()
+        /** Runs while a report is being kept, as a Stop landing then would. */
+        var whileKeeping: () -> Unit = {}
+        override suspend fun keepReport(state: SubagentState, report: String) {
+            kept += state.agentId
+            whileKeeping()
+        }
+        override fun forgetReport(agentId: String) { forgotten += agentId }
+        override fun collected(callId: String, agentIds: List<String>) { collectedBy += callId to agentIds }
         val undelivered = mutableListOf<Pair<String, List<String>>>()
         override fun notesUndelivered(state: SubagentState, notes: List<String>) { undelivered += state.label to notes }
     }
@@ -1631,5 +1644,46 @@ class SubagentsTest {
         val free = backend.stores.getValue("agent-3").messages.flatMap { it.toolResults }.single()
         assertFalse(free.isError, free.content)
         assertEquals(2, backend.browserOpen.runs)
+    }
+
+    @Test
+    fun `a background helper's uncollected report is kept, and the call that collects it is named`() = runTest {
+        val backend = Backend({ Scripted(listOf(Turn("## Result\nThree flights."))) })
+        val engine = engine(work(), backend)
+        engine.spawn(ctx, "researcher", task, background = true)
+        advanceUntilIdle()
+        assertEquals(listOf("agent-1"), backend.kept)
+
+        val waited = engine.wait(ToolCallContext("parent", "wait-1", depth = 0, reviewer = null), emptyList(), null)
+        assertTrue("Three flights." in waited.content)
+        engine.status(ToolCallContext("parent", "status-1", depth = 0, reviewer = null), "agent-1")
+        assertEquals(listOf("wait-1" to listOf("agent-1"), "status-1" to listOf("agent-1")), backend.collectedBy)
+        assertTrue(backend.forgotten.isEmpty())
+    }
+
+    @Test
+    fun `a Stop that lands while the report is being kept forgets it again`() = runTest {
+        val backend = Backend({ Scripted(listOf(Turn("## Result\nThree flights."))) })
+        val engine = engine(work(), backend)
+        backend.whileKeeping = { engine.cancelChildren("parent") }
+        engine.spawn(ctx, "researcher", task, background = true)
+        advanceUntilIdle()
+        assertEquals(listOf("agent-1"), backend.kept)
+        assertEquals(listOf("agent-1"), backend.forgotten)
+        assertTrue(engine.takeUncollected("parent").isEmpty(), "spoken for: nobody delivers it")
+    }
+
+    @Test
+    fun `a helper stopped with its parent saves no full report`() = runTest {
+        val long = "Notes so far. ".repeat(600)
+        val backend = Backend({ Hangs(Turn(long, listOf(call("web_search"))), "more") })
+        val engine = engine(work(), backend)
+        engine.spawn(ctx, "researcher", task, background = true)
+        runCurrent()
+        engine.cancelChildren("parent")
+        advanceUntilIdle()
+        assertEquals(SubagentStatus.CANCELLED, engine.states.value.values.single().status)
+        assertTrue(backend.savedFull.isEmpty(), "its chat may be going (#852)")
+        assertTrue(backend.kept.isEmpty())
     }
 }

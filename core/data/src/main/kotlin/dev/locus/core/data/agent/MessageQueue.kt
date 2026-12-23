@@ -11,6 +11,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 
 /** A message the user sent while the agent was working, waiting for the next step boundary. */
 @Serializable
@@ -46,13 +47,19 @@ data class QueuedMessage(
  * each one was added to the chat, and [restore] puts back any that weren't (the run was cancelled
  * first). After a crash between the two, [load] brings them back and the runner drops the ones the chat
  * already has ([dropDelivered]).
+ *
+ * A chat's saved file is never replaced before its messages were read back into memory (#857): something
+ * queued before [load] has run (a message sent while Locus starts) first merges the file in, on the writer's
+ * thread, so the saved messages stay, before the new ones. Every message has a place in one order, its
+ * [ticket]: saved ones come before all of this process's, and a send that started before a message was queued
+ * goes before it ([take] with `before`).
  */
 class MessageQueue(
     private val dir: File,
     private val clock: () -> Long = System::currentTimeMillis,
     /**
      * Runs file writes. The app passes a single background thread, so the UI never waits on the disk and
-     * writes land in order; each write is a snapshot taken under the lock. Tests write directly.
+     * writes land in order; each write saves the chat's queue as it is when it runs. Tests write directly.
      */
     private val writer: (Runnable) -> Unit = Runnable::run,
     /**
@@ -72,36 +79,43 @@ class MessageQueue(
 
     private val inFlight = mutableMapOf<String, List<QueuedMessage>>()
 
+    /** Each message's place in the order ([ticket]), by id, while it waits or is in flight; a saved one has none (0). */
+    private val tickets = mutableMapOf<String, Long>()
+    private val nextTicket = AtomicLong(1)
+
+    /** Chats whose saved file was read into memory (or found missing): only from then on may a write replace it. */
+    private val merged = mutableSetOf<String>()
+
+    /** Chats discarded ([clear]) before their saved file was read: its messages are dropped when it is. */
+    private val discarded = mutableSetOf<String>()
+
+    /** Chats whose saved file held messages, for [load] to return, so the runner drops those already in the chat. */
+    private val restored = mutableSetOf<String>()
+
     /**
-     * Reads every chat's saved queue; call once at start. Anything queued in this process before it ran
-     * is kept after the saved messages. Returns the chats that have one.
+     * Reads every chat's saved queue; call once at start, off the main thread. A chat whose file a write already
+     * read in isn't read again (a message cancelled meanwhile stays cancelled). Anything queued in this process
+     * before it ran is kept after the saved messages. Returns the chats that had saved messages and still have some.
      */
-    fun load(): Set<String> = synchronized(lock) {
+    fun load(): Set<String> {
         val files = dir.listFiles { f -> f.isFile && f.name.endsWith(SUFFIX) }.orEmpty()
-        val loaded = files.mapNotNull { file ->
+        for (file in files) {
             val chat = file.name.removeSuffix(SUFFIX)
-            val list = runCatching { json.decodeFromString(serializer, file.readText()) }
-                .onFailure { setAside(file, it) }
-                .getOrNull()
-            if (list.isNullOrEmpty()) {
-                // A file holding an empty list is just an old, finished queue; an unreadable one was set aside above.
-                if (list != null) file.delete()
-                null
-            } else {
-                chat to list
-            }
-        }.toMap()
-        val merged = loaded.toMutableMap()
-        _queued.value.forEach { (chat, list) -> merged[chat] = merged[chat].orEmpty().let { saved -> saved + list.filterNot { m -> saved.any { it.id == m.id } } } }
-        _queued.value = merged
-        loaded.keys.forEach(::persist)
-        merged.keys
+            if (synchronized(lock) { chat in merged }) continue
+            // A file holding an empty list is just an old, finished queue: the write after the merge removes it.
+            read(file)?.let { saved -> if (merge(chat, saved)) persist(chat) }
+        }
+        return synchronized(lock) { restored.filterTo(HashSet()) { has(it) } }
     }
 
     fun get(chatId: String): List<QueuedMessage> = _queued.value[chatId].orEmpty()
 
     fun has(chatId: String): Boolean = get(chatId).isNotEmpty()
 
+    /** A new place in the order, after every message queued so far: what a send takes when it starts. */
+    fun ticket(): Long = nextTicket.getAndIncrement()
+
+    /** Queues a message at [ticket]'s place (a new one, after all others, when null). */
     fun add(
         chatId: String,
         text: String,
@@ -109,9 +123,11 @@ class MessageQueue(
         note: String? = null,
         result: String? = null,
         quotes: List<dev.locus.core.model.QuotedPassage> = emptyList(),
+        ticket: Long? = null,
     ): QueuedMessage = synchronized(lock) {
         val message = QueuedMessage(UUID.randomUUID().toString(), text, attachments, clock(), note, result, quotes.ifEmpty { null })
-        set(chatId, get(chatId) + message)
+        tickets[message.id] = ticket ?: nextTicket.getAndIncrement()
+        set(chatId, ordered(get(chatId) + message))
         message
     }
 
@@ -127,22 +143,25 @@ class MessageQueue(
     fun remove(chatId: String, id: String): Boolean = synchronized(lock) {
         val list = get(chatId)
         if (list.none { it.id == id }) return false
+        tickets -= id
         set(chatId, list.filterNot { it.id == id })
         true
     }
 
+    /** Drops the chat's queue, saved messages not read back yet included. */
     fun clear(chatId: String) = synchronized(lock) {
-        inFlight.remove(chatId)
+        (inFlight.remove(chatId).orEmpty() + get(chatId)).forEach { tickets -= it.id }
+        if (chatId !in merged) discarded += chatId
         set(chatId, emptyList())
     }
 
-    /** Hands over every waiting message, oldest first. They stay saved until [delivered]. */
-    fun take(chatId: String): List<QueuedMessage> = synchronized(lock) {
-        val list = get(chatId)
-        if (list.isEmpty()) return emptyList()
-        inFlight[chatId] = inFlight[chatId].orEmpty() + list
-        set(chatId, emptyList())
-        list
+    /** Hands over the waiting messages older than [before] (every one by default), oldest first. They stay saved until [delivered]. */
+    fun take(chatId: String, before: Long = Long.MAX_VALUE): List<QueuedMessage> = synchronized(lock) {
+        val (taken, left) = get(chatId).partition { ticketOf(it) < before }
+        if (taken.isEmpty()) return emptyList()
+        inFlight[chatId] = inFlight[chatId].orEmpty() + taken
+        set(chatId, left)
+        taken
     }
 
     /** Message [id] is now in the chat: forget it. */
@@ -150,13 +169,14 @@ class MessageQueue(
         val flying = inFlight[chatId] ?: return
         if (flying.none { it.id == id }) return
         inFlight[chatId] = flying.filterNot { it.id == id }
+        tickets -= id
         persist(chatId)
     }
 
-    /** Puts taken messages that never reached the chat back at the front of the queue. */
+    /** Puts taken messages that never reached the chat back in the queue, in their places (before what came after them). */
     fun restore(chatId: String) = synchronized(lock) {
         val flying = inFlight.remove(chatId).orEmpty()
-        if (flying.isNotEmpty()) set(chatId, flying + get(chatId))
+        if (flying.isNotEmpty()) set(chatId, ordered(flying + get(chatId)))
     }
 
     /** After a restart: forgets messages the chat already has (added just before the app died). */
@@ -165,21 +185,60 @@ class MessageQueue(
         if (list.any { it.id in inChat }) set(chatId, list.filterNot { it.id in inChat })
     }
 
+    private fun ticketOf(message: QueuedMessage): Long = tickets[message.id] ?: 0L
+
+    /** [list] in the order of the messages' tickets; saved ones (no ticket) keep their order, first. */
+    private fun ordered(list: List<QueuedMessage>): List<QueuedMessage> = list.sortedBy(::ticketOf)
+
     private fun set(chatId: String, list: List<QueuedMessage>) {
         _queued.value = if (list.isEmpty()) _queued.value - chatId else _queued.value + (chatId to list)
         persist(chatId)
     }
 
-    /** Writes waiting and in-flight messages; atomically (a temp file renamed over the old one). */
-    private fun persist(chatId: String) {
-        val all = inFlight[chatId].orEmpty() + get(chatId)
-        writer(Runnable { write(chatId, all) })
+    /**
+     * Puts [chatId]'s [saved] messages (its file's) before the ones in memory, once: false when that was done already.
+     * Dropped instead when the chat was discarded first.
+     */
+    private fun merge(chatId: String, saved: List<QueuedMessage>): Boolean = synchronized(lock) {
+        if (!merged.add(chatId)) return false
+        val flying = inFlight[chatId].orEmpty()
+        val mine = get(chatId)
+        val older = if (discarded.remove(chatId)) emptyList() else saved.filter { s -> (flying + mine).none { it.id == s.id } }
+        if (older.isNotEmpty()) {
+            restored += chatId
+            _queued.value = _queued.value + (chatId to older + mine)
+        }
+        true
     }
 
-    private fun write(chatId: String, all: List<QueuedMessage>) {
+    /** Saves the chat's waiting and in-flight messages on the writer, as they are when it writes. */
+    private fun persist(chatId: String) {
+        writer(Runnable { flush(chatId) })
+    }
+
+    /**
+     * Writes [chatId]'s queue atomically (a temp file renamed over the old one). Before its saved file was read back,
+     * it reads it first, outside the lock, and merges it in: a write never loses what an earlier process saved.
+     */
+    private fun flush(chatId: String) {
         // Chat ids are UUIDs; anything else never becomes a path.
         if (!SAFE_ID.matches(chatId)) return
         val file = File(dir, chatId + SUFFIX)
+        if (synchronized(lock) { chatId !in merged }) {
+            // Unreadable and still in place (it couldn't be set aside): never written over.
+            merge(chatId, read(file) ?: return)
+        }
+        write(file, chatId, synchronized(lock) { inFlight[chatId].orEmpty() + get(chatId) })
+    }
+
+    /** A saved queue file's messages (none when there's no file); null when it couldn't be read and is still there. */
+    private fun read(file: File): List<QueuedMessage>? {
+        if (!file.isFile) return emptyList()
+        return runCatching { json.decodeFromString(serializer, file.readText()) }
+            .getOrElse { if (setAside(file, it)) emptyList() else null }
+    }
+
+    private fun write(file: File, chatId: String, all: List<QueuedMessage>) {
         try {
             if (all.isEmpty()) {
                 file.delete()
@@ -204,12 +263,13 @@ class MessageQueue(
         }
     }
 
-    /** Keeps an unreadable queue file as `<chat>.json.corrupt` (never deleted) and says so. */
-    private fun setAside(file: File, cause: Throwable) {
+    /** Keeps an unreadable queue file as `<chat>.json.corrupt` (never deleted) and says so; false when it couldn't be moved. */
+    private fun setAside(file: File, cause: Throwable): Boolean {
         val kept = File(file.parentFile, file.name + CORRUPT)
         val moved = runCatching { file.renameTo(kept) }.getOrDefault(false)
         val where = if (moved) "kept as ${kept.name}" else "left as ${file.name}; it couldn't be renamed"
         report("Queued messages couldn't be read", "${file.name} $where: ${cause.javaClass.simpleName}: ${cause.message}")
+        return moved
     }
 
     /** True from a failed write until the next one succeeds. Only the writer's thread touches it. */

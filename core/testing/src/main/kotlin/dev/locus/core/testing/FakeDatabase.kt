@@ -138,6 +138,15 @@ class FakeDatabase {
     var leafRowReads = 0
 
     /** Rows for assertions. */
+    /** Runs before each transcript read ([MessageDao.tree]) with its chat's id: a test holds one read here. */
+    @Volatile var beforeTreeRead: suspend (String) -> Unit = {}
+
+    /**
+     * Runs before a message is added as its chat's leaf, outside the lock: a test deletes the chat here, between the
+     * repository's own check and the insert.
+     */
+    @Volatile var beforeLeafInsert: suspend (MessageEntity) -> Unit = {}
+
     val conversationRows: List<ConversationEntity> get() = tables.value.conversations.values.toList()
     val messageRows: List<MessageEntity> get() = tables.value.messages
     val auditRows: List<AuditEntity> get() = tables.value.audit
@@ -383,7 +392,10 @@ class FakeDatabase {
             tables.value.messages.filter { it.conversationId == conversationId && it.seq > after && it.seq <= upTo }
                 .map { MessageUsageRow(it.seq, it.role, it.usageJson, it.providerId, it.model) }
                 .also { usageRowReads += it.size }
-        override suspend fun tree(conversationId: String) = tables.value.tree(conversationId).also { treeRowReads += it.size }
+        override suspend fun tree(conversationId: String): List<TreeRow> {
+            beforeTreeRead(conversationId)
+            return tables.value.tree(conversationId).also { treeRowReads += it.size }
+        }
         override suspend fun activeLeaves() = tables.value.let { t ->
             // ACTIVE_LEAVES leaves out imported archives by id prefix.
             t.visible().filterNot { it.id.startsWith(dev.locus.core.model.ImportedChats.PREFIX) }.mapNotNull { c ->
@@ -437,13 +449,32 @@ class FakeDatabase {
             updateConversation(conversationId) { it.copy(activeLeafId = leafId, updatedAt = updatedAt) }
 
         // One write, as Room's @Transaction commits it: observers never see the row added with the old leaf.
-        override suspend fun insertAsLeaf(message: MessageEntity, updatedAt: Long) = write { t ->
-            require(t.conversations.containsKey(message.conversationId)) { "FOREIGN KEY constraint failed: no conversation ${message.conversationId}" }
-            require(t.messages.none { it.id == message.id }) { "UNIQUE constraint failed: messages.id ${message.id}" }
-            val c = t.conversations.getValue(message.conversationId)
-            t.copy(
-                messages = t.messages + message.copy(seq = nextSeq++),
-                conversations = t.conversations + (c.id to c.copy(activeLeafId = message.id, updatedAt = updatedAt)),
+        override suspend fun insertAsLeaf(message: MessageEntity, updatedAt: Long) {
+            beforeLeafInsert(message)
+            write { t -> t.withLeaf(message, updatedAt) }
+        }
+
+        override suspend fun chatExists(conversationId: String) = tables.value.conversations.containsKey(conversationId)
+
+        // One write, as the transaction: the chat can't be deleted between the check and the insert.
+        override suspend fun insertAsLeafIfChat(message: MessageEntity, updatedAt: Long): Boolean {
+            beforeLeafInsert(message)
+            return synchronized(this@FakeDatabase) {
+                val there = tables.value.conversations.containsKey(message.conversationId)
+                if (there) tables.value = tables.value.withLeaf(message, updatedAt)
+                there
+            }
+        }
+
+        override suspend fun exists(id: String) = tables.value.messages.any { it.id == id }
+
+        private fun Tables.withLeaf(message: MessageEntity, updatedAt: Long): Tables {
+            require(conversations.containsKey(message.conversationId)) { "FOREIGN KEY constraint failed: no conversation ${message.conversationId}" }
+            require(messages.none { it.id == message.id }) { "UNIQUE constraint failed: messages.id ${message.id}" }
+            val c = conversations.getValue(message.conversationId)
+            return copy(
+                messages = messages + message.copy(seq = nextSeq++),
+                conversations = conversations + (c.id to c.copy(activeLeafId = message.id, updatedAt = updatedAt)),
             )
         }
         override fun observeStats(since: Long) = select { t ->

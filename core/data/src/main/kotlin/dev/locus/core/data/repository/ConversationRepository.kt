@@ -629,12 +629,15 @@ class ConversationRepository @Inject constructor(
      */
     private suspend fun appendLocus(message: Message): Boolean = writes.withLock {
         // A chat deleted meanwhile: a run or helper that was still stopping stores its last rows after the delete
-        // (AgentRunner.forget waits for them, but only so long). Dropped; its messages would fail the foreign key.
+        // (AgentRunner.forget waits for them, but only so long). Dropped; its messages would fail the foreign key. The
+        // delete doesn't take [writes], so the insert checks again in its own transaction (#852).
         val chat = conversations.get(message.conversationId) ?: return@withLock false
         if (chat.agentType == Conversation.EXTERNAL_AGENT) return@withLock false
-        messages.insertAsLeaf(message.toEntity(parentId = messages.leaf(message.conversationId)), message.createdAt)
-        true
+        messages.insertAsLeafIfChat(message.toEntity(parentId = messages.leaf(message.conversationId)), message.createdAt)
     }
+
+    /** Whether message [id] is stored, in any chat and on any branch. */
+    suspend fun messageExists(id: String): Boolean = messages.exists(id)
 
     /** How [adoptForAgent] went. */
     enum class Adoption {
