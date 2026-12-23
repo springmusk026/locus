@@ -67,13 +67,16 @@ for that. Both watch a chat that follows the end of a reply:
 - **`tools/smoothness/check_recording.py`** checks a screen recording from a phone, for what only shows up
   there: real frame times, the keyboard, a real model's pace. Run it before each release, and after a change to
   the parts above. Record a chat, at the phone's highest frame rate, while a long reply with headings, a list, a
-  table and a code block streams; don't scroll by hand. Then run
-  `python3 tools/smoothness/check_recording.py recording.mp4` (needs `ffmpeg` 5.1 or newer). It lists backward jumps and
-  blinks with their times and exits with 0 (pass), 1 (fail) or 2 (couldn't check). A pass can name times it couldn't
-  judge: look at those too. Look at the recording at each
-  time it lists: two lines drawn over each other for a frame can be reported as a blink, and a recolouring of
-  only a word or two can be missed. Never commit a recording. The tool's own tests are in
-  `tools/test_smoothness.py`.
+  table and a code block streams, once without thinking and once with it; don't scroll by hand. Then run
+  `python3 tools/smoothness/check_recording.py recording.mp4` (needs `ffmpeg` 5.1 or newer). It lists backward
+  jumps and blinks with their times and exits with 0 (pass), 1 (fail) or 2 (couldn't check). A pass can name
+  times it couldn't judge. Look at the recording at every time it lists: two lines drawn over each other for a
+  frame can be reported as a blink, and a recolouring of only a word or two can be missed.
+  - The open thinking panel scrolls its own text, which is reported as blinks. Check the two parts separately
+    rather than ignoring the panel's place for the whole recording: the thinking with that band left out
+    (`--to 13 --ignore 0.4:0.55`, in seconds and fractions of the screen's height), then the answer in full
+    (`--from 13`).
+  - Never commit a recording. The tool's own tests are in `tools/test_smoothness.py`.
 
 ## Coverage
 
