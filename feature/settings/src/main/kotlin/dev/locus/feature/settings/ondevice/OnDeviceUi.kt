@@ -194,7 +194,20 @@ sealed interface DownloadUi {
     val bytes: Long
     val total: Long?
 
-    data class Waiting(override val bytes: Long, override val total: Long?, val wifiOnly: Boolean) : DownloadUi
+    data class Waiting(override val bytes: Long, override val total: Long?, val wifiOnly: Boolean) : DownloadUi {
+        /** Part way on any network: the connection dropped or a retry is due (or, for a moment, Resume was just tapped). */
+        val forConnection: Boolean get() = !wifiOnly && bytes > 0
+
+        /** What TalkBack hears for this row of [name]. */
+        fun announcement(res: Resources, name: String): String = res.getString(
+            when {
+                wifiOnly -> R.string.settings_ondevice_announce_waiting_wifi
+                forConnection -> R.string.settings_ondevice_announce_waiting_connection
+                else -> R.string.settings_ondevice_announce_waiting
+            },
+            name,
+        )
+    }
     data class Running(override val bytes: Long, override val total: Long?, val bytesPerSecond: Long? = null, val etaSeconds: Long? = null) : DownloadUi
     data class Paused(override val bytes: Long, override val total: Long?) : DownloadUi
     data class Verifying(override val total: Long?) : DownloadUi { override val bytes: Long get() = total ?: 0 }
@@ -220,11 +233,11 @@ fun GgufDownloadState.toUi(): DownloadUi = when (this) {
 
 /** A LiteRT-LM model's download, or null when there's none to show (not started, or done). [partial]: bytes of a stopped one. */
 fun liteRtDownloadUi(state: ModelState, partial: Long, size: Long): DownloadUi? = when (state) {
-    // wifiOnly is set while the job waits for an unmetered network; progress reports clear it.
-    is ModelState.Downloading -> if (state.wifiOnly) {
-        DownloadUi.Waiting(state.bytes, state.total, wifiOnly = true)
+    // waiting is set while the job waits for its network or its next try; a running job's progress clears it.
+    is ModelState.Downloading -> if (state.waiting) {
+        DownloadUi.Waiting(state.bytes, state.total, state.wifiOnly)
     } else {
-        DownloadUi.Running(state.bytes, state.total)
+        DownloadUi.Running(state.bytes, state.total, state.bytesPerSecond, state.etaSeconds)
     }
     ModelState.Verifying -> DownloadUi.Verifying(size)
     is ModelState.Failed -> DownloadUi.Failed(partial, size, state.message, retryable = true)
@@ -274,7 +287,13 @@ fun statusLines(res: Resources, ui: DownloadUi): String = when (ui) {
     // Nothing downloaded yet: the size alone, not "0.0 / 2.6 GB".
     is DownloadUi.Waiting -> (if (ui.bytes > 0) GgufDownloadText.amount(res, ui.bytes, ui.total) else ui.total?.let { gb(it, res.configuration.locales[0]) } ?: "") +
         (if (ui.bytes > 0 || ui.total != null) "\n" else "") +
-        res.getString(if (ui.wifiOnly) R.string.settings_ondevice_status_waiting_wifi else R.string.settings_ondevice_status_waiting)
+        res.getString(
+            when {
+                ui.wifiOnly -> R.string.settings_ondevice_status_waiting_wifi
+                ui.forConnection -> R.string.settings_ondevice_status_waiting_connection
+                else -> R.string.settings_ondevice_status_waiting
+            },
+        )
     is DownloadUi.Paused -> GgufDownloadText.amount(res, ui.bytes, ui.total) + "\n" + res.getString(R.string.settings_ondevice_status_paused)
     else -> ""
 }
