@@ -159,11 +159,13 @@ class StaleTakeoverRetryTest {
         inside.await()
         // The marker is stale by now, so only the lock keeps this claim out.
         val claim = async { f.graph.tasks.claim(TASK, "w2", T0 + STALE) }
-        testScheduler.runCurrent()
-        assertFalse(claim.isCompleted, "the claim waits for the retry")
-        assertEquals("w1", f.row().runWorkId)
-
-        go.complete(Unit)
+        try {
+            testScheduler.runCurrent()
+            assertFalse(claim.isCompleted, "the claim waits for the retry")
+            assertEquals("w1", f.row().runWorkId)
+        } finally {
+            go.complete(Unit)
+        }
         assertEquals(ScheduledRun.Result.SKIPPED, retry.await())
         assertNull(claim.await()!!.abandoned, "the retry closed its own run first")
         assertEquals(ScheduledRun.INTERRUPTED_SUMMARY, f.row().lastSummary)

@@ -63,13 +63,18 @@ class TaskLockTest {
 
     /** Starts [first] and parks it inside the lock, then [second], and shows [second] waits; then lets both finish. */
     private suspend fun TestScope.race(d: Daily, first: Deferred<*>, second: () -> Deferred<*>, whileWaiting: suspend () -> Unit) {
-        runCurrent()
-        assertTrue(d.parked.isCompleted, "the first side is inside the lock")
-        val other = second()
-        runCurrent()
-        assertFalse(other.isCompleted, "the other side waits for the lock")
-        whileWaiting()
-        d.gate.complete(Unit)
+        val other = try {
+            runCurrent()
+            assertTrue(d.parked.isCompleted, "the first side is inside the lock")
+            val waiting = second()
+            runCurrent()
+            assertFalse(waiting.isCompleted, "the other side waits for the lock")
+            whileWaiting()
+            waiting
+        } finally {
+            // Also when a check fails: the hand-off is parked where a cancel can't reach it, and the test would hang.
+            d.gate.complete(Unit)
+        }
         first.await()
         other.await()
     }
