@@ -112,13 +112,15 @@ object BackupArchive {
         sources.workspace?.let { add(WORKSPACE, BackupFiles.tree(it, WORKSPACE)) }
         sources.vault?.let { vault ->
             val data = json.encodeToString(vaultSerializer, vault).encodeToByteArray()
+            if (data.size > MAX_VAULT_BYTES) throw IOException("The saved keys and passwords take more room than a backup can hold")
             add(VAULT, listOf(Item(VAULT_ENTRY, null, data.size.toLong(), data)), count = vault.size)
         }
+        if (items.size > MAX_ENTRIES) throw IOException("There are more files than a backup can hold: ${items.size}, at most $MAX_ENTRIES")
         return Plan(items, sections)
     }
 
     /** Total size of the files under [dir], for the workspace size estimate. Symbolic links aren't followed. */
-    fun sizeOf(dir: File): Long = BackupFiles.tree(dir, "x", unreadable = {}).sumOf { it.bytes }
+    fun sizeOf(dir: File): Long = BackupFiles.tree(dir, "x", problem = {}).sumOf { it.bytes }
 
     /**
      * Writes the zip (manifest first) to [out]; [onBytes] gets the running count of bytes read from disk. Every planned

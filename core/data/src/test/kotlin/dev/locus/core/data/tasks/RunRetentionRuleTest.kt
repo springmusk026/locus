@@ -70,8 +70,11 @@ class RunRetentionRuleTest {
         listOf(
             "Scheduled: Inbox · Notes to keep", "Scheduled: Inbox · keep", "Scheduled: Inbox", "Weekly notes", "Event: Inbox · ",
             "Scheduled: Inbox · 12/1/26, 9:00 AM, important", "Scheduled: Inbox · plan for 2027", "Scheduled: Inbox · 12/1/26, 9:00 AM (fork)",
+            "Scheduled: Inbox · 12/1/26, 9:00 AM ⭐", "Scheduled: Inbox · 12/1/26, 9:00 AM!!", "Scheduled: Inbox · 12/1/26, 9:00 AM (2)", "Scheduled: Inbox · 12/1/26, 9:00 AM 2",
         ).filter { hasRunDate(it, java.util.Locale.US) }.let { assertEquals(listOf(), it) }
         assertEquals(true, hasRunDate("Scheduled: Inbox · Work · 12/1/26, 9:00 AM", java.util.Locale.US))
+        // The narrow space newer Android versions write.
+        assertEquals(true, hasRunDate("Scheduled: Inbox · 12/1/26, 9:00\u202FAM", java.util.Locale.US))
         // Made in English before the phone's language changed.
         assertEquals(true, hasRunDate("Scheduled: Inbox · 12/1/26, 9:00 AM", java.util.Locale.GERMANY))
     }

@@ -10,34 +10,50 @@ class BackupFilesChangedException(message: String) : IOException(message)
 
 /** The files a backup reads: listed for the plan, then opened one by one. None is left out without an error (#855). */
 internal object BackupFiles {
-    /** [unreadable] gets a folder that can't be listed; by default that fails, since what is in it would be left out. */
+    /**
+     * Everything under [dir], as entries under [prefix]; links aren't followed. [problem] gets what would be left out or
+     * make a backup that can't be restored: by default it is thrown. An estimate ([BackupArchive.sizeOf]) goes on.
+     */
     fun tree(
         dir: File,
         prefix: String,
-        unreadable: (path: String) -> Unit = { throw IOException("Locus can't read the folder $it, so it can't be backed up") },
+        problem: (IOException) -> Unit = { throw it },
         skip: (File) -> Boolean = { false },
     ): List<BackupArchive.Item> {
         if (!dir.isDirectory) return emptyList()
         val out = mutableListOf<BackupArchive.Item>()
         fun walk(d: File, path: String) {
-            val listed = d.listFiles()
-            if (listed == null) {
-                if (d.isDirectory) unreadable(path) else throw changed(path)
-            }
-            val children = listed.orEmpty().sortedBy { it.name }
+            val children = children(d, path, problem)
             if (children.isEmpty() && path != prefix) out += BackupArchive.Item("$path/", null, 0)
             for (child in children) {
-                if (Files.isSymbolicLink(child.toPath())) continue // Never follow a link out of the folder.
                 val childPath = "$path/${child.name}"
+                nameProblem(childPath)?.let(problem)
                 when {
                     child.isDirectory -> walk(child, childPath)
                     child.isFile -> if (!skip(child)) out += BackupArchive.Item(childPath, child, child.length())
+                    closed(child) -> problem(unreadable(childPath))
                 }
             }
         }
         walk(dir, prefix)
         return out
     }
+
+    /** What is in [d], sorted, without links: never follow one out of the folder. */
+    private fun children(d: File, path: String, problem: (IOException) -> Unit): List<File> {
+        val listed = d.listFiles()
+        if (listed == null) problem(if (d.isDirectory) unreadable(path) else changed(path))
+        return listed.orEmpty().filterNot { Files.isSymbolicLink(it.toPath()) }.sortedBy { it.name }
+    }
+
+    /** A restore refuses the whole backup for some names (one with a backslash), so such a file can't be in it. */
+    private fun nameProblem(path: String): IOException? =
+        if (BackupArchive.isSafe(path)) null else IOException("A backup can't hold a file with this name: $path")
+
+    /** In a folder that lists its names but doesn't let them be opened (no x permission): it is there, and can't be read. */
+    private fun closed(file: File): Boolean = !file.exists() && !Files.notExists(file.toPath())
+
+    private fun unreadable(path: String) = IOException("Locus can't read $path, so it can't be backed up")
 
     fun changed(entry: String) = BackupFilesChangedException("A file changed while it was backed up: $entry")
 

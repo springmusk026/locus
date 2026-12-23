@@ -32,32 +32,30 @@ fun runChatsToDelete(newestFirst: List<RunChat>, keep: Int): List<String> {
     return out
 }
 
-/** The numbers in a short date and time: day, month, year, hour, minute. A locale may join or drop one. */
-private const val RUN_DATE_NUMBERS = 4
+private val NUMBER = Regex("\\p{Nd}+")
 
-private val NOT_NUMBER = Regex("[^\\p{Nd}]+")
-private val NOT_WORD = Regex("[^\\p{L}\\p{M}]+")
+/** Any kind of space: Android has changed which one it writes before "AM". */
+private val SPACE = Regex("[\\s\\u00A0\\u202F\\u2009]+")
 
 /**
- * Whether [title] ends in a date and time as a run writes it ("Scheduled: Inbox · 12/1/26, 9:00 AM"): after the last
- * " · ", numbers, and no word but those a short date has in [locale] or in English ("AM", "da manhã"). False when
- * unsure, for example for a run made in a language used before: a chat kept too long is no harm.
+ * Whether [title] ends in a date and time as a run writes it ("Scheduled: Inbox · 12/1/26, 9:00 AM"): what follows the
+ * last " · " has the shape a short date and time has in [locale] or in English, with nothing added. False when unsure,
+ * for example for a run made in a language used before: a chat kept too long is no harm.
  */
 fun hasRunDate(title: String, locale: Locale = Locale.getDefault()): Boolean {
-    val end = title.substringAfterLast(" · ", missingDelimiterValue = "")
-    if (end.split(NOT_NUMBER).count { it.isNotEmpty() } < RUN_DATE_NUMBERS) return false
-    val words = end.split(NOT_WORD).filter { it.isNotEmpty() }
-    return words.isEmpty() || dateWords(locale).containsAll(words) || dateWords(Locale.ENGLISH).containsAll(words)
+    val end = shape(title.substringAfterLast(" · ", missingDelimiterValue = ""))
+    return end.isNotEmpty() && (end in dateShapes(locale) || end in dateShapes(Locale.ENGLISH))
 }
 
-/** Every word [locale]'s short date and time can have: its day periods, and a month's name where it writes one. */
-private fun dateWords(locale: Locale): Set<String> {
+/** [text] with each number as one 0 and each space alike: "12/1/26, 9:00 AM" is "0/0/0, 0:0 AM". */
+private fun shape(text: String) = text.replace(NUMBER, "0").replace(SPACE, " ")
+
+/** The shapes [locale]'s short date and time takes over a day and a year (day periods, and month names where it has them). */
+private fun dateShapes(locale: Locale): Set<String> {
     val format = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, locale)
     val day = LocalDateTime.of(2026, 1, 1, 0, 0)
     val times = (0L until 24L).map(day::plusHours) + (1L until 12L).map(day::plusMonths)
-    return times.flatMapTo(HashSet()) { at ->
-        format.format(Date.from(at.atZone(ZoneId.systemDefault()).toInstant())).split(NOT_WORD).filter { it.isNotEmpty() }
-    }
+    return times.mapTo(HashSet()) { shape(format.format(Date.from(it.atZone(ZoneId.systemDefault()).toInstant()))) }
 }
 
 /** The choices the task sheet offers for [dev.locus.core.model.ScheduledTask.keepRuns]: the last 10, 50 or 200, or all (0). */

@@ -73,6 +73,26 @@ class BackupCompleteTest {
         assertEquals("text", restore(write(plan())).resolve("closed/inside.txt").readText())
     }
 
+    @Test fun `a folder whose files can't be opened fails the backup too`() {
+        val closed = File(workspace, "closed").apply { mkdirs() }
+        File(closed, "inside.txt").writeText("text")
+        assumeTrue(closed.setExecutable(false) && closed.listFiles()?.size == 1 && !File(closed, "inside.txt").exists())
+        try {
+            assertContains(assertFailsWith<IOException> { plan() }.message!!, "workspace/closed/inside.txt")
+        } finally {
+            closed.setExecutable(true)
+        }
+    }
+
+    @Test fun `a name a restore refuses fails the backup, not the restore`() {
+        val odd = File(workspace, "a\\b.txt").apply { writeText("text") }
+        assertContains(assertFailsWith<IOException> { plan() }.message!!, "workspace/a\\b.txt")
+        // The size shown before a backup still counts it, without an error.
+        assertEquals(4, BackupArchive.sizeOf(workspace))
+        assertTrue(odd.delete())
+        restore(write(plan()))
+    }
+
     @Test fun `files may grow as much as a restore accepts, and not one byte more`() {
         val log = File(workspace, "log.txt").apply { writeText("log") }
         val plan = plan()
