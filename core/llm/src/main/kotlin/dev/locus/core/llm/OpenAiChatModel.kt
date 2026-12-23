@@ -76,17 +76,19 @@ class OpenAiChatModel(
                 if (retries.loose) emit(ChatEvent.StrictOff)
                 val acc = StreamAccumulator(CallIds.used(request.messages), at)
                 var done = false
-                response.forEachSseEvent { sse ->
-                    val data = sse.data.trim()
-                    if (data == "[DONE]") done = true
-                    if (data.isEmpty() || data == "[DONE]") return@forEachSseEvent
-                    acc.handle(sseJson(config.name, data)).forEach { emit(it) }
+                reportingBill(acc::bill) {
+                    response.forEachSseEvent { sse ->
+                        val data = sse.data.trim()
+                        if (data == "[DONE]") done = true
+                        if (data.isEmpty() || data == "[DONE]") return@forEachSseEvent
+                        acc.handle(sseJson(config.name, data)).forEach { emit(it) }
+                    }
+                    // A complete reply ends with `[DONE]`, and its last choice chunk has a finish_reason; a body
+                    // that ends with neither was cut off (docs/design/stream-timeouts.md, "Streams that end early").
+                    if (!done && !acc.finished) throw streamCutOff(config.name, "its final event ([DONE] or a finish_reason)")
+                    val turn = acc.finish()
+                    emit(ChatEvent.Completed(if (retries.strictContent) turn.copy(strictContent = true) else turn))
                 }
-                // A complete reply ends with `[DONE]`, and its last choice chunk has a finish_reason; a body
-                // that ends with neither was cut off (docs/design/stream-timeouts.md, "Streams that end early").
-                if (!done && !acc.finished) throw streamCutOff(config.name, "its final event ([DONE] or a finish_reason)")
-                val turn = acc.finish()
-                emit(ChatEvent.Completed(if (retries.strictContent) turn.copy(strictContent = true) else turn))
             }
             if (!again) break
         }
@@ -555,11 +557,21 @@ class OpenAiChatModel(
                     else -> StopReason.OTHER
                 },
                 format = ApiFormat.OPENAI_CHAT,
-                // Gemini's compatible endpoint reports no cache writes; Gemini 4's are estimated there (GeminiCacheWrites).
-                usage = usage?.let { u -> cacheWrites.forCompatible(tokenUsage(u), u, config.baseUrl, config.model, sentAt) },
+                usage = billed(),
                 rawPayload = rawPayload(calls.values.mapIndexedNotNull { i, call -> call.extra?.let { toolCalls[i].id to it } }),
             )
         }
+
+        /** The last usage chunk's counts. Gemini's compatible endpoint reports no cache writes; Gemini 4's are estimated there (GeminiCacheWrites). */
+        private fun billed(): dev.locus.core.model.TokenUsage? = usage?.let { u -> cacheWrites.forCompatible(tokenUsage(u), u, config.baseUrl, config.model, sentAt) }
+
+        /**
+         * The request's bill when it fails after a usage chunk came ([reportingBill], #858): an error chunk with or after
+         * it, a stream cut off or dropped after it. "If the stream is interrupted, you may not receive the final usage
+         * chunk" (API reference): without one, nothing is reported and the attempt is estimated. Some servers send running counts on every chunk: one
+         * that came before the reply's finish_reason is partial.
+         */
+        fun bill(): ChatEvent.UsageSoFar? = billed()?.let { ChatEvent.UsageSoFar(it, final = true, partial = !finished) }
 
         /** What the turn keeps for its next requests: the calls' `extra_content`, and reasoning to send back. Null for neither. */
         private fun rawPayload(extras: List<Pair<String, JsonObject>>): String? {

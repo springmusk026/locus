@@ -58,6 +58,7 @@ internal fun Transcript(
             // The live line and the reply being written go without fading, as the normal chat's live turn does: a
             // fading row the reply replaces while the list scrolls can be left drawn over the reply.
             instant = { it is ExternalRow.Working || it is ExternalRow.Live || (it as? ExternalRow.Reply)?.streaming == true },
+            replying = working,
             follower = follower,
             row = row,
         )
@@ -130,22 +131,21 @@ private fun NoticeLine(item: ExternalItem.Notice) {
 }
 
 @Composable
-private fun noticeText(item: ExternalItem.Notice): String = when (item.kind) {
-    ExternalItem.Notice.Kind.STOPPED -> stringResource(R.string.external_notice_stopped)
-    ExternalItem.Notice.Kind.REFUSED -> stringResource(R.string.external_notice_refused)
-    ExternalItem.Notice.Kind.LIMIT -> stringResource(R.string.external_notice_limit)
-    ExternalItem.Notice.Kind.RESUMED -> stringResource(R.string.external_notice_resumed)
-    ExternalItem.Notice.Kind.RESUMED_WITHOUT_HISTORY -> stringResource(R.string.external_notice_resumed_without_history)
-    ExternalItem.Notice.Kind.NEW_SESSION -> stringResource(R.string.external_notice_new_session)
-    ExternalItem.Notice.Kind.ENDED -> item.detail?.let { stringResource(R.string.external_notice_ended_detail, it) } ?: stringResource(R.string.external_notice_ended)
-    ExternalItem.Notice.Kind.FAILED -> item.detail?.let { stringResource(R.string.external_notice_failed_detail, it) } ?: stringResource(R.string.external_notice_failed)
+private fun noticeText(item: ExternalItem.Notice): String {
+    val detail = item.detail
+    return when (item.kind) {
+        ExternalItem.Notice.Kind.ENDED -> if (detail != null) stringResource(R.string.external_notice_ended_detail, detail) else stringResource(R.string.external_notice_ended)
+        ExternalItem.Notice.Kind.FAILED -> if (detail != null) stringResource(R.string.external_notice_failed_detail, detail) else stringResource(R.string.external_notice_failed)
+        else -> stringResource(noticePlain(item.kind))
+    }
 }
 
 private const val NOTICE_LINES = 3
 
 private fun noticeTone(kind: ExternalItem.Notice.Kind): Tone = when (kind) {
     ExternalItem.Notice.Kind.FAILED, ExternalItem.Notice.Kind.ENDED -> Tone.Critical
-    ExternalItem.Notice.Kind.REFUSED, ExternalItem.Notice.Kind.LIMIT, ExternalItem.Notice.Kind.NEW_SESSION -> Tone.Caution
+    ExternalItem.Notice.Kind.REFUSED, ExternalItem.Notice.Kind.LIMIT, ExternalItem.Notice.Kind.NEW_SESSION, ExternalItem.Notice.Kind.DROPPED,
+    ExternalItem.Notice.Kind.RESUMED_WITHOUT_MISSED -> Tone.Caution
     else -> Tone.Neutral
 }
 

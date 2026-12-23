@@ -3,18 +3,22 @@ package dev.locus.core.data.acp
 // What the user does to a coding-agent chat's queue ([ExternalChatState.queue]), as changes of the chat's state:
 // made in one StateFlow update each, so none of them lands on a message the end of a turn just sent.
 
-/** [queued] at the end of the queue, which goes when the turn ends (a new message lifts a hold: the user is sending again). */
-internal fun ExternalChatState.enqueued(queued: ExternalQueued): ExternalChatState = copy(queue = queue + queued, queueHeld = false)
+/**
+ * [queued] at the end of the queue, which goes when the turn ends (a new message lifts a hold: the user is sending again,
+ * and it closes the banner of a turn the connection dropped in).
+ */
+internal fun ExternalChatState.enqueued(queued: ExternalQueued): ExternalChatState = copy(queue = queue + queued, queueHeld = false, cutOff = null)
 
 /**
  * A message sent with nothing running: the one that wasn't sent first, then the queue held back, then [own] (made with
- * the key its bubble gets); every bubble in the transcript, and what goes to the agent, all of them as one.
+ * the key its bubble gets); every bubble in the transcript, and what goes to the agent, all of them as one. Like any new
+ * message it closes the banner of a turn the connection dropped in.
  */
 internal fun ExternalChatState.sending(text: String, at: Long, attachments: List<ExternalAttachment>, own: (String?) -> ExternalUnsent): Pair<ExternalChatState, ExternalUnsent> {
     val (held, waiting) = transcript.markNotSent(unsent?.keys.orEmpty(), notSent = false).withQueued(sendableQueue)
     val t = held.user(text, at, attachments)
     val message = listOfNotNull(unsent, waiting, own(t.turnKey)).reduce { a, b -> a.then(b) }
-    return afterSending().copy(transcript = t, failed = null, unsent = null) to message
+    return afterSending().copy(transcript = t, failed = null, unsent = null, cutOff = null) to message
 }
 
 /** The message that wasn't sent and the queue held back, sent again: their bubbles marked sent, all of them as one. */

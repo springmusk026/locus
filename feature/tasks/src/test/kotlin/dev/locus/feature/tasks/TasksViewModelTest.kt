@@ -459,7 +459,7 @@ class TasksViewModelTest {
 
     @Test
     fun `a template's first run waits for its time of day`() {
-        assertEquals(9 * 3_600_000L, delayUntil(7 * 60, java.time.ZonedDateTime.of(2026, 11, 5, 22, 0, 0, 0, java.time.ZoneOffset.UTC)))
+        assertEquals(9 * 3_600_000L, delayUntil(7 * 60, 1_440, java.time.ZonedDateTime.of(2026, 11, 5, 22, 0, 0, 0, java.time.ZoneOffset.UTC)))
     }
 
     /** A task whose last result ntfy refused, so it waits in the outbox; [ok] says whether ntfy answers now. */

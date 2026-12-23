@@ -175,8 +175,10 @@ class AcpConnection(
         // runCatching: a pipe and an SSH channel fail with different exceptions, and any of them ends the connection.
         val failure = runCatching { transport.writeLine(JSON.encodeToString(JsonObject.serializer(), message)) }.exceptionOrNull() ?: return
         if (failure is CancellationException) throw failure
-        close(transport.ended() ?: AcpEnd.Disconnected(failure.message))
-        throw AcpClosedException(transport.ended(), transport.stderrTail())
+        // One end for both, whoever hears of it first: the transport may not know yet that it ended.
+        val end = transport.ended() ?: AcpEnd.Disconnected(failure.message)
+        close(end)
+        throw AcpClosedException(end, transport.stderrTail())
     }
 
     private suspend fun dispatch(line: String) {

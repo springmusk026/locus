@@ -22,6 +22,12 @@ data class FileChange(
     val existedBefore: Boolean,
     val beforeTrashId: String?,
     val isDirectory: Boolean = false,
+    /**
+     * What the tool left there, from what it wrote; null to read the path when the change is recorded (folders,
+     * and tools that can't tell). Another app may have saved the file in between, and its version must never be
+     * taken for the agent's.
+     */
+    val left: LeftState? = null,
 )
 
 /**

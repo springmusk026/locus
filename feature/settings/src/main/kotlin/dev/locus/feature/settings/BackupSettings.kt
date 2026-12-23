@@ -98,7 +98,7 @@ internal fun BackupRoute(
         autoBackupActions = autoController.actions,
         recoveryActions = recoveryActions,
     )
-    AutoBackupSheets(autoController)
+    AutoBackupSheets(autoController, autoState)
 
     if (askPassword) {
         NewPasswordSheet(

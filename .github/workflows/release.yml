@@ -164,6 +164,7 @@ jobs:
         run: |
           # Every module's JVM unit tests (the convention plugins register unitTests in each).
           ./gradlew --no-build-cache unitTests
+          python3 tools/check_tests_ran.py unit
           mkdir -p dist
           # One APK per ABI, published as locus-<tag>-<abi>.apk once signed. F-Droid's recipe
           # downloads these names to verify its builds (docs/FDROID.md), so don't rename them.

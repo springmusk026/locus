@@ -111,7 +111,8 @@ class BackupManager @Inject constructor(
                 sweepScratch()
                 val scratch = File(context.cacheDir, "$SCRATCH_PREFIX${System.nanoTime()}-manual")
                 ManualBackup(scratch, SafBackupTarget(context, target), password, recovery.dir).write { open ->
-                    backup(open, password, options, onProgress)
+                    // Into the scratch file, which each attempt starts again: the picked file isn't open yet.
+                    retryChangedFiles { backup(open, password, options, onProgress) }
                 }
             } finally {
                 inFlight.decrementAndGet()
@@ -162,19 +163,22 @@ class BackupManager @Inject constructor(
         try {
             val snapshot = File(scratch, DatabaseBackup.NAME)
             database.snapshotTo(snapshot)
+            // Without the keys, the copies of chats, Activity and files lose the keys in them too (#847); with them, nothing changes.
+            val (databaseFile, cleaning) = if (options.includeVault) snapshot to null else NoKeysBackup.prepare(snapshot, scratch, secrets)
             val sources = BackupSources(
-                databaseSnapshot = snapshot,
+                databaseSnapshot = databaseFile,
                 settingsFile = settingsFile.takeIf { it.isFile },
                 agentHome = agentHomeDir,
                 workspace = workspaceDir.takeIf { options.includeWorkspace },
                 vault = if (options.includeVault) secrets.exportAll() else null,
+                cleaning = cleaning,
             )
             val plan = BackupArchive.plan(sources)
             val (versionName, versionCode) = appVersion()
             val manifest = BackupManifest(
                 appVersion = versionName,
                 appVersionCode = versionCode,
-                schemaVersion = BackupArchive.sqliteUserVersion(snapshot) ?: error("Snapshot isn't an SQLite file"),
+                schemaVersion = BackupArchive.sqliteUserVersion(databaseFile) ?: error("Snapshot isn't an SQLite file"),
                 createdAt = System.currentTimeMillis(),
                 sections = plan.sections,
                 contentVersion = BackupArchive.CONTENT_VERSION,

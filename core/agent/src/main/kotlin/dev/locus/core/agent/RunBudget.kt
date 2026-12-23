@@ -26,6 +26,11 @@ data class BudgetMeter(
      * doesn't report them: [dev.locus.core.llm.GeminiCacheWrites]).
      */
     val writesEstimated: Boolean = false,
+    /**
+     * The part of [tokens] that is Locus's estimate, because the provider didn't report it (#858): replies that came
+     * without usage, and what failed attempts streamed beyond their last report. 0 when every figure was reported.
+     */
+    val estimatedTokens: Long = 0,
 )
 
 /**
@@ -56,6 +61,7 @@ class RunBudget(
     private val lock = Any()
     private val startedAt = clock()
     private var tokens = 0L
+    private var estimatedTokens = 0L
     private var cost = 0.0
     private var costPartial = false
     private var writesEstimated = false
@@ -72,12 +78,19 @@ class RunBudget(
     /** The cost limit, when it applies. */
     private val costLimit: Double? get() = budget.costUsd?.takeIf { costKnown }
 
-    /** Adds one model request of this task (the chat's own, or a helper's). */
-    fun record(usage: TokenUsage?, providerId: String?, model: String?) {
+    /**
+     * Adds one model request of this task (the chat's own, or a helper's). [reported] is the part of [usage] the
+     * provider reported: all of it by default, null when [usage] is wholly Locus's estimate (a reply without usage,
+     * #858). The rest counts toward the limits like any other tokens and shows as [BudgetMeter.estimatedTokens].
+     */
+    fun record(usage: TokenUsage?, providerId: String?, model: String?, reported: TokenUsage? = usage) {
         usage ?: return
         val p = price(providerId, model)
+        val counted = TaskBudget.budgetTokens(usage)
+        val estimated = (counted - (reported?.let(TaskBudget::budgetTokens) ?: 0)).coerceAtLeast(0)
         synchronized(lock) {
-            tokens += TaskBudget.budgetTokens(usage)
+            tokens += counted
+            estimatedTokens += estimated
             if (p != null) cost += p.cost(usage) else costPartial = true
             if (usage.cacheWrite > 0 && estimatedWrites(providerId, model)) writesEstimated = true
         }
@@ -151,6 +164,7 @@ class RunBudget(
             costUnavailable = costUnavailable.takeIf { budget.costUsd != null && !costKnown },
             costPartial = costPartial && costKnown,
             writesEstimated = writesEstimated,
+            estimatedTokens = estimatedTokens,
         )
     }
 
@@ -209,18 +223,21 @@ fun interface BudgetGate {
 
 /** How a task's budget reads in the chat and in Activity. */
 object BudgetText {
-    /** The chip beside the context meter: "38k / 200k", else "$0.12 / $1.00", else "4m / 30m". */
+    /**
+     * The chip beside the context meter: "38k / 200k", else "$0.12 / $1.00", else "4m / 30m"; "~38k / 200k" when part
+     * of the spend is Locus's estimate ([BudgetMeter.estimatedTokens]).
+     */
     fun chip(m: BudgetMeter): String? = when {
-        m.tokenLimit != null -> "${RunBudget.compactTokens(m.tokens)} / ${RunBudget.compactTokens(m.tokenLimit)}"
-        m.costLimit != null && m.costUsd != null -> "${RunBudget.usd(m.costUsd)} / ${RunBudget.usd(m.costLimit)}"
+        m.tokenLimit != null -> "${about(m, "~")}${RunBudget.compactTokens(m.tokens)} / ${RunBudget.compactTokens(m.tokenLimit)}"
+        m.costLimit != null && m.costUsd != null -> "${about(m, "~")}${RunBudget.usd(m.costUsd)} / ${RunBudget.usd(m.costLimit)}"
         m.timeLimitMs != null -> "${minutes(m.elapsedMs)} / ${minutes(m.timeLimitMs)}"
         else -> null
     }
 
-    /** The chip read aloud: "38k of 200k tokens used", "$0.12 of $1.00 used", "4m of 30m used". */
+    /** The chip read aloud: "38k of 200k tokens used", "$0.12 of $1.00 used", "4m of 30m used"; "about 38k of …" when estimated. */
     fun spokenChip(m: BudgetMeter): String? = when {
-        m.tokenLimit != null -> "${RunBudget.compactTokens(m.tokens)} of ${RunBudget.compactTokens(m.tokenLimit)} tokens used"
-        m.costLimit != null && m.costUsd != null -> "${RunBudget.usd(m.costUsd)} of ${RunBudget.usd(m.costLimit)} used"
+        m.tokenLimit != null -> "${about(m, "about ")}${RunBudget.compactTokens(m.tokens)} of ${RunBudget.compactTokens(m.tokenLimit)} tokens used"
+        m.costLimit != null && m.costUsd != null -> "${about(m, "about ")}${RunBudget.usd(m.costUsd)} of ${RunBudget.usd(m.costLimit)} used"
         m.timeLimitMs != null -> "${minutes(m.elapsedMs)} of ${minutes(m.timeLimitMs)} used"
         else -> null
     }
@@ -232,9 +249,9 @@ object BudgetText {
         m.timeLimitMs?.let { minutes(it) },
     ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
 
-    /** "201k tokens · about $0.84 · 6m 12s". */
+    /** "201k tokens · about $0.84 · 6m 12s"; "about 201k tokens · …" when part of it is Locus's estimate. */
     fun used(m: BudgetMeter): String = listOfNotNull(
-        "${RunBudget.compactTokens(m.tokens)} tokens",
+        "${about(m, "about ")}${RunBudget.compactTokens(m.tokens)} tokens",
         m.costUsd?.let { "about ${RunBudget.usd(it)}${if (m.costPartial) " or more" else ""}" },
         duration(m.elapsedMs),
     ).joinToString(" · ")
@@ -248,6 +265,9 @@ object BudgetText {
             else -> "${s / 3600}h ${((s % 3600) / 60).toString().padStart(2, '0')}m"
         }
     }
+
+    /** [mark] when part of the spend is Locus's estimate ([BudgetMeter.estimatedTokens]), else nothing. */
+    private fun about(m: BudgetMeter, mark: String) = if (m.estimatedTokens > 0) mark else ""
 
     private fun minutes(ms: Long) = if (ms < 3_600_000) "${ms / 60_000}m" else "${ms / 3_600_000}h ${((ms % 3_600_000) / 60_000).toString().padStart(2, '0')}m"
 

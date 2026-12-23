@@ -53,7 +53,8 @@ internal class GeminiStream(
         val events = mutableListOf<ChatEvent>()
         (chunk["usageMetadata"] as? JsonObject)?.let { u ->
             // The prompt is billed from the first count on, even if the stream breaks later (#529). Reported once per
-            // request: core/agent AttemptSpend takes each report as a request of its own.
+            // request: core/agent AttemptSpend takes each report as a request of its own. A failure later reports the
+            // last count as a final bill ([bill]), which replaces this one.
             if (usage == null) events += ChatEvent.UsageSoFar(withWrites(GeminiErrors.usage(u)))
             usage = u
         }
@@ -101,6 +102,14 @@ internal class GeminiStream(
 
     /** What ending this way means when it isn't a reply ([GeminiErrors.finishFailure]); null for a reply. */
     fun failure(): LlmException? = GeminiErrors.finishFailure(provider, finishReason, finishMessage)
+
+    /**
+     * The request's whole bill when it fails ([reportingBill], #858): the last `usageMetadata`, thinking included, with
+     * the estimated writes. "The last chunk carries the totals" (API reference); whether earlier counts are cumulative
+     * the page doesn't say, so the last one is taken. Before the reply ended that count may be short (the first one often
+     * has only the prompt), so it's reported as partial. Null before any count.
+     */
+    fun bill(): ChatEvent.UsageSoFar? = usage?.let { ChatEvent.UsageSoFar(withWrites(GeminiErrors.usage(it)), final = true, partial = !finished) }
 
     fun finish(): AssistantTurn {
         val built = parts.map { it.build() }

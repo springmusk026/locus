@@ -103,6 +103,18 @@ class SheetScreenshots : ScreenshotTest() {
         LinkConfirmSheet(dev.locus.core.agent.LinkGuard.check(url, outsideContent = true, namedHosts = setOf("apple.com"))!!, onOpen = {}, onDismiss = {})
     }
 
+    /** A chat's backup models in a project that turned them off (#850): Same provider only can't be picked, and says why. */
+    @Test
+    fun backupsProjectChat() = snap("sheet-backups-project-chat", heightDp = 900) {
+        ChatBackupSheet(ChatBackupChoice(own = dev.locus.core.model.BackupUse.LIST, project = dev.locus.core.model.BackupUse.NONE, noBackups = false), onPick = {}, onDismiss = {})
+    }
+
+    /** Outside a project, with no backup model set up yet: every choice, and the way to Settings → Models. */
+    @Test
+    fun backupsNoneSetUp() = snap("sheet-backups-none-set-up", heightDp = 900) {
+        ChatBackupSheet(ChatBackupChoice(own = dev.locus.core.model.BackupUse.SAME_PROVIDER, project = null, noBackups = true), onPick = {}, onDismiss = {})
+    }
+
     @Test
     fun budgetDefault() = snap("sheet-budget-default", heightDp = 800) {
         BudgetSheet(Fx.controls.copy(defaultBudget = TaskBudget(tokens = 500_000, minutes = 30)), onSet = {}, onDismiss = {})
@@ -118,6 +130,17 @@ class SheetScreenshots : ScreenshotTest() {
         BudgetSheet(
             controls, onSet = {}, onDismiss = {},
             meter = BudgetMeter(tokens = 182_000, tokenLimit = 200_000, costUsd = 0.84, costLimit = 1.5, elapsedMs = 252_000, timeLimitMs = 1_200_000),
+        )
+    }
+
+    /** Part of the task's tokens is Locus's estimate: a provider sent replies without usage (#858). */
+    @Test
+    fun budgetEstimatedTokens() = snap("sheet-budget-estimated-tokens", heightDp = 1150) {
+        val own = TaskBudget(tokens = 200_000, minutes = 20)
+        val controls = Fx.controls.copy(defaultBudget = TaskBudget(tokens = 500_000), disabledTools = TaskBudget.withOverride(emptySet(), own))
+        BudgetSheet(
+            controls, onSet = {}, onDismiss = {},
+            meter = BudgetMeter(tokens = 38_000, tokenLimit = 200_000, costUsd = null, costLimit = null, elapsedMs = 252_000, timeLimitMs = 1_200_000, estimatedTokens = 12_000),
         )
     }
 

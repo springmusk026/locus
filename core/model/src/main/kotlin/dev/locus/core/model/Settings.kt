@@ -156,6 +156,17 @@ data class AppSettings(
      */
     val shellSnapshotProjects: Set<String> = emptySet(),
     /**
+     * Which backup models each project's chats may use (by project id; [BackupRules], docs/design/fallbacks.md):
+     * only entries other than [BackupUse.LIST] are kept. Not sealed: it can only narrow [fallbackModels], a list the
+     * user made that isn't sealed either, so a change made outside Locus can't send a chat anywhere new.
+     */
+    val projectBackupUse: Map<String, BackupUse> = emptyMap(),
+    /**
+     * The same for single chats (by conversation id), the stricter of the two applying. Removed with the chat; a copy
+     * of a chat keeps it. Not sealed, for the same reason as [projectBackupUse].
+     */
+    val chatBackupUse: Map<String, BackupUse> = emptyMap(),
+    /**
      * Whether other apps (Tasker, Automate…) may ask Locus to start tasks through its automation
      * intents (docs/design/android-bridge.md). Off by default; sealed with the permissions.
      */

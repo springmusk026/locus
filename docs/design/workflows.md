@@ -162,7 +162,7 @@ At the end, the task receipt shows the workflow's name and each check: passed, f
 
 | Kind | Judged by | Passes when |
 |---|---|---|
-| `tests_pass`, `build_pass`, `check_pass` | Locus, from the verification cards (#74) | The task's last run of that kind passed. No run means "not checked" |
+| `tests_pass`, `build_pass`, `check_pass` | Locus, from the verification cards (#74) and tracked changes | The task's last run of that kind passed and no file that matters changed after it. No run, or a pass that's out of date ("The last test run passed, but files changed after it: src/a.kt"), means "not checked"; see [task receipt](task-receipt.md#when-a-result-is-out-of-date) |
 | `file_changed` | Locus, from tracked changes (#68) | A changed, not undone, path ends with the value |
 | `reply_contains` | Locus | The final reply contains the value, ignoring case |
 | `agent` | The agent's own `Check:` line | It says passed. Shown as "Reported by the agent" |

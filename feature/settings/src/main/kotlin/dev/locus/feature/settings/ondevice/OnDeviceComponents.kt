@@ -140,8 +140,7 @@ internal fun DownloadRows(d: ActiveDownload, onPause: () -> Unit, onResume: () -
                 announcement = when (ui) {
                     is DownloadUi.Paused ->
                         if (step != null) stringResource(R.string.settings_ondevice_announce_paused_at, d.name, step) else stringResource(R.string.settings_ondevice_announce_paused, d.name)
-                    is DownloadUi.Waiting ->
-                        stringResource(if (ui.wifiOnly) R.string.settings_ondevice_announce_waiting_wifi else R.string.settings_ondevice_announce_waiting, d.name)
+                    is DownloadUi.Waiting -> ui.announcement(LocalResources.current, d.name)
                     else ->
                         if (step != null) stringResource(R.string.settings_ondevice_announce_downloading_at, d.name, step) else stringResource(R.string.settings_ondevice_announce_downloading, d.name)
                 },

@@ -60,9 +60,14 @@ internal class ExternalChatActions(
     val onDismissAttachNotice: () -> Unit = {},
     /** The messages queued while the agent works ([dev.locus.core.data.acp.ExternalChatState.queue]). */
     val queue: ExternalQueueActions = ExternalQueueActions(),
+    /** The turn the SSH connection dropped in ([dev.locus.core.data.acp.ExternalChatState.cutOff]). */
+    val cutOff: CutOffActions = CutOffActions(),
     /** Quoting from the agent's replies and the box's quote cards (docs/design/quote-reply.md); null where nothing is quoted. */
     val quotes: dev.locus.feature.chat.QuoteActions? = null,
 )
+
+/** Send again (the cut turn's message as a new one) and Dismiss, for the banner of a turn the connection dropped in. */
+internal class CutOffActions(val onSendAgain: () -> Unit = {}, val onDismiss: () -> Unit = {})
 
 /** A queued message's Edit (with its new text), Remove and Send now; the not-sent banner's Send and Discard. */
 internal class ExternalQueueActions(

@@ -15,6 +15,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.UiDevice
 import androidx.work.Configuration
 import androidx.work.testing.SynchronousExecutor
@@ -27,6 +29,7 @@ import dev.locus.core.data.agent.AgentRunner
 import dev.locus.core.data.agent.AgentService
 import dev.locus.core.data.agent.OpenChatLink
 import dev.locus.core.data.agent.RunState
+import dev.locus.core.data.attention.AttentionNotifier
 import dev.locus.core.data.backup.BackupManager
 import dev.locus.core.data.backup.PendingRestore
 import dev.locus.core.data.di.ApplicationScope
@@ -88,6 +91,7 @@ abstract class LocusTest {
     @Inject lateinit var integrity: dagger.Lazy<PolicyIntegrity>
     @Inject lateinit var diagnostics: dagger.Lazy<DiagnosticsRepository>
     @Inject lateinit var connectorImages: dagger.Lazy<dev.locus.core.data.mcp.ConnectorImages>
+    @Inject lateinit var attention: dagger.Lazy<AttentionNotifier>
     @Inject @ApplicationScope lateinit var appScope: CoroutineScope
 
     val context: Context get() = ApplicationProvider.getApplicationContext()
@@ -100,7 +104,6 @@ abstract class LocusTest {
     open val seedProvider: Boolean = true
 
     private var keepAfter = false
-    private val scenarios = mutableListOf<ActivityScenario<*>>()
 
     @Before
     fun startLocus() {
@@ -113,6 +116,8 @@ abstract class LocusTest {
         )
         // The rest of LocusApplication.onCreate, now that the graph exists.
         LocusStartup.afterInjection(LocusTestApplicationBase.rescheduleTasks, backup, integrity, diagnostics, appScope, connectorImages)
+        // Approvals and questions post their notifications from here, as in the app.
+        attention.get().start()
         FakeModel.reset()
         if (seedProvider && !keepBefore) seed()
     }
@@ -134,7 +139,7 @@ abstract class LocusTest {
 
     @After
     fun stopLocus() {
-        scenarios.forEach { runCatching { it.close() } }
+        runCatching { closeActivities() }.onFailure { Log.w(TAG, "Locus's activities stayed open after the test", it) }
         if (keepAfter) return
         runCatching {
             runBlocking {
@@ -163,7 +168,21 @@ abstract class LocusTest {
     /** Starts Locus at home (or setup on a first run); closed after the test. */
     fun launchHome(): ActivityScenario<MainActivity> = launch(mainIntent())
 
-    private fun launch(intent: Intent): ActivityScenario<MainActivity> = ActivityScenario.launch<MainActivity>(intent).also { scenarios += it }
+    private fun launch(intent: Intent): ActivityScenario<MainActivity> = ActivityScenario.launch(intent)
+
+    /**
+     * Finishes what the test left open. Not ActivityScenario.close(): Locus changes the intent it was
+     * launched with (see [recreateActivity]), so the scenario ignores the activity's end and waits its
+     * full 45 seconds for it, in every test that opened a chat.
+     */
+    private fun closeActivities() = waitUntil("Locus's activities to be destroyed") {
+        runOnMain {
+            val monitor = ActivityLifecycleMonitorRegistry.getInstance()
+            val open = OPEN_STAGES.flatMap(monitor::getActivitiesInStage)
+            open.filterNot { it.isFinishing }.forEach { it.finishAndRemoveTask() }
+            open.isEmpty()
+        }
+    }
 
     fun mainIntent(): Intent = Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
 
@@ -188,8 +207,7 @@ abstract class LocusTest {
     }
 
     private fun resumedActivity(orNull: Boolean = false): android.app.Activity? =
-        androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
-            .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).singleOrNull()
+        ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).singleOrNull()
             .also { if (it == null && !orNull) throw AssertionError("No activity resumed") }
 
     fun state(chatId: String): RunState = runner.states.value[chatId] ?: RunState()
@@ -240,6 +258,8 @@ abstract class LocusTest {
 
     companion object {
         private const val TAG = "LocusTest"
+
+        private val OPEN_STAGES = listOf(Stage.CREATED, Stage.STARTED, Stage.RESUMED, Stage.PAUSED, Stage.STOPPED, Stage.RESTARTED)
 
         /**
          * Deletes what Locus keeps: the workspace and its trash, the agent home, queued messages and any

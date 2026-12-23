@@ -146,7 +146,8 @@ class GeminiErrorsTest {
 
     @Test
     fun `a request reports its usage once, also when it ends malformed`() = runTest {
-        // Usage on an early chunk and again on the last one: still one request, one report (AttemptSpend counts each).
+        // Usage on an early chunk and again on the last one: still one request, one first report (AttemptSpend counts
+        // each), then its whole bill as one final report, which replaces it there (#858).
         val early = sse(
             null to """{"candidates":[{"content":{"role":"model","parts":[{"text":"Hi"}]}}],"usageMetadata":{"promptTokenCount":10}}""",
             null to """{"candidates":[{"finishReason":"MALFORMED_FUNCTION_CALL"}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":3}}""",
@@ -156,7 +157,9 @@ class GeminiErrorsTest {
         for (body in listOf(early, late, missing)) {
             val events = mutableListOf<ChatEvent>()
             assertFailsWith<LlmException> { model(Reply(HttpStatusCode.OK, body)).stream(request).collect { events += it } }
-            assertEquals(1, events.count { it is ChatEvent.UsageSoFar }, body)
+            assertEquals(1, events.count { it is ChatEvent.UsageSoFar && !it.final }, body)
+            assertEquals(1, events.count { it is ChatEvent.UsageSoFar && it.final }, body)
+            assertTrue((events.last() as ChatEvent.UsageSoFar).final, body)
         }
     }
 

@@ -1,5 +1,11 @@
 package dev.locus.core.data.tasks
 
+import java.text.DateFormat
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.Date
+import java.util.Locale
+
 /**
  * One run chat of a task as the retention rule sees it. [touched]: the user made it theirs (pinned, locked, replied in
  * it) or it waits for them (an approval, a question, a proposal Needs you still shows, failed ones too): never deleted and not counted.
@@ -24,6 +30,32 @@ fun runChatsToDelete(newestFirst: List<RunChat>, keep: Int): List<String> {
         }
     }
     return out
+}
+
+private val NUMBER = Regex("\\p{Nd}+")
+
+/** Any kind of space: Android has changed which one it writes before "AM". */
+private val SPACE = Regex("[\\s\\u00A0\\u202F\\u2009]+")
+
+/**
+ * Whether [title] ends in a date and time as a run writes it ("Scheduled: Inbox · 12/1/26, 9:00 AM"): what follows the
+ * last " · " has the shape a short date and time has in [locale] or in English, with nothing added. False when unsure,
+ * for example for a run made in a language used before: a chat kept too long is no harm.
+ */
+fun hasRunDate(title: String, locale: Locale = Locale.getDefault()): Boolean {
+    val end = shape(title.substringAfterLast(" · ", missingDelimiterValue = ""))
+    return end.isNotEmpty() && (end in dateShapes(locale) || end in dateShapes(Locale.ENGLISH))
+}
+
+/** [text] with each number as one 0 and each space alike: "12/1/26, 9:00 AM" is "0/0/0, 0:0 AM". */
+private fun shape(text: String) = text.replace(NUMBER, "0").replace(SPACE, " ")
+
+/** The shapes [locale]'s short date and time takes over a day and a year (day periods, and month names where it has them). */
+private fun dateShapes(locale: Locale): Set<String> {
+    val format = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, locale)
+    val day = LocalDateTime.of(2026, 1, 1, 0, 0)
+    val times = (0L until 24L).map(day::plusHours) + (1L until 12L).map(day::plusMonths)
+    return times.mapTo(HashSet()) { shape(format.format(Date.from(it.atZone(ZoneId.systemDefault()).toInstant()))) }
 }
 
 /** The choices the task sheet offers for [dev.locus.core.model.ScheduledTask.keepRuns]: the last 10, 50 or 200, or all (0). */

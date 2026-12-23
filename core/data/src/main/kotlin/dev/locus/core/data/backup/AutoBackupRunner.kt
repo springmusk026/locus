@@ -8,6 +8,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.time.Instant
 import java.time.ZoneOffset
@@ -21,7 +22,16 @@ interface BackupFolder {
     /** Makes a new, empty file called [name]. */
     fun create(name: String): NewBackupFile
 
-    /** Deletes every file called [name]. */
+    /** Opens the file called [name] to read. Throws an [IOException] if there isn't exactly one or it can't be opened. */
+    fun open(name: String): InputStream
+
+    /** How many bytes the folder says [name] has; null when it doesn't say. */
+    fun size(name: String): Long? = null
+
+    /**
+     * Deletes the file called [name]; nothing to do if there is none. Throws an [IOException] if it couldn't be deleted,
+     * or if several files have that name (some cloud folders allow it): one of them may be another phone's.
+     */
     fun delete(name: String)
 }
 
@@ -53,8 +63,9 @@ enum class AutoBackupRun { Done, Retry }
 /**
  * One automatic backup (docs/design/backup.md, "Automatic backups"): the saved password, a new
  * `locus-auto-….locusbackup` in the chosen folder, then the oldest automatic backups beyond the
- * number to keep are deleted. Only its own files are ever deleted ([retentionVictims]). Nothing is
- * written without the password: there is no unencrypted backup.
+ * number to keep are deleted. Only the files this install recorded in that folder are ever deleted
+ * ([ownRetentionVictims]), so phones sharing a folder keep their own. Nothing is written without the
+ * password: there is no unencrypted backup.
  */
 class AutoBackupRunner(
     private val store: AutoBackupStore,
@@ -67,7 +78,11 @@ class AutoBackupRunner(
     private val clock: () -> Long = System::currentTimeMillis,
     /** Cancels the periodic schedule: the password has to be entered again first. */
     private val stopSchedule: () -> Unit = {},
+    /** Checks a noted file an earlier process may have finished ([UnfinishedBackups]). */
+    check: UnfinishedBackupCheck = UnfinishedBackupCheck(),
 ) {
+    private val unfinished = UnfinishedBackups(store, check)
+
     private class Step(val outcome: AutoBackupOutcome, val message: String? = null, val transient: Boolean = false)
 
     /** One run at a time in the process: the periodic job and Back up now never write at once. */
@@ -95,7 +110,7 @@ class AutoBackupRunner(
             AutoBackupPassword.Loaded.KeyLost -> Step(AutoBackupOutcome.KeyLost)
             AutoBackupPassword.Loaded.Unavailable -> Step(AutoBackupOutcome.KeyUnavailable, transient = true)
             is AutoBackupPassword.Loaded.Present -> try {
-                backUp(folders(uri), loaded.password, keep)
+                backUp(uri, loaded.password, keep)
             } finally {
                 loaded.password.fill('\u0000')
             }
@@ -106,21 +121,25 @@ class AutoBackupRunner(
         return AutoBackupRun.Done
     }
 
-    private suspend fun backUp(folder: BackupFolder, password: CharArray, keep: Int): Step {
+    private suspend fun backUp(uri: String, password: CharArray, keep: Int): Step {
+        val folder = folders(uri)
         var file: NewBackupFile? = null
         @Suppress("TooGenericExceptionCaught") // Anything that stops the backup is reported, never thrown at WorkManager.
         return try {
-            // Lists first, so a folder Locus can't open any more is found before anything is made.
-            folder.names()
-            deleteLeftover(folder)
-            val name = autoBackupName(clock())
-            // Named before the file exists: if the process dies mid-write, the next run deletes it.
-            store.update { it.copy(writing = name) }
+            // Lists first, so a folder Locus can't open any more is found before anything is made. An earlier run's
+            // noted file is settled before a new one is noted.
+            unfinished.settle(folder, uri, folder.names(), password)
+            // A name nothing in the folder has (a clock set back, two runs in one second): what is there is never the
+            // file this run writes, so it can't be deleted as this run's leftover (#855).
+            val name = freeName(folder.names().toSet())
+            // Named before the file exists: if the process dies, the next run checks it and deletes it unless it's whole.
+            store.update { it.copy(writing = name, writingIn = uri) }
             val created = folder.create(name).also { file = it }
             writer.write(created::output, password)
             file = null
-            store.update { it.copy(writing = null) }
-            prune(folder, keep, name)
+            // Recorded in the same update that clears the note: a kill between the two can't lose it.
+            store.update { it.copy(writing = null, writingIn = null, checking = null).withRecorded(uri, listOf(name)) }
+            prune(folder, uri, keep, name)
             Step(AutoBackupOutcome.Success)
         } catch (e: CancellationException) {
             // WorkManager stopped the job (the phone was unplugged or woke up): no half-written file is left.
@@ -134,19 +153,20 @@ class AutoBackupRunner(
 
     private suspend fun discard(file: NewBackupFile) {
         // Still named in the store if it couldn't be deleted now: the next run tries again.
-        if (runCatching { file.discard() }.isSuccess) store.update { it.copy(writing = null) }
+        if (runCatching { file.discard() }.isSuccess) store.update { it.copy(writing = null, writingIn = null) }
     }
 
-    /** A file an earlier process was writing when it died: deleted by its exact name, and only if it's one of ours. */
-    private suspend fun deleteLeftover(folder: BackupFolder) {
-        val left = store.current().writing ?: return
-        if (AUTO_BACKUP_NAME.matches(left)) folder.delete(left)
-        store.update { it.copy(writing = null) }
-    }
+    /** The name for a backup made now; a second later for each one in [taken]. */
+    private fun freeName(taken: Set<String>): String =
+        generateSequence(clock()) { it + MILLIS_PER_SECOND }.map(::autoBackupName).first { it !in taken }
 
-    private fun prune(folder: BackupFolder, keep: Int, written: String) {
+    /** Deletes this install's oldest backups in [uri] beyond [keep]; a name leaves the record only once it's gone. */
+    private suspend fun prune(folder: BackupFolder, uri: String, keep: Int, written: String) {
         val names = runCatching { folder.names() }.getOrNull() ?: return
-        retentionVictims(names, keep, written).forEach { runCatching { folder.delete(it) } }
+        ownRetentionVictims(names, store.current().recordedIn(uri), keep, written).forEach { victim ->
+            // A delete that failed stays recorded: the next run tries it again.
+            if (runCatching { folder.delete(victim) }.isSuccess) store.update { it.withoutRecorded(uri, victim) }
+        }
     }
 
     private fun failure(e: Exception): Step = when (e) {
@@ -172,6 +192,7 @@ class AutoBackupRunner(
 
     companion object {
         const val MAX_ATTEMPTS = 3
+        private const val MILLIS_PER_SECOND = 1000L
 
         private fun describe(e: Throwable) = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
     }

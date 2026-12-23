@@ -26,6 +26,14 @@ internal class ExternalPermissionDesk(private val state: MutableStateFlow<Extern
         }
     }
 
+    /** Locus's own question before the agent writes [content] to [path], a file that steers it or the project's tools ([id]: the card's call). */
+    suspend fun allowsWrite(id: String, path: String, content: String): Boolean {
+        val call = AcpToolCall(id, path, AcpToolKind.EDIT, AcpToolStatus.PENDING, listOf(AcpToolContent.Diff(path, null, content)), listOf(AcpLocation(path)))
+        val allow = ExternalAgentSession.ALLOW
+        val reject = ExternalAgentSession.REJECT
+        return ask(call, listOf(AcpPermissionOption(allow, allow, AcpOptionKind.ALLOW_ONCE), AcpPermissionOption(reject, reject, AcpOptionKind.REJECT_ONCE)), fromLocus = true) == allow
+    }
+
     /** The user's answer to request [id]; false when it no longer waits. */
     fun answer(id: Long, optionId: String?): Boolean {
         val deferred = synchronized(waiting) { waiting.remove(id) } ?: return false

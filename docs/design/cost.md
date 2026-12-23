@@ -41,12 +41,83 @@ dropped connection, a stall or a mid-stream error used to count only the attempt
 data a step with a 150,000-token context could cost four prompts and show one.
 
 An attempt that fails after the provider started answering is now counted (`AttemptSpend`, in `AgentLoop`): the usage
-the provider reported before it broke (Anthropic's `message_start` gives the whole input, sent on as
-`ChatEvent.UsageSoFar`), else an estimate of the request (`UsageEstimate`) and of what streamed (four characters a
-token). It goes into the task budget, priced as the model it went to, and as `AgentEvent.AttemptBilled` into Insights
-(as the chat's, or a helper's) and the task receipt, which therefore counts it as one more request. An attempt refused
-before any answer (a 429, a 5xx before the stream) isn't billed and isn't counted. The summary request's own retries
-and a reply the user stopped aren't counted yet.
+the provider reported before it broke, else an estimate of the request (`UsageEstimate`) and of what streamed (four
+characters a token). It goes into the task budget, priced as the model it went to, and as `AgentEvent.AttemptBilled`
+into Insights (as the chat's, or a helper's) and the task receipt, which therefore counts it as one more request. An
+attempt refused before any answer (a 429, a 5xx before the stream) isn't billed and isn't counted.
+
+What the provider reported comes in two kinds of `ChatEvent.UsageSoFar` (#858). A first report while the reply streams
+(Anthropic's `message_start` with the whole input, Gemini's first `usageMetadata`) is raised to what streamed if the
+request then breaks. A final report is the failed request's whole bill: each adapter reads the reply inside
+`reportingBill` (core/llm `BilledFailure.kt`), which, when the request fails after the provider reported usage, sends
+the last usage it knows once, just before the failure goes on. It replaces the request's first report and closes the
+request: what streams after it belongs to the next request (a key pool's next key), which is estimated on its own if it
+breaks too, and counted alongside it if it completes. A final report of no tokens means "billed, no figures" (a
+Responses `response.incomplete` with `usage: null`) and is estimated. Nothing is reported for a request that was
+cancelled, or whose failure came from the collector downstream (Flow exception transparency). Request bodies didn't
+change for any provider.
+
+A reply that completes without usage (none, or input and output both 0: servers that refuse `stream_options`, many
+local servers, LiteRT on the phone) used to count nothing toward the task budget, so a token or cost limit never came.
+It is now counted from Locus's estimate of the request and of the reply's text, reasoning and call arguments
+(`UsageEstimate.reply`), toward the token limit and, when prices are known, the cost limit; so is a summary request
+without usage. The estimate goes into the task budget only: the stored reply, receipts and Insights keep what the
+provider reported. `RunBudget.record` takes the part that was reported, and `BudgetMeter.estimatedTokens` is the rest
+(estimated replies, and what failed attempts streamed beyond their last report). Where the budget shows, it says so: the
+chip reads "~38k / 200k", its spoken words and the use say "about", the budget sheet adds "About 12k of these tokens are
+Locus's estimate, because the provider didn't report usage.", the Activity entry says "about", and the usage widget
+shows "~12k". A helper's own token budget and the turn's helper allowance count the estimate too
+(`AgentEvent.UsageEstimated`), apart from the tokens the helper's row shows, and their stop reasons say when the figure
+is estimated.
+
+### How each reply can end, and whether it is counted (#858)
+
+From the code as of this change, for the task budget (and so the helper limits). "Exact": the provider's own figures.
+"Input exact, output estimated": the input from a first report, the output from what streamed (estimated when the
+request broke before that report). "Estimated": the request and what streamed, four characters a token; a failed
+request that streamed nothing yet gives no sign the provider started answering, and isn't counted. "Not counted":
+nothing goes into the budget. Insights and receipts get the
+same for failed attempts, but for a completed reply without usage they get nothing (they show only what was reported).
+
+| Client | Completed | Completed without usage | Output limit | Refusal or filter | Incomplete without text | Failure finish reason | Error event mid-stream | Connection drop, idle timeout | Network switch | Cut off without final event | Size limit | HTTP refusal before the stream | User Stop |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Anthropic (incl. Bedrock, Vertex, gateways) | exact | estimated | exact | exact | exact (an empty reply completes) | exact (`schema_enforcement_failed`, a discarded call, `model_context_window_exceeded`) | before `message_delta`: input exact, output estimated; after: exact | as for an error event | input exact, output estimated | input exact, output estimated | as for an error event | not counted | not counted |
+| Responses (incl. Azure, ChatGPT plan) | exact | estimated | exact (kept as a turn) | exact | exact with usage, else estimated | (comes as `response.failed`) | `response.failed` with usage: exact; without usage, or an `error` event (it carries none): estimated if anything streamed, else not counted | after the terminal event: exact; before: estimated | estimated | estimated | estimated | not counted | not counted |
+| Chat Completions | exact | estimated | exact | exact | exact (an empty reply completes) | exact (completes) | after or with a usage chunk: exact¹; before: estimated | after a usage chunk: exact¹; before: estimated | estimated | after a usage chunk: exact¹; before: estimated | after a usage chunk: exact¹; before: estimated | not counted | not counted |
+| Gemini | exact | estimated | exact | exact | exact (an empty reply completes) | exact, the last count (`MALFORMED_FUNCTION_CALL`, `MISSING_THOUGHT_SIGNATURE`) | after a count: the last count, output raised to what streamed; before: estimated | after a count: the last count, output raised to what streamed; before: estimated | input exact, output estimated | after a count: the last count, output raised to what streamed; before: estimated | after a count: the last count, output raised to what streamed; before: estimated | not counted | not counted |
+| On-device LiteRT and MediaPipe (`OnDeviceChatModel`) | estimated (it reports no usage) | estimated | estimated | estimated (an ordinary reply) | not counted, unless something streamed: estimated | does not apply | estimated (an engine error) | does not apply | does not apply | does not apply | does not apply | does not apply | not counted |
+| GGUF (llama.cpp) | exact | does not apply (it always reports) | exact | exact (an ordinary reply) | not counted, unless something streamed: estimated | estimated (a decode error mid-reply) | estimated (an engine error) | does not apply | does not apply | does not apply | does not apply | does not apply | not counted |
+
+¹ Usage that came before a finish_reason (running counts on every chunk, or usage on an error chunk) may be short: its
+output is raised to what streamed, and the raise is an estimate.
+
+Sources, read 2026-12-23. OpenAI's [reasoning guide](https://developers.openai.com/api/docs/guides/reasoning): "you could
+incur costs for input and reasoning tokens without receiving a visible response", so an incomplete response is billed.
+The [Responses streaming events](https://developers.openai.com/api/reference/resources/responses/streaming-events)
+reference shows `usage: null` on its example incomplete and failed events, so usage may be missing there. The
+[Chat Completions reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create):
+"If the stream is interrupted, you may not receive the final usage chunk". Gemini's
+[streamGenerateContent reference](https://aistudio.google.com/api-reference/generate-content/stream-generate-content):
+the last chunk carries the totals, thoughts included; the page does not say whether earlier counts are cumulative, so
+"the last count" is the last one that came. When the stream broke before the reply ended, that count may be short (the
+first often has only the prompt), so it is sent as `partial` and its output raised to what streamed, the raise being
+an estimate; thinking that no count reported yet is missed.
+
+Gaps that remain:
+
+- **User Stop.** A reply the user stops is cancelled, and nothing is counted for it, though the provider bills what it
+  had read and written.
+- **Network switch.** `InterruptOnNetworkSwitch` cancels the adapter when the phone changes networks, so the adapter
+  can't send its final report: only a first report (Anthropic, Gemini) and what streamed are counted.
+- **On-device failures.** GGUF knows its counts when a reply fails but doesn't report them; LiteRT reports none at all.
+  A failure before anything streamed (an empty reply) isn't counted. Neither costs money; only the token limit is
+  affected.
+- **Summary retries.** A summary request that fails and is retried (`AgentLoop.complete`) counts only the attempt that
+  completed.
+- **Helper rows.** A helper's row still includes the estimates for its failed attempts and for a background summary
+  dropped while it was out, without marking them.
+- **Side jobs outside `AgentLoop`.** Titles, side questions, text actions, the reflection pass and a summary the user
+  asked for record only completed requests with reported usage in Insights, and aren't part of a task budget.
 
 ### Refused optional fields (#528)
 

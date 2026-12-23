@@ -139,6 +139,36 @@ class OnDeviceUiTest {
         assertEquals("0,8$nb/${nb}1,9${nb}GB\n4,2${nb}MB/s \u00B7 quedan 4${nb}min", statusLines(spanish, running))
     }
 
+    /** Found on a phone: a Wi-Fi-only LiteRT download said "Waiting for Wi-Fi" while bytes arrived, and showed no speed. */
+    @Test
+    fun aLiteRtRowWaitsOnlyWhileNoBytesArrive() {
+        val nb = "\u00A0"
+        val size = 1_915_305_312L
+        val running = liteRtDownloadUi(ModelState.Downloading(800_000_000, size, bytesPerSecond = 4_200_000, etaSeconds = 190), 0, size)
+        assertEquals(DownloadUi.Running(800_000_000, size, 4_200_000, 190), running)
+        assertEquals("0.8$nb/${nb}1.9${nb}GB\n4.2${nb}MB/s \u00B7 4${nb}min${nb}left", statusLines(res, running!!))
+        assertEquals(DownloadUi.Waiting(5, 10, wifiOnly = false), liteRtDownloadUi(ModelState.Downloading(5, 10, waiting = true), 0, 10))
+        assertEquals(DownloadUi.Waiting(5, 10, wifiOnly = true), liteRtDownloadUi(ModelState.Downloading(5, 10, wifiOnly = true, waiting = true), 0, 10))
+    }
+
+    @Test
+    fun aDownloadStoppedPartWayWaitsForAConnection() {
+        val nb = "\u00A0"
+        val stopped = DownloadUi.Waiting(800_000_000, 1_915_305_312, wifiOnly = false)
+        assertEquals("0.8$nb/${nb}1.9${nb}GB\nWaiting for a connection", statusLines(res, stopped))
+        assertEquals("Gemma 4 E2B waiting for a connection", stopped.announcement(res, "Gemma 4 E2B"))
+        // Nothing downloaded yet, or waiting for Wi-Fi: as before.
+        assertEquals("Waiting to start", statusLines(res, DownloadUi.Waiting(0, null, wifiOnly = false)))
+        assertEquals("Gemma 4 E2B waiting", DownloadUi.Waiting(0, 10, wifiOnly = false).announcement(res, "Gemma 4 E2B"))
+        assertEquals("0.8$nb/${nb}1.9${nb}GB\nWaiting for Wi-Fi", statusLines(res, stopped.copy(wifiOnly = true)))
+        assertEquals("Gemma 4 E2B waiting for Wi-Fi", stopped.copy(wifiOnly = true).announcement(res, "Gemma 4 E2B"))
+        val spanish = ApplicationProvider.getApplicationContext<Context>().let { c ->
+            val config = android.content.res.Configuration(c.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag("es")) }
+            c.createConfigurationContext(config).resources
+        }
+        assertEquals("0,8$nb/${nb}1,9${nb}GB\nEsperando conexión", statusLines(spanish, stopped))
+    }
+
     @Test
     fun aRowIsReadAsOneItem() {
         assertEquals("Qwen3.5 2B, 1.3 GB, fits this phone, supports tools, Get", spokenRow(res, "Qwen3.5 2B", 1_280_835_840, Fit.Fits, true, "Get"))

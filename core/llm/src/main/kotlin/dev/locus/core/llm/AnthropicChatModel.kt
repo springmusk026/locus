@@ -16,7 +16,6 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -82,8 +81,8 @@ class AnthropicChatModel(
             )
             var retry = Retry.NONE
             val text = LlmJson.encodeToString(JsonObject.serializer(), body)
-            // Bedrock signs these exact bytes (SigV4); Vertex mints or reuses an OAuth token.
-            val cloudHeaders = cloud?.let { AnthropicCloudAuth.headers(http, it, apiKey, text.toByteArray()) }
+            // Bedrock signs these exact bytes (SigV4) for the model's endpoint; Vertex mints or reuses an OAuth token.
+            val cloudHeaders = cloud?.let { AnthropicCloudAuth.headers(http, it, apiKey, text.toByteArray(), model = wireModel) }
             http.preparePost(cloud?.let { AnthropicCloudAuth.url(it, wireModel) } ?: "${config.baseUrl.trimEnd('/')}/v1/messages") {
                 messageHeaders(cloudHeaders, betas(sending, perMessage != null, rung))
                 contentType(ContentType.Application.Json)
@@ -92,17 +91,21 @@ class AnthropicChatModel(
                 observer?.seen(config.id, response.status.value) { response.headers[it] }
                 retry = retryFor(response, refusable)
                 if (retry != Retry.NONE) return@execute
-                AnthropicFailures.throwIfFailed(response, wireModel)
+                AnthropicFailures.throwIfFailed(response, wireModel, cloud)
                 if (loose) emit(ChatEvent.StrictOff)
                 val acc = StreamAccumulator()
-                response.forEachSseEvent { sse ->
-                    if (sse.data.isBlank()) return@forEachSseEvent
-                    acc.handle(sseJson("Anthropic", sse.data))?.let { emit(it) }
+                // Once message_delta gave the stop reason, a failure (the reply discarded or over the window, an
+                // error event, the connection lost) reports the whole bill first (#858).
+                reportingBill(acc::bill) {
+                    response.forEachSseEvent { sse ->
+                        if (sse.data.isBlank()) return@forEachSseEvent
+                        acc.handle(sseJson("Anthropic", sse.data))?.let { emit(it) }
+                    }
+                    // Streams that end early (docs/design/stream-timeouts.md): partial text, a tool call's half-sent
+                    // input and output tokens that only message_delta reports would otherwise pass as a reply.
+                    if (!acc.finished) throw streamCutOff("Anthropic", "its final event (message_stop)")
+                    emit(ChatEvent.Completed(completed(acc, sending, body, plan, rung)))
                 }
-                // Streams that end early (docs/design/stream-timeouts.md): partial text, a tool call's half-sent
-                // input and output tokens that only message_delta reports would otherwise pass as a reply.
-                if (!acc.finished) throw streamCutOff("Anthropic", "its final event (message_stop)")
-                emit(ChatEvent.Completed(completed(acc, sending, body, plan, rung)))
             }
             when (retry) {
                 Retry.TOKEN -> {
@@ -122,7 +125,6 @@ class AnthropicChatModel(
 
     /** The betas [sending] needs, in the order they've always gone; the binding setting's last ([ThinkingBinding]). */
     private fun betas(sending: ChatRequest, perMessage: Boolean, rung: ThinkingBinding.Rung): List<String> = buildList {
-        if (supportsProgressUpdates()) add(BETA_PROGRESS_UPDATES)
         // A `fallback` block in the history needs the beta on any model (AnthropicHistory.hasFallback).
         if (firstParty && (supportsDefaultFallback() || AnthropicHistory.hasFallback(sending.messages))) add(BETA_SERVER_FALLBACK)
         if (supportsCompaction()) add(BETA_COMPACTION)
@@ -134,10 +136,10 @@ class AnthropicChatModel(
     /**
      * [acc]'s turn for the request [sent] (as [body]), with what it records for later requests: the effort, the found
      * tools ([FrozenTools]) and a thinking recovery ([ThinkingBinding]). A reply that filled the window, or one whose
-     * stop reason means it's discarded ([AnthropicFailures.discarded]), is thrown instead; a discarded one is billed in
-     * full, so its final usage is reported first.
+     * stop reason means it's discarded ([AnthropicFailures.discarded]), is thrown instead; both were billed in full, and
+     * [reportingBill] reports their final usage first ([StreamAccumulator.bill]).
      */
-    private suspend fun FlowCollector<ChatEvent>.completed(
+    private fun completed(
         acc: StreamAccumulator,
         sent: ChatRequest,
         body: JsonObject,
@@ -145,10 +147,7 @@ class AnthropicChatModel(
         rung: ThinkingBinding.Rung,
     ): AssistantTurn {
         val turn = acc.overflow()?.let { throw it } ?: acc.finish()
-        AnthropicFailures.discarded(acc.stopReason, turn.toolCalls.isNotEmpty(), wireModel, ownApi = firstParty || cloud != null)?.let { e ->
-            turn.usage?.let { emit(ChatEvent.UsageSoFar(it, final = true, turn.servedModel, turn.declinedAttempts)) }
-            throw e
-        }
+        AnthropicFailures.discarded(acc.stopReason, turn.toolCalls.isNotEmpty(), wireModel, ownApi = firstParty || cloud != null)?.let { throw it }
         val recorded = if (recordsEffort()) turn.copy(turnEffort = Part.TurnEffort(config.effort, plan?.topLevel ?: config.effort)) else turn
         return recorded.copy(
             foundTools = FrozenTools.recorded(sent, turn.rawPayload, body),
@@ -189,7 +188,7 @@ class AnthropicChatModel(
         return when {
             !r.reauthorized && staleToken(status) -> Retry.TOKEN
             refusal == null -> Retry.NONE
-            else -> refusalRetry(refusal, r) ?: throw AnthropicFailures.http(400, refusal.take(2000), response.retryAfterMs(), wireModel)
+            else -> refusalRetry(refusal, r) ?: throw AnthropicFailures.http(400, refusal.take(2000), response.retryAfterMs(), wireModel, cloud)
         }
     }
 
@@ -255,18 +254,19 @@ class AnthropicChatModel(
                 put("system", request.system)
             }
         }
-        // Thinking blocks a recovery left out (ThinkingBinding), and `fallback` blocks off Anthropic's own API, aren't sent.
-        val history = AnthropicHistory.forWire(request.messages, ThinkingBinding.stripBefore(request.messages, rung), dropFallback = !firstParty)
+        val search = toolSearchFor(request)
+        // Thinking blocks a recovery left out (ThinkingBinding), `fallback` blocks off Anthropic's own API, and tool
+        // search blocks in a request without tool search (#804) aren't sent.
+        val history = AnthropicHistory.forWire(request.messages, ThinkingBinding.stripBefore(request.messages, rung), !firstParty, dropToolSearch = !search)
         val messages = toWireMessages(history, plan?.changes.orEmpty(), plan?.pending)
         put("messages", if (cache) withCacheBreakpointOnLastMessage(messages, messageCacheControl(request)) else messages)
-        val search = toolSearchFor(request)
         if (request.tools.isNotEmpty()) {
             // Strict tool use for a chat created with it, on Anthropic's own API and a model that has it (StrictTools).
             // Without a system prompt, the frozen prefix ends at the last tool loaded up front instead.
             val lastControl = prefixCacheControl.takeIf { cache && !hasSystem }
             put("tools", AnthropicTools.of(request, search, strictModel = firstParty && StrictTools.anthropicModel(model), lastControl))
         }
-        ThinkingBinding.thinking(supportsProgressUpdates(), rung)?.let { put("thinking", it) }
+        ThinkingBinding.thinking(showsThinking(), rung)?.let { put("thinking", it) }
         // With per-message effort the top-level value stays what the chat's requests have carried (MidChatEffort).
         val effort = (plan?.topLevel ?: config.effort).takeIf { supportsEffort() && it.isNotBlank() }
         val taskBudget = taskBudgetFor(request)
@@ -449,8 +449,8 @@ class AnthropicChatModel(
 
     // Capability tables from the Claude API docs (bundled claude-api skill, cached 2026-10-06).
     // Unknown model IDs get the conservative request: no betas, no effort.
-    // Bedrock and Vertex get no beta features their pages don't list (thinking progress updates, server compaction).
-    private fun supportsProgressUpdates() = cloud == null && PROGRESS_UPDATE_MODELS.any { model == it }
+    // Bedrock and Vertex get no beta features their pages don't list (server compaction).
+    private fun showsThinking() = cloud == null && THINKS_BY_DEFAULT_MODELS.any { model == it }
     private fun supportsDefaultFallback() = DEFAULT_FALLBACK_MODELS.any { model == it }
     private fun supportsEffort() = EFFORT_MODEL_PREFIXES.any { model.startsWith(it) }
     private fun supportsCompaction() = compactsOnServer(model, config.baseUrl)
@@ -562,6 +562,18 @@ class AnthropicChatModel(
             kind = LlmFailure.CONTEXT_OVERFLOW,
             errorCode = CONTEXT_WINDOW_EXCEEDED,
         )
+
+        /**
+         * The request's whole bill once the reply ended (`message_delta` gave its stop reason), as a failure after it
+         * reports it ([reportingBill], #858): the final usage, a server-side summary, who served the reply and the
+         * attempts that declined before it, as the turn would have them. Null before: `message_start`'s report and what
+         * streamed are all that's known then.
+         */
+        fun bill(): ChatEvent.UsageSoFar? {
+            if (stopReason == null) return null
+            val turn = finish()
+            return turn.usage?.let { ChatEvent.UsageSoFar(it, final = true, turn.servedModel, turn.declinedAttempts) }
+        }
 
         /** Whether the output limit ended the reply inside a tool call ([AssistantTurn.callCutOff]). */
         private fun callCutOff(): Boolean = stopReason == "max_tokens" && blocks.values.lastOrNull()?.let { it.type == "tool_use" && !it.closed } == true
@@ -739,7 +751,6 @@ class AnthropicChatModel(
          */
         private val EPHEMERAL = JsonObject(mapOf("type" to JsonPrimitive("ephemeral")))
         private val EPHEMERAL_1H = JsonObject(mapOf("type" to JsonPrimitive("ephemeral"), "ttl" to JsonPrimitive("1h")))
-        private const val BETA_PROGRESS_UPDATES = "thinking-display-updates-2026-08-18"
         private const val BETA_SERVER_FALLBACK = "server-side-fallback-2026-07-01"
         private const val BETA_COMPACTION = "compact-2026-01-12"
 
@@ -764,12 +775,15 @@ class AnthropicChatModel(
         )
 
         /**
-         * Matched exactly. Opus 5.6, Sonnet 5.6, Fable 5.2 and Mythos 5.2 added from
-         * https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates, read 2026-12-22.
+         * Models that think when a request has no `thinking`, and leave the text of it out unless asked. For these,
+         * `adaptive` is the same as no field, for behaviour and caching, and `display` changes only what is returned,
+         * not the answer, the bill or the signature (https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration,
+         * read 2026-12-23). Opus 4.8 and earlier are left out: there the field would turn thinking on. Matched exactly.
          */
-        private val PROGRESS_UPDATE_MODELS = listOf(
-            "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-mythos-5-2",
-            "claude-fable-5-1", "claude-mythos-5-1", "claude-fable-5", "claude-opus-5-5", "claude-sonnet-5-5",
+        private val THINKS_BY_DEFAULT_MODELS = listOf(
+            "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-mythos-5-2", "claude-haiku-5-5",
+            "claude-fable-5-1", "claude-mythos-5-1", "claude-fable-5", "claude-mythos-5", "claude-opus-5-5", "claude-sonnet-5-5",
+            "claude-opus-5", "claude-sonnet-5",
         )
 
         /**

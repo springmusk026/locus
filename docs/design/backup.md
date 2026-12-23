@@ -7,7 +7,7 @@ Settings → Backup & restore writes one `.locusbackup` file to a place the user
 | Part | Source | When |
 |---|---|---|
 | `manifest.json` | App version, schema version, time, and each part's file count and bytes | Always, first entry |
-| `database/locus.db` | `VACUUM INTO` snapshot of Room's database | Always |
+| `database/locus.db` | `VACUUM INTO` snapshot of Room's database, cleaned of keys when the vault is left out ("Chats without keys") | Always |
 | `settings/settings.json` | The settings DataStore file | Always (if it exists) |
 | `agent-home/…` | Memory, skills, workflows, saved prompts (`prompts.json`), connectors, helpers, persona files, the skill, connector, helper and persona drafts waiting for review (`skills-drafts/`, `connectors-drafts/`, `agents-drafts/`, `persona-drafts/`), history | Always |
 | `workspace/…` | The workspace folder (symbolic links skipped), chat attachments included: they are copied into its `inbox/` (a project chat's into the project's `inbox/`), and so are the files MCP servers returned (`inbox/connectors/`, docs/design/mcp-connectors.md) | Toggle, **off by default**, size shown |
@@ -70,10 +70,77 @@ Then `SecretScrubber` runs over each word, each whole argument and the whole lin
 - Nesting deeper than six levels (`sh -c` in `$(…)` in JSON…) goes whole.
 - A connector whose whole file was left out isn't named by the restore notice: nothing in the backup says it existed.
 - Only `baseUrl`, `description` and `local` are cleaned. A connector's `operations` (paths an agent wrote), `script` and `auth` (which names a vault entry, never its value) go in as they are, and so do members of `local` other than `command` and `args` (`env` lists variable and vault entry names only).
-- Elsewhere in the backup, the database holds what was said in chats: an agent's `connector_create` call (its `connector_json` argument holds the whole connector, address and command line included) and its result ("runs `<command>`") are in `messages` and `audit_log` (and their search indexes `message_fts` and `audit_fts`), as is anything the user typed in a chat. The Backup screen says so under "Include keys and passwords". Those aren't cleaned: it would mean rewriting rows and search indexes in the database snapshot. Settings and other agent-home files hold no connector command line or address (checked for #827).
+- Elsewhere in the backup, the database holds what was said in chats: an agent's `connector_create` call (its `connector_json` argument holds the whole connector) and its result ("runs `<command>`"). Since #847 those are cleaned too, with this same code for the connector and with what it removed taken out of the rest of that chat; see "Chats without keys" below.
 - A restored command shows `REMOVED` where the key was, and a restored server with `-p REMOVED` or `--api-key REMOVED` starts and fails until it's set up again.
 
 Agent-home's temporary files are left out of every backup (#744): `.locus-<number>.tmp`, which an agent-home save writes and renames over its file (`writeAtomically`), and `.<name>.tmp` in the global or a project's `memory/`, the name memory notes used before. One exists only when a process died mid-write; one in `connectors/` would hold a connector's address uncut, since the scrubbing above reads `.json` files. `AgentHome` deletes such leftovers when it starts, outside `history/` (`AtomicTemps`).
+
+## Chats without keys (#847)
+
+With "Include keys and passwords" off (`BackupOptions.includeVault = false`, and every automatic backup), the copy that goes into the backup loses the keys Locus recognises, wherever they were typed, proposed or printed. The live database, agent-home and settings are never written. A backup with the keys takes none of these steps and pays nothing: its zip holds the same bytes as before.
+
+**What counts as a key.** `SecretScrubber` with the vault's values (`SecretStore.valuesForScrubbing`, which gives none while the vault can't be read; the patterns still run) and all its patterns, plus the Activity screen's rules for addresses (`AuditRedactor.withAddressSecrets`: the password in `scheme://user:password@host` and secret query values such as `?code=`, `&sig=`). What it finds becomes a label: `[secret]` in text, `AuditRedactor`'s `[redacted: …]` in a call's arguments, `REMOVED` in a connector. `SecretScrubber` itself is unchanged.
+
+**A cheap first look.** `ScrubAnchors` (core/agent) reads a text once (an Aho-Corasick automaton over ASCII) and says whether any rule could match. It has an anchor for every pattern (`bearer`, `basic`, `key`, `token`, `secret`, `passw`, `authorization`, each token shape's prefix, `eyJ`, `private key`, `://`, the Activity log's query names and form-field words…), a run of 8 or more digits before `:` (Telegram), and each vault value's longest run of printable ASCII characters other than `"`, `\` and `/`, which JSON escaping can't change, so a password with symbols is looked for too. A vault value without a run of 4 such characters, a `\u` or `\/` escape, a character a person can't see, or the long s (U+017F) or Kelvin sign (U+212A), which Android's case-insensitive regex folds into `s` and `k`, makes every text a yes. A text it says no to isn't parsed. How often it says no with real chats isn't measured; words such as `key`, `token` and `://` are common in code and tool output. `ScrubAnchorsTest` proves it never says no where a scrub would change the text: every string in the `SecretScrubber*` and `AuditRedactor*` tests, and 3,000 random texts with planted keys (seed 847), each plain, as JSON once and twice escaped, and with slashes escaped as `\/`. It runs on the JVM, whose `(?i)` folds ASCII only; Android's wider folding is covered by the two letters above. A pattern added to `SecretScrubber` without an anchor fails it.
+
+**The database.** After `VACUUM INTO`, `SnapshotCleaner` opens the snapshot file on its own bundled-driver connection (`synchronous = OFF`, the journal in memory) and reads every table in rowid order, 32 rows at a time, checking for cancellation between batches. Every TEXT column has a rule (`SnapshotColumns`). `SnapshotColumnsTest` reads the newest exported Room schema and fails for a column that isn't listed, so a new one can't be forgotten.
+
+- `messages.partsJson`: decoded with the app's own Json, each part's text cleaned (a text, a call's arguments, a result, a link's address (by the address rules, so ids in its path stay) and label, an attachment's name, a checkpoint's summary, recent messages and checklist, the reasoning shown, a found tool's description and its schema's descriptions), then encoded again. Ids, call ids, tool names, paths, kinds and formats stay. A row nothing changes in stays byte for byte. One that doesn't decode is cleaned as JSON or text. `searchText` is cleaned as text.
+- Arguments (`ToolCall.argumentsJson`, `audit_log.argumentsJson`, `proposals.argumentsJson`): parsed, each value cleaned with its key's name taken into account (a number under a credential's name too, `{"password": 12345678}`, but not `max_tokens`), each key cleaned and kept unique, and written back of the same shape: a string stays a string. JSON in a string is read as JSON, three levels down at most. Text matching never runs on JSON that parses.
+- A whole connector in an argument (`connector_json`, of `connector_create` or any tool): cleaned with the connector files' own code (`ConnectorAddresses.scrubFile`), so `--api-key hunter2` goes too. What it removed, 6 characters or more, is taken out of the rest of that chat, its Activity rows and its proposals, in a second pass over only those chats (the call's result says "runs `<command>`").
+- Other JSON: a tool's result, a trigger event's payload and any JSON in a string are foreign, so every value and every key is cleaned. Locus's own JSON (`triggerJson`, `triggerStateJson`, `previewJson`, the agent chat transcript, agent-home's `.json` files) keeps its keys and the values of structural keys (`type`, `id`, `key`, `path`, `file`, call ids…), which Locus reads back. Outside Locus's own JSON, a number that is, whole, a vault value (a PIN) becomes the label string, and so does a number under a credential's name in arguments; a number that only contains a vault value's digits (a time) stays. In Locus's own JSON numbers are never touched. Booleans and null stay. JSON nested deeper than 100 levels (checked by a scan before parsing, `JsonScan`) isn't walked as JSON: it is cleaned as text, and arguments that lost something there become a small object with the label (`{"removed":"[redacted: credential]"}`), so they stay JSON. A raw payload that deep is dropped when its text holds a key. A repeated member, which a parser keeps only one of, makes the parsed and cleaned text go in, never the text as written.
+- Free text, with the address rules above: tool results, titles, system prompts (the project memory is in them), task prompts and summaries, run details, project names (not folders), proposal summaries, reasons and outcomes, the reach-me outbox.
+- `file_changes.diff`: the changes card reads it line by line, so each line's text after its `+`, `-` or space is cleaned on its own, and every line of a private key block from its BEGIN line to its END line becomes `[secret]`. When a diff changes, `afterSha256` (the file's hash as it was) is set to null, since it would let a short key be guessed. The card then treats the file as changed outside Locus, so undo asks first.
+- Kept, each with a reason in `SnapshotColumns`: ids, roles, formats, model and tool names, states, token counts, currencies, folders and paths.
+- **Raw payloads** (`messages.rawPayload`) are replayed to the provider verbatim, so their text is never edited. One that holds anything the cleaning would take out is set to null, and so is one whose message's parts changed. A Chat Completions payload is the exception: it is cleaned in place ("What a cleaned chat sends" below). Its strings, keys and numbers are read; key names count only inside a call's arguments; signatures and encrypted reasoning aren't read. In a chat where something the model sees changed (its system prompt, an earlier message's parts as the model gets them, or its payload; a change only in the reasoning shown or in a result's extras doesn't count), each later Anthropic payload loses its `thinking` and `redacted_thinking` blocks and keeps the rest, as the app's own recovery does (`AnthropicHistory.forWire`). One left with no block becomes null.
+
+**What a cleaned chat sends.** A turn without its payload is rebuilt from its parts, as a turn from another provider is. `NoKeysChatsBackupTest` builds each adapter's request from restored chats with tools and checks every call has its result.
+
+- Anthropic Messages: text and `tool_use` blocks from the parts, with the same ids and no thinking. A server `compaction` block in a dropped payload is gone, so the next request sends the whole chat again (more tokens once; Locus's own compaction still applies). On newer models a later turn's thinking would be bound to the old prefix, so those blocks are left out, as above.
+- OpenAI Responses: `message` and `function_call` items from the parts. The reasoning items and their `encrypted_content` are gone, so the model starts its reasoning afresh. Requests are `store: false`, so nothing on the server refers to them.
+- Gemini: `text` and `functionCall` parts with Locus's call ids, the first call with the documented skip signature (`GeminiContents.SKIP_SIGNATURE`), as for a reply from another format. The original thought signatures are gone.
+- OpenAI Chat Completions: the payload here doesn't repeat the turn's text or calls. It holds each call's `extra_content` (Gemini's signature on its compatible endpoint) and the reasoning to send back (DeepSeek, Kimi, OpenRouter, DashScope). DeepSeek refuses a request with tools when an earlier assistant turn lacks its `reasoning_content`, so this payload is cleaned in place, not dropped (core/llm `ChatPayloadCopy`): the reasoning text is cleaned and still goes back on every turn; OpenRouter's `reasoning_details` go only when they hold a key, or when they are signed or encrypted (`bindsToPrefix`) and something the model sees changed in or before that turn; a call's `extra_content` goes only when it holds a key. A change in the turn's parts is no reason to drop it, and the calls keep their ids. A payload of another shape is dropped when it holds a key, as for the other formats. `NoKeysChatPayloadsTest` builds the DeepSeek, OpenRouter and Gemini-compatible requests from restored chats. Not tried against the real services.
+
+**Search indexes and the second file.** Before the first write, the snapshot's triggers are dropped, so Room's search triggers don't run for each row. Afterwards they are put back from the exact SQL `sqlite_master` held. Each index whose text changed is rebuilt (`INSERT INTO <fts>(<fts>) VALUES('rebuild')`). Then the snapshot goes `VACUUM INTO` a second scratch file, so no freed page or old index segment keeps a deleted word, and the first file is deleted. A snapshot nothing changed in skips both and is used as it is. Any exception fails the backup: it never falls back to the uncleaned copy. `user_version`, Room's identity hash, triggers and indexes stay as they were (`NoKeysChatsBackupTest`).
+
+**Files.** `BackupCleaning` reads each file as the archive would (a file gone or cut short since the plan fails the backup, #855), cleans it if it is UTF-8 text, writes the copy to the backup's scratch folder with the file's time, and gives the archive the copy. So what is checked is what is written. Binary files go as they are.
+
+- agent-home: every text file (memory, global and per project; persona; `prompts.json`; workflows; helpers; skills; drafts; `history/`). Its `.json` files are Locus's own JSON. Connector files keep #844's cleaning. The seals `skills/.seal`, `agents/.seal` and `.persona.seal` are left out, as `connectors/.seal` already was, since they hold each file's hash as it was. A restore seals what it restores (`PolicyIntegrity.sealRestored`), so cleaned skills, helpers and persona files are trusted (`NoKeysFilesBackupTest`). In a memory whose notes changed, the undo list's fingerprints (`.undo.json`, `.profile.json`: SHA-256 of a note) are emptied. Undoing such a save after a restore says the note changed since.
+- `settings.json`, field by field (`SettingsCopy`): the custom instructions, the helper prompts, provider, rule, folder and custom agent names, reminders, a rule's pattern and message and a remembered approval's value are cleaned as text. A provider draft's name, address, header values (read as a call's arguments) and chat title are cleaned too. A provider's or draft's address loses a password and secret query values, by the address rules above, and keeps the ids in its path (an AI gateway's account id). A custom agent's or rule's command is cleaned as a connector's command line. `NoKeysReviewTest` checks every string field of providers, drafts and custom agents is cleaned or kept on purpose. Ids, switches, permissions, seals, hosts and certificates stay. It's written as parsed, so it loads, and a restore seals it as before.
+- The workspace (only when the user includes it) is the user's own and goes as it is. The exception is Locus's saved long tool outputs (`.locus/out/*.log`, a project's too): `WorkspaceOutputSpill` scrubs them when it writes, but with the vault of that day, so they're cleaned again.
+
+**Exports and imports.** A chat export, a shared reply and the "What was sent" viewer already scrub with `SecretScrubber`. Chats imported from ChatGPT or Claude archives become ordinary messages, so a backup cleans them like any other. Locus doesn't keep the imported archive file.
+
+### What can still end up in a backup without keys
+
+Locus only replaces what it recognises. These can still be in the file:
+
+- A key that doesn't look like one: a short password, a plain word, or a key of a shape Locus doesn't know, written where no name like "password" or "token" is next to it.
+- A saved key shorter than 6 characters.
+- Every saved key, when the vault can't be opened during the backup. Then only keys of known shapes and keys next to a name like "password" are replaced.
+- Names: a chat's or a memory note's file name, a skill's or a project folder's name. Only the text inside files is cleaned.
+- Anything inside pictures, PDFs and other files that aren't plain text, in agent-home and in chats' attachments.
+- Your workspace files, when you include the workspace. They are copied as they are; only Locus's saved tool outputs in them are cleaned.
+- In data Locus writes and reads back itself (a trigger's settings, a proposal's preview, an agent chat's transcript, agent-home's lists), the names of fields and values such as ids, paths and types.
+- A password taken out of a drafted connector is also taken out of the rest of that chat, but not of other chats, and only when it is 6 characters or more.
+- Encrypted reasoning and signatures in model replies that are kept. Locus can't read them.
+- What a connector file keeps (see "Connector files without keys"): its operations, script and `auth` names.
+- In a changes card's diff that starts inside a private key file (no BEGIN line in it), the key's lines.
+- In a tool's schema from a tool search (`found_tools`) nested deeper than 100 levels, its descriptions.
+
+### Costs
+
+Measured 2026-12-23 with `NoKeysBackupBenchTest` (off by default; `LOCUS_BACKUP_BENCH=1`): 5,000 made-up chats of 20 messages, a 436 MB database, a vault of 15 values, on a Mac (Apple M5, 10 cores, Java 21, a 512 MB heap). Not measured on a phone, which is slower.
+
+| Made-up text | Snapshot | Clean | Rebuild search | Second vacuum | Zip and encrypt | Total with keys | Total without keys |
+|---|---|---|---|---|---|---|---|
+| A word like "key" or "token" 1 in 60, a key in 1 chat in 50 | 0.7 s | 72.1 s | 1.2 s | 0.5 s | 14.4 s | 17.5 s | 88.9 s |
+| Such a word 1 in 400, a key in 1 chat in 50 | 0.5 s | 62.6 s | 1.2 s | 0.5 s | 14.5 s | 15.2 s | 79.3 s |
+| 1 in 60, no key planted | 0.5 s | 71.2 s | 1.2 s | 0.5 s | 13.6 s | 14.4 s | 87.0 s |
+
+So a backup without keys took five to six times as long, about 6 MB of database a second in the cleaning. The heap peaked at 96 MB, 42 MB above where it started. In a sampled run, about 80% of the cleaning was inside `SecretScrubber`'s patterns: a tool output of several KB nearly always has one word the first look can't rule out, and then every pattern runs over all of it. Running only the patterns whose words are in the text (`ScrubAnchors.BY_PATTERN` has them) is the next thing to try. With no key planted, 12,679 rows still changed, because the made-up text has word pairs such as "Bearer function" that the `Bearer` rule reads as a key.
+
+A backup with the keys does none of this and costs what it did. For the database, memory holds a batch of 32 rows at a time, however long the history. Files are read one at a time, each whole. Cancelling a backup stops the database between batches and the files between files. Extra disk space: when something changed, the cleaned second copy of the database sits beside the snapshot until the snapshot is deleted, so the cache needs the database's size twice for a moment. The cleaned copies of agent-home's text files and of `settings.json` are in the scratch folder too, and go with it. A snapshot nothing changed in needs no second copy.
 
 ## Choosing the password
 
@@ -131,15 +198,62 @@ schedule, into a folder the user picks. The code is `AutoBackupRunner` (the job)
 - **Folder.** Picked with `OpenDocumentTree`; Locus keeps a persisted read and write grant and releases the old one when
   another folder is picked. The file is created with `DocumentsContract.createDocument` in the tree's document as
   `locus-auto-YYYYMMDD-HHmmss.locusbackup` (UTC, so names sort in the order they were made), MIME
-  `application/octet-stream`. A backup that fails or is stopped part-way deletes its file. The name is stored
-  (`writing`) before the file is made and cleared once it's finished or deleted, so a file left by a process that
-  died mid-write (a restore's restart, a force stop) is deleted at the start of the next run, by that exact name and
-  only if it matches the pattern below. A missing persisted grant,
+  `application/octet-stream`. A backup that fails or is stopped part-way deletes its file. A missing persisted grant,
   or a `SecurityException`, `FileNotFoundException` or `IllegalArgumentException` from the provider, is "folder lost".
-- **Retention.** After a backup, only files whose whole name matches `locus-auto-\d{8}-\d{6}\.locusbackup` are
-  counted, and the oldest beyond the number to keep (1, 3, 5 or 10; 5 by default) are deleted (`retentionVictims`).
-  Manual backups, renamed copies and every other file are never touched. The backup just written is never deleted
-  and counts among the kept ones, even if a wrong clock dated another automatic backup later.
+  `BackupFolder` lists, creates, opens for reading and deletes by name; a delete the provider refuses (an exception,
+  or `false`) throws, and so does a name several files have (some cloud folders allow it): one may be another
+  phone's, so none is touched.
+- **Whose backups (#861).** `AutoBackupSettings.recorded` holds, per folder URI, the names this install made there.
+  A finished backup is added in the same `store.update` that clears `writing`, so a kill can't separate the two.
+  Two phones syncing one folder each keep their own; files from before records, or from another phone, are never
+  counted or deleted by Locus itself. Records of other folders stay when the folder changes, access is lost, or
+  automatic backups are turned off and on: the same folder (the same URI) picked again carries on. A folder with a
+  different URI starts empty, even if names match, since those may be copies the user made. The record is in
+  `auto_backup.json`, which no backup carries, so a phone restored from another's backup starts with none.
+- **Retention.** After a backup, only names that are recorded for this folder and whose whole name matches
+  `locus-auto-\d{8}-\d{6}\.locusbackup` are counted, and the oldest beyond the number to keep (1, 3, 5 or 10; 5 by
+  default) are deleted (`ownRetentionVictims`, over `retentionVictims`). Manual backups, renamed copies and every
+  other file are never touched. The backup just written is never deleted and counts among the kept ones, even if a
+  wrong clock dated another automatic backup later. A name leaves the record only once its delete worked, so a failed
+  delete is tried again at the next backup. A recorded name missing from a listing stays recorded (a synced folder
+  may list a file late). The record keeps the 100 newest names per folder (`MAX_RECORDED_PER_FOLDER`): without a cap,
+  names of files the user deleted by hand would pile up for ever. 100 is ten times the largest number to keep, and a
+  name that drops off only means Locus leaves that file alone.
+- **Taking over what is already there.** After an update, on a new phone, or for a folder reached by a new address,
+  the folder may hold automatic backups nothing proves this phone made. Settings lists the folder on IO
+  (`AutoBackupTakeOver.unrecorded`) while the section is shown, when what is recorded changes and when a run starts
+  or ends; a lost folder or a provider error shows nothing extra. When it holds unrecorded automatic backups (never
+  the file being written), a note under the card says only this phone's backups count towards the number to keep
+  and how many others are left alone, with "Count them too". That opens a `ConfirmSheet` saying to do this only if
+  no other phone saves backups to the folder, because the oldest will be deleted after the next backup so that only
+  the number to keep remain. Confirming (`countToo`) records exactly the names listed when the sheet opened that are
+  still in the folder: never a file that appeared since, never the file named in `writing`. Nothing is deleted at
+  confirm time. The action and the confirm are off while a backup runs. The "Copies to keep" text says it counts
+  this phone's backups.
+- **Its own unfinished file (#855, #861).** The file being written is noted with its folder (`writing`, `writingIn`)
+  before it is made, under a name nothing in the folder has, and the note is cleared once the file is finished or
+  deleted. A note still there at the next run is settled (`UnfinishedBackups`) before a new one is made, only in that
+  same folder, only by that exact name and only for a name of the pattern above. A file of that name elsewhere is a
+  synced or copied backup, and a note from a version without the folder deletes nothing. A process killed after
+  the file was written but before the note was cleared left a whole backup under it, which the next run used to
+  delete, so the file is now checked first:
+  - The file is gone from the folder: the note is cleared.
+  - Otherwise `UnfinishedBackupCheck` opens it, runs `BackupCrypto.open`, unlocks it with the saved password, and
+    decrypts and reads it to its end in chunks, as ManualBackup's check does. It is never held in memory.
+  - Whole: kept, recorded, note cleared, so it counts among the kept.
+  - Read to its end and not whole (empty, no header, cut off, failing authentication, or an
+    archive without its zip end record, which a failed write leaves with the encryption closed cleanly): deleted, note cleared. If the
+    folder refuses the delete, the file is left and the backup goes on.
+  - Can't tell: the password check doesn't match (the password was changed since), a newer format, the provider
+    threw while opening or reading or gave fewer bytes than it says the file has, the time limit passed, or anything unexpected. The file is left, the note
+    cleared, and the name not recorded. Nothing is deleted on doubt. The provider's stream is wrapped so its
+    `IOException`s are told apart from Tink's own for a damaged or cut-off stream. A cancel is rethrown.
+  - **Cost.** This only happens after a kill mid-run. The check stops after 2 minutes, looked at between chunks and
+    around the whole read, so a provider that blocks keeps only its own thread. A provider may block inside one open or read for longer (it downloads the file), and
+    WorkManager stops a job at about 10 minutes, so `checking` is stored before the file is opened. A later run that
+    finds it gives up: it leaves the file, clears the note and goes on with the backup. So a slow file can never
+    stop backups for good. A job stopped during the check (unplugged) gives up the same way next time.
+  - A backup that is cancelled or fails to write still discards its own file, as before.
 - **Settings and status.** In their own DataStore file, `datastore/auto_backup.json`, not in `settings.json`: a backup
   carries only `settings.json`, so a restore never brings another phone's folder or status. The last run's time and
   outcome (success, folder lost, password needed, key lost, failed with a message) show in Settings.
@@ -153,6 +267,8 @@ schedule, into a folder the user picks. The code is `AutoBackupRunner` (the job)
   error (`IOException`) or a key store that isn't ready is retried up to three attempts, then recorded as failed.
 - **Errors in Settings.** A change that can't be saved (a broken Keystore, a full disk) shows "Couldn't save the
   automatic backup settings" instead of crashing; nothing is left half-enabled.
+
+Tests: `AutoBackupRunnerTest`, `AutoBackupOwnershipTest` (two phones on one folder, settings from before records, a folder changed and back, a delete that fails then works, the cap, nothing in a backup carries the record), `AutoBackupUnfinishedTest` (whole kept and counted, cut-off and empty deleted, another password, provider errors, the time limit and a check that never ended leave the file while the new backup is made), `AutoBackupTakeOverTest`, `AutoBackupsTest`, `AutoBackupOthersTest` and `AutoBackupOthersScreenshots`.
 
 ### The saved password
 
@@ -258,6 +374,7 @@ While `filesDir/backup-recovery` holds a copy (step 5), Settings → Backup & re
 - **Save by name.** The route remembers which copy the dialog is for by file name, in saved state. If Locus is closed while the dialog is open, the answer arrives in a new process before the list has been read, so it goes to the view model by name and is not looked up in the list. A name that matches no kept copy fails with `RecoveryCopyMissingException`, the empty file is deleted, and the screen says the copy is no longer there.
 - **Delete.** Delete opens a `ConfirmSheet` with the red confirm button. Only the confirm deletes the file, and the folder too once it is empty. A copy that is already gone counts as deleted. Backing out keeps the copy.
 - **Path safety.** Save and delete take a file name and act only on a plain file whose canonical parent is the recovery folder. A separator, `..`, an absolute path or a link that leads outside the folder matches nothing, and such a link isn't listed.
+- **Every planned file is in the backup, or it fails (#855).** `BackupArchive.write` throws `BackupFilesChangedException` for a file that was moved, deleted or cut short since the plan, and when files grew past what a restore accepts. A manual backup then plans again, three times at most (`retryChangedFiles`); an automatic one is retried by WorkManager. A folder that can't be listed or whose files can't be opened, a name a restore refuses (a backslash), too many files and too large a vault fail the plan, with the reason. Not caught: a file moved while the plan itself is being made, from a folder not read yet to one already read.
 - **A kept copy is whole or absent.** When `ManualBackup` can't move the kept bytes into the folder by renaming, it copies them to `<millis>.locusbackup.part` (not listed) and renames that into place only once complete; a copy that fails part-way deletes the part file. The listing is read and published under one lock, so an older listing can't replace a newer one.
 - **While one works.** While a save or delete runs, both buttons on every row are off, and the row says "Saving…" or "Deleting…". The outcome shows in a banner under the section until it is dismissed. A deleted last copy hides the rows, and the banner stays until dismissed.
 

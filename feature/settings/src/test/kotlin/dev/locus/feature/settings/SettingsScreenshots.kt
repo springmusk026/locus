@@ -740,6 +740,31 @@ class SettingsScreenshots : ScreenshotTest() {
     }
 
     @Test fun privacy() = snap("settings-privacy", heightDp = 4100) { PrivacySettings(privacyConfigured, onBack = {}) }
+
+    /** A backup provider's row when 2 projects and 1 chat turned backups off and 1 project keeps them to one provider (#850). */
+    private val backupScopesRow: ModelDestination by lazy {
+        val settings = dev.locus.core.model.AppSettings(
+            providers = listOf(anthropic, openRouter), defaultProviderId = "anthropic",
+            fallbackModels = listOf(ModelRef("openrouter", "deepseek/deepseek-chat-v3.1")),
+            projectBackupUse = mapOf("garden" to dev.locus.core.model.BackupUse.NONE, "taxes" to dev.locus.core.model.BackupUse.NONE, "site" to dev.locus.core.model.BackupUse.SAME_PROVIDER),
+            chatBackupUse = mapOf("c1" to dev.locus.core.model.BackupUse.NONE),
+        )
+        privacyMap(settings, { false }, PrivacyExtras(), null, now).providers.first { it.fallback }
+    }
+
+    @Test fun privacyBackupScopes() = snap("settings-privacy-backup-scopes", heightDp = 420) {
+        androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
+            dev.locus.core.designsystem.CardGroup { ProviderDestinationRow(backupScopesRow, onClick = {}) }
+        }
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+es")
+    fun privacyBackupScopesSpanish() = snap("settings-privacy-backup-scopes-es", heightDp = 420) {
+        androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
+            dev.locus.core.designsystem.CardGroup { ProviderDestinationRow(backupScopesRow, onClick = {}) }
+        }
+    }
     @Test fun privacyEmpty() = snap("settings-privacy-empty", heightDp = 3100) { PrivacySettings(privacyEmpty, onBack = {}) }
     @Test fun privacyLoading() = snap("settings-privacy-loading", variants = listOf(dev.locus.core.screenshot.Variant.Light360)) { PrivacySettings(null, onBack = {}) }
 

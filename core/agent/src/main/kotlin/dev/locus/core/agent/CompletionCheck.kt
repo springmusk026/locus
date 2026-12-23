@@ -23,9 +23,10 @@ import kotlinx.serialization.json.contentOrNull
  * asking it to finish, verify, or say plainly what's unverified, and the run goes on once more.
  *
  * Open means: checklist items pending or in progress, a test or build in this task that failed with no
- * later passing run of it, the task's last `run_command` exited non-zero, or files edited in this task
- * after the chat's last test or build. At most once per task; the note is appended (never inserted), so
- * the cached prefix holds. No model judges anything here.
+ * later passing run of it, the task's last `run_command` exited non-zero, or files that matter changed in
+ * this task after the chat's last run of a kind of check ([CompletionEdits], by the receipt's rule,
+ * [StaleChecks]). At most once per task; the note is appended (never inserted), so the cached prefix holds.
+ * No model judges anything here.
  *
  * A failed test or build is tracked on its own, not through the last command: `pytest` failing and then
  * `ls` succeeding mustn't read as done. It's settled only by a later run that passes and re-checks the
@@ -43,6 +44,8 @@ object CompletionCheck {
         val unverifiedEdits: List<String> = emptyList(),
         /** The task's latest test or build that failed (or timed out) and that no later passing run re-checked. */
         val failedCheck: FailedCheck? = null,
+        /** Which kinds of run [unverifiedEdits] came after, for the note's words; empty says "test or build". */
+        val unverifiedAfter: List<Verification.Kind> = emptyList(),
     ) {
         val count: Int get() = todos.size + (if (failedCommand != null) 1 else 0) + (if (unverifiedEdits.isNotEmpty()) 1 else 0) +
             (if (failedCheck != null) 1 else 0)
@@ -81,8 +84,12 @@ object CompletionCheck {
     /** Whether this task already had its note: at most one per task. */
     fun alreadyAsked(transcript: List<Message>): Boolean = task(transcript).any { openItemsIn(it) != null }
 
-    /** What's open at the end of [transcript]; empty when nothing is. */
-    fun open(transcript: List<Message>): Open {
+    /**
+     * What's open at the end of [transcript]; empty when nothing is. [tracked]: the task's tracked changes, which
+     * the transcript can't show (helpers', commands' under snapshots); null reads the transcript alone. [projectFolder]:
+     * the chat's project's folder, so changes outside it don't count.
+     */
+    fun open(transcript: List<Message>, tracked: List<CodeChange>? = null, projectFolder: String? = null): Open {
         val task = task(transcript)
         val todos = Todos.latest(task).orEmpty().filter { it.status == TodoStatus.PENDING || it.status == TodoStatus.IN_PROGRESS }
 
@@ -118,21 +125,10 @@ object CompletionCheck {
             if (exit != null && exit != 0) FailedCommand(arg(c.args, "command").orEmpty(), exit) else null
         }
 
-        // Positions in [calls], so a test and an edit in the same reply keep their order.
-        val lastCheck = calls.indexOfLast { c ->
-            c.name == RUN_COMMAND && ran(c.result) &&
-                arg(c.args, "command")?.let(Verification::detect)?.kind.let { it == Verification.Kind.TEST || it == Verification.Kind.BUILD }
-        }
-        // Only in a chat where a test or build ran: elsewhere there's no check the edits skipped.
-        val edits = if (lastCheck < 0) {
-            emptyList()
-        } else {
-            calls.drop(lastCheck + 1)
-                .filter { it.index >= taskFrom && it.name in EDIT_TOOLS && !it.result.isError }
-                .map { c -> arg(c.args, "path") ?: arg(c.args, "to") ?: "a file (${c.name})" }
-                .distinct()
-        }
-        return Open(todos, failed, edits, failedCheck)
+        // Per kind of check, in the transcript's order (a test and an edit in the same reply keep theirs). Only in a
+        // chat where one ran: elsewhere there's no check the edits skipped.
+        val edits = CompletionEdits.after(transcript, taskFrom, tracked, projectFolder)
+        return Open(todos, failed, edits.paths, failedCheck, edits.kinds)
     }
 
     /**
@@ -171,13 +167,22 @@ object CompletionCheck {
         if (open.unverifiedEdits.isNotEmpty()) {
             val shown = open.unverifiedEdits.take(MAX_NAMED).joinToString(", ")
             val more = if (open.unverifiedEdits.size > MAX_NAMED) " and ${open.unverifiedEdits.size - MAX_NAMED} more" else ""
-            append("\n- Files changed after the last test or build, not checked since: ").append(shown).append(more).append('.')
+            append("\n- Files changed after ").append(lastRuns(open.unverifiedAfter)).append(", not checked since: ").append(shown).append(more).append('.')
         }
         append(
             "\nFinish what's left and run the check if you can. If something can't be done or checked now, or an item no longer applies, " +
                 "say so plainly in your reply instead of claiming success; don't start unrelated work. Locus asks this only once per task.",
         )
     }
+
+    /** "the last test run", "the last test run and the last build"; "the last test or build" when the kinds aren't known. */
+    private fun lastRuns(kinds: List<Verification.Kind>): String = kinds.map {
+        when (it) {
+            Verification.Kind.TEST -> "the last test run"
+            Verification.Kind.BUILD -> "the last build"
+            Verification.Kind.CHECK -> "the last lint or type check"
+        }
+    }.ifEmpty { listOf("the last test or build") }.joinToString(" and ")
 
     /** The number of open items a completion-check note in [message] named, or null when it holds none. */
     fun openItemsIn(message: Message): Int? {

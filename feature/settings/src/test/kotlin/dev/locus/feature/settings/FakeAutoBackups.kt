@@ -4,7 +4,10 @@ import androidx.datastore.core.DataStore
 import dev.locus.core.data.backup.AutoBackupAlerts
 import dev.locus.core.data.backup.AutoBackupWork
 import dev.locus.core.data.backup.AutoBackups
+import dev.locus.core.data.backup.BackupFolder
 import dev.locus.core.data.backup.BackupFolderAccess
+import dev.locus.core.data.backup.FolderLostException
+import dev.locus.core.data.backup.NewBackupFile
 import dev.locus.core.datastore.AutoBackupPassword
 import dev.locus.core.datastore.AutoBackupStore
 import dev.locus.core.model.AutoBackupOutcome
@@ -20,7 +23,20 @@ internal class FakeAutoBackups(initial: AutoBackupSettings = AutoBackupSettings(
     val password = FakePassword()
     val work = FakeWork()
     val access = FakeAccess()
-    val autoBackups = AutoBackups(AutoBackupStore(data), password, work, access, NoAlerts)
+    val folder = FakeFolder()
+    val autoBackups = AutoBackups(AutoBackupStore(data), password, work, access, NoAlerts) { folder }
+
+    /** The backup folder's file names; [lost] makes listing it fail as a revoked grant does. */
+    class FakeFolder : BackupFolder {
+        val files = java.util.concurrent.CopyOnWriteArrayList<String>()
+        @Volatile var lost = false
+        override fun names(): List<String> = if (lost) throw FolderLostException("revoked") else files.toList()
+        override fun create(name: String): NewBackupFile = throw IOException("not in these tests")
+        override fun open(name: String): java.io.InputStream = throw IOException("not in these tests")
+        override fun delete(name: String) {
+            files.remove(name)
+        }
+    }
 
     /** A store whose writes fail, as a full disk would. */
     class FlakyStore(private val inner: InMemoryDataStore<AutoBackupSettings>) : DataStore<AutoBackupSettings> {

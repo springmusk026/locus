@@ -1,2 +1,0 @@
-### Fixed
-- **Smoother scrolling in long chats, and less battery use while the agent works.** A reply scrolled back into view is no longer parsed and highlighted again; only the steps card with the running tool updates as tools start and finish; the terminal panel no longer redoes its list on every update; and the pulsing status dot redraws without re-laying out the screen around it. Nothing looks different. Not yet tried on a phone. (#719)

@@ -67,5 +67,6 @@ internal object AutoBackupModule {
             override fun release(uri: String) = SafBackupFolder.releaseAccess(context, Uri.parse(uri))
         },
         alerts = alerts,
+        folders = { uri -> SafBackupFolder(context, Uri.parse(uri)) },
     )
 }

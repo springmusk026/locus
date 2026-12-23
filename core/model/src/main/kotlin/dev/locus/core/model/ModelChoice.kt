@@ -37,12 +37,13 @@ object FallbackChain {
     /**
      * The backups for a chat answered by [primary] on [primaryModel]: the configured list in order,
      * without the chat's own model, providers that are gone or run on the phone, or repeats. A chat on the
-     * phone's own model has none: nothing of an on-device chat leaves the phone (#573).
+     * phone's own model has none: nothing of an on-device chat leaves the phone (#573). [use] is what the chat and its
+     * project allow ([BackupRules.effective]): [BackupUse.SAME_PROVIDER] keeps only [primary]'s own models, [BackupUse.NONE] none.
      */
-    fun resolve(settings: AppSettings, primary: ProviderConfig, primaryModel: String): List<Pair<ProviderConfig, String>> =
+    fun resolve(settings: AppSettings, primary: ProviderConfig, primaryModel: String, use: BackupUse = BackupUse.LIST): List<Pair<ProviderConfig, String>> =
         if (primary.format == ApiFormat.ON_DEVICE) emptyList() else settings.fallbackModels.mapNotNull { ref ->
             val provider = settings.providers.firstOrNull { it.id == ref.providerId } ?: return@mapNotNull null
-            if (provider.format == ApiFormat.ON_DEVICE) return@mapNotNull null
+            if (provider.format == ApiFormat.ON_DEVICE || !BackupRules.allows(use, primary, provider)) return@mapNotNull null
             val model = provider.effectiveModel(ref.model)
             if (model.isBlank() || (provider.id == primary.id && model == primaryModel)) null else provider to model
         }.distinctBy { (p, m) -> p.id to m }.take(MAX)
