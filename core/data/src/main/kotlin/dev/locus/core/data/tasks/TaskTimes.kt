@@ -19,18 +19,22 @@ internal class TaskTimes(private val prefs: SharedPreferences) {
     /** Epoch milliseconds of [taskId]'s planned next run. */
     fun planned(taskId: String): Long? = prefs.getLong("due:$taskId", -1).takeIf { it >= 0 }
 
-    fun setDaily(taskId: String, minuteOfDay: Int, due: Long) {
-        prefs.edit().putInt("at:$taskId", minuteOfDay).putLong("due:$taskId", due).apply()
-    }
+    /**
+     * The next run of [taskId] is planned for [due], at [minuteOfDay]. This, [keepTime] and [forgetDaily] are written
+     * through before they return (`commit`, not `apply`): the run is enqueued right after, and a process death must
+     * never leave WorkManager with a run whose time isn't on disk, which the next run's hand-off and the start-up
+     * repair go by ([ScheduleKeeper]). They block, so they are called off the main thread (TaskRepository's io).
+     * Each returns false when the file couldn't be written.
+     */
+    fun setDaily(taskId: String, minuteOfDay: Int, due: Long): Boolean =
+        prefs.edit().putInt("at:$taskId", minuteOfDay).putLong("due:$taskId", due).commit()
 
     /** [minuteOfDay] with no run planned yet (a paused task given a time): the next is worked out when it is scheduled. */
-    fun keepTime(taskId: String, minuteOfDay: Int) {
-        prefs.edit().putInt("at:$taskId", minuteOfDay).remove("due:$taskId").apply()
-    }
+    fun keepTime(taskId: String, minuteOfDay: Int): Boolean =
+        prefs.edit().putInt("at:$taskId", minuteOfDay).remove("due:$taskId").commit()
 
-    fun forgetDaily(taskId: String) {
-        prefs.edit().remove("at:$taskId").remove("due:$taskId").apply()
-    }
+    fun forgetDaily(taskId: String): Boolean =
+        prefs.edit().remove("at:$taskId").remove("due:$taskId").commit()
 
     /** When [taskId]'s waiting extra check is due, epoch milliseconds. */
     fun checkDue(taskId: String): Long? = prefs.getLong("check:$taskId", -1).takeIf { it >= 0 }

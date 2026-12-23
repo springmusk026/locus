@@ -122,6 +122,13 @@ private class RecordingQueue : TaskQueue {
     override fun cancelTagged(tag: String) {
         cancelledTags += tag
     }
+
+    // Nothing here is ever enqueued for real: no work exists to be asked about.
+    override suspend fun state(id: java.util.UUID): androidx.work.WorkInfo.State? = null
+
+    override suspend fun unfinished(name: String): List<java.util.UUID> = emptyList()
+
+    override suspend fun unfinishedCount(names: List<String>): Int = 0
 }
 
 /** SharedPreferences in memory (the unit tests have no Android framework). */

@@ -35,6 +35,7 @@ class LocusApplication : Application(), Configuration.Provider {
     @Inject lateinit var linuxAutostart: dagger.Lazy<dev.locus.core.data.linux.LinuxAutostart>
     @Inject lateinit var temporaryChats: dagger.Lazy<dev.locus.core.data.repository.TemporaryChats>
     @Inject lateinit var runRetention: dagger.Lazy<dev.locus.core.data.tasks.RunRetention>
+    @Inject lateinit var tasks: dagger.Lazy<dev.locus.core.data.tasks.TaskRepository>
     @Inject lateinit var reminders: dagger.Lazy<dev.locus.core.data.device.Reminders>
     @Inject lateinit var appLock: dev.locus.core.data.lock.AppLock
     @Inject lateinit var attention: dagger.Lazy<dev.locus.core.data.attention.AttentionNotifier>
@@ -106,6 +107,9 @@ class LocusApplication : Application(), Configuration.Provider {
             runCatching { temporaryChats.get().sweep() }
             // Each task's old run chats past its "Keep task run chats" go too (docs/design/scheduled-runs.md, "Run chats").
             runCatching { runRetention.get().pruneAll() }
+            // A task whose schedule has no work waiting gets it back (docs/design/scheduled-runs.md, "Between the answer
+            // and WorkManager's record"). Not after a restore: BackupManager sets every schedule up again then.
+            if (!rescheduleTasks) runCatching { tasks.get().repairSchedules() }
         }
     }
 

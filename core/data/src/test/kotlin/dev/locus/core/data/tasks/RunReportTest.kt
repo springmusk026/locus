@@ -19,6 +19,7 @@ import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -104,7 +105,8 @@ class RunReportTest {
         assertEquals("Failed: timeout", row.lastSummary)
         assertNull(row.runWorkId)
         assertEquals(emptyList(), notified)
-        assertNull(records.read("w1"))
+        // Kept past the release: WorkManager may run this occurrence once more before it writes the worker's result down.
+        assertEquals(recorded, records.read("w1"))
     }
 
     @Test
@@ -140,7 +142,8 @@ class RunReportTest {
         assertNull(row.lastSeenRunAt)
         assertNull(row.runWorkId)
         assertEquals(emptyList(), notified)
-        assertNull(records.read("w1"))
+        // Kept past the release: WorkManager may run this occurrence once more before it writes the worker's result down.
+        assertEquals(report, records.read("w1"))
     }
 
     @Test
@@ -229,7 +232,8 @@ class RunReportTest {
         assertNull(row.lastSeenRunAt)
         assertNull(row.runWorkId)
         assertEquals(emptyList(), notified)
-        assertNull(records.read("w1"), "the taken-over run's record goes with it")
+        // w1's own work may still be retried, days later: it must find its run done, not send it again.
+        assertNotNull(records.read("w1"), "the taken-over run's record stays for its own work's retry")
     }
 
     /** The process going away: no catch in the run sees it, as none would. */

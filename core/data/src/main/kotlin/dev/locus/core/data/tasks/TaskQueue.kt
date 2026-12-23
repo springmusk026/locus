@@ -1,12 +1,16 @@
 package dev.locus.core.data.tasks
 
+import androidx.concurrent.futures.await
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.WorkQuery
 import androidx.work.workDataOf
 import dev.locus.core.model.TaskConditions
 import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /**
@@ -23,7 +27,22 @@ internal interface TaskQueue {
     fun cancelUnique(name: String)
 
     fun cancelTagged(tag: String)
+
+    /**
+     * The state of work [id]; null when WorkManager has no such work. Like the other two queries, it runs after every
+     * enqueue and cancel made before it (WorkManager's one serial executor), so it sees them.
+     */
+    suspend fun state(id: UUID): WorkInfo.State?
+
+    /** The ids of the works under unique name [name] that haven't finished: waiting, running or blocked. */
+    suspend fun unfinished(name: String): List<UUID>
+
+    /** How many works under all of [names] haven't finished, in one query. */
+    suspend fun unfinishedCount(names: List<String>): Int
 }
+
+/** The states of a work that will still run, or runs now. */
+internal val UNFINISHED: List<WorkInfo.State> = listOf(WorkInfo.State.ENQUEUED, WorkInfo.State.RUNNING, WorkInfo.State.BLOCKED)
 
 /** [TaskQueue] on WorkManager. */
 internal class WorkManagerTaskQueue(private val work: () -> WorkManager) : TaskQueue {
@@ -50,4 +69,13 @@ internal class WorkManagerTaskQueue(private val work: () -> WorkManager) : TaskQ
     override fun cancelTagged(tag: String) {
         work().cancelAllWorkByTag(tag)
     }
+
+    // The ListenableFuture queries, not the Flow ones: only these are ordered after the enqueues and cancels before them.
+    override suspend fun state(id: UUID): WorkInfo.State? = work().getWorkInfoById(id).await()?.state
+
+    override suspend fun unfinished(name: String): List<UUID> =
+        work().getWorkInfosForUniqueWork(name).await().filter { it.state in UNFINISHED }.map { it.id }
+
+    override suspend fun unfinishedCount(names: List<String>): Int =
+        if (names.isEmpty()) 0 else work().getWorkInfos(WorkQuery.Builder.fromUniqueWorkNames(names).addStates(UNFINISHED).build()).await().size
 }
