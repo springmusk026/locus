@@ -76,6 +76,9 @@ object ActivitySearchMigration : Migration(20, 21) {
  * Run chats from before become their task's again when they still have the title the run gave them
  * ("Scheduled: <task> · <date>" or "Event: <task> · <date>") and aren't pinned: one the user renamed or pinned stays
  * theirs. Where task titles collide, the longest matching title wins, then the oldest task.
+ *
+ * Released in 0.5.0, so its statements stay as they are. SQL can't tell a date from a user's words, so this also links a
+ * chat the user renamed only after the task's title; `RunRetention` unlinks those once, before it deletes anything (#856).
  */
 object RunRetentionMigration : Migration(RUN_RETENTION_FROM, RUN_RETENTION_TO) {
     override suspend fun migrate(connection: SQLiteConnection) {

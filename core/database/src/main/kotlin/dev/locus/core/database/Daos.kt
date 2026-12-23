@@ -152,6 +152,14 @@ interface ConversationDao {
     @Query("UPDATE conversations SET runOfTaskId = NULL WHERE id = :id AND runOfTaskId IS NOT NULL")
     suspend fun detachRun(id: String): Int
 
+    /** Every chat linked to a task as its run chat, with its title. Read-only. */
+    @Query("SELECT id, title, runOfTaskId FROM conversations WHERE runOfTaskId IS NOT NULL")
+    suspend fun linkedRuns(): List<LinkedRunRow>
+
+    /** [detachRun] for several chats (at most [RUN_CHAT_BATCH]), in one statement. */
+    @Query("UPDATE conversations SET runOfTaskId = NULL WHERE id IN (:ids)")
+    suspend fun detachRuns(ids: List<String>)
+
     /** Task [taskId]'s run chats, newest first, with what retention decides on ([RUN_CHATS]). Read-only. */
     @Query(RUN_CHATS)
     suspend fun runChats(taskId: String): List<RunChatRow>
@@ -543,6 +551,9 @@ const val LIST_COLUMNS = "id, title, providerId, '' AS systemPrompt, createdAt, 
  * an unread result that later no-news runs didn't replace, and "Open last run").
  */
 data class RunChatRow(val id: String, val pinned: Boolean, val userMessages: Int, val waiting: Boolean, val inFlight: Boolean)
+
+/** A chat linked to task [runOfTaskId] ([ConversationDao.linkedRuns]). */
+data class LinkedRunRow(val id: String, val title: String, val runOfTaskId: String)
 
 /** User-role messages with words or files in them that a run writes itself: its prompt ([RunChatRow.userMessages]). */
 const val RUN_OWN_USER_MESSAGES = 1
