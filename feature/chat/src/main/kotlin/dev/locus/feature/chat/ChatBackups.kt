@@ -28,8 +28,12 @@ internal class ChatBackups(val choice: ChatBackupChoice?, val set: (BackupUse) -
 
 /** [conversationId]'s [ChatBackups], from its own small view model; [projectId] is the chat's project, for its editor. */
 @Composable
-internal fun rememberChatBackups(conversationId: String, projectId: String?, onEditProject: (String) -> Unit): ChatBackups {
-    val viewModel = hiltViewModel<ChatBackupViewModel, ChatBackupViewModel.Factory>(key = "backups-$conversationId") { it.create(conversationId) }
+internal fun rememberChatBackups(
+    conversationId: String,
+    projectId: String?,
+    onEditProject: (String) -> Unit,
+    viewModel: ChatBackupViewModel = hiltViewModel<ChatBackupViewModel, ChatBackupViewModel.Factory>(key = "backups-$conversationId") { it.create(conversationId) },
+): ChatBackups {
     val choice by viewModel.choice.collectAsStateWithLifecycle()
     return remember(viewModel, choice, projectId, onEditProject) {
         ChatBackups(choice, viewModel::set, projectId?.let { id -> { onEditProject(id) } })

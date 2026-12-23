@@ -806,8 +806,7 @@ internal fun ChatScreen(
                     controls = controls, queue = queue, branches = branches, asideActions = asideActions, heatActions = heatActions,
                     workflows = workflows, aside = aside, heatServices = heatServices, retirement = retirement, prompts = prompts, syncConflict = syncConflict, syncConflictActions = syncConflictActions,
                     composerTools = ChatComposerTools(mentions, inProject, changes, history),
-                    agents = agents, agentActions = agentActions, moveDraft = moveDraft, onUserStopped = status::userStopped, quotes = quoting,
-                    backups = backups,
+                    agents = agents, agentActions = agentActions, moveDraft = moveDraft, onUserStopped = status::userStopped, quotes = quoting, backups = backups,
                 )
                 ChatDock(state, ui, live.follower, live.index, dock, onJumpToLatest = { scope.launch { live.follower.resume() } })
             },

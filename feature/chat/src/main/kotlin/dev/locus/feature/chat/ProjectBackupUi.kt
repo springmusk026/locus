@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -29,22 +30,24 @@ import dev.locus.core.model.SettingsDestination
 internal fun ProjectBackupRow(use: BackupUse, noBackups: Boolean, onPick: (BackupUse) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     val label = stringResource(use.labelRes)
-    CardGroup {
-        ListRow(
-            title = stringResource(R.string.chat_projecteditor_backups_row),
-            subtitle = if (noBackups) listOf(label, stringResource(R.string.chat_backup_none_set)).joinToString("\n") else label,
-            titleMaxLines = 2,
-            subtitleMaxLines = 4,
-            leading = { Icon(LocusIcons.Regenerate, null) },
-            trailing = { Icon(LocusIcons.ChevronRight, null) },
-            onClick = { open = true },
-        )
-    }
-    if (open) {
-        LocusSheet(title = stringResource(R.string.chat_projecteditor_backups), subtitle = stringResource(R.string.chat_projecteditor_backups_subtitle), onDismiss = { open = false }) {
-            BackupUseRows(selected = use, onPick = { onPick(it); open = false })
-            if (noBackups) SettingsLink(SettingsDestination.Models, Modifier.padding(top = Spacing.sm), hint = stringResource(R.string.chat_backup_none_set))
-            SectionNote(stringResource(R.string.chat_backup_keys_note), Modifier.padding(top = Spacing.sm))
+    Column {
+        CardGroup {
+            ListRow(
+                title = stringResource(R.string.chat_projecteditor_backups_row),
+                subtitle = if (noBackups) listOf(label, stringResource(R.string.chat_backup_none_set)).joinToString("\n") else label,
+                titleMaxLines = 2,
+                subtitleMaxLines = 4,
+                leading = { Icon(LocusIcons.Regenerate, null) },
+                trailing = { Icon(LocusIcons.ChevronRight, null) },
+                onClick = { open = true },
+            )
+        }
+        if (open) {
+            LocusSheet(title = stringResource(R.string.chat_projecteditor_backups), subtitle = stringResource(R.string.chat_projecteditor_backups_subtitle), onDismiss = { open = false }) {
+                BackupUseRows(selected = use, onPick = { onPick(it); open = false })
+                if (noBackups) SettingsLink(SettingsDestination.Models, Modifier.padding(top = Spacing.sm), hint = stringResource(R.string.chat_backup_none_set))
+                SectionNote(stringResource(R.string.chat_backup_keys_note), Modifier.padding(top = Spacing.sm))
+            }
         }
     }
 }
