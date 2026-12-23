@@ -55,4 +55,31 @@ class ExternalReconnectScreenshots : ScreenshotTest() {
         val state = ExternalChatState(phase = ExternalPhase.Offline(ExternalProblem.SshDropped), transcript = cut, cutOff = ExternalCutOff(query))
         ExternalChatScreen(mac, true, state, emptyMap(), null, ExternalChatActions())
     }
+
+    /** The turn as it goes on on the machine, with the note said once in the chat. */
+    private val going = cut.copy(
+        items = listOf(cut.items[0], ExternalItem.Notice("n0", ExternalItem.Notice.Kind.KEPT, "4"), cut.items[1], ExternalItem.Tool("c2", AcpToolCall("t1", "Edit gradle.properties", AcpToolKind.EDIT, AcpToolStatus.IN_PROGRESS))),
+        ended = false,
+    )
+
+    @Test
+    fun away() = snap("external-away", heightDp = 1200, variants = variants) {
+        ExternalChatScreen(mac, true, ExternalChatState(phase = ExternalPhase.Working(0), transcript = going, away = true), emptyMap(), null, ExternalChatActions())
+    }
+
+    @Test
+    fun awayStopping() = snap("external-away-stopping", heightDp = 1200, variants = variants) {
+        ExternalChatScreen(mac, true, ExternalChatState(phase = ExternalPhase.Working(0, stopping = true), transcript = going, away = true), emptyMap(), null, ExternalChatActions())
+    }
+
+    @Test
+    fun awayGivenUp() = snap("external-away-given-up", heightDp = 1200, variants = variants) {
+        ExternalChatScreen(mac, true, ExternalChatState(phase = ExternalPhase.Offline(ExternalProblem.SshAway(null)), transcript = going), emptyMap(), null, ExternalChatActions())
+    }
+
+    @Test
+    fun keptLimit() = snap("external-kept-limit", heightDp = 1400, variants = variants) {
+        val stopped = cut.copy(items = cut.items.dropLast(1) + ExternalItem.Notice("n3", ExternalItem.Notice.Kind.KEPT_LIMIT, "4") + ExternalItem.Notice("n4", ExternalItem.Notice.Kind.RESUMED), next = 5)
+        ExternalChatScreen(mac, true, ExternalChatState(phase = ExternalPhase.Ready, transcript = stopped, cutOff = ExternalCutOff(query)), emptyMap(), null, ExternalChatActions())
+    }
 }

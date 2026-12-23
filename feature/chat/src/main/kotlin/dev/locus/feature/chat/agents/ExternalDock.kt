@@ -25,6 +25,7 @@ import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.WrappingStatusLine
 import dev.locus.feature.chat.R
 
 /** What stands between the user and the agent right now: starting, signing in, or why it isn't running. */
@@ -38,9 +39,30 @@ internal fun PhaseBanner(header: ExternalChatHeader, state: ExternalChatState, a
             state.failed?.let { FailureBanner(header, it, actions) }
             state.cutOff?.let { CutOffBanner(header, actions) }
         }
-        else -> Unit
+        is ExternalPhase.Working -> if (state.away) AwayLine(header, phase.stopping, actions.onReconnect)
     }
 }
+
+/**
+ * The connection is down while the agent goes on working on its machine ([ExternalChatState.away]): Locus attaches again
+ * by itself, Try now does it at once. Announced politely, once. Stop stays where it is in every turn.
+ */
+@Composable
+private fun AwayLine(header: ExternalChatHeader, stopping: Boolean, onTryNow: () -> Unit) {
+    val machine = (header.where as? ExternalWhere.Ssh)?.hostLabel ?: header.spec.name
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.xs).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        WrappingStatusLine(
+            if (stopping) stringResource(R.string.external_away_stopping, machine, header.spec.name) else stringResource(R.string.external_away, machine, header.spec.name),
+            Tone.Live, Modifier.weight(1f), maxLines = AWAY_LINES,
+        )
+        TextButton(onClick = onTryNow) { Text(stringResource(R.string.external_away_try_now)) }
+    }
+}
+
+private const val AWAY_LINES = 4
 
 @Composable
 private fun ConnectingLine(header: ExternalChatHeader, step: ExternalPhase.Connecting.Step, onCancel: () -> Unit) {
@@ -75,7 +97,7 @@ private fun ProblemBanner(header: ExternalChatHeader, problem: ExternalProblem, 
     val onPhone = header.where is ExternalWhere.Phone
     val (title, body) = problemText(header, problem)
     val stderr = problemStderr(problem)
-    val tone = if (problem is ExternalProblem.BadSystemCall || problem is ExternalProblem.Version) Tone.Caution else Tone.Critical
+    val tone = if (problem is ExternalProblem.BadSystemCall || problem is ExternalProblem.Version || problem is ExternalProblem.SshAway) Tone.Caution else Tone.Critical
     Column(modifier) {
         Banner(body, tone, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs), title = title, actionsBelow = true) {
             ProblemActions(header, problem, actions, sheets)
@@ -106,6 +128,7 @@ private fun problemText(header: ExternalChatHeader, problem: ExternalProblem): P
         is ExternalProblem.Timeout -> stringResource(R.string.external_problem_timeout_title, name) to timeoutBody(name, problem.method)
         is ExternalProblem.SshFailed -> stringResource(R.string.external_problem_ssh_title, machine) to problem.message
         ExternalProblem.SshDropped -> stringResource(R.string.external_problem_dropped_title, machine) to stringResource(R.string.external_problem_dropped_body)
+        is ExternalProblem.SshAway -> stringResource(R.string.external_problem_ssh_title, machine) to (problem.refused ?: stringResource(R.string.external_problem_away_body, name))
         is ExternalProblem.Version -> stringResource(R.string.external_problem_version_title) to stringResource(R.string.external_problem_version_body, name, problem.version)
         is ExternalProblem.Failed -> stringResource(R.string.external_problem_failed_title, name) to problem.message
     }

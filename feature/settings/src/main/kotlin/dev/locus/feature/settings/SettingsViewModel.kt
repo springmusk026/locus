@@ -115,6 +115,7 @@ data class SettingsUiState(
     val memoryApproval: dev.locus.core.model.MemoryApproval = dev.locus.core.model.MemoryApproval.OUTSIDE_CONTENT,
     /** How long a helper may work, in minutes (Settings → Agent → Helpers). */
     val helperTimeoutMinutes: Int = dev.locus.core.model.HelperTimeLimit.DEFAULT_MINUTES,
+    val agentAwayHours: Int = dev.locus.core.model.AgentAwayLimit.DEFAULT_HOURS,
     val helperProviderId: String? = null,
     val helperModel: String = "",
     /** With no helper provider: "Automatic" (a cheaper model of each chat's provider) rather than each chat's own. */
@@ -323,6 +324,7 @@ class SettingsViewModel @Inject constructor(
             clearColdToolResults = s.clearColdToolResults,
             memoryApproval = s.memoryApproval,
             helperTimeoutMinutes = dev.locus.core.model.HelperTimeLimit.normalized(s.helperTimeoutMinutes),
+            agentAwayHours = dev.locus.core.model.AgentAwayLimit.normalized(s.agentAwayHours),
             helperProviderId = s.helperProviderId,
             helperModel = s.helperModel,
             helperAutomatic = s.helperAutomatic,
@@ -430,6 +432,7 @@ class SettingsViewModel @Inject constructor(
     fun setClearColdToolResults(enabled: Boolean) = viewModelScope.launch { settings.setClearColdToolResults(enabled) }
     fun setMemoryApproval(approval: dev.locus.core.model.MemoryApproval) = viewModelScope.launch { settings.setMemoryApproval(approval) }
     fun setHelperTimeoutMinutes(minutes: Int) = viewModelScope.launch { settings.setHelperTimeoutMinutes(minutes) }
+    fun setAgentAwayHours(hours: Int) = viewModelScope.launch { settings.setAgentAwayHours(hours) }
     fun setHelperModel(providerId: String?, model: String, automatic: Boolean = false) = viewModelScope.launch { settings.setHelperModel(providerId, model, automatic) }
     fun setAutoTitle(enabled: Boolean) = viewModelScope.launch { settings.setAutoTitle(enabled) }
 

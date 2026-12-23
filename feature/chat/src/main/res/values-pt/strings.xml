@@ -2956,4 +2956,13 @@
     <string name="chat_projecteditor_delete_backups">Os chats dele mantêm a configuração de modelos de reserva. As tarefas agendadas dele vão usar seus modelos de reserva de sempre.</string>
     <string name="chat_backup_change_project">Você pode mudar isso nas configurações do projeto.</string>
     <string name="chat_backup_change_chat">Você pode mudar isso nas opções deste chat.</string>
+    <string name="external_away">Reconectando a %1$s… %2$s continua trabalhando lá.</string>
+    <string name="external_away_stopping">Reconectando a %1$s… %2$s vai parar assim que houver conexão.</string>
+    <string name="external_away_try_now">Tentar agora</string>
+    <string name="external_problem_away_body">%1$s pode ainda estar trabalhando lá. Reconecte para continuar este turno.</string>
+    <string name="external_notice_kept">Se a conexão cair, este agente continua trabalhando no computador por até %1$s. Você pode mudar isso em Configurações, Máquinas SSH.</string>
+    <string name="external_notice_kept_plain">Se a conexão cair, este agente continua trabalhando no computador</string>
+    <string name="external_notice_kept_limit">O agente foi parado: trabalhou sem o celular por todo o tempo que você permite</string>
+    <string name="external_notice_kept_disk">O agente foi parado: a saída dele ocupou espaço demais no computador</string>
+    <string name="agent_voice_ssh_away">Não foi possível acessar o computador de %1$s. Ele pode ainda estar trabalhando lá. Reconecte para tentar de novo.</string>
 </resources>

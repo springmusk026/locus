@@ -2664,4 +2664,13 @@
     <string name="chat_projecteditor_delete_backups">它的对话会保留它的备用模型设置。它的定时任务将使用你平常的备用模型。</string>
     <string name="chat_backup_change_project">你可以在项目设置中更改。</string>
     <string name="chat_backup_change_chat">你可以在此对话的选项中更改。</string>
+    <string name="external_away">正在重新连接到 %1$s… %2$s 仍在那里继续工作。</string>
+    <string name="external_away_stopping">正在重新连接到 %1$s… 连上后会立即停止 %2$s。</string>
+    <string name="external_away_try_now">立即重试</string>
+    <string name="external_problem_away_body">%1$s 可能仍在那里工作。重新连接即可继续这一轮。</string>
+    <string name="external_notice_kept">如果连接断开，此代理会在电脑上继续工作，最长 %1$s。可在“设置”的“SSH 主机”中更改。</string>
+    <string name="external_notice_kept_plain">如果连接断开，此代理会在电脑上继续工作</string>
+    <string name="external_notice_kept_limit">代理已停止：它在没有手机连接的情况下已工作到你允许的最长时间</string>
+    <string name="external_notice_kept_disk">代理已停止：它的输出占用了电脑上过多空间</string>
+    <string name="agent_voice_ssh_away">无法连接到 %1$s 所在的电脑。它可能仍在那里工作。请重新连接后重试。</string>
 </resources>

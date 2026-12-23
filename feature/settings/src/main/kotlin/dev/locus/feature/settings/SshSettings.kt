@@ -17,7 +17,12 @@ import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.CriticalOutlinedButton
 import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.SettingsLink
+import dev.locus.core.model.AgentAwayLimit
 import dev.locus.core.model.SettingsDestination
+import dev.locus.core.designsystem.LocusCard
+import dev.locus.core.designsystem.Segmented
+import dev.locus.core.designsystem.helperTimeLimitLabel
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.foundation.layout.padding
 import dev.locus.core.designsystem.LocalNetworkNote
 import dev.locus.core.designsystem.LocusType
@@ -47,6 +52,8 @@ import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.RowChevron
 
+private const val MINUTES_PER_HOUR = 60
+
 /** Machines Locus can reach over SSH, each pinned to its host key. */
 @Composable
 internal fun SshSettings(
@@ -55,6 +62,7 @@ internal fun SshSettings(
     onProbe: (String, Int, (Result<String>) -> Unit) -> Unit,
     onSaveSsh: (SshHost, String?, String?, String?) -> Unit,
     onDeleteSsh: (String) -> Unit,
+    onSetAgentAway: (Int) -> Unit = {},
 ) {
     // Saved, so the editor stays open (with its fields) when the phone turns.
     var editingSsh by rememberSaveable(stateSaver = SshHostSaver) { mutableStateOf<SshHost?>(null) }
@@ -78,6 +86,19 @@ internal fun SshSettings(
             }
         }
         item { SectionNote(stringResource(R.string.settings_ssh_note), NotePadding) }
+        item { SectionLabel(stringResource(R.string.settings_ssh_drop_section), SectionPadding) }
+        item {
+            val choices = AgentAwayLimit.CHOICES
+            LocusCard {
+                Segmented(
+                    options = choices.map { h -> if (h == 0) stringResource(R.string.settings_ssh_drop_off) else helperTimeLimitLabel(LocalResources.current, h * MINUTES_PER_HOUR) },
+                    selected = choices.indexOf(AgentAwayLimit.normalized(state.agentAwayHours)).coerceAtLeast(0),
+                    onSelect = { onSetAgentAway(choices[it]) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        item { SectionNote(stringResource(R.string.settings_ssh_drop_note), NotePadding) }
         // The link's text lines up with the note above (its button has an xs inset of its own).
         item { SettingsLink(SettingsDestination.Permissions, Modifier.padding(start = Spacing.md)) }
     }

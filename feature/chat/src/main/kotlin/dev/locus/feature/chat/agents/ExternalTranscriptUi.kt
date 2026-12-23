@@ -1,5 +1,7 @@
 package dev.locus.feature.chat.agents
 
+import androidx.compose.ui.platform.LocalResources
+import dev.locus.core.designsystem.helperTimeLimitLabel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -135,7 +137,7 @@ private fun LiveReply(live: LiveParts, agentName: String) {
 @Composable
 private fun NoticeLine(item: ExternalItem.Notice) {
     // Wraps: a note that says why earlier messages aren't shown, or an agent's error, is read whole.
-    WrappingStatusLine(noticeText(item), noticeTone(item.kind), Modifier.fillMaxWidth(), maxLines = NOTICE_LINES)
+    WrappingStatusLine(noticeText(item), noticeTone(item.kind), Modifier.fillMaxWidth(), maxLines = if (item.kind in WHOLE_NOTICES) WHOLE_NOTICE_LINES else NOTICE_LINES)
 }
 
 @Composable
@@ -144,16 +146,22 @@ private fun noticeText(item: ExternalItem.Notice): String {
     return when (item.kind) {
         ExternalItem.Notice.Kind.ENDED -> if (detail != null) stringResource(R.string.external_notice_ended_detail, detail) else stringResource(R.string.external_notice_ended)
         ExternalItem.Notice.Kind.FAILED -> if (detail != null) stringResource(R.string.external_notice_failed_detail, detail) else stringResource(R.string.external_notice_failed)
+        ExternalItem.Notice.Kind.KEPT -> detail?.toIntOrNull()?.let { stringResource(R.string.external_notice_kept, helperTimeLimitLabel(LocalResources.current, it * MINUTES_PER_HOUR)) }
+            ?: stringResource(R.string.external_notice_kept_plain)
         else -> stringResource(noticePlain(item.kind))
     }
 }
 
 private const val NOTICE_LINES = 3
 
+/** Lines for a note read whole at any text size ([WHOLE_NOTICES]). */
+private const val WHOLE_NOTICE_LINES = 12
+private const val MINUTES_PER_HOUR = 60
+
 private fun noticeTone(kind: ExternalItem.Notice.Kind): Tone = when (kind) {
     ExternalItem.Notice.Kind.FAILED, ExternalItem.Notice.Kind.ENDED -> Tone.Critical
     ExternalItem.Notice.Kind.REFUSED, ExternalItem.Notice.Kind.LIMIT, ExternalItem.Notice.Kind.NEW_SESSION, ExternalItem.Notice.Kind.DROPPED,
-    ExternalItem.Notice.Kind.RESUMED_WITHOUT_MISSED -> Tone.Caution
+    ExternalItem.Notice.Kind.RESUMED_WITHOUT_MISSED, ExternalItem.Notice.Kind.KEPT_LIMIT, ExternalItem.Notice.Kind.KEPT_DISK -> Tone.Caution
     else -> Tone.Neutral
 }
 
@@ -184,3 +192,6 @@ internal const val LIVE_REPLY = "live-reply"
 
 /** What [LiveParts.probe] is told, before the thought's key, when a thought's text is drawn. */
 internal const val LIVE_THOUGHT = "live-thought:"
+
+/** What an agent does, or did, on the user's machine without the phone, and why it was stopped: read whole at any font size. */
+private val WHOLE_NOTICES = setOf(ExternalItem.Notice.Kind.KEPT, ExternalItem.Notice.Kind.KEPT_LIMIT, ExternalItem.Notice.Kind.KEPT_DISK)

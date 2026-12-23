@@ -1843,4 +1843,7 @@
     <string name="settings_privacy_backup_same_only">Reserva em %1$s só para chats com %2$s</string>
     <string name="settings_models_backup_scope">Projetos e chats podem desativá-los ou limitá-los.</string>
     <string name="settings_models_backup_scope_count">Limitados agora em %1$s.</string>
+    <string name="settings_ssh_drop_section">Se a conexão cair</string>
+    <string name="settings_ssh_drop_off">Não</string>
+    <string name="settings_ssh_drop_note">Por quanto tempo um agente de programação continua o turno no computador sem o celular. O Locus reconecta e mostra o que ele fez. Os pedidos de permissão esperam por você. Vale na próxima vez que um agente iniciar. Não: o turno termina com a conexão.</string>
 </resources>

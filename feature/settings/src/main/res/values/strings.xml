@@ -1801,4 +1801,7 @@
     <string name="settings_privacy_backup_same_only">Backup in %1$s only for chats on %2$s</string>
     <string name="settings_models_backup_scope">Projects and chats can turn these off or limit them.</string>
     <string name="settings_models_backup_scope_count">Limited now in %1$s.</string>
+    <string name="settings_ssh_drop_section">If the connection drops</string>
+    <string name="settings_ssh_drop_off">Off</string>
+    <string name="settings_ssh_drop_note">How long a coding agent goes on with its turn on the computer without the phone. Locus reconnects and shows what it did. Permission requests wait for you. Applies the next time an agent starts. Off: the turn ends with the connection.</string>
 </resources>

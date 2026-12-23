@@ -5,6 +5,7 @@ import dev.locus.core.data.acp.AgentTurnRecord
 import dev.locus.core.data.acp.AcpToolStatus
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalItem
+import dev.locus.core.data.acp.ExternalProblem
 import dev.locus.core.data.acp.ExternalPhase
 import dev.locus.core.data.acp.ExternalQueued
 import dev.locus.core.data.acp.LocalFileRefs
@@ -133,7 +134,9 @@ internal fun externalRows(
 ): List<ExternalRow> {
     val items = state.transcript.items
     val lastTool = lastToolIndex(items)
-    val rows = RowBuilder(changed, receipts, state.working, state.unsent?.keys.orEmpty())
+    // An agent out of reach may still be at its tools: they aren't said not to have run.
+    val going = state.working || (state.phase as? ExternalPhase.Offline)?.problem is ExternalProblem.SshAway
+    val rows = RowBuilder(changed, receipts, going, state.unsent?.keys.orEmpty())
     items.forEachIndexed { i, item -> rows.add(item, inWork = lastTool[i] > i, streaming = state.working && i == items.lastIndex) }
     rows.closeTurn()
     return rows.rows + listOfNotNull(liveRow(state)) + queuedRows(state)

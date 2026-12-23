@@ -214,6 +214,7 @@ class SettingsScreenshots : ScreenshotTest() {
     @Test fun integrationsNone() = snap("settings-integrations-none", heightDp = 1400) { SettingsScreenHost(fresh, SettingsDestination.Integrations) }
 
     @Test fun ssh() = snap("settings-ssh") { SettingsScreenHost(populated, SettingsDestination.Ssh) }
+    @Test fun sshWhole() = snap("settings-ssh-whole", heightDp = 1700) { SettingsScreenHost(populated, SettingsDestination.Ssh) }
     @Test fun sshEmpty() = snap("settings-ssh-empty") { SettingsScreenHost(fresh, SettingsDestination.Ssh) }
 
     /** Remove machine asks first: it deletes the saved key or password and the trusted host key. */

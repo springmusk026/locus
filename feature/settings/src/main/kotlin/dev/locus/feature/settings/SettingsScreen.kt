@@ -105,6 +105,7 @@ fun SettingsRoute(
         onSetColdClearing = { viewModel.setClearColdToolResults(it) },
         onSetMemoryApproval = { viewModel.setMemoryApproval(it) },
         onSetHelperTimeout = { viewModel.setHelperTimeoutMinutes(it) },
+        onSetAgentAway = { viewModel.setAgentAwayHours(it) },
         onSetHelper = viewModel::setHelperModel,
         onSetAutoTitle = { viewModel.setAutoTitle(it) },
         onSetModelCatalog = { viewModel.setModelCatalog(it) },
@@ -213,6 +214,7 @@ internal fun SettingsScreen(
     onSetColdClearing: (Boolean) -> Unit = {},
     onSetMemoryApproval: (dev.locus.core.model.MemoryApproval) -> Unit = {},
     onSetHelperTimeout: (Int) -> Unit = {},
+    onSetAgentAway: (Int) -> Unit = {},
     onSetHelper: (String?, String, Boolean) -> Unit = { _, _, _ -> },
     onSetAutoTitle: (Boolean) -> Unit = {},
     onSetModelCatalog: (Boolean) -> Unit = {},
@@ -327,7 +329,7 @@ internal fun SettingsScreen(
                 onSwitchRetiring = onSwitchRetiring,
             )
             SettingsPage.Integrations -> IntegrationsSettings(state, onBack = back, onSetIntegrationKey = onSetIntegrationKey, onOpenConnectors = onOpenConnectors, onUseMcpTemplate = onUseMcpTemplate, onSetUseMcp = onSetUseMcp, onCheckMcp = onCheckMcp, telegram = telegram, email = email, reachMe = reachMe)
-            SettingsPage.Ssh -> SshSettings(state, onBack = back, onProbe = onProbe, onSaveSsh = onSaveSsh, onDeleteSsh = onDeleteSsh)
+            SettingsPage.Ssh -> SshSettings(state, onBack = back, onProbe = onProbe, onSaveSsh = onSaveSsh, onDeleteSsh = onDeleteSsh, onSetAgentAway = onSetAgentAway)
             SettingsPage.Logins -> SavedLoginsRoute(onBack = back)
             SettingsPage.Network -> NetworkRoute(onBack = back)
             SettingsPage.Battery -> BatteryRoute(onBack = back)
