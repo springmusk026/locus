@@ -110,7 +110,7 @@ class RunRetention @Inject constructor(
     private suspend fun pruneLocked(taskId: String, keep: Int): Int {
         val candidates = if (keep <= KeepRuns.ALL) emptyList() else toDelete(taskId, keep)
         // Checked again just before the rows go: a chat opened, locked, written in or started meanwhile stays.
-        val going = candidates.filter { mayGoNow(it) }
+        val going = candidates.filter { mayGoNow(it) && namedByRun(it) }
         if (going.isEmpty()) return 0
         // Their notices go first, so a tap on one doesn't open a chat that's going; and again once they're gone.
         notices?.clear(going)
@@ -131,6 +131,13 @@ class RunRetention @Inject constructor(
     }
 
     private fun hasDraft(id: String): Boolean = drafts?.get(id)?.isNotBlank() == true || quotes?.has(id) == true
+
+    /**
+     * Whether the chat still has the name its run gave it. A rename detaches a chat from its task, but one renamed
+     * before there was a link (the upgrade to database v25 went by how the title starts) may only have lost its date:
+     * it is the user's and stays (#856).
+     */
+    private suspend fun namedByRun(id: String): Boolean = chats.get(id)?.let { hasRunDate(it.title) } == true
 
     /** What the database can't check in the delete itself: the lock, the screen, the draft and the runner. */
     private suspend fun mayGoNow(id: String): Boolean =

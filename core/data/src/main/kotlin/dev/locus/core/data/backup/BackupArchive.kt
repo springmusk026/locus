@@ -9,7 +9,6 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -109,40 +108,63 @@ object BackupArchive {
         sources.settingsFile?.takeIf { it.isFile }?.let { add(SETTINGS, listOf(Item(SETTINGS_ENTRY, it, it.length()))) }
         // Without the vault, keys in connector files stay out too, and so does a connector file that can't be cleaned (ConnectorAddresses).
         // Without the temporary files a write cut short left (AtomicTemps): never part of agent-home, and not scrubbed.
-        add(AGENT_HOME, tree(sources.agentHome, AGENT_HOME, skip = { AtomicTemps.isTemp(it.relativeTo(sources.agentHome).path) }).let { items -> if (sources.vault == null) items.mapNotNull { ConnectorAddresses.withoutKeys(it) } else items })
-        sources.workspace?.let { add(WORKSPACE, tree(it, WORKSPACE)) }
+        add(AGENT_HOME, BackupFiles.tree(sources.agentHome, AGENT_HOME, skip = { AtomicTemps.isTemp(it.relativeTo(sources.agentHome).path) }).let { items -> if (sources.vault == null) items.mapNotNull { ConnectorAddresses.withoutKeys(it) } else items })
+        sources.workspace?.let { add(WORKSPACE, BackupFiles.tree(it, WORKSPACE)) }
         sources.vault?.let { vault ->
             val data = json.encodeToString(vaultSerializer, vault).encodeToByteArray()
+            if (data.size > MAX_VAULT_BYTES) throw IOException("The saved keys and passwords take more room than a backup can hold")
             add(VAULT, listOf(Item(VAULT_ENTRY, null, data.size.toLong(), data)), count = vault.size)
         }
+        if (items.size > MAX_ENTRIES) throw IOException("There are more files than a backup can hold: ${items.size}, at most $MAX_ENTRIES")
         return Plan(items, sections)
     }
 
     /** Total size of the files under [dir], for the workspace size estimate. Symbolic links aren't followed. */
-    fun sizeOf(dir: File): Long = tree(dir, "x").sumOf { it.bytes }
+    fun sizeOf(dir: File): Long = BackupFiles.tree(dir, "x", problem = {}).sumOf { it.bytes }
 
-    /** Writes the zip (manifest first) to [out]; [onBytes] gets the running count of bytes read from disk. */
+    /**
+     * Writes the zip (manifest first) to [out]; [onBytes] gets the running count of bytes read from disk. Every planned
+     * file is in it, or this throws: [BackupFilesChangedException] when one was moved, deleted or cut short since [plan],
+     * or when they grew past what [extract] accepts. Nothing is left out without saying so (#855).
+     */
     fun write(out: OutputStream, plan: Plan, manifest: BackupManifest, onBytes: (Long) -> Unit = {}) {
         val zip = ZipOutputStream(out)
         zip.putNextEntry(ZipEntry(MANIFEST))
         zip.write(json.encodeToString(BackupManifest.serializer(), manifest).encodeToByteArray())
         zip.closeEntry()
         var done = 0L
+        // What the reader counts against its cap: the manifest's sections without the vault.
+        var unpacked = 0L
+        val cap = sizeCap(plan.sections.filter { it.name != VAULT }.sumOf { it.bytes })
+        fun count(entry: String, n: Int) {
+            if (!entry.startsWith("$VAULT/")) unpacked += n
+            if (unpacked > cap) throw BackupFilesChangedException("The files grew too much while they were backed up")
+        }
         val buffer = ByteArray(64 * 1024)
         for (item in plan.items) {
             val entry = ZipEntry(item.entry)
             item.file?.let { entry.time = it.lastModified() }
             zip.putNextEntry(entry)
             when {
-                item.data != null -> zip.write(item.data)
-                item.file != null && item.file.isFile -> item.file.inputStream().use { input ->
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        zip.write(buffer, 0, n)
-                        done += n
-                        onBytes(done)
+                item.data != null -> {
+                    count(item.entry, item.data.size)
+                    zip.write(item.data)
+                }
+                item.file != null -> {
+                    var read = 0L
+                    BackupFiles.open(item).use { input ->
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            count(item.entry, n)
+                            zip.write(buffer, 0, n)
+                            read += n
+                            done += n
+                            onBytes(done)
+                        }
                     }
+                    // Cut short: caught while something was rewriting it. Longer is fine (a log), within the cap.
+                    if (read < item.bytes) throw BackupFiles.changed(item.entry)
                 }
             }
             zip.closeEntry()
@@ -299,25 +321,6 @@ object BackupArchive {
         if (name.isEmpty() || name.startsWith("/") || '\\' in name || '\u0000' in name) return false
         val parts = name.removeSuffix("/").split('/')
         return parts.none { it.isEmpty() || it == "." || it == ".." }
-    }
-
-    private fun tree(dir: File, prefix: String, skip: (File) -> Boolean = { false }): List<Item> {
-        if (!dir.isDirectory) return emptyList()
-        val out = mutableListOf<Item>()
-        fun walk(d: File, path: String) {
-            val children = d.listFiles().orEmpty().sortedBy { it.name }
-            if (children.isEmpty() && path != prefix) out += Item("$path/", null, 0)
-            for (child in children) {
-                if (Files.isSymbolicLink(child.toPath())) continue // Never follow a link out of the folder.
-                val childPath = "$path/${child.name}"
-                when {
-                    child.isDirectory -> walk(child, childPath)
-                    child.isFile -> if (!skip(child)) out += Item(childPath, child, child.length())
-                }
-            }
-        }
-        walk(dir, prefix)
-        return out
     }
 
     private fun InputStream.readCapped(max: Int): ByteArray {
