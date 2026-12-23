@@ -122,7 +122,6 @@ class AnthropicChatModel(
 
     /** The betas [sending] needs, in the order they've always gone; the binding setting's last ([ThinkingBinding]). */
     private fun betas(sending: ChatRequest, perMessage: Boolean, rung: ThinkingBinding.Rung): List<String> = buildList {
-        if (supportsProgressUpdates()) add(BETA_PROGRESS_UPDATES)
         // A `fallback` block in the history needs the beta on any model (AnthropicHistory.hasFallback).
         if (firstParty && (supportsDefaultFallback() || AnthropicHistory.hasFallback(sending.messages))) add(BETA_SERVER_FALLBACK)
         if (supportsCompaction()) add(BETA_COMPACTION)
@@ -267,7 +266,7 @@ class AnthropicChatModel(
             val lastControl = prefixCacheControl.takeIf { cache && !hasSystem }
             put("tools", AnthropicTools.of(request, search, strictModel = firstParty && StrictTools.anthropicModel(model), lastControl))
         }
-        ThinkingBinding.thinking(supportsProgressUpdates(), rung)?.let { put("thinking", it) }
+        ThinkingBinding.thinking(showsThinking(), rung)?.let { put("thinking", it) }
         // With per-message effort the top-level value stays what the chat's requests have carried (MidChatEffort).
         val effort = (plan?.topLevel ?: config.effort).takeIf { supportsEffort() && it.isNotBlank() }
         val taskBudget = taskBudgetFor(request)
@@ -450,8 +449,8 @@ class AnthropicChatModel(
 
     // Capability tables from the Claude API docs (bundled claude-api skill, cached 2026-10-06).
     // Unknown model IDs get the conservative request: no betas, no effort.
-    // Bedrock and Vertex get no beta features their pages don't list (thinking progress updates, server compaction).
-    private fun supportsProgressUpdates() = cloud == null && PROGRESS_UPDATE_MODELS.any { model == it }
+    // Bedrock and Vertex get no beta features their pages don't list (server compaction).
+    private fun showsThinking() = cloud == null && THINKS_BY_DEFAULT_MODELS.any { model == it }
     private fun supportsDefaultFallback() = DEFAULT_FALLBACK_MODELS.any { model == it }
     private fun supportsEffort() = EFFORT_MODEL_PREFIXES.any { model.startsWith(it) }
     private fun supportsCompaction() = compactsOnServer(model, config.baseUrl)
@@ -740,7 +739,6 @@ class AnthropicChatModel(
          */
         private val EPHEMERAL = JsonObject(mapOf("type" to JsonPrimitive("ephemeral")))
         private val EPHEMERAL_1H = JsonObject(mapOf("type" to JsonPrimitive("ephemeral"), "ttl" to JsonPrimitive("1h")))
-        private const val BETA_PROGRESS_UPDATES = "thinking-display-updates-2026-08-18"
         private const val BETA_SERVER_FALLBACK = "server-side-fallback-2026-07-01"
         private const val BETA_COMPACTION = "compact-2026-01-12"
 
@@ -765,12 +763,15 @@ class AnthropicChatModel(
         )
 
         /**
-         * Matched exactly. Opus 5.6, Sonnet 5.6, Fable 5.2 and Mythos 5.2 added from
-         * https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates, read 2026-12-22.
+         * Models that think when a request has no `thinking`, and leave the text of it out unless asked. For these,
+         * `adaptive` is the same as no field, for behaviour and caching, and `display` changes only what is returned,
+         * not the answer, the bill or the signature (https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration,
+         * read 2026-12-23). Opus 4.8 and earlier are left out: there the field would turn thinking on. Matched exactly.
          */
-        private val PROGRESS_UPDATE_MODELS = listOf(
-            "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-mythos-5-2",
-            "claude-fable-5-1", "claude-mythos-5-1", "claude-fable-5", "claude-opus-5-5", "claude-sonnet-5-5",
+        private val THINKS_BY_DEFAULT_MODELS = listOf(
+            "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-mythos-5-2", "claude-haiku-5-5",
+            "claude-fable-5-1", "claude-mythos-5-1", "claude-fable-5", "claude-mythos-5", "claude-opus-5-5", "claude-sonnet-5-5",
+            "claude-opus-5", "claude-sonnet-5",
         )
 
         /**

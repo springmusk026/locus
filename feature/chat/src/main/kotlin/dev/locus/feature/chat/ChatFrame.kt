@@ -2,6 +2,9 @@ package dev.locus.feature.chat
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -43,6 +46,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -187,11 +191,15 @@ internal fun JumpToLatest(onClick: () -> Unit) {
     FloatingIconButton(LocusIcons.Send, stringResource(R.string.chat_screen_jump), onClick = onClick, rotation = 180f)
 }
 
+/** How a transcript row moves to its new place: `animateItem`'s own default. */
+private val RowGlide = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
+
 /**
  * The transcript list: [rows] by their stable [key], spaced as every chat's, its ends kept clear of the header
  * ([top]) and the dock ([bottom]; the dock's height already includes its fade). The row a search result or a
  * receipt link points at ([flashKey]) is washed briefly so the eye finds it. Rows that swap in for the live turn
- * in the same frame ([instant]) don't fade, so nothing flashes. [trailing] adds items after the rows. A mouse wheel
+ * in the same frame ([instant]) don't fade or glide, so nothing flashes; while a reply is written ([replying]) no row glides, or
+ * they'd lag behind it. [trailing] adds items after the rows. A mouse wheel
  * over the list is the user's scroll for [follower] ([followsWheel]).
  */
 @Composable
@@ -205,6 +213,7 @@ internal fun <T> ChatTranscriptList(
     modifier: Modifier = Modifier,
     flashKey: String? = null,
     instant: (T) -> Boolean = { false },
+    replying: Boolean = false,
     trailing: LazyListScope.() -> Unit = {},
     follower: TranscriptFollower? = null,
     row: @Composable (T) -> Unit,
@@ -221,7 +230,7 @@ internal fun <T> ChatTranscriptList(
             items(rows, key = key, contentType = contentType) { item ->
                 val wash by animateColorAsState(if (key(item) == flashKey) Tone.Brand.container() else Color.Transparent, label = "search result")
                 Box(
-                    (if (instant(item)) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier.animateItem())
+                    (if (instant(item)) Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null) else Modifier.animateItem(placementSpec = if (replying) null else RowGlide))
                         .background(wash, MaterialTheme.shapes.large),
                 ) { row(item) }
             }

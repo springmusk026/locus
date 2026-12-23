@@ -176,6 +176,22 @@ class AnthropicChatModelTest {
         assertEquals(null, engine.requests.last().headers["anthropic-beta"])
     }
 
+    @Test
+    fun `models that think by default are asked for a summary of it, older ones are left as they are`() = runTest {
+        suspend fun sent(model: String): Pair<String?, String?> {
+            val engine = RecordingEngine(body = toolStream)
+            AnthropicChatModel(engine.client, config.copy(model = model), "key").stream(request).toList()
+            return LlmJson.parseToJsonElement(engine.lastBody()).jsonObject["thinking"]?.toString() to engine.requests.last().headers["anthropic-beta"]
+        }
+        listOf("claude-haiku-5-5", "claude-sonnet-5-6", "claude-sonnet-5-5", "claude-sonnet-5", "claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", "claude-fable-5-2").forEach {
+            val (thinking, betas) = sent(it)
+            assertEquals("""{"type":"adaptive","display":"summarized"}""", thinking, it)
+            assertFalse("thinking-display" in betas.orEmpty(), it)
+        }
+        // The field would turn thinking on for these.
+        listOf("claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6", "claude-sonnet-4-6", "claude-haiku-4-5").forEach { assertEquals(null, sent(it).first, it) }
+    }
+
     // Prompt caching ---------------------------------------------------------------------------
 
     private val model = AnthropicChatModel(RecordingEngine(body = "").client, config, "key")

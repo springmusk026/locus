@@ -54,4 +54,28 @@ class RunRetentionRuleTest {
         assertEquals(50, dev.locus.core.model.ScheduledTask("t", "T", "p", 60, true, null, null).keepRuns)
         assertEquals(50, dev.locus.core.database.ScheduledTaskEntity("t", "T", "p", 60, true, 0, null, null, null).keepRuns)
     }
+
+    @Test
+    fun `a run's date is known in every locale`() {
+        val times = listOf(java.util.Date(1_767_225_600_000), java.util.Date(1_795_999_140_000))
+        val missed = java.text.DateFormat.getAvailableLocales().flatMap { locale ->
+            times.map { "Scheduled: Inbox · " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT, locale).format(it) }
+                .filterNot { hasRunDate(it, locale) }
+        }
+        assertEquals(emptyList(), missed.distinct())
+    }
+
+    @Test
+    fun `a chat the user gave another ending isn't a run's any more`() {
+        listOf(
+            "Scheduled: Inbox · Notes to keep", "Scheduled: Inbox · keep", "Scheduled: Inbox", "Weekly notes", "Event: Inbox · ",
+            "Scheduled: Inbox · 12/1/26, 9:00 AM, important", "Scheduled: Inbox · plan for 2027", "Scheduled: Inbox · 12/1/26, 9:00 AM (fork)",
+            "Scheduled: Inbox · 12/1/26, 9:00 AM ⭐", "Scheduled: Inbox · 12/1/26, 9:00 AM!!", "Scheduled: Inbox · 12/1/26, 9:00 AM (2)", "Scheduled: Inbox · 12/1/26, 9:00 AM 2",
+        ).filter { hasRunDate(it, java.util.Locale.US) }.let { assertEquals(listOf(), it) }
+        assertEquals(true, hasRunDate("Scheduled: Inbox · Work · 12/1/26, 9:00 AM", java.util.Locale.US))
+        // The narrow space newer Android versions write.
+        assertEquals(true, hasRunDate("Scheduled: Inbox · 12/1/26, 9:00\u202FAM", java.util.Locale.US))
+        // Made in English before the phone's language changed.
+        assertEquals(true, hasRunDate("Scheduled: Inbox · 12/1/26, 9:00 AM", java.util.Locale.GERMANY))
+    }
 }

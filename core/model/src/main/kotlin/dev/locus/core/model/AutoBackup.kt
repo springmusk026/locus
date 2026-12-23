@@ -48,6 +48,8 @@ data class AutoBackupSettings(
      * deleted. Still set at the next run means the process died mid-write: that file is deleted then.
      */
     val writing: String? = null,
+    /** The folder ([folderUri]) [writing] is in. A file of that name in any other folder isn't Locus's leftover. */
+    val writingIn: String? = null,
     /** Turning on: the password is saved and the folder picker is open (it survives the process dying). */
     val setupPending: Boolean = false,
 ) {
