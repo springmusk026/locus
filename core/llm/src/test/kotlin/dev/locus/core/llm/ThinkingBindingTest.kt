@@ -64,7 +64,7 @@ class ThinkingBindingTest {
         assertEquals(2, server.requests.size)
         assertNull(server.json(0).binding())
         assertFalse(ThinkingBinding.BETA in server.betas(0))
-        assertEquals("""{"type":"adaptive","display":"updates","block_binding":{"prefix_mismatch_behavior":"drop_block"}}""", server.json(1)["thinking"].toString())
+        assertEquals("""{"type":"adaptive","display":"summarized","block_binding":{"prefix_mismatch_behavior":"drop_block"}}""", server.json(1)["thinking"].toString())
         assertEquals(ThinkingBinding.BETA, server.betas(1).last())
         // The betas sent before keep their order; the new one comes last.
         assertEquals(server.betas(0), server.betas(1).dropLast(1))

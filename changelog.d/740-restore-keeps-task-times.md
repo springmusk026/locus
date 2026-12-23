@@ -1,2 +1,0 @@
-### Fixed
-- **A restore no longer resets your daily tasks' time of day.** Restoring a backup used to clear every task's time (and a paused task's kept time), so each daily task fell back to a plain 24 hour period even when the restore was rolled back. The times now stay as they were, a restored task that has one keeps it, and times of tasks the backup doesn't have are dropped. Not yet tried on a phone. (#740)

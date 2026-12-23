@@ -35,8 +35,8 @@ class ModelTables781Test {
     @Test
     fun `Opus 5_6, Sonnet 5_6, Fable 5_2 and Mythos 5_2 get the features their pages list`() = runTest {
         for (model in listOf("claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-mythos-5-2")) {
-            val (betas, _) = send(model)
-            assertTrue("thinking-display-updates-2026-08-18" in betas, "$model progress updates: $betas")
+            val (_, body) = send(model)
+            assertEquals("summarized", body["thinking"]?.jsonObject?.get("display")?.jsonPrimitive?.content, "$model shows its thinking")
         }
         for (model in listOf("claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2")) {
             val (betas, body) = send(model)
@@ -62,7 +62,7 @@ class ModelTables781Test {
     @Test
     fun `the lists match exact ids, not prefixes`() = runTest {
         val (betas, body) = send("claude-opus-5-6-preview")
-        assertFalse("thinking-display-updates-2026-08-18" in betas)
+        assertNull(body["thinking"])
         assertFalse("task-budgets-2026-03-13" in betas)
         assertNull(body["fallbacks"])
         assertFalse(MidChatEffort.documented(ApiFormat.ANTHROPIC_MESSAGES, anthropic, "claude-opus-5-6-preview"))
