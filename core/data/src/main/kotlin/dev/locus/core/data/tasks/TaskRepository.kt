@@ -24,6 +24,7 @@ import dev.locus.core.model.TaskTrigger
 import dev.locus.core.model.TriggerDecision
 import dev.locus.core.model.TriggerEventRecord
 import dev.locus.core.model.TriggerSource
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -32,9 +33,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 @Singleton
 class TaskRepository(
@@ -50,10 +54,21 @@ class TaskRepository(
     private val notices: TaskResultNotices = TaskResultNotices {},
     /** Where results a reach-me channel didn't take wait to be sent again; none in tests that don't send them. */
     private val outbox: ReachMeOutbox? = null,
+    /**
+     * Where the locked sections run: they write the slot file through to disk ([TaskTimes]) and the screens call them on
+     * the main thread. The caller's own in tests.
+     */
+    private val io: CoroutineContext = EmptyCoroutineContext,
 ) {
     @Inject
     constructor(@ApplicationContext context: Context, dao: ScheduledTaskDao, eventDao: TriggerEventDao, vault: SecretStore, outbox: ReachMeOutbox) :
-        this(dao, eventDao, WorkManagerTaskWork(context), vault, TaskTimesSlots(context), AndroidTaskResultNotices(context), outbox)
+        this(dao, eventDao, WorkManagerTaskWork(context), vault, TaskTimesSlots(context), AndroidTaskResultNotices(context), outbox, Dispatchers.IO)
+
+    /** One lock per task around what reads its row and changes its schedule ([TaskLocks]). */
+    private val locks = TaskLocks()
+
+    /** Runs first inside each locked section, with the task's id; tests hold one side there to show the other waits. */
+    internal var whileLocked: suspend (taskId: String) -> Unit = {}
 
     /**
      * Bumped each time a task is scheduled: a time of day lives beside the table ([DailySlots]), so a change to
@@ -112,9 +127,11 @@ class TaskRepository(
             keepRuns = keepRuns.coerceAtLeast(KeepRuns.ALL),
             notifyMode = notify.name,
         )
-        if (trigger != null) setToken(task.id, token)
-        dao.upsert(task)
-        schedule(task, checkNow = true, firstRunDelayMillis = firstRunDelayMillis, timeOfDay = firstRunMinuteOfDay.takeIf { trigger == null })
+        locked(task.id) {
+            if (trigger != null) setToken(task.id, token)
+            dao.upsert(task)
+            schedule(task, checkNow = true, firstRunDelayMillis = firstRunDelayMillis, timeOfDay = firstRunMinuteOfDay.takeIf { trigger == null })
+        }
         return task.id
     }
 
@@ -143,37 +160,39 @@ class TaskRepository(
         notify: TaskNotify? = null,
     ): Boolean {
         trigger?.problem?.let { throw IllegalArgumentException(it) }
-        val old = dao.get(id) ?: return false
-        val note = WorkflowRender.split(old.prompt).second
-        val task = old.copy(
-            title = title.trim(),
-            prompt = prompt.trim() + (note?.let(ModeNote::wrap) ?: ""),
-            intervalMinutes = intervalMinutes.coerceAtLeast(MIN_INTERVAL),
-            requiresCharging = conditions.requiresCharging,
-            unmeteredOnly = conditions.unmeteredOnly,
-            batteryNotLow = conditions.batteryNotLow,
-        )
-        // Column updates, not an upsert of the row read above: a run claiming the task meanwhile keeps its marker.
-        if (dao.setDefinition(task.id, task.title, task.prompt, task.intervalMinutes, task.requiresCharging, task.unmeteredOnly, task.batteryNotLow) == 0) return false
-        // Applied after the task's next run, and at the next start-up (RunRetention).
-        setRunSettings(id, keepRuns, notify)
-        // A changed trigger starts again from now (a new cursor); an unchanged one keeps where its source stands.
-        val json = trigger?.toJson()
-        val changed = json != old.triggerJson
-        if (changed) {
-            dao.setTrigger(id, json)
-            trigger?.let { dao.setTriggerState(id, initialState(it)) }
+        return locked(id) {
+            val old = dao.get(id) ?: return@locked false
+            val note = WorkflowRender.split(old.prompt).second
+            val task = old.copy(
+                title = title.trim(),
+                prompt = prompt.trim() + (note?.let(ModeNote::wrap) ?: ""),
+                intervalMinutes = intervalMinutes.coerceAtLeast(MIN_INTERVAL),
+                requiresCharging = conditions.requiresCharging,
+                unmeteredOnly = conditions.unmeteredOnly,
+                batteryNotLow = conditions.batteryNotLow,
+            )
+            // Column updates, not an upsert of the row read above: a run claiming the task meanwhile keeps its marker.
+            if (dao.setDefinition(task.id, task.title, task.prompt, task.intervalMinutes, task.requiresCharging, task.unmeteredOnly, task.batteryNotLow) == 0) return@locked false
+            // Applied after the task's next run, and at the next start-up (RunRetention).
+            setRunSettings(id, keepRuns, notify)
+            // A changed trigger starts again from now (a new cursor); an unchanged one keeps where its source stands.
+            val json = trigger?.toJson()
+            val changed = json != old.triggerJson
+            if (changed) {
+                dao.setTrigger(id, json)
+                trigger?.let { dao.setTriggerState(id, initialState(it)) }
+            }
+            setToken(id, if (trigger?.source == TriggerSource.NTFY) token else "")
+            val newTime = timeOfDay?.takeIf { trigger == null && task.intervalMinutes % TaskTiming.DAY_MINUTES == 0L && it != slots.dailySlot(id)?.minuteOfDay }
+            if (task.enabled) {
+                schedule(task.copy(triggerJson = json), checkNow = changed || token != null, timeOfDay = newTime)
+            } else if (newTime != null) {
+                // Off: the time waits for it to be turned on.
+                work.cancel(id, timeOfDay = newTime)
+                scheduled.update { it + 1 }
+            }
+            true
         }
-        setToken(id, if (trigger?.source == TriggerSource.NTFY) token else "")
-        val newTime = timeOfDay?.takeIf { trigger == null && task.intervalMinutes % TaskTiming.DAY_MINUTES == 0L && it != slots.dailySlot(id)?.minuteOfDay }
-        if (task.enabled) {
-            schedule(task.copy(triggerJson = json), checkNow = changed || token != null, timeOfDay = newTime)
-        } else if (newTime != null) {
-            // Off: the time waits for it to be turned on.
-            work.cancel(id, timeOfDay = newTime)
-            scheduled.update { it + 1 }
-        }
-        return true
     }
 
     /** Applies the run settings an edit sets; a null one is left as it is. */
@@ -183,18 +202,18 @@ class TaskRepository(
     }
 
     /** Changes when [id] may run; an enabled task is rescheduled with the new constraints, keeping its period. */
-    suspend fun setConditions(id: String, conditions: TaskConditions) {
+    suspend fun setConditions(id: String, conditions: TaskConditions): Unit = locked(id) {
         val task = dao.get(id)?.copy(
             requiresCharging = conditions.requiresCharging,
             unmeteredOnly = conditions.unmeteredOnly,
             batteryNotLow = conditions.batteryNotLow,
-        ) ?: return
+        ) ?: return@locked
         dao.setDefinition(task.id, task.title, task.prompt, task.intervalMinutes, task.requiresCharging, task.unmeteredOnly, task.batteryNotLow)
         if (task.enabled) schedule(task)
     }
 
-    suspend fun setEnabled(id: String, enabled: Boolean) {
-        val task = dao.get(id)?.copy(enabled = enabled) ?: return
+    suspend fun setEnabled(id: String, enabled: Boolean): Unit = locked(id) {
+        val task = dao.get(id)?.copy(enabled = enabled) ?: return@locked
         dao.setEnabled(id, enabled)
         if (enabled) {
             schedule(task, checkNow = true)
@@ -206,7 +225,7 @@ class TaskRepository(
         }
     }
 
-    suspend fun delete(id: String) {
+    suspend fun delete(id: String): Unit = locked(id) {
         // The row goes first: a run stopped below sees its task gone (Android below 12 gives no stop reason).
         dao.delete(id)
         work.cancel(id, runs = true)
@@ -214,6 +233,33 @@ class TaskRepository(
         setToken(id, "")
         // Its results waiting for a reach-me channel go with it.
         outbox?.forget(id)
+    }
+
+    /**
+     * Work [workId], [id]'s run at [minuteOfDay] due at [due], is done: its next run, as [ScheduleUpkeep.handOff]
+     * decides from the task's slot, under the task's lock so an edit, a pause or a delete is either all before it or
+     * all after. Nothing for a task deleted, turned off or started by events meanwhile.
+     */
+    suspend fun handOff(id: String, workId: UUID, minuteOfDay: Int, due: Long): Unit = locked(id) {
+        val task = dao.get(id)?.takeIf { it.enabled }?.toSchedule()?.takeIf { it.watchNetwork == null } ?: return@locked
+        work.handOff(task, workId, minuteOfDay, due)
+    }
+
+    /**
+     * At start-up: puts back the schedule of each enabled task that has no work waiting for it (a run's hand-off that
+     * died half-way before this fix, a cancel that was never followed by its reschedule). One WorkManager query when all
+     * is well, and then nothing is written or enqueued. A task whose work is waiting, running or blocked is never
+     * touched, and a missed run isn't made up for: a planned time in the past goes to the next one.
+     */
+    suspend fun repairSchedules() {
+        val enabled = withContext(io) { dao.observeAll().first() }.filter { it.enabled }.mapNotNull { it.toSchedule() }
+        for (gone in work.missing(enabled)) {
+            locked(gone.taskId) {
+                // Read again under the lock: an edit, a pause or a run's hand-off may have come first.
+                val task = dao.get(gone.taskId)?.takeIf { it.enabled }?.toSchedule()
+                if (task != null && work.restore(task)) scheduled.update { it + 1 }
+            }
+        }
     }
 
     /**
@@ -395,8 +441,10 @@ class TaskRepository(
      * Stops every scheduled run and trigger check. Before a restore. Each task's time of day stays recorded (a backup
      * doesn't carry it, and a restore that is rolled back must leave it as it was).
      */
-    fun cancelAllScheduled() {
-        work.cancelAllWork()
+    suspend fun cancelAllScheduled() {
+        // Under every task's lock: a run handing off as this cancels then finds its own work cancelled, and enqueues nothing.
+        val ids = withContext(io) { dao.observeAll().first() }.map { it.id }
+        locks.withAll(ids) { withContext(io) { work.cancelAllWork() } }
     }
 
     /**
@@ -404,9 +452,19 @@ class TaskRepository(
      * recorded for its id (a paused one too); what is recorded for ids the database doesn't have is forgotten.
      */
     suspend fun rescheduleAll() {
-        val all = dao.observeAll().first()
-        work.cancelAllWork(forgetTimesExcept = all.mapTo(HashSet()) { it.id })
-        all.filter { it.enabled }.forEach { schedule(it) }
+        val all = withContext(io) { dao.observeAll().first() }
+        val ids = all.mapTo(HashSet()) { it.id }
+        locks.withAll(ids) { withContext(io) { work.cancelAllWork(forgetTimesExcept = ids) } }
+        // Each task as its row is under its lock, so a run's hand-off is all before or all after.
+        all.filter { it.enabled }.forEach { listed -> locked(listed.id) { dao.get(listed.id)?.takeIf { it.enabled }?.let { schedule(it) } } }
+    }
+
+    /** Runs [body] holding [id]'s lock, on [io]. */
+    private suspend fun <T> locked(id: String, body: suspend () -> T): T = locks.withLock(id) {
+        withContext(io) {
+            whileLocked(id)
+            body()
+        }
     }
 
     private suspend fun setToken(id: String, token: String?) {
@@ -459,6 +517,16 @@ class TaskRepository(
 
 /** A successful [TaskRepository.claim]; [abandoned] is a dead run's marker it replaced, whose run was never recorded. */
 data class RunClaim(val abandoned: RunMarker?)
+
+/** What setting this task's schedule up again needs; null for a task another app's events start, which has none. */
+private fun ScheduledTaskEntity.toSchedule(): TaskSchedule? {
+    val trigger = TaskTrigger.fromJson(triggerJson)
+    return when {
+        trigger == null -> TaskSchedule(id, intervalMinutes, conditions, lastRunAt)
+        trigger.polled -> TaskSchedule(id, intervalMinutes, conditions, lastRunAt, watchNetwork = trigger.source != TriggerSource.CALENDAR)
+        else -> null
+    }
+}
 
 private fun ScheduledTaskEntity.marker(): RunMarker? = runWorkId?.let { RunMarker(it, runConversationId.orEmpty(), runStartedAt ?: 0) }
 

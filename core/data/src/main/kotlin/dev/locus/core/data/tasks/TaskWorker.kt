@@ -10,9 +10,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingWorkPolicy
 import androidx.work.WorkInfo
-import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -26,8 +24,6 @@ import dev.locus.core.data.lock.LockedNotifications.privateWhenLocked
 import dev.locus.core.model.AppLockSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
-import java.time.Instant
-import java.time.ZoneId
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -44,6 +40,8 @@ class TaskWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
     private val scheduled: ScheduledRun,
+    /** Hands a run at a time of day on to its next one, under the task's lock. */
+    private val tasks: TaskRepository,
     private val conditions: dev.locus.core.llm.DeviceConditions,
     private val settings: dev.locus.core.data.repository.SettingsRepository,
     private val appLock: AppLock,
@@ -72,6 +70,9 @@ class TaskWorker @AssistedInject constructor(
     }
 
     private suspend fun work(): Result {
+        // First, before the hot-phone hold or anything else: a first attempt is a new occurrence of this work (a periodic
+        // work's next period keeps its id), and what an earlier one recorded mustn't make a retry of this one skip its run.
+        if (runAttemptCount == 0) scheduled.newOccurrence(id.toString())
         val result = try {
             runTask()
         } catch (e: CancellationException) {
@@ -81,33 +82,25 @@ class TaskWorker @AssistedInject constructor(
             enqueueNextDaily()
             throw e
         }
-        // Held for later (a hot phone) is the same work again; anything else was this day's run.
+        // Held for later (a hot phone) is the same work again; anything else was this day's run, a retry that sent
+        // nothing included: the run it retried may have died before its own hand-off.
         if (result != Result.retry()) enqueueNextDaily()
         return result
     }
 
     /**
      * A task that runs at a time of day is one one-time run at a time (so the clocks changing can't shift it):
-     * this one ends, and the next is enqueued for the same local time on the next day it is due.
+     * this one ends, and the next is enqueued for the same local time on the next day it is due. What the next one is
+     * comes from the task's slot as it is now, under the task's lock ([TaskRepository.handOff]): a time saved while
+     * this ran stands, and one this work's earlier attempt recorded and died before enqueueing is put back.
      */
     private suspend fun enqueueNextDaily() {
-        val taskId = inputData.getString(KEY_TASK_ID) ?: return
-        val minute = inputData.getInt(KEY_AT_MINUTE, -1).takeIf { it >= 0 } ?: return
-        // A task turned off or deleted while it ran isn't scheduled again; one edited meanwhile is, as it is now.
+        val taskId = inputData.getString(KEY_TASK_ID)
+        val minute = inputData.getInt(KEY_AT_MINUTE, -1)
+        if (taskId == null || minute < 0) return
+        // Stopped: the retry hands off. Cancelled: nothing is scheduled for this work any more.
         coroutineContext.ensureActive()
-        val task = scheduled.enabledTask(taskId)?.takeIf { it.intervalMinutes % TaskTiming.DAY_MINUTES == 0L } ?: return
-        if (isStopped) return
-        val days = (task.intervalMinutes / TaskTiming.DAY_MINUTES).toInt()
-        val now = Instant.ofEpochMilli(System.currentTimeMillis())
-        val dueNow = inputData.getLong(KEY_DUE, now.toEpochMilli())
-        val times = TaskTimes(applicationContext)
-        // Scheduled again while it ran (another time picked in the editor, a plain period, a restore): that schedule
-        // stands, and this run, whose cancel may not have reached it yet, doesn't replace it with its old time.
-        if (!TaskTiming.stillScheduled(minute, dueNow, times.timeOfDay(taskId), times.planned(taskId))) return
-        val due = TaskTiming.next(minute, days, Instant.ofEpochMilli(dueNow), now, ZoneId.systemDefault())
-        times.setDaily(taskId, minute, due.toEpochMilli())
-        // REPLACE under this run's own name: it has finished its work, and nothing else is waiting under the name.
-        enqueueDailyRun(WorkManager.getInstance(applicationContext), taskId, minute, due, now, task.conditions, ExistingWorkPolicy.REPLACE)
+        tasks.handOff(taskId, id, minute, inputData.getLong(KEY_DUE, -1))
     }
 
     private suspend fun runTask(): Result {
@@ -135,6 +128,7 @@ class TaskWorker @AssistedInject constructor(
                 fromApp = inputData.getString(KEY_FROM_APP),
                 eventId = inputData.getString(KEY_EVENT_ID),
                 report = { report = it },
+                attempt = runAttemptCount,
             )
         } catch (e: Throwable) {
             // Stopped or failed part-way: whatever it had to say goes out now, as before.

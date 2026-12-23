@@ -92,8 +92,8 @@ is then told apart only by Android's reason or the task being gone.
 **After the result is recorded.** Once the outcome is written (under `NonCancellable`, with the event's row), a stop
 while the notification or reach-me channels (ntfy, Telegram, …) are going out changes nothing recorded: only the
 claim is released when the task was turned off or deleted. Stopped by Android, the marker stays: WorkManager runs
-the work again, and that retry finds the prompt sent and the run recorded (`RunRecords` has its result by work id; for runs before
-that, `closeInterrupted` sees its chat is already the task's last run), so it ends without sending anything. Before, ReachMe's `runCatching` swallowed the
+the work again, and that retry finds the prompt sent and the run recorded (`RunRecords` has its result by work id, see
+[the steps below](#between-the-answer-and-workmanagers-record)), so it ends without sending anything. Before, ReachMe's `runCatching` swallowed the
 cancellation and the next call landed in the stop handler, which recorded a finished run as "Stopped by Android".
 However it ends, the chat's run state stops saying it's a scheduled run's (`RunState.scheduled`), so the
 widget, waiting chats and the chat itself treat it as the user's chat again (#341).
@@ -122,7 +122,7 @@ Tasks shows "Last run failed" or "Last run stopped" in red on the task's row and
   request's work, never the finished run before it that WorkManager still lists until the new one is
   enqueued, and a run Android stopped and retried reports what it recorded, not "already running".
   The retry reads that from `RunRecords` (the run's result by work id, written just before the row and
-  removed when the task is released), so a quiet run stopped after recording isn't recorded again as
+  kept after the task is released), so a quiet run stopped after recording isn't recorded again as
   stopped over an unread result. A tap while the run is already followed doesn't enqueue again.
   Another app's `RUN_TASK` is answered the same way ([android bridge](android-bridge.md)).
 - **Editing.** Name, prompt, interval and conditions can be changed from the same sheet that creates a
@@ -136,7 +136,10 @@ Tasks shows "Last run failed" or "Last run stopped" in red on the task's row and
 ## Never sending a prompt twice
 
 Each task has a run marker: the work id, the chat and the start time, written to the task's row just
-before the prompt goes out and cleared when the worker returns. When a worker starts:
+before the prompt goes out and cleared when the worker returns. The marker is gone too early for a retry that comes after that, so the run
+also keeps a record by work id (`RunRecords`, #853). A retry of the same occurrence (the worker's run attempt is 1 or
+more) looks at that record first, and sends nothing if the run got as far as its prompt
+([the steps](#between-the-answer-and-workmanagers-record)). Otherwise, when a worker starts:
 
 - **No marker:** send the prompt.
 - **The marker is its own work id:** this is WorkManager retrying a run whose prompt already went out
@@ -166,6 +169,81 @@ just before the prompt goes out, so a claim without a chat means nothing was sen
 take it again. Naming the chat and releasing the claim are also `… WHERE runWorkId = <this work>`, so a
 run never releases one it doesn't hold. Edits, pausing and recording a run's outcome update their own
 columns instead of writing the whole row back, so none of them can overwrite a claim made meanwhile.
+
+## Between the answer and WorkManager's record
+
+The answer has been paid for when it arrives, but WorkManager only knows the run is done once it has written the
+worker's result down. If the process dies in between, WorkManager runs the same work again. Before #853 that retry
+could find no marker and send the prompt a second time, or leave a daily task without a next run.
+
+**One prompt per occurrence.** A run keeps a small file by work id (`RunRecords`, no-backup storage): the chat, written
+just before the prompt goes out, then how the run ended. It stays after the worker returns. A periodic request keeps its
+id from one period to the next, so the id alone doesn't name an occurrence; WorkManager's run attempt does. It is 0 on
+the first attempt of each period and 1 or more on every retry of the same one
+([`WorkerWrapper.kt`](https://raw.githubusercontent.com/androidx/androidx/androidx-main/work/work-runtime/src/main/java/androidx/work/impl/WorkerWrapper.kt):
+`trySetRunning` counts up, `resetPeriodic` sets it back). A first attempt therefore drops whatever is recorded under its
+id, before anything else. A retry that finds a record sends nothing and reports it (`RunEnds.retried`). It writes to the
+task's row only while the marker is still its own, so it never covers a newer run. Records go after 30 days, since a phone
+that was off can retry days later.
+
+The steps in order, and what a process death right after each one leaves. "Reports" means the retry returns what the run
+recorded and sends nothing.
+
+| # | Step | One-time (Run now) | Daily, weekly (a time of day) | Periodic | Event |
+|---|---|---|---|---|---|
+| 1 | The marker names the chat | The retry finds its own marker: records the run as stopped, notifies. Nothing is sent, though the prompt may not have gone out | As Run now, then the next run is enqueued | As Run now; the next period runs | As Run now; the event is marked stopped too. It doesn't come again |
+| 2 | The run's record says "sent" | Same, also when a Run now took the stale marker over meanwhile: then nothing is written over the newer run | Same, then the next run | Same | Same |
+| 3 | The prompt goes out, the answer arrives | Same: recorded as stopped. The answer is in the chat as far as it was saved | Same, then the next run | Same | Same |
+| 4 | The record says how it ended | Reports; the row is written from the record; marker released | Same, then the next run | Same | Same, and the event gets its outcome |
+| 5 | The task's row | Reports; marker released | Same, then the next run | Same | Same, and the event gets its outcome |
+| 6 | The event's row | - | - | - | Reports; marker released |
+| 7 | Sent to the reach-me channels | Reports. A death during the sending can lose the message; a channel that had failed is tried again from the outbox | Same, then the next run | Same | Same |
+| 8 | The marker is released | Reports. **Before: sent again** | Reports, then the next run. **Before: sent again** | Reports. **Before: sent again** | Reports. **Before: sent again** |
+| 9 | Old run chats are pruned, the notification and Needs you are updated | Reports | Reports, then the next run | Reports | Reports |
+| 10 | The next run's time is saved (`TaskTimes`, written through) | - | Reports, then enqueues exactly that run. **Before: the task stopped for good** | - | - |
+| 11 | The next run is enqueued | - | Nothing is left to retry: `REPLACE` removes this run and adds the next in one transaction | - | - |
+| 12 | WorkManager writes the result | Done | Done at step 11 | Done; the attempt count is 0 again | Done |
+
+What is still lost:
+
+- A death in steps 4 to 9 before the notification was posted: the retry doesn't post it. The result is on the task's row
+  and in Needs you.
+- A death in steps 1 and 2 ends an occurrence that may have cost nothing. Sending again could pay twice, so it isn't sent.
+- A death between a new period's start and the drop of the last period's record (the worker's first line) makes that
+  period's retry report the last one: one period is skipped, never sent twice.
+- A record that can't be written (a full disk) leaves only the marker, as before.
+- A run that failed before its prompt went out can be tried again by a retry: nothing was paid for.
+
+### One lock per task
+
+`TaskLocks` has one lock per task, held by `TaskRepository` around everything that reads the row and then changes the
+schedule: create, edit, conditions, pause, delete, a restore's cancel and reschedule, a run's hand-off to its next one
+and the start-up check. Whichever comes first, the other sees all of it, so a time saved as a run ends always wins. In the hand-off
+(`ScheduleKeeper.handOff`):
+
+- The task is off, gone or started by events, or this work was cancelled: nothing.
+- The slot is still this run's: the next run is worked out, saved, then enqueued.
+- The slot has moved on and another work waits under the task's name: that is the user's edit, and it stands.
+- The slot has moved on and nothing waits (a death at step 10): the slot's run is enqueued. The slot decides, not the
+  time the worker was given.
+
+The locked sections run off the main thread, because the slot is written through to disk (`commit`): WorkManager must
+never hold a run whose time isn't saved.
+
+### The start-up check
+
+Ten seconds after start, with the other clean-up, `TaskRepository.repairSchedules` checks that every enabled task has work
+waiting: its schedule, or its source's check for a polled trigger. All names go in one WorkManager query, and when the
+count matches nothing else happens. Only a task with nothing waiting is set up again: a planned run still ahead at exactly
+that time, a past one at the next occurrence (a missed run isn't made up for, and a weekly task keeps its weekday), a
+plain period one period after its last run, or at once if that has passed. After a restore it is left out, since the
+restore sets every schedule up itself.
+
+### Only a phone can show
+
+- JobScheduler really running the work again after the process is killed as a run ends, and after a reboot.
+- A force stop: Android drops the jobs until Locus is opened again, and WorkManager then sets them up.
+- The start-up check's cost on a slow phone with many tasks.
 
 ## Chats continuing in the background
 
@@ -212,7 +290,7 @@ A scheduled or triggered run happens in a chat of its own, which the user can op
 - **Send** in that chat takes it over. The message is queued with a hidden note (`ModeNote.TAKEN_OVER`: the user opened the chat while the scheduled task ran, the background rules no longer apply, answer this message), and the chat's progress line says "Stopping the scheduled run…". **Stop** takes it over the same way, without a message. Typing a draft does nothing: only Send and Stop reach the runner.
 - **Where it stops.** `AgentConfig.stopAtBoundary` is asked at each step boundary, before the next request, and once a reply has arrived, before its tool calls run. Either way the loop ends with `Outcome.Interrupted` and every call has a result: a call already running finishes (scheduled runs' calls are read-only and short), and a reply's calls that hadn't started are answered "Not run: the user took over this chat". Nothing is cut off mid-call, and the transcript stays valid to continue. A request in flight isn't cancelled; its reply is kept.
 - **The record.** The run ends as `TaskOutcome.STOPPED` with the detail "you took over the chat" (`BackgroundRun.takenOver`); `ScheduledRun` records it as stopped, "Stopped: you took over in the chat, so the run stopped after its last step. It runs again at its next time." It isn't sent to reach-me channels. The notification is skipped while Locus is on screen (the chat says it); if the user has left Locus by the time the run ends, "Title: stopped" says so.
-- **The claim and the marker.** The worker returns normally, so the marker is cleared as for any finished run (`clearMarker(taskId, workId)`, only if this work still holds it): the prompt went out once, a retry of the same work would find no marker and nothing is ever re-sent. The user's own turn holds no claim: it runs in the chat like any message. The next scheduled time runs as usual.
+- **The claim and the marker.** The worker returns normally, so the marker is cleared as for any finished run (`clearMarker(taskId, workId)`, only if this work still holds it): the prompt went out once, a retry of the same work finds the run's record and nothing is ever re-sent. The user's own turn holds no claim: it runs in the chat like any message. The next scheduled time runs as usual.
 - **Order counts** (#821). A message, then Stop: it waits for Send. Stop, then a message: it runs by itself once the scheduled run has stopped.
 - **The user's message runs once, as a normal turn.** When `runInBackground` has freed the chat's slot, `continueAfterTakeover` starts a turn only if something is still queued, and that turn's block adds the queued messages and runs only if it took any, so neither a Stop-only takeover nor a race with the queue's own pickup asks the model again with nothing new. It is an ordinary turn: not read-only, the chat's own approvals and remembered answers, the reviewer, the completion check and steering apply; outward calls ask instead of becoming proposals. Taint carries over from the transcript as for any turn (a run that read a web page leaves the chat tainted). It starts as a queued message does (`BackgroundStart.QUEUED`), so if Android refuses the foreground service the chat offers Continue. The chat shows "You took over: the scheduled run stopped, and your message runs as a normal chat turn." (or, after Stop, "… stopped here. Send a message to carry on as a normal chat.").
 - **Prompt cache.** The chat's system prompt and tools are fixed when the run creates it and don't change; the note rides on the user's message.
@@ -225,7 +303,7 @@ A task's conditions (Tasks → edit → Conditions) are WorkManager constraints,
 
 A new scheduled task's sheet has a **Starting at** row (an edited one has **Time of day**, below): "Right after saving" by default, or a time of day picked on a `TimeSheet` (Material's `TimePicker`, in the phone's 12- or 24-hour format). Under the row the sheet lists the next three runs with their weekday and the phone's time zone ("Fri 07:30, Sat 07:30, Sun 07:30 (Nepal Time)", `nextRuns`), and says Android may run it a little later while the phone is idle. The morning and news digests start at 07:00 this way. The editor, with its draft, survives a rotation or a theme change (`SheetTargetSaver`, `TaskDraftSaver`).
 
-**Whole-day periods keep their wall-clock time (#314).** A task that starts at a time of day and repeats every N whole days (daily, weekly) isn't a periodic request: a fixed 1,440-minute period keeps its 24 hours when the clocks change, so "every morning at 7" would run at 8:00 for good after the spring change, and `UPDATE` keeps a periodic request's schedule, so it can't be realigned either. Instead it is one one-time `TaskWorker` request at a time (unique name `task-<id>`), due at `TaskTiming.first` (the next `HH:MM` in the phone's zone, from `ZonedDateTime`). When a run ends (finished, failed or skipped; not when Android stops it for WorkManager to retry, and not on a hot-phone retry), `TaskWorker.enqueueNextDaily` enqueues the next one for `TaskTiming.next`: N local days after the date this one was due, at the same `HH:MM`, and never at or before now, so a run Android held for a day doesn't make the next late too. A task turned off or deleted meanwhile isn't enqueued again, and the conditions and period come from the task as it is then.
+**Whole-day periods keep their wall-clock time (#314).** A task that starts at a time of day and repeats every N whole days (daily, weekly) isn't a periodic request: a fixed 1,440-minute period keeps its 24 hours when the clocks change, so "every morning at 7" would run at 8:00 for good after the spring change, and `UPDATE` keeps a periodic request's schedule, so it can't be realigned either. Instead it is one one-time `TaskWorker` request at a time (unique name `task-<id>`), due at `TaskTiming.first` (the next `HH:MM` in the phone's zone, from `ZonedDateTime`). When a run ends (finished, failed or skipped; not when Android stops it for WorkManager to retry, and not on a hot-phone retry), `TaskWorker.enqueueNextDaily` enqueues the next one for `TaskTiming.next`: N local days after the date this one was due, at the same `HH:MM`, and never at or before now, so a run Android held for a day doesn't make the next late too. The decision is made under the task's lock (`TaskRepository.handOff`, [below](#one-lock-per-task)). A task turned off or deleted meanwhile isn't enqueued again, and the conditions and period come from the task as it is then.
 - A time that doesn't exist on a day (02:30 when the clocks jump from 02:00 to 03:00) runs after the jump (03:30) and the next day is at 02:30 again. A time that happens twice runs the first time.
 - The time of day isn't a database column (no schema change). `TaskTimes`, a small preferences file, keeps it with the next planned run. It is what lets a task set up again without a time (a changed condition or period, turning it on again) keep it, and a weekly task keep its day: `TaskTiming.resume` reuses the planned run while it is still ahead and still at that time here. A backup doesn't carry that file, and a restore leaves it as it is (#740): `TaskWork.cancelAllWork` stops the work without clearing it, and after the restore `TaskRepository.rescheduleAll` schedules each enabled task without a requested time, so the stored one is applied again (`TaskTiming.dailyRun`), then forgets the entries of ids the restored database doesn't have. A task with an entry keeps its time of day, a paused one keeps the time it was kept with, and a restore that is rolled back leaves it all as it was. A task the database has but this file has no entry for (a backup from another phone) gets a plain period of the same length.
 - **Setting or changing the time when editing.** The editor of a scheduled task on whole days (daily, weekly, every N days) has a **Time of day** row (`TimeOfDay` in `TasksScreen`, the same `TimeSheet` as Starting at, without "Right after saving": an existing task would run at once and drift again). It opens on the task's time (`TaskDraft.of(task, timeOfDay = DailySlots)`); a task on a plain period, such as a morning digest saved before #314, shows "Set a time" and, under it, "Runs every 24 hours from its last run, so the hour drifts." Once another time is picked, the next three runs are listed. `TaskRepository.update(timeOfDay = …)` passes the time on only when it differs from the one on record and the task is scheduled on whole days; `TaskTiming.dailyRun` then starts from the next occurrence of the new time (the old planned run is dropped), and the request is enqueued with `REPLACE` under the task's one unique name, so the periodic request of a plain-period task, or the run waiting for the old time, is cancelled: never two. The same time, or none, keeps the planned run. A paused task records the time without scheduling (`TaskWork.cancel(id, timeOfDay)`) and uses it when turned on. A run going while the time changes is stopped by the `REPLACE`, and `TaskWorker.enqueueNextDaily` also checks `TaskTiming.stillScheduled` (its time and due run still the ones on record) before enqueueing the next, so a run whose cancel arrives late can't put the old time back. Periods that aren't whole days get no row: they keep their period. Going back from a time to a plain period isn't offered. Tasks shows the time in the row ("Daily at 7:00 AM · ran 2 h ago"), and an opened daily task without one says it drifts and to set a time in Edit. `TaskRepository.tasks` emits again after every scheduling call, so the list and the widget's Next line read the new slot even when the row itself didn't change.
@@ -294,6 +372,7 @@ The Home card (`ConversationsViewModel.latestResult`) and the widget (`WidgetFee
 
 - `TaskTimingTest`: the next run across the spring and autumn changes (New York and Lisbon), a time inside the skipped hour and one inside the repeated hour, a run held for a day, a weekly task through the change, and a later extra trigger check not replacing a nearer one.
 - Time of day set when editing: `TaskTimingTest` (a picked time replaces a plain period or the old time from its next occurrence; a run doesn't enqueue its next over a schedule set while it ran), `TaskRepositoryTest` (plain to 07:00 and 07:00 to 06:30 reschedule once; the same time keeps the plan; ignored off whole days and for triggers; kept while paused; the list emits again), `TasksViewModelTest` (the editor opens on the time, saves it, and the row shows it), `TaskSheetStateTest`, `TaskLinesTest` ("Daily at 7:00 AM"), and the `task-sheet-edit-time-*` and `tasks-time-of-day` renders.
+- The end of a run (#853): `RunEndDeathTest` (the process dies at each step from the record on, for Run now, daily, periodic and event runs: one prompt, the retry reports the run, one next run), `RunOccurrenceTest` (the next period under the same id sends, also through WorkManager's test driver), `StaleTakeoverRetryTest` (a Run now takes over, then the first work is retried), `TaskLockTest` (an edit, a pause, a delete and a restore against the hand-off), `ScheduleRepairTest` (the start-up check), `RunRecordsTest`.
 - `ScheduledRunTest`: a finished run; a stop by Android recorded and notified with its reason, and its
   retry not sending the prompt again; a retry after the process died; the budget; a failure; Run now
   next to a live or stale marker; the start rule and stop reason texts.
@@ -311,7 +390,7 @@ The Home card (`ConversationsViewModel.latestResult`) and the widget (`WidgetFee
 
 ## Not covered
 
-- A quiet run that leaves an earlier unread result skips the task update, so the row can't tell its retry the run was recorded. Since #673 the run writes its result to `RunRecords` (by work id, in the same non-cancellable block as `recordRun`), and a retry of that work reports it and notifies no one. Since #716 the record is written before `recordRun` and the event's outcome: `NonCancellable` doesn't outlive the process, and a death between a row write that changed nothing and the record made the retry record the quiet run as interrupted over the unread result. A retry that finds the record, or another work taking the task over from its stale marker (a Run now after the process died), now also completes what the death cut off (`ScheduledRun.completeRecorded`) instead of recording the run as interrupted; a takeover then drops the old work's record: it writes the row through `recordRun` when the row doesn't already name the run's chat (a quiet run still leaves an unread older result in place; a row that has the run isn't written again, so a seen result stays seen) and gives an event still without an outcome the run's. The row's time is then the retry's, not the run's end. Left: a run killed after its record and before it was announced isn't notified by the retry (as before), and a death before the record still ends as interrupted.
+- A quiet run that leaves an earlier unread result skips the task update, so the row can't tell its retry the run was recorded. Since #673 the run writes its result to `RunRecords` (by work id, in the same non-cancellable block as `recordRun`), and a retry of that work reports it and notifies no one. Since #716 the record is written before `recordRun` and the event's outcome: `NonCancellable` doesn't outlive the process, and a death between a row write that changed nothing and the record made the retry record the quiet run as interrupted over the unread result. A retry that finds the record, or another work taking the task over from its stale marker (a Run now after the process died), now also completes what the death cut off (`RunEnds.completeRecorded`) instead of recording the run as interrupted. A takeover leaves the old work's record in place, since that work can still be retried (#853). It writes the row through `recordRun` when the row doesn't already name the run's chat (a quiet run still leaves an unread older result in place; a row that has the run isn't written again, so a seen result stays seen) and gives an event still without an outcome the run's. The row's time is then the retry's, not the run's end. Left: a run killed after its record and before it was announced isn't notified by the retry (as before), and a death before the record still ends as interrupted.
 - Runs aren't kept as a history; the task keeps its last outcome and each run's chat.
 - `JobScheduler#getPendingJobReasonsHistory` (Android 16) could say why a task hasn't run at all.
   Not used yet.
