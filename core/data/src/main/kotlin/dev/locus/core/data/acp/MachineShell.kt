@@ -117,7 +117,7 @@ internal class AnnouncedOutput(private val out: ChunkStream) {
     fun feed(chunk: ByteArray) {
         if (announced) return out.put(chunk)
         held.write(chunk)
-        val text = held.toString(Charsets.ISO_8859_1)
+        val text = String(held.toByteArray(), Charsets.ISO_8859_1)
         val mark = text.indexOf(RemoteProgram.MARK)
         val end = if (mark < 0) -1 else text.indexOf('\n', mark)
         if (end < 0) return
