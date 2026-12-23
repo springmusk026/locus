@@ -21,13 +21,55 @@ The details sheet:
 | Tokens in and out, and the share read from cache | `usage` on the same messages and events |
 | Estimated cost | models.dev prices, as the task budget uses them (#37). "Cost unknown" when no price is known; "≈$0.04+" when some requests went to a model without one |
 | Files changed, linking to the changes card | Tracked changes (#68) of the task's turns, undone ones left out |
-| Checks passed and failed, linking to the first failing card | `run_command` calls recognised as builds and tests (#74) |
+| Checks passed and failed, and passed then out of date (below), linking to the first card that isn't a clean pass | `run_command` calls recognised as builds and tests (#74), and tracked changes after them |
 | Approvals: asked, you approved, you declined, blocked by a policy or the reviewer; each opens those Activity entries | The audit log of the chat and its helpers in the task's time. A budget pause's Continue isn't an approval |
 | Outside content read, when the run was tainted, and whether earlier messages had already tainted it | `Taint.sourcesIn` over the task's messages and the context it started with (#72) |
 | Helpers it started | Helper chats whose parent call is in the task |
 | "Locus asked it to finish N open items", when the completion check fired | The check's hidden note in the task's messages (`CompletionCheck`, core/agent) |
 
 "Share chat" adds a short block after each task, and a scheduled run's notification gets the line under its answer.
+
+## When a result is out of date
+
+A test, build or lint run that passed vouches for the code it ran on. Once the code changes again, it no longer does, and the receipt says so instead of "tests passed" (#849). One rule decides it, `StaleChecks` (core/agent), for the receipt, the workflow checks and the agent's completion check, so the three never disagree.
+
+**Which run.** For each kind (tests, build, check) the task's last run of that kind. If it passed and a change that matters came after it, it's out of date. A run that failed, timed out or was unclear keeps that status; earlier runs of the kind are superseded, as before.
+
+**After.** A change one of the chat's own calls made is after the run when its call comes later in the transcript (a test and an edit can share a reply and a millisecond, so never by the clock). Anyone else's change (a helper's, a background helper's, one found between two edits, the user's undo) is after when it's later than the run's start: its Activity entry's start, else its result's time less the duration on its status line, else when the reply that asked for it was stored. A helper's edit while the tests ran counts.
+
+| Change | Counts? |
+| --- | --- |
+| The run's own command's changes | No, unless the command does something after its check that isn't a check or harmless (`npm test && sed -i …`) |
+| A file put back as the last edit before the run left it (same SHA-256), or created after it and deleted again | No |
+| Undone after the run, when the file had changed before the run too | Yes: the tested code is gone |
+| Made only after the run, then undone | No |
+| Outside the project's folder, in a project chat | No |
+| Outside the top-level folder the run ran in (`cwd`, or a leading `cd X &&`), in a chat with no project; a run at the workspace root covers every folder | No |
+| In a connected folder, unless the run ran there | No |
+| By a command whose steps are all builds, tests and checks (plus `cd`, `echo`, `export`, `set`, `true`, reads), with no `--fix`, `--write` or `--fix-*` | No: it's build output |
+| By any command under `build`, `dist`, `out`, `target`, `coverage`, `htmlcov`, `.nyc_output`, `test-results`, `surefire-reports`, `.next`, `.nuxt`, `.svelte-kit`, `.turbo`, `.parcel-cache`, `.cache`, `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.tox`, `node_modules`, `.venv`, `venv`, `.gradle`; or to `*.log`, `*.pyc`, `*.pyo`, `.coverage*`, `coverage.xml`, `lcov.info`, `.eslintcache`, `*.tsbuildinfo`, `junit*.xml`, `TEST-*.xml`, `test-results*.xml`, `test-report*.xml` | No. A file tool's write there counts: the agent meant it |
+| A document: `md`, `markdown`, `rst`, `adoc`, `txt`, `pdf`, `docx`, `log` | No, except `requirements*.txt`, `constraints*.txt`, `CMakeLists.txt` |
+| `html`, `csv`, `json`, `xml`, `svg`, `png` under a `report/` or `reports/` folder | No |
+| Either of the two above under a folder named `src`, `app`, `lib`, `test`, `tests`, `spec`, `__tests__`, `testdata`, `fixtures`, `__fixtures__`, `resources`, `res`, `assets`, `content`, `posts`, `pages`, `templates` or `prompts` (inside the project or run folder) | Yes: it's program input |
+| The path a workflow's `research_report` check names | No |
+| A folder with no file change | No |
+| Anything else: code, config, lockfiles, `.mdx` | Yes |
+
+Folder names are read inside the project's (or the run's) folder, so a project at `projects/app` doesn't make its notes program input.
+
+**What it reads.** The task's turns' tracked changes, one per edit in their history (`CodeChanges`, core/data), or the row itself (its last time, call and tool) after a restored backup, which keeps no history. Commands' changes are only there in projects with "Snapshot before shell commands" ([shell snapshots](shell-snapshots.md)) or a linked machine's sync ([remote execution](remote-execution.md)); `ssh_exec` and connectors' are never tracked.
+
+**What Locus can't see.** When a kind's last run passed and isn't known to be out of date, but a later `run_command`, `ssh_exec`, `ssh_job_start`, `linux_service_start` or `sftp_download` ran that does more than read, check or commit (`git add`, `commit`, `push`, `status` and reads are fine) and whose changes aren't tracked in this chat, the result stays "passed" and the details and export add one quiet line: "A later command may have changed files. Locus doesn't track that in this chat." In a project that tracks commands it's left out, unless that command's snapshot was skipped (its `ShellNote`). "Tracked" follows the project's setting as it is now, not as it was when the command ran.
+
+**What it says.** `ReceiptCheck.outdatedBy` holds the first five paths (as the chat names them) and `outdatedCount` all of them; such a run isn't `confirmed`.
+
+- The line: "tests passed, then files changed" (the build's and checks' alike). Failed wins over timed out, over unclear, over out of date, over passed.
+- The Checks field: "1 passed · 1 out of date", then "Changed after the tests: src/a.kt, src/b.kt, src/c.kt and 2 more", in caution, and it opens the first run that isn't a clean pass. The export and TalkBack read the same lines. A finished task with an out-of-date run gets the caution mark on its one-line status, as for a failed check.
+- A workflow's `tests_pass` (and `build_pass`, `check_pass`) is "not checked": "The last test run passed, but files changed after it: src/a.kt". With only the quiet line it stays passed, and its note says the same. A drafted workflow doesn't take an out-of-date pass as a success criterion.
+- A scheduled run's notification line is the summary, so it says the same.
+- Not changed: the build and test row in the turn's work section (`CheckGroupRow`) still shows each run's own result. It gets the turn's steps only, not the task's tracked changes or whether the task has finished, so it can't apply the rule without new inputs.
+
+**The agent.** The completion check ([`CompletionCheck`](change-tracking.md#verification-cards)) uses the same rule, per kind: tests, an edit, then a passing build still asks for the tests ("Files changed after the last test run, not checked since: src/a.kt"), and a lint or type check that passed in this task counts too. Beside the transcript's own file tool calls it reads the task's tracked changes through `AgentConfig.trackedChanges` (the runner supplies them from `ChangeRepository`; a failure there is ignored), so a helper's edit or a snapshotted command's counts. A test in an earlier task followed by this task's edits still counts, whatever it gave. The mechanism is unchanged: one hidden note appended at the end, at most once per task, off for helpers, read-only runs and plan mode; the system prompt and tools stay as they are.
 
 ## What's stored
 

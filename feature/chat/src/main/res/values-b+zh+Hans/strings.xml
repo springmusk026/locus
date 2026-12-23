@@ -138,6 +138,14 @@
     <string name="chat_receipt_checks_timed_out">检查超时</string>
     <string name="chat_receipt_checks_finished">检查已结束</string>
     <string name="chat_receipt_checks_passed">检查通过</string>
+    <string name="chat_receipt_tests_outdated">测试通过，之后文件有改动</string>
+    <string name="chat_receipt_build_outdated">构建通过，之后文件有改动</string>
+    <string name="chat_receipt_checks_outdated">检查通过，之后文件有改动</string>
+    <string name="chat_receipt_changed_after_tests">测试之后改动的文件：%1$s</string>
+    <string name="chat_receipt_changed_after_build">构建之后改动的文件：%1$s</string>
+    <string name="chat_receipt_changed_after_check">检查之后改动的文件：%1$s</string>
+    <string name="chat_receipt_changed_join">%1$s、%2$s</string>
+    <string name="chat_receipt_may_have_changed">之后的某条命令可能改动了文件。Locus 不会在此对话中追踪这类改动。</string>
     <string name="chat_receipt_model_backup">%1$s（%2$s 的备用）</string>
     <string name="chat_receipt_model_helper">%1$s（助手）</string>
     <string name="chat_receipt_model_reviewer">%1$s（审查器）</string>
@@ -205,6 +213,12 @@
     </plurals>
     <plurals name="chat_receipt_checks_unclear_count">
         <item quantity="other">%1$d 项不明确</item>
+    </plurals>
+    <plurals name="chat_receipt_checks_outdated_count">
+        <item quantity="other">%1$d 项已过时</item>
+    </plurals>
+    <plurals name="chat_receipt_changed_more">
+        <item quantity="other">%1$s，另有 %2$d 个</item>
     </plurals>
     <plurals name="chat_receipt_checks_failed_count">
         <item quantity="other">%1$d 项失败</item>

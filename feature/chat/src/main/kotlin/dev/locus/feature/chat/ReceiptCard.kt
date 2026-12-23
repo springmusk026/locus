@@ -74,11 +74,11 @@ internal fun receiptTone(outcome: TaskOutcome): Tone = when (outcome) {
 }
 
 /**
- * The receipt line's tone: its outcome's, except a task that finished while a check failed, which
- * asks for a look (caution) rather than reading as all well.
+ * The receipt line's tone: its outcome's, except a task that finished while a check failed, or passed and then
+ * files changed, which asks for a look (caution) rather than reading as all well.
  */
 internal fun receiptLineTone(r: TaskReceipt): Tone =
-    if (r.outcome == TaskOutcome.DONE && r.checks.any { it.passed == false }) Tone.Caution else receiptTone(r.outcome)
+    if (r.outcome == TaskOutcome.DONE && r.checks.any { it.passed == false || it.outdated }) Tone.Caution else receiptTone(r.outcome)
 
 /**
  * The receipt's Outcome row, with a provider's raw failure ("HTTP 529: Overloaded") said in words. The
@@ -119,6 +119,8 @@ internal fun receiptExportText(resources: Resources, r: TaskReceipt): String = b
     line(R.string.chat_receipt_plan_total, receiptPlanTotal(resources, r)?.let { resources.getString(costTextRes(TaskReceipts.withPlanCost(r)), it) })
     if (r.files > 0) line(R.string.chat_receipt_files, resources.getQuantityString(R.plurals.chat_receipt_files_changed, r.files, r.files))
     if (r.checks.isNotEmpty()) line(R.string.chat_receipt_checks, receiptChecksDetail(resources, r))
+    // What changed after a passing run, and what Locus can't see, carry on the Checks item.
+    append(receiptCheckLines(resources, r).joinToString("") { "  $it\n" })
     line(R.string.chat_receipt_approvals, approvalLinks(resources, r).joinToString(" · ") { it.text }.ifEmpty { null })
     if (r.tainted) {
         line(R.string.chat_receipt_outside, receiptOutside(resources, r) + if (r.taintedFromStart) " · " + resources.getString(R.string.chat_receipt_outside_earlier) else "")
@@ -288,13 +290,9 @@ internal fun ReceiptSheet(
                 }
                 if (r.checks.isNotEmpty()) {
                     Field(
-                        stringResource(R.string.chat_receipt_checks), receiptChecksDetail(resources, r),
-                        // All failed: critical. Some passed: caution, so the passed count doesn't read as failed.
-                        color = when {
-                            r.checks.none { it.passed == false } -> null
-                            r.checks.all { it.passed == false } -> Tone.Critical
-                            else -> Tone.Caution
-                        },
+                        // The counts, then what changed after a passing run and what Locus can't see, a line each.
+                        stringResource(R.string.chat_receipt_checks), receiptChecksText(resources, r),
+                        color = receiptChecksTone(r),
                         onClick = item.checkKey?.let { key -> { onDismiss(); actions.showCard(key) } },
                     )
                 }

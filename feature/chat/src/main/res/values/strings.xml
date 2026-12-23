@@ -138,6 +138,14 @@
     <string name="chat_receipt_checks_timed_out">checks timed out</string>
     <string name="chat_receipt_checks_finished">checks finished</string>
     <string name="chat_receipt_checks_passed">checks passed</string>
+    <string name="chat_receipt_tests_outdated">tests passed, then files changed</string>
+    <string name="chat_receipt_build_outdated">build passed, then files changed</string>
+    <string name="chat_receipt_checks_outdated">checks passed, then files changed</string>
+    <string name="chat_receipt_changed_after_tests">Changed after the tests: %1$s</string>
+    <string name="chat_receipt_changed_after_build">Changed after the build: %1$s</string>
+    <string name="chat_receipt_changed_after_check">Changed after the check: %1$s</string>
+    <string name="chat_receipt_changed_join">%1$s, %2$s</string>
+    <string name="chat_receipt_may_have_changed">A later command may have changed files. Locus doesn\'t track that in this chat.</string>
     <string name="chat_receipt_model_backup">%1$s (backup for %2$s)</string>
     <string name="chat_receipt_model_helper">%1$s (helper)</string>
     <string name="chat_receipt_model_reviewer">%1$s (reviewer)</string>
@@ -219,6 +227,14 @@
     <plurals name="chat_receipt_checks_unclear_count">
         <item quantity="one">%1$d unclear</item>
         <item quantity="other">%1$d unclear</item>
+    </plurals>
+    <plurals name="chat_receipt_checks_outdated_count">
+        <item quantity="one">%1$d out of date</item>
+        <item quantity="other">%1$d out of date</item>
+    </plurals>
+    <plurals name="chat_receipt_changed_more">
+        <item quantity="one">%1$s and %2$d more</item>
+        <item quantity="other">%1$s and %2$d more</item>
     </plurals>
     <plurals name="chat_receipt_checks_failed_count">
         <item quantity="one">%1$d failed</item>

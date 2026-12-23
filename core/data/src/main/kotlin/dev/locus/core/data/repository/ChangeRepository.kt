@@ -51,6 +51,11 @@ data class TrackedChange(
     val byCommand: Boolean = false,
     /** Its state before the turn is in a command snapshot, not the workspace trash (what [canUndo] false then means). */
     val beforeInSnapshot: Boolean = false,
+    /** The call and tool that changed it last: what a receipt goes by when no [edits] were kept. */
+    val callId: String = "",
+    val toolName: String = "",
+    /** When the user undid it; null while it stands. */
+    val undoneAt: Long? = null,
 ) {
     enum class Kind { CREATED, MODIFIED, DELETED }
 
@@ -457,6 +462,9 @@ class ChangeRepository @Inject constructor(
         edits = edits,
         byCommand = toolName == ShellSnapshots.TOOL || edits.any { it.toolName == ShellSnapshots.TOOL } || ShellSnapshots.parseRef(beforeTrashId) != null,
         beforeInSnapshot = ShellSnapshots.parseRef(beforeTrashId) != null,
+        callId = callId,
+        toolName = toolName,
+        undoneAt = undoneAt,
     )
 
     private fun sha256(file: File): String = sha256(FileStored(file))

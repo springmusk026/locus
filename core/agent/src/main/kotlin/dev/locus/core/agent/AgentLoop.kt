@@ -599,6 +599,12 @@ class AgentConfig(
      */
     val completionCheck: Boolean = false,
     /**
+     * The task's tracked changes ([CodeChange]), given the ids of its turns: what the completion check counts beside
+     * the transcript's own edits (a helper's, a command's under snapshots, a linked machine's). Asked only when the
+     * check runs; a failure is ignored. Null: the transcript alone.
+     */
+    val trackedChanges: (suspend (turnIds: Set<String>) -> List<CodeChange>?)? = null,
+    /**
      * Keep the conversation's prompt-cache entry for an hour where the provider lets the request choose
      * ([ChatRequest.longCache]): the user's own interactive chats, which pause between turns. Helpers,
      * reflection and background runs work in short bursts and keep the default.
@@ -1029,7 +1035,7 @@ class AgentLoop(
         }
         // The completion check: open items in the transcript get one hidden note, then one more step.
         if (replied && turn.stopReason != StopReason.REFUSAL && !completionAsked && completionCheckApplies(step, transcript)) {
-            val open = CompletionCheck.open(transcript)
+            val open = CompletionCheck.open(transcript, CompletionEdits.tracked(config.trackedChanges, transcript), config.scope?.folder)
             if (!open.isEmpty) {
                 completionAsked = true
                 val note = Message(ids(), conversation.id, Role.USER, listOf(Part.Text(ModeNote.wrap(CompletionCheck.note(open)))), clock())

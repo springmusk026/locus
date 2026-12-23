@@ -381,12 +381,19 @@ internal fun receiptChecks(resources: Resources, r: TaskReceipt): String? {
         r.checks.any { it.passed == false } -> 0
         r.checks.any { it.passed == null } -> 1
         r.checks.any { it.uncertain } -> 2
-        else -> 3
+        r.checks.any { it.outdated } -> 3
+        else -> 4
     }
     val ids = when (kind) {
-        Verification.Kind.TEST -> intArrayOf(R.string.chat_receipt_tests_failed, R.string.chat_receipt_tests_timed_out, R.string.chat_receipt_tests_finished, R.string.chat_receipt_tests_passed)
-        Verification.Kind.BUILD -> intArrayOf(R.string.chat_receipt_build_failed, R.string.chat_receipt_build_timed_out, R.string.chat_receipt_build_finished, R.string.chat_receipt_build_passed)
-        else -> intArrayOf(R.string.chat_receipt_checks_failed, R.string.chat_receipt_checks_timed_out, R.string.chat_receipt_checks_finished, R.string.chat_receipt_checks_passed)
+        Verification.Kind.TEST -> intArrayOf(
+            R.string.chat_receipt_tests_failed, R.string.chat_receipt_tests_timed_out, R.string.chat_receipt_tests_finished, R.string.chat_receipt_tests_outdated, R.string.chat_receipt_tests_passed,
+        )
+        Verification.Kind.BUILD -> intArrayOf(
+            R.string.chat_receipt_build_failed, R.string.chat_receipt_build_timed_out, R.string.chat_receipt_build_finished, R.string.chat_receipt_build_outdated, R.string.chat_receipt_build_passed,
+        )
+        else -> intArrayOf(
+            R.string.chat_receipt_checks_failed, R.string.chat_receipt_checks_timed_out, R.string.chat_receipt_checks_finished, R.string.chat_receipt_checks_outdated, R.string.chat_receipt_checks_passed,
+        )
     }
     return resources.getString(ids[state])
 }
@@ -394,6 +401,7 @@ internal fun receiptChecks(resources: Resources, r: TaskReceipt): String? {
 /** "2 passed · 1 failed" ([TaskReceipts.checksDetail]). */
 internal fun receiptChecksDetail(resources: Resources, r: TaskReceipt): String = listOfNotNull(
     r.checks.count { it.confirmed }.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.chat_receipt_checks_passed_count, it, it) },
+    r.checks.count { it.outdated }.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.chat_receipt_checks_outdated_count, it, it) },
     r.checks.count { it.passed == true && it.uncertain }.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.chat_receipt_checks_unclear_count, it, it) },
     r.checks.count { it.passed == false }.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.chat_receipt_checks_failed_count, it, it) },
     r.checks.count { it.passed == null }.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.chat_receipt_checks_timed_out_count, it, it) },

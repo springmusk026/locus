@@ -285,7 +285,7 @@ class TestGraph(
     val sentRequests = SentRequests(secrets, conversations)
 
     val receipts = dev.locus.core.data.repository.TaskReceiptRepository(
-        database.taskRunDao, database.receiptDao, conversations, changes, settingsRepository, directory, io,
+        database.taskRunDao, database.receiptDao, conversations, changes, settingsRepository, directory, io, projects,
     )
 
     /** The clock proposals are stamped and expired by; tests move it to make one expire. */

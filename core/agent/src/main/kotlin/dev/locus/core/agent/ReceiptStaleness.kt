@@ -1,0 +1,87 @@
+package dev.locus.core.agent
+
+import dev.locus.core.agent.workflow.WorkflowRender
+import dev.locus.core.model.AuditEntry
+import dev.locus.core.model.DiscoveryTools
+import dev.locus.core.model.Message
+import dev.locus.core.model.Part
+import dev.locus.core.model.ReceiptCheck
+import dev.locus.core.model.Role
+import dev.locus.core.model.ToolPairs
+import dev.locus.core.model.Verification
+import dev.locus.core.model.WorkflowCheck
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/**
+ * A task receipt's checks with [StaleChecks] applied: each kind's last passing run marked out of date when files
+ * changed after it ([ReceiptCheck.outdatedBy]), or as maybe so when a later command's changes can't be seen.
+ */
+internal object ReceiptStaleness {
+    /** Paths a receipt keeps per run; [ReceiptCheck.outdatedCount] counts them all. */
+    private const val KEPT = 5
+
+    /**
+     * [checks] (the task's runs, in order) marked from the task's [messages], their tool [results], the task's tracked
+     * [changes] and the [audit] log, where a run's start is.
+     */
+    fun mark(
+        checks: List<ReceiptCheck>,
+        messages: List<Message>,
+        results: Map<String, Part.ToolResult>,
+        changes: List<CodeChange>,
+        audit: List<AuditEntry>,
+        scope: StaleChecks.Scope,
+    ): List<ReceiptCheck> {
+        val last = checks.groupBy { it.kind }.values.map { it.last() }.filter { it.confirmed }
+        if (last.isEmpty()) return checks
+        val calls = calls(messages, results)
+        val runs = checks.map { StaleChecks.Run(it.callId, it.kind, it.confirmed, start(it, messages, results, audit)) }
+        val verdicts = StaleChecks.judge(runs, calls, changes, scope.copy(ignored = scope.ignored + reports(messages)))
+        return checks.map { c ->
+            val v = verdicts[c.callId]?.takeIf { last.any { l -> l === c } } ?: return@map c
+            c.copy(outdatedBy = v.changed.take(KEPT), outdatedCount = v.changed.size, mayBeOutdated = v.mayHaveChanged)
+        }
+    }
+
+    /** The task's calls in order, through `call_tool` as what they ran (docs/design/tool-discovery.md). */
+    private fun calls(messages: List<Message>, results: Map<String, Part.ToolResult>): List<StaleChecks.Call> =
+        messages.filter { it.role == Role.ASSISTANT }.flatMap { m ->
+            m.toolCalls.map { c ->
+                val (name, args) = DiscoveryTools.unwrap(c.name, c.argumentsJson)
+                val r = results[ToolPairs.key(m.id, c.id)]
+                val ran = r != null && if (name == "run_command") r.content.startsWith("Exit code") || r.content.startsWith("Stopped after") else !r.isError
+                StaleChecks.Call(c.id, name, arg(args, "command"), arg(args, "cwd"), ran)
+            }
+        }
+
+    /**
+     * When the run started: its audit entry's start; else its result's time less the duration the status line gives;
+     * else when the reply that asked for it was stored.
+     */
+    private fun start(c: ReceiptCheck, messages: List<Message>, results: Map<String, Part.ToolResult>, audit: List<AuditEntry>): Long {
+        audit.firstOrNull { it.callId == c.callId }?.let { return it.startedAt }
+        val reply = messages.firstOrNull { it.id == c.messageId }
+        val result = results[ToolPairs.key(c.messageId, c.callId)]
+        val call = reply?.toolCalls?.firstOrNull { it.id == c.callId }
+        val duration = if (call != null && result != null) {
+            Verification.ofRunCommand(DiscoveryTools.unwrap(call.name, call.argumentsJson).second, result.content, result.isError)?.durationMs
+        } else {
+            null
+        }
+        val resultAt = messages.firstOrNull { m -> m.role == Role.TOOL && m.parts.any { it is Part.ToolResult && it.callId == c.callId } }?.createdAt
+        return if (resultAt != null && duration != null) resultAt - duration else reply?.createdAt ?: 0
+    }
+
+    /** What the task's workflow names as its research report: never a reason for a run to be out of date. */
+    fun reports(messages: List<Message>): Set<String> =
+        messages.firstNotNullOfOrNull { WorkflowRender.planIn(it) }?.checks.orEmpty()
+            .filter { it.kind == WorkflowCheck.CheckKind.RESEARCH_REPORT }
+            .map { it.value.trim().trimStart('/').removePrefix("./") }.filter { it.isNotEmpty() }.toSet()
+
+    private fun arg(json: String, key: String): String? = runCatching {
+        ((Json.parseToJsonElement(json) as? JsonObject)?.get(key) as? JsonPrimitive)?.contentOrNull
+    }.getOrNull()
+}

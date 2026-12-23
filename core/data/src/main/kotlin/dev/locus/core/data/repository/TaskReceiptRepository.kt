@@ -1,5 +1,6 @@
 package dev.locus.core.data.repository
 
+import dev.locus.core.agent.StaleChecks
 import dev.locus.core.agent.TaskReceipts
 import dev.locus.core.data.di.IoDispatcher
 import dev.locus.core.database.HelperUsageRow
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -47,12 +49,17 @@ data class ReceiptInputs(
     val price: PriceLookup = { _, _ -> null },
     /** Every reply of the chat by message id, on any branch (Compare models writes two per message). */
     val replies: List<Pair<String, TaskReceipts.Usage>> = emptyList(),
+    /**
+     * The chat's project folder, whether commands' changes are tracked there and which commands weren't: what decides
+     * whether a passing run is out of date (docs/design/task-receipt.md, "When a result is out of date").
+     */
+    val stale: StaleChecks.Scope = StaleChecks.Scope(),
 ) {
     /** The receipts for the chat's shown branch [path], with [changes] from [ChangeRepository.observe]. */
     fun receipts(path: List<Message>, changes: List<TrackedChange>): List<TaskReceipt> {
         val shown = path.mapTo(HashSet()) { it.id }
         val others = replies.filter { (id, _) -> id !in shown }.map { it.second }
-        return TaskReceipts.build(records, path, audit, standing(changes), helpers, side, price, others)
+        return TaskReceipts.build(records, path, audit, standing(changes), helpers, side, price, others, CodeChanges.byTurn(changes), stale)
     }
 
     companion object {
@@ -76,6 +83,7 @@ class TaskReceiptRepository @Inject constructor(
     private val settings: SettingsRepository,
     private val directory: ModelDirectory,
     @param:IoDispatcher private val io: CoroutineDispatcher,
+    private val projects: ProjectRepository,
 ) {
     internal var clock: () -> Long = System::currentTimeMillis
 
@@ -111,8 +119,26 @@ class TaskReceiptRepository @Inject constructor(
         ReceiptInputs(records.map { it.toModel() }, audit.mapNotNull { it.toModel() }, helpers(helpers), side.map { it.toUsage() }, price)
     }.combine(receiptDao.observeReplyUsage(conversationId)) { inputs, replies ->
         inputs.copy(replies = replies.map { r -> r.id to TaskReceipts.Usage(r.providerId, r.model, usage(r.usageJson), r.createdAt, UsageSource.CHAT, r.fallbackFrom) })
+    }.combine(staleScope(conversationId)) { inputs, stale -> inputs.copy(stale = stale) }
         // Only the latest matters, and each holds the chat's whole audit log: never queue them behind a slow reader.
-    }.flowOn(io).conflate()
+        .flowOn(io).conflate()
+
+    /**
+     * The chat's project folder; whether its commands' changes are tracked ("Snapshot before shell commands", or a
+     * linked machine's sync; the setting as it is now); and the commands whose snapshot was skipped.
+     */
+    private fun staleScope(conversationId: String): Flow<StaleChecks.Scope> = combine(
+        conversations.observe(conversationId).map { it?.projectId }.distinctUntilChanged(),
+        settings.settings,
+        changes.observeNotes(conversationId),
+    ) { projectId, s, notes ->
+        val project = projectId?.let { guarded { projects.get(it) } }
+        StaleChecks.Scope(
+            projectFolder = project?.folder?.trim('/')?.ifEmpty { null },
+            commandsTracked = project != null && (project.id in s.shellSnapshotProjects || project.id in s.projectRemotes),
+            untrackedCalls = notes.values.flatten().mapTo(HashSet()) { it.callId },
+        )
+    }.distinctUntilChanged()
 
     /** The receipt of [conversationId]'s latest finished task (a scheduled run's notification); null when it has none. */
     suspend fun latest(conversationId: String): TaskReceipt? = guarded {
