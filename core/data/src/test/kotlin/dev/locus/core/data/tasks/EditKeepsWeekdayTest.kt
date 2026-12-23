@@ -1,5 +1,6 @@
 package dev.locus.core.data.tasks
 
+import androidx.work.WorkInfo
 import dev.locus.core.model.TaskConditions
 import dev.locus.core.testing.TestGraph
 import kotlinx.coroutines.test.runTest
@@ -7,6 +8,7 @@ import org.junit.Test
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.UUID
 import kotlin.test.assertEquals
 
 /** Editing a weekly task's title after a move to another zone keeps the weekday it runs on (#854). */
@@ -59,4 +61,6 @@ private class DailyRunsQueue : TaskQueue {
     override fun cancelUnique(name: String) = Unit
 
     override fun cancelTagged(tag: String) = Unit
+
+    override suspend fun state(id: UUID): WorkInfo.State? = null
 }
