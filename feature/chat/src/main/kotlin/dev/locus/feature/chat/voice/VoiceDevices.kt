@@ -64,12 +64,18 @@ internal class VoiceDevices(
         if (phaseNow is VoicePhase.Listening) levelState.value = level.coerceIn(0f, 1f)
     }
 
-    fun openMic(purpose: ListenFor) {
+    /** [said]: the words a message goes on from ([VoiceTurn]). */
+    fun openMic(purpose: ListenFor, said: String = "", patient: Boolean = false) {
         tappedBehind = false
-        phaseState.value = VoicePhase.Listening("", purpose)
+        phaseState.value = VoicePhase.Listening(said, purpose)
+        reopenMic(patient)
+    }
+
+    /** One more recognition session, the phase left as it is. [patient]: [VoiceEars.listen]. */
+    fun reopenMic(patient: Boolean) {
         levelState.value = 0f
         listenStartedAt = now()
-        ears.listen()
+        ears.listen(patient)
     }
 
     /**

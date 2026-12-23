@@ -10,6 +10,12 @@ internal interface VoiceEars {
     /** Starts one recognition session (it ends by itself after the speaker pauses). */
     fun listen()
 
+    /**
+     * As [listen]; [patient] asks the recognizer to sit through pauses and to give what it heard in parts
+     * ([VoiceSession.heardSegment]). Only a hint: many recognizers ignore it, so [VoiceTurn] doesn't depend on it.
+     */
+    fun listen(patient: Boolean) = listen()
+
     /** Stops listening and delivers what was heard so far. */
     fun stop()
 
@@ -120,6 +126,9 @@ internal enum class PauseCause {
 
     /** Another app is in front, Locus still on screen: back when Locus is in front. */
     BEHIND,
+
+    /** Nothing more was said for long, or one message went on for very long ([VoiceTurn]): a tap. */
+    SILENCE,
 }
 
 /** What voice mode is listening for. */
@@ -160,7 +169,8 @@ internal sealed interface VoicePhase {
     /** A coding agent's permission or question ([VoiceGate]) waits for a touch on its card; the microphone is off. */
     data class TapScreen(val reason: String) : VoicePhase
 
-    data class Paused(val reason: String) : VoicePhase
+    /** [said]: what was heard and not sent yet; it is kept, and listening again goes on from it. */
+    data class Paused(val reason: String, val said: String = "") : VoicePhase
 
     /** Something stopped the loop; tapping tries again, and [fix] says what else helps. */
     data class Failed(val message: String, val fix: VoiceFix = VoiceFix.RETRY) : VoicePhase
@@ -198,6 +208,11 @@ internal class VoiceSession(
     private val gates = VoiceGateFlow(io, agent, words, { view }, { next() }) { listen(it) }
     private var started = false
 
+    /** The message being said now, joined across pauses. */
+    private val turn = VoiceTurn(io, ears, now, { settings }, ::sendTurn, { noSpeech(ListenFor.MESSAGE) }) {
+        pause(words.pausedSilence, PauseCause.SILENCE)
+    }
+
     // The turn voice mode is waiting on: speak the first reply after [baseline].
     private var awaitingReply = false
     private var baseline: String? = null
@@ -207,10 +222,7 @@ internal class VoiceSession(
     private var sawRun = false
     private var sentAt = 0L
 
-    // Approvals: the one being handled, whether "allow" was heard, and how many unclear answers.
-    private var approvalId: String? = null
-    private var confirming = false
-    private var unclear = 0
+    private val approvals = VoiceApprovalFlow(io, agent, words, { view }, { next() }) { listen(it) }
 
     private var questionId: String? = null
 
@@ -237,11 +249,16 @@ internal class VoiceSession(
     /** What's heard now cut a reply short (barge-in): a stop word then only ends the reading. */
     private var bargedOverReply = false
 
+    /** What was said and isn't sent yet. */
+    val unsent: String get() = turn.unsent
+
     // ---------------------------------------------------------------- lifecycle
 
-    fun start() {
+    /** [unsent]: what was said and not sent when the screen was recreated (a rotation). */
+    fun start(unsent: String = "") {
         if (started) return
         started = true
+        turn.keep(unsent)
         lastHeardAt = now()
         // A task already running when voice mode opens: say its reply when it ends.
         if (view.running) {
@@ -250,12 +267,13 @@ internal class VoiceSession(
             baseline = baselineOf(view)
         }
         // Opened (or recreated) while another app is in front: the microphone waits for Locus to be in front.
-        if (io.front) next() else pause(words.pausedBehind, PauseCause.BEHIND)
+        if (io.front) goOn() else pause(words.pausedBehind, PauseCause.BEHIND)
     }
 
     /** The Stop button, or leaving the screen. The agent's task goes on in the chat. */
     fun end() {
         if (phaseNow == VoicePhase.Ended) return
+        turn.keep("")
         io.silence()
         io.phaseState.value = VoicePhase.Ended
     }
@@ -306,7 +324,7 @@ internal class VoiceSession(
     private fun pauseBeforeSpeaking(text: String, kind: SpeechKind) {
         when {
             kind == SpeechKind.REPLY || kind == SpeechKind.NOTICE -> interrupted = VoicePhase.Speaking(text, kind)
-            kind == SpeechKind.PROMPT && approvalId == null -> questionId = null
+            kind == SpeechKind.PROMPT && approvals.key == null -> questionId = null
             else -> Unit
         }
         pause(words.pausedBehind, PauseCause.BEHIND)
@@ -319,26 +337,27 @@ internal class VoiceSession(
         if (phaseNow is VoicePhase.Paused) {
             if (pausedFor == PauseCause.BEHIND) {
                 pausedFor = cause
-                io.phaseState.value = VoicePhase.Paused(reason)
+                io.phaseState.value = VoicePhase.Paused(reason, turn.kept)
             }
             return
         }
+        // Someone was mid-sentence: the words stay, and listening goes on from them.
+        turn.keep()
         val wasSaying = io.speaking?.takeIf { it.kind == SpeechKind.REPLY }
         if (wasSaying != null) interrupted = wasSaying
         io.silence()
         // An approval prompt (or a coding agent's gate) cut off is asked again from the start on resume.
-        approvalId = null
-        confirming = false
+        approvals.drop()
         gates.key = null
         pausedFor = cause
-        io.phaseState.value = VoicePhase.Paused(reason)
+        io.phaseState.value = VoicePhase.Paused(reason, turn.kept)
     }
 
     private fun resume() {
         // Still behind another app (a call ended meanwhile, or a tap before Android says Locus is in front): wait for it.
         if (!io.front) {
             pausedFor = PauseCause.BEHIND
-            io.phaseState.value = VoicePhase.Paused(words.pausedBehind)
+            io.phaseState.value = VoicePhase.Paused(words.pausedBehind, turn.kept)
             return
         }
         pausedFor = null
@@ -348,16 +367,23 @@ internal class VoiceSession(
         interrupted = null
         when {
             // The reply first, as it would be without the tap; then the tap is honoured (the user can tap to cut it short).
-            again != null && approvalId == null -> io.speak(again.text, again.kind) { if (io.tappedBehind) listen(ListenFor.MESSAGE) else next() }
+            again != null && approvals.key == null -> io.speak(again.text, again.kind) { if (io.tappedBehind) listen(ListenFor.MESSAGE) else next() }
             io.tappedBehind -> listen(ListenFor.MESSAGE)
-            else -> next()
+            else -> goOn()
         }
+    }
+
+    /** After a pause or a failure: on with the half-said message, unless something on the screen asks first. */
+    private fun goOn() {
+        val asked = view.approval != null || view.gate != null || (view.questionId != null && view.questionId != questionId)
+        if (turn.kept.isNotEmpty() && !asked) listen(ListenFor.MESSAGE) else next()
     }
 
     // ---------------------------------------------------------------- the user
 
     /** A tap on the big circle: talk now, interrupt, finish talking, or go on after a pause or error. */
     fun tap() {
+        turn.holding = false
         when (val p = phaseNow) {
             is VoicePhase.Speaking -> {
                 // Barge-in by tap: stop talking and listen. An approval prompt keeps its question; a gate's may go to its card.
@@ -365,7 +391,7 @@ internal class VoiceSession(
                 io.silence()
                 if (purpose == ListenFor.DENY && view.gate?.takeIf { it.key == gates.key }?.let(::gatePurpose) == null) gates.tapScreen() else listen(purpose)
             }
-            is VoicePhase.Listening -> ears.stop()
+            is VoicePhase.Listening -> if (p.purpose == ListenFor.MESSAGE) turn.finish() else ears.stop()
             is VoicePhase.Working, is VoicePhase.Idle -> {
                 lastHeardAt = now()
                 // Tapped before Android says Locus is in front: [listen] pauses, and the tap listens once it is.
@@ -375,7 +401,7 @@ internal class VoiceSession(
             is VoicePhase.Failed -> {
                 busyRetried = false
                 lastHeardAt = now()
-                next()
+                goOn()
             }
             is VoicePhase.Paused -> {
                 // Behind another app the pause goes on: the tap listens once Locus is in front.
@@ -390,6 +416,20 @@ internal class VoiceSession(
             is VoicePhase.TapApproval, VoicePhase.Ended -> Unit
         }
     }
+
+    /** The circle is held: it listens as by a tap, and nothing is sent until [release], however long the pauses. */
+    fun hold() {
+        if (phaseNow !is VoicePhase.Listening) tap()
+        turn.holding = listeningForMessage
+    }
+
+    /** The circle was let go: what was said goes now. */
+    fun release() {
+        if (turn.holding && listeningForMessage) turn.finish()
+        turn.holding = false
+    }
+
+    private val listeningForMessage: Boolean get() = (phaseNow as? VoicePhase.Listening)?.purpose == ListenFor.MESSAGE
 
     // ---------------------------------------------------------------- the agent
 
@@ -414,9 +454,8 @@ internal class VoiceSession(
         if (blockChanged(previous, v) || gates.changed(v) || sayOwedNow()) return
 
         // The approval being handled was answered on screen (or went away): drop its prompt.
-        if (approvalId != null && v.approval?.key != approvalId) {
-            approvalId = null
-            confirming = false
+        if (approvals.key != null && v.approval?.key != approvals.key) {
+            approvals.drop()
             if (phaseNow.inApproval) {
                 io.silence()
                 next()
@@ -424,7 +463,7 @@ internal class VoiceSession(
             }
         }
         // A new approval interrupts status and an idle microphone, not someone mid-sentence.
-        if (v.approval != null && approvalId == null && phaseNow.interruptible) {
+        if (v.approval != null && approvals.key == null && phaseNow.interruptible) {
             io.silence()
             next()
             return
@@ -446,8 +485,9 @@ internal class VoiceSession(
         }
     }
 
-    /** About once a second: lets a finished run whose reply never showed move on. */
+    /** Every [TICK_MS]: ends a message after its pause, and lets a finished run whose reply never showed move on. */
     fun tick() {
+        if (listeningForMessage) turn.tick()
         // A coding agent's long turn: a status that waited for its gap, or "Still working".
         if (rules.stillWorkingMs != null && view.running && phaseNow is VoicePhase.Working) maybeSayStatus(view)
         if (!awaitingReply || view.running || phaseNow !is VoicePhase.Working) return
@@ -470,6 +510,7 @@ internal class VoiceSession(
      */
     fun needsScreen(reason: String) {
         if (phaseNow == VoicePhase.Ended) return
+        turn.keep()
         io.silence()
         awaitingReply = false
         io.phaseState.value = VoicePhase.Failed(words.fill(words.needsScreen, reason), VoiceFix.CHAT)
@@ -479,19 +520,49 @@ internal class VoiceSession(
 
     fun heardPartial(text: String) {
         val p = phaseNow
-        if (p is VoicePhase.Speaking && io.bargeListening) {
-            if (!BargeIn.heardOver(text, p, rules.stopWords, words)) return
-            // Barge-in by voice: stop talking; the recognition session that heard it goes on as the turn.
-            val purpose = purposeAfter(p)
-            bargedOverReply = p.kind == SpeechKind.REPLY
-            io.bargeListening = false
-            mouth.stop()
-            io.speaking = null
-            io.afterSpeech = {}
-            io.phaseState.value = VoicePhase.Listening(text, purpose)
-            return
+        when {
+            p is VoicePhase.Speaking && io.bargeListening -> if (BargeIn.heardOver(text, p, rules.stopWords, words)) bargeIn(p, text)
+            p !is VoicePhase.Listening -> Unit
+            p.purpose == ListenFor.MESSAGE -> turn.partial(text)
+            else -> io.phaseState.value = p.copy(partial = text)
         }
-        if (p is VoicePhase.Listening) io.phaseState.value = p.copy(partial = text)
+    }
+
+    /** Barge-in by voice: stop talking; the recognition session that heard [text] goes on as the turn. */
+    private fun bargeIn(p: VoicePhase.Speaking, text: String): ListenFor {
+        val purpose = purposeAfter(p)
+        bargedOverReply = p.kind == SpeechKind.REPLY
+        io.bargeListening = false
+        mouth.stop()
+        io.speaking = null
+        io.afterSpeech = {}
+        io.phaseState.value = VoicePhase.Listening(text, purpose)
+        if (purpose == ListenFor.MESSAGE) {
+            turn.keep(turn.kept)
+            turn.partial(text)
+        }
+        return purpose
+    }
+
+    /** The recognizer noticed someone starting to talk; the words come later, or never (a noise). */
+    fun heardSpeech() {
+        if (listeningForMessage) turn.mic.speech()
+    }
+
+    /** A part of what is being said, from a recognizer that goes on listening after it ([VoiceEars.listen] patient). */
+    fun heardSegment(text: String) {
+        if (!listeningForMessage) return
+        if (!turn.hadWords && stopsNow(text)) {
+            io.silence()
+            sendTurn(text.trim())
+        } else {
+            turn.segment(text)
+        }
+    }
+
+    /** A patient recognition session ended; its words came as [heardSegment]s. */
+    fun heardEnd() {
+        if (listeningForMessage) turn.result("")
     }
 
     fun heard(text: String) {
@@ -503,19 +574,24 @@ internal class VoiceSession(
                 if (settings.interruptByVoice) io.listenDuringSpeech()
                 return
             }
-            val purpose = purposeAfter(p)
-            bargedOverReply = p.kind == SpeechKind.REPLY
-            mouth.stop()
-            io.speaking = null
-            io.afterSpeech = {}
-            io.phaseState.value = VoicePhase.Listening(text, purpose)
-            handle(text, purpose)
-            return
+            val purpose = bargeIn(p, text)
+            return if (purpose == ListenFor.MESSAGE) heardMessage(text) else handle(text, purpose)
         }
         if (p !is VoicePhase.Listening) return
         io.levelState.value = 0f
+        if (p.purpose == ListenFor.MESSAGE) return heardMessage(text)
         if (text.isBlank()) return noSpeech(p.purpose)
         handle(text.trim(), p.purpose)
+    }
+
+    /** A stop word is acted on at once; anything else is the message being said, or a part of it ([VoiceTurn]). */
+    private fun heardMessage(text: String) {
+        if (!turn.hadWords && stopsNow(text)) sendTurn(text.trim()) else turn.result(text)
+    }
+
+    private fun sendTurn(text: String) {
+        turn.keep("")
+        handle(text, ListenFor.MESSAGE)
     }
 
     fun hearFailed(error: HearError) {
@@ -528,7 +604,11 @@ internal class VoiceSession(
         }
         if (p !is VoicePhase.Listening) return
         io.levelState.value = 0f
-        if (endsQuietly(error, p.purpose)) noSpeech(p.purpose) else listenFailed(error, p.purpose)
+        when {
+            p.purpose == ListenFor.MESSAGE && turn.failed(error) -> Unit
+            endsQuietly(error, p.purpose) -> noSpeech(p.purpose)
+            else -> listenFailed(error, p.purpose)
+        }
     }
 
     private fun listenFailed(error: HearError, purpose: ListenFor) {
@@ -553,9 +633,9 @@ internal class VoiceSession(
             purpose == ListenFor.STOP -> next()
             // Silence to a gate: its card waits for a tap.
             purpose == ListenFor.DENY || purpose == ListenFor.FILL -> gates.tapScreen()
-            purpose != ListenFor.MESSAGE -> unclearAnswer()
+            purpose != ListenFor.MESSAGE -> approvals.unclear()
             // Listening was the user's own tap while the agent works: back to waiting quietly.
-            view.running -> next()
+            view.running && !turn.holding -> next()
             // Nothing said for a while: the microphone goes off and voice mode waits for a tap, saying
             // why, instead of closing under the person.
             now() - lastHeardAt >= SILENCE_END_MS -> {
@@ -571,7 +651,7 @@ internal class VoiceSession(
         busyRetried = false
         when (purpose) {
             ListenFor.MESSAGE -> message(text)
-            ListenFor.APPROVAL, ListenFor.CONFIRM -> approvalAnswer(text, purpose == ListenFor.CONFIRM)
+            ListenFor.APPROVAL, ListenFor.CONFIRM -> approvals.answer(text, purpose == ListenFor.CONFIRM)
             ListenFor.DENY -> gates.deny(text)
             ListenFor.FILL -> gates.fill(text)
             // After a status only a stop word counts; anything else (a television) is dropped.
@@ -583,10 +663,7 @@ internal class VoiceSession(
         val v = view
         val overReply = bargedOverReply
         bargedOverReply = false
-        // A stop word said over a reply only ends the reading; while a turn runs (over its status, or after a tap) it
-        // stops the turn. Said to an idle agent it is a message like any other ("Go on or stop here?" "Stop.").
-        val stopWord = rules.stopWords && (overReply || v.running) && words.isStop(text, polite = true)
-        if (stopWord) return if (overReply) next() else gates.stopTurn()
+        if (isStopWord(text, overReply)) return if (overReply) next() else gates.stopTurn()
         when {
             // Words spoken while an open question waits answer it (the composer's rule).
             v.questionId != null -> {
@@ -614,57 +691,14 @@ internal class VoiceSession(
         }
     }
 
-    // ---------------------------------------------------------------- approvals
+    /**
+     * A stop word said over a reply only ends the reading; while a turn runs (over its status, or after a tap) it stops
+     * the turn. Said to an idle agent it is a message like any other ("Go on or stop here?" "Stop.").
+     */
+    private fun isStopWord(text: String, overReply: Boolean): Boolean =
+        rules.stopWords && (overReply || view.running) && words.isStop(text, polite = true)
 
-    private fun approvalAnswer(text: String, confirmStep: Boolean) {
-        val request = view.approval?.takeIf { it.key == approvalId }
-        // Answered on screen meanwhile, or no longer one voice may answer.
-        if (request == null || !VoiceApprovals.voiceAllowed(request, words)) return next()
-        when (VoiceApprovals.parse(text, confirmStep, words.answers)) {
-            VoiceReply.DENY -> {
-                agent.answer(request.key, false)
-                approvalId = null
-                confirming = false
-                io.speak(words.denied, SpeechKind.NOTICE) { next() }
-            }
-            VoiceReply.ALLOW -> if (!confirmStep) {
-                confirming = true
-                unclear = 0
-                io.speak(words.confirmPrompt, SpeechKind.PROMPT) { listen(ListenFor.CONFIRM) }
-            } else unclearAnswer()
-            VoiceReply.CONFIRM -> if (confirmStep) {
-                agent.answer(request.key, true)
-                approvalId = null
-                confirming = false
-                io.speak(words.allowed, SpeechKind.NOTICE) { next() }
-            } else unclearAnswer()
-            VoiceReply.UNCLEAR -> unclearAnswer()
-        }
-    }
-
-    private fun unclearAnswer() {
-        val request = view.approval?.takeIf { it.key == approvalId } ?: return next()
-        unclear++
-        if (unclear >= MAX_UNCLEAR) {
-            confirming = false
-            io.speak(words.unclearTap, SpeechKind.PROMPT) { io.phaseState.value = VoicePhase.TapApproval(request, words.notClear) }
-            return
-        }
-        val step = if (confirming) ListenFor.CONFIRM else ListenFor.APPROVAL
-        io.speak(if (confirming) words.unclearConfirm else words.unclearAgain, SpeechKind.PROMPT) { listen(step) }
-    }
-
-    private fun startApproval(request: ApprovalRequest) {
-        approvalId = request.key
-        confirming = false
-        unclear = 0
-        val reason = VoiceApprovals.tapReason(request, words)
-        if (reason != null) {
-            io.speak(VoiceApprovals.tapPrompt(request, reason, words), SpeechKind.PROMPT) { io.phaseState.value = VoicePhase.TapApproval(request, reason) }
-        } else {
-            io.speak(VoiceApprovals.askPrompt(request, words), SpeechKind.PROMPT) { listen(ListenFor.APPROVAL) }
-        }
-    }
+    private fun stopsNow(text: String): Boolean = isStopWord(text, bargedOverReply)
 
     // ---------------------------------------------------------------- a coding agent's queue and blocks
 
@@ -698,7 +732,7 @@ internal class VoiceSession(
             block != null && block != previous.blocked -> showBlock(block)
             cleared -> {
                 blockShown = null
-                next()
+                goOn()
             }
             else -> return false
         }
@@ -706,6 +740,7 @@ internal class VoiceSession(
     }
 
     private fun showBlock(block: VoiceBlock) {
+        turn.keep()
         io.silence()
         awaitingReply = false
         owed = null
@@ -727,10 +762,10 @@ internal class VoiceSession(
         val v = view
         val approval = v.approval
         if (approval != null) {
-            if (approvalId != approval.key) return startApproval(approval)
+            if (approvals.key != approval.key) return approvals.start(approval)
             // Already handled: a tap-only request waits for the tap.
             VoiceApprovals.tapReason(approval, words)?.let { io.phaseState.value = VoicePhase.TapApproval(approval, it) } ?: run {
-                if (phaseNow !is VoicePhase.TapApproval) listen(if (confirming) ListenFor.CONFIRM else ListenFor.APPROVAL)
+                if (phaseNow !is VoicePhase.TapApproval) listen(approvals.step)
             }
             return
         }
@@ -791,6 +826,7 @@ internal class VoiceSession(
             !io.front -> pause(words.pausedBehind, PauseCause.BEHIND)
             // Never a microphone for an agent that can't take a message.
             block != null -> showBlock(block)
+            purpose == ListenFor.MESSAGE -> turn.open()
             else -> io.openMic(purpose)
         }
     }
@@ -808,7 +844,7 @@ internal class VoiceSession(
     /** What a barge-in during [p] listens for: over a gate's prompt, a no or an answer to fill in, never a message. */
     private fun purposeAfter(p: VoicePhase.Speaking): ListenFor = when {
         p.kind != SpeechKind.PROMPT -> ListenFor.MESSAGE
-        approvalId != null -> if (confirming) ListenFor.CONFIRM else ListenFor.APPROVAL
+        approvals.key != null -> approvals.step
         gates.key != null -> view.gate?.takeIf { it.key == gates.key }?.let(::gatePurpose) ?: ListenFor.DENY
         else -> ListenFor.MESSAGE
     }
@@ -837,6 +873,9 @@ internal class VoiceSession(
     companion object {
         /** Listening with nothing heard for this long (after the last words or reply) turns the microphone off until a tap. */
         const val SILENCE_END_MS = 30_000L
+
+        /** How often [tick] runs: a message goes at most this much after its pause. */
+        const val TICK_MS = 250L
 
         /** A spoken status at most this often. */
         const val STATUS_GAP_MS = 15_000L

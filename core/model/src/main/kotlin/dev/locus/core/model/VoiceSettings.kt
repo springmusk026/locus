@@ -16,6 +16,8 @@ data class VoiceSettings(
     val spokenStatus: Boolean = true,
     /** In voice mode, speaking while Locus talks stops it and starts listening (tapping always does). */
     val interruptByVoice: Boolean = true,
+    /** In voice mode, when what the user says is sent. */
+    val pause: VoicePause = VoicePause.LONGER,
     /** A voice from one of the user's providers instead of the phone's. */
     val own: OwnVoice = OwnVoice(),
 ) {
@@ -33,6 +35,19 @@ data class VoiceSettings(
         const val MIN_RATE = 0.5f
         const val MAX_RATE = 2.0f
     }
+}
+
+/** Settings → Voice → "When to send" (docs/design/voice-mode.md, "Pausing to think"). Approval answers never wait. */
+@Serializable
+enum class VoicePause {
+    /** As soon as the phone's speech recognizer takes a pause for the end. */
+    QUICK,
+
+    /** After a few seconds of silence: what is said after a shorter pause joins the same message. */
+    LONGER,
+
+    /** Only when the user taps. */
+    TAP,
 }
 
 /**

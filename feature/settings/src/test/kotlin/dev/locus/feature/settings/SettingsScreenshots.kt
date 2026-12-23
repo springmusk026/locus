@@ -1153,7 +1153,7 @@ class SettingsScreenshots : ScreenshotTest() {
         val pm = org.robolectric.Shadows.shadowOf(context.packageManager)
         pm.addServiceIfNotPresent(service)
         pm.addIntentFilterForService(service, android.content.IntentFilter(android.speech.RecognitionService.SERVICE_INTERFACE))
-        snap("settings-voice-system-recognizer", heightDp = 1000) {
+        snap("settings-voice-system-recognizer", heightDp = 1800) {
             VoiceSettingsPage(VoiceSettings(speechRate = 0.8f, interruptByVoice = false, spokenStatus = false), onBack = {}, onChange = {})
         }
     }

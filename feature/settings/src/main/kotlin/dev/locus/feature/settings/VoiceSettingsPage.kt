@@ -10,6 +10,7 @@ import android.os.Build
 import android.speech.SpeechRecognizer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +40,7 @@ import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.RadioRow
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
@@ -49,6 +51,7 @@ import dev.locus.core.llm.SpeechException
 import dev.locus.core.llm.SpeechProblem
 import dev.locus.core.model.OwnVoice
 import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.VoicePause
 import dev.locus.core.model.VoiceSettings
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -205,6 +208,7 @@ internal fun VoiceSettingsPage(voice: VoiceSettings, onBack: () -> Unit, onChang
                 )
             }
         }
+        pauseSection(voice.pause, anyRecognizer) { pause -> onChange { it.copy(pause = pause) } }
         item {
             SectionNote(
                 stringResource(
@@ -219,3 +223,34 @@ internal fun VoiceSettingsPage(voice: VoiceSettings, onBack: () -> Unit, onChang
         }
     }
 }
+
+/** When what is said in voice mode goes: at the first pause, after a longer one, or at a tap (docs/design/voice-mode.md, "Pausing to think"). */
+private fun LazyListScope.pauseSection(pause: VoicePause, enabled: Boolean, onChange: (VoicePause) -> Unit) {
+    item { SectionLabel(stringResource(R.string.settings_voice_pause_title), SectionPadding) }
+    item {
+        CardGroup {
+            VoicePause.entries.forEachIndexed { i, choice ->
+                if (i > 0) GroupDivider()
+                RadioRow(
+                    stringResource(choice.title), selected = choice == pause, onSelect = { onChange(choice) },
+                    subtitle = stringResource(choice.subtitle), subtitleMaxLines = Int.MAX_VALUE, enabled = enabled,
+                )
+            }
+        }
+    }
+    item { SectionNote(stringResource(R.string.settings_voice_pause_note), NotePadding) }
+}
+
+private val VoicePause.title: Int
+    get() = when (this) {
+        VoicePause.QUICK -> R.string.settings_voice_pause_quick_title
+        VoicePause.LONGER -> R.string.settings_voice_pause_longer_title
+        VoicePause.TAP -> R.string.settings_voice_pause_tap_title
+    }
+
+private val VoicePause.subtitle: Int
+    get() = when (this) {
+        VoicePause.QUICK -> R.string.settings_voice_pause_quick_subtitle
+        VoicePause.LONGER -> R.string.settings_voice_pause_longer_subtitle
+        VoicePause.TAP -> R.string.settings_voice_pause_tap_subtitle
+    }

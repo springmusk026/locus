@@ -43,6 +43,7 @@ import dev.locus.core.data.acp.ExternalQuestion
 import dev.locus.core.data.acp.ExternalTranscript
 import dev.locus.core.data.acp.ExternalWhere
 import dev.locus.core.designsystem.LocusTheme
+import dev.locus.core.model.VoicePause
 import dev.locus.core.model.VoiceSettings
 import dev.locus.feature.chat.voice.VoiceEars
 import dev.locus.feature.chat.voice.VoiceEngine
@@ -149,7 +150,7 @@ class AgentVoiceUiTest {
         val state = ExternalChatState(phase = ExternalPhase.Working(1), transcript = transcript, permissions = listOf(permission))
         val actions = ExternalChatActions(onAnswer = { id, option -> answers += id to option })
         val mouth = Mouth()
-        val s = VoiceSession(Ears(), mouth, agentVoiceAgent({ state }, actions, onSend = {}) { _, _ -> }, { 0L }, VoiceSettings(spokenStatus = false), rules = VoiceRules.AGENT)
+        val s = VoiceSession(Ears(), mouth, agentVoiceAgent({ state }, actions, onSend = {}) { _, _ -> }, { 0L }, VoiceSettings(pause = VoicePause.QUICK, spokenStatus = false), rules = VoiceRules.AGENT)
         s.onAgent(agentVoiceView(state, claude.name))
         s.start()
         for (said in listOf("yes", "allow", "confirm", "go ahead", "yes allow it", "allow once", "always allow")) {
@@ -197,7 +198,7 @@ class AgentVoiceUiTest {
         val actions = ExternalChatActions(questions = ExternalQuestionActions(onAnswer = { _, a -> sent += a }))
         var suggested by mutableStateOf<VoiceSuggestion?>(null)
         val mouth = Mouth()
-        val s = VoiceSession(Ears(), mouth, agentVoiceAgent({ state }, actions, onSend = {}) { _, fill -> suggested = VoiceSuggestion((suggested?.seq ?: 0) + 1, fill) }, { 0L }, VoiceSettings(spokenStatus = false), rules = VoiceRules.AGENT)
+        val s = VoiceSession(Ears(), mouth, agentVoiceAgent({ state }, actions, onSend = {}) { _, fill -> suggested = VoiceSuggestion((suggested?.seq ?: 0) + 1, fill) }, { 0L }, VoiceSettings(pause = VoicePause.QUICK, spokenStatus = false), rules = VoiceRules.AGENT)
         s.onAgent(agentVoiceView(state, claude.name))
         s.start()
         for (said in listOf("yes", "send it", "confirm", "go ahead")) {
@@ -265,7 +266,7 @@ class AgentVoiceUiTest {
             }
         }
         compose.onAllNodesWithText("Voice mode needs the microphone").assertCountEquals(0)
-        settings = VoiceSettings(autoListen = false)
+        settings = VoiceSettings(pause = VoicePause.QUICK, autoListen = false)
         compose.waitForIdle()
         compose.onAllNodesWithText("Voice mode needs the microphone").assertCountEquals(1)
     }

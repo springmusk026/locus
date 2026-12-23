@@ -1,5 +1,6 @@
 package dev.locus.feature.chat.voice
 
+import dev.locus.core.model.VoicePause
 import dev.locus.core.model.VoiceSettings
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -50,7 +51,7 @@ class VoiceAgentChatTest {
     private val mouth = Mouth()
     private val agent = Agent()
 
-    private fun session(settings: VoiceSettings = VoiceSettings(spokenStatus = false), rules: VoiceRules = VoiceRules.AGENT) =
+    private fun session(settings: VoiceSettings = VoiceSettings(pause = VoicePause.QUICK, spokenStatus = false), rules: VoiceRules = VoiceRules.AGENT) =
         VoiceSession(ears, mouth, agent, { clock }, settings, rules = rules)
 
     private fun VoiceSession.done() = spoken(mouth.lastId)
@@ -99,7 +100,7 @@ class VoiceAgentChatTest {
             val e = Ears()
             val m = Mouth()
             val a = Agent()
-            val s = VoiceSession(e, m, a, { clock }, VoiceSettings(spokenStatus = false), rules = VoiceRules.AGENT)
+            val s = VoiceSession(e, m, a, { clock }, VoiceSettings(pause = VoicePause.QUICK, spokenStatus = false), rules = VoiceRules.AGENT)
             s.onAgent(VoiceAgentView(replyKey = "r0"))
             s.start()
             s.heard("run the tests")
@@ -145,7 +146,7 @@ class VoiceAgentChatTest {
             val e = Ears()
             val m = Mouth()
             val a = Agent()
-            val s = withGate(permission, VoiceSession(e, m, a, { clock }, VoiceSettings(spokenStatus = false), rules = VoiceRules.AGENT))
+            val s = withGate(permission, VoiceSession(e, m, a, { clock }, VoiceSettings(pause = VoicePause.QUICK, spokenStatus = false), rules = VoiceRules.AGENT))
             s.spoken(m.lastId)
             val listens = e.listens
             s.hearFailed(error)
@@ -192,7 +193,7 @@ class VoiceAgentChatTest {
 
     @Test
     fun `a new permission interrupts a status, not a reply being read`() {
-        val s = session(VoiceSettings(spokenStatus = true))
+        val s = session(VoiceSettings(pause = VoicePause.QUICK, spokenStatus = true))
         s.onAgent(VoiceAgentView(replyKey = "r0"))
         s.start()
         s.heard("build it")
@@ -204,7 +205,7 @@ class VoiceAgentChatTest {
         // The reply of a turn that just ended: read to the end, then the permission.
         val e = Ears()
         val m = Mouth()
-        val t = VoiceSession(e, m, Agent(), { clock }, VoiceSettings(spokenStatus = false), rules = VoiceRules.AGENT)
+        val t = VoiceSession(e, m, Agent(), { clock }, VoiceSettings(pause = VoicePause.QUICK, spokenStatus = false), rules = VoiceRules.AGENT)
         t.onAgent(VoiceAgentView(replyKey = "r0"))
         t.start()
         t.heard("build it")
@@ -399,7 +400,7 @@ class VoiceAgentChatTest {
 
     @Test
     fun `after a spoken status the microphone opens once, for a stop word only`() {
-        val s = session(VoiceSettings(spokenStatus = true))
+        val s = session(VoiceSettings(pause = VoicePause.QUICK, spokenStatus = true))
         s.start()
         s.heard("build it")
         s.onAgent(working().copy(activity = "Running a command"))
@@ -425,7 +426,7 @@ class VoiceAgentChatTest {
 
     @Test
     fun `one stop word over a status interrupts it, unless the status says the word itself`() {
-        val s = session(VoiceSettings(spokenStatus = true))
+        val s = session(VoiceSettings(pause = VoicePause.QUICK, spokenStatus = true))
         s.start()
         s.heard("build it")
         s.onAgent(working().copy(activity = "Running a command"))
@@ -473,7 +474,7 @@ class VoiceAgentChatTest {
 
     @Test
     fun `status in a long turn is said when it changed and 45 s passed, and still working after 2 minutes`() {
-        val s = session(VoiceSettings(spokenStatus = true))
+        val s = session(VoiceSettings(pause = VoicePause.QUICK, spokenStatus = true))
         s.start()
         s.heard("build it")
         s.onAgent(working().copy(activity = "Running a command"))
@@ -499,7 +500,7 @@ class VoiceAgentChatTest {
 
     @Test
     fun `a Locus chat keeps its 15 s status gap and says no still working`() {
-        val s = session(VoiceSettings(spokenStatus = true), rules = VoiceRules())
+        val s = session(VoiceSettings(pause = VoicePause.QUICK, spokenStatus = true), rules = VoiceRules())
         s.start()
         s.heard("build it")
         s.onAgent(VoiceAgentView(running = true, activeTool = "run_command"))
@@ -582,7 +583,7 @@ class VoiceAgentChatTest {
 
     @Test
     fun `a stop word over a status still stops the turn`() {
-        val s = session(VoiceSettings(spokenStatus = true))
+        val s = session(VoiceSettings(pause = VoicePause.QUICK, spokenStatus = true))
         s.start()
         s.heard("build it")
         s.onAgent(working().copy(activity = "Running a command"))
@@ -605,7 +606,7 @@ class VoiceAgentChatTest {
     fun `while a turn runs, polite stop words stop it`() {
         for (said in listOf("please stop", "stop now", "ok, just cancel", "Okay stop it please")) {
             val a = Agent()
-            val s = VoiceSession(Ears(), Mouth(), a, { clock }, VoiceSettings(spokenStatus = false), rules = VoiceRules.AGENT)
+            val s = VoiceSession(Ears(), Mouth(), a, { clock }, VoiceSettings(pause = VoicePause.QUICK, spokenStatus = false), rules = VoiceRules.AGENT)
             s.start()
             s.heard("build it")
             s.onAgent(working())
@@ -635,7 +636,7 @@ class VoiceAgentChatTest {
         val a = Agent()
         val m = Mouth()
         val words = VoiceWords(stops = VoiceWords.STOPS + setOf("para", "detente"))
-        val s = VoiceSession(Ears(), m, a, { clock }, VoiceSettings(spokenStatus = false), words, VoiceRules.AGENT)
+        val s = VoiceSession(Ears(), m, a, { clock }, VoiceSettings(pause = VoicePause.QUICK, spokenStatus = false), words, VoiceRules.AGENT)
         s.onAgent(VoiceAgentView(replyKey = "r0"))
         s.start()
         s.heard("run the tests")

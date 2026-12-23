@@ -1389,6 +1389,11 @@
     <string name="chat_voice_tap_done">Terminei de falar</string>
     <string name="chat_voice_tap_go_on">Continuar</string>
     <string name="chat_voice_tap_talk">Falar</string>
+    <string name="chat_voice_send_now">Enviar agora</string>
+    <string name="chat_voice_goes_on_silence">Fique à vontade. Envia após alguns segundos de silêncio.</string>
+    <string name="chat_voice_goes_on_tap">Fique à vontade. Envia quando você tocar.</string>
+    <string name="chat_voice_goes_on_release">Solte para enviar.</string>
+    <string name="chat_voice_hold">Segurar para falar</string>
 
     <!-- Messages and labels built in code (ModelFit, ModelSheet) -->
     <string name="chat_sendwarning_title">%1$s não consegue processar esta mensagem</string>
@@ -2112,6 +2117,7 @@
     <string name="chat_voice_say_paused_focus">Pausado porque outro app está tocando áudio. Toque para continuar.</string>
     <string name="chat_voice_say_paused_background">Pausado enquanto o Locus estava em segundo plano. Toque para continuar.</string>
     <string name="chat_voice_say_paused_behind">Pausado enquanto outro app está na frente. O Locus continua quando você voltar.</string>
+    <string name="chat_voice_say_paused_silence">Parou de ouvir. O que você disse foi guardado. Toque para continuar.</string>
     <string name="chat_voice_say_did_not_start">O Locus não começou isso.</string>
     <string name="chat_voice_say_needs_screen">%1$s Confira o chat e toque para falar de novo.</string>
     <string name="chat_voice_say_recognizer_busy">Outro app está usando o reconhecimento de fala. Toque para tentar de novo.</string>

@@ -4,6 +4,7 @@ import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalItem
 import dev.locus.core.data.acp.ExternalPhase
 import dev.locus.core.data.acp.ExternalTranscript
+import dev.locus.core.model.VoicePause
 import dev.locus.core.model.VoiceSettings
 import dev.locus.feature.chat.voice.SpeechKind
 import dev.locus.feature.chat.voice.VoiceAgent
@@ -44,7 +45,7 @@ class AgentVoiceSessionTest {
     private val name = "Claude Code"
     private val mouth = Mouth()
 
-    private fun session(settings: VoiceSettings = VoiceSettings(spokenStatus = false)) = VoiceSession(Ears(), mouth, Agent(), { 0L }, settings, rules = VoiceRules.AGENT)
+    private fun session(settings: VoiceSettings = VoiceSettings(pause = VoicePause.QUICK, spokenStatus = false)) = VoiceSession(Ears(), mouth, Agent(), { 0L }, settings, rules = VoiceRules.AGENT)
 
     private fun view(state: ExternalChatState): VoiceAgentView = agentVoiceView(state.forScreen(), name)
 
@@ -82,7 +83,7 @@ class AgentVoiceSessionTest {
 
     @Test
     fun `a turn started from the chat while voice mode waits reads that turn's answer`() {
-        val s = session(VoiceSettings(autoListen = false, spokenStatus = false))
+        val s = session(VoiceSettings(pause = VoicePause.QUICK, autoListen = false, spokenStatus = false))
         val idle = state(ExternalItem.User("u0", "first", 0), ExternalItem.Agent("a0", "The first answer."))
         s.onAgent(view(idle))
         s.start()

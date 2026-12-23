@@ -1349,6 +1349,11 @@
     <string name="chat_voice_tap_done">Done talking</string>
     <string name="chat_voice_tap_go_on">Go on</string>
     <string name="chat_voice_tap_talk">Talk</string>
+    <string name="chat_voice_send_now">Send now</string>
+    <string name="chat_voice_goes_on_silence">Take your time. Sends after a few seconds of silence.</string>
+    <string name="chat_voice_goes_on_tap">Take your time. Sends when you tap.</string>
+    <string name="chat_voice_goes_on_release">Let go to send.</string>
+    <string name="chat_voice_hold">Hold to talk</string>
 
     <!-- Messages and labels built in code (ModelFit, ModelSheet) -->
     <string name="chat_sendwarning_title">%1$s can\'t take this message</string>
@@ -2053,6 +2058,7 @@
     <string name="chat_voice_say_paused_focus">Paused because another app is playing audio. Tap to go on.</string>
     <string name="chat_voice_say_paused_background">Paused while Locus was in the background. Tap to go on.</string>
     <string name="chat_voice_say_paused_behind">Paused while another app is in front. Locus goes on when you\'re back.</string>
+    <string name="chat_voice_say_paused_silence">Stopped listening. What you said is kept. Tap to go on.</string>
     <string name="chat_voice_say_did_not_start">Locus didn\'t start on that.</string>
     <string name="chat_voice_say_needs_screen">%1$s Check the chat, then tap to talk again.</string>
     <string name="chat_voice_say_recognizer_busy">Another app is using speech recognition. Tap to try again.</string>

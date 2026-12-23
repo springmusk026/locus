@@ -6,7 +6,9 @@ v1 is a hands-free loop on Android's own speech services: the system speech reco
 
 Code:
 - `feature/chat/.../voice/VoiceSession.kt`: the loop as a pure, single-threaded state machine (listening, sending, working, speaking, approvals, barge-in, pauses, errors), with `BargeIn` and `hearError`.
-- `feature/chat/.../voice/VoiceApprovals.kt`: which approvals voice may answer, what is said, and how answers are parsed.
+- `feature/chat/.../voice/VoiceTurn.kt`: one message joined across recognition sessions, and when it goes ([Pausing to think](#pausing-to-think)).
+- `feature/chat/.../voice/VoiceAwake.kt`: the screen staying on, the timer, and the vibration when the microphone goes off by itself.
+- `feature/chat/.../voice/VoiceApprovals.kt` and `VoiceApprovalFlow.kt`: which approvals voice may answer, what is said, and how answers are parsed.
 - `feature/chat/.../voice/AndroidVoice.kt`: the Android adapters `SystemEars` (SpeechRecognizer), `SystemMouth` (TextToSpeech) and `VoiceFocus` (audio focus).
 - `feature/chat/.../voice/VoiceModeScreen.kt`: the full-screen UI, the microphone permission, and `voiceView` (chat state to loop input).
 - `SpeechText.forVoice` (feature/chat): the reply as voice mode says it.
@@ -28,7 +30,7 @@ Each item says what the source says and what Locus does with it. Quotes are from
 - [`RecognizerIntent.EXTRA_PREFER_OFFLINE`](https://developer.android.com/reference/android/speech/RecognizerIntent) (API 23): "indicate whether to only use an offline speech recognition engine … Depending on the recognizer implementation, these values may have no effect." `EXTRA_PARTIAL_RESULTS`: "The server may ignore a request for partial results in some or all cases." `EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS`: "it is extremely rare you'd want to specify this value", generally only with `EXTRA_SEGMENTED_SESSION` (API 33).
 - [`RecognitionListener`](https://developer.android.com/reference/android/speech/RecognitionListener): `onPartialResults` "may be called zero, one or multiple times"; `onRmsChanged`: "There is no guarantee that this method will be called."
 
-Locus: one recognition session per turn, never a continuous stream. It uses the on-device recognizer on API 31+ when `isOnDeviceRecognitionAvailable` says there is one. Otherwise it uses the system recognizer with `EXTRA_PREFER_OFFLINE`. If the on-device one reports a language error, Locus falls back to the system recognizer. If offline-only fails with a language or network error, Locus drops the offline request. Each fallback changes the engine line on screen. Partial results and the level are shown when the recognizer sends them; the screen works without either. Locus doesn't set the silence length and lets the recognizer end the turn. `triggerModelDownload` is left for later (see below).
+Locus: one recognition session after another while someone is talking, never a stream left open. It uses the on-device recognizer on API 31+ when `isOnDeviceRecognitionAvailable` says there is one. Otherwise it uses the system recognizer with `EXTRA_PREFER_OFFLINE`. If the on-device one reports a language error, Locus falls back to the system recognizer. If offline-only fails with a language or network error, Locus drops the offline request. Each fallback changes the engine line on screen. Partial results and the level are shown when the recognizer sends them; the screen works without either. For a message it asks for a longer silence and for parts, as hints only ([Pausing to think](#pausing-to-think)); for approval answers it sets neither and the recognizer ends the turn. `triggerModelDownload` is left for later (see below).
 
 ### TextToSpeech
 
@@ -70,12 +72,47 @@ Locus: barge-in by tap always works: tapping the circle while Locus talks stops 
 
 `VoiceSession` is pure. `SystemEars`, `SystemMouth` and `VoiceFocus` call it on the main thread, and tests drive it with fakes and a fake clock.
 
-1. **Listen.** The microphone is on only in the Listening phase, and only then does the screen show "Microphone on". The live level (from `onRmsChanged`) scales the circle, and the partial transcript shows under it.
+1. **Listen.** The microphone is on only in the Listening phase, and only then does the screen show "Microphone on". The live level (from `onRmsChanged`) scales the circle, and the partial transcript shows under it, with when it goes and **Send now**. When the message is whole is [below](#pausing-to-think).
 2. **Send.** What was heard goes through the chat's own `send`, the same call the composer makes. It uses the same model, tools, approvals, budget, taint and prompt cache, and the message appears in the chat. Send warnings (the model can't take it) and heat holds stop voice mode with "Check the chat"; Android 17's local-network prompt runs as for typing. If no run starts within 10 s, voice mode says so.
 3. **Work.** The circle breathes and the title says what the agent is doing (`toolActivity`). With spoken status on, the first tool is said ("Working on it. Running a command.") and later changes at most every 15 s. The mic stays off while the agent works. `SpeechRecognizer` isn't meant for continuous listening, and an open mic during a long task costs battery and privacy. Tapping the circle opens it for one turn.
 4. **Mid-task notes.** Anything said while the agent works goes through the same `send`. The runner queues it for the next step boundary, like typing in the composer (#55). Voice mode says "Got it. Locus will read that after this step." An open `ask_user` question is read aloud, with its options, and the next thing said answers it.
 5. **Speak.** When the run ends, the chat's latest reply is spoken by `SpeechText.forVoice`. It uses read-aloud's filter (no Markdown, thinking, links spelled out, code or tables), drops the "Code block." and "Table." markers, and stops near 900 characters at a sentence end with "The rest is on the screen." Narration between steps and tool calls are separate chat items and are never spoken. A run that ends with an error says the error. If the reply doesn't reach the chat within 4 s of the run ending, voice mode says so.
 6. **Again.** With "Listen after each reply" on (the default), it listens again. Otherwise it waits for a tap.
+
+## Pausing to think
+
+Status: built 2026-12-23 (#838), tested on virtual time; *not tried on a phone*.
+
+A recognizer ends its session at the first pause, after a second or two, and voice mode used to send whatever it had. Now `VoiceTurn` joins the sessions, and Settings → Voice → **When to send** says when the message is whole:
+
+| Setting | The message goes |
+|---|---|
+| When I pause | When the recognizer ends its session, as before |
+| After a longer pause (default) | 4 s after the last new word |
+| When I tap | Only at a tap |
+
+With any of them **Send now** or a tap on the circle sends at once, and holding the circle sends when it is let go, however long the pauses. Approval answers, a coding agent's permissions and questions, and the short session for a stop word are outside this: they end with the recognizer's session, so a "no" can't be joined to later words. A stop word said alone acts at once.
+
+### What the recognizer honours (read 2026-12-23)
+
+- [`RecognizerIntent`](https://developer.android.com/reference/android/speech/RecognizerIntent) has three lengths: `EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS`, `…POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS` and `…MINIMUM_LENGTH_MILLIS`. All say "depending on the recognizer implementation, these values may have no effect" and "certain values may cause undesired or unexpected results". Developers report them ignored ([a plugin's issue](https://www.github.com/pbakondy/cordova-plugin-speechrecognition/issues/113): 10 s asked, 2 to 3 s given); those reports are old, and nothing current was found either way.
+- `EXTRA_SEGMENTED_SESSION` (API 33) gives results in parts through [`onSegmentResults`](https://developer.android.com/reference/android/speech/RecognitionListener) in one open session, ended by `onEndOfSegmentedSession`. It too "may have no effect".
+- `onPartialResults` "may be called zero, one or multiple times".
+
+So Locus asks for both with a message, because a recognizer that listens keeps the microphone open through the pause, and works the same without: every session's end is only the end of a part.
+
+### Rules
+
+- **The pause counts from the last new word** (partial results), not from the session's end, so a slow or a patient recognizer doesn't add to it. 4 s leaves room for a 3 s pause.
+- **Between two sessions** the next one starts in the same callback, but the microphone is closed for a moment and a word said right then can be lost. Only a recognizer with segmented sessions avoids that.
+- **Someone who starts again just before the time is up** isn't cut off: the recognizer's words come first. A sound that is no word holds the message for at most 10 s. A recognizer that reports neither sounds nor partials is asked for its last words before the message goes.
+- **No words lost**: a session that ends with "no match" after showing words keeps the shown ones. "Busy" between sessions is tried again after 250 ms.
+- **Never twice**: once a message goes the recognizer is cancelled and what it still says is dropped, also when a new session has started meanwhile (`SystemEars.stale`). A recognizer that repeats its earlier parts in the final result isn't added again.
+- **No endless listening**: in "When I tap", 30 s without a word turns the microphone off. So does one message of 5 minutes (a television). A session with no new words for 60 s is ended. The words are kept on screen, nothing is sent, and a tap goes on. The phone vibrates when the microphone goes off by itself (Android's touch feedback setting turns that off).
+
+### The screen stays on
+
+Voice mode listens only while it is visible, so the screen going off ended the conversation. `KeepScreenOn` uses Compose's [`Modifier.keepScreenOn`](https://developer.android.com/develop/background-work/background-tasks/awake/screen-on) (read 2026-12-23), which "keeps the screen on only while your app's window is visible" and needs no permission. It is there while voice mode listens or talks, and for up to 10 minutes while the agent only works. It is gone when voice mode waits for a tap, is paused, failed or ended, and the phone's own timeout applies again. In a pocket nothing is said, so the microphone and then the screen go off after 30 s. Reading aloud with the phone locked is #839.
 
 ## Approvals by voice
 
@@ -193,6 +230,7 @@ The answer is only audio: no tokens and no price, and services charge by charact
 - **End voice mode**: the big button at the bottom, the close icon or Back. The agent's task goes on in the chat.
 - **Silence**: after 30 s of listening with nothing heard, counted from the last thing said or the last reply, the microphone goes off and voice mode shows "Didn't hear anything. Tap to talk" until a tap. It never stops listening this way while the agent works. When the recognizer gives up without a reason (`ERROR_CLIENT`), voice mode shows the same message.
 - **Audio focus**: see above. A call pauses, and voice mode goes on when the call ends.
+- **Half-said messages**: a call, another app in front, leaving, a failure or a rotation keeps what was said and not sent. It shows again when listening goes on, and goes only with more words or a tap.
 - **Background**: leaving the screen pauses; a tap goes on.
 - **Another app in front** (split screen, a desktop window, another app's activity over Locus): Locus stays on screen and resumed, but it isn't the top resumed activity, so voice mode pauses ("Paused while another app is in front"): the microphone and the voice both stop. It goes on by itself when Locus is in front again, and a reply that was cut off is read again from the start. A tap to talk made meanwhile is kept: once Locus is in front the reply that was cut off is read first, as it would be without the tap, and then the microphone opens (a tap during that reading cuts it short, as any barge-in does). Pausing the voice too, rather than letting it finish, keeps one rule (nothing of voice mode runs while another app is in front) and needs no second kind of half-paused state. The signal is `Activity.onTopResumedActivityChanged` (`AppInFront` in core/designsystem, set by `MainActivity`), not window focus, which Locus's own sheets and dialogs also take. Below Android 10 only the app in front is resumed, so it follows resume and pause there. Waiting for a tap already (after a silence, a failure, an approval only a tap answers), voice mode doesn't pause: it stays as it was, the microphone stays off when Locus is in front again, and the approval isn't read again; a reply or question that arrives meanwhile waits behind a pause and is said once Locus is in front. A pause that needs a tap (another app's music, the background) stays one when Locus comes back to the front (docs/design/adaptive-ready-tier3.md, T-Multi-Window_Resources).
 - **Errors**: "busy" retries once. Missing permission, network-only recognizers, missing languages and a TTS engine that can't speak stop the loop with the reason. A tap tries again.
@@ -234,6 +272,7 @@ A match is said as the app's word for "a secret" (`agent_voice_secret`, also in 
 - **Listen after each reply** (on).
 - **Say what it's doing** (on): spoken status.
 - **Interrupt by speaking** (on). Turn it off if a speaker setup keeps hearing itself.
+- **When to send**: when I pause, after a longer pause (the default), or when I tap ([Pausing to think](#pausing-to-think)).
 
 ## Later (out of scope for v1)
 
@@ -278,4 +317,10 @@ Plan (roadmap "On-device speech"): swap `SystemEars` for sherpa-onnx streaming A
 - [ ] Settings → Voice: speed changes read-aloud and voice mode. On Android 17 the volume keys during a reply change the Assistant volume.
 - [ ] Settings → Voice → Your own voice, with a speech server you use: Play a sample. Then a wrong model name, a wrong key and airplane mode: each says what's wrong.
 - [ ] Read a long reply aloud with it: no long gaps, the speed applies, Stop and a phone call silence it at once. In voice mode, interrupt it by a tap and by speaking.
+- [ ] With a 30 s screen timeout, talk for two minutes with several 3 s pauses: the screen stays on and one message goes, about 4 s after the last word. Note any word lost right after a pause.
+- [ ] Say half a sentence and tap Send now: it goes at once, and only once.
+- [ ] Hold the circle, talk with long pauses, let go: it goes then. Try it also with "When I tap".
+- [ ] With "When I tap", say something and wait 30 s: the phone vibrates and shows the words; tap, add more, tap.
+- [ ] Leave voice mode at "Tap to talk", and on a pause: the screen goes off by the phone's own timeout.
+- [ ] Say "no" to an approval: it is answered as quickly as before.
 - [ ] Turn on airplane mode in the middle of a reply: the phone's voice goes on with the next piece, and one message says why.

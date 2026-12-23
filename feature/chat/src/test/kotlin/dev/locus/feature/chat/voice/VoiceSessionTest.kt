@@ -3,6 +3,7 @@ package dev.locus.feature.chat.voice
 import dev.locus.core.agent.ApprovalFlag
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.model.ToolRisk
+import dev.locus.core.model.VoicePause
 import dev.locus.core.model.VoiceSettings
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -41,7 +42,7 @@ class VoiceSessionTest {
     private val mouth = Mouth()
     private val agent = Agent()
 
-    private fun session(settings: VoiceSettings = VoiceSettings(spokenStatus = false)) =
+    private fun session(settings: VoiceSettings = VoiceSettings(pause = VoicePause.QUICK, spokenStatus = false)) =
         VoiceSession(ears, mouth, agent, { clock }, settings)
 
     private fun approval(id: String = "c1", flags: Set<ApprovalFlag>? = emptySet(), note: String? = null) =
@@ -72,7 +73,7 @@ class VoiceSessionTest {
 
     @Test
     fun `with auto-listen off it waits for a tap after the reply`() {
-        val s = session(VoiceSettings(autoListen = false, spokenStatus = false))
+        val s = session(VoiceSettings(pause = VoicePause.QUICK, autoListen = false, spokenStatus = false))
         s.start()
         assertEquals(VoicePhase.Idle(VoiceWords().tapToTalk), s.phase.value)
         s.tap()
@@ -161,7 +162,7 @@ class VoiceSessionTest {
 
     @Test
     fun `barge-in by voice can be switched off`() {
-        val s = session(VoiceSettings(interruptByVoice = false, spokenStatus = false))
+        val s = session(VoiceSettings(pause = VoicePause.QUICK, interruptByVoice = false, spokenStatus = false))
         s.start()
         s.heard("hi")
         s.onAgent(VoiceAgentView(running = true))
@@ -187,7 +188,7 @@ class VoiceSessionTest {
 
     @Test
     fun `spoken status says what tools run, not too often`() {
-        val s = session(VoiceSettings(spokenStatus = true))
+        val s = session(VoiceSettings(pause = VoicePause.QUICK, spokenStatus = true))
         s.start()
         s.heard("build it")
         s.onAgent(VoiceAgentView(running = true, activeTool = "run_command"))
@@ -257,7 +258,7 @@ class VoiceSessionTest {
             val e = Ears()
             val m = Mouth()
             val a = Agent()
-            val s = VoiceSession(e, m, a, { clock }, VoiceSettings(spokenStatus = false))
+            val s = VoiceSession(e, m, a, { clock }, VoiceSettings(pause = VoicePause.QUICK, spokenStatus = false))
             s.start()
             s.onAgent(VoiceAgentView(running = true, approval = request))
             assertTrue("Tap Allow or Deny" in m.lastText, m.lastText)
@@ -531,7 +532,7 @@ class VoiceSessionTest {
     @Test
     fun `a reply that arrives while another app is in front waits for Locus, and then is said`() {
         // Waiting for a tap, behind another app; a task started in the chat finishes meanwhile.
-        val s = session(VoiceSettings(autoListen = false, spokenStatus = false))
+        val s = session(VoiceSettings(pause = VoicePause.QUICK, autoListen = false, spokenStatus = false))
         s.start()
         s.inFront(false)
         assertEquals(VoicePhase.Idle(VoiceWords().tapToTalk), s.phase.value)
@@ -547,7 +548,7 @@ class VoiceSessionTest {
 
     @Test
     fun `a tap made before Locus is in front listens once it is`() {
-        val s = session(VoiceSettings(autoListen = false, spokenStatus = false))
+        val s = session(VoiceSettings(pause = VoicePause.QUICK, autoListen = false, spokenStatus = false))
         s.start()
         s.inFront(false)
         s.tap()
@@ -561,7 +562,7 @@ class VoiceSessionTest {
     @Test
     fun `a tap made behind another app while a reply waits listens after the reply is said`() {
         // #706: the reply cut off by another app in front was said again, and the tap was forgotten.
-        val s = session(VoiceSettings(autoListen = false, spokenStatus = false))
+        val s = session(VoiceSettings(pause = VoicePause.QUICK, autoListen = false, spokenStatus = false))
         s.start()
         s.inFront(false)
         s.onAgent(VoiceAgentView(running = true))
@@ -579,7 +580,7 @@ class VoiceSessionTest {
 
     @Test
     fun `a reply cut off while speaking, then a tap behind another app, is said again and then listens`() {
-        val s = session(VoiceSettings(autoListen = false, spokenStatus = false))
+        val s = session(VoiceSettings(pause = VoicePause.QUICK, autoListen = false, spokenStatus = false))
         s.start()
         s.tap()
         s.heard("hi")
@@ -601,7 +602,7 @@ class VoiceSessionTest {
 
     @Test
     fun `without a tap, a reply said again after another app was in front still waits for one`() {
-        val s = session(VoiceSettings(autoListen = false, spokenStatus = false))
+        val s = session(VoiceSettings(pause = VoicePause.QUICK, autoListen = false, spokenStatus = false))
         s.start()
         s.inFront(false)
         s.onAgent(VoiceAgentView(running = true))
