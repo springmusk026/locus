@@ -2664,4 +2664,5 @@
     <string name="chat_projecteditor_delete_backups">它的对话会保留它的备用模型设置。它的定时任务将使用你平常的备用模型。</string>
     <string name="chat_backup_change_project">你可以在项目设置中更改。</string>
     <string name="chat_backup_change_chat">你可以在此对话的选项中更改。</string>
+    <string name="chat_own_voice_failed">%1$s 改用手机的语音。</string>
 </resources>

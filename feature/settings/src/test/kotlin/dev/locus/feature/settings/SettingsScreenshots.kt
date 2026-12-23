@@ -1158,6 +1158,26 @@ class SettingsScreenshots : ScreenshotTest() {
         }
     }
 
+    // The user's own voice (docs/design/voice-mode.md, "Your own voice"): set up, nothing to choose from, playing, refused.
+
+    private val speechProviders = listOf(
+        dev.locus.core.model.ProviderConfig("s", "Speech at home", dev.locus.core.model.ApiFormat.OPENAI_CHAT, "http://192.168.1.10:8880/v1", "kokoro", requiresKey = false),
+        dev.locus.core.model.ProviderConfig("r", "OpenRouter", dev.locus.core.model.ApiFormat.OPENAI_CHAT, "https://openrouter.ai/api/v1", "x"),
+    )
+    private val ownVoice = dev.locus.core.model.OwnVoice(on = true, providerId = "s", model = "kokoro", voice = "af_bella")
+
+    private fun snapOwnVoice(name: String, own: dev.locus.core.model.OwnVoice = ownVoice, ui: OwnVoiceUi) = snap(name, heightDp = 3000) {
+        VoiceSettingsPage(VoiceSettings(own = own), onBack = {}, onChange = {}, own = ui)
+    }
+
+    @Test fun ownVoicePlayed() = snapOwnVoice("settings-voice-own", ui = OwnVoiceUi(speechProviders, VoiceSample.Played))
+    @Test fun ownVoicePlaying() = snapOwnVoice("settings-voice-own-playing", ui = OwnVoiceUi(speechProviders, VoiceSample.Playing))
+    @Test fun ownVoiceEmpty() = snapOwnVoice("settings-voice-own-empty", dev.locus.core.model.OwnVoice(on = true), OwnVoiceUi())
+    @Test fun ownVoiceFailed() = snapOwnVoice(
+        "settings-voice-own-failed",
+        ui = OwnVoiceUi(speechProviders, VoiceSample.Failed(dev.locus.core.llm.SpeechProblem.REFUSED, "Speech at home: voice af_bela not found")),
+    )
+
     // Import chats from ChatGPT or Claude (docs/design/import-chats.md): the page's entry and outcome, then each step of the sheet.
 
     private fun backupWithImport(importState: ImportChatsUiState) = @androidx.compose.runtime.Composable {

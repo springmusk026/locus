@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -22,11 +23,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.data.repository.SettingsRepository
+import dev.locus.core.data.speech.OwnVoiceSpeech
+import dev.locus.core.data.speech.SpeechPlayer
 import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
@@ -40,7 +45,13 @@ import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
+import dev.locus.core.llm.SpeechException
+import dev.locus.core.llm.SpeechProblem
+import dev.locus.core.model.OwnVoice
+import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.VoiceSettings
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -50,17 +61,60 @@ import javax.inject.Inject
 
 /** Settings → Voice: read-aloud speed and voice mode (docs/design/voice-mode.md). */
 @HiltViewModel
-class VoiceSettingsViewModel @Inject constructor(private val settings: SettingsRepository) : ViewModel() {
-    val voice: StateFlow<VoiceSettings> = settings.settings.map { it.voice }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VoiceSettings())
+class VoiceSettingsViewModel @Inject constructor(
+    private val settings: SettingsRepository,
+    private val speech: OwnVoiceSpeech,
+    private val player: SpeechPlayer,
+) : ViewModel() {
+    /** Null until read: the name fields start from what is saved. */
+    val voice: StateFlow<VoiceSettings?> = settings.settings.map<_, VoiceSettings?> { it.voice }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun update(transform: (VoiceSettings) -> VoiceSettings) = viewModelScope.launch { settings.setVoice(transform) }
+    /** The providers the user's own voice can speak through. */
+    val providers: StateFlow<List<ProviderConfig>> = settings.settings.map { s -> s.providers.filter(OwnVoice::canSpeak) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val sampleState = MutableStateFlow<VoiceSample>(VoiceSample.Idle)
+    internal val sample: StateFlow<VoiceSample> = sampleState
+    private var playing: Job? = null
+
+    /** A change ends the sample and its result: they were about the voice before it. */
+    fun update(transform: (VoiceSettings) -> VoiceSettings) {
+        stopSample()
+        viewModelScope.launch { settings.setVoice(transform) }
+    }
+
+    /** Says [text] with the own voice as saved, once, never with the phone's: a failure is the answer. */
+    fun playSample(text: String) {
+        stopSample()
+        sampleState.value = VoiceSample.Playing
+        playing = viewModelScope.launch {
+            val voice = settings.current().voice
+            sampleState.value = try {
+                player.play(speech.audio(voice.own, text), voice.rate)
+                VoiceSample.Played
+            } catch (e: SpeechException) {
+                // Only a refusal's own words add something: the rest say it all in the app's language.
+                VoiceSample.Failed(e.problem, e.detail.takeIf { e.problem == SpeechProblem.REFUSED })
+            }
+        }
+    }
+
+    fun stopSample() {
+        playing?.cancel()
+        playing = null
+        sampleState.value = VoiceSample.Idle
+    }
 }
 
 @Composable
-internal fun VoiceRoute(onBack: () -> Unit, viewModel: VoiceSettingsViewModel = hiltViewModel()) {
+internal fun VoiceRoute(onBack: () -> Unit, onOpenModels: () -> Unit = {}, viewModel: VoiceSettingsViewModel = hiltViewModel()) {
     val voice by viewModel.voice.collectAsStateWithLifecycle()
-    VoiceSettingsPage(voice, onBack, viewModel::update)
+    val providers by viewModel.providers.collectAsStateWithLifecycle()
+    val sample by viewModel.sample.collectAsStateWithLifecycle()
+    DisposableEffect(viewModel) { onDispose { viewModel.stopSample() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.stopSample() }
+    VoiceSettingsPage(voice ?: return, onBack, viewModel::update, OwnVoiceUi(providers, sample, viewModel::playSample, viewModel::stopSample, onOpenModels))
 }
 
 /** "1.25×" for a speed. */
@@ -70,7 +124,7 @@ internal fun speedLabel(rate: Float): String {
 }
 
 @Composable
-internal fun VoiceSettingsPage(voice: VoiceSettings, onBack: () -> Unit, onChange: (transform: (VoiceSettings) -> VoiceSettings) -> Unit) {
+internal fun VoiceSettingsPage(voice: VoiceSettings, onBack: () -> Unit, onChange: (transform: (VoiceSettings) -> VoiceSettings) -> Unit, own: OwnVoiceUi = OwnVoiceUi()) {
     val context = LocalContext.current
     val onDevice = remember { Build.VERSION.SDK_INT >= 31 && runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false) }
     val anyRecognizer = remember { SpeechRecognizer.isRecognitionAvailable(context) }
@@ -108,6 +162,7 @@ internal fun VoiceSettingsPage(voice: VoiceSettings, onBack: () -> Unit, onChang
                 )
             }
         }
+        ownVoiceSection(voice.own, own) { change -> onChange { it.copy(own = change(it.own)) } }
         item { SectionLabel(stringResource(R.string.settings_voice_mode_section), SectionPadding) }
         // No recognizer: voice mode can't listen, so its switches are off limits and one line says why.
         if (!anyRecognizer) {

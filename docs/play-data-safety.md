@@ -38,6 +38,8 @@ Every row below is: **collected** Yes, **shared** No, **processed ephemerally** 
 
 **Contacts is an addition to the decided list.** The code sends a picked contact to the model as a tool result, so it is declared. The user picks it in the system picker and Locus holds no READ_CONTACTS.
 
+**Your own voice** (Settings → Voice, off by default, #897) sends the text Locus reads aloud to a provider the user chooses, to be spoken: replies, and in voice mode status lines, questions and approval prompts, without the credentials Locus recognizes. It adds no data type: the text is *Messages → Other in-app messages*, already declared above, but the provider can be a different one from the chat's. A reply can quote anything the agent read, as every model request can. No audio is recorded or sent; audio only comes back.
+
 ### Not collected
 
 | Type | Why |
