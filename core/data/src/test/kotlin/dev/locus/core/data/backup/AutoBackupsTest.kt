@@ -94,7 +94,8 @@ class AutoBackupsTest {
         override fun failed(outcome: AutoBackupOutcome, message: String?) = Unit
         override fun clear() = Unit
     }
-    private val backups by lazy { AutoBackups(store, password, work, access, alerts) }
+    private val folders: (String) -> BackupFolder = { DiskFolder(tmp.root) }
+    private val backups by lazy { AutoBackups(store, password, work, access, alerts, folders) }
 
     private suspend fun turnOn(uri: String = "content://tree/Backups"): Boolean {
         backups.beginSetup("a long backup password".toCharArray())
@@ -119,7 +120,7 @@ class AutoBackupsTest {
     @Test fun `the folder still finishes turning on after the process died while the picker was open`() = runTest {
         backups.beginSetup("a long backup password".toCharArray())
         // A new process: a new AutoBackups over the same store and saved password, nothing in memory.
-        val again = AutoBackups(store, password, work, access, alerts)
+        val again = AutoBackups(store, password, work, access, alerts, folders)
         assertTrue(again.pickedFolder("content://tree/Backups"))
         assertTrue(store.current().enabled)
         assertEquals(1, work.scheduledDays)
@@ -204,5 +205,19 @@ class AutoBackupsTest {
         assertTrue(backups.pickedFolder("content://tree/Other"))
         assertNull(store.current().lastOutcome)
         assertEquals("Other", store.settings.first().folderName)
+    }
+
+    @Test fun `what this install recorded stays through a new folder, picking the old one again and turning off and on`() = runTest {
+        turnOn()
+        val mine = listOf(autoBackupName(JAN_1))
+        store.update { it.withRecorded("content://tree/Backups", mine) }
+        assertTrue(backups.pickedFolder("content://tree/Other"))
+        assertTrue(store.current().recordedIn("content://tree/Other").isEmpty())
+        store.update { it.copy(lastOutcome = AutoBackupOutcome.FolderLost) }
+        // The same folder picked again (the same URI) carries on.
+        assertTrue(backups.pickedFolder("content://tree/Backups"))
+        backups.turnOff()
+        turnOn()
+        assertEquals(mine, store.current().recorded["content://tree/Backups"])
     }
 }

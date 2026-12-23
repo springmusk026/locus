@@ -1,0 +1,3 @@
+### Fixed
+- **Phones sharing a backup folder keep their own backups.** Automatic backups counted every automatic backup in the folder, so two phones syncing one folder deleted each other's. Now Locus counts and deletes only the backups this phone made there. Older ones it can't tell apart are left alone, and Settings says how many, with "Count them too" if no other phone uses the folder. Not yet tried on a phone. (#861)
+- **A finished automatic backup is no longer deleted as unfinished.** If Locus was closed just after an automatic backup was written, the next backup deleted it. Now Locus reads that file first and keeps it if it's whole. If it can't tell, it leaves the file. (#861)

@@ -131,18 +131,62 @@ schedule, into a folder the user picks. The code is `AutoBackupRunner` (the job)
 - **Folder.** Picked with `OpenDocumentTree`; Locus keeps a persisted read and write grant and releases the old one when
   another folder is picked. The file is created with `DocumentsContract.createDocument` in the tree's document as
   `locus-auto-YYYYMMDD-HHmmss.locusbackup` (UTC, so names sort in the order they were made), MIME
-  `application/octet-stream`. A backup that fails or is stopped part-way deletes its file. The name is stored
-  (`writing`) before the file is made and cleared once it's finished or deleted, so a file left by a process that
-  died mid-write (a restore's restart, a force stop) is deleted at the start of the next run, by that exact name and
-  only if it matches the pattern below. A missing persisted grant,
+  `application/octet-stream`. A backup that fails or is stopped part-way deletes its file. A missing persisted grant,
   or a `SecurityException`, `FileNotFoundException` or `IllegalArgumentException` from the provider, is "folder lost".
-- **Retention.** After a backup, only files whose whole name matches `locus-auto-\d{8}-\d{6}\.locusbackup` are
-  counted, and the oldest beyond the number to keep (1, 3, 5 or 10; 5 by default) are deleted (`retentionVictims`).
-  Manual backups, renamed copies and every other file are never touched. The backup just written is never deleted
-  and counts among the kept ones, even if a wrong clock dated another automatic backup later.
-- **Its own unfinished file (#855).** The file being written is noted with its folder (`writing`, `writingIn`) before it
-  is made, under a name nothing in the folder has. The next run deletes it only in that same folder: a file of that
-  name elsewhere is a synced or copied backup. A note from a version without the folder deletes nothing.
+  `BackupFolder` lists, creates, opens for reading and deletes by name; a delete the provider refuses (an exception,
+  or `false`) throws, and so does a name several files have (some cloud folders allow it): one may be another
+  phone's, so none is touched.
+- **Whose backups (#861).** `AutoBackupSettings.recorded` holds, per folder URI, the names this install made there.
+  A finished backup is added in the same `store.update` that clears `writing`, so a kill can't separate the two.
+  Two phones syncing one folder each keep their own; files from before records, or from another phone, are never
+  counted or deleted by Locus itself. Records of other folders stay when the folder changes, access is lost, or
+  automatic backups are turned off and on: the same folder (the same URI) picked again carries on. A folder with a
+  different URI starts empty, even if names match, since those may be copies the user made. The record is in
+  `auto_backup.json`, which no backup carries, so a phone restored from another's backup starts with none.
+- **Retention.** After a backup, only names that are recorded for this folder and whose whole name matches
+  `locus-auto-\d{8}-\d{6}\.locusbackup` are counted, and the oldest beyond the number to keep (1, 3, 5 or 10; 5 by
+  default) are deleted (`ownRetentionVictims`, over `retentionVictims`). Manual backups, renamed copies and every
+  other file are never touched. The backup just written is never deleted and counts among the kept ones, even if a
+  wrong clock dated another automatic backup later. A name leaves the record only once its delete worked, so a failed
+  delete is tried again at the next backup. A recorded name missing from a listing stays recorded (a synced folder
+  may list a file late). The record keeps the 100 newest names per folder (`MAX_RECORDED_PER_FOLDER`): without a cap,
+  names of files the user deleted by hand would pile up for ever. 100 is ten times the largest number to keep, and a
+  name that drops off only means Locus leaves that file alone.
+- **Taking over what is already there.** After an update, on a new phone, or for a folder reached by a new address,
+  the folder may hold automatic backups nothing proves this phone made. Settings lists the folder on IO
+  (`AutoBackupTakeOver.unrecorded`) while the section is shown, when what is recorded changes and when a run starts
+  or ends; a lost folder or a provider error shows nothing extra. When it holds unrecorded automatic backups (never
+  the file being written), a note under the card says only this phone's backups count towards the number to keep
+  and how many others are left alone, with "Count them too". That opens a `ConfirmSheet` saying to do this only if
+  no other phone saves backups to the folder, because the oldest will be deleted after the next backup so that only
+  the number to keep remain. Confirming (`countToo`) records exactly the names listed when the sheet opened that are
+  still in the folder: never a file that appeared since, never the file named in `writing`. Nothing is deleted at
+  confirm time. The action and the confirm are off while a backup runs. The "Copies to keep" text says it counts
+  this phone's backups.
+- **Its own unfinished file (#855, #861).** The file being written is noted with its folder (`writing`, `writingIn`)
+  before it is made, under a name nothing in the folder has, and the note is cleared once the file is finished or
+  deleted. A note still there at the next run is settled (`UnfinishedBackups`) before a new one is made, only in that
+  same folder, only by that exact name and only for a name of the pattern above. A file of that name elsewhere is a
+  synced or copied backup, and a note from a version without the folder deletes nothing. A process killed after
+  the file was written but before the note was cleared left a whole backup under it, which the next run used to
+  delete, so the file is now checked first:
+  - The file is gone from the folder: the note is cleared.
+  - Otherwise `UnfinishedBackupCheck` opens it, runs `BackupCrypto.open`, unlocks it with the saved password, and
+    decrypts and reads it to its end in chunks, as ManualBackup's check does. It is never held in memory.
+  - Whole: kept, recorded, note cleared, so it counts among the kept.
+  - Read to its end and not whole (empty, no header, cut off, failing authentication, or an
+    archive without its zip end record, which a failed write leaves with the encryption closed cleanly): deleted, note cleared. If the
+    folder refuses the delete, the file is left and the backup goes on.
+  - Can't tell: the password check doesn't match (the password was changed since), a newer format, the provider
+    threw while opening or reading or gave fewer bytes than it says the file has, the time limit passed, or anything unexpected. The file is left, the note
+    cleared, and the name not recorded. Nothing is deleted on doubt. The provider's stream is wrapped so its
+    `IOException`s are told apart from Tink's own for a damaged or cut-off stream. A cancel is rethrown.
+  - **Cost.** This only happens after a kill mid-run. The check stops after 2 minutes, looked at between chunks and
+    around the whole read, so a provider that blocks keeps only its own thread. A provider may block inside one open or read for longer (it downloads the file), and
+    WorkManager stops a job at about 10 minutes, so `checking` is stored before the file is opened. A later run that
+    finds it gives up: it leaves the file, clears the note and goes on with the backup. So a slow file can never
+    stop backups for good. A job stopped during the check (unplugged) gives up the same way next time.
+  - A backup that is cancelled or fails to write still discards its own file, as before.
 - **Settings and status.** In their own DataStore file, `datastore/auto_backup.json`, not in `settings.json`: a backup
   carries only `settings.json`, so a restore never brings another phone's folder or status. The last run's time and
   outcome (success, folder lost, password needed, key lost, failed with a message) show in Settings.
@@ -156,6 +200,8 @@ schedule, into a folder the user picks. The code is `AutoBackupRunner` (the job)
   error (`IOException`) or a key store that isn't ready is retried up to three attempts, then recorded as failed.
 - **Errors in Settings.** A change that can't be saved (a broken Keystore, a full disk) shows "Couldn't save the
   automatic backup settings" instead of crashing; nothing is left half-enabled.
+
+Tests: `AutoBackupRunnerTest`, `AutoBackupOwnershipTest` (two phones on one folder, settings from before records, a folder changed and back, a delete that fails then works, the cap, nothing in a backup carries the record), `AutoBackupUnfinishedTest` (whole kept and counted, cut-off and empty deleted, another password, provider errors, the time limit and a check that never ended leave the file while the new backup is made), `AutoBackupTakeOverTest`, `AutoBackupsTest`, `AutoBackupOthersTest` and `AutoBackupOthersScreenshots`.
 
 ### The saved password
 

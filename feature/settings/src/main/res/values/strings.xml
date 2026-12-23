@@ -1674,7 +1674,7 @@
     <string name="settings_auto_backup_folder">Backup folder</string>
     <string name="settings_auto_backup_folder_none">No folder chosen</string>
     <string name="settings_auto_backup_keep">Copies to keep</string>
-    <string name="settings_auto_backup_keep_note">Older automatic backups are deleted. Manual backups and other files in the folder are never touched.</string>
+    <string name="settings_auto_backup_keep_note">Counts only the automatic backups this phone made. Older ones are deleted. Manual backups and other files in the folder are never touched.</string>
     <string name="settings_auto_backup_password">Change password</string>
     <string name="settings_auto_backup_password_subtitle">Used for automatic backups from now on. Older backups keep their old password.</string>
     <string name="settings_auto_backup_last">Last automatic backup</string>
@@ -1696,6 +1696,19 @@
     <string name="settings_auto_backup_notifications_off">Notifications are off for Locus, so a failed backup shows only here.</string>
     <string name="settings_auto_backup_folder_refused">Locus couldn\'t keep access to that folder. Pick another one.</string>
     <string name="settings_auto_backup_note">Automatic backups run while the phone charges and is idle. They use the same password-encrypted file as Back up now, and leave out the workspace and saved keys. The password is kept on this phone only, under its own key, and never goes into a backup.</string>
+    <plurals name="settings_auto_backup_others">
+        <item quantity="one">Only backups made by this phone count towards the number to keep. %1$d other automatic backup in this folder is left alone.</item>
+        <item quantity="other">Only backups made by this phone count towards the number to keep. %1$d other automatic backups in this folder are left alone.</item>
+    </plurals>
+    <string name="settings_auto_backup_count_too">Count them too</string>
+    <plurals name="settings_auto_backup_count_title">
+        <item quantity="one">Count %1$d more backup?</item>
+        <item quantity="other">Count %1$d more backups?</item>
+    </plurals>
+    <plurals name="settings_auto_backup_count_message">
+        <item quantity="one">Do this only if no other phone saves backups to this folder. The oldest will be deleted after the next backup, so that only %1$d remains.</item>
+        <item quantity="other">Do this only if no other phone saves backups to this folder. The oldest will be deleted after the next backup, so that only %1$d remain.</item>
+    </plurals>
 
     <!-- Settings → Appearance -->
     <string name="settings_hub_appearance_title">Appearance</string>
