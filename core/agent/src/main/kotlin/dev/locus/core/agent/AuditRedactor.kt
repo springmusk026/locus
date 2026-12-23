@@ -57,13 +57,10 @@ class AuditRedactor(vaultValues: Collection<String> = emptyList()) {
     }
 
     private fun redactObject(obj: JsonObject): JsonObject {
-        // A form field described by its name or label: {"name": "password", "value": "…"}.
-        val sensitiveField = obj.entries.any { (k, v) ->
-            k.lowercase() in FIELD_NAME_KEYS && (v as? JsonPrimitive)?.contentOrNull?.let { SENSITIVE_FIELD.containsMatchIn(it) } == true
-        }
+        val sensitiveField = formField(obj)
         return JsonObject(
             obj.mapValues { (k, v) ->
-                if (sensitiveField && k.lowercase() in FIELD_VALUE_KEYS && v is JsonPrimitive && v.contentOrNull?.isNotEmpty() == true) {
+                if (sensitiveField && formValue(k, v)) {
                     JsonPrimitive(label(FORM_FIELD))
                 } else {
                     redact(v, k)
@@ -97,6 +94,15 @@ class AuditRedactor(vaultValues: Collection<String> = emptyList()) {
             }
         }
 
+        /** A form field described by its name or label: {"name": "password", "value": "…"}. */
+        fun formField(obj: JsonObject): Boolean = obj.entries.any { (k, v) ->
+            k.lowercase() in FIELD_NAME_KEYS && (v as? JsonPrimitive)?.contentOrNull?.let { SENSITIVE_FIELD.containsMatchIn(it) } == true
+        }
+
+        /** In a [formField]'s object: whether [value], under [key], is the field's value, which goes. */
+        fun formValue(key: String, value: JsonElement): Boolean =
+            key.lowercase() in FIELD_VALUE_KEYS && value is JsonPrimitive && value.contentOrNull?.isNotEmpty() == true
+
         private val PASSWORD_KEY = Regex("""passw|passwd|passphrase|^pass$|^pin$|^otp$|^cvv$|^cvc$|card_?number""")
         private val TOKEN_KEY = Regex("""token|secret|api_?key|apikey|private_?key|credential|signature|^sig$|^x_api_key$|session_?id""")
 
@@ -105,8 +111,8 @@ class AuditRedactor(vaultValues: Collection<String> = emptyList()) {
         private val SENSITIVE_FIELD = Regex("""(?i)passw|passcode|\bpin\b|one[- ]time|\botp\b|cvv|cvc|card ?number|security code""")
 
         // Starts only where a scheme does and reads each part once, so crafted text costs one pass (#685).
-        private val URL_PASSWORD = Regex("""((?<![a-zA-Z0-9+.\-])[a-zA-Z][a-zA-Z0-9+.\-]{0,31}+://[^/\s:@"]{0,256}+):(?!\[)([^@\s/"]{1,256}+)@""")
-        private val QUERY_SECRET = Regex(
+        internal val URL_PASSWORD = Regex("""((?<![a-zA-Z0-9+.\-])[a-zA-Z][a-zA-Z0-9+.\-]{0,31}+://[^/\s:@"]{0,256}+):(?!\[)([^@\s/"]{1,256}+)@""")
+        internal val QUERY_SECRET = Regex(
             """(?i)([?&](?:access_token|refresh_token|id_token|token|api_key|apikey|key|secret|client_secret|sig|signature|password|pass|auth|code|session|sid|x-amz-signature|x-amz-credential)=)(?!\[)[^&#\s"]+""",
         )
     }

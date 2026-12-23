@@ -1,0 +1,152 @@
+package dev.locus.core.data.backup
+
+import androidx.sqlite.execSQL
+import dev.locus.core.database.DatabaseBackup
+import dev.locus.core.model.Part
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.lang.management.ManagementFactory
+import kotlin.random.Random
+import kotlin.test.assertTrue
+
+/**
+ * What a backup without keys costs (#847), on a made-up database of [CHATS] chats of 20 messages each: prose, code, tool
+ * calls and results of several KB, Anthropic raw payloads with thinking, Activity rows; one chat in [KEY_EVERY] with a
+ * key typed into it, and a second run with no key at all. Prints file sizes, seconds per step and the heap's peak.
+ * Out of the normal run: `LOCUS_BACKUP_BENCH=1` turns it on (`--rerun` so Gradle runs it again).
+ */
+class NoKeysBackupBenchTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private val chats = System.getenv("LOCUS_BACKUP_BENCH_CHATS")?.toIntOrNull() ?: CHATS
+
+    @Test
+    fun `cost of a backup without keys, with keys planted and without any`() {
+        assumeTrue("set LOCUS_BACKUP_BENCH=1 to run", System.getenv("LOCUS_BACKUP_BENCH") != null)
+        val report = StringBuilder("Backup without keys, $chats chats x 20 messages, heap max ${Runtime.getRuntime().maxMemory() / MB} MB\n")
+        for (planted in listOf(true, false)) report.append(run(planted))
+        println(report)
+        File("build/bench-847.txt").writeText(report.toString())
+    }
+
+    private fun run(planted: Boolean): String {
+        val live = File(tmp.newFolder(), "locus.db")
+        val fixture = ChatsFixture(live)
+        generate(fixture, planted)
+        fixture.db.execSQL("PRAGMA wal_checkpoint(TRUNCATE)")
+        fixture.close()
+        val scratch = tmp.newFolder()
+        val snapshot = File(scratch, DatabaseBackup.NAME)
+        val heap = HeapPeak()
+        val snapMs = timed { DatabaseBackup.snapshotFile(live, snapshot) }
+        val snapshotBytes = snapshot.length()
+        val copy = File(scratch, "copy.db").also { snapshot.copyTo(it) }
+        val withKeysZipMs = timed { zip(copy, File(scratch, "with.locusbackup")) }
+        heap.reset()
+        val result = heap.during { SnapshotCleaner(emptyList()).clean(snapshot) }
+        val zipMs = timed { zip(result.file, File(scratch, "without.locusbackup")) }
+        val after = snapMs + result.cleanMs + result.rebuildMs + result.vacuumMs + zipMs
+        assertTrue(result.file.isFile)
+        return buildString {
+            appendLine(if (planted) "With a key in 1 chat in $KEY_EVERY:" else "With no key at all:")
+            appendLine("  database ${live.length() / MB} MB, snapshot ${snapshotBytes / MB} MB, cleaned ${result.file.length() / MB} MB, rows changed ${result.rows}")
+            appendLine("  snapshot ${s(snapMs)} s, clean ${s(result.cleanMs)} s, rebuild ${s(result.rebuildMs)} s, second vacuum ${s(result.vacuumMs)} s, zip+encrypt ${s(zipMs)} s")
+            appendLine("  total before (snapshot, zip+encrypt) ${s(snapMs + withKeysZipMs)} s, after ${s(after)} s")
+            appendLine("  heap peak during the clean ${heap.peak / MB} MB (at its start ${heap.start / MB} MB)")
+        }
+    }
+
+    private fun zip(db: File, out: File) {
+        val plan = BackupArchive.plan(BackupSources(db, null, tmp.newFolder(), null, vault = null))
+        val manifest = BackupManifest(appVersion = "0", appVersionCode = 1, schemaVersion = ExportedSchema.version, createdAt = 0, sections = plan.sections)
+        out.outputStream().buffered(256 * 1024).use { raw -> BackupCrypto.encrypt(raw, "correct horse battery".toCharArray(), iterations = 10_000).use { BackupArchive.write(it, plan, manifest) } }
+    }
+
+    private fun generate(f: ChatsFixture, planted: Boolean) {
+        val r = Random(847)
+        f.db.execSQL("BEGIN")
+        repeat(chats) { n ->
+            val chat = "c$n"
+            f.chat(chat, title = Text.prose(r, 6))
+            val key = if (planted && n % KEY_EVERY == 0) " my key is sk-" + "Bench" + n + "a8F3k2M9x1Lq7Wz4" else ""
+            f.message(chat, "USER", f.parts(Part.Text(Text.prose(r, 40) + key)), search = Text.prose(r, 40) + key)
+            repeat(TOOL_TURNS) { i ->
+                val call = "toolu_${n}_$i"
+                val args = """{"command":"${Text.word(r)} --verbose ${Text.word(r)}.txt"}"""
+                val raw = """[{"type":"thinking","thinking":"${Text.prose(r, 50)}","signature":"${Text.base64(r, 200)}"},{"type":"text","text":"${Text.prose(r, 20)}"},""" +
+                    """{"type":"tool_use","id":"$call","name":"run_command","input":$args}]"""
+                f.message(chat, "ASSISTANT", f.parts(Part.Text(Text.prose(r, 20)), Part.ToolCall(call, "run_command", args)), "ANTHROPIC_MESSAGES", raw, Text.prose(r, 20))
+                val output = Text.output(r, 3_000 + r.nextInt(5_000))
+                f.message(chat, "TOOL", f.parts(Part.ToolResult(call, "run_command", output)))
+                f.audit(chat, call, "run_command", args, output.take(500))
+            }
+            f.message(chat, "ASSISTANT", f.parts(Part.Text(Text.code(r))), "ANTHROPIC_MESSAGES", null, Text.prose(r, 60))
+            f.message(chat, "USER", f.parts(Part.Text(Text.prose(r, 15))), search = Text.prose(r, 15))
+            f.message(chat, "ASSISTANT", f.parts(Part.Text(Text.prose(r, 80))), "ANTHROPIC_MESSAGES", null, Text.prose(r, 80))
+            if (n % COMMIT_EVERY == 0) f.db.execSQL("COMMIT").also { f.db.execSQL("BEGIN") }
+        }
+        f.db.execSQL("COMMIT")
+    }
+
+    /** Samples the heap's use every few milliseconds while [during] runs. */
+    private class HeapPeak {
+        private val memory = ManagementFactory.getMemoryMXBean()
+        var start = 0L
+
+        @Volatile var peak = 0L
+
+        fun reset() {
+            System.gc()
+            start = memory.heapMemoryUsage.used
+            peak = start
+        }
+
+        fun <T> during(block: () -> T): T {
+            val running = java.util.concurrent.atomic.AtomicBoolean(true)
+            val sampler = Thread {
+                while (running.get()) {
+                    peak = maxOf(peak, memory.heapMemoryUsage.used)
+                    Thread.sleep(SAMPLE_MS)
+                }
+            }.apply { start() }
+            return try { block() } finally { running.set(false); sampler.join() }
+        }
+    }
+
+    private object Text {
+        private val WORDS = ("the of and to in is for that on with as it be by this are from at or an we can not have but which use when one " +
+            "file build test config server request result value change update error function return string list map item user data line").split(' ')
+
+        /** Words a pre-check can't rule out, about one word in [ANCHOR_ONE_IN]: most texts have none, long outputs often do. */
+        private val ANCHORS = listOf("token", "key", "password", "secret", "https://example.com/a", "Bearer")
+
+        fun word(r: Random) = if (r.nextInt(ANCHOR_ONE_IN) == 0) ANCHORS[r.nextInt(ANCHORS.size)] else WORDS[r.nextInt(WORDS.size)]
+
+        fun prose(r: Random, words: Int) = (0 until words).joinToString(" ") { word(r) }.replaceFirstChar { it.uppercase() } + "."
+
+        fun base64(r: Random, n: Int) = String(CharArray(n) { B64[r.nextInt(B64.length)] })
+
+        fun output(r: Random, chars: Int) = buildString { while (length < chars) append(word(r)).append(if (r.nextInt(12) == 0) "\n" else " ") }
+
+        fun code(r: Random) = "Here is the change:\n```kotlin\nfun ${word(r)}(x: Int): Int {\n    val ${word(r)} = x * 2\n    return ${word(r)}\n}\n```\n" + prose(r, 30)
+
+        private const val ANCHOR_ONE_IN = 400
+        private const val B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    }
+
+    private fun timed(block: () -> Unit): Long = System.nanoTime().let { start -> block(); (System.nanoTime() - start) / 1_000_000 }
+
+    private fun s(ms: Long) = "%.1f".format(ms / 1000.0)
+
+    private companion object {
+        const val CHATS = 5_000
+        const val KEY_EVERY = 50
+        const val TOOL_TURNS = 8
+        const val COMMIT_EVERY = 200
+        const val MB = 1024L * 1024
+        const val SAMPLE_MS = 5L
+    }
+}
