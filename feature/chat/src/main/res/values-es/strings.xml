@@ -2916,11 +2916,11 @@
     <string name="chat_backup_use_project_hint">Este proyecto: %1$s</string>
     <string name="chat_backup_none_set">Aún no tienes modelos de respaldo</string>
     <string name="chat_backup_keys_note">Otra clave de API del mismo proveedor sigue funcionando con cualquier opción: no es un modelo de respaldo.</string>
-    <string name="chat_backup_chat_note">Un cambio se aplica enseguida a cualquier cambio de modelo que aún no se haya hecho; una respuesta que ya va con un modelo de respaldo termina con él. Un chat puede limitar lo que permite su proyecto, nunca ampliarlo.</string>
+    <string name="chat_backup_chat_note">Una opción más estricta se aplica enseguida, pero una respuesta que ya va con un modelo de respaldo termina con él. Una más amplia se aplica desde el siguiente mensaje. Un chat puede limitar lo que permite su proyecto, nunca ampliarlo.</string>
     <string name="chat_projecteditor_backups">Modelos de respaldo</string>
     <string name="chat_projecteditor_backups_row">Respaldos para los chats de este proyecto</string>
     <string name="chat_projecteditor_backups_subtitle">A cuáles de tus modelos de respaldo pueden pasar los chats de este proyecto cuando su modelo no puede responder</string>
-    <string name="chat_projecteditor_backups_note">Un cambio se aplica enseguida en todos los chats del proyecto, incluidas las ejecuciones programadas, a cualquier cambio de modelo que aún no se haya hecho; una respuesta que ya va con un modelo de respaldo termina con él. Un chat puede limitarlo en sus opciones.</string>
+    <string name="chat_projecteditor_backups_note">Una opción más estricta se aplica enseguida en todos los chats del proyecto, incluidas las ejecuciones programadas, pero una respuesta que ya va con un modelo de respaldo termina con él. Una más amplia se aplica desde el siguiente mensaje. Un chat puede limitarlo en sus opciones.</string>
     <string name="chat_projecteditor_delete_backups">Sus chats conservan su ajuste de modelos de respaldo. Sus tareas programadas usarán tus modelos de respaldo habituales.</string>
     <string name="chat_backup_change_project">Puedes cambiarlo en los ajustes del proyecto.</string>
     <string name="chat_backup_change_chat">Puedes cambiarlo en las opciones de este chat.</string>

@@ -2916,11 +2916,11 @@
     <string name="chat_backup_use_project_hint">Este projeto: %1$s</string>
     <string name="chat_backup_none_set">Você ainda não tem modelos de reserva</string>
     <string name="chat_backup_keys_note">Outra chave de API do mesmo provedor continua funcionando com qualquer opção: ela não é um modelo de reserva.</string>
-    <string name="chat_backup_chat_note">Uma mudança vale na hora para qualquer troca de modelo que ainda não aconteceu; uma resposta que já está num modelo de reserva termina nele. Um chat pode restringir o que o projeto permite, nunca ampliar.</string>
+    <string name="chat_backup_chat_note">Uma opção mais restrita vale na hora, mas uma resposta que já está num modelo de reserva termina nele. Uma mais ampla vale a partir da próxima mensagem. Um chat pode restringir o que o projeto permite, nunca ampliar.</string>
     <string name="chat_projecteditor_backups">Modelos de reserva</string>
     <string name="chat_projecteditor_backups_row">Reservas para os chats deste projeto</string>
     <string name="chat_projecteditor_backups_subtitle">Para quais dos seus modelos de reserva os chats deste projeto podem mudar quando o modelo deles não consegue responder</string>
-    <string name="chat_projecteditor_backups_note">Uma mudança vale na hora em todos os chats do projeto, incluindo as execuções agendadas, para qualquer troca de modelo que ainda não aconteceu; uma resposta que já está num modelo de reserva termina nele. Um chat pode restringir isso nas opções dele.</string>
+    <string name="chat_projecteditor_backups_note">Uma opção mais restrita vale na hora em todos os chats do projeto, incluindo as execuções agendadas, mas uma resposta que já está num modelo de reserva termina nele. Uma mais ampla vale a partir da próxima mensagem. Um chat pode restringir isso nas opções dele.</string>
     <string name="chat_projecteditor_delete_backups">Os chats dele mantêm a configuração de modelos de reserva. As tarefas agendadas dele vão usar seus modelos de reserva de sempre.</string>
     <string name="chat_backup_change_project">Você pode mudar isso nas configurações do projeto.</string>
     <string name="chat_backup_change_chat">Você pode mudar isso nas opções deste chat.</string>
