@@ -241,6 +241,25 @@ interface SubagentBackend {
     /** Saves a report too long for the parent's context to the workspace; returns its path. */
     suspend fun saveFullReport(state: SubagentState, report: String): String?
 
+    /**
+     * Keeps background helper [state]'s wrapped [report], which nobody has collected, past the process (#857): called
+     * before [finished] saves its status and before its result is handed over, so a process that dies from here on
+     * still delivers it once. The app keeps it in no-backup storage.
+     */
+    suspend fun keepReport(state: SubagentState, report: String) {}
+
+    /**
+     * The report [keepReport] kept for [agentId] is spoken for after all: the user stopped the helper's chat while it
+     * was being kept (its run is marked collected), so nothing is to deliver it.
+     */
+    fun forgetReport(agentId: String) {}
+
+    /**
+     * The parent's call [callId] (`agent_wait`, `agent_status`, `agent_cancel`) handed out [agentIds]' finished reports:
+     * once that call's result is stored, they're in the chat, even where a long result was cut in the middle.
+     */
+    fun collected(callId: String, agentIds: List<String>) {}
+
     /** A background helper finished and nobody has collected its report yet. */
     fun backgroundFinished(parentConversationId: String)
 
@@ -331,6 +350,8 @@ class SubagentEngine(
         val label = initial.label
         val result = CompletableDeferred<ChildResult>()
         @Volatile var reported = false
+        /** Stopped with its parent's run ([cancelChildren]) while it worked: nobody gets its report. */
+        @Volatile var stoppedWithParent = false
         @Volatile var loopJob: Job? = null
         @Volatile var stopReason: String? = null
         /** When it finished, in finishing order (0 while it works); the oldest collected ones are forgotten first. */
@@ -400,6 +421,9 @@ class SubagentEngine(
 
     /** A finished helper: its status and the wrapped report for the parent. */
     data class ChildResult(val status: SubagentStatus, val report: String)
+
+    /** A finished background helper's wrapped [report], by its [agentId] ([takeUncollectedReports]). */
+    data class FinishedReport(val agentId: String, val report: String)
 
     val activeCount: Int get() = runs.values.count { !it.result.isCompleted }
 
@@ -915,12 +939,19 @@ class SubagentEngine(
         }
         val state = run.state
         if (unread.isNotEmpty()) runCatching { backend.notesUndelivered(state, unread) }
-        val path = if (body.length > limits.reportChars) runCatching { backend.saveFullReport(state, body) }.getOrNull() else null
+        // Not for a run stopped with its parent (cancelChildren marks it collected first): its chat may be going (#852).
+        val path = if (body.length > limits.reportChars && !run.reported) runCatching { backend.saveFullReport(state, body) }.getOrNull() else null
         val wrapped = SubagentReport.wrap(run.label, run.agentId, status, body, limits.reportChars, path, why)
+        // Not for a run whose report is spoken for: collected by its call, or stopped with its parent (cancelChildren).
+        val kept = run.background && !run.reported
+        if (kept) runCatching { backend.keepReport(state, wrapped) }
         runCatching { backend.finished(state, body) }
         val result = ChildResult(status, wrapped)
         run.finishedSeq = finishOrder.incrementAndGet()
         run.result.complete(result)
+        // Stopped while it was being kept: nobody delivers it now, so it isn't kept either. Checked once it's complete:
+        // a Stop from here on finds it finished ([cancelChildren]).
+        if (kept && run.stoppedWithParent) runCatching { backend.forgetReport(run.agentId) }
         recount()
         if (run.background && !run.reported) backend.backgroundFinished(run.parentId)
         return result
@@ -939,10 +970,13 @@ class SubagentEngine(
         }
         val limit = (timeoutMs ?: limits.defaultWaitMs).coerceIn(1_000, limits.maxWaitMs)
         withTimeoutOrNull(limit) { wanted.forEach { it.result.await() } }
+        // Looked at once: a helper that finishes from here on is still working in this answer, and stays uncollected.
+        val finished = wanted.filter { it.result.isCompleted }
+        if (finished.isNotEmpty()) runCatching { backend.collected(ctx.callId, finished.map { it.agentId }) }
         return ToolResult(
             buildString {
                 wanted.forEach { run ->
-                    if (run.result.isCompleted) {
+                    if (run in finished) {
                         run.reported = true
                         appendLine(run.result.getCompleted().report)
                     } else {
@@ -960,6 +994,7 @@ class SubagentEngine(
             ?: return ToolResult.error("No helper with id $agentId in this chat.")
         if (!run.result.isCompleted) return ToolResult(stillWorking(run))
         run.reported = true
+        ctx?.let { runCatching { backend.collected(it.callId, listOf(run.agentId)) } }
         return ToolResult(run.result.getCompleted().report)
     }
 
@@ -970,6 +1005,7 @@ class SubagentEngine(
         if (!run.result.isCompleted) stop(agentId, "the main agent stopped it")
         val result = withTimeoutOrNull(10_000) { run.result.await() } ?: return ToolResult("Stopping ${run.label}…")
         run.reported = true
+        ctx?.let { runCatching { backend.collected(it.callId, listOf(run.agentId)) } }
         return ToolResult(result.report)
     }
 
@@ -984,8 +1020,11 @@ class SubagentEngine(
     /** The parent's run was cancelled: its helpers stop too, and their reports don't restart it. */
     fun cancelChildren(parentConversationId: String) {
         runs.values.filter { it.parentId == parentConversationId && !it.result.isCompleted }.forEach {
+            it.stoppedWithParent = true
             it.reported = true
             stop(it.agentId, "the main task was stopped")
+            // It finished in this very moment, perhaps after its own check: the same goes for its kept report.
+            if (it.result.isCompleted) backend.forgetReport(it.agentId)
         }
     }
 
@@ -1004,10 +1043,13 @@ class SubagentEngine(
         runs.values.any { it.parentId == parentConversationId && it.background && !it.reported && it.result.isCompleted }
 
     /** Reports of background helpers that finished after their parent's turn and were never collected; marks them collected. */
-    fun takeUncollected(parentConversationId: String): List<String> =
+    fun takeUncollected(parentConversationId: String): List<String> = takeUncollectedReports(parentConversationId).map { it.report }
+
+    /** As [takeUncollected], with whose report each one is. */
+    fun takeUncollectedReports(parentConversationId: String): List<FinishedReport> =
         runs.values.filter { it.parentId == parentConversationId && it.background && !it.reported && it.result.isCompleted }
             .sortedBy { it.state.finishedAt ?: 0 }
-            .map { it.reported = true; it.result.getCompleted().report }
+            .map { it.reported = true; FinishedReport(it.agentId, it.result.getCompleted().report) }
 
     private fun stillWorking(run: ChildRun): String {
         val s = run.state

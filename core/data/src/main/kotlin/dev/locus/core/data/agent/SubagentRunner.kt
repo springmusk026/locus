@@ -54,6 +54,18 @@ interface SubagentParent {
 
     /** Steering [notes] the user sent helper [label], which finished before reading them. */
     fun notesUndelivered(parentConversationId: String, label: String, notes: List<String>) {}
+
+    /** Saves background helper [state]'s uncollected wrapped [report] past the process (#857); true when it was saved. */
+    suspend fun keepReport(state: SubagentState, report: String): Boolean = false
+
+    /**
+     * Removes helper [agentId]'s saved report ([keepReport]): its chat went while it was being saved (#852), the user
+     * stopped it meanwhile, or the helper was continued (its earlier report is no longer the one to deliver).
+     */
+    fun dropReport(agentId: String) {}
+
+    /** The parent's call [callId] handed out [agentIds]' reports ([dev.locus.core.agent.tools.SubagentBackend.collected]). */
+    fun collected(callId: String, agentIds: List<String>) {}
 }
 
 /** A helper as its row in the parent's steps card shows it. */
@@ -151,6 +163,12 @@ class SubagentRunner @Inject constructor(
             projectId = parentChat.projectId,
             projectMemory = parentChat.projectMemory,
         )
+        // The chat was deleted while the helper was being set up (#852): its row goes too (the delete may have missed
+        // it), and the helper doesn't start.
+        if (conversations.get(request.parentConversationId) == null) {
+            conversations.delete(child.id)
+            throw ToolException("This chat no longer exists.")
+        }
         val now = System.currentTimeMillis()
         val taskText = if (request.fork) {
             "$FORK_INTRO (${request.label}). Everything above is the main chat so far, " +
@@ -250,6 +268,9 @@ class SubagentRunner @Inject constructor(
         // The follow-up becomes the new leaf of the helper's own chat: its transcript only grows. Marked
         // running first, so Recovery marks it interrupted if Locus is killed mid-run.
         conversations.setHelperStatus(helperChat.id, SubagentStatus.RUNNING)
+        // Continued: a report of its earlier run still saved isn't its answer any more, after a restart or later (#857).
+        // Dropped before the follow-up is stored, so a restart never adds the old report as the follow-up's answer.
+        parent?.dropReport(helperChat.id)
         conversations.append(Message(UUID.randomUUID().toString(), helperChat.id, Role.USER, request.parts, System.currentTimeMillis()))
         val saved = conversations.history(helperChat.id)
         // Once the helper compacted, its summary covers the fork prefix too: the view starts there.
@@ -327,9 +348,47 @@ class SubagentRunner @Inject constructor(
     override suspend fun saveFullReport(state: SubagentState, report: String): String? = withContext(Dispatchers.IO) {
         val path = "helpers/${state.label.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')}-${state.agentId.takeLast(8)}.md"
         val file: File = workspace.resolve(path)
-        // Never through a link a Linux program left at the name or on the way (Workspace.writeText).
-        workspace.writeText(file, "# ${state.label} report\n\n$report\n")
-        path
+        val created = !file.exists()
+        whileChatsExist(
+            state,
+            write = {
+                // Never through a link a Linux program left at the name or on the way (Workspace.writeText).
+                workspace.writeText(file, "# ${state.label} report\n\n$report\n")
+                path
+            },
+            // Only the file this call made: an earlier report of the same helper isn't this one's to remove.
+            undo = { if (created) file.delete() },
+        )
+    }
+
+    override suspend fun keepReport(state: SubagentState, report: String) {
+        val parent = parent ?: return
+        whileChatsExist(state, write = { parent.keepReport(state, report).takeIf { it } }, undo = { parent.dropReport(state.agentId) })
+    }
+
+    /**
+     * Runs [write] (a helper's report file or saved report) only while the helper's chat and its parent's are there, and
+     * undoes it with [undo] when either went meanwhile (#852): a chat deleted while its helper was ending keeps nothing
+     * of it. Null when nothing was kept.
+     */
+    private suspend fun <T : Any> whileChatsExist(state: SubagentState, write: suspend () -> T?, undo: (T) -> Unit): T? {
+        val written = if (chatsExist(state)) write() else null
+        if (written != null && !chatsExist(state)) {
+            undo(written)
+            return null
+        }
+        return written
+    }
+
+    private suspend fun chatsExist(state: SubagentState): Boolean =
+        conversations.get(state.agentId) != null && conversations.get(state.parentConversationId) != null
+
+    override fun forgetReport(agentId: String) {
+        parent?.dropReport(agentId)
+    }
+
+    override fun collected(callId: String, agentIds: List<String>) {
+        parent?.collected(callId, agentIds)
     }
 
     override fun backgroundFinished(parentConversationId: String) {

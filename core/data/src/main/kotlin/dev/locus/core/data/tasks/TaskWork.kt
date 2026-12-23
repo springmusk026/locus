@@ -58,9 +58,10 @@ internal fun runNowStatus(state: WorkInfo.State?, result: String?): RunNowStatus
 
 /**
  * The WorkManager side of scheduled tasks, behind an interface so [TaskRepository] (and the screens
- * built on it) run in JVM tests without WorkManager.
+ * built on it) run in JVM tests without WorkManager. What keeps the work in step with each task's slot
+ * when a run ends and at start-up is [ScheduleUpkeep].
  */
-interface TaskWork {
+interface TaskWork : ScheduleUpkeep {
     /**
      * Schedules [taskId] every [intervalMinutes] under [conditions], replacing its current schedule. The
      * first run waits [initialDelayMillis] (a template's "every morning at 7").
@@ -166,6 +167,15 @@ internal class WorkManagerTaskWork(
     internal var clock: () -> Long = System::currentTimeMillis
     internal var zone: () -> ZoneId = ZoneId::systemDefault
 
+    /** The hand-off and the repair, on the same times, queue, clock and zone. */
+    internal val keeper = ScheduleKeeper(timesOf, queue, { clock() }, { zone() }, ::watch)
+
+    override suspend fun handOff(task: TaskSchedule, workId: java.util.UUID, minuteOfDay: Int, due: Long) = keeper.handOff(task, workId, minuteOfDay, due)
+
+    override suspend fun missing(tasks: List<TaskSchedule>): List<TaskSchedule> = keeper.missing(tasks)
+
+    override suspend fun restore(task: TaskSchedule): Boolean = keeper.restore(task)
+
     override fun schedule(taskId: String, intervalMinutes: Long, conditions: TaskConditions, initialDelayMillis: Long, timeOfDay: Int?) {
         val now = Instant.ofEpochMilli(clock())
         val daily = TaskTiming.dailyRun(intervalMinutes, timeOfDay, times.timeOfDay(taskId), times.planned(taskId)?.let(Instant::ofEpochMilli), now, zone())
@@ -268,7 +278,7 @@ internal class WorkManagerTaskWork(
             }
             .distinctUntilChanged()
 
-    private fun watchName(id: String) = "trigger-$id"
+    private fun watchName(id: String) = triggerWatchName(id)
 
     private fun eventTag(id: String) = "task-events-$id"
 
