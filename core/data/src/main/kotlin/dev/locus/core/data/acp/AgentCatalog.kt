@@ -57,6 +57,12 @@ data class AgentLogin(
         return listOfNotNull(setup, run).joinToString("\n")
     }
 
+    /** The same on an SSH machine, where a login that needs a terminal gets one from SSH ([MachineProgram.start]). */
+    fun machineCommand(): String {
+        val exports = env.map { (k, v) -> "export $k=${dev.locus.core.data.mcp.LocalLaunch.shellQuote(v)}" }
+        return (exports + listOfNotNull(setup) + "exec $command").joinToString("\n")
+    }
+
     companion object {
         /** Wide enough that no sign-in link is wrapped onto two lines. */
         const val TTY_COLUMNS = 1000
@@ -96,6 +102,8 @@ data class ExternalAgentSpec(
      * tell signed in from not, but "not signed in" never blocks a chat or asks the user to sign in.
      */
     val signInOptional: Boolean = false,
+    /** On a Mac it keeps its sign-in in the Keychain, so [credentialCheck]'s missing file says nothing there. */
+    val keychainOnMac: Boolean = false,
     /** Signs out on the phone: the vendor's own command, or removing its sign-in file where it has none. */
     val signOut: String? = null,
     /** Bun-built: may stop with "Bad system call" under proot on some phones. */
@@ -128,6 +136,12 @@ data class ExternalAgentSpec(
     } else {
         phoneEnv.entries.joinToString("; ", postfix = "; ") { (k, v) -> "export $k=${dev.locus.core.data.mcp.LocalLaunch.shellQuote(v)}" } + command
     }
+
+    /** [credentialCheck] for a machine over SSH, which may be a Mac ([keychainOnMac]: a missing file is "can't tell" there). */
+    val machineCheck: String?
+        get() = credentialCheck?.let { check ->
+            if (keychainOnMac) "( $check\n) && exit 0; [ \"\$(uname)\" = Darwin ] && exit 2; exit 1" else check
+        }
 
     /** The launch line for [where]: with [phoneEnv] on the phone, as it is over SSH. */
     fun launchCommand(where: ExternalWhere): String = if (where is ExternalWhere.Phone) onPhone(command) else command
@@ -347,7 +361,9 @@ object AgentCatalog {
             credentialCheck = "test -s \"\${CLAUDE_CONFIG_DIR:-\$HOME/.claude}/.credentials.json\"",
             signOut = "claude-agent-acp --cli auth logout",
             desktopInstall = "npm install -g @agentclientprotocol/claude-agent-acp",
-            desktopSignIn = "claude auth login",
+            desktopSignIn = "claude-agent-acp --cli auth login --claudeai",
+            // "On macOS, credentials are stored in the encrypted macOS Keychain" (code.claude.com/docs/en/authentication).
+            keychainOnMac = true,
             prootRisk = true,
             source = "https://github.com/agentclientprotocol/claude-agent-acp",
         ),
@@ -450,7 +466,8 @@ object AgentCatalog {
             // `whoami` exits 1 with "Not logged in" (Amazon Q Developer CLI, which Kiro CLI comes from: crates/chat-cli/src/cli/user.rs).
             credentialCheck = "kiro-cli whoami >/dev/null 2>&1; c=\$?; [ \$c -le 1 ] && exit \$c; exit 2",
             signOut = "kiro-cli logout",
-            desktopInstall = "https://kiro.dev/docs/getting-started/installation/",
+            // The page's own command for macOS and Linux (kiro.dev/docs/getting-started/installation/, read 2026-12-23).
+            desktopInstall = "curl -fsSL https://cli.kiro.dev/install | bash",
             desktopSignIn = "kiro-cli login",
             // `KIRO_KAS_NODE_PATH` picks the Node its v3 engine runs on ("Cannot resolve the node binary for the v3 engine:
             // KIRO_KAS_NODE_PATH is not set…", kiro-cli 3.8.2's binary). Replacing its own Node doesn't last: it fetches it again.

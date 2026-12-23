@@ -1,5 +1,6 @@
 package dev.locus.core.data.acp
 
+import dev.locus.core.agent.ToolException
 import dev.locus.core.data.agent.ExternalRuns
 import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.linux.LinuxEnvironment
@@ -22,9 +23,11 @@ import java.io.InputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** A sign-in running (or just ended) in Locus's Linux, for the sign-in sheet. */
+/** A sign-in running (or just ended) in Locus's Linux or on an SSH machine, for the sign-in sheet. */
 data class AgentSignIn(
     val agentId: String,
+    /** The machine it runs on; null: the phone. */
+    val hostId: String? = null,
     val phase: Phase = Phase.Starting,
     /** What the command asked for so far: the page, a code to type there, or a code to paste back. */
     val prompt: LoginPrompt = LoginPrompt(),
@@ -69,6 +72,9 @@ interface LoginLauncher {
     /** Runs a short shell command (a credential check, a sign-out); its exit code, or null when it couldn't run or timed out. */
     suspend fun run(command: String, timeoutMs: Long): Int?
 }
+
+/** An SSH machine a sign-in runs on: [open] connects to it and runs its block with that machine's launcher. */
+class LoginMachine(val hostId: String, val open: suspend (tty: Boolean, block: suspend (LoginLauncher) -> Unit) -> Unit)
 
 /** A running login program: its merged output, its input, and its end. */
 interface LoginProcess {
@@ -144,19 +150,21 @@ class AgentSignIns internal constructor(
     }
 
     /** Whether [spec]'s sign-in is in place in Locus's Linux: true, false, or null when Locus can't tell. */
-    suspend fun signedIn(spec: ExternalAgentSpec): Boolean? {
-        val check = spec.credentialCheck ?: return null
-        return when (launcher.run(spec.onPhone(check), CHECK_TIMEOUT_MS)) {
+    suspend fun signedIn(spec: ExternalAgentSpec): Boolean? = signedIn(launcher, spec.credentialCheck?.let(spec::onPhone))
+
+    private suspend fun signedIn(on: LoginLauncher, check: String?): Boolean? {
+        check ?: return null
+        return when (on.run(check, CHECK_TIMEOUT_MS)) {
             0 -> true
             1 -> false
             else -> null
         }
     }
 
-    /** Starts [spec]'s login; a running one for another agent is cancelled first. */
-    fun start(spec: ExternalAgentSpec) {
+    /** Starts [spec]'s login, on the phone or on [machine]; a running one for another agent or place is cancelled first. */
+    fun start(spec: ExternalAgentSpec, machine: LoginMachine? = null) {
         val login = spec.login ?: return
-        if (_current.value?.let { it.running && it.agentId == spec.id } == true) return
+        if (_current.value?.let { it.running && it.agentId == spec.id && it.hostId == machine?.hostId } == true) return
         val previous = job
         previous?.cancel()
         val mine = Login(spec.id)
@@ -164,7 +172,7 @@ class AgentSignIns internal constructor(
         synchronized(this) {
             replaced = this.login
             this.login = mine
-            _current.value = AgentSignIn(spec.id)
+            _current.value = AgentSignIn(spec.id, machine?.hostId)
         }
         val key = RUN_KEY + spec.id
         job = scope.launch {
@@ -172,11 +180,26 @@ class AgentSignIns internal constructor(
             try {
                 // The sign-in this one replaces ends first, its login stopped and its output read to the end (#567).
                 previous?.let { awaitEnd(it) { replaced?.process } }
-                run(spec, login, mine, this)
+                if (machine == null) {
+                    run(Commands(launcher, spec.onPhone(login.shellCommand()), spec.credentialCheck?.let(spec::onPhone)), login, mine, this)
+                } else {
+                    val owner = this
+                    machine.open(login.tty) { on ->
+                        // Stopped while the connection is still there: the login would go on running on the machine.
+                        try {
+                            run(Commands(on, login.machineCommand(), spec.machineCheck), login, mine, owner)
+                        } finally {
+                            withContext(NonCancellable) { mine.process?.stop() }
+                        }
+                    }
+                }
             } catch (e: CancellationException) {
                 updateFor(mine) { it.copy(phase = AgentSignIn.Phase.Cancelled) }
                 throw e
             } catch (e: LinuxNotInstalledException) {
+                fail(mine, e.message.orEmpty())
+            } catch (e: ToolException) {
+                // The machine couldn't be reached, refused, or its connection dropped.
                 fail(mine, e.message.orEmpty())
             } finally {
                 withContext(NonCancellable) {
@@ -234,11 +257,15 @@ class AgentSignIns internal constructor(
         return signedIn(spec) != true
     }
 
-    /** [spec]'s login as [mine], its output read by a child of [owner], the sign-in's job (which so ends only once the output has). */
-    private suspend fun run(spec: ExternalAgentSpec, login: AgentLogin, mine: Login, owner: CoroutineScope) {
-        val before = signedIn(spec)
+    /** What one sign-in runs, and with which launcher: the login, and the check that says whether it's signed in. */
+    private class Commands(val on: LoginLauncher, val login: String, val check: String?)
+
+    /** [commands]' login as [mine], its output read by a child of [owner], the sign-in's job (which so ends only once the output has). */
+    private suspend fun run(commands: Commands, login: AgentLogin, mine: Login, owner: CoroutineScope) {
+        val signedIn = suspend { signedIn(commands.on, commands.check) }
+        val before = signedIn()
         mine.tty = login.tty
-        val p = launcher.start(spec.onPhone(login.shellCommand()), login.env)
+        val p = commands.on.start(commands.login, login.env)
         mine.process = p
         val text = StringBuilder()
         val reader = owner.launch(Dispatchers.IO) { pump(p.output, mine, text) }
@@ -246,7 +273,7 @@ class AgentSignIns internal constructor(
             while (isActive) {
                 p.exitCode()?.let { return@withTimeoutOrNull it }
                 // Polled only when it wasn't signed in before: a login that leaves the old file in place until it ends can't be told apart.
-                if (before == false && signedIn(spec) == true) {
+                if (before == false && signedIn() == true) {
                     updateFor(mine) { it.copy(phase = AgentSignIn.Phase.Verifying) }
                     // The file is there: give the command a moment to finish by itself, then it's done either way.
                     withTimeoutOrNull(exitGraceMs) { while (p.exitCode() == null) delay(POLL_EXIT_MS) }
@@ -265,7 +292,7 @@ class AgentSignIns internal constructor(
             null -> fail(mine, "", timedOut = true)
             0 -> {
                 updateFor(mine) { it.copy(phase = AgentSignIn.Phase.Verifying) }
-                if (signedIn(spec) == false) fail(mine, LoginOutput.headline(output)) else updateFor(mine) { it.copy(phase = AgentSignIn.Phase.SignedIn) }
+                if (signedIn() == false) fail(mine, LoginOutput.headline(output)) else updateFor(mine) { it.copy(phase = AgentSignIn.Phase.SignedIn) }
             }
             // "error: Already logged in, please logout with kiro-cli logout first" (Kiro): the sign-in is there, whatever Locus's check said.
             else -> if (LoginOutput.alreadySignedIn(output)) updateFor(mine) { it.copy(phase = AgentSignIn.Phase.SignedIn) } else fail(mine, LoginOutput.headline(output), outcome, crash = LoginOutput.crashSignal(output))

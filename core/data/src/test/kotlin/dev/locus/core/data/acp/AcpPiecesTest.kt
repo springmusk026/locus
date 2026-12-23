@@ -197,6 +197,6 @@ class AcpPiecesTest {
     @Test
     fun `the SSH command quotes the folder and runs through the login shell`() {
         val line = AgentLauncher.remoteCommand("gemini --acp", "/home/me/it's here")
-        assertEquals("exec \"\${SHELL:-/bin/sh}\" -lc 'cd -- '\\''/home/me/it'\\''\\'\\'''\\''s here'\\'' && gemini --acp'", line)
+        assertEquals("exec \"\${SHELL:-/bin/sh}\" -lc 'cd -- '\\''/home/me/it'\\''\\'\\'''\\''s here'\\'' && export PATH=\"\$PATH:\$HOME/.local/bin:\$HOME/.opencode/bin\" && gemini --acp'", line)
     }
 }

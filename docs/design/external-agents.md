@@ -139,7 +139,7 @@ Reached from home's top bar and from a project. Each agent is a row: logo tile, 
 |---|---|---|
 | Checking | Checking… | none |
 | Linux not set up | Set up Linux first | Set up Linux |
-| Desktop only | Runs on a computer over SSH | Start chat (when a project is linked) |
+| Desktop only | Runs on a computer over SSH | Start chat (when there's an SSH machine) |
 | Not installed | Not installed | Install |
 | Installed | Installed (Locus can't tell whether it's signed in: Copilot, custom agents) | Start chat, Sign in |
 | Needs sign-in | Needs sign-in (its sign-in file isn't there) | Sign in; Start chat signs in first |
@@ -147,7 +147,7 @@ Reached from home's top bar and from a project. Each agent is a row: logo tile, 
 | Ready, no sign-in needed | Ready · free models (installed, not signed in, and it works without: OpenCode) | Start chat, Sign in to a provider |
 | Running | Running | Start chat |
 
-**Install** runs the agent's steps in Locus's Linux in a sheet with the step it's on, the live end of the output (the last 12 lines of all steps, newest last, Show all and Copy; colours stripped, a line rewritten with `\r` shown at its last state) and Cancel; it ends with Failed (with the output), Cancelled, or done. Once done Locus runs the agent's sign-in check before saying so: the sheet's main action is then Sign in (with Done as a text button), or Start chat when it's signed in already, and the list shows Needs sign-in or Ready straight away, never Installed while the check is still running. The list asks again (installed? signed in?) every time the screen shows, and after every sign-in attempt. What's installed shows first; the sign-in checks then run side by side, each in its own Linux run, so each row updates as its own answer comes (file checks at once; `kiro-cli whoami` about 1.5 s; `opencode auth list` and `agy usage` about 6 s, so a sign-in file of theirs is looked for first). An agent keeps its last answer while it's checked again, and one with none shows Checking… (a chat can start meanwhile); a refresh asked for during one runs after it; a check that answered replaces what a chat last saw ("asked to sign in"), so a sign-in made in the terminal, or a `-32000` that wasn't about signing in, no longer leaves an agent on Needs sign-in. **Sign in** opens the sign-in sheet ([Signing in](#signing-in)); an agent without one (OpenCode, custom agents) opens Locus's terminal with the sign-in command typed in. **Start chat** asks where: the project's folder on the phone, or the machine the project is linked to; with no project, the whole workspace on the phone. **Custom agent** adds any ACP command (name and command), editable and removable. Recent external chats are listed under the agents (until they move out for good, [unified agent chats](unified-agent-chats.md) phase 6); they open through the normal chat route.
+**Install** runs the agent's steps in Locus's Linux in a sheet with the step it's on, the live end of the output (the last 12 lines of all steps, newest last, Show all and Copy; colours stripped, a line rewritten with `\r` shown at its last state) and Cancel; it ends with Failed (with the output), Cancelled, or done. Once done Locus runs the agent's sign-in check before saying so: the sheet's main action is then Sign in (with Done as a text button), or Start chat when it's signed in already, and the list shows Needs sign-in or Ready straight away, never Installed while the check is still running. The list asks again (installed? signed in?) every time the screen shows, and after every sign-in attempt. What's installed shows first; the sign-in checks then run side by side, each in its own Linux run, so each row updates as its own answer comes (file checks at once; `kiro-cli whoami` about 1.5 s; `opencode auth list` and `agy usage` about 6 s, so a sign-in file of theirs is looked for first). An agent keeps its last answer while it's checked again, and one with none shows Checking… (a chat can start meanwhile); a refresh asked for during one runs after it; a check that answered replaces what a chat last saw ("asked to sign in"), so a sign-in made in the terminal, or a `-32000` that wasn't about signing in, no longer leaves an agent on Needs sign-in. **Sign in** opens the sign-in sheet ([Signing in](#signing-in)); an agent without one (OpenCode, custom agents) opens Locus's terminal with the sign-in command typed in. **Start chat** opens on the place it would use ([Where an agent runs](#where-an-agent-runs-920)). **On your computers** in an agent's sheet lists the SSH machines with the agent's last known state on each. **Custom agent** adds any ACP command (name and command), editable and removable. Recent external chats are listed under the agents (until they move out for good, [unified agent chats](unified-agent-chats.md) phase 6); they open through the normal chat route.
 
 ### The chat
 
@@ -159,8 +159,8 @@ States:
 |---|---|
 | Connecting | a quiet line: Starting, Connecting, Opening the session, Loading earlier messages, Reconnecting to <machine>; Cancel only while the agent signs itself in or Locus reconnects. The box takes a message meanwhile (it waits, with Stop) |
 | Ready / working | the composer; while working, Stop |
-| Sign-in needed | why (no sign-in file, the agent asked, or it didn't answer while not signed in), Sign in (opens the sheet, which also opens by itself), "I've signed in" or, when only Locus's file check failed, "Try anyway", and Show agent output. The waiting message goes once signed in. Agents without a sheet keep their ACP methods and Open terminal; on a machine, How to sign in shows the command to run there |
-| Not installed | Install (phone) or the install command to run on the machine |
+| Sign-in needed | why (no sign-in file, the agent asked, or it didn't answer while not signed in), Sign in (opens the sheet, which also opens by itself), "I've signed in" or, when only Locus's file check failed, "Try anyway", and Show agent output. The waiting message goes once signed in. Agents without a sheet keep their ACP methods and Open terminal; on a machine, the command to run there |
+| Not installed | Install, on the phone or on the machine (with the command it runs) |
 | Linux not set up | Set up Linux |
 | Bad system call | proot can't run this agent on this phone; run it on a linked machine over SSH |
 | Exited / failed | the exit code or message and the end of stderr, with Reconnect |
@@ -197,6 +197,89 @@ Now (`ExternalAgents.show`, `ExternalAgentSession.connectOnOpen`, `ExternalRepla
 5. **Timings.** Debug builds log each step to Logcat (`adb logcat -s LocusAcp`), never any content: `decode` (characters and items), `spawn`, `initialize`, `auth-check`, `session/new|load|resume`, `replay` (updates and items), `ready` (the whole start), and for the sessions sheet `list-spawn`, `list-initialize`, `session/list` (count). `AcpTimings.sink` is set only when `BuildConfig.DEBUG`.
 
 Measured on the JVM with `FakeAcpAgent` (`ExternalReopenTest`), a replay of 2,000 turns (22,000 updates, 6,000 items): before, 22,002 state changes and 382 ms of replay work, plus the screen's per-change work above; after, 3 state changes (Opening, Loading earlier messages, the history) and 106 ms, saved once. Decoding a 6,000-item transcript (1.7 MB) takes 7 ms on the desktop JVM, now off the main thread. Phone numbers come from the debug log.
+
+## Where an agent runs (#920)
+
+An agent can run on this phone or on any machine under Settings → SSH machines, with or without a project. Choosing the place is part of starting it; setting it up there is done from the phone too.
+
+### What others do (read 2026-12-23)
+
+| App | How it asks | What Locus takes from it |
+|---|---|---|
+| [Claude Desktop](https://code.claude.com/docs/en/desktop), [over SSH](https://code.claude.com/docs/en/desktop-ssh.md) | "Runs on" beside the prompt: your computer, an SSH connection or the cloud; "Add SSH connection" sits in the same list; then a folder on the remote machine | one "Runs on" list with Add a machine in it, then a folder |
+| [Codex remote connections](https://learn.chatgpt.com/docs/remote-connections.md) | pick a host, then a remote project folder; Codex runs through the remote user's login shell and has to be installed and signed in there first | the login shell; Locus also offers to do the set-up |
+| [Zed](https://zed.dev/docs/remote-development) | connect to a server, then choose a path; keeps recent projects; advises a specific folder over a very large one | recent folders first; the browser says the agent works in the folder you pick |
+
+### The flow
+
+**Runs on** (`PlaceSheet`) lists This phone, then every machine, then Add a machine (opens Settings → SSH machines). Under it, **Folder**:
+
+- on the phone: the project's folder; outside a project the whole workspace, or (Agents screen) a project's folder;
+- on a machine: the project's folder there when it's linked, the folders agents used there before (newest first, five at most), and Browse folders.
+
+Browse folders (`MachineFolderSheet`) lists folders over SFTP, starting at the home folder, one connection for as long as it's open. "Use this folder" takes the one on screen, the home folder included. It has no way to create, rename or delete anything.
+
+A machine chat without a link works straight in that folder. **Nothing is synced or copied to the phone**, and the sheet says so; only a project's own link says "synced folder".
+
+| Starting from | Place used without asking | Changing it |
+|---|---|---|
+| Home (model sheet's Coding agents tab, or `/claude`) | the agent's last place outside projects | the server button on the agent's row |
+| A chat in a project | the project's linked machine and folder; without a link, the agent's last place in this project | the server button on the row |
+| The Agents screen, a project's Agents button | the Start sheet opens on the same place, so Start is the only tap | the Start sheet itself |
+| `/acp` and the agents' words in an agent's chat | where that chat runs, in its folder | a new chat |
+
+It asks only when there is a choice and no answer yet: machines are set up, the agent has no last place, and the project has no link. With no machines everything is as before.
+
+**What's remembered.** Nothing new is stored. An agent's last place is that of its most recently used chat (`external_agent_chats` already has `hostId` and `cwd`), per project; a machine's recent folders are its chats' folders. So it follows a backup, needs no clean-up when a machine or project goes, and a place whose machine is gone is never offered. The cost: when all of an agent's chats are deleted, it asks once again.
+
+### Every state
+
+| State | What the user sees |
+|---|---|
+| No machines | the phone as before; the Start sheet has Add a machine |
+| Host key not confirmed | the machine is listed, can't be picked, and says to confirm its key in SSH machines |
+| Not reachable | the folder browser and the machine's sheet show the connection's own error and Try again; a chat shows the SSH problem with Reconnect |
+| Host key changed, login refused | the same with SSH machines to open; never tried again by itself |
+| Not installed there | the command, and Install on <machine> |
+| Needs sign-in there | Sign in, the same sheet as on the phone |
+| Signed in, can't tell | Ready, or Installed |
+| Commands on SSH machines denied | Locus runs nothing there itself: the commands to run by hand, and Permissions to open |
+| Machine removed later | its chats stay readable, named "a removed computer"; the problem says a new chat can run elsewhere |
+
+### An agent's state on a machine
+
+`MachineAgents` keeps it by agent and machine, in memory. It's looked up when the user opens that agent on that machine, and again there after ten minutes or on Check again, never because a list showed. Everything else shows the last answer, or Not checked. One connection asks, through the login shell, whether the program is there (`command -v`) and then the agent's own sign-in check, in 30 seconds at most. A chat on the machine updates it too.
+
+Claude's check looks for a file, but on a Mac Claude Code keeps its sign-in in the Keychain ([authentication](https://code.claude.com/docs/en/authentication)), so there a missing file means "can't tell", not "signed out".
+
+### Setting up on a machine
+
+- The sheet shows the exact documented command. The button under it, Install on <machine>, is the confirmation; nothing runs before it. Never `sudo`.
+- It runs as the machine's user in their login shell, with no terminal, so an installer that wants to ask something ends with its own error instead of waiting for ever. The output shows live, the exit code and the last lines when it fails. Afterwards the state is checked again: an installer that ends well while the program still isn't found counts as failed.
+- Cancel stops the installer and what it started, by its pid and start time as for an agent left behind. If the machine can't confirm that, the sheet says it may still be running.
+- npm's `EACCES` gets a hint: a Node version manager, or `npm config set prefix ~/.local` ([npm](https://docs.npmjs.com/resolving-eacces-permissions-errors-when-installing-packages-globally)). A missing `npm`, `curl` or `unzip` is named.
+- OpenCode's, Kiro's and Antigravity's installers put the program in `~/.opencode/bin` or `~/.local/bin`, which a login shell may not have on its PATH. Locus adds both at the end of PATH for what it runs, so the user's own programs come first.
+- **Rules.** Install, sign-in and the state check are commands on an SSH machine, so `ssh_exec` set to Deny (in Permissions, or for the project) means none of them run. Ask and Allow both still show the command first.
+
+### Signing in on a machine
+
+The sheet from [Signing in](#signing-in), with the login running on the machine over SSH. A login that needs a terminal gets one from SSH instead of `script`. Device codes and paste-back work from any browser. A login that only comes back to the machine's own `localhost` can't work from the phone, so none of those is used: an agent without a device code or paste-back (OpenCode, custom agents) keeps the command to run there. Codex uses `--device-auth` and Kiro `--use-device-flow` for that reason. The sign-in stays on the machine: Locus sees the link, the code and the output, and never the sign-in file.
+
+### What works in a machine chat without a project
+
+| Feature | There |
+|---|---|
+| Attachments | uploaded to `attachments/<date>/` in the chat's folder, or sent inline |
+| `@` files | not offered: the list is of the phone's files |
+| Changes card, Undo | only for files the agent writes through Locus on the phone; the agent's own diffs show in its steps |
+| A file named in a reply | says it's on the agent's machine, with its path |
+| Terminal cards | the agent runs its commands itself; their output shows in its steps |
+| Earlier sessions | from the chat's menu; the Agents screen's list asks the phone's agent only |
+| Plan quota | phone only: the machine may use another account |
+| Insights, receipts | counted, without a project |
+| Backup and restore | the chat with its machine and folder; without that machine on the new phone it's readable, as for a removed one |
+| Deleting the machine | the confirmation says its agent chats stay but can't go on |
+| Share, search, lock, notifications, voice | as in any agent chat |
 
 ## When the SSH connection drops
 
@@ -273,7 +356,7 @@ The owner's bug: Codex installed but not signed in hung the chat on "Opening the
 2. **Know first.** Each agent has a sign-in check (`credentialCheck`) run in Locus's Linux: exit 0 signed in, 1 not, anything else can't tell. The Agents list shows Needs sign-in or Ready from it, Start on an agent that isn't signed in goes through the sign-in sheet and then starts the chat, and a chat checks before `session/new`. Over SSH the check runs on the machine only after a `session/new` timed out, to tell a missing sign-in from a broken agent. **The agent's own word** (`auth/status`, stable since 2026-12-07, [authentication](https://agentclientprotocol.com/protocol/v1/authentication)): where the agent advertises `auth.status` (Claude's adapter and Codex's do), a chat asks it right after `initialize` when Locus's check can't tell, and always over SSH, where Locus has no check; `unauthenticated` shows the sign-in ("isn't signed in yet") without a `session/new`, and anything else (signed in, not required, unknown, no answer in 6 s, `-32601`) goes on. On the phone Locus's own check comes first because it only looks for a file, while Claude's `auth/status` may first run `claude auth status` (its probe is bounded at 5 s). While the chat is open and idle, `auth/status_update` with `unauthenticated` shows the sign-in at once; Claude's own `_auth/status_update` extension is ignored. The accounts it lists aren't shown yet.
 3. **Sign in without the terminal.** The sheet (`SignInSheet`, `AgentSignIns`) runs the agent's login command hidden in Locus's Linux with stdout and stderr merged, reads what it prints (`LoginOutput`: escapes stripped, OSC 8 link targets kept, tolerant of wording) and shows one of: a **device code** (the code large, Copy, Open the page), a **browser** sign-in (Open the page; the command's callback on 127.0.0.1 is reachable because proot shares the phone's network), or **paste-back** (Open the page, then a box for the code it ends with, typed into the command; an error after it says the code wasn't accepted). A yes/no question the command asks is shown with No and Yes. States: starting, waiting, checking, signed in (goes on by itself after a moment), failed (the command's last lines and Retry), timed out (15 minutes, when device codes expire), cancelled. Cancel stops the command. A sign-in started while another is still stopping waits for that one to end, for 3 seconds at most (`PREVIOUS_WAIT_MS`): its command is stopped at once, but its output reader ends only at the end of the output, and a helper the login started can keep that open for good, which left the next sign-in stuck at its first step. After the wait the old output is closed and the new sign-in starts anyway; each keeps its own command, so a code pasted or a question answered always goes to the sign-in on screen, and a replaced one's late output never changes it (#567). Install, sign-in and the usage check start their Linux program so that a caller cancelled meanwhile stops it, and stop it when they're cancelled while reading its output (`PipedLife`, #533). While it runs the foreground service keeps Locus alive (`sign-in:<agent>`), so the command is still there when the user comes back from the browser. Done is the command exiting 0 with the check passing, or the check passing while it keeps running (it's then stopped). "Use the terminal instead" stays as a small link.
 4. **Commands that want a terminal** run under `script -qfec` from util-linux (`util-linux-misc` on Alpine, installed when missing; busybox has no `script`), with `stty cols 1000` so a long link isn't wrapped. Enter is then a carriage return.
-5. **On a machine** the sheet shows the command to run there, with Copy and Try again.
+5. **On a machine** the same sheet runs the login there ([Signing in on a machine](#signing-in-on-a-machine)); an agent without a login Locus can show gets the command to run there, with Copy and Try again.
 
 | Agent | Method | Command | Done when | Sign-in check | Sign out | Checked against |
 |---|---|---|---|---|---|---|
