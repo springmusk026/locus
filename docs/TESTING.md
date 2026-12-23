@@ -317,6 +317,29 @@ the alternative; it needs the same KVM setup on GitHub's runners and adds AVD ma
 - UiAutomator: https://developer.android.com/training/testing/other-components/ui-automator
 - Versions in `gradle/libs.versions.toml`, checked against Google Maven on 2026-11-01.
 
+## Update test
+
+`.github/workflows/update-test.yml` checks that updating Locus keeps people's data. On an API 35 x86_64
+emulator it installs the last published release (`FROM_TAG`), sets it up through its own screens, installs
+this tree's release build (with R8) over it, and looks again:
+
+- the chat and its reply are there, and a new message carries the earlier ones;
+- the model still works, with the saved key (the script's own model server sees the same one);
+- the scheduled task is there and on, and the theme is the one picked;
+- Locus didn't crash.
+
+It runs weekly, on demand (Actions → Update test → Run workflow), and on PRs that change
+`core/database/schemas` or the test itself. After a release, move `FROM_TAG` on.
+
+`tools/update_test.py` drives the app from outside with `uiautomator dump` and `input`, because a release
+build can't be instrumented by the debug test APK. It finds things by their English labels, so a renamed
+label on setup, home, Tasks or Appearance needs a change there. It accepts only an `emulator-NNNN` serial:
+it removes Locus first. `--lose-data` clears the app after the update, and the run must then fail.
+
+Both APKs are signed with a key made for the run, since Android only updates an app when the signatures
+match. So the real release signature isn't tested, nor the in-app updater, arm64, or what the script
+doesn't create: files, memory, connectors, an installed Linux, backups.
+
 ## Known gaps
 
 - **UI on the JVM**: Compose screens have no JVM tests; the instrumentation suite opens every
