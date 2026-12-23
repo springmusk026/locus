@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Updates Locus from an older release to a new build and checks that nothing is lost (docs/TESTING.md).
 
-  tools/update_test.py --serial emulator-5554 --old locus-0.5.0.apk --new locus-new.apk
+  tools/update_test.py --serial emulator-5554 --old locus-0.6.0.apk --new locus-new.apk
 
 Both are release builds signed with the same throwaway key (never the real one), so this drives the app
 from outside, as a person would: it sets up a model server, chats, adds a scheduled task and picks the dark
