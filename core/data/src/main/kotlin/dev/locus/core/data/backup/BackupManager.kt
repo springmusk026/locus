@@ -111,7 +111,8 @@ class BackupManager @Inject constructor(
                 sweepScratch()
                 val scratch = File(context.cacheDir, "$SCRATCH_PREFIX${System.nanoTime()}-manual")
                 ManualBackup(scratch, SafBackupTarget(context, target), password, recovery.dir).write { open ->
-                    backup(open, password, options, onProgress)
+                    // Into the scratch file, which each attempt starts again: the picked file isn't open yet.
+                    retryChangedFiles { backup(open, password, options, onProgress) }
                 }
             } finally {
                 inFlight.decrementAndGet()

@@ -245,3 +245,18 @@ private suspend fun copyUnlessCancelled(input: java.io.InputStream, out: OutputS
         context.ensureActive()
     }
 }
+
+/** Attempts at a backup whose files keep changing under it before it fails. */
+internal const val CHANGED_FILES_ATTEMPTS = 3
+
+/** Runs [attempt] again, from its start, when files changed while it read them ([BackupFilesChangedException]). */
+internal suspend fun <T> retryChangedFiles(attempts: Int = CHANGED_FILES_ATTEMPTS, attempt: suspend () -> T): T {
+    repeat(attempts - 1) {
+        try {
+            return attempt()
+        } catch (_: BackupFilesChangedException) {
+            // Planned again from what is there now.
+        }
+    }
+    return attempt()
+}

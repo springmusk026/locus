@@ -99,6 +99,18 @@ class RunRetentionTest {
     }
 
     @Test
+    fun `a chat from before the link whose date the user replaced stays`() = runTest {
+        val f = fixture(keep = 1)
+        // As the upgrade to v25 leaves it: tied to the task by how its title starts.
+        val renamed = f.go().also { id -> f.graph.database.conversationDao.get(id)!!.let { f.graph.database.conversationDao.upsert(it.copy(title = "Scheduled: Weather · notes to keep")) } }
+        val untouched = List(2) { f.go() }
+        assertTrue(f.exists(renamed))
+        assertEquals(listOf(false, true), untouched.map(f::exists))
+        f.retention.pruneAll()
+        assertTrue(f.exists(renamed))
+    }
+
+    @Test
     fun `chats the user touched are kept and don't count`() = runTest {
         val f = fixture(keep = 2)
         val g = f.graph
