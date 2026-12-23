@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Runs the instrumentation suite on the connected emulator and keeps its logcat (docs/TESTING.md, "CI").
+# For CI, where the emulator is the only device; on a phone, use ./gradlew :app:connectedDebugAndroidTest.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+OUT=app/build/outputs/device-tests
+mkdir -p "$OUT"
+
+adb logcat -G 16M
+adb logcat -c
+adb logcat -b all -v threadtime > "$OUT/logcat.txt" &
+LOGCAT=$!
+
+./gradlew :app:connectedDebugAndroidTest
+STATUS=$?
+
+kill "$LOGCAT" 2>/dev/null
+wait "$LOGCAT" 2>/dev/null
+
+# The crashes, where they can be read without opening the whole log.
+grep -E 'AndroidRuntime|FATAL EXCEPTION|libc    : Fatal|DEBUG   :|am_crash|am_proc_died' "$OUT/logcat.txt" > "$OUT/crashes.txt"
+echo "--- Crashes in logcat ($OUT/crashes.txt) ---"
+head -200 "$OUT/crashes.txt"
+exit "$STATUS"
