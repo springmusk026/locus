@@ -5,6 +5,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
+import dev.snipme.highlights.model.SyntaxLanguage
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -46,5 +47,30 @@ class ShownCodeTest {
     fun `colours for the whole text are used as they are`() {
         assertSame(coloured, shownCode(coloured, coloured.text, streaming = true))
         assertSame(coloured, shownCode(coloured, coloured.text, streaming = false))
+    }
+
+    private fun streamed(dark: Boolean = true) = StreamedColours(HighlightKey(coloured.text, SyntaxLanguage.KOTLIN, dark), coloured)
+
+    @Test
+    fun `a finished block keeps the colours it had while it was written`() {
+        val shown = colouredSoFar(streamed(), grown, SyntaxLanguage.KOTLIN, isDark = true)
+        assertEquals(grown, shown.text)
+        assertEquals(coloured.spanStyles, shown.spanStyles)
+        // Without its last line break too.
+        val trimmed = colouredSoFar(streamed(), coloured.text.trimEnd(), SyntaxLanguage.KOTLIN, isDark = true)
+        assertEquals(coloured.text.trimEnd(), trimmed.text)
+        assertEquals(coloured.spanStyles, trimmed.spanStyles)
+    }
+
+    @Test
+    fun `colours of another block, language or theme are never used`() {
+        val none = listOf(
+            colouredSoFar(null, grown, SyntaxLanguage.KOTLIN, isDark = true),
+            colouredSoFar(streamed(dark = false), grown, SyntaxLanguage.KOTLIN, isDark = true),
+            colouredSoFar(streamed(), grown, SyntaxLanguage.JAVA, isDark = true),
+            colouredSoFar(streamed(), "fun main()", SyntaxLanguage.KOTLIN, isDark = true),
+        )
+        assertEquals(listOf(grown, grown, grown, "fun main()"), none.map { it.text })
+        assertEquals(emptyList(), none.flatMap { it.spanStyles })
     }
 }

@@ -191,7 +191,7 @@ internal fun JumpToLatest(onClick: () -> Unit) {
  * The transcript list: [rows] by their stable [key], spaced as every chat's, its ends kept clear of the header
  * ([top]) and the dock ([bottom]; the dock's height already includes its fade). The row a search result or a
  * receipt link points at ([flashKey]) is washed briefly so the eye finds it. Rows that swap in for the live turn
- * in the same frame ([instant]) don't fade or glide, so nothing flashes. [trailing] adds items after the rows. A mouse wheel
+ * in the same frame ([instant]) don't fade, so nothing flashes; none glide, or they'd lag behind a reply being written. [trailing] adds items after the rows. A mouse wheel
  * over the list is the user's scroll for [follower] ([followsWheel]).
  */
 @Composable
@@ -221,7 +221,7 @@ internal fun <T> ChatTranscriptList(
             items(rows, key = key, contentType = contentType) { item ->
                 val wash by animateColorAsState(if (key(item) == flashKey) Tone.Brand.container() else Color.Transparent, label = "search result")
                 Box(
-                    (if (instant(item)) Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null) else Modifier.animateItem())
+                    (if (instant(item)) Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null) else Modifier.animateItem(placementSpec = null))
                         .background(wash, MaterialTheme.shapes.large),
                 ) { row(item) }
             }
