@@ -187,6 +187,18 @@ class ExternalChatScreenshots : ScreenshotTest() {
         ExternalChatScreen(mac, true, ExternalChatState(phase = ExternalPhase.Offline(ExternalProblem.NotInstalled(null))), emptyMap(), null, ExternalChatActions())
     }
 
+    /** ssh_exec set to Deny: the command alone, nothing Locus would run there. */
+    @Test
+    fun notInstalledDenied() = snap("external-not-installed-machine-denied", variants = two) {
+        ExternalChatScreen(mac.copy(machineCommands = false), true, ExternalChatState(phase = ExternalPhase.Offline(ExternalProblem.NotInstalled(null))), emptyMap(), null, ExternalChatActions())
+    }
+
+    @Test
+    fun machineRemoved() = snap("external-machine-removed", variants = two + Variant.Font200) {
+        val gone = mac.copy(where = ExternalWhere.Ssh("h1", "", "/Users/sam/garden-app"))
+        ExternalChatScreen(gone, true, ExternalChatState(phase = ExternalPhase.Offline(ExternalProblem.SshFailed("No such machine.", refused = true))), emptyMap(), null, ExternalChatActions())
+    }
+
     @Test
     fun dropped() = snap("external-ssh-dropped", heightDp = 1100, variants = two) {
         val t = ExternalTranscript(

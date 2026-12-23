@@ -3,11 +3,13 @@ package dev.locus.feature.chat.agents
 import android.content.ComponentName
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -25,7 +27,11 @@ import dev.locus.core.data.acp.ExternalWhere
 import dev.locus.core.data.acp.LoginPrompt
 import dev.locus.core.data.acp.MachineAgentState
 import dev.locus.core.designsystem.LocusTheme
+import dev.locus.feature.chat.AgentPickActions
+import dev.locus.feature.chat.AgentPickerData
+import dev.locus.feature.chat.AgentsTab
 import dev.locus.feature.chat.R
+import dev.locus.feature.chat.agentTab
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -116,6 +122,22 @@ class MachineAgentUiTest {
         compose.onNodeWithText(text(R.string.agents_where_this_phone)).performClick()
         compose.onNodeWithText("Start").assertIsEnabled().performClick()
         assertEquals(PlaceChoice(null, null, null), started.last())
+    }
+
+    @Test
+    fun `the place on an agent's row changes it, and the row still picks the agent`() {
+        val where = AgentWhere(listOf(mac), last = mapOf("codex-acp" to AgentPlace("h1", "/Users/sam/app")))
+        val data = AgentPickerData(agents = listOf(AgentRow(codex, AgentPhoneStatus.READY)), where = where)
+        val taps = mutableListOf<String>()
+        show {
+            Column {
+                AgentsTab(agentTab(data, ""), data, temporary = false, searching = false, onPick = { taps += "pick" }, onInstall = {}, onPlace = { taps += "place" }, AgentPickActions())
+            }
+        }
+        val place = text(R.string.agents_where_on_machine, "mac-mini") + " · /Users/sam/app. " + text(R.string.agents_place_change, "Codex")
+        compose.onNodeWithContentDescription(place).assertIsDisplayed().performClick()
+        compose.onNodeWithText("Codex").performClick()
+        assertEquals(listOf("place", "pick"), taps)
     }
 
     private fun banner(header: ExternalChatHeader, problem: ExternalProblem) {

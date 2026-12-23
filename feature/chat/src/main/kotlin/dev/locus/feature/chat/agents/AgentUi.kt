@@ -70,11 +70,11 @@ internal fun whereLine(row: AgentRow): String = when {
     else -> stringResource(R.string.agents_where_computer_only)
 }
 
-/** "This phone", or "On mac-mini · /home/sam/app"; [short]: only the folder's name. */
+/** "This phone", or "On mac-mini · /home/sam/app"; [short]: "mac-mini · app", for beside a machine's icon. */
 @Composable
 internal fun placeLine(place: AgentPlace, where: AgentWhere, short: Boolean = false): String {
     val host = place.hostId ?: return stringResource(R.string.agents_where_this_phone)
-    val on = where.machine(host)?.let { stringResource(R.string.agents_where_on_machine, it.alias) } ?: stringResource(R.string.agents_where_removed)
+    val on = where.machine(host)?.let { if (short) it.alias else stringResource(R.string.agents_where_on_machine, it.alias) } ?: stringResource(R.string.agents_where_removed)
     return listOfNotNull(on, where.folderOf(place)?.let { if (short) it.substringAfterLast('/') else it }).joinToString(" · ")
 }
 
