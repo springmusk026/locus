@@ -2956,4 +2956,5 @@
     <string name="chat_projecteditor_delete_backups">Sus chats conservan su ajuste de modelos de respaldo. Sus tareas programadas usarán tus modelos de respaldo habituales.</string>
     <string name="chat_backup_change_project">Puedes cambiarlo en los ajustes del proyecto.</string>
     <string name="chat_backup_change_chat">Puedes cambiarlo en las opciones de este chat.</string>
+    <string name="chat_own_voice_failed">%1$s Se usa la voz del teléfono.</string>
 </resources>

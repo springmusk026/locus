@@ -1,0 +1,81 @@
+package dev.locus.feature.settings
+
+import dev.locus.core.data.speech.OwnVoiceSpeech
+import dev.locus.core.data.speech.SpeechPlayer
+import dev.locus.core.llm.SpeechProblem
+import dev.locus.core.model.ApiFormat
+import dev.locus.core.model.OwnVoice
+import dev.locus.core.model.ProviderConfig
+import dev.locus.core.testing.MainDispatcherRule
+import dev.locus.core.testing.TestGraph
+import dev.locus.core.testing.ViewModelHost
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withTimeout
+import org.junit.Rule
+import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** Settings → Voice → "Play a sample": what each outcome shows, and that a change or leaving ends it. */
+class VoiceSettingsViewModelTest {
+    @get:Rule val main = MainDispatcherRule()
+
+    private val provider = ProviderConfig("s", "Speech", ApiFormat.OPENAI_CHAT, "https://speech.example/v1", "m", requiresKey = false)
+    private var silenced = false
+    private var endless = false
+    private val player = object : SpeechPlayer {
+        override suspend fun play(audio: ByteArray, rate: Float) {
+            if (endless) try { awaitCancellation() } finally { silenced = true }
+        }
+    }
+
+    private fun test(block: suspend (TestGraph, VoiceSettingsViewModel) -> Unit) = runBlocking {
+        val scope = CoroutineScope(SupervisorJob())
+        val host = ViewModelHost()
+        try {
+            val g = TestGraph(scope)
+            g.settingsRepository.saveProvider(provider, null)
+            g.settingsRepository.setVoice { it.copy(own = OwnVoice(on = true, providerId = "s", model = "speech-1")) }
+            g.http = { respond("ID3 sound") }
+            block(g, host.add(VoiceSettingsViewModel(g.settingsRepository, OwnVoiceSpeech(g.settingsStore, g.access, g.providerClients, g.secrets), player)))
+        } finally {
+            host.clear()
+            scope.cancel()
+        }
+    }
+
+    private suspend fun VoiceSettingsViewModel.sampleWhen(done: (VoiceSample) -> Boolean) = withTimeout(30_000) { sample.first(done) }
+
+    @Test
+    fun `a sample that plays says so, and a refusal shows the provider's words`() = test { g, vm ->
+        vm.playSample("Hello.")
+        assertEquals(VoiceSample.Played, vm.sampleWhen { it != VoiceSample.Playing })
+        g.http = { respond("""{"error":{"message":"no such voice"}}""", HttpStatusCode.BadRequest) }
+        vm.playSample("Hello.")
+        val failed = vm.sampleWhen { it != VoiceSample.Playing } as VoiceSample.Failed
+        assertEquals(SpeechProblem.REFUSED, failed.problem)
+        assertTrue("no such voice" in failed.detail.orEmpty())
+        g.http = { respond("{}", HttpStatusCode.Unauthorized) }
+        vm.playSample("Hello.")
+        assertEquals(VoiceSample.Failed(SpeechProblem.KEY, null), vm.sampleWhen { it != VoiceSample.Playing })
+    }
+
+    @Test
+    fun `stopping or changing the voice ends the sample`() = test { g, vm ->
+        endless = true
+        vm.playSample("Hello.")
+        withTimeout(30_000) { while (g.requests.isEmpty()) kotlinx.coroutines.delay(5) }
+        kotlinx.coroutines.delay(50)
+        vm.update { it.copy(own = it.own.copy(voice = "nova")) }
+        assertEquals(VoiceSample.Idle, vm.sample.value)
+        assertTrue(silenced)
+        assertEquals("nova", withTimeout(30_000) { g.settingsRepository.settings.first { it.voice.own.voice == "nova" } }.voice.own.voice)
+    }
+}

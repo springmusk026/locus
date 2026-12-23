@@ -782,7 +782,7 @@ internal fun ChatScreen(
         if (ui.editingAny) ui.endEdit() else ui.asideOn = false
     }
     HistorySheets(state, ui, rewindPreview, history)
-    val readAloud = rememberChatReadAloud(state.run.running, voiceActive, state.voice.rate)
+    val readAloud = rememberChatReadAloud(state.run.running, voiceActive, state.voice)
     // Reply ready, approval needed, run failed and the like, read by TalkBack wherever focus is (#664).
     val status = rememberChatStatus(chatId, state, onStop)
     ChatInfoSheets(state, ui, sent, onCompact, showSent = onShowSent, hideSent = onHideSent, contextBreakdown = contextBreakdown)
@@ -1240,11 +1240,10 @@ private fun CheckpointSummaryEditor(state: ChatUiState, ui: ChatScreenState, his
 
 /** Read aloud: one reply at a time; a new message (any run starting), voice mode or leaving the chat stops it. */
 @Composable
-private fun rememberChatReadAloud(running: Boolean, voiceActive: Boolean, rate: Float): ReadAloud {
-    val readAloud = rememberReadAloud()
+private fun rememberChatReadAloud(running: Boolean, voiceActive: Boolean, voice: dev.locus.core.model.VoiceSettings): ReadAloud {
+    val readAloud = rememberReadAloud(voice)
     LaunchedEffect(running) { if (running) readAloud.stop() }
     LaunchedEffect(voiceActive) { if (voiceActive) readAloud.stop() }
-    readAloud.rate = rate
     return readAloud
 }
 
