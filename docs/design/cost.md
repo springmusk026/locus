@@ -88,7 +88,8 @@ same for failed attempts, but for a completed reply without usage they get nothi
 | On-device LiteRT and MediaPipe (`OnDeviceChatModel`) | estimated (it reports no usage) | estimated | estimated | estimated (an ordinary reply) | not counted, unless something streamed: estimated | does not apply | estimated (an engine error) | does not apply | does not apply | does not apply | does not apply | does not apply | not counted |
 | GGUF (llama.cpp) | exact | does not apply (it always reports) | exact | exact (an ordinary reply) | not counted, unless something streamed: estimated | estimated (a decode error mid-reply) | estimated (an engine error) | does not apply | does not apply | does not apply | does not apply | does not apply | not counted |
 
-¹ A server that sends running counts on every chunk: a count from before the finish_reason is raised to what streamed.
+¹ Usage that came before a finish_reason (running counts on every chunk, or usage on an error chunk) may be short: its
+output is raised to what streamed, and the raise is an estimate.
 
 Sources, read 2026-12-23. OpenAI's [reasoning guide](https://developers.openai.com/api/docs/guides/reasoning): "you could
 incur costs for input and reasoning tokens without receiving a visible response", so an incomplete response is billed.
