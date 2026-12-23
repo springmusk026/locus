@@ -233,7 +233,9 @@ def check_data(phone, model):
     """In the new version: all of it is still there, and the chat goes on with the same key."""
     phone.home()
     phone.save_screen("home-after-update")
-    phone.tap(re.escape(FIRST), scroll=True)
+    # Locus asks the model for a title, and this one always gives the same reply; the title drops its full stop.
+    phone.tap(f"^{FIRST_REPLY.rstrip('.')}$", scroll=True)
+    phone.wait(re.escape(FIRST))
     phone.wait(re.escape(FIRST_REPLY))
     print("kept: the chat and its reply")
 
