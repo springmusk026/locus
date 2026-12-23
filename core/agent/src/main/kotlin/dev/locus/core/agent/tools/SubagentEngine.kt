@@ -298,6 +298,12 @@ class SubagentEngine(
     private class TurnBudget {
         var spawns = 0
         val tokens = AtomicLong()
+
+        /** Tokens of replies without usage, Locus's estimate (#858): they count toward the cap, but aren't shown as used. */
+        val estimated = AtomicLong()
+
+        /** What counts toward [SubagentLimits.turnSpendCap]. */
+        val counted: Long get() = tokens.get() + estimated.get()
     }
 
     private enum class Stop { BUDGET, TIMEOUT, CANCELLED }
@@ -334,6 +340,12 @@ class SubagentEngine(
         /** What it has done so far, for a partial report. */
         val progress = HelperProgress()
         val tokens = AtomicLong()
+
+        /**
+         * Tokens of this run's replies that came without usage, Locus's estimate (#858): they count toward the token
+         * budget with [tokens], which shows only what the providers reported.
+         */
+        val estimated = AtomicLong()
         /** This run's cost so far; only the run's own event loop writes it. */
         @Volatile var spend = dev.locus.core.agent.HelperSpend()
 
@@ -496,8 +508,8 @@ class SubagentEngine(
         activeCount >= limits.maxConcurrent ->
             "${limits.maxConcurrent} helpers are already working (${runs.values.filter { !it.result.isCompleted }.joinToString { "${it.label} ${it.agentId}" }}). " +
                 "Wait for one with agent_wait, or do this yourself."
-        turn.tokens.get() >= limits.turnSpendCap ->
-            "Helpers in this turn have used their token allowance (${turn.tokens.get()} tokens). Do the rest yourself."
+        turn.counted >= limits.turnSpendCap ->
+            "Helpers in this turn have used their token allowance (${tokensUsed(turn.counted, turn.estimated.get())}). Do the rest yourself."
         profile.writes && runs.values.any { !it.result.isCompleted && it.profile.writes } ->
             "Another helper that can change files or machines is working (${runs.values.first { !it.result.isCompleted && it.profile.writes }.label}). " +
                 "Only one runs at a time: wait for it with agent_wait, or do this yourself."
@@ -781,6 +793,8 @@ class SubagentEngine(
                     count(event.usage, event.model)
                     backend.attemptBilled(run.state, event)
                 }
+                // A reply without usage (#858): counted toward the limits only, from Locus's estimate.
+                is AgentEvent.UsageEstimated -> estimate(event.usage)
                 is AgentEvent.Finished -> outcome = event.outcome
                 else -> Unit
             }
@@ -806,12 +820,19 @@ class SubagentEngine(
         private fun count(usage: dev.locus.core.model.TokenUsage, model: String?): Long {
             val used = TaskBudget.budgetTokens(usage)
             val total = run.tokens.addAndGet(used)
-            if (total >= limits.tokenBudget) overBudget = true
+            if (total + run.estimated.get() >= limits.tokenBudget) overBudget = true
             turn.tokens.addAndGet(used)
             run.spent(usage, model)
             // Shown as the helper's running total; the budget is per run (a continuation gets a fresh one).
             run.update { it.copy(tokens = run.baseTokens + total, spend = run.baseSpend + run.spend) }
             return total
+        }
+
+        /** Adds Locus's estimate of a reply without usage ([AgentEvent.UsageEstimated]) to the run's and the turn's limits. */
+        private fun estimate(usage: dev.locus.core.model.TokenUsage) {
+            val used = TaskBudget.budgetTokens(usage)
+            if (run.tokens.get() + run.estimated.addAndGet(used) >= limits.tokenBudget) overBudget = true
+            turn.estimated.addAndGet(used)
         }
     }
 
@@ -840,7 +861,11 @@ class SubagentEngine(
 
     /** How a run the engine stopped ends: its status, the reason its report gives, and the stop its row shows. */
     private fun stopEnding(run: ChildRun, stop: Stop, timeoutMs: Long): Triple<SubagentStatus, String, HelperStop?> = when (stop) {
-        Stop.BUDGET -> Triple(SubagentStatus.PARTIAL, "it used its token budget (${run.tokens.get()} of ${limits.tokenBudget} tokens)", HelperStop.TOKEN_BUDGET)
+        Stop.BUDGET -> Triple(
+            SubagentStatus.PARTIAL,
+            "it used its token budget (${tokensUsed(run.tokens.get() + run.estimated.get(), run.estimated.get(), of = limits.tokenBudget)})",
+            HelperStop.TOKEN_BUDGET,
+        )
         Stop.TIMEOUT -> Triple(SubagentStatus.PARTIAL, "it ran out of time (${describeMinutes(timeoutMs)})", HelperStop.TIMEOUT)
         Stop.CANCELLED -> Triple(SubagentStatus.CANCELLED, run.stopReason ?: "it was stopped", HelperStop.CANCELLED)
     }
@@ -1038,6 +1063,15 @@ class SubagentEngine(
                 minutes == 1L -> "1 minute"
                 else -> "$minutes minutes"
             }
+        }
+
+        /**
+         * "1200 tokens", "1200 of 600000 tokens" with [of]; when [estimated] of the [total] are Locus's estimate (#858):
+         * "about 1200 tokens, 300 of them estimated because the provider didn't report usage".
+         */
+        internal fun tokensUsed(total: Long, estimated: Long, of: Long? = null): String {
+            val figure = "$total${of?.let { " of $it" }.orEmpty()} tokens"
+            return if (estimated <= 0) figure else "about $figure, $estimated of them estimated because the provider didn't report usage"
         }
 
         /** What a helper's report says when it stopped before finishing: why, and everything it had, so nothing is lost. */

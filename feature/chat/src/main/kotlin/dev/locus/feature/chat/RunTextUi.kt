@@ -312,18 +312,21 @@ private fun minutesInWords(resources: Resources, ms: Long): String =
         resources.getString(R.string.chat_task_time_hours_minutes, (ms / 3_600_000).toInt(), ((ms % 3_600_000) / 60_000).toInt())
     }
 
-/** The chip beside the context meter ([dev.locus.core.agent.BudgetText.chip]) in the user's language. */
+/**
+ * The chip beside the context meter ([dev.locus.core.agent.BudgetText.chip]) in the user's language: "~38k / 200k" when
+ * part of the spend is Locus's estimate ([BudgetMeter.estimatedTokens]).
+ */
 internal fun budgetChip(resources: Resources, m: BudgetMeter): String? = when {
-    m.tokenLimit != null -> "${RunBudget.compactTokens(m.tokens)} / ${RunBudget.compactTokens(m.tokenLimit!!)}"
-    m.costLimit != null && m.costUsd != null -> "${usdText(resources, m.costUsd!!)} / ${usdText(resources, m.costLimit!!)}"
+    m.tokenLimit != null -> "${approx(m)}${RunBudget.compactTokens(m.tokens)} / ${RunBudget.compactTokens(m.tokenLimit!!)}"
+    m.costLimit != null && m.costUsd != null -> "${approx(m)}${usdText(resources, m.costUsd!!)} / ${usdText(resources, m.costLimit!!)}"
     m.timeLimitMs != null -> "${minutesInWords(resources, m.elapsedMs)} / ${minutesInWords(resources, m.timeLimitMs!!)}"
     else -> null
 }
 
-/** The chip read aloud ([dev.locus.core.agent.BudgetText.spokenChip]) in the user's language. */
+/** The chip read aloud ([dev.locus.core.agent.BudgetText.spokenChip]) in the user's language; "about 38k of …" when estimated. */
 internal fun budgetSpokenChip(resources: Resources, m: BudgetMeter): String? = when {
-    m.tokenLimit != null -> resources.getString(R.string.chat_budget_spoken_tokens, RunBudget.compactTokens(m.tokens), RunBudget.compactTokens(m.tokenLimit!!))
-    m.costLimit != null && m.costUsd != null -> resources.getString(R.string.chat_budget_spoken_used, usdText(resources, m.costUsd!!), usdText(resources, m.costLimit!!))
+    m.tokenLimit != null -> resources.getString(R.string.chat_budget_spoken_tokens, about(resources, m, RunBudget.compactTokens(m.tokens)), RunBudget.compactTokens(m.tokenLimit!!))
+    m.costLimit != null && m.costUsd != null -> resources.getString(R.string.chat_budget_spoken_used, about(resources, m, usdText(resources, m.costUsd!!)), usdText(resources, m.costLimit!!))
     m.timeLimitMs != null -> resources.getString(R.string.chat_budget_spoken_used, minutesInWords(resources, m.elapsedMs), minutesInWords(resources, m.timeLimitMs!!))
     else -> null
 }
@@ -335,12 +338,23 @@ internal fun budgetLimits(resources: Resources, m: BudgetMeter): String? = listO
     m.timeLimitMs?.let { minutesInWords(resources, it) },
 ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
 
-/** What the task used ([dev.locus.core.agent.BudgetText.used]) in the user's language. */
+/** What the task used ([dev.locus.core.agent.BudgetText.used]) in the user's language; "about 201k tokens · …" when estimated. */
 internal fun budgetUsed(resources: Resources, m: BudgetMeter): String = listOfNotNull(
-    resources.getString(R.string.chat_budget_tokens_count, RunBudget.compactTokens(m.tokens)),
+    about(resources, m, resources.getString(R.string.chat_budget_tokens_count, RunBudget.compactTokens(m.tokens))),
     m.costUsd?.let { resources.getString(if (m.costPartial) R.string.chat_budget_about_or_more else R.string.chat_budget_about, usdText(resources, it)) },
     durationInWords(resources, m.elapsedMs),
 ).joinToString(" · ")
+
+/** "About 12k of these tokens are Locus's estimate, …", for the budget sheet; null when every figure was reported. */
+internal fun budgetEstimatedNote(resources: Resources, m: BudgetMeter): String? =
+    m.estimatedTokens.takeIf { it > 0 }?.let { resources.getString(R.string.chat_budget_tokens_estimated, RunBudget.compactTokens(it)) }
+
+/** "~" before the chip's figure when part of the spend is Locus's estimate (#858). */
+private fun approx(m: BudgetMeter) = if (m.estimatedTokens > 0) "~" else ""
+
+/** [figure] as "about [figure]" when part of the spend is Locus's estimate (#858). */
+private fun about(resources: Resources, m: BudgetMeter, figure: String) =
+    if (m.estimatedTokens > 0) resources.getString(R.string.chat_budget_about, figure) else figure
 
 // ---- Task receipts ----------------------------------------------------------------------------------
 

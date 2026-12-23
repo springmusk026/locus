@@ -76,6 +76,7 @@
     <string name="widget_usage_task">Task: %1$s</string>
     <string name="widget_usage_task_paused">Task paused: %1$s</string>
     <string name="widget_usage_of_tokens">%1$s of %2$s tokens</string>
+    <string name="widget_usage_estimated">~%1$s</string>
     <string name="widget_usage_of">%1$s of %2$s</string>
     <string name="widget_usage_parts">%1$s · %2$s</string>
     <!-- The Needs you widget (LocusNeedsYouWidget; NeedsYouWords). -->

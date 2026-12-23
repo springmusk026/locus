@@ -351,6 +351,7 @@
     <string name="chat_budget_used">Usado: %1$s</string>
     <string name="chat_budget_limits">Límites: %1$s</string>
     <string name="chat_budget_writes_estimated">Incluye escrituras en la caché de Gemini que Locus estima por el tamaño del prompt, porque Google no las informa.</string>
+    <string name="chat_budget_tokens_estimated">Unos %1$s de estos tokens son una estimación de Locus, porque el proveedor no informó del uso.</string>
     <string name="chat_budget_next_task">Los cambios de abajo se aplican a la próxima tarea.</string>
     <string name="chat_budget_use_default">Usar el valor predeterminado</string>
     <string name="chat_budget_default_for_every">%1$s, el valor predeterminado para todos los chats.</string>

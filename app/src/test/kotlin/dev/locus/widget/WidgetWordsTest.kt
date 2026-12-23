@@ -88,6 +88,13 @@ class WidgetWordsTest {
     }
 
     @Test
+    fun `a task budget with estimated tokens says so`() {
+        // #858: part of the tokens came without usage from the provider, so Locus estimated them.
+        assertEquals("Task: ~12k of 50k tokens", UsageWords.task(res, TaskBudgetFigures(false, 12_000, 50_000, estimated = true)))
+        assertEquals("Task: ~12k tokens", UsageWords.task(res, TaskBudgetFigures(false, 12_000, estimated = true)))
+    }
+
+    @Test
     @Config(qualifiers = "es")
     fun `in Spanish`() {
         assertEquals("Inactivo", WidgetWords.status(res, WidgetSays.Idle))

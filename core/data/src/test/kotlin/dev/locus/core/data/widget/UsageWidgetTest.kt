@@ -122,6 +122,15 @@ class UsageWidgetTest {
     }
 
     @Test
+    fun `the task budget says when part of its tokens is estimated`() {
+        val estimated = meter(12_000, 50_000).copy(estimatedTokens = 3_000)
+        assertEquals(
+            TaskBudgetFigures(paused = false, tokens = 12_000, tokenLimit = 50_000, estimated = true),
+            taskBudget(mapOf("a" to RunState(running = true, budget = estimated))),
+        )
+    }
+
+    @Test
     fun `a task paused at its budget comes first and says so`() {
         val states = mapOf(
             "a" to RunState(running = true, budget = meter(1_000, 50_000)),
