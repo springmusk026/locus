@@ -150,6 +150,15 @@ class Phone:
                 raise AssertionError(f"No text field {index} on screen")
         self.tap_node(self.fields()[index])
         self.adb("shell", "input", "text", "'" + text.replace(" ", "%s") + "'")
+        self.hide_keyboard()
+
+    def hide_keyboard(self):
+        """It covers what's below, and takes a scroll for swipe typing. Back closes it, when it's really up."""
+        deadline = time.monotonic() + 10
+        while "mInputShown=true" in self.adb("shell", "dumpsys", "input_method"):
+            if time.monotonic() > deadline:
+                raise AssertionError("The keyboard stayed up")
+            self.adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
     def open(self, action="android.intent.action.MAIN"):
         self.adb("shell", "am", "start", "-W", "-a", action, "-n", ACTIVITY)
@@ -266,12 +275,14 @@ def main():
 
     os.makedirs(args.out, exist_ok=True)
     phone, model = Phone(args.serial, args.out), FakeModel()
+    phone.adb("logcat", "-b", "all", "-c", check=False)
+    log = open(os.path.join(args.out, "logcat.txt"), "wb")
+    logcat = subprocess.Popen(["adb", "-s", args.serial, "logcat", "-b", "all", "-v", "threadtime"], stdout=log)
     try:
-        phone.adb("logcat", "-b", "all", "-c", check=False)
         phone.adb("uninstall", PACKAGE, check=False)
-        # Typing goes through key events; without an on-screen keyboard nothing is hidden behind one.
-        for ime in phone.adb("shell", "ime", "list", "-s").split():
-            phone.adb("shell", "ime", "disable", ime, check=False)
+        # The default virtual device is 320 x 640; a phone's size leaves room for the screens' content.
+        phone.adb("shell", "wm", "size", "720x1520")
+        phone.adb("shell", "wm", "density", "280")
 
         phone.adb("install", args.old)
         phone.adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
@@ -294,8 +305,9 @@ def main():
         print("model requests:", len(model.requests))
         raise
     finally:
-        with open(os.path.join(args.out, "logcat.txt"), "w", encoding="utf-8") as f:
-            f.write(phone.adb("logcat", "-b", "all", "-d", check=False))
+        logcat.terminate()
+        logcat.wait()
+        log.close()
 
 
 if __name__ == "__main__":
