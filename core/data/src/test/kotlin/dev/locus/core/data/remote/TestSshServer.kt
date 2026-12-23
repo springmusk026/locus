@@ -74,7 +74,7 @@ class TestSshServer(
             Thread({
                 if (halfOpen) Thread({ feed(p) }, "test-ssh-stdin").apply { isDaemon = true }.start() else p.outputStream.close()
                 val out = Thread { runCatching { if (halfOpen) passOn(p.inputStream, output) else p.inputStream.copyTo(output); output.flush() } }.apply { start() }
-                val err = Thread { runCatching { p.errorStream.copyTo(error); error.flush() } }.apply { start() }
+                val err = Thread { runCatching { if (halfOpen) passOn(p.errorStream, error) else p.errorStream.copyTo(error); error.flush() } }.apply { start() }
                 val code = p.waitFor()
                 out.join()
                 err.join()
