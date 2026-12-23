@@ -4,8 +4,10 @@ import dev.locus.core.agent.ChatScope
 import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.tools.ChangeOwner
+import dev.locus.core.agent.tools.ChangeRecorder
 import dev.locus.core.agent.tools.FileChange
 import dev.locus.core.agent.tools.FileReads
+import dev.locus.core.agent.tools.LeftState
 import dev.locus.core.agent.tools.ShellSnapshots
 import dev.locus.core.agent.tools.TrashEntry
 import dev.locus.core.agent.tools.Workspace
@@ -257,5 +259,53 @@ class ShellChangeTrackerTest {
             }
         }
         assertEquals(TrackedChange.Kind.MODIFIED, changes().single().kind)
+    }
+
+    @Test
+    fun `files another app saves after the scan and before the record are changed since, and a rewind leaves them (#857)`() = runTest {
+        chat()
+        write("changed.txt", "one\n")
+        write("deleted.txt", "gone\n")
+        val recorded = mutableListOf<FileChange>()
+        // Another app saves each path after the command's after-scan, just before its change reaches the repository.
+        val tracker = ShellChangeTracker(ws, snapshots, ChangeRecorder { c ->
+            recorded += c
+            File(ws.base, c.path).writeText("theirs\n")
+            repo.record(c)
+        }, notes, Dispatchers.IO, { it in enabled })
+        runCommand(turn = "t2", tracker = tracker) {
+            write("changed.txt", "two\n")
+            write("new.txt", "made\n")
+            file("deleted.txt").delete()
+        }
+        val left = recorded.associate { it.path.removePrefix("projects/app/") to it.left }
+        assertEquals(LeftState.of("two\n").sha256, (left["changed.txt"] as LeftState.Present).sha256)
+        assertEquals(LeftState.of("made\n").sha256, (left["new.txt"] as LeftState.Present).sha256)
+        assertEquals(LeftState.Absent, left["deleted.txt"])
+
+        val kinds = changes().associate { it.path to it.kind }
+        assertEquals(TrackedChange.Kind.DELETED, kinds["projects/app/deleted.txt"])
+        assertTrue(changes().all { repo.check(it.id).changedSince })
+        val plan = repo.rewindPlan("c", listOf("t2"))
+        assertEquals(3, plan.size)
+        assertTrue(plan.all { it.state == RewindFile.State.CHANGED_SINCE }, plan.toString())
+        val trashed = ws.trashEntries().size
+        assertTrue(repo.rewind("c", listOf("t2")).restored.isEmpty())
+        listOf("changed.txt", "new.txt", "deleted.txt").forEach { assertEquals("theirs\n", file(it).readText()) }
+        assertEquals(trashed, ws.trashEntries().size)
+    }
+
+    @Test
+    fun `a file a command replaced with a folder is undone whole by a rewind`() = runTest {
+        chat()
+        write("cfg", "setting=1\n")
+        runCommand(turn = "t2") {
+            file("cfg").delete()
+            write("cfg/x", "")
+        }
+        val plan = repo.rewindPlan("c", listOf("t2"))
+        assertTrue(plan.all { it.state == RewindFile.State.RESTORE }, plan.toString())
+        assertEquals(setOf("projects/app/cfg", "projects/app/cfg/x"), repo.rewind("c", listOf("t2")).restored.toSet())
+        assertEquals("setting=1\n", file("cfg").readText())
     }
 }

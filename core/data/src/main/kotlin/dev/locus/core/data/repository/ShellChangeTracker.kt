@@ -6,6 +6,7 @@ import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.tools.ChangeRecorder
 import dev.locus.core.agent.tools.CommandChangeTracker
 import dev.locus.core.agent.tools.FileChange
+import dev.locus.core.agent.tools.LeftState
 import dev.locus.core.agent.tools.ShellSnapshots
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.data.di.IoDispatcher
@@ -15,6 +16,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -97,8 +100,12 @@ class ShellChangeTracker internal constructor(
         // canonicalised: a path the command turned into a link must not resolve to where the link points.
         val prefix = workspace.stored(folder).takeIf { it != "." }?.let { "$it/" }.orEmpty()
         changes.forEach { c ->
+            // What the command left, from the scan above (a plain SHA-256 of the content), not the file read again later.
+            // The scan lists only files: a folder now at a deleted file's path is recorded as before, read when recorded.
+            val left = c.after?.let { LeftState.Present(it.h) }
+                ?: LeftState.Absent.takeUnless { Files.isDirectory(File(folder, c.path).toPath(), LinkOption.NOFOLLOW_LINKS) }
             try {
-                recorder.record(FileChange(owner, callId, ShellSnapshots.TOOL, prefix + c.path, existedBefore = c.before != null, beforeTrashId = c.before?.let(ShellSnapshots::ref)))
+                recorder.record(FileChange(owner, callId, ShellSnapshots.TOOL, prefix + c.path, existedBefore = c.before != null, beforeTrashId = c.before?.let(ShellSnapshots::ref), left = left))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
