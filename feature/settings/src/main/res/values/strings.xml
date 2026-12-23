@@ -336,6 +336,14 @@
     <string name="settings_voice_mode_section">Voice mode</string>
     <string name="settings_voice_no_recognizer">This phone has no speech recognizer, so voice mode can\'t listen.</string>
     <string name="settings_voice_speech_settings">Speech settings</string>
+    <string name="settings_voice_pause_title">When to send</string>
+    <string name="settings_voice_pause_quick_title">When I pause</string>
+    <string name="settings_voice_pause_quick_subtitle">As soon as the phone\'s speech recognizer hears a pause. Quickest, but it can cut you off.</string>
+    <string name="settings_voice_pause_longer_title">After a longer pause</string>
+    <string name="settings_voice_pause_longer_subtitle">After about 4 seconds of silence, so you can stop to think. You can always tap to send sooner.</string>
+    <string name="settings_voice_pause_tap_title">When I tap</string>
+    <string name="settings_voice_pause_tap_subtitle">Nothing is sent until you tap, however long you pause.</string>
+    <string name="settings_voice_pause_note">Holding the circle also works: talk, then let go to send. Answers to approvals never wait.</string>
     <string name="settings_voice_listen_title">Listen after each reply</string>
     <string name="settings_voice_listen_subtitle">Keeps the conversation going hands-free. Off: tap the circle to talk each time.</string>
     <string name="settings_voice_status_title">Say what it\'s doing</string>

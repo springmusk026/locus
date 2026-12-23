@@ -15,6 +15,7 @@ import dev.locus.core.data.acp.ExternalPermission
 import dev.locus.core.data.acp.ExternalPhase
 import dev.locus.core.data.acp.ExternalQuestion
 import dev.locus.core.data.acp.ExternalTranscript
+import dev.locus.core.model.VoicePause
 import dev.locus.core.model.VoiceSettings
 import dev.locus.feature.chat.voice.ListenFor
 import dev.locus.feature.chat.voice.VoiceEars
@@ -65,7 +66,7 @@ class AgentVoiceSecretsTest {
         )
         val actions = ExternalChatActions(onAnswer = { id, option -> answers += id to option })
         val agent = agentVoiceAgent({ state }, actions, onSend = {}) { _, fill -> filled = fill }
-        val s = VoiceSession(Ears(), mouth, agent, { 0L }, VoiceSettings(spokenStatus = false), rules = VoiceRules.AGENT)
+        val s = VoiceSession(Ears(), mouth, agent, { 0L }, VoiceSettings(pause = VoicePause.QUICK, spokenStatus = false), rules = VoiceRules.AGENT)
         s.onAgent(agentVoiceView(state, name))
         s.start()
         return s

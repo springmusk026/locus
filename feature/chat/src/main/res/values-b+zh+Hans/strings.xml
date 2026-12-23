@@ -1236,6 +1236,11 @@
     <string name="chat_voice_tap_done">说完了</string>
     <string name="chat_voice_tap_go_on">继续</string>
     <string name="chat_voice_tap_talk">说话</string>
+    <string name="chat_voice_send_now">立即发送</string>
+    <string name="chat_voice_goes_on_silence">慢慢说。安静几秒后会自动发送。</string>
+    <string name="chat_voice_goes_on_tap">慢慢说。点按后才会发送。</string>
+    <string name="chat_voice_goes_on_release">松开即可发送。</string>
+    <string name="chat_voice_hold">按住说话</string>
 
     <!-- Messages and labels built in code (ModelFit, ModelSheet) -->
     <string name="chat_sendwarning_title">%1$s 无法处理这条消息</string>
@@ -1885,6 +1890,7 @@
     <string name="chat_voice_say_paused_focus">其他应用正在播放音频，已暂停。点按即可继续。</string>
     <string name="chat_voice_say_paused_background">Locus 在后台时已暂停。点按即可继续。</string>
     <string name="chat_voice_say_paused_behind">其他应用在前台，已暂停。你回来后 Locus 会继续。</string>
+    <string name="chat_voice_say_paused_silence">已停止聆听。你说的内容已保留。点按即可继续。</string>
     <string name="chat_voice_say_did_not_start">Locus 没有开始处理这条消息。</string>
     <string name="chat_voice_say_needs_screen">%1$s 请查看对话，然后点按再次说话。</string>
     <string name="chat_voice_say_recognizer_busy">其他应用正在使用语音识别。点按重试。</string>

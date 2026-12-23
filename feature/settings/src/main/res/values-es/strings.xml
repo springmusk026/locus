@@ -344,6 +344,14 @@
     <string name="settings_voice_mode_section">Modo de voz</string>
     <string name="settings_voice_no_recognizer">Este teléfono no tiene reconocedor de voz, así que el modo de voz no puede escuchar.</string>
     <string name="settings_voice_speech_settings">Ajustes de voz</string>
+    <string name="settings_voice_pause_title">Cuándo enviar</string>
+    <string name="settings_voice_pause_quick_title">Cuando hago una pausa</string>
+    <string name="settings_voice_pause_quick_subtitle">En cuanto el reconocedor de voz del teléfono oye una pausa. Es lo más rápido, pero puede cortarte.</string>
+    <string name="settings_voice_pause_longer_title">Tras una pausa más larga</string>
+    <string name="settings_voice_pause_longer_subtitle">Tras unos 4 segundos de silencio, para que puedas pararte a pensar. Siempre puedes tocar para enviar antes.</string>
+    <string name="settings_voice_pause_tap_title">Cuando toco</string>
+    <string name="settings_voice_pause_tap_subtitle">No se envía nada hasta que tocas, por larga que sea la pausa.</string>
+    <string name="settings_voice_pause_note">También puedes mantener pulsado el círculo: habla y suelta para enviar. Las respuestas a las aprobaciones nunca esperan.</string>
     <string name="settings_voice_listen_title">Escuchar tras cada respuesta</string>
     <string name="settings_voice_listen_subtitle">Mantiene la conversación sin manos. Desactivado: toca el círculo para hablar cada vez.</string>
     <string name="settings_voice_status_title">Decir lo que está haciendo</string>

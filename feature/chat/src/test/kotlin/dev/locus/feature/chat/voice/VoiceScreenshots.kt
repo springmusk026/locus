@@ -3,6 +3,7 @@ package dev.locus.feature.chat.voice
 import dev.locus.core.agent.ApprovalFlag
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.model.ToolRisk
+import dev.locus.core.model.VoicePause
 import dev.locus.core.model.VoiceSettings
 import dev.locus.core.screenshot.ScreenshotTest
 import org.junit.Test
@@ -29,6 +30,19 @@ class VoiceScreenshots : ScreenshotTest() {
     @Test fun idle() = voice("voice-idle", VoicePhase.Idle("Tap to talk"))
 
     @Test fun listening() = voice("voice-listening", VoicePhase.Listening("Remind me to water the basil tomorrow at", ListenFor.MESSAGE), level = 0.6f)
+
+    /** A pause to think: still listening, when it goes, and Send now. */
+    private fun pausing(name: String, sending: VoiceSending, said: String = "Remind me to water the basil tomorrow at") = snap(name) {
+        VoiceScreen(VoicePhase.Listening(said, ListenFor.MESSAGE), 0f, engine, null, onTap = {}, onAnswer = { _, _ -> }, onExit = {}, sending = sending)
+    }
+
+    @Test fun pausingTap() = pausing("voice-listening-tap", VoiceSending(VoicePause.TAP))
+
+    @Test fun pausingHeld() = pausing("voice-listening-held", VoiceSending(VoicePause.TAP, holding = true))
+
+    @Test fun pausingLong() = pausing("voice-listening-long", VoiceSending(), said = "I was thinking about the trip in March and what we still need to book. ".repeat(8).trim())
+
+    @Test fun pausedKept() = voice("voice-paused-kept", VoicePhase.Paused(VoiceWords().pausedSilence, "Remind me to water the basil tomorrow at"))
 
     @Test fun working() = voice("voice-working", VoicePhase.Working("Checking your calendar"))
 
@@ -97,7 +111,7 @@ class VoiceScreenshots : ScreenshotTest() {
     /** A session listening for a message, after [errors] (android.speech.SpeechRecognizer.ERROR_* codes) came back. */
     private fun afterErrors(vararg errors: Int, silentFor: Long = 0L): VoicePhase {
         var clock = 0L
-        val s = VoiceSession(Ears(), Mouth(), Agent(), { clock }, VoiceSettings(spokenStatus = false))
+        val s = VoiceSession(Ears(), Mouth(), Agent(), { clock }, VoiceSettings(pause = VoicePause.QUICK, spokenStatus = false))
         s.start()
         clock += silentFor
         errors.forEach { s.hearFailed(hearError(it)) }
@@ -133,7 +147,7 @@ class VoiceScreenshots : ScreenshotTest() {
     /** Something only the chat screen can settle: voice mode stops and says so. */
     @Test
     fun needsScreen() {
-        val s = VoiceSession(Ears(), Mouth(), Agent(), { 0L }, VoiceSettings(spokenStatus = false))
+        val s = VoiceSession(Ears(), Mouth(), Agent(), { 0L }, VoiceSettings(pause = VoicePause.QUICK, spokenStatus = false))
         s.start()
         s.needsScreen("deepseek-v4 can't take this message.")
         voice("voice-needs-screen", s.phase.value)

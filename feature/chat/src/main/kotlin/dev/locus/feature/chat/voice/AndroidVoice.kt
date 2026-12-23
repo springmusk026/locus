@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -37,13 +38,27 @@ internal class SystemEars(private val context: Context, private val words: Voice
     private var preferOffline = true
     private var active = false
 
+    /** This session is asked to sit through pauses ([VoiceEars.listen]). */
+    private var patient = false
+
+    /** This session's start, and whether the recognizer said it is ready: words before that are an older session's. */
+    private var startedAt = 0L
+    private var ready = false
+
     /** The on-device recognizer said it can't do this language: use the system one from now on. */
     private var fellBack = false
 
     private val _engine = MutableStateFlow(describe())
     val engine: StateFlow<VoiceEngine> = _engine
 
-    override fun listen() {
+    override fun listen() = listen(patient = false)
+
+    override fun listen(patient: Boolean) {
+        this.patient = patient
+        start()
+    }
+
+    private fun start() {
         val r = recognizer ?: create() ?: run {
             session()?.hearFailed(HearError.Failed(words.noRecognizer, VoiceFix.SPEECH_SETTINGS))
             return
@@ -51,11 +66,14 @@ internal class SystemEars(private val context: Context, private val words: Voice
         // One session at a time: a new one replaces any still open.
         if (active) runCatching { r.cancel() }
         active = true
+        ready = false
+        startedAt = SystemClock.elapsedRealtime()
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+        if (patient) intent.sitThroughPauses()
         if (!onDevice && preferOffline) intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         runCatching { r.startListening(intent) }.onFailure {
             active = false
@@ -112,8 +130,14 @@ internal class SystemEars(private val context: Context, private val words: Voice
     }.getOrNull()
 
     private val listener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) = Unit
-        override fun onBeginningOfSpeech() = Unit
+        override fun onReadyForSpeech(params: Bundle?) {
+            ready = true
+        }
+
+        override fun onBeginningOfSpeech() {
+            if (active) session()?.heardSpeech()
+        }
+
         override fun onBufferReceived(buffer: ByteArray?) = Unit
         override fun onEndOfSpeech() = Unit
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
@@ -124,14 +148,25 @@ internal class SystemEars(private val context: Context, private val words: Voice
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
-            if (!active) return
+            if (!active || stale) return
             first(partialResults)?.let { session()?.heardPartial(it) }
         }
 
         override fun onResults(results: Bundle?) {
-            if (!active) return
+            if (!active || stale) return
             active = false
             session()?.heard(first(results).orEmpty())
+        }
+
+        override fun onSegmentResults(segmentResults: Bundle) {
+            if (!active || stale) return
+            first(segmentResults)?.let { session()?.heardSegment(it) }
+        }
+
+        override fun onEndOfSegmentedSession() {
+            if (!active || stale) return
+            active = false
+            session()?.heardEnd()
         }
 
         override fun onError(error: Int) {
@@ -143,20 +178,40 @@ internal class SystemEars(private val context: Context, private val words: Voice
                 fellBack = true
                 destroy()
                 _engine.value = describe()
-                listen()
+                start()
                 return
             }
             if (!onDevice && preferOffline && (language || error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT)) {
                 preferOffline = false
                 _engine.value = describe()
-                listen()
+                start()
                 return
             }
             session()?.hearFailed(hearError(error, words))
         }
     }
 
+    /**
+     * Words already on their way when their session was cancelled still arrive, and would count for the session that
+     * replaced it. Nobody is recognized this soon after a start, before the recognizer is even ready.
+     */
+    private val stale: Boolean get() = !ready && SystemClock.elapsedRealtime() - startedAt < STALE_MS
+
+    private companion object {
+        const val STALE_MS = 300L
+    }
+
     private fun first(bundle: Bundle?): String? = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+}
+
+/** The recognizer's own ways to wait; "depending on the recognizer implementation, these values may have no effect". */
+private fun Intent.sitThroughPauses() {
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, VoiceTurn.PAUSE_MS)
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, VoiceTurn.PAUSE_MS)
+    // One session that gives its words in parts: the microphone stays open between them.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS)
+    }
 }
 
 /**

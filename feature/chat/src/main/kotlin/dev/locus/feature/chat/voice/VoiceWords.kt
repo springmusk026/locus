@@ -28,6 +28,7 @@ internal data class VoiceWords(
     val pausedFocus: String = "Paused because another app is playing audio. Tap to go on.",
     val pausedBackground: String = "Paused while Locus was in the background. Tap to go on.",
     val pausedBehind: String = "Paused while another app is in front. Locus goes on when you're back.",
+    val pausedSilence: String = "Stopped listening. What you said is kept. Tap to go on.",
     val didNotStart: String = "Locus didn't start on that.",
     /** [VoiceSession.needsScreen]: the chat's reason, then what to do. */
     val needsScreen: String = "%1\$s Check the chat, then tap to talk again.",
@@ -192,6 +193,7 @@ private fun sessionWords(resources: Resources, words: VoiceWords): VoiceWords {
         pausedFocus = s(R.string.chat_voice_say_paused_focus),
         pausedBackground = s(R.string.chat_voice_say_paused_background),
         pausedBehind = s(R.string.chat_voice_say_paused_behind),
+        pausedSilence = s(R.string.chat_voice_say_paused_silence),
         didNotStart = s(R.string.chat_voice_say_did_not_start),
         needsScreen = s(R.string.chat_voice_say_needs_screen),
         recognizerBusy = s(R.string.chat_voice_say_recognizer_busy),

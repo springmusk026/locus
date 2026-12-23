@@ -322,6 +322,14 @@
     <string name="settings_voice_mode_section">语音模式</string>
     <string name="settings_voice_no_recognizer">这部手机没有语音识别器，因此语音模式无法聆听。</string>
     <string name="settings_voice_speech_settings">语音设置</string>
+    <string name="settings_voice_pause_title">何时发送</string>
+    <string name="settings_voice_pause_quick_title">我停顿时</string>
+    <string name="settings_voice_pause_quick_subtitle">手机的语音识别器一听到停顿就发送。最快，但可能会打断你。</string>
+    <string name="settings_voice_pause_longer_title">停顿较长时间后</string>
+    <string name="settings_voice_pause_longer_subtitle">安静约 4 秒后发送，让你有时间思考。你随时可以点按提前发送。</string>
+    <string name="settings_voice_pause_tap_title">我点按时</string>
+    <string name="settings_voice_pause_tap_subtitle">无论停顿多久，点按之前都不会发送。</string>
+    <string name="settings_voice_pause_note">也可以按住圆圈说话，松开即可发送。对批准请求的回答不会等待。</string>
     <string name="settings_voice_listen_title">每次回复后继续聆听</string>
     <string name="settings_voice_listen_subtitle">免手持地持续对话。关闭后，每次说话都需要点按圆圈。</string>
     <string name="settings_voice_status_title">语音播报进度</string>

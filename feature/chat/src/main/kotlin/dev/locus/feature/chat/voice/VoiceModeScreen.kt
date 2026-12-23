@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -86,16 +87,17 @@ import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.OrbHold
 import dev.locus.core.designsystem.VoiceOrb
 import dev.locus.core.designsystem.VoiceSizes
 import androidx.compose.ui.platform.LocalDensity
 import dev.locus.core.designsystem.screenContentPadding
+import dev.locus.core.model.VoicePause
 import dev.locus.core.model.VoiceSettings
 import dev.locus.feature.chat.ChatItem
 import dev.locus.feature.chat.ChatUiState
 import dev.locus.feature.chat.R
 import dev.locus.feature.chat.rememberOwnSpeech
-import kotlinx.coroutines.delay
 
 /** What voice mode needs from the chat's state, with voice mode's own words from [words]. Pure, so it's tested. */
 internal fun voiceView(state: ChatUiState, words: VoiceWords = VoiceWords()): VoiceAgentView {
@@ -225,22 +227,7 @@ private fun VoiceLoop(
     onExit: () -> Unit,
     extras: VoiceExtras,
 ) {
-    val context = LocalContext.current.applicationContext
-    val words = extras.words ?: rememberVoiceWords()
-    val language = androidx.compose.ui.platform.LocalResources.current.configuration.locales[0]
-    val agentNow = androidx.compose.runtime.rememberUpdatedState(agent)
-    val own = rememberOwnSpeech(settings)
-    val scope = rememberCoroutineScope()
-    val parts = remember {
-        var holder: VoiceSession? = null
-        val ears = SystemEars(context, words) { holder }
-        val mouth = SystemMouth(context, words, language) { holder }
-        val focus = VoiceFocus(context, gained = { holder?.focusGained() }) { transient -> holder?.focusLost(transient) }
-        val either = OwnMouth(mouth, own, scope, words.speech.secret) { holder?.spoken(it) }
-        val session = VoiceSession(ears, either, forwardingAgent { agentNow.value }, System::currentTimeMillis, settings, words, extras.rules)
-        holder = session
-        VoiceParts(session, ears, mouth, focus)
-    }
+    val parts = rememberVoiceParts(settings, agent, extras)
     val session = parts.session
     // Settings can change while it's open (they're read live).
     LaunchedEffect(settings) {
@@ -249,11 +236,12 @@ private fun VoiceLoop(
     }
     LaunchedEffect(view) { session.onAgent(view) }
     val front = LocalAppInFront.current
+    val unsent = rememberUnsent(session)
     DisposableEffect(parts) {
         session.onAgent(view)
         parts.mouth.rate = settings.rate
         session.inFront(front.inFront)
-        session.start()
+        session.start(unsent)
         parts.focus.request()
         onDispose {
             session.end()
@@ -262,14 +250,15 @@ private fun VoiceLoop(
             parts.focus.abandon()
         }
     }
-    // About once a second: lets a finished run whose reply never showed move on.
-    LaunchedEffect(session) { while (true) { delay(1_000); session.tick() } }
+    LaunchedEffect(session) { session.keepTime() }
     LaunchedEffect(blocked) { blocked?.let(session::needsScreen) }
     PauseWhenAway(session)
     val phase by session.phase.collectAsStateWithLifecycle()
     val level by session.level.collectAsStateWithLifecycle()
     val engine by parts.ears.engine.collectAsStateWithLifecycle()
     LaunchedEffect(phase) { if (phase == VoicePhase.Ended) onExit() }
+    KeepScreenOn(phase)
+    BuzzWhenMicStops(phase)
 
     VoiceScreen(
         phase = phase,
@@ -280,7 +269,54 @@ private fun VoiceLoop(
         onAnswer = agent::answer,
         onExit = { session.end() },
         extras = extras,
+        sending = voiceSending(session, settings.pause),
     )
+}
+
+@Composable
+private fun voiceSending(session: VoiceSession, pause: VoicePause): VoiceSending {
+    var holding by remember { mutableStateOf(false) }
+    return VoiceSending(
+        pause,
+        holding = holding,
+        onHold = {
+            holding = true
+            session.hold()
+        },
+        onRelease = {
+            holding = false
+            session.release()
+        },
+    )
+}
+
+/**
+ * What was said and not sent before the screen was recreated (a rotation), and [session]'s kept for the next time.
+ * Read once: it starts the session.
+ */
+@Composable
+private fun rememberUnsent(session: VoiceSession): String =
+    rememberSaveable(session, saver = Saver<String, String>(save = { session.unsent }, restore = { it })) { "" }
+
+/** The session with its recognizer, voice and audio focus, for as long as voice mode is open. */
+@Composable
+private fun rememberVoiceParts(settings: VoiceSettings, agent: VoiceAgent, extras: VoiceExtras): VoiceParts {
+    val context = LocalContext.current.applicationContext
+    val words = extras.words ?: rememberVoiceWords()
+    val language = androidx.compose.ui.platform.LocalResources.current.configuration.locales[0]
+    val agentNow = androidx.compose.runtime.rememberUpdatedState(agent)
+    val own = rememberOwnSpeech(settings)
+    val scope = rememberCoroutineScope()
+    return remember {
+        var holder: VoiceSession? = null
+        val ears = SystemEars(context, words) { holder }
+        val mouth = SystemMouth(context, words, language) { holder }
+        val focus = VoiceFocus(context, gained = { holder?.focusGained() }) { transient -> holder?.focusLost(transient) }
+        val either = OwnMouth(mouth, own, scope, words.speech.secret) { holder?.spoken(it) }
+        val session = VoiceSession(ears, either, forwardingAgent { agentNow.value }, System::currentTimeMillis, settings, words, extras.rules)
+        holder = session
+        VoiceParts(session, ears, mouth, focus)
+    }
 }
 
 /** [current]'s agent, whichever it is now: the session keeps one [VoiceAgent] while the chat's callbacks change. */
@@ -310,10 +346,20 @@ private fun PauseWhenAway(session: VoiceSession) {
 
 private class VoiceParts(val session: VoiceSession, val ears: SystemEars, val mouth: SystemMouth, val focus: VoiceFocus)
 
+/** When what is being said goes ([VoiceSettings.pause]), and holding the circle to talk. */
+@androidx.compose.runtime.Immutable
+internal class VoiceSending(
+    val pause: VoicePause = VoicePause.LONGER,
+    /** The circle is held down now. */
+    val holding: Boolean = false,
+    val onHold: () -> Unit = {},
+    val onRelease: () -> Unit = {},
+)
+
 /**
  * Voice mode's one screen: what it's doing, the big circle to tap, an approval to answer, and Exit. [extras]: a coding
  * agent's name, its card (a permission, a question or the waiting message, scrolling in a bounded height so its buttons
- * and End stay in reach at any font size) and its status row (Stop).
+ * and End stay in reach at any font size) and its status row (Stop). [sending]: while a message is being said, when it goes, and Send now.
  */
 @Composable
 internal fun VoiceScreen(
@@ -325,6 +371,7 @@ internal fun VoiceScreen(
     onAnswer: (String, Boolean) -> Unit,
     onExit: () -> Unit,
     extras: VoiceExtras = VoiceExtras(),
+    sending: VoiceSending = VoiceSending(),
 ) {
     val card = extras.card
     // At a large font the screen scrolls, and with an approval waiting the orb shrinks so the card and its
@@ -348,7 +395,7 @@ internal fun VoiceScreen(
                 verticalArrangement = Arrangement.Center,
             ) {
                 val compact = extras.asking || (large && (approval != null || card != null))
-                Orb(phase, level, onTap, size = if (compact) VoiceSizes.orbCompact else VoiceSizes.orb)
+                Orb(phase, level, onTap, sending, size = if (compact) VoiceSizes.orbCompact else VoiceSizes.orb)
                 Spacer(Modifier.height(Spacing.xl))
                 Text(
                     phaseTitle(phase, extras.agentName),
@@ -358,13 +405,9 @@ internal fun VoiceScreen(
                 )
                 val detail = phaseDetail(phase, extras.agentName)
                 if (detail.isNotBlank()) {
-                    SupportingText(
-                        detail,
-                        Modifier.padding(top = Spacing.sm).heightIn(max = VoiceSizes.detail).verticalScroll(rememberScrollState()),
-                        style = LocusType.body,
-                        textAlign = TextAlign.Center,
-                    )
+                    Detail(detail, listening)
                 }
+                SendNow(phase, sending, onTap)
                 if (phase is VoicePhase.Failed) FailureActions(phase.fix, onTap, onExit, extras.onReconnect)
                 extras.status?.invoke()
             }
@@ -376,6 +419,38 @@ internal fun VoiceScreen(
             }
             EndVoice(engine, onExit)
         }
+    }
+}
+
+/** What was heard or is being said, scrolling in place; while [listening], at its end, where the new words are. */
+@Composable
+private fun Detail(text: String, listening: Boolean) {
+    val scroll = rememberScrollState()
+    LaunchedEffect(scroll, listening) { if (listening) snapshotFlow { scroll.maxValue }.collect { scroll.scrollTo(it) } }
+    SupportingText(
+        text,
+        Modifier.padding(top = Spacing.sm).heightIn(max = VoiceSizes.detail).verticalScroll(scroll),
+        style = LocusType.body,
+        textAlign = TextAlign.Center,
+    )
+}
+
+/**
+ * Under what was heard so far: when it goes, and a button that sends it at once. Not a live region: TalkBack would talk
+ * into the open microphone.
+ */
+@Composable
+private fun SendNow(phase: VoicePhase, sending: VoiceSending, onSend: () -> Unit) {
+    if (phase !is VoicePhase.Listening || phase.purpose != ListenFor.MESSAGE || phase.partial.isBlank()) return
+    val hint = when {
+        sending.holding -> R.string.chat_voice_goes_on_release
+        sending.pause == VoicePause.LONGER -> R.string.chat_voice_goes_on_silence
+        sending.pause == VoicePause.TAP -> R.string.chat_voice_goes_on_tap
+        else -> null
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (hint != null) SupportingText(stringResource(hint), Modifier.padding(top = Spacing.md), textAlign = TextAlign.Center)
+        OutlinedButton(onClick = onSend, modifier = Modifier.padding(top = Spacing.sm)) { Text(stringResource(R.string.chat_voice_send_now)) }
     }
 }
 
@@ -463,7 +538,7 @@ private fun openAppSettings(context: android.content.Context) {
 
 /** The big circle: grows with the voice while listening, breathes while working or talking. Tap: talk, interrupt or finish. */
 @Composable
-private fun Orb(phase: VoicePhase, level: Float, onTap: () -> Unit, size: androidx.compose.ui.unit.Dp = VoiceSizes.orb) {
+private fun Orb(phase: VoicePhase, level: Float, onTap: () -> Unit, sending: VoiceSending, size: androidx.compose.ui.unit.Dp = VoiceSizes.orb) {
     val listening = phase is VoicePhase.Listening
     val breathing = phase is VoicePhase.Working || phase is VoicePhase.Speaking
     val pulse = rememberInfiniteTransition(label = "orb").animateFloat(1f, 1.08f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "pulse")
@@ -490,6 +565,7 @@ private fun Orb(phase: VoicePhase, level: Float, onTap: () -> Unit, size: androi
         onTap = onTap,
         scale = scale,
         size = size,
+        hold = OrbHold(stringResource(R.string.chat_voice_hold), sending.onHold, sending.onRelease),
     )
 }
 
@@ -585,7 +661,7 @@ internal fun phaseDetail(phase: VoicePhase, agentName: String? = null): String =
     is VoicePhase.Working -> agentName?.let { stringResource(R.string.chat_voice_working_hint_agent, it) } ?: stringResource(R.string.chat_voice_working_hint)
     is VoicePhase.TapApproval -> phase.reason
     is VoicePhase.TapScreen -> phase.reason
-    is VoicePhase.Paused -> phase.reason
+    is VoicePhase.Paused -> if (phase.said.isEmpty()) phase.reason else phase.reason + "\n\n" + phase.said
     is VoicePhase.Failed -> phase.message
     is VoicePhase.Idle, VoicePhase.Ended -> ""
 }
