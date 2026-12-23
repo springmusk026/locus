@@ -52,6 +52,8 @@ class AutoBackupRunnerTest {
             }
         }
 
+        override fun open(name: String): java.io.InputStream = File(dir, name).inputStream()
+
         override fun delete(name: String) {
             File(dir, name).delete()
         }
@@ -254,6 +256,8 @@ class AutoBackupRunnerTest {
     @Test fun `the backup just written is kept even when a wrong clock dated another one later`() = runTest {
         val s = setup(keep = 1)
         File(s.folder.dir, "locus-auto-20990101-000000.locusbackup").writeText("from a wrong clock")
+        // Made by this install while its clock was wrong, so it's recorded as its own (#861).
+        s.store.update { it.withRecorded(it.folderUri!!, listOf("locus-auto-20990101-000000.locusbackup")) }
         s.runner.run()
         assertEquals(listOf("locus-auto-20260101-000000.locusbackup"), s.folder.dir.list()!!.toList())
     }

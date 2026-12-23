@@ -1712,7 +1712,7 @@
     <string name="settings_auto_backup_folder">Pasta de backup</string>
     <string name="settings_auto_backup_folder_none">Nenhuma pasta escolhida</string>
     <string name="settings_auto_backup_keep">Cópias a manter</string>
-    <string name="settings_auto_backup_keep_note">Os backups automáticos mais antigos são excluídos. Backups manuais e outros arquivos da pasta nunca são tocados.</string>
+    <string name="settings_auto_backup_keep_note">Só contam os backups automáticos feitos neste celular. Os mais antigos são excluídos. Backups manuais e outros arquivos da pasta nunca são tocados.</string>
     <string name="settings_auto_backup_password">Alterar senha</string>
     <string name="settings_auto_backup_password_subtitle">Usada nos backups automáticos daqui em diante. Backups anteriores mantêm a senha antiga.</string>
     <string name="settings_auto_backup_last">Último backup automático</string>
@@ -1734,6 +1734,22 @@
     <string name="settings_auto_backup_notifications_off">As notificações do Locus estão desativadas, então um backup com falha aparece só aqui.</string>
     <string name="settings_auto_backup_folder_refused">O Locus não conseguiu manter o acesso a essa pasta. Escolha outra.</string>
     <string name="settings_auto_backup_note">Os backups automáticos são feitos enquanto o celular carrega e está em repouso. Eles usam o mesmo arquivo criptografado com senha do Fazer backup agora, sem o espaço de trabalho e as chaves salvas. A senha fica só neste celular, com uma chave própria, e nunca entra em um backup.</string>
+    <plurals name="settings_auto_backup_others">
+        <item quantity="one">Só os backups feitos neste celular contam para o número a manter. O Locus deixa de lado %1$d outro backup automático desta pasta.</item>
+        <item quantity="many">Só os backups feitos neste celular contam para o número a manter. O Locus deixa de lado outros %1$d backups automáticos desta pasta.</item>
+        <item quantity="other">Só os backups feitos neste celular contam para o número a manter. O Locus deixa de lado outros %1$d backups automáticos desta pasta.</item>
+    </plurals>
+    <string name="settings_auto_backup_count_too">Contar também</string>
+    <plurals name="settings_auto_backup_count_title">
+        <item quantity="one">Contar mais %1$d backup?</item>
+        <item quantity="many">Contar mais %1$d backups?</item>
+        <item quantity="other">Contar mais %1$d backups?</item>
+    </plurals>
+    <plurals name="settings_auto_backup_count_message">
+        <item quantity="one">Faça isso só se nenhum outro celular salvar backups nesta pasta. Os mais antigos serão excluídos depois do próximo backup, para que reste só %1$d.</item>
+        <item quantity="many">Faça isso só se nenhum outro celular salvar backups nesta pasta. Os mais antigos serão excluídos depois do próximo backup, para que restem só %1$d.</item>
+        <item quantity="other">Faça isso só se nenhum outro celular salvar backups nesta pasta. Os mais antigos serão excluídos depois do próximo backup, para que restem só %1$d.</item>
+    </plurals>
 
     <!-- Settings → Appearance -->
     <string name="settings_hub_appearance_title">Aparência</string>

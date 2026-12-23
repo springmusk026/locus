@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 
 /**
@@ -26,15 +27,33 @@ internal class SafBackupFolder(private val context: Context, private val tree: U
             override fun output(): OutputStream = lost { resolver.openOutputStream(doc, "w") } ?: throw IOException("Can't write the backup file")
 
             override fun discard() {
-                DocumentsContract.deleteDocument(resolver, doc)
+                if (!DocumentsContract.deleteDocument(resolver, doc)) throw IOException("The folder didn't delete the unfinished backup")
             }
         }
     }
 
+    override fun open(name: String): InputStream {
+        val doc = document(name) ?: throw IOException("The backup file isn't in the folder")
+        return lost { resolver.openInputStream(doc) } ?: throw IOException("Can't read the backup file")
+    }
+
     override fun delete(name: String) {
-        children().filter { it.second == name }.forEach { (id, _) ->
-            lost { DocumentsContract.deleteDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, id)) }
+        val doc = document(name) ?: return
+        // A provider may say false instead of throwing: the name then stays recorded and is tried again.
+        if (!lost { DocumentsContract.deleteDocument(resolver, doc) }) throw IOException("The folder didn't delete $name")
+    }
+
+    override fun size(name: String): Long? = document(name)?.let { doc ->
+        resolver.query(doc, arrayOf(DocumentsContract.Document.COLUMN_SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
         }
+    }
+
+    /** The file called [name], or null. Several of that name: one may be another phone's, so none is touched. */
+    private fun document(name: String): Uri? {
+        val ids = children().filter { it.second == name }.map { it.first }
+        if (ids.size > 1) throw IOException("The folder has several files called $name")
+        return ids.firstOrNull()?.let { DocumentsContract.buildDocumentUriUsingTree(tree, it) }
     }
 
     /** The folder's files (folders inside it left out), as document ID and name. */

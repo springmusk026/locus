@@ -26,7 +26,11 @@ class AutoBackups(
     private val work: AutoBackupWork,
     private val access: BackupFolderAccess,
     private val alerts: AutoBackupAlerts,
+    folders: (uri: String) -> BackupFolder,
 ) {
+    /** Older automatic backups in the folder this install has no record of, and counting them too. */
+    val takeOver = AutoBackupTakeOver(store, folders)
+
     val settings: Flow<AutoBackupSettings> get() = store.settings
     val running: Flow<Boolean> get() = work.running
 
@@ -88,7 +92,10 @@ class AutoBackups(
         return true
     }
 
-    /** Off: the schedule is cancelled and the saved password forgotten. The folder is remembered for next time. */
+    /**
+     * Off: the schedule is cancelled and the saved password forgotten. The folder and what this install recorded in
+     * it are remembered for next time.
+     */
     suspend fun turnOff() = withContext(Dispatchers.IO) {
         work.cancel()
         password.clear()
