@@ -482,7 +482,9 @@ class TranscriptScreenshots : ScreenshotTest() {
 
     @Test
     fun receiptFailed() = snap("sheet-receipt-failed", heightDp = 900) {
-        ReceiptSheet(receipt(TaskOutcome.FAILED, "Anthropic returned HTTP 529: Overloaded", 74), ReceiptActions(), onDismiss = {})
+        // Its last request broke off before the provider reported it: the Tokens row says what Locus estimated.
+        val r = receipt(TaskOutcome.FAILED, "Anthropic returned HTTP 529: Overloaded", 74)
+        ReceiptSheet(r.copy(tokens = dev.locus.core.model.ReceiptTokens(input = 61_800, output = 2_600, cacheRead = 40_000, requests = 4, estimated = 12_400)), ReceiptActions(), onDismiss = {})
     }
 
     /**

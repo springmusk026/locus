@@ -44,6 +44,19 @@ class GeminiWritesInsightsTest {
     }
 
     @Test
+    fun `requests that broke off show how much of them Locus estimated`() {
+        val rows = listOf(
+            // Read as written before the field existed, wholly estimated, and only its output raised.
+            MessageStatRow("c", "ASSISTANT", today + 1_000, """{"input":1000,"output":50}""", providerId = "a", model = "claude-x"),
+            MessageStatRow("c", "ASSISTANT", today + 2_000, """{"input":400,"output":10,"estimated":410}""", providerId = "a", model = "claude-x"),
+            MessageStatRow("c", "ASSISTANT", today + 3_000, """{"input":900,"output":100,"estimated":100}""", providerId = "a", model = "claude-x"),
+        )
+        val r = AnalyticsRepository.buildReport(AnalyticsPeriod.Week, today - 6 * day, today + day / 2, rows, emptyList(), listOf(chat), settings, emptyList(), zone)
+        assertEquals(2_460, r.tokens.total)
+        assertEquals(510, r.tokens.estimated)
+    }
+
+    @Test
     fun `an estimated write outside the selected week still marks the 30-day spend`() {
         fun report(write: Int): AnalyticsReport {
             val row = MessageStatRow("c", "ASSISTANT", today - 10 * day, usage(write), providerId = "g", model = "gemini-4-neon")

@@ -137,6 +137,11 @@ data class ReviewContext(
     val confirmReason: String?,
     /** The arguments, cut to [MAX_ARGS_CHARS] with a `<truncated/>` marker. */
     val argumentsJson: String,
+    /**
+     * Not shown to the reviewer: where it reports each request it made to a provider (by id) that was billed, also
+     * when no verdict came of it, so reviews count toward the task's budget (#858).
+     */
+    val spent: (providerId: String?, billed: Billed) -> Unit = { _, _ -> },
 ) {
     /** The single user turn sent to the reviewer model. */
     fun render(): String = buildString {

@@ -109,8 +109,11 @@ data class ReceiptModel(val name: String, val kind: Kind = Kind.CHAT, val standi
     enum class Kind { CHAT, BACKUP, HELPER, REVIEWER, SUMMARY }
 }
 
-/** Tokens over every request of the task. [input] is whole prompts, cached parts included. */
-data class ReceiptTokens(val input: Long = 0, val output: Long = 0, val cacheRead: Long = 0, val requests: Int = 0) {
+/**
+ * Tokens over every request of the task. [input] is whole prompts, cached parts included. [estimated]: how many of
+ * [input] + [output] are Locus's estimate, for requests that broke off before the provider reported them.
+ */
+data class ReceiptTokens(val input: Long = 0, val output: Long = 0, val cacheRead: Long = 0, val requests: Int = 0, val estimated: Long = 0) {
     /** The share of prompt tokens read from the provider's cache, 0–100; null with no input. */
     val cachedPercent: Int? get() = if (input <= 0) null else ((cacheRead.coerceAtMost(input) * 100.0) / input).toInt()
 }

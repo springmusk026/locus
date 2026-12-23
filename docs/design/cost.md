@@ -53,7 +53,7 @@ request then breaks. A final report is the failed request's whole bill: each ada
 the last usage it knows once, just before the failure goes on. It replaces the request's first report and closes the
 request: what streams after it belongs to the next request (a key pool's next key), which is estimated on its own if it
 breaks too, and counted alongside it if it completes. A final report of no tokens means "billed, no figures" (a
-Responses `response.incomplete` with `usage: null`) and is estimated. Nothing is reported for a request that was
+Responses `response.incomplete` with `usage: null`) and is estimated. The adapter reports nothing for a request that was
 cancelled, or whose failure came from the collector downstream (Flow exception transparency). Request bodies didn't
 change for any provider.
 
@@ -81,12 +81,12 @@ same for failed attempts, but for a completed reply without usage they get nothi
 
 | Client | Completed | Completed without usage | Output limit | Refusal or filter | Incomplete without text | Failure finish reason | Error event mid-stream | Connection drop, idle timeout | Network switch | Cut off without final event | Size limit | HTTP refusal before the stream | User Stop |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Anthropic (incl. Bedrock, Vertex, gateways) | exact | estimated | exact | exact | exact (an empty reply completes) | exact (`schema_enforcement_failed`, a discarded call, `model_context_window_exceeded`) | before `message_delta`: input exact, output estimated; after: exact | as for an error event | input exact, output estimated | input exact, output estimated | as for an error event | not counted | not counted |
-| Responses (incl. Azure, ChatGPT plan) | exact | estimated | exact (kept as a turn) | exact | exact with usage, else estimated | (comes as `response.failed`) | `response.failed` with usage: exact; without usage, or an `error` event (it carries none): estimated if anything streamed, else not counted | after the terminal event: exact; before: estimated | estimated | estimated | estimated | not counted | not counted |
-| Chat Completions | exact | estimated | exact | exact | exact (an empty reply completes) | exact (completes) | after or with a usage chunk: exact¹; before: estimated | after a usage chunk: exact¹; before: estimated | estimated | after a usage chunk: exact¹; before: estimated | after a usage chunk: exact¹; before: estimated | not counted | not counted |
-| Gemini | exact | estimated | exact | exact | exact (an empty reply completes) | exact, the last count (`MALFORMED_FUNCTION_CALL`, `MISSING_THOUGHT_SIGNATURE`) | after a count: the last count, output raised to what streamed; before: estimated | after a count: the last count, output raised to what streamed; before: estimated | input exact, output estimated | after a count: the last count, output raised to what streamed; before: estimated | after a count: the last count, output raised to what streamed; before: estimated | not counted | not counted |
-| On-device LiteRT and MediaPipe (`OnDeviceChatModel`) | estimated (it reports no usage) | estimated | estimated | estimated (an ordinary reply) | not counted, unless something streamed: estimated | does not apply | estimated (an engine error) | does not apply | does not apply | does not apply | does not apply | does not apply | not counted |
-| GGUF (llama.cpp) | exact | does not apply (it always reports) | exact | exact (an ordinary reply) | not counted, unless something streamed: estimated | estimated (a decode error mid-reply) | estimated (an engine error) | does not apply | does not apply | does not apply | does not apply | does not apply | not counted |
+| Anthropic (incl. Bedrock, Vertex, gateways) | exact | estimated | exact | exact | exact (an empty reply completes) | exact (`schema_enforcement_failed`, a discarded call, `model_context_window_exceeded`) | before `message_delta`: input exact, output estimated; after: exact | as for an error event | input exact, output estimated | input exact, output estimated | as for an error event | not counted | input exact, output estimated |
+| Responses (incl. Azure, ChatGPT plan) | exact | estimated | exact (kept as a turn) | exact | exact with usage, else estimated | (comes as `response.failed`) | `response.failed` with usage: exact; without usage, or an `error` event (it carries none): estimated if anything streamed, else not counted | after the terminal event: exact; before: estimated | estimated | estimated | estimated | not counted | estimated |
+| Chat Completions | exact | estimated | exact | exact | exact (an empty reply completes) | exact (completes) | after or with a usage chunk: exact¹; before: estimated | after a usage chunk: exact¹; before: estimated | estimated | after a usage chunk: exact¹; before: estimated | after a usage chunk: exact¹; before: estimated | not counted | estimated |
+| Gemini | exact | estimated | exact | exact | exact (an empty reply completes) | exact, the last count (`MALFORMED_FUNCTION_CALL`, `MISSING_THOUGHT_SIGNATURE`) | after a count: the last count, output raised to what streamed; before: estimated | after a count: the last count, output raised to what streamed; before: estimated | input exact, output estimated | after a count: the last count, output raised to what streamed; before: estimated | after a count: the last count, output raised to what streamed; before: estimated | not counted | after a first count: input exact, output estimated; before: estimated |
+| On-device LiteRT and MediaPipe (`OnDeviceChatModel`) | estimated (it reports no usage) | estimated | estimated | estimated (an ordinary reply) | not counted, unless something streamed: estimated | does not apply | estimated (an engine error) | does not apply | does not apply | does not apply | does not apply | does not apply | estimated |
+| GGUF (llama.cpp) | exact | does not apply (it always reports) | exact | exact (an ordinary reply) | not counted, unless something streamed: estimated | estimated (a decode error mid-reply) | estimated (an engine error) | does not apply | does not apply | does not apply | does not apply | does not apply | estimated |
 
 ¹ Usage that came before a finish_reason (running counts on every chunk, or usage on an error chunk) may be short: its
 output is raised to what streamed, and the raise is an estimate.
@@ -105,19 +105,41 @@ an estimate; thinking that no count reported yet is missed.
 
 Gaps that remain:
 
-- **User Stop.** A reply the user stops is cancelled, and nothing is counted for it, though the provider bills what it
-  had read and written.
+- **A stop before the reply started.** A reply stopped before anything came back isn't counted: nothing says the provider
+  had started on it (the phone may have been offline). A model that thinks silently first is billed for that.
 - **Network switch.** `InterruptOnNetworkSwitch` cancels the adapter when the phone changes networks, so the adapter
   can't send its final report: only a first report (Anthropic, Gemini) and what streamed are counted.
 - **On-device failures.** GGUF knows its counts when a reply fails but doesn't report them; LiteRT reports none at all.
   A failure before anything streamed (an empty reply) isn't counted. Neither costs money; only the token limit is
   affected.
-- **Summary retries.** A summary request that fails and is retried (`AgentLoop.complete`) counts only the attempt that
-  completed.
-- **Helper rows.** A helper's row still includes the estimates for its failed attempts and for a background summary
-  dropped while it was out, without marking them.
+- **Helper rows' cost.** A helper's row shows only reported tokens, but its running cost still includes the estimates for
+  its failed attempts and for a background summary dropped while it was out.
+- **Reviews and a helper's own limit.** A review of a helper's call counts toward the task budget, not toward the
+  helper's own token limit.
 - **Side jobs outside `AgentLoop`.** Titles, side questions, text actions, the reflection pass and a summary the user
   asked for record only completed requests with reported usage in Insights, and aren't part of a task budget.
+
+### Summaries, safety reviews and stops (#858)
+
+Summaries and reviews read a request whole through `BilledReply.read` (core/agent), which tells its caller of every request that was
+billed without becoming the reply, by the rules above (`AttemptSpend`).
+
+- **Summaries.** Each attempt that failed after it was billed counts once in the task budget, in a helper's limits and in
+  the usage records, under "compaction" (`AgentEvent.AttemptBilled.summary`), whether the summary was written at the
+  threshold or in the background. A summary that was cut off or otherwise unusable goes to the usage records as well.
+- **Safety reviews.** They were in Insights and receipts but not in the task budget, though they are part of the task
+  (docs/design/task-receipt.md). `ReviewContext.spent` now hands each one's bill to the budget: a verdict's, an
+  unreadable reply's, a failed request's, and one out of time, which is estimated because the provider was already
+  reading the prompt. Budgets of tasks with review on are used up somewhat faster for it, by what the reviews really use.
+- **Stop.** A cancelled run can't emit events, so what a stop cut off is counted in the budget where the run ends and
+  handed to `AgentConfig.onStopped`, which writes the usage record before the cancellation goes on. The same rules
+  apply as for a dropped connection: a first report is exact, what streamed is estimated, and nothing is counted when
+  nothing came back. A summary still out counts from the estimate of its prompt. A helper that is stopped or runs out of
+  time shares the task's budget, so the task that goes on without it now knows what it spent.
+- **Estimates in the records.** `TokenUsage.estimated` says how many of a stored request's tokens are Locus's estimate
+  (a failed attempt's, where the provider's figures never came). It's part of the usage JSON, so the database schema is
+  unchanged and older rows read as 0: estimates stored before it can't be told apart. Insights and the task receipt say
+  how much of their tokens is estimated.
 
 ### Refused optional fields (#528)
 

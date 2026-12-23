@@ -269,6 +269,7 @@ class RunTextUiTest {
             base.copy(outcome = TaskOutcome.STOPPED, detail = "Stopped: reached the 200k-token budget for this task."),
             base.copy(outcome = TaskOutcome.BUDGET, detail = "Paused: x", checks = listOf(ReceiptCheck("m", "c", Verification.Kind.BUILD, false))),
             base.copy(outcome = TaskOutcome.FAILED, checks = listOf(ReceiptCheck("m", "c", Verification.Kind.BUILD, null)), tokens = ReceiptTokens()),
+            base.copy(tokens = base.tokens.copy(estimated = 5_400)),
             base.copy(outcome = TaskOutcome.REFUSED, checks = listOf(ReceiptCheck("m", "c", Verification.Kind.TEST, true, uncertain = true), ReceiptCheck("m", "d", Verification.Kind.BUILD, true))),
             base.copy(outcome = TaskOutcome.STEP_LIMIT, endedAt = 4_000_000, helperRuns = emptyList()),
             base.copy(outcome = TaskOutcome.INTERRUPTED, checks = emptyList(), helperRuns = emptyList(), helpers = emptyList()),

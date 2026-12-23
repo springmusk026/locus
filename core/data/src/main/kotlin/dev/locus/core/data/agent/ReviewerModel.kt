@@ -1,11 +1,12 @@
 package dev.locus.core.data.agent
 
+import dev.locus.core.agent.Billed
+import dev.locus.core.agent.BilledReply
 import dev.locus.core.agent.ReviewVerdict
 import dev.locus.core.agent.ReviewerPrompt
 import dev.locus.core.agent.ReviewerUnavailable
 import dev.locus.core.agent.ToolReviewer
 import dev.locus.core.data.auth.ProviderAccess
-import dev.locus.core.llm.ChatEvent
 import dev.locus.core.llm.ChatRequest
 import dev.locus.core.llm.StopReason
 import dev.locus.core.model.Message
@@ -14,8 +15,8 @@ import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.Role
 import dev.locus.core.model.UsageSource
 import dev.locus.core.data.repository.UsageLog
-import kotlinx.coroutines.flow.filterIsInstance
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -34,7 +35,7 @@ class ReviewerModel @Inject constructor(
 ) {
     /**
      * A reviewer for a chat on [chatProvider], or null when no usable model is set up. Each review's
-     * tokens are recorded for [conversationId] (helpers inherit the reviewer, so theirs count there too).
+     * tokens go to the task's budget ([dev.locus.core.agent.ReviewContext.spent]) and are recorded for [conversationId] (helpers inherit the reviewer, so theirs count there too).
      */
     suspend fun reviewerFor(chatProvider: ProviderConfig?, conversationId: String? = null): ToolReviewer? {
         // Never the automatic pick: a cheaper model decides what runs without asking only when the user chose it.
@@ -48,9 +49,22 @@ class ReviewerModel @Inject constructor(
             val startedAt = System.currentTimeMillis()
             val message = Message(UUID.randomUUID().toString(), "reviewer", Role.USER, listOf(Part.Text(ctx.render())), startedAt)
             // The fixed reviewer prompt stays cached where caching is opt-in; on Gemini 4 a one-off writes nothing (GeminiCacheWrites).
-            val turn = model.stream(ChatRequest(ReviewerPrompt.SYSTEM, listOf(message), tools = emptyList(), oneOff = true))
-                .filterIsInstance<ChatEvent.Completed>().first().turn
-            usage.record(UsageSource.REVIEWER, conversationId, provider.id, provider.model, turn.usage, System.currentTimeMillis() - startedAt)
+            val request = ChatRequest(ReviewerPrompt.SYSTEM, listOf(message), tools = emptyList(), oneOff = true)
+            val lost = mutableListOf<Billed>()
+            fun spent(bill: Billed) = ctx.spent(provider.id, bill.copy(model = bill.model ?: provider.model))
+            val turn = try {
+                BilledReply.read(model, request, countCancelled = true) { lost += it }.also { it.bills.forEach(::spent) }.turn
+            } finally {
+                // Billed without a verdict: a review that failed or ran out of time (which cancels this).
+                lost.forEach(::spent)
+                withContext(NonCancellable) {
+                    lost.forEach { usage.record(UsageSource.REVIEWER, conversationId, provider.id, it.model ?: provider.model, it.logged, null) }
+                }
+            }
+            withContext(NonCancellable) {
+                usage.record(UsageSource.REVIEWER, conversationId, provider.id, turn.servedModel ?: provider.model, turn.usage, System.currentTimeMillis() - startedAt)
+                turn.declinedAttempts.forEach { usage.record(UsageSource.REVIEWER, conversationId, provider.id, it.model, it.usage, null) }
+            }
             if (turn.stopReason == StopReason.REFUSAL) throw ReviewerUnavailable("the reviewer model declined", refused = true)
             val (verdict, reason) = ReviewerPrompt.parse(turn.text) ?: throw ReviewerUnavailable("the reviewer's reply wasn't a valid verdict")
             ReviewVerdict(verdict, reason, model = provider.model, latencyMs = System.currentTimeMillis() - startedAt, usage = turn.usage)

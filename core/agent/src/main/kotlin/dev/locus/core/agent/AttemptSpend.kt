@@ -31,13 +31,6 @@ internal class AttemptSpend {
     private var started = false
     private var chars = 0
 
-    /**
-     * What one request, or one model's attempt in it, was billed; [model] null for the model the request went to.
-     * [reported] is the part of [usage] the provider reported, null when Locus estimated all of it: the rest is
-     * Locus's estimate ([RunBudget.record]).
-     */
-    data class Billed(val usage: TokenUsage, val model: String? = null, val reported: TokenUsage? = usage)
-
     fun seen(event: ChatEvent) {
         when (event) {
             is ChatEvent.UsageSoFar -> report(event)
@@ -107,4 +100,14 @@ internal class AttemptSpend {
     }
 
     private fun noFigures(usage: TokenUsage) = usage.input == 0 && usage.output == 0
+}
+
+/**
+ * What one request, or one model's attempt in it, was billed; [model] null for the model the request went to.
+ * [reported] is the part of [usage] the provider reported, null when Locus estimated all of it: the rest is
+ * Locus's estimate ([RunBudget.record]).
+ */
+data class Billed(val usage: TokenUsage, val model: String? = null, val reported: TokenUsage? = usage) {
+    /** [usage] for the usage records, with the part Locus estimated marked ([TokenUsage.estimated]). */
+    val logged: TokenUsage get() = usage.copy(estimated = (usage.context - (reported?.context ?: 0)).coerceAtLeast(0))
 }

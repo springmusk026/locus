@@ -52,6 +52,8 @@ data class TokenTotals(
      * report ([dev.locus.core.llm.GeminiCacheWrites]). Their cost is estimated with them.
      */
     val cacheWriteEstimated: Long = 0,
+    /** The part of [total] Locus estimated: requests that broke off before the provider reported them ([TokenUsage.estimated]). */
+    val estimated: Long = 0,
 ) {
     val total: Long get() = input + output
 
@@ -60,7 +62,7 @@ data class TokenTotals(
 
     operator fun plus(u: TokenUsage) = TokenTotals(
         input + u.input, output + u.output, cacheRead + u.cacheRead, cacheWrite + u.cacheWrite, reasoning + u.reasoning, cacheWrite1h + u.cacheWrite1h,
-        cacheWriteEstimated,
+        cacheWriteEstimated, estimated + u.estimated,
     )
 }
 

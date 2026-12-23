@@ -1081,6 +1081,7 @@
     </plurals>
     <string name="chat_receipt_models">Modelos</string>
     <string name="chat_receipt_tokens">Tokens</string>
+    <string name="chat_receipt_tokens_estimated">unos %1$s estimados por Locus</string>
     <string name="chat_receipt_cost">Costo</string>
     <string name="chat_receipt_cost_unknown">Desconocido: models.dev no indica precio para estos modelos</string>
     <string name="chat_receipt_cost_estimate">%1$s · estimación con precios de models.dev</string>
