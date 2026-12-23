@@ -67,6 +67,10 @@ internal data class Frame(
     val viewportBottom: Float = Float.MAX_VALUE,
     /** Code fences the streamed text has opened: more than the cards shown while a card that just opened isn't drawn yet. */
     val fences: Int = 0,
+    /** The reply's text streamed so far. */
+    val streamed: String = "",
+    /** The live thought's reasoning, while it's open or folding. */
+    val panel: Panel? = null,
 ) {
     val live get() = texts.filter { it.live }
 
@@ -86,9 +90,11 @@ private val Float.px get() = "%.1f px".format(this)
  * 1. Content never moves back down: a text in two frames in a row never has a larger top in the later one. The same
  * text is the same node holding the same text or more of it ([TextShot.continuesIn]; Compose reuses a node's id for
  * other text), or, where a row was swapped for another (the saved reply for the live one), the one text with the same
- * words in both frames, in the same code card.
+ * words in both frames, in the same code card. Above a thought that folds, the texts come down by what the thought
+ * lost ([foldedAbove]), and no further.
  */
 internal fun movedDown(frames: List<Frame>): List<String> = frames.zipWithNext().mapNotNull { (before, after) ->
+    val folded = foldedAbove(before, after, tallestPanel(frames))
     fun unique(frame: Frame) = frame.texts.filter { it.visible }.groupBy { Triple(it.text, it.length, it.card) }.filterValues { it.size == 1 }
         .mapValues { it.value.single() }
     val ids = before.texts.filter { it.visible }.associateBy { it.id }
@@ -97,7 +103,7 @@ internal fun movedDown(frames: List<Frame>): List<String> = frames.zipWithNext()
     val moves = after.texts.filter { it.visible }.mapNotNull { now ->
         val key = Triple(now.text, now.length, now.card)
         val was = ids[now.id]?.takeIf { it.continuesIn(now) } ?: words[key]?.takeIf { again[key] === now } ?: return@mapNotNull null
-        (now.top - was.top).takeIf { it > TOLERANCE_PX }?.let { now to was }
+        (now.top - was.top).takeIf { it - folded(was) > TOLERANCE_PX }?.let { now to was }
     }
     val (most, was) = moves.maxByOrNull { (now, was) -> now.top - was.top } ?: return@mapNotNull null
     "${after.at}: ${moves.size} texts moved down, most ${(most.top - was.top).px}, ${most.quoted} (top ${was.top.px} -> ${most.top.px})"

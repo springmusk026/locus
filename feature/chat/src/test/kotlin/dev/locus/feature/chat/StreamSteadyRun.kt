@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.toArgb
@@ -27,8 +28,19 @@ import org.robolectric.Shadows.shadowOf
 import kotlin.math.max
 import kotlin.math.min
 
-/** A part of the scripted reply, streamed without a break; after one that [rests], the stream pauses until all is still. */
-internal class Segment(val phase: String, val text: String, val rests: Boolean = false)
+/**
+ * A part of the scripted reply, streamed without a break; after one that [rests], the stream pauses until all is still.
+ * [run]: the run's state from the segment's first frame on. One that [restarts] replaces the reply so far (a retry);
+ * one that [reasons] streams the run's reasoning instead.
+ */
+internal class Segment(
+    val phase: String,
+    val text: String,
+    val rests: Boolean = false,
+    val run: RunState? = null,
+    val restarts: Boolean = false,
+    val reasons: Boolean = false,
+)
 
 /** A run's frames while the reply streamed, and from the last of those on, how it ended. */
 internal class Recording(val stream: List<Frame>, val end: List<Frame>)
@@ -43,11 +55,19 @@ internal class Recording(val stream: List<Frame>, val end: List<Frame>)
  * CPU) and the results it handed back to the composition's dispatcher have run; only then is the frame recorded and
  * the next one started. So a highlight that starts in one frame always lands before the next, as on a phone where a
  * pass takes less than a frame; what a reader would see for that frame or two is then fixed.
+ *
+ * [first]: how the reply starts, which marks where its row begins. [run]: the run's state before the reply starts.
+ * [screen]: another screen to stream into (a coding agent's chat), given the text streamed so far.
  */
-internal class SteadyStream(private val compose: ComposeTestRule) {
+internal class SteadyStream(
+    private val compose: ComposeTestRule,
+    private val first: String = FIRST_HEADING,
+    run: RunState = RunState(running = true),
+    private val screen: (@Composable (reply: () -> String) -> Unit)? = null,
+) {
     private val frames = ArrayList<Frame>()
     private val reply = mutableStateOf("")
-    private val state = mutableStateOf(Fx.state(EARLIER, run = RunState(running = true)))
+    private val state = mutableStateOf(Fx.state(EARLIER, run = run))
 
     /** Streams [segments], [deltas] characters a frame in turn, then ends the run with [ending] ([end]); closes the screen after. */
     fun record(segments: List<Segment>, deltas: IntArray = DELTAS, ending: SteadyStream.() -> Unit): Recording {
@@ -57,10 +77,14 @@ internal class SteadyStream(private val compose: ComposeTestRule) {
         val scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
             it.setContent {
                 LocusTheme(darkTheme = false) {
-                    ChatScreen(
-                        state = state.value, onBack = {}, onOpenBrowser = {}, streamingText = { reply.value }, onSend = {}, onStop = {},
-                        onAnswer = { _, _ -> }, onDismissMessages = {}, onResume = {},
-                    )
+                    if (screen != null) {
+                        screen { reply.value }
+                    } else {
+                        ChatScreen(
+                            state = state.value, onBack = {}, onOpenBrowser = {}, streamingText = { reply.value }, onSend = {}, onStop = {},
+                            onAnswer = { _, _ -> }, onDismissMessages = {}, onResume = {},
+                        )
+                    }
                 }
             }
         }
@@ -69,10 +93,15 @@ internal class SteadyStream(private val compose: ComposeTestRule) {
             compose.mainClock.autoAdvance = false
             var step = 0
             segments.forEach { segment ->
+                segment.run?.let { run -> state.value = state.value.copy(run = run) }
+                // The segments since the last restart, before this one.
+                val before = segments.takeWhile { it !== segment }.filterNot { it.reasons }.let { it.drop(it.indexOfLast { s -> s.restarts }.coerceAtLeast(0)) }
+                val base = if (segment.restarts) "" else before.joinToString("") { it.text }
                 var sent = 0
                 while (sent < segment.text.length) {
                     sent = min(segment.text.length, sent + deltas[step++ % deltas.size])
-                    reply.value = segments.takeWhile { it !== segment }.joinToString("") { it.text } + segment.text.substring(0, sent)
+                    val text = segment.text.substring(0, sent)
+                    if (segment.reasons) state.value = state.value.let { it.copy(run = it.run.copy(reasoning = text)) } else reply.value = base + text
                     frame(segment.phase, atRest = false)
                 }
                 if (segment.rests) repeat(REST_FRAMES) { frame(segment.phase, atRest = it == REST_FRAMES - 1) }
@@ -88,9 +117,9 @@ internal class SteadyStream(private val compose: ComposeTestRule) {
     /**
      * Ends the run: for [between] frames the run state says it ended (as [ended]) while the list still ends on the user's
      * message, as when the state reaches the screen before the saved transcript does; then the saved reply is in the
-     * list and the run is over, in one state, and everything comes to rest.
+     * list and the run is over, in one state, and everything comes to rest. [thought]: saved before the reply.
      */
-    fun end(between: Int = 0, ended: RunState = RunState(), actions: Boolean = false) {
+    fun end(between: Int = 0, ended: RunState = RunState(), actions: Boolean = false, thought: ChatItem.Thought? = null) {
         val saved = ChatItem.Assistant("a3", reply.value)
         reply.value = ""
         if (between > 0) {
@@ -99,7 +128,7 @@ internal class SteadyStream(private val compose: ComposeTestRule) {
         }
         // The row under a finished reply: copy, regenerate, how long it took.
         val under = if (actions) listOf(ChatItem.TurnEnd("a3:end", TurnBranch(from = "u3", branch = null, last = true))) else emptyList()
-        val items = state.value.items + saved + under
+        val items = state.value.items + listOfNotNull(thought) + saved + under
         state.value = state.value.copy(items = items, rows = groupSteps(items), run = ended)
         repeat(REST_FRAMES) { frame("saved reply", atRest = it == REST_FRAMES - 1) }
     }
@@ -146,9 +175,9 @@ internal class SteadyStream(private val compose: ComposeTestRule) {
         val outside = nodes.filter { SemanticsActions.GetTextLayoutResult in it.config && it.id !in inList && it.boundsInRoot.height > 0f }
             .flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
         val layouts = texts.map { node -> ArrayList<TextLayoutResult>().also { node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }.firstOrNull() }
-        // The reply starts with its heading (in part, while that streams): it and all below it are the live row.
+        // The reply starts with its first words (in part, while they stream): they and all below them are the live row.
         val replyTop = texts.zip(layouts).firstOrNull { (_, layout) ->
-            layout?.layoutInput?.text?.text?.let { it.isNotEmpty() && FIRST_HEADING.startsWith(it) } == true
+            layout?.layoutInput?.text?.text?.let { it.isNotEmpty() && (first.startsWith(it) || it.startsWith(first)) } == true
         }?.first?.positionInRoot?.y
         // Cards are numbered in the reply's order. The reply is one list item, so its cards scrolled out of view stay in
         // the tree (unclipped, with empty bounds) and the numbers don't shift.
@@ -167,7 +196,21 @@ internal class SteadyStream(private val compose: ComposeTestRule) {
             shot(node, text, layout, kind, if (kind == TextKind.LABEL || kind == TextKind.CODE) cards else 0, replyTop, dockTop)
         }
         val fences = reply.value.lines().count { it.startsWith("```") }.let { (it + 1) / 2 }
-        return Frame(index, phase, atRest, dockTop, shots, outside, dockTop + with(compose.density) { DockFade.toPx() }, list.boundsInRoot.bottom, fences)
+        return Frame(index, phase, atRest, dockTop, shots, outside, dockTop + with(compose.density) { DockFade.toPx() }, list.boundsInRoot.bottom, fences, reply.value, panel(texts, layouts))
+    }
+
+    /**
+     * The live thought's panel: the outermost layout around its reasoning that doesn't also hold the thought's label, the
+     * text before it. By the tree, not by position, and its top from the label's lower edge: while the panel folds, the
+     * reasoning's hidden part, and what the panel reports as its place, lie above the label.
+     */
+    private fun panel(texts: List<SemanticsNode>, layouts: List<TextLayoutResult?>): Panel? {
+        val reasoning = state.value.run.reasoning
+        val at = if (reasoning.isEmpty()) -1 else layouts.indexOfFirst { it?.layoutInput?.text?.text == reasoning }
+        val label = texts.getOrNull(at - 1) ?: return null
+        val aroundLabel = generateSequence(label.layoutInfo) { it.parentInfo }.toSet()
+        val panel = generateSequence(texts[at].layoutInfo) { it.parentInfo }.takeWhile { it !in aroundLabel }.last()
+        return Panel(label.positionInRoot.y + label.size.height, panel.height.toFloat())
     }
 
     private fun shot(node: SemanticsNode, text: AnnotatedString, layout: TextLayoutResult, kind: TextKind, card: Int, replyTop: Float?, dockTop: Float): TextShot {

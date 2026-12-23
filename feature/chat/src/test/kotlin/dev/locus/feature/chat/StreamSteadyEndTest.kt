@@ -62,10 +62,14 @@ class StreamSteadyEndTest {
     }
 }
 
-/** Earlier messages move as one: between two frames, every text above the reply that both show moves by the same distance. */
+/**
+ * Earlier messages move as one: between two frames, every text above the reply that both show moves by the same distance,
+ * but for what a folding thought between them lost ([foldedAbove]).
+ */
 internal fun movedApart(frames: List<Frame>): List<String> = frames.zipWithNext().mapNotNull { (before, after) ->
+    val folded = foldedAbove(before, after, tallestPanel(frames))
     val tops = before.texts.filter { it.visible && !it.live }.associateBy { it.id }
-    val moves = after.texts.filter { it.visible && !it.live }.mapNotNull { now -> tops[now.id]?.takeIf { it.text == now.text }?.let { now to now.top - it.top } }
+    val moves = after.texts.filter { it.visible && !it.live }.mapNotNull { now -> tops[now.id]?.takeIf { it.text == now.text }?.let { now to now.top - it.top - folded(it) } }
     val least = moves.minByOrNull { it.second } ?: return@mapNotNull null
     val most = moves.maxBy { it.second }
     val apart = abs(most.second - least.second)

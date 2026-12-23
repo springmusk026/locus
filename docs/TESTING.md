@@ -60,10 +60,12 @@ identity hash to `SchemaIdentityTest`. Without a bump, Room rewrites the newest 
 Replies once jumped and flickered while they streamed, on a real phone, with every check green. Two checks look
 for that. Both watch a chat that follows the end of a reply:
 
-- **`StreamSteadyTest`** (`:feature:chat`, Robolectric, part of `unitTests`, so on every PR) streams a scripted
-  reply into the real `ChatScreen` and steps Compose's clock frame by frame, checking text positions, sizes and
-  code colours, not pictures. Run it by itself after a change to the transcript's scrolling, the Markdown
-  rendering or code highlighting: `./gradlew :feature:chat:testDebugUnitTest --tests '*StreamSteadyTest*'`.
+- **`StreamSteadyTest`, `StreamSteadyEndTest`, `StreamStartTest`, `StreamThinkingTest`** and, for coding agents'
+  chats, **`AgentStreamStartTest`** (`:feature:chat`, Robolectric, part of `unitTests`, so on every PR) stream a
+  scripted reply into the real chat screens and step Compose's clock frame by frame, checking text positions,
+  sizes and code colours, not pictures: a long reply, how a reply starts and ends, and one with thinking. Run them
+  by themselves after a change to the transcript's scrolling, the Markdown rendering, the live thought or code
+  highlighting: `./gradlew :feature:chat:testDebugUnitTest --tests '*Stream*'`.
 - **`tools/smoothness/check_recording.py`** checks a screen recording from a phone, for what only shows up
   there: real frame times, the keyboard, a real model's pace. Run it before each release, and after a change to
   the parts above. Record a chat, at the phone's highest frame rate, while a long reply with headings, a list, a
