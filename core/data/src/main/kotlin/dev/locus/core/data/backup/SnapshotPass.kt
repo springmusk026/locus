@@ -61,9 +61,10 @@ internal class SnapshotPass(private val db: SnapshotDb, private val t: BackupTex
         val search = v[5]
         val newParts = parts?.let { BackupParts.clean(it, t) }
         val partsChanged = newParts != parts
-        val newRaw = raw?.let { payload(it, partsChanged, seq, v) }
-        val dropped = raw != null && newRaw == null
-        if (conversation != null && (partsChanged || dropped)) chats.note(conversation, seq)
+        // Only what the model sees counts for later turns: not the reasoning shown, nor a result's extras.
+        val seen = partsChanged && BackupParts.seenChanged(parts.orEmpty(), newParts.orEmpty())
+        val newRaw = raw?.let { payload(it, seen, seq, v) }
+        if (conversation != null && (seen || newRaw != raw)) chats.note(conversation, seq)
         drain(conversation)
         val changes = linkedMapOf<String, String?>()
         if (partsChanged) changes["partsJson"] = newParts
@@ -73,11 +74,14 @@ internal class SnapshotPass(private val db: SnapshotDb, private val t: BackupTex
     }
 
     /** A message's [raw] payload as the backup keeps it: dropped, without its thinking, or as it was. */
-    private fun payload(raw: String, partsChanged: Boolean, seq: Long, v: List<String?>): String? {
+    private fun payload(raw: String, seen: Boolean, seq: Long, v: List<String?>): String? {
         val conversation = v[0]
         val anthropic = v[1] == "ASSISTANT" && v[2] == RawPayloads.ANTHROPIC
+        val changedBefore = seen || (conversation != null && chats.before(conversation, seq))
+        val chat = if (v[2] == RawPayloads.OPENAI_CHAT) RawPayloads.chatCompletions(raw, changedBefore, t) else null
         return when {
-            partsChanged || RawPayloads.holds(raw, t) -> null
+            chat != null -> chat.raw
+            seen || RawPayloads.holds(raw, t) -> null
             anthropic && conversation != null && chats.before(conversation, seq) -> RawPayloads.withoutThinking(raw)
             else -> raw
         }

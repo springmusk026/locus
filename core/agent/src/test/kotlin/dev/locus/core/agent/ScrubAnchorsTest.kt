@@ -16,8 +16,8 @@ import kotlin.test.assertTrue
 class ScrubAnchorsTest {
     private fun escaped(text: String) = Json.encodeToString(JsonPrimitive.serializer(), JsonPrimitive(text))
 
-    /** [text] as it is, and as a JSON string once and twice. */
-    private fun forms(text: String) = listOf(text, escaped(text), escaped(escaped(text)))
+    /** [text] as it is, as a JSON string once and twice, and with slashes escaped as some JSON writers do (`\/`). */
+    private fun forms(text: String) = listOf(text, escaped(text), escaped(escaped(text))).flatMap { listOf(it, it.replace("/", "\\/")) }
 
     /** Whether any of the scrubbers this guards would change [text]. */
     private fun changes(text: String, vault: List<String> = emptyList()): Boolean {
@@ -78,7 +78,11 @@ class ScrubAnchorsTest {
             assertCovered(text, listOf(value))
             assertTrue(ScrubAnchors(listOf(value)).mayHold(text) || !changes(text, listOf(value)))
         }
-        assertTrue(ScrubAnchors(listOf("\"#$%&()*+")).mayHold("nothing here"))
+        // Only quotes, slashes and backslashes, which JSON may escape: no run to look for, so every text is a yes.
+        assertTrue(ScrubAnchors(listOf("\"/\\\"/\\\"/")).mayHold("nothing here"))
+        // A password with symbols keeps its run: `x7#Kp!2q@Lm9` is looked for whole.
+        assertFalse(ScrubAnchors(listOf("x7#Kp!2q@Lm9")).mayHold("nothing here"))
+        assertTrue(ScrubAnchors(listOf("x7#Kp!2q@Lm9")).mayHold("it is X7#KP!2Q@LM9 now"))
         assertFalse(ScrubAnchors(listOf("correct-horse-77")).mayHold("plain words about the weather"))
     }
 
@@ -95,6 +99,10 @@ class ScrubAnchorsTest {
         assertTrue(anchors.mayHold("""{"PIN":"1234"}"""))
         assertTrue(anchors.mayHold("""{\"pin\":\"1234\"}"""))
         assertFalse(anchors.mayHold("shipping and mapping"))
+        // Android folds these into `s` and `k` under (?i): always looked at.
+        assertTrue(anchors.mayHold("\u017Fecret_key=hunter22xyz"))
+        assertTrue(anchors.mayHold("api_\u212Aey=hunter22xyz"))
+        assertTrue(anchors.mayHold("""{"url":"https:\/\/admin:hunter22@db.example.com"}"""))
     }
 }
 

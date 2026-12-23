@@ -1,5 +1,6 @@
 package dev.locus.core.data.backup
 
+import dev.locus.core.agent.SecretScrubber
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -9,9 +10,18 @@ import kotlinx.serialization.json.JsonPrimitive
 internal object JsonValues {
     val BOOLEANS = setOf("true", "false")
 
-    /** A number the scrubber would take out (a vault value), as the label string; any other number, booleans and null as they are. */
-    fun number(p: JsonPrimitive, t: BackupText): JsonElement =
-        if (p is JsonNull || p.content in BOOLEANS || t.scrub(p.content) == p.content) p else JsonPrimitive(t.scrub(p.content))
+    /**
+     * Arguments too deep to walk ([JsonScan.MAX_DEPTH]) whose text lost something: a small valid object with the label
+     * instead ([BackupJson.REMOVED_ARGUMENTS]), since arguments must stay JSON. Anything else as [redacted] made it.
+     */
+    fun deepArguments(value: String, redacted: String): String =
+        if (redacted != value && JsonScan.looksLikeJson(value) && JsonScan.tooDeep(value)) BackupJson.REMOVED_ARGUMENTS else redacted
+
+    /** Whether [p] is a number (not a boolean or null) that is, whole, a vault value. A part of a number never counts. */
+    fun vaultNumber(p: JsonPrimitive, t: BackupText): Boolean = !p.isString && p !is JsonNull && p.content !in BOOLEANS && t.isVaultValue(p.content)
+
+    /** A number that is a vault value, as the label string; any other number, booleans and null as they are. */
+    fun number(p: JsonPrimitive, t: BackupText): JsonElement = if (vaultNumber(p, t)) JsonPrimitive(SecretScrubber.SECRET) else p
 
     /**
      * [o] with each key cleaned (a key can hold a vault value or a token) and each value through [value], read under the

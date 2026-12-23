@@ -20,13 +20,15 @@ internal object ConnectorProposals {
 
     /** [text] cleaned; as it was, byte for byte, when nothing in it changes. Not a connector object: as any argument. */
     fun clean(text: String, t: BackupText): String {
+        if (JsonScan.tooDeep(text)) return t.arguments(text)
         val scrubbed = runCatching { ConnectorAddresses.scrubFile(text.encodeToByteArray())?.decodeToString() }.getOrNull()
             ?: return t.arguments(text)
         val before = fields(text)
         val after = fields(scrubbed)
         before.forEach { (name, value) -> removed(value, after[name].orEmpty()).forEach(t.removed::add) }
         val out = t.arguments(scrubbed)
-        return if (BackupJson.parse(out) == BackupJson.parse(text)) text else out
+        // As it was only when nothing changed and the parser read all of it: a repeated member it dropped never goes in.
+        return if (BackupJson.parse(out) == BackupJson.parse(text) && !JsonScan.duplicates(text)) text else out
     }
 
     /** The strings the connector cleaning reads, by where they are: `baseUrl`, `command`, and each argument. */

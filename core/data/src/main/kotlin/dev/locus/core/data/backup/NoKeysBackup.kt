@@ -16,7 +16,7 @@ internal object NoKeysBackup {
         val values = values(secrets)
         val context = currentCoroutineContext()
         val cleaned = SnapshotCleaner(values, check = { context.ensureActive() }).clean(snapshot).file
-        return cleaned to BackupCleaning.create(values, File(scratch, COPIES))
+        return cleaned to BackupCleaning.create(values, File(scratch, COPIES)) { context.ensureActive() }
     }
 
     /** The vault's values to take out; none when the vault can't be read now, and the patterns still run. */

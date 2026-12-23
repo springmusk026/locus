@@ -9,13 +9,14 @@ import kotlinx.serialization.json.JsonPrimitive
 /**
  * `settings.json` in a backup without keys (#847), decided field by field. Text a person wrote is cleaned (the custom
  * instructions, the helper prompts, names and labels, reminders, a rule's message and pattern, a remembered approval's
- * value); a provider's address loses a key in it as a connector's does ([ConnectorAddresses.scrub]); a command Locus
+ * value); a provider's address loses a password in it and secret query values, as the Activity screen shows them, but
+ * keeps ids in its path (an account id in a gateway's address is no key); a command Locus
  * runs (a custom agent's, a rule's) is cleaned as a connector's command line ([CommandLineSecrets]). Everything else
  * (ids, switches, permissions, seals, host names, certificates) stays. Written as parsed, so it still loads, and a
  * restore seals it with the phone's key as before (`resealSettingsFile`).
  */
 internal object SettingsCopy {
-    private enum class Kind { TEXT, ADDRESS, COMMAND }
+    private enum class Kind { TEXT, ADDRESS, COMMAND, VALUES }
 
     private val TOP = mapOf(
         "customInstructions" to Kind.TEXT, "titlePrompt" to Kind.TEXT, "suggestionsPrompt" to Kind.TEXT, "compactionPrompt" to Kind.TEXT,
@@ -24,7 +25,7 @@ internal object SettingsCopy {
     /** For a list of objects (or a map of such lists, by id) at the top: the fields of each object and what they are. */
     private val LISTS = mapOf(
         "providers" to mapOf("name" to Kind.TEXT, "baseUrl" to Kind.ADDRESS),
-        "providerDrafts" to mapOf("label" to Kind.TEXT, "defaultBaseUrl" to Kind.ADDRESS),
+        "providerDrafts" to mapOf("name" to Kind.TEXT, "baseUrl" to Kind.ADDRESS, "headers" to Kind.VALUES, "chatTitle" to Kind.TEXT),
         "customAgents" to mapOf("name" to Kind.TEXT, "command" to Kind.COMMAND),
         "projectRules" to mapOf("name" to Kind.TEXT, "pattern" to Kind.TEXT, "command" to Kind.COMMAND, "message" to Kind.TEXT),
         "rememberedApprovals" to mapOf("value" to Kind.TEXT),
@@ -59,12 +60,32 @@ internal object SettingsCopy {
     )
 
     private fun field(kind: Kind, value: JsonElement, t: BackupText): JsonElement {
-        val s = (value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return value
-        val cleaned = when (kind) {
-            Kind.TEXT -> t.text(s)
-            Kind.ADDRESS -> t.scrub(ConnectorAddresses.scrub(s))
-            Kind.COMMAND -> t.scrub(CommandLineSecrets.local(s, emptyList()).first ?: s)
+        val s = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val cleaned = when {
+            // A draft's headers, by name: read as a call's arguments, so a credential's header loses its value.
+            kind == Kind.VALUES -> (value as? JsonObject)?.let { Json.parseToJsonElement(t.arguments(it.toString())) }
+            s == null -> null
+            else -> JsonPrimitive(
+                when (kind) {
+                    Kind.ADDRESS -> t.scrub(s)
+                    Kind.COMMAND -> t.scrub(CommandLineSecrets.local(s, emptyList()).first ?: s)
+                    else -> t.text(s)
+                },
+            )
         }
-        return if (cleaned == s) value else JsonPrimitive(cleaned)
+        return if (cleaned == null || cleaned == value) value else cleaned
     }
+
+    /**
+     * The string fields of the classes [LISTS] reads that are kept as they are, by list and dotted path: ids, model and
+     * header names, hosts. With [LISTS], every string field of each is decided (`SettingsCopyTest` checks).
+     */
+    val KEPT: Map<String, Set<String>> = mapOf(
+        "providers" to setOf("id", "model", "effort", "network.headerNames", "network.proxy.host", "network.certificateIds"),
+        "providerDrafts" to setOf("id", "models", "conversationId", "taintSources"),
+        "customAgents" to setOf("id"),
+    )
+
+    /** The fields cleaned in each list's objects. */
+    val CLEANED: Map<String, Set<String>> get() = LISTS.mapValues { it.value.keys }
 }

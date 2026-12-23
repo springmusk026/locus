@@ -4,7 +4,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
-import dev.locus.core.agent.home.AtomicTemps
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -107,8 +106,8 @@ object BackupArchive {
             sections += BackupSection(name, count, list.sumOf { it.bytes })
         }
         add(DATABASE, listOf(Item(DATABASE_ENTRY, sources.databaseSnapshot, sources.databaseSnapshot.length())))
-        settingsItem(sources)?.let { add(SETTINGS, listOf(it)) }
-        add(AGENT_HOME, homeItems(sources))
+        PlanParts.settings(sources)?.let { add(SETTINGS, listOf(it)) }
+        add(AGENT_HOME, PlanParts.home(sources))
         // The workspace is the user's and goes as it is; only the long tool outputs Locus saved in it are cleaned.
         sources.workspace?.let { add(WORKSPACE, BackupFiles.tree(it, WORKSPACE).let { items -> sources.cleaning?.let { c -> items.map(c::savedOutput) } ?: items }) }
         sources.vault?.let { vault ->
@@ -118,24 +117,6 @@ object BackupArchive {
         }
         if (items.size > MAX_ENTRIES) throw IOException("There are more files than a backup can hold: ${items.size}, at most $MAX_ENTRIES")
         return Plan(items, sections)
-    }
-
-    /** The settings file, as a cleaned copy in a backup without keys (#847). */
-    private fun settingsItem(sources: BackupSources): Item? {
-        val file = sources.settingsFile?.takeIf { it.isFile } ?: return null
-        val item = Item(SETTINGS_ENTRY, file, file.length())
-        return sources.cleaning?.let { SettingsCopy.clean(item, it) } ?: item
-    }
-
-    /**
-     * Agent-home's files. Without the vault, keys in connector files stay out too, and so does a connector file that can't
-     * be cleaned (ConnectorAddresses); with cleaning, every other text file goes as a cleaned copy (HomeCopies). Without the
-     * temporary files a write cut short left (AtomicTemps): never part of agent-home, and not scrubbed.
-     */
-    private fun homeItems(sources: BackupSources): List<Item> {
-        val all = BackupFiles.tree(sources.agentHome, AGENT_HOME, skip = { AtomicTemps.isTemp(it.relativeTo(sources.agentHome).path) })
-        val withoutKeys = if (sources.vault == null) all.mapNotNull { ConnectorAddresses.withoutKeys(it) } else all
-        return sources.cleaning?.let { HomeCopies.clean(withoutKeys, it) } ?: withoutKeys
     }
 
     /** Total size of the files under [dir], for the workspace size estimate. Symbolic links aren't followed. */

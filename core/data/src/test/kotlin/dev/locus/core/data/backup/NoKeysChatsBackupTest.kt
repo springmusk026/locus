@@ -163,8 +163,11 @@ class NoKeysChatsBackupTest {
             assertEquals(listOf(null, """[{"type":"text","text":"You're welcome."}]"""), raws("b"))
             // c: nothing changed, the thinking stays.
             assertTrue("thinking" in raws("c").single()!!)
-            // d, e, f: the key was in the call's arguments, the text, the reasoning to send back.
-            listOf("d", "e", "f").forEach { assertEquals(listOf<String?>(null), raws(it), it) }
+            // d, e: the key was in the call's arguments, the text.
+            listOf("d", "e").forEach { assertEquals(listOf<String?>(null), raws(it), it) }
+            // f: Chat Completions reasoning goes back as plain text, so it is cleaned in place and kept.
+            val f = raws("f").single()!!
+            assertTrue("\"reasoning_replay\"" in f && "[secret]" in f && "api.deepseek.com|deepseek-chat" in f, f)
         }
     }
 
@@ -186,7 +189,9 @@ class NoKeysChatsBackupTest {
             for ((chat, messages) in chats) {
                 val body = AdapterRequests.body(format, messages)
                 val (calls, results) = AdapterRequests.pairs(format, body)
-                assertEquals(calls.toSet(), results.toSet(), "$format, chat $chat: $body")
+                assertEquals(EXPECTED_CALLS.getValue(chat), calls.size, "$format, chat $chat: $body")
+                assertTrue(calls.all { it.isNotEmpty() } && calls.distinct().size == calls.size, "$format, chat $chat: $calls")
+                assertEquals(calls, results, "$format, chat $chat: $body")
                 fixture.keys.forEach { (place, key) -> assertFalse(key in body.toString(), "$format, chat $chat: $place") }
             }
         }
@@ -245,7 +250,9 @@ class NoKeysChatsBackupTest {
         var batches = 0
         val stopped = runCatching { SnapshotCleaner(emptyList(), check = { if (++batches > 1) throw java.util.concurrent.CancellationException("stopped") }).clean(snapshot) }
         assertTrue(stopped.exceptionOrNull() is java.util.concurrent.CancellationException, stopped.toString())
-        assertFalse(File(snapshot.parentFile, "cleaned-s.db").exists())
+        // Nothing is left beside the snapshot (no journal, no half-made copy), and the snapshot is the one SQLite wrote.
+        assertEquals(listOf("s.db"), snapshot.parentFile.list()!!.sorted())
+        assertEquals(ExportedSchema.version, BackupArchive.sqliteUserVersion(snapshot))
     }
 
     @Test
@@ -277,9 +284,12 @@ class NoKeysChatsBackupTest {
     }
 }
 
+/** How many calls each planted chat's request carries (PlantedChats). */
+private val EXPECTED_CALLS = mapOf("a" to 1, "b" to 0, "d" to 1, "e" to 1, "f" to 1, "g" to 1, "h" to 1)
+
 /** Requests each adapter builds from a chat, captured from a mock server, and the call ids in them. */
 internal object AdapterRequests {
-    fun body(format: ApiFormat, messages: List<Message>): JsonElement {
+    fun body(format: ApiFormat, messages: List<Message>, baseUrl: String? = null, modelId: String? = null): JsonElement {
         var captured: String? = null
         val client = io.ktor.client.HttpClient(
             io.ktor.client.engine.mock.MockEngine { request ->
@@ -287,12 +297,13 @@ internal object AdapterRequests {
                 respond("{}", io.ktor.http.HttpStatusCode.BadRequest)
             },
         )
-        val config = when (format) {
+        val default = when (format) {
             ApiFormat.ANTHROPIC_MESSAGES -> dev.locus.core.model.ProviderConfig("p", "P", format, "https://api.anthropic.com", "claude-opus-5-5")
             ApiFormat.OPENAI_CHAT -> dev.locus.core.model.ProviderConfig("p", "P", format, "https://api.deepseek.com", "deepseek-chat")
             ApiFormat.OPENAI_RESPONSES -> dev.locus.core.model.ProviderConfig("p", "P", format, "https://api.openai.com/v1", "gpt-6.2")
             else -> dev.locus.core.model.ProviderConfig("p", "P", format, "https://generativelanguage.googleapis.com", "gemini-3-pro")
         }
+        val config = default.copy(baseUrl = baseUrl ?: default.baseUrl, model = modelId ?: default.model)
         val model = when (format) {
             ApiFormat.ANTHROPIC_MESSAGES -> dev.locus.core.llm.AnthropicChatModel(client, config, "k")
             ApiFormat.OPENAI_CHAT -> dev.locus.core.llm.OpenAiChatModel(client, config, "k")

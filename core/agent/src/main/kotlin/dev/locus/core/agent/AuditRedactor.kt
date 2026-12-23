@@ -36,10 +36,7 @@ class AuditRedactor(vaultValues: Collection<String> = emptyList()) {
 
     /** Free text (a result preview, an argument that isn't JSON). */
     fun text(value: String): String {
-        // Query values first, so `&token=…` says it was a query value rather than a credential by its name.
-        var out = scrubber.scrub(QUERY_SECRET.replace(value) { m -> m.groupValues[1] + label(QUERY) })
-        out = URL_PASSWORD.replace(out) { m -> m.groupValues[1] + ":" + label(URL_CREDENTIAL) + "@" }
-        return out.replace(SecretScrubber.SECRET, label(CREDENTIAL))
+        return withAddressSecrets(value, null, scrubber::scrub).replace(SecretScrubber.SECRET, label(CREDENTIAL))
     }
 
     private fun redact(element: JsonElement, key: String?): JsonElement = when (element) {
@@ -81,6 +78,16 @@ class AuditRedactor(vaultValues: Collection<String> = emptyList()) {
         const val CREDENTIAL = "credential"
 
         fun label(kind: String) = "[redacted: $kind]"
+
+        /**
+         * [value] through [scrub] with secret query values and the password in an address taken out first and last, as
+         * the Activity log shows free text ([text]): each becomes [replacement], or the label of its kind when null. Query
+         * values go first, so `&token=…` says it was a query value rather than a credential by its name.
+         */
+        fun withAddressSecrets(value: String, replacement: String?, scrub: (String) -> String): String {
+            val out = scrub(QUERY_SECRET.replace(value) { m -> m.groupValues[1] + (replacement ?: label(QUERY)) })
+            return URL_PASSWORD.replace(out) { m -> m.groupValues[1] + ":" + (replacement ?: label(URL_CREDENTIAL)) + "@" }
+        }
 
         /** The kind of secret a value under [key] is, or null for an ordinary key. */
         fun kindOfKey(key: String): String? {

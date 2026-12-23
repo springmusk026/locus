@@ -9,9 +9,10 @@ import dev.locus.core.model.SplitSecrets
  *
  * It never says no where a scrub would change the text. Every pattern has anchors ([BY_PATTERN]), words every match of
  * it contains (case is ignored): `bearer`, `key`, `token`, `sk-`, `eyJ`, `://`… The Activity log's own rules have
- * theirs ([REDACTOR]). Each vault value adds its longest run of letters, digits, `_`, `-` and `.`, which JSON escaping
- * can't change; a value without such a run of [MIN_RUN] makes every text a yes. So does text with a `\u` escape or a
- * character a person can't see ([SplitSecrets]), and a run of eight or more digits before `:` (a Telegram bot token).
+ * theirs ([REDACTOR]). Each vault value adds its longest run of printable ASCII characters other than `"`, `\` and `/`, which JSON escaping
+ * can't change; a value without such a run of [MIN_RUN] makes every text a yes. So does text with a `\u` or `\/` escape, a
+ * character a person can't see ([SplitSecrets]), a letter Android's case folding matches ([UNICODE_FOLDS]), and a run
+ * of eight or more digits before `:` (a Telegram bot token).
  * One pass over the text, whatever the number of anchors (an Aho-Corasick automaton over ASCII).
  */
 class ScrubAnchors(known: Collection<String> = emptyList()) {
@@ -81,7 +82,7 @@ class ScrubAnchors(known: Collection<String> = emptyList()) {
             var i = 0
             while (!found && i < text.length) {
                 val c = text[i]
-                found = (c == ':' && digits >= TELEGRAM_DIGITS) || (c == '\\' && text.getOrNull(i + 1).let { it == 'u' || it == 'U' })
+                found = (c == ':' && digits >= TELEGRAM_DIGITS) || always(text, i, c)
                 digits = if (c in '0'..'9') digits + 1 else 0
                 val code = (if (c in 'A'..'Z') c + CASE else c).code
                 state = if (code < ASCII) next[state][code] else 0
@@ -90,6 +91,10 @@ class ScrubAnchors(known: Collection<String> = emptyList()) {
             }
             return found
         }
+
+        /** A `\u` or `\/` escape, or a letter Android's case folding matches: always looked at. */
+        private fun always(text: String, i: Int, c: Char): Boolean =
+            c in UNICODE_FOLDS || (c == '\\' && text.getOrNull(i + 1).let { it == 'u' || it == 'U' || it == '/' })
 
         private fun bounded(text: String, end: Int, length: Int): Boolean =
             !word(text.getOrNull(end - length)) && !word(text.getOrNull(end + 1))
@@ -106,11 +111,18 @@ class ScrubAnchors(known: Collection<String> = emptyList()) {
         private const val CASE = 'a' - 'A'
         private const val TELEGRAM_DIGITS = 8
 
-        /** The longest run of characters JSON never escapes (letters, digits, `_`, `-`, `.`) in [value]. */
+        /** The longest run of printable ASCII characters JSON never escapes in [value]. */
         internal fun longestRun(value: String): String =
             RUN.findAll(value).maxByOrNull { it.value.length }?.value.orEmpty()
 
-        private val RUN = Regex("[A-Za-z0-9_.-]+")
+        /** Printable ASCII JSON never escapes: everything but a quote, a backslash and a slash (`\/`, which is always looked at). */
+        private val RUN = Regex("""[!#-.0-\[\]-~]+""")
+
+        /**
+         * Letters a case-insensitive pattern matches on Android, whose regex folds case across Unicode, but this automaton
+         * doesn't: the long s (U+017F, as `s`) and the Kelvin sign (U+212A, as `k`). Text with either is always looked at.
+         */
+        private val UNICODE_FOLDS = charArrayOf('\u017F', '\u212A')
 
         private fun words(vararg text: String) = text.map { Anchor(it) }
 

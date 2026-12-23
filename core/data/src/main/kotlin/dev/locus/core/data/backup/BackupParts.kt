@@ -24,12 +24,26 @@ internal object BackupParts {
 
     fun clean(partsJson: String, t: BackupText): String {
         val parts = if (t.mayHold(partsJson)) runCatching { json.decodeFromString(serializer, partsJson) }.getOrNull() else emptyList()
-        val cleaned = parts?.map { part(it, t) }
+        // A found tool's schema nested deeper than JsonScan allows isn't walked (nothing else in parts nests).
+        val deep = parts != null && JsonScan.tooDeep(partsJson)
+        val cleaned = parts?.map { if (deep && it is Part.FoundTools) it else part(it, t) }
         return when {
             parts == null -> t.text(partsJson)
             cleaned == parts -> partsJson
             else -> json.encodeToString(serializer, cleaned!!)
         }
+    }
+
+    /**
+     * Whether what the model sees of a message changed between [before] and [after] (its parts as `Message.forModel`
+     * sends them, and without a result's extras, which no adapter sends). A change in the reasoning shown or in an extra
+     * alone doesn't count. Parts that don't decode count as changed.
+     */
+    fun seenChanged(before: String, after: String): Boolean {
+        fun seen(json: String) = runCatching { json.let { j -> this.json.decodeFromString(serializer, j) } }.getOrNull()
+            ?.filterNot { it is Part.Reasoning }?.map { if (it is Part.ToolResult) it.copy(extras = emptyList()) else it }
+        val a = seen(before)
+        return a == null || a != seen(after)
     }
 
     private fun part(p: Part, t: BackupText): Part = when (p) {
@@ -48,8 +62,8 @@ internal object BackupParts {
     private fun extra(e: ToolExtra, t: BackupText): ToolExtra = when (e) {
         is ToolExtra.Picture -> e.copy(image = attachment(e.image, t))
         is ToolExtra.File -> e.copy(name = t.text(e.name))
-        // An address: its key-like query values and the like go, as in a connector's address.
-        is ToolExtra.Link -> e.copy(url = t.scrub(ConnectorAddresses.scrub(e.url)), label = t.text(e.label))
+        // An address: a password in it and secret query values go, as on the Activity screen; ids in its path stay.
+        is ToolExtra.Link -> e.copy(url = t.scrub(e.url), label = t.text(e.label))
         else -> e
     }
 

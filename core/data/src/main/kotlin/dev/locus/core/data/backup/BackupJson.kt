@@ -41,23 +41,28 @@ internal object BackupJson {
 
     /** A call's arguments: JSON cleaned with key names considered; text that isn't JSON as the Activity log shows it. */
     fun arguments(value: String, t: BackupText, depth: Int = 0): String {
-        val parsed = parse(value, depth) ?: return t.redact(value)
+        val parsed = parse(value, depth) ?: return JsonValues.deepArguments(value, t.redact(value))
         return settle(value, parsed, args(parsed, null, t, depth), t)
     }
 
-    /** A JSON object or list in [value], unless it's [MAX_DEPTH] levels down already. */
+    /** What arguments too deep to clean as JSON become when they held a key. */
+    val REMOVED_ARGUMENTS = JsonObject(mapOf("removed" to JsonPrimitive(AuditRedactor.label(AuditRedactor.CREDENTIAL)))).toString()
+
+    /**
+     * A JSON object or list in [value], unless it's [MAX_DEPTH] levels down already or nests deeper than
+     * [JsonScan.MAX_DEPTH] (then it is read as text: walking it could overflow the stack).
+     */
     fun parse(value: String, depth: Int = 0): JsonElement? {
-        val start = value.firstOrNull { !it.isWhitespace() }
-        if (depth >= MAX_DEPTH || (start != '{' && start != '[')) return null
+        if (depth >= MAX_DEPTH || !JsonScan.looksLikeJson(value) || JsonScan.tooDeep(value)) return null
         return runCatching { Json.parseToJsonElement(value) }.getOrNull()?.takeIf { it is JsonObject || it is JsonArray }
     }
 
     /**
-     * [raw] as it was when its cleaning changed nothing and the scrubber finds nothing in its text either; otherwise
-     * as parsed and cleaned. A duplicate member's value, which a parser drops, never goes in unread.
+     * [raw] as it was when its cleaning changed nothing and no object repeats a member; otherwise as parsed and cleaned.
+     * A repeated member's value, which a parser drops, never goes in unread.
      */
     private fun settle(raw: String, parsed: JsonElement, cleaned: JsonElement, t: BackupText): String =
-        if (cleaned == parsed && t.scrub(raw) == raw) raw else cleaned.toString()
+        if (cleaned == parsed && !JsonScan.duplicates(raw)) raw else cleaned.toString()
 
     /** Free JSON's strings scrubbed; in [own] JSON, the keys and the values of [STRUCTURAL] keys kept. */
     fun free(e: JsonElement, t: BackupText, depth: Int, own: Boolean = false): JsonElement = when (e) {
@@ -67,7 +72,12 @@ internal object BackupJson {
             JsonValues.keys(e, t) { k, v -> freeValue(k, v, t, depth, own) }
         }
         is JsonArray -> JsonArray(e.map { free(it, t, depth, own) })
-        is JsonPrimitive -> if (e.isString) JsonPrimitive(freeString(null, e.content, t, depth)) else JsonValues.number(e, t)
+        // In Locus's own JSON a number is never touched (a time or a count that happens to hold a PIN's digits).
+        is JsonPrimitive -> when {
+            e.isString -> JsonPrimitive(freeString(null, e.content, t, depth))
+            own -> e
+            else -> JsonValues.number(e, t)
+        }
     }
 
     private fun freeValue(key: String, v: JsonElement, t: BackupText, depth: Int, own: Boolean): JsonElement =
@@ -105,7 +115,7 @@ internal object BackupJson {
         // A number under a credential's name (`"pin": 1234`), not a count of tokens (`max_tokens`, KeyNames).
         val credentialNumber = kind != null && !e.isString && e !is JsonNull && e.content !in JsonValues.BOOLEANS && KeyNames.of(key) != NameKind.PLAIN
         return when {
-            (kind != null && e.isString && e.content.isNotEmpty()) || credentialNumber -> JsonPrimitive(AuditRedactor.label(kind!!))
+            (kind != null && e.isString && e.content.isNotEmpty()) || credentialNumber -> JsonPrimitive(AuditRedactor.label(kind ?: AuditRedactor.CREDENTIAL))
             e.isString -> JsonPrimitive(argString(e.content, t, depth))
             else -> JsonValues.number(e, t)
         }

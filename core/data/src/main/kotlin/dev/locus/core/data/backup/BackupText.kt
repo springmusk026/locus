@@ -32,8 +32,22 @@ internal class BackupText(vault: Collection<String>, extra: Collection<String> =
     /** A call's arguments (JSON in a string), with key names taken into account; the same instance when nothing changed. */
     fun arguments(value: String): String = if (mayHold(value)) BackupJson.arguments(value, this) else value
 
-    /** [value] through [SecretScrubber] alone: never JSON-aware, so only for text that isn't JSON. */
-    fun scrub(value: String): String = if (mayHold(value)) scrubber.scrub(value) else value
+    /**
+     * [value] as text, never JSON-aware: [SecretScrubber], with secret query values and the password in an address taken
+     * out by the rules the Activity screen uses ([AuditRedactor.withAddressSecrets]), each as `[secret]`.
+     */
+    fun scrub(value: String): String =
+        if (mayHold(value)) AuditRedactor.withAddressSecrets(value, SecretScrubber.SECRET, scrubber::scrub) else value
+
+    /** Whether [value] is, whole, a value the vault holds (a number such as a PIN must be all of it, never a part). */
+    fun isVaultValue(value: String): Boolean = value.trim() in whole
+
+    private val whole: Set<String> = known.map { it.trim() }.filter { it.length >= MIN_VAULT }.toSet()
+
+    private companion object {
+        /** As SecretScrubber: a shorter vault value is too common to replace. */
+        const val MIN_VAULT = 6
+    }
 
     /** [value] as [AuditRedactor] shows a string in a call's arguments. */
     fun redact(value: String): String = if (mayHold(value)) redactor.text(value) else value
