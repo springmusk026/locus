@@ -33,6 +33,14 @@ internal object ConnectorAddresses {
     private const val MIN_LONG_KEY = 32
     private const val MIN_MIXED_KEY = 20
     private val KEY_PART = Regex("[A-Za-z0-9_~.%-]+")
+
+    /** One word of a name ([isName]): letters, or a number or version. */
+    private val NAME_WORD = Regex("[a-z]{1,20}|v?[0-9]{1,4}")
+    private const val MIN_READABLE = 5
+    private const val VOWELS = "aeiouy"
+
+    /** Five consonants in a row: in no ordinary word but a few (`lengths`), which are only taken for a key as before. */
+    private val CONSONANTS = Regex("[^aeiouy]{5}")
     private val UUID = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
     internal val KEY_NAMES = setOf("key", "code", "auth", "sid", "session", "pass", "pwd")
     private val json = Json { ignoreUnknownKeys = true }
@@ -109,8 +117,18 @@ internal object ConnectorAddresses {
     fun scrub(url: String, depth: Int = 0): String = CommandLineSecrets.strict(AddressSecrets.scrub(url, depth))
 
     internal fun looksLikeKey(part: String): Boolean {
-        if (!KEY_PART.matches(part) || UUID.matches(part)) return false
+        if (!KEY_PART.matches(part) || UUID.matches(part) || isName(part)) return false
         val mixed = part.any(Char::isUpperCase) && part.any(Char::isLowerCase) && part.any(Char::isDigit)
         return part.length >= MIN_LONG_KEY || (part.length >= MIN_MIXED_KEY && mixed)
+    }
+
+    /**
+     * A repository's or package's name: lower-case words joined by `-`, with a version or a year (`mcp-server-tools-v2`,
+     * #866). Every longer word must read like one, so letters typed at random between dashes are still a key.
+     */
+    private fun isName(part: String): Boolean {
+        val words = part.split('-')
+        return words.size > 1 && words.all { NAME_WORD.matches(it) } &&
+            words.all { it.length < MIN_READABLE || it.any(Char::isDigit) || (it.any(VOWELS::contains) && !CONSONANTS.containsMatchIn(it)) }
     }
 }

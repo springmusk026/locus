@@ -177,9 +177,10 @@ internal class WordSecrets(private val depth: Int, strictJson: Boolean = true) {
 
         /**
          * Whether [value], where a key is expected, is the next flag instead: a flag of plain words (`--verbose`, `-y`)
-         * or one with `=`. Anything else that starts with a dash (`-S3cret9`, `-secret`) can be the key, so it goes.
+         * or one with `=`, or `--`, the end of the flags. Anything else that starts with a dash (`-S3cret9`, `-secret`)
+         * can be the key, so it goes.
          */
-        private fun nextFlag(value: String): Boolean = PLAIN_FLAG.matches(value.substringBefore('='))
+        private fun nextFlag(value: String): Boolean = value == "--" || PLAIN_FLAG.matches(value.substringBefore('='))
 
         private val ASSIGNMENT = Regex("""([A-Za-z_][A-Za-z0-9_.]{0,200}+)=([\s\S]*+)""")
         private val HEADER = Regex("""([A-Za-z][A-Za-z0-9_-]{0,100}+):([ \t]*+)([\s\S]*+)""")

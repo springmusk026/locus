@@ -111,10 +111,10 @@ internal object KeyNames {
     /** Before `tokens`, these make it a count: `--max-tokens`, `--prompt-tokens`. */
     private val TOKEN_COUNTS = setOf("max", "min", "num", "new", "total", "input", "output", "prompt", "completion", "context", "reserve", "budget")
 
-    /** Names with a credential's word that are counts or settings of a model's tokens. */
+    /** Names with a credential's word that are counts or settings of a model's tokens, or where "pass" is a verb. */
     private val HARMLESS = setOf(
         "max_tokens", "max_new_tokens", "max_output_tokens", "tokenizer", "token_limit", "token_count", "num_tokens",
-        "max_token", "tokens_limit",
+        "max_token", "tokens_limit", "pass_environment", "pass_through",
     )
 }
 

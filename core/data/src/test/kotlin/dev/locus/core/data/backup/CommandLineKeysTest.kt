@@ -151,6 +151,36 @@ class CommandLineKeysTest {
         args(listOf("--list", "[\"Authorization: Bearer $k\", \"plain\"]"), listOf("--list", "[\"Authorization: Bearer REMOVED\",\"plain\"]"), k)
     }
 
+    /** #866: a connector that loses any of these doesn't start after a restore. */
+    @Test
+    fun `a double dash, a pass flag that is a verb, and long lower-case names stay`() {
+        listOf(
+            "uvx mcp-proxy --pass-environment -- uvx srv",
+            "uvx mcp-proxy --pass-through -- uvx srv --port 8080",
+            "npx -y mcp-server-sequential-thinking-tools-v2",
+            "npx -y @acme/mcp-server-sequential-thinking-tools-v2",
+            "npx mcp-remote https://gitmcp.io/owner/a-repository-with-a-really-long-name-indeed",
+            "srv --db-pass -- run",
+        ).forEach { line(it, it) }
+        val proxy = listOf("mcp-proxy", "--pass-environment", "--", "uvx", "srv")
+        args(proxy, proxy)
+    }
+
+    @Test
+    fun `next to those, keys still go`() {
+        line("srv --db-pass hunter2 -- run", "srv --db-pass REMOVED -- run", "hunter2")
+        line("srv --pass hunter2", "srv --pass REMOVED", "hunter2")
+        line("srv --pass-environment $sk", "srv --pass-environment REMOVED", sk)
+        line("uvx mcp-proxy --pass-environment -- srv --token $k", "uvx mcp-proxy --pass-environment -- srv --token REMOVED", k)
+        // Dashes don't make a name of random letters, hex, or letters mixed with digits.
+        listOf(
+            "xkqvz-wrtpl-mnbvc-zxcvb-qwrtp-lkjhg-2", "3f9a1c-77be02-d41d8c-d98f00-b204e9-800998", "a8f3k2-m9x1p7-q4w8e2-r5t6y7-u3i9o1",
+        ).forEach { key ->
+            line("srv $key", "srv REMOVED", key)
+            line("npx mcp-remote https://mcp.example/s/$key/mcp", "npx mcp-remote https://mcp.example/s/REMOVED/mcp", key)
+        }
+    }
+
     @Test
     fun `what isn't a key stays byte for byte`() {
         listOf(
