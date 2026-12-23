@@ -3,19 +3,25 @@ name: CI
 # Four Gradle jobs run side by side (unit tests + coverage, lint, debug APK, release APK with R8), and
 # one small `build` job needs them all, so branch protection and the merge tooling still see a single
 # `build` check. Draft PRs and docs-only PRs skip the Gradle jobs; `build` still reports. A PR runs only
-# the jobs its files need (screenshots for UI changes, release-r8 for app and build changes). Main is
-# not rebuilt on push (it gets the tree its PR was tested with); a nightly run on main is the safety net,
-# and it runs only when main moved since the last successful nightly run. Actions minutes are limited:
-# why each choice, docs/design/ci.md.
+# the jobs its files need (screenshots for UI changes, release-r8 for app and build changes). Each merge
+# runs the four usual jobs on main: PRs can only read Gradle caches written on main, so without it they
+# compile and test again everything merged since last night. The nightly run on main is the full suite,
+# and it runs only when main moved since the last successful nightly run. Why each choice: docs/design/ci.md.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '*.md']
   schedule:
     - cron: '0 2 * * *'
   workflow_dispatch:
 
+# On main a merge doesn't stop the run before it (then a busy day would never finish one and never write a
+# cache); GitHub keeps only the newest waiting run of a group, so ten merges in a row make two runs. The
+# event is in the name so that a merge can't push a waiting nightly run out.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -39,7 +45,8 @@ jobs:
       actions: read # the last successful nightly run, for the schedule's "did main move" check
     outputs:
       code: ${{ steps.filter.outputs.code }}
-      matrix: ${{ steps.filter.outputs.matrix }}
+      names: ${{ steps.filter.outputs.names }}
+      specs: ${{ steps.filter.outputs.specs }}
     steps:
       # The repository's own Python checks (CONTRIBUTING.md): seconds on a runner that is already up,
       # and they ran nowhere before. The tools' unit tests (the release guard, the dependency-scan gate),
@@ -76,15 +83,29 @@ jobs:
           # (docs/design/updates.md, "Play build"); on PRs only when the Play code, a manifest or the build
           # changes, and every night.
           # robolectric: the job runs Robolectric tests. ran: what tools/check_tests_ran.py checks afterwards.
-          MATRIX='[
-            {"name":"unit-tests","tasks":"unitTests :koverHtmlReportUnit :koverXmlReportUnit :koverVerifyUnit","ndk":false,"robolectric":true,"ran":"unit","artifact":"coverage","artifact-path":"build/reports/kover/"},
-            {"name":"screenshots","tasks":"recordRoborazziDebug","ndk":false,"robolectric":true,"ran":"screenshots"},
-            {"name":"lint","tasks":"lintDebug detekt --continue","ndk":false,"robolectric":false},
-            {"name":"debug-apk","tasks":":app:assembleDebug","ndk":true,"robolectric":false,"artifact":"locus-debug-apk","artifact-path":"app/build/outputs/apk/debug/app-*-debug.apk"},
-            {"name":"release-r8","tasks":":app:assembleRelease -Plocus.abi=arm64-v8a","ndk":true,"robolectric":false,"artifact":"locus-release-arm64-v8a-debugkey","artifact-path":"app/build/outputs/apk/release/app-arm64-v8a-release.apk"},
-            {"name":"play","tasks":"-Plocus.store=play -Plocus.privacyUrl=https://locus.basanta.app/ :store:play:testDebugUnitTest :app:bundleRelease","ndk":true,"robolectric":true,"ran":"unit --module store/play"}
-          ]'
-          pick() { echo "matrix=$(jq -c --argjson want "$1" '{include: [.[] | select(.name as $n | $want | index($n))]}' <<< "$MATRIX")" >> "$GITHUB_OUTPUT"; }
+          SPECS='{
+            "unit-tests":{"tasks":"unitTests :koverHtmlReportUnit :koverXmlReportUnit :koverVerifyUnit","ndk":false,"robolectric":true,"ran":"unit","artifact":"coverage","artifact-path":"build/reports/kover/"},
+            "screenshots":{"tasks":"recordRoborazziDebug","ndk":false,"robolectric":true,"ran":"screenshots"},
+            "lint":{"tasks":"lintDebug detekt --continue","ndk":false,"robolectric":false},
+            "debug-apk":{"tasks":":app:assembleDebug","ndk":true,"robolectric":false,"artifact":"locus-debug-apk","artifact-path":"app/build/outputs/apk/debug/app-*-debug.apk"},
+            "release-r8":{"tasks":":app:assembleRelease -Plocus.abi=arm64-v8a","ndk":true,"robolectric":false,"artifact":"locus-release-arm64-v8a-debugkey","artifact-path":"app/build/outputs/apk/release/app-arm64-v8a-release.apk"},
+            "play":{"tasks":"-Plocus.store=play -Plocus.privacyUrl=https://locus.basanta.app/ :store:play:testDebugUnitTest :app:bundleRelease","ndk":true,"robolectric":true,"ran":"unit --module store/play"}
+          }'
+          # The matrix holds the names alone and the jobs read the rest from `specs`: setup-gradle names a
+          # job's cache after its matrix values, so with the tasks in the matrix any edit to them left every
+          # PR without that job's cache until the next night. A name with no spec stops here.
+          pick() {
+            jq -e --argjson want "$1" '. as $specs | $want | length > 0 and all($specs[.].tasks != null)' <<< "$SPECS" > /dev/null \
+              || { echo "::error::No spec for one of $1."; exit 1; }
+            echo "names=$1" >> "$GITHUB_OUTPUT"
+            echo "specs=$(jq -c . <<< "$SPECS")" >> "$GITHUB_OUTPUT"
+          }
+          if [ "$EVENT" = push ]; then
+            echo "A merge to main: the usual PR jobs, whose Gradle caches the next PRs read."
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            pick '["unit-tests","screenshots","lint","debug-apk"]'
+            exit 0
+          fi
           if [ -z "$PR" ]; then
             # The nightly run checks main only when main moved since the last successful nightly run: a
             # night with no merge would repeat that run on the same tree. Compared by commit, not by a time
@@ -148,8 +169,9 @@ jobs:
       # Let every job finish so one failure doesn't hide another.
       fail-fast: false
       # Built by the changes job: only the jobs this change needs (the full list and why each job exists
-      # are there, in MATRIX). fail-fast is off so one failure doesn't hide another.
-      matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
+      # are there, in SPECS). Names only, see `pick` there.
+      matrix:
+        name: ${{ fromJSON(needs.changes.outputs.names) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -161,14 +183,14 @@ jobs:
           java-version: 21
 
       # Caches Gradle User Home, including the local build cache (org.gradle.caching in
-      # gradle.properties). Written only from main (the nightly run); PRs read it.
+      # gradle.properties). Written only from main (after each merge, and nightly); PRs read it.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       # core:terminal builds libtermux.so with this NDK (ndkVersion there; docs/design/terminal.md), read
       # from its one definition in gradle/libs.versions.toml. Only APK builds run ndk-build; unit tests
       # and lint don't. A fresh install takes ~10 s, less than restoring a cached NDK would.
       - name: Install NDK
-        if: matrix.ndk
+        if: fromJSON(needs.changes.outputs.specs)[matrix.name].ndk
         run: |
           NDK_VERSION=$(sed -nE 's/^ndk = "([^"]+)"$/\1/p' gradle/libs.versions.toml)
           if [ -z "$NDK_VERSION" ]; then echo "::error::No ndk = \"...\" line in gradle/libs.versions.toml."; exit 1; fi
@@ -180,7 +202,7 @@ jobs:
       # rewritten under the same name, so a test for one more version would download its jar on every run (#909).
       - name: Android versions the tests use
         id: sdks
-        if: matrix.robolectric
+        if: fromJSON(needs.changes.outputs.specs)[matrix.name].robolectric
         run: |
           sdks=$(git grep -hoE 'sdk = \[[0-9, ]+\]' -- '*.kt' | grep -oE '[0-9]+' | sort -un | paste -sd- -)
           if [ -z "$sdks" ]; then echo "::error::No @Config(sdk = [...]) found in the tests."; exit 1; fi
@@ -188,7 +210,7 @@ jobs:
 
       - name: Robolectric jars
         id: robolectric
-        if: matrix.robolectric
+        if: fromJSON(needs.changes.outputs.specs)[matrix.name].robolectric
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository/org/robolectric
@@ -198,13 +220,13 @@ jobs:
             robolectric-
 
       - name: Gradle
-        run: ./gradlew ${{ matrix.tasks }}
+        run: ./gradlew ${{ fromJSON(needs.changes.outputs.specs)[matrix.name].tasks }}
 
       # Every test in the source is in the reports: a task that finds no tests, or a module left out, must
       # not pass (tools/check_tests_ran.py; #862).
       - name: The tests really ran
-        if: matrix.ran
-        run: python3 tools/check_tests_ran.py ${{ matrix.ran }}
+        if: fromJSON(needs.changes.outputs.specs)[matrix.name].ran
+        run: python3 tools/check_tests_ran.py ${{ fromJSON(needs.changes.outputs.specs)[matrix.name].ran }}
 
       # Saved only by the job that runs every test (another would store a cache with a jar missing), and only
       # on main, whose caches every PR can read.
@@ -242,11 +264,11 @@ jobs:
         if: matrix.name == 'play'
         run: python3 tools/check_no_play_services.py --expect-present app/build/outputs/bundle/release/app-release.aab
 
-      - if: matrix.artifact
+      - if: fromJSON(needs.changes.outputs.specs)[matrix.name].artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.artifact }}
-          path: ${{ matrix.artifact-path }}
+          name: ${{ fromJSON(needs.changes.outputs.specs)[matrix.name].artifact }}
+          path: ${{ fromJSON(needs.changes.outputs.specs)[matrix.name].artifact-path }}
           retention-days: 14
 
       - name: Upload reports on failure
