@@ -145,6 +145,28 @@ class UnreportedUsageTest {
     }
 
     @Test
+    fun `a partial final report is raised to what streamed, and the raise is estimated`() {
+        // Gemini's first count has only the prompt; 400 characters stream, then the connection drops.
+        val first = TokenUsage(900, 0)
+        val short = AttemptSpend().apply {
+            seen(ChatEvent.UsageSoFar(first))
+            seen(ChatEvent.TextDelta("x".repeat(400)))
+            seen(ChatEvent.UsageSoFar(first, final = true, partial = true))
+        }
+        val raised = listOf(AttemptSpend.Billed(TokenUsage(900, 100), reported = first))
+        assertEquals(raised, short.billed(request))
+        assertEquals(raised, short.abandoned(request), "also when another key then answered")
+
+        // A later count with more than what streamed (thinking) stays as reported.
+        val thinking = TokenUsage(900, 320, reasoning = 300)
+        val long = AttemptSpend().apply {
+            seen(ChatEvent.TextDelta("x".repeat(400)))
+            seen(ChatEvent.UsageSoFar(thinking, final = true, partial = true))
+        }
+        assertEquals(listOf(AttemptSpend.Billed(thinking)), long.billed(request))
+    }
+
+    @Test
     fun `two keys that reported before the third answered are both counted`() {
         val spend = AttemptSpend().apply {
             seen(ChatEvent.UsageSoFar(TokenUsage(800, 0)))

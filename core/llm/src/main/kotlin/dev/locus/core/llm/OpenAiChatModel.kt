@@ -568,9 +568,10 @@ class OpenAiChatModel(
         /**
          * The request's bill when it fails after a usage chunk came ([reportingBill], #858): an error chunk with or after
          * it, a stream cut off or dropped after it. "If the stream is interrupted, you may not receive the final usage
-         * chunk" (API reference): without one, nothing is reported and the attempt is estimated.
+         * chunk" (API reference): without one, nothing is reported and the attempt is estimated. Some servers send running counts on every chunk: one
+         * that came before the reply's finish_reason is partial.
          */
-        fun bill(): ChatEvent.UsageSoFar? = billed()?.let { ChatEvent.UsageSoFar(it, final = true) }
+        fun bill(): ChatEvent.UsageSoFar? = billed()?.let { ChatEvent.UsageSoFar(it, final = true, partial = !finished) }
 
         /** What the turn keeps for its next requests: the calls' `extra_content`, and reasoning to send back. Null for neither. */
         private fun rawPayload(extras: List<Pair<String, JsonObject>>): String? {

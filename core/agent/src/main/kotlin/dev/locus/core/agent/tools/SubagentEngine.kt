@@ -778,6 +778,14 @@ class SubagentEngine(
                     run.update { it.copy(currentTool = null) }
                 }
                 is AgentEvent.MessageAppended -> appended(event.message)
+                is AgentEvent.Finished -> outcome = event.outcome
+                else -> billed(event)
+            }
+        }
+
+        /** Requests besides the run's own replies, and replies without usage: what counts toward the helper's limits. */
+        private fun billed(event: AgentEvent) {
+            when (event) {
                 is AgentEvent.Compacted -> {
                     // The summary request counts toward the helper's tokens like any other.
                     event.usage?.let { count(it, model = null) }
@@ -795,7 +803,6 @@ class SubagentEngine(
                 }
                 // A reply without usage (#858): counted toward the limits only, from Locus's estimate.
                 is AgentEvent.UsageEstimated -> estimate(event.usage)
-                is AgentEvent.Finished -> outcome = event.outcome
                 else -> Unit
             }
         }

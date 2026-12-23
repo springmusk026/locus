@@ -82,11 +82,13 @@ same for failed attempts, but for a completed reply without usage they get nothi
 | Client | Completed | Completed without usage | Output limit | Refusal or filter | Incomplete without text | Failure finish reason | Error event mid-stream | Connection drop, idle timeout | Network switch | Cut off without final event | Size limit | HTTP refusal before the stream | User Stop |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Anthropic (incl. Bedrock, Vertex, gateways) | exact | estimated | exact | exact | exact (an empty reply completes) | exact (`schema_enforcement_failed`, a discarded call, `model_context_window_exceeded`) | before `message_delta`: input exact, output estimated; after: exact | as for an error event | input exact, output estimated | input exact, output estimated | as for an error event | not counted | not counted |
-| Responses (incl. Azure, ChatGPT plan) | exact | estimated | exact (kept as a turn) | exact | exact with usage, else estimated | (comes as `response.failed`) | `response.failed` or `error` with usage: exact; without: estimated if anything streamed, else not counted | after the terminal event: exact; before: estimated | estimated | estimated | estimated | not counted | not counted |
-| Chat Completions | exact | estimated | exact | exact | exact (an empty reply completes) | exact (completes) | after or with a usage chunk: exact; before: estimated | after a usage chunk: exact; before: estimated | estimated | after a usage chunk: exact; before: estimated | after a usage chunk: exact; before: estimated | not counted | not counted |
-| Gemini | exact | estimated | exact | exact | exact (an empty reply completes) | exact, the last count (`MALFORMED_FUNCTION_CALL`, `MISSING_THOUGHT_SIGNATURE`) | after a count: exact, the last count; before: estimated | after a count: exact, the last count; before: estimated | input exact, output estimated | after a count: exact, the last count; before: estimated | after a count: exact, the last count; before: estimated | not counted | not counted |
+| Responses (incl. Azure, ChatGPT plan) | exact | estimated | exact (kept as a turn) | exact | exact with usage, else estimated | (comes as `response.failed`) | `response.failed` with usage: exact; without usage, or an `error` event (it carries none): estimated if anything streamed, else not counted | after the terminal event: exact; before: estimated | estimated | estimated | estimated | not counted | not counted |
+| Chat Completions | exact | estimated | exact | exact | exact (an empty reply completes) | exact (completes) | after or with a usage chunk: exact¹; before: estimated | after a usage chunk: exact¹; before: estimated | estimated | after a usage chunk: exact¹; before: estimated | after a usage chunk: exact¹; before: estimated | not counted | not counted |
+| Gemini | exact | estimated | exact | exact | exact (an empty reply completes) | exact, the last count (`MALFORMED_FUNCTION_CALL`, `MISSING_THOUGHT_SIGNATURE`) | after a count: the last count, output raised to what streamed; before: estimated | after a count: the last count, output raised to what streamed; before: estimated | input exact, output estimated | after a count: the last count, output raised to what streamed; before: estimated | after a count: the last count, output raised to what streamed; before: estimated | not counted | not counted |
 | On-device LiteRT and MediaPipe (`OnDeviceChatModel`) | estimated (it reports no usage) | estimated | estimated | estimated (an ordinary reply) | not counted, unless something streamed: estimated | does not apply | estimated (an engine error) | does not apply | does not apply | does not apply | does not apply | does not apply | not counted |
 | GGUF (llama.cpp) | exact | does not apply (it always reports) | exact | exact (an ordinary reply) | not counted, unless something streamed: estimated | estimated (a decode error mid-reply) | estimated (an engine error) | does not apply | does not apply | does not apply | does not apply | does not apply | not counted |
+
+¹ A server that sends running counts on every chunk: a count from before the finish_reason is raised to what streamed.
 
 Sources, read 2026-12-23. OpenAI's [reasoning guide](https://developers.openai.com/api/docs/guides/reasoning): "you could
 incur costs for input and reasoning tokens without receiving a visible response", so an incomplete response is billed.
@@ -96,7 +98,9 @@ reference shows `usage: null` on its example incomplete and failed events, so us
 "If the stream is interrupted, you may not receive the final usage chunk". Gemini's
 [streamGenerateContent reference](https://aistudio.google.com/api-reference/generate-content/stream-generate-content):
 the last chunk carries the totals, thoughts included; the page does not say whether earlier counts are cumulative, so
-"the last count" is the last one that came, which may be short of the bill when the stream broke before the last chunk.
+"the last count" is the last one that came. When the stream broke before the reply ended, that count may be short (the
+first often has only the prompt), so it is sent as `partial` and its output raised to what streamed, the raise being
+an estimate; thinking that no count reported yet is missed.
 
 Gaps that remain:
 
@@ -109,6 +113,8 @@ Gaps that remain:
   affected.
 - **Summary retries.** A summary request that fails and is retried (`AgentLoop.complete`) counts only the attempt that
   completed.
+- **Helper rows.** A helper's row still includes the estimates for its failed attempts and for a background summary
+  dropped while it was out, without marking them.
 - **Side jobs outside `AgentLoop`.** Titles, side questions, text actions, the reflection pass and a summary the user
   asked for record only completed requests with reported usage in Insights, and aren't part of a task budget.
 

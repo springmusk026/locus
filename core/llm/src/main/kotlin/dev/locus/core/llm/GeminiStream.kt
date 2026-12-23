@@ -106,9 +106,10 @@ internal class GeminiStream(
     /**
      * The request's whole bill when it fails ([reportingBill], #858): the last `usageMetadata`, thinking included, with
      * the estimated writes. "The last chunk carries the totals" (API reference); whether earlier counts are cumulative
-     * the page doesn't say, so the last one is taken. Null before any count.
+     * the page doesn't say, so the last one is taken. Before the reply ended that count may be short (the first one often
+     * has only the prompt), so it's reported as partial. Null before any count.
      */
-    fun bill(): ChatEvent.UsageSoFar? = usage?.let { ChatEvent.UsageSoFar(withWrites(GeminiErrors.usage(it)), final = true) }
+    fun bill(): ChatEvent.UsageSoFar? = usage?.let { ChatEvent.UsageSoFar(withWrites(GeminiErrors.usage(it)), final = true, partial = !finished) }
 
     fun finish(): AssistantTurn {
         val built = parts.map { it.build() }

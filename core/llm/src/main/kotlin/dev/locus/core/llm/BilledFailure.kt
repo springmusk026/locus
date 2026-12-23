@@ -23,23 +23,21 @@ internal suspend fun FlowCollector<ChatEvent>.reportingBill(
     block: suspend FlowCollector<ChatEvent>.() -> Unit,
 ) {
     val downstream = this
-    var collectorFailed = false
+    // Stays true when the collector threw: only a returned emit clears it.
+    var emitting = false
     var ended = false
     val guarded = FlowCollector<ChatEvent> { event ->
-        try {
-            downstream.emit(event)
-        } catch (e: Throwable) {
-            collectorFailed = true
-            throw e
-        }
+        emitting = true
+        downstream.emit(event)
+        emitting = false
         if (event is ChatEvent.Completed || (event is ChatEvent.UsageSoFar && event.final)) ended = true
     }
     try {
         guarded.block()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        if (!collectorFailed && !ended && currentCoroutineContext().isActive) {
+    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+        // Whatever ended the request, the same exception goes on.
+        val failed = e !is CancellationException && currentCoroutineContext().isActive
+        if (failed && !emitting && !ended) {
             runCatching(bill).getOrNull()?.let { downstream.emit(it.copy(final = true)) }
         }
         throw e

@@ -202,6 +202,7 @@ class UsageOnFailureTest {
             val (events, thrown) = run(gemini(client(sse(null to first, null to end))).stream(request))
             assertEquals(reason, (thrown as LlmException).errorCode)
             assertOneFinal(total, events, thrown, reason)
+            assertTrue(!events.finals().single().partial, "the reply ended: the count is its whole bill")
             // The first report stays: the final one replaces it (AttemptSpend).
             assertEquals(TokenUsage(900, 0), events.filterIsInstance<ChatEvent.UsageSoFar>().first { !it.final }.usage)
         }
@@ -220,6 +221,13 @@ class UsageOnFailureTest {
         val (dropped, lost) = run(gemini(client(sse(null to first, null to last), dropAfter = true)).stream(request))
         assertIs<IOException>(lost)
         assertOneFinal(total, dropped, lost, "a dropped connection")
+        // Broken before its end, the last count may miss what streamed after it.
+        for (e in listOf(events, cut, dropped)) assertTrue(e.finals().single().partial)
+
+        // Only the first, prompt-only count came: partial, so what streamed is still counted (AttemptSpend).
+        val (early, broke) = run(gemini(client(sse(null to first), dropAfter = true)).stream(request))
+        assertOneFinal(TokenUsage(900, 0), early, broke, "a drop after the first count")
+        assertTrue(early.finals().single().partial)
     }
 
     @Test
@@ -263,6 +271,12 @@ class UsageOnFailureTest {
         val (none, failure) = run(chat(client(sse(null to textChunk, null to error))).stream(request))
         assertIs<LlmException>(failure)
         assertTrue(none.none { it is ChatEvent.UsageSoFar }, "no usage chunk, nothing reported")
+
+        // Running counts on every chunk: partial until the reply says why it finished.
+        val running = """{"choices":[{"index":0,"delta":{"content":"Hi"}}],"usage":{"prompt_tokens":700,"completion_tokens":1}}"""
+        val finish = """{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":700,"completion_tokens":40}}"""
+        assertTrue(run(chat(client(sse(null to running, null to error))).stream(request)).first.finals().single().partial)
+        assertTrue(!run(chat(client(sse(null to finish, null to error))).stream(request)).first.finals().single().partial)
     }
 
     @Test

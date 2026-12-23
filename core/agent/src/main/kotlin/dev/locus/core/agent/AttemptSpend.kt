@@ -17,7 +17,7 @@ import dev.locus.core.model.TokenUsage
  * pool that moved to its next key after the first one failed (core/llm `KeyPool`). Each is counted, including when the
  * attempt then completes ([abandoned]). A [ChatEvent.UsageSoFar.final] report is a failed request's whole bill
  * (core/llm `reportingBill`, #858): it replaces that request's earlier report, is counted as it is, never raised to what
- * streamed, and closes the request. What comes after it belongs to the next request: one that completes (its turn
+ * streamed unless it's [ChatEvent.UsageSoFar.partial], and closes the request. What comes after it belongs to the next request: one that completes (its turn
  * reports its own usage, and the final report is counted), or one that streamed and broke without a report (estimated
  * on its own). A report of no tokens at all says the request was billed with no figures (a Responses
  * `response.incomplete` with `usage: null`): it is estimated.
@@ -91,11 +91,16 @@ internal class AttemptSpend {
     /** [report]'s request as billed: its usage, or an estimate when it reported no figures; a final one's models too. */
     private fun bills(report: Report, request: ChatRequest): List<Billed> {
         val e = report.event
-        val own = if (noFigures(e.usage)) Billed(UsageEstimate.of(request, report.chars), e.servedModel, reported = null) else Billed(e.usage, e.servedModel)
+        val streamed = UsageEstimate.of(request, report.chars)
+        val own = when {
+            noFigures(e.usage) -> Billed(streamed, reported = null)
+            e.partial -> raised(e.usage, streamed)
+            else -> Billed(e.usage)
+        }.copy(model = e.servedModel)
         return if (e.final) listOf(own) + e.declined.map { Billed(it.usage, it.model) } else listOf(own.copy(model = null))
     }
 
-    /** An open request's report raised to what streamed since: the output beyond the report is estimated. */
+    /** A report of a request that broke before its end, raised to what streamed: the output beyond the report is estimated. */
     private fun raised(usage: TokenUsage, streamed: TokenUsage): Billed = when {
         noFigures(usage) -> Billed(streamed, reported = null)
         else -> Billed(usage.copy(output = maxOf(usage.output, streamed.output)), reported = usage)
