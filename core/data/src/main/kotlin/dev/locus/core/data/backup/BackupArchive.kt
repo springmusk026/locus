@@ -9,13 +9,9 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
-
-/** Files were moved, deleted or rewritten while a backup read them, so it wouldn't be whole. Backing up again can work. */
-class BackupFilesChangedException(message: String) : IOException(message)
 
 /** What a backup holds; the first entry of the zip, shown as the preview before a restore. */
 @Serializable
@@ -112,8 +108,8 @@ object BackupArchive {
         sources.settingsFile?.takeIf { it.isFile }?.let { add(SETTINGS, listOf(Item(SETTINGS_ENTRY, it, it.length()))) }
         // Without the vault, keys in connector files stay out too, and so does a connector file that can't be cleaned (ConnectorAddresses).
         // Without the temporary files a write cut short left (AtomicTemps): never part of agent-home, and not scrubbed.
-        add(AGENT_HOME, tree(sources.agentHome, AGENT_HOME, skip = { AtomicTemps.isTemp(it.relativeTo(sources.agentHome).path) }).let { items -> if (sources.vault == null) items.mapNotNull { ConnectorAddresses.withoutKeys(it) } else items })
-        sources.workspace?.let { add(WORKSPACE, tree(it, WORKSPACE)) }
+        add(AGENT_HOME, BackupFiles.tree(sources.agentHome, AGENT_HOME, skip = { AtomicTemps.isTemp(it.relativeTo(sources.agentHome).path) }).let { items -> if (sources.vault == null) items.mapNotNull { ConnectorAddresses.withoutKeys(it) } else items })
+        sources.workspace?.let { add(WORKSPACE, BackupFiles.tree(it, WORKSPACE)) }
         sources.vault?.let { vault ->
             val data = json.encodeToString(vaultSerializer, vault).encodeToByteArray()
             add(VAULT, listOf(Item(VAULT_ENTRY, null, data.size.toLong(), data)), count = vault.size)
@@ -122,16 +118,7 @@ object BackupArchive {
     }
 
     /** Total size of the files under [dir], for the workspace size estimate. Symbolic links aren't followed. */
-    fun sizeOf(dir: File): Long = tree(dir, "x", unreadable = {}).sumOf { it.bytes }
-
-    private fun changed(entry: String) = BackupFilesChangedException("A file changed while it was backed up: $entry")
-
-    /** [item]'s file, open; a file that is gone (moved or deleted since the plan) never becomes an empty one in the backup. */
-    private fun opened(item: Item): InputStream = try {
-        checkNotNull(item.file).inputStream()
-    } catch (e: IOException) {
-        throw if (item.file?.isFile == true) e else changed(item.entry)
-    }
+    fun sizeOf(dir: File): Long = BackupFiles.tree(dir, "x", unreadable = {}).sumOf { it.bytes }
 
     /**
      * Writes the zip (manifest first) to [out]; [onBytes] gets the running count of bytes read from disk. Every planned
@@ -163,7 +150,7 @@ object BackupArchive {
                 }
                 item.file != null -> {
                     var read = 0L
-                    opened(item).use { input ->
+                    BackupFiles.open(item).use { input ->
                         while (true) {
                             val n = input.read(buffer)
                             if (n < 0) break
@@ -175,7 +162,7 @@ object BackupArchive {
                         }
                     }
                     // Cut short: caught while something was rewriting it. Longer is fine (a log), within the cap.
-                    if (read < item.bytes) throw changed(item.entry)
+                    if (read < item.bytes) throw BackupFiles.changed(item.entry)
                 }
             }
             zip.closeEntry()
@@ -332,35 +319,6 @@ object BackupArchive {
         if (name.isEmpty() || name.startsWith("/") || '\\' in name || '\u0000' in name) return false
         val parts = name.removeSuffix("/").split('/')
         return parts.none { it.isEmpty() || it == "." || it == ".." }
-    }
-
-    /** [unreadable] gets a folder that can't be listed; by default that fails, since what is in it would be left out. */
-    private fun tree(
-        dir: File,
-        prefix: String,
-        unreadable: (path: String) -> Unit = { throw IOException("Locus can't read the folder $it, so it can't be backed up") },
-        skip: (File) -> Boolean = { false },
-    ): List<Item> {
-        if (!dir.isDirectory) return emptyList()
-        val out = mutableListOf<Item>()
-        fun walk(d: File, path: String) {
-            val listed = d.listFiles()
-            if (listed == null) {
-                if (d.isDirectory) unreadable(path) else throw changed(path)
-            }
-            val children = listed.orEmpty().sortedBy { it.name }
-            if (children.isEmpty() && path != prefix) out += Item("$path/", null, 0)
-            for (child in children) {
-                if (Files.isSymbolicLink(child.toPath())) continue // Never follow a link out of the folder.
-                val childPath = "$path/${child.name}"
-                when {
-                    child.isDirectory -> walk(child, childPath)
-                    child.isFile -> if (!skip(child)) out += Item(childPath, child, child.length())
-                }
-            }
-        }
-        walk(dir, prefix)
-        return out
     }
 
     private fun InputStream.readCapped(max: Int): ByteArray {

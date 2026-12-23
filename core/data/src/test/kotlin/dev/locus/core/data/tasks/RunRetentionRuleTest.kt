@@ -60,7 +60,8 @@ class RunRetentionRuleTest {
         val times = listOf(java.util.Date(1_767_225_600_000), java.util.Date(1_795_999_140_000))
         val missed = java.text.DateFormat.getAvailableLocales().flatMap { locale ->
             times.map { "Scheduled: Inbox · " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT, locale).format(it) }
-        }.filterNot(::hasRunDate)
+                .filterNot { hasRunDate(it, locale) }
+        }
         assertEquals(emptyList(), missed.distinct())
     }
 
@@ -69,7 +70,9 @@ class RunRetentionRuleTest {
         listOf(
             "Scheduled: Inbox · Notes to keep", "Scheduled: Inbox · keep", "Scheduled: Inbox", "Weekly notes", "Event: Inbox · ",
             "Scheduled: Inbox · 12/1/26, 9:00 AM, important", "Scheduled: Inbox · plan for 2027", "Scheduled: Inbox · 12/1/26, 9:00 AM (fork)",
-        ).filter(::hasRunDate).let { assertEquals(listOf(), it) }
-        assertEquals(true, hasRunDate("Scheduled: Inbox · Work · 12/1/26, 9:00 AM"))
+        ).filter { hasRunDate(it, java.util.Locale.US) }.let { assertEquals(listOf(), it) }
+        assertEquals(true, hasRunDate("Scheduled: Inbox · Work · 12/1/26, 9:00 AM", java.util.Locale.US))
+        // Made in English before the phone's language changed.
+        assertEquals(true, hasRunDate("Scheduled: Inbox · 12/1/26, 9:00 AM", java.util.Locale.GERMANY))
     }
 }
