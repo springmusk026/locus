@@ -55,6 +55,34 @@ class OutboxPolicyTest {
     }
 
     @Test
+    fun `quiet hours end at their time on the clock when the clocks go forward`() {
+        val zone = ZoneId.of("America/New_York")
+        fun at(day: Int, h: Int, m: Int) = LocalDateTime.of(2026, 3, day, h, m).atZone(zone).toInstant().toEpochMilli()
+        // On 8 March the clocks jump from 02:00 to 03:00: an end at 02:30 that night is 03:30.
+        val night = QuietHours(22 * 60, 2 * 60 + 30)
+        assertEquals(at(8, 3, 30), OutboxPolicy.quietUntil(night, at(7, 23, 30), zone))
+        assertEquals(at(8, 3, 30), OutboxPolicy.quietUntil(night, at(8, 1, 50), zone))
+        // Quiet from 03:00 to 02:30 the next day: at 04:00 on the 8th it ends on the 9th at 02:30, not at 03:30.
+        val day = QuietHours(3 * 60, 2 * 60 + 30)
+        assertEquals(at(9, 2, 30), OutboxPolicy.quietUntil(day, at(8, 4, 0), zone))
+        assertEquals(at(9, 2, 30), OutboxPolicy.quietUntil(day, at(8, 3, 10), zone))
+    }
+
+    @Test
+    fun `quiet hours end after now when the clocks go back, never a day later`() {
+        val zone = ZoneId.of("America/New_York")
+        // On 1 November 01:00 to 02:00 happens twice: 05:00 to 06:00 UTC, then 06:00 to 07:00.
+        val night = QuietHours(22 * 60, 60 + 30)
+        val first = java.time.Instant.parse("2026-11-01T05:10:00Z").toEpochMilli()
+        val second = java.time.Instant.parse("2026-11-01T06:10:00Z").toEpochMilli()
+        assertEquals(java.time.Instant.parse("2026-11-01T05:30:00Z").toEpochMilli(), OutboxPolicy.quietUntil(night, first, zone))
+        assertEquals(java.time.Instant.parse("2026-11-01T06:30:00Z").toEpochMilli(), OutboxPolicy.quietUntil(night, second, zone))
+        // From the evening before: the first 01:30.
+        val evening = LocalDateTime.of(2026, 10, 31, 23, 0).atZone(zone).toInstant().toEpochMilli()
+        assertEquals(java.time.Instant.parse("2026-11-01T05:30:00Z").toEpochMilli(), OutboxPolicy.quietUntil(night, evening, zone))
+    }
+
+    @Test
     fun `a send ends delivered, queued with a longer wait, given up at the last try, or given up with the channel gone`() {
         val now = 1_000_000L
         val delivered = OutboxPolicy.settle(listOf(row()), ReachMe.Outcome(ReachMe.TELEGRAM, null), now).single()

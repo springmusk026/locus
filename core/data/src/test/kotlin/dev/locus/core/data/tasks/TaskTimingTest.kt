@@ -98,8 +98,9 @@ class TaskTimingTest {
         assertEquals(weekly, TaskTiming.resume(seven, weekly, now, newYork))
         assertEquals(at(newYork, 2026, 3, 6, 7), TaskTiming.resume(seven, null, now, newYork))
         assertEquals(at(newYork, 2026, 3, 6, 7), TaskTiming.resume(seven, at(newYork, 2026, 3, 5, 7), now, newYork), "already past")
-        // The phone moved to another zone: 7:00 in New York is 12:00 in Lisbon, so it is worked out again.
-        assertEquals(at(lisbon, 2026, 3, 6, 7), TaskTiming.resume(seven, weekly, now, lisbon))
+        // The phone moved to another zone: 7:00 in New York is 11:00 in Lisbon. It runs at 7:00 there, on the Monday
+        // it was planned for, not the next morning (#854).
+        assertEquals(at(lisbon, 2026, 3, 9, 7), TaskTiming.resume(seven, weekly, now, lisbon, everyDays = 7))
     }
 
     @Test

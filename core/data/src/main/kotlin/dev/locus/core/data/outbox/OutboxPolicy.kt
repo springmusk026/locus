@@ -1,12 +1,11 @@
 package dev.locus.core.data.outbox
 
 import dev.locus.core.agent.integrations.ReachMe
+import dev.locus.core.data.tasks.TaskTiming
 import dev.locus.core.database.ReachMeOutboxEntity
 import dev.locus.core.model.QuietHours
 import java.time.Instant
-import java.time.LocalTime
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 
 /**
  * When the outbox tries again and when it stops (docs/design/reach-me-channels.md, "Outbox"). Pure, so the numbers
@@ -55,12 +54,16 @@ object OutboxPolicy {
     /** Whether [row] (due now) is past its day or out of tries, so it's given up instead of sent. */
     fun spent(row: ReachMeOutboxEntity, now: Long): Boolean = row.expiresAt <= now || row.attempts >= MAX_ATTEMPTS
 
-    /** When [quiet] ends, if [now] is inside it in [zone]; null when it isn't (or there are no quiet hours). */
+    /**
+     * When [quiet] ends, if [now] is inside it in [zone]; null when it isn't (or there are no quiet hours). Always after
+     * [now]: today's end while its time is still ahead on the clock, else tomorrow's, worked out the way a task's time of
+     * day is ([TaskTiming.nextOnClock]), so an end that doesn't exist today (02:30 when the clocks jump to 03:00) doesn't
+     * make tomorrow's 03:30, and one that happens twice ends the second time when the first has passed.
+     */
     fun quietUntil(quiet: QuietHours?, now: Long, zone: ZoneId): Long? {
         val at = Instant.ofEpochMilli(now).atZone(zone)
         if (quiet == null || !quiet.contains(at.hour * MINUTES_PER_HOUR + at.minute)) return null
-        val end = at.with(LocalTime.of(quiet.endMinute / MINUTES_PER_HOUR, quiet.endMinute % MINUTES_PER_HOUR)).truncatedTo(ChronoUnit.MINUTES)
-        return (if (end.isAfter(at)) end else end.plusDays(1)).toInstant().toEpochMilli()
+        return TaskTiming.nextOnClock(quiet.endMinute, at.toInstant(), zone).toEpochMilli()
     }
 
     /**
