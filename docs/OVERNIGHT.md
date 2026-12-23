@@ -1,3 +1,5 @@
+This is a log from 2 November 2026. It describes the state on that day, not the current one.
+
 # Overnight log
 
 Autonomous work while the maintainer sleeps. Each entry: what was done, pull requests, and what's blocked. Nothing here is merged automatically; every change waits as a pull request with CI.

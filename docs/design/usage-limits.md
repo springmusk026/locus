@@ -2,7 +2,7 @@
 
 Status: built 2026-12-17. Not yet tried on the phone. Code: `core/llm/.../RateLimits.kt` (header parsing, `ResponseObserver`), `core/data/.../usage/` (`Balances.kt` sources and parsers, `ProviderLimits.kt` the store, `LimitWatchingChatModel.kt`, `UsageLimits.kt` the report and the headline, `UsageLimitsRepository.kt`), `feature/analytics/.../limits/` (the page and its words), and the usage widget in `app/.../widget/`.
 
-The most repeated request in the December research (openai/codex#58530, Happy #2035, OpenMinis, Operit, ACP #3012 and #3027; [market research](../ROADMAP.md#december-2026-opportunities) item 3): see plan usage, balances and limits in one place on the phone. **Usage & limits** is one page, opened from the top of Insights and from the usage widget. It puts together what Locus already knew in three places (Insights' spend, the coding agents' plans, the ChatGPT plan's limit errors) and adds two things it didn't read before: rate-limit headers and, for three providers, the provider's own balance.
+The most repeated request in the December research (openai/codex#58530, Happy #2035, OpenMinis, Operit, ACP #3012 and #3027; [market research](../ROADMAP-HISTORY.md#december-2026-opportunities) item 3): see plan usage, balances and limits in one place on the phone. **Usage & limits** is one page, opened from the top of Insights and from the usage widget. It puts together what Locus already knew in three places (Insights' spend, the coding agents' plans, the ChatGPT plan's limit errors) and adds two things it didn't read before: rate-limit headers and, for three providers, the provider's own balance.
 
 ## What it shows
 

@@ -244,12 +244,12 @@ A documentação do projeto está em inglês.
 
 Prioridades de curto prazo, segundo o [docs/ROADMAP.md](docs/ROADMAP.md):
 
-- **Os bugs da revisão de código de novembro**, e depois **testes no telefone** de tudo o que está marcado como "ainda não testado no telefone" no [STATE.md](docs/STATE.md#tested-on-the-phone-vs-not-yet), incluindo as telas traduzidas.
-- **Distribuição:** um novo envio ao F-Droid assim que o Locus cumprir o requisito de idade do projeto; o Google Play foi pesquisado, mas não iniciado.
-- **Mais modelos locais:** chats GGUF mais rápidos (um cache KV salvo, processamento na GPU), entrada de imagens para modelos GGUF e Gemini Nano onde houver suporte.
-- **Provedores:** um adaptador nativo para o Gemini, e rotas para Bedrock, Vertex e Azure OpenAI.
-- **Benchmarks mais difíceis**, para que o conjunto consiga classificar os modelos atuais.
-- **Um isolamento do Linux mais forte**, pesquisado em [isolamento do Linux](docs/design/linux-isolation.md).
+- **Confiabilidade:** tarefas agendadas, backups e retrocessos que resistem a falhas e a mudanças de outros apps, e os comandos do Codex no telefone.
+- **Testes no telefone** de tudo o que está marcado como ainda não testado em [STATE.md](docs/STATE.md#tested-on-the-phone-vs-not-yet).
+- **Mais controle:** seus próprios campos nas solicitações a um provedor, seu próprio modelo de voz e outros pequenos ajustes que faltam hoje.
+- **Início mais rápido e um app menor.**
+- **Distribuição:** o teste fechado do Google Play e depois a produção, quando houver testadores suficientes; um novo envio ao F-Droid quando o Locus cumprir o requisito de idade.
+- **Isolamento mais forte do Linux**, pesquisado em [Linux isolation](docs/design/linux-isolation.md).
 
 ## Perguntas frequentes
 

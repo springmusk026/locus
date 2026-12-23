@@ -4,7 +4,7 @@ This page used to hold handoff notes from the first days of development (October
 
 - Where Locus stands, what's tested on the phone and what's left: [STATE.md](STATE.md).
 - Conventions and device-testing etiquette: [STATE.md, "How the work is organised"](STATE.md#how-the-work-is-organised).
-- What's next: [ROADMAP.md](ROADMAP.md#recommended-next-after-020).
+- What's next: [ROADMAP.md](ROADMAP.md#next).
 - Building and testing: [CONTRIBUTING.md](../CONTRIBUTING.md) and [TESTING.md](TESTING.md).
 
 The old notes are in the git history of this file.
