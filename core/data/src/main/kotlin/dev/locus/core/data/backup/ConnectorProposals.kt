@@ -20,9 +20,8 @@ internal object ConnectorProposals {
 
     /** [text] cleaned; as it was, byte for byte, when nothing in it changes. Not a connector object: as any argument. */
     fun clean(text: String, t: BackupText): String {
-        if (JsonScan.tooDeep(text)) return t.arguments(text)
-        val scrubbed = runCatching { ConnectorAddresses.scrubFile(text.encodeToByteArray())?.decodeToString() }.getOrNull()
-            ?: return t.arguments(text)
+        val scrubbed = if (JsonScan.tooDeep(text)) null else runCatching { ConnectorAddresses.scrubFile(text.encodeToByteArray())?.decodeToString() }.getOrNull()
+        if (scrubbed == null) return t.arguments(text)
         val before = fields(text)
         val after = fields(scrubbed)
         before.forEach { (name, value) -> removed(value, after[name].orEmpty()).forEach(t.removed::add) }

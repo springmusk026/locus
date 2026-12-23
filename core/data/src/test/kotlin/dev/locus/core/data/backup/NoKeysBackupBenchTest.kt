@@ -124,23 +124,23 @@ class NoKeysBackupBenchTest {
 
     /** Made-up text in which a word a first look can't rule out comes once in [oneIn] words. */
     private class Text(private val oneIn: Int) {
-        private val WORDS = ("the of and to in is for that on with as it be by this are from at or an we can not have but which use when one " +
+        private val common = ("the of and to in is for that on with as it be by this are from at or an we can not have but which use when one " +
             "file build test config server request result value change update error function return string list map item user data line").split(' ')
 
         /** Words a first look can't rule out. */
-        private val ANCHORS = listOf("token", "key", "password", "secret", "https://example.com/a", "Bearer")
+        private val anchors = listOf("token", "key", "password", "secret", "https://example.com/a", "Bearer")
 
-        fun word(r: Random) = if (r.nextInt(oneIn) == 0) ANCHORS[r.nextInt(ANCHORS.size)] else WORDS[r.nextInt(WORDS.size)]
+        fun word(r: Random) = if (r.nextInt(oneIn) == 0) anchors[r.nextInt(anchors.size)] else common[r.nextInt(common.size)]
 
         fun prose(r: Random, words: Int) = (0 until words).joinToString(" ") { word(r) }.replaceFirstChar { it.uppercase() } + "."
 
-        fun base64(r: Random, n: Int) = String(CharArray(n) { B64[r.nextInt(B64.length)] })
+        fun base64(r: Random, n: Int) = String(CharArray(n) { base64Chars[r.nextInt(base64Chars.length)] })
 
         fun output(r: Random, chars: Int) = buildString { while (length < chars) append(word(r)).append(if (r.nextInt(12) == 0) "\n" else " ") }
 
         fun code(r: Random) = "Here is the change:\n```kotlin\nfun ${word(r)}(x: Int): Int {\n    val ${word(r)} = x * 2\n    return ${word(r)}\n}\n```\n" + prose(r, 30)
 
-        private val B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        private val base64Chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
     }
 
     private fun timed(block: () -> Unit): Long = System.nanoTime().let { start -> block(); (System.nanoTime() - start) / 1_000_000 }

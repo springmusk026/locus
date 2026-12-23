@@ -36,13 +36,13 @@ internal object BackupJson {
     /** Free text: cleaned as JSON when it is a JSON object or list, else scrubbed. [own]: Locus's own JSON. */
     fun text(value: String, t: BackupText, depth: Int = 0, own: Boolean = false): String {
         val parsed = parse(value, depth) ?: return t.scrub(value)
-        return settle(value, parsed, free(parsed, t, depth, own), t)
+        return settle(value, parsed, free(parsed, t, depth, own))
     }
 
     /** A call's arguments: JSON cleaned with key names considered; text that isn't JSON as the Activity log shows it. */
     fun arguments(value: String, t: BackupText, depth: Int = 0): String {
         val parsed = parse(value, depth) ?: return JsonValues.deepArguments(value, t.redact(value))
-        return settle(value, parsed, args(parsed, null, t, depth), t)
+        return settle(value, parsed, args(parsed, null, t, depth))
     }
 
     /** What arguments too deep to clean as JSON become when they held a key. */
@@ -61,7 +61,7 @@ internal object BackupJson {
      * [raw] as it was when its cleaning changed nothing and no object repeats a member; otherwise as parsed and cleaned.
      * A repeated member's value, which a parser drops, never goes in unread.
      */
-    private fun settle(raw: String, parsed: JsonElement, cleaned: JsonElement, t: BackupText): String =
+    private fun settle(raw: String, parsed: JsonElement, cleaned: JsonElement): String =
         if (cleaned == parsed && !JsonScan.duplicates(raw)) raw else cleaned.toString()
 
     /** Free JSON's strings scrubbed; in [own] JSON, the keys and the values of [STRUCTURAL] keys kept. */
