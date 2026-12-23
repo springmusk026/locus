@@ -91,6 +91,6 @@ class HistoryRecordsIdentityTest {
             ""","input_schema":{"type":"object"},"eager_input_streaming":true,"defer_loading":true},{"name":"mcp__linear__create_issue"""" +
             ""","description":"Linear: Creates an issue","input_schema":{"type":"object","properties":{"title":{"type":"string"}},"required":["title"]""" +
             ""","additionalProperties":false},"strict":true,"eager_input_streaming":true,"defer_loading":true}],"thinking":{"type":"adaptive"""" +
-            ""","display":"updates"},"fallbacks":"default","context_management":{"edits":[{"type":"compact_20260112"}]}}"""
+            ""","display":"summarized"},"fallbacks":"default","context_management":{"edits":[{"type":"compact_20260112"}]}}"""
     }
 }

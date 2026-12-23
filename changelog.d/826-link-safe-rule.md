@@ -1,2 +1,0 @@
-### Security
-- **Link-safe messages work from one rule.** In messages to your channels, every dot or `://` that an app could read as part of a web address is now shown as text, unless the address is on a site you named or set up; before, the check went by which characters it knew. Where writing has no spaces, a space may be added after such a dot, or beside an address that stays a link (`https://example.com 查看`). Ordinary sentences stay as written. Checked against generated text in many scripts; not yet tried on a phone. (#826)
