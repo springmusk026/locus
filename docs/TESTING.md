@@ -55,6 +55,25 @@ identity hash to `SchemaIdentityTest`. Without a bump, Room rewrites the newest 
 `SchemaIdentityTest` fails (its pinned hash no longer matches); CI's unit-tests job also fails when
 `core/database/schemas` differs from the commit. Never edit an existing file or pin.
 
+## Is a streaming reply steady
+
+Replies once jumped and flickered while they streamed, on a real phone, with every check green. Two checks look
+for that. Both watch a chat that follows the end of a reply:
+
+- **`StreamSteadyTest`** (`:feature:chat`, Robolectric, part of `unitTests`, so on every PR) streams a scripted
+  reply into the real `ChatScreen` and steps Compose's clock frame by frame, checking text positions, sizes and
+  code colours, not pictures. Run it by itself after a change to the transcript's scrolling, the Markdown
+  rendering or code highlighting: `./gradlew :feature:chat:testDebugUnitTest --tests '*StreamSteadyTest*'`.
+- **`tools/smoothness/check_recording.py`** checks a screen recording from a phone, for what only shows up
+  there: real frame times, the keyboard, a real model's pace. Run it before each release, and after a change to
+  the parts above. Record a chat, at the phone's highest frame rate, while a long reply with headings, a list, a
+  table and a code block streams; don't scroll by hand. Then run
+  `python3 tools/smoothness/check_recording.py recording.mp4` (needs `ffmpeg`). It lists backward jumps and
+  blinks with their times and exits with 0 (pass), 1 (fail) or 2 (couldn't check). Look at the recording at each
+  time it lists: two lines drawn over each other for a frame can be reported as a blink, and a recolouring of
+  only a word or two can be missed. Never commit a recording. The tool's own tests are in
+  `tools/test_smoothness.py`.
+
 ## Coverage
 
 Coverage comes from [Kover](https://kotlin.github.io/kotlinx-kover/gradle-plugin/) 0.9.11, applied
