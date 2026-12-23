@@ -19,14 +19,13 @@ Merged since 0.6.0, for the next release:
 - A test, build or lint result stops counting as passed once the code changes after it (#849).
 - Backups without keys also leave out the keys Locus recognises in chats and the Activity log (#847), and automatic backups count and delete only this phone's own (#861).
 - Weekly tasks keep their weekday, and task times and quiet hours stay right across clock changes (#854).
+- A finished scheduled run is never sent twice, and daily tasks never lose their next run (#853).
+- Messages keep their order at startup, and helper reports survive a restart (#857, #852).
 - Budgets count failed replies that were billed (#858), and Rewind and Undo leave a file saved by another app alone (#857).
 - The newest Claude models on Bedrock, and plain words when a cloud setup is refused (#785, #804).
 - For releases: one command for every pre-release check, a separate app for tests on a phone (#871), an update test with data, and device tests that really run (#862).
 
-Open pull requests:
-
-- #905: a finished scheduled run is never sent twice, and daily tasks never lose their next run (#853).
-- #899: messages keep their order at startup, and helper reports survive a restart (#857, #852).
+Being worked on: a jump of the chat at the start and end of a reply.
 
 ## Next
 
