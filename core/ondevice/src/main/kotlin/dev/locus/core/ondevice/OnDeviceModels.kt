@@ -263,9 +263,6 @@ class OnDeviceModels @Inject constructor(
         }
     }
 
-    /** Called by [ModelDownloadWorker] when the job failed outside [runDownload] (Android refused the foreground start). */
-    internal fun failed(id: String, message: String) = set(id, ModelState.Failed(message))
-
     fun cancel(id: String) {
         stopped.add(id) // before the cancel, so the run it stops sees it was the user
         jobs.cancel(workName(id))
