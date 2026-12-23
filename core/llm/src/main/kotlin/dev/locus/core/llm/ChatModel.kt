@@ -167,8 +167,8 @@ sealed interface ChatEvent {
      *
      * [final]: the request's whole bill, reported just before the request fails (#858, [reportingBill]; Anthropic's
      * `schema_enforcement_failed`, say). It replaces this request's earlier report rather than counting as another
-     * request, and is taken as it is, never raised to what streamed. [servedModel] and [declined] are then the reply's
-     * [AssistantTurn.servedModel] and [AssistantTurn.declinedAttempts].
+     * request, and is taken as it is, never raised to what streamed unless it's [partial]. [servedModel] and [declined]
+     * are then the reply's [AssistantTurn.servedModel] and [AssistantTurn.declinedAttempts].
      *
      * [partial]: a final report of a reply that broke before its end, from a provider that counts as it goes (Gemini):
      * the last count may miss what streamed after it, so the output is at least what streamed, the rest an estimate.
