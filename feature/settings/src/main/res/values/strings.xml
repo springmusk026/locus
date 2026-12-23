@@ -1702,6 +1702,7 @@
     <string name="settings_auto_backup_enter_password">Enter password</string>
     <string name="settings_auto_backup_failed">The last automatic backup couldn\'t be written.</string>
     <string name="settings_auto_backup_key_unavailable">The phone\'s key store wasn\'t ready, so the last automatic backup didn\'t run. Locus tries again at the next backup.</string>
+    <string name="settings_auto_backup_out_of_time">Android stopped the last automatic backup because it took too long. Your earlier backups are kept, and Locus tries again later. If this keeps happening, use Back up now at the top of this screen and stay here until it\'s done: that has no time limit.</string>
     <string name="settings_auto_backup_save_failed">Couldn\'t save the automatic backup settings. Try again.</string>
     <string name="settings_auto_backup_notifications_off">Notifications are off for Locus, so a failed backup shows only here.</string>
     <string name="settings_auto_backup_folder_refused">Locus couldn\'t keep access to that folder. Pick another one.</string>

@@ -399,6 +399,7 @@
     <string name="data_auto_backup_password_needed">Nenhuma senha de backup está salva. Digite-a em Configurações → Backup e restauração.</string>
     <string name="data_auto_backup_failed_text">Não foi possível gravar o último backup automático.</string>
     <string name="data_auto_backup_key_unavailable">O armazenamento de chaves do celular não estava pronto, então o backup automático não foi feito. O Locus tenta de novo no próximo backup.</string>
+    <string name="data_auto_backup_out_of_time">O Android interrompeu o backup automático porque ele demorou demais. Seus backups anteriores foram mantidos, e o Locus tenta de novo mais tarde.</string>
     <string name="data_notif_packages_done">Pacotes reinstalados</string>
     <plurals name="data_notif_packages_failed">
         <item quantity="one">Não foi possível instalar %1$d pacote</item>

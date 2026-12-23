@@ -1738,6 +1738,7 @@
     <string name="settings_auto_backup_enter_password">Escribir contraseña</string>
     <string name="settings_auto_backup_failed">No se pudo escribir la última copia automática.</string>
     <string name="settings_auto_backup_key_unavailable">El almacén de claves del teléfono no estaba listo, así que la última copia automática no se hizo. Locus lo intentará en la próxima copia.</string>
+    <string name="settings_auto_backup_out_of_time">Android detuvo la última copia automática porque tardaba demasiado. Tus copias anteriores se conservan y Locus lo intentará más tarde. Si sigue pasando, usa Hacer copia ahora, arriba en esta pantalla, y deja la pantalla abierta hasta que termine: así no hay límite de tiempo.</string>
     <string name="settings_auto_backup_save_failed">No se pudieron guardar los ajustes de las copias automáticas. Inténtalo de nuevo.</string>
     <string name="settings_auto_backup_notifications_off">Las notificaciones de Locus están desactivadas, así que una copia fallida solo se muestra aquí.</string>
     <string name="settings_auto_backup_folder_refused">Locus no pudo conservar el acceso a esa carpeta. Elige otra.</string>

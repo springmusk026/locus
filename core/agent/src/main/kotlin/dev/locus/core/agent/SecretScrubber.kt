@@ -31,10 +31,10 @@ class SecretScrubber(
     /** What a pattern's match becomes: [SECRET], or a chat export's own `[redacted]`. */
     patternLabel: String = SECRET,
 ) {
-    private val patterns: List<Rule> = patternsFor(patternLabel)
+    internal val patterns: List<Rule> = patternsFor(patternLabel)
 
     /** Longest first, so a value is replaced before any shorter value inside it. */
-    private val secrets: List<String> = known.flatMap(::candidates).filter { it.isNotBlank() }.distinct().sortedByDescending { it.length }
+    internal val secrets: List<String> = known.flatMap(::candidates).filter { it.isNotBlank() }.distinct().sortedByDescending { it.length }
 
     /** Whether a vault value holds a character a person can't see, so text without it must be searched too. */
     private val secretsHide = secrets.any(SplitSecrets::hasInvisible)
@@ -42,7 +42,8 @@ class SecretScrubber(
     /**
      * [text] with every known secret and credential-looking token replaced. One split by characters a person can't
      * see (`sk-ab<U+200B>cd…`) is replaced too ([SplitSecrets], #836), and nothing else in the text changes; text without
-     * such a character goes the way it always has.
+     * such a character goes the way it always has. In that text only the patterns [ScrubGuard] can't rule out run (#906);
+     * it looks again each time the text changes, so a pattern is always judged on the text it would read.
      */
     fun scrub(text: String): String {
         // Split ones first: the exact pass would otherwise replace the part before the invisible character and leave
@@ -50,9 +51,14 @@ class SecretScrubber(
         val split = secretsHide || SplitSecrets.hasInvisible(text)
         var out = if (split) SplitSecrets.values(text, secrets, vaultLabel, MIN_VALUE) else text
         for (s in secrets) if (out.contains(s)) out = out.replace(s, vaultLabel)
-        for (rule in patterns) {
+        // A split match's words aren't in the text as written, so nothing is ruled out there.
+        var may = if (split) -1 else ScrubGuard.mayMatch(out)
+        patterns.forEachIndexed { i, rule ->
+            if (may and (1 shl i) == 0) return@forEachIndexed
             if (split) out = SplitSecrets.pattern(out, rule.regex, rule.keep, rule.rest)
-            out = rule.regex.replace(out, rule.replacement)
+            val next = rule.regex.replace(out, rule.replacement)
+            if (!split && next != out) may = ScrubGuard.mayMatch(next)
+            out = next
         }
         return out
     }
@@ -61,7 +67,7 @@ class SecretScrubber(
      * A credential pattern and its [replacement] (a regex template); for a split match, the groups up to [keep] stay
      * and [rest] replaces what follows them, which is what [replacement] does.
      */
-    private class Rule(val regex: Regex, val replacement: String, val keep: Int, val rest: String)
+    internal class Rule(val regex: Regex, val replacement: String, val keep: Int, val rest: String)
 
     /**
      * [element] with attachment payloads replaced by labels and every string [scrub]bed. Object keys

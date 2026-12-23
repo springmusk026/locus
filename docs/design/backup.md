@@ -79,9 +79,19 @@ Agent-home's temporary files are left out of every backup (#744): `.locus-<numbe
 
 With "Include keys and passwords" off (`BackupOptions.includeVault = false`, and every automatic backup), the copy that goes into the backup loses the keys Locus recognises, wherever they were typed, proposed or printed. The live database, agent-home and settings are never written. A backup with the keys takes none of these steps and pays nothing: its zip holds the same bytes as before.
 
-**What counts as a key.** `SecretScrubber` with the vault's values (`SecretStore.valuesForScrubbing`, which gives none while the vault can't be read; the patterns still run) and all its patterns, plus the Activity screen's rules for addresses (`AuditRedactor.withAddressSecrets`: the password in `scheme://user:password@host` and secret query values such as `?code=`, `&sig=`). What it finds becomes a label: `[secret]` in text, `AuditRedactor`'s `[redacted: …]` in a call's arguments, `REMOVED` in a connector. `SecretScrubber` itself is unchanged.
+**What counts as a key.** `SecretScrubber` with the vault's values (`SecretStore.valuesForScrubbing`, which gives none while the vault can't be read; the patterns still run) and all its patterns, plus the Activity screen's rules for addresses (`AuditRedactor.withAddressSecrets`: the password in `scheme://user:password@host` and secret query values such as `?code=`, `&sig=`). What it finds becomes a label: `[secret]` in text, `AuditRedactor`'s `[redacted: …]` in a call's arguments, `REMOVED` in a connector. What `SecretScrubber` finds is the same everywhere it is used.
 
-**A cheap first look.** `ScrubAnchors` (core/agent) reads a text once (an Aho-Corasick automaton over ASCII) and says whether any rule could match. It has an anchor for every pattern (`bearer`, `basic`, `key`, `token`, `secret`, `passw`, `authorization`, each token shape's prefix, `eyJ`, `private key`, `://`, the Activity log's query names and form-field words…), a run of 8 or more digits before `:` (Telegram), and each vault value's longest run of printable ASCII characters other than `"`, `\` and `/`, which JSON escaping can't change, so a password with symbols is looked for too. A vault value without a run of 4 such characters, a `\u` or `\/` escape, a character a person can't see, or the long s (U+017F) or Kelvin sign (U+212A), which Android's case-insensitive regex folds into `s` and `k`, makes every text a yes. A text it says no to isn't parsed. How often it says no with real chats isn't measured; words such as `key`, `token` and `://` are common in code and tool output. `ScrubAnchorsTest` proves it never says no where a scrub would change the text: every string in the `SecretScrubber*` and `AuditRedactor*` tests, and 3,000 random texts with planted keys (seed 847), each plain, as JSON once and twice escaped, and with slashes escaped as `\/`. It runs on the JVM, whose `(?i)` folds ASCII only; Android's wider folding is covered by the two letters above. A pattern added to `SecretScrubber` without an anchor fails it.
+**A cheap first look.** `ScrubAnchors` (core/agent) reads a text once (an Aho-Corasick automaton over ASCII) and says whether any rule could match. It has an anchor for every pattern (`bearer`, `basic`, `key`, `token`, `secret`, `passw`, `authorization`, each token shape's prefix, `eyJ`, `private key`, `://`, the Activity log's query names and form-field words…), a run of 8 or more digits before `:` (Telegram), and each vault value's longest run of printable ASCII characters other than `"`, `\` and `/`, which JSON escaping can't change, so a password with symbols is looked for too. A vault value without a run of 4 such characters, a `\u` or `\/` escape, a character a person can't see, or a letter outside ASCII that Android's case-insensitive regex folds into ASCII ones (`AnchorMachine.FOLDED`), makes every text a yes. A text it says no to isn't parsed. How often it says no with real chats isn't measured; words such as `key`, `token` and `://` are common in code and tool output. `ScrubAnchorsTest` proves it never says no where a scrub would change the text: every string in the `SecretScrubber*` and `AuditRedactor*` tests, and 3,000 random texts with planted keys (seed 847), each plain, as JSON once and twice escaped, and with slashes escaped as `\/`. It runs on the JVM, whose `(?i)` folds ASCII only; Android's wider folding is covered by those letters. A pattern added to `SecretScrubber` without an anchor fails it.
+
+**Only the patterns that could match (#906).** A text the first look lets through used to be read by all 23 patterns. `SecretScrubber` now asks `ScrubGuard` first: one more pass (`AnchorMachine`, the same automaton) says which patterns' words are in the text, and only those run. For the patterns that read a name and a value it also checks what follows the name (a quote at most, up to eight spaces, then `:` or `=`; for `Bearer` a space), so prose that says "token" costs nothing more. It may be wrong one way only: a pattern can run for nothing, never be skipped when it could match.
+
+- The words are looked for again each time a replacement changes the text, so a pattern is judged on the text it would read.
+- Text with a character a person can't see runs every pattern, as before: a split key's words aren't in it as written.
+- So does text with a letter Android's regex folds into ASCII. The list was checked against ICU itself (the Mac's copy, every code point against every name in the case-insensitive patterns), since the JVM's `(?i)` folds ASCII only.
+- A pattern without words in the table always runs.
+- `AuditRedactor.withAddressSecrets` runs its two address patterns only on text with `=` and `?` or `&`, and with `://` and `@`.
+
+`ScrubGuardTest` keeps the old way (every pattern, in order) as the reference and compares results on every string in the scrubber's and the Activity log's tests, every key shape at the start, middle and end, in mixed case, beside other scripts, broken over lines and in JSON once and twice escaped, and 40,000 random texts of key fragments and words (seed 906).
 
 **The database.** After `VACUUM INTO`, `SnapshotCleaner` opens the snapshot file on its own bundled-driver connection (`synchronous = OFF`, the journal in memory) and reads every table in rowid order, 32 rows at a time, checking for cancellation between batches. Every TEXT column has a rule (`SnapshotColumns`). `SnapshotColumnsTest` reads the newest exported Room schema and fails for a column that isn't listed, so a new one can't be forgotten.
 
@@ -130,6 +140,15 @@ Locus only replaces what it recognises. These can still be in the file:
 
 ### Costs
 
+Since #906 only the patterns that could match run. Old and new, in turns in one process, on the same made-up history as below but 1,000 chats (87 MB), on a 4-core build box with nothing else running (Java 21):
+
+| Made-up text | Clean, before | Clean, now | Whole backup without keys, before | Now | With keys |
+|---|---|---|---|---|---|
+| A word like "key" or "token" 1 in 60 (4 runs each) | 18.8 to 20.9 s | 1.6 to 2.1 s | 23.1 to 25.3 s | 6.0 to 6.9 s | 4.0 to 4.6 s |
+| Such a word 1 in 400 (2 runs each) | 16.3 to 16.7 s | 1.4 s | 20.7 to 21.2 s | 5.7 to 5.9 s | 4.0 to 4.2 s |
+
+The cleaned databases were the same byte for byte. Made-up text is kind to this: it has names such as "token" but almost never one with `=` after it. This repository's own 3,352 source and doc files (30 million characters) took 12.0 to 12.9 s before and 2.3 to 2.4 s now, with the same result. The table below is from before #906 and hasn't been measured again; neither has a phone.
+
 Measured 2026-12-23 with `NoKeysBackupBenchTest` (off by default; `LOCUS_BACKUP_BENCH=1`): 5,000 made-up chats of 20 messages, a 436 MB database, a vault of 15 values, on a Mac (Apple M5, 10 cores, Java 21, a 512 MB heap). Not measured on a phone, which is slower.
 
 | Made-up text | Snapshot | Clean | Rebuild search | Second vacuum | Zip and encrypt | Total with keys | Total without keys |
@@ -138,7 +157,7 @@ Measured 2026-12-23 with `NoKeysBackupBenchTest` (off by default; `LOCUS_BACKUP_
 | Such a word 1 in 400, a key in 1 chat in 50 | 0.5 s | 62.6 s | 1.2 s | 0.5 s | 14.5 s | 15.2 s | 79.3 s |
 | 1 in 60, no key planted | 0.5 s | 71.2 s | 1.2 s | 0.5 s | 13.6 s | 14.4 s | 87.0 s |
 
-So a backup without keys took five to six times as long, about 6 MB of database a second in the cleaning. The heap peaked at 96 MB, 42 MB above where it started. In a sampled run, about 80% of the cleaning was inside `SecretScrubber`'s patterns: a tool output of several KB nearly always has one word the first look can't rule out, and then every pattern runs over all of it. Running only the patterns whose words are in the text (`ScrubAnchors.BY_PATTERN` has them) is the next thing to try. With no key planted, 12,679 rows still changed, because the made-up text has word pairs such as "Bearer function" that the `Bearer` rule reads as a key.
+So, before #906, a backup without keys took five to six times as long, about 6 MB of database a second in the cleaning. The heap peaked at 96 MB, 42 MB above where it started. In a sampled run, about 80% of the cleaning was inside `SecretScrubber`'s patterns: a tool output of several KB nearly always has one word the first look can't rule out, and then every pattern runs over all of it. With no key planted, 12,679 rows still changed, because the made-up text has word pairs such as "Bearer function" that the `Bearer` rule reads as a key.
 
 A backup with the keys does none of this and costs what it did. For the database, memory holds a batch of 32 rows at a time, however long the history. Files are read one at a time, each whole. Cancelling a backup stops the database between batches and the files between files. Extra disk space: when something changed, the cleaned second copy of the database sits beside the snapshot until the snapshot is deleted, so the cache needs the database's size twice for a moment. The cleaned copies of agent-home's text files and of `settings.json` are in the scratch folder too, and go with it. A snapshot nothing changed in needs no second copy.
 
@@ -265,6 +284,17 @@ schedule, into a folder the user picks. The code is `AutoBackupRunner` (the job)
   the run as a success, so WorkManager doesn't keep trying. A missing or lost password also cancels the periodic
   schedule, and it isn't scheduled again at start until a new password is saved, so nothing re-notifies daily. A write
   error (`IOException`) or a key store that isn't ready is retried up to three attempts, then recorded as failed.
+- **Stopped for time (#906).** Android stops a job after about 10 minutes
+  ([Manage work](https://developer.android.com/develop/background-work/background-tasks/persistent/how-to/manage-work),
+  read 2026-12-23), and WorkManager ignores what a stopped worker returns, so a backup too slow for that used to be cut
+  off night after night with nothing recorded or said. The runner now notes it at the stop, beside the backup's own
+  cleanup, as `AutoBackupOutcome.OutOfTime`: Settings says the backup took too long, that earlier ones are kept and that
+  a manual one has no such limit, and one notification a day says so. The half-written file is deleted and nothing is
+  pruned, since older backups go only after a new one is whole. WorkManager tries again by itself. "For time" is the
+  stop reason `TIMEOUT` or `QUOTA`
+  ([JobParameters](https://developer.android.com/reference/android/app/job/JobParameters), read 2026-12-23); before
+  Android 12 no reason is given, so a stop after 590 seconds counts. A stop because the phone was unplugged or picked
+  up is still tried again without a word; Settings then shows the date of the last run that ended.
 - **Errors in Settings.** A change that can't be saved (a broken Keystore, a full disk) shows "Couldn't save the
   automatic backup settings" instead of crashing; nothing is left half-enabled.
 

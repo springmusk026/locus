@@ -36,6 +36,7 @@ internal class AutoBackupNotifier(private val context: Context) : AutoBackupAler
             AutoBackupOutcome.KeyLost -> context.getString(R.string.data_auto_backup_key_lost)
             AutoBackupOutcome.PasswordNeeded -> context.getString(R.string.data_auto_backup_password_needed)
             AutoBackupOutcome.KeyUnavailable -> context.getString(R.string.data_auto_backup_key_unavailable)
+            AutoBackupOutcome.OutOfTime -> context.getString(R.string.data_auto_backup_out_of_time)
             // Only localized text here; the system's own detail (often English) is in Settings.
             AutoBackupOutcome.Failed, AutoBackupOutcome.Success -> context.getString(R.string.data_auto_backup_failed_text)
         }

@@ -1624,6 +1624,7 @@
     <string name="settings_auto_backup_enter_password">输入密码</string>
     <string name="settings_auto_backup_failed">无法写入上次自动备份。</string>
     <string name="settings_auto_backup_key_unavailable">手机的密钥库尚未就绪，因此上次自动备份没有运行。Locus 会在下次备份时重试。</string>
+    <string name="settings_auto_backup_out_of_time">上次自动备份耗时过长，已被 Android 停止。之前的备份仍然保留，Locus 稍后会重试。如果一直这样，请使用本页顶部的“立即备份”并在完成前保持该页面打开：这样没有时间限制。</string>
     <string name="settings_auto_backup_save_failed">无法保存自动备份设置。请重试。</string>
     <string name="settings_auto_backup_notifications_off">Locus 的通知已关闭，因此备份失败只会显示在这里。</string>
     <string name="settings_auto_backup_folder_refused">Locus 无法保留对该文件夹的访问权限。请选择其他文件夹。</string>
