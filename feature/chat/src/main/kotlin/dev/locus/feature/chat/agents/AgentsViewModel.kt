@@ -11,6 +11,8 @@ import dev.locus.core.data.acp.AgentQuotaState
 import dev.locus.core.data.acp.AgentSignIn
 import dev.locus.core.data.acp.ExternalAgentSpec
 import dev.locus.core.data.acp.ExternalAgents
+import dev.locus.core.data.acp.MachineAgent
+import dev.locus.core.data.acp.MachineAgents
 import dev.locus.core.data.repository.ProjectRepository
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.model.CustomAgent
@@ -32,9 +34,6 @@ import javax.inject.Inject
  */
 data class AgentRow(val spec: ExternalAgentSpec, val status: AgentPhoneStatus, val signedIn: Boolean = status == AgentPhoneStatus.READY)
 
-/** A machine a project is linked to (docs/design/remote-execution.md), where its agents can run over SSH. */
-data class AgentMachine(val hostId: String, val alias: String, val folder: String)
-
 /**
  * The chat [create] made, or null. Null with [onRefused] called when [ExternalAgents] refused it
  * ([dev.locus.core.data.acp.AgentRefusedException]: an agent removed meanwhile, or a machine the project is no longer
@@ -47,7 +46,7 @@ internal suspend fun createdOrNull(onRefused: () -> Unit, create: suspend () -> 
     null
 }
 
-/** A recent external-agent chat. [machine] null: on the phone. */
+/** A recent external-agent chat. [machine] null: on the phone; empty: on a machine that was removed. */
 data class AgentChatRow(
     val id: String,
     val title: String,
@@ -64,12 +63,18 @@ data class AgentsUiState(
     val projects: List<Project> = emptyList(),
     /** Each project's linked machine, by project id. */
     val machines: Map<String, AgentMachine> = emptyMap(),
+    /** Every machine and where agents ran last, by the project the chat is for (null: none). */
+    val where: Map<String?, AgentWhere> = emptyMap(),
+    /** The projects (null: outside them) where commands on SSH machines are denied, so Locus sets up nothing there. */
+    val deniedIn: Set<String?> = emptySet(),
     /** Each agent's plan quota as known (docs/design/external-agents.md, "Plan quota"), by agent id. */
     val quotas: Map<String, AgentQuotaState> = emptyMap(),
     /** The user has read what an external agent chat is (shown once, before the first). */
     val explained: Boolean = true,
     val loaded: Boolean = false,
-)
+) {
+    fun whereIn(projectId: String?): AgentWhere = where[projectId] ?: where[null] ?: AgentWhere()
+}
 
 /** The Agents screen (docs/design/external-agents.md, "The screens"). */
 // One small function per user action on the screen (install, sign in and out, custom agents); each only forwards to
@@ -84,12 +89,14 @@ class AgentsViewModel @Inject constructor(
     private val shareCopies: dev.locus.core.data.export.ShareCopies? = null,
 ) : ViewModel() {
     val state: StateFlow<AgentsUiState> = combine(
-        combine(external.agents, external.statuses, external.quotas.states, ::Triple),
+        combine(external.agents, external.statuses, combine(external.quotas.states, external.machines.states, ::Pair), ::Triple),
         external.chats,
         projects.all,
         settings.settings,
         external.signedInAgents,
-    ) { (agents, statuses, quotas), chats, projectList, s, signedIn ->
+    ) { (agents, statuses, known), chats, projectList, s, signedIn ->
+        val (quotas, machineStates) = known
+        val scopes = listOf<String?>(null) + projectList.map { it.id }
         // Chats with an agent no longer listed (Gemini CLI) keep its name.
         val names = (AgentCatalog.legacy + agents).associate { it.id to it.name }
         val hosts = s.sshHosts.associateBy { it.id }
@@ -100,12 +107,14 @@ class AgentsViewModel @Inject constructor(
                 AgentRow(a, status, signedIn = status == AgentPhoneStatus.READY || (status == AgentPhoneStatus.RUNNING && a.id in signedIn))
             },
             chats = chats.map { c ->
-                AgentChatRow(c.id, c.title, c.agentId, names[c.agentId] ?: c.agentId, c.hostId?.let { hosts[it]?.alias ?: it }, c.projectId?.let(projectNames::get), c.updatedAt)
+                AgentChatRow(c.id, c.title, c.agentId, names[c.agentId] ?: c.agentId, c.hostId?.let { hosts[it]?.alias.orEmpty() }, c.projectId?.let(projectNames::get), c.updatedAt)
             },
             projects = projectList,
             machines = s.projectRemotes.mapNotNull { (projectId, remote) ->
                 hosts[remote.hostId]?.let { projectId to AgentMachine(remote.hostId, it.alias, remote.folder) }
             }.toMap(),
+            where = scopes.associateWith { agentWhere(s, chats, it, machineStates) },
+            deniedIn = scopes.filterNotTo(HashSet()) { MachineAgents.allowed(s, it) },
             quotas = quotas,
             explained = s.externalAgentsExplained,
             loaded = true,
@@ -114,7 +123,19 @@ class AgentsViewModel @Inject constructor(
 
     val install: StateFlow<AgentInstall?> = external.install
 
-    /** The sign-in running in Locus's Linux, if any (docs/design/external-agents.md, "Signing in"). */
+    /** The install running on a machine, or just ended there. */
+    val machineInstall: StateFlow<AgentInstall?> = external.machines.install
+
+    /** Looks at an agent on a machine: only when its sheet is open there. */
+    fun checkMachine(at: MachineAgent, projectId: String?, force: Boolean) = external.machines.check(at.agentId, at.hostId, projectId, force)
+
+    fun installOn(at: MachineAgent, projectId: String?) = external.machines.install(at.agentId, at.hostId, projectId)
+
+    fun cancelMachineInstall() = external.machines.cancelInstall()
+
+    fun dismissMachineInstall() = external.machines.dismissInstall()
+
+    /** The sign-in running in Locus's Linux or on a machine, if any (docs/design/external-agents.md, "Signing in"). */
     val signIn: StateFlow<AgentSignIn?> = external.signIns.current
 
     /** A sign-out that just finished: the agent's name and whether it worked, for a message. */
@@ -129,7 +150,7 @@ class AgentsViewModel @Inject constructor(
 
     fun refresh() = external.refresh()
 
-    fun startSignIn(agentId: String) = external.signIn(agentId)
+    fun startSignIn(agentId: String, hostId: String? = null, projectId: String? = null) = external.signIn(agentId, hostId, projectId)
 
     /** The user's Refresh on an agent's plan: read now, whatever the interval. */
     fun refreshQuota(agentId: String) = external.refreshQuota(agentId, force = true)
@@ -176,15 +197,15 @@ class AgentsViewModel @Inject constructor(
     }
 
     /**
-     * Creates a chat with [agentId] in [projectId]'s folder (null: the whole workspace), on [hostId] or the phone; then [open].
-     * An agent removed meanwhile, or a machine the project is no longer linked to, opens nothing and [refused] says so.
+     * Creates a chat with [agentId] in the place and project of [choice]; then [open]. An agent or a machine removed
+     * meanwhile, or a project no longer linked to it, opens nothing and [refused] says so.
      */
-    fun start(agentId: String, projectId: String?, hostId: String?, open: (String) -> Unit) {
+    internal fun start(agentId: String, choice: PlaceChoice, open: (String) -> Unit) {
         if (_starting.value) return
         _starting.value = true
         viewModelScope.launch {
             try {
-                createdOrNull(::refuse) { external.create(agentId, projectId, hostId) }?.let(open)
+                createdOrNull(::refuse) { external.create(agentId, choice.projectId, choice.hostId, folder = choice.folder) }?.let(open)
             } finally {
                 _starting.value = false
             }

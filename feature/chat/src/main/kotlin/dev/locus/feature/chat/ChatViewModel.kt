@@ -834,20 +834,20 @@ class ChatViewModel @AssistedInject constructor(
 
     private fun agentPickerFlow(): StateFlow<AgentPickerData?> = external?.let { ext ->
         combine(
-            combine(ext.agents, ext.statuses, ::Pair),
+            combine(ext.agents, ext.statuses, ext.chats, ext.machines.states) { specs, statuses, agentChats, states -> AgentsKnown(specs, statuses, agentChats, states) },
             settings.settings,
             combine(conversations.observe(conversationId), projectRepository?.all ?: kotlinx.coroutines.flow.flowOf(emptyList()), ::Pair),
             ext.install,
             combine(_adopting, uiState.map { it.controls.empty }.distinctUntilChanged(), ::Pair),
-        ) { (specs, statuses), s, (chat, projects), install, (adopting, empty) ->
-            agentPickerData(specs, statuses, s, projects.firstOrNull { it.id == chat?.projectId }, install)
+        ) { known, s, (chat, projects), install, (adopting, empty) ->
+            known.picker(s, projects.firstOrNull { it.id == chat?.projectId }, install)
                 .copy(adopting = adopting, startsNew = !empty)
         }
     }?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(AGENT_PICKER_STOP_MS), null) ?: MutableStateFlow(null)
 
     /** What the model sheet's agent card and the `/` words do here. */
     fun agentActions(onOpenChat: (id: String, draft: String?) -> Unit, draft: () -> String, onMoved: () -> Unit, links: AgentPickActions) = AgentPickActions(
-        pick = { agentId, hostId -> pickAgent(agentId, hostId, draft(), onOpenChat, onMoved) },
+        pick = { agentId, place -> pickAgent(agentId, place, draft(), onOpenChat, onMoved) },
         install = { external?.install(it) },
         cancelInstall = { external?.cancelInstall() },
         dismissInstall = { external?.dismissInstall() },
@@ -859,11 +859,11 @@ class ChatViewModel @AssistedInject constructor(
     )
 
     /**
-     * [agentId] picked for this chat (on the phone, or [hostId]'s computer): an empty chat becomes the agent's in place
+     * [agentId] picked for this chat, to run in [place]: an empty chat becomes the agent's in place
      * and its [draft] stays in the box; a chat with messages stays as it is and a new agent chat opens in the same
      * project with [draft] ([onMoved] then clears this box). Send waits meanwhile; a message that got in first wins.
      */
-    fun pickAgent(agentId: String, hostId: String?, draft: String, onOpenChat: (id: String, draft: String?) -> Unit, onMoved: () -> Unit = {}) {
+    fun pickAgent(agentId: String, place: dev.locus.core.data.acp.AgentPlace, draft: String, onOpenChat: (id: String, draft: String?) -> Unit, onMoved: () -> Unit = {}) {
         val ext = external ?: return
         if (_adopting.value) return
         _adopting.value = true
@@ -875,12 +875,12 @@ class ChatViewModel @AssistedInject constructor(
                 val outcome = if (busy) {
                     dev.locus.core.data.repository.ConversationRepository.Adoption.HAS_MESSAGES
                 } else {
-                    ext.adopt(conversationId, agentId, hostId)
+                    ext.adopt(conversationId, agentId, place.hostId, place.folder)
                 }
                 when (outcome) {
                     dev.locus.core.data.repository.ConversationRepository.Adoption.ADOPTED -> handDraftToAgent(draft)
                     dev.locus.core.data.repository.ConversationRepository.Adoption.HAS_MESSAGES -> {
-                        val id = ext.create(agentId, chat.projectId, hostId)
+                        val id = ext.create(agentId, chat.projectId, place.hostId, folder = place.folder)
                         // The quotes go with the draft to the agent's chat (docs/design/quote-reply.md, "Drafts").
                         quoting.moveTo(id)
                         onMoved()
@@ -889,7 +889,7 @@ class ChatViewModel @AssistedInject constructor(
                     dev.locus.core.data.repository.ConversationRepository.Adoption.REFUSED -> _agentNotice.value = UiText.Res(R.string.agents_pick_failed)
                 }
             } catch (e: IllegalArgumentException) {
-                // An agent removed meanwhile, or a computer the project is no longer linked to.
+                // An agent or a computer removed meanwhile, or one the project is no longer linked to.
                 _agentNotice.value = UiText.Res(R.string.agents_pick_failed_because, e.message.orEmpty())
             } finally {
                 _adopting.value = false

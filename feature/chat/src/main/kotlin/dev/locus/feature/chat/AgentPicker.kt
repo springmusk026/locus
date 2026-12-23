@@ -3,25 +3,28 @@ package dev.locus.feature.chat
 import androidx.compose.runtime.Immutable
 import dev.locus.core.data.acp.AgentInstall
 import dev.locus.core.data.acp.AgentPhoneStatus
+import dev.locus.core.data.acp.AgentPlace
 import dev.locus.core.data.acp.ExternalAgentSpec
+import dev.locus.core.data.acp.ExternalChatInfo
+import dev.locus.core.data.acp.MachineAgent
+import dev.locus.core.data.acp.MachineAgentState
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.Project
-import dev.locus.feature.chat.agents.AgentMachine
 import dev.locus.feature.chat.agents.AgentRow
+import dev.locus.feature.chat.agents.AgentWhere
+import dev.locus.feature.chat.agents.agentWhere
 
 /**
  * What the model sheet's "Coding agents" card needs (docs/design/unified-agent-chats.md, "Picking an agent"): the
- * agents with their state on the phone, the machine the chat's project is linked to, and where the pick goes.
+ * agents with their state on the phone, the machines they can run on, and where the pick goes.
  */
 @Immutable
 data class AgentPickerData(
     val agents: List<AgentRow> = emptyList(),
-    /** The computer the chat's project is linked to (docs/design/remote-execution.md); null outside one, or unlinked. */
-    val machine: AgentMachine? = null,
+    /** The user's machines, and where each agent ran last for this chat's project. */
+    val where: AgentWhere = AgentWhere(),
     /** The chat's project, for the folder an agent on the phone works in. */
     val project: Project? = null,
-    /** Any computer is set up over SSH: with Linux missing too, the card offers setting up instead. */
-    val hasMachines: Boolean = false,
     /** The user has read what an agent chat is (the explanation shows once, before the first). */
     val explained: Boolean = true,
     /** An agent's install, started here or on the Agents screen. */
@@ -30,11 +33,16 @@ data class AgentPickerData(
     val adopting: Boolean = false,
     /** Home: the agent the next message starts a chat with; null for a Locus model. */
     val chosen: String? = null,
+    /** Home: where [chosen] runs; null for its usual place. */
+    val chosenPlace: AgentPlace? = null,
     /** The chat has messages: a pick starts a new agent chat in the same project. */
     val startsNew: Boolean = false,
     /** Home's composer: the pick is for the chat the next message starts. */
     val home: Boolean = false,
 ) {
+    /** Any computer is set up over SSH: with Linux missing too, the card offers setting up instead. */
+    val hasMachines: Boolean get() = where.machines.isNotEmpty()
+
     /**
      * Neither Linux on the phone nor a computer: no agent can run anywhere yet. An agent that is only for a computer
      * ([AgentPhoneStatus.DESKTOP_ONLY], a withdrawn one not on the phone) doesn't count as running on the phone.
@@ -46,48 +54,57 @@ data class AgentPickerData(
     val chosenAgent: AgentRow? get() = chosen?.let { id -> agents.firstOrNull { it.spec.id == id } }
 }
 
-/** Where an agent can run for this chat, from its state on the phone and the project's computer. */
+/** Where an agent can run, from its state on the phone and whether there are machines. */
 internal enum class AgentAccess {
     /** In Locus's Linux on the phone. */
     PHONE,
 
-    /** On the phone or the project's computer: the user picks ([AgentWhere]). */
+    /** On the phone or a machine: the user picks, once ([AgentWhere.placeOf]). */
     BOTH,
 
-    /** Only on the project's computer, over SSH. */
+    /** Only on a machine, over SSH. */
     MACHINE,
 
     /** It runs on the phone, but Linux isn't set up, and there's no computer. */
     NEEDS_LINUX,
 
-    /** No build for the phone, and the chat's project isn't linked to a computer. */
+    /** No build for the phone, and there's no machine. */
     NEEDS_COMPUTER,
     ;
 
     val usable: Boolean get() = this == PHONE || this == BOTH || this == MACHINE
 }
 
-/** [row]'s [AgentAccess] given the project's [machine]. Pure. */
-internal fun agentAccess(row: AgentRow, machine: AgentMachine?): AgentAccess {
+/** [row]'s [AgentAccess], given whether there are [machines]. Pure. */
+internal fun agentAccess(row: AgentRow, machines: Boolean): AgentAccess {
     val phone = row.spec.runsOnPhone && row.status != AgentPhoneStatus.LINUX_MISSING && row.status != AgentPhoneStatus.DESKTOP_ONLY
     return when {
-        phone && machine != null -> AgentAccess.BOTH
+        phone && machines -> AgentAccess.BOTH
         phone -> AgentAccess.PHONE
-        machine != null -> AgentAccess.MACHINE
+        machines -> AgentAccess.MACHINE
         row.spec.runsOnPhone && row.status != AgentPhoneStatus.DESKTOP_ONLY -> AgentAccess.NEEDS_LINUX
         else -> AgentAccess.NEEDS_COMPUTER
     }
 }
 
-/** One agent as the sheet lists it: the agent and where it can run here. */
+/** Where [row] starts here without asking: its usual place, or the phone when there's no machine; null: the user is asked. Pure. */
+internal fun usualPlace(row: AgentRow, where: AgentWhere): AgentPlace? {
+    val access = agentAccess(row, where.machines.isNotEmpty())
+    val known = where.placeOf(row.spec.id)?.takeIf { it.hostId != null || access == AgentAccess.PHONE || access == AgentAccess.BOTH }
+    return known ?: AgentPlace.PHONE.takeIf { access == AgentAccess.PHONE }
+}
+
+/** One agent as the sheet lists it: the agent, where it can run, and where a pick starts it (null: it asks). */
 @Immutable
-internal data class AgentPickRow(val row: AgentRow, val access: AgentAccess, val chosen: Boolean = false) {
+internal data class AgentPickRow(val row: AgentRow, val access: AgentAccess, val chosen: Boolean = false, val place: AgentPlace? = null) {
     val id: String get() = row.spec.id
+
+    val onMachine: Boolean get() = place?.hostId != null
 
     /** It has install steps for the phone (not a withdrawn agent), and isn't there yet: the row offers Install. */
     val installable: Boolean
         get() = row.status == AgentPhoneStatus.NOT_INSTALLED && !row.spec.custom && row.spec.runsOnPhone && !row.spec.phoneWithdrawn &&
-            (access == AgentAccess.PHONE || access == AgentAccess.BOTH)
+            !onMachine && (access == AgentAccess.PHONE || access == AgentAccess.BOTH)
 }
 
 /**
@@ -98,7 +115,10 @@ internal fun agentPickRows(data: AgentPickerData, query: String): List<AgentPick
     val terms = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
     return data.agents
         .filter { a -> terms.all { t -> t in "${a.spec.name} ${a.spec.id}".lowercase() } }
-        .map { AgentPickRow(it, agentAccess(it, data.machine), chosen = it.spec.id == data.chosen) }
+        .map { a ->
+            val chosen = a.spec.id == data.chosen
+            AgentPickRow(a, agentAccess(a, data.hasMachines), chosen, data.chosenPlace.takeIf { chosen } ?: usualPlace(a, data.where))
+        }
 }
 
 /** The model sheet's two tabs (docs/design/model-picker.md, "Coding agents"). */
@@ -123,7 +143,7 @@ internal data class AgentTab(val ready: List<AgentPickRow>, val more: List<Agent
 /** [agentPickRows] for [query], grouped and ordered for the tab. Pure. */
 internal fun agentTab(data: AgentPickerData, query: String): AgentTab {
     val rows = agentPickRows(data, query)
-    val notInstalled = { r: AgentPickRow -> r.row.status == AgentPhoneStatus.NOT_INSTALLED && r.access != AgentAccess.MACHINE }
+    val notInstalled = { r: AgentPickRow -> r.row.status == AgentPhoneStatus.NOT_INSTALLED && r.access != AgentAccess.MACHINE && !r.onMachine }
     return AgentTab(
         ready = rows.filter { it.access.usable && !notInstalled(it) }.sortedBy(::readiness),
         more = rows.filter { it.access.usable && notInstalled(it) },
@@ -140,7 +160,7 @@ private val READINESS: List<(AgentPickRow) -> Boolean> = listOf(
     { it.row.status == AgentPhoneStatus.RUNNING },
     { it.row.status == AgentPhoneStatus.READY },
     { it.row.status == AgentPhoneStatus.READY_NO_SIGN_IN },
-    { it.access == AgentAccess.MACHINE },
+    { it.access == AgentAccess.MACHINE || it.onMachine },
     { it.row.status == AgentPhoneStatus.INSTALLED || it.row.status == AgentPhoneStatus.CHECKING_SIGN_IN },
     { it.row.status == AgentPhoneStatus.NEEDS_SIGN_IN },
 )
@@ -149,24 +169,23 @@ private val READINESS: List<(AgentPickRow) -> Boolean> = listOf(
 internal sealed interface AgentStep {
     data object Explain : AgentStep
 
+    /** Ask where it runs ([dev.locus.feature.chat.agents.PlaceSheet]). */
     data object Where : AgentStep
 
-    /** Start it on the phone ([hostId] null) or the computer. */
-    data class Start(val hostId: String?) : AgentStep
+    data class Start(val place: AgentPlace) : AgentStep
 
     /** It can't run here (the row is disabled; a stale pick, say). */
     data object Unavailable : AgentStep
 }
 
-/** The step after [row] is picked, given whether the explanation was read. Pure. */
+/** The step after [row] is picked, given whether the explanation was read. The same place as last time is never asked again. Pure. */
 internal fun agentStep(row: AgentRow, data: AgentPickerData, explained: Boolean): AgentStep {
-    val access = agentAccess(row, data.machine)
+    val place = usualPlace(row, data.where)
     return when {
-        !access.usable -> AgentStep.Unavailable
+        !agentAccess(row, data.hasMachines).usable -> AgentStep.Unavailable
         !explained -> AgentStep.Explain
-        access == AgentAccess.BOTH -> AgentStep.Where
-        access == AgentAccess.MACHINE -> AgentStep.Start(data.machine?.hostId)
-        else -> AgentStep.Start(null)
+        place != null -> AgentStep.Start(place)
+        else -> AgentStep.Where
     }
 }
 
@@ -180,23 +199,30 @@ internal fun agentPickerData(
     s: AppSettings,
     project: Project?,
     install: AgentInstall?,
-): AgentPickerData {
-    val hosts = s.sshHosts.associateBy { it.id }
-    val machine = project?.id?.let { s.projectRemotes[it] }?.let { r -> hosts[r.hostId]?.let { AgentMachine(r.hostId, it.alias, r.folder) } }
-    return AgentPickerData(
-        agents = specs.map { AgentRow(it, statuses[it.id] ?: AgentPhoneStatus.CHECKING) },
-        machine = machine,
-        project = project,
-        hasMachines = s.sshHosts.isNotEmpty(),
-        explained = s.externalAgentsExplained,
-        install = install,
-    )
+    where: AgentWhere,
+): AgentPickerData = AgentPickerData(
+    agents = specs.map { AgentRow(it, statuses[it.id] ?: AgentPhoneStatus.CHECKING) },
+    where = where,
+    project = project,
+    explained = s.externalAgentsExplained,
+    install = install,
+)
+
+/** What [dev.locus.core.data.acp.ExternalAgents] knows of the agents, for the picker: the agents, their state on the phone, their chats and their state on machines. */
+internal class AgentsKnown(
+    val specs: List<ExternalAgentSpec>,
+    val statuses: Map<String, AgentPhoneStatus>,
+    val chats: List<ExternalChatInfo>,
+    val states: Map<MachineAgent, MachineAgentState>,
+) {
+    fun picker(s: AppSettings, project: Project?, install: AgentInstall?): AgentPickerData =
+        agentPickerData(specs, statuses, s, project, install, agentWhere(s, chats, project?.id, states))
 }
 
 /** What picking an agent does where the composer is; the app's navigation for the card's links. */
 class AgentPickActions(
-    /** Start (or turn this chat into) a chat with the agent, on the phone ([hostId] null) or the project's computer. */
-    val pick: (agentId: String, hostId: String?) -> Unit = { _, _ -> },
+    /** Start (or turn this chat into) a chat with the agent in that place. */
+    val pick: (agentId: String, place: AgentPlace) -> Unit = { _, _ -> },
     val install: (String) -> Unit = {},
     val cancelInstall: () -> Unit = {},
     val dismissInstall: () -> Unit = {},
@@ -218,14 +244,5 @@ class AgentPickActions(
     )
 }
 
-/** The flow after [row] is picked ([agentStep]): the next sheet's key, or null once [AgentPickActions.pick] was called. */
-internal fun nextAgentFlow(row: AgentRow, data: AgentPickerData, explained: Boolean, actions: AgentPickActions): String? =
-    when (val step = agentStep(row, data, explained)) {
-        AgentStep.Explain -> "explain:${row.spec.id}"
-        AgentStep.Where -> "where:${row.spec.id}"
-        is AgentStep.Start -> {
-            actions.pick(row.spec.id, step.hostId)
-            null
-        }
-        AgentStep.Unavailable -> null
-    }
+/** What was tapped on an agent's row: the agent, its Install, or the button that changes where it runs. */
+enum class AgentTap { PICK, INSTALL, PLACE }

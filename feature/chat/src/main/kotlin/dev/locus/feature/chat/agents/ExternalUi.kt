@@ -58,14 +58,16 @@ internal class ExternalUi(
 }
 
 @Composable
-internal fun rememberExternalUi(state: ExternalChatState, signInSheet: Boolean, initialOutput: Boolean, initialUsage: Boolean, focusMessageId: String?): ExternalUi {
+internal fun rememberExternalUi(state: ExternalChatState, header: ExternalChatHeader?, signInSheet: Boolean, initialOutput: Boolean, initialUsage: Boolean, focusMessageId: String?): ExternalUi {
     val needsSignIn = state.phase is ExternalPhase.SignIn
-    val signInOpen = rememberSaveable { mutableStateOf(needsSignIn && signInSheet) }
-    var neededBefore by rememberSaveable { mutableStateOf(needsSignIn) }
+    // On a machine the sheet runs the agent's login there, so only a tap on the banner's Sign in opens it.
+    val byItself = header != null && !header.signsInOnMachine
+    val signInOpen = rememberSaveable { mutableStateOf(needsSignIn && byItself && signInSheet) }
+    var neededBefore by rememberSaveable { mutableStateOf(needsSignIn && header != null) }
     // The sign-in sheet opens by itself when the agent comes to need one; closed, the banner's Sign in opens it again.
-    if (needsSignIn != neededBefore) {
+    if (header != null && needsSignIn != neededBefore) {
         neededBefore = needsSignIn
-        signInOpen.value = needsSignIn
+        signInOpen.value = needsSignIn && byItself
     }
     val outputOpen = rememberSaveable { mutableStateOf(initialOutput) }
     val confirmDelete = rememberSaveable { mutableStateOf(false) }
@@ -161,7 +163,7 @@ private fun HeaderStatus(header: ExternalChatHeader, onOpenProject: ((String) ->
         if (showAgent) {
             AgentLogo(header.spec, size = IconSize.medium)
             SupportingText(header.spec.name, Modifier.padding(start = Spacing.xs), maxLines = 1)
-            if (!inProject) SupportingText(stringResource(R.string.external_header_where, whereLabel(header.where)), Modifier.weight(1f, fill = false), maxLines = 1)
+            if (!inProject || header.awayFromLink) SupportingText(stringResource(R.string.external_header_where, whereLabel(header.where)), Modifier.weight(1f, fill = false), maxLines = 1)
         }
     }
 }

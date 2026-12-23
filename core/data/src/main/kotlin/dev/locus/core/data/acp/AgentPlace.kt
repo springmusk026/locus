@@ -7,6 +7,10 @@ import dev.locus.core.model.AppSettings
  * null), or on an SSH machine in [folder]; null there: the folder the chat's project is linked to.
  */
 data class AgentPlace(val hostId: String? = null, val folder: String? = null) {
+    /** The folder a session starts in here for [projectId], whose folder on the phone is [phoneFolder] (blank: the whole workspace). Throws as [machineFolder]. */
+    internal fun sessionFolder(s: AppSettings, projectId: String?, phoneFolder: String?): String =
+        if (hostId == null) ExternalWhere.Phone(phoneFolder.orEmpty()).cwd else machineFolder(s, projectId, hostId, folder)
+
     companion object {
         val PHONE = AgentPlace()
         private const val MAX_PATH = 4_096
@@ -27,12 +31,19 @@ data class AgentPlace(val hostId: String? = null, val folder: String? = null) {
          * Throws [AgentRefusedException] when there's none, or the machine is gone from Settings.
          */
         internal fun machineFolder(s: AppSettings, projectId: String?, hostId: String, folder: String?): String {
-            if (folder == null) {
-                return projectId?.let { s.projectRemotes[it] }?.takeIf { it.hostId == hostId }?.folder
-                    ?: throw AgentRefusedException("The project isn't linked to that machine.")
+            val known = folder == null || s.sshHosts.any { it.id == hostId }
+            val found = when {
+                folder == null -> projectId?.let { s.projectRemotes[it] }?.takeIf { it.hostId == hostId }?.folder
+                known -> cleanFolder(folder)
+                else -> null
             }
-            if (s.sshHosts.none { it.id == hostId }) throw AgentRefusedException("That machine isn't in Settings → SSH machines any more.")
-            return cleanFolder(folder) ?: throw AgentRefusedException("That isn't a folder an agent can work in.")
+            return found ?: throw AgentRefusedException(
+                when {
+                    folder == null -> "The project isn't linked to that machine."
+                    known -> "That isn't a folder an agent can work in."
+                    else -> "That machine isn't in Settings → SSH machines any more."
+                },
+            )
         }
     }
 }

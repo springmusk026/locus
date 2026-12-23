@@ -586,11 +586,7 @@ class ExternalAgents @Inject constructor(
         val s = settings.current()
         val spec = AgentCatalog.find(agentId, s.customAgents) ?: throw AgentRefusedException("Unknown agent $agentId")
         val project = projects.get(projectId)
-        val cwd = if (hostId == null) {
-            ExternalWhere.Phone(project?.folder.orEmpty()).cwd
-        } else {
-            AgentPlace.machineFolder(s, projectId, hostId, folder)
-        }
+        val cwd = AgentPlace(hostId, folder).sessionFolder(s, projectId, project?.folder)
         val id = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
         conversations.upsert(
@@ -624,10 +620,11 @@ class ExternalAgents @Inject constructor(
         val s = settings.current()
         if (AgentCatalog.find(agentId, s.customAgents) == null) return dev.locus.core.data.repository.ConversationRepository.Adoption.REFUSED
         return chatRepository.adoptForAgent(chatId) { chat ->
-            val cwd = if (hostId == null) {
-                ExternalWhere.Phone(projects.get(chat.projectId)?.folder.orEmpty()).cwd
-            } else {
-                runCatching { AgentPlace.machineFolder(s, chat.projectId, hostId, folder) }.getOrNull()
+            val phoneFolder = projects.get(chat.projectId)?.folder
+            val cwd = try {
+                AgentPlace(hostId, folder).sessionFolder(s, chat.projectId, phoneFolder)
+            } catch (_: AgentRefusedException) {
+                null
             }
             val now = System.currentTimeMillis()
             cwd?.let { ExternalAgentChatEntity(chatId, agentId, hostId, it, null, ExternalTranscript().encode(), now, now) }
@@ -667,24 +664,14 @@ class ExternalAgents @Inject constructor(
         val id = create(agentId, projectId = null, hostId = place.hostId, title = title, folder = place.folder)
         if (place.hostId != null && attachments.isNotEmpty()) {
             firsts[id] = FirstMessage(text.trim(), attachments)
-            return id
+        } else {
+            open(id)?.let { session ->
+                val sent = homeBlocks(workspace, attachments)
+                session.send(text.trim(), sent.map { it.first }, sent.map { it.second })
+            }
         }
-        val session = open(id) ?: return id
-        val pictures = attachments.filter { it.mimeType.startsWith("image/") }.mapNotNull { a ->
-            pictureBlock(a.path, a.mimeType)?.let { it to ExternalAttachment(a.name, a.path, a.mimeType, image = true, size = a.sizeBytes) }
-        }
-        val others = attachments.filterNot { it.mimeType.startsWith("image/") }.mapNotNull { a ->
-            runCatching { workspace.stored(java.io.File(a.path)) }.getOrNull()
-        }
-        // Nothing to look up without files: no hop to the IO threads (a test waits on this in virtual time).
-        val files = if (others.isEmpty()) emptyList() else mentionBlocks(ExternalWhere.Phone(""), others, embed = false)
-        val sent = files + pictures
-        session.send(text.trim(), sent.map { it.first }, sent.map { it.second })
         return id
     }
-
-    /** A first message whose files the chat has yet to send, from home to a machine. */
-    data class FirstMessage(val text: String, val files: List<dev.locus.core.model.Part.Attachment>)
 
     private val firsts = ConcurrentHashMap<String, FirstMessage>()
 

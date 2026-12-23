@@ -9,6 +9,7 @@ import dev.locus.core.data.ssh.SshRefusedException
 import dev.locus.core.data.ssh.SshService
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.CustomAgent
+import dev.locus.core.model.ProjectRemote
 import dev.locus.core.model.SshHost
 import dev.locus.core.model.ToolPolicy
 import kotlinx.coroutines.CancellationException
@@ -18,9 +19,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
@@ -34,6 +38,14 @@ import javax.inject.Singleton
 /** One agent on one SSH machine. */
 data class MachineAgent(val agentId: String, val hostId: String)
 
+/** What holds for a chat in one project on the user's machines. */
+data class MachineRules(
+    /** Locus may run commands of its own there: a check, an install, a sign-in ([MachineAgents.allowed]). */
+    val commands: Boolean = true,
+    /** The machine and folder the project is linked to. */
+    val link: ProjectRemote? = null,
+)
+
 /** How an agent stood on a machine when Locus last looked (docs/design/external-agents.md, "An agent's state on a machine"). */
 data class MachineAgentState(
     /** Null: never looked. */
@@ -43,6 +55,14 @@ data class MachineAgentState(
     /** Why it couldn't be reached, in the connection's own words. */
     val message: String = "",
 ) {
+    /** Whether it's signed in there; null when that isn't known. */
+    val signedIn: Boolean?
+        get() = when (status) {
+            Status.READY -> true
+            Status.NEEDS_SIGN_IN, Status.READY_NO_SIGN_IN -> false
+            else -> null
+        }
+
     enum class Status {
         READY,
 
@@ -86,6 +106,10 @@ class MachineAgents @Inject constructor(
     /** The install running on a machine, or the one that just ended there. */
     val install: StateFlow<AgentInstall?> = _install.asStateFlow()
     private var installJob: Job? = null
+
+    /** [MachineRules] for [projectId]'s chats, as they are and change. */
+    fun rules(projectId: String?): Flow<MachineRules> =
+        settings.settings.map { s -> MachineRules(allowed(s, projectId), projectId?.let { s.projectRemotes[it] }) }.distinctUntilChanged()
 
     /** Looks at [agentId] on [hostId], unless that was done in the last ten minutes ([force]: again anyway) or commands there are denied. */
     fun check(agentId: String, hostId: String, projectId: String? = null, force: Boolean = false) {
@@ -155,86 +179,42 @@ class MachineAgents @Inject constructor(
     /** Runs [agentId]'s documented install command on [hostId]. Only for a command the user has just been shown and confirmed. */
     fun install(agentId: String, hostId: String, projectId: String? = null) {
         val spec = find(agentId, emptyList())?.takeIf { it.desktopInstall.isNotBlank() }
-        if (installJob?.isActive == true || spec == null) return
+        if (_install.value?.running == true || spec == null) return
         _install.value = AgentInstall(agentId, 1, 1, "", hostId = hostId)
         val busyKey = "install:$agentId@$hostId"
         installJob = scope.launch {
             // Kept alive by the foreground service, as an install on the phone is.
             runs.busy(busyKey, true)
+            var end = InstallEnd(AgentInstall.Result.FAILED, null)
             try {
-                runInstall(spec, hostId, projectId)
+                end = runInstall(spec, hostId, projectId)
+            } catch (e: CancellationException) {
+                end = InstallEnd(AgentInstall.Result.CANCELLED, null)
+                throw e
             } finally {
                 runs.busy(busyKey, false)
+                end.state?.let { state -> _states.update { it + (MachineAgent(agentId, hostId) to state) } }
+                // Last: once the end shows, Try again may start the next one.
+                _install.update { it?.copy(result = end.result, signedIn = end.state?.signedIn) }
             }
         }
     }
 
-    private suspend fun runInstall(spec: ExternalAgentSpec, hostId: String, projectId: String?) {
-        var after: MachineAgentState? = null
+    private class InstallEnd(val result: AgentInstall.Result, val state: MachineAgentState?)
+
+    private suspend fun runInstall(spec: ExternalAgentSpec, hostId: String, projectId: String?): InstallEnd {
         var ended: AgentInstall.Result? = null
-        try {
-            after = reached {
-                if (!allowed(settings.current(), projectId)) throw SshRefusedException("Commands on SSH machines are set to Deny.")
-                ssh.withOpenClient(hostId) { client, host ->
-                    val code = runProgram(client, host, spec.desktopInstall)
-                    _install.update { it?.copy(exitCode = code) }
-                    // Ended well and still not there: the installer's own words say why, so that's a failure too.
-                    look(client, host, spec).also { ended = if (code == 0 && it.status != MachineAgentState.Status.NOT_INSTALLED) AgentInstall.Result.DONE else AgentInstall.Result.FAILED }
-                }
-            }
-            if (ended == null) _install.update { it?.copy(log = (it.log + "\n" + after?.message.orEmpty()).trim()) }
-        } catch (e: CancellationException) {
-            ended = AgentInstall.Result.CANCELLED
-            throw e
-        } finally {
-            _install.update { it?.copy(result = ended ?: AgentInstall.Result.FAILED, signedIn = signedIn(after?.status)) }
-            after?.let { state -> _states.update { it + (MachineAgent(spec.id, hostId) to state) } }
-        }
-    }
-
-    private fun signedIn(status: MachineAgentState.Status?): Boolean? = when (status) {
-        MachineAgentState.Status.READY -> true
-        MachineAgentState.Status.NEEDS_SIGN_IN, MachineAgentState.Status.READY_NO_SIGN_IN -> false
-        else -> null
-    }
-
-    /** Runs [command] as it is, with nothing to read and no terminal, its output live in [install]; its exit code. */
-    private suspend fun runProgram(client: SshClient, host: SshHost, command: String): Int = coroutineScope {
-        val program = MachineProgram.start(ssh, client, host, "exec 2>&1 </dev/null\n$command", tty = false, scope = this)
-        var over = false
-        try {
-            follow(program.output)
-            // The output ended; the exit code follows it.
-            val code = withTimeoutOrNull(EXIT_WAIT_MS) {
-                var c = program.exitCode()
-                while (c == null) {
-                    delay(EXIT_POLL_MS)
-                    c = program.exitCode()
-                }
-                c
-            }
-            over = code != null
-            code ?: throw ToolException("${host.alias} didn't say how the install ended.")
-        } finally {
-            withContext(NonCancellable) {
-                val gone = program.stop()
-                if (!over && !gone) _install.update { it?.copy(mayStillRun = true) }
+        val state = reached {
+            if (!allowed(settings.current(), projectId)) throw SshRefusedException("Commands on SSH machines are set to Deny.")
+            ssh.withOpenClient(hostId) { client, host ->
+                val code = InstallRun(ssh, _install).run(client, host, spec.desktopInstall)
+                _install.update { it?.copy(exitCode = code) }
+                // Ended well and still not there: the installer's own words say why, so that's a failure too.
+                look(client, host, spec).also { ended = if (code == 0 && it.status != MachineAgentState.Status.NOT_INSTALLED) AgentInstall.Result.DONE else AgentInstall.Result.FAILED }
             }
         }
-    }
-
-    private suspend fun follow(output: InputStream) {
-        val log = InstallLog()
-        val reader = output.reader(Charsets.UTF_8)
-        val chunk = CharArray(BUFFER)
-        while (true) {
-            val n = runInterruptible(Dispatchers.IO) { reader.read(chunk) }
-            if (n < 0) break
-            log.feed(0, String(chunk, 0, n))
-            _install.update { it?.copy(log = log.text()) }
-        }
-        log.close()
-        _install.update { it?.copy(log = log.text()) }
+        if (ended == null) _install.update { it?.copy(log = (it.log + "\n" + state.message).trim()) }
+        return InstallEnd(ended ?: AgentInstall.Result.FAILED, state)
     }
 
     fun cancelInstall() {
@@ -261,9 +241,6 @@ class MachineAgents @Inject constructor(
 
         private const val CHECK_TIMEOUT_MS = 30_000L
         private const val FRESH_MS = 10 * 60_000L
-        private const val EXIT_WAIT_MS = 10_000L
-        private const val EXIT_POLL_MS = 50L
-        private const val BUFFER = 4_096
 
         /** What the check exits with when the program isn't there: no agent's own check uses it. */
         private const val MISSING = 97
@@ -274,6 +251,54 @@ class MachineAgents @Inject constructor(
         /** Answers that hold for a while; a machine that couldn't be reached is asked again each time. */
         private val SETTLED = MachineAgentState.Status.entries.toSet() -
             setOf(MachineAgentState.Status.UNREACHABLE, MachineAgentState.Status.REFUSED, MachineAgentState.Status.UNKNOWN)
+    }
+}
+
+/** An installer running on a machine, its output shown in [install] as it comes. */
+private class InstallRun(private val ssh: SshService, private val install: MutableStateFlow<AgentInstall?>) {
+    /** Runs [command] as it is, with nothing to read and no terminal, its output live in [install]; its exit code. */
+    suspend fun run(client: SshClient, host: SshHost, command: String): Int = coroutineScope {
+        val program = MachineProgram.start(ssh, client, host, "exec 2>&1 </dev/null\n$command", tty = false, scope = this)
+        var over = false
+        try {
+            follow(program.output)
+            // The output ended; the exit code follows it.
+            val code = withTimeoutOrNull(EXIT_WAIT_MS) {
+                var c = program.exitCode()
+                while (c == null) {
+                    delay(EXIT_POLL_MS)
+                    c = program.exitCode()
+                }
+                c
+            }
+            over = code != null
+            code ?: throw ToolException("${host.alias} didn't say how the install ended.")
+        } finally {
+            withContext(NonCancellable) {
+                val gone = program.stop()
+                if (!over && !gone) install.update { it?.copy(mayStillRun = true) }
+            }
+        }
+    }
+
+    private suspend fun follow(output: InputStream) {
+        val log = InstallLog()
+        val reader = output.reader(Charsets.UTF_8)
+        val chunk = CharArray(BUFFER)
+        while (true) {
+            val n = runInterruptible(Dispatchers.IO) { reader.read(chunk) }
+            if (n < 0) break
+            log.feed(0, String(chunk, 0, n))
+            install.update { it?.copy(log = log.text()) }
+        }
+        log.close()
+        install.update { it?.copy(log = log.text()) }
+    }
+
+    private companion object {
+        const val EXIT_WAIT_MS = 10_000L
+        const val EXIT_POLL_MS = 50L
+        const val BUFFER = 4_096
     }
 }
 

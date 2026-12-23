@@ -45,15 +45,15 @@ internal fun ChatSheets(
     if (outputOpen && output.isNotBlank()) AgentOutputSheet(header.spec.name, output, onCloseOutput)
 }
 
-/** A sign-in the chat can show as a sheet: the phone's own (the agent has a login), or the computer's instructions. */
+/** A sign-in the chat can show as a sheet: the agent's own login where it runs, or the computer's instructions. */
 private fun hasSignInSheet(header: ExternalChatHeader) = header.where is ExternalWhere.Ssh || header.spec.login != null
 
-/** In place in the chat: the phone's sign-in sheet, or how to sign in on the computer the agent runs on. */
+/** In place in the chat: the agent's sign-in where it runs; without a login Locus can show there, or allowed to run, the command for the computer. */
 @Composable
 private fun ChatSignInSheet(header: ExternalChatHeader, signIn: AgentSignIn?, actions: ExternalChatActions, close: () -> Unit) {
-    val ssh = header.where as? ExternalWhere.Ssh
-    if (ssh != null) {
-        MachineSignInSheet(header.spec, ssh.hostLabel, onTryAgain = { close(); actions.onReconnect() }, onDismiss = close)
+    val machine = header.machine
+    if (machine != null && !header.signsInOnMachine) {
+        MachineSignInSheet(header.spec, machine, onTryAgain = { close(); actions.onReconnect() }, onDismiss = close)
     } else {
         SignInSheet(
             header.spec,
@@ -67,6 +67,7 @@ private fun ChatSignInSheet(header: ExternalChatHeader, signIn: AgentSignIn?, ac
                 onSignedIn = { close(); actions.signIn.onSignedIn() },
                 onTerminal = { command -> close(); actions.signIn.onTerminal(command) },
             ),
+            machine = machine,
         )
     }
 }
@@ -114,15 +115,23 @@ private fun AgentOutputSheet(name: String, output: String, onDismiss: () -> Unit
 /** Installing the agent from the chat (it wasn't found); once done, the chat connects again. */
 @Composable
 private fun ChatInstallSheet(header: ExternalChatHeader, install: AgentInstall, actions: ExternalChatActions) {
+    val dismiss = {
+        actions.onDismissInstall()
+        if (install.result == AgentInstall.Result.DONE) actions.onReconnect()
+    }
+    val machine = header.machine
+    if (machine != null) {
+        // As on the phone: once it's there the agent starts again, and asks for its sign-in if it needs one.
+        MachineInstallSheet(header.spec, machine, install, onCancel = actions.onCancelInstall, onDismiss = dismiss, onRetry = actions.onInstall)
+        return
+    }
     InstallSheet(
         header.spec,
         install,
         AgentsActions(
             onInstall = { actions.onInstall() },
-            onDismissInstall = {
-                actions.onDismissInstall()
-                if (install.result == AgentInstall.Result.DONE) actions.onReconnect()
-            },
+            onCancelInstall = actions.onCancelInstall,
+            onDismissInstall = dismiss,
             onSignIn = actions.onOpenTerminal,
             onOpenLinux = actions.onOpenLinux,
         ),

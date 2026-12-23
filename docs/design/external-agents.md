@@ -214,8 +214,8 @@ An agent can run on this phone or on any machine under Settings → SSH machines
 
 **Runs on** (`PlaceSheet`) lists This phone, then every machine, then Add a machine (opens Settings → SSH machines). Under it, **Folder**:
 
-- on the phone: the project's folder; outside a project the whole workspace, or (Agents screen) a project's folder;
-- on a machine: the project's folder there when it's linked, the folders agents used there before (newest first, five at most), and Browse folders.
+- on the phone: the project's folder; outside a project the whole workspace, or (Agents screen) a project's folder. Where the agent isn't installed yet the sheet's button is Install;
+- on a machine: the project's folder there when it's linked (on the Agents screen every project linked to it), the folders agents used there before (newest first, five at most), and Browse folders.
 
 Browse folders (`MachineFolderSheet`) lists folders over SFTP, starting at the home folder, one connection for as long as it's open. "Use this folder" takes the one on screen, the home folder included. It has no way to create, rename or delete anything.
 
@@ -223,8 +223,8 @@ A machine chat without a link works straight in that folder. **Nothing is synced
 
 | Starting from | Place used without asking | Changing it |
 |---|---|---|
-| Home (model sheet's Coding agents tab, or `/claude`) | the agent's last place outside projects | the server button on the agent's row |
-| A chat in a project | the project's linked machine and folder; without a link, the agent's last place in this project | the server button on the row |
+| Home (model sheet's Coding agents tab, or `/claude`) | the agent's last place outside projects | the place under the agent's name, a chip |
+| A chat in a project | the project's linked machine and folder; without a link, the agent's last place in this project | the same chip |
 | The Agents screen, a project's Agents button | the Start sheet opens on the same place, so Start is the only tap | the Start sheet itself |
 | `/acp` and the agents' words in an agent's chat | where that chat runs, in its folder | a new chat |
 
@@ -240,7 +240,7 @@ It asks only when there is a choice and no answer yet: machines are set up, the 
 | Host key not confirmed | the machine is listed, can't be picked, and says to confirm its key in SSH machines |
 | Not reachable | the folder browser and the machine's sheet show the connection's own error and Try again; a chat shows the SSH problem with Reconnect |
 | Host key changed, login refused | the same with SSH machines to open; never tried again by itself |
-| Not installed there | the command, and Install on <machine> |
+| Not installed there | the command, and Install on <machine>, in the agent's sheet for that machine and in a chat there |
 | Needs sign-in there | Sign in, the same sheet as on the phone |
 | Signed in, can't tell | Ready, or Installed |
 | Commands on SSH machines denied | Locus runs nothing there itself: the commands to run by hand, and Permissions to open |
@@ -263,7 +263,7 @@ Claude's check looks for a file, but on a Mac Claude Code keeps its sign-in in t
 
 ### Signing in on a machine
 
-The sheet from [Signing in](#signing-in), with the login running on the machine over SSH. A login that needs a terminal gets one from SSH instead of `script`. Device codes and paste-back work from any browser. A login that only comes back to the machine's own `localhost` can't work from the phone, so none of those is used: an agent without a device code or paste-back (OpenCode, custom agents) keeps the command to run there. Codex uses `--device-auth` and Kiro `--use-device-flow` for that reason. The sign-in stays on the machine: Locus sees the link, the code and the output, and never the sign-in file.
+The sheet from [Signing in](#signing-in), with the login running on the machine over SSH. A login that needs a terminal gets one from SSH instead of `script`. Device codes and paste-back work from any browser. A login that only comes back to the machine's own `localhost` can't work from the phone, so none of those is used: an agent without a device code or paste-back (OpenCode, custom agents) keeps the command to run there. Codex uses `--device-auth` and Kiro `--use-device-flow` for that reason. In a chat the sheet doesn't open by itself as it does for the phone: the login is a command on the user's computer, so Sign in is tapped first. The sign-in stays on the machine: Locus sees the link, the code and the output, and never the sign-in file.
 
 ### What works in a machine chat without a project
 
@@ -280,6 +280,8 @@ The sheet from [Signing in](#signing-in), with the login running on the machine 
 | Backup and restore | the chat with its machine and folder; without that machine on the new phone it's readable, as for a removed one |
 | Deleting the machine | the confirmation says its agent chats stay but can't go on |
 | Share, search, lock, notifications, voice | as in any agent chat |
+
+Code: `AgentPlace`, `MachineShell`, `MachineAgents` and `MachineFolders` in `core/data/.../acp/`; `AgentPlaces`, `PlaceSheet`, `MachineFolderSheet` and `MachineAgentSheets` in `feature/chat/.../agents/`.
 
 ## When the SSH connection drops
 

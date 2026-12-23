@@ -79,19 +79,22 @@ internal class ChunkStream : InputStream() {
         return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and BYTE
     }
 
-    override fun read(b: ByteArray, off: Int, len: Int): Int {
-        if (len == 0) return 0
-        if (at >= current.size) {
-            val next = chunks.take()
-            // Left in place, so every later read ends too.
-            if (next === END) return -1.also { chunks.put(END) }
-            current = next
-            at = 0
+    override fun read(b: ByteArray, off: Int, len: Int): Int = when {
+        len == 0 -> 0
+        at >= current.size && !next() -> -1
+        else -> minOf(len, current.size - at).also { n ->
+            current.copyInto(b, off, at, at + n)
+            at += n
         }
-        val n = minOf(len, current.size - at)
-        current.copyInto(b, off, at, at + n)
-        at += n
-        return n
+    }
+
+    /** Waits for the next chunk; false at the end, which is left in place so every later read ends too. */
+    private fun next(): Boolean {
+        val chunk = chunks.take()
+        if (chunk === END) return false.also { chunks.put(END) }
+        current = chunk
+        at = 0
+        return true
     }
 
     private companion object {

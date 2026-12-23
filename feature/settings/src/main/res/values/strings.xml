@@ -447,7 +447,7 @@
     <string name="settings_ssh_check">Check host key</string>
     <string name="settings_ssh_remove">Remove machine</string>
     <string name="settings_ssh_remove_title">Remove %1$s?</string>
-    <string name="settings_ssh_remove_message">Its saved key or password and the host key you trusted are deleted from this phone, and the agent can\'t reach it. To use it again, add it again and check its host key.</string>
+    <string name="settings_ssh_remove_message">Its saved key or password and the host key you trusted are deleted from this phone, and the agent can\'t reach it. To use it again, add it again and check its host key. Coding-agent chats that run on it stay readable, but can\'t go on.</string>
 
     <!-- Settings → ChatGPT sign-in -->
     <string name="settings_chatgpt_signin_failed">The sign-in didn\'t finish. Try Continue with ChatGPT again.</string>

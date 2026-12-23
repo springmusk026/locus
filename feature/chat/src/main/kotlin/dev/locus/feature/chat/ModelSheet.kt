@@ -68,8 +68,8 @@ internal fun ModelSheet(
     /** Coding agents to offer (docs/design/unified-agent-chats.md); null where they aren't (Compare, Run with). */
     agents: AgentPickerData? = null,
     agentActions: AgentPickActions? = null,
-    /** An agent's row was tapped, or its Install ([install]). */
-    onAgent: ((agentId: String, install: Boolean) -> Unit)? = null,
+    /** An agent's row was tapped, its Install, or where it runs. */
+    onAgent: ((agentId: String, tap: AgentTap) -> Unit)? = null,
     /** `/acp`: open on Coding agents. */
     agentsFirst: Boolean = false,
     /** The pinned row's thinking chip: the composer's thinking sheet; null where the provider has no effort. */
@@ -135,7 +135,7 @@ internal fun ModelSheet(
         if (planRun) PlanRunSheetHeader()
         val chosenAgent = offeredAgents?.chosenAgent
         when {
-            chosenAgent != null && offeredAgents != null -> CurrentAgentCard(agentPickRows(offeredAgents, "").first { it.id == chosenAgent.spec.id }, offeredAgents.machine)
+            chosenAgent != null && offeredAgents != null -> CurrentAgentCard(agentPickRows(offeredAgents, "").first { it.id == chosenAgent.spec.id }, offeredAgents.where)
             current != null -> CurrentModelCard(current, state.controls, home, onEffort?.takeIf { state.provider?.supportsEffort == true })
         }
         // With no provider and no agents there is nothing to search; the empty state says what to do.
@@ -173,8 +173,9 @@ internal fun ModelSheet(
             val (pickAgent, pickActions) = agentPickPair
             AgentsTab(
                 rows, data, temporary = state.controls.temporary, searching = searching,
-                onPick = { haptics.tick(); pickAgent(it.id, false) },
-                onInstall = { pickAgent(it.id, true) },
+                onPick = { haptics.tick(); pickAgent(it.id, AgentTap.PICK) },
+                onInstall = { pickAgent(it.id, AgentTap.INSTALL) },
+                onPlace = { pickAgent(it.id, AgentTap.PLACE) },
                 actions = pickActions.closing(onDismiss),
             )
             if (searching && rows.count == 0) {

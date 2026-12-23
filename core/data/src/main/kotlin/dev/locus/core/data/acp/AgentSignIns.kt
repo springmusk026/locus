@@ -26,8 +26,6 @@ import javax.inject.Singleton
 /** A sign-in running (or just ended) in Locus's Linux or on an SSH machine, for the sign-in sheet. */
 data class AgentSignIn(
     val agentId: String,
-    /** The machine it runs on; null: the phone. */
-    val hostId: String? = null,
     val phase: Phase = Phase.Starting,
     /** What the command asked for so far: the page, a code to type there, or a code to paste back. */
     val prompt: LoginPrompt = LoginPrompt(),
@@ -37,6 +35,8 @@ data class AgentSignIn(
     val refused: Boolean = false,
     /** The end of the command's output, without colours: shown when it fails. */
     val output: String = "",
+    /** The machine it runs on; null: the phone. */
+    val hostId: String? = null,
 ) {
     sealed interface Phase {
         /** The command is starting and hasn't printed a link yet. */
@@ -150,16 +150,7 @@ class AgentSignIns internal constructor(
     }
 
     /** Whether [spec]'s sign-in is in place in Locus's Linux: true, false, or null when Locus can't tell. */
-    suspend fun signedIn(spec: ExternalAgentSpec): Boolean? = signedIn(launcher, spec.credentialCheck?.let(spec::onPhone))
-
-    private suspend fun signedIn(on: LoginLauncher, check: String?): Boolean? {
-        check ?: return null
-        return when (on.run(check, CHECK_TIMEOUT_MS)) {
-            0 -> true
-            1 -> false
-            else -> null
-        }
-    }
+    suspend fun signedIn(spec: ExternalAgentSpec): Boolean? = credentials(launcher, spec.credentialCheck?.let(spec::onPhone))
 
     /** Starts [spec]'s login, on the phone or on [machine]; a running one for another agent or place is cancelled first. */
     fun start(spec: ExternalAgentSpec, machine: LoginMachine? = null) {
@@ -172,7 +163,7 @@ class AgentSignIns internal constructor(
         synchronized(this) {
             replaced = this.login
             this.login = mine
-            _current.value = AgentSignIn(spec.id, machine?.hostId)
+            _current.value = AgentSignIn(spec.id, hostId = machine?.hostId)
         }
         val key = RUN_KEY + spec.id
         job = scope.launch {
@@ -262,7 +253,7 @@ class AgentSignIns internal constructor(
 
     /** [commands]' login as [mine], its output read by a child of [owner], the sign-in's job (which so ends only once the output has). */
     private suspend fun run(commands: Commands, login: AgentLogin, mine: Login, owner: CoroutineScope) {
-        val signedIn = suspend { signedIn(commands.on, commands.check) }
+        val signedIn = suspend { credentials(commands.on, commands.check) }
         val before = signedIn()
         mine.tty = login.tty
         val p = commands.on.start(commands.login, login.env)
@@ -325,7 +316,6 @@ class AgentSignIns internal constructor(
         /** [AgentSignIn.Phase.Failed]'s message when the 15 minutes ran out (device codes expire then). */
         const val TIMED_OUT = "@@timed-out"
         private const val RUN_KEY = "sign-in:"
-        private const val CHECK_TIMEOUT_MS = 15_000L
         private const val SIGN_OUT_TIMEOUT_MS = 60_000L
         private const val READ_GRACE_MS = 1_000L
 
@@ -339,6 +329,15 @@ class AgentSignIns internal constructor(
         /** Device codes expire in 15 minutes; a sign-in can't outlast them. */
         private const val LIMIT_MS = 15 * 60_000L
     }
+}
+
+private const val CHECK_TIMEOUT_MS = 15_000L
+
+/** Whether [check] finds the sign-in with [on]: true, false, or null when it can't be told. */
+private suspend fun credentials(on: LoginLauncher, check: String?): Boolean? = when (check?.let { on.run(it, CHECK_TIMEOUT_MS) }) {
+    0 -> true
+    1 -> false
+    else -> null
 }
 
 /**

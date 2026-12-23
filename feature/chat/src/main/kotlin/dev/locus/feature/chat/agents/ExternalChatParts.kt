@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import dev.locus.core.data.acp.AttachRefusal
+import dev.locus.core.data.acp.AgentPlace
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalWhere
 import dev.locus.core.designsystem.Banner
@@ -242,12 +243,14 @@ internal fun rememberAgentSwitch(
         }
     }
     // On a computer, the new chat runs there too; on the phone, only agents that run on the phone can.
-    val machine = (header.where as? ExternalWhere.Ssh)?.let { AgentMachine(it.hostId, it.hostLabel, it.cwd) }
+    val where = remember(header.where) {
+        (header.where as? ExternalWhere.Ssh)?.let { AgentWhere(listOf(AgentMachine(it.hostId, it.hostLabel)), fixed = AgentPlace(it.hostId, it.cwd)) } ?: AgentWhere()
+    }
     val switch by rememberUpdatedState(onSwitch)
-    return remember(shortcuts, others, machine) {
+    return remember(shortcuts, others, where) {
         ComposerAgentSlash(
             shortcuts,
-            AgentPickerData(agents = others, machine = machine),
+            AgentPickerData(agents = others, where = where),
             temporary = false,
             onPick = { id, draft -> onTextChange(draft); switch(id, draft) },
             onAcp = { onTextChange("/acp ") },

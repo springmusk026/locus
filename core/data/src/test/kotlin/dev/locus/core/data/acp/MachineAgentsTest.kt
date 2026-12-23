@@ -147,6 +147,12 @@ class MachineAgentsTest {
             assertEquals(243, it.exitCode)
             assertEquals("npm error code EACCES", it.log)
         }
+        // Try again right as the failure shows starts a new one, every time: the last one's job may still be ending.
+        repeat(5) { n ->
+            machines.install("fake", "h1")
+            assertTrue(machines.install.value?.running == true, "try $n")
+            installed()
+        }
         machines.dismissInstall()
         // As `curl … | bash` ends when the download fails.
         use(fake(install = "echo 'curl: (6) Could not resolve host' >&2 | sh"))

@@ -76,7 +76,7 @@ class AgentPlaceTest {
         val g = TestGraph(backgroundScope, settings)
         val file = Part.Attachment("notes.txt", "text/plain", "/tmp/notes.txt", "inbox/notes.txt", 3)
         val id = g.externalAgents.startWith("claude-acp", " read this ", listOf(file), AgentPlace("h1", "/home/sam/app"))
-        assertEquals(ExternalAgents.FirstMessage("read this", listOf(file)), g.externalAgents.takeFirst(id))
+        assertEquals(FirstMessage("read this", listOf(file)), g.externalAgents.takeFirst(id))
         assertNull(g.externalAgents.takeFirst(id))
     }
 }

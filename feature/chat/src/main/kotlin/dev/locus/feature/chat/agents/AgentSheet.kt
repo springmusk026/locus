@@ -59,6 +59,9 @@ internal fun AgentSheet(
     plan: QuotaView? = null,
     now: Long = System.currentTimeMillis(),
     onRefreshQuota: () -> Unit = {},
+    /** The user's machines with the agent's state on each, and opening one. */
+    where: AgentWhere = AgentWhere(),
+    onMachine: (hostId: String) -> Unit = {},
 ) {
     val spec = row.spec
     val (label, _) = statusLabel(row.status)
@@ -84,13 +87,12 @@ internal fun AgentSheet(
         }
         SignInSection(row, onSignIn, onTerminal, onSignOut)
         if (plan != null) PlanSection(spec.name, plan, now, onRefresh = onRefreshQuota, onTerminal = onTerminal)
+        MachinesSection(spec, where, onMachine)
         if (spec.custom) {
             ActionRow(contentPadding = PaddingValues()) {
                 OutlinedButton(onClick = onEdit) { Text(stringResource(R.string.agents_edit)) }
                 CriticalOutlinedButton(stringResource(R.string.agents_remove), onClick = onRemove)
             }
-        } else {
-            ComputerSection(spec)
         }
     }
 }
@@ -213,19 +215,6 @@ internal fun signInMode(row: AgentRow): SignInMode? {
         spec.login != null -> SignInMode.SHEET
         else -> SignInMode.TERMINAL
     }
-}
-
-/** On a computer: install and sign in there, then chat over the project's SSH link. */
-@Composable
-private fun ComputerSection(spec: ExternalAgentSpec) {
-    SectionLabel(stringResource(R.string.agents_on_computer))
-    SupportingText(stringResource(R.string.agents_computer_body), style = LocusType.rowSupporting)
-    CommandBlock(spec.desktopInstall)
-    spec.desktopSignIn?.let { cmd ->
-        SupportingText(stringResource(R.string.agents_computer_sign_in))
-        CommandBlock(cmd)
-    }
-    SupportingText(stringResource(R.string.agents_checked_against, spec.source))
 }
 
 @Composable

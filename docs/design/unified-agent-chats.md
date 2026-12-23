@@ -101,7 +101,7 @@ Tests: `ListedChatsSqlTest` (the three queries on a real SQLite), `AgentChatsLis
 - `AgentPickerTest`: the tab (shown, which tab opens, grouping and order), search, `/acp` first, the nowhere state, `agentAccess`, Install, `agentStep`, and `agentPickerData`.
 - `AgentSlashTest`: words, slugs, collisions, and every match form, including in an agent chat.
 - `AgentPickFlowTest`: conversion from `ChatViewModel`, a chat with history, a temporary chat, and home's agent pick and start.
-- `AgentPickerScreenshots`: the card in each state, linked, Linux missing, nowhere, temporary, the home pill, the `/` lists in a Locus chat, `/acp` in an agent chat, the adopted chat's "Use Locus instead", and the Where sheet.
+- `AgentPickerScreenshots`: the card in each state, linked, Linux missing, nowhere, temporary, the home pill, the `/` lists in a Locus chat, `/acp` in an agent chat, the adopted chat's "Use Locus instead", and the sheet that asks where (`PlaceSheet`).
 
 ## 5. Phase 4: one frame (built 2026-12-16)
 

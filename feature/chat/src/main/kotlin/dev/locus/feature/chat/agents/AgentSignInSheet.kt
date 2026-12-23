@@ -4,9 +4,9 @@ import androidx.compose.runtime.Composable
 import dev.locus.core.data.acp.AgentSignIn
 import dev.locus.core.data.acp.ExternalAgentSpec
 
-/** The sign-in sheet from the Agents list; [start] (a project id and `|`) starts the chat once signed in. */
+/** The sign-in sheet from the Agents list; [start] starts the chat on the phone once signed in. */
 @Composable
-internal fun AgentSignInSheet(spec: ExternalAgentSpec, start: String?, signIn: AgentSignIn?, actions: AgentsActions, close: () -> Unit) {
+internal fun AgentSignInSheet(spec: ExternalAgentSpec, start: PlaceChoice?, signIn: AgentSignIn?, actions: AgentsActions, close: () -> Unit) {
     val base = actions.signIn(spec.id)
     SignInSheet(
         spec,
@@ -20,7 +20,7 @@ internal fun AgentSignInSheet(spec: ExternalAgentSpec, start: String?, signIn: A
             onSignedIn = {
                 base.onDismiss()
                 close()
-                start?.let { actions.onStart(spec.id, it.substringBefore('|').ifEmpty { null }, null) }
+                start?.let { actions.onStart(spec.id, it) }
             },
             onTerminal = { command -> close(); base.onTerminal(command) },
         ),

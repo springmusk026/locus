@@ -208,6 +208,7 @@ private fun externalActions(
         onTerminal = onOpenTerminal,
     ),
     onInstall = viewModel::install,
+    onCancelInstall = { viewModel.cancelInstall() },
     onDismissInstall = { viewModel.dismissInstall() },
     onOpenTerminal = onOpenTerminal,
     onOpenLinux = onOpenLinux,
@@ -300,7 +301,7 @@ internal fun ExternalChatScreen(
     val shown = remember(state) { state.forScreen() }
     var text by rememberSaveable { mutableStateOf(initialText) }
     val setText = { t: String -> text = t; actions.onDraftChange(t) }
-    val ui = rememberExternalUi(shown, signInSheet, initialOutput, initialUsage, chrome.focusMessageId)
+    val ui = rememberExternalUi(shown, header, signInSheet, initialOutput, initialUsage, chrome.focusMessageId)
     val edit = rememberQueueEdit()
     val plan = header?.let { h -> quotaView(h.spec, (h.where as? ExternalWhere.Ssh)?.hostLabel, quota) }
     val rows = remember(shown.transcript, shown.phase, shown.unsent, shown.queue, shown.queueHeld, shown.steering, shown.permissions, shown.questions, changed, receipts) {

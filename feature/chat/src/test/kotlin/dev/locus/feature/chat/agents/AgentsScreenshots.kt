@@ -4,6 +4,12 @@ import dev.locus.core.data.acp.AcpSessionInfo
 import dev.locus.core.data.acp.AgentCatalog
 import dev.locus.core.data.acp.AgentInstall
 import dev.locus.core.data.acp.AgentPhoneStatus
+import dev.locus.core.data.acp.AgentPlace
+import dev.locus.core.data.acp.AgentSignIn
+import dev.locus.core.data.acp.LoginPrompt
+import dev.locus.core.data.acp.MachineAgent
+import dev.locus.core.data.acp.MachineAgentState
+import dev.locus.core.data.acp.MachineFolder
 import dev.locus.core.data.acp.ExternalAgentSpec
 import dev.locus.core.model.CustomAgent
 import dev.locus.core.model.MemoryScope
@@ -40,9 +46,90 @@ class AgentsScreenshots : ScreenshotTest() {
         ),
         projects = listOf(garden, notes),
         machines = mapOf("p1" to AgentMachine("h1", "mac-mini", "/Users/sam/garden-app")),
+        where = mapOf(
+            null to machines(),
+            "p1" to machines(linked = "/Users/sam/garden-app"),
+        ),
         explained = true,
         loaded = true,
     )
+
+    /** Two machines and one whose host key isn't confirmed; Claude is ready on the first, Codex needs setting up there. */
+    private fun machines(linked: String? = null) = AgentWhere(
+        machines = listOf(AgentMachine("h1", "mac-mini", linked), AgentMachine("h2", "build-server"), AgentMachine("h3", "nas", confirmed = false)),
+        recents = mapOf("h1" to listOf("/Users/sam/work/billing")),
+        last = mapOf("codex-acp" to AgentPlace("h1", "/Users/sam/work/billing")),
+        states = mapOf(
+            MachineAgent("claude-acp", "h1") to MachineAgentState(MachineAgentState.Status.READY),
+            MachineAgent("claude-acp", "h2") to MachineAgentState(MachineAgentState.Status.UNREACHABLE, message = "Couldn't connect to build-server (192.0.2.10:22): connection timed out."),
+        ),
+    )
+
+    private fun onMachine(status: MachineAgentState.Status?, id: String = "codex-acp", message: String = "", denied: Boolean = false): AgentsUiState {
+        val seen = mapOf(MachineAgent(id, "h1") to MachineAgentState(status, checking = status == null, message = message))
+        return state.copy(where = mapOf(null to machines().copy(states = seen)), deniedIn = if (denied) setOf(null) else emptySet())
+    }
+
+    @Test
+    fun machineMissing() = snap("agents-machine-not-installed", heightDp = 800, variants = two + Variant.Font200) {
+        AgentsScreen(onMachine(MachineAgentState.Status.NOT_INSTALLED), null, null, AgentsActions(), initialSheet = "machine:codex-acp:h1")
+    }
+
+    @Test
+    fun machineSignIn() = snap("agents-machine-needs-sign-in", heightDp = 800, variants = two) {
+        AgentsScreen(onMachine(MachineAgentState.Status.NEEDS_SIGN_IN), null, null, AgentsActions(), initialSheet = "machine:codex-acp:h1")
+    }
+
+    @Test
+    fun machineReady() = snap("agents-machine-ready", heightDp = 800, variants = two) {
+        AgentsScreen(onMachine(MachineAgentState.Status.READY), null, null, AgentsActions(), initialSheet = "machine:codex-acp:h1")
+    }
+
+    @Test
+    fun machineRefused() = snap("agents-machine-refused", heightDp = 800, variants = two) {
+        AgentsScreen(onMachine(MachineAgentState.Status.REFUSED, message = "mac-mini rejected the login for sam."), null, null, AgentsActions(), initialSheet = "machine:codex-acp:h1")
+    }
+
+    @Test
+    fun machineDenied() = snap("agents-machine-denied", heightDp = 1000, variants = two + Variant.Font200) {
+        AgentsScreen(onMachine(null, denied = true), null, null, AgentsActions(), initialSheet = "machine:codex-acp:h1")
+    }
+
+    @Test
+    fun machineInstalling() = snap("agents-machine-installing", heightDp = 900, variants = two) {
+        AgentsScreen(state, null, null, AgentsActions(), machineInstall = AgentInstall("codex-acp", 1, 1, "npm http fetch GET 200 https://registry.npmjs.org/@agentclientprotocol%2fcodex-acp 312ms", hostId = "h1"))
+    }
+
+    @Test
+    fun machineInstallFailed() = snap("agents-machine-install-failed", heightDp = 1100, variants = two + Variant.Font200) {
+        val log = "npm error code EACCES\nnpm error syscall mkdir\nnpm error path /usr/local/lib/node_modules/@agentclientprotocol\nnpm error errno -13"
+        AgentsScreen(state, null, null, AgentsActions(), machineInstall = AgentInstall("codex-acp", 1, 1, log, AgentInstall.Result.FAILED, exitCode = 243, hostId = "h1"))
+    }
+
+    @Test
+    fun machineInstallStopped() = snap("agents-machine-install-stopped", heightDp = 900, variants = two) {
+        AgentsScreen(state, null, null, AgentsActions(), machineInstall = AgentInstall("codex-acp", 1, 1, "", AgentInstall.Result.CANCELLED, hostId = "h1", mayStillRun = true))
+    }
+
+    @Test
+    fun machineSignInSheet() = snap("agents-machine-sign-in", heightDp = 900, variants = two) {
+        val prompt = LoginPrompt(url = "https://auth.openai.com/codex/device", code = "ABCD-12345")
+        AgentsScreen(
+            onMachine(MachineAgentState.Status.NEEDS_SIGN_IN), null, null, AgentsActions(), initialSheet = "machinesignin:codex-acp:h1",
+            signIn = AgentSignIn("codex-acp", AgentSignIn.Phase.Waiting, prompt, hostId = "h1"),
+        )
+    }
+
+    @Test
+    fun folders() = snap("agents-machine-folders", heightDp = 1000, variants = two + Variant.Font200) {
+        val folder = MachineFolder("/Users/sam", listOf("Desktop", "Documents", "garden-app", "work", ".config"), home = true)
+        MachineFolderSheet(AgentMachine("h1", "mac-mini"), FolderUi(folder, loading = false), {}, {}, {}, {})
+    }
+
+    @Test
+    fun foldersFailed() = snap("agents-machine-folders-failed", heightDp = 700, variants = two) {
+        MachineFolderSheet(AgentMachine("h1", "mac-mini"), FolderUi(null, loading = false, error = "The host key of mac-mini isn't the one you confirmed.", refused = true), {}, {}, {}, {})
+    }
 
     @Test
     fun list() = snap("agents-list", heightDp = 1500) { AgentsScreen(state, null, null, AgentsActions()) }

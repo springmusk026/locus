@@ -455,7 +455,7 @@
     <string name="settings_ssh_check">Verificar chave de host</string>
     <string name="settings_ssh_remove">Remover máquina</string>
     <string name="settings_ssh_remove_title">Remover %1$s?</string>
-    <string name="settings_ssh_remove_message">A chave ou senha salva e a chave de host em que você confiou são excluídas deste telefone, e o agente não poderá acessá-la. Para usá-la de novo, adicione-a outra vez e verifique a chave de host.</string>
+    <string name="settings_ssh_remove_message">A chave ou senha salva e a chave de host em que você confiou são excluídas deste telefone, e o agente não poderá acessá-la. Para usá-la de novo, adicione-a outra vez e verifique a chave de host. Os chats de agentes de programação que rodam nela continuam legíveis, mas não podem continuar.</string>
 
     <!-- Settings → ChatGPT sign-in -->
     <string name="settings_chatgpt_signin_failed">O login não foi concluído. Tente Continuar com o ChatGPT de novo.</string>
