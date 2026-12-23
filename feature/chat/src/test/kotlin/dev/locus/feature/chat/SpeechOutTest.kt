@@ -5,15 +5,23 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.ResolveInfo
 import android.content.pm.ServiceInfo
+import android.media.AudioManager
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.data.speech.SpeechPlayer
+import dev.locus.core.llm.SpeechException
+import dev.locus.core.llm.SpeechProblem
+import dev.locus.core.model.OwnVoice
+import dev.locus.core.model.VoiceSettings
 import dev.locus.feature.chat.voice.SystemMouth
 import dev.locus.feature.chat.voice.VoiceWords
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Before
@@ -24,7 +32,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowTextToSpeech
 import java.util.Locale
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -99,7 +109,54 @@ class SpeechOutTest {
         scope.cancel()
     }
 
+    /** The own voice ([OwnSpeech]) in Read aloud: a call takes the sound away, and what it couldn't say the system's voice does. */
+    @Test
+    fun `read aloud with the own voice stops when audio focus is lost, and hands a failure to the system's voice`() {
+        // The main thread, as on the screen.
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        var silenced = false
+        var fails = false
+        var playing = false
+        val player = object : SpeechPlayer {
+            override suspend fun play(audio: ByteArray, rate: Float) = try { playing = true; awaitCancellation() } finally { silenced = true }
+        }
+        val own = OwnSpeech({ _, _ ->
+            if (fails) throw SpeechException(SpeechProblem.NETWORK)
+            ByteArray(0)
+        }, player) {}
+        own.settings = VoiceSettings(own = OwnVoice(on = true, providerId = "s", model = "m"))
+        val readAloud = ReadAloud(context, scope, own) { error(it) }
+        val audio = shadowOf(context.getSystemService(AudioManager::class.java))
+
+        readAloud.start("r1", "Hello there.")
+        waitFor { playing }
+        assertEquals("r1", readAloud.reading)
+        audio.lastAudioFocusRequest.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertNull(readAloud.reading)
+        waitFor { silenced }
+
+        readAloud.start("r2", "Hello there.")
+        // At once: also while its text is still being prepared.
+        readAloud.leftScreen()
+        assertNull(readAloud.reading)
+
+        fails = true
+        readAloud.start("r3", "The password is `hunter2`. Bye.")
+        waitFor { ShadowTextToSpeech.getLastTextToSpeechInstance() != null }
+        val tts = ShadowTextToSpeech.getLastTextToSpeechInstance()
+        shadowOf(tts).onInitListener.onInit(TextToSpeech.SUCCESS)
+        waitFor { spoken(tts).isNotEmpty() }
+        assertEquals(listOf("The password is a secret. Bye."), spoken(tts))
+        readAloud.shutdown()
+        scope.cancel()
+    }
+
+    private fun waitFor(done: () -> Boolean) = runBlocking {
+        withTimeout(WAIT_MS) { while (!done()) { shadowOf(Looper.getMainLooper()).idle(); delay(POLL_MS) } }
+    }
+
     private companion object {
+        const val POLL_MS = 5L
         const val WAIT_MS = 30_000L
     }
 }

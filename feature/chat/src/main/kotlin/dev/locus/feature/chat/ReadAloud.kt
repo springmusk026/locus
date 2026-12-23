@@ -25,10 +25,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.model.VoiceSettings
+import dev.locus.feature.chat.voice.VoiceFocus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,18 +43,27 @@ import java.util.Locale
 import kotlin.coroutines.resume
 
 /**
- * Reads replies aloud with the system's text-to-speech engine (no extra library; the engine decides
- * whether it needs the network). One reply at a time: starting another, [stop], or leaving the chat
- * ([shutdown]) stops it. [reading] is the key of the reply being read, for the "Reading…" state.
+ * Reads replies aloud with the user's own voice ([own]) when it's on, else with the system's text-to-speech engine (no
+ * extra library; the engine decides whether it needs the network). One reply at a time: starting another, [stop], or leaving the
+ * chat ([shutdown]) stops it. [reading] is the key of the reply being read, for the "Reading…" state.
  */
 @Stable
-internal class ReadAloud(private val context: Context, private val scope: CoroutineScope, private val report: (String) -> Unit) {
+internal class ReadAloud(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val own: OwnSpeech? = null,
+    private val report: (String) -> Unit,
+) {
 
     var reading by mutableStateOf<String?>(null)
         private set
 
     /** Speed from Settings → Voice; 1.0 is the engine's normal speed. */
     var rate: Float = 1f
+
+    /** Held only while the own voice reads: a call or another app's sound stops it. The system's voice reads as it always did. */
+    private val focus by lazy { VoiceFocus(context) { stop() } }
+    private var ownReading = false
 
     private var tts: TextToSpeech? = null
     private var job: Job? = null
@@ -67,14 +80,17 @@ internal class ReadAloud(private val context: Context, private val scope: Corout
         stop()
         val id = ++session
         reading = key
+        // From the start, so leaving the screen while the text is prepared stops it too.
+        ownReading = own?.on == true
         job = scope.launch {
+            val words = speechWords(context.resources)
+            val rest = if (own != null && ownReading) readOwn(own, prepared(markdown, words), words.secret) ?: return@launch finish(id) else null
             val engine = engine()
             if (engine == null) return@launch fail(id, context.getString(R.string.chat_readaloud_no_engine))
-            val words = speechWords(context.resources)
             // Cleaned here too, so the language is guessed from what will be said (SpeechOut cleans it again, a no-op).
-            val text = withContext(Dispatchers.Default) { SpeechSecrets.clean(SpeechText.prepare(markdown, words), words.secret) }
+            val text = rest ?: prepared(markdown, words)
             if (text.isBlank()) return@launch finish(id)
-            val guessed = withContext(Dispatchers.Default) { guessLanguage(text) }
+            val guessed = withContext(Dispatchers.Default) { guessLanguage(context, text) }
             val device = context.resources.configuration.locales[0] ?: Locale.getDefault()
             val locale = listOfNotNull(guessed, device).firstOrNull { engine.isLanguageAvailable(it) >= TextToSpeech.LANG_AVAILABLE }
             if (locale == null || engine.setLanguage(locale) < TextToSpeech.LANG_AVAILABLE) {
@@ -86,10 +102,35 @@ internal class ReadAloud(private val context: Context, private val scope: Corout
         }
     }
 
+    private suspend fun prepared(markdown: String, words: SpeechWords): String =
+        withContext(Dispatchers.Default) { SpeechSecrets.clean(SpeechText.prepare(markdown, words), words.secret) }
+
+    /** Reads [text] with the own voice; what's left for the system's, or null when all was read ([OwnSpeech.say]). */
+    private suspend fun readOwn(own: OwnSpeech, text: String, secret: String): String? {
+        focus.request()
+        return own.say(text, secret).also { ownDone() }
+    }
+
+    /** The own voice is done or was stopped (by [stop], at once: a cancelled read would do it after the next one began). */
+    private fun ownDone() {
+        if (!ownReading) return
+        ownReading = false
+        focus.abandon()
+    }
+
+    /**
+     * Locus left the screen: Android 17 lets it start no sound from there without a service, so the own voice stops
+     * rather than go on paying for speech nobody hears. The system's voice plays in the engine's app and goes on.
+     */
+    fun leftScreen() {
+        if (ownReading) stop()
+    }
+
     fun stop() {
         session++
         job?.cancel()
         job = null
+        ownDone()
         lastUtterance = null
         tts?.stop()
         reading = null
@@ -152,28 +193,36 @@ internal class ReadAloud(private val context: Context, private val scope: Corout
         tts = engine
         return engine
     }
-
-    /** The reply's language when the system can tell with some confidence (Android 10+); else null. */
-    private fun guessLanguage(text: String): Locale? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
-        return runCatching {
-            val classifier = context.getSystemService(TextClassificationManager::class.java)?.textClassifier ?: return null
-            val result = classifier.detectLanguage(TextLanguage.Request.Builder(text.take(1_000)).build())
-            if (result.localeHypothesisCount == 0) return null
-            val best = result.getLocale(0)
-            if (result.getConfidenceScore(best) < 0.7f) null else Locale.forLanguageTag(best.toLanguageTag())
-        }.getOrNull()
-    }
 }
 
-/** A [ReadAloud] for this screen; released when the screen leaves composition. Errors show as a toast. */
+/** Below this the system is guessing. */
+private const val SURE = 0.7f
+
+/** Enough of a reply to tell its language. */
+private const val SAMPLE = 1_000
+
+/** The reply's language when the system can tell with some confidence (Android 10+); else null. */
+private fun guessLanguage(context: Context, text: String): Locale? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+    return runCatching {
+        context.getSystemService(TextClassificationManager::class.java)?.textClassifier
+            ?.detectLanguage(TextLanguage.Request.Builder(text.take(SAMPLE)).build())
+            ?.takeIf { it.localeHypothesisCount > 0 && it.getConfidenceScore(it.getLocale(0)) >= SURE }
+            ?.let { Locale.forLanguageTag(it.getLocale(0).toLanguageTag()) }
+    }.getOrNull()
+}
+
+/** A [ReadAloud] for this screen, with [voice]'s speed and voice; released when the screen leaves composition. */
 @Composable
-internal fun rememberReadAloud(): ReadAloud {
+internal fun rememberReadAloud(voice: VoiceSettings): ReadAloud {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val feedback = Locus.feedback
-    val readAloud = remember { ReadAloud(context, scope) { feedback.show(it, Tone.Critical) } }
+    val own = rememberOwnSpeech(voice)
+    val readAloud = remember { ReadAloud(context, scope, own) { feedback.show(it, Tone.Critical) } }
+    readAloud.rate = voice.rate
     DisposableEffect(readAloud) { onDispose { readAloud.shutdown() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { readAloud.leftScreen() }
     return readAloud
 }
 

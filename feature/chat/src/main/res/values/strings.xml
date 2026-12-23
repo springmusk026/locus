@@ -2925,4 +2925,5 @@
     <string name="chat_projecteditor_delete_backups">Its chats keep its backup models setting. Its scheduled tasks will use your usual backup models.</string>
     <string name="chat_backup_change_project">You can change it in the project\'s settings.</string>
     <string name="chat_backup_change_chat">You can change it in this chat\'s options.</string>
+    <string name="chat_own_voice_failed">%1$s Using the phone\'s voice.</string>
 </resources>

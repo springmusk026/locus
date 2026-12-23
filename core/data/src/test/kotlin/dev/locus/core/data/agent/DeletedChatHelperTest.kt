@@ -125,6 +125,88 @@ class DeletedChatHelperTest {
         assertEquals(emptyList<String>(), File(g.workspace.base, "helpers").list().orEmpty().filter { it.endsWith(".md") })
     }
 
+    /** Where a background helper's end is held while its chat is deleted. */
+    private enum class Held { BEFORE_ITS_REPORT_IS_SAVED, AFTER_IT_IS_SAVED, NOWHERE }
+
+    /** Runs a background helper to its end, held at [held] while [delete] deletes the chat; then nothing of it may be left. */
+    private fun deletedWhile(held: Held, delete: suspend (TestGraph, String) -> Unit) = runTest {
+        val g = TestGraph(backgroundScope, settings)
+        g.http = { request ->
+            val sent = if (request.url.host == "llm.test") body(request) else ""
+            when {
+                sent.isEmpty() -> respond("", HttpStatusCode.NotFound)
+                "\"tool_call_id\":\"s1\"" in sent -> awaitCancellation()
+                RIDDLE in sent && "agent_spawn" !in sent.substringAfter(RIDDLE).substringBefore("\"tools\"") -> sse(ScriptedProvider.text("Take the goat first."))
+                else -> sse(spawn)
+            }
+        }
+        val chat = g.conversations.create(ScriptedProvider.config.id).id
+        g.runner
+        runCurrent()
+        val reached = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val real = g.subagents.parent!!
+        g.subagents.parent = object : SubagentParent by real {
+            override suspend fun keepReport(state: dev.locus.core.agent.tools.SubagentState, report: String): Boolean {
+                if (held == Held.BEFORE_ITS_REPORT_IS_SAVED) hold()
+                return real.keepReport(state, report).also { if (held != Held.BEFORE_ITS_REPORT_IS_SAVED) hold() }
+            }
+
+            private suspend fun hold() {
+                reached.complete(Unit)
+                if (held != Held.NOWHERE) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { release.await() }
+            }
+        }
+        g.runner.send(chat, "solve the riddle")
+        withContext(Dispatchers.Default) { withTimeoutOrNull(10_000) { while (!reached.isCompleted) delay(10) } }
+        runCurrent()
+        assertTrue(reached.isCompleted, "the helper is saving its report")
+        val helper = g.conversations.helpers(chat).single().id
+
+        val deleting = async { delete(g, chat) }
+        runCurrent()
+        advanceTimeBy(3 * FORGET_WAIT_MS)
+        runCurrent()
+        assertTrue(deleting.isCompleted)
+        release.complete(Unit)
+        withContext(Dispatchers.Default) { withTimeoutOrNull(10_000) { while (g.subagents.engine.activeCount > 0) delay(10) } }
+        runCurrent()
+
+        assertEquals(0, g.subagents.engine.activeCount)
+        assertTrue(g.database.conversationRows.none { it.id == chat || it.id == helper })
+        assertTrue(g.database.messageRows.none { it.conversationId == chat || it.conversationId == helper })
+        assertEquals(emptyList<String>(), File(g.context.noBackupFilesDir, "helper-reports").list().orEmpty().toList(), "$held")
+    }
+
+    private val byTheUser: suspend (TestGraph, String) -> Unit = { g, chat ->
+        g.runner.forget(chat)
+        g.conversations.delete(chat)
+    }
+
+    /** As retention deletes run chats: the rows first, then what the runner holds, if it says it holds anything. */
+    private val byRetention: suspend (TestGraph, String) -> Unit = { g, chat ->
+        g.conversations.delete(chat)
+        if (g.runner.knows(chat)) g.runner.forget(chat)
+    }
+
+    @Test
+    fun `deleted before the helper's report is saved`() = deletedWhile(Held.BEFORE_ITS_REPORT_IS_SAVED, byTheUser)
+
+    @Test
+    fun `deleted right after the helper's report was saved`() = deletedWhile(Held.AFTER_IT_IS_SAVED, byTheUser)
+
+    @Test
+    fun `deleted once the helper has ended, its report waiting for the chat`() = deletedWhile(Held.NOWHERE, byTheUser)
+
+    @Test
+    fun `retention deletes the rows before the helper's report is saved`() = deletedWhile(Held.BEFORE_ITS_REPORT_IS_SAVED, byRetention)
+
+    @Test
+    fun `retention deletes the rows right after the helper's report was saved`() = deletedWhile(Held.AFTER_IT_IS_SAVED, byRetention)
+
+    @Test
+    fun `retention deletes the rows once the helper has ended`() = deletedWhile(Held.NOWHERE, byRetention)
+
     @Test
     fun `a chat deleted between the store's check and its insert gets no row, and the write fails nothing`() = runTest {
         val g = TestGraph(backgroundScope)

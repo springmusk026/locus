@@ -38,6 +38,8 @@ internal data class PrivacyMap(
     val updates: UpdatesDestination?,
     /** Where Report on a reply sends (`-Plocus.reportUrl`); null when this build sends no reports. */
     val reports: String? = null,
+    /** The provider that reads replies aloud (Settings → Voice), or null: the phone's voice does. */
+    val voice: ProviderConfig? = null,
 )
 
 /** A model provider: [host] is null for one that runs on this phone. [proxy] is "host:port" when its requests go through one. */
@@ -151,6 +153,7 @@ internal fun privacyMap(
     customAgents = settings.customAgents.map { it.name },
     updates = if (playUpdates) UpdatesDestination.PlayInApp else updates?.let(::updatesDestination),
     reports = reportHost,
+    voice = settings.voice.own.takeIf { it.ready }?.providerIn(settings.providers),
 )
 
 /** Every provider, the default first, then as Settings → Models lists them. */

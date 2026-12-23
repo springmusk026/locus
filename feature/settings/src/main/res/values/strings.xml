@@ -1801,4 +1801,24 @@
     <string name="settings_privacy_backup_same_only">Backup in %1$s only for chats on %2$s</string>
     <string name="settings_models_backup_scope">Projects and chats can turn these off or limit them.</string>
     <string name="settings_models_backup_scope_count">Limited now in %1$s.</string>
+    <string name="settings_voice_own_section">Voice</string>
+    <string name="settings_voice_phone_title">The phone\'s voice</string>
+    <string name="settings_voice_phone_subtitle">The voice and engine set above.</string>
+    <string name="settings_voice_own_title">Your own voice</string>
+    <string name="settings_voice_own_subtitle">An AI-generated voice from a provider you added, with your key. Replies read aloud are sent to that provider, and it may charge you for them.</string>
+    <string name="settings_voice_own_provider">Provider</string>
+    <string name="settings_voice_own_add">Add a provider or speech server</string>
+    <string name="settings_voice_own_provider_note">Any service or server of your own that offers speech in OpenAI\'s format (/audio/speech). Not every provider does.</string>
+    <string name="settings_voice_own_model">Speech model</string>
+    <string name="settings_voice_own_model_note">Its ID, as the provider writes it.</string>
+    <string name="settings_voice_own_name">Voice name</string>
+    <string name="settings_voice_own_name_note">From the provider\'s list of voices. Leave it empty if the model has only one.</string>
+    <string name="settings_voice_own_note">Used by Read aloud and voice mode, in coding-agent chats too. Chats on a model on this phone always use the phone\'s voice. Passwords and keys Locus recognizes are taken out first. If the voice fails, the phone\'s goes on. Locus can\'t see what speech costs, so it isn\'t in Insights or budgets; check your provider.</string>
+    <string name="settings_voice_sample">Play a sample</string>
+    <string name="settings_voice_sample_stop">Stop</string>
+    <string name="settings_voice_sample_text">Hello. This is how Locus sounds with this voice.</string>
+    <string name="settings_voice_sample_incomplete">Choose a provider and enter its speech model to try it.</string>
+    <string name="settings_voice_sample_played">The voice works.</string>
+    <string name="settings_privacy_own_voice_title">Replies read aloud</string>
+    <string name="settings_privacy_own_voice_body">Read aloud and voice mode send what they say to %1$s (%2$s) to be spoken, without the passwords and keys Locus recognizes. Chats on a model on this phone don\'t.</string>
 </resources>

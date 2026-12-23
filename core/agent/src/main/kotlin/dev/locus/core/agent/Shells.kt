@@ -43,9 +43,16 @@ internal object Shells {
     /** `find … -exec prog … \;` runs prog. */
     fun find(args: List<String>, depth: Int): NetworkCommand.Reach? {
         val at = args.indexOfFirst { it in FIND_EXEC }
-        if (at < 0) return null
-        val rest = args.drop(at + 1)
-        return NetworkCommand.best(listOf(NetworkCommand.program(rest.takeWhile { it != ";" && it != "+" }, depth + 1), find(rest, depth + 1)))
+        return when {
+            at < 0 -> null
+            // Every command from here on is too deep to read, so reading the rest can't change the answer: it only
+            // took minutes for a long line of `-exec find . -exec find . …`.
+            depth >= NetworkCommand.MAX_DEPTH -> NetworkCommand.UNREADABLE
+            else -> {
+                val rest = args.drop(at + 1)
+                NetworkCommand.best(listOf(NetworkCommand.program(rest.takeWhile { it != ";" && it != "+" }, depth + 1), find(rest, depth + 1)))
+            }
+        }
     }
 
     private val SHELL_C = Regex("-[A-Za-z]*c[A-Za-z]*")

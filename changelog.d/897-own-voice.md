@@ -1,0 +1,2 @@
+### Added
+- **Read aloud and voice mode can use your own voice.** Under Settings → Voice you can choose a speech model from a provider you've added, or your own speech server, if it offers speech in OpenAI's format. Play a sample to check it. Replies read aloud are then sent to that provider, which may charge for them, so it's off until you turn it on. If it fails, the phone's voice goes on. Chats on a model on this phone always use the phone's voice. (#897)

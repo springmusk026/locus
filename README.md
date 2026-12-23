@@ -107,7 +107,7 @@ Locus gives a capable model hands on your phone: a Linux shell, a browser you ca
 
 ### On the phone
 
-- **Voice mode:** a hands-free conversation with the same tools and approvals, using Android's speech services and keeping no audio ([voice mode](docs/design/voice-mode.md)).
+- **Voice mode:** a hands-free conversation with the same tools and approvals, using Android's speech services and keeping no audio; replies can be spoken by your own voice model instead ([voice mode](docs/design/voice-mode.md)).
 - **Ways in:** launcher and Direct Share shortcuts, a quick settings tile, Locus in the text-selection menu (rewrite, fix grammar, shorten, translate or ask about the selection; [everyday tools](docs/design/everyday-tools.md)), the default assistant role, and opt-in automation intents for Tasker and Automate ([Android bridge](docs/design/android-bridge.md)).
 - **Home-screen widgets:** a status widget with what Locus is doing and the latest scheduled-task result (also the next run, sized to fit), and a usage widget with today's spend or tokens and the last seven days ([widgets](docs/design/android-bridge.md#the-widget)).
 - **Your language:** Locus's screens are in English, Spanish, Portuguese (Brazil) and Simplified Chinese. Settings → Language picks one for Locus alone (Android 13 and later; older phones follow the phone's language). What the model reads stays English, and it answers in the language you write in ([localization](docs/design/localization.md)).
@@ -239,7 +239,7 @@ Near-term focus, from [docs/ROADMAP.md](docs/ROADMAP.md):
 
 - **Reliability:** scheduled tasks, backups and rewinds that survive crashes and other apps, and Codex commands on the phone.
 - **Phone checks** for everything marked "not yet tried on the phone" in [STATE.md](docs/STATE.md#tested-on-the-phone-vs-not-yet).
-- **More control:** your own fields in a provider's requests, your own voice model, and other small settings that are missing today.
+- **More control:** your own fields in a provider's requests, and other small settings that are missing today.
 - **Faster start and a smaller app.**
 - **Distribution:** Google Play's closed test, then production once it has enough testers; an F-Droid resubmission once Locus meets its age requirement.
 - **Stronger Linux isolation**, researched in [Linux isolation](docs/design/linux-isolation.md).

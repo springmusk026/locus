@@ -153,7 +153,7 @@ object NetworkCommand {
         else -> Subcommands.reach(name, label, args)
     }
 
-    private const val MAX_DEPTH = 8
+    internal const val MAX_DEPTH = 8
 
     /** Longer than any command a person would read on a card (64 KB). */
     private const val MAX_LENGTH = 64 * 1024

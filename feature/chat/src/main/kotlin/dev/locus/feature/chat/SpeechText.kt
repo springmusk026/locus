@@ -190,6 +190,6 @@ internal object SpeechText {
     private val SPACES = Regex("[ \\t]+")
     private val BLANKS = Regex("\\n{3,}")
     private val PARAGRAPH = Regex("\\n+")
-    private val SENTENCE_END = Regex("(?<=[.!?…])\\s+")
+    private val SENTENCE_END = Regex("(?<=[.!?…])\\s+|(?<=[。！？])")
     private val SENTENCE_STOP = Regex("[.!?…](?=\\s|$)")
 }

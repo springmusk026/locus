@@ -1717,4 +1717,24 @@
     <string name="settings_privacy_backup_same_only">在%1$s中，仅作为使用%2$s的对话的备用模型</string>
     <string name="settings_models_backup_scope">项目和对话可以关闭或限制这些备用模型。</string>
     <string name="settings_models_backup_scope_count">目前在%1$s中受限。</string>
+    <string name="settings_voice_own_section">语音</string>
+    <string name="settings_voice_phone_title">手机的语音</string>
+    <string name="settings_voice_phone_subtitle">使用上方设置的语音和引擎。</string>
+    <string name="settings_voice_own_title">你自己的语音</string>
+    <string name="settings_voice_own_subtitle">由你添加的提供商通过你的密钥生成的 AI 语音。朗读的回复会发送给该提供商，并可能产生费用。</string>
+    <string name="settings_voice_own_provider">提供商</string>
+    <string name="settings_voice_own_add">添加提供商或语音服务器</string>
+    <string name="settings_voice_own_provider_note">任何以 OpenAI 格式（/audio/speech）提供语音的服务或你自己的服务器。并非所有提供商都支持。</string>
+    <string name="settings_voice_own_model">语音模型</string>
+    <string name="settings_voice_own_model_note">模型 ID，与提供商的写法一致。</string>
+    <string name="settings_voice_own_name">语音名称</string>
+    <string name="settings_voice_own_name_note">来自提供商的语音列表。如果模型只有一种语音，请留空。</string>
+    <string name="settings_voice_own_note">用于朗读和语音模式，也包括编程智能体聊天。使用本机模型的聊天始终使用手机的语音。Locus 能识别的密码和密钥会先被移除。如果语音失败，会由手机的语音继续。Locus 无法得知语音费用，因此不计入统计和预算；请向提供商查询。</string>
+    <string name="settings_voice_sample">播放示例</string>
+    <string name="settings_voice_sample_stop">停止</string>
+    <string name="settings_voice_sample_text">你好。这就是 Locus 使用此语音的效果。</string>
+    <string name="settings_voice_sample_incomplete">选择提供商并输入语音模型后即可试听。</string>
+    <string name="settings_voice_sample_played">语音可用。</string>
+    <string name="settings_privacy_own_voice_title">朗读的回复</string>
+    <string name="settings_privacy_own_voice_body">朗读和语音模式会将要说的内容发送给 %1$s（%2$s）合成语音，其中不含 Locus 能识别的密码和密钥。使用本机模型的聊天不会发送。</string>
 </resources>

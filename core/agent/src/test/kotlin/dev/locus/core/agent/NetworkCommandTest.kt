@@ -959,6 +959,8 @@ class NetworkCommandTest {
         fast("awk '" + "print ".repeat(10_000) + "'")
         fast("awk '" + "\"\\".repeat(20_000) + "'")
         fast("! ".repeat(32_000) + "ls")
+        fast("find . " + "-exec find . ".repeat(4_000))
+        fast("find . " + "-exec ls \\; ".repeat(4_000))
         fast("a=1 ".repeat(16_000) + "ls")
         fast("echo " + "x://".repeat(16_000))
         fast("eval x " + "'a".repeat(30_000))

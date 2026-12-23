@@ -47,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -93,6 +94,7 @@ import dev.locus.core.model.VoiceSettings
 import dev.locus.feature.chat.ChatItem
 import dev.locus.feature.chat.ChatUiState
 import dev.locus.feature.chat.R
+import dev.locus.feature.chat.rememberOwnSpeech
 import kotlinx.coroutines.delay
 
 /** What voice mode needs from the chat's state, with voice mode's own words from [words]. Pure, so it's tested. */
@@ -227,12 +229,15 @@ private fun VoiceLoop(
     val words = extras.words ?: rememberVoiceWords()
     val language = androidx.compose.ui.platform.LocalResources.current.configuration.locales[0]
     val agentNow = androidx.compose.runtime.rememberUpdatedState(agent)
+    val own = rememberOwnSpeech(settings)
+    val scope = rememberCoroutineScope()
     val parts = remember {
         var holder: VoiceSession? = null
         val ears = SystemEars(context, words) { holder }
         val mouth = SystemMouth(context, words, language) { holder }
-        val focus = VoiceFocus(context) { holder }
-        val session = VoiceSession(ears, mouth, forwardingAgent { agentNow.value }, System::currentTimeMillis, settings, words, extras.rules)
+        val focus = VoiceFocus(context, gained = { holder?.focusGained() }) { transient -> holder?.focusLost(transient) }
+        val either = OwnMouth(mouth, own, scope, words.speech.secret) { holder?.spoken(it) }
+        val session = VoiceSession(ears, either, forwardingAgent { agentNow.value }, System::currentTimeMillis, settings, words, extras.rules)
         holder = session
         VoiceParts(session, ears, mouth, focus)
     }
