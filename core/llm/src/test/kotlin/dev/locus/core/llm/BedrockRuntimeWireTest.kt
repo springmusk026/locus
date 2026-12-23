@@ -143,13 +143,13 @@ class BedrockRuntimeWireTest {
         assertEquals(
             mapOf(
                 "x-api-key" to "fake-key", "anthropic-version" to "2026-10-21",
-                "anthropic-beta" to "thinking-display-updates-2026-08-18,server-side-fallback-2026-07-01,compact-2026-01-12", "Accept" to "*/*",
+                "anthropic-beta" to "server-side-fallback-2026-07-01,compact-2026-01-12", "Accept" to "*/*",
             ),
             a.requests.single().headerMap(),
         )
         assertEquals(
             """{"model":"claude-opus-5-5","max_tokens":64000,"stream":true,"system":[{"type":"text","text":"sys","cache_control":{"type":"ephemeral","ttl":"1h"}}],""" +
-                """"messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"ephemeral"}}]}],"thinking":{"type":"adaptive","display":"updates"},""" +
+                """"messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"ephemeral"}}]}],"thinking":{"type":"adaptive","display":"summarized"},""" +
                 """"output_config":{"effort":"high"},"fallbacks":"default","context_management":{"edits":[{"type":"compact_20260112"}]}}""",
             a.body(0),
         )
@@ -163,7 +163,7 @@ class BedrockRuntimeWireTest {
         val (g, _) = send("us-east-1", "claude-opus-5-5", "fake-key", baseUrl = "https://gateway.example.com")
         assertEquals(
             """{"model":"claude-opus-5-5","max_tokens":64000,"stream":true,"system":[{"type":"text","text":"sys","cache_control":{"type":"ephemeral"}}],""" +
-                """"messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"ephemeral"}}]}],"thinking":{"type":"adaptive","display":"updates"},""" +
+                """"messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"ephemeral"}}]}],"thinking":{"type":"adaptive","display":"summarized"},""" +
                 """"output_config":{"effort":"high"},"context_management":{"edits":[{"type":"compact_20260112"}]}}""",
             g.body(0),
         )
