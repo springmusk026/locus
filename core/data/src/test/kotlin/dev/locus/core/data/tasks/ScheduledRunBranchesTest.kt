@@ -8,6 +8,7 @@ import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.repository.ModelChatOnlyRule
 import dev.locus.core.database.ConversationDao
 import dev.locus.core.database.ProposalDao
+import dev.locus.core.database.ScheduledTaskDao
 import dev.locus.core.database.ScheduledTaskEntity
 import dev.locus.core.database.TriggerEventEntity
 import dev.locus.core.datastore.SecretStore
@@ -361,6 +362,44 @@ class ScheduledRunBranchesTest {
         assertEquals("Rain after 3 pm.", f.task().lastSummary)
         assertNull(f.task().runWorkId)
         assertTrue(f.reachedOtherDevices().not(), "the reach-me message follows the notification, which failed first")
+    }
+
+    /** #647: [failures] releases of the task fail, as when the database refuses the write. */
+    private suspend fun TestScope.releaseFails(failures: Int): Pair<Fixture, () -> Int> {
+        var tries = 0
+        val f = fixture(TaskNotify.ALWAYS, ScriptedProvider.text("Rain after 3 pm.")) { g ->
+            val dao = object : ScheduledTaskDao by g.database.scheduledTaskDao {
+                override suspend fun releaseRun(id: String, workId: String): Int =
+                    if (++tries <= failures) error("database is locked") else g.database.scheduledTaskDao.releaseRun(id, workId)
+            }
+            val tasks = TaskRepository(dao, g.database.triggerEventDao, g.taskWork, g.secrets)
+            ScheduledRun(tasks, g.conversations, g.settingsRepository, g.runner, g.secrets, proposals = g.proposals)
+        }
+        return f to { tries }
+    }
+
+    @Test
+    fun `a release that fails once after the run is recorded is tried again, and the run stays done`() = runTest {
+        val (f, tries) = releaseFails(1)
+        assertEquals(ScheduledRun.Result.DONE, f.go())
+        assertEquals(2, tries())
+        assertEquals(TaskRunOutcome.DONE.name, f.task().lastOutcome)
+        assertEquals("Rain after 3 pm.", f.task().lastSummary)
+        assertNull(f.task().runWorkId)
+        assertEquals(1, f.graph.database.taskRunRows.size)
+        assertEquals(1, f.notified.size, "told once, and not of a failure")
+    }
+
+    @Test
+    fun `a release that keeps failing leaves the run done and recorded once`() = runTest {
+        val (f, _) = releaseFails(Int.MAX_VALUE)
+        f.event()
+        assertEquals(ScheduledRun.Result.DONE, f.go(eventId = "e1"))
+        assertEquals(TaskRunOutcome.DONE.name, f.task().lastOutcome)
+        assertEquals(TaskRunOutcome.DONE.name, f.eventRow().outcome)
+        assertEquals(1, f.graph.database.taskRunRows.size)
+        assertEquals(1, f.notified.size)
+        assertEquals(1, f.requests())
     }
 
     @Test

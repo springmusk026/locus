@@ -234,6 +234,9 @@ class ScheduledRun @Inject constructor(
         /** Set once the outcome is recorded: a stop after that (while the result goes out) doesn't record the run again. */
         private var recorded = false
 
+        /** What [execute] returns, set with [recorded]: also the result when releasing the task fails after it. */
+        private var end = Result.DONE
+
         /** Set as the prompt goes out to the provider: from then on the run may have cost something, and a failure is final. */
         private var prompted = false
 
@@ -361,6 +364,7 @@ class ScheduledRun @Inject constructor(
                 betweenWrites()
                 tasks.recordRun(taskId, chatId, summary, outcome, noNews = quiet)
                 eventId?.let { tasks.recordEventRun(it, chatId, outcome, plain(summary)) }
+                end = if (outcome == TaskRunOutcome.FAILED) Result.FAILED else Result.DONE
                 recorded = true
             }
             report(result)
@@ -371,7 +375,7 @@ class ScheduledRun @Inject constructor(
             withContext(NonCancellable) { release() }
             afterRelease()
             prune(taskId)
-            return if (outcome == TaskRunOutcome.FAILED) Result.FAILED else Result.DONE
+            return end
         }
 
         /** The event's text, scrubbed of every vault value and marked untrusted; it taints the run (docs/design/event-triggers.md). */
@@ -422,6 +426,13 @@ class ScheduledRun @Inject constructor(
          * or paid for, and a retry (the process dying before WorkManager wrote the failure down) may send it.
          */
         private suspend fun recordFailure(e: Exception): Result {
+            if (recorded) {
+                // The outcome is final (#640, #647): a failure after it, such as the database refusing to release the task,
+                // is logged and changes nothing. The release is tried once more; a claim that stays goes stale on its own.
+                runCatching { Log.w(TAG, "The result of the run was recorded, but ending the run failed", e) }
+                withContext(NonCancellable) { runCatching { release() } }
+                return end
+            }
             val summary = "Failed: ${e.message ?: e::class.java.simpleName}"
             if (prompted) records?.write(workId, RunReport(TaskRunOutcome.FAILED, summary, noNews = false, conversationId = chatId)) else records?.clear(workId)
             tasks.recordRun(taskId, chatId, summary, TaskRunOutcome.FAILED)
