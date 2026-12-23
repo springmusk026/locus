@@ -8,7 +8,7 @@ androidGradlePlugin = "9.5.3"
 androidDesugarJdkLibs = "2.1.5"
 kotlin = "2.4.21"
 ksp = "2.3.14"
-composeBom = "2026.09.00"
+composeBom = "2026.11.01"
 # Not used directly: androidx.javascriptengine brings Guava into the app. The constraint in
 # app/build.gradle.kts lifts it to a release with GHSA-xxph-c9ww-hj94 (CVE-2026-102554) fixed.
 guava = "33.7.2-android"

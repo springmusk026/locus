@@ -43,6 +43,7 @@ import dev.locus.core.markdown.MermaidDiagram
 import dev.locus.core.markdown.documentTypography
 import dev.locus.core.markdown.fenceKind
 import dev.locus.core.markdown.rememberMathText
+import dev.locus.core.markdown.withRoomFor
 import dev.snipme.highlights.model.SyntaxLanguage
 import dev.snipme.highlights.model.SyntaxThemes
 import java.io.ByteArrayInputStream
@@ -82,7 +83,7 @@ internal fun MarkdownViewer(text: String, modifier: Modifier = Modifier, notices
         SelectionContainer {
             Markdown(
                 state,
-                typography = documentTypography(),
+                typography = documentTypography().withRoomFor(math),
                 components = components,
                 annotator = math.annotator,
                 inlineContent = math.inlineContent,

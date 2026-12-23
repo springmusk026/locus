@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.inTranscript
 import dev.locus.core.markdown.rememberMathText
+import dev.locus.core.markdown.withRoomFor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlin.coroutines.Continuation
@@ -87,7 +88,7 @@ internal fun AssistantMarkdown(text: String, quotable: Boolean = false) {
     QuotableSelection(quotable) {
         Markdown(
             state,
-            typography = chatTypography(),
+            typography = chatTypography().withRoomFor(math),
             colors = chatColors(),
             extendedSpans = inlineCodeChips(),
             components = SavedChatComponents,
@@ -111,7 +112,7 @@ internal fun ShareMarkdown(text: String) {
     CompositionLocalProvider(LocalStillPicture provides true) {
         Markdown(
             state,
-            typography = chatTypography(),
+            typography = chatTypography().withRoomFor(math),
             colors = chatColors(),
             extendedSpans = inlineCodeChips(),
             components = SavedChatComponents,
@@ -148,7 +149,7 @@ internal fun ThoughtMarkdown(text: String) {
                 paragraph = body,
                 code = CodeTextStyle,
                 inlineCode = InlineCodeChip.style,
-            ),
+            ).withRoomFor(math),
             components = SavedChatComponents,
             animations = stillText(),
             modifier = Modifier.fillMaxWidth(),

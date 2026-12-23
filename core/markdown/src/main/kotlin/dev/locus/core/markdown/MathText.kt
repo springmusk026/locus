@@ -34,12 +34,16 @@ import dev.locus.core.designsystem.Spacing
 import org.intellij.markdown.MarkdownTokenTypes
 import org.intellij.markdown.ast.getTextInNode
 
-/** Markdown with its inline maths ready for the renderer: pass all three to `Markdown(...)`. */
+/**
+ * Markdown with its inline maths ready for the renderer: pass all three to `Markdown(...)`, and its typography through
+ * [withRoomFor]. [typeset]: whether any formula is set as one, and so may need a taller line.
+ */
 @Immutable
 class MathText(
     val markdown: String,
     val annotator: MarkdownAnnotator,
     val inlineContent: MarkdownInlineContent,
+    val typeset: Boolean = false,
 )
 
 /**
@@ -67,7 +71,7 @@ fun rememberMathText(text: String, style: TextStyle, color: Color): MathText {
     }
     val inlineContent = remember(contents) { DefaultMarkdownInlineContent(contents) }
     val annotator = remember(prepared, contents) { mathAnnotator(prepared, contents.keys) }
-    return remember(prepared, annotator, inlineContent) { MathText(prepared.markdown, annotator, inlineContent) }
+    return remember(prepared, annotator, inlineContent) { MathText(prepared.markdown, annotator, inlineContent, typeset = contents.isNotEmpty()) }
 }
 
 /**
