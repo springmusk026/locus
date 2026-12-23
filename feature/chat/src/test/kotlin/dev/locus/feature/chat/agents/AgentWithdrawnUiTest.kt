@@ -61,7 +61,7 @@ class AgentWithdrawnUiTest {
     }
 
     private fun state(status: AgentPhoneStatus, machines: Map<String, AgentMachine> = emptyMap()) =
-        AgentsUiState(agents = listOf(AgentRow(agy, status)), machines = machines, loaded = true)
+        AgentsUiState(agents = listOf(AgentRow(agy, status)), machines = machines, where = machines.mapValues { (_, m) -> AgentWhere(listOf(m)) }, loaded = true)
 
     @Test
     fun `not on the phone, its row says it runs on a computer`() {
@@ -104,11 +104,11 @@ class AgentWithdrawnUiTest {
     }
 
     @Test
-    fun `starting it, the phone choice says there's no build, not install it first`() {
+    fun `starting it, the phone choice says there's no build, not that it isn't installed`() {
         val mac = AgentMachine("h1", "mac-mini", "/Users/sam/garden")
         show { AgentsScreen(state(AgentPhoneStatus.DESKTOP_ONLY, mapOf("p1" to mac)), null, "p1", AgentsActions(), initialSheet = "start:antigravity-acp") }
         compose.onNodeWithText(context.getString(R.string.agents_start_no_phone_build)).assertExists()
-        compose.onNodeWithText(context.getString(R.string.agents_start_install_first)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.agents_status_not_installed)).assertDoesNotExist()
     }
 
     @Test
@@ -116,7 +116,7 @@ class AgentWithdrawnUiTest {
         show { AgentsScreen(state(AgentPhoneStatus.CHECKING, mapOf("p1" to AgentMachine("h1", "mac-mini", "/Users/sam/garden"))), null, "p1", AgentsActions(), initialSheet = "start:antigravity-acp") }
         compose.onNodeWithText(context.getString(R.string.agents_where_phone_or_computer)).assertExists()
         compose.onNodeWithText(context.getString(R.string.agents_start_no_phone_build)).assertDoesNotExist()
-        compose.onNodeWithText(context.getString(R.string.agents_start_install_first)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.agents_status_not_installed)).assertDoesNotExist()
     }
 
     @Test

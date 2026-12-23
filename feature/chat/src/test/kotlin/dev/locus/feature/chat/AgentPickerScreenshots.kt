@@ -16,7 +16,12 @@ import dev.locus.feature.chat.agents.AgentRow
 import dev.locus.feature.chat.agents.ExternalChatActions
 import dev.locus.feature.chat.agents.ExternalChatHeader
 import dev.locus.feature.chat.agents.ExternalChatScreen
-import dev.locus.feature.chat.agents.WhereSheet
+import dev.locus.core.data.acp.AgentPlace
+import dev.locus.core.data.acp.MachineAgent
+import dev.locus.core.data.acp.MachineAgentState
+import dev.locus.feature.chat.agents.AgentWhere
+import dev.locus.feature.chat.agents.PlaceSheet
+import dev.locus.feature.chat.agents.placeOptions
 import org.junit.Test
 
 /**
@@ -42,6 +47,13 @@ class AgentPickerScreenshots : ScreenshotTest() {
     )
     private val data = AgentPickerData(agents = agents, project = garden)
 
+    private val anywhere = AgentWhere(
+        machines = listOf(AgentMachine("h1", "mac-mini"), AgentMachine("h2", "build-server"), AgentMachine("h3", "nas", confirmed = false)),
+        recents = mapOf("h1" to listOf("/Users/sam/garden-app", "/Users/sam/work/billing")),
+        last = mapOf("codex-acp" to AgentPlace.PHONE),
+        states = mapOf(MachineAgent("codex-acp", "h1") to MachineAgentState(MachineAgentState.Status.READY), MachineAgent("claude-acp", "h1") to MachineAgentState(MachineAgentState.Status.READY)),
+    )
+
     @androidx.compose.runtime.Composable
     private fun sheet(data: AgentPickerData, settings: ComposerSettings = Fx.settings, first: Boolean = false) = ModelSheet(
         settings.copy(agents = data), onPick = { _, _ -> }, onOpen = {}, onToggleFavorite = {}, onDismiss = {},
@@ -55,17 +67,23 @@ class AgentPickerScreenshots : ScreenshotTest() {
     @Test
     fun card() = snap("sheet-model-agents", heightDp = 1600, variants = two + Variant.Font200) { sheet(data, first = true) }
 
-    /** `/acp` in a project linked to a computer: the card first; agents run on the phone or the Mac. */
+    /** Home with machines: some agents have a place already, the rest ask; the server button changes it. */
+    @Test
+    fun places() = snap("sheet-model-agents-places", heightDp = 1700, variants = two + Variant.Font200) {
+        sheet(data.copy(project = null, where = anywhere, home = true, chosen = "claude-acp", chosenPlace = AgentPlace("h1", "/Users/sam/garden-app")), first = true)
+    }
+
+    /** `/acp` in a project linked to a computer: its machine is every agent's place there. */
     @Test
     fun linked() = snap("sheet-model-agents-linked", heightDp = 1800, variants = two) {
-        sheet(data.copy(machine = mac, hasMachines = true, startsNew = true), first = true)
+        sheet(data.copy(where = AgentWhere(listOf(mac)), startsNew = true), first = true)
     }
 
     /** Linux not set up, a computer elsewhere: each phone agent is disabled with Set up Linux. */
     @Test
     fun linuxMissing() = snap("sheet-model-agents-linux-missing", heightDp = 1800, variants = two) {
         val missing = agents.map { if (it.spec.runsOnPhone) it.copy(status = AgentPhoneStatus.LINUX_MISSING) else it }
-        sheet(AgentPickerData(agents = missing, hasMachines = true), first = true)
+        sheet(AgentPickerData(agents = missing, where = AgentWhere(listOf(mac.copy(folder = null)))), first = true)
     }
 
     /** Nowhere for an agent to run yet: the card offers setting one up. */
@@ -128,6 +146,19 @@ class AgentPickerScreenshots : ScreenshotTest() {
     /** Where Codex runs, for a project linked to a computer. */
     @Test
     fun where() = snap("sheet-agent-where", heightDp = 900, variants = two) {
-        WhereSheet(AgentRow(spec("codex-acp"), AgentPhoneStatus.READY), garden, mac, onDismiss = {}, onStart = {})
+        val where = AgentWhere(listOf(mac))
+        PlaceSheet(AgentRow(spec("codex-acp"), AgentPhoneStatus.READY), placeOptions(where, garden), where, garden.id, AgentPlace("h1"), "Start", onDismiss = {}, onInstall = {}) {}
+    }
+
+    /** Outside projects: the folder used last on the machine, others used there, and Browse. */
+    @Test
+    fun whereMachine() = snap("sheet-agent-where-machine", heightDp = 1200, variants = two + Variant.Font200) {
+        PlaceSheet(AgentRow(spec("codex-acp"), AgentPhoneStatus.READY), placeOptions(anywhere, null), anywhere, null, AgentPlace("h1", "/Users/sam/garden-app"), "Start", onDismiss = {}, onInstall = {}) {}
+    }
+
+    /** Not on the phone yet, and nothing used before: Install here, or pick a machine; one still has its host key to confirm. */
+    @Test
+    fun whereFirst() = snap("sheet-agent-where-first", heightDp = 900, variants = two) {
+        PlaceSheet(AgentRow(spec("opencode"), AgentPhoneStatus.NOT_INSTALLED), placeOptions(anywhere, null), anywhere, null, null, "Start", onDismiss = {}, onInstall = {}) {}
     }
 }

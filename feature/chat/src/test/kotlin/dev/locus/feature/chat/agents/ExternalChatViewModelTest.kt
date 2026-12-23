@@ -121,6 +121,55 @@ class ExternalChatViewModelTest {
         assertNull(c.vm.discardUnsent())
     }
 
+    private val mac = dev.locus.core.model.SshHost("h1", "mac-mini", "192.0.2.10", user = "sam")
+
+    @Test
+    fun `home's message with files for a machine is sent once by its chat, which names a file that couldn't go`() = runTest {
+        val g = graph()
+        g.settingsRepository.saveSshHost(mac, password = null, privateKey = null, passphrase = null)
+        val gone = dev.locus.core.model.Part.Attachment("notes.txt", "text/plain", "/no/such/notes.txt", "inbox/notes.txt", 3)
+        val id = g.externalAgents.startWith("claude-acp", "Read this", listOf(gone), dev.locus.core.data.acp.AgentPlace("h1", "/Users/sam/app"))
+        val c = chat(g, id = id)
+        assertEquals(listOf("notes.txt"), assertNotNull(c.vm.attachNotice.first { it != null }).files.map { it.first })
+        assertEquals("Read this", c.vm.state.first { it.unsent != null }.unsent?.text)
+        assertTrue(c.vm.attachments.value.isEmpty())
+        assertNull(g.externalAgents.takeFirst(id))
+    }
+
+    @Test
+    fun `on a machine the header says where, whether commands may run there, and when the machine is gone`() = runTest {
+        val g = graph()
+        g.settingsRepository.saveSshHost(mac, password = null, privateKey = null, passphrase = null)
+        val garden = assertNotNull(g.projects.create("Garden"))
+        g.settingsRepository.setProjectRemote(garden.id, dev.locus.core.model.ProjectRemote("h1", "/Users/sam/garden"))
+        val linked = chat(g, id = g.externalAgents.create("claude-acp", garden.id, "h1"))
+        val header = assertNotNull(linked.vm.header.first { it != null })
+        assertEquals("mac-mini", header.machine)
+        assertFalse(header.awayFromLink)
+        assertTrue(header.machineCommands)
+        g.settingsRepository.setToolPolicy("ssh_exec", dev.locus.core.model.ToolPolicy.DENY)
+        linked.vm.header.first { it?.machineCommands == false }
+
+        val elsewhere = chat(g, id = g.externalAgents.create("claude-acp", garden.id, "h1", folder = "/Users/sam/app"))
+        assertTrue(assertNotNull(elsewhere.vm.header.first { it != null }).awayFromLink)
+
+        val old = g.externalAgents.create("claude-acp", null, "h1", folder = "/Users/sam/old")
+        g.settingsRepository.deleteSshHost("h1")
+        assertTrue(assertNotNull(chat(g, id = old).vm.header.first { it != null }).machineGone)
+    }
+
+    @Test
+    fun `Switch to on a machine opens the other agent in the same folder there`() = runTest {
+        val g = graph()
+        g.settingsRepository.saveSshHost(mac, password = null, privateKey = null, passphrase = null)
+        val c = chat(g, id = g.externalAgents.create("claude-acp", null, "h1", folder = "/Users/sam/app"))
+        c.vm.header.first { it != null }
+        val opened = CompletableDeferred<String>()
+        c.vm.switchTo("codex-acp", "") { id, _ -> opened.complete(id) }
+        val id = opened.await()
+        assertEquals("h1" to "/Users/sam/app", g.externalAgents.chats.first().first { it.id == id }.let { it.hostId to it.cwd })
+    }
+
     @Test
     fun `a blank message with nothing attached sends nothing`() = runTest {
         val c = chat()

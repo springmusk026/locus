@@ -431,7 +431,7 @@
     <string name="settings_ssh_check">检查主机密钥</string>
     <string name="settings_ssh_remove">移除主机</string>
     <string name="settings_ssh_remove_title">移除 %1$s？</string>
-    <string name="settings_ssh_remove_message">它保存的密钥或密码以及你信任的主机密钥会从这部手机中删除，智能体将无法连接到它。如需再次使用，请重新添加并检查其主机密钥。</string>
+    <string name="settings_ssh_remove_message">它保存的密钥或密码以及你信任的主机密钥会从这部手机中删除，智能体将无法连接到它。如需再次使用，请重新添加并检查其主机密钥。在它上面运行的编程智能体聊天仍可阅读，但无法继续。</string>
 
     <!-- Settings → ChatGPT sign-in -->
     <string name="settings_chatgpt_signin_failed">登录未完成。请再次点击“使用 ChatGPT 继续”。</string>

@@ -25,6 +25,8 @@ import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.Locus
+import dev.locus.core.model.SettingsDestination
 import dev.locus.feature.chat.R
 
 /** What stands between the user and the agent right now: starting, signing in, or why it isn't running. */
@@ -80,8 +82,9 @@ private fun ProblemBanner(header: ExternalChatHeader, problem: ExternalProblem, 
         Banner(body, tone, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs), title = title, actionsBelow = true) {
             ProblemActions(header, problem, actions, sheets)
         }
-        if (problem is ExternalProblem.NotInstalled && !onPhone && header.spec.desktopInstall.isNotBlank()) {
-            CommandBlock(header.spec.desktopInstall, Modifier.padding(horizontal = Spacing.lg))
+        val install = header.spec.desktopInstall.takeIf { !onPhone && !header.machineGone && it.isNotBlank() }
+        if (problem is ExternalProblem.NotInstalled && install != null) {
+            CommandBlock(install, Modifier.padding(horizontal = Spacing.lg), wrap = true)
         }
         // A timeout's output is in its own sheet (Show agent output): it's the log of a program that hung, often long.
         // Its last meaningful lines, wrapped: a long one is read whole, not cut at the screen's edge.
@@ -97,6 +100,7 @@ private fun ProblemBanner(header: ExternalChatHeader, problem: ExternalProblem, 
 private fun problemText(header: ExternalChatHeader, problem: ExternalProblem): Pair<String, String> {
     val name = header.spec.name
     val machine = (header.where as? ExternalWhere.Ssh)?.hostLabel.orEmpty()
+    if (header.machineGone) return stringResource(R.string.external_problem_removed_title) to stringResource(R.string.external_problem_removed_body, name)
     return when (problem) {
         is ExternalProblem.LinuxMissing -> stringResource(R.string.external_problem_linux_title) to (problem.reason ?: stringResource(R.string.agents_linux_missing_body))
         is ExternalProblem.NotInstalled -> stringResource(R.string.external_problem_missing_title, name) to
@@ -136,14 +140,24 @@ private fun problemStderr(problem: ExternalProblem): String = when (problem) {
     else -> ""
 }
 
-/** Set up Linux, Install (an agent missing from the phone, not a withdrawn one), and Reconnect where trying again can help. */
+/** Whether Locus can install the agent where the chat runs: with its steps on the phone, or its documented command on a machine that isn't closed to commands. */
+private fun installableHere(header: ExternalChatHeader): Boolean = when (header.where) {
+    is ExternalWhere.Phone -> header.spec.runsOnPhone && !header.spec.phoneWithdrawn && !header.spec.custom
+    is ExternalWhere.Ssh -> header.machineCommands && header.spec.desktopInstall.isNotBlank()
+}
+
+/** Set up Linux, Install (an agent missing where it runs, when Locus can install it there), and Reconnect where trying again can help. */
 @Composable
 private fun ProblemActions(header: ExternalChatHeader, problem: ExternalProblem, actions: ExternalChatActions, sheets: DockSheets) {
-    val installable = problem is ExternalProblem.NotInstalled && header.where is ExternalWhere.Phone && header.spec.runsOnPhone &&
-        !header.spec.phoneWithdrawn && !header.spec.custom
+    // Its computer was removed: nothing here can bring it back.
+    if (header.machineGone) return
+    val installable = problem is ExternalProblem.NotInstalled && installableHere(header)
+    val settings = Locus.settings
     ActionRow(contentPadding = PaddingValues()) {
         if (problem is ExternalProblem.LinuxMissing) Button(onClick = actions.onOpenLinux) { Text(stringResource(R.string.agents_set_up_linux)) }
-        if (installable) Button(onClick = actions.onInstall) { Text(stringResource(R.string.agents_install)) }
+        if (installable) Button(onClick = actions.onInstall) { Text(header.machine?.let { stringResource(R.string.agents_machine_install, it) } ?: stringResource(R.string.agents_install)) }
+        // Refused: the host key or the login is to be put right in the machine's settings.
+        if (problem is ExternalProblem.SshFailed && problem.refused) Button(onClick = { settings?.open(SettingsDestination.Ssh) }) { Text(stringResource(R.string.agents_machine_open_ssh)) }
         if (problem is ExternalProblem.Timeout) {
             // Retry first: a slow start can pass the second time. The output says what the agent was doing.
             Button(onClick = actions.onReconnect) { Text(stringResource(R.string.external_retry)) }

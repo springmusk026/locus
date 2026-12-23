@@ -21,15 +21,15 @@ import dev.locus.feature.chat.R
 
 /**
  * The agent needs a sign-in: why (Locus found no sign-in file, the agent said so, or it stopped
- * answering), and the way on. On the phone that's the sign-in sheet (it opens by itself; Sign in opens
- * it again); an agent without one keeps its ACP methods and the terminal. On a computer, how to sign in there.
+ * answering), and the way on. That's the sign-in sheet (on the phone it opens by itself; Sign in
+ * opens it again; on a computer only Sign in does); an agent without one keeps its ACP methods and the terminal, and on a computer the command.
  * The message that was waiting goes once signed in.
  */
 @Composable
 internal fun SignInBanner(header: ExternalChatHeader, phase: ExternalPhase.SignIn, waiting: Boolean, actions: ExternalChatActions, sheets: DockSheets, modifier: Modifier = Modifier) {
     val name = header.spec.name
     val ssh = header.where as? ExternalWhere.Ssh
-    val sheet = ssh == null && header.spec.login != null
+    val sheet = if (ssh == null) header.spec.login != null else header.signsInOnMachine
     val why = signInWhy(header, phase)
     val body = if (waiting) joinSentences(listOf(why, stringResource(R.string.external_sign_in_then_sends))) else why
     Column(modifier) {
@@ -40,7 +40,7 @@ internal fun SignInBanner(header: ExternalChatHeader, phase: ExternalPhase.SignI
             title = stringResource(R.string.external_sign_in_title, name),
             actionsBelow = true,
         ) {
-            SignInBannerActions(ssh != null, sheet, phase, actions, sheets)
+            SignInBannerActions(ssh != null && !sheet, sheet, phase, actions, sheets)
         }
     }
 }
@@ -61,7 +61,7 @@ private fun signInWhy(header: ExternalChatHeader, phase: ExternalPhase.SignIn): 
     }
 }
 
-/** How to sign in ([machine]: on the computer; [sheet]: the phone's sheet; else ACP methods and the terminal), then go on. */
+/** How to sign in ([machine]: by hand on the computer; [sheet]: the sign-in sheet; else ACP methods and the terminal), then go on. */
 @Composable
 private fun SignInBannerActions(machine: Boolean, sheet: Boolean, phase: ExternalPhase.SignIn, actions: ExternalChatActions, sheets: DockSheets) {
     ActionRow(contentPadding = PaddingValues()) {

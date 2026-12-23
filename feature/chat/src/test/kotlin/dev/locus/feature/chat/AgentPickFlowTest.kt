@@ -7,6 +7,7 @@ import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.TestGraph
 import dev.locus.core.testing.ViewModelHost
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -67,7 +68,7 @@ class AgentPickFlowTest {
     }
 
     private fun ChatViewModel.pick(agentId: String, draft: String, opened: Opened) =
-        pickAgent(agentId, hostId = null, draft = draft, onOpenChat = { id, d -> opened.chats += id to d }, onMoved = { opened.moved++ })
+        pickAgent(agentId, place = dev.locus.core.data.acp.AgentPlace.PHONE, draft = draft, onOpenChat = { id, d -> opened.chats += id to d }, onMoved = { opened.moved++ })
 
     @Test
     fun `an empty chat becomes the agent's in place, keeping what was typed`() = runTest {
@@ -124,6 +125,45 @@ class AgentPickFlowTest {
         assertNull(g.conversations.get(chat)?.agentType)
         assertNull(g.database.externalAgentChatDao.get(chat))
         assertTrue(opened.chats.isEmpty())
+    }
+
+    @Test
+    fun `home starts the agent on the machine picked, and the next time that's its place without asking`() = runTest {
+        val g = graph()
+        g.settingsRepository.saveSshHost(dev.locus.core.model.SshHost("h1", "mac-mini", "10.0.0.2", user = "sam", fingerprint = "SHA256:x"), password = null, privateKey = null, passphrase = null)
+        val vm = host.add(
+            ConversationsViewModel(g.conversations, g.settingsRepository, g.directory, g.runner, g.library, g.tasks, g.workspaceRepository, external = g.externalAgents),
+        )
+        backgroundScope.launch { vm.composer.collect {} }
+        runCurrent()
+        val place = dev.locus.core.data.acp.AgentPlace("h1", "/Users/sam/app")
+
+        vm.setAgent("codex-acp", place)
+        runCurrent()
+        assertEquals(place, vm.composer.value.settings.agents?.chosenPlace)
+        vm.start("Fix the flaky test") { }
+        runCurrent()
+
+        val row = g.externalAgents.chats.first().single()
+        assertEquals("h1" to "/Users/sam/app", row.hostId to row.cwd)
+        assertNull(row.projectId)
+        val agents = assertNotNull(vm.composer.value.settings.agents)
+        assertEquals(AgentStep.Start(place), agentStep(agents.agents.first { it.spec.id == "codex-acp" }, agents, explained = true))
+    }
+
+    @Test
+    fun `home's message for a machine removed meanwhile is kept unsent`() = runTest {
+        val g = graph()
+        val drafts = ChatDrafts(File(tmp.root, "drafts"))
+        val vm = host.add(
+            ConversationsViewModel(g.conversations, g.settingsRepository, g.directory, g.runner, g.library, g.tasks, g.workspaceRepository, drafts = drafts, external = g.externalAgents),
+        )
+        vm.setAgent("codex-acp", dev.locus.core.data.acp.AgentPlace("gone", "/srv/app"))
+        var opened: String? = null
+        vm.start("Fix the flaky test") { opened = it }
+        runCurrent()
+        assertEquals("Fix the flaky test", drafts.get(assertNotNull(opened)))
+        assertTrue(g.externalAgents.chats.first().isEmpty())
     }
 
     @Test

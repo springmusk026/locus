@@ -9,6 +9,7 @@ import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.feature.chat.agents.AgentLogo
+import dev.locus.feature.chat.agents.placeLine
 import dev.locus.feature.chat.agents.statusLabel
 import java.text.Normalizer
 import java.util.Locale
@@ -144,10 +145,11 @@ internal fun AgentSlashRows(match: AgentSlashMatch, slash: ComposerAgentSlash) {
     val byId = slash.data.agents.associateBy { it.spec.id }
     match.agents.forEach { s ->
         val row = byId[s.agentId] ?: return@forEach
-        val access = agentAccess(row, slash.data.machine)
+        val access = agentAccess(row, slash.data.hasMachines)
+        val place = usualPlace(row, slash.data.where)
         ListRow(
             title = stringResource(R.string.chat_command_title, s.word),
-            subtitle = listOf(row.spec.name, statusLabel(row.status).first).joinToString(" · "),
+            subtitle = listOf(row.spec.name, place?.takeIf { it.hostId != null }?.let { placeLine(it, slash.data.where) } ?: statusLabel(row.status).first).joinToString(" · "),
             subtitleMaxLines = 2,
             onClick = { slash.onPick(s.agentId, match.draft) },
             enabled = !slash.temporary && access.usable,

@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -58,7 +59,20 @@ data class ExternalChatHeader(
     val projectName: String? = null,
     /** When the chat started, for its export. */
     val createdAt: Long = 0,
-)
+    /** Whether Locus may run commands of its own on the machine: an install, a sign-in (ssh_exec isn't set to Deny). */
+    val machineCommands: Boolean = true,
+    /** In a project, on a machine or in a folder that isn't the one the project is linked to: the header says where. */
+    val awayFromLink: Boolean = false,
+) {
+    /** On a machine that was removed from Settings: it can be read, not go on. */
+    val machineGone: Boolean get() = (where as? ExternalWhere.Ssh)?.hostLabel?.isEmpty() == true
+
+    /** Signing in runs the agent's own login on the machine, shown in the sign-in sheet; else the command is shown to run there. */
+    val signsInOnMachine: Boolean get() = machine != null && spec.login != null && machineCommands
+
+    /** The machine's name; null on the phone. */
+    val machine: String? get() = (where as? ExternalWhere.Ssh)?.hostLabel
+}
 
 /** An external-agent chat (docs/design/external-agents.md, "The chat"). The agent itself lives in [ExternalAgents]. */
 // One small function per action in the chat (send, stop, permissions, sign-in); each forwards to the session or
@@ -119,7 +133,9 @@ class ExternalChatViewModel @AssistedInject constructor(
         if (s == null) {
             emptyFlow()
         } else {
-            combine(external.chats, conversations.observe(chatId), projects.all) { rows, chat, all ->
+            val rules = external.chats.map { rows -> rows.firstOrNull { it.id == chatId }?.projectId }.distinctUntilChanged().flatMapLatest(external.machines::rules)
+            combine(external.chats, conversations.observe(chatId), projects.all, rules) { rows, chat, all, machine ->
+                val on = s.where as? ExternalWhere.Ssh
                 val row = rows.firstOrNull { it.id == chatId }
                 // Made from a Locus chat: it still has the prompt that chat was made with (an agent's own has none).
                 ExternalChatHeader(
@@ -127,6 +143,8 @@ class ExternalChatViewModel @AssistedInject constructor(
                     adopted = chat?.systemPrompt?.isNotBlank() == true,
                     projectName = all.firstOrNull { it.id == row?.projectId }?.name,
                     createdAt = chat?.createdAt ?: 0,
+                    machineCommands = machine.commands,
+                    awayFromLink = on != null && (machine.link?.hostId != on.hostId || machine.link?.folder != on.cwd),
                 )
             }
         }
@@ -141,11 +159,16 @@ class ExternalChatViewModel @AssistedInject constructor(
         .map { list -> list.filter { it.turnKey != null }.associateBy { it.turnKey!! } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
-    val install: StateFlow<AgentInstall?> = external.install
+    /** The install running where this chat's agent runs: in Locus's Linux, or on its machine. */
+    val install: StateFlow<AgentInstall?> = session.flatMapLatest { s ->
+        val host = (s?.where as? ExternalWhere.Ssh)?.hostId ?: return@flatMapLatest external.install
+        external.machines.install.map { i -> i?.takeIf { it.hostId == host } }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** The sign-in running in Locus's Linux, when it's this chat's agent's. */
-    val signIn: StateFlow<AgentSignIn?> = combine(external.signIns.current, session) { current, s -> current?.takeIf { s != null && it.agentId == s.spec.id } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    /** The sign-in running where this chat's agent runs, when it's this agent's. */
+    val signIn: StateFlow<AgentSignIn?> = combine(external.signIns.current, session) { current, s ->
+        current?.takeIf { s != null && it.agentId == s.spec.id && it.hostId == (s.where as? ExternalWhere.Ssh)?.hostId }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** This chat's agent's plan quota as known (docs/design/external-agents.md, "Plan quota"). */
     val quota: StateFlow<AgentQuotaState?> = combine(external.quotas.states, session) { states, s -> s?.let { states[it.spec.id] } }
@@ -248,6 +271,17 @@ class ExternalChatViewModel @AssistedInject constructor(
     private val quoting = dev.locus.feature.chat.PendingQuotes(chatId, quoteDrafts ?: dev.locus.core.data.repository.QuoteDrafts(null), viewModelScope) {
         dev.locus.core.model.QuoteOrigin.OUTSIDE
     }.also { it.onDisk(true) }
+
+    init {
+        // Home's message with files for a machine: sent as from this chat's box, so what can't go is said here.
+        viewModelScope.launch {
+            session.first { it != null }
+            external.takeFirst(chatId)?.let { first ->
+                _attachments.value = first.files
+                send(first.text)
+            }
+        }
+    }
 
     /** The passages quoted for the next message, oldest first. */
     val quotes: StateFlow<List<dev.locus.core.model.QuotedPassage>> = quoting.quotes
@@ -478,7 +512,7 @@ class ExternalChatViewModel @AssistedInject constructor(
 
     fun startSignIn() {
         val s = session.value ?: return
-        external.signIn(s.spec.id)
+        viewModelScope.launch { external.signIn(s.spec.id, (s.where as? ExternalWhere.Ssh)?.hostId, conversations.get(chatId)?.projectId) }
     }
 
     fun submitSignIn(code: String) = external.signIns.submit(code)
@@ -497,10 +531,15 @@ class ExternalChatViewModel @AssistedInject constructor(
 
     fun install() {
         val s = session.value ?: return
-        external.install(s.spec.id)
+        val host = (s.where as? ExternalWhere.Ssh)?.hostId ?: return external.install(s.spec.id)
+        viewModelScope.launch { external.machines.install(s.spec.id, host, conversations.get(chatId)?.projectId) }
     }
 
-    fun dismissInstall() = external.dismissInstall()
+    private val onMachine: Boolean get() = session.value?.where is ExternalWhere.Ssh
+
+    fun cancelInstall() = if (onMachine) external.machines.cancelInstall() else external.cancelInstall()
+
+    fun dismissInstall() = if (onMachine) external.machines.dismissInstall() else external.dismissInstall()
 
     /**
      * Deletes this chat, as the chat list does ([dev.locus.feature.chat.StagedChatDeletes.deleteDetached]): on the
@@ -559,15 +598,15 @@ class ExternalChatViewModel @AssistedInject constructor(
 
     /**
      * A new chat with [agentId] in this chat's project, where this one runs (the same computer, or the phone), with
-     * [draft] in its box; [onOpen] opens it. This chat stays as it is. An agent removed meanwhile, or a computer the
-     * project is no longer linked to, opens nothing, keeps the draft here and [refused] says so.
+     * [draft] in its box; [onOpen] opens it. This chat stays as it is. An agent or a computer removed
+     * meanwhile opens nothing, keeps the draft here and [refused] says so.
      */
     fun switchTo(agentId: String, draft: String, onOpen: (String, String?) -> Unit) {
         val s = session.value ?: return
         viewModelScope.launch {
             val projectId = conversations.get(chatId)?.projectId
-            val host = (s.where as? ExternalWhere.Ssh)?.hostId
-            val id = runCatching { createdOrNull({ _refused.value = true }) { external.create(agentId, projectId, host) } }.getOrNull() ?: return@launch
+            val on = s.where as? ExternalWhere.Ssh
+            val id = runCatching { createdOrNull({ _refused.value = true }) { external.create(agentId, projectId, on?.hostId, folder = on?.cwd) } }.getOrNull() ?: return@launch
             this@ExternalChatViewModel.draft.replace("")
             // The quotes go with the draft.
             quoting.moveTo(id)

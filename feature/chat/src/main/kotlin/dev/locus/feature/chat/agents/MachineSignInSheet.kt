@@ -29,11 +29,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun MachineSignInSheet(spec: ExternalAgentSpec, machine: String, onTryAgain: () -> Unit, onDismiss: () -> Unit) {
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    val copied = rememberCopyFeedback()
     val command = spec.desktopSignIn
-    val clipLabel = stringResource(R.string.signin_clip_command)
     LocusSheet(
         title = stringResource(R.string.signin_machine_title, spec.name, machine),
         onDismiss = onDismiss,
@@ -45,19 +41,29 @@ internal fun MachineSignInSheet(spec: ExternalAgentSpec, machine: String, onTryA
             style = LocusType.rowSupporting,
         )
         if (command != null) {
-            CommandBlock(command)
-            OutlinedButton(
-                onClick = {
-                    scope.launch {
-                        clipboard.setClipEntry(ClipEntry(android.content.ClipData.newPlainText(clipLabel, command)))
-                        copied.copied()
-                    }
-                },
-                modifier = Modifier.heightIn(min = Sizes.touchTarget),
-            ) {
-                Icon(if (copied.shown) LocusIcons.Check else LocusIcons.Copy, contentDescription = null, Modifier.padding(end = Spacing.sm))
-                Text(stringResource(if (copied.shown) R.string.signin_code_copied else R.string.signin_copy_command))
-            }
+            CommandToCopy(command)
         }
+    }
+}
+
+/** A command the user runs on the machine themselves: all of it, and Copy. */
+@Composable
+internal fun CommandToCopy(command: String) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val copied = rememberCopyFeedback()
+    val clipLabel = stringResource(R.string.signin_clip_command)
+    CommandBlock(command, wrap = true)
+    OutlinedButton(
+        onClick = {
+            scope.launch {
+                clipboard.setClipEntry(ClipEntry(android.content.ClipData.newPlainText(clipLabel, command)))
+                copied.copied()
+            }
+        },
+        modifier = Modifier.heightIn(min = Sizes.touchTarget),
+    ) {
+        Icon(if (copied.shown) LocusIcons.Check else LocusIcons.Copy, contentDescription = null, Modifier.padding(end = Spacing.sm))
+        Text(stringResource(if (copied.shown) R.string.signin_code_copied else R.string.signin_copy_command))
     }
 }

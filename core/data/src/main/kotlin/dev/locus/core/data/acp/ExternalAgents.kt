@@ -81,8 +81,8 @@ enum class AgentPhoneStatus {
 }
 
 /**
- * [ExternalAgents.create] refused the chat: the agent isn't known (a custom agent removed meanwhile), or the project
- * isn't linked to the machine asked for. An [IllegalArgumentException] as before, so callers that catch that still do.
+ * [ExternalAgents.create] refused the chat: the agent isn't known (a custom agent removed meanwhile), the project
+ * isn't linked to the machine asked for, or that machine is gone. An [IllegalArgumentException] as before, so callers that catch that still do.
  */
 class AgentRefusedException(message: String) : IllegalArgumentException(message)
 
@@ -94,9 +94,11 @@ data class ExternalChatInfo(
     val agentId: String,
     val hostId: String?,
     val updatedAt: Long,
+    /** The session's folder, absolute, as the agent sees it. */
+    val cwd: String = "",
 ) {
     companion object {
-        internal fun of(row: ExternalAgentChatRow) = ExternalChatInfo(row.conversationId, row.title, row.projectId, row.agentId, row.hostId, row.updatedAt)
+        internal fun of(row: ExternalAgentChatRow) = ExternalChatInfo(row.conversationId, row.title, row.projectId, row.agentId, row.hostId, row.updatedAt, row.cwd)
     }
 }
 
@@ -125,6 +127,10 @@ data class AgentInstall(
     val signedIn: Boolean? = null,
     /** The install script's exit code once it ended; null while it runs, and when it never started. */
     val exitCode: Int? = null,
+    /** The SSH machine it runs on ([MachineAgents.install]); null: Locus's Linux. */
+    val hostId: String? = null,
+    /** It was stopped, but the machine didn't confirm that nothing of it still runs. */
+    val mayStillRun: Boolean = false,
 ) {
     enum class Result { DONE, FAILED, CANCELLED, LINUX_MISSING }
 
@@ -166,6 +172,8 @@ class ExternalAgents @Inject constructor(
     fullTexts: ExternalFullTexts,
     /** The phone's default-network switches: an SSH agent's link is checked after each (docs/design/external-agents.md, "When the SSH connection drops"). */
     private val networkSwitches: dev.locus.core.llm.NetworkSwitches,
+    /** Agents on the user's SSH machines: their state there, and setting them up (docs/design/external-agents.md, "Where an agent runs"). */
+    val machines: MachineAgents,
 ) {
     /** Transcripts stored within their cap, and their full texts. */
     private val transcripts = ExternalTranscriptRows(dao, fullTexts, scope)
@@ -413,7 +421,10 @@ class ExternalAgents @Inject constructor(
         scope.launch {
             signIns.changes.collect { n ->
                 if (n == 0) return@collect
-                signIns.current.value?.takeIf { it.phase == AgentSignIn.Phase.SignedIn }?.let { done -> outcomes.update { it - done.agentId } }
+                signIns.current.value?.takeIf { it.phase == AgentSignIn.Phase.SignedIn }?.let { done ->
+                    val host = done.hostId
+                    if (host == null) outcomes.update { it - done.agentId } else machines.check(done.agentId, host, force = true)
+                }
                 refresh()
             }
         }
@@ -427,11 +438,11 @@ class ExternalAgents @Inject constructor(
         }
     }
 
-    /** Starts signing [agentId] in on the phone ([AgentSignIns]). */
-    fun signIn(agentId: String) {
+    /** Starts signing [agentId] in on the phone, or on SSH machine [hostId] for a chat in [projectId] ([AgentSignIns]). */
+    fun signIn(agentId: String, hostId: String? = null, projectId: String? = null) {
         scope.launch {
             val spec = AgentCatalog.find(agentId, settings.current().customAgents) ?: return@launch
-            signIns.start(spec)
+            signIns.start(spec, hostId?.let { machines.login(it, projectId) })
         }
     }
 
@@ -447,10 +458,9 @@ class ExternalAgents @Inject constructor(
      * SSH only after the agent stopped answering, to tell a missing sign-in from a broken agent).
      */
     private suspend fun signedIn(spec: ExternalAgentSpec, where: ExternalWhere): Boolean? {
-        val check = spec.credentialCheck ?: return null
         return when (where) {
             is ExternalWhere.Phone -> signIns.signedIn(spec)
-            is ExternalWhere.Ssh -> ssh.signedIn(where, check)
+            is ExternalWhere.Ssh -> spec.machineCheck?.let { ssh.signedIn(where, it) }
         }
     }
 
@@ -570,18 +580,13 @@ class ExternalAgents @Inject constructor(
 
     /**
      * A new chat with [agentId] in [projectId]'s folder (or the whole workspace), on the phone or, with
-     * [hostId], on the machine the project is linked to. Returns its id.
+     * [hostId], on that machine: in [folder] there, or without one the folder the project is linked to. Returns its id.
      */
-    suspend fun create(agentId: String, projectId: String?, hostId: String?, sessionId: String? = null, title: String? = null): String {
+    suspend fun create(agentId: String, projectId: String?, hostId: String?, sessionId: String? = null, title: String? = null, folder: String? = null): String {
         val s = settings.current()
         val spec = AgentCatalog.find(agentId, s.customAgents) ?: throw AgentRefusedException("Unknown agent $agentId")
         val project = projects.get(projectId)
-        val cwd = if (hostId == null) {
-            ExternalWhere.Phone(project?.folder.orEmpty()).cwd
-        } else {
-            val remote = projectId?.let { s.projectRemotes[it] }?.takeIf { it.hostId == hostId } ?: throw AgentRefusedException("The project isn't linked to that machine.")
-            remote.folder
-        }
+        val cwd = AgentPlace(hostId, folder).sessionFolder(s, projectId, project?.folder)
         val id = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
         conversations.upsert(
@@ -607,18 +612,19 @@ class ExternalAgents @Inject constructor(
 
     /**
      * Turns empty Locus chat [chatId] into a chat with [agentId] in place, in its project's folder on the phone or,
-     * with [hostId], on the machine the project is linked to (docs/design/unified-agent-chats.md, "Picking an agent").
-     * Refused for an unknown agent, a machine the project isn't linked to, and anything
+     * with [hostId], on that machine in [folder] or the folder the project is linked to (docs/design/unified-agent-chats.md,
+     * "Picking an agent"). Refused for an unknown agent, a machine that's gone or has no folder for it, and anything
      * [dev.locus.core.data.repository.ConversationRepository.adoptForAgent] refuses.
      */
-    suspend fun adopt(chatId: String, agentId: String, hostId: String?): dev.locus.core.data.repository.ConversationRepository.Adoption {
+    suspend fun adopt(chatId: String, agentId: String, hostId: String?, folder: String? = null): dev.locus.core.data.repository.ConversationRepository.Adoption {
         val s = settings.current()
         if (AgentCatalog.find(agentId, s.customAgents) == null) return dev.locus.core.data.repository.ConversationRepository.Adoption.REFUSED
         return chatRepository.adoptForAgent(chatId) { chat ->
-            val cwd = if (hostId == null) {
-                ExternalWhere.Phone(projects.get(chat.projectId)?.folder.orEmpty()).cwd
-            } else {
-                chat.projectId?.let { s.projectRemotes[it] }?.takeIf { it.hostId == hostId }?.folder
+            val phoneFolder = projects.get(chat.projectId)?.folder
+            val cwd = try {
+                AgentPlace(hostId, folder).sessionFolder(s, chat.projectId, phoneFolder)
+            } catch (_: AgentRefusedException) {
+                null
             }
             val now = System.currentTimeMillis()
             cwd?.let { ExternalAgentChatEntity(chatId, agentId, hostId, it, null, ExternalTranscript().encode(), now, now) }
@@ -649,25 +655,28 @@ class ExternalAgents @Inject constructor(
     /**
      * A new chat with [agentId] whose first message is [text] with [attachments] (Locus's copies in the workspace):
      * pictures go as pictures, other files as links to them. For the home composer (docs/design/unified-agent-chats.md),
-     * on the phone in the whole workspace. The message waits for the agent to start, and for a sign-in it needs.
+     * in [place]: the phone's whole workspace, or a machine's folder. The message waits for the agent to start, and for
+     * a sign-in it needs. Files for a machine are uploaded by the chat once it's open ([takeFirst]): that takes a
+     * connection, and what couldn't go is said there.
      */
-    suspend fun startWith(agentId: String, text: String, attachments: List<dev.locus.core.model.Part.Attachment>): String {
+    suspend fun startWith(agentId: String, text: String, attachments: List<dev.locus.core.model.Part.Attachment>, place: AgentPlace = AgentPlace.PHONE): String {
         val title = text.trim().lineSequence().firstOrNull()?.takeIf { it.isNotBlank() } ?: attachments.firstOrNull()?.name
-        val id = create(agentId, projectId = null, hostId = null, title = title)
-        val session = open(id) ?: return id
-        val where = session.where as? ExternalWhere.Phone ?: ExternalWhere.Phone("")
-        val pictures = attachments.filter { it.mimeType.startsWith("image/") }.mapNotNull { a ->
-            pictureBlock(a.path, a.mimeType)?.let { it to ExternalAttachment(a.name, a.path, a.mimeType, image = true, size = a.sizeBytes) }
+        val id = create(agentId, projectId = null, hostId = place.hostId, title = title, folder = place.folder)
+        if (place.hostId != null && attachments.isNotEmpty()) {
+            firsts[id] = FirstMessage(text.trim(), attachments)
+        } else {
+            open(id)?.let { session ->
+                val sent = homeBlocks(workspace, attachments)
+                session.send(text.trim(), sent.map { it.first }, sent.map { it.second })
+            }
         }
-        val others = attachments.filterNot { it.mimeType.startsWith("image/") }.mapNotNull { a ->
-            runCatching { workspace.stored(java.io.File(a.path)) }.getOrNull()
-        }
-        // Nothing to look up without files: no hop to the IO threads (a test waits on this in virtual time).
-        val files = if (others.isEmpty()) emptyList() else mentionBlocks(where, others, embed = false)
-        val sent = files + pictures
-        session.send(text.trim(), sent.map { it.first }, sent.map { it.second })
         return id
     }
+
+    private val firsts = ConcurrentHashMap<String, FirstMessage>()
+
+    /** The message chat [chatId] was started with and still has to send, once. */
+    fun takeFirst(chatId: String): FirstMessage? = firsts.remove(chatId)
 
     /** The chat's session, made from what's stored the first time it's asked for; null when the chat is gone. */
     suspend fun open(chatId: String): ExternalAgentSession? = sessionLock.withLock {
@@ -680,7 +689,7 @@ class ExternalAgents @Inject constructor(
         val spec = AgentCatalog.find(row.agentId, s.customAgents) ?: return@withLock null
         val where = row.hostId?.let { hostId ->
             val host = s.sshHosts.firstOrNull { it.id == hostId }
-            ExternalWhere.Ssh(hostId, host?.alias ?: hostId, row.cwd)
+            ExternalWhere.Ssh(hostId, host?.alias.orEmpty(), row.cwd)
         } ?: ExternalWhere.Phone(row.cwd.removePrefix(ProjectFiles.GUEST_ROOT).trim('/'))
         val projectId = conversations.get(chatId)?.projectId
         // Unreadable: the chat shows as not found rather than opening empty and saving that over it.
@@ -714,6 +723,7 @@ class ExternalAgents @Inject constructor(
         sessions[chatId] = session
         opened.value = sessions.toMap()
         if (where is ExternalWhere.Phone) watch(spec.id, session)
+        if (where is ExternalWhere.Ssh) scope.launch { session.state.map { it.phase }.distinctUntilChanged().collect { machines.saw(spec, where.hostId, it) } }
         session
     }
 
@@ -780,12 +790,12 @@ class ExternalAgents @Inject constructor(
      */
     suspend fun openSession(fromChatId: String, sessionId: String, title: String?): String? {
         val from = dao.head(fromChatId) ?: return null
-        return openSession(from.agentId, conversations.get(fromChatId)?.projectId, from.hostId, sessionId, title)
+        return openSession(from.agentId, conversations.get(fromChatId)?.projectId, from.hostId, sessionId, title, from.cwd.takeIf { from.hostId != null })
     }
 
-    /** A chat that goes on with [agentId]'s earlier session [sessionId] in [projectId]'s folder ([hostId] null: the phone). */
-    suspend fun openSession(agentId: String, projectId: String?, hostId: String?, sessionId: String, title: String?): String =
-        dao.findBySession(agentId, hostId, sessionId) ?: create(agentId, projectId, hostId, sessionId, title)
+    /** A chat that goes on with [agentId]'s earlier session [sessionId] in [projectId]'s folder ([hostId] null: the phone), or in [folder] on a machine. */
+    suspend fun openSession(agentId: String, projectId: String?, hostId: String?, sessionId: String, title: String?, folder: String? = null): String =
+        dao.findBySession(agentId, hostId, sessionId) ?: create(agentId, projectId, hostId, sessionId, title, folder)
 
     /**
      * [agentId]'s earlier sessions in [projectId]'s folder on the phone (or the whole workspace), asked of a

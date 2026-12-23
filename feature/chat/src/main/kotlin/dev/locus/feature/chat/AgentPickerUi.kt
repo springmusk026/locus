@@ -19,6 +19,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import dev.locus.core.data.acp.AgentPhoneStatus
+import dev.locus.core.data.acp.AgentPlace
+import dev.locus.core.data.acp.MachineAgent
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
@@ -32,7 +34,9 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.Stroke
 import dev.locus.core.designsystem.Tone
 import dev.locus.feature.chat.agents.AgentLogo
-import dev.locus.feature.chat.agents.AgentMachine
+import dev.locus.feature.chat.agents.AgentWhere
+import dev.locus.feature.chat.agents.machineLabel
+import dev.locus.feature.chat.agents.placeLine
 import dev.locus.feature.chat.agents.statusLabel
 
 /**
@@ -48,6 +52,7 @@ internal fun AgentsTab(
     searching: Boolean,
     onPick: (AgentPickRow) -> Unit,
     onInstall: (AgentPickRow) -> Unit,
+    onPlace: (AgentPickRow) -> Unit,
     actions: AgentPickActions,
 ) {
     val setUp = data.nowhere && !searching
@@ -62,7 +67,7 @@ internal fun AgentsTab(
         return
     }
     val row: @Composable (AgentPickRow) -> Unit = { r ->
-        AgentPickListRow(r, data.machine, enabled = !temporary, onPick = { onPick(r) }, onInstall = { onInstall(r) })
+        AgentPickListRow(r, data.where, enabled = !temporary, onPick = { onPick(r) }, onInstall = { onInstall(r) }, onPlace = { onPlace(r) }.takeIf { data.hasMachines })
     }
     if (tab.ready.isNotEmpty()) AgentCard(tab.ready, row)
     if (tab.more.isNotEmpty()) MoreAgents(tab.more, open = searching, row)
@@ -154,11 +159,11 @@ private fun AgentsSetUpRows(temporary: Boolean, actions: AgentPickActions) {
 
 /** The agent picked on home, pinned on top of the sheet: its logo, its name, and where it runs. */
 @Composable
-internal fun CurrentAgentCard(r: AgentPickRow, machine: AgentMachine?) {
+internal fun CurrentAgentCard(r: AgentPickRow, where: AgentWhere) {
     LocusCard(contentPadding = PaddingValues(0.dp)) {
         ListRow(
             title = r.row.spec.name,
-            subtitle = stringResource(R.string.agents_pick_current, agentWhere(r.access, machine)),
+            subtitle = stringResource(R.string.agents_pick_current, pickWhere(r, where)),
             titleMaxLines = 2,
             subtitleMaxLines = 2,
             leading = { AgentLogo(r.row.spec, size = IconSize.tileSmall) },
@@ -169,15 +174,18 @@ internal fun CurrentAgentCard(r: AgentPickRow, machine: AgentMachine?) {
 /**
  * One agent on one line: logo, name, where it runs (or why it can't, at full contrast), and its state or Install at
  * the end. The picked one (home) has the check and the accent outline. One that can't run here isn't a button.
+ * With machines, where it runs is a chip of its own that changes it ([onPlace]; null where the phone is the only place).
+ * Without a place yet the row itself asks.
  */
 @Composable
-private fun AgentPickListRow(r: AgentPickRow, machine: AgentMachine?, enabled: Boolean, onPick: () -> Unit, onInstall: () -> Unit) {
-    val (label, tone) = agentChip(r)
+private fun AgentPickListRow(r: AgentPickRow, where: AgentWhere, enabled: Boolean, onPick: () -> Unit, onInstall: () -> Unit, onPlace: (() -> Unit)?) {
+    val (label, tone) = agentChip(r, where)
     val inUse = stringResource(R.string.chat_modelsheet_in_use)
     val usable = r.access.usable
+    val changeable = r.place?.takeIf { usable && onPlace != null }
     ListRow(
         title = r.row.spec.name,
-        subtitle = agentWhere(r.access, machine),
+        subtitle = if (changeable == null) pickWhere(r, where) else null,
         subtitleMaxLines = 2,
         titleMaxLines = 2,
         onClick = onPick.takeIf { usable },
@@ -189,6 +197,7 @@ private fun AgentPickListRow(r: AgentPickRow, machine: AgentMachine?, enabled: B
                 if (r.chosen) stateDescription = inUse
             },
         leading = { AgentLogo(r.row.spec, size = IconSize.tileSmall) },
+        meta = changeable?.let { place -> { PlaceChip(r.row.spec.name, place, where, enabled) { onPlace?.invoke() } } },
         trailing = {
             when {
                 // One that can't run here says why in its line; a chip would say it again.
@@ -201,34 +210,50 @@ private fun AgentPickListRow(r: AgentPickRow, machine: AgentMachine?, enabled: B
     )
 }
 
-/** The row's state: the phone's ("Ready", "Needs sign-in"…), or "Runs over SSH" when only the computer can. */
+/** Where [agent] runs, by the machine's and the folder's names; TalkBack hears the whole path and what a tap does. */
 @Composable
-private fun agentChip(r: AgentPickRow): Pair<String, Tone> = when (r.access) {
-    AgentAccess.MACHINE -> stringResource(R.string.agents_pick_over_ssh) to Tone.Info
-    else -> statusLabel(r.row.status)
+private fun PlaceChip(agent: String, place: AgentPlace, where: AgentWhere, enabled: Boolean, onClick: () -> Unit) {
+    val machine = place.hostId != null
+    LocusChip(
+        text = placeLine(place, where, short = true),
+        icon = if (machine) LocusIcons.Server else LocusIcons.Phone,
+        enabled = enabled,
+        onClick = onClick,
+        contentDescription = placeLine(place, where) + ". " + stringResource(R.string.agents_place_change, agent),
+    )
 }
 
-/** Where the agent would run for this chat, or why it can't. */
+/** The row's state where it runs: the phone's ("Ready", "Needs sign-in"…), or the machine's as last seen, else "Runs over SSH". */
 @Composable
-private fun agentWhere(access: AgentAccess, machine: AgentMachine?): String = when (access) {
-    AgentAccess.PHONE -> stringResource(R.string.agents_where_this_phone)
-    AgentAccess.BOTH -> stringResource(R.string.agents_pick_phone_or, machine?.alias.orEmpty())
-    AgentAccess.MACHINE -> stringResource(R.string.agents_where_on_machine, machine?.alias.orEmpty())
-    AgentAccess.NEEDS_LINUX -> stringResource(R.string.agents_pick_needs_linux)
-    AgentAccess.NEEDS_COMPUTER -> stringResource(R.string.agents_pick_needs_computer)
+private fun agentChip(r: AgentPickRow, where: AgentWhere): Pair<String, Tone> {
+    val host = r.place?.hostId
+    val seen = host?.let { where.states[MachineAgent(r.id, it)] }?.takeIf { it.status != null }
+    return when {
+        seen != null -> machineLabel(seen)
+        host != null || r.access == AgentAccess.MACHINE -> stringResource(R.string.agents_pick_over_ssh) to Tone.Info
+        else -> statusLabel(r.row.status)
+    }
+}
+
+/** Where a pick runs the agent for this chat, that it asks, or why it can't run. */
+@Composable
+private fun pickWhere(r: AgentPickRow, where: AgentWhere): String = when {
+    r.access == AgentAccess.NEEDS_LINUX -> stringResource(R.string.agents_pick_needs_linux)
+    r.access == AgentAccess.NEEDS_COMPUTER -> stringResource(R.string.agents_pick_needs_computer)
+    else -> r.place?.let { placeLine(it, where) } ?: stringResource(R.string.agents_place_ask)
 }
 
 /**
  * The steps after an agent is picked (from the sheet or a `/` command), one sheet at a time: the first-time
- * explanation, the install started from the row (then the pick goes on), and where it runs when it could be either.
- * [flow] is "explain:<id>", "where:<id>" or "install:<id>"; [onFlow] moves it on, null when done.
+ * explanation, where it runs when that isn't known, and an install on the phone (then the pick goes on there).
+ * [flow] is "explain:<id>", "where:<id>" or "install:<id>" ([startAgentFlow]); [onFlow] moves it on, null when done.
  */
 @Composable
 internal fun AgentPickFlow(flow: String?, data: AgentPickerData, actions: AgentPickActions, onFlow: (String?) -> Unit) {
     // The steps' end from an effect (the agent removed meanwhile, the install sheet dismissed).
     val end by androidx.compose.runtime.rememberUpdatedState(onFlow)
     val stage = flow?.substringBefore(':') ?: return
-    val row = data.agents.firstOrNull { it.spec.id == flow.substringAfter(':') }
+    val row = data.agents.firstOrNull { it.spec.id == flowAgent(flow) }
     if (row == null) {
         LaunchedEffect(flow) { end(null) }
         return
@@ -237,12 +262,17 @@ internal fun AgentPickFlow(flow: String?, data: AgentPickerData, actions: AgentP
     when (stage) {
         "explain" -> dev.locus.feature.chat.agents.ExplainSheet(row.spec, onDismiss = { onFlow(null) }) {
             actions.explained()
-            proceed(true)
+            val place = flowPlace(flow)
+            if (place != null) onFlow(placedAgentFlow(row, place, explained = true, actions)) else proceed(true)
         }
-        "where" -> dev.locus.feature.chat.agents.WhereSheet(row, data.project, data.machine, onDismiss = { onFlow(null) }) { host ->
-            onFlow(null)
-            actions.pick(row.spec.id, host)
-        }
+        "where" -> dev.locus.feature.chat.agents.PlaceSheet(
+            row, dev.locus.feature.chat.agents.placeOptions(data.where, data.project), data.where,
+            projectId = data.project?.id,
+            last = data.chosenPlace.takeIf { data.chosen == row.spec.id } ?: data.where.placeOf(row.spec.id),
+            action = stringResource(if (data.home) R.string.agents_place_use else R.string.agents_start),
+            onDismiss = { onFlow(null) },
+            onInstall = { onFlow(installAgentFlow(row, actions)) },
+        ) { choice -> onFlow(placedAgentFlow(row, choice.place, data.explained, actions)) }
         "install" -> {
             val install = data.install?.takeIf { it.agentId == row.spec.id }
             if (install == null) {
@@ -259,8 +289,8 @@ internal fun AgentPickFlow(flow: String?, data: AgentPickerData, actions: AgentP
                 // Installed: Start chat (or Sign in, which the agent's chat asks for itself) goes on with the pick.
                 dev.locus.feature.chat.agents.InstallSheet(
                     row.spec, install, agentsActions,
-                    onSignInAgent = { proceed(data.explained) },
-                    onStartChat = { proceed(data.explained) },
+                    onSignInAgent = { onFlow(placedAgentFlow(row, AgentPlace.PHONE, data.explained, actions)) },
+                    onStartChat = { onFlow(placedAgentFlow(row, AgentPlace.PHONE, data.explained, actions)) },
                 )
             }
         }

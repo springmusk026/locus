@@ -10,7 +10,7 @@ sealed interface ExternalWhere {
         override val cwd: String get() = if (folder.isEmpty()) "/workspace" else "/workspace/$folder"
     }
 
-    /** On the user's machine [hostId] ([hostLabel] for the header), in the project's synced folder [cwd]. */
+    /** On the user's machine [hostId] ([hostLabel] for the header; empty when it was removed from Settings), in folder [cwd]. */
     data class Ssh(val hostId: String, val hostLabel: String, override val cwd: String) : ExternalWhere
 }
 

@@ -187,7 +187,7 @@ internal fun ComposerControlRow(
             val agent = settings.agents?.chosenAgent
             if (agent != null) {
                 // Home with a coding agent picked: its chat has its own model, thinking and tools, so only the agent shows.
-                ComposerAgentPill(agent, flags, onSheet)
+                ComposerAgentPill(agent, settings.agents.where.machine(settings.agents.chosenPlace?.hostId)?.alias, flags, onSheet)
             } else {
                 BarButton(LocusIcons.Add, stringResource(R.string.chat_composer_more), enabled = flags.controlsEnabled, onClick = { onSheet(ControlSheet.More) })
                 AsidePill(flags, onAsideChange)
@@ -281,14 +281,14 @@ private fun ComposerStatePills(controls: ChatControls, temporaryOffered: Boolean
     }
 }
 
-/** The coding agent the next chat starts with (home): its logo and name, opening the model sheet to change it. */
+/** The coding agent the next chat starts with (home): its logo, its name and the machine it runs on ([machine] null: the phone), opening the model sheet to change it. */
 @Composable
-private fun ComposerAgentPill(agent: dev.locus.feature.chat.agents.AgentRow, flags: ComposerFlags, onSheet: (ControlSheet?) -> Unit) {
+private fun ComposerAgentPill(agent: dev.locus.feature.chat.agents.AgentRow, machine: String?, flags: ComposerFlags, onSheet: (ControlSheet?) -> Unit) {
     BarPill(
-        label = agent.spec.name,
+        label = listOfNotNull(agent.spec.name, machine).joinToString(" · "),
         active = true,
         enabled = flags.controlsEnabled,
-        description = stringResource(R.string.agents_pill_description, agent.spec.name),
+        description = stringResource(R.string.agents_pill_description, agent.spec.name) + machine?.let { ", " + stringResource(R.string.agents_where_on_machine, it) }.orEmpty(),
         onClickLabel = stringResource(R.string.chat_composer_model_change),
         onClick = { onSheet(ControlSheet.Model) },
         leading = { dev.locus.feature.chat.agents.AgentLogo(agent.spec, size = IconSize.medium) },

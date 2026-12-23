@@ -98,7 +98,7 @@ private fun OptionalSignInButton(spec: ExternalAgentSpec, actions: AgentsActions
 
 /** The install's output, live: its last lines, newest at the bottom, with Show all and Copy. */
 @Composable
-private fun InstallOutput(log: String) {
+internal fun InstallOutput(log: String) {
     var all by rememberSaveable { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()

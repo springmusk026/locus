@@ -27,6 +27,7 @@ internal class ExternalChatActions(
     /** The sign-in sheet's actions (docs/design/external-agents.md, "Signing in"). */
     val signIn: SignInActions = SignInActions(),
     val onInstall: () -> Unit = {},
+    val onCancelInstall: () -> Unit = {},
     val onDismissInstall: () -> Unit = {},
     /** Opens Locus's terminal with this command typed in (a sign-in). */
     val onOpenTerminal: (String) -> Unit = {},
