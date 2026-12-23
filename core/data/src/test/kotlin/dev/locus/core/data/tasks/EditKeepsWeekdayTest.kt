@@ -63,4 +63,8 @@ private class DailyRunsQueue : TaskQueue {
     override fun cancelTagged(tag: String) = Unit
 
     override suspend fun state(id: UUID): WorkInfo.State? = null
+
+    override suspend fun unfinished(name: String): List<UUID> = emptyList()
+
+    override suspend fun unfinishedCount(names: List<String>): Int = 0
 }
