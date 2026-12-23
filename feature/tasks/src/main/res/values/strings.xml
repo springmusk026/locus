@@ -298,6 +298,7 @@
 
     <!-- Status lines and messages made outside the composables (UiText). -->
     <string name="tasks_trigger_quiet_problem">Quiet hours need two times, like 22:00 and 07:00.</string>
+    <string name="tasks_trigger_ntfy_needs_https">Use the topic\'s https:// address. Plain http:// only works for a server on this phone or your home network.</string>
     <string name="tasks_trigger_noun_calendar">calendar entry</string>
     <string name="tasks_trigger_noun_ntfy">ntfy message</string>
     <string name="tasks_trigger_noun_mail">mail</string>

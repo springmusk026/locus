@@ -111,6 +111,9 @@
     <string name="ui_telegram_token_keep">Leave blank to keep the saved one</string>
     <!-- %1$s is the bot's @name, or "your bot" (the next string). -->
     <string name="ui_telegram_no_messages">No messages yet. Open %1$s in Telegram, press Start, then tap Find my chat again.</string>
+    <string name="ui_telegram_pick_chat">Pick your chat. Anyone who has messaged the bot is listed here, so check that it\'s yours.</string>
+    <string name="ui_ntfy_problem">That isn\'t a topic URL like https://ntfy.sh/your-topic (optionally followed by a tk_ token).</string>
+    <string name="ui_ntfy_needs_https">Use the topic\'s https:// address. Plain http:// only works for a server on this phone or your home network.</string>
     <string name="ui_telegram_your_bot">your bot</string>
     <string name="ui_telegram_find_chat">Find my chat</string>
     <!-- %1$s is the bot's username. -->

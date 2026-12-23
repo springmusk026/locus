@@ -115,6 +115,8 @@ class TriggerRulesTest {
     fun `a trigger checks what it needs, and survives a round trip`() {
         assertNotNull(TaskTrigger(TriggerSource.NTFY, topicUrl = "ntfy.sh/x").problem)
         assertNull(TaskTrigger(TriggerSource.NTFY, topicUrl = "https://ntfy.sh/backups_4f9a").problem)
+        assertNull(TaskTrigger(TriggerSource.NTFY, topicUrl = "http://192.168.1.20:8080/backups").problem)
+        assertEquals(TaskTrigger.NEEDS_HTTPS, TaskTrigger(TriggerSource.NTFY, topicUrl = "http://ntfy.example.com/backups").problem)
         assertNotNull(TaskTrigger(TriggerSource.APP, allowedApps = listOf("not a package")).problem)
         assertNull(TaskTrigger(TriggerSource.APP, allowedApps = listOf("net.dinglisch.android.taskerm")).problem)
         assertNotNull(TaskTrigger(TriggerSource.CALENDAR, minGapMinutes = 0).problem)

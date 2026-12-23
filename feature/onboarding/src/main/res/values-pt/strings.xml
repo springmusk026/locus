@@ -288,7 +288,6 @@
     <string name="onboarding_test_model_reply">%1$s: “%2$s” · %3$.1f s</string>
     <string name="onboarding_test_linux_timed_out">O tempo esgotou</string>
     <string name="onboarding_test_linux_exited">Encerrou com o código %1$s</string>
-    <string name="onboarding_connectors_ntfy_problem">Isso não é uma URL de tópico como https://ntfy.sh/seu-topico (opcionalmente seguida de um token tk_).</string>
     <string name="onboarding_connectors_email_problem">Isso não é uma configuração de servidor de e-mail que o Locus consiga ler.</string>
     <string name="onboarding_screen_skip_for_now">Pular por agora</string>
 </resources>

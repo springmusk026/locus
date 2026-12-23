@@ -280,7 +280,6 @@
     <string name="onboarding_test_model_reply">%1$s：“%2$s” · %3$.1f 秒</string>
     <string name="onboarding_test_linux_timed_out">已超时</string>
     <string name="onboarding_test_linux_exited">退出代码 %1$s</string>
-    <string name="onboarding_connectors_ntfy_problem">这不是主题 URL，例如 https://ntfy.sh/your-topic（后面可以跟一个 tk_ 令牌）。</string>
     <string name="onboarding_connectors_email_problem">这不是 Locus 能读取的邮件服务器设置。</string>
     <string name="onboarding_screen_skip_for_now">暂时跳过</string>
 </resources>

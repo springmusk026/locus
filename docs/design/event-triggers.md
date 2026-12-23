@@ -81,6 +81,7 @@ ntfy is self-hostable, free software and on F-Droid, with no Google push. Anythi
   - The first check asks for messages since the trigger was saved (a timestamp), so older messages never start runs.
   - Only `event: "message"` lines count. Message ids that aren't short alphanumerics are ignored rather than used as a cursor.
   - The trigger's filter runs on every new message first; then at most the newest 20 matches are handled per check. The cursor moves past all of them. Older matches over the cap don't run. They are counted in the history line's title ("· 5 more left out") and its detail, and the run is told how many in a line of Locus's own before the event's untrusted text, so the 6,000-character cut can't drop it.
+- **Address.** `https://`, or `http://` only for this phone or the local network, as for every self-hosted service ([server addresses](integrations.md#server-addresses-serviceaddress)). A task saved earlier with another `http://` topic shows "Not set up" and says to use https; nothing is requested until then.
 - **Auth.** Optional access token as `Authorization: Bearer tk_…` ([publish docs](https://docs.ntfy.sh/publish/)). It is kept in the vault under `trigger-token:<task>`, outside `connector:`, so no connector or model can name it, and sent only to the topic's server.
 - **Limits.**
   - ntfy.sh allows 60 requests then one per 5 s, and 250 messages and 200 MB a day per visitor ([publish limits](https://docs.ntfy.sh/publish/)). One poll per task per 15 minutes is far inside that.

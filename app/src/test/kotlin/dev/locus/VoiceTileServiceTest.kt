@@ -64,7 +64,7 @@ class VoiceTileServiceTest {
         // Immutable: whoever gets hold of it can't change where it goes.
         assertTrue(pendingShadow.isImmutable)
         val intent = pendingShadow.savedIntent
-        assertEquals(MainActivity::class.java.name, intent.component?.className)
+        assertEquals(ComponentName(app, LaunchActions.VOICE_ENTRY), intent.component)
         assertEquals(LaunchActions.VOICE, intent.action)
         val flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         assertEquals(flags, intent.flags and flags)
@@ -79,7 +79,7 @@ class VoiceTileServiceTest {
         tile.onClick()
         val intent = openedIntent(shadow)
         // MainActivity takes it as the Voice shortcut's action, which opens the new chat with voice mode on.
-        val action = assertNotNull(LaunchActions.resolve(intent.action))
+        val action = assertNotNull(LaunchActions.resolve(LaunchActions.accepted(intent).action))
         val backStack = mutableListOf<NavKey>(ConversationsRoute)
         kotlinx.coroutines.runBlocking { AppNavigation.launch(backStack, action, newChat = { "c1" }, focusAsk = { error("not the ask bar") }) }
         assertEquals(listOf(ConversationsRoute, ChatRoute("c1", voice = true)), backStack)

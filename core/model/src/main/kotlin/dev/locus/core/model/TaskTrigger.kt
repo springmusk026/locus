@@ -92,11 +92,15 @@ data class TaskTrigger(
     /** Whether the source needs Locus to check it in the background (everything but another app, which sends its events in). */
     val polled: Boolean get() = source != TriggerSource.APP
 
+    /** Whether the ntfy topic is a plain `http://` address Locus doesn't use ([ServiceAddress.refusesHttp]). */
+    val needsHttps: Boolean get() = source == TriggerSource.NTFY && ServiceAddress.refusesHttp(topicUrl)
+
     /** Why this trigger can't be saved, or null when it can. */
     val problem: String?
         get() = when {
             source == TriggerSource.NTFY && !NTFY_TOPIC.matches(topicUrl.trim().trimEnd('/')) ->
                 "Enter the topic's address, like https://ntfy.sh/a-long-secret-name."
+            needsHttps -> NEEDS_HTTPS
             source == TriggerSource.CALENDAR && minutesBefore !in 0..MAX_MINUTES_BEFORE -> "Pick how long before an entry starts."
             source == TriggerSource.APP && allowedApps.any { !PACKAGE.matches(it) } -> "“${allowedApps.first { !PACKAGE.matches(it) }}” isn't a package name."
             minGapMinutes !in MIN_GAP..MAX_GAP -> "The limit must be between $MIN_GAP minute and ${MAX_GAP / 60} hours."
@@ -106,6 +110,9 @@ data class TaskTrigger(
     fun toJson(): String = json.encodeToString(serializer(), this)
 
     companion object {
+        /** [problem] for a topic that [needsHttps]. */
+        const val NEEDS_HTTPS = "Use the topic's https:// address. Plain http:// only works for a server on this phone or your home network."
+
         const val DEFAULT_GAP = 15
         const val MIN_GAP = 1
         const val MAX_GAP = 24 * 60

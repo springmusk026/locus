@@ -125,7 +125,8 @@ class WaysInTest {
             when (xml.name) {
                 "shortcut" -> id = xml.getAttributeValue(ns, "shortcutId")
                 "intent" -> {
-                    assertEquals(MainActivity::class.java.name, xml.getAttributeValue(ns, "targetClass"))
+                    val target = xml.getAttributeValue(ns, "targetClass")
+                    assertEquals(if (id == "voice") LaunchActions.VOICE_ENTRY else MainActivity::class.java.name, target)
                     shortcuts[checkNotNull(id)] = xml.getAttributeValue(ns, "action")
                 }
             }
@@ -136,5 +137,20 @@ class WaysInTest {
             shortcuts,
         )
         shortcuts.values.forEach { assertEquals(it, LaunchActions.resolve(it)) }
+    }
+
+    @Test
+    fun `voice mode opens from Locus's own shortcut and tile only`() {
+        val entry = app.packageManager.getActivityInfo(ComponentName(app, LaunchActions.VOICE_ENTRY), 0)
+        assertEquals(false, entry.exported)
+        assertEquals(MainActivity::class.java.name, entry.targetActivity)
+        fun taken(action: String, className: String?) =
+            LaunchActions.accepted(Intent(action).apply { className?.let { setClassName(app, it) } }).action
+        assertEquals(LaunchActions.VOICE, taken(LaunchActions.VOICE, LaunchActions.VOICE_ENTRY))
+        // From anywhere else it is a new chat, where the microphone is a tap away.
+        assertEquals(LaunchActions.NEW_CHAT, taken(LaunchActions.VOICE, MainActivity::class.java.name))
+        assertEquals(LaunchActions.NEW_CHAT, taken(LaunchActions.VOICE, null))
+        // Everything else is taken as it came.
+        for (action in LaunchActions.ALL - LaunchActions.VOICE + Intent.ACTION_SEND) assertEquals(action, taken(action, MainActivity::class.java.name))
     }
 }

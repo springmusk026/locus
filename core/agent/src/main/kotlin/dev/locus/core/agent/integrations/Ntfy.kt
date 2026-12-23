@@ -1,6 +1,7 @@
 package dev.locus.core.agent.integrations
 
 import dev.locus.core.agent.ToolException
+import dev.locus.core.model.ServiceAddress
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -11,7 +12,7 @@ import io.ktor.client.statement.bodyAsText
  * ntfy (ntfy.sh or the user's own server): push a message to a topic the user subscribes to on
  * their other devices. The vault value is the topic URL, optionally followed by an access token:
  * `https://ntfy.sh/my-secret-topic tk_…`. The model never sees either; it can only send to the
- * user's own topic.
+ * user's own topic. `http://` is only for a server on this phone or the local network ([ServiceAddress]).
  */
 object Ntfy {
     data class Target(val url: String, val token: String?)
@@ -21,11 +22,18 @@ object Ntfy {
     fun parse(value: String): Target? {
         val parts = value.trim().split(Regex("\\s+"))
         val url = parts.firstOrNull()?.trimEnd('/') ?: return null
-        if (!TOPIC.matches(url) || parts.size > 2) return null
+        if (!TOPIC.matches(url) || parts.size > 2 || ServiceAddress.refusesHttp(url)) return null
         val token = parts.getOrNull(1)
         if (token != null && !token.startsWith("tk_")) return null
         return Target(url, token)
     }
+
+    /** Whether [value] is a topic whose address must be https before Locus uses it. */
+    fun needsHttps(value: String): Boolean = value.trim().split(Regex("\\s+")).first().trimEnd('/').let { TOPIC.matches(it) && ServiceAddress.refusesHttp(it) }
+
+    /** Why nothing was sent to a saved topic that [needsHttps]. */
+    const val NEEDS_HTTPS =
+        "The topic's address starts with http://, which Locus only uses for a server on this phone or your home network. Save it with https:// in Settings → Integrations → ntfy."
 
     /** What a message is cut to, in UTF-8 bytes. */
     private const val MAX_BYTES = 4_000

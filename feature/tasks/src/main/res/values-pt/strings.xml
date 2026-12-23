@@ -289,6 +289,7 @@
 
     <!-- Status lines and messages made outside the composables (UiText). -->
     <string name="tasks_trigger_quiet_problem">O horário silencioso precisa de dois horários, como 22:00 e 07:00.</string>
+    <string name="tasks_trigger_ntfy_needs_https">Use o endereço https:// do tópico. http:// sem criptografia só funciona para um servidor neste telefone ou na sua rede doméstica.</string>
     <string name="tasks_trigger_noun_calendar">agenda</string>
     <string name="tasks_trigger_noun_ntfy">ntfy</string>
     <string name="tasks_trigger_noun_mail">e-mail</string>

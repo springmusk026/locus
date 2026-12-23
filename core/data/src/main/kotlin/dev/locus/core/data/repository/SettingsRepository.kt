@@ -1,5 +1,7 @@
 package dev.locus.core.data.repository
 
+import dev.locus.core.agent.integrations.Integrations
+import dev.locus.core.agent.integrations.Ntfy
 import androidx.datastore.core.DataStore
 import dev.locus.core.data.auth.ChatGptSignIn
 import dev.locus.core.data.auth.ProviderAccess
@@ -526,8 +528,15 @@ class SettingsRepository @Inject constructor(
     suspend fun setIntegrationKey(secret: String, value: String?) = secrets.put(SecretStore.connectorSecret(secret), value?.trim())
 
     val integrationKeys: Flow<Set<String>> = kotlinx.coroutines.flow.flow {
-        secrets.names.collect { names -> emit(names.filter { it.startsWith("connector:") }.map { it.removePrefix("connector:") }.toSet()) }
+        secrets.names.collect { names ->
+            val keys = names.filter { it.startsWith("connector:") }.map { it.removePrefix("connector:") }.toSet()
+            emit(if (ntfyNeedsHttps(keys)) keys - Integrations.ntfy.secret else keys)
+        }
     }
+
+    /** A saved ntfy topic Locus sends nothing to until its address is https isn't connected ([Ntfy.needsHttps]). */
+    private suspend fun ntfyNeedsHttps(keys: Set<String>): Boolean =
+        Integrations.ntfy.secret in keys && secrets.get(SecretStore.connectorSecret(Integrations.ntfy.secret))?.let(Ntfy::needsHttps) == true
 
     /**
      * Null credential arguments keep what is stored; empty strings remove it. An alias another machine already has

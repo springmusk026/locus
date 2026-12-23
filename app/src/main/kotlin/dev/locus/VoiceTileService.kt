@@ -13,7 +13,7 @@ import android.service.quicksettings.TileService
 /**
  * The "Talk to Locus" quick settings tile: opens a new chat in voice mode, through the Voice launcher
  * shortcut's [LaunchActions.VOICE] (docs/design/android-bridge.md, docs/design/voice-mode.md). Like
- * [AskTileService] it opens MainActivity, so Lock Locus asks first and setup comes first when there's
+ * [AskTileService] it opens MainActivity (by its [LaunchActions.VOICE_ENTRY] alias), so Lock Locus asks first and setup comes first when there's
  * no model yet; the intent waits and voice mode opens after.
  *
  * Always [Tile.STATE_INACTIVE]: it's a button, not a switch (active would read as "the microphone is
@@ -32,8 +32,8 @@ class VoiceTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
-        val intent = Intent(this, MainActivity::class.java)
-            .setAction(LaunchActions.VOICE)
+        val intent = Intent(LaunchActions.VOICE)
+            .setClassName(this, LaunchActions.VOICE_ENTRY)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val open = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

@@ -263,6 +263,7 @@
 
     <!-- Status lines and messages made outside the composables (UiText). -->
     <string name="tasks_trigger_quiet_problem">免打扰时段需要两个时间，例如 22:00 和 07:00。</string>
+    <string name="tasks_trigger_ntfy_needs_https">请使用该主题的 https:// 地址。未加密的 http:// 仅适用于本手机或家庭网络中的服务器。</string>
     <string name="tasks_trigger_noun_calendar">日历</string>
     <string name="tasks_trigger_noun_ntfy">ntfy</string>
     <string name="tasks_trigger_noun_mail">邮件</string>
