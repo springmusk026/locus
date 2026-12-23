@@ -762,7 +762,7 @@
     <string name="settings_backup_workspace_estimating">The agent\'s files and chat attachments · Working out the size…</string>
     <string name="settings_backup_workspace_subtitle">The agent\'s files and chat attachments</string>
     <string name="settings_backup_vault_title">Include keys and passwords</string>
-    <string name="settings_backup_vault_subtitle">API keys, sign-ins, saved logins, SSH and connector secrets. Off: you enter them again after restoring. Chats and Activity are backed up as they are, so a key written there stays in the file.</string>
+    <string name="settings_backup_vault_subtitle">API keys, sign-ins, saved logins, SSH and connector secrets. When this is off, you enter them again after restoring. In the backup, Locus also replaces the keys it recognises in chats, Activity, memory and settings with a label such as [secret]. Keys it doesn\'t recognise stay, and so do keys in workspace files and pictures.</string>
     <string name="settings_backup_keys_warning_title">Keys go in the file</string>
     <string name="settings_backup_keys_warning_text">They\'re encrypted with your backup password, but anyone who has the file and the password can use your accounts. Keep the password somewhere safe, or leave this off.</string>
     <string name="settings_backup_now_title">Back up now</string>
