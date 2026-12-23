@@ -8,6 +8,7 @@ import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.UntrustedContent
 import dev.locus.core.agent.tools.FileChange
+import dev.locus.core.agent.tools.LeftState
 import dev.locus.core.agent.tools.RemoteBackend
 import dev.locus.core.agent.tools.RemoteJobs
 import dev.locus.core.agent.tools.RemoteRun
@@ -36,6 +37,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.connectbot.sshlib.SftpResult
 import org.connectbot.sshlib.SshClient
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -448,6 +451,8 @@ class RemoteExecution @Inject constructor(
         val sync = syncer(fs, target.localFolder, target.folder, store.journal(state), conflictsOf(target))
         val root = localRoot(target.localFolder)
         val touched = mutableListOf<Triple<File, Boolean, String?>>()
+        // What each change left there, from what was written (or removed), never read back: another app may save it meanwhile.
+        val left = HashMap<File, LeftState>()
         try {
             val (after, report) = sync.down(state) { _, file, downloaded, kind ->
                 // [file] was checked to be inside the project, with no link on the way, right before this.
@@ -460,24 +465,28 @@ class RemoteExecution @Inject constructor(
                 }
                 // Tracked from here on: the old version is in the trash, whatever happens to the write.
                 touched += Triple(file, existed, trashId)
+                if (kind == PulledChange.Kind.DELETED) left[file] = LeftState.Absent
                 if (downloaded != null) {
                     // Never through a link a Linux program put at the name or on the way meanwhile (Workspace.write).
                     workspace.write(file) { out -> downloaded.inputStream().use { it.copyTo(out) } }
+                    LeftState.of(downloaded)?.let { left[file] = it }
                 }
             }
             store.save(after)
             return report
         } finally {
-            withContext(NonCancellable) { record(ctx, toolName, touched) }
+            withContext(NonCancellable) { record(ctx, toolName, touched, left) }
         }
     }
 
     /** Changes made on the machine show on the turn's changes card, with undo, like the file tools' own. */
-    private suspend fun record(ctx: ToolCallContext?, toolName: String, touched: List<Triple<File, Boolean, String?>>) {
+    private suspend fun record(ctx: ToolCallContext?, toolName: String, touched: List<Triple<File, Boolean, String?>>, left: Map<File, LeftState>) {
         val owner = ctx?.changeOwner ?: return
         touched.forEach { (file, existed, trashId) ->
             try {
-                changes.record(FileChange(owner, ctx.callId, toolName, workspace.stored(file), existed, trashId))
+                // A deleted file whose path a pulled folder took (#831) is recorded as before, read when recorded.
+                val leftThere = left[file]?.takeUnless { it == LeftState.Absent && Files.isDirectory(file.toPath(), LinkOption.NOFOLLOW_LINKS) }
+                changes.record(FileChange(owner, ctx.callId, toolName, workspace.stored(file), existed, trashId, left = leftThere))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
