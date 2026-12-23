@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 45
     env:
       # The release people update from. Move it on after each release.
-      FROM_TAG: v0.5.0
+      FROM_TAG: v0.6.0
       BUILD_TOOLS: 36.1.0
       API_LEVEL: 35
     steps:
