@@ -15,6 +15,8 @@ import androidx.compose.ui.Modifier
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.MarkdownTypography
+import com.mikepenz.markdown.model.MarkdownAnimations
+import com.mikepenz.markdown.model.markdownAnimations
 import com.mikepenz.markdown.model.rememberStreamingMarkdownState
 import dev.locus.core.designsystem.CodeTextStyle
 import dev.locus.core.designsystem.InlineCodeChip
@@ -87,6 +89,7 @@ internal fun AssistantMarkdown(text: String, quotable: Boolean = false) {
             components = SavedChatComponents,
             annotator = math.annotator,
             inlineContent = math.inlineContent,
+            animations = stillText(),
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -110,6 +113,7 @@ internal fun ShareMarkdown(text: String) {
             components = SavedChatComponents,
             annotator = math.annotator,
             inlineContent = math.inlineContent,
+            animations = stillText(),
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -142,6 +146,7 @@ internal fun ThoughtMarkdown(text: String) {
                 inlineCode = InlineCodeChip.style,
             ),
             components = SavedChatComponents,
+            animations = stillText(),
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -183,6 +188,7 @@ internal fun StreamingAssistantMarkdown(text: String, quotable: Boolean = false)
                     colors = chatColors(),
                     extendedSpans = inlineCodeChips(),
                     components = StreamingChatComponents,
+                    animations = stillText(),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -191,6 +197,14 @@ internal fun StreamingAssistantMarkdown(text: String, quotable: Boolean = false)
 }
 
 private const val STREAM_TICK_MS = 48L
+
+/**
+ * Text takes its size at once. The renderer's default animates every paragraph's size ([Modifier.animateContentSize]):
+ * a reply being written then ran ahead of its own text, so the list, which follows the end, jumped past it and slid
+ * back with each new paragraph, and lines showed cut off until the animation caught up.
+ */
+@Composable
+private fun stillText(): MarkdownAnimations = markdownAnimations(animateTextSize = { this })
 
 private class StreamTracker {
     var base: String = ""

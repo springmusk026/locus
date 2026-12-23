@@ -17,6 +17,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +63,7 @@ import dev.snipme.highlights.model.SyntaxTheme
 import dev.snipme.highlights.model.SyntaxThemes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -184,9 +187,8 @@ private fun CopyCodeButton(code: String) {
 
 /**
  * The highlighted code. Small finished blocks highlight during composition so a saved message never
- * flashes uncoloured; everything else highlights off the main thread. While a block streams, the
- * last result is kept for the part of the text it covers and new text shows plain until the next
- * pass. A long block that is still growing waits for appends to pause, so it isn't re-highlighted
+ * flashes uncoloured; everything else highlights off the main thread, and [shownCode] says what shows
+ * until a pass is done. A long block that is still growing waits for appends to pause, so it isn't re-highlighted
  * on every tick; finished blocks don't change, so they get coloured once.
  */
 @Composable
@@ -197,19 +199,40 @@ private fun rememberHighlighted(code: String, syntax: SyntaxLanguage?, isDark: B
         // From the cache: a block scrolled back into view isn't highlighted again.
         return remember(code, syntax, isDark) { SavedHighlights[HighlightKey(code, syntax, isDark)] }
     }
-    val latest by produceState(AnnotatedString(""), code, syntax, theme) {
-        if (streaming && code.length > STREAMING_HIGHLIGHT_CHARS) delay(STREAMING_SETTLE_MS)
-        value = withContext(Dispatchers.Default) { highlightCode(code, syntax, theme) }
-    }
-    return remember(latest, code) {
-        when {
-            latest.text == code -> latest
-            latest.text.isNotEmpty() && code.startsWith(latest.text) -> buildAnnotatedString {
-                append(latest)
-                append(code.substring(latest.length))
-            }
-            else -> AnnotatedString(code)
+    val now by rememberUpdatedState(code)
+    val latest by produceState(AnnotatedString(""), syntax, theme) {
+        // One pass at a time, always ending with the newest text: a pass isn't cancelled by the next append, so a
+        // slow one still shows.
+        snapshotFlow { now }.conflate().collect { text ->
+            if (streaming && text.length > STREAMING_HIGHLIGHT_CHARS) settle { now }
+            val newest = now
+            value = withContext(Dispatchers.Default) { highlightCode(newest, syntax, theme) }
         }
+    }
+    return remember(latest, code, streaming) { shownCode(latest, code, streaming) }
+}
+
+/** Waits until [text] has stayed the same for [STREAMING_SETTLE_MS]. */
+private suspend fun settle(text: () -> String) {
+    do {
+        val before = text()
+        delay(STREAMING_SETTLE_MS)
+    } while (text() != before)
+}
+
+/**
+ * What a block shows while [latest] is the newest coloured text and [code] the newest text. A block being written waits
+ * the frame or two its colours take, so a new line never shows plain first and then changes colour; a long one, coloured
+ * only once appends pause, shows its new text plain meanwhile.
+ */
+internal fun shownCode(latest: AnnotatedString, code: String, streaming: Boolean): AnnotatedString = when {
+    latest.text == code -> latest
+    !code.startsWith(latest.text) -> AnnotatedString(code)
+    streaming && code.length <= STREAMING_HIGHLIGHT_CHARS -> latest
+    latest.text.isEmpty() -> AnnotatedString(code)
+    else -> buildAnnotatedString {
+        append(latest)
+        append(code.substring(latest.length))
     }
 }
 
