@@ -53,6 +53,11 @@ interface AcpClientHost {
     suspend fun releaseTerminal(sessionId: String, terminalId: String): Unit = notOffered("terminal/release")
 }
 
+/** How the turn ended that [answer] ([AcpRequests.expect]) belongs to; returns when it ends. */
+internal suspend fun promptAnswer(answer: kotlinx.coroutines.CompletableDeferred<JsonElement>): AcpStopReason = stopReason(answer.await())
+
+private fun stopReason(result: JsonElement): AcpStopReason = AcpStopReason.of(result.obj()?.get("stopReason").str())
+
 private fun notOffered(method: String): Nothing = throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: $method")
 
 /**
@@ -128,6 +133,7 @@ class AcpClient(
             },
             timeout,
         )
+        transport.kept?.greeted(result.toString())
         val info = AcpAgentInfo.parse(result)
         if (info.protocolVersion != PROTOCOL_VERSION) throw AcpVersionException(info.protocolVersion)
         return info
@@ -170,13 +176,13 @@ class AcpClient(
     /** `session/prompt` with [blocks] (text first, then files and pictures); returns when the turn ends. */
     suspend fun prompt(sessionId: String, blocks: List<AcpPromptBlock>): AcpStopReason {
         val result = connection.request(
-            "session/prompt",
+            AcpRequests.PROMPT,
             buildJsonObject {
                 put("sessionId", sessionId)
                 put("prompt", buildJsonArray { blocks.forEach { add(it.toJson()) } })
             },
         )
-        return AcpStopReason.of(result.obj()?.get("stopReason").str())
+        return stopReason(result)
     }
 
     /** `session/prompt` with one text block. */

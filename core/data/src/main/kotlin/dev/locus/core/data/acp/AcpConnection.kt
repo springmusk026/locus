@@ -18,7 +18,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
 
 /**
@@ -86,8 +85,7 @@ class AcpConnection(
         suspend fun notification(method: String, params: JsonObject)
     }
 
-    private val nextId = AtomicLong(0)
-    private val pending = ConcurrentHashMap<Long, CompletableDeferred<JsonElement>>()
+    internal val requests = AcpRequests(transport)
     private val running = ConcurrentHashMap<String, Job>()
     private val finished = CompletableDeferred<AcpEnd?>()
 
@@ -125,9 +123,7 @@ class AcpConnection(
      */
     suspend fun request(method: String, params: JsonObject, timeout: Duration? = null): JsonElement {
         if (finished.isCompleted) throw AcpClosedException(transport.ended(), transport.stderrTail())
-        val id = nextId.incrementAndGet()
-        val answer = CompletableDeferred<JsonElement>()
-        pending[id] = answer
+        val (id, answer) = requests.open(method)
         try {
             send(
                 buildJsonObject {
@@ -140,7 +136,7 @@ class AcpConnection(
             if (timeout == null) return answer.await()
             return withTimeoutOrNull(timeout) { answer.await() } ?: throw AcpTimeoutException(method, timeout)
         } finally {
-            pending.remove(id)
+            requests.close(id)
         }
     }
 
@@ -165,15 +161,16 @@ class AcpConnection(
     private fun close(end: AcpEnd?) {
         if (!finished.complete(end)) return
         val error = AcpClosedException(end, transport.stderrTail())
-        pending.values.forEach { it.completeExceptionally(error) }
-        pending.clear()
+        requests.fail(error)
         running.values.forEach { it.cancel() }
         running.clear()
     }
 
-    private suspend fun send(message: JsonObject) {
+    /** Writes [message]; [answers] the agent's request with that key. */
+    private suspend fun send(message: JsonObject, answers: String? = null) {
+        val line = JSON.encodeToString(JsonObject.serializer(), message)
         // runCatching: a pipe and an SSH channel fail with different exceptions, and any of them ends the connection.
-        val failure = runCatching { transport.writeLine(JSON.encodeToString(JsonObject.serializer(), message)) }.exceptionOrNull() ?: return
+        val failure = runCatching { if (answers == null) transport.writeLine(line) else transport.answer(answers, line) }.exceptionOrNull() ?: return
         if (failure is CancellationException) throw failure
         // One end for both, whoever hears of it first: the transport may not know yet that it ended.
         val end = transport.ended() ?: AcpEnd.Disconnected(failure.message)
@@ -194,10 +191,13 @@ class AcpConnection(
         val id = message["id"]?.takeUnless { it is JsonNull }
         val method = (message["method"] as? JsonPrimitive)?.takeIf { it.isString }?.content
         when {
-            method == null && id != null -> (id as? JsonPrimitive)?.longOrNull?.let(pending::get)?.let { settle(it, message) }
+            method == null && id != null -> requests.answered(id, message)
             method == null -> noise++
             id == null -> notified(method, message["params"] as? JsonObject ?: JsonObject(emptyMap()))
-            else -> requested(id, method, message["params"])
+            else -> {
+                transport.asked(key(id), line)
+                requested(id, method, message["params"])
+            }
         }
     }
 
@@ -249,11 +249,13 @@ class AcpConnection(
                 put("id", id)
                 put(member.first, member.second)
             },
+            answers = key(id),
         )
     }
 
     companion object {
         const val CANCEL_REQUEST = "\$/cancel_request"
+
         private const val END_WAIT_MS = 1_500L
         private const val END_POLL_MS = 20L
 
@@ -269,17 +271,6 @@ class AcpConnection(
             }
         }
 
-        /** Completes [answer] with a response's result, or fails it with its error. */
-        private fun settle(answer: CompletableDeferred<JsonElement>, message: JsonObject) {
-            val error = message["error"] as? JsonObject
-            if (error != null) {
-                val code = (error["code"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: AcpException.INTERNAL_ERROR
-                val text = (error["message"] as? JsonPrimitive)?.contentOrNull ?: "Error $code"
-                answer.completeExceptionally(AcpException(code, text, error["data"]))
-            } else {
-                answer.complete(message["result"] ?: JsonNull)
-            }
-        }
         internal val JSON = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
         internal fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content

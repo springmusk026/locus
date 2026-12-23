@@ -63,6 +63,18 @@ interface AcpTransport {
 
     /** Cuts a connection that stopped answering ([ExternalLinkWatch]): it ends at once, as [AcpEnd.Disconnected] with [reason]. */
     suspend fun drop(reason: String) = Unit
+
+    /** Set when the agent outlives its connection ([KeptTransport]). */
+    val kept: KeptLink? get() = null
+
+    /** The turn that runs is the one request [id] asked for; null: none runs. */
+    fun turn(id: Long?) = Unit
+
+    /** The agent's request [key] came as [line] and waits for its [answer]. */
+    fun asked(key: String, line: String) = Unit
+
+    /** Writes [line], the answer to the agent's request [key]. */
+    suspend fun answer(key: String, line: String) = writeLine(line)
 }
 
 /**
@@ -75,16 +87,23 @@ internal class LineAssembler(private val maxBytes: Int = MAX_LINE_BYTES) {
     var dropped = 0
         private set
 
+    /** How many bytes fed so far are whole lines, their line breaks included; right for the line being emitted. */
+    var consumed = 0L
+        private set
+    private var fed = 0L
+
     fun feed(bytes: ByteArray, offset: Int = 0, length: Int = bytes.size, emit: (String) -> Unit) {
         var start = offset
         val end = offset + length
         for (i in offset until end) {
             if (bytes[i] != NEWLINE) continue
             append(bytes, start, i - start)
+            consumed = fed + (i - offset) + 1
             finishLine(emit)
             start = i + 1
         }
         if (start < end) append(bytes, start, end - start)
+        fed += length
     }
 
     /** The last line when the stream ends without a final line break. */
@@ -131,6 +150,9 @@ internal class TextTail(private val max: Int = 4_000) {
     }
 
     @Synchronized
+    fun clear() = buffer.setLength(0)
+
+    @Synchronized
     fun text(): String = buffer.toString().trim()
 }
 
@@ -141,12 +163,12 @@ internal class TextTail(private val max: Int = 4_000) {
  * leave a local agent blocked on a full pipe as it writes its last words (and force-killed), and lose an SSH
  * agent's last lines.
  */
-internal class LineQueue {
-    private val lines = Channel<String>(QUEUED_LINES)
+internal class LineQueue<T : Any> {
+    private val lines = Channel<T>(QUEUED_LINES)
 
     @Volatile private var stopped = false
 
-    suspend fun put(line: String) {
+    suspend fun put(line: T) {
         if (stopped) return
         try {
             lines.send(line)
@@ -162,7 +184,7 @@ internal class LineQueue {
         lines.close()
     }
 
-    suspend fun take(): String? = lines.receiveCatching().getOrNull()
+    suspend fun take(): T? = lines.receiveCatching().getOrNull()
 
     fun stop() {
         stopped = true
@@ -183,7 +205,7 @@ class StreamTransport(
     private val process: StdioProcess,
     scope: CoroutineScope,
 ) : AcpTransport {
-    private val lines = LineQueue()
+    private val lines = LineQueue<String>()
     private val tail = TextTail()
     private val writeLock = Mutex()
     private val writer: OutputStream = process.stdin
@@ -286,7 +308,7 @@ class ChannelTransport(
     private val cut: suspend () -> Unit = {},
 ) : AcpTransport {
     // Bounded ([LineQueue]): a full queue stops taking the channel's chunks until the reader catches up.
-    private val lines = LineQueue()
+    private val lines = LineQueue<String>()
     private val tail = TextTail()
     private val writeLock = Mutex()
 

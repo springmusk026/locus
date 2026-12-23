@@ -89,11 +89,12 @@ internal class ExternalLinkWatch(
         }
     }
 
-    /** Two tries of [each] to hear from the machine; then the connection is cut, and this waits for its end. */
+    /** Two tries of [each] to hear from the machine; then the connection is cut, and this waits for its end when it's the transport's too. */
     private suspend fun check(each: Duration, why: String) = checking.withLock {
         repeat(TRIES) { if (answers(each)) return@withLock }
         transport.drop(why)
-        awaitCancellation()
+        // A kept agent's transport attaches again and goes on; then so does the watch.
+        if (transport.ended() != null) awaitCancellation()
     }
 
     /** Whether, within [within], the machine answered a check or the agent wrote anything. */
