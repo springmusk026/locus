@@ -331,7 +331,7 @@ class MainTest(unittest.TestCase):
         self.assertIn("can't check: no such file: /no/such/video.mp4", err)
         self.assertEqual(out, "")
         with mock.patch.object(cr.shutil, "which", return_value=None):
-            code, out, err = self.run_main_err("/no/such/video.mp4")
+            code, out, err = self.run_main_err(__file__)
         self.assertEqual(code, 2)
         self.assertIn("can't check: ffmpeg not found on PATH", err)
         code, out = self.run_main("v.mp4", frames=recording([100.0] * 10))

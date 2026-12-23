@@ -745,11 +745,11 @@ def _cant_check(problem, as_json):
 
 
 def _run(args):
+    if not os.path.isfile(args.video):
+        raise CantCheck(f"no such file: {args.video}")
     for tool in ("ffmpeg", "ffprobe"):
         if shutil.which(tool) is None:
             raise CantCheck(f"{tool} not found on PATH")
-    if not os.path.isfile(args.video):
-        raise CantCheck(f"no such file: {args.video}")
     grid, frames = read_video(args.video, args.crop, args.start, args.end)
     ignore = [(int((a * grid.height - grid.top_px) // grid.px_per_row),
                int(-(-(b * grid.height - grid.top_px) // grid.px_per_row))) for a, b in args.ignore]
