@@ -2223,7 +2223,9 @@ class AgentRunner @Inject constructor(
         val planRun = if (compare == null && !background) planRuns[conversationId] else null
         val base = turnBase(conversationId, conversation, current, planRun, compare) ?: return null
         return readyProvider(conversationId, conversation, base, planRun, compare)?.let { provider ->
-            Turn(conversation, current, background, compare, readOnly, base, provider, TurnBackups.of(current, base, provider.model, conversation, compare))
+            // Read again before each switch, so a choice narrowed mid-run applies at once (docs/design/fallbacks.md).
+            val now = suspend { BackupsNow(settings.current(), conversations.get(conversationId)?.projectId) }
+            Turn(conversation, current, background, compare, readOnly, base, provider, TurnBackups.of(current, provider, conversation, compare, now))
         }
     }
 
@@ -2353,6 +2355,7 @@ class AgentRunner @Inject constructor(
                     window = { backupWindow(config, turn.current) },
                 ) {
                     access.missing(config)?.let { throw dev.locus.core.llm.LlmException(it) }
+                    if (!turn.backups.allowsNow(backup)) throw dev.locus.core.llm.LlmException("Backup models were limited for this chat while it ran.")
                     access.chatModel(config).also { served.model = it; served.provider = config }
                 }
             }
@@ -2639,9 +2642,10 @@ class AgentRunner @Inject constructor(
 
         private suspend fun finished(reported: Outcome) {
             // A failure a left-out backup might have saved says so (docs/design/fallbacks.md, "Per project and chat").
-            val outcome = backups.explain(reported)
+            val limit = (reported as? Outcome.Failed)?.let { backups.limitFor(it.error) }
+            val outcome = TurnBackups.explain(reported, limit)
             // A model failure gets its details and what to try next (docs/design/provider-failures.md).
-            val failure = (outcome as? Outcome.Failed)?.let { runFailure(conversationId, it, provider, backups.limitFor(it.error)) }
+            val failure = (outcome as? Outcome.Failed)?.let { runFailure(conversationId, it, provider, limit) }
             if (outcome == Outcome.Completed) lastFailures.remove(conversationId)
             // Parked: saved before anything else, so a process that dies from here on still finds it.
             val parked = (outcome as? Outcome.Parked)?.let { park(conversationId, it.step) }

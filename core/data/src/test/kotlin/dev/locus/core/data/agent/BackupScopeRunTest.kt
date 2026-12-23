@@ -162,6 +162,51 @@ class BackupScopeRunTest {
     }
 
     @Test
+    fun `backups turned off mid-run apply to the switch that comes after, and the failure says why`() = runTest {
+        val g = TestGraph(backgroundScope, settings)
+        val search = ScriptedProvider.toolCall("m1", "memory_search", """{"query":"coffee"}""")
+        lateinit var chat: String
+        g.http = { request ->
+            val sent = if (request.isChat()) body(request) else ""
+            when {
+                !request.isChat() -> respond("", HttpStatusCode.NotFound)
+                request.url.host == "other.test" -> respond(ScriptedProvider.text("From the other company."), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+                // The first step calls a tool; before the next step, the user turns this chat's backups off.
+                "\"tool_call_id\":\"m1\"" !in sent -> {
+                    g.settingsRepository.setChatBackupUse(chat, BackupUse.NONE)
+                    respond(search, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+                }
+                else -> respond(outOfCredit, HttpStatusCode.PaymentRequired, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+        }
+        chat = g.conversations.create(primary.id).id
+        runCurrent()
+
+        g.runner.send(chat, "what do you know about my coffee?")
+        val done = g.ended(chat)
+
+        assertEquals(listOf("llm.test test-model", "llm.test test-model"), g.calls())
+        val limit = BackupLimit(BackupUse.NONE, byChat = true)
+        assertEquals(limit, done.failure?.backupLimit)
+        assertTrue(done.error.orEmpty().endsWith(limit.english), done.error)
+    }
+
+    @Test
+    fun `a plan run on another model of the provider follows a project with none`() = runTest {
+        val g = graph()
+        val chat = g.projectChat(BackupUse.NONE)
+        g.conversations.appendUserMessage(chat, "plan the garden beds")
+        g.conversations.setPlanMode(chat, true)
+        runCurrent()
+
+        g.runner.approvePlan(chat, ModelRef(primary.id, "test-big"))
+        val done = g.ended(chat)
+
+        assertEquals(listOf("llm.test test-big"), g.calls())
+        assertEquals(BackupLimit(BackupUse.NONE, byChat = false), done.failure?.backupLimit)
+    }
+
+    @Test
     fun `a chat moved into a project that allows none follows it`() = runTest {
         val g = graph()
         val p = assertNotNull(g.projects.create("Strict"))
@@ -223,7 +268,7 @@ class BackupScopeRunTest {
     }
 
     @Test
-    fun `a helper in a project with none never reaches another provider, nor does its chat`() = runTest {
+    fun `with backups off for the project, a chat that started a helper makes no request to another provider`() = runTest {
         val g = TestGraph(backgroundScope, settings)
         val spawn = ScriptedProvider.toolCall("s1", "agent_spawn", buildJsonObject { put("type", "researcher"); put("task", RIDDLE) }.toString())
         g.http = { request ->

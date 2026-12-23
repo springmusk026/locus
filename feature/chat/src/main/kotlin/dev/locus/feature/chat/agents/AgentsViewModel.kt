@@ -264,6 +264,8 @@ class AgentsViewModel @Inject constructor(
     fun delete(chatId: String) {
         viewModelScope.launch {
             external.delete(chatId)
+            // Its backup choice too (#850), as the chat list's delete drops it.
+            settings.forgetChatBackupUse(listOf(chatId))
             shareCopies?.forget(listOf(chatId))
         }
     }

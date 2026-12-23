@@ -50,4 +50,12 @@ object BackupRules {
 
     /** [map] with [id] set to [use]: the default ([BackupUse.LIST]) isn't stored. */
     fun with(map: Map<String, BackupUse>, id: String, use: BackupUse): Map<String, BackupUse> = if (use == BackupUse.LIST) map - id else map + (id to use)
+
+    /**
+     * [chats] with each of [chatIds] holding at least [use] (a project's choice, as the project is deleted): a chat whose
+     * own choice is looser gets [use], a stricter one keeps its own. So a chat moved out of a deleted project is never
+     * looser than it was in it.
+     */
+    fun inherit(chats: Map<String, BackupUse>, chatIds: Collection<String>, use: BackupUse): Map<String, BackupUse> =
+        chatIds.fold(chats) { map, id -> with(map, id, stricter(map[id] ?: BackupUse.LIST, use)) }
 }

@@ -18,6 +18,7 @@ import dev.locus.core.model.ProjectPolicy
 import dev.locus.core.model.ToolPolicy
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -114,6 +115,8 @@ class ProjectRepository @Inject constructor(
      * and memory go to agent-home's history, its permissions are dropped. The folder's files stay.
      */
     suspend fun delete(id: String) {
+        // Its chats first take its backup choice where it's stricter than theirs, while they're still in it (#850).
+        settings.keepProjectBackupUse(id, conversations.observeAll().first().filter { it.projectId == id && it.parentConversationId == null }.map { it.id })
         conversations.releaseProject(id)
         projects.delete(id)
         settings.setProjectPolicy(id, null)

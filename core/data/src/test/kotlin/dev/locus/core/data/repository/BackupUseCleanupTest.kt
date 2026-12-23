@@ -10,6 +10,7 @@ import dev.locus.core.testing.TestGraph
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -73,7 +74,62 @@ class BackupUseCleanupTest {
 
         g.projects.delete(garden.id)
 
-        assertEquals(mapOf(taxes.id to BackupUse.SAME_PROVIDER) to mapOf(chat to BackupUse.SAME_PROVIDER), g.choices())
+        // The chat's own "same provider" was looser than the project's None, so it now holds None (#850 review).
+        assertEquals(mapOf(taxes.id to BackupUse.SAME_PROVIDER) to mapOf(chat to BackupUse.NONE), g.choices())
+    }
+
+    @Test
+    fun `a deleted project's chats take its choice where it's stricter, and its helpers and other chats don't`() = runTest {
+        val g = TestGraph(backgroundScope, settings)
+        val garden = assertNotNull(g.projects.create("Garden"))
+        val other = assertNotNull(g.projects.create("Other"))
+        val plain = g.conversations.create(ScriptedProvider.config.id, projectId = garden.id).id
+        val strict = g.conversations.create(ScriptedProvider.config.id, projectId = garden.id).id
+        val elsewhere = g.conversations.create(ScriptedProvider.config.id, projectId = other.id).id
+        val helper = g.conversations.createHelper("h1", plain, "call-1", "researcher", "Helper", ScriptedProvider.config.id, null, "", projectId = garden.id).id
+        g.settingsRepository.setProjectBackupUse(garden.id, BackupUse.SAME_PROVIDER)
+        g.settingsRepository.setChatBackupUse(strict, BackupUse.NONE)
+
+        g.projects.delete(garden.id)
+
+        assertEquals(mapOf(plain to BackupUse.SAME_PROVIDER, strict to BackupUse.NONE), g.choices().second)
+        assertNull(g.choices().second[elsewhere])
+        assertNull(g.choices().second[helper])
+        // Out of the project, the chat is no looser than it was in it.
+        val moved = assertNotNull(g.conversations.get(plain))
+        assertNull(moved.projectId)
+        assertEquals(BackupUse.SAME_PROVIDER, dev.locus.core.model.BackupRules.effective(g.settingsRepository.current(), moved.projectId, moved.id))
+    }
+
+    @Test
+    fun `deleting a project that uses the list writes nothing for its chats`() = runTest {
+        val g = TestGraph(backgroundScope, settings)
+        val garden = assertNotNull(g.projects.create("Garden"))
+        g.conversations.create(ScriptedProvider.config.id, projectId = garden.id)
+
+        g.projects.delete(garden.id)
+
+        assertEquals(emptyMap<String, BackupUse>() to emptyMap(), g.choices())
+    }
+
+    @Test
+    fun `the start-up sweep drops choices whose chat or project is gone, and keeps the rest`() = runTest {
+        val g = TestGraph(backgroundScope, settings)
+        val garden = assertNotNull(g.projects.create("Garden"))
+        // A chat staged for delete still has its row: it keeps its choice.
+        val kept = g.conversations.create(ScriptedProvider.config.id).id
+        g.settingsRepository.setChatBackupUse(kept, BackupUse.NONE)
+        g.settingsRepository.setChatBackupUse("gone-chat", BackupUse.NONE)
+        g.settingsRepository.setProjectBackupUse(garden.id, BackupUse.SAME_PROVIDER)
+        g.settingsRepository.setProjectBackupUse("gone-project", BackupUse.NONE)
+
+        g.temporaryChats.sweep()
+
+        assertEquals(mapOf(garden.id to BackupUse.SAME_PROVIDER) to mapOf(kept to BackupUse.NONE), g.choices())
+        // With nothing stale, nothing is written: the settings are the very same.
+        val before = g.settingsRepository.current()
+        assertFalse(g.conversations.pruneBackupUse())
+        kotlin.test.assertSame(before, g.settingsRepository.current())
     }
 
     @Test

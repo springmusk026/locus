@@ -10,6 +10,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.agent.RunFailure
+import dev.locus.core.model.BackupLimit
 import dev.locus.core.model.BackupUse
 
 /**
@@ -17,7 +18,13 @@ import dev.locus.core.model.BackupUse
  * sheet shows (null where the chat uses none), saving one, and its project's editor for a failure banner's action.
  */
 @Stable
-internal class ChatBackups(val choice: ChatBackupChoice?, val set: (BackupUse) -> Unit, val onEditProject: (() -> Unit)?)
+internal class ChatBackups(val choice: ChatBackupChoice?, val set: (BackupUse) -> Unit, val onEditProject: (() -> Unit)?) {
+    /**
+     * What the failure banner's button does for [limit]: a project's opens its editor, which needs the chat's project; a
+     * chat's opens its backup sheet ([openSheet]), which needs a choice to show. Null when it couldn't act.
+     */
+    fun openerFor(limit: BackupLimit, openSheet: () -> Unit): (() -> Unit)? = if (limit.byChat) openSheet.takeIf { choice != null } else onEditProject
+}
 
 /** [conversationId]'s [ChatBackups], from its own small view model; [projectId] is the chat's project, for its editor. */
 @Composable
@@ -31,12 +38,12 @@ internal fun rememberChatBackups(conversationId: String, projectId: String?, onE
 
 /**
  * The failure banner's way to the setting that left backups out ([RunFailure.backupLimit]): a quiet text button
- * beside Try again, which stays the banner's last action. None when the failure has no such limit. A project's limit
- * always has its project: deleting one drops its choice and moves its chats out.
+ * beside Try again, which stays the banner's last action. None when the failure has no such limit, or the limit has
+ * nothing to open here ([ChatBackups.openerFor]).
  */
 @Composable
 internal fun BackupLimitAction(failure: RunFailure, actions: FailureActions) {
     val limit = failure.backupLimit ?: return
-    val open = actions.onBackupLimit ?: return
-    TextButton(onClick = { open(limit) }) { Text(stringResource(backupLimitActionRes(limit))) }
+    val open = actions.onBackupLimit?.invoke(limit) ?: return
+    TextButton(onClick = open) { Text(stringResource(backupLimitActionRes(limit))) }
 }

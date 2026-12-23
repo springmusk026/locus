@@ -530,6 +530,22 @@ class ConversationRepository @Inject constructor(
     suspend fun forgetBackupUse(ids: Collection<String>) = settings.forgetChatBackupUse(ids)
 
     /**
+     * At start-up: drops backup choices whose chat or project no longer exists, so the privacy map's counts stay true.
+     * The choices are read before the rows, so one set meanwhile for a new chat is never taken for stale. A chat staged
+     * for delete still has its row and keeps its choice. Nothing is pruned from a read that found no chat or no project
+     * (more likely a database not ready than every one gone: deletes clear their own). Returns whether anything went.
+     */
+    suspend fun pruneBackupUse(): Boolean {
+        val s = settings.current()
+        if (s.chatBackupUse.isEmpty() && s.projectBackupUse.isEmpty()) return false
+        val chats = conversations.observeAll().first().mapTo(HashSet()) { it.id }
+        val projectIds = projects?.allOnce()?.mapTo(HashSet()) { it.id }
+        val staleChats = if (chats.isEmpty()) emptySet() else s.chatBackupUse.keys - chats
+        val staleProjects = if (projectIds.isNullOrEmpty()) emptySet() else s.projectBackupUse.keys - projectIds
+        return settings.dropBackupUse(staleChats, staleProjects)
+    }
+
+    /**
      * Deletes the on-device KV cache saved for [conversationId] (an edit or a rewind changed what it covers). Only
      * time is at stake: llama.cpp keeps only the part of a saved cache that matches the new prompt.
      */

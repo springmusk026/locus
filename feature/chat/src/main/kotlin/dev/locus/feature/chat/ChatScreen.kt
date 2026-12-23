@@ -1839,7 +1839,7 @@ private fun RunBanners(state: ChatUiState, ui: ChatScreenState, dock: DockAction
         onCompact = dock.onCompact.takeIf { !state.run.running && state.items.size >= 4 },
         onSwitchModel = { ui.sheet = ControlSheet.Model },
         // A backup the chat's or its project's setting left out: that setting (docs/design/fallbacks.md).
-        onBackupLimit = { limit -> if (limit.byChat) ui.sheet = ControlSheet.Backups else dock.backups?.onEditProject?.invoke() },
+        onBackupLimit = { limit -> dock.backups?.openerFor(limit) { ui.sheet = ControlSheet.Backups } },
     )
     // Queued messages that weren't sent (Stop, an error, or Locus closed): send them now or drop them.
     val unsent = if (state.run.running) 0 else state.run.queued.size
@@ -2801,8 +2801,11 @@ internal class FailureActions(
     val onDetails: () -> Unit = {},
     val onCompact: (() -> Unit)? = null,
     val onSwitchModel: (() -> Unit)? = null,
-    /** Opens the setting that left backups out ([dev.locus.core.agent.RunFailure.backupLimit]): the chat's sheet or its project's editor. */
-    val onBackupLimit: ((dev.locus.core.model.BackupLimit) -> Unit)? = null,
+    /**
+     * What opens the setting that left backups out ([dev.locus.core.agent.RunFailure.backupLimit]): the chat's sheet or
+     * its project's editor; null for a limit with nothing to open, and then no button shows.
+     */
+    val onBackupLimit: ((dev.locus.core.model.BackupLimit) -> (() -> Unit)?)? = null,
 )
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -2823,9 +2826,10 @@ private fun MessagesBanner(
     val resources = LocalResources.current
     // The advice (a repeat, a usage limit) goes under the error itself.
     // The request id is in Details, not the sentence; a dropped connection is said in words.
+    val advice = model?.let { failureAdviceInWords(resources, it) }
     val text = listOfNotNull(
-        if (error != null) runErrorInWords(resources, shown, failure, errorNote) else shown,
-        model?.let { failureAdviceInWords(resources, it) },
+        if (error != null) bannerErrorInWords(resources, shown, failure, errorNote, adviceShown = advice != null) else shown,
+        advice,
     ).joinToString("\n\n")
     Banner(text, if (error != null) Tone.Critical else Tone.Neutral, modifier, actionsBelow = model != null || hasSettingsAction(error), onDismiss = onDismiss) {
         if (model == null) {

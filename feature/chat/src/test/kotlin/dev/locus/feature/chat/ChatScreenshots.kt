@@ -42,6 +42,7 @@ class ChatScreenshots : ScreenshotTest() {
         projectHeader: (@Composable () -> Unit)? = null,
         waiting: WaitingBannerState? = null,
         prompts: ComposerPrompts? = null,
+        backups: ChatBackups? = null,
     ) = ChatScreen(
         waiting = waiting,
         prompts = prompts,
@@ -57,6 +58,7 @@ class ChatScreenshots : ScreenshotTest() {
         heatServices = heatServices,
         onVoiceMode = {},
         projectHeader = projectHeader,
+        backups = backups,
     )
 
     private val runningItems = transcriptItems(Fx.runningMessages)
@@ -597,15 +599,18 @@ class ChatScreenshots : ScreenshotTest() {
      */
     @Test
     fun errorBackupsOff() = snap("chat-error-backups-off") {
-        Chat(backupsOffState())
+        Chat(backupsOffState(), backups = projectBackups)
     }
 
     /** The same banner in Spanish. */
     @Test
     @org.robolectric.annotation.Config(qualifiers = "+es")
     fun errorBackupsOffSpanish() = snap("chat-error-backups-off-es") {
-        Chat(backupsOffState())
+        Chat(backupsOffState(), backups = projectBackups)
     }
+
+    /** A project chat whose project can be opened: the banner's Project settings shows. */
+    private val projectBackups = ChatBackups(choice = null, set = {}, onEditProject = {})
 
     private fun backupsOffState(): ChatUiState {
         val limit = dev.locus.core.model.BackupLimit(dev.locus.core.model.BackupUse.NONE, byChat = false)

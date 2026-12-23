@@ -293,7 +293,8 @@ fun ProjectEditorRoute(
     if (confirmDelete) {
         ConfirmSheet(
             title = stringResource(R.string.chat_projecteditor_delete_title, state.name),
-            message = stringResource(R.string.chat_projecteditor_delete_body, state.folder),
+            // With one more sentence when the project limits backup models (docs/design/fallbacks.md).
+            message = projectDeleteMessage(androidx.compose.ui.platform.LocalResources.current, state.folder, state.backupUse),
             confirmLabel = stringResource(R.string.chat_projecteditor_delete_confirm),
             tone = Tone.Critical,
             onConfirm = { confirmDelete = false; viewModel.delete(onDeleted) },

@@ -2842,9 +2842,12 @@
     <string name="chat_backup_use_project_hint">This project: %1$s</string>
     <string name="chat_backup_none_set">You have no backup models yet</string>
     <string name="chat_backup_keys_note">Another API key of the same provider still works under every choice: it isn\'t a backup model.</string>
-    <string name="chat_backup_chat_note">Applies from this chat\'s next message. A chat can narrow what its project allows, never widen it.</string>
+    <string name="chat_backup_chat_note">A change applies at once to any switch to a backup not made yet; a reply already running on a backup finishes on it. A chat can narrow what its project allows, never widen it.</string>
     <string name="chat_projecteditor_backups">Backup models</string>
     <string name="chat_projecteditor_backups_row">Backups for this project\'s chats</string>
     <string name="chat_projecteditor_backups_subtitle">Which of your backup models this project\'s chats may switch to when their model can\'t answer</string>
-    <string name="chat_projecteditor_backups_note">Applies to every chat in the project from its next message, scheduled runs included. A chat can narrow it in its options.</string>
+    <string name="chat_projecteditor_backups_note">A change applies at once in every chat of the project, scheduled runs included, to any switch to a backup not made yet; a reply already running on a backup finishes on it. A chat can narrow it in its options.</string>
+    <string name="chat_projecteditor_delete_backups">Its chats keep its backup models setting. Its scheduled tasks will use your usual backup models.</string>
+    <string name="chat_backup_change_project">You can change it in the project\'s settings.</string>
+    <string name="chat_backup_change_chat">You can change it in this chat\'s options.</string>
 </resources>
