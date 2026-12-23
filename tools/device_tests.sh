@@ -22,4 +22,8 @@ wait "$LOGCAT" 2>/dev/null
 grep -E 'AndroidRuntime|FATAL EXCEPTION|libc    : Fatal|DEBUG   :|am_crash|am_proc_died' "$OUT/logcat.txt" > "$OUT/crashes.txt"
 echo "--- Crashes in logcat ($OUT/crashes.txt) ---"
 head -200 "$OUT/crashes.txt"
+
+# A crash while the orchestrator lists the tests ends as "OK (0 tests)" and Gradle passes (#862), so the
+# reports are compared with the source.
+python3 tools/check_tests_ran.py device || STATUS=1
 exit "$STATUS"
