@@ -263,6 +263,14 @@ abstract class VerifyR8KeptNames : DefaultTask() {
     }
 }
 
+// kotlin-reflect stays out of the app (#894): 0.5 MiB of the APK. Only LiteRT-LM asks for it, for tools declared as
+// annotated classes (ReflectionTool), which Locus doesn't use: it declares its tools as OpenApiTool. Kotlin's own
+// runtime looks the library up by name, so R8 keeps all of it whenever it's on the classpath. Out of every build type,
+// so a debug build runs like a release.
+configurations.matching { it.name.endsWith("RuntimeClasspath") && !it.name.contains("Test") }.configureEach {
+    exclude(group = "org.jetbrains.kotlin", module = "kotlin-reflect")
+}
+
 dependencies {
     constraints {
         // Guava comes in through androidx.javascriptengine (32.0.1-android); 33.7.2 fixes
