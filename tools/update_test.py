@@ -303,6 +303,9 @@ def main():
     logcat = subprocess.Popen(["adb", "-s", args.serial, "logcat", "-b", "all", "-v", "threadtime"], stdout=log)
     try:
         phone.adb("uninstall", PACKAGE, check=False)
+        # The emulator's own apps can freeze while it starts, and Android's "isn't responding" would cover Locus.
+        # Locus's own crashes and freezes are read from the log (crashes()), dialog or not.
+        phone.adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
         # The default virtual device is 320 x 640; a phone's size leaves room for the screens' content.
         phone.adb("shell", "wm", "size", "720x1520")
         phone.adb("shell", "wm", "density", "280")
