@@ -133,6 +133,34 @@ class CheckTestsRanTest(unittest.TestCase):
         self.device("dev.locus.LogicTest", 2)
         self.assertEqual(self.run_main("device")[0], 0)
 
+    def test_counts_java_tests(self):
+        self.write("core/a/src/test/java/dev/OldTest.java", """package dev;
+public class OldTest extends TestCase {
+    @Test
+    public void one() {}
+}
+""")
+        self.assertEqual(self.run_main("unit")[0], 1)
+        self.unit("dev.OldTest", 1)
+        self.assertEqual(self.run_main("unit")[0], 0)
+
+    def test_counts_the_tests_a_class_inherits(self):
+        self.write("core/a/src/test/kotlin/Base.kt", "package dev\n\nabstract class Base {\n    @Test fun a() = Unit\n}\n")
+        self.write("core/a/src/test/kotlin/RealTest.kt", "package dev\n\nclass RealTest : Base()\n")
+        code, out = self.run_main("unit")
+        self.assertEqual(code, 1)
+        self.assertIn("dev.RealTest has 1 tests in the source, 0 in the report", out)
+        self.unit("dev.RealTest", 1)
+        self.assertEqual(self.run_main("unit")[0], 0)
+
+    def test_a_type_between_two_test_classes_keeps_their_counts_apart(self):
+        second = LOGIC.replace("package dev.locus", "").replace("LogicTest", "OtherTest")
+        self.write("core/a/src/test/kotlin/LogicTest.kt", LOGIC + "\ndata class Row(val a: Int)\n\nprivate object Fixture\n" + second)
+        self.unit("dev.locus.LogicTest", 2)
+        self.unit("dev.locus.OtherTest", 2)
+        code, out = self.run_main("unit")
+        self.assertEqual(code, 0, out)
+
     def test_the_listed_device_classes_exist(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         found = check_tests_ran.source_tests(os.path.join(root, "app"), "androidTest")

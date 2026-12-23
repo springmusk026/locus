@@ -8,11 +8,12 @@ OUT=app/build/outputs/device-tests
 mkdir -p "$OUT"
 
 adb logcat -G 16M
-adb logcat -c
+adb logcat -b all -c
 adb logcat -b all -v threadtime > "$OUT/logcat.txt" &
 LOGCAT=$!
 
-./gradlew :app:connectedDebugAndroidTest
+# Stopped before the job's own limit, so a hang still leaves its logcat and reports.
+timeout 30m ./gradlew :app:connectedDebugAndroidTest
 STATUS=$?
 
 kill "$LOGCAT" 2>/dev/null

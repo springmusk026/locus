@@ -32,32 +32,40 @@ DEVICE_SKIPS = {
 OPTIONAL_MODULES = {"store/play"}
 
 PACKAGE = re.compile(r"^package\s+([\w.]+)", re.M)
-# A top-level class and what follows its name, up to its body.
-CLASS = re.compile(r"^(?:@\w+(?:\([^)\n]*\))?\s+)*(?:(?:internal|public|private|open|abstract|final)\s+)*class\s+(\w+)([^{]*)", re.M)
-ABSTRACT = re.compile(r"\babstract\s+(?:\w+\s+)*class\s+\w+")
+# A top-level type (Kotlin or Java) and what follows its name, up to its body or the next top-level line.
+TYPE = re.compile(
+    r"^(?:@\w+(?:\([^)\n]*\))?\s+)*((?:(?:\w+)[ \t]+)*?)(?:class|object|interface|enum)[ \t]+(\w+)((?:[^{\n]|\n(?=[ \t)]))*)", re.M
+)
 TEST = re.compile(r"^[ \t]*(?:@[\w.]+(?:\([^)\n]*\))?[ \t]+)*@Test(?![A-Za-z0-9_])", re.M)
 SKIP_DIRS = {"build", ".git", ".gradle", "build-logic", "node_modules"}
 
 
 def source_tests(module_dir, source_set):
-    """{class: (tests, is a ScreenshotTest)} for the classes with @Test methods in a module's source set."""
-    found = {}
+    """{class: (tests, is a ScreenshotTest)} for the classes with @Test methods in a module's source set.
+
+    A class also runs the tests of an abstract class it extends, when that is in the same source set.
+    """
+    types = []
     for folder, dirs, files in os.walk(os.path.join(module_dir, "src", source_set)):
         dirs.sort()
         for name in sorted(files):
-            if not name.endswith(".kt"):
+            if not name.endswith((".kt", ".java")):
                 continue
             with open(os.path.join(folder, name), encoding="utf-8") as f:
                 text = f.read()
             package = PACKAGE.search(text)
-            classes = list(CLASS.finditer(text))
-            for i, match in enumerate(classes):
-                end = classes[i + 1].start() if i + 1 < len(classes) else len(text)
-                tests = len(TEST.findall(text, match.start(), end))
-                if not tests or ABSTRACT.search(match.group(0)):
-                    continue
-                full = (package.group(1) + "." if package else "") + match.group(1)
-                found[full] = (tests, bool(re.search(r"\bScreenshotTest\s*\(", match.group(2))))
+            matches = list(TYPE.finditer(text))
+            for i, match in enumerate(matches):
+                end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+                modifiers, simple, header = match.groups()
+                full = (package.group(1) + "." if package else "") + simple
+                types.append((full, simple, "abstract" in modifiers.split(), header, len(TEST.findall(text, match.start(), end))))
+    bases = {simple: tests for _, simple, abstract, _, tests in types if abstract and tests}
+    found = {}
+    for full, _, abstract, header, tests in types:
+        total = tests + sum(n for base, n in bases.items() if re.search(rf"\b{base}\b", header))
+        if total and not abstract:
+            found[full] = (total, bool(re.search(r"\bScreenshotTest\s*\(", header)))
     return found
 
 
