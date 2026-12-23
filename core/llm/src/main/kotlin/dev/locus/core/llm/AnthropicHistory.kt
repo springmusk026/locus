@@ -4,6 +4,7 @@ import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.Message
 import dev.locus.core.model.Role
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -14,6 +15,8 @@ internal object AnthropicHistory {
     private const val FALLBACK = "fallback"
     private val THINKING = setOf("thinking", "redacted_thinking")
     private val CALLS = setOf("tool_use", "server_tool_use")
+    private const val SEARCH_PREFIX = "tool_search_tool"
+    private const val SEARCH_RESULT = "tool_search_tool_result"
 
     /**
      * Whether an Anthropic turn in [messages] has a `fallback` block. The API takes one in the history only with the
@@ -27,23 +30,52 @@ internal object AnthropicHistory {
 
     /**
      * [messages] as one request sends them: the thinking and redacted thinking blocks of the Anthropic turns before
-     * index [stripBefore] left out ([ThinkingBinding]), and every `fallback` block left out when [dropFallback] (a
-     * host other than Anthropic's own API, where the block doesn't exist). The same list when nothing changes, so a
-     * chat without either sends what it always did.
+     * index [stripBefore] left out ([ThinkingBinding]), every `fallback` block left out when [dropFallback] (a
+     * host other than Anthropic's own API, where the block doesn't exist), and every tool search block left out when
+     * [dropToolSearch] (a request without Anthropic's tool search, #804): a `tool_search_tool_result` refers to deferred
+     * tools such a request doesn't define, a 400 ("Tool reference … not found in available tools"). The calls of the
+     * tools a search found stay. A turn left with no blocks sends none ([AnthropicChatModel.toWireMessages] skips it).
+     * The same list when nothing changes, so a chat without any of these sends what it always did.
      */
-    fun forWire(messages: List<Message>, stripBefore: Int, dropFallback: Boolean): List<Message> {
-        if (stripBefore <= 0 && !dropFallback) return messages
+    fun forWire(messages: List<Message>, stripBefore: Int, dropFallback: Boolean, dropToolSearch: Boolean = false): List<Message> {
+        if (stripBefore <= 0 && !dropFallback && !dropToolSearch) return messages
         var changed = false
         val out = messages.mapIndexed { i, m ->
-            val strip = i < stripBefore
-            val blocks = blocks(m) { raw -> (strip && "thinking" in raw) || (dropFallback && "\"$FALLBACK\"" in raw) } ?: return@mapIndexed m
-            val kept = blocks.filterNot { b ->
-                val type = (b as? JsonObject)?.string("type")
-                (strip && type in THINKING) || (dropFallback && type == FALLBACK)
-            }
+            val drop = Drop(thinking = i < stripBefore, fallback = dropFallback, toolSearch = dropToolSearch)
+            val blocks = blocks(m, drop::worth) ?: return@mapIndexed m
+            val kept = drop.kept(blocks)
             if (kept.size == blocks.size) m else m.copy(rawPayload = JsonArray(kept).toString()).also { changed = true }
         }
         return if (changed) out else messages
+    }
+
+    /** What [forWire] leaves out of one turn: its [thinking] blocks, `fallback` blocks, tool search blocks. */
+    private class Drop(val thinking: Boolean, val fallback: Boolean, val toolSearch: Boolean) {
+        /** Whether a turn's payload [raw] may hold such a block, a quick look before it's parsed. */
+        fun worth(raw: String): Boolean =
+            (thinking && "thinking" in raw) || (fallback && "\"$FALLBACK\"" in raw) || (toolSearch && SEARCH_PREFIX in raw)
+
+        fun kept(blocks: JsonArray): List<JsonElement> {
+            val searches = if (toolSearch) searchCalls(blocks) else emptySet()
+            return blocks.filterNot { b ->
+                val type = (b as? JsonObject)?.string("type")
+                (thinking && type in THINKING) || (fallback && type == FALLBACK) || (toolSearch && b.isSearchBlock(searches))
+            }
+        }
+    }
+
+    /** The calls a `tool_search_tool_result` among [blocks] answers, by id: tool searches, whatever their name. */
+    private fun searchCalls(blocks: JsonArray): Set<String> =
+        blocks.mapNotNull { (it as? JsonObject)?.takeIf { o -> o.string("type") == SEARCH_RESULT }?.string("tool_use_id") }.toSet()
+
+    /** A tool search's result, or its call: answered by one of [searches], or named `tool_search_tool…`. */
+    private fun JsonElement.isSearchBlock(searches: Set<String>): Boolean {
+        val o = this as? JsonObject ?: return false
+        return when (o.string("type")) {
+            SEARCH_RESULT -> true
+            "server_tool_use" -> o.string("id") in searches || o.string("name")?.startsWith(SEARCH_PREFIX) == true
+            else -> false
+        }
     }
 
     /**

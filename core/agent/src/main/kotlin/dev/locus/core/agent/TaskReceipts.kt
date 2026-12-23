@@ -74,11 +74,20 @@ object TaskReceipts {
          * in the task they were written in: its tokens, cost and models, so a comparison's receipt shows both.
          */
         otherBranches: List<Usage> = emptyList(),
+        /**
+         * The chat's tracked changes one by one, by turn id: what marks a passing run out of date ([StaleChecks]). Empty
+         * (no history): no run is.
+         */
+        changeLog: Map<String, List<CodeChange>> = emptyMap(),
+        /** The chat's project folder and what's tracked in it, for [StaleChecks]. */
+        stale: StaleChecks.Scope = StaleChecks.Scope(),
     ): List<TaskReceipt> {
         if (records.isEmpty() || path.isEmpty()) return emptyList()
         // By message and call (dev.locus.core.model.ToolPairs): ids repeat in chats saved before they were unique.
         val results = dev.locus.core.model.ToolPairs.results(path)
-        val built = records.sortedBy { it.startedAt }.mapNotNull { receipt(it, path, results, audit, changes, helpers, side, price, otherBranches) }
+        // A turn has tracked rows when either list names it (undone rows are in the change log only).
+        val log = StaleInputs(changeLog, stale, changeLog.filterValues { it.isNotEmpty() }.keys + changes.filterValues { it.isNotEmpty() }.keys)
+        val built = records.sortedBy { it.startedAt }.mapNotNull { receipt(it, path, results, audit, changes, helpers, side, price, otherBranches, log) }
         return withPlans(built, path)
     }
 
@@ -121,6 +130,7 @@ object TaskReceipts {
         side: List<Usage>,
         price: (String?, String?) -> ModelPrice?,
         otherBranches: List<Usage> = emptyList(),
+        log: StaleInputs = StaleInputs(),
     ): TaskReceipt? {
         val end = record.endedAt ?: return null
         val outcome = record.outcome ?: return null
@@ -163,7 +173,7 @@ object TaskReceipts {
         val changeTurns = ids.filter { changes[it].orEmpty().isNotEmpty() }
         val files = changeTurns.flatMap { changes[it].orEmpty() }.toSet().size
 
-        val checks = replies.flatMap { m ->
+        val runs = replies.flatMap { m ->
             // run_command through call_tool counts too (docs/design/tool-discovery.md).
             m.toolCalls.map { c -> dev.locus.core.model.DiscoveryTools.unwrap(c.name, c.argumentsJson).let { (n, a) -> c.copy(name = n, argumentsJson = a) } }
                 .filter { it.name == "run_command" }.mapNotNull { call ->
@@ -172,6 +182,8 @@ object TaskReceipts {
                     ?.let { ReceiptCheck(m.id, call.id, it.command.kind, it.passed, uncertain = it.verdict == Verification.Verdict.UNCERTAIN) }
             }
         }
+        // A passing run that files changed after isn't a pass any more (docs/design/task-receipt.md, "When a result is out of date").
+        val checks = ReceiptStaleness.mark(runs, path, results, audit, record, log)
 
         val chats = started.mapTo(HashSet()) { it.conversationId } + record.conversationId
         val decisions = audit.filter { it.conversationId in chats && inTask(it.startedAt) && it.toolName !in NOT_DECISIONS }.map { it.decision }
@@ -353,7 +365,10 @@ object TaskReceipts {
         }
     }
 
-    /** "tests passed", "build failed", "checks timed out"; null when nothing was checked. */
+    /**
+     * "tests passed", "build failed", "checks timed out", "tests passed, then files changed"; null when nothing was
+     * checked. Failed wins over timed out, over unclear, over out of date, over passed.
+     */
     fun checksLabel(r: TaskReceipt): String? {
         if (r.checks.isEmpty()) return null
         val kinds = r.checks.map { it.kind }.toSet()
@@ -366,13 +381,15 @@ object TaskReceipts {
             r.checks.any { it.passed == false } -> "$noun failed"
             r.checks.any { it.passed == null } -> "$noun timed out"
             r.checks.any { it.uncertain } -> "$noun finished"
+            r.checks.any { it.outdated } -> "$noun passed, then files changed"
             else -> "$noun passed"
         }
     }
 
-    /** "2 passed · 1 failed · 1 timed out · 1 unclear". */
+    /** "2 passed · 1 out of date · 1 failed · 1 timed out · 1 unclear". */
     fun checksDetail(r: TaskReceipt): String = listOfNotNull(
         r.checks.count { it.confirmed }.takeIf { it > 0 }?.let { "$it passed" },
+        r.checks.count { it.outdated }.takeIf { it > 0 }?.let { "$it out of date" },
         r.checks.count { it.passed == true && it.uncertain }.takeIf { it > 0 }?.let { "$it unclear" },
         r.checks.count { it.passed == false }.takeIf { it > 0 }?.let { "$it failed" },
         r.checks.count { it.passed == null }.takeIf { it > 0 }?.let { "$it timed out" },
@@ -434,6 +451,8 @@ object TaskReceipts {
         line("Cost", costLabel(r)?.let { if (r.cost != null) "$it (estimate from models.dev prices)" else it })
         line("Files changed", r.files.takeIf { it > 0 }?.toString())
         line("Checks", checksDetail(r).ifEmpty { null })
+        // What changed after a passing run, and what Locus can't see, as lines of the same item.
+        append(StaleText.continuation(r))
         r.workflow?.let { w ->
             line("Workflow", w.name)
             w.checks.forEach { c -> line("Check “${c.check.label}”", (when (c.passed) { true -> "passed"; false -> "failed"; null -> "not checked" }) + " (${c.note})") }
@@ -457,4 +476,11 @@ object TaskReceipts {
     }
 
     private fun plural(n: Int, word: String) = "$n $word${if (n == 1) "" else "s"}"
+
+    /** What [ReceiptStaleness] reads beside the transcript: the tracked changes by turn, the chat's scope, and the turns with tracked rows. */
+    internal class StaleInputs(
+        val changes: Map<String, List<CodeChange>> = emptyMap(),
+        val scope: StaleChecks.Scope = StaleChecks.Scope(),
+        val trackedTurns: Set<String> = emptySet(),
+    )
 }

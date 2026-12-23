@@ -148,6 +148,8 @@ data class SettingsUiState(
     val taskBudget: dev.locus.core.model.TaskBudget = dev.locus.core.model.TaskBudget(),
     /** Backup models, in the order they're tried (Settings → Models → Backup models). */
     val fallbackModels: List<dev.locus.core.model.ModelRef> = emptyList(),
+    /** How many projects and chats narrow [fallbackModels] (docs/design/fallbacks.md, "Per project and chat"). */
+    val backupScopes: BackupScopes = BackupScopes(),
     /** "Allow for this chat" and "Always allow" rules still in force, newest first (Settings → Permissions → Remembered). */
     val remembered: List<dev.locus.core.model.RememberedApproval> = emptyList(),
     /** Telegram's remote options; remote mode keeps a connection open, so the hub says when it's on. */
@@ -336,6 +338,7 @@ class SettingsViewModel @Inject constructor(
             mcpFirst = mcpFirst,
             taskBudget = s.taskBudget,
             fallbackModels = s.fallbackModels,
+            backupScopes = BackupScopes.of(s),
             remembered = s.rememberedApprovals.filterNot { it.expired(System.currentTimeMillis()) }.sortedByDescending { it.createdAt },
             onDeviceModels = models.catalog.map { it to (modelStates[it.id] ?: ModelState.NotDownloaded) },
             pausedBytes = models.catalog.filter { (modelStates[it.id] ?: ModelState.NotDownloaded) == ModelState.NotDownloaded }

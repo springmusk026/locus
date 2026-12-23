@@ -305,6 +305,7 @@
     <string name="data_notif_failed_open">Toque para ver o que deu errado.</string>
     <string name="data_notif_agent_done">%1$s terminou</string>
     <string name="data_notif_agent_failed">%1$s parou com um erro</string>
+    <string name="data_notif_agent_dropped">A conexão caiu durante este turno. Abra o chat para conferir.</string>
     <string name="data_notif_agent_not_sent">Sua mensagem para %1$s não foi enviada</string>
     <string name="data_notif_install_done">%1$s está instalado</string>
     <string name="data_notif_install_failed">%1$s não foi instalado</string>

@@ -82,7 +82,7 @@ import kotlinx.coroutines.delay
 
 /** Which composer sheet is open. */
 /** [Agents]: the model sheet with its Coding agents card first (`/acp`). */
-internal enum class ControlSheet { Model, Effort, Mode, Tools, More, Budget, Temporary, Compare, PlanRun, Agents, MoveDraft }
+internal enum class ControlSheet { Model, Effort, Mode, Tools, More, Budget, Temporary, Compare, PlanRun, Agents, MoveDraft, Backups }
 
 /** "Off", "200k tokens · 30 min for this chat", "Default: 200k tokens". The limits' words come from core/designsystem. */
 internal fun budgetSubtitle(resources: Resources, controls: ChatControls): String {
@@ -118,6 +118,8 @@ internal fun BudgetSheet(
                 }
                 // Gemini 4's cache writes, and so part of the cost, are Locus's estimate (core/llm GeminiCacheWrites).
                 if (meter.writesEstimated && meter.costUsd != null) SupportingText(stringResource(R.string.chat_budget_writes_estimated))
+                // Replies the provider sent without usage are counted from Locus's estimate (#858).
+                budgetEstimatedNote(LocalResources.current, meter)?.let { SupportingText(it) }
             }
             SectionNote(stringResource(R.string.chat_budget_next_task))
         }

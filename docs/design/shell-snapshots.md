@@ -65,7 +65,9 @@ it. Decided against:
    record would make Undo turn look complete when it isn't.
 
 From there everything is change tracking's own: the changes card, the diff sheet and edit history ("Changed by a
-command"), Undo, Undo all, Rewind here and the `<locus_mode>` note to the agent. One row per file per turn still holds:
+command"), Undo, Undo all, Rewind here and the `<locus_mode>` note to the agent. A command's changes after a passing
+test or build also make it out of date on the receipt and for the completion check ([task receipt](task-receipt.md#when-a-result-is-out-of-date));
+without the setting the receipt can only say a later command may have changed files. One row per file per turn still holds:
 a file a file tool edited and then a command changed (or the other way round) is one row, its "before" the state before
 the first of them, and the history shows both steps with no "changed outside the file tools" gap between them.
 

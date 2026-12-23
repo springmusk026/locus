@@ -258,6 +258,7 @@ private fun chatNavigation(backStack: MutableList<NavKey>, close: () -> Unit) = 
     onOpenChat = { id, draft -> backStack.add(ChatRoute(id, draft)) },
     onOpenMovedDraft = { AppNavigation.returnToChat(backStack, it) },
     onOpenProject = { backStack.add(ProjectRoute(it)) },
+    onEditProject = { backStack.add(ProjectEditRoute(it)) },
     onOpenActivity = { f -> backStack.add(ScreenMoves.taskActivity(f)) },
     // A sent file's Open, or a file an agent's tool call is about: the Workspace's viewer, at its line; back returns here.
     onOpenWorkspaceFile = { path, line -> backStack.add(WorkspaceRoute(openPath = path, openLine = line)) },

@@ -60,6 +60,9 @@
     <string name="chat_error_schema_failed">%1$s 没能写出符合该工具格式的工具调用，重试也没有用。那条回复中的内容都没有执行。请重试、换个说法提出请求，或选择其他模型。</string>
     <string name="chat_error_unknown_stop">%1$s 以 Locus 无法识别的方式结束了回复（%2$s），因此其中的工具调用没有执行。请重试，或选择其他模型。</string>
     <string name="chat_error_data_retention">%1$s 需要开启 30 天数据保留才能使用，而此 API 密钥所属的组织或工作区未开启。请在 Claude Console 的 Data retention 中开启，或使用已开启该功能的工作区的密钥，或改用不需要它的 Claude Opus 5.5。</string>
+    <string name="chat_error_bedrock_profile_needed">Amazon Bedrock 在此区域无法用不带前缀的 ID 运行 %1$s。请在“设置 → 模型”中，在模型 ID 前加上 global.（任意区域）或 us.（仅限美国区域）。</string>
+    <string name="chat_error_bedrock_data_retention">%1$s 需要将 Amazon Bedrock 在 %2$s 的数据保留模式设为 aws_review。设置后，AWS 会将提示和回复保留最多 30 天，并可能进行审查。Claude Opus 5.5 无需此设置。要进行设置，请运行：%3$s</string>
+    <string name="chat_error_vertex_data_sharing">%1$s 需要开启与 Anthropic 的数据共享，而它目前未开启。开启后，Anthropic 可以访问此模型的提示和回复。要开启，请先在 Google Cloud 的 Model Garden 中启用此模型，再为位置 %2$s 发送 Google 的 setPublisherModelConfig 请求，并将 dataSharingEnabledProvider 设为 ANTHROPIC。Claude Opus 5.5 不需要它。</string>
     <string name="chat_error_overflow">此任务已超出 %1$s 的上下文窗口。</string>
     <string name="chat_error_overflow_after_summary">即使总结了之前的消息，此任务仍超出 %1$s 的上下文窗口。</string>
     <string name="chat_error_overflow_next">请开始新对话继续剩下的部分（那里的智能体可以用 chat_history_read 读取此对话），或换用上下文窗口更大的模型。</string>
@@ -138,6 +141,14 @@
     <string name="chat_receipt_checks_timed_out">检查超时</string>
     <string name="chat_receipt_checks_finished">检查已结束</string>
     <string name="chat_receipt_checks_passed">检查通过</string>
+    <string name="chat_receipt_tests_outdated">测试通过，之后文件有改动</string>
+    <string name="chat_receipt_build_outdated">构建通过，之后文件有改动</string>
+    <string name="chat_receipt_checks_outdated">检查通过，之后文件有改动</string>
+    <string name="chat_receipt_changed_after_tests">测试之后改动的文件：%1$s</string>
+    <string name="chat_receipt_changed_after_build">构建之后改动的文件：%1$s</string>
+    <string name="chat_receipt_changed_after_check">检查之后改动的文件：%1$s</string>
+    <string name="chat_receipt_changed_join">%1$s、%2$s</string>
+    <string name="chat_receipt_may_have_changed">之后的某条命令可能改动了文件。Locus 不会在此对话中追踪这类改动。</string>
     <string name="chat_receipt_model_backup">%1$s（%2$s 的备用）</string>
     <string name="chat_receipt_model_helper">%1$s（助手）</string>
     <string name="chat_receipt_model_reviewer">%1$s（审查器）</string>
@@ -205,6 +216,12 @@
     </plurals>
     <plurals name="chat_receipt_checks_unclear_count">
         <item quantity="other">%1$d 项不明确</item>
+    </plurals>
+    <plurals name="chat_receipt_checks_outdated_count">
+        <item quantity="other">%1$d 项已过时</item>
+    </plurals>
+    <plurals name="chat_receipt_changed_more">
+        <item quantity="other">%1$s，另有 %2$d 个</item>
     </plurals>
     <plurals name="chat_receipt_checks_failed_count">
         <item quantity="other">%1$d 项失败</item>
@@ -301,6 +318,7 @@
     <string name="chat_budget_used">已用 %1$s</string>
     <string name="chat_budget_limits">限制：%1$s</string>
     <string name="chat_budget_writes_estimated">包含 Locus 根据提示词大小估算的 Gemini 缓存写入，因为 Google 不报告这些写入。</string>
+    <string name="chat_budget_tokens_estimated">其中约 %1$s 令牌是 Locus 的估算，因为提供商没有报告用量。</string>
     <string name="chat_budget_next_task">以下更改将应用于下一个任务。</string>
     <string name="chat_budget_use_default">使用默认值</string>
     <string name="chat_budget_default_for_every">%1$s，所有对话的默认值。</string>
@@ -2214,7 +2232,16 @@
     <string name="external_problem_timeout_body">%1$s 已启动，但没有及时响应。</string>
     <string name="external_problem_ssh_title">无法连接到 %1$s</string>
     <string name="external_problem_dropped_title">与 %1$s 的连接已断开</string>
-    <string name="external_problem_dropped_body">%1$s 随之停止。重新连接即可继续。</string>
+    <string name="external_problem_dropped_body">Locus 已停止尝试重新连接。点按“重新连接”可再试一次。</string>
+    <string name="external_connecting_reconnecting">正在重新连接到 %1$s…</string>
+    <string name="external_notice_dropped">这一轮进行时连接断开了</string>
+    <string name="external_notice_resumed_without_missed">此代理无法发送连接断开期间所做的事</string>
+    <string name="external_cut_off_title">这一轮进行时连接断开了</string>
+    <string name="external_cut_off_body">%1$s 可能已完成其中一部分。再次发送前请先查看上面它做了什么，以免重复执行。</string>
+    <string name="external_cut_off_send_again">再次发送</string>
+    <string name="external_cut_off_dismiss">忽略</string>
+    <string name="agent_voice_reconnecting">正在重新连接到 %1$s</string>
+    <string name="agent_voice_dropped">这一轮进行时连接断开了。再次发送前请先在聊天中查看。</string>
     <string name="external_problem_version_title">协议版本不同</string>
     <string name="external_problem_version_body">%1$s 使用 Agent Client Protocol 第 %2$d 版；Locus 使用第 1 版。请更新它或更新 Locus。</string>
     <string name="external_problem_failed_title">%1$s 无法启动</string>
@@ -2608,4 +2635,32 @@
     <plurals name="chat_tool_files_secret">
         <item quantity="other">%1$d 个文件未保存：包含此连接器的某个密钥值</item>
     </plurals>
+    <string name="chat_backup_off_project">此项目已关闭备用模型。</string>
+    <string name="chat_backup_same_project">此项目只允许使用同一提供商的备用模型。</string>
+    <string name="chat_backup_off_chat">此对话已关闭备用模型。</string>
+    <string name="chat_backup_same_chat">此对话只允许使用同一提供商的备用模型。</string>
+    <string name="chat_backup_next_project">可以重试、换一个模型，或在项目设置中更改。</string>
+    <string name="chat_backup_next_chat">可以重试、换一个模型，或在此对话的选项中更改。</string>
+    <string name="chat_backup_action_project">项目设置</string>
+    <string name="chat_backup_action_chat">备用模型</string>
+    <string name="chat_backup_title">备用模型</string>
+    <string name="chat_backup_subtitle">此对话的模型无法回答时，可以改用你的哪些备用模型</string>
+    <string name="chat_backup_use_list">使用我的列表</string>
+    <string name="chat_backup_use_list_hint">你的任一备用模型，按你的顺序</string>
+    <string name="chat_backup_use_same">仅限同一提供商</string>
+    <string name="chat_backup_use_same_hint">只用与对话相同提供商的备用模型</string>
+    <string name="chat_backup_use_none">不使用</string>
+    <string name="chat_backup_use_none_hint">模型无法回答时，回复直接失败</string>
+    <string name="chat_backup_use_project">与项目相同</string>
+    <string name="chat_backup_use_project_hint">此项目：%1$s</string>
+    <string name="chat_backup_none_set">你还没有备用模型</string>
+    <string name="chat_backup_keys_note">无论选哪一项，同一提供商的另一个 API 密钥都照常可用：它不算备用模型。</string>
+    <string name="chat_backup_chat_note">更严格的选择会立即生效，但已经在用备用模型的回复会用它完成。更宽松的选择从下一条消息开始生效。对话可以收紧项目允许的范围，但不能放宽。</string>
+    <string name="chat_projecteditor_backups">备用模型</string>
+    <string name="chat_projecteditor_backups_row">此项目对话的备用模型</string>
+    <string name="chat_projecteditor_backups_subtitle">此项目中的对话在模型无法回答时，可以改用你的哪些备用模型</string>
+    <string name="chat_projecteditor_backups_note">更严格的选择会立即在项目的每个对话（包括定时运行）中生效，但已经在用备用模型的回复会用它完成。更宽松的选择从下一条消息开始生效。对话可以在其选项中进一步收紧。</string>
+    <string name="chat_projecteditor_delete_backups">它的对话会保留它的备用模型设置。它的定时任务将使用你平常的备用模型。</string>
+    <string name="chat_backup_change_project">你可以在项目设置中更改。</string>
+    <string name="chat_backup_change_chat">你可以在此对话的选项中更改。</string>
 </resources>

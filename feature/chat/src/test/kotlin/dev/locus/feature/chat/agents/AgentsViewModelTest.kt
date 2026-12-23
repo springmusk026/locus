@@ -210,6 +210,18 @@ class AgentsViewModelTest {
     }
 
     @Test
+    fun `delete drops the chat's backup choice and leaves the others`() = runTest {
+        val s = screen()
+        val id = s.graph.externalAgents.create("claude-acp", projectId = null, hostId = null)
+        s.graph.settingsRepository.setChatBackupUse(id, dev.locus.core.model.BackupUse.NONE)
+        s.graph.settingsRepository.setChatBackupUse("another-chat", dev.locus.core.model.BackupUse.SAME_PROVIDER)
+        s.until { it.chats.size == 1 }
+        s.vm.delete(id)
+        eventually { s.graph.conversations.get(id) == null && id !in s.graph.settingsRepository.current().chatBackupUse }
+        assertEquals(mapOf("another-chat" to dev.locus.core.model.BackupUse.SAME_PROVIDER), s.graph.settingsRepository.current().chatBackupUse)
+    }
+
+    @Test
     fun `earlier sessions say why when the agent can't start, and picking one opens one chat for it`() = runTest {
         val s = screen()
         s.vm.showSessions("claude-acp", projectId = null)

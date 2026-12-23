@@ -39,10 +39,14 @@ internal object UsageWords {
     /** "7 days · $140", "7 days · 310M tokens". */
     fun week(res: Resources, total: UsageFigure): String = res.getString(R.string.widget_usage_week, figure(res, total))
 
-    /** "Task: 12k of 50k tokens · $0.08 of $0.50", "Task paused: 50k of 50k tokens". */
+    /**
+     * "Task: 12k of 50k tokens · $0.08 of $0.50", "Task paused: 50k of 50k tokens"; "Task: ~12k of 50k tokens" when part
+     * of the tokens is Locus's estimate ([TaskBudgetFigures.estimated]).
+     */
     fun task(res: Resources, task: TaskBudgetFigures): String {
-        val tokens = task.tokenLimit?.let { res.getString(R.string.widget_usage_of_tokens, compactCount(res, task.tokens), compactCount(res, it)) }
-            ?: tokens(res, task.tokens)
+        val used = compactCount(res, task.tokens).let { if (task.estimated) res.getString(R.string.widget_usage_estimated, it) else it }
+        val tokens = task.tokenLimit?.let { res.getString(R.string.widget_usage_of_tokens, used, compactCount(res, it)) }
+            ?: tokens(res, task.tokens).let { if (task.estimated) res.getString(R.string.widget_usage_estimated, it) else it }
         val spent = task.usd?.let { usd ->
             val shown = money(res, usd, task.usdFloor)
             task.usdLimit?.let { res.getString(R.string.widget_usage_of, shown, usdText(res, it)) } ?: shown

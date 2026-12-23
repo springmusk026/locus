@@ -88,16 +88,19 @@ class GeminiChatModel(
     /** The reply's events, then the finished turn; a reply cut off or ended by a failure throws instead. */
     private suspend fun FlowCollector<ChatEvent>.read(response: HttpResponse, request: ChatRequest, withWrites: (TokenUsage) -> TokenUsage) {
         val acc = GeminiStream(config.name, CallIds.used(request.messages), withWrites)
-        response.forEachSseEvent { sse ->
-            if (sse.data.isBlank()) return@forEachSseEvent
-            acc.handle(sseJson(config.name, sse.data)).forEach { emit(it) }
+        // A failure after a usage count (a finish reason that isn't a reply, an error object, a cut-off or a dropped
+        // connection) reports the last count as the request's whole bill, which replaces its first report (#858).
+        reportingBill(acc::bill) {
+            response.forEachSseEvent { sse ->
+                if (sse.data.isBlank()) return@forEachSseEvent
+                acc.handle(sseJson(config.name, sse.data)).forEach { emit(it) }
+            }
+            // "Parse the entire request until the finish_reason is returned" (thought signatures guide): a body
+            // that ends without one was cut off (docs/design/stream-timeouts.md).
+            if (!acc.finished) throw streamCutOff(config.name, "a finishReason")
+            acc.failure()?.let { throw it }
+            emit(ChatEvent.Completed(acc.finish()))
         }
-        // "Parse the entire request until the finish_reason is returned" (thought signatures guide): a body
-        // that ends without one was cut off (docs/design/stream-timeouts.md).
-        if (!acc.finished) throw streamCutOff(config.name, "a finishReason")
-        // The attempt's usage was reported once already (GeminiStream.handle): a second report would count as a second request.
-        acc.failure()?.let { throw it }
-        emit(ChatEvent.Completed(acc.finish()))
     }
 
     /** What a request leaves out after a 400 that names it, each at most once and remembered ([RejectedFields]). */

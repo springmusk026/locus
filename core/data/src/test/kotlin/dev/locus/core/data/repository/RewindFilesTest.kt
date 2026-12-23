@@ -3,6 +3,7 @@ package dev.locus.core.data.repository
 import dev.locus.core.agent.tools.ChangeOwner
 import dev.locus.core.agent.tools.FileChange
 import dev.locus.core.agent.tools.FileReads
+import dev.locus.core.agent.tools.LeftState
 import dev.locus.core.agent.tools.TrashEntry
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.database.ConversationEntity
@@ -15,6 +16,7 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Rewind here's files (docs/design/rewind.md): later turns put back newest first, a file changed since left alone. */
@@ -125,5 +127,142 @@ class RewindFilesTest {
         assertEquals(RewindFile.State.GONE, repo.rewindPlan("c", listOf("t2")).single().state)
         assertEquals(RewindFile.State.GONE, repo.rewind("c", listOf("t2")).skipped.single().state)
         assertEquals("v1\n", ws.resolve("a.txt").readText())
+    }
+    // What the agent left (#857): another app saving the file before the change is recorded must not pass for the agent.
+
+    /** [edit] where another app saves [theirs] between the tool's write and the record, as the tool's own record sees it. */
+    private suspend fun editThenOther(path: String, text: String, theirs: String, turn: String, left: LeftState? = LeftState.of(text)) {
+        val file = ws.resolve(path)
+        val before = if (file.exists()) ws.backup(file, TrashEntry.Reason.OVERWRITTEN) else null
+        file.parentFile?.mkdirs()
+        file.writeText(text)
+        file.writeText(theirs)
+        repo.record(FileChange(ChangeOwner("c", turn), "call", "write_file", path, before != null, before?.id, left = left))
+    }
+
+    @Test
+    fun `another app's save before the record is changed since, and its text is never shown as the agent's`() = runTest {
+        chat()
+        ws.resolve("a.txt").writeText("v0\n")
+        ws.resolve("b.txt").writeText("b0\n")
+        editThenOther("a.txt", "v1\n", "theirs\n", "t2")
+        // Without the text the tool wrote, there's no diff rather than the other app's.
+        editThenOther("b.txt", "b1\n", "theirs b\n", "t2", left = LeftState.Present(LeftState.of("b1\n").sha256))
+        val trashed = ws.trashEntries().size
+
+        val rows = repo.observe("c").first()
+        val a = rows.single { it.path == "a.txt" }
+        assertEquals("v1", a.diff!!.lines().single { it.startsWith("+") && !it.startsWith("+++") }.drop(1))
+        assertFalse("theirs" in a.diff!!)
+        val b = rows.single { it.path == "b.txt" }
+        assertNull(b.diff)
+        assertEquals(0, b.added)
+        assertFalse(b.binary)
+        assertTrue(repo.check(a.id).changedSince)
+        assertTrue(repo.check(b.id).changedSince)
+
+        val plan = repo.rewindPlan("c", listOf("t2"))
+        assertTrue(plan.all { it.state == RewindFile.State.CHANGED_SINCE }, plan.toString())
+        val outcome = repo.rewind("c", listOf("t2"))
+        assertTrue(outcome.restored.isEmpty())
+        assertEquals(listOf("a.txt", "b.txt"), outcome.skipped.map { it.path })
+        assertEquals("theirs\n", ws.resolve("a.txt").readText())
+        assertEquals("theirs b\n", ws.resolve("b.txt").readText())
+        assertEquals(trashed, ws.trashEntries().size)
+    }
+
+    @Test
+    fun `a deleted path another app made again before the record is left alone`() = runTest {
+        chat()
+        ws.resolve("gone.txt").writeText("keep me\n")
+        val entry = ws.trash(ws.resolve("gone.txt"), TrashEntry.Reason.DELETED)
+        ws.resolve("gone.txt").writeText("made again\n")
+        repo.record(FileChange(ChangeOwner("c", "t2"), "call", "delete_path", "gone.txt", true, entry.id, left = LeftState.Absent))
+        val trashed = ws.trashEntries().size
+
+        val row = repo.observe("c").first().single()
+        assertEquals(TrackedChange.Kind.DELETED, row.kind)
+        assertTrue(repo.check(row.id).changedSince)
+        val plan = repo.rewindPlan("c", listOf("t2")).single()
+        assertEquals(RewindFile.State.CHANGED_SINCE, plan.state)
+        assertEquals(TrackedChange.Kind.DELETED, plan.kind)
+        assertEquals(listOf("gone.txt"), repo.rewind("c", listOf("t2")).skipped.map { it.path })
+        assertEquals("made again\n", ws.resolve("gone.txt").readText())
+        assertEquals(trashed, ws.trashEntries().size)
+    }
+
+    @Test
+    fun `a created file another app saved before the record is left alone`() = runTest {
+        chat()
+        editThenOther("new.txt", "mine\n", "theirs\n", "t2")
+
+        val plan = repo.rewindPlan("c", listOf("t2")).single()
+        assertEquals(TrackedChange.Kind.CREATED, plan.kind)
+        assertEquals(RewindFile.State.CHANGED_SINCE, plan.state)
+        assertTrue(repo.rewind("c", listOf("t2")).restored.isEmpty())
+        assertEquals("theirs\n", ws.resolve("new.txt").readText())
+        assertTrue(ws.trashEntries().none { it.originalPath == "new.txt" })
+    }
+
+    @Test
+    fun `a file created and removed by the agent stays untracked when another app made it again`() = runTest {
+        chat()
+        edit("new.txt", "mine\n", "t2")
+        // The agent deletes it; another app saves its own new.txt before that's recorded.
+        val entry = ws.trash(ws.resolve("new.txt"), TrashEntry.Reason.DELETED)
+        ws.resolve("new.txt").writeText("theirs\n")
+        repo.record(FileChange(ChangeOwner("c", "t2"), "call", "delete_path", "new.txt", true, entry.id, left = LeftState.Absent))
+
+        assertTrue(repo.observe("c").first().isEmpty())
+        assertTrue(repo.rewindPlan("c", listOf("t2")).isEmpty())
+        repo.rewind("c", listOf("t2"))
+        assertEquals("theirs\n", ws.resolve("new.txt").readText())
+    }
+
+    @Test
+    fun `an edit as the agent left it records as before and is put back`() = runTest {
+        chat()
+        val repo = ChangeRepository(db.fileChangeDao, ws, reads, kotlinx.coroutines.Dispatchers.IO, ChangeHistory(File(base, "history")))
+        ws.resolve("a.txt").writeText("one\ntwo\n")
+        ws.resolve("b.txt").writeText("one\ntwo\n")
+        for ((text, turn) in listOf("one\nthree\n" to "t2", "one\nthree\nfour\n" to "t2")) {
+            // The same edits, one recorded with what the tool left and one read back as before.
+            val a = ws.backup(ws.resolve("a.txt"), TrashEntry.Reason.OVERWRITTEN)
+            ws.resolve("a.txt").writeText(text)
+            repo.record(FileChange(ChangeOwner("c", turn), "call", "edit_file", "a.txt", true, a.id, left = LeftState.of(text)))
+            val b = ws.backup(ws.resolve("b.txt"), TrashEntry.Reason.OVERWRITTEN)
+            ws.resolve("b.txt").writeText(text)
+            repo.record(FileChange(ChangeOwner("c", turn), "call", "edit_file", "b.txt", true, b.id))
+        }
+        val rows = repo.observe("c").first()
+        val a = rows.single { it.path == "a.txt" }
+        val b = rows.single { it.path == "b.txt" }
+        assertEquals(b.diff!!.replace("b.txt", "a.txt"), a.diff)
+        assertEquals(listOf(b.added, b.removed, b.kind), listOf(a.added, a.removed, a.kind))
+        assertEquals(2, a.edits.size)
+        assertEquals(b.edits.map { listOf(it.added, it.removed, it.outside, it.afterSha256, it.diff?.replace("b.txt", "a.txt")) },
+            a.edits.map { listOf(it.added, it.removed, it.outside, it.afterSha256, it.diff) })
+        assertFalse(repo.check(a.id).changedSince)
+
+        assertEquals(RewindFile.State.RESTORE, repo.rewindPlan("c", listOf("t2")).single { it.path == "a.txt" }.state)
+        assertTrue("a.txt" in repo.rewind("c", listOf("t2")).restored)
+        assertEquals("one\ntwo\n", ws.resolve("a.txt").readText())
+    }
+
+    @Test
+    fun `a helper's record that arrives after a later edit of the same turn doesn't make the agents' own version changed since`() = runTest {
+        chat()
+        ws.resolve("a.txt").writeText("v0\n")
+        // Helper A writes and releases the file's lock; helper B edits it and records first; then A's record arrives.
+        val a = ws.backup(ws.resolve("a.txt"), TrashEntry.Reason.OVERWRITTEN)
+        ws.resolve("a.txt").writeText("A\n")
+        val b = ws.backup(ws.resolve("a.txt"), TrashEntry.Reason.OVERWRITTEN)
+        ws.resolve("a.txt").writeText("B\n")
+        repo.record(FileChange(ChangeOwner("c", "t2"), "call-b", "edit_file", "a.txt", true, b.id, left = LeftState.of("B\n")))
+        repo.record(FileChange(ChangeOwner("c", "t2"), "call-a", "write_file", "a.txt", true, a.id, left = LeftState.of("A\n")))
+
+        assertFalse(repo.check(repo.observe("c").first().single().id).changedSince)
+        assertEquals(RewindFile.State.RESTORE, repo.rewindPlan("c", listOf("t2")).single().state)
+        assertEquals(listOf("a.txt"), repo.rewind("c", listOf("t2")).restored)
     }
 }

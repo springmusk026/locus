@@ -1,0 +1,2 @@
+### Fixed
+- **Rewind and Undo leave another app's save alone.** If another app saved a file in the moment between the agent's change and Locus noting it, Locus took that app's version for the agent's: rewinding or undoing then moved it to the trash without saying it had changed. Locus now notes what the agent itself wrote, so that file shows as changed since: a rewind leaves it as it is and says so, Undo warns first, and the changes card never shows the other app's text as the agent's edit. Not yet tried on a phone. (#857)

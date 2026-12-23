@@ -172,6 +172,8 @@ fun ChatRoute(
     onOpenActivity: (dev.locus.core.model.TaskActivityFilter) -> Unit = {},
     /** Opens a project's page (from the project chip under the title). */
     onOpenProject: (String) -> Unit = {},
+    /** Opens a project's editor (a failure banner's "Project settings", for its backup models). */
+    onEditProject: (String) -> Unit = onOpenProject,
     /** Open voice mode on arrival (the Voice launcher shortcut). */
     startVoice: Boolean = false,
     /** Opens a workspace file in Locus's viewer (a sent file's Open); null sends Open to another app. */
@@ -220,6 +222,7 @@ fun ChatRoute(
         )
     }
     val workflows = rememberChatWorkflows(conversationId, project.current, hiltViewModel<ChatWorkflowsViewModel>(key = "workflows-$conversationId"))
+    val backups = rememberChatBackups(conversationId, project.current?.id, onEditProject)
     val prompts = rememberComposerPrompts(hiltViewModel<ComposerPromptsViewModel>(key = "prompts-$conversationId"))
     val mentions = rememberChatMentions(conversationId, project.current)
     projectNotice?.let { note ->
@@ -420,6 +423,7 @@ fun ChatRoute(
         draftUndo = remember(viewModel) { viewModel.draftUndoActions() },
         quotes = viewModel.quotes.collectAsStateWithLifecycle().value,
         quoteActions = remember(viewModel) { viewModel.quoteActions() },
+        backups = backups,
     )
     }
     if (voiceOpen) {
@@ -733,6 +737,8 @@ internal fun ChatScreen(
     quotes: List<dev.locus.core.model.QuotedPassage> = emptyList(),
     /** Quoting from the replies and the composer's quote cards; null where nothing can be quoted. */
     quoteActions: QuoteActions? = null,
+    /** The chat's backup models (docs/design/fallbacks.md, "Per project and chat"); null where it uses none. */
+    backups: ChatBackups? = null,
 ) {
     val ui = ChatScreenState(
         // Opening at a search result: until it's been shown, keep the list where we put it.
@@ -800,7 +806,7 @@ internal fun ChatScreen(
                     controls = controls, queue = queue, branches = branches, asideActions = asideActions, heatActions = heatActions,
                     workflows = workflows, aside = aside, heatServices = heatServices, retirement = retirement, prompts = prompts, syncConflict = syncConflict, syncConflictActions = syncConflictActions,
                     composerTools = ChatComposerTools(mentions, inProject, changes, history),
-                    agents = agents, agentActions = agentActions, moveDraft = moveDraft, onUserStopped = status::userStopped, quotes = quoting,
+                    agents = agents, agentActions = agentActions, moveDraft = moveDraft, onUserStopped = status::userStopped, quotes = quoting, backups = backups,
                 )
                 ChatDock(state, ui, live.follower, live.index, dock, onJumpToLatest = { scope.launch { live.follower.resume() } })
             },
@@ -1034,6 +1040,7 @@ private data class DockActions(
     val quotes: ComposerQuotes? = null,
     val syncConflict: ChatSyncConflict? = null,
     val syncConflictActions: SyncConflictActions = SyncConflictActions(),
+    val backups: ChatBackups? = null,
 )
 
 /** The `@` list for a chat: the project's folder in a project chat, else the workspace, where its file tools look. */
@@ -1878,6 +1885,8 @@ private fun RunBanners(state: ChatUiState, ui: ChatScreenState, dock: DockAction
         onDetails = { ui.showFailure = true },
         onCompact = dock.onCompact.takeIf { !state.run.running && state.items.size >= 4 },
         onSwitchModel = { ui.sheet = ControlSheet.Model },
+        // A backup the chat's or its project's setting left out: that setting (docs/design/fallbacks.md).
+        onBackupLimit = { limit -> dock.backups?.openerFor(limit) { ui.sheet = ControlSheet.Backups } },
     )
     // Queued messages that weren't sent (Stop, an error, or Locus closed): send them now or drop them.
     val unsent = if (state.run.running) 0 else state.run.queued.size
@@ -1992,8 +2001,9 @@ private fun ChatComposer(state: ChatUiState, ui: ChatScreenState, index: Transcr
             state.provider, state.providers, state.controls, state.connectors, state.picker,
             taskMeter = state.run.budget?.takeIf { state.run.running },
             agents = dock.agents,
+            backups = dock.backups?.choice,
         ),
-        actions = remember(controls, dock.onAttach, dock.onRemoveAttachment, dock.onRemovePick, dock.onCompact, dock.workflows, dock.onVoiceMode, dock.agentActions, dock.moveDraft, ui.editingAny) {
+        actions = remember(controls, dock.onAttach, dock.onRemoveAttachment, dock.onRemovePick, dock.onCompact, dock.workflows, dock.onVoiceMode, dock.agentActions, dock.moveDraft, ui.editingAny, dock.backups?.set) {
             ComposerActions(
                 setModel = controls.setModel,
                 prepareModels = controls.prepareModels,
@@ -2017,6 +2027,7 @@ private fun ChatComposer(state: ChatUiState, ui: ChatScreenState, index: Transcr
                 agents = dock.agentActions?.invoke({ ui.text }, { ui.text = "" }),
                 // Not while a sent message is being edited: the box then holds the edit, not the draft.
                 moveDraft = dock.moveDraft?.takeIf { !ui.editingAny }?.invoke { ui.text },
+                setBackupUse = dock.backups?.set ?: {},
             )
         },
         sheet = ui.sheet,
@@ -2838,6 +2849,11 @@ internal class FailureActions(
     val onDetails: () -> Unit = {},
     val onCompact: (() -> Unit)? = null,
     val onSwitchModel: (() -> Unit)? = null,
+    /**
+     * What opens the setting that left backups out ([dev.locus.core.agent.RunFailure.backupLimit]): the chat's sheet or
+     * its project's editor; null for a limit with nothing to open, and then no button shows.
+     */
+    val onBackupLimit: ((dev.locus.core.model.BackupLimit) -> (() -> Unit)?)? = null,
 )
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -2858,9 +2874,10 @@ private fun MessagesBanner(
     val resources = LocalResources.current
     // The advice (a repeat, a usage limit) goes under the error itself.
     // The request id is in Details, not the sentence; a dropped connection is said in words.
+    val advice = model?.let { failureAdviceInWords(resources, it) }
     val text = listOfNotNull(
-        if (error != null) runErrorInWords(resources, shown, failure, errorNote) else shown,
-        model?.let { failureAdviceInWords(resources, it) },
+        if (error != null) bannerErrorInWords(resources, shown, failure, errorNote, adviceShown = advice != null) else shown,
+        advice,
     ).joinToString("\n\n")
     Banner(text, if (error != null) Tone.Critical else Tone.Neutral, modifier, actionsBelow = model != null || hasSettingsAction(error), onDismiss = onDismiss) {
         if (model == null) {
@@ -2877,6 +2894,7 @@ private fun MessagesBanner(
                 TextButton(onClick = failureActions.onDetails) { Text(stringResource(R.string.chat_screen_details)) }
                 if (model.suggestCompact) failureActions.onCompact?.let { TextButton(onClick = it) { Text(stringResource(R.string.chat_screen_summarise_chat)) } }
                 if (model.suggestSwitchModel) failureActions.onSwitchModel?.let { TextButton(onClick = it) { Text(stringResource(R.string.chat_screen_switch_model)) } }
+                BackupLimitAction(model, failureActions)
                 onContinue?.let { TextButton(onClick = it) { Text(continueLabel) } }
             }
         }

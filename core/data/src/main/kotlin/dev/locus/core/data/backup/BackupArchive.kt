@@ -4,7 +4,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
-import dev.locus.core.agent.home.AtomicTemps
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -51,6 +50,8 @@ class BackupSources(
     val workspace: File?,
     /** Null unless the user explicitly included the vault. */
     val vault: Map<String, String>?,
+    /** For a backup without the vault: how the files it copies are cleaned (#847). Null copies them as they are. */
+    val cleaning: BackupCleaning? = null,
 )
 
 /** A verified backup unpacked into a private staging folder. The vault is only ever in memory. */
@@ -105,11 +106,10 @@ object BackupArchive {
             sections += BackupSection(name, count, list.sumOf { it.bytes })
         }
         add(DATABASE, listOf(Item(DATABASE_ENTRY, sources.databaseSnapshot, sources.databaseSnapshot.length())))
-        sources.settingsFile?.takeIf { it.isFile }?.let { add(SETTINGS, listOf(Item(SETTINGS_ENTRY, it, it.length()))) }
-        // Without the vault, keys in connector files stay out too, and so does a connector file that can't be cleaned (ConnectorAddresses).
-        // Without the temporary files a write cut short left (AtomicTemps): never part of agent-home, and not scrubbed.
-        add(AGENT_HOME, BackupFiles.tree(sources.agentHome, AGENT_HOME, skip = { AtomicTemps.isTemp(it.relativeTo(sources.agentHome).path) }).let { items -> if (sources.vault == null) items.mapNotNull { ConnectorAddresses.withoutKeys(it) } else items })
-        sources.workspace?.let { add(WORKSPACE, BackupFiles.tree(it, WORKSPACE)) }
+        PlanParts.settings(sources)?.let { add(SETTINGS, listOf(it)) }
+        add(AGENT_HOME, PlanParts.home(sources))
+        // The workspace is the user's and goes as it is; only the long tool outputs Locus saved in it are cleaned.
+        sources.workspace?.let { add(WORKSPACE, BackupFiles.tree(it, WORKSPACE).let { items -> sources.cleaning?.let { c -> items.map(c::savedOutput) } ?: items }) }
         sources.vault?.let { vault ->
             val data = json.encodeToString(vaultSerializer, vault).encodeToByteArray()
             if (data.size > MAX_VAULT_BYTES) throw IOException("The saved keys and passwords take more room than a backup can hold")

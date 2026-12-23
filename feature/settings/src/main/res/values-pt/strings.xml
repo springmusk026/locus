@@ -772,7 +772,7 @@
     <string name="settings_backup_workspace_estimating">Os arquivos do agente e os anexos das conversas · Calculando o tamanho…</string>
     <string name="settings_backup_workspace_subtitle">Os arquivos do agente e os anexos das conversas</string>
     <string name="settings_backup_vault_title">Incluir chaves e senhas</string>
-    <string name="settings_backup_vault_subtitle">Chaves de API, logins, logins salvos, SSH e segredos de conectores. Desativado: você os insere de novo após restaurar. Os chats e a Atividade entram no backup como estão, então uma chave escrita ali fica no arquivo.</string>
+    <string name="settings_backup_vault_subtitle">Chaves de API, logins, logins salvos, SSH e segredos de conectores. Se estiver desativado, você os insere de novo após restaurar. No backup, o Locus também troca por um rótulo como [secret] as chaves que reconhece nos chats, na Atividade, na memória e nas configurações. As chaves que ele não reconhece ficam, assim como as dos arquivos do espaço de trabalho e das imagens.</string>
     <string name="settings_backup_keys_warning_title">As chaves vão no arquivo</string>
     <string name="settings_backup_keys_warning_text">Elas são criptografadas com a senha do backup, mas qualquer pessoa que tenha o arquivo e a senha pode usar suas contas. Guarde a senha em um lugar seguro, ou deixe isto desativado.</string>
     <string name="settings_backup_now_title">Fazer backup agora</string>
@@ -1712,7 +1712,7 @@
     <string name="settings_auto_backup_folder">Pasta de backup</string>
     <string name="settings_auto_backup_folder_none">Nenhuma pasta escolhida</string>
     <string name="settings_auto_backup_keep">Cópias a manter</string>
-    <string name="settings_auto_backup_keep_note">Os backups automáticos mais antigos são excluídos. Backups manuais e outros arquivos da pasta nunca são tocados.</string>
+    <string name="settings_auto_backup_keep_note">Só contam os backups automáticos feitos neste celular. Os mais antigos são excluídos. Backups manuais e outros arquivos da pasta nunca são tocados.</string>
     <string name="settings_auto_backup_password">Alterar senha</string>
     <string name="settings_auto_backup_password_subtitle">Usada nos backups automáticos daqui em diante. Backups anteriores mantêm a senha antiga.</string>
     <string name="settings_auto_backup_last">Último backup automático</string>
@@ -1734,6 +1734,22 @@
     <string name="settings_auto_backup_notifications_off">As notificações do Locus estão desativadas, então um backup com falha aparece só aqui.</string>
     <string name="settings_auto_backup_folder_refused">O Locus não conseguiu manter o acesso a essa pasta. Escolha outra.</string>
     <string name="settings_auto_backup_note">Os backups automáticos são feitos enquanto o celular carrega e está em repouso. Eles usam o mesmo arquivo criptografado com senha do Fazer backup agora, sem o espaço de trabalho e as chaves salvas. A senha fica só neste celular, com uma chave própria, e nunca entra em um backup.</string>
+    <plurals name="settings_auto_backup_others">
+        <item quantity="one">Só os backups feitos neste celular contam para o número a manter. O Locus deixa de lado %1$d outro backup automático desta pasta.</item>
+        <item quantity="many">Só os backups feitos neste celular contam para o número a manter. O Locus deixa de lado outros %1$d backups automáticos desta pasta.</item>
+        <item quantity="other">Só os backups feitos neste celular contam para o número a manter. O Locus deixa de lado outros %1$d backups automáticos desta pasta.</item>
+    </plurals>
+    <string name="settings_auto_backup_count_too">Contar também</string>
+    <plurals name="settings_auto_backup_count_title">
+        <item quantity="one">Contar mais %1$d backup?</item>
+        <item quantity="many">Contar mais %1$d backups?</item>
+        <item quantity="other">Contar mais %1$d backups?</item>
+    </plurals>
+    <plurals name="settings_auto_backup_count_message">
+        <item quantity="one">Faça isso só se nenhum outro celular salvar backups nesta pasta. Os mais antigos serão excluídos depois do próximo backup, para que reste só %1$d.</item>
+        <item quantity="many">Faça isso só se nenhum outro celular salvar backups nesta pasta. Os mais antigos serão excluídos depois do próximo backup, para que restem só %1$d.</item>
+        <item quantity="other">Faça isso só se nenhum outro celular salvar backups nesta pasta. Os mais antigos serão excluídos depois do próximo backup, para que restem só %1$d.</item>
+    </plurals>
 
     <!-- Settings → Appearance -->
     <string name="settings_hub_appearance_title">Aparência</string>
@@ -1812,4 +1828,19 @@
     <string name="settings_models_retirement_backup">Modelo de backup %1$d em %2$s. %3$s</string>
     <string name="settings_extras_retirement_helper">Modelo auxiliar em %1$s. %2$s</string>
     <string name="settings_extras_retirement_helper_reviewer">Modelo auxiliar em %1$s, também usado pelo revisor de segurança. %2$s</string>
+    <plurals name="settings_backup_scope_projects">
+        <item quantity="one">%1$d projeto</item>
+        <item quantity="many">%1$d projetos</item>
+        <item quantity="other">%1$d projetos</item>
+    </plurals>
+    <plurals name="settings_backup_scope_chats">
+        <item quantity="one">%1$d chat</item>
+        <item quantity="many">%1$d chats</item>
+        <item quantity="other">%1$d chats</item>
+    </plurals>
+    <string name="settings_backup_scope_and">%1$s e %2$s</string>
+    <string name="settings_privacy_backup_not_in">Reserva, exceto em %1$s</string>
+    <string name="settings_privacy_backup_same_only">Reserva em %1$s só para chats com %2$s</string>
+    <string name="settings_models_backup_scope">Projetos e chats podem desativá-los ou limitá-los.</string>
+    <string name="settings_models_backup_scope_count">Limitados agora em %1$s.</string>
 </resources>

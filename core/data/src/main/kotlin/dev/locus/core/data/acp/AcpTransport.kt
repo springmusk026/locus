@@ -54,6 +54,15 @@ interface AcpTransport {
 
     /** How it ended, once it has; null while it runs. */
     fun ended(): AcpEnd?
+
+    /** The agent's program on an SSH machine as it announced itself ([RemoteProgram]); null elsewhere, or before it did. */
+    val program: RemoteProgram? get() = null
+
+    /** Whether the connection still answers (a round trip to the SSH machine); a local program has nothing to ask. */
+    suspend fun alive(): Boolean = true
+
+    /** Cuts a connection that stopped answering ([ExternalLinkWatch]): it ends at once, as [AcpEnd.Disconnected] with [reason]. */
+    suspend fun drop(reason: String) = Unit
 }
 
 /**
@@ -261,7 +270,8 @@ class StreamTransport(
 /**
  * An agent on one of the user's machines: an SSH exec channel whose stdin and stdout are the ACP
  * stdio ([dev.locus.core.data.ssh.SshService.withClient] keeps the connection open around it). Built
- * from plain functions so tests need no SSH server.
+ * from plain functions so tests need no SSH server. The first line that announces the agent's program
+ * ([RemoteProgram.MARK]) is taken out of the stream and kept as [program].
  */
 class ChannelTransport(
     private val stdout: ReceiveChannel<ByteArray>,
@@ -270,6 +280,10 @@ class ChannelTransport(
     private val stop: suspend () -> Unit,
     private val exit: () -> AcpEnd?,
     scope: CoroutineScope,
+    /** A round trip to the machine ([alive]): true when it answered. */
+    private val ping: suspend () -> Boolean = { true },
+    /** Lets the connection go without waiting for it ([drop]). */
+    private val cut: suspend () -> Unit = {},
 ) : AcpTransport {
     // Bounded ([LineQueue]): a full queue stops taking the channel's chunks until the reader catches up.
     private val lines = LineQueue()
@@ -278,6 +292,22 @@ class ChannelTransport(
 
     @Volatile private var stopped = false
 
+    /** Why [drop] cut the connection; null while it wasn't. */
+    @Volatile private var dropped: String? = null
+
+    @Volatile private var announced = false
+
+    @Volatile override var program: RemoteProgram? = null
+        private set
+
+    /** Whether [line] is the program's announcement (taken out of the stream): only the first such line is. */
+    private fun announcement(line: String): Boolean {
+        if (announced || !line.startsWith(RemoteProgram.MARK)) return false
+        announced = true
+        program = RemoteProgram.parse(line)
+        return true
+    }
+
     init {
         scope.launch {
             val assembler = LineAssembler()
@@ -285,11 +315,11 @@ class ChannelTransport(
             try {
                 for (chunk in stdout) {
                     assembler.feed(chunk) { read += it }
-                    for (line in read) lines.put(line)
+                    for (line in read) if (!announcement(line)) lines.put(line)
                     read.clear()
                 }
                 assembler.finish { read += it }
-                for (line in read) lines.put(line)
+                for (line in read) if (!announcement(line)) lines.put(line)
             } catch (_: Exception) {
                 // The channel failed with the connection: the end of the lines.
             } finally {
@@ -302,11 +332,30 @@ class ChannelTransport(
         runCatching { for (chunk in stderr) tail.append(String(chunk, Charsets.UTF_8)) }
     }
 
-    override suspend fun awaitStderr() = stderrJob.join()
+    // A connection that was cut may never end its stderr: what came is all there is.
+    override suspend fun awaitStderr() {
+        if (dropped == null) stderrJob.join()
+    }
 
     override suspend fun readLine(): String? = lines.take()
 
     override suspend fun writeLine(line: String) = writeLock.withLock { write((line + "\n").toByteArray(Charsets.UTF_8)) }
+
+    override suspend fun alive(): Boolean = try {
+        ping()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+
+    override suspend fun drop(reason: String) {
+        if (stopped || dropped != null) return
+        dropped = reason
+        // The reader gets its end now, not when the dead connection finally gives up.
+        lines.stop()
+        runCatching { cut() }
+    }
 
     override suspend fun close() {
         if (stopped) return
@@ -317,5 +366,9 @@ class ChannelTransport(
 
     override fun stderrTail(): String = tail.text()
 
-    override fun ended(): AcpEnd? = if (stopped) AcpEnd.Stopped else exit()
+    override fun ended(): AcpEnd? = when {
+        stopped -> AcpEnd.Stopped
+        dropped != null -> AcpEnd.Disconnected(dropped)
+        else -> exit()
+    }
 }

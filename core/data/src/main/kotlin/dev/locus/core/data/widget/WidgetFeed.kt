@@ -157,7 +157,8 @@ enum class UsageNote { TODAY, COST_UNKNOWN, PRICES_OFF }
 
 /**
  * The running task's use of its budget: [tokens] of [tokenLimit], [usd] (a floor when [usdFloor]) of
- * [usdLimit]. [paused] while it waits at the budget.
+ * [usdLimit]. [paused] while it waits at the budget. [estimated]: part of the tokens is Locus's estimate, because a
+ * provider didn't report usage (#858).
  */
 data class TaskBudgetFigures(
     val paused: Boolean,
@@ -166,6 +167,7 @@ data class TaskBudgetFigures(
     val usd: Double? = null,
     val usdFloor: Boolean = false,
     val usdLimit: Double? = null,
+    val estimated: Boolean = false,
 )
 
 /**
@@ -240,6 +242,7 @@ fun taskBudget(states: Map<String, RunState>): TaskBudgetFigures? {
             usd = meter.costUsd,
             usdFloor = meter.costPartial,
             usdLimit = meter.costLimit?.takeIf { meter.costUnavailable == null },
+            estimated = meter.estimatedTokens > 0,
         )
     }
 }

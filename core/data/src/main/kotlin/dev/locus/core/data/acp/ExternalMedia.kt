@@ -128,6 +128,23 @@ fun interface ExternalMediaSink {
 }
 
 /**
+ * [this] with the bytes of every file or picture in it saved by [media] for chat [chatId] first (the transcript keeps
+ * the path); with no sink (tests), or one that can't, they show as missing.
+ */
+internal fun AcpUpdate.savedBy(media: ExternalMediaSink?, chatId: String): AcpUpdate {
+    fun save(file: ExternalFile): ExternalFile = if (!file.inline) file else media?.save(chatId, file) ?: file.copy(data = null, text = null)
+    fun save(content: AcpToolContent): AcpToolContent = if (content is AcpToolContent.File && content.file.inline) AcpToolContent.File(save(content.file)) else content
+    return when (this) {
+        is AcpUpdate.AgentFile -> copy(file = save(file))
+        is AcpUpdate.ToolCall -> if (call.content.any { it.inline }) copy(call = call.copy(content = call.content.map(::save))) else this
+        is AcpUpdate.ToolCallUpdate -> if (patch.content.orEmpty().any { it.inline }) copy(patch = patch.copy(content = patch.content?.map(::save))) else this
+        else -> this
+    }
+}
+
+private val AcpToolContent.inline get() = this is AcpToolContent.File && file.inline
+
+/**
  * Saves what agents send into the workspace's `inbox/agents/<chat>/`, where Locus's viewer opens it and
  * other apps get it through the workspace's DocumentsProvider, as with the files Locus's own agent sends.
  * Larger than [maxBytes], or unreadable base64: not saved, and the chat says the file isn't there.

@@ -239,6 +239,8 @@ internal fun ModelsSettings(
                     NotePadding,
                 )
             }
+            // Projects and chats can narrow the list (docs/design/fallbacks.md, "Per project and chat").
+            item { SectionNote(backupScopeNote(LocalResources.current, state.backupScopes), NotePadding) }
         }
 
         item { SectionLabel(stringResource(R.string.settings_models_details_section), SectionPadding) }
