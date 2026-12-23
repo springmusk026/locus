@@ -38,10 +38,54 @@ class BackupTextTest {
     }
 
     @Test
-    fun `a credential's name counts beside its value, and type, ids and paths never change`() {
-        val out = Json.parseToJsonElement(t.text("""{"client_secret":"abcdef123456","type":"$sk","path":"/x/$sk","id":"$sk"}""")) as JsonObject
+    fun `a credential's name counts beside its value, and in Locus's own JSON type, ids and paths never change`() {
+        val out = Json.parseToJsonElement(t.own("""{"client_secret":"abcdef123456","type":"$sk","path":"/x/$sk","id":"$sk"}""")) as JsonObject
         assertEquals("[secret]", (out["client_secret"] as JsonPrimitive).content)
         listOf("type", "path", "id").forEach { assertTrue(sk in (out[it] as JsonPrimitive).content, it) }
+    }
+
+    @Test
+    fun `in a tool's result, its arguments and JSON inside a string, ids, paths and types lose a key too`() {
+        val vault = "Vault" + "Only-77xq-Plover"
+        listOf(
+            t.text("""{"id":"$sk","path":"/x/$vault","type":"$sk"}"""),
+            t.arguments("""{"id":"$vault","file":"$sk"}"""),
+            t.own("""{"note":"{\"id\":\"$sk\"}"}"""),
+        ).forEach { out ->
+            assertFalse(sk in out || vault in out, out)
+            Json.parseToJsonElement(out)
+        }
+    }
+
+    @Test
+    fun `a number under a credential's name or equal to a vault value becomes the label, counts and booleans stay`() {
+        val digits = BackupText(listOf("31415926"))
+        val args = Json.parseToJsonElement(digits.arguments("""{"password":12345678,"pin":1234,"max_tokens":4096,"n":31415926,"ok":true,"x":null}""")) as JsonObject
+        assertEquals(JsonPrimitive("[redacted: password]"), args["password"])
+        assertEquals(JsonPrimitive("[redacted: password]"), args["pin"])
+        assertEquals("4096", args["max_tokens"].toString())
+        assertTrue((args["n"] as JsonPrimitive).isString)
+        assertFalse("31415926" in args.toString())
+        assertEquals("true", args["ok"].toString())
+        assertEquals("null", args["x"].toString())
+        val free = digits.text("""{"result":31415926,"count":3}""")
+        assertFalse("31415926" in free, free)
+        assertTrue("\"count\":3" in free, free)
+        assertTrue(RawPayloads.holds("""[{"type":"text","text":"ok","n":31415926}]""", digits))
+        assertTrue(RawPayloads.holds("""[{"type":"tool_use","id":"t","name":"x","input":{"password":12345678}}]""", digits))
+    }
+
+    @Test
+    fun `a key that holds a vault value or a token is cleaned outside Locus's own JSON, and keys stay unique`() {
+        val vault = "Vault" + "Only-77xq-Plover"
+        val out = Json.parseToJsonElement(t.text("""{"$sk":1,"$vault":2,"[secret]":3,"plain":4}""")) as JsonObject
+        assertEquals(4, out.size)
+        assertFalse(out.keys.any { sk in it || vault in it }, out.keys.toString())
+        val args = t.arguments("""{"headers":{"$sk":"v"}}""")
+        assertFalse(sk in args, args)
+        assertTrue(RawPayloads.holds("""[{"type":"text","text":"ok","$sk":"x"}]""", t))
+        // Locus's own keys stay as written.
+        assertTrue(sk in t.own("""{"$sk":"plain words"}"""))
     }
 
     @Test

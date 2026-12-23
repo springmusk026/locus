@@ -26,6 +26,9 @@ internal class BackupText(vault: Collection<String>, extra: Collection<String> =
     /** Free text, or JSON in text (a tool's result, a trigger's settings), cleaned; the same instance when nothing changed. */
     fun text(value: String): String = if (mayHold(value)) BackupJson.text(value, this) else value
 
+    /** Locus's own JSON (a trigger's settings, a transcript, agent-home's lists): its keys and structural values kept. */
+    fun own(value: String): String = if (mayHold(value)) BackupJson.text(value, this, own = true) else value
+
     /** A call's arguments (JSON in a string), with key names taken into account; the same instance when nothing changed. */
     fun arguments(value: String): String = if (mayHold(value)) BackupJson.arguments(value, this) else value
 

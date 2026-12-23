@@ -237,6 +237,18 @@ class NoKeysChatsBackupTest {
     }
 
     @Test
+    fun `a stopped or failed clean fails the backup and never hands back the uncleaned snapshot as cleaned`() {
+        val fixture = live()
+        fixture.close()
+        val snapshot = File(tmp.newFolder(), "s.db")
+        DatabaseBackup.snapshotFile(fixture.file, snapshot)
+        var batches = 0
+        val stopped = runCatching { SnapshotCleaner(emptyList(), check = { if (++batches > 1) throw java.util.concurrent.CancellationException("stopped") }).clean(snapshot) }
+        assertTrue(stopped.exceptionOrNull() is java.util.concurrent.CancellationException, stopped.toString())
+        assertFalse(File(snapshot.parentFile, "cleaned-s.db").exists())
+    }
+
+    @Test
     fun `a snapshot nothing in is changed by is used as it is, and a vault value that is a common word breaks no structure`() {
         val clean = ChatsFixture(File(tmp.newFolder(), "locus.db"))
         clean.chat("c")

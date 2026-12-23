@@ -7,7 +7,7 @@ Settings → Backup & restore writes one `.locusbackup` file to a place the user
 | Part | Source | When |
 |---|---|---|
 | `manifest.json` | App version, schema version, time, and each part's file count and bytes | Always, first entry |
-| `database/locus.db` | `VACUUM INTO` snapshot of Room's database | Always |
+| `database/locus.db` | `VACUUM INTO` snapshot of Room's database, cleaned of keys when the vault is left out ("Chats without keys") | Always |
 | `settings/settings.json` | The settings DataStore file | Always (if it exists) |
 | `agent-home/…` | Memory, skills, workflows, saved prompts (`prompts.json`), connectors, helpers, persona files, the skill, connector, helper and persona drafts waiting for review (`skills-drafts/`, `connectors-drafts/`, `agents-drafts/`, `persona-drafts/`), history | Always |
 | `workspace/…` | The workspace folder (symbolic links skipped), chat attachments included: they are copied into its `inbox/` (a project chat's into the project's `inbox/`), and so are the files MCP servers returned (`inbox/connectors/`, docs/design/mcp-connectors.md) | Toggle, **off by default**, size shown |
@@ -70,10 +70,69 @@ Then `SecretScrubber` runs over each word, each whole argument and the whole lin
 - Nesting deeper than six levels (`sh -c` in `$(…)` in JSON…) goes whole.
 - A connector whose whole file was left out isn't named by the restore notice: nothing in the backup says it existed.
 - Only `baseUrl`, `description` and `local` are cleaned. A connector's `operations` (paths an agent wrote), `script` and `auth` (which names a vault entry, never its value) go in as they are, and so do members of `local` other than `command` and `args` (`env` lists variable and vault entry names only).
-- Elsewhere in the backup, the database holds what was said in chats: an agent's `connector_create` call (its `connector_json` argument holds the whole connector, address and command line included) and its result ("runs `<command>`") are in `messages` and `audit_log` (and their search indexes `message_fts` and `audit_fts`), as is anything the user typed in a chat. The Backup screen says so under "Include keys and passwords". Those aren't cleaned: it would mean rewriting rows and search indexes in the database snapshot. Settings and other agent-home files hold no connector command line or address (checked for #827).
+- Elsewhere in the backup, the database holds what was said in chats: an agent's `connector_create` call (its `connector_json` argument holds the whole connector) and its result ("runs `<command>`"). Since #847 those are cleaned too, with this same code for the connector and with what it removed taken out of the rest of that chat; see "Chats without keys" below.
 - A restored command shows `REMOVED` where the key was, and a restored server with `-p REMOVED` or `--api-key REMOVED` starts and fails until it's set up again.
 
 Agent-home's temporary files are left out of every backup (#744): `.locus-<number>.tmp`, which an agent-home save writes and renames over its file (`writeAtomically`), and `.<name>.tmp` in the global or a project's `memory/`, the name memory notes used before. One exists only when a process died mid-write; one in `connectors/` would hold a connector's address uncut, since the scrubbing above reads `.json` files. `AgentHome` deletes such leftovers when it starts, outside `history/` (`AtomicTemps`).
+
+## Chats without keys (#847)
+
+With "Include keys and passwords" off (`BackupOptions.includeVault = false`, and every automatic backup), the copy that goes into the backup loses the keys Locus recognises, wherever they were typed, proposed or printed. The live database, agent-home and settings are never written. A backup with the keys takes none of these steps and pays nothing: its zip holds the same bytes as before.
+
+**What counts as a key.** `SecretScrubber` with the vault's values (`SecretStore.valuesForScrubbing`, which gives none while the vault can't be read; the patterns still run) and all its patterns, replaced with `[secret]`. In a call's arguments, `AuditRedactor`'s rules and labels apply (`[redacted: password]`). `SecretScrubber` itself is unchanged.
+
+**A cheap first look.** `ScrubAnchors` (core/agent) reads a text once (an Aho-Corasick automaton over ASCII) and says whether any rule could match. It has an anchor for every pattern (`bearer`, `basic`, `key`, `token`, `secret`, `passw`, `authorization`, each token shape's prefix, `eyJ`, `private key`, `://`, the Activity log's query names and form-field words…), a run of 8 or more digits before `:` (Telegram), and each vault value's longest run of letters, digits, `_`, `-` and `.`, which JSON escaping can't change. A vault value without a run of 4 such characters, a `\u` escape, or a character a person can't see makes every text a yes. A text it says no to isn't parsed. `ScrubAnchorsTest` proves it never says no where a scrub would change the text: every string in the `SecretScrubber*` and `AuditRedactor*` tests, and 3,000 random texts with planted keys (seed 847), each plain and as JSON once and twice escaped. A pattern added to `SecretScrubber` without an anchor fails it.
+
+**The database.** After `VACUUM INTO`, `SnapshotCleaner` opens the snapshot file on its own bundled-driver connection (`synchronous = OFF`, the journal in memory) and reads every table in rowid order, 32 rows at a time, checking for cancellation between batches. Every TEXT column has a rule (`SnapshotColumns`). `SnapshotColumnsTest` reads the newest exported Room schema and fails for a column that isn't listed, so a new one can't be forgotten.
+
+- `messages.partsJson`: decoded with the app's own Json, each part's text cleaned (a text, a call's arguments, a result, a link's address and label, an attachment's name, a checkpoint's summary, recent messages and checklist, the reasoning shown, a found tool's description and its schema's descriptions), then encoded again. Ids, call ids, tool names, paths, kinds and formats stay. A row nothing changes in stays byte for byte. One that doesn't decode is cleaned as JSON or text. `searchText` is cleaned as text.
+- Arguments (`ToolCall.argumentsJson`, `audit_log.argumentsJson`, `proposals.argumentsJson`): parsed, each value cleaned with its key's name taken into account (a number under a credential's name too, `{"password": 12345678}`, but not `max_tokens`), each key cleaned and kept unique, and written back of the same shape: a string stays a string. JSON in a string is read as JSON, three levels down at most. Text matching never runs on JSON that parses.
+- A whole connector in an argument (`connector_json`, of `connector_create` or any tool): cleaned with the connector files' own code (`ConnectorAddresses.scrubFile`), so `--api-key hunter2` goes too. What it removed, 6 characters or more, is taken out of the rest of that chat, its Activity rows and its proposals, in a second pass over only those chats (the call's result says "runs `<command>`").
+- Other JSON: a tool's result, a trigger event's payload and any JSON in a string are foreign, so every value and every key is cleaned. Locus's own JSON (`triggerJson`, `triggerStateJson`, `previewJson`, the agent chat transcript, agent-home's `.json` files) keeps its keys and the values of structural keys (`type`, `id`, `key`, `path`, `file`, call ids…), which Locus reads back. Anywhere, a number the scrubber would take out (a vault value of digits) becomes the label string. Booleans, null and other numbers stay.
+- Free text: titles, system prompts (the project memory is in them), task prompts and summaries, run details, project names (not folders), proposal summaries, reasons and outcomes, the reach-me outbox.
+- `file_changes.diff`: the changes card reads it line by line, so each line's text after its `+`, `-` or space is cleaned on its own, and every line of a private key block becomes `[secret]`. When a diff changes, `afterSha256` (the file's hash as it was) is set to null, since it would let a short key be guessed. The card then treats the file as changed outside Locus, so undo asks first.
+- Kept, each with a reason in `SnapshotColumns`: ids, roles, formats, model and tool names, states, token counts, currencies, folders and paths.
+- **Raw payloads** (`messages.rawPayload`) are replayed to the provider verbatim, so their text is never edited. One that holds anything the cleaning would take out is set to null, and so is one whose message's parts changed. Its strings, keys and numbers are read; key names count only inside a call's arguments; signatures and encrypted reasoning aren't read. In a chat where something the model sees changed (its system prompt, or an earlier message's parts or payload), each later Anthropic payload loses its `thinking` and `redacted_thinking` blocks and keeps the rest, as the app's own recovery does (`AnthropicHistory.forWire`). One left with no block becomes null.
+
+**What a cleaned chat sends.** A turn without its payload is rebuilt from its parts, as a turn from another provider is. `NoKeysChatsBackupTest` builds each adapter's request from restored chats with tools and checks every call has its result.
+
+- Anthropic Messages: text and `tool_use` blocks from the parts, with the same ids and no thinking. A server `compaction` block in a dropped payload is gone, so the next request sends the whole chat again (more tokens once; Locus's own compaction still applies). On newer models a later turn's thinking would be bound to the old prefix, so those blocks are left out, as above.
+- OpenAI Responses: `message` and `function_call` items from the parts. The reasoning items and their `encrypted_content` are gone, so the model starts its reasoning afresh. Requests are `store: false`, so nothing on the server refers to them.
+- Gemini: `text` and `functionCall` parts with Locus's call ids, the first call with the documented skip signature (`GeminiContents.SKIP_SIGNATURE`), as for a reply from another format. The original thought signatures are gone.
+- OpenAI Chat Completions: content and `tool_calls` from the parts. The payload only held `extra_content` (Gemini's signature on its compatible endpoint) and reasoning to send back (DeepSeek, Kimi, OpenRouter, DashScope). Without it the turn has no `reasoning_content`. DeepSeek's docs say a request with tools whose earlier turns lack it is refused with a 400, and the adapter doesn't retry that refusal (`ChatReasoning.refuses` skips "must be passed back"). So a restored DeepSeek chat with tools whose payload was dropped may need to go on in a new chat or on another model. Not tried against DeepSeek.
+
+**Search indexes and the second file.** Before the first write, the snapshot's triggers are dropped, so Room's search triggers don't run for each row. Afterwards they are put back from the exact SQL `sqlite_master` held. Each index whose text changed is rebuilt (`INSERT INTO <fts>(<fts>) VALUES('rebuild')`). Then the snapshot goes `VACUUM INTO` a second scratch file, so no freed page or old index segment keeps a deleted word, and the first file is deleted. A snapshot nothing changed in skips both and is used as it is. Any exception fails the backup: it never falls back to the uncleaned copy. `user_version`, Room's identity hash, triggers and indexes stay as they were (`NoKeysChatsBackupTest`).
+
+**Files.** `BackupCleaning` reads each file as the archive would (a file gone or cut short since the plan fails the backup, #855), cleans it if it is UTF-8 text, writes the copy to the backup's scratch folder with the file's time, and gives the archive the copy. So what is checked is what is written. Binary files go as they are.
+
+- agent-home: every text file (memory, global and per project; persona; `prompts.json`; workflows; helpers; skills; drafts; `history/`). Its `.json` files are Locus's own JSON. Connector files keep #844's cleaning. The seals `skills/.seal`, `agents/.seal` and `.persona.seal` are left out, as `connectors/.seal` already was, since they hold each file's hash as it was. A restore seals what it restores (`PolicyIntegrity.sealRestored`), so cleaned skills, helpers and persona files are trusted (`NoKeysFilesBackupTest`). In a memory whose notes changed, the undo list's fingerprints (`.undo.json`, `.profile.json`: SHA-256 of a note) are emptied. Undoing such a save after a restore says the note changed since.
+- `settings.json`, field by field (`SettingsCopy`): the custom instructions, the helper prompts, provider, rule, folder and custom agent names, reminders, a rule's pattern and message and a remembered approval's value are cleaned as text. A provider's or draft's address is cleaned as a connector's address, and a custom agent's or rule's command as a connector's command line. Ids, switches, permissions, seals, hosts and certificates stay. It's written as parsed, so it loads, and a restore seals it as before.
+- The workspace (only when the user includes it) is the user's own and goes as it is. The exception is Locus's saved long tool outputs (`.locus/out/*.log`, a project's too): `WorkspaceOutputSpill` scrubs them when it writes, but with the vault of that day, so they're cleaned again.
+
+**Exports and imports.** A chat export, a shared reply and the "What was sent" viewer already scrub with `SecretScrubber`. Chats imported from ChatGPT or Claude archives become ordinary messages, so a backup cleans them like any other. Locus doesn't keep the imported archive file.
+
+### What can still end up in a backup without keys
+
+- A key Locus doesn't recognise: a short or plain-word password not under a credential's name, a key of a shape no pattern knows, a vault value shorter than 6 characters.
+- Anything in the workspace files the user chose to include (only the saved tool outputs are cleaned), attachments included.
+- In Locus's own JSON, its keys and structural values (`id`, `path`, `type`…): a key typed as a trigger's id would stay.
+- What connector cleaning removed in one chat is taken out of that chat only, and only when it is 6 characters or more.
+- Encrypted reasoning and signatures in raw payloads that are kept: they are opaque and can't be read.
+- The connector limits listed above (operations, scripts, `auth` names).
+
+A cost of the cleaning, not a leak: a restored DeepSeek chat with tools whose payload was dropped can be refused, as above.
+
+### Costs
+
+Not measured yet. `NoKeysBackupBenchTest` builds a made-up database of 5,000 chats of 20 messages (prose, code, tool calls and results of 3 to 8 KB, Anthropic payloads with thinking, Activity rows; a key in 1 chat in 50, then a second run with none) and prints the file sizes, the seconds for the snapshot, the cleaning, the index rebuild, the second vacuum and zip with encryption, the totals before and after, and the heap's peak during the cleaning. It is out of the normal run:
+
+```
+LOCUS_BACKUP_BENCH=1 /Users/basanta/.locus-tools/locus-gradle-lock.sh -q :core:data:testDebugUnitTest --tests '*NoKeysBackupBench*' --rerun
+```
+
+Its report is written to `core/data/build/bench-847.txt`; the numbers and the machine belong here once it has run.
+
+What is known without it: a backup with the keys does none of this. Without the keys, a text the first look rules out is read once and not parsed; memory stays at a batch of 32 rows, whatever the history. Extra disk space: when something changed, the cleaned second copy of the database exists beside the snapshot until the first is deleted, so the cache needs the database's size twice for a moment, plus the cleaned copies of agent-home's text files and of `settings.json` (deleted with the scratch folder). A snapshot nothing changed in needs no second copy.
 
 ## Choosing the password
 

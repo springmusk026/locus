@@ -23,10 +23,13 @@ internal object BackupParts {
     private val SCHEMA_TEXT = setOf("description", "title", "examples", "default")
 
     fun clean(partsJson: String, t: BackupText): String {
-        if (!t.mayHold(partsJson)) return partsJson
-        val parts = runCatching { json.decodeFromString(serializer, partsJson) }.getOrNull() ?: return t.text(partsJson)
-        val cleaned = parts.map { part(it, t) }
-        return if (cleaned == parts) partsJson else json.encodeToString(serializer, cleaned)
+        val parts = if (t.mayHold(partsJson)) runCatching { json.decodeFromString(serializer, partsJson) }.getOrNull() else emptyList()
+        val cleaned = parts?.map { part(it, t) }
+        return when {
+            parts == null -> t.text(partsJson)
+            cleaned == parts -> partsJson
+            else -> json.encodeToString(serializer, cleaned!!)
+        }
     }
 
     private fun part(p: Part, t: BackupText): Part = when (p) {

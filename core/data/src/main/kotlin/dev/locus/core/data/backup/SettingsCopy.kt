@@ -43,12 +43,13 @@ internal object SettingsCopy {
     }
 
     private fun top(key: String, value: JsonElement, t: BackupText): JsonElement {
-        TOP[key]?.let { return field(it, value, t) }
-        val fields = LISTS[key] ?: return value
-        return when (value) {
-            is JsonArray -> objects(value, fields, t)
+        val fields = LISTS[key]
+        return when {
+            TOP[key] != null -> field(TOP.getValue(key), value, t)
+            fields == null -> value
+            value is JsonArray -> objects(value, fields, t)
             // projectRules: by project id, a list each.
-            is JsonObject -> JsonObject(value.mapValues { (_, list) -> (list as? JsonArray)?.let { objects(it, fields, t) } ?: list })
+            value is JsonObject -> JsonObject(value.mapValues { (_, list) -> (list as? JsonArray)?.let { objects(it, fields, t) } ?: list })
             else -> value
         }
     }

@@ -98,6 +98,8 @@ class NoKeysBackupBenchTest {
 
         @Volatile var peak = 0L
 
+        // A measurement: the heap at the start must hold only what is live.
+        @Suppress("ExplicitGarbageCollectionCall")
         fun reset() {
             System.gc()
             start = memory.heapMemoryUsage.used

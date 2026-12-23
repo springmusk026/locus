@@ -31,14 +31,18 @@ internal object HomeCopies {
         val firstPass = kept.map { item ->
             when {
                 item.file == null || item.data != null || ConnectorAddresses.isConnectorFile(item.entry) || fingerprinted(item) -> item
-                else -> cleaning.copy(item, changed = { changedDirs += dir(item) }) { cleaning.text.text(it) }
+                else -> cleaning.copy(item, changed = { changedDirs += dir(item) }) { text -> clean(item, text, cleaning.text) }
             }
         }
         return firstPass.map { item ->
             if (!fingerprinted(item) || item.file == null) item
-            else cleaning.copy(item) { text -> cleaning.text.text(if (dir(item) in changedDirs) withoutFingerprints(text) else text) }
+            else cleaning.copy(item) { text -> cleaning.text.own(if (dir(item) in changedDirs) withoutFingerprints(text) else text) }
         }
     }
+
+    /** A `.json` file in agent-home is Locus's own (prompts, workflows, provenance); any other text is free text. */
+    private fun clean(item: BackupArchive.Item, text: String, t: BackupText): String =
+        if (item.entry.endsWith(".json")) t.own(text) else t.text(text)
 
     private fun fingerprinted(item: BackupArchive.Item) = item.entry.substringAfterLast('/') in FINGERPRINTED
 
@@ -50,10 +54,12 @@ internal object HomeCopies {
         return blank(parsed).takeIf { it != parsed }?.toString() ?: text
     }
 
+    private fun fingerprint(v: JsonElement) = v is JsonPrimitive && v.isString && SHA256_HEX.matches(v.content)
+
     private fun blank(e: JsonElement): JsonElement = when (e) {
         is JsonObject -> JsonObject(
             e.mapValues { (k, v) ->
-                if (k == "after" && v is JsonPrimitive && v.isString && SHA256_HEX.matches(v.content)) JsonPrimitive("") else blank(v)
+                if (k == "after" && fingerprint(v)) JsonPrimitive("") else blank(v)
             },
         )
         is JsonArray -> JsonArray(e.map(::blank))

@@ -736,7 +736,7 @@
     <string name="settings_backup_workspace_estimating">智能体的文件和对话附件 · 正在计算大小…</string>
     <string name="settings_backup_workspace_subtitle">智能体的文件和对话附件</string>
     <string name="settings_backup_vault_title">包含密钥与密码</string>
-    <string name="settings_backup_vault_subtitle">API 密钥、登录凭据、已保存的登录、SSH 和连接器机密。关闭后，恢复后需要重新输入。对话和活动会原样备份，因此写在其中的密钥仍会留在文件里。</string>
+    <string name="settings_backup_vault_subtitle">API 密钥、登录凭据、已保存的登录、SSH 和连接器机密。关闭后，恢复后需要重新输入，并且 Locus 能识别的对话、活动、记忆和设置中的密钥会在备份里替换为 [secret]。无法识别的密钥会保留，工作区文件按原样复制。</string>
     <string name="settings_backup_keys_warning_title">密钥会写入文件</string>
     <string name="settings_backup_keys_warning_text">它们使用你的备份密码加密，但任何同时拥有文件和密码的人都可以使用你的账号。请妥善保管密码，或保持此项关闭。</string>
     <string name="settings_backup_now_title">立即备份</string>

@@ -772,7 +772,7 @@
     <string name="settings_backup_workspace_estimating">Os arquivos do agente e os anexos das conversas · Calculando o tamanho…</string>
     <string name="settings_backup_workspace_subtitle">Os arquivos do agente e os anexos das conversas</string>
     <string name="settings_backup_vault_title">Incluir chaves e senhas</string>
-    <string name="settings_backup_vault_subtitle">Chaves de API, logins, logins salvos, SSH e segredos de conectores. Desativado: você os insere de novo após restaurar. Os chats e a Atividade entram no backup como estão, então uma chave escrita ali fica no arquivo.</string>
+    <string name="settings_backup_vault_subtitle">Chaves de API, logins, logins salvos, SSH e segredos de conectores. Desativado: você os insere de novo após restaurar, e as chaves que o Locus reconhece nos chats, na Atividade, na memória e nas configurações viram [secret] no backup. Uma chave que ele não reconhece fica, e os arquivos do espaço de trabalho são copiados como estão.</string>
     <string name="settings_backup_keys_warning_title">As chaves vão no arquivo</string>
     <string name="settings_backup_keys_warning_text">Elas são criptografadas com a senha do backup, mas qualquer pessoa que tenha o arquivo e a senha pode usar suas contas. Guarde a senha em um lugar seguro, ou deixe isto desativado.</string>
     <string name="settings_backup_now_title">Fazer backup agora</string>

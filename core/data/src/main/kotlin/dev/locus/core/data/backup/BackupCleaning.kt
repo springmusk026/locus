@@ -13,6 +13,8 @@ import java.nio.charset.CodingErrorAction
  */
 class BackupCleaning internal constructor(internal val text: BackupText, internal val scratch: File) {
     companion object {
+        private val SAVED_OUTPUT = Regex("""(?:^|/)\.locus/out/[^/]+\.log$""")
+
         /** Cleaning with the vault's [values] and the credential patterns, its copies under [scratch]. */
         fun create(values: Collection<String>, scratch: File): BackupCleaning = BackupCleaning(BackupText(values), scratch)
     }
@@ -23,10 +25,11 @@ class BackupCleaning internal constructor(internal val text: BackupText, interna
      * (null from [clean] keeps the bytes too). Returns the item for the copy; [changed] is called when its text changed.
      */
     internal fun copy(item: BackupArchive.Item, changed: () -> Unit = {}, clean: (String) -> String?): BackupArchive.Item {
-        val file = item.file ?: return item
-        val bytes = BackupFiles.open(item).use { it.readBytes() }
-        if (bytes.size < item.bytes) throw BackupFiles.changed(item.entry)
-        val text = utf8(bytes) ?: return item
+        val file = item.file
+        val bytes = file?.let { BackupFiles.open(item).use { it.readBytes() } }
+        if (bytes != null && bytes.size < item.bytes) throw BackupFiles.changed(item.entry)
+        val text = bytes?.let(::utf8)
+        if (file == null || bytes == null || text == null) return item
         val out = clean(text)?.takeIf { it != text }?.encodeToByteArray()?.also { changed() } ?: bytes
         val target = File(scratch, item.entry)
         target.parentFile?.mkdirs()
@@ -41,8 +44,6 @@ class BackupCleaning internal constructor(internal val text: BackupText, interna
      */
     internal fun savedOutput(item: BackupArchive.Item): BackupArchive.Item =
         if (SAVED_OUTPUT.containsMatchIn(item.entry)) copy(item) { text.text(it) } else item
-
-    private val SAVED_OUTPUT = Regex("""(?:^|/)\.locus/out/[^/]+\.log$""")
 
     /** [bytes] as text, or null when they aren't UTF-8 or hold a NUL: a binary file. */
     private fun utf8(bytes: ByteArray): String? = try {

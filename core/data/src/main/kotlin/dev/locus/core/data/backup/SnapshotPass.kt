@@ -50,24 +50,36 @@ internal class SnapshotPass(private val db: SnapshotDb, private val t: BackupTex
      */
     private fun messages(chat: String?) {
         val columns = listOf("conversationId", "role", "format", "partsJson", "rawPayload", "searchText")
-        db.rows("messages", columns, chat?.let { "conversationId" to it }) { seq, v ->
-            val (conversation, role, format, parts, raw) = v
-            val search = v[5]
-            val newParts = parts?.let { BackupParts.clean(it, t) }
-            val partsChanged = newParts != parts
-            val newRaw = when {
-                raw == null -> null
-                partsChanged || RawPayloads.holds(raw, t) -> null
-                role == "ASSISTANT" && format == RawPayloads.ANTHROPIC && conversation != null && chats.before(conversation, seq) -> RawPayloads.withoutThinking(raw)
-                else -> raw
-            }
-            if (conversation != null && (partsChanged || (raw != null && newRaw == null))) chats.note(conversation, seq)
-            drain(conversation)
-            val changes = linkedMapOf<String, String?>()
-            if (partsChanged) changes["partsJson"] = newParts
-            if (newRaw != raw) changes["rawPayload"] = newRaw
-            search?.let(t::text)?.takeIf { it != search }?.let { changes["searchText"] = it }
-            if (changes.isNotEmpty()) db.update("messages", seq, changes)
+        db.rows("messages", columns, chat?.let { "conversationId" to it }, ::message)
+    }
+
+    /** One message's row: conversation, role, format, parts, raw payload and search text, in that order. */
+    private fun message(seq: Long, v: List<String?>) {
+        val conversation = v[0]
+        val parts = v[3]
+        val raw = v[4]
+        val search = v[5]
+        val newParts = parts?.let { BackupParts.clean(it, t) }
+        val partsChanged = newParts != parts
+        val newRaw = raw?.let { payload(it, partsChanged, seq, v) }
+        val dropped = raw != null && newRaw == null
+        if (conversation != null && (partsChanged || dropped)) chats.note(conversation, seq)
+        drain(conversation)
+        val changes = linkedMapOf<String, String?>()
+        if (partsChanged) changes["partsJson"] = newParts
+        if (newRaw != raw) changes["rawPayload"] = newRaw
+        search?.let(t::text)?.takeIf { it != search }?.let { changes["searchText"] = it }
+        if (changes.isNotEmpty()) db.update("messages", seq, changes)
+    }
+
+    /** A message's [raw] payload as the backup keeps it: dropped, without its thinking, or as it was. */
+    private fun payload(raw: String, partsChanged: Boolean, seq: Long, v: List<String?>): String? {
+        val conversation = v[0]
+        val anthropic = v[1] == "ASSISTANT" && v[2] == RawPayloads.ANTHROPIC
+        return when {
+            partsChanged || RawPayloads.holds(raw, t) -> null
+            anthropic && conversation != null && chats.before(conversation, seq) -> RawPayloads.withoutThinking(raw)
+            else -> raw
         }
     }
 
@@ -92,6 +104,7 @@ internal class SnapshotPass(private val db: SnapshotDb, private val t: BackupTex
 
     private fun clean(rule: ColumnRule, value: String): String = when (rule) {
         ColumnRule.Text -> t.text(value)
+        ColumnRule.Own -> t.own(value)
         ColumnRule.Arguments -> t.arguments(value)
         ColumnRule.Diff -> DiffText.clean(value, t)
         else -> value

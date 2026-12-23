@@ -5,6 +5,9 @@ internal sealed interface ColumnRule {
     /** Free text, or JSON in text: [BackupText.text]. */
     data object Text : ColumnRule
 
+    /** JSON Locus wrote and reads back: [BackupText.own], its keys and structural values kept. */
+    data object Own : ColumnRule
+
     /** A call's arguments: [BackupText.arguments]. */
     data object Arguments : ColumnRule
 
@@ -59,7 +62,7 @@ internal object SnapshotColumns {
         ),
         "scheduled_tasks" to mapOf(
             "id" to id, "title" to text, "prompt" to text, "lastConversationId" to id, "lastSummary" to text, "lastOutcome" to state,
-            "runWorkId" to id, "runConversationId" to id, "triggerJson" to text, "triggerStateJson" to text, "notifyMode" to state,
+            "runWorkId" to id, "runConversationId" to id, "triggerJson" to ColumnRule.Own, "triggerStateJson" to ColumnRule.Own, "notifyMode" to state,
         ),
         "usage_events" to mapOf(
             "conversationId" to id, "source" to state, "providerId" to id, "model" to name, "usageJson" to ColumnRule.Kept("token counts"),
@@ -82,10 +85,10 @@ internal object SnapshotColumns {
         "proposals" to mapOf(
             "id" to id, "conversationId" to id, "taskId" to id, "source" to text, "callId" to id, "toolName" to name,
             "argumentsJson" to ColumnRule.Arguments, "summary" to text, "reason" to text, "flags" to state,
-            "taintSources" to ColumnRule.Kept("tool names"), "previewJson" to text, "status" to state, "outcome" to text,
+            "taintSources" to ColumnRule.Kept("tool names"), "previewJson" to ColumnRule.Own, "status" to state, "outcome" to text,
         ),
         "external_agent_chats" to mapOf(
-            "conversationId" to id, "agentId" to id, "hostId" to id, "cwd" to path, "acpSessionId" to id, "transcript" to text,
+            "conversationId" to id, "agentId" to id, "hostId" to id, "cwd" to path, "acpSessionId" to id, "transcript" to ColumnRule.Own,
         ),
         "reach_me_outbox" to mapOf(
             "id" to id, "taskId" to id, "conversationId" to id, "channel" to state, "title" to text, "body" to text, "state" to state,
