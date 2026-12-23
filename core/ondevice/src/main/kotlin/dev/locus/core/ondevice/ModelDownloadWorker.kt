@@ -14,8 +14,24 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
 /**
+ * Moves a download's job to the foreground, or updates its notification ([show]). Android refuses that while Locus is in
+ * the background, as when WorkManager starts the job again after Wi-Fi came back (#888). The download then goes on as
+ * an ordinary job: Android may stop it after some minutes, and WorkManager starts it again from the partial file. Each
+ * progress update asks again, so it's back in the foreground once Locus is opened.
+ */
+internal suspend fun inForegroundIfAllowed(show: suspend () -> Unit) {
+    try {
+        show()
+    } catch (e: kotlinx.coroutines.CancellationException) { // An IllegalStateException too, and never swallowed.
+        throw e
+    } catch (_: IllegalStateException) {
+        // Refused: the download itself doesn't need it.
+    }
+}
+
+/**
  * Downloads an on-device model in the foreground (with a progress notification) so it survives leaving
- * the app. A lost connection or a server error retries with WorkManager's backoff ([DownloadRetry]).
+ * the app, or as an ordinary job where Android doesn't allow that ([inForegroundIfAllowed]). A lost connection or a server error retries with WorkManager's backoff ([DownloadRetry]).
  */
 @HiltWorker
 class ModelDownloadWorker @AssistedInject constructor(
@@ -60,16 +76,8 @@ class ModelDownloadWorker @AssistedInject constructor(
          * failure for anything else or once it no longer does.
          */
         suspend fun job(models: OnDeviceModels, id: String, wifiOnly: Boolean, foreground: suspend (Long, Long) -> Unit): Result {
-            try {
-                foreground(0, 0)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: IllegalStateException) {
-                // Android can refuse a foreground service from the background; the row must say so, not spin.
-                models.failed(id, "Android didn't let the download start in the background (${e.message}). Open Locus and try again.")
-                return Result.failure()
-            }
-            return when (models.runDownload(id, wifiOnly, foreground)) {
+            inForegroundIfAllowed { foreground(0, 0) }
+            return when (models.runDownload(id, wifiOnly) { bytes, total -> inForegroundIfAllowed { foreground(bytes, total) } }) {
                 DownloadOutcome.Done -> Result.success()
                 // WorkManager's backoff (exponential from 30 s); the row shows the download waiting meanwhile.
                 DownloadOutcome.RetryLater -> Result.retry()

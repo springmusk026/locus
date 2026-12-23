@@ -588,7 +588,9 @@ labelled "Vision projector", `mtp-…` files "Draft head" and importance matrice
 ### Downloads
 
 `GgufDownloads` runs each download as a WorkManager job in the foreground, with the LiteRT-LM
-downloads' "Model downloads" notification channel, so it carries on in the background. It:
+downloads' "Model downloads" notification channel, so it carries on in the background. Where Android refuses
+the foreground (the job starts again while Locus isn't open, #888), it goes on as an ordinary job, which Android may
+stop after some minutes and WorkManager starts again. It:
 
 - checks free storage before starting and while writing (200 MB is left free); when the server ignores
   `Range` and sends the whole file again, the old `.part` file's space counts as free, since it is
