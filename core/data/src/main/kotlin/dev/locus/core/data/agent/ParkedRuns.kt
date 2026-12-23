@@ -117,7 +117,13 @@ internal class ParkedRuns(
     /** Every chat's saved record, for startup; unreadable files are set aside (never deleted) and reported. */
     fun load(): List<ParkedRecord> = synchronized(lock) {
         dir.listFiles { f -> f.isFile && f.name.endsWith(SUFFIX) }.orEmpty().mapNotNull { file ->
-            runCatching { json.decodeFromString(ParkedRecord.serializer(), file.readText()) }
+            val text = try {
+                readSavedFile(file) ?: return@mapNotNull null
+            } catch (e: IOException) {
+                report("A parked approval couldn't be read", "${file.name} left in place: ${e.javaClass.simpleName}: ${e.message}")
+                return@mapNotNull null
+            }
+            runCatching { json.decodeFromString(ParkedRecord.serializer(), text) }
                 .onFailure { setAside(file, it) }
                 .getOrNull()
                 ?.takeIf { it.chatId == file.name.removeSuffix(SUFFIX) }

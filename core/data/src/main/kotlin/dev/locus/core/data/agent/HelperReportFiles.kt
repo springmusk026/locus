@@ -27,7 +27,7 @@ internal data class SavedHelperReport(
 /**
  * One small JSON file per helper in no-backup storage (`helper-reports/<agentId>.json`), written atomically as
  * [ParkedRuns] writes parked approvals: a temp file, synced, renamed over the old one. No database change, and never
- * in a backup. An unreadable file is set aside as `.corrupt`, never deleted.
+ * in a backup. A file whose content makes no sense is set aside as `.corrupt`, never deleted.
  */
 internal class HelperReportFiles(
     private val dir: File,
@@ -64,7 +64,13 @@ internal class HelperReportFiles(
     /** Every saved report; unreadable files are set aside and reported, and the rest still load. */
     fun load(): List<SavedHelperReport> =
         dir.listFiles { f -> f.isFile && f.name.endsWith(SUFFIX) }.orEmpty().mapNotNull { file ->
-            runCatching { json.decodeFromString(SavedHelperReport.serializer(), file.readText()) }
+            val text = try {
+                readSavedFile(file) ?: return@mapNotNull null
+            } catch (e: IOException) {
+                report("A helper's report couldn't be read", "${file.name} left in place: ${e.javaClass.simpleName}: ${e.message}")
+                return@mapNotNull null
+            }
+            runCatching { json.decodeFromString(SavedHelperReport.serializer(), text) }
                 .onFailure { setAside(file, it) }
                 .getOrNull()
                 ?.takeIf { it.agentId == file.name.removeSuffix(SUFFIX) }

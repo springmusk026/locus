@@ -236,8 +236,13 @@ class MessageQueue(
 
     /** A saved queue file's messages (none when there's no file); null when it couldn't be read and is still there. */
     private fun read(file: File): List<QueuedMessage>? {
-        if (!file.isFile) return emptyList()
-        return runCatching { json.decodeFromString(serializer, file.readText()) }
+        val text = try {
+            readSavedFile(file)
+        } catch (e: IOException) {
+            report("Queued messages couldn't be read", "${file.name} left in place: ${e.javaClass.simpleName}: ${e.message}")
+            return null
+        }
+        return if (text == null) emptyList() else runCatching { json.decodeFromString(serializer, text) }
             .getOrElse { if (setAside(file, it)) emptyList() else null }
     }
 
