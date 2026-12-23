@@ -25,6 +25,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * #785: what Amazon Bedrock and Vertex AI refuse a Claude model for, worded as what to do: a bare Bedrock id that needs
@@ -92,7 +93,7 @@ class CloudRefusalsTest {
 
     @Test
     fun `Bedrock's data retention says to set aws_review in the region, and what AWS then keeps`() = runTest {
-        val wanted = LlmErrorText(LlmErrorText.Kind.BEDROCK_DATA_RETENTION, listOf("global.anthropic.claude-opus-5-6", "us-west-2"))
+        val wanted = LlmErrorText(LlmErrorText.Kind.BEDROCK_DATA_RETENTION, listOf("global.anthropic.claude-opus-5-6", "us-west-2", "aws bedrock put-account-data-retention --mode aws_review --region us-west-2"))
         val validation = """{"message":"Model access requires data retention mode aws_review (ValidationException)"}"""
         // Also Anthropic's own words passed through: the Claude Console's setting doesn't apply on Bedrock.
         for (body in listOf(retention, validation, retentionAnthropic)) {
@@ -101,10 +102,21 @@ class CloudRefusalsTest {
         }
         assertEquals(
             "global.anthropic.claude-opus-5-6 needs Amazon Bedrock's data retention mode set to aws_review in us-west-2. AWS then keeps prompts " +
-                "and replies for up to 30 days and may review them. Set it with the AWS CLI: aws bedrock put-account-data-retention --mode aws_review " +
-                "--region us-west-2. Claude Opus 5.5 works without it.",
+                "and replies for up to 30 days and may review them. Claude Opus 5.5 works without it. To set it, run: " +
+                "aws bedrock put-account-data-retention --mode aws_review --region us-west-2",
             wanted.english,
         )
+        // Mantle keeps its own setting, which the AWS CLI's command doesn't change.
+        val (mantle, _) = failure(bedrockUrl, "anthropic.claude-fable-5-1", 400, retention)
+        val message = mantle.message.orEmpty()
+        assertTrue(
+            message.endsWith(
+                "To set it, run: curl -X PUT https://bedrock-mantle.us-west-2.api.aws/v1/data_retention -H \"x-api-key: \$BEDROCK_API_KEY\" " +
+                    "-H \"Content-Type: application/json\" -d '{\"mode\": \"aws_review\"}'",
+            ),
+            message,
+        )
+        assertFalse("put-account-data-retention" in message, message)
     }
 
     @Test

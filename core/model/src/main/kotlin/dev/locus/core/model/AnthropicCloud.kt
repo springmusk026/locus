@@ -26,10 +26,11 @@ sealed interface AnthropicCloud {
         /**
          * Where a request for platform model id [model] goes: `bedrock-runtime` for the models AWS serves only there
          * ([RUNTIME_MODELS], by Claude API id), `bedrock-mantle` for every other one. Both take the Messages API at
-         * `/anthropic/v1/messages`. The one place this choice is made.
+         * `/anthropic/v1/messages`. The one place this choice is made. A typed id may be in capitals, carry a `-v1:0`
+         * version, or be the ARN of an inference profile that ends in the id.
          */
         fun endpoint(model: String): BedrockEndpoint =
-            if (canonicalModel(model).lowercase() in RUNTIME_MODELS) {
+            if (canonicalModel(model.substringAfterLast('/').lowercase()).replace(BEDROCK_VERSION, "") in RUNTIME_MODELS) {
                 BedrockEndpoint("bedrock-runtime.$region.amazonaws.com", BEDROCK_RUNTIME_SERVICE, runtime = true)
             } else {
                 BedrockEndpoint(host, BEDROCK_SERVICE, runtime = false)
@@ -42,6 +43,19 @@ sealed interface AnthropicCloud {
      */
     data class BedrockEndpoint(val host: String, val service: String, val runtime: Boolean) {
         val url: String get() = "https://$host$MESSAGES_PATH"
+
+        /**
+         * The command that sets the account's data retention mode to `aws_review` in [region] for this endpoint: "The two
+         * endpoints keep separate account settings" (https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html,
+         * read 2026-12-23), and the AWS CLI's command sets only `bedrock-runtime`'s.
+         */
+        fun retentionCommand(region: String): String =
+            if (runtime) {
+                "aws bedrock put-account-data-retention --mode aws_review --region $region"
+            } else {
+                "curl -X PUT https://$host/v1/data_retention -H \"x-api-key: \$BEDROCK_API_KEY\" " +
+                    "-H \"Content-Type: application/json\" -d '{\"mode\": \"aws_review\"}'"
+            }
     }
 
     /** Google Cloud's Agent Platform (Vertex AI): [project] and [location] (`global`, `us`, `eu` or a region). */
@@ -88,6 +102,7 @@ sealed interface AnthropicCloud {
         /** Cross-region inference-profile prefixes in front of a Bedrock model id (`us.anthropic.claude-…`); [ModelNames] strips them too. */
         internal val GEO_PREFIXES = listOf("global.", "us.", "eu.", "jp.", "au.", "apac.", "in.")
         private const val BEDROCK_MODEL_PREFIX = "anthropic."
+        private val BEDROCK_VERSION = Regex("""-v\d+(:\d+)?$""")
 
         /**
          * The documented model ids, for the model list (neither platform serves the Models API). The models served on

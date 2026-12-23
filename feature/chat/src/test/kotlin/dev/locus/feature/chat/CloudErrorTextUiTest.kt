@@ -27,7 +27,7 @@ class CloudErrorTextUiTest {
     }
 
     private val profile = LlmErrorText(LlmErrorText.Kind.BEDROCK_PROFILE_NEEDED, listOf("anthropic.claude-opus-5-6"))
-    private val retention = LlmErrorText(LlmErrorText.Kind.BEDROCK_DATA_RETENTION, listOf("global.anthropic.claude-fable-5-2", "eu-central-1"))
+    private val retention = LlmErrorText(LlmErrorText.Kind.BEDROCK_DATA_RETENTION, listOf("global.anthropic.claude-fable-5-2", "eu-central-1", "aws bedrock put-account-data-retention --mode aws_review --region eu-central-1"))
     private val sharing = LlmErrorText(LlmErrorText.Kind.VERTEX_DATA_SHARING, listOf("claude-opus-5-6", "eu"))
 
     @Test
@@ -46,7 +46,7 @@ class CloudErrorTextUiTest {
             val d = llmErrorInWords(r, retention)
             assertNotEquals(retention.english, d, tag)
             assertTrue("global.anthropic.claude-fable-5-2" in d && "aws_review" in d && "30" in d && "Claude Opus 5.5" in d, "$tag: $d")
-            assertTrue("aws bedrock put-account-data-retention --mode aws_review --region eu-central-1" in d, "$tag: $d")
+            assertTrue(d.endsWith("aws bedrock put-account-data-retention --mode aws_review --region eu-central-1"), "$tag: $d")
             val s = llmErrorInWords(r, sharing)
             assertNotEquals(sharing.english, s, tag)
             assertTrue("claude-opus-5-6" in s && "Anthropic" in s && "Model Garden" in s && "Claude Opus 5.5" in s, "$tag: $s")

@@ -98,7 +98,7 @@ internal object AnthropicFailures {
         return when {
             cloud is AnthropicCloud.Bedrock && bad && says(PROFILE_WORDS) -> LlmErrorText(LlmErrorText.Kind.BEDROCK_PROFILE_NEEDED, listOf(model))
             cloud is AnthropicCloud.Bedrock && bad && says(BEDROCK_RETENTION_WORDS) ->
-                LlmErrorText(LlmErrorText.Kind.BEDROCK_DATA_RETENTION, listOf(model, cloud.region))
+                LlmErrorText(LlmErrorText.Kind.BEDROCK_DATA_RETENTION, listOf(model, cloud.region, cloud.endpoint(model).retentionCommand(cloud.region)))
             cloud is AnthropicCloud.Vertex && status == HTTP_FORBIDDEN && says(SHARING_WORDS) ->
                 LlmErrorText(LlmErrorText.Kind.VERTEX_DATA_SHARING, listOf(model, cloud.location))
             bad && says(RETENTION_WORDS) -> LlmErrorText(LlmErrorText.Kind.DATA_RETENTION, listOf(model))

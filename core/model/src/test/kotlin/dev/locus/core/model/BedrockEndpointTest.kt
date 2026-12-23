@@ -17,7 +17,9 @@ class BedrockEndpointTest {
     fun `the runtime-only models go to bedrock-runtime, with any prefix`() {
         val ids = listOf(
             "anthropic.claude-opus-5-6", "global.anthropic.claude-opus-5-6", "us.anthropic.claude-sonnet-5-6", "in.anthropic.claude-sonnet-5-6",
-            "global.anthropic.claude-fable-5-2", "us.anthropic.claude-mythos-5-2", " GLOBAL.anthropic.claude-opus-5-6 ".lowercase(),
+            "global.anthropic.claude-fable-5-2", "us.anthropic.claude-mythos-5-2", " GLOBAL.anthropic.claude-opus-5-6 ",
+            "global.anthropic.claude-opus-5-6-v1:0", "us.anthropic.claude-sonnet-5-6-v1",
+            "arn:aws:bedrock:us-east-1:111122223333:inference-profile/global.anthropic.claude-opus-5-6",
         )
         ids.forEach { id ->
             val e = bedrock.endpoint(id)
@@ -31,6 +33,7 @@ class BedrockEndpointTest {
         val ids = listOf(
             "anthropic.claude-opus-5-5", "us.anthropic.claude-opus-5-5", "anthropic.claude-fable-5-1", "anthropic.claude-haiku-4-5",
             "anthropic.claude-opus-5-6-preview", "anthropic.claude-sonnet-5-60", "claude-next-9",
+            "anthropic.claude-opus-5-5-v1:0", "arn:aws:bedrock:us-east-1:111122223333:inference-profile/us.anthropic.claude-opus-5-5",
         )
         ids.forEach { id ->
             val e = bedrock.endpoint(id)
@@ -50,7 +53,7 @@ class BedrockEndpointTest {
     }
 
     @Test
-    fun `Bedrock lists Opus 5_6, Sonnet 5_6 and Fable 5_2 with global, after the models that need no setup`() {
+    fun `Bedrock lists Opus 5_6, Sonnet 5_6 and Fable 5_2 with global, after the models served on mantle`() {
         val added = listOf("global.anthropic.claude-opus-5-6", "global.anthropic.claude-sonnet-5-6", "global.anthropic.claude-fable-5-2")
         assertEquals(added, AnthropicCloud.BEDROCK_MODELS.takeLast(3))
         added.forEach { assertTrue(bedrock.endpoint(it).runtime, it) }

@@ -137,7 +137,7 @@ data class LlmErrorText(
         /** The model id: Amazon Bedrock serves it in this region only through an inference profile (`global.`, `us.`), not by its bare id. */
         BEDROCK_PROFILE_NEEDED,
 
-        /** The model id, the AWS region: the model needs Bedrock's data retention mode `aws_review` there. */
+        /** The model id, the AWS region, the command that sets it: the model needs Bedrock's data retention mode `aws_review` there. */
         BEDROCK_DATA_RETENTION,
 
         /** The model id, the Google Cloud location: on Vertex AI the model needs data sharing with Anthropic there, which is off. */
@@ -228,8 +228,7 @@ data class LlmErrorText(
                     "or us. (US regions only) in front of the model ID."
             Kind.BEDROCK_DATA_RETENTION ->
                 "${v[0]} needs Amazon Bedrock's data retention mode set to aws_review in ${v[1]}. AWS then keeps prompts and replies " +
-                    "for up to 30 days and may review them. Set it with the AWS CLI: aws bedrock put-account-data-retention --mode aws_review " +
-                    "--region ${v[1]}. Claude Opus 5.5 works without it."
+                    "for up to 30 days and may review them. Claude Opus 5.5 works without it. To set it, run: ${v[2]}"
             else ->
                 "${v[0]} needs data sharing with Anthropic, and it's off. It gives Anthropic access to the prompts and replies for this model. " +
                     "To turn it on, enable the model in Google Cloud's Model Garden, then send Google's setPublisherModelConfig request for the " +

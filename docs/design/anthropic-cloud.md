@@ -41,7 +41,7 @@ as Azure's does. No new wire format and no new dependency.
   (`anthropic.claude-opus-5-5`).
 - Endpoint, chosen per request by the model (#785, `AnthropicCloud.Bedrock.endpoint`, the one place this is decided):
   - Claude Opus 5.6, Sonnet 5.6, Fable 5.2 and Mythos 5.2 (by Claude API id, `AnthropicCloud.RUNTIME_MODELS`, with any
-    prefix) → `https://bedrock-runtime.{region}.amazonaws.com/anthropic/v1/messages`;
+    prefix, in any case, with a `-v1:0` version, or as an inference profile's ARN) → `https://bedrock-runtime.{region}.amazonaws.com/anthropic/v1/messages`;
   - every other model → `https://bedrock-mantle.{region}.api.aws/anthropic/v1/messages`, byte for byte what it was (URL,
     headers, signature, body).
   The stored provider doesn't change: no migration, no new field.
@@ -61,7 +61,7 @@ as Azure's does. No new wire format and no new dependency.
   - IAM: runtime needs `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream`, mantle
     `bedrock-mantle:CreateInference`. Keys that work for one may not work for the other.
 - Model list: `global.anthropic.claude-opus-5-6`, `global.anthropic.claude-sonnet-5-6` and
-  `global.anthropic.claude-fable-5-2` come after the models that need no account setup, so a new Bedrock provider still
+  `global.anthropic.claude-fable-5-2` come after the models served on mantle, so a new Bedrock provider still
   starts on the preset's `anthropic.claude-opus-5-5`. `global.` because these models take only `global.` and `us.`
   (`in.` too for Sonnet 5.6, per AWS's card), and `global.` works in any region. Mythos 5.2 isn't listed (Project
   Glasswing only) but is sent to runtime when typed. `in.` joins the prefixes `canonicalModel` and `ModelNames` strip.
@@ -74,7 +74,9 @@ as Azure's does. No new wire format and no new dependency.
 Opus 5.6 and Fable 5.2 (and Fable 5 and 5.1) need the account's or project's data retention mode `aws_review` in the
 region; otherwise `bedrock-runtime` answers a ValidationException (400). With it, AWS keeps prompts and replies for up
 to 30 days and may review them; it doesn't share them with Anthropic. There's no console switch:
-`aws bedrock put-account-data-retention --mode aws_review --region …`. Runtime and mantle keep separate settings. The
+`aws bedrock put-account-data-retention --mode aws_review --region …`. Runtime and mantle
+keep separate settings and that command sets only runtime's; mantle's is `PUT /v1/data_retention` on its own host. The
+message gives the command for the endpoint that serves the model (`BedrockEndpoint.retentionCommand`). The
 runtime's exact words aren't documented (the model listing says "This model is not available under data retention mode
 'default'."), so on a Bedrock provider any 400 that mentions "data retention" (any case) becomes
 `LlmErrorText.Kind.BEDROCK_DATA_RETENTION`: the model needs `aws_review` in this region, what AWS then keeps, the
