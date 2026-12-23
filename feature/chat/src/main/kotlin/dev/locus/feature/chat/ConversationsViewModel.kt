@@ -386,12 +386,18 @@ class ConversationsViewModel @Inject constructor(
         val temporary: Boolean = false,
         /** A coding agent picked instead of a model: the message starts a chat with it (docs/design/unified-agent-chats.md). */
         val agentId: String? = null,
+        /** Where [agentId] runs: the phone, or a machine's folder. */
+        val place: dev.locus.core.data.acp.AgentPlace = dev.locus.core.data.acp.AgentPlace.PHONE,
     )
 
     private val draft = MutableStateFlow(Draft())
 
-    /** The model sheet's coding agents for the chat home starts (on the phone, in the whole workspace); none without [external]. */
-    private val agentStates = external?.let { ext -> combine(ext.agents, ext.statuses, ext.install, ::Triple) } ?: kotlinx.coroutines.flow.flowOf(null)
+    /** The model sheet's coding agents for the chat home starts (outside projects); none without [external]. */
+    private val agentStates = external?.let { ext ->
+        combine(ext.agents, ext.statuses, ext.chats, ext.machines.states, ext.install) { specs, statuses, chats, states, install ->
+            AgentsKnown(specs, statuses, chats, states) to install
+        }
+    } ?: kotlinx.coroutines.flow.flowOf(null)
 
     /** The home composer: the same controls as a chat's, applied to the chat the message starts. */
     internal val composer: StateFlow<HomeComposer> = combine(
@@ -427,8 +433,8 @@ class ConversationsViewModel @Inject constructor(
                     retirementsAt = (retirementNotices?.now() ?: java.time.Instant.now()).truncatedTo(java.time.temporal.ChronoUnit.DAYS),
                 ),
                 home = true,
-                agents = agentState?.let { (specs, statuses, install) ->
-                    agentPickerData(specs, statuses, s, project = null, install).copy(chosen = d.agentId, home = true)
+                agents = agentState?.let { (known, install) ->
+                    known.picker(s, project = null, install).copy(chosen = d.agentId, chosenPlace = d.place.takeIf { d.agentId != null }, home = true)
                 },
             ),
             attachments = d.attachments,
@@ -451,16 +457,15 @@ class ConversationsViewModel @Inject constructor(
         draft.value = draft.value.copy(providerId = providerId, model = model?.trim()?.takeIf { it.isNotEmpty() }, agentId = null)
     }
 
-    /** The next message starts a chat with coding agent [agentId] (picked in the model sheet or with its `/` word). */
-    fun setAgent(agentId: String) {
-        if (!draft.value.temporary) draft.value = draft.value.copy(agentId = agentId)
+    /** The next message starts a chat with coding agent [agentId] in [place] (picked in the model sheet or with its `/` word). */
+    fun setAgent(agentId: String, place: dev.locus.core.data.acp.AgentPlace = dev.locus.core.data.acp.AgentPlace.PHONE) {
+        if (!draft.value.temporary) draft.value = draft.value.copy(agentId = agentId, place = place)
     }
 
     /** What the model sheet's agent card and the `/` words do on home; [links] are the app's. */
     internal fun agentActions(links: AgentPickActions): AgentPickActions? = external?.let { ext ->
         AgentPickActions(
-            // Home starts chats outside projects, so on the phone: there's no computer to pick.
-            pick = { agentId, _ -> setAgent(agentId) },
+            pick = ::setAgent,
             install = ext::install,
             cancelInstall = ext::cancelInstall,
             dismissInstall = ext::dismissInstall,
@@ -647,7 +652,11 @@ class ConversationsViewModel @Inject constructor(
         draft.value = Draft()
         if (ext != null && agent != null) {
             // A coding agent: its own chat, with the message (and what's attached) as its first.
-            viewModelScope.launch { onCreated(ext.startWith(agent, text, d.attachments)) }
+            viewModelScope.launch {
+                // The agent or its machine was removed since it was picked: what was typed goes to a chat of Locus's own, unsent.
+                val id = dev.locus.feature.chat.agents.createdOrNull({ }) { ext.startWith(agent, text, d.attachments, d.place) } ?: keepUnsent(text, d.attachments)
+                onCreated(id)
+            }
             return
         }
         viewModelScope.launch {
@@ -663,6 +672,14 @@ class ConversationsViewModel @Inject constructor(
             // Recent in the model sheet (docs/design/model-picker.md); never in the way of opening the chat.
             runCatching { settings.recordSentModel(conversations.get(id)) }
         }
+    }
+
+    /** A new Locus chat with [text] in its box, and [attachments] back on home, for a message that had nowhere to go. */
+    private suspend fun keepUnsent(text: String, attachments: List<dev.locus.core.model.Part.Attachment>): String {
+        val id = conversations.create(settings.current().defaultProviderId).id
+        drafts?.set(id, text)
+        draft.value = draft.value.copy(attachments = attachments)
+        return id
     }
 
     fun search(text: String?) {

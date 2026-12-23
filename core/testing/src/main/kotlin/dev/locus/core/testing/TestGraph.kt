@@ -332,6 +332,7 @@ class TestGraph(
             dev.locus.core.data.acp.ExternalQueueStore(File(root, "external-queue"), io),
             dev.locus.core.data.acp.AgentChatTitles(database.conversationDao, settingsRepository, helper), agentTurns,
             fullTexts, networkSwitches, dev.locus.core.data.acp.KeptStore(File(root, "kept-agents"), io),
+            dev.locus.core.data.acp.MachineAgents(ssh, settingsRepository, runs, scope),
         )
     }
 

@@ -47,21 +47,22 @@ Tests: `ListedChatsSqlTest` (the three queries on a real SQLite), `AgentChatsLis
 
 - **The tab.** Since the sheet's redesign (docs/design/model-picker.md, "The sheet") agents are the sheet's **Coding agents** tab (`agentTab`, `AgentsTab`) rather than a card between Recent and the providers. `/acp` (`agentsFirst`) opens on it. Search matches agents by name or id and the tab says how many matched. Ready agents come first, agents not on the phone yet fold under More agents, and ones that can't run here go last. Each row shows:
   - the agent's logo;
-  - where it would run, from `agentAccess`: "This phone", "This phone or mac-mini", "On mac-mini", or why it can't ("Needs Linux on this phone", "Needs a computer linked to this project");
+  - the place a pick uses ("This phone", "On mac-mini · ~/garden"), "Choose where it runs" when there's a choice and no answer yet, or why it can't ("Needs Linux on this phone", "Needs a computer over SSH");
   - its state chip (Ready, Needs sign-in, Not installed, Checking…, Runs over SSH);
-  - an Install chip for a built-in agent missing on the phone.
+  - an Install chip for a built-in agent missing on the phone (with machines set up it asks where first);
+  - with machines set up, a server button that changes the place ([Where an agent runs](external-agents.md#where-an-agent-runs-920)).
 - **Rows that can't run.** They can't be tapped, but keep full contrast under "Can't run here". Their reason is the subtitle, so they get no chip. One "Set up Linux" row at the end of the tab covers every agent waiting on Linux. With neither Linux nor any computer, the tab is a single "Use Claude Code, Codex and others here" row that opens the Agents screen.
 - **Not offered** in Compare, Run with, and the places listed in phase 7.
 - **Where it shows.** The card is in a chat's model sheet and in the home composer's. A temporary chat shows it disabled, with the reason above it.
 - **Freshness.** Opening the sheet calls `ExternalAgents.refreshIfStale` (at most once a minute).
 - **What a pick does next** (`agentStep`, run by `AgentPickFlow` in `LocusComposer`), in order:
   1. The first time, the `ExplainSheet`.
-  2. The `WhereSheet` when both the phone and the project's computer can run it.
+  2. The `PlaceSheet` when there are machines and neither the project's link nor an earlier chat says where.
   3. Start.
 
   Install (from the row or after a pick) runs the existing `InstallSheet`, then goes on with the pick. Needs sign-in and Checking start the chat; the agent chat handles the sign-in.
 - **An empty chat converts in place.** `ChatViewModel.pickAgent` → `ExternalAgents.adopt` → `ConversationRepository.adoptForAgent`, under the repository's `writes` mutex:
-  - Refused if the chat has a message (`HAS_MESSAGES`), or is temporary (hidden), a helper, imported, or already an agent's (`REFUSED`), or for an unknown agent or a computer the project isn't linked to.
+  - Refused if the chat has a message (`HAS_MESSAGES`), or is temporary (hidden), a helper, imported, or already an agent's (`REFUSED`), or for an unknown agent, a computer that's gone, or a folder that isn't an absolute path.
   - Otherwise it upserts the `external_agent_chats` row and sets `agentType = external-agent` and `hidden`.
   - The chat's frozen prompt and model stay unsent, and its tool list never changes.
   - The gate (`ChatGateViewModel`) sees the new `agentType` and shows the agent chat. The box's text becomes the agent chat's draft through `ChatDrafts`.
@@ -75,7 +76,7 @@ Tests: `ListedChatsSqlTest` (the three queries on a real SQLite), `AgentChatsLis
   It stops the agent, deletes the row and clears `agentType` and `hidden`. The gate then shows Locus's chat again, keyed on a new agent turn if the user picks again.
 - **A chat with history.** It stays as it is. A new agent chat opens in the same project (and on the same computer when one was picked), with the box's text as its draft, and the old box empties. The handoff digest is phase 5.
 - **Settings → Models.** A "Coding agents" row under the providers says they're picked per chat, in the model sheet, and opens the Agents screen. They are never a default model.
-- **Home.** `Draft.agentId`: the bar shows the agent's pill instead of the model's. Send calls `ExternalAgents.startWith`: a new agent chat on the phone in the whole workspace, whose first message is the text, with pictures as pictures and other files as links. Turning Temporary on clears the agent.
+- **Home.** `Draft.agentId`: the bar shows the agent's pill instead of the model's. Send calls `ExternalAgents.startWith`: a new agent chat in the picked place (the phone's whole workspace, or a machine's folder), whose first message is the text, with pictures as pictures and other files as links. On a machine with files attached, the chat opens first and uploads them itself, so a slow connection doesn't hold home and a file that can't go is said in the chat. Turning Temporary on clears the agent.
 
 ### Slash commands
 
@@ -100,7 +101,7 @@ Tests: `ListedChatsSqlTest` (the three queries on a real SQLite), `AgentChatsLis
 - `AgentPickerTest`: the tab (shown, which tab opens, grouping and order), search, `/acp` first, the nowhere state, `agentAccess`, Install, `agentStep`, and `agentPickerData`.
 - `AgentSlashTest`: words, slugs, collisions, and every match form, including in an agent chat.
 - `AgentPickFlowTest`: conversion from `ChatViewModel`, a chat with history, a temporary chat, and home's agent pick and start.
-- `AgentPickerScreenshots`: the card in each state, linked, Linux missing, nowhere, temporary, the home pill, the `/` lists in a Locus chat, `/acp` in an agent chat, the adopted chat's "Use Locus instead", and the Where sheet.
+- `AgentPickerScreenshots`: the card in each state, linked, Linux missing, nowhere, temporary, the home pill, the `/` lists in a Locus chat, `/acp` in an agent chat, the adopted chat's "Use Locus instead", and the sheet that asks where (`PlaceSheet`).
 
 ## 5. Phase 4: one frame (built 2026-12-16)
 

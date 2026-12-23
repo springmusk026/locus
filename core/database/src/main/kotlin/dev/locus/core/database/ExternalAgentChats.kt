@@ -45,6 +45,8 @@ data class ExternalAgentChatRow(
     val agentId: String,
     val hostId: String?,
     val updatedAt: Long,
+    /** The session's working folder ([ExternalAgentChatEntity.cwd]). */
+    val cwd: String,
 )
 
 // One function per query on the table, and [load] that joins three of them.
@@ -100,7 +102,7 @@ interface ExternalAgentChatDao {
 
     /** Newest first, with the title and project from the chat's conversation row. */
     @Query(
-        "SELECT e.conversationId, c.title, c.projectId, e.agentId, e.hostId, e.updatedAt FROM external_agent_chats e " +
+        "SELECT e.conversationId, c.title, c.projectId, e.agentId, e.hostId, e.updatedAt, e.cwd FROM external_agent_chats e " +
             "JOIN conversations c ON c.id = e.conversationId ORDER BY e.updatedAt DESC",
     )
     fun observeRows(): Flow<List<ExternalAgentChatRow>>

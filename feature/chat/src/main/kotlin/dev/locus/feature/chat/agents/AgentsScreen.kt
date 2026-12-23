@@ -21,7 +21,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.data.acp.AgentInstall
 import dev.locus.core.data.acp.AgentPhoneStatus
-import dev.locus.core.data.acp.AgentQuotaState
+import dev.locus.core.data.acp.AgentPlace
+import dev.locus.core.data.acp.MachineAgent
+import dev.locus.core.data.acp.MachineAgentState
 import androidx.compose.material3.MaterialTheme
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.color
@@ -60,6 +62,7 @@ fun AgentsRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val install by viewModel.install.collectAsStateWithLifecycle()
+    val machineInstall by viewModel.machineInstall.collectAsStateWithLifecycle()
     val signIn by viewModel.signIn.collectAsStateWithLifecycle()
     val signedOut by viewModel.signedOut.collectAsStateWithLifecycle()
     val sessions by viewModel.sessions.collectAsStateWithLifecycle()
@@ -80,6 +83,7 @@ fun AgentsRoute(
     AgentsScreen(
         state = state,
         install = install,
+        machineInstall = machineInstall,
         signIn = signIn,
         projectId = projectId,
         sessions = sessions?.ui,
@@ -89,18 +93,9 @@ fun AgentsRoute(
             onCancelInstall = viewModel::cancelInstall,
             onDismissInstall = viewModel::dismissInstall,
             onSignIn = onOpenTerminal,
-            signIn = { agentId ->
-                SignInActions(
-                    onStart = { viewModel.startSignIn(agentId) },
-                    onSubmit = viewModel::submitSignIn,
-                    onAnswer = viewModel::answerSignIn,
-                    onCancel = viewModel::cancelSignIn,
-                    onDismiss = viewModel::dismissSignIn,
-                    onTerminal = onOpenTerminal,
-                )
-            },
+            signIn = { agentId -> signInOn(viewModel, agentId, null, projectId, onOpenTerminal) },
             onSignOut = viewModel::signOut,
-            onStart = { agent, project, host -> viewModel.start(agent, project, host, onOpenChat) },
+            onStart = { agent, choice -> viewModel.start(agent, choice, onOpenChat) },
             onExplained = viewModel::explained,
             onOpenChat = onOpenChat,
             onSaveCustom = viewModel::saveCustom,
@@ -111,28 +106,26 @@ fun AgentsRoute(
             onHideSessions = viewModel::hideSessions,
             onOpenSession = { viewModel.openSession(it, onOpenChat) },
             onRefreshQuota = viewModel::refreshQuota,
+            machines = AgentsMachineActions(
+                onCheck = { at, force -> viewModel.checkMachine(at, projectId, force) },
+                onInstall = { viewModel.installOn(it, projectId) },
+                onCancelInstall = viewModel::cancelMachineInstall,
+                onDismissInstall = viewModel::dismissMachineInstall,
+                signIn = { signInOn(viewModel, it.agentId, it.hostId, projectId, onOpenTerminal) },
+            ),
         ),
     )
 }
 
-/** The sheets the screen opens, one at a time. */
-private sealed interface AgentsSheet {
-    /** The agent the sheet is about; null only for a new custom agent. */
-    val agentId: String?
-
-    data class Details(override val agentId: String) : AgentsSheet
-    data class Start(override val agentId: String) : AgentsSheet
-    data class Explain(override val agentId: String) : AgentsSheet
-    data class Custom(override val agentId: String?) : AgentsSheet
-    data class Remove(override val agentId: String) : AgentsSheet
-
-    /** Signing in; [start] is the chat to start once signed in ("project|host", empty parts for none). */
-    data class SignIn(override val agentId: String, val start: String?) : AgentsSheet
-    data class SignOut(override val agentId: String) : AgentsSheet
-
-    /** The agent's earlier sessions in the screen's folder. */
-    data class Sessions(override val agentId: String) : AgentsSheet
-}
+/** Signing [agentId] in on the phone, or on machine [hostId]. */
+private fun signInOn(viewModel: AgentsViewModel, agentId: String, hostId: String?, projectId: String?, onTerminal: (String) -> Unit) = SignInActions(
+    onStart = { viewModel.startSignIn(agentId, hostId, projectId) },
+    onSubmit = viewModel::submitSignIn,
+    onAnswer = viewModel::answerSignIn,
+    onCancel = viewModel::cancelSignIn,
+    onDismiss = viewModel::dismissSignIn,
+    onTerminal = onTerminal,
+)
 
 @Composable
 internal fun AgentsScreen(
@@ -141,9 +134,10 @@ internal fun AgentsScreen(
     projectId: String?,
     actions: AgentsActions,
     signIn: AgentSignIn? = null,
+    machineInstall: AgentInstall? = null,
     /** The earlier-sessions sheet's state, once asked for. */
     sessions: SessionsUi? = null,
-    /** Opens on this sheet, "details:<agent id>", "start:…", "explain:…", "signin:…" or "custom:" (screenshots). */
+    /** Opens on this sheet, "details:<agent id>", "start:…", "machine:<agent id>:<host id>", "explain:…", "signin:…" or "custom:" (screenshots). */
     initialSheet: String? = null,
     /** The time plan resets and readings are measured from (screenshots fix it). */
     now: Long = System.currentTimeMillis(),
@@ -171,10 +165,11 @@ internal fun AgentsScreen(
                 ) { TextButton(onClick = actions.onOpenLinux) { Text(stringResource(R.string.agents_set_up_linux)) } }
             }
         }
-        agentItems(state.agents, state.quotas, now, onOpen = { sheetKey = "details:$it" }, onAdd = { sheetKey = "custom:" })
+        agentItems(state, state.whereIn(projectId), now, onOpen = { sheetKey = "details:$it" }, onAdd = { sheetKey = "custom:" })
         chatItems(state.chats, actions.onOpenChat)
     }
     sheetKey?.let(::sheetOf)?.let { sheet -> AgentsSheetHost(sheet, state, projectId, actions, signIn, sessions, now) { sheetKey = it } }
+    machineInstall?.let { MachineInstall(it, state, state.whereIn(projectId), actions) { key -> sheetKey = key } }
     if (install != null) {
         val spec = state.agents.firstOrNull { it.spec.id == install.agentId }?.spec
         // After an install, Sign in goes straight to the sign-in sheet.
@@ -183,13 +178,14 @@ internal fun AgentsScreen(
 }
 
 /** The agents, as one card, with Add custom agent at its end. */
-private fun LazyListScope.agentItems(agents: List<AgentRow>, quotas: Map<String, AgentQuotaState>, now: Long, onOpen: (String) -> Unit, onAdd: () -> Unit) {
+private fun LazyListScope.agentItems(state: AgentsUiState, where: AgentWhere, now: Long, onOpen: (String) -> Unit, onAdd: () -> Unit) {
+    val agents = state.agents
     item(key = "agents-label") { SectionLabel(stringResource(R.string.agents_section_agents)) }
     itemsIndexed(agents, key = { _, row -> "agent:${row.spec.id}" }) { i, row ->
         Box(Modifier.cardSegment(i, agents.size + 1)) {
             Column {
                 if (i > 0) GroupDivider(inset = Insets.iconRow)
-                AgentListRow(row, quotaView(row, quotas[row.spec.id]), now) { onOpen(row.spec.id) }
+                AgentListRow(row, where, quotaView(row, state.quotas[row.spec.id]), now) { onOpen(row.spec.id) }
             }
         }
     }
@@ -211,7 +207,11 @@ private fun LazyListScope.chatItems(chats: List<AgentChatRow>, onOpenChat: (Stri
         Box(Modifier.cardSegment(i, chats.size)) {
             Column {
                 if (i > 0) GroupDivider()
-                val where = c.machine?.let { stringResource(R.string.agents_where_on_machine, it) } ?: stringResource(R.string.agents_where_this_phone)
+                val where = when (c.machine) {
+                    null -> stringResource(R.string.agents_where_this_phone)
+                    "" -> stringResource(R.string.agents_where_removed)
+                    else -> stringResource(R.string.agents_where_on_machine, c.machine)
+                }
                 ListRow(
                     title = shownChatTitle(c.title),
                     subtitle = listOfNotNull(c.agentName, c.projectName, where, relativeTime(c.updatedAt)).joinToString(" · "),
@@ -251,10 +251,11 @@ private fun AgentsSheetHost(
         is AgentsSheet.Details -> DetailsSheet(row, state, projectId, actions, now, go)
         is AgentsSheet.Explain -> ExplainSheet(row.spec, onDismiss = close) {
             actions.onExplained()
-            go("start:${row.spec.id}")
+            go(listOfNotNull("start:${row.spec.id}", sheet.hostId).joinToString(":"))
         }
-        is AgentsSheet.Start -> StartSheet(row, state, projectId, onDismiss = close) { project, host -> start(row, project, host, actions, go) }
-        is AgentsSheet.SignIn -> AgentSignInSheet(row.spec, sheet.start, signIn?.takeIf { it.agentId == row.spec.id }, actions, close)
+        is AgentsSheet.Start -> StartPlace(row, state, projectId, sheet.hostId, actions, go)
+        is AgentsSheet.Machine -> MachineSheets(row, sheet, state, projectId, signIn, actions, go)
+        is AgentsSheet.SignIn -> AgentSignInSheet(row.spec, sheet.start, signIn?.takeIf { it.agentId == row.spec.id && it.hostId == null }, actions, close)
         is AgentsSheet.SignOut -> ConfirmAgentSheet(signOut = true, row, actions, close)
         is AgentsSheet.Remove -> ConfirmAgentSheet(signOut = false, row, actions, close)
         is AgentsSheet.Sessions -> AgentSessionsSheet(row, sessions, actions, close)
@@ -262,13 +263,28 @@ private fun AgentsSheetHost(
     }
 }
 
-/** An agent's own sheet: what it is, its install and sign-in on the phone, and Start. */
+/** Where the chat runs, opening on [hostId], else on the agent's usual place in this project. */
+@Composable
+private fun StartPlace(row: AgentRow, state: AgentsUiState, projectId: String?, hostId: String?, actions: AgentsActions, go: (String?) -> Unit) {
+    val where = state.whereIn(projectId)
+    val usual = where.placeOf(row.spec.id)
+    // On a machine asked for: the folder used there last, or its first.
+    val last = if (hostId == null || usual?.hostId == hostId) usual else AgentPlace(hostId, where.recents[hostId]?.firstOrNull())
+    PlaceSheet(
+        row, placeOptions(where, state.projects, state.machines, projectId), where, projectId, last,
+        action = stringResource(R.string.agents_start),
+        onDismiss = { go(null) },
+        onInstall = { go(null); actions.onInstall(row.spec.id) },
+    ) { choice -> start(row, choice, actions, go) }
+}
+
+/** An agent's own sheet: what it is, its install and sign-in on the phone, its machines, and Start. */
 @Composable
 private fun DetailsSheet(row: AgentRow, state: AgentsUiState, projectId: String?, actions: AgentsActions, now: Long, go: (String?) -> Unit) {
     val close = { go(null) }
     AgentSheet(
         row = row,
-        canStart = canStart(row, state, projectId),
+        canStart = phoneReady(row) || state.whereIn(projectId).machines.isNotEmpty(),
         onDismiss = close,
         onStart = { go(if (state.explained) "start:${row.spec.id}" else "explain:${row.spec.id}") },
         onInstall = { close(); actions.onInstall(row.spec.id) },
@@ -283,37 +299,20 @@ private fun DetailsSheet(row: AgentRow, state: AgentsUiState, projectId: String?
         plan = quotaView(row, state.quotas[row.spec.id]),
         now = now,
         onRefreshQuota = { actions.onRefreshQuota(row.spec.id) },
+        where = state.whereIn(projectId),
+        onMachine = { host -> go("machine:${row.spec.id}:$host") },
     )
 }
 
 /** Start from the Start sheet: on the phone an agent that isn't signed in signs in first, and the chat starts after. */
-private fun start(row: AgentRow, project: String?, host: String?, actions: AgentsActions, go: (String?) -> Unit) {
-    if (host == null && row.status == AgentPhoneStatus.NEEDS_SIGN_IN && row.spec.login != null) {
-        go("signin:${row.spec.id}:${project.orEmpty()}|")
+private fun start(row: AgentRow, choice: PlaceChoice, actions: AgentsActions, go: (String?) -> Unit) {
+    if (choice.hostId == null && row.status == AgentPhoneStatus.NEEDS_SIGN_IN && row.spec.login != null) {
+        go("signin:${row.spec.id}:${choice.projectId.orEmpty()}|")
     } else {
         go(null)
-        actions.onStart(row.spec.id, project, host)
+        actions.onStart(row.spec.id, choice)
     }
 }
-
-private fun sheetOf(key: String): AgentsSheet? {
-    val id = key.substringAfter(':')
-    return when (key.substringBefore(':')) {
-        "signin" -> AgentsSheet.SignIn(id.substringBefore(':'), id.substringAfter(':', "").ifEmpty { null })
-        "signout" -> AgentsSheet.SignOut(id)
-        "details" -> AgentsSheet.Details(id)
-        "start" -> AgentsSheet.Start(id)
-        "explain" -> AgentsSheet.Explain(id)
-        "custom" -> AgentsSheet.Custom(id.ifEmpty { null })
-        "remove" -> AgentsSheet.Remove(id)
-        "sessions" -> AgentsSheet.Sessions(id)
-        else -> null
-    }
-}
-
-/** Whether a chat can start: on the phone once it's installed, or on a linked machine. */
-private fun canStart(row: AgentRow, state: AgentsUiState, projectId: String?): Boolean =
-    phoneReady(row) || (if (projectId != null) projectId in state.machines else state.machines.isNotEmpty())
 
 /** The agent is installed in Locus's Linux and can run there. */
 internal fun phoneReady(row: AgentRow): Boolean = row.spec.runsOnPhone && row.status in setOf(
@@ -325,13 +324,15 @@ internal fun phoneReady(row: AgentRow): Boolean = row.spec.runsOnPhone && row.st
 internal val AgentRow.withdrawnHere: Boolean get() = spec.phoneWithdrawn && status == AgentPhoneStatus.DESKTOP_ONLY
 
 @Composable
-private fun AgentListRow(row: AgentRow, plan: QuotaView?, now: Long, onClick: () -> Unit) {
+private fun AgentListRow(row: AgentRow, where: AgentWhere, plan: QuotaView?, now: Long, onClick: () -> Unit) {
     val (label, tone) = statusLabel(row.status)
+    // The machines it was last seen ready on; nothing is asked for the list.
+    val ready = where.machines.filter { where.states[MachineAgent(row.spec.id, it.hostId)]?.status in READY_THERE }.joinToString(", ") { it.alias }
     // The plan's tightest window, under where it runs: "Weekly 12% left · resets Mon".
     val quota = quotaLine(plan, now)
     ListRow(
         title = row.spec.name,
-        subtitle = whereLine(row),
+        subtitle = if (ready.isEmpty()) whereLine(row) else stringResource(R.string.agents_machine_ready_on, ready),
         subtitleMaxLines = 2,
         onClick = onClick,
         leading = { AgentLogo(row.spec) },
@@ -348,6 +349,8 @@ private fun AgentListRow(row: AgentRow, plan: QuotaView?, now: Long, onClick: ()
         trailing = { LocusChip(label, tone = tone, dot = row.status == AgentPhoneStatus.RUNNING) },
     )
 }
+
+private val READY_THERE = setOf(MachineAgentState.Status.READY, MachineAgentState.Status.READY_NO_SIGN_IN)
 
 /** The share of the screen the loading state takes, so its spinner sits in the middle. */
 private const val LOADING_HEIGHT = 0.6f

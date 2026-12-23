@@ -162,10 +162,11 @@ class AgentLauncher internal constructor(
 
         /**
          * The command line the machine runs: the user's login shell (so their PATH is set up), `cd` into
-         * the project's folder, then the agent. Every part is quoted for the outer `sh`.
+         * the chat's folder, then the agent, also found where the vendors' installers put it ([MachineShell.AGENT_PATH]).
+         * Every part is quoted for the outer `sh`.
          */
         fun remoteCommand(command: String, cwd: String): String {
-            val inner = "cd -- ${LocalLaunch.shellQuote(cwd)} && $command"
+            val inner = "cd -- ${LocalLaunch.shellQuote(cwd)} && ${MachineShell.AGENT_PATH} && $command"
             return "exec \"\${SHELL:-/bin/sh}\" -lc ${LocalLaunch.shellQuote(inner)}"
         }
     }

@@ -369,7 +369,7 @@ class FakeDatabase {
         override fun observeRows() = select { t ->
             t.externalChats.values.mapNotNull { e ->
                 val c = t.conversations[e.conversationId] ?: return@mapNotNull null
-                ExternalAgentChatRow(e.conversationId, c.title, c.projectId, e.agentId, e.hostId, e.updatedAt)
+                ExternalAgentChatRow(e.conversationId, c.title, c.projectId, e.agentId, e.hostId, e.updatedAt, e.cwd)
             }.sortedByDescending { it.updatedAt }
         }
         // EXTERNAL_EMPTY_IDS: no item of type "user" in the transcript's items (JSON1 in the real query).

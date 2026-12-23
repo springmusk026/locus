@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import dev.locus.core.data.acp.AgentPhoneStatus
+import dev.locus.core.data.acp.AgentPlace
 import dev.locus.core.data.acp.ExternalAgentSpec
 import dev.locus.core.data.acp.ExternalWhere
 import dev.locus.core.designsystem.BrandLogo
@@ -69,11 +70,19 @@ internal fun whereLine(row: AgentRow): String = when {
     else -> stringResource(R.string.agents_where_computer_only)
 }
 
-/** "This phone" or "On mac-mini", for the chat's header. */
+/** "This phone", or "On mac-mini · /home/sam/app"; [short]: "mac-mini · app", for beside a machine's icon. */
+@Composable
+internal fun placeLine(place: AgentPlace, where: AgentWhere, short: Boolean = false): String {
+    val host = place.hostId ?: return stringResource(R.string.agents_where_this_phone)
+    val on = where.machine(host)?.let { if (short) it.alias else stringResource(R.string.agents_where_on_machine, it.alias) } ?: stringResource(R.string.agents_where_removed)
+    return listOfNotNull(on, where.folderOf(place)?.let { if (short) it.substringAfterLast('/') else it }).joinToString(" · ")
+}
+
+/** "This phone" or "On mac-mini", for the chat's header; a machine taken out of Settings has no name left. */
 @Composable
 internal fun whereLabel(where: ExternalWhere): String = when (where) {
     is ExternalWhere.Phone -> stringResource(R.string.agents_where_this_phone)
-    is ExternalWhere.Ssh -> stringResource(R.string.agents_where_on_machine, where.hostLabel)
+    is ExternalWhere.Ssh -> if (where.hostLabel.isEmpty()) stringResource(R.string.agents_where_removed) else stringResource(R.string.agents_where_on_machine, where.hostLabel)
 }
 
 /**

@@ -351,7 +351,7 @@ private fun ComposerModelSheet(
     onClearCompare: (() -> Unit)? = null,
     planRun: Boolean = false,
     /** A coding agent's row (or its Install) was tapped; null where agents aren't offered (Compare, Run with). */
-    onAgent: ((agentId: String, install: Boolean) -> Unit)? = null,
+    onAgent: ((agentId: String, tap: AgentTap) -> Unit)? = null,
     agentsFirst: Boolean = false,
     /** The pinned row's thinking chip: the composer's thinking sheet. */
     onEffort: (() -> Unit)? = null,
@@ -387,7 +387,7 @@ private fun rememberAgentSlash(
     prompts: ComposerPrompts?,
     onTextChange: (String) -> Unit,
     onSheet: (ControlSheet?) -> Unit,
-    startAgent: (String, Boolean) -> Unit,
+    startAgent: (String, AgentTap) -> Unit,
 ): ComposerAgentSlash? {
     val data = settings.agents?.takeIf { actions.agents != null } ?: return null
     val specs = data.agents.map { it.spec }
@@ -398,7 +398,7 @@ private fun rememberAgentSlash(
     return remember(shortcuts, data, temporary) {
         ComposerAgentSlash(
             shortcuts, data, temporary,
-            onPick = { id, draft -> onTextChange(draft); pick(id, false) },
+            onPick = { id, draft -> onTextChange(draft); pick(id, AgentTap.PICK) },
             onAcp = { draft -> onTextChange(draft); onSheet(ControlSheet.Agents) },
         )
     }
@@ -424,7 +424,7 @@ private fun InsertPrompt(
 }
 
 /** Picking a coding agent from the composer: what starts a pick, and the `/` words [text] matches (with what they need). */
-private class AgentPicking(val start: (String, Boolean) -> Unit, val slash: Pair<AgentSlashMatch, ComposerAgentSlash>?)
+private class AgentPicking(val start: (String, AgentTap) -> Unit, val slash: Pair<AgentSlashMatch, ComposerAgentSlash>?)
 
 @Composable
 private fun rememberAgentPicking(
@@ -446,17 +446,16 @@ private fun rememberAgentPicking(
 
 /**
  * Where an agent picked from the sheet or a `/` word goes through its steps (explain, install, where): hosts their
- * sheets, and returns what starts them (an agent's id, and whether its Install was tapped).
+ * sheets, and returns what starts them (an agent's id, and what was tapped).
  */
 @Composable
-private fun rememberAgentStart(data: AgentPickerData?, actions: AgentPickActions?): (String, Boolean) -> Unit {
+private fun rememberAgentStart(data: AgentPickerData?, actions: AgentPickActions?): (String, AgentTap) -> Unit {
     var flow by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
     if (data != null && actions != null) AgentPickFlow(flow, data, actions) { flow = it }
-    return { id, install ->
+    return { id, tap ->
         val row = data?.agents?.firstOrNull { it.spec.id == id }
         if (row != null && actions != null) {
-            if (install) actions.install(id)
-            flow = if (install) "install:$id" else nextAgentFlow(row, data, data.explained, actions)
+            flow = startAgentFlow(tap, row, data, actions)
         }
     }
 }
@@ -468,8 +467,8 @@ private fun ComposerSheets(
     onSheet: (ControlSheet?) -> Unit,
     settings: ComposerSettings,
     actions: ComposerActions,
-    /** An agent's row was tapped ([install]: its Install), from the model sheet. */
-    onAgent: (agentId: String, install: Boolean) -> Unit,
+    /** An agent's row, its Install or its place was tapped, from the model sheet. */
+    onAgent: (agentId: String, tap: AgentTap) -> Unit,
     canCompact: Boolean,
     onPickFiles: () -> Unit,
     onPickPhotos: () -> Unit,
@@ -482,7 +481,7 @@ private fun ComposerSheets(
         ControlSheet.Model, ControlSheet.Agents -> ComposerModelSheet(
             settings, actions, close,
             onPick = { id, model -> actions.setModel(id, model) },
-            onAgent = { id, install -> close(); onAgent(id, install) },
+            onAgent = { id, tap -> close(); onAgent(id, tap) },
             agentsFirst = sheet == ControlSheet.Agents,
             onEffort = { onSheet(ControlSheet.Effort) },
         )

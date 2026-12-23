@@ -85,11 +85,7 @@ internal class KeptOverSsh(
         if (!KeptScripts.valid(chatId) || !KeptScripts.valid(run)) return
         store.addOrphan(KeptStore.Orphan(where.hostId, chatId, run))
         // runCatching: a machine that can't be reached or refuses leaves the note.
-        scope.launch { runCatching { ssh.withClient(where.hostId) { client, host ->
-            // Held open: the connection ends with its last channel, and each run is stopped on one of its own.
-            client.openSession()
-            stopOrphans(client, host)
-        } } }
+        scope.launch { runCatching { ssh.withOpenClient(where.hostId, ::stopOrphans) } }
     }
 
     private fun transport(machine: Machine, run: KeptRun, away: Duration) =

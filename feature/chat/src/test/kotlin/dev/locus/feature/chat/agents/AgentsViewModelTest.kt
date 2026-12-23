@@ -115,12 +115,36 @@ class AgentsViewModelTest {
         assertEquals("Gemini CLI", chats.getValue(legacy).agentName)
         assertNull(chats.getValue(legacy).projectName)
         assertEquals(mapOf(garden.id to AgentMachine("h1", "mac-mini", "/Users/sam/garden")), state.machines)
+        assertEquals("/Users/sam/garden", state.whereIn(garden.id).linked?.folder)
+        assertNull(state.whereIn(null).linked)
         assertEquals(setOf("Garden", "Notes"), state.projects.map { it.name }.toSet())
 
-        // The machine goes from Settings: its chats show the id they were made with.
+        // The machine goes from Settings: its chats say it was removed (no name is left), and its folder isn't offered.
         s.graph.settingsRepository.deleteSshHost("h1")
         val after = s.until { it.machines.isEmpty() }
-        assertEquals("h1", after.chats.first { it.id == onMac }.machine)
+        assertEquals("", after.chats.first { it.id == onMac }.machine)
+        assertTrue(after.whereIn(garden.id).machines.isEmpty())
+    }
+
+    @Test
+    fun `an agent starts in a folder on a machine without a project, and that's its place next time`() = runTest {
+        val s = screen()
+        val opened = CompletableDeferred<String>()
+        s.vm.start("claude-acp", PlaceChoice("h1", null, "/Users/sam/app")) { opened.complete(it) }
+        val id = opened.await()
+        val state = s.until { it.chats.isNotEmpty() }
+        assertEquals("mac-mini", state.chats.single { it.id == id }.machine)
+        assertEquals(dev.locus.core.data.acp.AgentPlace("h1", "/Users/sam/app"), state.whereIn(null).placeOf("claude-acp"))
+        assertEquals(listOf("/Users/sam/app"), state.whereIn(null).recents["h1"])
+    }
+
+    @Test
+    fun `where commands on machines are denied, the screen knows it for each project`() = runTest {
+        val s = screen()
+        val garden = assertNotNull(s.graph.projects.create("Garden"))
+        assertEquals(emptySet(), s.until { it.projects.isNotEmpty() }.deniedIn)
+        s.graph.settingsRepository.setToolPolicy("ssh_exec", dev.locus.core.model.ToolPolicy.DENY)
+        assertEquals(setOf(null, garden.id), s.until { it.deniedIn.isNotEmpty() }.deniedIn)
     }
 
     @Test
@@ -129,11 +153,11 @@ class AgentsViewModelTest {
         val opened = CompletableDeferred<String>()
         var opens = 0
         var startingWhileOpening = false
-        s.vm.start("claude-acp", projectId = null, hostId = null) { id ->
+        s.vm.start("claude-acp", PlaceChoice(null, null, null)) { id ->
             opens++
             // Pressed again while the first press is still under way: ignored.
             startingWhileOpening = s.vm.starting.value
-            s.vm.start("claude-acp", projectId = null, hostId = null) { opens++ }
+            s.vm.start("claude-acp", PlaceChoice(null, null, null)) { opens++ }
             opened.complete(id)
         }
         val id = opened.await()
@@ -150,19 +174,19 @@ class AgentsViewModelTest {
         val said = recorded(s.vm.refused)
         val garden = assertNotNull(s.graph.projects.create("Garden"))
         var opened = 0
-        s.vm.start("claude-acp", garden.id, hostId = "h1") { opened++ }
+        s.vm.start("claude-acp", PlaceChoice("h1", garden.id, null)) { opened++ }
         s.vm.starting.first { !it }
         assertTrue(s.vm.refused.value)
         // The screen showed the message.
         s.vm.refusedShown()
-        s.vm.start("custom-removed", projectId = null, hostId = null) { opened++ }
+        s.vm.start("custom-removed", PlaceChoice(null, null, null)) { opened++ }
         s.vm.starting.first { !it }
         s.vm.refusedShown()
         assertEquals(0, opened)
         assertEquals(emptyList(), s.graph.externalAgents.chats.first())
         // Start still works afterwards, and says nothing.
         val next = CompletableDeferred<String>()
-        s.vm.start("claude-acp", projectId = null, hostId = null) { next.complete(it) }
+        s.vm.start("claude-acp", PlaceChoice(null, null, null)) { next.complete(it) }
         assertEquals(listOf(next.await()), s.graph.externalAgents.chats.first().map { it.id })
         assertEquals(listOf(false, true, false, true, false), said)
     }
