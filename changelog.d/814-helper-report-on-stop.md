@@ -1,2 +1,0 @@
-### Fixed
-- **A helper's report is no longer lost when you stop the chat just as it arrives.** When a background helper finished and its report was about to be added to the chat, tapping Stop at that moment could drop the report: it never reached the chat, and Continue had nothing to add. Now the report is still added to the chat, once, and the agent doesn't continue until you tap Continue or send a message. Not yet tried on a phone. (#814)

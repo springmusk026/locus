@@ -104,16 +104,17 @@ internal object ThinkingBinding {
     }
 
     /**
-     * The request's `thinking`: `{"type": "adaptive", "display": "updates"}` where the model shows progress updates,
-     * as before, with `block_binding` added on [Rung.SETTING]. `type: adaptive` is needed for the setting; on these
+     * The request's `thinking`: `{"type": "adaptive", "display": "summarized"}` where the model thinks by default
+     * ([shown]), so the user sees a summary of the thinking and the notes between tool calls instead of a long
+     * pause; with `block_binding` added on [Rung.SETTING]. `type: adaptive` is needed for the setting; on these
      * models it changes nothing for a request that had no `thinking`. Null when neither applies.
      */
-    fun thinking(progressUpdates: Boolean, rung: Rung): JsonObject? {
+    fun thinking(shown: Boolean, rung: Rung): JsonObject? {
         val setting = rung == Rung.SETTING
-        if (!progressUpdates && !setting) return null
+        if (!shown && !setting) return null
         return buildJsonObject {
             put("type", "adaptive")
-            if (progressUpdates) put("display", "updates")
+            if (shown) put("display", "summarized")
             if (setting) putJsonObject("block_binding") { put("prefix_mismatch_behavior", "drop_block") }
         }
     }
