@@ -118,6 +118,36 @@ class RunTextUiTest {
     }
 
     @Test
+    fun theBackupSettingIsSaidAsCoreWritesItAndInTheUsersLanguage() {
+        // Each limit's English is core's word for word (BackupLimit.english); Spanish has its own.
+        for (use in listOf(dev.locus.core.model.BackupUse.SAME_PROVIDER, dev.locus.core.model.BackupUse.NONE)) {
+            for (byChat in listOf(false, true)) {
+                val limit = dev.locus.core.model.BackupLimit(use, byChat)
+                assertEquals(limit.english, backupLimitInWords(english, limit), "$use $byChat")
+                assertNotEquals(limit.english, backupLimitInWords(spanish, limit), "$use $byChat")
+            }
+        }
+        val limit = dev.locus.core.model.BackupLimit(dev.locus.core.model.BackupUse.NONE, byChat = false)
+        val e = ChatGptErrors.fromCode(null, null, requestId = "req_1")
+        val failure = RunFailure.of(e, e.message.orEmpty(), "ChatGPT", "gpt-5", 0, null, "m1", null).copy(backupLimit = limit)
+        val error = e.message + "\nBackup models skipped: x." + dev.locus.core.model.BackupLimit.SEPARATOR + limit.english
+        // The skipped list and the error are worded as before, and the sentence goes last in the banner's language.
+        assertEquals(
+            "ChatGPT ended the response with an error and gave no reason.\nBackup models skipped: x.\n\n${limit.english}",
+            runErrorInWords(english, error, failure),
+        )
+        assertEquals(
+            "ChatGPT terminó la respuesta con un error y no dio ningún motivo.\nModelos de respaldo omitidos: x.\n\n" +
+                "Los modelos de respaldo están desactivados en este proyecto. Vuelve a intentarlo, elige otro modelo o cámbialo en los ajustes del proyecto.",
+            runErrorInWords(spanish, error, failure),
+        )
+        // Without the limit nothing is added, and the error reads as before.
+        assertEquals("ChatGPT ended the response with an error and gave no reason.", runErrorInWords(english, e.message.orEmpty(), failure.copy(backupLimit = null)))
+        assertEquals(R.string.chat_backup_action_project, backupLimitActionRes(limit))
+        assertEquals(R.string.chat_backup_action_chat, backupLimitActionRes(limit.copy(byChat = true)))
+    }
+
+    @Test
     fun theBannerWordsTheErrorWithoutIdsAndKeepsWhatWasAdded() {
         val e = ChatGptErrors.fromCode(null, null, requestId = "req_1")
         val failure = RunFailure.of(e, e.message.orEmpty(), "ChatGPT", "gpt-5", 0, null, "m1", null)

@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.ViewModel
@@ -242,6 +243,43 @@ class ProjectScreenshots : ScreenshotTest() {
         val (garden, _, _) = seed()
         val owner = editor(garden.id)
         snapAfter("project-editor-edit", emptyList(), heightDp = 2200, activity = HiltHostActivity::class.java) { Editor(owner, garden.id) }
+    }
+
+    /** The editor with "Same provider only" for backup models (#850), saved as it changes, under the snapshots switch. */
+    @Test
+    fun editorBackupsSameProvider() {
+        val (garden, _, _) = seed()
+        runBlocking {
+            graph.settingsRepository.setFallbackModels(listOf(dev.locus.core.model.ModelRef("r", "deepseek/deepseek-chat-v3.1")))
+            graph.settingsRepository.setProjectBackupUse(garden.id, dev.locus.core.model.BackupUse.SAME_PROVIDER)
+        }
+        val owner = editor(garden.id)
+        snapAfter("project-editor-backups-same", emptyList(), heightDp = 2600, activity = HiltHostActivity::class.java) { Editor(owner, garden.id) }
+    }
+
+    /** The section alone, for each choice; with no backup model set up it says so and links to Settings → Models. */
+    @Test
+    fun editorBackupsSection() {
+        for (use in dev.locus.core.model.BackupUse.entries) {
+            val name = "project-editor-backups-" + use.name.lowercase().replace('_', '-')
+            snap(name, heightDp = 420) { OnPage { ProjectBackupRow(use, noBackups = false, onPick = {}); ProjectBackupNote(noBackups = false) } }
+        }
+        snap("project-editor-backups-none-set-up", heightDp = 520) {
+            OnPage { ProjectBackupRow(dev.locus.core.model.BackupUse.LIST, noBackups = true, onPick = {}); ProjectBackupNote(noBackups = true) }
+        }
+    }
+
+    /** A part of the editor on its page, as the screen's scaffold puts it. */
+    @Composable
+    private fun OnPage(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) =
+        androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(dev.locus.core.designsystem.Spacing.lg), content = content)
+        }
+
+    /** Its sheet: the three choices, each with what it means. */
+    @Test
+    fun editorBackupsSheet() = snapAfter("project-editor-backups-sheet", listOf(Step.Tap("Backups for this project")), heightDp = 900) {
+        OnPage { ProjectBackupRow(dev.locus.core.model.BackupUse.NONE, noBackups = false, onPick = {}) }
     }
 
     /** "Snapshot before shell commands" on (docs/design/shell-snapshots.md): the switch, what it means, and its limits. */

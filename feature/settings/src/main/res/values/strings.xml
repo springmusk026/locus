@@ -1788,4 +1788,17 @@
     <string name="settings_models_retirement_backup">Backup model %1$d on %2$s. %3$s</string>
     <string name="settings_extras_retirement_helper">Helper model on %1$s. %2$s</string>
     <string name="settings_extras_retirement_helper_reviewer">Helper model on %1$s, also used by the safety reviewer. %2$s</string>
+    <plurals name="settings_backup_scope_projects">
+        <item quantity="one">%1$d project</item>
+        <item quantity="other">%1$d projects</item>
+    </plurals>
+    <plurals name="settings_backup_scope_chats">
+        <item quantity="one">%1$d chat</item>
+        <item quantity="other">%1$d chats</item>
+    </plurals>
+    <string name="settings_backup_scope_and">%1$s and %2$s</string>
+    <string name="settings_privacy_backup_not_in">Backup, not in %1$s</string>
+    <string name="settings_privacy_backup_same_only">Backup in %1$s only for chats on %2$s</string>
+    <string name="settings_models_backup_scope">Projects and chats can turn these off or limit them.</string>
+    <string name="settings_models_backup_scope_count">Limited now in %1$s.</string>
 </resources>

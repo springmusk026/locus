@@ -38,6 +38,7 @@ class ChatDeleter @Inject constructor(
         val agents = this.external
         if (agents != null && external) {
             agents.delete(id)
+            conversations.forgetBackupUse(listOf(id))
             connectorImages?.sweepSoon()
         } else {
             runner.forget(id)

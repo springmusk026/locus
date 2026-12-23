@@ -33,6 +33,11 @@ data class RunFailure(
     val text: dev.locus.core.llm.LlmErrorText? = null,
     /** The chat no longer fit the model: the run's message as data. */
     val overflow: ContextOverflowText? = null,
+    /**
+     * The project's or the chat's backup setting left out backups the user's list has, and this error is one a backup
+     * would have been tried for (docs/design/fallbacks.md): the banner says so and offers that setting.
+     */
+    val backupLimit: dev.locus.core.model.BackupLimit? = null,
 ) {
     /** The same failure came back after Try again, on the same transcript. */
     val repeated: Boolean get() = occurrences >= 2

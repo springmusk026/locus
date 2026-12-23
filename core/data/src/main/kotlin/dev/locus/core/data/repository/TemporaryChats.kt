@@ -81,6 +81,14 @@ class TemporaryChats @Inject constructor(
         } catch (_: Exception) {
             // Tried again at the next start-up.
         }
+        // Backup choices of chats and projects that are gone (#850); a database that can't be read prunes nothing.
+        try {
+            conversations.pruneBackupUse()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Tried again at the next start-up.
+        }
         var deleted = 0
         for (chat in chats.temporaryChats()) {
             if (open.containsKey(chat.id) || waiting.containsKey(chat.id)) continue

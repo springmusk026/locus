@@ -98,6 +98,8 @@ internal data class ComposerSettings(
     val agents: AgentPickerData? = null,
     /** Home's composer: what's picked applies to the chat the next message starts, not to a chat that exists. */
     val home: Boolean = false,
+    /** The chat's backup models (docs/design/fallbacks.md, "Per project and chat"); null where it uses none or on home. */
+    val backups: ChatBackupChoice? = null,
 )
 
 /** What the composer can change. Shared by a chat (applies to it) and home (applies to the chat it starts). */
@@ -147,6 +149,8 @@ internal class ComposerActions(
     val agents: AgentPickActions? = null,
     /** "Move draft to…" in the + sheet (docs/design/move-draft.md); null where there's no chat to move from (home). */
     val moveDraft: DraftMoveActions? = null,
+    /** The chat's own backup choice ([ComposerSettings.backups]). */
+    val setBackupUse: (dev.locus.core.model.BackupUse) -> Unit = {},
 )
 
 /** A live panel's toggle at the composer's top right (in a chat): tinted while open, a live dot while its tool runs. */
@@ -497,6 +501,8 @@ private fun ComposerSheets(
         ControlSheet.Mode -> ModeSheet(settings.controls, onPick = { close(); actions.setMode(it) }, onDismiss = close)
         ControlSheet.Tools -> ToolsSheet(settings.controls, settings.connectors, onSetEnabled = actions.setToolEnabled, onDismiss = close)
         ControlSheet.Budget -> BudgetSheet(settings.controls, onSet = actions.setBudget, onDismiss = close, meter = settings.taskMeter)
+        // Closed once composed where the chat has no backups to choose (it moved to the phone's model meanwhile).
+        ControlSheet.Backups -> settings.backups?.let { ChatBackupSheet(it, onPick = { use -> actions.setBackupUse(use); close() }, onDismiss = close) } ?: LaunchedEffect(Unit) { close() }
         ControlSheet.Temporary -> TemporarySheet(
             onDismiss = { actions.onTemporaryExplained(); close() },
             onTurnOff = actions.setTemporary?.let { set -> { actions.onTemporaryExplained(); set(false); close() } },
@@ -509,6 +515,8 @@ private fun ComposerSheets(
             onSetPlanMode = actions.setPlanMode,
             onMode = { onSheet(ControlSheet.Mode) },
             onBudget = { onSheet(ControlSheet.Budget) },
+            backups = settings.backups,
+            onBackups = { onSheet(ControlSheet.Backups) },
             onCompact = actions.onCompact?.let { compact -> { close(); compact() } },
             canCompact = canCompact,
             onDismiss = close,
@@ -550,6 +558,9 @@ private fun MoreSheet(
     onCompare: (() -> Unit)? = null,
     /** "Move draft to…": shown while the composer holds something to move; null otherwise. */
     onMoveDraft: (() -> Unit)? = null,
+    /** The chat's backup models, with what's chosen; null hides the row (home, an on-device chat). */
+    backups: ChatBackupChoice? = null,
+    onBackups: () -> Unit = {},
 ) {
     LocusSheet(title = stringResource(R.string.chat_composer_options), onDismiss = onDismiss) {
         if (onVoiceMode != null) {
@@ -608,6 +619,11 @@ private fun MoreSheet(
                 budgetSubtitle(LocalResources.current, controls),
                 onClick = onBudget,
             ) { RowChevron() }
+            // Which backup models this chat may switch to (docs/design/fallbacks.md, "Per project and chat").
+            if (backups != null) {
+                GroupDivider(inset = Insets.iconRow)
+                SheetRow(LocusIcons.Regenerate, stringResource(R.string.chat_backup_title), chatBackupSummary(backups), onClick = onBackups) { RowChevron() }
+            }
             // Compare models: the next message also goes to a second model, which only reads.
             if (onCompare != null) {
                 GroupDivider(inset = Insets.iconRow)

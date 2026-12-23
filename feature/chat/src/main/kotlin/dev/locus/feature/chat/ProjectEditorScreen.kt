@@ -205,6 +205,10 @@ fun ProjectEditorRoute(
                     }
                 }
                 item(key = "snapshots-note") { SectionNote(snapshotsNote(), Modifier.padding(top = Spacing.sm)) }
+                // Which backup models its chats may use (docs/design/fallbacks.md, "Per project and chat"): saved as it changes.
+                item(key = "backups-label") { SectionLabel(stringResource(R.string.chat_projecteditor_backups)) }
+                item(key = "backups") { ProjectBackupRow(state.backupUse, state.noBackups, onPick = viewModel::setBackupUse) }
+                item(key = "backups-note") { ProjectBackupNote(state.noBackups) }
                 item(key = "perm-label") { SectionLabel(stringResource(R.string.chat_projecteditor_permissions)) }
                 item(key = "perm-note") {
                     SettingsLink(
@@ -289,7 +293,8 @@ fun ProjectEditorRoute(
     if (confirmDelete) {
         ConfirmSheet(
             title = stringResource(R.string.chat_projecteditor_delete_title, state.name),
-            message = stringResource(R.string.chat_projecteditor_delete_body, state.folder),
+            // With one more sentence when the project limits backup models (docs/design/fallbacks.md).
+            message = projectDeleteMessage(androidx.compose.ui.platform.LocalResources.current, state.folder, state.backupUse),
             confirmLabel = stringResource(R.string.chat_projecteditor_delete_confirm),
             tone = Tone.Critical,
             onConfirm = { confirmDelete = false; viewModel.delete(onDeleted) },

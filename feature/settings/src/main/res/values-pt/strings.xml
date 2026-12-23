@@ -1828,4 +1828,19 @@
     <string name="settings_models_retirement_backup">Modelo de backup %1$d em %2$s. %3$s</string>
     <string name="settings_extras_retirement_helper">Modelo auxiliar em %1$s. %2$s</string>
     <string name="settings_extras_retirement_helper_reviewer">Modelo auxiliar em %1$s, também usado pelo revisor de segurança. %2$s</string>
+    <plurals name="settings_backup_scope_projects">
+        <item quantity="one">%1$d projeto</item>
+        <item quantity="many">%1$d projetos</item>
+        <item quantity="other">%1$d projetos</item>
+    </plurals>
+    <plurals name="settings_backup_scope_chats">
+        <item quantity="one">%1$d chat</item>
+        <item quantity="many">%1$d chats</item>
+        <item quantity="other">%1$d chats</item>
+    </plurals>
+    <string name="settings_backup_scope_and">%1$s e %2$s</string>
+    <string name="settings_privacy_backup_not_in">Reserva, exceto em %1$s</string>
+    <string name="settings_privacy_backup_same_only">Reserva em %1$s só para chats com %2$s</string>
+    <string name="settings_models_backup_scope">Projetos e chats podem desativá-los ou limitá-los.</string>
+    <string name="settings_models_backup_scope_count">Limitados agora em %1$s.</string>
 </resources>

@@ -42,6 +42,7 @@ class ChatScreenshots : ScreenshotTest() {
         projectHeader: (@Composable () -> Unit)? = null,
         waiting: WaitingBannerState? = null,
         prompts: ComposerPrompts? = null,
+        backups: ChatBackups? = null,
     ) = ChatScreen(
         waiting = waiting,
         prompts = prompts,
@@ -57,6 +58,7 @@ class ChatScreenshots : ScreenshotTest() {
         heatServices = heatServices,
         onVoiceMode = {},
         projectHeader = projectHeader,
+        backups = backups,
     )
 
     private val runningItems = transcriptItems(Fx.runningMessages)
@@ -589,6 +591,39 @@ class ChatScreenshots : ScreenshotTest() {
     @Test
     fun errorChatGpt() = snap("chat-error-chatgpt") {
         Chat(errorState())
+    }
+
+    /**
+     * Out of credit in a project whose backup models are off (#850): the error, why no backup was tried and what to
+     * do, then Details, Switch model, Project settings and Try again.
+     */
+    @Test
+    fun errorBackupsOff() = snap("chat-error-backups-off") {
+        Chat(backupsOffState(), backups = projectBackups)
+    }
+
+    /** The same banner in Spanish. */
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+es")
+    fun errorBackupsOffSpanish() = snap("chat-error-backups-off-es") {
+        Chat(backupsOffState(), backups = projectBackups)
+    }
+
+    /** A project chat whose project can be opened: the banner's Project settings shows. */
+    private val projectBackups = ChatBackups(choice = null, set = {}, onEditProject = {})
+
+    private fun backupsOffState(): ChatUiState {
+        val limit = dev.locus.core.model.BackupLimit(dev.locus.core.model.BackupUse.NONE, byChat = false)
+        val message = "Anthropic: your credit balance is too low to use the API (HTTP 402)."
+        val failure = RunFailure(
+            provider = "Anthropic", model = "claude-opus-5-5", httpStatus = 402, errorCode = "billing_error", requestId = null, responseId = null,
+            at = Fx.T0, rawBody = null, kind = LlmFailure.QUOTA, cause = LikelyCause.USAGE_LIMIT, backupLimit = limit,
+        )
+        return Fx.state(
+            Fx.conversation + ChatItem.User("u3", "Now write a test for it"),
+            title = "Debounce a search field",
+            run = RunState(error = message + dev.locus.core.model.BackupLimit.SEPARATOR + limit.english, failure = failure),
+        )
     }
 
     /** A Qwen-style model answering twice with only its reasoning (#494): both thoughts, the failure, Try again. */
