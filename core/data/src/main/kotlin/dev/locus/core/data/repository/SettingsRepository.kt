@@ -366,6 +366,9 @@ class SettingsRepository @Inject constructor(
     suspend fun setHelperTimeoutMinutes(minutes: Int) =
         store.updateData { it.copy(helperTimeoutMinutes = dev.locus.core.model.HelperTimeLimit.normalized(minutes)) }
 
+    /** How long a coding agent works on without the phone, in hours; 0: Off (see [dev.locus.core.model.AppSettings.agentAwayHours]). */
+    suspend fun setAgentAwayHours(hours: Int) = store.updateData { it.copy(agentAwayHours = dev.locus.core.model.AgentAwayLimit.normalized(hours)) }
+
     /** Stars or unstars a model in the model sheet. */
     suspend fun toggleFavoriteModel(ref: ModelRef) = store.updateData { it.copy(favoriteModels = ModelRefs.toggle(it.favoriteModels, ref.normalized())) }
 
