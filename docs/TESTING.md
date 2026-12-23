@@ -68,8 +68,9 @@ for that. Both watch a chat that follows the end of a reply:
   there: real frame times, the keyboard, a real model's pace. Run it before each release, and after a change to
   the parts above. Record a chat, at the phone's highest frame rate, while a long reply with headings, a list, a
   table and a code block streams; don't scroll by hand. Then run
-  `python3 tools/smoothness/check_recording.py recording.mp4` (needs `ffmpeg`). It lists backward jumps and
-  blinks with their times and exits with 0 (pass), 1 (fail) or 2 (couldn't check). Look at the recording at each
+  `python3 tools/smoothness/check_recording.py recording.mp4` (needs `ffmpeg` 5.1 or newer). It lists backward jumps and
+  blinks with their times and exits with 0 (pass), 1 (fail) or 2 (couldn't check). A pass can name times it couldn't
+  judge: look at those too. Look at the recording at each
   time it lists: two lines drawn over each other for a frame can be reported as a blink, and a recolouring of
   only a word or two can be missed. Never commit a recording. The tool's own tests are in
   `tools/test_smoothness.py`.

@@ -28,8 +28,12 @@ Usage: tools/smoothness/check_recording.py VIDEO [--from S] [--to S] [--crop TOP
   --max-back F         largest backward jump allowed, as a fraction of the frame height
   --max-unjudged F     largest share of changes of picture whose motion may stay unjudged
   --json               print the findings as JSON instead of the report
-Exit codes: 0 pass, 1 fail, 2 can't check (no ffmpeg, unreadable file, too few frames, nothing
-moved, or too much unjudged). Python standard library only; needs ffmpeg and ffprobe on PATH.
+Exit codes: 0 pass, 1 fail (the check found a fault), 2 can't check (no ffmpeg, unreadable file,
+too few frames, nothing moved, too much unjudged, or an unexpected error). A pass with some changes
+left unjudged says so on the last line (JSON: "look_at"), because a jump could hide there. With
+--json a can't-check also prints {"result": "CAN'T CHECK", "problem": ...} to stdout; the message
+itself goes to stderr. Python standard library only; needs ffmpeg 5.1 or newer (for -fps_mode) and
+ffprobe on PATH.
 """
 import argparse
 import json
@@ -119,6 +123,8 @@ DOCK_MOVED = 0.3
 # body text) is plainly visible, and is well above the 1-5 px that estimation noise adds up to
 # over a slide. Up to 10% of changed frames may stay unjudged, mostly the frame of a big jump
 # where new text and a gap fill most of the screen; above that, too much could hide a fault.
+# Below the limit a fault could still hide in an unjudged change, so a pass with unjudged changes
+# says where to look (result["look_at"], the last line of the report).
 MAX_BACK = 0.01
 MAX_UNJUDGED = 0.1
 
@@ -511,6 +517,7 @@ def verdict(result, grid, max_back=MAX_BACK, max_unjudged=MAX_UNJUDGED):
     result["faults"], result["problems"] = faults, problems
     code = 1 if faults else (2 if problems else 0)
     result["result"] = ("PASS", "FAIL", "CAN'T CHECK")[code]
+    result["look_at"] = _ranges(result["unjudged"]) if code == 0 else []
     return code
 
 
@@ -562,7 +569,13 @@ def report(name, result, grid, limit=30):
                  f"no blinks (areas shown at most {lim['blink_max_ms']} ms); "
                  f"unjudged at most {lim['max_unjudged'] * 100:g}% of changes")
     why = "; ".join(result["faults"] + result["problems"])
-    lines.append(f"{result['result']}{': ' + why if why else ''}")
+    if result.get("look_at"):
+        rs = result["look_at"]
+        shown = ", ".join(f"{a:.3f}" if a == b else f"{a:.3f}-{b:.3f}" for a, b in rs[:limit])
+        lines.append(f"PASS, but look at the recording at {shown}{' ...' if len(rs) > limit else ''} s: "
+                     "the motion there couldn't be judged")
+    else:
+        lines.append(f"{result['result']}{': ' + why if why else ''}")
     return lines
 
 
@@ -572,20 +585,40 @@ class CantCheck(Exception):
 
 def _probe(path):
     """Width and height of the first video stream as shown (after rotation)."""
-    out = subprocess.run(
-        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-         "stream=width,height:stream_side_data=rotation", "-of", "json", path],
-        capture_output=True, text=True)
+    try:
+        out = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+             "stream=width,height:stream_side_data=rotation", "-of", "json", path],
+            capture_output=True, text=True)
+    except OSError as e:
+        raise CantCheck(f"cannot run ffprobe: {e}")
     if out.returncode != 0:
         lines = out.stderr.strip().splitlines()
         raise CantCheck(f"ffprobe cannot read {path}" + (f": {lines[-1]}" if lines else ""))
-    streams = json.loads(out.stdout).get("streams") or []
-    if not streams or not streams[0].get("width"):
-        raise CantCheck(f"no video stream in {path}")
-    st = streams[0]
-    w, h = int(st["width"]), int(st["height"])
-    rot = next((int(d["rotation"]) for d in st.get("side_data_list", []) if "rotation" in d), 0)
+    try:
+        streams = json.loads(out.stdout).get("streams") or []
+        if not streams or not streams[0].get("width"):
+            raise CantCheck(f"no video stream in {path}")
+        st = streams[0]
+        w, h = int(st["width"]), int(st["height"])
+        rot = next((int(d["rotation"]) for d in st.get("side_data_list", []) if "rotation" in d), 0)
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        raise CantCheck(f"ffprobe gave output that can't be understood for {path} "
+                        f"({type(e).__name__}: {e})")
     return (h, w) if rot % 180 else (w, h)
+
+
+_ERROR_WORDS = re.compile(r"error|unrecogni[sz]ed|invalid|no such|not found|failed|unknown|cannot|unable|"
+                          r"does not|not supported|permission", re.I)
+_NOISE = re.compile(r"^(frame=|size=|video:|Press |\[out#|\[vost#)|Parsed_showinfo|^\s*$")
+
+
+def ffmpeg_error(lines):
+    """The line of ffmpeg's stderr that says what went wrong, skipping progress and other noise."""
+    clean = [part.strip() for line in lines for part in line.split("\r")
+             if part.strip() and not _NOISE.search(part.strip())]
+    errors = [line for line in clean if _ERROR_WORDS.search(line)]
+    return (errors or clean or ["no message"])[-1]
 
 
 def read_video(path, crop, start=None, end=None):
@@ -597,7 +630,7 @@ def read_video(path, crop, start=None, end=None):
     px_per_row = (height - top) / total
     rows = min(total, max(8, round((crop[1] * height - top) / px_per_row)))
     grid = Grid(rows, COLS, top, px_per_row, height, total - rows)
-    cmd = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "info"]
+    cmd = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "info", "-nostats"]
     if start is not None:
         cmd += ["-ss", str(start)]
     if end is not None:
@@ -620,7 +653,7 @@ def read_video(path, crop, start=None, end=None):
                     if m:
                         times.append(float(m.group(1)))
                     else:
-                        tail[:] = (tail + [line.decode(errors="replace").rstrip()])[-5:]
+                        tail[:] = (tail + [line.decode(errors="replace").rstrip()])[-40:]
                     ready.notify()
             with ready:
                 done.append(True)
@@ -648,7 +681,9 @@ def read_video(path, crop, start=None, end=None):
             proc.wait()
             reader.join()
         if proc.returncode != 0:
-            raise CantCheck(f"ffmpeg failed on {path}: {' '.join(tail[-2:])}")
+            msg = ffmpeg_error(tail)
+            hint = " (ffmpeg 5.1 or newer is needed)" if "fps_mode" in msg else ""
+            raise CantCheck(f"ffmpeg failed on {path}: {msg}{hint}")
 
     return grid, frames()
 
@@ -684,24 +719,48 @@ def main(argv):
         p.error("--to must be after --from")
 
     try:
-        for tool in ("ffmpeg", "ffprobe"):
-            if shutil.which(tool) is None:
-                raise CantCheck(f"{tool} not found on PATH")
-        if not os.path.isfile(args.video):
-            raise CantCheck(f"no such file: {args.video}")
-        grid, frames = read_video(args.video, args.crop, args.start, args.end)
-        ignore = [(int((a * grid.height - grid.top_px) // grid.px_per_row),
-                   int(-(-(b * grid.height - grid.top_px) // grid.px_per_row))) for a, b in args.ignore]
-        result = analyse(frames, grid, ignore)
-    except CantCheck as e:
-        print(f"check_recording: can't check: {e}")
+        return _run(args)
+    except BrokenPipeError:
+        # The reader of our output went away. Point stdout at /dev/null so closing it at exit is quiet.
+        try:
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        except (OSError, ValueError):
+            pass
+        print("check_recording: output closed before the report was written", file=sys.stderr)
         return 2
+    except CantCheck as e:
+        return _cant_check(str(e), args.json)
+    except Exception as e:  # anything unexpected is not "failed the check": exit 2, not a traceback
+        return _cant_check(f"unexpected error: {type(e).__name__}: {e}", args.json)
+
+
+def _cant_check(problem, as_json):
+    print(f"check_recording: can't check: {problem}", file=sys.stderr)
+    if as_json:
+        try:
+            print(json.dumps({"result": "CAN'T CHECK", "problem": problem}, indent=2))
+        except BrokenPipeError:
+            pass
+    return 2
+
+
+def _run(args):
+    for tool in ("ffmpeg", "ffprobe"):
+        if shutil.which(tool) is None:
+            raise CantCheck(f"{tool} not found on PATH")
+    if not os.path.isfile(args.video):
+        raise CantCheck(f"no such file: {args.video}")
+    grid, frames = read_video(args.video, args.crop, args.start, args.end)
+    ignore = [(int((a * grid.height - grid.top_px) // grid.px_per_row),
+               int(-(-(b * grid.height - grid.top_px) // grid.px_per_row))) for a, b in args.ignore]
+    result = analyse(frames, grid, ignore)
     code = verdict(result, grid, args.max_back, args.max_unjudged)
     if args.json:
         out = {k: v for k, v in result.items() if k != "moves"}
         out["video"] = args.video
         out["first"], out["last"] = (None if t is None else round(t, 3) for t in (result["first"], result["last"]))
         out["unjudged"] = [round(t, 3) for t in result["unjudged"]]
+        out["look_at"] = [{"from": round(a, 3), "to": round(b, 3)} for a, b in result["look_at"]]
         out["blinks"] = [{"t": round(t, 3), "y_px": [round(grid.y_px(r0)), round(grid.y_px(r1))], "kind": kind,
                           "shown_ms": round(shown * 1000), "bands": bands}
                          for t, r0, r1, kind, shown, bands in result["blinks"]]

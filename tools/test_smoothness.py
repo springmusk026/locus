@@ -269,15 +269,20 @@ class VerdictTest(unittest.TestCase):
 
 class MainTest(unittest.TestCase):
     def run_main(self, *args, frames=None):
-        out = io.StringIO()
+        code, out, _ = self.run_main_err(*args, frames=frames)
+        return code, out
+
+    def run_main_err(self, *args, frames=None):
+        out, err = io.StringIO(), io.StringIO()
         with contextlib.ExitStack() as stack:
             stack.enter_context(contextlib.redirect_stdout(out))
+            stack.enter_context(contextlib.redirect_stderr(err))
             if frames is not None:
                 stack.enter_context(mock.patch.object(cr, "read_video", return_value=(GRID, iter(frames))))
                 stack.enter_context(mock.patch.object(cr.os.path, "isfile", return_value=True))
                 stack.enter_context(mock.patch.object(cr.shutil, "which", return_value="/bin/true"))
             code = cr.main(list(args))
-        return code, out.getvalue()
+        return code, out.getvalue(), err.getvalue()
 
     def test_report_pass(self):
         code, out = self.run_main("v.mp4", frames=recording(steady(60)))
@@ -321,16 +326,74 @@ class MainTest(unittest.TestCase):
         self.assertIn("at most 312 px (20% of the height)", out)
 
     def test_cant_check(self):
-        code, out = self.run_main("/no/such/video.mp4")
+        code, out, err = self.run_main_err("/no/such/video.mp4")
         self.assertEqual(code, 2)
-        self.assertIn("can't check: no such file: /no/such/video.mp4", out)
+        self.assertIn("can't check: no such file: /no/such/video.mp4", err)
+        self.assertEqual(out, "")
         with mock.patch.object(cr.shutil, "which", return_value=None):
-            code, out = self.run_main("/no/such/video.mp4")
+            code, out, err = self.run_main_err("/no/such/video.mp4")
         self.assertEqual(code, 2)
-        self.assertIn("can't check: ffmpeg not found on PATH", out)
+        self.assertIn("can't check: ffmpeg not found on PATH", err)
         code, out = self.run_main("v.mp4", frames=recording([100.0] * 10))
         self.assertEqual(code, 2)
         self.assertTrue(out.rstrip().endswith("CAN'T CHECK: the picture never changes"), out)
+
+    def test_cant_check_json(self):
+        code, out, err = self.run_main_err("/no/such/video.mp4", "--json")
+        self.assertEqual(code, 2)
+        self.assertEqual(json.loads(out), {"result": "CAN'T CHECK", "problem": "no such file: /no/such/video.mp4"})
+        self.assertIn("can't check: no such file", err)
+
+    def test_unexpected_error_is_2_not_1(self):
+        with mock.patch.object(cr, "analyse", side_effect=KeyError("height")):
+            code, out, err = self.run_main_err("v.mp4", frames=[])
+        self.assertEqual(code, 2)
+        self.assertIn("unexpected error: KeyError", err)
+        with mock.patch.object(cr, "analyse", side_effect=RuntimeError("boom")):
+            code, out, err = self.run_main_err("v.mp4", "--json", frames=[])
+        self.assertEqual(code, 2)
+        self.assertEqual(json.loads(out)["result"], "CAN'T CHECK")
+        self.assertNotIn("Traceback", err)
+
+    def test_broken_pipe_is_2(self):
+        with mock.patch.object(cr, "report", side_effect=BrokenPipeError):
+            code, out, err = self.run_main_err("v.mp4", frames=recording(steady(60)))
+        self.assertEqual(code, 2)
+        self.assertNotIn("Traceback", err)
+
+    def test_probe_output_problems(self):
+        for text in ('{"streams": [{"width": 640}]}', "not json", '{"streams": [{"width": "x", "height": 2}]}'):
+            done = mock.Mock(returncode=0, stdout=text, stderr="")
+            with mock.patch.object(cr.subprocess, "run", return_value=done):
+                with self.assertRaises(cr.CantCheck, msg=text):
+                    cr._probe("v.mp4")
+
+    def test_pass_with_unjudged_says_where_to_look(self):
+        _, result = check(recording(steady(60)))
+        moves = [(0, 3.227, None, False), (0, 15.711, None, False), (0, 15.778, None, False)] + \
+            [(0, 20.0 + i, 5.0, False) for i in range(97)]
+        result.update({"moves": moves, "blinks": [], "frames": 100})
+        result["slides"] = []
+        with mock.patch.object(cr, "slides", return_value=[]):
+            code = cr.verdict(result, GRID)
+        self.assertEqual(code, 0)
+        self.assertEqual(result["look_at"], [[3.227, 3.227], [15.711, 15.778]])
+        self.assertEqual(cr.report("t", result, GRID)[-1], "PASS, but look at the recording at 3.227, "
+                         "15.711-15.778 s: the motion there couldn't be judged")
+
+    def test_plain_pass_has_no_look_at(self):
+        code, out = self.run_main("v.mp4", "--json", frames=recording(steady(60)))
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["look_at"], [])
+
+    def test_ffmpeg_error_line(self):
+        lines = ["frame=   10 fps=0.0 q=-0.0 size=N/A time=00:00:00.08 speed=1x    \rframe=   20 fps=0.0",
+                 "Unrecognized option 'fps_mode'.",
+                 "Error splitting the argument list: Option not found",
+                 "frame=   20 fps=0.0 q=-0.0 size=N/A speed=1x    "]
+        self.assertEqual(cr.ffmpeg_error(lines), "Error splitting the argument list: Option not found")
+        self.assertEqual(cr.ffmpeg_error(["frame=1 fps=0", "something odd"]), "something odd")
+        self.assertEqual(cr.ffmpeg_error([]), "no message")
 
     def test_bad_options(self):
         for args in (["v", "--crop", "0.5:0.2"], ["v", "--max-back", "nan"], ["v", "--from", "5", "--to", "2"]):
