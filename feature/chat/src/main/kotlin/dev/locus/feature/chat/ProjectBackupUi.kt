@@ -30,24 +30,22 @@ import dev.locus.core.model.SettingsDestination
 internal fun ProjectBackupRow(use: BackupUse, noBackups: Boolean, onPick: (BackupUse) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     val label = stringResource(use.labelRes)
-    Column {
-        CardGroup {
-            ListRow(
-                title = stringResource(R.string.chat_projecteditor_backups_row),
-                subtitle = if (noBackups) listOf(label, stringResource(R.string.chat_backup_none_set)).joinToString("\n") else label,
-                titleMaxLines = 2,
-                subtitleMaxLines = 4,
-                leading = { Icon(LocusIcons.Regenerate, null) },
-                trailing = { Icon(LocusIcons.ChevronRight, null) },
-                onClick = { open = true },
-            )
-        }
-        if (open) {
-            LocusSheet(title = stringResource(R.string.chat_projecteditor_backups), subtitle = stringResource(R.string.chat_projecteditor_backups_subtitle), onDismiss = { open = false }) {
-                BackupUseRows(selected = use, onPick = { onPick(it); open = false })
-                if (noBackups) SettingsLink(SettingsDestination.Models, Modifier.padding(top = Spacing.sm), hint = stringResource(R.string.chat_backup_none_set))
-                SectionNote(stringResource(R.string.chat_backup_keys_note), Modifier.padding(top = Spacing.sm))
-            }
+    CardGroup {
+        ListRow(
+            title = stringResource(R.string.chat_projecteditor_backups_row),
+            subtitle = if (noBackups) listOf(label, stringResource(R.string.chat_backup_none_set)).joinToString("\n") else label,
+            titleMaxLines = 2,
+            subtitleMaxLines = 4,
+            leading = { Icon(LocusIcons.Regenerate, null) },
+            trailing = { Icon(LocusIcons.ChevronRight, null) },
+            onClick = { open = true },
+        )
+    }
+    if (open) {
+        LocusSheet(title = stringResource(R.string.chat_projecteditor_backups), subtitle = stringResource(R.string.chat_projecteditor_backups_subtitle), onDismiss = { open = false }) {
+            BackupUseRows(selected = use, onPick = { onPick(it); open = false })
+            if (noBackups) SettingsLink(SettingsDestination.Models, Modifier.padding(top = Spacing.sm), hint = stringResource(R.string.chat_backup_none_set))
+            SectionNote(stringResource(R.string.chat_backup_keys_note), Modifier.padding(top = Spacing.sm))
         }
     }
 }
@@ -55,6 +53,8 @@ internal fun ProjectBackupRow(use: BackupUse, noBackups: Boolean, onPick: (Backu
 /** What the editor says under the row: when it applies, and that a chat can narrow it; with nothing set up, where to add backups. */
 @Composable
 internal fun ProjectBackupNote(noBackups: Boolean) {
-    SectionNote(stringResource(R.string.chat_projecteditor_backups_note), Modifier.padding(top = Spacing.sm))
-    if (noBackups) SettingsLink(SettingsDestination.Models, Modifier.padding(top = Spacing.xs))
+    Column {
+        SectionNote(stringResource(R.string.chat_projecteditor_backups_note), Modifier.padding(top = Spacing.sm))
+        if (noBackups) SettingsLink(SettingsDestination.Models, Modifier.padding(top = Spacing.xs))
+    }
 }

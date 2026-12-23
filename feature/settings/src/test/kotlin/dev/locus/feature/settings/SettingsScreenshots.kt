@@ -752,7 +752,7 @@ class SettingsScreenshots : ScreenshotTest() {
         privacyMap(settings, { false }, PrivacyExtras(), null, now).providers.first { it.fallback }
     }
 
-    @Test fun privacyBackupScopes() = snap("settings-privacy-backup-scopes", heightDp = 260) {
+    @Test fun privacyBackupScopes() = snap("settings-privacy-backup-scopes", heightDp = 420) {
         androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
             dev.locus.core.designsystem.CardGroup { ProviderDestinationRow(backupScopesRow, onClick = {}) }
         }
@@ -760,7 +760,7 @@ class SettingsScreenshots : ScreenshotTest() {
 
     @Test
     @org.robolectric.annotation.Config(qualifiers = "+es")
-    fun privacyBackupScopesSpanish() = snap("settings-privacy-backup-scopes-es", heightDp = 260) {
+    fun privacyBackupScopesSpanish() = snap("settings-privacy-backup-scopes-es", heightDp = 420) {
         androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
             dev.locus.core.designsystem.CardGroup { ProviderDestinationRow(backupScopesRow, onClick = {}) }
         }
