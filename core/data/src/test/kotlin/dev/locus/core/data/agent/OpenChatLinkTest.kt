@@ -42,4 +42,9 @@ class OpenChatLinkTest {
         assertEquals("locus://signed-in", LoopbackRedirect.returnUri("dev.locus"))
         assertEquals("locus-debug://signed-in", LoopbackRedirect.returnUri("dev.locus.debug"))
     }
+
+    @Test
+    fun `the check app returns from a browser sign-in to its own scheme, not Locus's or Locus Debug's`() {
+        assertEquals("locus-check://signed-in", LoopbackRedirect.returnUri("dev.locus.check"))
+    }
 }
