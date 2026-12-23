@@ -260,10 +260,10 @@ With several devices connected, every one runs the suite; set `ANDROID_SERIAL` t
 | `EarlyBroadcastTest` | A broadcast to a Hilt receiver before any test has built the graph is dropped instead of ending the run (#862; see [How it's built](#how-its-built)). |
 | `StoreScreenshotsTest` | Not a check: takes the README and store screenshots from demo content, and only with `-Pandroid.testInstrumentationRunnerArguments.storeScreenshots=true` (skipped otherwise). See [docs/screenshots/README.md](screenshots/README.md). |
 
-**Where it has run.** Only on the CI emulator (API 35, x86_64). It last ran in full there on
-2026-12-04 and before that on 2 to 6 November; the other nightly runs since 7 November that got as far
-as the emulator took too short a time to have run it, and the reports that still exist say 0 tests
-(#862). `StoreScreenshotsTest` has also run on a phone; nothing records the other classes running on one.
+**Where it has run.** Only on the CI emulator (API 35, x86_64): all 39 tests passed there on
+2026-12-23. Between 7 November and that day it ran in full once, on 2026-12-04; the other nightly runs
+that got as far as the emulator were too short to have run it, and the reports that still exist say 0
+tests (#862). `StoreScreenshotsTest` has also run on a phone; nothing records the other classes running on one.
 Most likely to need adjusting on a given phone: `ApprovalTest.allowFromTheNotification`
 (it drives SystemUI's shade, whose layout differs by manufacturer), `LifecycleTest`'s rotation
 (phones that ignore a forced orientation), and `RestoreTest.c_`/`d_` (they rely on Android enforcing
