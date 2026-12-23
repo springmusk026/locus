@@ -137,7 +137,6 @@ class FakeDatabase {
     /** Leaf rows [MessageDao.activeLeaves] returned (each one is decoded by startup recovery). */
     var leafRowReads = 0
 
-    /** Rows for assertions. */
     /** Runs before each transcript read ([MessageDao.tree]) with its chat's id: a test holds one read here. */
     @Volatile var beforeTreeRead: suspend (String) -> Unit = {}
 
@@ -147,6 +146,7 @@ class FakeDatabase {
      */
     @Volatile var beforeLeafInsert: suspend (MessageEntity) -> Unit = {}
 
+    /** Rows for assertions. */
     val conversationRows: List<ConversationEntity> get() = tables.value.conversations.values.toList()
     val messageRows: List<MessageEntity> get() = tables.value.messages
     val auditRows: List<AuditEntity> get() = tables.value.audit

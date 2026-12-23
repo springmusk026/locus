@@ -439,6 +439,7 @@ class HelperReportsRestartTest {
     fun `a helper continued with agent_send drops its earlier report, so a restart doesn't pose it as the answer`() = runTest {
         val scope = ownScope()
         val g = TestGraph(scope, settings, root = root)
+        val chat = g.conversations.create(ScriptedProvider.config.id).id
         g.http = { request ->
             if (request.url.host != "llm.test") {
                 respond("", HttpStatusCode.NotFound)
@@ -449,7 +450,8 @@ class HelperReportsRestartTest {
                     FOLLOW_UP in sent -> awaitCancellation()
                     "\"tool_call_id\":\"s1\"" in sent -> {
                         val helper = helperIn(sent)
-                        while (g.subagents.engine.states.value[helper]?.status == SubagentStatus.RUNNING) kotlinx.coroutines.delay(10)
+                        // Until its report is there to collect; no delay, which runCurrent wouldn't pass.
+                        while (!g.subagents.engine.hasUncollected(chat)) kotlinx.coroutines.yield()
                         sse(sendTo(helper, background = false))
                     }
                     RIDDLE in sent -> sse(ScriptedProvider.text("Finding: 42."))
@@ -457,7 +459,6 @@ class HelperReportsRestartTest {
                 }
             }
         }
-        val chat = g.conversations.create(ScriptedProvider.config.id).id
         g.runner
         runCurrent()
         g.runner.send(chat, "solve the riddle")
@@ -468,6 +469,8 @@ class HelperReportsRestartTest {
         assertFalse(record.exists(), "its earlier report is no longer the one to deliver")
         scope.cancel()
         runCurrent()
+        // Cancelling its scope lets the helper save that it was cancelled; a killed process leaves it running.
+        g.conversations.setHelperStatus(helper, SubagentStatus.RUNNING)
 
         val again = startAgain(Died(g.database, chat, helper, record, g))
         again.runner

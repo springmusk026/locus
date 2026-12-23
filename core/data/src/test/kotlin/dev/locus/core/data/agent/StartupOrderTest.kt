@@ -174,9 +174,10 @@ class StartupOrderTest {
             if (request.url.host != "llm.test") {
                 respond("", HttpStatusCode.NotFound)
             } else {
-                // The first request is the summary before the turn: it takes its time.
-                if (synchronized(this@StartupOrderTest) { asked++ } == 0) summarised.await()
-                respond(ScriptedProvider.text("Noted."), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+                // The first request is the summary before the turn: it takes its time (and is long enough to count as one).
+                val summary = synchronized(this@StartupOrderTest) { asked++ } == 0
+                if (summary) summarised.await()
+                respond(ScriptedProvider.text(if (summary) "The user plans a three-day spring trip. Day 1 is by the lakeside. ".repeat(5) else "Noted."), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
             }
         }
         val chat = g.conversations.create(ScriptedProvider.config.id).id
