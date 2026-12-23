@@ -85,4 +85,39 @@ class TaskSheetStateTest {
         assertEquals(QuietHours.clock(10 * 60), "10:00")
         assertEquals(10 * 60, nextWholeHour(now.toInstant().toEpochMilli(), zone))
     }
+
+    @Test
+    fun `starting at keeps every day at 07 30 at 07 30 across both clock changes`() {
+        val zone = ZoneId.of("America/New_York")
+        fun local(runs: List<ZonedDateTime>) = runs.map { it.toLocalDateTime().toString() }
+        // The clocks go forward on Sunday 8 March: not 08:30 that day.
+        assertEquals(
+            listOf("2026-03-07T07:30", "2026-03-08T07:30", "2026-03-09T07:30"),
+            local(nextRuns(7 * 60 + 30, 24 * 60, ZonedDateTime.of(2026, 3, 6, 9, 15, 0, 0, zone))),
+        )
+        // They go back on Sunday 1 November: not 06:30 that day.
+        assertEquals(
+            listOf("2026-10-31T07:30", "2026-11-01T07:30", "2026-11-02T07:30"),
+            local(nextRuns(7 * 60 + 30, 24 * 60, ZonedDateTime.of(2026, 10, 30, 9, 15, 0, 0, zone))),
+        )
+        // Weekly from Friday: the next two Fridays at 07:30, the change in between.
+        assertEquals(
+            listOf("2026-03-06T07:30", "2026-03-13T07:30", "2026-03-20T07:30"),
+            local(nextRuns(7 * 60 + 30, 7 * 24 * 60, ZonedDateTime.of(2026, 3, 6, 6, 0, 0, 0, zone))),
+        )
+    }
+
+    @Test
+    fun `an hourly task's first run is what saving waits for, also on the days the clocks change`() {
+        val zone = ZoneId.of("America/New_York")
+        // After the jump on 8 March, 02:30 has passed: tomorrow's 02:30, not 03:30.
+        val spring = ZonedDateTime.of(2026, 3, 8, 3, 40, 0, 0, zone)
+        val runs = nextRuns(2 * 60 + 30, 60, spring)
+        assertEquals(listOf("2026-03-09T02:30", "2026-03-09T03:30", "2026-03-09T04:30"), runs.map { it.toLocalDateTime().toString() })
+        assertEquals(runs.first(), spring.plus(java.time.Duration.ofMillis(delayUntil(2 * 60 + 30, 60, spring))))
+        // In the second 01:10 on 1 November, the second 01:30 is 20 minutes away.
+        val autumn = java.time.Instant.parse("2026-11-01T06:10:00Z").atZone(zone)
+        assertEquals(20 * 60_000L, delayUntil(60 + 30, 60, autumn))
+        assertEquals(autumn.plusMinutes(20), nextRuns(60 + 30, 60, autumn).first())
+    }
 }

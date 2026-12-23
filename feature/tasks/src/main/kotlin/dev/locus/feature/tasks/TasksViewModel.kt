@@ -18,6 +18,7 @@ import dev.locus.core.data.outbox.RetryResult
 import dev.locus.core.data.tasks.KeepRuns
 import dev.locus.core.data.tasks.RunNowStatus
 import dev.locus.core.data.tasks.TaskRepository
+import dev.locus.core.data.tasks.upcomingRuns
 import dev.locus.core.data.tasks.triggers.CalendarReader
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.model.AppSettings
@@ -56,7 +57,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Duration
-import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import javax.inject.Inject
@@ -285,24 +285,23 @@ internal val TaskDraftSaver = listSaver<TaskDraft, Any>(save = { TaskDraftState.
 /**
  * The next [count] scheduled runs of a new task: from its [firstRunAt] (minutes after midnight, the
  * next one after [now]) or straight away, then every [intervalMinutes]. What the sheet lists under
- * "Starting at", so "every day at 07:30" reads as the times it will be.
+ * "Starting at", so "every day at 07:30" reads as the times it will be: the scheduler's own times
+ * ([upcomingRuns]), so a daily task stays at 07:30 across a clock change.
  */
-internal fun nextRuns(firstRunAt: Int?, intervalMinutes: Long, now: ZonedDateTime, count: Int = 3): List<ZonedDateTime> {
-    val first = firstRunAt?.let { now.plus(Duration.ofMillis(delayUntil(it, now))) } ?: now
-    return List(count) { first.plusMinutes(intervalMinutes * it) }
-}
+internal fun nextRuns(firstRunAt: Int?, intervalMinutes: Long, now: ZonedDateTime, count: Int = 3): List<ZonedDateTime> =
+    upcomingRuns(firstRunAt, intervalMinutes, now.toInstant(), now.zone, count).map { it.atZone(now.zone) }
 
 /** Whether a period of [intervalMinutes] is whole days: what can run at a time of day. */
 internal fun runsOnDays(intervalMinutes: Long): Boolean = intervalMinutes > 0 && intervalMinutes % DAY_MINUTES == 0L
 
 private const val DAY_MINUTES = 1_440L
 
-/** How long until the next [minuteOfDay] after [now] (tomorrow's when today's has passed). */
-internal fun delayUntil(minuteOfDay: Int, now: ZonedDateTime): Long {
-    var next = now.with(LocalTime.of(minuteOfDay / 60, minuteOfDay % 60)).withSecond(0).withNano(0)
-    if (!next.isAfter(now)) next = next.plusDays(1)
-    return Duration.between(now, next).toMillis()
-}
+/**
+ * How long a new task every [intervalMinutes] waits for its first run at [minuteOfDay] after [now]: the first of
+ * [nextRuns], today's when that time is still ahead on the clock, else tomorrow's, also on a day the clocks change.
+ */
+internal fun delayUntil(minuteOfDay: Int, intervalMinutes: Long, now: ZonedDateTime): Long =
+    Duration.between(now.toInstant(), upcomingRuns(minuteOfDay, intervalMinutes, now.toInstant(), now.zone, 1).single()).toMillis()
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -487,7 +486,7 @@ class TasksViewModel @Inject constructor(
      */
     fun create(draft: TaskDraft, origin: dev.locus.core.data.tasks.TaskOrigin? = null) = mutate(UiText.Res(R.string.tasks_failure_create)) {
         val trigger = draft.toTrigger
-        val delay = if (trigger == null) draft.firstRunAt?.let { delayUntil(it, ZonedDateTime.now(zone())) } ?: 0 else 0
+        val delay = if (trigger == null) draft.firstRunAt?.let { delayUntil(it, draft.intervalMinutes, ZonedDateTime.now(zone())) } ?: 0 else 0
         val id = repository.create(draft.title, draft.prompt, draft.intervalMinutes, draft.conditions, trigger, draft.tokenToSave?.ifEmpty { null }, delay, draft.firstRunAt.takeIf { trigger == null }, draft.keepRuns, draft.notify)
         val callId = origin?.callId ?: return@mutate
         // The task exists either way: a mark that can't be written only leaves the card waiting. The marks file is read off Main.
