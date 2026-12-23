@@ -4,6 +4,7 @@ import dev.locus.core.data.tasks.RunNowRequest
 import dev.locus.core.data.tasks.RunNowState
 import dev.locus.core.data.tasks.RunNowStatus
 import dev.locus.core.data.tasks.RunReport
+import dev.locus.core.data.tasks.TaskSchedule
 import dev.locus.core.data.tasks.TaskWork
 import dev.locus.core.model.TaskConditions
 import kotlinx.coroutines.flow.Flow
@@ -131,6 +132,30 @@ class FakeTaskWork : TaskWork {
 
     /** Tasks whose Run now and event runs were cancelled with their schedule, in order. */
     val stoppedRuns = mutableListOf<String>()
+
+    /** Each run at a time of day handed on to its next one, by task id, in order. */
+    val handOffs = mutableListOf<String>()
+
+    /** Each schedule the start-up repair put back, by task id, in order. */
+    val restored = mutableListOf<String>()
+
+    // A run hands on to the next one in the same schedule: the task stays scheduled as it was.
+    override suspend fun handOff(task: TaskSchedule, workId: java.util.UUID, minuteOfDay: Int, due: Long) {
+        handOffs += task.taskId
+    }
+
+    override suspend fun missing(tasks: List<TaskSchedule>): List<TaskSchedule> = tasks.filter { !waiting(it) }
+
+    override suspend fun restore(task: TaskSchedule): Boolean {
+        if (waiting(task)) return false
+        restored += task.taskId
+        val network = task.watchNetwork
+        if (network != null) watched[task.taskId] = network else scheduled[task.taskId] = Scheduled(task.intervalMinutes, task.conditions)
+        return true
+    }
+
+    /** Whether something waits for [task]'s schedule: its watch for a polled trigger, its schedule otherwise. */
+    private fun waiting(task: TaskSchedule) = if (task.watchNetwork != null) task.taskId in watched else task.taskId in scheduled
 }
 
 private const val DAY_MINUTES = 1_440L

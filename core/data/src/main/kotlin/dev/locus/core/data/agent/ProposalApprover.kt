@@ -40,8 +40,11 @@ import java.util.UUID
 
 /** What running a proposal needs of [AgentRunner]'s chats: holding a chat's slot, and changing its [RunState]. */
 internal interface ChatSlot {
-    /** Runs [block] holding the chat's slot without showing a run; null when a run holds it. */
-    fun <T> hold(conversationId: String, block: suspend () -> T): Deferred<T>?
+    /**
+     * Runs [block] holding the chat's slot without showing a run; null when a run holds it. Its result is null, [block]
+     * not run, when a parked approval restored at startup took the chat first (#857): busy all the same.
+     */
+    fun <T> hold(conversationId: String, block: suspend () -> T): Deferred<T?>?
 
     fun update(conversationId: String, transform: (RunState) -> RunState)
 }

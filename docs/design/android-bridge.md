@@ -1,6 +1,6 @@
 # Android-native automation bridge: ways in, an intent API, phone integrations
 
-Status: shipped in 0.1.5, *not yet tried on the phone*. Roadmap: [Recommended next #7](../ROADMAP.md#recommended-next-nov-2026) and "Ways in"; research: [product P1, P2, P4, P5, P8](../research/product-platform-2026.md#p-android-platform).
+Status: shipped in 0.1.5, *not yet tried on the phone*. Roadmap: [Recommended next #7](../ROADMAP-HISTORY.md#recommended-next-nov-2026) and "Ways in"; research: [product P1, P2, P4, P5, P8](../research/product-platform-2026.md#p-android-platform).
 
 Code:
 - Ways in: `app/src/main/res/xml/shortcuts.xml`, `app/.../LaunchActions.kt`, `AskTileService.kt`, `VoiceTileService.kt`, `ProcessTextActivity` (Locus in the text-selection menu, [everyday tools](everyday-tools.md)), `ShareViewModel.kt`, `MainActivity.kt`, `PendingIntents.kt` and `AppIntents.kt` (handling, in that order: a notification's chat, a share, a launch action; the back-stack moves are in `AppNavigation.kt`, the screens' routes in `AppEntries.kt`); JVM tests in `app/src/test` (`WaysInTest`, `AskTileServiceTest`, `VoiceTileServiceTest`, `VoiceTileLockTest`, `ShareViewModelTest`, `AppIntentsTest`, `PendingIntentsTest`, `IntentsOpenOnceTest`, `AppNavigationTest`, `ScreenMovesTest`); `core/data/.../shortcuts/ChatShortcuts.kt` (dynamic and sharing shortcuts).

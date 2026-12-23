@@ -244,12 +244,12 @@ Locus 使用 Kotlin、Jetpack Compose 和 MVVM，共 26 个 Gradle 模块。
 
 近期重点，摘自 [docs/ROADMAP.md](docs/ROADMAP.md)：
 
-- **修复 11 月代码审查发现的问题**，然后对 [STATE.md](docs/STATE.md#tested-on-the-phone-vs-not-yet) 中所有标为“尚未在手机上试过”的内容进行**手机实测**，包括翻译后的界面。
-- **分发：** 待 Locus 满足 F-Droid 的项目年限要求后重新提交；Google Play 已调研，尚未开始。
-- **更多本地模型：** 更快的 GGUF 对话（保存的 KV 缓存、GPU 卸载）、GGUF 模型的图片输入，以及在支持的设备上使用 Gemini Nano。
-- **提供商：** 原生 Gemini 适配器，以及 Bedrock、Vertex 和 Azure OpenAI 接入。
-- **更难的基准测试**，让测试集能够区分当前的模型。
-- **更强的 Linux 隔离**，调研见 [Linux 隔离](docs/design/linux-isolation.md)。
+- **可靠性：** 定时任务、备份和回退在崩溃或其他应用改动文件时不丢数据，并让 Codex 能在手机上运行命令。
+- **真机检查：** 逐项验证 [STATE.md](docs/STATE.md#tested-on-the-phone-vs-not-yet) 中标为尚未在手机上试过的功能。
+- **更多控制：** 在提供商请求中加入自定义字段、使用自己的语音模型，以及其他目前缺少的小设置。
+- **启动更快，应用更小。**
+- **分发：** 先进行 Google Play 封闭测试，测试人数足够后再正式发布；等 Locus 满足时间要求后重新提交 F-Droid。
+- **更强的 Linux 隔离**，研究见 [Linux isolation](docs/design/linux-isolation.md)。
 
 ## 常见问题
 
