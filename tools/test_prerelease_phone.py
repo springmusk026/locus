@@ -306,7 +306,7 @@ class PhoneTest(unittest.TestCase):
 
     def test_a_stop_found_by_a_slow_last_read_still_fails(self):
         def last(fake):
-            fake.front, fake.delay = "com.whatsapp", 5.5  # the watcher's next read takes 5.5 s
+            fake.front, fake.delay = "com.whatsapp", 1.0  # the watcher's next read ends after the last test
             time.sleep(0.3)
             return 0, output(TESTS[3])
         self.fake.on_test[TESTS[3]] = last

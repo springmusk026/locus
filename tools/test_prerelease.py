@@ -476,6 +476,15 @@ class MatrixTest(unittest.TestCase):
         self.assertTrue(all(type(m["timeout"]) is int for m in include))
 
 
+class IgnoreTest(unittest.TestCase):
+    def test_python_bytecode_does_not_make_the_tree_dirty(self):
+        # Importing check_tests_ran writes tools/__pycache__ before a check looks at the tree: without the
+        # repo's own ignore rule every check refuses to run on a machine without a global one.
+        out = subprocess.run(["git", "-c", "core.excludesFile=/dev/null", "-C", prerelease.ROOT, "check-ignore",
+                              "tools/__pycache__/check_tests_ran.cpython-314.pyc"], stdout=subprocess.PIPE)
+        self.assertEqual(0, out.returncode)
+
+
 class WorkflowTest(unittest.TestCase):
     def setUp(self):
         with open(os.path.join(WORKFLOWS, "prerelease.yml"), encoding="utf-8") as f:
