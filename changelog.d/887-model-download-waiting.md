@@ -1,0 +1,2 @@
+### Fixed
+- **A model download says what it's doing.** Gemma 4 downloads set to wait for Wi-Fi said "Waiting for Wi-Fi" even while they were downloading; they now show how much is done, the speed and the time left. When the phone loses Wi-Fi or switches networks, a model download now says it's waiting for Wi-Fi or for a connection instead of "Paused": it's still queued, and carries on from what's already downloaded. Only your own Pause shows "Paused". After Locus restarts, a Gemma 4 download that's still queued shows as waiting. (#887)
