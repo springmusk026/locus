@@ -151,7 +151,9 @@ class SecretScrubberSeededTest {
             "glp" + "at-", "pk" + "-", "sk_" + "live_", "rk_" + "test_", "https://hooks.slack.com/" + "services/", "telegram", "jwt", "AKIA", "ASIA", "ABSK", "bedrock-api-key-",
         )
         val NAMES = listOf("password", "passwd", "api_key", "apikey", "api-key", "secret", "secret_key", "client_secret", "private_key", "token", "access_token")
-        val ANY = (0x20..0x1FFFF).filter { Character.isDefined(it) && Character.getType(it).toByte() !in setOf(Character.SURROGATE, Character.PRIVATE_USE, Character.CONTROL) }
+
+        /** Any character but `=` and `:`, which make a label of the words before them. */
+        val ANY = (0x20..0x1FFFF).filter { it != '='.code && it != ':'.code && Character.isDefined(it) && Character.getType(it).toByte() !in setOf(Character.SURROGATE, Character.PRIVATE_USE, Character.CONTROL) }
         val INVISIBLE = (0x80..0xE0FFF).filter { Character.isValidCodePoint(it) && HiddenText.isInvisible(it) }
             .let { all -> all + all.filter { it < 0xE0000 }.let { few -> few + few + few + few } }
 

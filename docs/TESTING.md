@@ -229,7 +229,7 @@ the seed, the smallest input it found, and the command that tries that seed agai
 LOCUS_SEED=876025 ./gradlew :core:data:testDebugUnitTest --rerun --tests "<class>.<test>"
 ```
 
-An input that throws, or isn't done after a minute, breaks the rule too. `LOCUS_SEEDED_TIMES=20` tries twenty times as many
+An input that throws, or isn't done after a minute, breaks the rule too. `LOCUS_SEEDED_TIMES=50` tries fifty times as many
 inputs; the pre-release check `seeded-random` does that. A bug found this way also gets a named test with its smallest input:
 the seeds give other inputs once a generator changes. On another JDK, new characters or time-zone rules can change them too.
 

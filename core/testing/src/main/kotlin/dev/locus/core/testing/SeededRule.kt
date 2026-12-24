@@ -95,7 +95,7 @@ class SeededRule<T>(
     }
 
     /** The class and method of the test that is running. */
-    private fun testName(): Pair<String, String>? = Throwable().stackTrace.firstOrNull { frame ->
+    private fun testName(): Pair<String, String>? = Thread.currentThread().stackTrace.firstOrNull { frame ->
         runCatching { Class.forName(frame.className).methods.any { it.name == frame.methodName && it.isAnnotationPresent(Test::class.java) } }.getOrDefault(false)
     }?.let { it.className to it.methodName }
 
@@ -120,6 +120,6 @@ fun <E> shorterLists(list: List<E>): Sequence<List<E>> = generateSequence(list.s
 /** [text] as printable ASCII: every other character as its UTF-16 escape, so an invisible one shows. */
 fun escaped(text: String): String = buildString {
     append('"')
-    for (c in text) if (c.code in 32..126 && c != '"' && c != '\\') append(c) else append("\\u%04X".format(c.code))
+    for (c in text) if (c in ' '..'~' && c != '"' && c != '\\') append(c) else append("\\u%04X".format(c.code))
     append('"')
 }

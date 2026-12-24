@@ -80,8 +80,11 @@ class TaskTimingSeededTest {
         }
     }
 
+    /** What is wrong once [event] has happened, or null. */
     private fun Phone.happens(plan: Plan, event: Event): String? {
         val next = when (event.what) {
+            What.CLOCK -> null.also { now = now.plus(event.amount, ChronoUnit.MINUTES) }
+            What.TRAVEL -> null.also { zone = event.zone }
             What.RUN -> {
                 now = maxOf(now, due).plus(event.amount, ChronoUnit.MINUTES)
                 sent += day
@@ -92,14 +95,17 @@ class TaskTimingSeededTest {
                 now = maxOf(now, due.minus(event.amount, ChronoUnit.MINUTES))
                 TaskTiming.resume(plan.minute, due, now, zone, plan.days)
             }
-            What.CLOCK -> return null.also { now = now.plus(event.amount, ChronoUnit.MINUTES) }
-            What.TRAVEL -> return null.also { zone = event.zone }
         }
+        return next?.let { scheduled(plan, it, edited = event.what == What.EDIT) }
+    }
+
+    /** Takes [next] as the run that waits, after a run or an edit; what is wrong with it, or null. */
+    private fun Phone.scheduled(plan: Plan, next: Instant, edited: Boolean): String? {
         val from = day
-        val stays = event.what == What.EDIT && due.isAfter(now)
+        val stays = edited && due.isAfter(now)
         return wrong(plan, next) { if (stays) it == from else it.isAfter(from) && ChronoUnit.DAYS.between(from, it) % plan.days == 0L }.also {
             // The run whose time came is on its way: an edit then doesn't send it again.
-            if (event.what == What.EDIT && !stays) sent += from
+            if (edited && !stays) sent += from
             day = plannedDay(plan.minute, next, zone)
             due = next
         }
@@ -133,7 +139,8 @@ class TaskTimingSeededTest {
     fun `quiet hours end at the next such time on the clock`() = rule(20_000, listOf(What.RUN)).holds { plan ->
         val end = TaskTiming.nextOnClock(plan.minute, plan.start, plan.zone)
         val clock = end.atZone(plan.zone)
-        val skipped = expected(clock.toLocalDate(), plan.minute, plan.zone) == end
+        // Moved past a skipped hour, also from 23:30 to 00:30 of the next day.
+        val skipped = listOf(0L, 1L).any { expected(clock.toLocalDate().minusDays(it), plan.minute, plan.zone) == end }
         when {
             !end.isAfter(plan.start) -> "it is over already: $end"
             // A day, and the most a clock change adds.
