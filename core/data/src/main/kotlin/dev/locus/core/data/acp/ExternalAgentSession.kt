@@ -368,7 +368,11 @@ class ExternalAgentSession(
             scope.launch { reconnect.halt() }
         } else if (phase is ExternalPhase.Connecting || (_state.value.queued != null && phase !is ExternalPhase.Working)) {
             _state.update { it.queuedUnsent().holdQueue() }
-            reconnect.control { shutdown() }
+            reconnect.control {
+                shutdown()
+                // Stopped before its program ran: there was no client whose end says so.
+                _state.update { if (it.connecting && !it.reconnecting) it.copy(phase = ExternalPhase.Offline()) else it }
+            }
             return
         }
         if (phase !is ExternalPhase.Working || phase.stopping) return
@@ -637,16 +641,15 @@ class ExternalAgentSession(
     /**
      * The message that waited for the session, and the ones queued after it, as one prompt: its bubble is in the
      * transcript already, theirs join it. It waited because the user sent it (or Retry, or a sign-in that interrupted
-     * it), so a queue held back meanwhile (the reconnect for the sign-in stopped the agent) goes with it.
+     * it), so a queue held back meanwhile (the reconnect for the sign-in stopped the agent) goes with it. The start and
+     * [afterStart] may both come for it: [takeWaiting] gives it to one, and what's sent meanwhile queues behind it.
      */
     private fun sendWaiting() {
-        val first = _state.value.queued ?: return
-        var blocks = emptyList<AcpPromptBlock>()
-        var waiting: ExternalUnsent? = null
-        _state.update { s -> s.withWaiting().let { (after, w) -> waiting = w; blocks = s.queuedBlocks + w?.blocks.orEmpty(); after } }
-        waiting?.let { w -> outgoing = outgoing?.then(w) }
+        if (client == null) return
+        val (prompt, blocks, joined) = _state.takeWaiting(clock) ?: return
+        joined?.let { w -> outgoing = outgoing?.then(w) }
         outbox.save()
-        runPrompt(listOfNotNull(first, waiting?.wire).filter { it.isNotEmpty() }.joinToString("\n\n"), blocks)
+        runPrompt(prompt, blocks)
     }
 
     /**

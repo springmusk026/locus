@@ -5,10 +5,12 @@ import dev.locus.core.data.acp.FakeAcpAgent.Companion.params
 import dev.locus.core.data.acp.FakeAcpAgent.Companion.text
 import dev.locus.core.data.ssh.SshRefusedException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -19,6 +21,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Test
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -57,6 +60,7 @@ class ExternalSendRaceTest {
         vararg plan: Launch,
         where: ExternalWhere = ExternalWhere.Ssh("h1", "build", "/home/me/app"),
         clock: () -> Long = { 0L },
+        parent: CoroutineScope = backgroundScope,
         configure: (FakeAcpAgent) -> Unit = {},
     ): Chat {
         val agents = mutableListOf<FakeAcpAgent>()
@@ -77,7 +81,7 @@ class ExternalSendRaceTest {
             },
             store = Store,
             files = null,
-            parent = backgroundScope,
+            parent = parent,
             clock = clock,
             persistDelayMs = 10,
             linkTimings = ExternalLinkTimings(now = { testScheduler.currentTime }),
@@ -90,6 +94,28 @@ class ExternalSendRaceTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             c.session.state.first(now)
             c.session.send(text)
+        }
+    }
+
+    /** Runs everything as [real] does, but keeps back the coroutines launched while [holding] until [release]. */
+    private class Holding(private val real: CoroutineDispatcher) : CoroutineDispatcher() {
+        var holding = false
+        private val held = mutableListOf<Pair<CoroutineContext, Runnable>>()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (holding) held += context to block else real.dispatch(context, block)
+        }
+
+        fun release() = held.toList().also { held.clear() }.forEach { (context, block) -> real.dispatch(context, block) }
+    }
+
+    /** A message's one file, which calls [read] once it's read: the session reads it inside the update that takes the message. */
+    private class ReadFile(var read: (() -> Unit)? = null) : AbstractList<AcpPromptBlock>() {
+        override val size = 1
+        override fun get(index: Int): AcpPromptBlock = AcpPromptBlock.Text("file")
+        override fun iterator(): Iterator<AcpPromptBlock> {
+            read?.also { read = null }?.invoke()
+            return super.iterator()
         }
     }
 
@@ -197,5 +223,58 @@ class ExternalSendRaceTest {
         assertEquals(listOf("Read this"), c.prompts)
         assertEquals(1, c.agents.size)
         assertEquals(2, c.launches())
+    }
+
+    @Test
+    fun `a message two starts could take goes once`() = runTest {
+        val holding = Holding(StandardTestDispatcher(testScheduler))
+        val c = chat(Launch.REFUSED, Launch.OPENS, parent = CoroutineScope(backgroundScope.coroutineContext + holding))
+        val file = ReadFile()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            c.session.state.first(refused)
+            // What follows the refused start for the message is kept back until the next start takes it.
+            holding.holding = true
+            c.session.send("Read this", file, emptyList())
+            holding.holding = false
+            c.session.state.first { it.phase == ExternalPhase.Ready }
+            file.read = {
+                holding.release()
+                testScheduler.runCurrent()
+            }
+        }
+        c.session.connectOnOpen()
+        settle()
+        assertEquals("Read this", c.state.queued)
+        c.session.reconnect()
+        settle()
+        assertNull(file.read, "the other one came in between")
+        assertEquals(listOf("Read this|file"), c.prompts)
+        assertNull(c.state.queued)
+        assertEquals(1, c.state.transcript.items.count { it is ExternalItem.User })
+    }
+
+    @Test
+    fun `Stop while the agent's program is starting leaves the chat stopped, not starting`() = runTest {
+        val c = chat(Launch.HANGS, Launch.OPENS)
+        c.session.connect()
+        settle()
+        assertIs<ExternalPhase.Connecting>(c.state.phase)
+        c.session.stop()
+        settle()
+        assertEquals<ExternalPhase>(ExternalPhase.Offline(), c.state.phase)
+    }
+
+    @Test
+    fun `Stop while the agent's program is starting for a message says the message wasn't sent`() = runTest {
+        val c = chat(Launch.HANGS, Launch.OPENS)
+        c.session.send("Read this")
+        settle()
+        c.session.stop()
+        settle()
+        assertEquals<ExternalPhase>(ExternalPhase.Offline(), c.state.phase)
+        assertEquals("Read this", c.state.unsent?.text)
+        c.session.resend()
+        settle()
+        assertEquals(listOf("Read this"), c.prompts)
     }
 }
