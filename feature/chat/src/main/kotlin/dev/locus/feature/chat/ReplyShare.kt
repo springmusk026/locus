@@ -41,6 +41,12 @@ internal object ReplyShare {
     /** The reply as shared text: redacted with [scrubber] (the vault's, when shared) and trimmed. */
     fun markdown(text: String, scrubber: SecretScrubber = ChatExport.PATTERNS_ONLY): String = ChatExport.redactTokens(text, scrubber).trim()
 
+    /**
+     * [markdown] as it is shared: under a line in italics ([note]) that says an AI wrote it. First, so an unclosed fence
+     * in the reply can't swallow it, as in what the agent sends (docs/design/ai-marks.md).
+     */
+    fun shared(text: String, note: String, scrubber: SecretScrubber = ChatExport.PATTERNS_ONLY): String = "_${note}_\n\n" + markdown(text, scrubber)
+
     /** [forImage] with the scrubber's patterns only, for tests and previews. */
     fun forImage(text: String, placeholder: (alt: String) -> String): String = forImage(text, ChatExport.PATTERNS_ONLY, placeholder)
 
@@ -105,7 +111,7 @@ internal object ReplyShare {
  */
 internal suspend fun shareReplyMarkdown(context: Context, text: String, feedback: LocusFeedback) {
     val scrubber = exportScrubber(context)
-    val md = withContext(Dispatchers.Default) { ReplyShare.markdown(text, scrubber) }
+    val md = withContext(Dispatchers.Default) { ReplyShare.shared(text, context.getString(R.string.chat_share_reply_footer), scrubber) }
     val primary = Intent(Intent.ACTION_SEND).setType("text/markdown").putExtra(Intent.EXTRA_TEXT, md)
     val plain = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, md)
     val chooser = Intent.createChooser(primary, null).putExtra(Intent.EXTRA_ALTERNATE_INTENTS, arrayOf(plain))

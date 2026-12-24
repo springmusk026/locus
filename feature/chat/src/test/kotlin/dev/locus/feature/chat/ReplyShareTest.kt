@@ -84,4 +84,9 @@ class ReplyShareTest {
         assertEquals("Locus reply 2025-03-01 142530.png", ReplyShare.fileName(now, ZoneId.of("UTC")))
         assertEquals("Locus reply 2025-03-01 152530.png", ReplyShare.fileName(now, ZoneId.of("Europe/Paris")))
     }
+
+    @Test
+    fun `a reply shared as Markdown says first that an AI wrote it`() {
+        assertEquals("_Written by AI_\n\nHello.\n\n```\nopen", ReplyShare.shared(" Hello.\n\n```\nopen", "Written by AI"))
+    }
 }

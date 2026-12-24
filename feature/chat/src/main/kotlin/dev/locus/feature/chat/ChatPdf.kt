@@ -1,9 +1,12 @@
 package dev.locus.feature.chat
 
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import dev.locus.core.agent.publish.AiXmp
+import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 
 /** How a line of the PDF looks: its size, face and the space above its paragraph (all in points). */
@@ -53,7 +56,8 @@ internal object PdfLayout {
                 }
                 trimmed.isEmpty() -> flush()
                 trimmed.startsWith("# ") && out.isEmpty() -> out += PdfBlock(trimmed.removePrefix("# "), PdfStyle.Title)
-                out.size == 1 && out[0].style == PdfStyle.Title && trimmed.startsWith("_") -> out += PdfBlock(trimmed.trim('_'), PdfStyle.Meta)
+                // The date, and the line that says which turns an AI wrote.
+                out.size in 1..2 && out[0].style == PdfStyle.Title && out.last().style != PdfStyle.Speaker && trimmed.startsWith("_") -> out += PdfBlock(trimmed.trim('_'), PdfStyle.Meta)
                 SPEAKER.matches(trimmed) -> {
                     flush()
                     out += PdfBlock(trimmed.trim('*'), PdfStyle.Speaker)
@@ -157,49 +161,67 @@ internal object PdfLayout {
 
 /** Draws a chat export as an A4 PDF with Android's [PdfDocument]; code in a monospace face. */
 internal object ChatPdf {
-    private const val PAGE_WIDTH = 595
-    private const val PAGE_HEIGHT = 842
+    const val PAGE_WIDTH = 595
+    const val PAGE_HEIGHT = 842
     private const val MARGIN = 48f
     private const val FOOTER = 24f
+    private const val WIDTH = PAGE_WIDTH - 2 * MARGIN
 
-    fun write(markdown: String, out: OutputStream) {
-        val paints = PdfStyle.entries.associateWith { style ->
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                textSize = style.size
-                color = if (style == PdfStyle.Meta) Color.DKGRAY else Color.BLACK
-                typeface = when {
-                    style.mono -> Typeface.MONOSPACE
-                    style.bold -> Typeface.DEFAULT_BOLD
-                    else -> Typeface.DEFAULT
-                }
-            }
-        }
-        val codeBackground = Paint().apply { color = Color.rgb(242, 242, 242) }
-        val footer = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 8f; color = Color.GRAY }
-        val width = PAGE_WIDTH - 2 * MARGIN
-        val height = PAGE_HEIGHT - 2 * MARGIN - FOOTER
-        val pages = PdfLayout.paginate(PdfLayout.blocks(markdown), width, height) { text, style -> paints.getValue(style).measureText(text) }
+    /** Writes [markdown] to [out]; with [ai] (a model wrote part of it) the file says so to machines too ([AiXmp]). */
+    fun write(markdown: String, out: OutputStream, ai: Boolean) {
+        val pages = pages(markdown)
         val document = PdfDocument()
         try {
             pages.forEachIndexed { i, lines ->
                 val page = document.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, i + 1).create())
-                val canvas = page.canvas
-                lines.forEach { line ->
-                    val x = MARGIN + line.x
-                    val y = MARGIN + line.y
-                    if (line.style == PdfStyle.Code) {
-                        val top = y - line.style.lineHeight * 0.72f
-                        canvas.drawRect(MARGIN - 4f, top, MARGIN + width + 4f, top + line.style.lineHeight, codeBackground)
-                    }
-                    canvas.drawText(line.text, x, y, paints.getValue(line.style))
-                }
-                val label = "${i + 1} / ${pages.size}"
-                canvas.drawText(label, PAGE_WIDTH - MARGIN - footer.measureText(label), PAGE_HEIGHT - MARGIN, footer)
+                draw(page.canvas, lines, "${i + 1} / ${pages.size}")
                 document.finishPage(page)
             }
-            document.writeTo(out)
+            if (ai) {
+                val bytes = ByteArrayOutputStream()
+                document.writeTo(bytes)
+                out.write(AiXmp.pdf(bytes.toByteArray()))
+            } else {
+                document.writeTo(out)
+            }
         } finally {
             document.close()
+        }
+    }
+
+    /** The lines of each page of [markdown]. */
+    fun pages(markdown: String): List<List<PdfLine>> {
+        val paints = paints()
+        val height = PAGE_HEIGHT - 2 * MARGIN - FOOTER
+        return PdfLayout.paginate(PdfLayout.blocks(markdown), WIDTH, height) { text, style -> paints.getValue(style).measureText(text) }
+    }
+
+    /** Draws one page's [lines] on [canvas] (in points), with [label] at its foot. */
+    fun draw(canvas: Canvas, lines: List<PdfLine>, label: String) {
+        val paints = paints()
+        val codeBackground = Paint().apply { color = Color.rgb(242, 242, 242) }
+        val footer = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 8f; color = Color.GRAY }
+        lines.forEach { line ->
+            val x = MARGIN + line.x
+            val y = MARGIN + line.y
+            if (line.style == PdfStyle.Code) {
+                val top = y - line.style.lineHeight * 0.72f
+                canvas.drawRect(MARGIN - 4f, top, MARGIN + WIDTH + 4f, top + line.style.lineHeight, codeBackground)
+            }
+            canvas.drawText(line.text, x, y, paints.getValue(line.style))
+        }
+        canvas.drawText(label, PAGE_WIDTH - MARGIN - footer.measureText(label), PAGE_HEIGHT - MARGIN, footer)
+    }
+
+    private fun paints(): Map<PdfStyle, Paint> = PdfStyle.entries.associateWith { style ->
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = style.size
+            color = if (style == PdfStyle.Meta) Color.DKGRAY else Color.BLACK
+            typeface = when {
+                style.mono -> Typeface.MONOSPACE
+                style.bold -> Typeface.DEFAULT_BOLD
+                else -> Typeface.DEFAULT
+            }
         }
     }
 }
