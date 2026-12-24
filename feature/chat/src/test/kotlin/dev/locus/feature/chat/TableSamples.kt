@@ -29,5 +29,10 @@ internal object TableSamples {
     const val GROWING = "| Key | Value |\n|---|---|\n| a | 1 |\n| timeout | 30 seconds |\n| description | A sentence that is a good deal longer than anything in the rows above it |\n" +
         "| b | 2 |\n| extraordinarily | short |\n| c | Another sentence, about as long as the first one was, to fill the row |\n"
 
-    val all = listOf(ANIMALS, TWO, SHORT, SIX, LONG_FIRST, GROWING)
+    const val LONG_BOTH = "| Choice | For | Against |\n|---|---|---|\n" +
+        "| Cache | Every run after the first starts at once, and the build box downloads far less | It has to be thrown away when the lock file changes |\n" +
+        "| Mirror | No outside network | One more machine to look after, to update and to pay for, for as long as the project lives |\n" +
+        "| Neither, for now | Nothing to do | Slow |\n"
+
+    val all = listOf(ANIMALS, TWO, SHORT, SIX, LONG_FIRST, LONG_BOTH, GROWING)
 }

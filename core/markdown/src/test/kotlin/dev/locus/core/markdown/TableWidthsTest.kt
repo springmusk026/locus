@@ -106,25 +106,37 @@ class TableWidthsTest {
         for (end in 1..animals.length) {
             val now = table.read(animals.take(end)) ?: continue
             val was = before
-            if (was != null && was != now) {
+            // The first row's cells move their columns by [TableSizing.weight] too: the streamed renders check those.
+            if (was != null && was.map { it.size } != now.map { it.size }) {
                 changes++
                 assertTrue("at $end, after '${animals.take(end).takeLast(20)}'", animals[end - 1] == '|')
                 if (end > firstRowEnds + 1) now.zip(was).forEach { (n, w) -> assertTrue(n.size.line >= w.size.line && n.size.word >= w.size.word) }
             }
             before = now
         }
-        // Four cells of the first row, then "Grain", "Elephant" and "Leaves, bark and a lot of grass", longer than any above.
-        assertEquals(7, changes)
+        // The first row's two cells longer than their headers, then "Grain" (a longer word), "Elephant" and "Leaves, bark…".
+        assertEquals(5, changes)
         val whole = table.read(animals, growing = false)
         assertEquals(64.dp, whole!![0].size.line)
         assertEquals("as read all at once", Written(4).read(animals, growing = false), whole)
     }
 
     @Test
+    fun `a first cell being written widens its column a few times at most, and never narrows it`() {
+        val cell = "Needs a litter tray that is cleaned every single day and a visit to the vet once a year, or twice when it is old"
+        val table = Written(3)
+        val text = "| A | B | C |\n|---|---|---|\n| Meat and fish, some grass | 4 | $cell |"
+        val widths = (text.indexOf(cell) + 1..text.length).map { end -> columnWidths(328.dp, table.read(text.take(end))!!.map(sizing::need), sizing) }
+        val moves = widths.zipWithNext().filter { (was, now) -> was != now }
+        assertTrue("$moves", moves.size in 1..5)
+        assertTrue("$moves", moves.dropLast(1).all { (was, now) -> now[2] >= was[2] })
+    }
+
+    @Test
     fun `each cell is measured once, however many tokens a long table comes in`() {
         val table = Written(2)
         val text = "| Name | Note |\n|---|---|\n" + (1..200).joinToString("") { "| n$it | some words about $it |\n" }
-        for (end in 20..text.length step 3) table.read(text.take(end))
+        for (end in text.indexOf("| n2 ")..text.length step 3) table.read(text.take(end))
         table.read(text, growing = false)
         assertEquals(402, table.measured.size)
         assertEquals(402, table.measured.toSet().size)

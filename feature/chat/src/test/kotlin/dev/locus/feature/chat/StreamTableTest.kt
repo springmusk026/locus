@@ -11,8 +11,8 @@ import kotlin.test.assertTrue
 
 /**
  * Tables streaming into the real chat: their columns are as wide as what they hold needs, so they move as it comes. They
- * may only do so when a cell is finished, a few times in all, and nothing under or
- * above the table may move back down, while it's written or after ([SteadyStream], StreamSteadyChecks.kt).
+ * may only do so when a cell is finished or while the first row is written, a few times in all, and no text in the chat
+ * may move back down, while the table is written or after ([SteadyStream], StreamSteadyChecks.kt).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w360dp-h800dp-xhdpi")
@@ -30,6 +30,8 @@ class StreamTableTest {
 
     @Test fun `the longest column first`() = steady(TableSamples.LONG_FIRST)
 
+    @Test fun `long columns beside each other`() = steady(TableSamples.LONG_BOTH)
+
     @Test fun `rows longer than those before`() = steady(TableSamples.GROWING)
 
     private fun steady(table: String) {
@@ -46,14 +48,14 @@ class StreamTableTest {
         val moves = columnMoves(stream)
         val columns = table.lineSequence().first().count { it == '|' } - 1
         val rows = table.trim().lines().size - 2
-        assertTrue(moves.size <= columns + rows, "Columns moved ${moves.size} times:\n" + moves.joinToString("\n"))
+        assertTrue(moves.size <= 2 * columns + rows, "Columns moved ${moves.size} times:\n" + moves.joinToString("\n"))
         val wrong = moves.filterNot { it.allowed }
-        assertTrue(wrong.isEmpty(), "Columns moved while a cell was written:\n" + wrong.joinToString("\n"))
+        assertTrue(wrong.isEmpty(), "Columns moved while a cell under the first row was written:\n" + wrong.joinToString("\n"))
     }
 
     private data class Move(val frame: Int, val lefts: List<Float>, val now: List<Float>, val allowed: Boolean)
 
-    /** The frames where a header cell stood elsewhere sideways than the frame before, and whether a cell had ended just before. */
+    /** The frames where a header cell stood elsewhere sideways than the frame before, and whether a cell had ended just before or the first row was under way. */
     private fun columnMoves(frames: List<Frame>): List<Move> {
         fun header(frame: Frame) = frame.live.filter { it.kind == TextKind.CELL }.let { cells -> cells.filter { it.top == cells.first().top } }.map { it.left }
         return frames.withIndex().zipWithNext().mapNotNull { (a, b) ->
@@ -62,7 +64,7 @@ class StreamTableTest {
             if (was.isEmpty() || now.size != was.size || now == was) return@mapNotNull null
             // The stream's text reaches the screen within a tick (48 ms) or two, about 6 frames.
             val lately = b.value.streamed.removePrefix(frames[maxOf(0, b.index - 8)].streamed)
-            Move(b.index, was, now, '|' in lately)
+            Move(b.index, was, now, '|' in lately || b.value.streamed.substringAfter("---|\n", "").count { it == '\n' } == 0)
         }
     }
 }

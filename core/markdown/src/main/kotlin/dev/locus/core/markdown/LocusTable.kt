@@ -4,6 +4,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -35,6 +36,7 @@ import com.mikepenz.markdown.annotator.annotatorSettings
 import com.mikepenz.markdown.annotator.buildMarkdownAnnotatedString
 import com.mikepenz.markdown.compose.LocalMarkdownDimens
 import com.mikepenz.markdown.compose.LocalMarkdownInlineContent
+import com.mikepenz.markdown.compose.LocalMarkdownPadding
 import com.mikepenz.markdown.compose.components.MarkdownComponentModel
 import com.mikepenz.markdown.compose.elements.LocalTableRowIndex
 import com.mikepenz.markdown.compose.elements.MarkdownTable
@@ -67,7 +69,9 @@ fun LocusTable(m: MarkdownComponentModel, modifier: Modifier = Modifier, still: 
     val style = m.typography.text
     val sizing = remember(style, density) { TableSizing(textScale(style, density), CellPadding * 2) }
     val height = remember(streaming) { if (streaming) KeptHeight() else null }
-    BoxWithConstraints(if (height == null) modifier else modifier.neverShorter(height), propagateMinConstraints = true) {
+    val rows = m.node.children.size
+    val gap = LocalMarkdownPadding.current.block
+    BoxWithConstraints(if (height == null) modifier else modifier.neverShorter(height, rows, gap), propagateMinConstraints = true) {
         val widths = remember(needs, sizing, maxWidth, still) { columnWidths(maxWidth, needs.map(sizing::need), sizing, scrolls = !still) }
         val total = widths.total()
         if (still || total <= maxWidth + Stroke.hairline) {
@@ -116,15 +120,18 @@ private fun CellTable(m: MarkdownComponentModel, widths: List<Dp>, still: Boolea
 @Composable
 private fun TableCells(content: String, row: ASTNode, widths: List<Dp>, style: TextStyle, rowIndex: Int, still: Boolean) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        row.cells().take(widths.size).forEachIndexed { column, cell ->
+        val cells = row.cells()
+        widths.forEachIndexed { column, width ->
+            // A row that lacks cells, as one being written does, keeps its columns under the header's.
+            val cell = cells.getOrNull(column) ?: return@forEachIndexed Spacer(Modifier.weight(width.value))
             Box(
-                Modifier.weight(widths[column].value).padding(CellPadding).semantics {
+                Modifier.weight(width.value).padding(CellPadding).semantics {
                     if (rowIndex == 0) heading()
                     collectionItemInfo = CollectionItemInfo(rowIndex = rowIndex, rowSpan = 1, columnIndex = column, columnSpan = 1)
                 },
             ) {
                 val text = @Composable { MarkdownTableBasicText(content, cell, style, maxLines = Int.MAX_VALUE, overflow = TextOverflow.Clip) }
-                if (still) FormulasThatFit(widths[column] - CellPadding * 2, text) else text()
+                if (still) FormulasThatFit(width - CellPadding * 2, text) else text()
             }
         }
     }
@@ -194,18 +201,23 @@ private fun InlineTextContent.widthIn(density: Density): Dp = with(density) { pl
 private fun textScale(style: TextStyle, density: Density): Float =
     (with(density) { style.fontSize.toDp() } / DefaultText).coerceIn(1f, MAX_TEXT_SCALE)
 
-/** The most a table has been tall, at [width]. */
-private class KeptHeight(var width: Int = -1, var height: Int = 0)
+/** The most a table has been tall, at [width], when it had [rows]. */
+private class KeptHeight(var width: Int = -1, var height: Int = 0, var rows: Int = 0)
 
 /**
  * Keeps the height the content had: columns that change width can make a table's rows shorter, and all under it would
- * move back. The next rows fill the room. A new width (a turned phone) starts over.
+ * move back. The next rows fill the room. A new width (a turned phone) starts over. Before a line is one of the [rows]
+ * the renderer takes it for a block of its own and puts its [gap] above it; where the row then only fills room already
+ * kept, that gap goes with nothing in its place, so it's kept too.
  */
-private fun Modifier.neverShorter(kept: KeptHeight): Modifier = layout { measurable, constraints ->
+private fun Modifier.neverShorter(kept: KeptHeight, rows: Int, gap: Dp): Modifier = layout { measurable, constraints ->
     if (kept.width != constraints.maxWidth) {
         kept.width = constraints.maxWidth
         kept.height = 0
+    } else if (rows > kept.rows) {
+        kept.height += gap.roundToPx()
     }
+    kept.rows = rows
     val placeable = measurable.measure(constraints.copy(minHeight = kept.height.coerceIn(constraints.minHeight, constraints.maxHeight)))
     kept.height = maxOf(kept.height, placeable.height)
     layout(placeable.width, placeable.height) { placeable.place(0, 0) }

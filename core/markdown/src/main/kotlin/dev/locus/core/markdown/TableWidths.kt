@@ -7,6 +7,9 @@ import org.intellij.markdown.ast.findChildOfType
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
 import org.intellij.markdown.flavours.gfm.GFMTokenTypes
 import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.log2
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 /** How wide some text is: [line] all on one line, [word] its longest part that doesn't wrap (a word, a formula). */
@@ -14,16 +17,23 @@ internal data class CellSize(val line: Dp, val word: Dp) {
     fun with(other: CellSize) = CellSize(maxOf(line, other.line), maxOf(word, other.word))
 }
 
+/** How far a column's first cell under its header is: not begun, being written, or finished. */
+internal enum class FirstCell { AHEAD, WRITING, DONE }
+
 /**
- * What a column's cells need. [known]: false while no cell under its header has come in full. [first]: what its header
- * and first cell alone need, which say whether the table scrolls and how long columns share the room ([columnWidths]).
+ * What a column's cells need, by its header alone until its [cell] is [FirstCell.DONE]. [first]: what its header
+ * and first cell alone need, as far as it's written, which say whether the table scrolls and how long columns share the
+ * room ([columnWidths]).
  */
-internal data class ColumnNeed(val size: CellSize, val known: Boolean = true, val first: CellSize = size)
+internal data class ColumnNeed(val size: CellSize, val cell: FirstCell = FirstCell.DONE, val first: CellSize = size) {
+    val known: Boolean get() = cell == FirstCell.DONE
+}
 
 /**
  * What each column of one table needs, read once per cell however often [read] is called: only cells that came since are
  * measured. While the table is being written ([read]'s `growing`) a cell counts once it's finished, when the `|` after
- * it has come: text being written never moves a column, and after the first row only a cell longer than all above it does.
+ * it has come, and after the first row only one longer than all above it moves a column. The first row's cell being
+ * written is measured as it grows, so its column can get its share of the room before it's finished.
  */
 internal class TableNeeds(private val columns: Int) {
     private var sizes = List(columns) { CellSize(0.dp, 0.dp) }
@@ -44,7 +54,19 @@ internal class TableNeeds(private val columns: Int) {
             column = 0
         }
         if (row < rows.size) readCells(rows[row].closedCells(), measure)
-        return sizes.mapIndexed { i, size -> ColumnNeed(size, known = !growing || row > 1 || i < column, firstSizes?.get(i) ?: size) }
+        return needs(rows, growing, measure)
+    }
+
+    private fun needs(rows: List<ASTNode>, growing: Boolean, measure: (ASTNode, Boolean, CellSize) -> CellSize): List<ColumnNeed> {
+        // The first row's cell being written, while there is one.
+        val writing = if (growing && row == 1) rows.getOrNull(1)?.cells()?.getOrNull(column) else null
+        return sizes.mapIndexed { i, size ->
+            when {
+                !growing || row > 1 || i < column -> ColumnNeed(size, FirstCell.DONE, firstSizes?.get(i) ?: size)
+                writing != null && i == column -> ColumnNeed(size, FirstCell.WRITING, measure(writing, false, size))
+                else -> ColumnNeed(size, FirstCell.AHEAD)
+            }
+        }
     }
 
     private fun readCells(cells: List<ASTNode>, measure: (ASTNode, Boolean, CellSize) -> CellSize) {
@@ -79,25 +101,33 @@ internal class TableSizing(scale: Float, private val padding: Dp) {
     /** The least a column holding [size] can be and still read well; one not [known] yet may hold long text. */
     fun least(size: CellSize, known: Boolean): Dp = atLeast(size, known, readable)
 
-    /** The least it gets in a table that fits, below [least] where another column needs the room more. */
-    fun narrowest(size: CellSize, known: Boolean): Dp = atLeast(size, known, readable * NARROWEST)
+    /**
+     * The least [need]'s column gets in a table that fits: a short one all it needs, a long one less than [least], so the
+     * longest gets the room. Short or long by its first cell, so a longer one further down never narrows it.
+     */
+    fun narrowest(need: ColumnNeed): Dp {
+        val short = need.known && need.first.line <= readable + padding
+        return atLeast(need.size, known = true, if (short) readable else readable * NARROWEST)
+    }
 
     private fun atLeast(size: CellSize, known: Boolean, text: Dp) = (if (known) minOf(size.line, text + padding) else text + padding).coerceAtLeast(size.word)
 
     /**
      * How much of the room a column of long text gets beside others: the root of its length, which evens out their
      * heights. By its first cell, as rows are much alike: a longer one further down then doesn't widen its column and
-     * make every row above it shorter, which moves back all that's under them.
+     * make every row above it shorter, which moves back all that's under them. In doublings, so a cell being written
+     * widens its column a few times at most, and finishing it changes nothing. Until its text passes a line, a column
+     * that isn't finished gets next to nothing beyond what its header needs, or it would give the room back later.
      */
     fun weight(need: ColumnNeed): Float {
-        if (!need.known) return 1f
         val lines = (need.first.line - padding) / readable
-        return sqrt(lines.coerceIn(1f, MAX_LINES))
+        if (!need.known && (need.cell == FirstCell.AHEAD || lines <= 1f)) return NEXT_TO_NOTHING
+        return sqrt(2f.pow(floor(log2(lines.coerceIn(1f, MAX_LINES)))))
     }
 
     /** What a column gets in a table that scrolls: a few lines of its text rather than many. */
     fun comfortable(need: ColumnNeed, viewport: Dp): Dp {
-        val wanted = (readable * weight(need)).coerceIn(readable * COMFORT, widest) + padding
+        val wanted = (readable * maxOf(weight(need), 1f)).coerceIn(readable * COMFORT, widest) + padding
         return minOf(wanted, viewport * MOST_OF_VIEW, if (need.known) need.size.line else wanted).coerceAtLeast(need.size.word)
     }
 
@@ -108,6 +138,7 @@ internal class TableSizing(scale: Float, private val padding: Dp) {
         const val COMFORT = 1.5f
         const val NARROWEST = 0.75f
         const val MAX_LINES = 16f
+        const val NEXT_TO_NOTHING = 0.001f
 
         /** No column of text fills the view on its own, or nothing would say there's another. */
         const val MOST_OF_VIEW = 0.8f
@@ -131,7 +162,7 @@ internal fun columnWidths(viewport: Dp, needs: List<ColumnNeed>, sizing: TableSi
     val fits = words.total() <= viewport && (!scrolls || needs.map { sizing.least(it.first, it.known) }.total() <= viewport)
     return when {
         most.total() <= viewport -> most.dropLast(1) + (viewport - most.dropLast(1).total())
-        fits -> share(viewport, needs.map { sizing.narrowest(it.size, it.known) }.toward(words, viewport), most, weights)
+        fits -> share(viewport, needs.map { sizing.narrowest(it) }.toward(words, viewport), most, weights)
         scrolls -> cutAtEdge(viewport, needs.map { sizing.comfortable(it, viewport) }, needs.map { sizing.least(it.size, it.known) })
         // The widest words break first, so short ones stay whole.
         else -> share(viewport, words.map { 0.dp }, words, words.map { 1f })
@@ -149,7 +180,7 @@ private fun List<Dp>.toward(words: List<Dp>, room: Dp): List<Dp> {
 private fun share(room: Dp, least: List<Dp>, most: List<Dp>, weights: List<Float>): List<Dp> {
     fun at(unit: Dp) = weights.indices.map { (unit * weights[it]).coerceIn(least[it], most[it]) }
     var low = 0.dp
-    var high = most.maxOf { it }
+    var high = most.maxOf { it } / weights.min()
     repeat(SHARE_STEPS) {
         val middle = (low + high) / 2
         if (at(middle).total() > room) high = middle else low = middle
@@ -183,7 +214,7 @@ private const val PEEK_MIN = 0.3f
 private const val PEEK_MAX = 0.7f
 
 /** Halvings of the room to share: enough to land within a hundredth of a dp. */
-private const val SHARE_STEPS = 20
+private const val SHARE_STEPS = 32
 
 /** What widths may be scaled by to show a cut column: the least change first, narrower before wider. */
 private val SCALES = listOf(1f) + (1..15).flatMap { listOf(1f - it * 0.02f, 1f + it * 0.02f) }

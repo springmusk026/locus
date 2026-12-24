@@ -109,6 +109,14 @@ class ChatTableTest {
     }
 
     @Test
+    fun `a row still short of cells keeps them under their headers`() {
+        host.show { StreamingAssistantMarkdown(TableSamples.ANIMALS.substringBefore(" and greens")) }
+        val cells = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.CollectionItemInfo), useUnmergedTree = true).fetchSemanticsNodes()
+        val lefts = cells.groupBy({ it.config[SemanticsProperties.CollectionItemInfo].rowIndex }, { it.positionInRoot.x })
+        assertEquals(lefts.getValue(0).take(3), lefts.getValue(2))
+    }
+
+    @Test
     fun `a finished table looks the same while the reply streams and once it's saved`() {
         TableSamples.all.forEach { table ->
             val text = "$table\nDone."
