@@ -126,7 +126,7 @@ private fun PhoneSection(row: AgentRow, onInstall: () -> Unit, onOpenLinux: () -
 }
 
 /**
- * A withdrawn agent ([ExternalAgentSpec.phoneWithdrawn]) on the phone: never install steps. Not there (or no Linux): why it
+ * An agent with no build for this phone ([ExternalAgentSpec.phoneWithdrawn]): never install steps. Not there (or no Linux): why it
  * can't be installed; still being checked: that; there: as for any installed agent.
  */
 @Composable

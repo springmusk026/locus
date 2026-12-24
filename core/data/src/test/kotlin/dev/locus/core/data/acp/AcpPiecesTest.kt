@@ -40,17 +40,20 @@ class AcpPiecesTest {
     }
 
     @Test
-    fun `Antigravity isn't installed on the phone any more, but runs there once it is, and on a computer over SSH`() {
-        val agy = AgentCatalog.builtIn.first { it.id == "antigravity-acp" }
-        // Google removed its musl builds (#780): no install, so ExternalAgents.install refuses it.
-        assertEquals(null, agy.installScript())
-        assertTrue(agy.phoneWithdrawn)
-        assertTrue(agy.runsOnPhone)
-        assertEquals("curl -fsSL https://antigravity.google/cli/install.sh | bash", agy.desktopInstall)
-        assertEquals("agy acp", agy.launchCommand(ExternalWhere.Ssh("h", "mac", "/src")))
-        // Only Antigravity is withdrawn; the other built-ins still install.
-        assertEquals(listOf("antigravity-acp"), AgentCatalog.builtIn.filter { it.phoneWithdrawn }.map { it.id })
-        assertTrue(AgentCatalog.builtIn.filter { it.id != "antigravity-acp" }.all { it.installScript() != null && !it.phoneWithdrawn })
+    fun `Antigravity installs on an ARM phone, and on x86 only runs a copy already there or over SSH`() {
+        val arm = AgentCatalog.builtInFor(x86 = false).first { it.id == "antigravity-acp" }
+        assertTrue(arm.installScript() != null && arm.runsOnPhone && !arm.phoneWithdrawn && arm.androidBuild)
+        assertEquals("agy acp", arm.launchCommand(ExternalWhere.Phone("")))
+        assertEquals("agy acp", arm.launchCommand(ExternalWhere.Ssh("h", "mac", "/src")))
+        assertEquals("curl -fsSL https://antigravity.google/cli/install.sh | bash", arm.desktopInstall)
+        // Google has no Android build for x86_64: no install, so ExternalAgents.install refuses it.
+        val x86 = AgentCatalog.builtInFor(x86 = true)
+        val agy = x86.first { it.id == "antigravity-acp" }
+        assertTrue(agy.installScript() == null && agy.phoneWithdrawn && agy.runsOnPhone)
+        // Only Antigravity differs; the other built-ins install on both, and none of them gets Android's files.
+        assertEquals(listOf("antigravity-acp"), x86.filter { it.phoneWithdrawn }.map { it.id })
+        assertEquals(AgentCatalog.builtInFor(x86 = false).filter { it.id != agy.id }, x86.filter { it.id != agy.id })
+        assertEquals(listOf("antigravity-acp"), (x86 + AgentCatalog.legacy).filter { it.androidBuild }.map { it.id })
     }
 
     @Test

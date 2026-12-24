@@ -445,6 +445,10 @@ class NoticeTest(unittest.TestCase):
         k = pd._res(KIRO_PIN, "OK", "")
         self.assertEqual(self.notices([k], {("GET", "https://prod.download.cli.kiro.dev/stable/latest/manifest.json"): R(200, {}, {"version": "3.11.1"})}), [])
         self.assertEqual(self.notices([k], {})[0]["kind"], "note")
+        agy = pd._res(pin("https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-46/android-arm/x.tar.gz", A64, id="agy-android-arm64"), "OK", "")
+        manifest = ("GET", "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/android_arm64.json")
+        self.assertEqual(self.notices([agy], {manifest: R(200, {}, {"version": "1.6.4"})}), [])
+        self.assertEqual(self.notices([agy], {manifest: R(200, {}, {"version": "1.7.0"})})[0]["args"][1:], ["1.7.0", "1.6.4"])
         u = pd._res(pin("https://example.org/x.zip", A64, id="x"), "OK", "")
         self.assertIn("no rule for its newest version", self.notices([u], {})[0]["template"])
 

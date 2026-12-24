@@ -71,8 +71,8 @@ class FixWithAgentTest {
         assertNull(FixWithAgent.choose(specs, emptyMap(), emptyList()))
         // An agent that can't run on the phone is never picked.
         assertNull(FixWithAgent.choose(listOf(codex.copy(phoneInstall = null)), mapOf("codex-acp" to AgentPhoneStatus.READY), emptyList()))
-        // Antigravity, withdrawn from the phone (#780), is still picked where a copy there is ready, never where it's SSH only.
-        val agy = AgentCatalog.builtIn.first { it.id == "antigravity-acp" }
+        // Antigravity on x86, where it has no build, is still picked where a copy there is ready, never where it's SSH only.
+        val agy = AgentCatalog.builtInFor(x86 = true).first { it.id == "antigravity-acp" }
         assertEquals("antigravity-acp", FixWithAgent.choose(listOf(agy), mapOf("antigravity-acp" to AgentPhoneStatus.READY), emptyList())?.agentId)
         assertNull(FixWithAgent.choose(listOf(agy), mapOf("antigravity-acp" to AgentPhoneStatus.DESKTOP_ONLY), emptyList()))
     }
