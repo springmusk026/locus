@@ -162,6 +162,26 @@ class KeptScriptsTest {
     }
 
     @Test
+    fun `an agent whose turn is given up during a drop is still noted to be stopped`() = runBlocking {
+        val t = started().go()
+        t.writeLine("a")
+        t.next()
+        val pid = agent()
+        machine.reachable = false
+        machine.dropAll()
+        withTimeout(LIMIT) { t.away.first { it } }
+        // Deleting the chat cancels its prompt first; the transport may see that and end before it's closed.
+        t.turn(null)
+        until("it ended by itself") { t.ended() is AcpEnd.Disconnected }
+        t.close()
+        assertEquals(1, orphans)
+        assertTrue(alive(pid))
+        machine.reachable = true
+        assertTrue(machine.stopRun())
+        assertFalse(alive(pid))
+    }
+
+    @Test
     fun `a saved run is attached to again after Locus was ended, its open question asked again and answered once`() = runBlocking {
         val first = started().go()
         first.writeLine("one")
