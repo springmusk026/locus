@@ -32,6 +32,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -155,8 +156,11 @@ internal class StoppedRuns(private val test: TestScope, private val steps: Steps
     }
 
     companion object {
-        /** Real time one attempt may take before it counts as hanging: they take milliseconds. */
-        val HANGS = 30.seconds
+        /**
+         * Real time one attempt may take before it counts as hanging. They take milliseconds, but the first one in a
+         * process on a busy machine took over 30 seconds.
+         */
+        val HANGS = 2.minutes
 
         /** `LocusApplication.TEMPORARY_SWEEP_DELAY_MS`. */
         const val SWEEP_DELAY_MS = 10_000L
