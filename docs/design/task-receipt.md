@@ -15,7 +15,7 @@ The details sheet:
 
 | Field | From |
 | --- | --- |
-| Outcome: done, stopped by you, paused at budget, failed (and why), model declined, step limit, interrupted, waiting for your approval (the run [parked](approvals-waiting.md#parked-approvals); answering starts a new receipt) | The task record (below) |
+| Outcome: done, stopped by you, paused at budget, failed (and why), model declined, step limit, interrupted, waiting for your approval (the run [parked](approvals-waiting.md#parked-approvals); answering starts a new receipt) while that approval can still be answered, in caution, and "Paused for your approval", neutral, ever after | The task record (below); whether it still waits, the chat's parked call now (`RunState.waitingCall`, `TaskReceipts.markWaiting`), never stored |
 | Time and steps | The record's start and end; the chat's assistant turns in that time |
 | Models, backups marked with the model they stood in for, helpers', the reviewer's and the summariser's | `ReplyInfo` on messages (#67), helper chats' messages, usage events |
 | Tokens in and out, and the share read from cache | `usage` on the same messages and events |

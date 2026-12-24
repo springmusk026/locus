@@ -154,6 +154,9 @@ data class RunState(
     /** The request to show now (the oldest). */
     val pendingApproval: ApprovalRequest? get() = approvals.firstOrNull()
 
+    /** The call whose parked approval can still be answered; null when none waits (answered, dismissed, expired). */
+    val waitingCall: String? get() = parked?.takeUnless { it.expired }?.callId
+
     /** The question to show now (the oldest). */
     val pendingQuestion: UserQuestion? get() = questions.firstOrNull()
 }
@@ -374,7 +377,7 @@ class AgentRunner @Inject constructor(
 
     /** The one-line receipt of [conversationId]'s latest task, for a notification; null when there's none. */
     suspend fun receiptLine(conversationId: String): String? =
-        receipts.latest(conversationId)?.let(dev.locus.core.agent.TaskReceipts::notificationLine)
+        receipts.latest(conversationId, _states.value[conversationId]?.waitingCall)?.let(dev.locus.core.agent.TaskReceipts::notificationLine)
     val states: StateFlow<Map<String, RunState>> = _states.asStateFlow()
 
     /**
@@ -398,6 +401,12 @@ class AgentRunner @Inject constructor(
      * continues by itself anyway.
      */
     private val stoppedChats: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /**
+     * Chats whose user closed the wake-budget notice, until the budget has time again ([offerWakeNoticeAgain]). Not in
+     * [RunState], which each run starts afresh ([takeSlot]): a new turn while the budget is still spent doesn't say it again.
+     */
+    private val wakeNoticeClosed: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** Each waiting approval card's answer, by its key ([ApprovalRequest.key]: chat and call, #521). */
     private val approvals = ConcurrentHashMap<String, CompletableDeferred<dev.locus.core.agent.ApprovalReply>>()
@@ -1698,6 +1707,7 @@ class AgentRunner @Inject constructor(
     suspend fun forget(conversationId: String) {
         // Nothing starts in a chat that's going, not even what its stopping run's end would start (#821).
         synchronized(slotLock) { stoppedChats += conversationId }
+        wakeNoticeClosed -= conversationId
         // A run stopped before it started keeps nothing in a chat that's going.
         runRecords[conversationId]?.keep = null
         queue.clear(conversationId)
@@ -2124,18 +2134,26 @@ class AgentRunner @Inject constructor(
     /**
      * The day's wake-lock budget ran out while runs still work ([RunWakeLock]): every running chat that has no
      * notice of its own gets [RunNote.WakeBudgetSpent], so the user knows it may slow down with the screen off.
-     * A chat that isn't running doesn't keep it.
+     * A chat that isn't running doesn't keep it, and one whose user closed it doesn't get it back ([wakeNoticeClosed]).
      */
     fun noteWakeBudgetSpent() {
-        _states.update { all -> all.mapValues { (_, s) -> s.withWakeBudgetNotice() } }
+        _states.update { all -> all.mapValues { (id, s) -> if (id in wakeNoticeClosed) s.withoutWakeBudgetNotice() else s.withWakeBudgetNotice() } }
     }
+
+    /** The day's budget has real time left ([RunWakeLock]): when it runs out again, chats that closed the notice are told once more. */
+    fun offerWakeNoticeAgain() = wakeNoticeClosed.clear()
 
     /** The budget has time again: takes [RunNote.WakeBudgetSpent] off the chats that show it, and nothing else. */
     fun clearWakeBudgetNotice() {
         _states.update { all -> all.mapValues { (_, s) -> s.withoutWakeBudgetNotice() } }
     }
 
-    fun dismissMessages(conversationId: String) = update(conversationId) { it.copy(error = null, failure = null, notice = null, interrupted = false) }
+    /** The user closed the chat's messages. The wake-budget notice then stays closed ([wakeNoticeClosed]), or the next state change would bring it back. */
+    fun dismissMessages(conversationId: String) {
+        // Before the state changes: AgentService notes the spent budget again on that very change.
+        if (_states.value[conversationId]?.noticeNote == RunNote.WakeBudgetSpent) wakeNoticeClosed += conversationId
+        update(conversationId) { it.copy(error = null, failure = null, notice = null, noticeNote = null, interrupted = false) }
+    }
 
     /**
      * Approve in Needs you: runs proposal [id] once, exactly as proposed, through the same checks as a call in a chat

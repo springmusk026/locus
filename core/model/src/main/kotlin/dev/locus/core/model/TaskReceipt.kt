@@ -99,6 +99,11 @@ data class TaskReceipt(
      * it, so the receipt shows what planning and running cost together, each on its own model. Null otherwise.
      */
     val plan: ReceiptPlan? = null,
+    /**
+     * The task parked ([TaskOutcome.PARKED]) and its approval can still be answered. False once it was approved, declined,
+     * dismissed, expired or stopped: the record keeps how the task ended, and this says whether anything still waits.
+     */
+    val waiting: Boolean = false,
 ) {
     val durationMs: Long get() = (endedAt - startedAt).coerceAtLeast(0)
     val tainted: Boolean get() = outsideContent.isNotEmpty()

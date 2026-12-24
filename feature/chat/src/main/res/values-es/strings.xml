@@ -128,6 +128,7 @@
     <string name="chat_parked_expired_title">Aprobación caducada</string>
     <string name="chat_parked_expired_byline">Nadie respondió en 7 días, así que no se ejecutó.</string>
     <string name="chat_receipt_outcome_parked">Esperando tu aprobación</string>
+    <string name="chat_receipt_outcome_parked_before">Se pausó para pedir tu aprobación</string>
     <string name="chat_receipt_cost_unknown_short">coste desconocido</string>
     <string name="chat_receipt_tests_failed">pruebas con error</string>
     <string name="chat_receipt_tests_timed_out">pruebas sin tiempo</string>

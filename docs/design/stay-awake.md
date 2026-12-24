@@ -96,7 +96,11 @@ ones. While a run needs the CPU and the budget has none left:
   any other run notice);
 - the status notification adds "Screen-off time used up today" to its text (also in the Live Update's expanded text);
 - a chat that starts running while the budget is spent gets the notice when it starts, and the notice is taken
-  off (only that one) when the budget has time again.
+  off (only that one) when the budget has time again;
+- once the user closes it, it stays closed in that chat, in its next turns too, until the budget has time again
+  (`AgentRunner.wakeNoticeClosed`). "Time again" is a full ten-minute arm (`RunWakeLock.onBudgetRoom`), not the
+  `onBudgetSpent(false)` that also comes when a run waits for an approval or ends, nor the few minutes that trickle back
+  as entries age. Other chats still say it once. It is kept in memory, so after a restart a run may say it once more.
 
 Time frees up as entries pass 24 hours, a millisecond at a time for one that began before the window. Less than
 `MIN_ARM_MS` (30 seconds) left counts as spent, so the lock isn't armed and recorded every few milliseconds;

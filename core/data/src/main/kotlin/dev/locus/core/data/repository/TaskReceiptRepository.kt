@@ -57,12 +57,15 @@ data class ReceiptInputs(
      * whether a passing run is out of date (docs/design/task-receipt.md, "When a result is out of date").
      */
     val stale: StaleChecks.Scope = StaleChecks.Scope(),
+    /** The chat's parked call while its approval can still be answered (`RunState.waitingCall`); it isn't stored, so the reader adds it. */
+    val waitingCall: String? = null,
 ) {
     /** The receipts for the chat's shown branch [path], with [changes] from [ChangeRepository.observe]. */
     fun receipts(path: List<Message>, changes: List<TrackedChange>): List<TaskReceipt> {
         val shown = path.mapTo(HashSet()) { it.id }
         val others = replies.filter { (id, _) -> id !in shown }.map { it.second }
-        return TaskReceipts.build(records, path, audit, standing(changes), helpers, side, price, others, CodeChanges.byTurn(changes), stale)
+        val built = TaskReceipts.build(records, path, audit, standing(changes), helpers, side, price, others, CodeChanges.byTurn(changes), stale)
+        return TaskReceipts.markWaiting(built, path, waitingCall)
     }
 
     companion object {
@@ -148,10 +151,13 @@ class TaskReceiptRepository @Inject constructor(
         StaleChecks.Scope(projectFolder = folder?.ifEmpty { null }, commandsTracked = snapshots || remote, untrackedCalls = calls, known = folder != null)
     }
 
-    /** The receipt of [conversationId]'s latest finished task (a scheduled run's notification); null when it has none. */
-    suspend fun latest(conversationId: String): TaskReceipt? = guarded {
+    /**
+     * The receipt of [conversationId]'s latest finished task (a scheduled run's notification); null when it has none.
+     * [waitingCall]: the chat's parked call that still waits ([ReceiptInputs.waitingCall]).
+     */
+    suspend fun latest(conversationId: String, waitingCall: String? = null): TaskReceipt? = guarded {
         directory.index()
-        val inputs = inputs(conversationId).first()
+        val inputs = inputs(conversationId).first().copy(waitingCall = waitingCall)
         inputs.receipts(conversations.history(conversationId), changes.observe(conversationId).first()).lastOrNull()
     }
 

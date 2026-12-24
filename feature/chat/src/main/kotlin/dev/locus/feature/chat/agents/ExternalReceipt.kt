@@ -72,6 +72,7 @@ internal fun turnOutcomeLabel(resources: Resources, outcome: TaskOutcome): Strin
         TaskOutcome.STEP_LIMIT -> R.string.chat_receipt_outcome_step_limit
         TaskOutcome.BUDGET -> R.string.chat_receipt_outcome_budget
         TaskOutcome.INTERRUPTED, TaskOutcome.TOOL_LOOP -> R.string.chat_receipt_outcome_interrupted
-        TaskOutcome.PARKED -> R.string.chat_receipt_outcome_parked
+        // Locus's own runs park; an agent's turn waits for its answer itself, so no turn is stored with this.
+        TaskOutcome.PARKED -> R.string.chat_receipt_outcome_parked_before
     },
 )
