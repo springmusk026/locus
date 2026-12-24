@@ -110,6 +110,70 @@ class SyncPullSettleTest {
         assertEquals(listOf("b.txt"), told)
     }
 
+    /** An `apply` as the app's: a copy for the trash, a last look, then the change. The edit lands during the copy. */
+    private fun editedDuringTheCopy(state: SyncState, trash: MutableList<String>, edit: () -> Unit): SyncReport {
+        var pending: (() -> Unit)? = edit
+        val sync = sync(store.journal(state))
+        val (after, report) = runBlocking {
+            sync.down(state) { _, target, downloaded, _ ->
+                val copy = target.readText()
+                pending?.invoke()
+                pending = null
+                sync.compared.check(target)
+                trash += copy
+                if (downloaded == null) target.delete() else downloaded.copyTo(target, overwrite = true)
+            }
+        }
+        store.save(after)
+        return report
+    }
+
+    private fun agreedB(): SyncState {
+        phone("b.txt").writeText("B1")
+        return runBlocking { store.save(sync(store.journal(store.load())).up(store.load()).first) }
+    }
+
+    @Test
+    fun `an edit made while the phone's copy goes to the trash is kept there and named`() {
+        val state = agreedB()
+        machine.put("$ROOT/b.txt", "B machine")
+        val trash = mutableListOf<String>()
+        val report = editedDuringTheCopy(state, trash) { phone("b.txt").writeText("B edited meanwhile") }
+        assertEquals(listOf("B edited meanwhile"), trash)
+        assertEquals("B machine", phone("b.txt").readText())
+        assertEquals(listOf("b.txt"), report.conflicts)
+        assertEquals(listOf("b.txt"), told)
+    }
+
+    @Test
+    fun `a file edited as the sync back deletes it stays, is named, and goes to the machine again`() {
+        val state = agreedB()
+        machine.files.remove("$ROOT/b.txt")
+        val trash = mutableListOf<String>()
+        val report = editedDuringTheCopy(state, trash) { phone("b.txt").writeText("B edited meanwhile") }
+        assertEquals(emptyList(), trash)
+        assertEquals("B edited meanwhile", phone("b.txt").readText())
+        assertEquals(listOf("b.txt"), report.deletedThere)
+        runBlocking { sync(store.journal(store.load())).up(store.load()) }
+        assertEquals("B edited meanwhile", machine.text("$ROOT/b.txt"))
+    }
+
+    @Test
+    fun `an edit made right after the machine's version was written is sent at the next sync`() {
+        val state = agreedB()
+        machine.put("$ROOT/b.txt", "B machine")
+        val (after, _) = runBlocking {
+            sync(store.journal(state)).down(state) { _, target, downloaded, _ ->
+                downloaded!!.copyTo(target, overwrite = true)
+                target.writeText("B edited after")
+            }
+        }
+        val saved = store.save(after)
+        val (_, up) = runBlocking { sync(store.journal(saved)).up(saved) }
+        assertEquals(1, up.uploaded)
+        assertEquals("B edited after", machine.text("$ROOT/b.txt"))
+    }
+
     private companion object {
         const val ROOT = "/home/u/app"
     }

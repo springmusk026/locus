@@ -25,6 +25,8 @@ internal class SyncDown(
     private val conflicts = mutableListOf<String>()
     private val refused = mutableListOf<String>()
     private val swapped = mutableListOf<String>()
+    private val deletedThere = mutableListOf<String>()
+    private val recheck = SyncRecheck(sync, files)
     private val phone = PhoneDeletes(sync, journal, apply, pulled, swapped)
     private val kinds = SyncDownKinds(sync, journal, files, phone)
 
@@ -36,6 +38,7 @@ internal class SyncDown(
         // This sync's own folder: another project syncing at the same time has its own.
         val session = sync.newSession()
         try {
+            recheck.run(remote)
             val changed = remote.filter { (path, stat) -> wanted(path, stat) }
             val fetched = download(changed.keys.toList(), session)
             // All downloaded: now what is in the way on the phone (a file for a folder, or the other way round) goes.
@@ -54,6 +57,7 @@ internal class SyncDown(
         }
         val report = SyncReport(
             pulled = pulled, conflicts = conflicts, refused = (refused + swapped).distinct(), swapped = swapped.distinct(), blocked = kinds.blocked.toList(),
+            deletedThere = deletedThere, leftovers = scan.leftovers,
         )
         return state.copy(files = files, pending = emptyMap()) to report
     }
@@ -61,7 +65,7 @@ internal class SyncDown(
     /** Whether [path] changed on the machine since it was agreed, and may be written on the phone ([SyncDownKinds.allows]). */
     private fun wanted(path: String, stat: RemoteStat): Boolean {
         val known = files[path]
-        if (known != null && known.remoteSize == stat.size && known.remoteMtime == stat.mtime) return false
+        if (known?.hasStamps(stat) == true) return false
         val allowed = kinds.allows(path)
         if (allowed == null) refused += path
         return allowed == true
@@ -83,7 +87,7 @@ internal class SyncDown(
         // Checked again after the download, right before the phone's copy is read or replaced.
         val local = if (known?.hash == f.hash) null else sync.local(f.path)
         when {
-            known != null && known.hash == f.hash -> files[f.path] = known.copy(remoteSize = f.stat.size, remoteMtime = f.stat.mtime)
+            known != null && known.hash == f.hash -> files[f.path] = known.copy(remoteSize = f.stat.size, remoteMtime = f.stat.mtime, unsure = recheck.unsure(f.stat))
             local == null -> refused += f.path
             else -> pullTo(f, local, known)
         }
@@ -99,13 +103,13 @@ internal class SyncDown(
         var looks = 0
         while (!placed) {
             val last = ++looks == MAX_LOOKS
-            val before = Stamps.of(local)
+            val before = PhoneStamps.of(local)
             val localHash = if (local.isFile) sync.checked(f.path, swapped) { sync.open(local).use(RemoteSync::sha256) } else null
             placed = when {
                 // Read through a folder swapped for a link: neither compared nor replaced.
                 local.isFile && localHash == null -> true
                 localHash == f.hash -> {
-                    agree(f.path, SyncState.Synced(f.hash, before.size, before.mtime, f.stat.size, f.stat.mtime))
+                    agree(f.path, SyncState.Synced(f.hash, before.size, before.mtime, f.stat.size, f.stat.mtime, recheck.unsure(f.stat)))
                     true
                 }
                 // The phone has other content than agreed, or than nothing agreed (a file the state doesn't know).
@@ -115,33 +119,38 @@ internal class SyncDown(
     }
 
     /** Whether the phone's file was replaced: false, with nothing changed, when it isn't as it was at [before] any more, unless [anyway]. */
-    private fun replace(f: Fetched, local: File, before: Stamps, conflict: Boolean, anyway: Boolean): Boolean {
+    private fun replace(f: Fetched, local: File, before: PhoneStamps, conflict: Boolean, anyway: Boolean): Boolean {
         val kind = if (before.existed) PulledChange.Kind.CHANGED else PulledChange.Kind.CREATED
         val intent = SyncState.Pending(
             SyncState.Pending.Kind.PULL, f.hash, before.size, before.mtime,
             f.stat.size, f.stat.mtime, existed = before.existed, conflict = conflict,
         )
         journal.intents(mapOf(f.path to intent), durable = false)
-        if (!anyway && Stamps.of(local) != before) {
+        if (!applied(f, local, before.takeUnless { anyway }, kind)) {
             journal.settled(f.path)
             return false
         }
-        apply(f.path, local, f.tmp, kind)
         if (f.stat.executable && local.isFile) local.setExecutable(true, false)
         if (conflict) {
             // The phone's copy is in the trash now; told before it is agreed, so a cut here is told by the next settle.
             onConflict(f.path)
             conflicts += f.path
         }
-        agree(f.path, SyncState.Synced(f.hash, local.length(), local.lastModified(), f.stat.size, f.stat.mtime))
+        // Hashed again at the next up: an edit made right after the write would otherwise be agreed as what was written.
+        agree(f.path, SyncState.Synced(f.hash, local.length(), RemoteSync.REHASH, f.stat.size, f.stat.mtime, recheck.unsure(f.stat)))
         pulled += PulledChange(f.path, kind)
         return true
     }
 
-    /** What tells that a file on the phone was touched. */
-    private data class Stamps(val existed: Boolean, val size: Long, val mtime: Long) {
-        companion object {
-            fun of(file: File) = Stamps(file.exists(), file.length(), file.lastModified())
+    /** Has [f] put in place, unless the phone's file isn't as it was at [before] (null: whatever it is): then false. */
+    private fun applied(f: Fetched, local: File, before: PhoneStamps?, kind: PulledChange.Kind): Boolean {
+        sync.compared.set(local, before)
+        return try {
+            sync.compared.check(local)
+            apply(f.path, local, f.tmp, kind)
+            true
+        } catch (_: PhoneChangedException) {
+            false
         }
     }
 
@@ -170,7 +179,7 @@ internal class SyncDown(
                 }
                 gone == null -> Unit
                 else -> {
-                    if (gone) phone.delete(path, local, known.hash)
+                    if (gone && !phone.delete(path, local, known.hash) && local.exists()) deletedThere += path
                     forget(path)
                 }
             }

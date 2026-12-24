@@ -8,7 +8,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Settles the intents a sync that was cut off left in its journal ([SyncState.pending]), at the start of the next
  * up or down, before anything else (docs/design/remote-execution.md, "Interrupted syncs"). A change that was made
  * becomes agreed, so the next sync knows the file; one that wasn't is dropped, and the usual rules then apply.
- * Nothing is uploaded, downloaded over or deleted here, except putting back a file an upload had moved aside.
+ * Nothing is uploaded, downloaded over or deleted here, except putting back a file an upload or delete had moved aside, or taking away the one an upload replaced.
  *
  * A lookup that fails throws and keeps every intent: the sync stops rather than guess.
  */
@@ -65,9 +65,7 @@ internal class SyncSettle(private val sync: RemoteSync, private val journal: Syn
         !RemoteSync.isSafeRelative(path) -> Outcome.Settled
         intent.kind == SyncState.Pending.Kind.UPLOAD -> uploaded(path, intent, known)
         intent.kind == SyncState.Pending.Kind.PULL -> pulled(path, intent)
-        // A folder there now: the file is gone all the same.
-        intent.kind == SyncState.Pending.Kind.DELETE_REMOTE ->
-            if (sync.fs.stat(sync.remote(path))?.folder != false) Outcome.Forgotten else Outcome.Settled
+        intent.kind == SyncState.Pending.Kind.DELETE_REMOTE -> deletedThere(path, known.files[path])
         // Gone from the phone: the delete was made. Still there: not made, or put back since. The entry stays and the
         // usual rules decide: the next down deletes it again (to the trash) when its hash is the known one, and keeps
         // it when it differs; it is never brought back to the machine on a guess.
@@ -88,12 +86,30 @@ internal class SyncSettle(private val sync: RemoteSync, private val journal: Syn
         val stat = sync.fs.stat(remote)
         // SFTP mtimes are in seconds: with the intent's size, the known stamps can't rule out that Locus placed it.
         val hash = if (stat != null && !stat.folder && stat.size == intent.size) sync.fs.hashOf(remote) else null
+        val made = hash != null && hash == intent.hash && spelled(path, known)
+        if (made) clearReplaced(remote, replaced, known.files[path]?.hash)
         return when {
             stat == null -> Outcome.Forgotten
-            hash != null && hash == intent.hash && spelled(path, known) ->
-                Outcome.Agreed(SyncState.Synced(intent.hash, intent.size, intent.mtime, stat.size, stat.mtime))
+            made -> Outcome.Agreed(SyncState.Synced(intent.hash, intent.size, intent.mtime, stat.size, stat.mtime, unsure = true))
             else -> Outcome.Settled
         }
+    }
+
+    /** The upload was made but cut off before the old file it had moved aside was deleted: that goes now, if it is just that file. */
+    private suspend fun clearReplaced(remote: String, replaced: Expected, knownHash: String?) {
+        val backup = remote.substringBeforeLast('/') + "/" + SftpFs.OLD_PREFIX + remote.substringAfterLast('/')
+        val old = if (replaced is Expected.Stat && knownHash != null) sync.fs.stat(backup)?.takeIf(replaced::matches) else null
+        if (old != null && sync.fs.hashOrNull(backup) == knownHash) sync.fs.remove(backup)
+    }
+
+    /**
+     * A delete on the machine: one cut off with the file only moved aside has it put back first, so the usual rules decide
+     * about it again. A folder there now: the file is gone all the same.
+     */
+    private suspend fun deletedThere(path: String, known: SyncState.Synced?): Outcome {
+        val remote = sync.remote(path)
+        if (known != null) sync.fs.recover(remote, Expected.Stat(known.remoteSize, known.remoteMtime), known.hash)
+        return if (sync.fs.stat(remote)?.folder != false) Outcome.Forgotten else Outcome.Settled
     }
 
     /**
@@ -123,7 +139,7 @@ internal class SyncSettle(private val sync: RemoteSync, private val journal: Syn
         val untouched = if (intent.existed) file != null && file.length() == intent.size && file.lastModified() == intent.mtime else !local.exists()
         return when {
             file != null && hash == intent.hash ->
-                Outcome.Agreed(SyncState.Synced(intent.hash, file.length(), file.lastModified(), intent.remoteSize, intent.remoteMtime))
+                Outcome.Agreed(SyncState.Synced(intent.hash, file.length(), file.lastModified(), intent.remoteSize, intent.remoteMtime, unsure = true))
             untouched -> Outcome.Settled
             else -> Outcome.Forgotten
         }

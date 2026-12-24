@@ -49,6 +49,14 @@ class MemorySftp : SftpClient {
     private var nextHandle = 0
     var clock = 1_000
 
+    /** The clock stands still: everything is written in the same second. */
+    var frozen = false
+
+    /** The steps, in seconds, the disk keeps times in (FAT: 2). */
+    var step = 1
+
+    private fun tick() = if (frozen) clock else ++clock
+
     /** Operations so far (requests, and what [phoneOp] counts). */
     var ops = 0
     var trap: Trap? = null
@@ -63,7 +71,7 @@ class MemorySftp : SftpClient {
     fun put(path: String, text: String) {
         val at = real(path)
         dirs += parents(at)
-        files[at] = Node(text.toByteArray(), ++clock)
+        files[at] = Node(text.toByteArray(), tick())
     }
 
     fun text(path: String) = files[real(path)]?.bytes?.toString(Charsets.UTF_8)
@@ -163,7 +171,7 @@ class MemorySftp : SftpClient {
 
     private fun err(code: SftpStatusCode = SftpStatusCode.FAILURE): SftpResult.ServerError = SftpResult.ServerError(code, code.toString())
     private fun <T> ok(v: T): SftpResult<T> = SftpResult.Success(v)
-    private fun attrs(n: Node) = SftpAttributes(n.bytes.size.toLong(), null, null, n.mode, null, n.mtime)
+    private fun attrs(n: Node) = SftpAttributes(n.bytes.size.toLong(), null, null, n.mode, null, n.mtime - n.mtime % step)
     private val dirAttrs = SftpAttributes(0, null, null, 0x41ed, null, 0)
     private val linkAttrs = SftpAttributes(0, null, null, 0xa1ff, null, 0)
 
@@ -179,7 +187,7 @@ class MemorySftp : SftpClient {
             SftpOpenFlag.WRITE in flags && parent !in dirs -> err(SftpStatusCode.NO_SUCH_FILE)
             SftpOpenFlag.WRITE in flags && at in dirs -> err()
             SftpOpenFlag.WRITE in flags -> {
-                if (SftpOpenFlag.TRUNCATE in flags || at !in files) files[at] = Node(ByteArray(0), ++clock)
+                if (SftpOpenFlag.TRUNCATE in flags || at !in files) files[at] = Node(ByteArray(0), tick())
                 ok(handle(at))
             }
             at in files -> ok(handle(at))
@@ -204,7 +212,7 @@ class MemorySftp : SftpClient {
         val out = node.bytes.copyOf(maxOf(node.bytes.size, (offset + data.size).toInt()))
         data.copyInto(out, offset.toInt())
         node.bytes = out
-        node.mtime = ++clock
+        node.mtime = tick()
         ok(Unit)
     }
 
@@ -223,7 +231,7 @@ class MemorySftp : SftpClient {
     override suspend fun fstat(handle: SftpFileHandle): SftpResult<SftpAttributes> = step { ok(attrs(files.getValue(pathOf(handle)))) }
 
     override suspend fun setstat(path: String, attrs: SftpAttributes): SftpResult<Unit> = step {
-        files[real(path)]?.let { n -> attrs.permissions?.let { n.mode = 0x8000 or it } }
+        files[real(path)]?.let { n -> attrs.permissions?.let { n.mode = 0x8000 or it }; attrs.mtime?.let { n.mtime = it } }
         ok(Unit)
     }
 
