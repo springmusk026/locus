@@ -6,6 +6,7 @@ import dev.locus.core.data.acp.AgentInstall
 import dev.locus.core.data.acp.AgentPhoneStatus
 import dev.locus.core.data.acp.AgentPlace
 import dev.locus.core.data.acp.AgentSignIn
+import dev.locus.core.data.acp.AgentSignIns
 import dev.locus.core.data.acp.LoginPrompt
 import dev.locus.core.data.acp.MachineAgent
 import dev.locus.core.data.acp.MachineAgentState
@@ -117,6 +118,22 @@ class AgentsScreenshots : ScreenshotTest() {
         AgentsScreen(
             onMachine(MachineAgentState.Status.NEEDS_SIGN_IN), null, null, AgentsActions(), initialSheet = "machinesignin:codex-acp:h1",
             signIn = AgentSignIn("codex-acp", AgentSignIn.Phase.Waiting, prompt, hostId = "h1"),
+        )
+    }
+
+    @Test
+    fun machineSignInStopped() = snap("agents-machine-sign-in-stopped", heightDp = 900, variants = two + Variant.Font200) {
+        AgentsScreen(
+            onMachine(MachineAgentState.Status.NEEDS_SIGN_IN), null, null, AgentsActions(), initialSheet = "machinesignin:codex-acp:h1",
+            signIn = AgentSignIn("codex-acp", AgentSignIn.Phase.Cancelled, hostId = "h1", mayStillRun = true),
+        )
+    }
+
+    @Test
+    fun machineSignInTimedOut() = snap("agents-machine-sign-in-timed-out", heightDp = 900, variants = two) {
+        AgentsScreen(
+            onMachine(MachineAgentState.Status.NEEDS_SIGN_IN), null, null, AgentsActions(), initialSheet = "machinesignin:codex-acp:h1",
+            signIn = AgentSignIn("codex-acp", AgentSignIn.Phase.Failed(AgentSignIns.TIMED_OUT), hostId = "h1", mayStillRun = true),
         )
     }
 
