@@ -35,9 +35,10 @@ import dev.locus.core.designsystem.Stroke
 import dev.locus.core.designsystem.Tone
 import dev.locus.feature.chat.agents.AgentLogo
 import dev.locus.feature.chat.agents.AgentWhere
-import dev.locus.feature.chat.agents.machineLabel
+import dev.locus.feature.chat.agents.FreeModelsLine
+import dev.locus.feature.chat.agents.machineChip
 import dev.locus.feature.chat.agents.placeLine
-import dev.locus.feature.chat.agents.statusLabel
+import dev.locus.feature.chat.agents.statusChip
 
 /**
  * The model sheet's Coding agents tab (docs/design/model-picker.md, "Coding agents"): what a pick does here, as its
@@ -180,6 +181,7 @@ internal fun CurrentAgentCard(r: AgentPickRow, where: AgentWhere) {
 @Composable
 private fun AgentPickListRow(r: AgentPickRow, where: AgentWhere, enabled: Boolean, onPick: () -> Unit, onInstall: () -> Unit, onPlace: (() -> Unit)?) {
     val (label, tone) = agentChip(r, where)
+    val free = r.onFreeModels(where)
     val inUse = stringResource(R.string.chat_modelsheet_in_use)
     val usable = r.access.usable
     val changeable = r.place?.takeIf { usable && onPlace != null }
@@ -197,7 +199,12 @@ private fun AgentPickListRow(r: AgentPickRow, where: AgentWhere, enabled: Boolea
                 if (r.chosen) stateDescription = inUse
             },
         leading = { AgentLogo(r.row.spec, size = IconSize.tileSmall) },
-        meta = changeable?.let { place -> { PlaceChip(r.row.spec.name, place, where, enabled) { onPlace?.invoke() } } },
+        meta = if (changeable == null && !free) null else {
+            {
+                if (free) FreeModelsLine()
+                if (changeable != null) PlaceChip(r.row.spec.name, changeable, where, enabled) { onPlace?.invoke() }
+            }
+        },
         trailing = {
             when {
                 // One that can't run here says why in its line; a chip would say it again.
@@ -229,9 +236,9 @@ private fun agentChip(r: AgentPickRow, where: AgentWhere): Pair<String, Tone> {
     val host = r.place?.hostId
     val seen = host?.let { where.states[MachineAgent(r.id, it)] }?.takeIf { it.status != null }
     return when {
-        seen != null -> machineLabel(seen)
+        seen != null -> machineChip(seen)
         host != null || r.access == AgentAccess.MACHINE -> stringResource(R.string.agents_pick_over_ssh) to Tone.Info
-        else -> statusLabel(r.row.status)
+        else -> statusChip(r.row.status)
     }
 }
 

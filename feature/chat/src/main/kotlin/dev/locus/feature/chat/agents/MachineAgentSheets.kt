@@ -54,6 +54,14 @@ internal fun machineLabel(state: MachineAgentState?): Pair<String, Tone> {
     }
 }
 
+/** [machineLabel] for a chip at a row's end, as [statusChip] is for the phone's. */
+@Composable
+internal fun machineChip(state: MachineAgentState?): Pair<String, Tone> =
+    machineLabel(if (state?.status == Status.READY_NO_SIGN_IN) state.copy(status = Status.READY) else state)
+
+/** The agent is ready there on its free models, and no check is running that may say otherwise. */
+internal val MachineAgentState.onFreeModels: Boolean get() = status == Status.READY_NO_SIGN_IN && !checking
+
 /** The agent's sheet, "On your computers": each machine with the agent's last known state, and Add a machine. */
 @Composable
 internal fun MachinesSection(spec: ExternalAgentSpec, where: AgentWhere, onMachine: (hostId: String) -> Unit) {
@@ -62,7 +70,8 @@ internal fun MachinesSection(spec: ExternalAgentSpec, where: AgentWhere, onMachi
     if (where.machines.isEmpty()) SupportingText(stringResource(R.string.agents_computer_body, spec.name), style = LocusType.rowSupporting)
     CardGroup {
         where.machines.forEach { m ->
-            val (label, tone) = machineLabel(where.states[MachineAgent(spec.id, m.hostId)])
+            val state = where.states[MachineAgent(spec.id, m.hostId)]
+            val (label, tone) = machineChip(state)
             ListRow(
                 title = m.alias,
                 subtitle = if (m.confirmed) null else stringResource(R.string.agents_place_unconfirmed),
@@ -70,6 +79,7 @@ internal fun MachinesSection(spec: ExternalAgentSpec, where: AgentWhere, onMachi
                 onClick = { onMachine(m.hostId) },
                 enabled = m.confirmed,
                 leading = { IconTile(LocusIcons.Server) },
+                meta = if (m.confirmed && state?.onFreeModels == true) ({ FreeModelsLine() }) else null,
                 trailing = { if (m.confirmed) LocusChip(label, tone = tone) },
             )
             GroupDivider(inset = Insets.iconRow)

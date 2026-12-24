@@ -12,6 +12,7 @@ import dev.locus.core.model.AppSettings
 import dev.locus.core.model.Project
 import dev.locus.feature.chat.agents.AgentRow
 import dev.locus.feature.chat.agents.AgentWhere
+import dev.locus.feature.chat.agents.onFreeModels
 import dev.locus.feature.chat.agents.agentWhere
 
 /**
@@ -246,3 +247,13 @@ class AgentPickActions(
 
 /** What was tapped on an agent's row: the agent, its Install, or the button that changes where it runs. */
 enum class AgentTap { PICK, INSTALL, PLACE }
+
+/** Whether it is ready where it runs on its free models, which its chip has no room to say. */
+internal fun AgentPickRow.onFreeModels(where: AgentWhere): Boolean {
+    val host = place?.hostId
+    return when {
+        !access.usable -> false
+        host != null -> where.states[MachineAgent(id, host)]?.onFreeModels == true
+        else -> access != AgentAccess.MACHINE && row.status == AgentPhoneStatus.READY_NO_SIGN_IN
+    }
+}

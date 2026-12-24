@@ -325,7 +325,8 @@ internal val AgentRow.withdrawnHere: Boolean get() = spec.phoneWithdrawn && stat
 
 @Composable
 private fun AgentListRow(row: AgentRow, where: AgentWhere, plan: QuotaView?, now: Long, onClick: () -> Unit) {
-    val (label, tone) = statusLabel(row.status)
+    val (label, tone) = statusChip(row.status)
+    val free = row.status == AgentPhoneStatus.READY_NO_SIGN_IN
     // The machines it was last seen ready on; nothing is asked for the list.
     val ready = where.machines.filter { where.states[MachineAgent(row.spec.id, it.hostId)]?.status in READY_THERE }.joinToString(", ") { it.alias }
     // The plan's tightest window, under where it runs: "Weekly 12% left · resets Mon".
@@ -336,14 +337,17 @@ private fun AgentListRow(row: AgentRow, where: AgentWhere, plan: QuotaView?, now
         subtitleMaxLines = 2,
         onClick = onClick,
         leading = { AgentLogo(row.spec) },
-        meta = quota?.let { (text, quotaTone) ->
+        meta = if (!free && quota == null) null else {
             {
-                Text(
-                    text,
-                    style = LocusType.supporting,
-                    color = if (quotaTone == Tone.Neutral) MaterialTheme.colorScheme.onSurfaceVariant else quotaTone.color(),
-                    maxLines = 2,
-                )
+                if (free) FreeModelsLine()
+                quota?.let { (text, quotaTone) ->
+                    Text(
+                        text,
+                        style = LocusType.supporting,
+                        color = if (quotaTone == Tone.Neutral) MaterialTheme.colorScheme.onSurfaceVariant else quotaTone.color(),
+                        maxLines = 2,
+                    )
+                }
             }
         },
         trailing = { LocusChip(label, tone = tone, dot = row.status == AgentPhoneStatus.RUNNING) },

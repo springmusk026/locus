@@ -2315,6 +2315,7 @@
     <string name="agents_status_needs_sign_in">Falta iniciar sesión</string>
     <string name="agents_status_ready">Listo</string>
     <string name="agents_status_ready_free">Listo · modelos gratuitos</string>
+    <string name="agents_free_models">Modelos gratuitos</string>
     <string name="agents_status_running">En marcha</string>
     <string name="agents_where_phone_or_computer">En este teléfono o en un ordenador</string>
     <string name="agents_where_computer_only">En un ordenador por SSH</string>
