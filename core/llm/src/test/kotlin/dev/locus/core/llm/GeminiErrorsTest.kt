@@ -141,7 +141,7 @@ class GeminiErrorsTest {
 
         val cut = failure(Reply(HttpStatusCode.OK, sse(null to """{"candidates":[{"content":{"role":"model","parts":[{"text":"Hal"}]}}]}""")))
         assertEquals(LlmFailure.TRANSIENT, cut.kind)
-        assertTrue("finishReason" in cut.message.orEmpty())
+        assertTrue("finishReason" in cut.cause?.message.orEmpty())
     }
 
     @Test

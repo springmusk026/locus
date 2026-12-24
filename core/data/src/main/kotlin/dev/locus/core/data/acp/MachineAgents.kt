@@ -309,6 +309,9 @@ private class MachineLogin(
     private val host: SshHost,
     private val tty: Boolean,
 ) : LoginLauncher {
+    @Volatile override var mayStillRun = false
+        private set
+
     // [env] is in the command already ([AgentLogin.machineCommand]).
     override suspend fun start(command: String, env: Map<String, String>): LoginProcess {
         val program = MachineProgram.open(ssh, client, host)
@@ -318,16 +321,18 @@ private class MachineLogin(
             begun = true
         } finally {
             // Nobody has it to stop yet, and the machine may have started it before the Cancel.
-            if (!begun) withContext(NonCancellable) { program.stop() }
+            if (!begun) withContext(NonCancellable) { end(program) }
         }
         return object : LoginProcess {
             override val output: InputStream = program.output
             override fun write(text: String) = kotlinx.coroutines.runBlocking { program.write(text) }
             override fun exitCode(): Int? = program.exitCode()
-            override suspend fun stop() {
-                program.stop()
-            }
+            override suspend fun stop() = end(program)
         }
+    }
+
+    private suspend fun end(program: MachineProgram) {
+        if (!program.stop()) mayStillRun = true
     }
 
     override suspend fun run(command: String, timeoutMs: Long): Int? = MachineShell.exitCode(ssh, client, host, command, timeoutMs)
