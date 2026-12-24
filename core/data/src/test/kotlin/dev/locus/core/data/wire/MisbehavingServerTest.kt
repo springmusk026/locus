@@ -59,7 +59,8 @@ class MisbehavingServerTest {
             seen.complete(Unit)
             assertNull(over(requests = 3).error, "$fault")
             val wait = Fault.WAIT_SECONDS.toLong().takeIf { fault == Fault.RATE_LIMITED }
-            assertEquals(listOf<RunNote>(RunNote.Retrying(fault.dropped, wait, attempt = 1)), notes.toList(), "$fault")
+            val note = notes.single() as RunNote.Retrying
+            assertEquals(RunNote.Retrying(note.dropped && fault.dropped, wait, attempt = 1), note, "$fault")
             assertTrue(server.requests[1].at - server.requests[0].at >= (wait ?: 1) * 1000, "$fault: waited as asked")
             assertSavedOnce()
             assertNextMessageWorks()
@@ -75,7 +76,7 @@ class MisbehavingServerTest {
             send("Save a note.")
             val failed = over(requests = TRIES)
             val error = failed.error.orEmpty()
-            assertClear(error, if (fault.dropped) "The connection dropped" else format.config.name)
+            assertClear(error, if (fault.dropped && "cut off" !in error) "The connection dropped" else format.config.name)
             assertEquals(TRIES, server.requests.size)
             assertEquals("", failed.streamingText)
             assertEquals(0, toolRuns)

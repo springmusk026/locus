@@ -183,7 +183,11 @@ internal class WireChat(private val test: TestScope, val format: WireFormat) : C
     }
 }
 
-/** What a server can do to a reply. [partial]: some of it has been on the screen by then. [dropped]: the user reads that the connection dropped. */
+/**
+ * What a server can do to a reply. [partial]: some of it has been on the screen by then. [dropped]: the user reads that
+ * the connection dropped, or now and then (9 of 1,200 tries) that the reply was cut off: the HTTP client sometimes ends
+ * the body without the error when it comes between two reads. Both are true, and both are tried again.
+ */
 internal enum class Fault(val partial: Boolean, val dropped: Boolean) {
     /** The connection is reset in the middle of the call's arguments. */
     RESET(true, true),
