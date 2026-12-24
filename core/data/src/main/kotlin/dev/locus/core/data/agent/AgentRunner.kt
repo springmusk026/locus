@@ -762,12 +762,14 @@ class AgentRunner @Inject constructor(
             if (compaction.needsCompaction(conversationId)) compaction.compactBeforeTurn(conversationId)
             appendQueued(conversationId, before = ticket)
             val planMode = conversations.get(conversationId)?.planMode == true
-            conversations.appendUserMessage(
-                conversationId, text.trim(), attachments,
-                modeNote = ModeNote.PLAN_MODE.takeIf { planMode },
-                extraNotes = listOfNotNull(rewinds.takeUndoNote(conversationId), note),
-                results = results,
-            )
+            storeSent(conversationId) {
+                conversations.appendUserMessage(
+                    conversationId, text.trim(), attachments,
+                    modeNote = ModeNote.PLAN_MODE.takeIf { planMode },
+                    extraNotes = listOfNotNull(rewinds.takeUndoNote(conversationId), note),
+                    results = results,
+                )
+            }
             run(conversationId)
         }
         // A turn started in between: this message waits for its next step boundary.
@@ -813,12 +815,14 @@ class AgentRunner @Inject constructor(
             if (compaction.needsCompaction(conversationId)) compaction.compactBeforeTurn(conversationId)
             appendQueued(conversationId, before = ticket)
             val planMode = conversations.get(conversationId)?.planMode == true
-            val user = conversations.appendUserMessage(
-                conversationId, text.trim(), attachments,
-                modeNote = ModeNote.PLAN_MODE.takeIf { planMode },
-                extraNotes = listOfNotNull(rewinds.takeUndoNote(conversationId), note),
-                results = results,
-            )
+            val user = storeSent(conversationId) {
+                conversations.appendUserMessage(
+                    conversationId, text.trim(), attachments,
+                    modeNote = ModeNote.PLAN_MODE.takeIf { planMode },
+                    extraNotes = listOfNotNull(rewinds.takeUndoNote(conversationId), note),
+                    results = results,
+                )
+            }
             onSent(user.id)
             try {
                 run(conversationId, compare = other)
@@ -876,11 +880,13 @@ class AgentRunner @Inject constructor(
             if (compaction.needsCompaction(conversationId)) compaction.compactBeforeTurn(conversationId)
             appendQueued(conversationId, before = ticket)
             val planMode = conversations.get(conversationId)?.planMode == true
-            conversations.appendUserMessage(
-                conversationId, rendered.text,
-                modeNote = ModeNote.PLAN_MODE.takeIf { planMode },
-                extraNotes = listOfNotNull(rewinds.takeUndoNote(conversationId), rendered.note) + extraNotes,
-            )
+            storeSent(conversationId) {
+                conversations.appendUserMessage(
+                    conversationId, rendered.text,
+                    modeNote = ModeNote.PLAN_MODE.takeIf { planMode },
+                    extraNotes = listOfNotNull(rewinds.takeUndoNote(conversationId), rendered.note) + extraNotes,
+                )
+            }
             // A workflow that carries its own budget (the research workflow) runs with it instead of the chat's.
             rendered.plan.budget?.let { own -> budgets.startOwn(conversationId, own) }
             run(conversationId)
@@ -902,7 +908,9 @@ class AgentRunner @Inject constructor(
             // What was queued before it goes first, as for a send (#857).
             appendQueued(conversationId, before = ticket)
             val planMode = conversations.get(conversationId)?.planMode == true
-            conversations.appendUserMessage(conversationId, text.trim(), modeNote = ModeNote.PLAN_MODE.takeIf { planMode }, extraNotes = listOf(note))
+            storeSent(conversationId) {
+                conversations.appendUserMessage(conversationId, text.trim(), modeNote = ModeNote.PLAN_MODE.takeIf { planMode }, extraNotes = listOf(note))
+            }
             run(conversationId)
         }
     }
@@ -1042,13 +1050,15 @@ class AgentRunner @Inject constructor(
         return start(conversationId, keep = keepEdit(conversationId, messageId, text, attachments, quotes), requeue = requeue) {
             val original = conversations.history(conversationId).firstOrNull { it.id == messageId } ?: return@start
             val planMode = conversations.get(conversationId)?.planMode == true
-            conversations.appendUserMessage(
-                conversationId, text.trim(), (original.attachments + attachments).distinct(),
-                modeNote = ModeNote.PLAN_MODE.takeIf { planMode },
-                // An edit of another app's text is still that app's (#709).
-                extraNotes = listOfNotNull(rewinds.takeUndoNote(conversationId), ModeNote.anotherAppNote(original)), replacing = messageId,
-                results = editedQuotes(original, quotes),
-            )
+            storeSent(conversationId) {
+                conversations.appendUserMessage(
+                    conversationId, text.trim(), (original.attachments + attachments).distinct(),
+                    modeNote = ModeNote.PLAN_MODE.takeIf { planMode },
+                    // An edit of another app's text is still that app's (#709).
+                    extraNotes = listOfNotNull(rewinds.takeUndoNote(conversationId), ModeNote.anotherAppNote(original)), replacing = messageId,
+                    results = editedQuotes(original, quotes),
+                )
+            }
             run(conversationId)
         }
     }
@@ -1322,7 +1332,7 @@ class AgentRunner @Inject constructor(
 
     /**
      * As [start], returning the new run's id (for [awaitRun]) instead; null when nothing started. [keep] stores what the
-     * user sent when the run is stopped before [block] starts (while it waits for [recovered]), so Stop never loses it.
+     * user sent when the run ends before [block] stored it ([storeSent]), so neither Stop nor a failed write loses it.
      */
     private fun startRun(
         conversationId: String,
@@ -1382,7 +1392,7 @@ class AgentRunner @Inject constructor(
     }
 
     /**
-     * Stores what the user sent with a run stopped before it started ([RunRecord.keep]), once recovery is done. Not
+     * Stores what the user sent with a run that ended before it did ([RunRecord.keep]), once recovery is done. Not
      * for a chat being deleted ([forget] drops it) or already gone; a failure to store it never hides the Stop. A
      * parked approval restored meanwhile took the chat ([DisplacedRuns]): nothing goes after its unanswered call, the
      * message is queued, and the Stop stays.
@@ -1391,9 +1401,22 @@ class AgentRunner @Inject constructor(
         if (record.keep == null) return
         kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
             recovered.await()
-            if (displaced.taken(self)) requeueDisplaced(conversationId, record) else record.keep?.let { keep -> runCatching { keep() } }
+            if (displaced.taken(self)) {
+                requeueDisplaced(conversationId, record)
+            } else {
+                record.keep?.let { keep -> runCatching { keep() } }
+                record.keep = null
+            }
         }
     }
+
+    /**
+     * Stores what the user sent ([append]) in the chat, in one piece with forgetting [RunRecord.keep]: a run that ends
+     * before this (Stop while an earlier turn is summarised, a write that failed) still keeps the message
+     * ([keepStopped]), and one that ends after it has nothing left to keep (#873).
+     */
+    private suspend fun <T> storeSent(conversationId: String, append: suspend () -> T): T =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { append().also { runRecords[conversationId]?.keep = null } }
 
     /**
      * What a run a restored parked approval took the chat from ([DisplacedRuns]) was sent with: queued at its place, to
@@ -1402,6 +1425,7 @@ class AgentRunner @Inject constructor(
      */
     private suspend fun requeueDisplaced(conversationId: String, record: RunRecord) {
         if (record.keep == null) return
+        record.keep = null
         record.requeue?.let { requeue -> runCatching { requeue() } }
         if (conversationId !in stoppedChats && !jobs.containsKey(conversationId)) resume(conversationId, auto = null)
     }
@@ -1452,6 +1476,7 @@ class AgentRunner @Inject constructor(
             continueWithWaiting(conversationId)
         } catch (e: Throwable) {
             failure = e
+            keepStopped(conversationId, record, self)
             throw e
         } finally {
             endJob(conversationId, record, taskId, failure, self)
@@ -1490,6 +1515,18 @@ class AgentRunner @Inject constructor(
         }
     }
 
+    /**
+     * Queued messages the ending run took and never confirmed wait again, except those the chat already has: a Stop just
+     * as one was stored ends the run before it is confirmed, and waiting again it would be sent twice (#873).
+     */
+    private suspend fun restoreTaken(conversationId: String) {
+        if (!queue.hasTaken(conversationId)) return
+        val inChat = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            runCatching { conversations.history(conversationId).mapTo(HashSet()) { it.id } }.getOrDefault(HashSet())
+        }
+        queue.restore(conversationId, inChat)
+    }
+
     /** A run's cleanup ([runJob]): how it ended for whoever waits, its receipt, the chat's slot and state, and what comes next. */
     private suspend fun endJob(conversationId: String, record: RunRecord, taskId: String?, failure: Throwable?, self: Job) {
         // Displaced by a restored parked approval: the chat and its state are the hold's; this run only says how it ended.
@@ -1502,7 +1539,7 @@ class AgentRunner @Inject constructor(
         finishRecord(conversationId, record, end)
         taskId?.let { receipts.finish(it, end.outcome, end.detail) }
         // Taken for a step boundary but never stored (cancelled in between): back in the queue.
-        queue.restore(conversationId)
+        restoreTaken(conversationId)
         // Cancelled with overrides still queued: offer them again rather than run them.
         overrides.offerAgain(conversationId, parked = parkedSteps.containsKey(conversationId))
         // Stopped before it got to the call it was started for: the card is still there to tap.
@@ -1604,7 +1641,7 @@ class AgentRunner @Inject constructor(
     /** One run of a chat, from taking its slot to freeing it: the reply it ended with and how it ended. */
     private class RunRecord(
         val id: String,
-        /** Stores the user's message when the run is stopped before it starts ([startRun]); null when there's none, or dropped by [forget]. */
+        /** Stores the user's message when the run ends before it did so itself ([storeSent]); null when there's none, once it's stored, or dropped by [forget]. */
         @Volatile var keep: (suspend () -> Unit)? = null,
         /**
          * Queues the user's message at its place when a parked approval restored at startup took the chat from this run

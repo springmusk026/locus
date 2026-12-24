@@ -176,10 +176,16 @@ class MessageQueue(
         persist(chatId)
     }
 
-    /** Puts taken messages that never reached the chat back in the queue, in their places (before what came after them). */
-    fun restore(chatId: String) = synchronized(lock) {
+    /** Whether messages were handed over ([take]) and not confirmed yet ([delivered]). */
+    fun hasTaken(chatId: String): Boolean = synchronized(lock) { inFlight[chatId].orEmpty().isNotEmpty() }
+
+    /**
+     * Puts taken messages that never reached the chat back in the queue, in their places (before what came after them).
+     * Those of [inChat] did reach it, just as the run was stopped, and are forgotten as [delivered] would.
+     */
+    fun restore(chatId: String, inChat: Set<String> = emptySet()) = synchronized(lock) {
         val flying = inFlight.remove(chatId).orEmpty()
-        if (flying.isNotEmpty()) set(chatId, ordered(flying + get(chatId)))
+        if (flying.isNotEmpty()) set(chatId, ordered(flying.filterNot { it.id in inChat } + get(chatId)))
     }
 
     /** After a restart: forgets messages the chat already has (added just before the app died). */
