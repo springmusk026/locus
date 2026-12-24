@@ -37,6 +37,8 @@ data class AgentSignIn(
     val output: String = "",
     /** The machine it runs on; null: the phone. */
     val hostId: String? = null,
+    /** It was stopped, but the machine didn't confirm that nothing of it still runs. */
+    val mayStillRun: Boolean = false,
 ) {
     sealed interface Phase {
         /** The command is starting and hasn't printed a link yet. */
@@ -67,6 +69,9 @@ data class AgentSignIn(
  * Linux's own environment: only flags such as NO_BROWSER, never a secret.
  */
 interface LoginLauncher {
+    /** A program it started was stopped, but nothing confirmed that it's gone. */
+    val mayStillRun: Boolean get() = false
+
     suspend fun start(command: String, env: Map<String, String>): LoginProcess
 
     /** Runs a short shell command (a credential check, a sign-out); its exit code, or null when it couldn't run or timed out. */
@@ -182,6 +187,8 @@ class AgentSignIns internal constructor(
                             run(Commands(on, login.machineCommand(), spec.machineCheck), login, mine, owner)
                         } finally {
                             withContext(NonCancellable) { mine.process?.stop() }
+                            // Also for a login cancelled before it was handed over: only [on] knows of that one.
+                            updateFor(mine) { it.copy(mayStillRun = on.mayStillRun) }
                         }
                     }
                 }

@@ -1238,7 +1238,7 @@
     <string name="chat_share_reply_too_long">Long reply: too tall for a picture. Share it as Markdown instead.</string>
     <string name="chat_share_reply_failed">Couldn\'t make the picture.</string>
     <string name="chat_share_reply_failed_note">Couldn\'t make the picture. Share it as Markdown instead.</string>
-    <string name="chat_share_reply_footer">Shared from Locus</string>
+    <string name="chat_share_reply_footer">Written by AI, shared from Locus</string>
     <string name="chat_share_reply_image_skipped">Image not included</string>
     <string name="chat_share_reply_image_skipped_alt">Image not included: %1$s</string>
     <!-- SideQuestionUi -->

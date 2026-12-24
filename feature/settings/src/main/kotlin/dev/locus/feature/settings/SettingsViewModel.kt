@@ -111,9 +111,9 @@ data class SettingsUiState(
     val reflectAfterTasks: Boolean = true,
     val subagentReportsContinue: Boolean = true,
     val clearColdToolResults: Boolean = true,
-    /** Settings → Agent → "Ask before saving to memory" (docs/design/memory-approval.md). */
     /** The line on what the agent writes to other people (docs/design/ai-marks.md). */
     val aiDisclosure: dev.locus.core.model.AiDisclosure = dev.locus.core.model.AiDisclosure(),
+    /** Settings → Agent → "Ask before saving to memory" (docs/design/memory-approval.md). */
     val memoryApproval: dev.locus.core.model.MemoryApproval = dev.locus.core.model.MemoryApproval.OUTSIDE_CONTENT,
     /** How long a helper may work, in minutes (Settings → Agent → Helpers). */
     val helperTimeoutMinutes: Int = dev.locus.core.model.HelperTimeLimit.DEFAULT_MINUTES,

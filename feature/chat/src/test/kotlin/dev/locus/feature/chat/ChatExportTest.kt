@@ -35,6 +35,33 @@ class ChatExportTest {
     }
 
     @Test
+    fun `a line under the date says which turns an AI wrote`() {
+        val md = export(listOf(msg("u1", Role.USER, Part.Text("Hi")), msg("a1", Role.ASSISTANT, Part.Text("Hello."))))
+        assertTrue("exported from Locus_\n\n_AI wrote the parts marked Locus._\n\n**You:**\n\nHi\n\n**Locus:**\n\nHello." in md, md)
+    }
+
+    @Test
+    fun `an agent's chat names the agent in it`() {
+        val items = listOf(ChatItem.User("u", "Hi"), ChatItem.Assistant("a", "Hello."))
+        val md = ChatExport.markdown("Fix", 0, items, utc, ExportWords(locus = "Claude Code"))
+        assertTrue("_AI wrote the parts marked Claude Code._" in md && "**Claude Code:**" in md, md)
+    }
+
+    @Test
+    fun `nothing is called an AI's when the user and Locus's own lines are all there is`() {
+        val own = listOf(
+            ChatItem.User("u", "AI wrote this? No, I did."),
+            ChatItem.Assistant("blank", " "),
+            ChatItem.ToolCall("t", "run_command", """{"command":"ls"}""", null),
+            ChatItem.Note("n", "ls", ranAnyway = true),
+            ChatItem.Note("p", "ls", approvedProposal = true),
+        )
+        assertFalse("AI wrote the parts" in ChatExport.markdown("Mine", 0, own, utc))
+        assertFalse(ChatExport.hasAiText(own))
+        assertTrue(ChatExport.hasAiText(own + ChatItem.Note("m", "Let me look.")), "narration is the model's")
+    }
+
+    @Test
     fun `only the active branch is exported`() {
         val rows = listOf(
             msg("u1", Role.USER, Part.Text("Question")) to null,

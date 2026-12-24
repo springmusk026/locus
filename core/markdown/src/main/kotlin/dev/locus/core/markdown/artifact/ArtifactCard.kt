@@ -74,12 +74,12 @@ import kotlinx.coroutines.withContext
 
 /**
  * What the screen around an artifact card can do with it. Null actions hide their buttons.
- * [saveToWorkspace] writes the source and returns its workspace path; [shareImage] shares a PNG;
+ * [saveToWorkspace] writes the source and returns its workspace path; [shareImage] shares a PNG of the artifact;
  * [publish] starts publishing it as a web page.
  */
 class ArtifactHost(
     val saveToWorkspace: (suspend (fileName: String, content: String) -> String)? = null,
-    val shareImage: (suspend (fileName: String, png: ByteArray) -> Unit)? = null,
+    val shareImage: (suspend (artifact: Artifact, fileName: String, png: ByteArray) -> Unit)? = null,
     /** Publish to your own host (docs/design/publish.md): opens the screen's publish sheet for this artifact. */
     val publish: ((Artifact) -> Unit)? = null,
 )
@@ -261,7 +261,7 @@ fun ArtifactCard(artifact: Artifact, modifier: Modifier = Modifier, canSave: Boo
                         if (bitmap == null) {
                             feedback.show(resources.getString(R.string.markdown_artifact_run_first), Tone.Caution)
                         } else {
-                            scope.launch { runCatching { share(artifact.fileName().substringBeforeLast('.') + ".png", png(bitmap)) } }
+                            scope.launch { runCatching { share(artifact, artifact.fileName().substringBeforeLast('.') + ".png", png(bitmap)) } }
                         }
                     }
                 }

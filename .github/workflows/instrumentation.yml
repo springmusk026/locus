@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 env:
-  # As in ci.yml: refused downloads are tried again for about a minute.
+  # As in ci.yml: refused downloads are tried again for about a minute, then tools/ci_gradle.py waits longer.
   GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
 
 jobs:
@@ -69,6 +69,15 @@ jobs:
           java-version: 21
 
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          # The action's clean-up also drops small dependency files this run had no need to open, and the next
+          # run downloads them again (#909; docs/design/ci.md, "Gradle caching").
+          cache-cleanup: never
+
+      # What the action's own clean-up is replaced with: see cache-trim below.
+      - name: Note which cached files this run uses
+        if: github.ref == 'refs/heads/main'
+        run: python3 tools/ci_gradle.py cache-start
 
       # core:terminal builds libtermux.so with this NDK (ndkVersion there; docs/design/terminal.md), read
       # from its one definition in gradle/libs.versions.toml.
@@ -87,7 +96,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Build the app and test APKs
-        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+        run: python3 tools/ci_gradle.py run :app:assembleDebug :app:assembleDebugAndroidTest
 
       # The revision of the system image the emulator runs: the installed one if the runner has it, else
       # the newest sdkmanager offers, which the emulator action installs (sdkmanager lists installed
@@ -135,6 +144,11 @@ jobs:
           emulator-options: -no-snapshot-save ${{ env.EMULATOR_OPTIONS }}
           disable-animations: true
           script: tools/device_tests.sh
+
+      # Only main saves caches. Drops the build outputs this run didn't use and keeps every download.
+      - name: Trim the Gradle cache
+        if: github.ref == 'refs/heads/main'
+        run: python3 tools/ci_gradle.py cache-trim
 
       - name: Upload test reports
         if: always()

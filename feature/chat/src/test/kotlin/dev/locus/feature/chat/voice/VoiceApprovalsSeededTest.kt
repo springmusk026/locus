@@ -14,8 +14,8 @@ import java.util.Locale
 import kotlin.random.Random
 
 /**
- * Words around an answer never turn it into an approval by voice (docs/design/voice-mode.md), in every language, checked on
- * random sentences of answer words and [OTHER_WORDS].
+ * An answer with a word for no, without one for yes, or too long never approves by voice, and a yes alone never confirms
+ * (docs/design/voice-mode.md), in every language: checked on random sentences of answer words and [OTHER_WORDS].
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class)

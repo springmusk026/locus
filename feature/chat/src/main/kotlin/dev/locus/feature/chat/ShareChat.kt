@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
 import dev.locus.core.agent.SecretScrubber
+import dev.locus.core.agent.publish.AiXmp
 import dev.locus.core.designsystem.DateSkeleton
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.formatDateTime
@@ -178,7 +179,7 @@ internal suspend fun exportFile(
         val file = File(exportsDir(context, chatId), name)
         when (format) {
             ExportFormat.Markdown -> file.writeText(markdown)
-            ExportFormat.Pdf -> file.outputStream().use { ChatPdf.write(markdown, it) }
+            ExportFormat.Pdf -> file.outputStream().use { ChatPdf.write(markdown, it, ai = ChatExport.hasAiText(items)) }
         }
         file
     }
@@ -195,6 +196,7 @@ internal fun exportWords(context: Context, replier: String? = null): ExportWords
         untitled = res.getString(R.string.chat_export_untitled),
         dated = res.getString(R.string.chat_export_dated),
         undated = res.getString(R.string.chat_export_undated),
+        ai = res.getString(R.string.chat_publish_page_ai),
         speaker = res.getString(R.string.chat_export_speaker),
         you = res.getString(R.string.chat_publish_page_you),
         locus = replier ?: res.getString(R.string.chat_publish_page_locus),
@@ -239,11 +241,12 @@ private fun share(context: Context, file: File, format: ExportFormat, title: Str
 
 /**
  * Shares a picture of an artifact preview (docs/design/artifacts.md) from cache/exports, in [chatId]'s folder there
- * (old copies are cleared, and the chat's when it is deleted, #713).
+ * (old copies are cleared, and the chat's when it is deleted, #713). With [ai] (a reply wrote the artifact) the file says
+ * so to machines ([AiXmp]); the picture itself stays as it is.
  */
-internal suspend fun shareArtifactImage(context: Context, name: String, png: ByteArray, feedback: LocusFeedback, chatId: String? = null) {
+internal suspend fun shareArtifactImage(context: Context, name: String, png: ByteArray, feedback: LocusFeedback, chatId: String? = null, ai: Boolean = false) {
     val file = withContext(Dispatchers.IO) {
-        File(exportsDir(context, chatId), name.replace(Regex("[^A-Za-z0-9._-]"), "_")).apply { writeBytes(png) }
+        File(exportsDir(context, chatId), name.replace(Regex("[^A-Za-z0-9._-]"), "_")).apply { writeBytes(if (ai) AiXmp.png(png) else png) }
     }
     sharePng(context, file, feedback)
 }

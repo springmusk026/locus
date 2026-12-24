@@ -203,7 +203,8 @@ the full table). Compose UI is most of what's uncovered in the feature modules.
 - **sqlite3**: `SearchMigrationTest` runs SQL through the system `sqlite3` (with FTS5 and JSON).
   It skips where that's missing, except on CI (`CI=true`), where it fails so it can't silently stop
   running. GitHub's `ubuntu-latest` image ships sqlite3 3.45.1.
-- HTTP is always a `MockEngine`; no test reaches the network. (The exception is `:bench`, whose
+- HTTP is a `MockEngine`, except where the connection itself is the test
+  ([Providers that misbehave](#providers-that-misbehave)); no test reaches the network. (`:bench` is another exception, whose
   tests use a real HTTP client against loopback fixture servers and a scripted fake model; see
   [benchmarks](benchmarks/README.md). It also runs SSH end to end against an in-process server.)
 
@@ -217,7 +218,7 @@ rule on each (#876):
 | `SecretScrubberSeededTest` (`:core:data`) | a planted fake secret never comes out of the scrubber, whole or split by invisible characters, in text or JSON; text without one stays the same |
 | `HiddenTextSeededTest` (`:core:data`) | hidden characters go in one pass, a second changes nothing, and nothing a person sees is lost |
 | `TaskTimingSeededTest` (`:core:data`) | the next run is ahead, on its day, at its time and never twice, across time zones, clock changes, clock jumps, late runs and edits |
-| `VoiceApprovalsSeededTest` (`:feature:chat`) | words around an answer never make it an approval, in all four languages |
+| `VoiceApprovalsSeededTest` (`:feature:chat`) | an answer with a word for no, without one for yes, or longer than six words never approves, and a yes alone never confirms, in all four languages |
 | `MarkdownSeededTest` (`:feature:chat`) | formulas are taken out of a reply without losing text, twice is the same as once, and any reply can be read aloud |
 | `OutboundLinkPropertyTest` (`:core:data`) | no address is left in text sent to a chat app (it came first and has settings of its own) |
 
@@ -232,6 +233,33 @@ LOCUS_SEED=876025 ./gradlew :core:data:testDebugUnitTest --rerun --tests "<class
 An input that throws, or isn't done after a minute, breaks the rule too. `LOCUS_SEEDED_TIMES=50` tries fifty times as many
 inputs; the pre-release check `seeded-random` does that. A bug found this way also gets a named test with its smallest input:
 the seeds give other inputs once a generator changes. On another JDK, new characters or time-zone rules can change them too.
+
+## Providers that misbehave
+
+`MisbehavingServerTest` (`:core:data`, on every PR) sends a chat through the app's own OkHttp client, timeouts
+included, to a server on this machine that does what real ones do on a bad day (#875). Each test runs the same script
+for Chat Completions, Responses, Anthropic Messages and Gemini.
+
+- **The chat:** a message with a picture, thinking, a tool call and its result, Stop in the middle of a reply, and a
+  next message.
+- **The faults:** a slow first byte, no answer at all, one byte at a time, a character split between two chunks, a
+  connection reset or closed in the middle of a tool call, an error after the 200, 429 with a wait, 500, and a reply
+  without its end marker. Also a rate-limited key with a backup key, a switch of networks in the middle of a reply,
+  and an idle connection the server closed.
+- **After each fault:** one clear message, no text twice, no half tool call run, and the next message works.
+
+**Where it looks.** At `AgentRunner`, whose state is what the chat shows. Below it everything is real: the agent loop's
+retries, `ProviderAccess` with the backup keys and the network switch, the adapter and the HTTP client. Only the
+provider's address is swapped, for the local port.
+
+**The server's rules.** `WireFormat.problems` reads each request and refuses what the provider's own docs say it
+refuses, with the page next to each rule. `WireRulesTest` checks that each rule does refuse. Add a rule only with its
+page and the date it was read.
+
+**Time.** The waits between retries run on virtual time. The server never waits for a time either: a fault in the
+middle of a reply comes once the test has seen the first half on the screen.
+
+**What it can't show:** HTTP/2 and TLS (the local server speaks plain HTTP/1.1), and Android's own network stack.
 
 ## Stopped at every step
 

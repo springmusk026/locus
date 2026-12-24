@@ -16,7 +16,8 @@ import java.util.Locale
  * from the transcript rows the chat shows ([ChatItem]), so it holds the active branch only and
  * nothing the user can't see: no reasoning, no tool arguments or results, no helper transcripts.
  * Tool steps become one-line labels ("Ran `python3 fib.py`"), attachments are listed by name, and
- * every key, password and token is replaced with [REDACTED] ([redactTokens]). Its own words ([ExportWords]) are
+ * every key, password and token is replaced with [REDACTED] ([redactTokens]). Under the date a line says whose turns
+ * an AI wrote, when there are any ([hasAiText], docs/design/ai-marks.md). Its own words ([ExportWords]) are
  * in the app's language when the share sheet makes it ([exportWords]); English by default.
  */
 internal object ChatExport {
@@ -41,6 +42,7 @@ internal object ChatExport {
         out.append("# ").append(title.ifBlank { words.untitled }.lineSequence().first()).append("\n\n")
         if (startedAt > 0) out.append("_").append(words.dated.format(words.date(startedAt, zone))).append("_\n")
         else out.append("_").append(words.undated).append("_\n")
+        if (hasAiText(items)) out.append("\n_").append(words.ai.format(words.locus)).append("_\n")
 
         var speaker: String? = null
         var inSteps = false
@@ -129,6 +131,16 @@ internal object ChatExport {
             }
         }
         return redactTokens(out.toString(), scrubber)
+    }
+
+    /** Whether a model wrote any of what the export of [items] says: a reply, a plan or narration between steps. */
+    fun hasAiText(items: List<ChatItem>): Boolean = items.any { item ->
+        when (item) {
+            is ChatItem.Assistant -> item.text.isNotBlank()
+            is ChatItem.Note -> item.byModel
+            is ChatItem.Plan -> true
+            else -> false
+        }
     }
 
     /**
@@ -225,6 +237,8 @@ internal class ExportWords(
     /** "%1$s · exported from Locus", with the chat's date. */
     val dated: String = "%1\$s · exported from Locus",
     val undated: String = "Exported from Locus",
+    /** "AI wrote the parts marked %1$s.", with [locus]. */
+    val ai: String = "AI wrote the parts marked %1\$s.",
     /** "%1$s:", a speaker's name before their turn. */
     val speaker: String = "%1\$s:",
     val you: String = "You",

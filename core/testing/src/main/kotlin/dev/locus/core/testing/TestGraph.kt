@@ -1,5 +1,6 @@
 package dev.locus.core.testing
 
+import androidx.datastore.core.DataStore
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.home.SecretResolver
 import dev.locus.core.agent.tools.Workspace
@@ -61,6 +62,12 @@ import java.nio.file.Files
 import kotlin.coroutines.ContinuationInterceptor
 
 /**
+ * The HTTP clients the app runs on, timeouts and all, for a [TestGraph] that talks to a local server
+ * (core/data `WireChat`): [shared] is NetworkModule's, [providers] makes the providers' own from the graph's vault and settings.
+ */
+class AppHttp(val shared: HttpClient, val providers: (SecretStore, DataStore<AppSettings>) -> ProviderHttpClients)
+
+/**
  * The app's data layer wired as Hilt wires it (see DataModule and the @Inject constructors), with the
  * platform swapped out: an in-memory database and DataStores, a [TestContext] under a temp directory,
  * and an HTTP client whose answers come from [http]. Nothing reaches the network or the device.
@@ -91,6 +98,8 @@ class TestGraph(
      * real provider and local fixture servers). With it, [http] and [requests] are unused.
      */
     realEngine: (() -> HttpClientEngine)? = null,
+    /** The app's own HTTP clients ([AppHttp]) instead of ones over an engine. With them, [http] and [requests] are unused. */
+    appHttp: AppHttp? = null,
     /** The database; another graph's, to start over the same storage. */
     val database: FakeDatabase = FakeDatabase(),
     /**
@@ -137,7 +146,7 @@ class TestGraph(
         )
     }
 
-    val httpClient = HttpClient(engine()) { expectSuccess = false }
+    val httpClient = appHttp?.shared ?: HttpClient(engine()) { expectSuccess = false }
 
     val context = TestContext(root)
     val settingsStore = InMemoryDataStore(settings, steps, "settings")
@@ -155,7 +164,7 @@ class TestGraph(
 
     val chatGpt = ChatGptSignIn(context, secrets, httpClient)
     /** Providers with network settings get their own client over the same scripted [http]. */
-    val providerClients = ProviderHttpClients.withEngine(httpClient, secrets, settingsStore, engine)
+    val providerClients = appHttp?.providers?.invoke(secrets, settingsStore) ?: ProviderHttpClients.withEngine(httpClient, secrets, settingsStore, engine)
     /** Default-network switches; call `available` with a new network to end streams in flight. */
     val networkSwitches = dev.locus.core.llm.NetworkSwitches()
     /** Where failed responses' bodies go (Settings → About & privacy → Diagnostics). */

@@ -133,6 +133,9 @@ sealed interface ChatItem {
         val rule: dev.locus.core.model.RuleNote.Info? = null,
         val ruleOutput: String? = null,
     ) : ChatItem {
+        /** Narration, which the model wrote; the other notes are Locus's own words (docs/design/ai-marks.md). */
+        val byModel: Boolean get() = !ranAnyway && !approvedProposal && rule == null
+
         /** What the screen shows for this note. */
         fun shown(resources: android.content.res.Resources): String = when {
             ranAnyway -> resources.getString(R.string.chat_note_ran_anyway, text)

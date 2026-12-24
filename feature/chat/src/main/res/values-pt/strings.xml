@@ -1280,7 +1280,7 @@
     <string name="chat_share_reply_too_long">Resposta longa: alta demais para uma imagem. Compartilhe como Markdown.</string>
     <string name="chat_share_reply_failed">Não foi possível criar a imagem.</string>
     <string name="chat_share_reply_failed_note">Não foi possível criar a imagem. Compartilhe como Markdown.</string>
-    <string name="chat_share_reply_footer">Compartilhado do Locus</string>
+    <string name="chat_share_reply_footer">Escrito por IA, compartilhado do Locus</string>
     <string name="chat_share_reply_image_skipped">Imagem não incluída</string>
     <string name="chat_share_reply_image_skipped_alt">Imagem não incluída: %1$s</string>
     <string name="chat_side_title">Pergunta paralela</string>

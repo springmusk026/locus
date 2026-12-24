@@ -110,13 +110,23 @@ private fun SignInBody(spec: ExternalAgentSpec, phase: AgentSignIn.Phase, signIn
             AgentSignIn.Phase.Waiting -> Waiting(spec, signIn ?: AgentSignIn(spec.id), actions, machine)
             AgentSignIn.Phase.Verifying -> WorkingStatusLine(stringResource(R.string.signin_verifying))
             AgentSignIn.Phase.SignedIn -> StatusLine(stringResource(R.string.signin_done_body), Tone.Live)
-            is AgentSignIn.Phase.Failed -> Failed(spec, phase, signIn?.output.orEmpty(), actions)
+            is AgentSignIn.Phase.Failed -> {
+                Failed(spec, phase, signIn?.output.orEmpty(), actions)
+                MayStillRun(signIn, machine)
+            }
             AgentSignIn.Phase.Cancelled -> {
                 SupportingText(stringResource(R.string.signin_cancelled), style = LocusType.rowSupporting)
+                MayStillRun(signIn, machine)
                 Button(onClick = actions.onStart) { Text(stringResource(R.string.signin_retry)) }
             }
         }
     }
+}
+
+/** The caution of [MachineInstallSheet], for a sign-in [machine] didn't confirm the end of. */
+@Composable
+private fun MayStillRun(signIn: AgentSignIn?, machine: String?) {
+    if (signIn?.mayStillRun == true && machine != null) Banner(stringResource(R.string.agents_machine_may_run, machine), Tone.Caution)
 }
 
 /** The command asked for something: a yes or no, or a page to open with a code to type there or to paste back. */

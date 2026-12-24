@@ -173,10 +173,16 @@ internal suspend fun ByteReadChannel.forEachSseEvent(
  * [LlmFailure.TRANSIENT] error, so the run retries it instead of saving half an answer as the reply.
  */
 internal fun streamCutOff(provider: String, terminal: String): LlmException = LlmException(
-    "$provider's stream ended before $terminal, so the reply was cut off.",
+    cutOffWords(provider),
     retryable = true,
+    // For whoever debugs it; the message is for the user, to whom an event's name says nothing. Not an IOException:
+    // the connection itself was fine, and ConnectionVerdict would call it a network failure.
+    cause = IllegalStateException("The stream ended before $terminal."),
     kind = LlmFailure.TRANSIENT,
 )
+
+/** What the user reads when [provider]'s reply stopped short. */
+internal fun cutOffWords(provider: String) = "$provider's reply was cut off before it was complete."
 
 /**
  * One event's data as a JSON object. Anything else (a line cut in half, a proxy's page in the middle of

@@ -29,7 +29,8 @@ permissions:
 
 env:
   # A refused or broken download (Maven Central's 429, a 5xx, a dropped connection) is tried 6 times over about
-  # a minute, not Gradle's 3 times in 3 seconds (#909). Downloads only: a failing test is never tried again.
+  # a minute, not Gradle's 3 times in 3 seconds (#909). After that tools/ci_gradle.py waits longer and runs Gradle
+  # again. Downloads only: a failing test is never tried again.
   GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
 
 jobs:
@@ -185,6 +186,15 @@ jobs:
       # Caches Gradle User Home, including the local build cache (org.gradle.caching in
       # gradle.properties). Written only from main (after each merge, and nightly); PRs read it.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          # The action's clean-up also drops small dependency files this run had no need to open, and the next
+          # run downloads them again (#909; docs/design/ci.md, "Gradle caching").
+          cache-cleanup: never
+
+      # What the action's own clean-up is replaced with: see cache-trim below.
+      - name: Note which cached files this run uses
+        if: github.ref == 'refs/heads/main'
+        run: python3 tools/ci_gradle.py cache-start
 
       # core:terminal builds libtermux.so with this NDK (ndkVersion there; docs/design/terminal.md), read
       # from its one definition in gradle/libs.versions.toml. Only APK builds run ndk-build; unit tests
@@ -220,7 +230,12 @@ jobs:
             robolectric-
 
       - name: Gradle
-        run: ./gradlew ${{ fromJSON(needs.changes.outputs.specs)[matrix.name].tasks }}
+        run: python3 tools/ci_gradle.py run ${{ fromJSON(needs.changes.outputs.specs)[matrix.name].tasks }}
+
+      # Only main saves caches. Drops the build outputs this run didn't use and keeps every download.
+      - name: Trim the Gradle cache
+        if: github.ref == 'refs/heads/main'
+        run: python3 tools/ci_gradle.py cache-trim
 
       # Every test in the source is in the reports: a task that finds no tests, or a module left out, must
       # not pass (tools/check_tests_ran.py; #862).

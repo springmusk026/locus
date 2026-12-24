@@ -11,6 +11,7 @@ import dev.locus.core.testing.TestGraph
 import dev.locus.core.testing.ViewModelHost
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -28,11 +29,14 @@ class VoiceSettingsViewModelTest {
     @get:Rule val main = MainDispatcherRule()
 
     private val provider = ProviderConfig("s", "Speech", ApiFormat.OPENAI_CHAT, "https://speech.example/v1", "m", requiresKey = false)
-    private var silenced = false
+    private val playing = CompletableDeferred<Unit>()
+    private val silenced = CompletableDeferred<Unit>()
     private var endless = false
     private val player = object : SpeechPlayer {
         override suspend fun play(audio: ByteArray, rate: Float) {
-            if (endless) try { awaitCancellation() } finally { silenced = true }
+            if (!endless) return
+            playing.complete(Unit)
+            try { awaitCancellation() } finally { silenced.complete(Unit) }
         }
     }
 
@@ -71,11 +75,10 @@ class VoiceSettingsViewModelTest {
     fun `stopping or changing the voice ends the sample`() = test { g, vm ->
         endless = true
         vm.playSample("Hello.")
-        withTimeout(30_000) { while (g.requests.isEmpty()) kotlinx.coroutines.delay(5) }
-        kotlinx.coroutines.delay(50)
+        withTimeout(30_000) { playing.await() }
         vm.update { it.copy(own = it.own.copy(voice = "nova")) }
         assertEquals(VoiceSample.Idle, vm.sample.value)
-        assertTrue(silenced)
+        withTimeout(30_000) { silenced.await() }
         assertEquals("nova", withTimeout(30_000) { g.settingsRepository.settings.first { it.voice.own.voice == "nova" } }.voice.own.voice)
     }
 }

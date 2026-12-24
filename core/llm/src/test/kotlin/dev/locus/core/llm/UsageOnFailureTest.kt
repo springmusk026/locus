@@ -215,7 +215,7 @@ class UsageOnFailureTest {
         assertOneFinal(total, events, thrown, "an error object")
 
         val (cut, cause) = run(gemini(client(sse(null to first, null to last))).stream(request))
-        assertTrue("finishReason" in cause?.message.orEmpty())
+        assertTrue("finishReason" in cause?.cause?.message.orEmpty())
         assertOneFinal(total, cut, cause, "a cut-off")
 
         val (dropped, lost) = run(gemini(client(sse(null to first, null to last), dropAfter = true)).stream(request))
@@ -265,7 +265,7 @@ class UsageOnFailureTest {
         assertOneFinal(TokenUsage(700, 40), together, cause, "an error chunk with usage")
 
         val (cut, why) = run(chat(client(sse(null to textChunk, null to usageChunk))).stream(request))
-        assertTrue("[DONE]" in why?.message.orEmpty())
+        assertTrue("[DONE]" in why?.cause?.message.orEmpty())
         assertOneFinal(TokenUsage(700, 40), cut, why, "a cut-off after usage")
 
         val (none, failure) = run(chat(client(sse(null to textChunk, null to error))).stream(request))
