@@ -4,9 +4,14 @@ import dev.locus.core.agent.ToolException
 import dev.locus.core.data.mcp.LocalLaunch
 import dev.locus.core.data.ssh.SshService
 import dev.locus.core.model.SshHost
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.connectbot.sshlib.SessionExit
 import org.connectbot.sshlib.SshClient
 import org.connectbot.sshlib.SshSession
@@ -111,8 +116,8 @@ internal class AnnouncedOutput(private val out: ChunkStream) {
     private val held = ByteArrayOutputStream()
     private var announced = false
 
-    @Volatile var program: RemoteProgram? = null
-        private set
+    /** The program once it said who it is; null when its output ended without that, or what it said isn't a program. */
+    val program = CompletableDeferred<RemoteProgram?>()
 
     fun feed(chunk: ByteArray) {
         if (announced) return out.put(chunk)
@@ -122,7 +127,7 @@ internal class AnnouncedOutput(private val out: ChunkStream) {
         val end = if (mark < 0) -1 else text.indexOf('\n', mark)
         if (end < 0) return
         announced = true
-        program = RemoteProgram.parse(text.substring(mark, end).trimEnd('\r'))
+        program.complete(RemoteProgram.parse(text.substring(mark, end).trimEnd('\r')))
         out.put(text.substring(end + 1).toByteArray(Charsets.ISO_8859_1))
         held.reset()
     }
@@ -133,34 +138,52 @@ internal class AnnouncedOutput(private val out: ChunkStream) {
             out.put(held.toByteArray())
             out.put(errors)
         }
+        program.complete(null)
         out.finish()
     }
 }
 
 /**
- * An installer or a sign-in running on a machine: a session of its own on an open connection. With [stop] it ends with
- * everything it started, by its pid and start time ([RemoteAgentScripts.stop]): closing the session alone would leave
- * it running there.
+ * An installer or a sign-in on a machine: a session of its own on an open connection, its command started with [begin].
+ * With [stop] it ends with everything it started, by its pid and start time ([RemoteAgentScripts.stop]): closing the
+ * session alone would leave it running there. Whoever [open]s one must [stop] it, also when [begin] was cancelled or
+ * failed: the machine may have started the command all the same.
  */
 internal class MachineProgram private constructor(
     private val ssh: SshService,
     private val client: SshClient,
     private val host: SshHost,
     private val session: SshSession,
-    scope: CoroutineScope,
 ) {
     private val stream = ChunkStream()
     private val announced = AnnouncedOutput(stream)
 
+    /** The machine was asked to run the command, and didn't refuse. */
+    @Volatile private var asked = false
+
+    /** What the first [stop] found. */
+    @Volatile private var stopped: Boolean? = null
+
     /** What it prints, stdout and stderr together. */
     val output: InputStream get() = stream
 
-    private val reader: Job = scope.launch {
+    /** Not a child of the caller's: a Cancel mustn't end it before the line that says what to stop was read. [stop] ends it. */
+    private val reader: Job = CoroutineScope(Dispatchers.IO).launch {
         val errors = ByteArrayOutputStream()
         val err = launch { runCatching { for (chunk in session.stderr) if (errors.size() < MAX_ERRORS) errors.write(chunk) } }
         runCatching { for (chunk in session.stdout) announced.feed(chunk) }
         err.join()
         announced.end(errors.toByteArray())
+    }
+
+    /** Runs [script]; [tty]: in a terminal of its own, wide enough that no link is wrapped. */
+    suspend fun begin(script: String, tty: Boolean) {
+        val ready = !tty || session.requestPty("xterm", AgentLogin.TTY_COLUMNS, AgentLogin.TTY_ROWS, 0, 0)
+        // Cancelled by now: nothing was asked, so there's nothing to look for.
+        currentCoroutineContext().ensureActive()
+        asked = ready
+        if (ready) asked = session.requestExec(MachineShell.run(script))
+        if (!asked) throw ToolException("${host.alias} refused to run the command.")
     }
 
     suspend fun write(text: String) = session.write(text.toByteArray(Charsets.UTF_8))
@@ -179,18 +202,24 @@ internal class MachineProgram private constructor(
 
     private fun dropped() = ToolException("The connection to ${host.alias} dropped. What was running there may still be.")
 
-    /** Stops it if it still runs. False when the machine didn't confirm that nothing of it is left. */
-    suspend fun stop(): Boolean {
-        val running = runCatching { exitCode() == null }.getOrDefault(true)
-        val gone = !running || stopped()
+    /** Stops it if it still runs. False when the machine didn't confirm that nothing of it is left. A second call only says that again. */
+    suspend fun stop(): Boolean = stopped ?: run {
+        val gone = !asked || exited() || halted()
+        stopped = gone
         runCatching { session.close() }
         reader.cancel()
         stream.finish()
-        return gone
+        gone
     }
 
-    private suspend fun stopped(): Boolean {
-        val program = announced.program?.takeIf { it.valid } ?: return false
+    private fun exited() = runCatching { exitCode() != null }.getOrDefault(false)
+
+    /**
+     * Stops it by the pid it announced. It may have only just started, its announcement still on the way or its login shell
+     * still starting: without waiting for that it would go on running with nobody knowing.
+     */
+    private suspend fun halted(): Boolean {
+        val program = withTimeoutOrNull(ANNOUNCE_TIMEOUT_MS) { announced.program.await() }?.takeIf { it.valid } ?: return exited()
         return runCatching {
             val said = ssh.execOn(client, host, RemoteAgentScripts.stop(program), STOP_TIMEOUT_MS)
             RemoteAgentScripts.STOPPED in said || RemoteAgentScripts.GONE in said
@@ -199,21 +228,16 @@ internal class MachineProgram private constructor(
 
     companion object {
         private const val STOP_TIMEOUT_MS = 20_000L
+
+        /** How long [stop] waits to hear which program to stop: a login shell with slow start-up files takes seconds. */
+        private const val ANNOUNCE_TIMEOUT_MS = 10_000L
         private const val MAX_ERRORS = 8_000
 
         /** The exit code of a program a signal ended, as a shell gives it for one without a number. */
         private const val SIGNALLED = 128
 
-        /** Starts [script] on [client]; [tty]: in a terminal of its own, wide enough that no link is wrapped. */
-        suspend fun start(ssh: SshService, client: SshClient, host: SshHost, script: String, tty: Boolean, scope: CoroutineScope): MachineProgram {
-            val session = client.openSession() ?: throw ToolException("Couldn't open a session on ${host.alias}.")
-            val asked = (!tty || session.requestPty("xterm", AgentLogin.TTY_COLUMNS, AgentLogin.TTY_ROWS, 0, 0)) &&
-                session.requestExec(MachineShell.run(script))
-            if (!asked) {
-                session.close()
-                throw ToolException("${host.alias} refused to run the command.")
-            }
-            return MachineProgram(ssh, client, host, session, scope)
-        }
+        /** A session on [client] for one program; nothing runs yet. */
+        suspend fun open(ssh: SshService, client: SshClient, host: SshHost): MachineProgram =
+            MachineProgram(ssh, client, host, client.openSession() ?: throw ToolException("Couldn't open a session on ${host.alias}."))
     }
 }
