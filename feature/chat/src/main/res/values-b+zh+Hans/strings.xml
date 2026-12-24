@@ -2096,7 +2096,7 @@
     <string name="agents_on_phone">在这部手机上</string>
     <string name="agents_custom_command">Locus 用以下命令启动它：</string>
     <string name="agents_no_phone_build">%1$s 目前还不能在手机上的 Locus Linux 中运行。请通过 SSH 在电脑上使用。</string>
-    <string name="agents_phone_withdrawn">%1$s 的开发商不再提供能在 Locus Linux 中运行的版本，因此无法安装到手机上。请通过 SSH 在电脑上使用。</string>
+    <string name="agents_phone_withdrawn">%1$s 的开发商没有提供适用于此设备处理器的版本，因此无法在这里安装。请通过 SSH 在电脑上使用。</string>
     <string name="agents_install_steps">安装会在 Locus 的 Linux 中执行以下步骤：</string>
     <string name="agents_step_packages">添加所需的软件包：%1$s</string>
     <string name="agents_step_npm">用 npm 安装 %1$s，并用公布的校验和校验</string>
@@ -2151,6 +2151,7 @@
     <string name="agents_install_done_sign_in">接下来登录 %1$s，然后开始对话。</string>
     <string name="agents_install_done">现在可以与 %1$s 开始对话了。</string>
     <string name="agents_install_failed_body">有一步失败了。下面的输出说明了原因；请检查手机的网络连接后重试。</string>
+    <string name="agents_install_gone">%1$s 的开发商不再提供 Locus 所安装的版本。Locus 更新后可能会带来新版本；在此之前，请通过 SSH 在电脑上使用。</string>
     <string name="agents_try_again">重试</string>
     <string name="agents_install_cancelled_body">没有完成任何步骤。准备好后可以重新安装。</string>
     <string name="agents_install_output">输出</string>
@@ -2228,7 +2229,7 @@
     <string name="external_problem_linux_title">Linux 尚未设置</string>
     <string name="external_problem_missing_title">%1$s 未安装</string>
     <string name="external_problem_missing_phone">%1$s 还不在 Locus 的 Linux 中。</string>
-    <string name="external_problem_withdrawn_phone">%1$s 不在 Locus Linux 中，其开发商也不再提供能在那里运行的版本，因此无法安装到手机上。请开始新聊天，通过 SSH 在电脑上运行它。</string>
+    <string name="external_problem_withdrawn_phone">%1$s 不在 Locus Linux 中，其开发商也没有提供适用于此设备处理器的版本，因此无法在这里安装。请开始新聊天，通过 SSH 在电脑上运行它。</string>
     <string name="external_problem_missing_machine">%1$s 未安装在 %2$s 上，或不在其登录 shell 的 PATH 中。请在那里安装：</string>
     <string name="external_problem_syscall_title">Android 终止了 %1$s</string>
     <string name="external_problem_syscall_body">Android 的系统调用过滤器在 Locus Linux 中终止了 %1$s（“Bad system call”），Locus 无法绕过。请开始新聊天，改为通过 SSH 在电脑上运行它。</string>

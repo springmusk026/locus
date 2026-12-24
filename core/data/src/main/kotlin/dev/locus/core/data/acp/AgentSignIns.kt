@@ -150,7 +150,7 @@ class AgentSignIns internal constructor(
     }
 
     /** Whether [spec]'s sign-in is in place in Locus's Linux: true, false, or null when Locus can't tell. */
-    suspend fun signedIn(spec: ExternalAgentSpec): Boolean? = credentials(launcher, spec.credentialCheck?.let(spec::onPhone))
+    suspend fun signedIn(spec: ExternalAgentSpec): Boolean? = spec.inLinux { credentials(launcher, spec.credentialCheck?.let(spec::onPhone)) }
 
     /** Starts [spec]'s login, on the phone or on [machine]; a running one for another agent or place is cancelled first. */
     fun start(spec: ExternalAgentSpec, machine: LoginMachine? = null) {
@@ -172,7 +172,8 @@ class AgentSignIns internal constructor(
                 // The sign-in this one replaces ends first, its login stopped and its output read to the end (#567).
                 previous?.let { awaitEnd(it) { replaced?.process } }
                 if (machine == null) {
-                    run(Commands(launcher, spec.onPhone(login.shellCommand()), spec.credentialCheck?.let(spec::onPhone)), login, mine, this)
+                    val owner = this
+                    spec.inLinux { run(Commands(launcher, spec.onPhone(login.shellCommand()), spec.credentialCheck?.let(spec::onPhone)), login, mine, owner) }
                 } else {
                     val owner = this
                     machine.open(login.tty) { on ->
@@ -243,7 +244,7 @@ class AgentSignIns internal constructor(
      */
     suspend fun signOut(spec: ExternalAgentSpec): Boolean {
         val command = spec.signOut ?: return false
-        launcher.run(spec.onPhone(command), SIGN_OUT_TIMEOUT_MS)
+        spec.inLinux { launcher.run(spec.onPhone(command), SIGN_OUT_TIMEOUT_MS) }
         _changes.update { it + 1 }
         return signedIn(spec) != true
     }

@@ -42,7 +42,7 @@ class AgentPickerScreenshots : ScreenshotTest() {
         AgentRow(spec("opencode"), AgentPhoneStatus.NOT_INSTALLED),
         AgentRow(spec("kiro"), AgentPhoneStatus.CHECKING),
         AgentRow(spec("github-copilot-cli"), AgentPhoneStatus.INSTALLED),
-        AgentRow(spec("antigravity-acp"), AgentPhoneStatus.DESKTOP_ONLY),
+        AgentRow(AgentCatalog.builtInFor(x86 = true).first { it.id == "antigravity-acp" }, AgentPhoneStatus.DESKTOP_ONLY),
         AgentRow(custom, AgentPhoneStatus.INSTALLED),
     )
     private val data = AgentPickerData(agents = agents, project = garden)

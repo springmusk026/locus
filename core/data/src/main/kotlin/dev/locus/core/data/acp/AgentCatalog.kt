@@ -1,6 +1,8 @@
 package dev.locus.core.data.acp
 
+import dev.locus.core.linux.AndroidPrograms
 import dev.locus.core.model.CustomAgent
+import kotlinx.coroutines.withContext
 
 /**
  * One step of installing an agent in Locus's Linux, shown as a row of the install sheet. [subject]: what the row
@@ -73,7 +75,7 @@ data class AgentLogin(
 /**
  * An agent Locus knows how to start. [command] is the ACP launch as one shell line; [binary] is what
  * `command -v` looks for to tell whether it's installed. [phoneInstall] null: Locus doesn't install it in
- * its Linux (no build for Alpine's musl), so it runs on a desktop over SSH; with [phoneRestore] set, a copy
+ * its Linux (no build that runs there), so it runs on a desktop over SSH; with [phoneRestore] set, a copy
  * already there still runs on the phone ([phoneWithdrawn]).
  */
 data class ExternalAgentSpec(
@@ -118,16 +120,23 @@ data class ExternalAgentSpec(
     /** A custom agent the user added. */
     val custom: Boolean = false,
     /**
-     * The vendor withdrew its build for Locus's Linux: the agent isn't offered for install there ([phoneInstall] null), a
-     * copy already there keeps working, and this script puts it back after a Linux update (which keeps the home but not
-     * the rest of the system). It never deletes or downloads anything, and fails when there's no copy to put back.
+     * Puts the copy the home kept back after a Linux update (which keeps the home but not the rest of the system), instead
+     * of downloading it again. It never deletes or downloads anything, and fails when there's no copy to put back. Without
+     * [phoneInstall] too (no build for this phone), a copy already there keeps working ([phoneWithdrawn]).
      */
     val phoneRestore: String? = null,
+    /** Its vendor's only build for phones is 64-bit ARM: on x86_64 it isn't offered for install ([AgentCatalog.builtInFor]). */
+    val armOnly: Boolean = false,
+    /** Its build for the phone is made for Android itself, so what starts it asks for Android's libraries ([inLinux]). */
+    val androidBuild: Boolean = false,
 ) {
+    /** Runs [block], which starts this agent's program in Locus's Linux, with what its build needs there ([AndroidPrograms]). */
+    internal suspend fun <T> inLinux(block: suspend () -> T): T = withContext(AndroidPrograms.element(androidBuild)) { block() }
+
     /** It runs in Locus's Linux: it installs there, or a copy put there before still does ([phoneWithdrawn]). */
     val runsOnPhone: Boolean get() = phoneInstall != null || phoneRestore != null
 
-    /** No longer installable on the phone, but a copy already in Locus's Linux keeps working ([phoneRestore]). */
+    /** Not installable on this phone (no build for its processor), but a copy already in Locus's Linux keeps working ([phoneRestore]). */
     val phoneWithdrawn: Boolean get() = phoneInstall == null && phoneRestore != null
 
     /** [command] as Locus's Linux runs it: [phoneEnv] exported first. */
@@ -164,6 +173,9 @@ data class ExternalAgentSpec(
         /** A line the install script prints before step n (1-based), so the sheet can tick steps off. */
         const val STEP_MARK = "@@locus-step "
         const val DONE_MARK = "@@locus-done"
+
+        /** The install script's exit code when the vendor no longer has the pinned version at its address. */
+        const val GONE_EXIT = 44
 
         fun custom(agent: CustomAgent) = ExternalAgentSpec(
             id = agent.id,
@@ -317,15 +329,70 @@ object AgentCatalog {
     }
 
     /**
-     * Puts back Antigravity's link after a Linux update: the binary stays in the home (~/.locus-agents/agy, where its
-     * install unpacked it), only /usr/local/bin/agy goes with the old system. Deletes and downloads nothing; with no
-     * binary there it says so and fails.
+     * Installs a build made for Android itself (Bionic, not Alpine's musl), for a vendor with no other build that runs in
+     * Locus's Linux: Google's for Termux. Unlike [download] it's made ready beside whatever is there ([AGY_ANDROID] with
+     * `.new`): downloaded, checked against its published SHA-512, unpacked and started once with `--version`. Only then does
+     * it take its place, so a failed install never costs a copy that works. 64-bit ARM only ([ExternalAgentSpec.armOnly]).
      */
-    internal const val AGY_RELINK = "f=\"\$HOME/.locus-agents/agy/antigravity\"\n" +
-        "if [ ! -x \"\$f\" ]; then echo \"Antigravity isn't in \$HOME/.locus-agents/agy, and Google no longer provides a version for Locus's Linux.\" >&2; exit 1; fi\n" +
-        "ln -sf \"\$f\" /usr/local/bin/agy"
+    private fun downloadAndroid(id: String, arm64: Pair<String, String>): String {
+        val dir = "\$HOME/.locus-agents/$id"
+        val new = "$dir.new"
+        return listOf(
+            "[ \"\$(uname -m)\" = aarch64 ] || { echo \"No build for \$(uname -m)\"; exit 1; }",
+            "trap 'rm -rf \"$new\"' EXIT",
+            "rm -rf \"$new\" && mkdir -p \"$new\"",
+            "code=\$(curl -sSL -o \"$new/pkg\" -w '%{http_code}' '${arm64.first}')",
+            // Google has removed builds before (#780): said as such, not as a failed download.
+            "case \"\$code\" in 403|404|410) echo \"Google no longer has this version of Antigravity at its address (HTTP \$code).\"; exit ${ExternalAgentSpec.GONE_EXIT} ;; " +
+                "200) ;; *) echo \"The download failed (HTTP \$code).\"; exit 1 ;; esac",
+            "echo \"${arm64.second}  $new/pkg\" | sha512sum -c -",
+            "tar -xzf \"$new/pkg\" -C \"$new\"",
+            "rm -f \"$new/pkg\"",
+            "cat > \"$new/agy\" <<'LOCUS_EOF'\n$AGY_LAUNCHER\nLOCUS_EOF",
+            "chmod 755 \"$new/agy\" \"$new/antigravity\"",
+            "out=\$(GODEBUG=netdns=go \"$new/antigravity\" --version 2>&1) || { echo \"\$out\"; echo \"Antigravity doesn't start on this phone.\"; exit 1; }",
+            "rm -rf \"$dir\" && mv \"$new\" \"$dir\"",
+            "touch \"\$HOME/${AndroidPrograms.MARK}\"",
+            "ln -sf \"$dir/agy\" /usr/local/bin/agy",
+            // The old musl copy, now that the new one is in place.
+            "rm -rf \"\$HOME/.locus-agents/agy\"",
+        ).joinToString("\n")
+    }
 
-    val builtIn: List<ExternalAgentSpec> = listOf(
+    /** Where Google's Android build of Antigravity goes, under ~/.locus-agents; the musl copies from before #780 are in `agy`. */
+    private const val AGY_ANDROID = "agy-android"
+
+    /**
+     * What `agy` runs for the Android build. `netdns=go`: Go programs on Android ask Android's own resolver, which Linux
+     * programs can't reach ("lookup localhost: no such host"); Go's own reads /etc/resolv.conf and /etc/hosts. Its
+     * self-update is off (the switch is in its binary, undocumented): it would replace the checked build in the background.
+     * Without Android's linker (a launch that didn't ask for it, [AndroidPrograms]) sh would only say "not found".
+     */
+    private const val AGY_LAUNCHER = "#!/bin/sh\n" +
+        "if [ ! -s /system/bin/linker64 ]; then echo \"Antigravity can't start from here. Use a chat with it in Locus, or a terminal opened after it was installed.\" >&2; exit 126; fi\n" +
+        "export GODEBUG=netdns=go AGY_CLI_DISABLE_AUTO_UPDATE=true\n" +
+        "exec \"\$HOME/.locus-agents/$AGY_ANDROID/antigravity\" \"\$@\""
+
+    /**
+     * Puts back Antigravity's link after a Linux update: its files stay in the home, only /usr/local/bin/agy goes with the
+     * old system. The Android build if it's there, else a musl copy from before #780. Deletes and downloads nothing; with
+     * neither there it says so and fails.
+     */
+    internal const val AGY_RELINK = "for f in \"\$HOME/.locus-agents/$AGY_ANDROID/agy\" \"\$HOME/.locus-agents/agy/antigravity\"; do\n" +
+        "if [ -x \"\$f\" ]; then ln -sf \"\$f\" /usr/local/bin/agy; exit; fi\n" +
+        "done\n" +
+        "echo \"Antigravity isn't in \$HOME/.locus-agents.\" >&2; exit 1"
+
+    /** The agents Locus offers, as this phone's processor allows ([builtInFor]). */
+    val builtIn: List<ExternalAgentSpec> by lazy { builtInFor(X86_PHONE) }
+
+    /** The agents on a phone with an [x86] processor or not: one with only an ARM build isn't offered for install on x86. */
+    fun builtInFor(x86: Boolean): List<ExternalAgentSpec> = if (x86) all.map { if (it.armOnly) it.copy(phoneInstall = null) else it } else all
+
+    /** An x86_64 Android device (an emulator, a Chromebook); false on the JVMs the tests run on. */
+    private val X86_PHONE = System.getProperty("java.vm.name") == "Dalvik" && System.getProperty("os.arch") == "x86_64"
+
+    private val all: List<ExternalAgentSpec> = listOf(
         ExternalAgentSpec(
             id = "claude-acp",
             name = "Claude",
@@ -506,11 +573,23 @@ object AgentCatalog {
             name = "Antigravity",
             command = "agy acp",
             binary = "agy",
-            // Google removed its musl builds (the 1.5.32 archives and manifests/linux_*_musl.json answer 404, found 2026-12-22)
-            // and its installer refuses musl, so it isn't offered for install on the phone any more (#780). A copy installed
-            // before is a static binary in ~/.locus-agents/agy, which a Linux update keeps: [AGY_RELINK] links it again.
-            phoneInstall = null,
+            // Google has no build for Alpine (its musl ones were removed by 2026-12-22, #780), but one for Android, meant for
+            // Termux: manifests/android_arm64.json, 1.6.4, URL and SHA-512 as published, read 2026-12-24. There's none for
+            // x86_64 (android_amd64.json answers 404). A musl copy from before keeps working ([AGY_RELINK]).
+            phoneInstall = listOf(
+                InstallStep(InstallStep.Kind.PACKAGES, "apk add --no-progress curl tar"),
+                InstallStep(
+                    InstallStep.Kind.DOWNLOAD,
+                    downloadAndroid(
+                        "agy-android", // AGY_ANDROID; a literal, as tools/pinned_downloads.py reads it
+                        "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/android-arm/cli_android_arm64.tar.gz" to
+                            "9aa1b708783fe366e88b275c5bcfad0be29860e1b21bdb5e2e785a883f5af02bfed51e62b6fb4e79cd47af617ccbfa8974096efde271b38125ba9bd1d51651fc",
+                    ),
+                ),
+            ),
             phoneRestore = AGY_RELINK,
+            armOnly = true,
+            androidBuild = true,
             // ACP's own terminal sign-in: `agy acp --login` ("Log in with Google interactively, then exit (ACP terminal auth)",
             // `agy acp --help`; the `terminal-login` method its initialize lists). It prints a Google link and reads back the
             // code the page shows ("Then paste the authorization code, or the full URL of the page you land on").

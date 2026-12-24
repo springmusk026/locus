@@ -43,6 +43,7 @@ class AgentPickerTest {
     private val inUse = ChatControls(model = "claude-opus-5-5")
 
     private fun spec(id: String) = AgentCatalog.find(id, emptyList())!!
+    private val agyX86 = AgentCatalog.builtInFor(x86 = true).first { it.id == "antigravity-acp" }
     private val custom = ExternalAgentSpec.custom(CustomAgent("custom-1", "Goose", "goose acp"))
     private val mac = AgentMachine("h1", "mac-mini", "/Users/sam/garden")
     private val unlinked = AgentWhere(listOf(mac.copy(folder = null)))
@@ -112,7 +113,7 @@ class AgentPickerTest {
             data.copy(
                 agents = listOf(
                     AgentRow(spec("codex-acp"), AgentPhoneStatus.NEEDS_SIGN_IN),
-                    AgentRow(spec("antigravity-acp"), AgentPhoneStatus.DESKTOP_ONLY),
+                    AgentRow(agyX86, AgentPhoneStatus.DESKTOP_ONLY),
                     AgentRow(spec("opencode"), AgentPhoneStatus.NOT_INSTALLED),
                     AgentRow(spec("kiro"), AgentPhoneStatus.CHECKING),
                     AgentRow(spec("claude-acp"), AgentPhoneStatus.READY),
@@ -127,7 +128,7 @@ class AgentPickerTest {
         assertEquals(listOf("antigravity-acp"), tab.unavailable.map { it.id })
         assertEquals(AgentAccess.NEEDS_COMPUTER, tab.unavailable.single().access)
         // With the project linked to a computer, Antigravity runs there and joins the ready ones.
-        val there = agentTab(data.copy(agents = listOf(AgentRow(spec("antigravity-acp"), AgentPhoneStatus.DESKTOP_ONLY)), where = linked), "")
+        val there = agentTab(data.copy(agents = listOf(AgentRow(agyX86, AgentPhoneStatus.DESKTOP_ONLY)), where = linked), "")
         assertEquals(listOf("antigravity-acp"), there.ready.map { it.id })
     }
 
@@ -175,17 +176,17 @@ class AgentPickerTest {
 
     @Test
     fun `a withdrawn agent not on the phone doesn't count as running there`() {
-        // Antigravity can't be installed on the phone any more (#780): SSH only, with Linux set up or not.
-        val agyOnly = AgentPickerData(agents = listOf(AgentRow(spec("antigravity-acp"), AgentPhoneStatus.DESKTOP_ONLY), AgentRow(spec("claude-acp"), AgentPhoneStatus.LINUX_MISSING)))
+        // Antigravity can't be installed on an x86 device: SSH only, with Linux set up or not.
+        val agyOnly = AgentPickerData(agents = listOf(AgentRow(agyX86, AgentPhoneStatus.DESKTOP_ONLY), AgentRow(spec("claude-acp"), AgentPhoneStatus.LINUX_MISSING)))
         assertTrue(agyOnly.nowhere)
         assertFalse(agyOnly.copy(where = unlinked).nowhere)
         // A copy already there runs on the phone.
-        assertFalse(agyOnly.copy(agents = listOf(AgentRow(spec("antigravity-acp"), AgentPhoneStatus.READY))).nowhere)
+        assertFalse(agyOnly.copy(agents = listOf(AgentRow(agyX86, AgentPhoneStatus.READY))).nowhere)
     }
 
     @Test
     fun `a withdrawn agent runs on the phone only where a copy is, and never offers Install`() {
-        val agy = spec("antigravity-acp")
+        val agy = agyX86
         assertEquals(AgentAccess.NEEDS_COMPUTER, agentAccess(AgentRow(agy, AgentPhoneStatus.DESKTOP_ONLY), false))
         assertEquals(AgentAccess.MACHINE, agentAccess(AgentRow(agy, AgentPhoneStatus.DESKTOP_ONLY), true))
         assertEquals(AgentAccess.PHONE, agentAccess(AgentRow(agy, AgentPhoneStatus.READY), false))

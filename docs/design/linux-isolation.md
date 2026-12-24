@@ -8,7 +8,7 @@ The attacker is any code running in Locus's Linux: a package from `apk`/`npm`/`p
 
 | Route | What Linux gets | How it was checked |
 |---|---|---|
-| Naming host paths | Nothing outside the rootfs and the binds. `/` is `files/linux/alpine`; binds are `/dev`, `/proc`, `/sys`, `/dev/urandom`→`/dev/random`, `/proc/self/fd`→`/dev/fd`, four fake `/proc` files (`files/linux/proc-fakes/*`), an empty shadow over Locus's pids and binder, `files/linux/tmp`→`/tmp`, and the workspace (or a project's folder)→`/workspace`. `databases/`, `files/datastore/` (settings and the vault), `shared_prefs/`, `files/agent-home/`, `files/workspace-trash/`, `files/linux/{logs,spool,services.json}` aren't bound. | `ProotArgs.build`, `LinuxEnvironment` paths |
+| Naming host paths | Nothing outside the rootfs and the binds. `/` is `files/linux/alpine`; binds are `/dev`, `/proc`, `/sys`, `/dev/urandom`→`/dev/random`, `/proc/self/fd`→`/dev/fd`, four fake `/proc` files (`files/linux/proc-fakes/*`), an empty shadow over Locus's pids and binder, `files/linux/tmp`→`/tmp`, and the workspace (or a project's folder)→`/workspace`; for a program built for Android, seven single files of the phone's linker and C library too ([below](#programs-built-for-android)). `databases/`, `files/datastore/` (settings and the vault), `shared_prefs/`, `files/agent-home/`, `files/workspace-trash/`, `files/linux/{logs,spool,services.json}` aren't bound. | `ProotArgs.build`, `LinuxEnvironment` paths |
 | Locus's processes | Nothing (layers 1 and 2). | `ProcIsolation`, device test of 0.1.4 |
 | Binder (Keystore and every system service) | Nothing: the device nodes are shadowed. | `ProcIsolation.BINDER_DEVICES` |
 | Environment | A fixed list of 11 variables (`PROOT_LOADER`, `PROOT_LOADER_32`, `PROOT_TMP_DIR`, `LD_LIBRARY_PATH`, `HOME`, `USER`, `PATH`, `LANG`, `TERM`, `TMPDIR`, `TZ`); the environment is cleared first, so nothing of Locus's own leaks. The terminal adds `TERM`/`COLORTERM`. A local MCP server additionally gets the vault secrets its connector names, on purpose ([Local MCP server secrets](#local-mcp-server-secrets)). Variables a caller asks for (those secrets, a coding agent's terminal, a sign-in's flags) are set inside Linux, never on proot ([Variables for programs in Linux](#variables-for-programs-in-linux)). | `processFor`, `startPiped`, `GuestLaunch.piped`, `GuestLaunch.terminalEnvironment` |
@@ -19,6 +19,14 @@ The attacker is any code running in Locus's Linux: a package from `apk`/`npm`/`p
 | **Links Linux plants, followed by Locus** | **Before layer 4: write, copy and delete anywhere in Locus's data.** See layer 4. | Code reading, the proot source and JVM tests with real symlinks |
 
 The last row was the real gap. Linux can't *name* Locus's files, but it can leave a symbolic link whose target is any host path (proot stores the target exactly as given: `PR_symlink` in [`src/syscall/enter.c`](https://github.com/termux/proot/blob/master/src/syscall/enter.c) translates only the new link's parent, "SYSARG_1 is the symlink's contents (not a path)"), and Locus's own code, running outside proot, then followed it.
+
+## Programs built for Android
+
+Google's Antigravity CLI for phones is built for Android's own C library ([external-agents.md](external-agents.md#antigravity-on-the-phone)), so it needs Android's linker and a few libraries. `AndroidPrograms.binds` names them one by one: `linker64` (at `/system/bin` and at its own path), and `libc`, `libm`, `libdl`, `libdl_android`, `liblog` and `libc++` in `/system/lib64`. Since Android 10 the linker and C library come from `/apex/com.android.runtime`, before that from `/system`. Only files that exist are bound, since proot invents a missing one; if a needed one is missing, none is.
+
+`/system` and `/apex` are never bound whole. That would put Android's own tools (`am`, `pm`, `content`, `cmd`) in reach of every Linux program, running as Locus. The files that are bound give nothing new: they are code any app can read, and binder stays hidden.
+
+Only launches that ask get them (`AndroidPrograms.element`, carried by the coroutine as `ChatScope` is): the agent's chats, its sign-in and checks, its install, and its part of a Linux update. The user's terminal gets them once such a program is installed (`~/.locus-agents/android-programs`), for `agy usage` and `agy acp --login`. Commands of Locus's own agent, services and local MCP servers don't. What the agent itself starts does, since it runs under the same proot. proot leaves empty placeholders for the bound paths in the rootfs, which is why the launcher checks that the linker isn't empty.
 
 ## The design, and why it leaked
 

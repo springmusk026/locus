@@ -175,5 +175,9 @@ class LoginOutputTest {
             "\u001B[31mterminate called after throwing an instance of 'std::system_error'\u001B[0m\n  what():  No error information\n"
         assertEquals("terminate called after throwing an instance of 'std::system_error'\n  what():  No error information", AgentOutput.lastWords(stderr))
         assertEquals("c\nd", AgentOutput.lastWords("a\nb\nc\nd", lines = 2))
+        // Antigravity's Android build: the linker's warning comes first on every start and never says why it stopped.
+        val linker = "WARNING: linker: Warning: failed to find generated linker configuration from \"/linkerconfig/ld.config.txt\"\n"
+        assertEquals("panic: x", AgentOutput.lastWords(linker + "panic: x"))
+        assertEquals("Error: the code expired", LoginOutput.headline(linker + "Error: the code expired"))
     }
 }

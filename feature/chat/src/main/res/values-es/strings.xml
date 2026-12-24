@@ -2330,7 +2330,7 @@
     <string name="agents_on_phone">En este teléfono</string>
     <string name="agents_custom_command">Locus lo inicia con:</string>
     <string name="agents_no_phone_build">%1$s todavía no funciona en el Linux de Locus en el teléfono. Úsalo en un ordenador por SSH.</string>
-    <string name="agents_phone_withdrawn">El creador de %1$s ya no ofrece una versión que funcione en el Linux de Locus, así que no se puede instalar en el teléfono. Úsalo en un ordenador por SSH.</string>
+    <string name="agents_phone_withdrawn">El creador de %1$s no tiene una versión para el procesador de este dispositivo, así que no se puede instalar aquí. Úsalo en un ordenador por SSH.</string>
     <string name="agents_install_steps">La instalación ejecuta estos pasos en el Linux de Locus:</string>
     <string name="agents_step_packages">Añadir los paquetes que necesita: %1$s</string>
     <string name="agents_step_npm">Instalar %1$s con npm, comprobado con su suma de verificación publicada</string>
@@ -2385,6 +2385,7 @@
     <string name="agents_install_done_sign_in">Ahora inicia sesión en %1$s y luego empieza un chat.</string>
     <string name="agents_install_done">Ya puedes empezar un chat con %1$s.</string>
     <string name="agents_install_failed_body">Un paso falló. La salida de abajo dice por qué; comprueba la conexión del teléfono y vuelve a intentarlo.</string>
+    <string name="agents_install_gone">El creador de %1$s ya no ofrece la versión que instala Locus. Una actualización de Locus puede traer una más nueva; mientras tanto, úsalo en un ordenador por SSH.</string>
     <string name="agents_try_again">Reintentar</string>
     <string name="agents_install_cancelled_body">No se terminó nada. Vuelve a instalar cuando quieras.</string>
     <string name="agents_install_output">Salida</string>
@@ -2462,7 +2463,7 @@
     <string name="external_problem_linux_title">Linux no está configurado</string>
     <string name="external_problem_missing_title">%1$s no está instalado</string>
     <string name="external_problem_missing_phone">%1$s aún no está en el Linux de Locus.</string>
-    <string name="external_problem_withdrawn_phone">%1$s no está en el Linux de Locus y su creador ya no ofrece una versión que funcione allí, así que no se puede instalar en el teléfono. Inicia un chat nuevo para ejecutarlo en un ordenador por SSH.</string>
+    <string name="external_problem_withdrawn_phone">%1$s no está en el Linux de Locus y su creador no tiene una versión para el procesador de este dispositivo, así que no se puede instalar aquí. Inicia un chat nuevo para ejecutarlo en un ordenador por SSH.</string>
     <string name="external_problem_missing_machine">%1$s no está instalado en %2$s, o no está en el PATH de su shell de inicio. Instálalo allí:</string>
     <string name="external_problem_syscall_title">Android detuvo %1$s</string>
     <string name="external_problem_syscall_body">El filtro de llamadas al sistema de Android detuvo %1$s en el Linux de Locus (\"Bad system call\") y Locus no puede evitarlo. Inicia un chat nuevo para ejecutarlo en un ordenador por SSH.</string>

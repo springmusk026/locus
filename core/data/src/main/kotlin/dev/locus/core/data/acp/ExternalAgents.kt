@@ -54,7 +54,7 @@ enum class AgentPhoneStatus {
     LINUX_MISSING,
 
     /**
-     * No build for the phone's Linux: only on a desktop over SSH. Also a withdrawn agent ([ExternalAgentSpec.phoneWithdrawn])
+     * No build for the phone's Linux: only on a desktop over SSH. Also one with none for this processor ([ExternalAgentSpec.phoneWithdrawn])
      * with no copy in Locus's Linux, or no Linux: it can't be installed there.
      */
     DESKTOP_ONLY,
@@ -483,7 +483,7 @@ class ExternalAgents @Inject constructor(
 
     /**
      * Installs [agentId] in Locus's Linux with its documented steps ([ExternalAgentSpec.phoneInstall]), after the install notice.
-     * Does nothing for an agent with no steps, a withdrawn one included ([ExternalAgentSpec.phoneWithdrawn]).
+     * Does nothing for an agent with no steps, one with no build for this phone included ([ExternalAgentSpec.phoneWithdrawn]).
      */
     fun install(agentId: String) {
         val spec = AgentCatalog.builtIn.firstOrNull { it.id == agentId }
@@ -512,7 +512,7 @@ class ExternalAgents @Inject constructor(
 
     private suspend fun installAndCheck(agentId: String, spec: ExternalAgentSpec, script: String, total: Int) {
         // runCatching: any failure of the install (the shell, its streams) is shown as a failed install with its message.
-        val result = runCatching { runInstall(agentId, script, total) }.getOrElse { e ->
+        val result = runCatching { spec.inLinux { runInstall(agentId, script, total) } }.getOrElse { e ->
             when (e) {
                 is CancellationException -> {
                     _install.update { it?.copy(result = AgentInstall.Result.CANCELLED) }
@@ -811,7 +811,7 @@ class ExternalAgents @Inject constructor(
         val run = CoroutineScope(scope.coroutineContext + kotlinx.coroutines.SupervisorJob())
         var client: AcpClient? = null
         try {
-            val transport = AcpTimings.time(agentId, "list-spawn") { launcher.launch(spec.launchCommand(where), where, run) }
+            val transport = AcpTimings.time(agentId, "list-spawn") { spec.inLinux { launcher.launch(spec.launchCommand(where), where, run) } }
             val c = AcpClient(transport, run, ListOnly, files = false, terminalAuth = false).also { client = it }
             c.start()
             val info = AcpTimings.time(agentId, "list-initialize") { c.initialize(LIST_TIMEOUT) }
@@ -952,7 +952,7 @@ class ExternalAgents @Inject constructor(
             outcomes - signed.filterValues { it != null }.keys
 
         /**
-         * An agent's state on the phone from what's known of it ([statuses]). A withdrawn one ([ExternalAgentSpec.phoneWithdrawn])
+         * An agent's state on the phone from what's known of it ([statuses]). One with no build for this phone ([ExternalAgentSpec.phoneWithdrawn])
          * that isn't there, or has no Linux to be in, is [AgentPhoneStatus.DESKTOP_ONLY]: it can't be installed.
          */
         internal fun statusOf(
