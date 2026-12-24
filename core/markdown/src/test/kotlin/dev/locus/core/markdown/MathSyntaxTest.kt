@@ -148,8 +148,8 @@ class MathSyntaxTest {
     /** #876: the block's closing line was taken for the start of another one, which hid every formula after it. */
     @Test
     fun `maths after a code fence that opens on a list item's line is still found`() {
-        for (block in listOf("- ```kotlin\n  val a = \"$b$\"\n  ```\n", "1. ```\n   $b$\n   ```\n", "> - ```\n>   $b$\n>   ```\n", "- 1. ```\n     $b$\n     ```\n")) {
-            val prepared = prepareMath("$block\nso $x$")
+        for (block in listOf("- ```kotlin\n  val a = \"\$b\$\"\n  ```\n", "1. ```\n   \$b\$\n   ```\n", "> - ```\n>   \$b\$\n>   ```\n", "- 1. ```\n     \$b\$\n     ```\n")) {
+            val prepared = prepareMath("$block\nso \$x\$")
             assertEquals("$block\nso ${placeholderFor(0)}", prepared.markdown)
             assertEquals(listOf("x"), prepared.formulas.map { it.latex })
         }

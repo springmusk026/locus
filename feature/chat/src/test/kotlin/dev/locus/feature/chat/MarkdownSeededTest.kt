@@ -43,7 +43,7 @@ class MarkdownSeededTest {
         show = { (prefix, code) -> escaped(block(prefix, code)) },
     ) { r: Random -> BEFORE.random(r) to List(r.nextInt(6)) { CODE.random(r) } }.holds { (prefix, code) ->
         val block = block(prefix, code)
-        val prepared = prepareMath(block + "so $x$ holds")
+        val prepared = prepareMath(block + "so \$x\$ holds")
         if (prepared.markdown == block + "so ${placeholderFor(0)} holds") null else "it became ${escaped(prepared.markdown)}"
     }
 
@@ -67,7 +67,7 @@ class MarkdownSeededTest {
 
         /** What a code block may open after on its line. */
         val BEFORE = listOf("", "  ", "> ", "- ", "* ", "1. ", "10) ", "  - ", "> - ", "- 1. ", "- > ")
-        val CODE = listOf("val a = 1", "echo $HOME", "$a$", "\\(b\\)", "$$", "`", "- item", "> quote", "", "~~~")
+        val CODE = listOf("val a = 1", "echo \$HOME", "\$a\$", "\\(b\\)", "$$", "`", "- item", "> quote", "", "~~~")
         val PIECES = listOf(
             "$", "$", "$$", "$$", "\\(", "\\)", "\\[", "\\]", "\\", "\\$", "`", "``", "```", "````", "~~~", "```math\n", "```kotlin\n", "\n", "\n", "\n\n", "\r\n", " ", " ", "  ", "\t",
             "> ", ">", "- ", "* ", "1. ", "10) ", "# ", "|", "|---|", "**", "_", "__", "~~", "[", "](", ")", "![", "<", "<think>", "</think>", "https://example.com/a_b",
