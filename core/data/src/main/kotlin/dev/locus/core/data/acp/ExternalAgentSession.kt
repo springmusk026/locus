@@ -222,6 +222,13 @@ class ExternalAgentSession(
         connectJob = scope.launch { start() }
     }
 
+    /** [prompt] with [blocks] waits for the session ([ExternalChatState.queued]), and the agent starts for it ([afterStart]). */
+    private fun connectFor(prompt: String, blocks: List<AcpPromptBlock>) {
+        _state.update { it.copy(queued = prompt, queuedBlocks = blocks) }
+        connect()
+        scope.afterStart(connectJob, _state, reconnect, ::sendWaiting) { connect() }
+    }
+
     /**
      * The chat opened: the agent starts in the background, picking the session up again, so the user never has to
      * press Reconnect for it. Not when it's running or starting, waits for a sign-in, or stopped with a problem
@@ -270,7 +277,7 @@ class ExternalAgentSession(
         val prompt = text.trim()
         if (prompt.isEmpty() && blocks.isEmpty()) return
         // The agent is busy, or the message before is still waiting for it: this one waits its turn.
-        if (_state.value.working || _state.value.queued != null) return outbox.enqueue(prompt, blocks, attachments, preface)
+        if (outbox.enqueue(prompt, blocks, attachments, preface)) return
         // A message that wasn't sent goes first, then the queue held back: every bubble shows, so the agent gets them all.
         var message: ExternalUnsent? = null
         _state.update { s -> s.sending(prompt, clock(), attachments) { key -> ExternalUnsent(listOfNotNull(key), prompt, preface, blocks) }.let { (after, m) -> message = m; after } }
@@ -312,8 +319,7 @@ class ExternalAgentSession(
         if (_state.value.phase == ExternalPhase.Ready) {
             runPrompt(message.wire, message.blocks)
         } else {
-            _state.update { it.copy(queued = message.wire, queuedBlocks = message.blocks) }
-            connect()
+            connectFor(message.wire, message.blocks)
         }
     }
 
@@ -362,7 +368,11 @@ class ExternalAgentSession(
             scope.launch { reconnect.halt() }
         } else if (phase is ExternalPhase.Connecting || (_state.value.queued != null && phase !is ExternalPhase.Working)) {
             _state.update { it.queuedUnsent().holdQueue() }
-            scope.launch { shutdown() }
+            reconnect.control {
+                shutdown()
+                // Stopped before its program ran: there was no client whose end says so.
+                _state.update { if (it.connecting && !it.reconnecting) it.copy(phase = ExternalPhase.Offline()) else it }
+            }
             return
         }
         if (phase !is ExternalPhase.Working || phase.stopping) return
@@ -631,16 +641,15 @@ class ExternalAgentSession(
     /**
      * The message that waited for the session, and the ones queued after it, as one prompt: its bubble is in the
      * transcript already, theirs join it. It waited because the user sent it (or Retry, or a sign-in that interrupted
-     * it), so a queue held back meanwhile (the reconnect for the sign-in stopped the agent) goes with it.
+     * it), so a queue held back meanwhile (the reconnect for the sign-in stopped the agent) goes with it. The start and
+     * [afterStart] may both come for it: [takeWaiting] gives it to one, and what's sent meanwhile queues behind it.
      */
     private fun sendWaiting() {
-        val first = _state.value.queued ?: return
-        var blocks = emptyList<AcpPromptBlock>()
-        var waiting: ExternalUnsent? = null
-        _state.update { s -> s.withWaiting().let { (after, w) -> waiting = w; blocks = s.queuedBlocks + w?.blocks.orEmpty(); after } }
-        waiting?.let { w -> outgoing = outgoing?.then(w) }
+        if (client == null) return
+        val (prompt, blocks, joined) = _state.takeWaiting(clock) ?: return
+        joined?.let { w -> outgoing = outgoing?.then(w) }
         outbox.save()
-        runPrompt(listOfNotNull(first, waiting?.wire).filter { it.isNotEmpty() }.joinToString("\n\n"), blocks)
+        runPrompt(prompt, blocks)
     }
 
     /**
@@ -693,8 +702,7 @@ class ExternalAgentSession(
         if (_state.value.phase == ExternalPhase.Ready) {
             runPrompt(failed.prompt, failed.blocks)
         } else {
-            _state.update { it.copy(queued = failed.prompt, queuedBlocks = failed.blocks) }
-            connect()
+            connectFor(failed.prompt, failed.blocks)
         }
     }
 

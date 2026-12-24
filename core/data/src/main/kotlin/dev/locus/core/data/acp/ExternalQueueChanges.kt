@@ -1,5 +1,8 @@
 package dev.locus.core.data.acp
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+
 // What the user does to a coding-agent chat's queue ([ExternalChatState.queue]), as changes of the chat's state:
 // made in one StateFlow update each, so none of them lands on a message the end of a turn just sent.
 
@@ -43,6 +46,24 @@ internal fun ExternalChatState.discarded(): ExternalChatState =
 internal fun ExternalChatState.withWaiting(): Pair<ExternalChatState, ExternalUnsent?> {
     val (t, waiting) = transcript.withQueued(sendableQueue)
     return afterSending().copy(queued = null, queuedBlocks = emptyList(), transcript = t) to waiting
+}
+
+/** What [takeWaiting] took: the prompt with its files, and the queue that [joined] the message that waited. */
+internal data class ExternalWaiting(val prompt: String, val blocks: List<AcpPromptBlock>, val joined: ExternalUnsent?)
+
+/**
+ * Takes the message waiting for the session with the queue after it ([withWaiting]), its turn started in the same change:
+ * null when none waits, the session isn't open, or another caller took it.
+ */
+internal fun MutableStateFlow<ExternalChatState>.takeWaiting(clock: () -> Long): ExternalWaiting? {
+    var taken: ExternalWaiting? = null
+    update { s ->
+        val first = s.queued?.takeIf { s.phase == ExternalPhase.Ready }
+        val (after, joined) = if (first == null) s to null else s.withWaiting()
+        taken = first?.let { ExternalWaiting(listOfNotNull(it, joined?.wire).filter(String::isNotEmpty).joinToString("\n\n"), s.queuedBlocks + joined?.blocks.orEmpty(), joined) }
+        if (first == null) s else after.copy(phase = ExternalPhase.Working(clock()))
+    }
+    return taken
 }
 
 /** Whether Send now can act on [id]: a turn runs and it's still Locus's. */

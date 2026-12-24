@@ -204,6 +204,25 @@ internal class ExternalReconnect(
     }
 }
 
+/**
+ * A message waits for the session ([ExternalChatState.queued]) and [start] is what runs for it. That may be a start already
+ * past the point where it takes the message along (just refused, given up or stopped): once it's over, a message that still
+ * waits gets a start of its own ([connect]), or goes ([send]) when the session opened. After a sign-in it goes by itself.
+ */
+internal fun CoroutineScope.afterStart(start: Job?, state: StateFlow<ExternalChatState>, reconnect: ExternalReconnect, send: () -> Unit, connect: () -> Unit) {
+    launch {
+        start?.join()
+        reconnect.control {
+            val now = state.value
+            when {
+                now.queued == null || now.phase is ExternalPhase.SignIn -> Unit
+                now.phase == ExternalPhase.Ready -> send()
+                else -> connect()
+            }
+        }
+    }
+}
+
 /** The foreground service ([ExternalAgentSession]'s onBusy) held once and let go once, however often either is asked. */
 internal class ExternalBusyHold(private val onBusy: (Boolean) -> Unit) {
     private val holding = AtomicBoolean(false)
