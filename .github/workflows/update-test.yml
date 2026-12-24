@@ -25,7 +25,7 @@ permissions:
   contents: read
 
 env:
-  # As in ci.yml: refused downloads are tried again for about a minute.
+  # As in ci.yml: refused downloads are tried again for about a minute, then tools/ci_gradle.py waits longer.
   GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
 
 jobs:
@@ -67,7 +67,7 @@ jobs:
 
       - name: This tree's release build
         run: |
-          ./gradlew :app:assembleRelease -Plocus.abi=x86_64 -Plocus.unsigned=true
+          python3 tools/ci_gradle.py run :app:assembleRelease -Plocus.abi=x86_64 -Plocus.unsigned=true
           cp app/build/outputs/apk/release/app-x86_64-release-unsigned.apk build/update-test/apks/new.apk
 
       - name: Sign both with a throwaway key

@@ -45,7 +45,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # As in ci.yml: refused downloads are tried again for about a minute.
+  # As in ci.yml: refused downloads are tried again for about a minute, then tools/ci_gradle.py waits longer.
   GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
 
 jobs:
@@ -170,7 +170,7 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           # Every module's JVM unit tests (the convention plugins register unitTests in each).
-          ./gradlew --no-build-cache unitTests
+          python3 tools/ci_gradle.py run --no-build-cache unitTests
           python3 tools/check_tests_ran.py unit
           mkdir -p dist
           # One APK per ABI, published as locus-<tag>-<abi>.apk once signed. F-Droid's recipe
@@ -179,7 +179,7 @@ jobs:
           # (-Plocus.abi): a build of both ABIs at once orders the merged manifest differently, so its
           # APKs wouldn't match F-Droid's rebuild byte for byte.
           for ABI in arm64-v8a x86_64; do
-            ./gradlew --no-build-cache :app:clean :app:assembleRelease -Plocus.abi="$ABI" -Plocus.unsigned=true
+            python3 tools/ci_gradle.py run --no-build-cache :app:clean :app:assembleRelease -Plocus.abi="$ABI" -Plocus.unsigned=true
             cp "app/build/outputs/apk/release/app-${ABI}-release-unsigned.apk" "dist/locus-${TAG}-${ABI}.apk"
             cp app/build/outputs/mapping/release/mapping.txt "$RUNNER_TEMP/mapping-${ABI}.txt"
           done

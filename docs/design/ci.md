@@ -193,6 +193,21 @@ llama.cpp), so after changing the NDK, run it by hand.
   entry. By default only the default branch writes to the cache; PRs only read from it
   ([cache-read-only](https://github.com/gradle/actions/blob/v6.4.1/docs/setup-gradle.md#using-the-cache-read-only)).
   Every merge refreshes these entries, and so does the nightly run ([below](#each-merge-runs-on-main)).
+- `ci.yml` and `instrumentation.yml` turn off the action's own clean-up (`cache-cleanup: never`) and use
+  `tools/ci_gradle.py cache-start` and `cache-trim` instead. The action's clean-up removes every file a run
+  didn't open, small dependency descriptions (POMs) included. A run that finds what it needs in Gradle's
+  index doesn't open them, so they were dropped, and the next run had to download them again. The logs of
+  2026-12-23 and 24 show each job going back and forth between two sets of dependencies: `unit-tests` restored
+  `...914549b9`, removed about 1,500 files and saved `...4ebddf21`; the next run restored that, removed 200 to
+  440 and saved `...914549b9` again. After the smaller set, `unit-tests` took 60 to 94 s from starting Gradle to
+  the first task of a module, after the larger one 28 to 39 s. Those needless downloads are where Maven Central
+  refused (#909). The trim uses Gradle's own
+  [clean-up settings](https://docs.gradle.org/current/userguide/directory_layout.html#dir:gradle_user_home:configure_cache_cleanup):
+  build outputs and transforms this run didn't use go, downloads stay. Downloads of old versions therefore
+  pile up slowly; "After:" in the "Trim the Gradle cache" step shows the size of `modules-2`.
+  Reproduced on 2026-12-24 with Gradle 9.8.2, an empty Gradle home and `help` on this project: with the
+  action's rule three runs downloaded 0, 311 and 0 files, `kotlin-gradle-plugins-bom` among them; with the
+  trim 0, 0 and 0, and `--offline` works after it.
 - The matrix holds only the jobs' names; what each one runs comes from the `changes` job's `specs`
   output. The hash in the cache key covers the matrix values, so when the tasks sat in the matrix, any
   edit to them gave the job a new key. It then restored whichever job had saved last. On 2026-12-23
@@ -206,6 +221,22 @@ llama.cpp), so after changing the NDK, run it by hand.
   input for configuration-cache data it stores in the Actions cache; it isn't set here. Configuring
   the build takes about 15 seconds per job, so carrying the configuration cache between jobs would
   save little.
+
+## Refused downloads
+
+Maven Central sometimes answers GitHub's runners with 429 (Too Many Requests). In order:
+
+1. A normal run downloads nothing it had before (see above).
+2. Gradle tries a download 6 times over about a minute (`GRADLE_OPTS` in each workflow).
+3. `tools/ci_gradle.py run` then reads why Gradle failed. If refused downloads are all that failed, it asks the
+   server once, prints the answer, waits 60, 120 and then 240 s, or as long as the server's `Retry-After` says,
+   and runs Gradle again. Past 10 minutes of waiting in all it stops: a block can last much longer
+   ([Maven Central on 429](https://central.sonatype.org/faq/429-error/), read 2026-12-24, which also asks
+   people not to retry harder), and a job run again later gets another machine.
+
+A failing test, lint or compile error next to the refused download ends the job as before: running again could
+turn a real failure green. A plugin the server says doesn't exist (404) also fails at once. The benchmark
+(it costs money) and the checks before a release have only step 2.
 
 ## Draft pull requests
 
