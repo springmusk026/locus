@@ -1765,7 +1765,7 @@ class AgentLoop(
                 attempt++
                 delay(Failover.backoffMs(attempt, e))
             } catch (e: IOException) {
-                if (attempt >= config.maxRetries) throw LlmException("$CONNECTION_DROPPED: ${e.message ?: e::class.simpleName}", cause = e)
+                if (attempt >= config.maxRetries) throw LlmException(droppedConnection(e), cause = e)
                 attempt++
                 delay(Failover.backoffMs(attempt, null))
             }
@@ -1902,7 +1902,7 @@ class AgentLoop(
                 delay(wait)
             } catch (e: IOException) {
                 billFailed(spend, request, serving, budget)
-                val reason = "$CONNECTION_DROPPED: ${e.message ?: e::class.simpleName}"
+                val reason = droppedConnection(e)
                 if (attempt >= config.maxRetries) throw LlmException(reason, cause = e)
                 attempt++
                 val wait = Failover.backoffMs(attempt, null)

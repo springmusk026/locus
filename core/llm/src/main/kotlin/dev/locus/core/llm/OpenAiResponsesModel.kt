@@ -171,7 +171,7 @@ class OpenAiResponsesModel(
                             "error" -> throw streamFailure(ResponsesError.ofErrorEvent(event), event, requestId, responseId)
                         }
                     }
-                    val response = final ?: throw LlmException("${config.name} ended the stream without a response.", retryable = true, requestId = requestId, responseId = responseId)
+                    val response = final ?: throw LlmException(cutOffWords(config.name), retryable = true, requestId = requestId, responseId = responseId)
                     val turn = toTurn(withStreamedOutput(response, doneItems))
                     // Stopped short with nothing to show or run (all its output went on reasoning, say): a turn
                     // that says nothing would end the task as if it were done, so it fails with the reason.
