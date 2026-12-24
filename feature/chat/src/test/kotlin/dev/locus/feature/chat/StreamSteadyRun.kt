@@ -31,7 +31,7 @@ import kotlin.math.min
 /**
  * A part of the scripted reply, streamed without a break; after one that [rests], the stream pauses until all is still.
  * [run]: the run's state from the segment's first frame on. One that [restarts] replaces the reply so far (a retry);
- * one that [reasons] streams the run's reasoning instead.
+ * one that [reasons] streams the run's reasoning instead. [before]: what the reader does just before it, such as scrolling.
  */
 internal class Segment(
     val phase: String,
@@ -40,6 +40,7 @@ internal class Segment(
     val run: RunState? = null,
     val restarts: Boolean = false,
     val reasons: Boolean = false,
+    val before: ComposeTestRule.() -> Unit = {},
 )
 
 /** A run's frames while the reply streamed, and from the last of those on, how it ended. */
@@ -93,6 +94,7 @@ internal class SteadyStream(
             compose.mainClock.autoAdvance = false
             var step = 0
             segments.forEach { segment ->
+                segment.before(compose)
                 segment.run?.let { run -> state.value = state.value.copy(run = run) }
                 // The segments since the last restart, before this one.
                 val before = segments.takeWhile { it !== segment }.filterNot { it.reasons }.let { it.drop(it.indexOfLast { s -> s.restarts }.coerceAtLeast(0)) }
