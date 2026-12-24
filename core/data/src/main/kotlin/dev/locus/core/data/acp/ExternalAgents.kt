@@ -180,6 +180,9 @@ class ExternalAgents @Inject constructor(
     /** Transcripts stored within their cap, and their full texts. */
     private val transcripts = ExternalTranscriptRows(dao, fullTexts, scope)
 
+    /** Stores a chat's going on elsewhere ([AgentMoves]). */
+    internal val handover = ChatHandover(dao, conversations, projects, settings, transcripts)
+
     /** The work around each chat's turns: title, receipt, project recency. */
     private val extras = AgentChatExtras(titles, turnLog, projects, conversations, scope)
 
@@ -641,7 +644,7 @@ class ExternalAgents @Inject constructor(
      */
     suspend fun unadopt(chatId: String): Boolean {
         // A message on its way (queued for a sign-in, or being sent) counts as written.
-        val given = sessions[chatId]?.state?.value?.let(::sentSomething) != true && chatRepository.unadoptAgent(chatId)
+        val given = sessions[chatId]?.state?.value?.sentSomething != true && chatRepository.unadoptAgent(chatId)
         if (given) {
             sessions.remove(chatId)?.dispose()
             leaving.remove(chatId)?.cancel()
@@ -651,10 +654,6 @@ class ExternalAgents @Inject constructor(
         }
         return given
     }
-
-    /** The user wrote to the agent in [state], or a message is queued or being sent. */
-    private fun sentSomething(state: ExternalChatState): Boolean =
-        state.queued != null || state.working || state.transcript.items.any { it is ExternalItem.User }
 
     /**
      * A new chat with [agentId] whose first message is [text] with [attachments] (Locus's copies in the workspace):
@@ -878,17 +877,6 @@ class ExternalAgents @Inject constructor(
 
     private fun listKey(agentId: String, hostId: String?, cwd: String) = "$agentId\u0000${hostId.orEmpty()}\u0000$cwd"
 
-    /** The host of a run that only lists sessions: it shows nothing and allows nothing. */
-    private object ListOnly : AcpClientHost {
-        override fun onUpdate(sessionId: String, update: AcpUpdate) = Unit
-        override suspend fun requestPermission(request: AcpPermissionRequest): String? = null
-        override suspend fun readTextFile(sessionId: String, path: String, line: Int?, limit: Int?): String =
-            throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: fs/read_text_file")
-        override suspend fun writeTextFile(sessionId: String, path: String, content: String) =
-            throw AcpException(AcpException.METHOD_NOT_FOUND, "Method not found: fs/write_text_file")
-    }
-
-
     /** Notes what a phone chat's agent did (asked to sign in, opened a session, is running) for the Agents screen. */
     private fun watch(agentId: String, session: ExternalAgentSession) {
         scope.launch {
@@ -994,3 +982,6 @@ class ExternalAgents @Inject constructor(
 /** Where the chat's agent runs, a machine by its name among [hosts]. */
 private fun dev.locus.core.database.ExternalAgentChatEntity.where(hosts: List<dev.locus.core.model.SshHost>): ExternalWhere =
     hostId?.let { id -> ExternalWhere.Ssh(id, hosts.firstOrNull { it.id == id }?.alias.orEmpty(), cwd) } ?: ExternalWhere.Phone(cwd.removePrefix(ProjectFiles.GUEST_ROOT).trim('/'))
+
+/** The user wrote to the agent, or a message is queued or being sent. */
+private val ExternalChatState.sentSomething: Boolean get() = queued != null || working || transcript.items.any { it is ExternalItem.User }

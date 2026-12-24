@@ -37,7 +37,7 @@ internal suspend fun fullExportItems(
 private fun exportsCut(item: ExternalItem): Boolean = item.shortened != null && when (item) {
     is ExternalItem.User, is ExternalItem.Agent -> true
     is ExternalItem.Tool -> ExternalShortened.MARKER in item.call.title
-    is ExternalItem.Thought, is ExternalItem.Notice -> false
+    is ExternalItem.Thought, is ExternalItem.Notice, is ExternalItem.Handoff -> false
 }
 
 /** [file]'s text, or null when there is none or it can't be read. */
@@ -65,7 +65,7 @@ private fun wholeItem(item: ExternalItem, full: String?, notKept: String): Exter
             item.copy(call = item.call.copy(title = full?.let { wholeTitle(title, it) ?: title } ?: noted(title, notKept)))
         }
     }
-    is ExternalItem.Thought, is ExternalItem.Notice -> item
+    is ExternalItem.Thought, is ExternalItem.Notice, is ExternalItem.Handoff -> item
 }
 
 private fun noted(text: String, notKept: String): String = text + "\n\n" + notKept

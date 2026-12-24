@@ -111,13 +111,13 @@ class MachineAgents @Inject constructor(
     fun rules(projectId: String?): Flow<MachineRules> =
         settings.settings.map { s -> MachineRules(allowed(s, projectId), projectId?.let { s.projectRemotes[it] }) }.distinctUntilChanged()
 
-    /** Looks at [agentId] on [hostId], unless that was done in the last ten minutes ([force]: again anyway) or commands there are denied. */
-    fun check(agentId: String, hostId: String, projectId: String? = null, force: Boolean = false) {
+    /** Looks at [agentId] on [hostId], unless that was done in the last ten minutes ([force]: again anyway) or commands there are denied. Returns the look, null when none starts. */
+    fun check(agentId: String, hostId: String, projectId: String? = null, force: Boolean = false): Job? {
         val key = MachineAgent(agentId, hostId)
         val last = _states.value[key]
         val fresh = last?.status in SETTLED && System.currentTimeMillis() - (last?.checkedAt ?: 0) < FRESH_MS
-        if (last?.checking == true || (fresh && !force)) return
-        scope.launch {
+        if (last?.checking == true || (fresh && !force)) return null
+        return scope.launch {
             val s = settings.current()
             val spec = find(agentId, s.customAgents)
             if (spec == null || !allowed(s, projectId)) return@launch
