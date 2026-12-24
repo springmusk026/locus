@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
@@ -76,17 +77,24 @@ class LibraryFailedUiTest {
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
             it.setContent { LocusTheme(darkTheme = false) { LibraryRoute(onBack = {}, viewModel = vm) } }
         }
-        compose.waitForIdle()
+        val title = context.getString(R.string.library_load_failed_title)
+        // The library is read on another thread, which waitForIdle doesn't wait for.
+        compose.waitUntil(WAIT_MILLIS) { compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
 
         // ErrorState: the title is a heading and the message is announced; EmptyState was neither.
-        compose.onNodeWithText(context.getString(R.string.library_load_failed_title))
+        compose.onNodeWithText(title)
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
         compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)).assertExists()
         compose.onNodeWithText("database disk image is malformed").assertExists()
 
         val before = reads.get()
         compose.onNodeWithText(context.getString(dev.locus.core.designsystem.R.string.common_try_again)).performClick()
+        compose.waitUntil(WAIT_MILLIS) { reads.get() > before }
         compose.waitForIdle()
         assertEquals(before + 1, reads.get(), "Try again reads the library once more")
+    }
+
+    private companion object {
+        const val WAIT_MILLIS = 10_000L
     }
 }

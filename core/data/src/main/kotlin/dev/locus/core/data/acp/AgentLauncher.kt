@@ -146,8 +146,18 @@ class AgentLauncher internal constructor(
      */
     override suspend fun stopLeft(program: RemoteProgram, where: ExternalWhere.Ssh) {
         if (!program.valid) return
-        val out = ssh.withClient(where.hostId) { client, host -> ssh.execOn(client, host, RemoteAgentScripts.stop(program), STOP_TIMEOUT_MS) }
-        if (RemoteAgentScripts.STOPPED !in out && RemoteAgentScripts.GONE !in out) throw ToolException("Couldn't stop the agent left running on ${where.hostLabel}.")
+        val gone = ssh.withClient(where.hostId) { client, host -> gone(client, host, program) }
+        if (!gone) throw ToolException("Couldn't stop the agent left running on ${where.hostLabel}.")
+    }
+
+    private suspend fun gone(client: SshClient, host: dev.locus.core.model.SshHost, program: RemoteProgram): Boolean {
+        val out = ssh.execOn(client, host, RemoteAgentScripts.stop(program), STOP_TIMEOUT_MS)
+        return RemoteAgentScripts.STOPPED in out || RemoteAgentScripts.GONE in out
+    }
+
+    override suspend fun stopAll(chatId: String, program: RemoteProgram?, where: ExternalWhere.Ssh): Boolean = ssh.withOpenClient(where.hostId) { client, host ->
+        val kept = keeper?.stopAll(client, host, chatId) ?: true
+        kept && (program?.takeIf { it.valid }?.let { gone(client, host, it) } ?: true)
     }
 
     companion object {

@@ -161,6 +161,28 @@ class RemoteExecution @Inject constructor(
         report
     }
 
+    /**
+     * One sync of project [projectId] ([projectFolder] on the phone) with the machine it's linked to, for a coding agent's
+     * chat that goes on there ([up]) or comes back: the sync commands run around them make, by the same rules.
+     */
+    suspend fun syncOnce(projectId: String, projectFolder: String, up: Boolean): SyncReport = withContext(Dispatchers.IO) {
+        val remote = settings.current().projectRemotes[projectId] ?: throw ToolException("The project isn't linked to a machine any more.")
+        val target = RemoteTarget(projectId, remote.hostId, aliasOf(remote.hostId), remote.folder, projectFolder)
+        busy(projectId, RemoteActivity.SYNCING) {
+            ssh.withClient(remote.hostId) { client, host ->
+                val fs = sftp(client, host)
+                lock(projectId) { if (up) syncUp(fs, target) else syncDown(fs, target, null, "") }
+            }
+        }
+    }
+
+    /** What a sync of [projectFolder] would leave on the phone, by name only: nothing connects. */
+    suspend fun staysOnPhone(projectFolder: String): LocalScan = withContext(Dispatchers.IO) {
+        val root = localRoot(projectFolder)
+        val ignore = File(root, SyncRules.IGNORE_FILE).takeIf { it.isFile }?.readText()
+        RemoteSync(NoMachine, root, "", SyncRules(ignore), emptyList(), tmpRoot, workspace.base).scanLocal()
+    }
+
     /** Commands run on the phone again. Files on the machine stay there. */
     suspend fun unlink(projectId: String) {
         settings.setProjectRemote(projectId, null)

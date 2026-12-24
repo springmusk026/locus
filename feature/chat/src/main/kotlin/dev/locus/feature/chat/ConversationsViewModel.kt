@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.StateFlow
@@ -208,6 +209,8 @@ sealed interface ConversationsUiState {
          * chats" (docs/design/import-chats.md). Gone once chats are imported.
          */
         val offerImport: Boolean = false,
+        /** There are enough chats to lose that Home may remind the user to back up ([worthBackingUp]). */
+        val worthBackup: Boolean = false,
     ) : ConversationsUiState
 }
 
@@ -257,6 +260,8 @@ class ConversationsViewModel @Inject constructor(
     private val retirementNotices: dev.locus.core.data.repository.RetirementNotices? = null,
     /** Quotes waiting in a chat's composer, part of its draft (docs/design/quote-reply.md); null in tests that don't need them. */
     private val quoteDrafts: dev.locus.core.data.repository.QuoteDrafts? = null,
+    /** Whether the backup reminder may still show (docs/design/backup.md); null in tests that don't need it (it never does). */
+    private val backupReminder: dev.locus.core.data.backup.BackupReminder? = null,
 ) : ViewModel() {
     /** Approvals, questions and budget pauses waiting now, proposals, and unread results, for home's Needs you. */
     val needsYouFeed: StateFlow<dev.locus.core.data.needsyou.NeedsYouFeed> =
@@ -628,8 +633,23 @@ class ConversationsViewModel @Inject constructor(
             chatLockAvailable = lock.available,
             // Not while searching: an empty result isn't an empty Home.
             offerImport = !s.importOfferClosed && q.isNullOrBlank() && all.isEmpty(),
+            worthBackup = worthBackingUp(all, System.currentTimeMillis()),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ConversationsUiState.Loading)
+
+    /**
+     * Home's backup reminder (docs/design/backup.md). Apart from [uiState], so the list never waits for it, and whether a
+     * backup was made is only looked up once there are chats worth one.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val offerBackup: StateFlow<Boolean> = uiState.map { (it as? ConversationsUiState.Ready)?.worthBackup == true }.distinctUntilChanged()
+        .flatMapLatest { worth -> backupReminder?.open?.takeIf { worth } ?: kotlinx.coroutines.flow.flowOf(false) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** The backup reminder's close button: it doesn't come back. */
+    fun dismissBackupOffer() {
+        viewModelScope.launch { backupReminder?.close() }
+    }
 
     fun newConversation(onCreated: (String) -> Unit) {
         viewModelScope.launch {

@@ -88,6 +88,14 @@ internal class KeptOverSsh(
         scope.launch { runCatching { ssh.withOpenClient(where.hostId, ::stopOrphans) } }
     }
 
+    /** Whether nothing of [chatId]'s agent runs on [client]'s machine any more; stops what does. Every run of it, noted or not. */
+    suspend fun stopAll(client: SshClient, host: SshHost, chatId: String): Boolean {
+        if (!KeptScripts.valid(chatId)) return true
+        val gone = KeptScripts.STOPPED in ssh.execOn(client, host, KeptScripts.stopAll(chatId), STOP_TIMEOUT_MS)
+        if (gone) store.orphans(host.id).filter { it.chatId == chatId }.forEach { store.dropOrphan(it) }
+        return gone
+    }
+
     private fun transport(machine: Machine, run: KeptRun, away: Duration) =
         KeptTransport(machine, run, timings.copy(limit = away), switches, orphaned = { stop(machine.chatId, run.run, machine.where) })
 

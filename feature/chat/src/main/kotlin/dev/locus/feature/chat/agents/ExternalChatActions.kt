@@ -63,6 +63,8 @@ internal class ExternalChatActions(
     val queue: ExternalQueueActions = ExternalQueueActions(),
     /** The turn the SSH connection dropped in ([dev.locus.core.data.acp.ExternalChatState.cutOff]). */
     val cutOff: CutOffActions = CutOffActions(),
+    /** Opens another chat: where this one went on, or goes on from ([HandoffLine]). */
+    val onOpenChat: (String) -> Unit = {},
     /** Quoting from the agent's replies and the box's quote cards (docs/design/quote-reply.md); null where nothing is quoted. */
     val quotes: dev.locus.feature.chat.QuoteActions? = null,
 )
@@ -102,6 +104,8 @@ internal class ExternalChrome(
     val focusMessageId: String? = null,
     /** The menu's "Add to home screen", given the menu's close; null where it isn't offered. */
     val addToHome: (@androidx.compose.runtime.Composable (close: () -> Unit) -> Unit)? = null,
+    /** The menu's "Continue on…" ([rememberContinueOn]); null while there's nothing to go on with. */
+    val onContinueOn: (() -> Unit)? = null,
 )
 
 /** The chat's frame from the app around it: the lock, other chats waiting, the project, exports, where to open. */
@@ -113,6 +117,7 @@ internal fun rememberExternalChrome(
     onOpenChat: (String) -> Unit,
     onOpenProject: (String) -> Unit,
     focusMessageId: String?,
+    onContinueOn: (() -> Unit)?,
 ) = ExternalChrome(
     title = title, chatId = chatId,
     lockButton = dev.locus.feature.chat.rememberChatLockButton(chatId), addToHome = dev.locus.feature.chat.rememberAddToHome(chatId),
@@ -120,7 +125,7 @@ internal fun rememberExternalChrome(
     onOpenWaiting = onOpenChat,
     onOpenProject = onOpenProject,
     onSaveExport = viewModel::saveExport, fullText = viewModel::fullTextOf,
-    focusMessageId = focusMessageId,
+    focusMessageId = focusMessageId, onContinueOn = onContinueOn,
 )
 
 /** The earlier sessions sheet's actions. */
@@ -213,6 +218,8 @@ internal class TranscriptParts(
     val rows: List<ExternalRow> = emptyList(),
     /** The queued bubbles' buttons. */
     val queue: QueueRowActions = QueueRowActions(),
+    /** Opens the chat a [HandoffLine] names. */
+    val onOpenChat: (String) -> Unit = {},
     /** Quote and Quote reply in the agent's replies (docs/design/quote-reply.md); null where nothing can be quoted. */
     val quote: dev.locus.feature.chat.QuoteHandler? = null,
 )

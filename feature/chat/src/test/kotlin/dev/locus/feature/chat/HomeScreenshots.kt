@@ -120,7 +120,8 @@ class HomeScreenshots : ScreenshotTest() {
         needsYou: NeedsYouFeed = NeedsYouFeed(),
         waiting: List<WaitingEntry> = emptyList(),
         prompts: ComposerPrompts? = null,
-    ) = ConversationsScreen(state, actions, composer = HomeComposer(Fx.settings), projects = projects, remoteModeUntil = remoteUntil, needsYou = needsYou, now = now, waiting = waiting, activeTool = { tools[it] }, prompts = prompts)
+        offerBackup: Boolean = false,
+    ) = ConversationsScreen(state, actions, composer = HomeComposer(Fx.settings), projects = projects, remoteModeUntil = remoteUntil, needsYou = needsYou, now = now, waiting = waiting, activeTool = { tools[it] }, prompts = prompts, offerBackup = offerBackup)
 
     @Test
     fun home() = snap("home") { Home(ready, projects) }
@@ -220,6 +221,12 @@ class HomeScreenshots : ScreenshotTest() {
     /** Later: chats and a task result, with the last skipped step left. */
     @Test
     fun homeSetupLast() = snap("home-setup-last") { Home(ready.copy(setup = listOf(SetupItem.Connectors)), projects) }
+
+    /** Enough chats and never a backup (#328): the reminder, in place of a setup step that's left too. */
+    @Test
+    fun homeBackupOffer() = snap("home-backup-offer", heightDp = 1300) {
+        Home(calm.copy(setup = listOf(SetupItem.Connectors), counts = ready.counts.copy(latestResult = null)), projects, offerBackup = true)
+    }
 
     @Test
     fun homeNoProvider() = snap("home-no-provider") {

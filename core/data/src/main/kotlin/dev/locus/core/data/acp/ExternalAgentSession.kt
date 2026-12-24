@@ -76,6 +76,12 @@ fun interface ExternalLauncher {
      * chat starts its agent again; throws when the machine can't be reached or refuses.
      */
     suspend fun stopLeft(program: RemoteProgram, where: ExternalWhere.Ssh) = Unit
+
+    /**
+     * Stops whatever runs of chat [chatId]'s agent on [where], [program] included, over a connection of its own: true once
+     * the machine says nothing of it is left. Throws when the machine can't be reached or refuses.
+     */
+    suspend fun stopAll(chatId: String, program: RemoteProgram?, where: ExternalWhere.Ssh): Boolean = true
 }
 
 /** Where an external chat's transcript and session id are kept. */
@@ -162,17 +168,7 @@ class ExternalAgentSession(
     savedRun: KeptRun? = null,
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
-    // A message left not sent last time is still not sent (its bubbles are marked in the saved transcript).
-    // A session picked from the agent's list has an id and no transcript yet: its earlier messages are still to come.
-    private val _state = MutableStateFlow(
-        ExternalChatState(
-            transcript = initial,
-            unsent = ExternalUnsent.of(initial),
-            earlier = sessionId != null && initial.items.isEmpty(),
-            queue = initialQueue,
-            queueHeld = initialQueue.isNotEmpty(),
-        ),
-    )
+    private val _state = MutableStateFlow(openedWith(initial, initialQueue, hasSession = sessionId != null))
     private val turnLog = ExternalTurnLog(this, events)
     private val kept = ExternalKept(chatId, store, initial.kept, savedRun)
     private val titleNotes = ExternalTitleNotes(_state) { persistSoon() }
@@ -219,6 +215,7 @@ class ExternalAgentSession(
     fun connect() = connect(onOpen = false)
 
     private fun connect(onOpen: Boolean) {
+        if (move.active) return
         reconnect.waiting()
         if (client?.connection?.isOpen == true || connectJob?.isActive == true) return
         quiet = onOpen
@@ -233,6 +230,8 @@ class ExternalAgentSession(
      */
     fun connectOnOpen() {
         val phase = _state.value.phase
+        // The work went on in another chat: this agent starts again only when the user writes here.
+        if (_state.value.transcript.wentOn) return
         if (phase is ExternalPhase.Offline && phase.problem == null) connect(onOpen = true)
         if (phase is ExternalPhase.Offline && where.reconnectsAfter(phase.problem) && connectJob?.isActive != true) reconnect.again()
     }
@@ -360,7 +359,7 @@ class ExternalAgentSession(
         val phase = _state.value.phase
         // Cancel while reconnecting: it ends as giving up does.
         if (reconnect.active) {
-            reconnect.cancel()
+            scope.launch { reconnect.halt() }
         } else if (phase is ExternalPhase.Connecting || (_state.value.queued != null && phase !is ExternalPhase.Working)) {
             _state.update { it.queuedUnsent().holdQueue() }
             scope.launch { shutdown() }
@@ -475,6 +474,15 @@ class ExternalAgentSession(
     suspend fun deleteSession(id: String) {
         require(id != sessionId) { "The chat's own session isn't deleted from here." }
         ready().deleteIfOffered(_state.value.agent, id, sessionTimeout)
+    }
+
+    /** "Continue on…": stops this chat's agent and keeps it stopped until the move is over. */
+    internal val move = SessionMove(chatId, where, launcher, _state, saver, chunks, reconnect, kept, stopGrace, ::stop, program = { client?.transport?.program }) {
+        val starting = connectJob
+        close()
+        starting?.cancelAndJoin()
+        // Cut off as it started: there's no client whose end says so.
+        _state.update { if (it.connecting) it.copy(phase = ExternalPhase.Offline()).queuedUnsent().holdQueue() else it }
     }
 
     /** [close], then ends everything this session runs. */
@@ -664,11 +672,9 @@ class ExternalAgentSession(
     private suspend fun newSession(c: AcpClient, info: AcpAgentInfo?, previous: String?): AcpSessionStart? = try {
         c.newSession(where.cwd, sessionTimeout).also { if (previous != null) add(ExternalItem.Notice.Kind.NEW_SESSION) }
     } catch (e: AcpException) {
-        when {
-            spec.wantsSignIn(e, signedIn) -> signIn(info)
-            spec.noFreeModels(e, signedIn) -> signIn(info, ExternalPhase.SignIn.Why.NO_FREE_MODELS, stop = true)
-            else -> throw e
-        }
+        val noModels = !spec.wantsSignIn(e, signedIn)
+        if (noModels && !spec.noFreeModels(e, signedIn)) throw e
+        signIn(info, if (noModels) ExternalPhase.SignIn.Why.NO_FREE_MODELS else ExternalPhase.SignIn.Why.AUTH_REQUIRED, stop = noModels)
         null
     } catch (e: AcpTimeoutException) {
         // An agent that needs no sign-in doesn't wait for one: its timeout is its own failure.
@@ -718,7 +724,7 @@ class ExternalAgentSession(
         val id = sessionId ?: return
         _state.update { it.copy(phase = ExternalPhase.Working(clock()), transcript = it.transcript.saysKept(kept.link)) }
         val message = ExternalUnsent(emptyList(), text, blocks = blocks)
-        runTurn(c, message) { c.send(id, message) }
+        runTurn(c, message) { c.send(id, message.after(_state.value.transcript.untold(id))) }
     }
 
     /** Runs the turn [answer] waits for, asked by [message], and the queue after it; then [after]. The phase is Working already. */
@@ -735,7 +741,7 @@ class ExternalAgentSession(
                 var next: ExternalUnsent? = turn(c, message, drained = false, firstTurn, first, answer)
                 while (next != null) {
                     val queued: ExternalUnsent = next
-                    next = turn(c, queued, drained = true, turnLog.start(_state.value)) { c.send(sessionId.orEmpty(), queued) }
+                    next = turn(c, queued, drained = true, turnLog.start(_state.value)) { c.send(sessionId.orEmpty(), queued.after(_state.value.transcript.untold(sessionId))) }
                 }
             } finally {
                 onBusy(false)
@@ -756,6 +762,7 @@ class ExternalAgentSession(
         try {
             // The turn's last chunks show before it ends.
             val stop = answer().also { chunks.flush() }
+            _state.update { it.copy(transcript = it.transcript.told(sessionId)) }
             outcome = ExternalTurnLog.outcomeOf(stop) to null
             // Settled, with its notice; the queue goes next ([ExternalOutbox.turnEnded]), or null.
             outgoing = null
@@ -953,6 +960,20 @@ private suspend fun MutableStateFlow<ExternalChatState>.follow(watch: ExternalLi
 /** This transcript with the note that the agent works on without the phone, once in a chat ([link]: it does). */
 private fun ExternalTranscript.saysKept(link: KeptLink?): ExternalTranscript =
     if (link == null || items.any { it is ExternalItem.Notice && it.kind == ExternalItem.Notice.Kind.KEPT }) this else notice(ExternalItem.Notice.Kind.KEPT, link.limit.inWholeHours.toString())
+
+/** A chat as it opens, with its saved [transcript] and [queue]. */
+private fun openedWith(transcript: ExternalTranscript, queue: List<ExternalQueued>, hasSession: Boolean) = ExternalChatState(
+    transcript = transcript,
+    // A message left not sent last time is still not sent (its bubbles are marked in the saved transcript).
+    unsent = ExternalUnsent.of(transcript),
+    // A session picked from the agent's list has an id and no transcript yet: its earlier messages are still to come.
+    earlier = hasSession && transcript.items.isEmpty(),
+    queue = queue,
+    queueHeld = queue.isNotEmpty(),
+)
+
+/** This message after the note its chat goes on from ([untold]), when the session hasn't been given it. */
+private fun ExternalUnsent.after(note: String?): ExternalUnsent = if (note == null) this else copy(preface = listOfNotNull(note, preface).joinToString("\n\n"))
 
 /** session/prompt with [message]. Text first (every agent takes it), then files and pictures. */
 private suspend fun AcpClient.send(id: String, message: ExternalUnsent): AcpStopReason =

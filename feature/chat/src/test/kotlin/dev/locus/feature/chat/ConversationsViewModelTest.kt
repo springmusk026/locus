@@ -396,6 +396,43 @@ class ConversationsViewModelTest {
         assertFalse(f.vm.ready().offerImport)
     }
 
+    // ---- The backup reminder (docs/design/backup.md, #328)
+
+    @Test
+    fun `twenty chats and never a backup offer one until it's dismissed, and it stays dismissed`() = runTest {
+        val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
+        val stored = dev.locus.core.testing.InMemoryDataStore(dev.locus.core.model.AutoBackupSettings())
+        fun home(): ConversationsViewModel {
+            val reminder = dev.locus.core.data.backup.BackupReminder(dev.locus.core.datastore.AutoBackupStore(stored))
+            val vm = host.add(ConversationsViewModel(g.conversations, g.settingsRepository, g.directory, g.runner, g.library, g.tasks, g.workspaceRepository, backupReminder = reminder))
+            backgroundScope.launch { vm.offerBackup.collect {} }
+            return vm
+        }
+        val vm = home()
+        repeat(BACKUP_CHATS - 1) { g.chatWith("chat $it") }
+        runCurrent()
+        assertFalse(vm.offerBackup.value)
+        g.chatWith("one more")
+        runCurrent()
+        assertTrue(vm.offerBackup.value)
+
+        vm.dismissBackupOffer()
+        runCurrent()
+        assertFalse(vm.offerBackup.value)
+        // A new Home (the app reopened) reads the same.
+        val again = home()
+        runCurrent()
+        assertFalse(again.offerBackup.value)
+
+        // Automatic backups turned on instead: gone as soon as they are.
+        stored.updateData { dev.locus.core.model.AutoBackupSettings() }
+        runCurrent()
+        assertTrue(again.offerBackup.value)
+        stored.updateData { it.copy(enabled = true, folderUri = "content://tree/Backups") }
+        runCurrent()
+        assertFalse(again.offerBackup.value)
+    }
+
     @Test
     fun `linux counts as done once installed or when it can't run on the phone`() {
         val s = AppSettings()

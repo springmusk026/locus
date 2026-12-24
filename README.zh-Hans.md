@@ -66,21 +66,21 @@ Locus 让一个能力强的模型在你的手机上动手做事：Linux shell、
 
 ### 模型
 
-- Anthropic 和 OpenAI 的 API 密钥，通过 OpenAI 官方登录使用你的 **ChatGPT Plus 或 Pro 订阅**，任何兼容 OpenAI 的服务器，通过 LiteRT-LM 在手机上运行的 **Gemma 4**，以及通过 llama.cpp 运行的 GGUF 模型（[设备上的 GGUF](docs/design/llamacpp.md)）。每个对话都可以换模型；一个密钥背后有数百个模型时（OpenRouter、本地服务器），选择器只列出你选的那些，搜索仍能找到其余模型（[模型选择器](docs/design/model-picker.md)）。
+- Anthropic 和 OpenAI 的 API 密钥，通过 OpenAI 官方登录使用你的 **ChatGPT Plus 或 Pro 订阅**（Google Play 版不提供），任何兼容 OpenAI 的服务器，通过 LiteRT-LM 在手机上运行的 **Gemma 4**，以及通过 llama.cpp 运行的 GGUF 模型（[设备上的 GGUF](docs/design/llamacpp.md)）。每个对话都可以换模型；一个密钥背后有数百个模型时（OpenRouter、本地服务器），选择器只列出你选的那些，搜索仍能找到其余模型（[模型选择器](docs/design/model-picker.md)）。
 - 当某个模型额度用完、被限流或过载时，备用模型和备用密钥会接替（[备用](docs/design/fallbacks.md)）。Locus 在把工作交给某个模型之前，会检查它的工具调用、视觉能力和上下文窗口，并说明为什么跳过了某个模型（[能力](docs/design/model-capabilities.md)）。
-- 成本统计：任务回执、预算和统计页面会计入缓存读写和服务器端摘要，长对话会在模型的价格档位之前完成摘要。思考强度默认跟随每个模型自己的默认值（[成本](docs/design/cost.md)）；**（即将推出）** 在当前的 Claude 和 GPT 模型上，对话中途更改思考强度也能保留提示词缓存（[对话中途的更改](docs/design/midchat-config.md)）。
-- **用量与限额（即将推出）：** Locus 在各提供商上的花费、提供商自己的余额（若其为你的密钥提供 API：OpenRouter、DeepSeek、Moonshot）、最近一次响应给出的速率限制、已达到的限额，以及你的编程智能体的套餐，集中在一个页面和用量小部件中（[用量与限额](docs/design/usage-limits.md)）。
-- **对比模型（即将推出）：** 把一条消息同时发给第二个模型，保留你更喜欢的回答；第二个模型只能读取（[对比模型](docs/design/compare-models.md)）。在计划模式下**用一个模型做计划，用另一个模型执行（即将推出）**（[计划与执行](docs/design/plan-run.md)）。
+- 成本统计：任务回执、预算和统计页面会计入缓存读写和服务器端摘要，长对话会在模型的价格档位之前完成摘要。思考强度默认跟随每个模型自己的默认值（[成本](docs/design/cost.md)）；在当前的 Claude 和 GPT 模型上，对话中途更改思考强度也能保留提示词缓存（[对话中途的更改](docs/design/midchat-config.md)）。
+- **用量与限额：** Locus 在各提供商上的花费、提供商自己的余额（若其为你的密钥提供 API：OpenRouter、DeepSeek、Moonshot）、最近一次响应给出的速率限制、已达到的限额，以及你的编程智能体的套餐，集中在一个页面和用量小部件中（[用量与限额](docs/design/usage-limits.md)）。
+- **对比模型：** 把一条消息同时发给第二个模型，保留你更喜欢的回答；第二个模型只能读取（[对比模型](docs/design/compare-models.md)）。在计划模式下**用一个模型做计划，用另一个模型执行**（[计划与执行](docs/design/plan-run.md)）。
 
 ### 智能体
 
 - 计划模式、实时清单，以及用于研究和支线工作的助手（子智能体），最多同时三个（[子智能体](docs/design/subagents.md)）。
 - 长任务不会耗尽上下文：接近模型窗口上限时，工作会在步骤之间被摘要（[压缩](docs/design/compaction.md)）。你可以引导正在运行的任务，用 `/btw` 插问一个旁支问题，或为令牌、费用和时间设定预算。
 - 每个完成的任务都有一份回执：如何结束、用时、更改的文件、通过的检查、批准情况和估算费用（[回执](docs/design/task-receipt.md)）。
-- 重新生成回复、把编辑后的消息作为新分支，或从任意位置分叉对话（[分支](docs/design/branching.md)）。**回退到这里（即将推出）** 还会把之后各轮改动过的工作区文件恢复原样，**从这里开始总结（即将推出）** 用一份你可以编辑的摘要缩短对话的其余部分（[回退](docs/design/rewind.md)）。
-- 你能查看和编辑的记忆，支持任何语言的排序搜索；智能体起草的技能和连接器需要你批准（[记忆搜索](docs/design/memory-search.md)、[技能清单](docs/design/skill-manifests.md)）。**（即将推出）** 可选择批准每一次记忆更改，并让“整理”建议合并和删除哪些内容（[记忆批准](docs/design/memory-approval.md)）。
+- 重新生成回复、把编辑后的消息作为新分支，或从任意位置分叉对话（[分支](docs/design/branching.md)）。**回退到这里** 还会把之后各轮改动过的工作区文件恢复原样，**从这里开始总结** 用一份你可以编辑的摘要缩短对话的其余部分（[回退](docs/design/rewind.md)）。
+- 你能查看和编辑的记忆，支持任何语言的排序搜索；智能体起草的技能和连接器需要你批准（[记忆搜索](docs/design/memory-search.md)、[技能清单](docs/design/skill-manifests.md)）。可选择批准每一次记忆更改，并让“整理”建议合并和删除哪些内容（[记忆批准](docs/design/memory-approval.md)）。
 - **临时对话：** 不读取也不保存记忆，不出现在列表和搜索中，离开后即被删除（[临时对话](docs/design/temporary-chats.md)）。
-- **保存的提示词（即将推出）**，带可填写的空位，输入 `/` 即可选用（[保存的提示词](docs/design/saved-prompts.md)）。**导入你的 ChatGPT 和 Claude 对话（即将推出）**，从它们的数据导出文件导入，在手机上读取（[导入](docs/design/import-chats.md)）。
+- **保存的提示词**，带可填写的空位，输入 `/` 即可选用（[保存的提示词](docs/design/saved-prompts.md)）。**导入你的 ChatGPT 和 Claude 对话**，从它们的数据导出文件导入，在手机上读取（[导入](docs/design/import-chats.md)）。
 
 ### Linux、文件与代码
 
@@ -88,7 +88,7 @@ Locus 让一个能力强的模型在你的手机上动手做事：Linux shell、
 - 一个真正的终端，带标签页和一行额外按键（[终端](docs/design/terminal.md)）。
 - 一个可以从 Android“文件”应用打开的工作区，带 PDF、代码、Markdown、表格和媒体查看器。每一轮下方的卡片会列出更改过的文件，附带差异和逐文件撤销；构建和测试以通过或失败卡片显示（[变更跟踪](docs/design/change-tracking.md)）。配合有视觉能力的模型，智能体可以查看工作区里的图片（[查看图片](docs/design/view-image.md)）。
 - **已连接的文件夹：** 通过 Android 的文件夹选择器，把 Obsidian 或 Logseq 库、Syncthing 文件夹或任何文件夹交给智能体（[已连接的文件夹](docs/design/connected-folders.md)）。
-- 回复中的图表、示意图和小工具会在一个没有网络和存储的沙盒中作为实时预览运行（[制品](docs/design/artifacts.md)）。**发布（即将推出）**：在清除机密信息后，把一个制品或一段对话作为网页发布到你自己的 Netlify、Cloudflare 或 Vercel 账号（[发布](docs/design/publish.md)）。
+- 回复中的图表、示意图和小工具会在一个没有网络和存储的沙盒中作为实时预览运行（[制品](docs/design/artifacts.md)）。**发布**：在清除机密信息后，把一个制品或一段对话作为网页发布到你自己的 Netlify、Cloudflare 或 Vercel 账号（[发布](docs/design/publish.md)）。
 - 通过 SSH 连接你自己的服务器，长时间作业在断线后继续运行，项目可以在你的某台机器上执行命令（[远程执行](docs/design/remote-execution.md)）。
 
 ### 浏览器
@@ -97,14 +97,14 @@ Locus 让一个能力强的模型在你的手机上动手做事：Linux shell、
 - **接管与交还：** 在你交还页面之前，智能体会等待，什么也看不到；交还时可以附一句说明（[接管](docs/design/browser.md#take-over-and-hand-back)）。
 - **地址栏、后退、前进和刷新**，在全屏浏览器中可用；你在地址栏输入的网站视为你指定的网站（[地址栏](docs/design/browser.md#the-address-bar)）。
 - **可靠的下拉菜单：** 支持 MUI、Radix、react-select 等网站上的自定义菜单、自动补全和虚拟化长列表（[表单和下拉菜单](docs/design/browser.md#forms-and-dropdowns)）。
-- **指给它看（即将推出）：** 选中页面上的按钮、链接或图片，附加到你的消息里；**查看页面（即将推出）** 显示浏览器某个过往步骤当时的页面（[页面元素选取](docs/design/browser.md#element-picker)、[当时的页面](docs/design/browser.md#the-page-as-it-was)）。
+- **指给它看：** 选中页面上的按钮、链接或图片，附加到你的消息里；**查看页面** 显示浏览器某个过往步骤当时的页面（[页面元素选取](docs/design/browser.md#element-picker)、[当时的页面](docs/design/browser.md#the-page-as-it-was)）。
 - **保存的登录信息：** Locus 只在完全匹配的网站上填入保存的用户名、密码和两步验证码，模型永远看不到它们；在你自己登录后，Locus 会提议保存这次登录（[保存的登录信息](docs/design/browser.md#saved-logins)）。
 
 ### 连接器与集成
 
 - 通过 HTTP（支持 OAuth）或在 Linux 中本地运行的 MCP 服务器，以及使用保险库机密的 HTTP 连接器（[MCP 连接器](docs/design/mcp-connectors.md)）。
-- 搜索（Firecrawl、Tavily、Brave、Exa）、GitHub、Vercel、Netlify、Cloudflare、Supabase、Render、电子邮件、ntfy 和 Telegram。**（即将推出）** Matrix、Gotify 和 webhook 可作为通知和任务结果的渠道（[通知渠道](docs/design/reach-me-channels.md)）。
-- **你自己的服务：** Miniflux、FreshRSS、Paperless-ngx、Immich、Mastodon 和 Vikunja 的模板（以及 **Jellyfin（即将推出）**），带“测试连接”，另有 Home Assistant（有风险的设备总会询问）、Todoist 和 Nextcloud 预设（[集成](docs/design/integrations.md)）。
+- 搜索（Firecrawl、Tavily、Brave、Exa）、GitHub、Vercel、Netlify、Cloudflare、Supabase、Render、电子邮件、ntfy 和 Telegram。Matrix、Gotify 和 webhook 可作为通知和任务结果的渠道（[通知渠道](docs/design/reach-me-channels.md)）。
+- **你自己的服务：** Miniflux、FreshRSS、Paperless-ngx、Immich、Mastodon 和 Vikunja 的模板（以及 **Jellyfin**），带“测试连接”，另有 Home Assistant（有风险的设备总会询问）、Todoist 和 Nextcloud 预设（[集成](docs/design/integrations.md)）。
 - **邮件设置表单：** 填写地址和应用专用密码，常见邮件服务商的服务器设置会自动填好，并可测试连接（[邮件设置](docs/design/email-setup.md)）。
 - 新对话会加载日常工具，其余工具在需要时再查找；在可用时使用 Anthropic 和 OpenAI 自己的工具搜索（[工具发现](docs/design/tool-discovery.md)）。
 
@@ -112,19 +112,19 @@ Locus 让一个能力强的模型在你的手机上动手做事：Linux shell、
 
 - **语音模式：** 免提对话，使用同样的工具和批准流程，借助 Android 的语音服务，不保留任何音频（[语音模式](docs/design/voice-mode.md)）。
 - **入口：** 启动器和 Direct Share 快捷方式、快捷设置图块、选中文字后的“询问 Locus”、默认助理角色，以及供 Tasker 和 Automate 使用的可选自动化 intent（[Android 桥接](docs/design/android-bridge.md)）。
-- **主屏幕小部件：** 一个状态小部件，显示 Locus 正在做什么和最近一次定时任务的结果（**（即将推出）** 还会显示下一次运行，并按尺寸排布内容）；以及 **（即将推出）** 一个用量小部件，显示今天的花费或令牌数和最近七天的情况（[小部件](docs/design/android-bridge.md#the-widget)）。
+- **主屏幕小部件：** 一个状态小部件，显示 Locus 正在做什么和最近一次定时任务的结果（还会显示下一次运行，并按尺寸排布内容）；以及一个用量小部件，显示今天的花费或令牌数和最近七天的情况（[小部件](docs/design/android-bridge.md#the-widget)）。
 - **你的语言：** Locus 的界面提供英语、西班牙语、葡萄牙语（巴西）和简体中文。“设置 → 语言”可以单独为 Locus 选择语言（Android 13 及以上；更早的手机跟随系统语言）。模型读取的内容仍是英语，而它会用你写给它的语言回答（[本地化](docs/design/localization.md)）。
 - **日历、提醒和转交：** 在你选定的一个日历上创建、编辑和删除日程；可稍后提醒、重启后仍然有效的提醒；新建联系人、“另存为”和剪贴板交给系统处理，全程由你确认（[手机集成](docs/design/phone-integrations.md)）。
 - **Telegram 远程：** 在你的机器人对话中批准后台请求，或给它发消息来启动任务。默认关闭（[Telegram 远程](docs/design/telegram-remote.md)）。
 
 ### 组织工作
 
-- **项目**把对话归到一起，各有自己的文件夹（在项目对话中添加的附件会放进这个文件夹）、指令、记忆、权限和默认模型，主屏幕上的一栏会显示哪个项目需要你处理（[项目](docs/design/projects.md)）。**（即将推出）** 项目规则可以在编辑之后或智能体结束之前运行检查，或拦截某条命令（[规则](docs/design/rules.md)）；可选的快照让你撤销 shell 命令所做的更改（[shell 快照](docs/design/shell-snapshots.md)）。
-- **工作流：** 把一次顺利完成的任务保存下来，用新的输入再次运行，可以随时运行，也可以定时运行。**研究（即将推出）** 已内置：助手搜索并阅读资料来源，核对关键论断，写出带引用的报告（[工作流](docs/design/workflows.md)、[研究](docs/design/deep-research.md)）。
-- **定时任务：** 只读的后台运行，通过通知、ntfy 或 Telegram 汇报结果，可以按周期运行，或 **（即将推出）** 在每天的固定时间运行（“每天 07:30”）。**事件触发**会在某件事发生时启动任务：一条日程、一条 ntfy 消息、一封新邮件或另一个应用，每种都有历史记录。**（即将推出）** 打开正在运行的任务的对话并发送消息，即可接管它（[定时运行](docs/design/scheduled-runs.md)、[事件触发](docs/design/event-triggers.md)）。
-- **待你处理（即将推出）：** 主屏幕上的一个区域，汇集所有批准、问题和预算暂停，以及定时任务提出、等你批准的操作（[待你处理](docs/design/needs-you.md)）。
+- **项目**把对话归到一起，各有自己的文件夹（在项目对话中添加的附件会放进这个文件夹）、指令、记忆、权限和默认模型，主屏幕上的一栏会显示哪个项目需要你处理（[项目](docs/design/projects.md)）。项目规则可以在编辑之后或智能体结束之前运行检查，或拦截某条命令（[规则](docs/design/rules.md)）；可选的快照让你撤销 shell 命令所做的更改（[shell 快照](docs/design/shell-snapshots.md)）。
+- **工作流：** 把一次顺利完成的任务保存下来，用新的输入再次运行，可以随时运行，也可以定时运行。**研究** 已内置：助手搜索并阅读资料来源，核对关键论断，写出带引用的报告（[工作流](docs/design/workflows.md)、[研究](docs/design/deep-research.md)）。
+- **定时任务：** 只读的后台运行，通过通知、ntfy 或 Telegram 汇报结果，可以按周期运行，或在每天的固定时间运行（“每天 07:30”）。**事件触发**会在某件事发生时启动任务：一条日程、一条 ntfy 消息、一封新邮件或另一个应用，每种都有历史记录。打开正在运行的任务的对话并发送消息，即可接管它（[定时运行](docs/design/scheduled-runs.md)、[事件触发](docs/design/event-triggers.md)）。
+- **待你处理：** 主屏幕上的一个区域，汇集所有批准、问题和预算暂停，以及定时任务提出、等你批准的操作（[待你处理](docs/design/needs-you.md)）。
 - **电池与发热：** 手机发热或处于省电模式时，不紧急的工作会等待（[电池与发热](docs/design/battery-thermal.md)）。
-- **加密备份与恢复**，保存到你选择的文件，在替换任何内容之前先校验（[备份](docs/design/backup.md)）。
+- **加密备份与恢复**，保存到你选择的文件，在替换任何内容之前先校验；还可以每天或每周自动备份到你选择的文件夹（[备份](docs/design/backup.md)）。
 - **快速开始：** 设置一个模型就能开始；可选步骤会以卡片形式留在主屏幕上（[快速开始](docs/design/onboarding-quick-start.md)）。
 
 ## 截图
@@ -193,16 +193,16 @@ gh attestation verify locus-v<version>-arm64-v8a.apk --repo springmusk026/locus 
 
 完整的模型，包括哪些内容被隔离、哪些没有，见 [SECURITY.md](SECURITY.md)。
 
-- **批准。** 每个工具都设为允许、询问或拒绝，单个对话还可以进一步限制（只读、工作区或完全）。批准请求会出现在对话中，或出现在需要解锁手机才能操作的通知中；可选的审查器会把“询问”级别的操作与你的要求进行比对。**（即将推出）** 长按“拒绝”可以告诉智能体原因（[记住的批准](docs/design/remembered-approvals.md)）。
+- **批准。** 每个工具都设为允许、询问或拒绝，单个对话还可以进一步限制（只读、工作区或完全）。批准请求会出现在对话中，或出现在需要解锁手机才能操作的通知中；可选的审查器会把“询问”级别的操作与你的要求进行比对。长按“拒绝”可以告诉智能体原因（[记住的批准](docs/design/remembered-approvals.md)）。
 - **污点跟踪。** 一次运行读过外部内容（网页、邮件、命令输出）之后，向外发送任何内容、打开你没有指定的网站以及保存到记忆，都会先询问。读过你自己的数据之后，访问地址中带有任何内容的新网站也会询问（[污点](docs/design/taint.md)）。
 - **提示词注入防护。** 隐藏字符（Unicode 标签、双向控制符、零宽字符序列）会从模型读取的所有内容中去除；MCP 工具会被固定，变更需要你审核；回复中可能泄露数据的链接会在打开前询问。
-- **锁定 Locus 和锁定的对话（即将推出）。** 可选的锁会在 Locus 显示任何内容之前要求指纹、人脸或屏幕锁；锁定的对话在打开前会询问，并且永远不会在列表、搜索、通知或快捷方式中显示名称（[应用锁](docs/design/app-lock.md)）。
+- **锁定 Locus 和锁定的对话。** 可选的锁会在 Locus 显示任何内容之前要求指纹、人脸或屏幕锁；锁定的对话在打开前会询问，并且永远不会在列表、搜索、通知或快捷方式中显示名称（[应用锁](docs/design/app-lock.md)）。
 - **机密信息保持机密。** API 密钥、令牌和保存的登录信息使用 Tink 在 Android Keystore 密钥下加密，除非你选择包含，否则不会进入备份，也永远不会展示给模型。显示密钥或密码的界面会禁止截屏。
 - **模型能看到什么。** 你的消息、附件，以及智能体替你读取的内容（你允许日历权限后的日历日程、邮件、网页、文件、记忆），都会发送给该聊天所用的模型提供方，也就是你选择的那一个。中间没有 Locus 服务器。手机上的模型会把这一切都留在手机上。若你设置了辅助、审查和备用模型，它们只会收到各自任务所需的那部分聊天内容（[数据去向](docs/design/privacy-map.md)）。
-- **没有遥测。** 没有分析、崩溃上报或 Locus 服务器。诊断是一份本地日志，已清除机密信息，只有你点按“分享”时才会离开手机（[诊断](docs/design/diagnostics.md)）。网络请求只发往你配置的提供商和服务；模型目录（models.dev）和更新检查在你开启之前都是关闭的。
+- **没有遥测。** 没有分析、崩溃上报或 Locus 服务器。诊断是一份本地日志，已清除机密信息，只有你点按“分享”时才会离开手机（[诊断](docs/design/diagnostics.md)）。网络请求发往你配置的提供商和服务，以及无需设置的 Open-Meteo（天气）和维基百科，智能体可以在你的批准范围内使用它们；模型目录（models.dev）和更新检查在你开启之前都是关闭的。
 - **不使用 AccessibilityService。** Locus 无法读取或控制其他应用。它把内容交给它们，由你在那里确认。
 - **Linux 不是沙盒。** Linux 命令以应用自己的用户身份运行。Locus 会隐藏自己的进程，并保护自己的设置不被 Linux 修改，但请把 Linux 程序视为你选择以 Locus 的权限运行的代码（[Linux 隔离](docs/design/linux-isolation.md)）。首次下载 Linux 之前，会有一则说明告诉你会下载什么、从哪里下载、无人审核以及它以 Locus 的权限运行；在你点按 **我已了解，安装** 之前不会下载任何内容。
-- **举报回复（即将推出）。** 回复的 ⋯ 菜单里有 **举报**：选择原因、添加备注，并能看到将要发送的确切内容（回复、模型、应用版本，以及仅在你开启时附上的你的消息）。Google Play 版会发送到开发者的举报地址并记录在“活动”中；其他版本不发送任何内容，而是提供 GitHub issue。**隐藏这条回复**在所有版本中都可用，仅在本机生效（[举报回复](docs/design/report-reply.md)）。
+- **举报回复。** 回复的 ⋯ 菜单里有 **举报**：选择原因、添加备注，并能看到将要发送的确切内容（回复、模型、应用版本，以及仅在你开启时附上的你的消息）。Google Play 版会发送到开发者的举报地址并记录在“活动”中；其他版本不发送任何内容，而是提供 GitHub issue。**隐藏这条回复**在所有版本中都可用，仅在本机生效（[举报回复](docs/design/report-reply.md)）。
 - **撤销。** “活动”记录每一个操作并可搜索，删除的文件会进入回收站，可以从中恢复。
 
 发现了漏洞？请按照 [SECURITY.md](SECURITY.md) 的说明[私下报告](https://github.com/springmusk026/locus/security/advisories/new)。
@@ -212,8 +212,9 @@ gh attestation verify locus-v<version>-arm64-v8a.apk --repo springmusk026/locus 
 | 类型 | 支持内容 |
 |---|---|
 | Anthropic | Messages API，支持提示词缓存、服务器端压缩和思考强度 |
-| OpenAI | 使用 API 密钥的 Responses API，或通过 OpenAI 登录使用 **ChatGPT Plus 或 Pro** 订阅 |
-| 兼容 OpenAI | OpenRouter、Groq、Gemini、Ollama、LM Studio、vLLM，以及任何支持 Chat Completions 的服务器 |
+| OpenAI | 使用 API 密钥的 Responses API，或通过 OpenAI 登录使用 **ChatGPT Plus 或 Pro** 订阅（Google Play 版不提供） |
+| Google Gemini | Gemini API，会统计缓存和思考令牌 |
+| 兼容 OpenAI | OpenRouter、Groq、Ollama、LM Studio、vLLM，以及任何支持 Chat Completions 的服务器 |
 | 在手机上 | 通过 LiteRT-LM 运行的 Gemma 4 E2B 和 E4B；通过 llama.cpp 运行的 GGUF 模型，可来自推荐列表、Hugging Face 搜索、URL 或文件 |
 
 模型列表从各提供商获取。每个提供商的网络设置支持额外的请求头、代理和自定义 CA 证书（[网络](docs/design/network.md)）。使用真实模型的基准测试结果见 [docs/benchmarks](docs/benchmarks/README.md#results)。
@@ -246,7 +247,7 @@ Locus 使用 Kotlin、Jetpack Compose 和 MVVM，共 26 个 Gradle 模块。
 
 - **可靠性：** 定时任务、备份和回退在崩溃或其他应用改动文件时不丢数据，并让 Codex 能在手机上运行命令。
 - **真机检查：** 逐项验证 [STATE.md](docs/STATE.md#tested-on-the-phone-vs-not-yet) 中标为尚未在手机上试过的功能。
-- **更多控制：** 在提供商请求中加入自定义字段、使用自己的语音模型，以及其他目前缺少的小设置。
+- **更多控制：** 在提供商请求中加入自定义字段，以及其他目前缺少的小设置。
 - **启动更快，应用更小。**
 - **分发：** 先进行 Google Play 封闭测试，测试人数足够后再正式发布；等 Locus 满足时间要求后重新提交 F-Droid。
 - **更强的 Linux 隔离**，研究见 [Linux isolation](docs/design/linux-isolation.md)。
@@ -262,7 +263,7 @@ Locus 是免费的。你按使用量直接向模型提供商付费，价格由�
 <details>
 <summary><strong>什么会离开我的手机？</strong></summary>
 
-只有发往你所配置的提供商和服务的请求。没有 Locus 服务器，也没有遥测。更新检查和 models.dev 目录在你开启之前都是关闭的。 你的聊天、附件，以及智能体替你读取的内容（如日历日程、邮件和网页）会发送给该聊天所用的模型提供方；手机上的模型则把它们留在手机上。见[安全与隐私模型](#安全与隐私模型)。
+发往你所配置的提供商和服务的请求，以及发往无需设置的 Open-Meteo 和维基百科的请求。你发起的下载（模型、Linux、编程智能体、技能）会连接到它们的来源网站。没有 Locus 服务器，也没有遥测。更新检查和 models.dev 目录在你开启之前都是关闭的。在 Google Play 版中，你举报的回复会发送到开发者的举报地址，而且只在你点按“发送举报”时才会发送。你的聊天、附件，以及智能体替你读取的内容（如日历日程、邮件和网页）会发送给该聊天所用的模型提供方；手机上的模型则把它们留在手机上。见[安全与隐私模型](#安全与隐私模型)。
 </details>
 
 <details>
@@ -274,7 +275,7 @@ Locus 是免费的。你按使用量直接向模型提供商付费，价格由�
 <details>
 <summary><strong>Locus 上架 F-Droid 或 Google Play 了吗？</strong></summary>
 
-还没有。发布版本可以逐字节复现，与发布的 APK 完全一致；Locus 曾提交到 F-Droid，但因项目太新而被关闭。等 Locus 满足这一要求后会重新提交（[docs/FDROID.md](docs/FDROID.md)）。Google Play 已调研，尚未开始。在此期间，请使用 [GitHub 发布版或 Obtainium](#下载与更新)。
+还没有公开上架。在 Google Play 上，Locus 正在进行封闭测试，[你可以加入](#下载与更新)。F-Droid 上还没有：发布版本可以逐字节复现，与发布的 APK 完全一致；Locus 曾提交到 F-Droid，但因项目太新而被关闭。等 Locus 满足这一要求后会重新提交（[docs/FDROID.md](docs/FDROID.md)）。也可以使用 [GitHub 发布版或 Obtainium](#下载与更新)。
 </details>
 
 <details>

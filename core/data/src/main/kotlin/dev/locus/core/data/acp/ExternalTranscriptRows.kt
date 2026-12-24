@@ -67,6 +67,14 @@ internal class ExternalTranscriptRows(private val dao: ExternalAgentChatDao, pri
         return if (!gone && stores) fitted.transcript else transcript
     }
 
+    /** [transcript] of [chatId] as [store] would store it, its full texts written, for a write that goes with others. */
+    suspend fun fitted(chatId: String, transcript: ExternalTranscript): String {
+        val batch = fullTexts.batch(chatId)
+        val fitted = ExternalTranscriptCap.fit(transcript, batch)
+        batch.write()
+        return fitted.json
+    }
+
     suspend fun fullText(chatId: String, shortened: ExternalShortened): File? = shortened.file?.let { fullTexts.file(chatId, it) }
 
     /** Deletes chat [chatId]'s full texts, then runs [alsoForget] off the main thread (its copies of Linux files, [AgentFileResolver.forget]). */
