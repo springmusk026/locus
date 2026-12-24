@@ -1852,6 +1852,9 @@
     <string name="chat_receipt_plan_total">计划和运行</string>
     <string name="chat_composer_remove_pick">移除选取的元素 %1$s</string>
     <string name="chat_picked_element">在页面上选取：%1$s</string>
+    <string name="chat_clock_open">打开时钟</string>
+    <string name="chat_clock_unconfirmed">Android 不会告诉 Locus 时钟是否已设置。</string>
+    <string name="chat_clock_none">无法从这里打开此手机上的时钟应用。</string>
     <string name="chat_page_see">查看页面</string>
     <string name="chat_page_title">此步骤时的页面</string>
     <string name="chat_page_loading">正在加载页面</string>

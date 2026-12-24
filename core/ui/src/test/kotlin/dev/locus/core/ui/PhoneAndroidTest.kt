@@ -3,6 +3,7 @@ package dev.locus.core.ui
 import dev.locus.core.data.device.AndroidCalendar
 import dev.locus.core.data.device.AndroidReminderAlarms
 import dev.locus.core.data.device.AndroidReminderNotifier
+import dev.locus.core.data.device.ClockRequest
 import dev.locus.core.data.device.EventChange
 import dev.locus.core.data.device.EventTimes
 import dev.locus.core.data.device.NewContact
@@ -25,6 +26,7 @@ import android.content.Intent
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.ContactsContract
 import androidx.test.core.app.ApplicationProvider
@@ -36,6 +38,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlarmManager
+import java.time.DayOfWeek
+import java.util.Calendar
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -66,6 +70,24 @@ class PhoneAndroidTest {
         assertEquals("ana@x.example", intent.getStringExtra(ContactsContract.Intents.Insert.EMAIL))
         assertEquals("Pipes", intent.getStringExtra(ContactsContract.Intents.Insert.COMPANY))
         assertEquals("Boiler", intent.getStringExtra(ContactsContract.Intents.Insert.NOTES))
+    }
+
+    @Test
+    fun `a timer and an alarm ask Clock to skip its screen, with the days as Android counts them`() {
+        val timer = PhoneIntents.clock(ClockRequest.Timer(600, "Tea"))
+        assertEquals(AlarmClock.ACTION_SET_TIMER, timer.action)
+        assertEquals(600, timer.getIntExtra(AlarmClock.EXTRA_LENGTH, 0))
+        assertEquals("Tea", timer.getStringExtra(AlarmClock.EXTRA_MESSAGE))
+        assertTrue(timer.getBooleanExtra(AlarmClock.EXTRA_SKIP_UI, false))
+        val alarm = PhoneIntents.clock(ClockRequest.Alarm(7, 5, listOf(DayOfWeek.MONDAY, DayOfWeek.SUNDAY)))
+        assertEquals(AlarmClock.ACTION_SET_ALARM, alarm.action)
+        assertEquals(7, alarm.getIntExtra(AlarmClock.EXTRA_HOUR, -1))
+        assertEquals(5, alarm.getIntExtra(AlarmClock.EXTRA_MINUTES, -1))
+        assertEquals(listOf(Calendar.MONDAY, Calendar.SUNDAY), alarm.getIntegerArrayListExtra(AlarmClock.EXTRA_DAYS)?.toList())
+        assertTrue(alarm.getBooleanExtra(AlarmClock.EXTRA_SKIP_UI, false))
+        assertFalse(PhoneIntents.clock(ClockRequest.Alarm(7, 5)).hasExtra(AlarmClock.EXTRA_DAYS))
+        assertEquals(AlarmClock.ACTION_SHOW_TIMERS, PhoneIntents.openClock("device_timer").action)
+        assertEquals(AlarmClock.ACTION_SHOW_ALARMS, PhoneIntents.openClock("device_alarm").action)
     }
 
     @Test

@@ -2078,6 +2078,9 @@
     <string name="chat_receipt_plan_total">Plano e execução</string>
     <string name="chat_composer_remove_pick">Remover o elemento escolhido %1$s</string>
     <string name="chat_picked_element">Escolhido na página: %1$s</string>
+    <string name="chat_clock_open">Abrir o relógio</string>
+    <string name="chat_clock_unconfirmed">O Android não informa ao Locus se o relógio programou.</string>
+    <string name="chat_clock_none">Nenhum app de relógio deste celular pode ser aberto daqui.</string>
     <string name="chat_page_see">Ver a página</string>
     <string name="chat_page_title">A página nesta etapa</string>
     <string name="chat_page_loading">Carregando a página</string>

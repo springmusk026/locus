@@ -111,6 +111,8 @@ internal data class VoiceAgentView(
     val gate: VoiceGate? = null,
     /** The agent can't take a message now (not signed in, its program ended): voice mode stops with why. */
     val blocked: VoiceBlock? = null,
+    /** The chat's latest timer or alarm handed to Clock (its step's key): Clock may have covered Locus ([VoiceClock]). */
+    val clockAsked: String? = null,
 )
 
 /** Why voice mode paused: what may resume it without a tap. */
@@ -243,6 +245,8 @@ internal class VoiceSession(
     /** Why the session is paused, while it is: which event may resume it by itself. */
     private var pausedFor: PauseCause? = null
 
+    private val clock = VoiceClock(now)
+
     /** A reply interrupted by a pause, said again on resume. */
     private var interrupted: VoicePhase.Speaking? = null
 
@@ -294,8 +298,16 @@ internal class VoiceSession(
         if (phaseNow is VoicePhase.Paused && pausedFor == PauseCause.FOCUS_TRANSIENT) resume()
     }
 
-    /** Locus left the screen: no listening in the background. */
-    fun backgrounded() = pause(words.pausedBackground, PauseCause.BACKGROUND)
+    /** Locus left the screen: no listening in the background. Behind a Clock that Locus itself asked, it's a pause like any other app's. */
+    fun backgrounded() = if (clock.covers) pause(words.pausedBehind, PauseCause.BEHIND) else pause(words.pausedBackground, PauseCause.BACKGROUND)
+
+    /** The request to Clock is only read now, after the pause it caused: that pause ends by itself after all. */
+    private fun clockExplainsPause(asked: Boolean): Boolean {
+        val explains = asked && phaseNow is VoicePhase.Paused && pausedFor == PauseCause.BACKGROUND && clock.explains(io.front)
+        // Not in front yet, this only names the pause for what it is.
+        if (explains) resume()
+        return explains
+    }
 
     /**
      * Whether Locus is the app in front: the top resumed activity (docs/design/adaptive-ready-tier3.md). In split
@@ -303,6 +315,7 @@ internal class VoiceSession(
      * microphone and the voice stop, and both go on by themselves once Locus is in front again.
      */
     fun inFront(inFront: Boolean) {
+        if (inFront && !io.front) clock.back()
         io.front = inFront
         if (!started) return
         // Waiting for a tap, the microphone and the voice are off already: that wait stays as it is, and [listen] and
@@ -436,6 +449,7 @@ internal class VoiceSession(
     fun onAgent(v: VoiceAgentView) {
         val previous = view
         view = v
+        val clockAsked = clock.asked(v.clockAsked, started)
         if (!started || phaseNow == VoicePhase.Ended) return
         // A task that started some other way (a tap in the chat): say its reply too.
         if (v.running && !previous.running && !awaitingReply) {
@@ -450,7 +464,7 @@ internal class VoiceSession(
         }
         if (v.running) sawRun = true
         if (!v.running && previous.running) runEndedAt = now()
-        if (phaseNow is VoicePhase.Paused) return
+        if (clockExplainsPause(clockAsked) || phaseNow is VoicePhase.Paused) return
         if (blockChanged(previous, v) || gates.changed(v) || sayOwedNow()) return
 
         // The approval being handled was answered on screen (or went away): drop its prompt.

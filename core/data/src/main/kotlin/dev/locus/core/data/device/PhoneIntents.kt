@@ -5,7 +5,10 @@ import android.content.ClipDescription
 import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
+import android.provider.AlarmClock
 import android.provider.ContactsContract
+import dev.locus.core.model.ClockTools
+import java.time.DayOfWeek
 
 /** The intents and clip the phone hand-off tools build, kept apart so they're tested (docs/design/phone-integrations.md). */
 object PhoneIntents {
@@ -25,6 +28,26 @@ object PhoneIntents {
         contact.company?.let { putExtra(ContactsContract.Intents.Insert.COMPANY, it) }
         contact.note?.let { putExtra(ContactsContract.Intents.Insert.NOTES, it) }
     }
+
+    /**
+     * A timer or an alarm, started without the Clock app's own screen: developer.android.com/reference/android/provider/AlarmClock,
+     * EXTRA_SKIP_UI: "If true, the application is asked to bypass any intermediate UI." Asked, not guaranteed, and no result
+     * comes back. Needs SET_ALARM, a normal permission.
+     */
+    fun clock(request: ClockRequest): Intent = when (request) {
+        is ClockRequest.Timer -> Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, request.seconds)
+        is ClockRequest.Alarm -> Intent(AlarmClock.ACTION_SET_ALARM)
+            .putExtra(AlarmClock.EXTRA_HOUR, request.hour)
+            .putExtra(AlarmClock.EXTRA_MINUTES, request.minute)
+            .apply { if (request.days.isNotEmpty()) putExtra(AlarmClock.EXTRA_DAYS, ArrayList(request.days.map(::calendarDay))) }
+    }.putExtra(AlarmClock.EXTRA_MESSAGE, request.label).putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+
+    /** [day] as java.util.Calendar counts it, which is what EXTRA_DAYS takes: Sunday is 1, Saturday 7. */
+    private fun calendarDay(day: DayOfWeek): Int = day.value % DayOfWeek.entries.size + 1
+
+    /** The Clock app's list of timers or alarms, for "Open Clock" on [tool]'s step. */
+    fun openClock(tool: String): Intent =
+        Intent(if (tool == ClockTools.TIMER) AlarmClock.ACTION_SHOW_TIMERS else AlarmClock.ACTION_SHOW_ALARMS)
 
     /**
      * The system "Save as" picker (developer.android.com/training/data-storage/shared/documents-files): no

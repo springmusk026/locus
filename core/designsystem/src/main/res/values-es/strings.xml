@@ -138,6 +138,9 @@
     <string name="designsystem_approval_change_event">Cambiar un evento del calendario</string>
     <string name="designsystem_approval_delete_event">Eliminar un evento del calendario</string>
     <string name="designsystem_approval_cancel_reminder">Cancelar un recordatorio</string>
+    <string name="designsystem_approval_ask_clock_timer">Pedir al reloj un temporizador: %1$s</string>
+    <string name="designsystem_approval_ask_clock_alarm">Pedir al reloj una alarma a las %1$s</string>
+    <string name="designsystem_approval_ask_clock_alarm_days">Pedir al reloj una alarma a las %1$s, cada semana: %2$s</string>
     <string name="designsystem_tool_move_past">Movió %1$s → %2$s</string>
     <string name="designsystem_tool_move_present">Mover %1$s → %2$s</string>
     <string name="designsystem_tool_copy_past">Copió %1$s → %2$s</string>
@@ -254,8 +257,10 @@
     <string name="designsystem_tool_draft_task_present">Preparar la tarea “%1$s” para que la revises</string>
     <string name="designsystem_tool_draft_event_past">Preparó el evento “%1$s”</string>
     <string name="designsystem_tool_draft_event_present">Preparar el evento “%1$s”</string>
-    <string name="designsystem_tool_open_clock_past">Abrió el reloj</string>
-    <string name="designsystem_tool_open_clock_present">Abrir el reloj</string>
+    <string name="designsystem_tool_ask_clock_timer_past">Pidió un temporizador al reloj</string>
+    <string name="designsystem_tool_ask_clock_timer_present">Pedir un temporizador al reloj</string>
+    <string name="designsystem_tool_ask_clock_alarm_past">Pidió una alarma al reloj</string>
+    <string name="designsystem_tool_ask_clock_alarm_present">Pedir una alarma al reloj</string>
     <string name="designsystem_tool_draft_email_past">Preparó un correo para %1$s</string>
     <string name="designsystem_tool_draft_email_present">Preparar un correo para %1$s</string>
     <string name="designsystem_tool_draft_sms_past">Preparó un SMS para %1$s</string>
@@ -823,6 +828,7 @@
     <string name="designsystem_approval_reason_pages_deploy">Esto compila y despliega el proyecto de Cloudflare Pages.</string>
     <string name="designsystem_approval_reason_calendar_invites">Invita a %1$s: el servidor del calendario envía una invitación por correo a cada uno.</string>
     <string name="designsystem_approval_reason_calendar_delete">Eliminar un evento siempre necesita tu confirmación; también se quita en el servidor del calendario.</string>
+    <string name="designsystem_approval_reason_clock_helper">Lo pide un ayudante, no tú en este chat, y el reloj lo inicia sin preguntarte.</string>
     <string name="designsystem_approval_reason_browser_long_query">Esta dirección lleva muchos datos dentro.</string>
     <string name="designsystem_approval_reason_browser_upload">Sube %1$s a %2$s.</string>
     <string name="designsystem_approval_row_calendar">Calendario</string>

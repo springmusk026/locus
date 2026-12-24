@@ -97,6 +97,7 @@ import dev.locus.core.model.VoiceSettings
 import dev.locus.feature.chat.ChatItem
 import dev.locus.feature.chat.ChatUiState
 import dev.locus.feature.chat.R
+import dev.locus.feature.chat.askedClock
 import dev.locus.feature.chat.rememberOwnSpeech
 
 /** What voice mode needs from the chat's state, with voice mode's own words from [words]. Pure, so it's tested. */
@@ -125,6 +126,7 @@ internal fun voiceView(state: ChatUiState, words: VoiceWords = VoiceWords()): Vo
         replyText = reply?.text,
         activeTool = state.run.activeTool,
         error = state.run.error,
+        clockAsked = state.items.lastOrNull { it is ChatItem.ToolCall && it.askedClock }?.key,
     )
 }
 

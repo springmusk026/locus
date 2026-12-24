@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.net.toUri
-import android.provider.AlarmClock
 import android.provider.CalendarContract
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -14,7 +13,6 @@ import dev.locus.core.agent.Tool
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.bool
-import dev.locus.core.agent.int
 import dev.locus.core.agent.str
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
@@ -28,21 +26,37 @@ import java.time.format.DateTimeParseException
 
 /**
  * Minimal phone actions through standard Android intents. Each one opens the phone's own app
- * (Calendar, Clock, Mail, Messages, Phone, Maps…) with the details filled in, and the user confirms
- * there. Locus never reads or operates other apps.
+ * (Calendar, Mail, Messages, Phone, Maps…) with the details filled in, and the user confirms
+ * there. Clock is the exception: it's asked to start without its own screen ([TimerTool], [AlarmTool]).
+ * Locus never reads or operates other apps.
  */
 fun deviceTools(context: Context): List<Tool> {
     val launcher = IntentLauncher(context)
     return listOf(
-        CalendarEvent(launcher), Alarm(launcher), Timer(launcher), Email(launcher), Sms(launcher),
+        CalendarEvent(launcher), AlarmTool(launcher::askClock), TimerTool(launcher::askClock), Email(launcher), Sms(launcher),
         Dial(launcher), Directions(launcher), OpenUrl(launcher), OpenApp(launcher, context), Share(launcher),
     )
 }
 
 internal class IntentLauncher(private val context: Context) {
+    /** Android blocks starting other apps' screens while Locus is in the background. */
+    private fun onScreen(): Boolean = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+
+    /** Hands [request] to the Clock app. Android reports only that an app took it, never what Clock did. */
+    suspend fun askClock(request: ClockRequest): ClockAnswer = withContext(Dispatchers.Main) {
+        if (!onScreen()) return@withContext ClockAnswer.NOT_ON_SCREEN
+        try {
+            context.startActivity(PhoneIntents.clock(request).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            ClockAnswer.ASKED
+        } catch (_: ActivityNotFoundException) {
+            ClockAnswer.NO_APP
+        } catch (_: SecurityException) {
+            ClockAnswer.NO_APP
+        }
+    }
+
     suspend fun launch(intent: Intent, what: String): ToolResult = withContext(Dispatchers.Main) {
-        // Android blocks starting other apps' screens while Locus is in the background.
-        if (!ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+        if (!onScreen()) {
             return@withContext ToolResult.error("Locus is in the background, so it can't open another app now. Ask the user to open Locus and try again.")
         }
         try {
@@ -97,47 +111,6 @@ private class CalendarEvent(launcher: IntentLauncher) : DeviceTool(launcher) {
         args.str("notes")?.let { intent.putExtra(CalendarContract.Events.DESCRIPTION, it) }
         return launcher.launch(intent, "the calendar")
     }
-}
-
-private class Alarm(launcher: IntentLauncher) : DeviceTool(launcher) {
-    override val spec = ToolSpec(
-        "device_alarm",
-        "Open the Clock app to set an alarm.",
-        ObjectSchema()
-            .integer("hour", "0–23.", required = true)
-            .integer("minute", "0–59.", required = true)
-            .string("label", "Alarm label.", required = false)
-            .build(),
-    )
-
-    override fun describe(args: JsonObject) = "Alarm at ${args.int("hour")}:${"%02d".format(args.int("minute") ?: 0)}"
-
-    override suspend fun execute(args: JsonObject): ToolResult = launcher.launch(
-        Intent(AlarmClock.ACTION_SET_ALARM)
-            .putExtra(AlarmClock.EXTRA_HOUR, (args.int("hour") ?: 0).coerceIn(0, 23))
-            .putExtra(AlarmClock.EXTRA_MINUTES, (args.int("minute") ?: 0).coerceIn(0, 59))
-            .putExtra(AlarmClock.EXTRA_MESSAGE, args.str("label").orEmpty())
-            .putExtra(AlarmClock.EXTRA_SKIP_UI, false),
-        "the clock",
-    )
-}
-
-private class Timer(launcher: IntentLauncher) : DeviceTool(launcher) {
-    override val spec = ToolSpec(
-        "device_timer",
-        "Open the Clock app with a timer.",
-        ObjectSchema().integer("seconds", "Length in seconds.", required = true).string("label", "Label.", required = false).build(),
-    )
-
-    override fun describe(args: JsonObject) = "Timer for ${args.int("seconds")}s"
-
-    override suspend fun execute(args: JsonObject): ToolResult = launcher.launch(
-        Intent(AlarmClock.ACTION_SET_TIMER)
-            .putExtra(AlarmClock.EXTRA_LENGTH, (args.int("seconds") ?: 60).coerceIn(1, 86_400))
-            .putExtra(AlarmClock.EXTRA_MESSAGE, args.str("label").orEmpty())
-            .putExtra(AlarmClock.EXTRA_SKIP_UI, false),
-        "the clock",
-    )
 }
 
 private class Email(launcher: IntentLauncher) : DeviceTool(launcher) {
