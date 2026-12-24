@@ -50,6 +50,8 @@ data class ProviderDraft(
     val models: List<String> = emptyList(),
     /** Extra request headers, names to values; never credentials (the tool refuses those). */
     val headers: Map<String, String> = emptyMap(),
+    /** Fields to add to each request's JSON ([RequestFields]), names to JSON values; never credentials either. */
+    val fields: Map<String, String> = emptyMap(),
     /** The chat that drafted it; null when it came from elsewhere (a helper's chat is its parent's). */
     val conversationId: String? = null,
     /** That chat's title when the draft was made, for "Drafted by the agent in …" once the chat is gone or renamed. */
@@ -71,7 +73,7 @@ data class ProviderDraft(
     /** Plain http (only ever allowed to a local host): the review shows the warning. */
     val cleartext: Boolean get() = baseUrl.lowercase().startsWith("http://")
 
-    override fun toString() = "ProviderDraft(id=$id, api=${api.id}, host=$host, models=${models.size}, headers=${headers.keys}, tainted=$tainted)"
+    override fun toString() = "ProviderDraft(id=$id, api=${api.id}, host=$host, models=${models.size}, headers=${headers.keys}, fields=${fields.keys}, tainted=$tainted)"
 
     companion object {
         fun isLocalAddress(url: String): Boolean = LocalNetwork.hostOf(url)?.let { LocalNetwork.isLoopback(it) || LocalNetwork.isLocalHost(it) } ?: false
@@ -85,6 +87,7 @@ object ProviderDrafts {
     const val MAX_PENDING = 5
     const val MAX_MODELS = 20
     const val MAX_HEADERS = 8
+    const val MAX_FIELDS = 8
     const val MAX_NAME = 60
 
     /**
@@ -172,7 +175,7 @@ object ProviderDrafts {
 
     /**
      * The provider an approved draft becomes, with the user's edits from the review sheet: a new id (nothing
-     * that pointed at the draft carries over), its address confirmed, extra headers by name only (their
+     * that pointed at the draft carries over), its address confirmed, extra headers and request fields by name only (their
      * values go to the vault). Exactly what the provider editor saves for one the user added.
      */
     fun approved(
@@ -184,6 +187,7 @@ object ProviderDrafts {
         model: String,
         requiresKey: Boolean,
         headerNames: List<String>,
+        fieldNames: List<String> = emptyList(),
     ): ProviderConfig = ProviderConfig(
         id = newId,
         name = name.trim().ifBlank { draft.name },
@@ -191,7 +195,7 @@ object ProviderDrafts {
         baseUrl = baseUrl.trim().trimEnd('/'),
         model = model.trim(),
         requiresKey = requiresKey,
-        network = ProviderNetwork(headerNames = headerNames),
+        network = ProviderNetwork(headerNames = headerNames, fieldNames = fieldNames),
         addressUnconfirmed = false,
     )
 }

@@ -93,12 +93,12 @@ internal class SyncKinds(
      * A folder the sync would walk, or a known file unchanged on the machine and gone from the phone. Not a link,
      * a file the state doesn't know, a changed one, a name the rules leave out, or a leftover `.locus-` file.
      */
-    private fun ordinary(at: String, e: RemoteEntry): Boolean {
+    private suspend fun ordinary(at: String, e: RemoteEntry): Boolean {
         val named = RemoteSync.isSafeName(e.name) && !e.name.startsWith(LOCUS_PREFIX) && sync.rules.skip(at, e.kind == RemoteEntry.Kind.DIR) == null
         val known = files[at]
         return named && when (e.kind) {
             RemoteEntry.Kind.DIR -> true
-            RemoteEntry.Kind.FILE -> known != null && at !in scan.files && known.remoteSize == e.stat.size && known.remoteMtime == e.stat.mtime
+            RemoteEntry.Kind.FILE -> known != null && at !in scan.files && sync.sameThere(at, known, e.stat)
             RemoteEntry.Kind.OTHER -> false
         }
     }

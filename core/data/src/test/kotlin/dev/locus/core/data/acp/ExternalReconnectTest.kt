@@ -143,6 +143,7 @@ class ExternalReconnectTest {
             is ExternalItem.Thought -> "thought: ${it.text}"
             is ExternalItem.Tool -> "tool ${it.call.id}: ${it.call.status.wire}"
             is ExternalItem.Notice -> "notice: ${it.kind}"
+            is ExternalItem.Handoff -> "handoff: ${it.chatId}"
         }
     }
 

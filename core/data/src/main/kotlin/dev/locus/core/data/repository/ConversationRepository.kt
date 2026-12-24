@@ -282,11 +282,14 @@ class ConversationRepository @Inject constructor(
             // An edit: the saved on-device state covers the old message and what followed it.
             forgetOnDeviceState(conversationId)
         }
-        val conversation = conversations.get(conversationId)
-        if (conversation != null && conversation.title == "New chat") {
-            conversations.rename(conversationId, text.lineSequence().first().take(60).ifBlank { attachments.firstOrNull()?.name ?: "New chat" })
-        }
-        if (!ownRun && conversation?.runOfTaskId != null) conversations.detachRun(conversationId)
+        // The message is stored: a write after it that fails (a full disk) mustn't fail the send, which would keep it twice (#873).
+        runCatching {
+            val conversation = conversations.get(conversationId)
+            if (conversation != null && conversation.title == "New chat") {
+                conversations.rename(conversationId, text.lineSequence().first().take(60).ifBlank { attachments.firstOrNull()?.name ?: "New chat" })
+            }
+            if (!ownRun && conversation?.runOfTaskId != null) conversations.detachRun(conversationId)
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
         return message
     }
 

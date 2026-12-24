@@ -46,6 +46,8 @@ class RunWakeLock(
     private val minArmMs: Long = MIN_ARM_MS,
     /** Milliseconds from a clock that only goes forward, to measure how long the lock was held. */
     private val elapsedMs: () -> Long = { System.nanoTime() / NANOS_PER_MS },
+    /** The lock was armed for its full [timeoutMs]: the budget really has time again, not just the seconds that trickle back as entries age. */
+    private val onBudgetRoom: () -> Unit = {},
     private val onBudgetSpent: (Boolean) -> Unit = {},
 ) {
     private var spent = false
@@ -102,6 +104,7 @@ class RunWakeLock(
                     // Counts what was actually armed, so a clamped arm doesn't use up the stretch early.
                     held += pause
                     setSpent(false)
+                    if (remaining >= timeoutMs) runCatching { onBudgetRoom() }
                 } else {
                     runCatching { handle.release() }
                     setSpent(needed && !armable && held + timeoutMs <= maxHoldMs)

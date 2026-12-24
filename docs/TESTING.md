@@ -63,12 +63,13 @@ identity hash to `SchemaIdentityTest`. Without a bump, Room rewrites the newest 
 ## Is a streaming reply steady
 
 Replies once jumped and flickered while they streamed, on a real phone, with every check green. Two checks look
-for that. Both watch a chat that follows the end of a reply:
+for that. Both watch a chat that follows the end of a reply, except where noted:
 
 - **`StreamSteadyTest`, `StreamSteadyEndTest`, `StreamStartTest`, `StreamThinkingTest`** and, for coding agents'
   chats, **`AgentStreamStartTest`** (`:feature:chat`, Robolectric, part of `unitTests`, so on every PR) stream a
   scripted reply into the real chat screens and step Compose's clock frame by frame, checking text positions,
-  sizes and code colours, not pictures: a long reply, how a reply starts and ends, and one with thinking. Run them
+  sizes and code colours, not pictures: a long reply, how a reply starts and ends, and one with thinking.
+  **`StreamReadingBackTest`** drags back up while the reply streams and checks that the text being read stays put. Run them
   by themselves after a change to the transcript's scrolling, the Markdown rendering, the live thought or code
   highlighting: `./gradlew :feature:chat:testDebugUnitTest --tests '*Stream*'`.
 - **`tools/smoothness/check_recording.py`** checks a screen recording from a phone, for what only shows up
@@ -175,7 +176,8 @@ the full table). Compose UI is most of what's uncovered in the feature modules.
   following the SQL in `Daos.kt`), `InMemoryDataStore`, `TestContext` (a Context that only answers
   for directories), and `TestGraph`, which wires the real repositories, runner and tool catalog as
   Hilt does, over those doubles and a Ktor `MockEngine`. `ScriptedProvider` answers chat requests
-  with canned streams, so a test can run a whole agent turn.
+  with canned streams, so a test can run a whole agent turn. `Steps`, `everyStep` and `TestProcess` stop
+  work at each of its writes and start the app again (see [below](#stopped-at-every-step)).
 - **View models**: a test with `MainDispatcherRule` hands every view model it builds to `main.own(...)`
   (or to a `ViewModelHost` it clears itself). A view model's `viewModelScope` runs on Main, and work
   it sent to a real thread (a `withContext(io)`, a `flowOn`) resumes on Main when it ends; if that
@@ -204,6 +206,56 @@ the full table). Compose UI is most of what's uncovered in the feature modules.
 - HTTP is always a `MockEngine`; no test reaches the network. (The exception is `:bench`, whose
   tests use a real HTTP client against loopback fixture servers and a scripted fake model; see
   [benchmarks](benchmarks/README.md). It also runs SSH end to end against an in-process server.)
+
+## Stopped at every step
+
+Android can kill Locus, the user can press Stop, and the disk can fill up between any two writes. Tests
+that pick one moment by hand miss the others, so these stop the work at every one (#873):
+
+| Test | Work stopped |
+|---|---|
+| `RunStoppedAtEveryStepTest` (`:core:data`) | an agent run with three tool calls, and the repair at the next start |
+| `QueuedMessageStoppedAtEveryStepTest` (`:core:data`) | a message sent while the run works, and while its last reply comes in |
+| `DeleteStoppedAtEveryStepTest` (`:core:data`) | the delete of a chat with a helper, tracked changes, approvals and a waiting message, idle and running |
+| `StagedDeleteStoppedAtEveryStepTest` (`:feature:chat`) | a delete from the chat list with its undo window, with and without Undo |
+
+After every stop they check that no tool call ran twice, no message is lost or doubled, each call has one
+true answer, the chat isn't shown running, nothing is half deleted, and Continue finishes the task.
+
+Two things are allowed, because nothing could keep them: a message is lost when the process dies before it
+was first written, and a task's record stays open when writing its end fails, until the next start closes it.
+
+**How it works.** `everyStep` (`:core:testing`) runs the work with a `Steps` that stops at write 1, then 2,
+and so on until the work ends undisturbed, once for each `Stop`: `KILLED` (the process dies before the
+write; not even a `finally` runs), `CANCELLED` and `CANCELLED_AFTER` (the user stops it just before or just
+after the write), and `FAILED` (the write fails, the ones after it work). `TestProcess` is one process of
+the app over a folder. When it dies, the folder is copied at that moment, and the next `TestProcess`
+starts on the copy with the app's own start-up repair; the tests repair nothing themselves.
+
+**What a step is.** One call of a DAO method that writes, one changed DataStore value, or one file: a
+workspace file a tool writes, the queued messages, the staged deletes, a draft.
+
+- `Steps.watch` wraps each DAO's interface. Calls a DAO's own `@Transaction` method makes don't come
+  through the wrapper, so such a method is one step. That matches SQLite, which keeps all of a transaction
+  or none. `RoomFile` watches the SQL below Room and fails the test when a write wasn't counted, or when
+  one DAO call wrote in more than one transaction.
+- `:core:data` uses the real Room database in a file. `:feature:chat` has no desktop SQLite on its test
+  classpath, so its test keeps `FakeDatabase` across the restart in place of the disk; the delete's SQL is
+  stopped in `:core:data`.
+- Killing a process here doesn't cut a write in half or lose what the system hadn't flushed yet. SQLite's
+  journal and the write-then-rename of the files are trusted for that.
+
+**When one fails**, the message names the way, the number and the write:
+
+    - CANCELLED at step 4, MessageDao.insertAsLeafIfChat (after ...). Again: everyStep(only = Stop.CANCELLED to 4)
+
+Pass that `only` to the test's `everyStep` call to run just that stop, under a debugger if needed. Take it
+out afterwards: a test with `only` left in fails even when the stop passes. A test also fails when there was
+nothing to stop, or when a write named in `expected` never came.
+
+**Adding one.** Build the work on a `TestProcess`, call `steps.arm()` when the part to stop begins, then
+`end()` and a new `TestProcess` on the result, and check. A write that isn't a DAO's or a DataStore's goes
+through `steps.file` (or `steps.background` when the app hands it to another thread).
 
 ## Benchmarks
 
@@ -293,7 +345,7 @@ No workflow uses the flag, on a pull request or a release
 
 | Test | What it checks |
 |---|---|
-| `ScreensOpenTest` | Every route of the navigation opens with its real Hilt view model (a missing generated Hilt module crashes here, not at build time). |
+| `ScreensOpenTest` | Every route in `Routes.kt` (listed in `OpenedRoutes.kt`) and every page a `SettingsDestination` names opens over home through the app's own navigation entries, with its real Hilt view model (a missing generated Hilt module crashes here, not at build time). Each shows its title (the browser: its name for TalkBack) and something besides, and back returns to home. All of them again in dark, with 200% text, in the right-to-left pseudolocale. A route that isn't listed fails it, and fails `RoutesListedTest` (JVM) on the pull request that adds it. Not opened: Appearance and the privacy map, two Settings pages no link names. |
 | `LaunchTest` | MainActivity starts on setup on a first run, and at home otherwise; home's doors open and come back through the real navigation. |
 | `LongTaskTest` | 64 tool steps (real file writes) run to the end with no step cap; during the run Compose keeps reaching idle and the main thread answers in under a second. |
 | `ApprovalTest` | A tool set to Ask shows the approval card; Allow runs it, Deny is recorded (audit and an error result). In the background the request is a notification with Deny/Allow, and tapping Allow in the shade runs it. |
@@ -307,8 +359,8 @@ No workflow uses the flag, on a pull request or a release
 | `EarlyBroadcastTest` | A broadcast to a Hilt receiver before any test has built the graph is dropped instead of ending the run (#862; see [How it's built](#how-its-built)). |
 | `StoreScreenshotsTest` | Not a check: takes the README and store screenshots from demo content, and only with `-Pandroid.testInstrumentationRunnerArguments.storeScreenshots=true` (skipped otherwise). See [docs/screenshots/README.md](screenshots/README.md). |
 
-**Where it has run.** Only on the CI emulator (API 35, x86_64): all 39 tests passed there on
-2026-12-23. Between 7 November and that day it ran in full once, on 2026-12-04; the other nightly runs
+**Where it has run.** Only on the CI emulator (API 35, x86_64): all 42 tests passed there on
+2026-12-24. Between 7 November and 23 December it ran in full once, on 2026-12-04; the other nightly runs
 that got as far as the emulator were too short to have run it, and the reports that still exist say 0
 tests (#862). `StoreScreenshotsTest` has also run on a phone; nothing records the other classes running on one.
 Most likely to need adjusting on a given phone: `ApprovalTest.allowFromTheNotification`
@@ -355,7 +407,8 @@ file modes for the app's own files, and fail early with a clear message if it do
    `awaitRunEnd(id)`.
 3. Assert on what's stored too (`conversations.history`, `workspace`, the audit), not only the screen.
 4. Never sleep for a fixed time: wait for a condition (`waitUntil`, `compose.waitUntil`) or a `Gate`.
-5. Override `toolPolicies` for tools that should ask; `seedProvider = false` to start unconfigured.
+5. A new route goes in `OpenedRoutes.kt`, with its title and any data it needs; a new `SettingsDestination` is opened by itself.
+6. Override `toolPolicies` for tools that should ask; `seedProvider = false` to start unconfigured.
 
 ### CI
 

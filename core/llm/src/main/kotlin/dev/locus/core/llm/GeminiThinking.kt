@@ -89,14 +89,16 @@ internal object GeminiThinking {
 
     /**
      * The `thinkingConfig` to send, or null for none: with [thoughts], thought summaries; with [level] (from
-     * [level]), a `thinkingLevel`, or on Gemini 2.5 the `thinkingBudget` for it.
+     * [level]), a `thinkingLevel`, or on Gemini 2.5 the `thinkingBudget` for it. Thinking counts toward the output
+     * limit ("including thought tokens", the guide, read 2026-12-24), so a budget takes at most half of
+     * [longestReply], the user's own limit, and the answer has the rest.
      */
-    fun config(model: String, level: String?, thoughts: Boolean): JsonObject? {
+    fun config(model: String, level: String?, thoughts: Boolean, longestReply: Int? = null): JsonObject? {
         if (level == null && !thoughts) return null
         return buildJsonObject {
             if (thoughts) put("includeThoughts", true)
             if (level != null) {
-                if (BUDGET_MODELS.containsMatchIn(id(model))) put("thinkingBudget", BUDGETS.getValue(level)) else put("thinkingLevel", level)
+                if (BUDGET_MODELS.containsMatchIn(id(model))) put("thinkingBudget", minOf(BUDGETS.getValue(level), (longestReply ?: Int.MAX_VALUE) / 2)) else put("thinkingLevel", level)
             }
         }
     }

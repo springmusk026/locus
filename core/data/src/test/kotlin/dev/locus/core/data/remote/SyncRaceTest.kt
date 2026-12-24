@@ -93,7 +93,7 @@ class SyncRaceTest {
     fun `an upload placed in the same second with the same size is agreed, by its hash`() = runBlocking {
         fs.files["$ROOT/a.txt"] = "A2" to 100
         val settled = sync().settle(pending)
-        assertEquals(SyncState.Synced(hash("A2"), 2, 7, 2, 100), settled.files["a.txt"])
+        assertEquals(SyncState.Synced(hash("A2"), 2, 7, 2, 100, unsure = true), settled.files["a.txt"])
         assertTrue(settled.pending.isEmpty())
     }
 

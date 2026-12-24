@@ -194,7 +194,7 @@ class SettingsViewModel @Inject constructor(
      * the editor saves one the user added; a draft gone meanwhile saves nothing.
      */
     fun approveDraft(approval: DraftApproval) = viewModelScope.launch {
-        settings.approveProviderDraft(approval.draftId, approval.provider, approval.key, approval.headers)
+        settings.approveProviderDraft(approval.draftId, approval.provider, approval.key, approval.headers, approval.fields)
     }
 
     fun discardDraft(id: String) = viewModelScope.launch { settings.discardProviderDraft(id) }

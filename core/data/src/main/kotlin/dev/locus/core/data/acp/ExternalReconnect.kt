@@ -55,7 +55,8 @@ internal class ExternalReconnect(
     private val saved: () -> Unit,
 ) {
     /** The program the dropped connection ran, still to be stopped before the next start. */
-    @Volatile private var left: RemoteProgram? = null
+    @Volatile var left: RemoteProgram? = null
+        private set
 
     /** A turn was cut by a drop and what was missed of it isn't picked up yet: the next session/load merges it. */
     @Volatile var pickUp = false
@@ -142,7 +143,7 @@ internal class ExternalReconnect(
     }
 
     /** Cancel while reconnecting: it ends as giving up does, the waiting message not sent and the queue held. */
-    fun cancel() = control {
+    suspend fun halt() = controls.withLock {
         if (active) stopAttempt()
         // Not when the session opened just before: then there's nothing left to cancel.
         if (active) {
@@ -199,6 +200,25 @@ internal class ExternalReconnect(
             transcript.notice(ExternalItem.Notice.Kind.RESUMED_WITHOUT_MISSED)
         } else {
             transcript.withMissed(replay).settle().notice(ExternalItem.Notice.Kind.RESUMED)
+        }
+    }
+}
+
+/**
+ * A message waits for the session ([ExternalChatState.queued]) and [start] is what runs for it. That may be a start already
+ * past the point where it takes the message along (just refused, given up or stopped): once it's over, a message that still
+ * waits gets a start of its own ([connect]), or goes ([send]) when the session opened. After a sign-in it goes by itself.
+ */
+internal fun CoroutineScope.afterStart(start: Job?, state: StateFlow<ExternalChatState>, reconnect: ExternalReconnect, send: () -> Unit, connect: () -> Unit) {
+    launch {
+        start?.join()
+        reconnect.control {
+            val now = state.value
+            when {
+                now.queued == null || now.phase is ExternalPhase.SignIn -> Unit
+                now.phase == ExternalPhase.Ready -> send()
+                else -> connect()
+            }
         }
     }
 }

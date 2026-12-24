@@ -82,10 +82,10 @@ class SftpFsUploadTest {
     }
 
     private val path = "/srv/app/main.py"
-    private val part = "/srv/app/.locus-part-main.py"
-    private val old = "/srv/app/.locus-old-main.py"
+    private val part = "/srv/app/.locus-part-own-main.py"
+    private val old = "/srv/app/.locus-old-own-main.py"
 
-    private fun upload(sftp: FakeSftp) = runBlocking { SftpFs(sftp).upload(path, { "new".byteInputStream() }, executable = false) }
+    private fun upload(sftp: FakeSftp) = runBlocking { SftpFs(sftp) { "own-" }.upload(path, { "new".byteInputStream() }, executable = false) }
 
     private fun server(fail: String? = null) = FakeSftp(fail).apply { files[path] = "old".toByteArray() }
 
@@ -126,7 +126,7 @@ class SftpFsUploadTest {
                 return sftp.rename(oldPath, newPath)
             }
         }
-        val e = assertFailsWith<ToolException> { runBlocking { SftpFs(failing).upload(path, { "new".byteInputStream() }, false) } }
+        val e = assertFailsWith<ToolException> { runBlocking { SftpFs(failing) { "own-" }.upload(path, { "new".byteInputStream() }, false) } }
         assertTrue("disk full" in e.message.orEmpty(), e.message)
         assertEquals("old", String(sftp.files.getValue(path)))
         assertEquals(setOf(path), sftp.files.keys)
@@ -143,7 +143,7 @@ class SftpFsUploadTest {
                 return sftp.rename(oldPath, newPath)
             }
         }
-        val e = assertFailsWith<ToolException> { runBlocking { SftpFs(failing).upload(path, { "new".byteInputStream() }, false) } }
+        val e = assertFailsWith<ToolException> { runBlocking { SftpFs(failing) { "own-" }.upload(path, { "new".byteInputStream() }, false) } }
         assertTrue(old in e.message.orEmpty(), e.message)
         assertEquals("old", String(sftp.files.getValue(old)))
         assertTrue(part !in sftp.files)
@@ -158,7 +158,7 @@ class SftpFsUploadTest {
 
         // The next upload clears it before moving the current file aside.
         sftp.fail = null
-        runBlocking { SftpFs(sftp).upload(path, { "newer".byteInputStream() }, false) }
+        runBlocking { SftpFs(sftp) { "own-" }.upload(path, { "newer".byteInputStream() }, false) }
         assertEquals("newer", String(sftp.files.getValue(path)))
         assertEquals(setOf(path), sftp.files.keys)
     }

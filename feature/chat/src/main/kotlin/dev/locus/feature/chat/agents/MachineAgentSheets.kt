@@ -131,7 +131,7 @@ internal fun MachineAgentSheet(spec: ExternalAgentSpec, machine: AgentMachine, s
 private val FAILED = setOf(Status.UNREACHABLE, Status.REFUSED)
 
 @Composable
-private fun MachineBody(spec: ExternalAgentSpec, alias: String, state: MachineAgentState, actions: MachineAgentActions) {
+internal fun MachineBody(spec: ExternalAgentSpec, alias: String, state: MachineAgentState, actions: MachineAgentActions) {
     when (state.status) {
         Status.NOT_INSTALLED -> InstallHere(spec, alias, actions.onInstall)
         Status.NEEDS_SIGN_IN -> SignInHere(spec, alias, actions.onSignIn)
@@ -191,7 +191,7 @@ private fun MachineTrouble(alias: String, state: MachineAgentState, onRetry: () 
 
 /** ssh_exec is set to Deny: Locus checks, installs and signs in nothing there; the commands to run by hand. */
 @Composable
-private fun DeniedBody(spec: ExternalAgentSpec, alias: String) {
+internal fun DeniedBody(spec: ExternalAgentSpec, alias: String) {
     val settings = Locus.settings
     Banner(stringResource(R.string.agents_machine_denied_body), Tone.Info, title = stringResource(R.string.agents_machine_denied_title), actionsBelow = true) {
         TextButton(onClick = { settings?.open(SettingsDestination.Permissions) }) { Text(stringResource(R.string.agents_machine_open_permissions)) }

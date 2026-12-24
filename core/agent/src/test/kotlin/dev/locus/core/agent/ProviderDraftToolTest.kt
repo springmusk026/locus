@@ -66,11 +66,37 @@ class ProviderDraftToolTest {
 
     private suspend fun refused(tool: ProviderDraftTool, a: JsonObject): String = assertFailsWith<ToolException> { tool.execute(a) }.message.orEmpty()
 
+    private fun withFields(json: String, api: String = "openrouter") = JsonObject(args(api = api, url = null) + ("fields" to kotlinx.serialization.json.Json.parseToJsonElement(json)))
+
+    @Test
+    fun `request fields are suggested with their values, for the review`() = runTest {
+        val store = Store()
+        ProviderDraftTool(store).execute(withFields("""{"provider":{"order":["a"]},"service_tier":"flex"}"""))
+        assertEquals(mapOf("provider" to """{"order":["a"]}""", "service_tier" to "\"flex\""), store.saved.single().fields)
+    }
+
+    @Test
+    fun `a field Locus owns, a credential or something that isn't an object is refused, and never echoed`() = runTest {
+        val key = "Zx9Plain7Key88qAb3Cd5Ef7Gh9Jk1Lm3"
+        val store = Store(vault = listOf("vault-value-1"))
+        val tool = ProviderDraftTool(store)
+        assertTrue("Locus sets it itself" in refused(tool, withFields("""{"max_tokens":5}""")))
+        assertTrue("output_config.effort" in refused(tool, withFields("""{"output_config":{"effort":"low"}}""", api = "anthropic")))
+        assertTrue("must be an object" in refused(tool, withFields("[1]")))
+        assertTrue("credential" in refused(tool, withFields("""{"metadata":{"gateway_token":"x"}}""")))
+        assertTrue("At most" in refused(tool, withFields((0..8).joinToString(",", "{", "}") { "\"f$it\":1" })).replace("at most", "At most"))
+        for (value in listOf(key, "vault-value-1")) {
+            val said = refused(tool, withFields("""{"metadata":{"a":["$value"]}}"""))
+            assertTrue("looks like an API key" in said && value !in said, said)
+        }
+        assertTrue(store.saved.isEmpty())
+    }
+
     @Test
     fun `the schema has no key field and accepts nothing it doesn't declare`() {
         val schema = ProviderDraftTool(Store()).spec.inputSchema
         val properties = (schema["properties"] as JsonObject).keys
-        assertEquals(setOf("name", "api_type", "base_url", "models", "headers"), properties)
+        assertEquals(setOf("name", "api_type", "base_url", "models", "headers", "fields"), properties)
         assertTrue(properties.none { Regex("(?i)key|token|secret|password|auth|credential").containsMatchIn(it) })
         assertEquals(JsonPrimitive(false), schema["additionalProperties"])
         // The agent loop refuses an undeclared argument before the tool runs.

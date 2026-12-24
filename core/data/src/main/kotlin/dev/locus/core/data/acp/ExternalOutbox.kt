@@ -54,9 +54,20 @@ internal class ExternalOutbox(
         save()
     }
 
-    /** Queues [text] (with its files and Locus's note) behind what runs. */
-    fun enqueue(text: String, blocks: List<AcpPromptBlock>, attachments: List<ExternalAttachment>, preface: String?) =
-        change { it.enqueued(ExternalQueued(java.util.UUID.randomUUID().toString(), text, clock(), blocks, attachments, preface)) }
+    /**
+     * Queues [text] (with its files and Locus's note) behind the turn that runs or the message that waits for the agent;
+     * false when there's neither, so it goes now. Checked in the same change that queues it: a turn that ends just then
+     * would leave it in the queue of an idle agent.
+     */
+    fun enqueue(text: String, blocks: List<AcpPromptBlock>, attachments: List<ExternalAttachment>, preface: String?): Boolean {
+        var behind = false
+        state.update { s ->
+            behind = s.working || s.queued != null
+            if (behind) s.enqueued(ExternalQueued(java.util.UUID.randomUUID().toString(), text, clock(), blocks, attachments, preface)) else s
+        }
+        if (behind) save()
+        return behind
+    }
 
     /** Changes queued message [id] to [text]; false when it's no longer Locus's to change (it went, or was steered). */
     fun edit(id: String, text: String): Boolean {

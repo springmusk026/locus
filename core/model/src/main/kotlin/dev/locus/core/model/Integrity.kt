@@ -379,7 +379,9 @@ object EndpointSeal {
             "taintSources" to JsonArray(d.taintSources.map(::JsonPrimitive)),
             "userNamedHost" to JsonPrimitive(d.userNamedHost),
             "createdAt" to JsonPrimitive(d.createdAt),
-        ),
+        ).apply {
+            if (d.fields.isNotEmpty()) put("fields", JsonObject(d.fields.toSortedMap().mapValues { JsonPrimitive(it.value) }))
+        },
     )
 
     private fun providerPayload(p: ProviderConfig) = JsonObject(
@@ -393,7 +395,10 @@ object EndpointSeal {
             "proxyMode" to JsonPrimitive(p.network.proxyMode.name),
             "proxy" to proxyPayload(p.network.proxy),
             "certificateIds" to JsonArray(p.network.certificateIds.sorted().map(::JsonPrimitive)),
-        ),
+        ).apply {
+            // Only when there are any, so seals made before added request fields (#898) still match.
+            if (p.network.fieldNames.isNotEmpty()) put("fieldNames", JsonArray(p.network.fieldNames.sorted().map(::JsonPrimitive)))
+        },
     )
 
     private fun proxyPayload(p: ProxyConfig?) = p?.let {

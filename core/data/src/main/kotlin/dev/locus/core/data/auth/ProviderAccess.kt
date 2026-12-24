@@ -1,6 +1,7 @@
 package dev.locus.core.data.auth
 
 import dev.locus.core.agent.auth.ChatGptAuthException
+import dev.locus.core.data.network.AddedFields
 import dev.locus.core.data.network.ProviderClient
 import dev.locus.core.data.network.ProviderHttpClients
 import dev.locus.core.data.network.ScrubbingChatModel
@@ -8,6 +9,7 @@ import dev.locus.core.data.network.errorSecretValues
 import dev.locus.core.data.network.savedProviderKeys
 import dev.locus.core.data.network.withScrubbedErrors
 import dev.locus.core.data.R
+import dev.locus.core.data.updates.UpdateBuild
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.datastore.VaultState
 import dev.locus.core.datastore.userMessage
@@ -32,6 +34,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.JsonObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -54,7 +57,11 @@ class ProviderAccess @Inject constructor(
     private val limits: dev.locus.core.data.usage.ProviderLimits,
     /** Reads attached files for each request through the workspace, never through a link (#597). */
     private val attachments: dev.locus.core.data.repository.AttachmentFiles,
+    /** Locus's version, for `{app_version}` in added request fields. */
+    build: UpdateBuild = UpdateBuild(enabled = false, debug = false, versionName = "0"),
 ) {
+    private val added = AddedFields(secrets, build.versionName)
+
     suspend fun apiKey(providerId: String): String? = secrets.get(SecretStore.providerKey(providerId))
 
     /** The provider's backup keys, tried after its own key runs out (see [KeyPool]). Empty for none. */
@@ -100,19 +107,22 @@ class ProviderAccess @Inject constructor(
      * With [primaryKeyOnly] (Test connection, docs/design/test-connection.md) it uses the provider's own saved key (or
      * sign-in) and nothing else: no backup key, so a pass says the key in the field works; not the shared key pool, so
      * a refusal rests no key; no limit watcher or rate-limit observer, so a 429 changes nothing chats see. The network
-     * settings, the secret scrubbing, Diagnostics and the network-switch interruption are the same either way.
+     * settings, the added request fields, the secret scrubbing, Diagnostics and the network-switch interruption are the
+     * same either way. [conversationId]: the chat the requests are for (a helper's too), which `{chat_id}` in an added
+     * field stands for ([AddedFields]); null when there is none.
      */
-    suspend fun chatModel(provider: ProviderConfig, primaryKeyOnly: Boolean = false): ChatModel {
+    suspend fun chatModel(provider: ProviderConfig, primaryKeyOnly: Boolean = false, conversationId: String? = null): ChatModel {
         if (provider.addressUnconfirmed) throw LlmException(ProviderProblem.unconfirmed(provider).english)
         val client = clients.clientFor(provider)
+        val fields = added.of(provider, conversationId)
         val model = if (primaryKeyOnly) {
-            ProviderCredentials(client.http, ::apiKey, ::bearer, attachments = attachments).chatModel(provider)
+            ProviderCredentials(client.http, ::apiKey, ::bearer, attachments = attachments).chatModel(provider, fields.values)
         } else {
-            val built = ProviderCredentials(client.http, ::apiKey, ::bearer, ::backupKeys, keyPool, limits, attachments).chatModel(provider)
+            val built = ProviderCredentials(client.http, ::apiKey, ::bearer, ::backupKeys, keyPool, limits, attachments).chatModel(provider, fields.values)
             dev.locus.core.data.usage.LimitWatchingChatModel(built, provider.id, limits::limitHit)
         }
         // The provider's own keys too (#326): nothing from them while the vault is closed, when no request can send them either.
-        val secretValues = errorSecretValues(client.secretValues, savedProviderKeys(secrets, provider.id), provider.baseUrl)
+        val secretValues = errorSecretValues(client.secretValues + fields.secretsFor(provider.baseUrl), savedProviderKeys(secrets, provider.id), provider.baseUrl)
         val scrubbed = if (secretValues.isEmpty()) model else ScrubbingChatModel(model, secretValues)
         // A model its maker switched off says so, with its replacement (docs/design/model-retirements.md).
         val retirement = dev.locus.core.llm.RetirementAwareChatModel(scrubbed, provider.baseUrl, provider.model)
@@ -214,11 +224,12 @@ internal class ProviderCredentials(
     /** Reads attached files for each request (#597). */
     private val attachments: AttachmentReader = AttachmentReader.NoFollow,
 ) {
-    suspend fun chatModel(provider: ProviderConfig): ChatModel {
+    /** [fields]: the ones added to the provider's requests ([AddedFields]). */
+    suspend fun chatModel(provider: ProviderConfig, fields: JsonObject = JsonObject(emptyMap())): ChatModel {
         if (provider.signsIn) return ChatModels.create(http, provider, apiKey = null, bearer = bearer(provider.id), observer = observer, attachments = attachments)
         val own = apiKey(provider.id)
         val keys = (listOfNotNull(own?.takeIf { it.isNotBlank() }) + if (provider.requiresKey) backupKeys(provider.id) else emptyList()).distinct()
-        if (keys.size < 2) return ChatModels.create(http, provider, own, observer = observer, attachments = attachments)
-        return KeyPoolChatModel(provider.format, provider.id, keys, pool) { key -> ChatModels.create(http, provider, key, observer = observer, attachments = attachments) }
+        if (keys.size < 2) return ChatModels.create(http, provider, own, observer = observer, attachments = attachments, fields = fields)
+        return KeyPoolChatModel(provider.format, provider.id, keys, pool) { key -> ChatModels.create(http, provider, key, observer = observer, attachments = attachments, fields = fields) }
     }
 }

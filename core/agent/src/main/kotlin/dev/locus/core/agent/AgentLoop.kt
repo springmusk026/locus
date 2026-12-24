@@ -805,6 +805,9 @@ class AgentLoop(
         var pauses = 0
         // The stored reply's calls while they have no stored result: a run that ends meanwhile answers them (#522).
         var dangling: List<Part.ToolCall> = emptyList()
+
+        /** The results of [dangling]'s calls while they are being stored: what they really did, should that fail. */
+        var unstored: Message? = null
         // Whether the MCP servers' tools were fetched for provider-native search before the first request (DiscoverableTools.warm).
         var warmed = false
         // Stops a model that keeps calling tools it can't use, whatever the model (ToolLoopGuard).
@@ -898,14 +901,15 @@ class AgentLoop(
 
     /**
      * The run ended (Stop, an error) after the reply with calls was stored and before their results were: each gets
-     * one now, so the chat's next request isn't refused for a call without a result (#522).
+     * one now, so the chat's next request isn't refused for a call without a result (#522). When storing the results is
+     * what failed, they're tried once more as they are: the calls ran, and "not run" would have the agent do them again (#873).
      */
     private suspend fun answerDangling(s: StepRun, e: Throwable) {
         val calls = s.dangling.takeIf { it.isNotEmpty() } ?: return
         s.dangling = emptyList()
         withContext(NonCancellable) {
             val text = if (e is CancellationException) CANCELLED else NOT_RUN_AFTER_ERROR
-            store.append(Message(ids(), s.conversation.id, Role.TOOL, calls.map { skipped(it, text) }, clock()))
+            store.append(s.unstored ?: Message(ids(), s.conversation.id, Role.TOOL, calls.map { skipped(it, text) }, clock()))
         }
     }
 
@@ -1041,9 +1045,12 @@ class AgentLoop(
         if (replied) {
             // Stored whole even if Stop comes now; from here until their results are stored, its calls are answered
             // if the run ends ([answerDangling], #522).
-            withContext(NonCancellable) { store.append(stored) }
-            // Deleted meanwhile: the reply wasn't kept, and none of its calls may run.
-            stopIfGone(conversation.id)
+            withContext(NonCancellable) {
+                store.append(stored)
+                // Deleted meanwhile: the reply wasn't kept, and none of its calls may run. In here, so a Stop can't
+                // end the run between the stored reply and [StepRun.dangling], leaving its calls unanswered (#873).
+                stopIfGone(conversation.id)
+            }
             if (!unanswered) dangling = turn.toolCalls
             transcript += stored
             emit(AgentEvent.MessageAppended(stored))
@@ -1115,7 +1122,9 @@ class AgentLoop(
             return Outcome.Parked(ParkedStep(assistant.id, p.request, p.done, turn.repairedCallIds))
         }
         val answers = Message(ids(), conversation.id, Role.TOOL, results, clock())
+        unstored = answers
         withContext(NonCancellable) { store.append(answers) }
+        unstored = null
         dangling = emptyList()
         transcript += answers
         emit(AgentEvent.MessageAppended(answers))

@@ -4,6 +4,7 @@ import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.RequestFields
 import dev.locus.core.model.Role
 import io.ktor.client.HttpClient
 import io.ktor.client.request.preparePost
@@ -38,6 +39,8 @@ class OpenAiChatModel(
     private val observer: ResponseObserver? = null,
     /** Reads attached files for the request; the app reads workspace files through the workspace (#597). */
     private val attachments: AttachmentReader = AttachmentReader.NoFollow,
+    /** Fields the user added to the provider ([dev.locus.core.model.RequestFields], #898), merged into every request; checked before they get here. */
+    private val fields: JsonObject = NO_FIELDS,
     /** Estimates Gemini 4's cache writes on Gemini's compatible endpoint, by its clock ([GeminiCacheWrites]). */
     private val cacheWrites: GeminiCacheWrites = GeminiCacheWrites(),
 ) : ChatModel {
@@ -216,6 +219,16 @@ class OpenAiChatModel(
     private fun capsOutput(): Boolean =
         host() == "api.openai.com" || dev.locus.core.model.AzureEndpoint.parse(config.baseUrl)?.baseUrl == config.baseUrl.trim().trimEnd('/')
 
+    /**
+     * The output cap to send, or null for none, the default here: the user's Longest reply, on any host, and a test's own
+     * cap ([ChatRequest.maxOutputTokens]) where [capsOutput]. A side job's small limit ([ProviderConfig.maxOutputTokens])
+     * isn't one: these servers have never been sent it, and a model that thinks would use a title's up before the title.
+     */
+    private fun outputCap(request: ChatRequest): Int? {
+        val asked = request.maxOutputTokens?.takeIf { capsOutput() }?.let { minOf(it, config.maxOutputTokens) }
+        return listOfNotNull(asked, config.longestReply).minOrNull()
+    }
+
     private fun host(): String? = runCatching { java.net.URI(config.baseUrl.trim()).host?.lowercase()?.removePrefix("www.") }.getOrNull()
 
     internal fun cacheHints(request: ChatRequest): CacheHints {
@@ -307,8 +320,9 @@ class OpenAiChatModel(
         if (cache.anthropicMarkers) put("cache_control", EPHEMERAL)
         cache.sessionId?.let { put("session_id", it) }
         cache.promptCacheKey?.let { put("prompt_cache_key", it) }
-        // OpenAI's name for the cap (`max_tokens` is deprecated there), which Azure OpenAI's v1 API takes too.
-        request.maxOutputTokens?.takeIf { capsOutput() }?.let { put("max_completion_tokens", minOf(it, config.maxOutputTokens)) }
+        // OpenAI's name for the cap (`max_tokens` is deprecated there), which Azure OpenAI's v1 API takes too; other
+        // servers know `max_tokens`.
+        outputCap(request)?.let { if (capsOutput()) put("max_completion_tokens", it) else put("max_tokens", it) }
         if (withEffort) {
             effort()?.let { (field, value) ->
                 when (field) {
@@ -317,7 +331,7 @@ class OpenAiChatModel(
                 }
             }
         }
-    }
+    }.let { RequestFields.merge(it, fields) }
 
     /**
      * The conversation as Chat Completions messages. Turns with nothing in them are left out and an empty tool

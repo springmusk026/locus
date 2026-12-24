@@ -48,6 +48,7 @@ import dev.locus.core.screenshot.Step
 import dev.locus.core.screenshot.PrivateComposable
 import dev.locus.core.screenshot.OnScreen
 import dev.locus.core.screenshot.UtcRule
+import dev.locus.core.screenshot.Variant
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.TestGraph
 import kotlinx.coroutines.CoroutineScope
@@ -906,6 +907,29 @@ class SettingsScreenshots : ScreenshotTest() {
         )
     }
 
+    // Extra request fields (#898): the list, and adding some.
+
+    private val fieldVariants = listOf(Variant.Light360, Variant.Dark411, Variant.Font200)
+
+    private fun fieldsSheet(names: List<String>, format: ApiFormat = ApiFormat.OPENAI_CHAT): @androidx.compose.runtime.Composable () -> Unit = {
+        ProviderFieldsSheet(
+            "openrouter", "OpenRouter", format, NetworkDraft(ProviderNetwork(fieldNames = names)).apply { if (names.size > 1) addFields(mapOf("metadata" to "{}")) },
+            SavedNetworkSecrets(fields = mapOf("openrouter" to setOf("provider"))), onDismiss = {},
+        )
+    }
+
+    @Test fun requestFieldsEmpty() = snap("settings-request-fields-empty", heightDp = 700, variants = fieldVariants, content = fieldsSheet(emptyList()))
+    @Test fun requestFields() = snap("settings-request-fields", heightDp = 1300, variants = fieldVariants, content = fieldsSheet(listOf("provider", "service_tier", "cache_control")))
+
+    private fun addFields(name: String, text: String) = snapAfter(name, if (text.isEmpty()) emptyList() else listOf(Step.Type(text)), heightDp = 1100, variants = fieldVariants) {
+        PrivateComposable("dev.locus.feature.settings.ProviderFieldsEditorKt", "AddFieldsSheet", ApiFormat.OPENAI_CHAT, listOf("provider"), { _: Map<String, String> -> }, {})
+    }
+
+    @Test fun addFieldsEmpty() = addFields("settings-request-fields-add", "")
+    @Test fun addFieldsFilled() = addFields("settings-request-fields-add-filled", """{"provider": {"order": ["deepinfra"], "allow_fallbacks": false}, "user": "{chat_id}"}""")
+    @Test fun addFieldsOwned() = addFields("settings-request-fields-add-owned", """{"max_tokens": 2000}""")
+    @Test fun addFieldsBroken() = addFields("settings-request-fields-add-broken", """{"user": """)
+
     @Test
     fun providerNetworkSheetCustomProxy() = snap("settings-provider-network-sheet-custom-proxy", heightDp = 1200) {
         ProviderNetworkSheet(
@@ -1086,6 +1110,12 @@ class SettingsScreenshots : ScreenshotTest() {
 
     @Test fun modelsAdd() = snapAfter("settings-models-add-provider", listOf(Step.Tap("Add a model provider")), heightDp = 1200) { SettingsScreenHost(populated, SettingsDestination.Models) }
     @Test fun modelsEditAnthropic() = snapAfter("settings-models-edit-provider", listOf(Step.Tap("Anthropic")), heightDp = 1600) { SettingsScreenHost(populated, SettingsDestination.Models) }
+    @Test fun modelsLongestReplyTooSmall() = snapAfter(
+        "settings-models-longest-reply-small", listOf(Step.Tap("OpenRouter"), Step.Type("500", index = 6)), heightDp = 1800, variants = listOf(Variant.Light360),
+    ) { SettingsScreenHost(populated, SettingsDestination.Models) }
+
+    @Test fun modelsEditOpenRouter() = snapAfter("settings-models-edit-openrouter", listOf(Step.Tap("OpenRouter")), heightDp = 1800, variants = fieldVariants) { SettingsScreenHost(populated, SettingsDestination.Models) }
+
     /** Remove on a provider with no key says nothing about a key (#553). */
     @Test fun modelsRemoveKeyless() = snapAfter("settings-models-remove-keyless", listOf(Step.Tap("Ollama on the desktop"), Step.Tap("Remove provider")), heightDp = 1600) {
         SettingsScreenHost(populated, SettingsDestination.Models)

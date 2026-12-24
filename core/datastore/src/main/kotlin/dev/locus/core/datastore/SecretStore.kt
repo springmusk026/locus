@@ -3,6 +3,7 @@ package dev.locus.core.datastore
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.Serializer
 import dev.locus.core.model.CloudSecrets
+import dev.locus.core.model.RequestFieldValues
 import dev.locus.core.model.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -184,12 +185,14 @@ class SecretStore @Inject constructor(
          * said never to offer saving for hold no secret at all. A provider's key ([providerKey]) that is a cloud
          * credential (AWS access keys, a Google service-account key file) gives only its secret parts
          * ([CloudSecrets.secretParts]): a key file's project ID, client email and `googleapis.com` addresses are public,
-         * and scrubbing them would hide every mention of them. Any other entry is scrubbed whole, whatever it looks like.
+         * and scrubbing them would hide every mention of them. An added request field ([providerField]) gives the strings
+         * in its JSON that could be secret ([RequestFieldValues.secretParts]). Any other entry is scrubbed whole, whatever it looks like.
          */
         internal fun scrubbable(entries: Map<String, String>): Collection<String> = entries.flatMap { (name, value) ->
             when {
                 name.startsWith(SITE_LOGIN_PREFIX) -> SiteLoginCodec.decode(value)?.let { listOfNotNull(it.password, it.totpSecret) }.orEmpty()
                 name.startsWith(SITE_LOGIN_NEVER_PREFIX) -> emptyList()
+                name.startsWith(PROVIDER_FIELD_PREFIX) -> RequestFieldValues.secretParts(value)
                 name.startsWith(PROVIDER_KEY_PREFIX) -> CloudSecrets.secretParts(value) ?: listOf(value)
                 else -> listOf(value)
             }
@@ -228,6 +231,16 @@ class SecretStore @Inject constructor(
          */
         fun providerHeader(providerId: String, headerName: String) = "$PROVIDER_HEADER_PREFIX$providerId:${headerName.trim().lowercase()}"
         const val PROVIDER_HEADER_PREFIX = "provider-header:"
+
+        /**
+         * The value, as JSON, of one field added to a provider's requests ([dev.locus.core.model.RequestFields]);
+         * JSON names are case-sensitive, so the name is kept as it is. Outside `provider:` and `connector:` like a header.
+         */
+        fun providerField(providerId: String, fieldName: String) = "$PROVIDER_FIELD_PREFIX$providerId:$fieldName"
+        const val PROVIDER_FIELD_PREFIX = "provider-field:"
+
+        /** What the made-up chat ids in added request fields are derived with (`{chat_id}`); random, one per install. */
+        const val REQUEST_FIELD_IDS = "request-field-ids"
 
         /**
          * A proxy's username and password, as a JSON object {"username","password"}: [scope] is a

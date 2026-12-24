@@ -1205,7 +1205,8 @@ class ChatViewModel @AssistedInject constructor(
         // Both re-emit on writes to their tables from any chat; equal results change nothing here.
         // With the notes about commands whose changes weren't tracked (docs/design/shell-snapshots.md).
         combine(changes.observe(conversationId).distinctUntilChanged(), changes.observeNotes(conversationId), ::Pair),
-        receipts.inputs(conversationId).distinctUntilChanged(),
+        // With the call the chat is parked on, so only a receipt whose approval still waits says so.
+        combine(receipts.inputs(conversationId).distinctUntilChanged(), runState.map { it.waitingCall }.distinctUntilChanged()) { stored, call -> stored.copy(waitingCall = call) },
         // With recent on-device reply speeds, which live in memory only; only an on-device chat follows them.
         onDeviceSpeeds(onDeviceChat, onDevice.recentTurns),
     ) { thread, (changed, shellNotes), inputs, (onDeviceProvider, speeds) ->

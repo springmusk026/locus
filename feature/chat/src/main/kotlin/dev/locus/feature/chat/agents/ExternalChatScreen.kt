@@ -103,7 +103,8 @@ fun ExternalChatRoute(
     val where = header?.where
     val mentionScope = (where as? ExternalWhere.Phone)?.folder?.takeIf { it.isNotEmpty() }?.let { ChatScopeSpec(header?.projectId ?: it, it, MemoryScope.PROJECT_AND_GLOBAL) }
     val mentions = rememberComposerMentions(mentionsViewModel, mentionScope).takeIf { where is ExternalWhere.Phone }
-    val chrome = rememberExternalChrome(chatId, title, viewModel, onOpenChat, onOpenProject, focusMessageId)
+    val continueOn = rememberContinueOn(chatId, state, onOpenChat, onOpenTerminal, onOpenLinux)
+    val chrome = rememberExternalChrome(chatId, title, viewModel, onOpenChat, onOpenProject, focusMessageId, continueOn)
     // Voice mode (docs/design/voice-mode.md, "Coding-agent chats"): over the chat, talking to this chat's agent.
     val voice = rememberAgentVoice(startVoice)
     val voiceSettings by voiceSettingsViewModel.voice.collectAsStateWithLifecycle()
@@ -244,7 +245,7 @@ private fun externalActions(
     ),
     onDismissAttachNotice = viewModel::dismissAttachNotice,
     cutOff = CutOffActions(onSendAgain = { viewModel.sendAgain() }, onDismiss = { viewModel.dismissCutOff() }),
-    quotes = viewModel.quoteActions(),
+    quotes = viewModel.quoteActions(), onOpenChat = onOpenChat,
 )
 
 @Composable
@@ -454,7 +455,7 @@ private fun ChatBody(
             }
             val parts = TranscriptParts(
                 header.spec.name, actions.changes, body.extras, readAloud, links, body.live,
-                reportModel = externalModel(state, header.spec.name), rows = body.rows, queue = body.queue, quote = body.quote,
+                reportModel = externalModel(state, header.spec.name), rows = body.rows, queue = body.queue, quote = body.quote, onOpenChat = actions.onOpenChat,
             )
             Transcript(body.rows, body.list, parts, padding.calculateTopPadding(), padding.calculateBottomPadding(), body.flashKey, follower = body.follower)
         }

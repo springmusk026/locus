@@ -133,6 +133,9 @@
     <string name="designsystem_approval_change_event">Change a calendar event</string>
     <string name="designsystem_approval_delete_event">Delete a calendar event</string>
     <string name="designsystem_approval_cancel_reminder">Cancel a reminder</string>
+    <string name="designsystem_approval_ask_clock_timer">Ask Clock for a timer: %1$s</string>
+    <string name="designsystem_approval_ask_clock_alarm">Ask Clock for an alarm at %1$s</string>
+    <string name="designsystem_approval_ask_clock_alarm_days">Ask Clock for an alarm at %1$s, every week on %2$s</string>
     <string name="designsystem_tool_move_past">Moved %1$s → %2$s</string>
     <string name="designsystem_tool_move_present">Move %1$s → %2$s</string>
     <string name="designsystem_tool_copy_past">Copied %1$s → %2$s</string>
@@ -249,8 +252,10 @@
     <string name="designsystem_tool_draft_task_present">Draft task “%1$s” for your review</string>
     <string name="designsystem_tool_draft_event_past">Drafted event “%1$s”</string>
     <string name="designsystem_tool_draft_event_present">Draft event “%1$s”</string>
-    <string name="designsystem_tool_open_clock_past">Opened the clock</string>
-    <string name="designsystem_tool_open_clock_present">Open the clock</string>
+    <string name="designsystem_tool_ask_clock_timer_past">Asked Clock for a timer</string>
+    <string name="designsystem_tool_ask_clock_timer_present">Ask Clock for a timer</string>
+    <string name="designsystem_tool_ask_clock_alarm_past">Asked Clock for an alarm</string>
+    <string name="designsystem_tool_ask_clock_alarm_present">Ask Clock for an alarm</string>
     <string name="designsystem_tool_draft_email_past">Drafted email to %1$s</string>
     <string name="designsystem_tool_draft_email_present">Draft email to %1$s</string>
     <string name="designsystem_tool_draft_sms_past">Drafted SMS to %1$s</string>
@@ -859,6 +864,7 @@
     <string name="designsystem_approval_reason_pages_deploy">This builds and deploys the Cloudflare Pages project.</string>
     <string name="designsystem_approval_reason_calendar_invites">Invites %1$s: the calendar\'s server emails each of them an invitation.</string>
     <string name="designsystem_approval_reason_calendar_delete">Deleting an event always needs your confirmation; it\'s removed on the calendar\'s server too.</string>
+    <string name="designsystem_approval_reason_clock_helper">A helper wants this, not you in this chat, and Clock starts it without asking you.</string>
     <string name="designsystem_approval_reason_browser_long_query">This address carries a lot of data in it.</string>
     <string name="designsystem_approval_reason_browser_upload">Uploads %1$s to %2$s.</string>
     <string name="designsystem_approval_row_calendar">Calendar</string>

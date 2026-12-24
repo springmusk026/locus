@@ -181,6 +181,7 @@ Send works while the agent works, as in a Locus chat, Claude Code, Codex, Cursor
 
 - **Pending bubbles** after the transcript, in order: the normal chat's `QueuedBubble` (shared, `QueuedBubble.kt`), dimmed, with when it goes ("Goes when Claude is done", "Goes when Claude is ready", "Claude reads this after its current step" once steered, "Not sent yet" when held) and Edit, Remove and Send now. Edit puts the text in the box with the normal chat's "Editing a queued message" banner (Back or ✕ stops); Send changes it. A message that went meanwhile can't change: the edit goes as a new message. Files and pictures are copied or uploaded when the message is queued, in order with the sends before it (`SendGate` runs sends one after another instead of refusing the second).
 - **End of turn:** after `end_turn` the whole queue goes as one `session/prompt`, the texts joined in order (each keeps its own bubble), as Locus's own runner and Claude Code do: one turn of quota, not one per message. The next turn starts in the same state change, so the chat never looks idle between them: no "finished" notification, the foreground service stays on. After Stop (even when the agent then ends the turn as `end_turn`), an error, a refusal, a limit (`max_tokens`, `max_turn_requests`) or the agent ending, the queue is held (`queueHeld`): never sent by itself; the dock shows the normal chat's "2 queued messages weren't sent." with Discard and Send. Retry after an error lets the queue go after the retried message. A message that didn't reach the agent (its own Not sent banner) goes first, with the queue after it.
+- **Sent just as something ends:** whether a message queues is decided in the same state change that queues it, so a turn ending at that moment never leaves it in an idle agent's queue. A message sent while a start is already failing, being given up or being stopped waits for that start to be over and then gets one of its own (`afterStart`), once: it goes, or the chat shows it as Not sent.
 - **Send now** steers the message into the running turn where the agent takes steering (Protocol, above): it becomes a sent bubble where the turn stands. Anything short of the agent taking it keeps it queued. A steer still unanswered when the turn ends is waited for (5 s); past that it stays the agent's (no Edit, Send now or Send) until its answer comes, and is never sent as well; one Kiro took but never confirmed goes with the queue, as the Kiro bridge does. Where steering isn't offered, or while a permission or question is open (steering into one wedged Antigravity, t3code #44729), Send now is **Stop & send**: `session/cancel`, and once the agent ends the turn as cancelled the queue goes. Stop's 10 s grace covers the cancelled prompt only, not the queued turn after it. Queued messages the agent died before answering at all are marked Not sent.
 - **Kept:** the queue is saved per chat in no-backup storage (`ExternalQueueStore`, one JSON file per chat, as Locus chats' `MessageQueue`): file links and a file's text as a link to the file, never bytes (a picture sent inline isn't kept, nor its chip; a message that was only that doesn't come back). After a restart it shows held, Not sent yet, and never goes by itself. Deleting the chat deletes it.
 - **Lock and notifications:** queued text is only in the chat itself, behind the app lock; no notification carries it.
@@ -392,6 +393,37 @@ The time is counted in the keeper's own waits, so a computer that slept doesn't 
 - systemd's `KillUserProcesses` "defaults to yes" and then ends everything of a login session with it ([logind.conf(5)](https://www.freedesktop.org/software/systemd/man/latest/logind.conf.html), read 2026-12-23); distributions that want `nohup` and `tmux` to work turn it off. Where it's on, the agent ends with the connection and the chat goes on with `session/load`.
 
 **What it doesn't do.** A link that dies without a word while the agent is idle keeps the idle agent until the machine's sshd notices, as before: nothing is sent on a timer in an idle chat. A reply over 20,000 characters that was still being written when Android ended Locus keeps the cut that storage made in it. Deleting a chat while its machine can't be reached leaves the agent to the limits above; Locus stops it the next time an agent chat reaches that machine.
+
+## Continue on… (moving work between the phone and a computer)
+
+Built 2026-12-24 (#920, section 2: the note and the files). Code: `AgentMoves` (the steps), `HandoffNote`, `ChatHandover`, `SessionMove` in `core/data/.../acp/`; `ContinueOnHost`, `ContinueOnSheet`, `HandoffLine` in `feature/chat`.
+
+**What it is.** The chat's menu has "Continue on…" once the user has written in it. They pick a place (the place sheet, without the place the chat is at) and read a review: how the agent stands there, what happens to the files, what stays behind, and a note they can edit. "Continue there" starts a **new session** of the same agent, in a new chat, from that note. The agent's own session isn't moved, and the sheet says the agent won't remember everything. It works for all six agents and custom ones, because it uses nothing of an agent's own files.
+
+**The steps** (`AgentMoves`), only from the user's tap, one at a time for a chat, and going on when the screen closes:
+
+1. *Checking.* The agent is installed and signed in there (asked now, not from the last look) and the folder exists; the machine the chat is on can be reached. Nothing has changed until here.
+2. *Stopping.* A running turn is stopped as Stop does (its questions are cancelled, never answered; its queue is held), then the agent's program. Over SSH the machine is then asked, over a connection of its own, whether anything of this chat's agent is left: every kept run of the chat (`KeptScripts.stopAll`, "Keeping the turn alive") and the program last started. Until the move ends nothing starts the agent here again.
+3. *Files.* In a project's chat that goes from the phone to the project's linked folder, or back, one sync of the project runs (`RemoteExecution.syncOnce`), by the rules in [remote-execution.md](remote-execution.md). Anywhere else nothing is copied, and the review says so and names the files the agent changed.
+4. *Switching.* One database transaction (`ExternalAgentChatDao.continueIn`) stores the new chat, its note, and the old chat's mark. No schema change, and no journal: this is the only change to the chats, so if Android ends Locus at any point there are either both or neither.
+
+**When it can't.** Every failure leaves the chat where it was, with the reason in the review.
+
+| What | What happens |
+|---|---|
+| Not installed, not signed in, unreachable, folder gone | Install, Sign in or Try again in the review, which then goes on |
+| The old computer can't be reached | "It may still be working there." Going on is a separate button; both chats then keep saying so, and Locus stops a kept run at the next contact |
+| The old computer answers that the agent still runs | The move ends; there's no way past it |
+| Files changed in both places, or couldn't be copied | Named; going on is a separate button. Towards the computer nothing is overwritten; coming back, the computer's version is on the phone and the phone's in the workspace trash, as after every sync |
+| Cancelled | The old agent may be stopped already, and files copied by then stay; writing in the chat starts it again |
+
+**The note.** Made on the phone from Locus's copy of the chat: the first request, the last three exchanges, the plan, the names of changed files, and both folders; at most 16,000 characters. Only the user's and the agent's words and file names: no tool output, input or title, no thoughts. Each text is scrubbed of vault values and credential-looking tokens before it is cut, and the user's edited text again before it's stored. It says it is background and that the user's messages say what to do.
+
+**In the chats.** `ExternalItem.Handoff` is in both transcripts, each opening the other chat. The new chat's holds the note; it goes in front of the user's first message, so nothing runs and no turn is spent before they write. `told` records the agent's session that was given it once a turn is answered, so a turn that failed, or a session that had to be replaced, gets it again. While the mark is the last thing in the old chat, opening that chat doesn't start its agent; writing there does, and the mark says so.
+
+**What doesn't travel.** Sign-ins, permission choices, the mode and options, queued messages, git history, and what sync leaves out.
+
+**Not built yet.** Comparing the git repositories of two computers, moving the real session of Claude Code and OpenCode, "Go back", and having the old agent write the note.
 
 ## Signing in
 

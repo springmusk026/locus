@@ -161,6 +161,28 @@ class RemoteExecution @Inject constructor(
         report
     }
 
+    /**
+     * One sync of project [projectId] ([projectFolder] on the phone) with the machine it's linked to, for a coding agent's
+     * chat that goes on there ([up]) or comes back: the sync commands run around them make, by the same rules.
+     */
+    suspend fun syncOnce(projectId: String, projectFolder: String, up: Boolean): SyncReport = withContext(Dispatchers.IO) {
+        val remote = settings.current().projectRemotes[projectId] ?: throw ToolException("The project isn't linked to a machine any more.")
+        val target = RemoteTarget(projectId, remote.hostId, aliasOf(remote.hostId), remote.folder, projectFolder)
+        busy(projectId, RemoteActivity.SYNCING) {
+            ssh.withClient(remote.hostId) { client, host ->
+                val fs = sftp(client, host)
+                lock(projectId) { if (up) syncUp(fs, target) else syncDown(fs, target, null, "") }
+            }
+        }
+    }
+
+    /** What a sync of [projectFolder] would leave on the phone, by name only: nothing connects. */
+    suspend fun staysOnPhone(projectFolder: String): LocalScan = withContext(Dispatchers.IO) {
+        val root = localRoot(projectFolder)
+        val ignore = File(root, SyncRules.IGNORE_FILE).takeIf { it.isFile }?.readText()
+        RemoteSync(NoMachine, root, "", SyncRules(ignore), emptyList(), tmpRoot, workspace.base).scanLocal()
+    }
+
     /** Commands run on the phone again. Files on the machine stay there. */
     suspend fun unlink(projectId: String) {
         settings.setProjectRemote(projectId, null)
@@ -458,9 +480,11 @@ class RemoteExecution @Inject constructor(
                 // [file] was checked to be inside the project, with no link on the way, right before this.
                 check(file.canonicalPath.startsWith(root.canonicalPath + File.separator)) { "outside the project: $file" }
                 val existed = file.exists()
+                // Edited since it was compared: nothing is replaced or deleted, and the sync looks at it again.
+                sync.compared.check(file)
                 val trashId = when {
                     kind == PulledChange.Kind.DELETED -> workspace.trash(file, TrashEntry.Reason.DELETED).id
-                    existed -> workspace.backup(file, TrashEntry.Reason.OVERWRITTEN).id
+                    existed -> backUp(sync, file)
                     else -> null
                 }
                 // Tracked from here on: the old version is in the trash, whatever happens to the write.
@@ -477,6 +501,18 @@ class RemoteExecution @Inject constructor(
         } finally {
             withContext(NonCancellable) { record(ctx, toolName, touched, left) }
         }
+    }
+
+    /** Copies [file] to the trash; when it was edited meanwhile, the copy goes again and [PhoneChangedException] is thrown. */
+    private fun backUp(sync: RemoteSync, file: File): String {
+        val id = workspace.backup(file, TrashEntry.Reason.OVERWRITTEN).id
+        try {
+            sync.compared.check(file)
+        } catch (e: PhoneChangedException) {
+            workspace.purgeTrash(id)
+            throw e
+        }
+        return id
     }
 
     /** Changes made on the machine show on the turn's changes card, with undo, like the file tools' own. */
@@ -574,7 +610,18 @@ class RemoteExecution @Inject constructor(
                     "(or the other way round), or the names differ only in case and the machine's disk ignores case: ${shown(it)}. Tell the user.",
             )
         }
+        deletedNote(r)
         swappedNote(r)
+    }
+
+    /** Files deleted on one side and changed on the other: the changed one is kept. */
+    private fun StringBuilder.deletedNote(r: SyncReport) {
+        r.deletedHere.takeIf { it.isNotEmpty() }?.let {
+            append(" Deleted on the phone but changed on the machine since the last sync, so the machine's version was kept and comes back to the phone: ${shown(it)}. Tell the user.")
+        }
+        r.deletedThere.takeIf { it.isNotEmpty() }?.let {
+            append(" Deleted on the machine but changed on the phone since the last sync, so the phone's version is kept and is copied there again: ${shown(it)}. Tell the user.")
+        }
     }
 
     /** The files a sync left alone because a folder on the way was replaced with a link while Locus read them. */
@@ -599,6 +646,13 @@ class RemoteExecution @Inject constructor(
             append(
                 " Not brought back, and nothing was changed on either side, as the phone has a file where ${target.alias} has a folder of the same name " +
                     "(or the other way round) with changes Locus can't put aside: ${shown(it)}. Tell the user.",
+            )
+        }
+        deletedNote(r)
+        r.leftovers.takeIf { it.isNotEmpty() }?.let {
+            append(
+                " Old copies Locus put aside on ${target.alias} during a sync that was cut off are still there and are never synced: ${shown(it)}. " +
+                    "One may hold an edit made there, so tell the user, who can compare and delete them.",
             )
         }
         swappedNote(r)

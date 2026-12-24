@@ -41,6 +41,8 @@ enum class ProxyMode {
 data class ProviderNetwork(
     /** Extra request headers, by name. Each value is a vault secret (SecretStore.providerHeader). */
     val headerNames: List<String> = emptyList(),
+    /** Fields added to the request's JSON ([RequestFields]), by top-level name. Each value is a vault secret (SecretStore.providerField). */
+    val fieldNames: List<String> = emptyList(),
     /**
      * Lets an extra header replace the credential header the app sets (Authorization, x-api-key), for
      * gateways with their own auth. Off unless the user turns it on, with a warning.

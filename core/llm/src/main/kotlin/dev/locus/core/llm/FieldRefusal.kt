@@ -33,7 +33,10 @@ internal object FieldRefusal {
      * as the effort, which is left out for that level only.
      */
     fun refuses(body: String, values: Boolean = false, names: (String) -> Boolean): Boolean =
-        statements(body).flatMap(::clauses).any { names(it) && (REFUSAL.containsMatchIn(it) || (values && VALUE_REFUSAL.containsMatchIn(it))) }
+        sentences(body).any { names(it) && (REFUSAL.containsMatchIn(it) || (values && VALUE_REFUSAL.containsMatchIn(it))) }
+
+    /** [body]'s own sentences, without anything it echoes back, for [AddedFieldRefusal]. */
+    fun sentences(body: String): List<String> = statements(body).flatMap(::clauses)
 
     /**
      * The error's own words, without anything it echoes back: OpenAI-style `error.param` joined to its

@@ -63,7 +63,7 @@ class ProviderDraftTool(
         "Draft a model provider (an AI API endpoint for Locus's chats) for the user to review in Settings → Models. Use this when the user " +
             "asks to add or set up a provider, a model API, a gateway or a local model server (Ollama, LM Studio, llama.cpp, vLLM); " +
             "don't tell them it can't be done. Give only non-secret details: a display name, the API type, the base URL, optionally " +
-            "model ids and non-secret headers. There is no key argument, and any value that looks like an API key, token or password is " +
+            "model ids, non-secret headers and extra request fields. There is no key argument, and any value that looks like an API key, token or password is " +
             "refused: the user pastes the key themselves while reviewing, so you never see it. Local servers usually need no key. " +
             "The draft does nothing until the user approves it there; it is never used by any chat, helper or fallback before that, " +
             "and it never becomes the default by itself. Prefer the provider's documented base URL; ask the user if you're unsure.",
@@ -125,10 +125,12 @@ class ProviderDraftTool(
             is JsonObject -> h.mapValues { (k, v) -> (v as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw ToolException("Header “$k” must have a string value.") }
             else -> throw ToolException("headers must be an object of header names to values.")
         }
+        val fields = DraftFields.of(args["fields"])
 
         // First, before any other check can echo a value back: a key in any field the model gave, header names included.
         val vault = runCatching { store.vaultValues() }.getOrDefault(emptyList())
-        val values = listOf("name" to rawName, "base_url" to rawUrl) + models.map { "models" to it } + headers.flatMap { (k, v) -> listOf("headers" to k, "headers" to v) }
+        val values = listOf("name" to rawName, "base_url" to rawUrl) + models.map { "models" to it } + headers.flatMap { (k, v) -> listOf("headers" to k, "headers" to v) } +
+            DraftFields.texts(fields).map { "fields" to it }
         values.firstOrNull { (_, v) -> KeyLike.looksLikeKey(v, vault) }?.let { (field, _) ->
             throw ToolException(
                 "Refused: the $field value looks like an API key, token or password. Keys never go through the chat or into a draft. " +
@@ -152,6 +154,8 @@ class ProviderDraftTool(
             HeaderRules.checkValue(v)?.let { throw ToolException("Header “$k”: $it") }
         }
 
+        DraftFields.problem(fields, api)?.let { throw ToolException(it) }
+
         // An Azure OpenAI resource's address becomes its v1 address; a legacy deployment URL's deployment is the first model.
         val address = ProviderDrafts.address(api, rawUrl)
         val url = address.checked.url ?: throw ToolException("base_url: ${addressProblem(address.checked.error.orEmpty())}")
@@ -162,6 +166,7 @@ class ProviderDraftTool(
             baseUrl = url,
             models = (listOfNotNull(address.deployment) + models).distinct().take(ProviderDrafts.MAX_MODELS),
             headers = headers.toList().sortedBy { it.first.lowercase() }.toMap(),
+            fields = fields.mapValues { it.value.toString() },
             createdAt = now(),
         )
     }
@@ -174,10 +179,10 @@ class ProviderDraftTool(
     }
 
     companion object {
-        private val ARGUMENTS = listOf("name", "api_type", "base_url", "models", "headers")
+        private val ARGUMENTS = listOf("name", "api_type", "base_url", "models", "headers", "fields")
 
         /** Argument names that ask for a credential: the refusal says why there's no such argument. */
-        private val KEY_NAME = Regex("(?i)key|token|secret|password|auth|credential|bearer")
+        internal val KEY_NAME = Regex("(?i)key|token|secret|password|auth|credential|bearer")
 
         private val schema: JsonObject = buildJsonObject {
             put("type", "object")
@@ -214,6 +219,14 @@ class ProviderDraftTool(
                     put("type", "object")
                     putJsonObject("additionalProperties") { put("type", "string") }
                     put("description", "Optional extra request headers that aren't secret (e.g. a site name for OpenRouter's rankings). Never Authorization or a key.")
+                }
+                putJsonObject("fields") {
+                    put("type", "object")
+                    put(
+                        "description",
+                        "Optional fields to add to the JSON of every request, only when the user asked for one or the provider's docs require it. " +
+                            "Never a key, and never what Locus sets itself: the model, messages, tools, streaming, thinking, output limits, caching.",
+                    )
                 }
             }
             putJsonArray("required") { add(JsonPrimitive("name")); add(JsonPrimitive("api_type")) }

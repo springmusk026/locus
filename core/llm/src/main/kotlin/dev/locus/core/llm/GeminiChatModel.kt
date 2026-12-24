@@ -3,6 +3,7 @@ package dev.locus.core.llm
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.GEMINI_BASE_URL
 import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.RequestFields
 import dev.locus.core.model.TokenUsage
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
@@ -45,6 +46,8 @@ class GeminiChatModel(
     private val observer: ResponseObserver? = null,
     /** Reads attached files for the request; the app reads workspace files through the workspace (#597). */
     private val attachments: AttachmentReader = AttachmentReader.NoFollow,
+    /** Fields the user added to the provider ([dev.locus.core.model.RequestFields], #898), merged into every request; checked before they get here. */
+    private val fields: JsonObject = NO_FIELDS,
     /** Estimates each request's cache writes, by its clock ([GeminiCacheWrites]). */
     private val cacheWrites: GeminiCacheWrites = GeminiCacheWrites(),
 ) : ChatModel {
@@ -139,7 +142,8 @@ class GeminiChatModel(
         return Options(
             level = level,
             thoughts = thinks && !RejectedFields.refused(config, RejectedFields.Field.REASONING, THOUGHTS),
-            outputLimit = !RejectedFields.refused(config, RejectedFields.Field.OUTPUT_LIMIT),
+            // A limit the user set always goes: left out, replies would be longer than they allowed with nothing said.
+            outputLimit = config.longestReply != null || !RejectedFields.refused(config, RejectedFields.Field.OUTPUT_LIMIT),
             cacheOff = oneOff && google && GeminiCacheWrites.isGemini4(model) && !RejectedFields.refused(config, RejectedFields.Field.CACHE_CONTROL),
         )
     }
@@ -166,15 +170,15 @@ class GeminiChatModel(
                 )
             }
         }
-        val thinking = GeminiThinking.config(model, options.level, options.thoughts)
+        val thinking = GeminiThinking.config(model, options.level, options.thoughts, config.longestReply)
         if (options.outputLimit || thinking != null) {
             putJsonObject("generationConfig") {
-                if (options.outputLimit) put("maxOutputTokens", config.maxOutputTokens)
+                if (options.outputLimit) put("maxOutputTokens", config.outputLimit)
                 thinking?.let { put("thinkingConfig", it) }
             }
         }
         if (options.cacheOff) putJsonObject("cacheControl") { put("mode", "OFF") }
-    }
+    }.let { RequestFields.merge(it, fields) }
 
     private fun declaration(tool: dev.locus.core.model.ToolSpec) = buildJsonObject {
         put("name", tool.name)
@@ -187,8 +191,9 @@ class GeminiChatModel(
 
     private fun refusesCacheControl(body: String): Boolean = FieldRefusal.refuses(body, values = true) { CACHE_CONTROL_FIELD.containsMatchIn(it) }
 
-    private fun refusesOutputLimit(body: String): Boolean =
-        FieldRefusal.refuses(body, values = true) { OUTPUT_FIELD.containsMatchIn(it) } || OUTPUT_RANGE.containsMatchIn(body)
+    /** Whether [body] refuses Locus's own output limit; one the user set is never left out, so the error is shown. */
+    private fun refusesOutputLimit(body: String): Boolean = config.longestReply == null &&
+        (FieldRefusal.refuses(body, values = true) { OUTPUT_FIELD.containsMatchIn(it) } || OUTPUT_RANGE.containsMatchIn(body))
 
     private companion object {
         val SUCCESS = 200..299

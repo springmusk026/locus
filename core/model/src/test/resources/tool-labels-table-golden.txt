@@ -366,14 +366,14 @@ delete_path | <every argument> | true => Phrase(DELETE, done=true, args=[String:
 delete_path | <every argument> | false => Phrase(DELETE, done=false, args=[String:v_path], count=null) => Delete v_path => Delete v_path
 delete_path | <every flag> | true => Phrase(DELETE, done=true, args=[String:true], count=null) => Deleted true => Deleted true
 delete_path | <every flag> | false => Phrase(DELETE, done=false, args=[String:true], count=null) => Delete true => Delete true
-device_alarm | {} | true => Phrase(OPEN_CLOCK, done=true, args=[], count=null) => Opened the clock => Opened the clock
-device_alarm | {} | false => Phrase(OPEN_CLOCK, done=false, args=[], count=null) => Open the clock => Open the clock
-device_alarm | not json | true => Phrase(OPEN_CLOCK, done=true, args=[], count=null) => Opened the clock => Opened the clock
-device_alarm | not json | false => Phrase(OPEN_CLOCK, done=false, args=[], count=null) => Open the clock => Open the clock
-device_alarm | <every argument> | true => Phrase(OPEN_CLOCK, done=true, args=[], count=null) => Opened the clock => Opened the clock
-device_alarm | <every argument> | false => Phrase(OPEN_CLOCK, done=false, args=[], count=null) => Open the clock => Open the clock
-device_alarm | <every flag> | true => Phrase(OPEN_CLOCK, done=true, args=[], count=null) => Opened the clock => Opened the clock
-device_alarm | <every flag> | false => Phrase(OPEN_CLOCK, done=false, args=[], count=null) => Open the clock => Open the clock
+device_alarm | {} | true => Phrase(ASK_CLOCK_ALARM, done=true, args=[], count=null) => Asked Clock for an alarm => Asked Clock for an alarm
+device_alarm | {} | false => Phrase(ASK_CLOCK_ALARM, done=false, args=[], count=null) => Ask Clock for an alarm => Ask Clock for an alarm
+device_alarm | not json | true => Phrase(ASK_CLOCK_ALARM, done=true, args=[], count=null) => Asked Clock for an alarm => Asked Clock for an alarm
+device_alarm | not json | false => Phrase(ASK_CLOCK_ALARM, done=false, args=[], count=null) => Ask Clock for an alarm => Ask Clock for an alarm
+device_alarm | <every argument> | true => Phrase(ASK_CLOCK_ALARM, done=true, args=[], count=null) => Asked Clock for an alarm => Asked Clock for an alarm
+device_alarm | <every argument> | false => Phrase(ASK_CLOCK_ALARM, done=false, args=[], count=null) => Ask Clock for an alarm => Ask Clock for an alarm
+device_alarm | <every flag> | true => Phrase(ASK_CLOCK_ALARM, done=true, args=[], count=null) => Asked Clock for an alarm => Asked Clock for an alarm
+device_alarm | <every flag> | false => Phrase(ASK_CLOCK_ALARM, done=false, args=[], count=null) => Ask Clock for an alarm => Ask Clock for an alarm
 device_calendar_event | {} | true => Phrase(DRAFT_EVENT, done=true, args=[String:…], count=null) => Drafted event “…” => Drafted event “…”
 device_calendar_event | {} | false => Phrase(DRAFT_EVENT, done=false, args=[String:…], count=null) => Draft event “…” => Draft event “…”
 device_calendar_event | not json | true => Phrase(DRAFT_EVENT, done=true, args=[String:…], count=null) => Drafted event “…” => Drafted event “…”
@@ -462,14 +462,14 @@ device_sms | <every argument> | true => Phrase(DRAFT_SMS, done=true, args=[Strin
 device_sms | <every argument> | false => Phrase(DRAFT_SMS, done=false, args=[String:v_to], count=null) => Draft SMS to v_to => Draft SMS to v_to
 device_sms | <every flag> | true => Phrase(DRAFT_SMS, done=true, args=[String:true], count=null) => Drafted SMS to true => Drafted SMS to true
 device_sms | <every flag> | false => Phrase(DRAFT_SMS, done=false, args=[String:true], count=null) => Draft SMS to true => Draft SMS to true
-device_timer | {} | true => Phrase(OPEN_CLOCK, done=true, args=[], count=null) => Opened the clock => Opened the clock
-device_timer | {} | false => Phrase(OPEN_CLOCK, done=false, args=[], count=null) => Open the clock => Open the clock
-device_timer | not json | true => Phrase(OPEN_CLOCK, done=true, args=[], count=null) => Opened the clock => Opened the clock
-device_timer | not json | false => Phrase(OPEN_CLOCK, done=false, args=[], count=null) => Open the clock => Open the clock
-device_timer | <every argument> | true => Phrase(OPEN_CLOCK, done=true, args=[], count=null) => Opened the clock => Opened the clock
-device_timer | <every argument> | false => Phrase(OPEN_CLOCK, done=false, args=[], count=null) => Open the clock => Open the clock
-device_timer | <every flag> | true => Phrase(OPEN_CLOCK, done=true, args=[], count=null) => Opened the clock => Opened the clock
-device_timer | <every flag> | false => Phrase(OPEN_CLOCK, done=false, args=[], count=null) => Open the clock => Open the clock
+device_timer | {} | true => Phrase(ASK_CLOCK_TIMER, done=true, args=[], count=null) => Asked Clock for a timer => Asked Clock for a timer
+device_timer | {} | false => Phrase(ASK_CLOCK_TIMER, done=false, args=[], count=null) => Ask Clock for a timer => Ask Clock for a timer
+device_timer | not json | true => Phrase(ASK_CLOCK_TIMER, done=true, args=[], count=null) => Asked Clock for a timer => Asked Clock for a timer
+device_timer | not json | false => Phrase(ASK_CLOCK_TIMER, done=false, args=[], count=null) => Ask Clock for a timer => Ask Clock for a timer
+device_timer | <every argument> | true => Phrase(ASK_CLOCK_TIMER, done=true, args=[], count=null) => Asked Clock for a timer => Asked Clock for a timer
+device_timer | <every argument> | false => Phrase(ASK_CLOCK_TIMER, done=false, args=[], count=null) => Ask Clock for a timer => Ask Clock for a timer
+device_timer | <every flag> | true => Phrase(ASK_CLOCK_TIMER, done=true, args=[], count=null) => Asked Clock for a timer => Asked Clock for a timer
+device_timer | <every flag> | false => Phrase(ASK_CLOCK_TIMER, done=false, args=[], count=null) => Ask Clock for a timer => Ask Clock for a timer
 edit_file | {} | true => Phrase(EDIT, done=true, args=[String:…], count=null) => Edited … => Edited …
 edit_file | {} | false => Phrase(EDIT, done=false, args=[String:…], count=null) => Edit … => Edit …
 edit_file | not json | true => Phrase(EDIT, done=true, args=[String:…], count=null) => Edited … => Edited …
@@ -1392,10 +1392,10 @@ device_calendar_event | {} | true => Phrase(DRAFT_EVENT, done=true, args=[String
 device_calendar_event | {} | false => Phrase(DRAFT_EVENT, done=false, args=[String:…], count=null) => Draft event “…” => Draft event “…”
 device_calendar_event | {"title": "Lunch"} | true => Phrase(DRAFT_EVENT, done=true, args=[String:Lunch], count=null) => Drafted event “Lunch” => Drafted event “Lunch”
 device_calendar_event | {"title": "Lunch"} | false => Phrase(DRAFT_EVENT, done=false, args=[String:Lunch], count=null) => Draft event “Lunch” => Draft event “Lunch”
-device_alarm | {} | true => Phrase(OPEN_CLOCK, done=true, args=[], count=null) => Opened the clock => Opened the clock
-device_alarm | {} | false => Phrase(OPEN_CLOCK, done=false, args=[], count=null) => Open the clock => Open the clock
-device_timer | {} | true => Phrase(OPEN_CLOCK, done=true, args=[], count=null) => Opened the clock => Opened the clock
-device_timer | {} | false => Phrase(OPEN_CLOCK, done=false, args=[], count=null) => Open the clock => Open the clock
+device_alarm | {} | true => Phrase(ASK_CLOCK_ALARM, done=true, args=[], count=null) => Asked Clock for an alarm => Asked Clock for an alarm
+device_alarm | {} | false => Phrase(ASK_CLOCK_ALARM, done=false, args=[], count=null) => Ask Clock for an alarm => Ask Clock for an alarm
+device_timer | {} | true => Phrase(ASK_CLOCK_TIMER, done=true, args=[], count=null) => Asked Clock for a timer => Asked Clock for a timer
+device_timer | {} | false => Phrase(ASK_CLOCK_TIMER, done=false, args=[], count=null) => Ask Clock for a timer => Ask Clock for a timer
 device_email | {} | true => Phrase(DRAFT_EMAIL, done=true, args=[String:…], count=null) => Drafted email to … => Drafted email to …
 device_email | {} | false => Phrase(DRAFT_EMAIL, done=false, args=[String:…], count=null) => Draft email to … => Draft email to …
 device_email | {"to": "a@b.c"} | true => Phrase(DRAFT_EMAIL, done=true, args=[String:a@b.c], count=null) => Drafted email to a@b.c => Drafted email to a@b.c

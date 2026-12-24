@@ -94,4 +94,51 @@ class RemoteExecutionConflictTest {
         assertEquals("machine version, longer\n", h.phone("a.txt").readText())
         assertEquals(listOf("phone version\n"), h.trashed("a.txt"))
     }
+
+    @Test
+    fun `an edit on the machine that keeps the size and second of Locus's upload comes back`() = runBlocking<Unit> {
+        h.setUp()
+        h.link()
+        h.phone("a.txt").writeText("phone 2\n")
+        val sameSecond = { text: String -> "touch -r a.txt ../ref && printf '$text\\n' > a.txt && touch -r ../ref a.txt" }
+        val result = h.call("run_command", "command" to sameSecond("there 3"))
+        assertEquals("there 3\n", h.phone("a.txt").readText(), result.content)
+    }
+
+    @Test
+    fun `a file deleted on one side and changed on the other, and an old copy left there, are named in the result`() = runBlocking<Unit> {
+        h.setUp()
+        h.link()
+        h.phone("a.txt").delete()
+        h.machine("a.txt").writeText("changed there, longer\n")
+        h.phone("src/main.py").writeText("print('changed on the phone')\n")
+        h.machine("src/main.py").delete()
+        h.machine(".locus-old-1-x.txt").writeText("an old copy\n")
+        val result = h.call("run_command", "command" to "true").content
+        assertTrue("so the machine's version was kept and comes back to the phone: a.txt. Tell the user." in result, result)
+        assertTrue("so the phone's version is kept and is copied there again: src/main.py. Tell the user." in result, result)
+        assertTrue("are never synced: .locus-old-1-x.txt." in result, result)
+        assertEquals("changed there, longer\n", h.phone("a.txt").readText())
+        assertEquals("print('changed on the phone')\n", h.machine("src/main.py").readText())
+    }
+
+    @Test
+    fun `an edit on the phone while its copy goes to the trash is kept there and named`() = runBlocking<Unit> {
+        h.setUp()
+        h.link()
+        var edit: (() -> Unit)? = null
+        // The workspace asks the time as it starts a copy for the trash: the edit lands right then.
+        val workspace = dev.locus.core.agent.tools.Workspace(h.graph.workspace.base, File(h.dir, "trash"), clock = {
+            edit?.also { edit = null }?.invoke()
+            System.currentTimeMillis()
+        })
+        val remote = RemoteExecution(h.graph.settingsRepository, h.graph.ssh, workspace, h.graph.changes, h.graph.secrets, h.graph.context)
+        val target = dev.locus.core.agent.tools.RemoteTarget(h.project.id, "h1", "build", h.remoteFolder.path, h.project.folder)
+        edit = { h.phone("a.txt").writeText("edited just now\n") }
+        val run = remote.run(target, "echo 'made there' > a.txt", "/workspace", 30_000, null)
+        assertEquals(null, edit)
+        assertTrue("IMPORTANT: 1 file changed on both" in run.syncNote, run.syncNote)
+        assertEquals("made there\n", h.phone("a.txt").readText())
+        assertEquals(listOf("edited just now\n"), workspace.trashEntries().map { workspace.trashPayload(it.id)!!.readText() })
+    }
 }

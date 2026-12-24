@@ -33,7 +33,7 @@ class NoKeysReviewTest {
     private fun settingsJson(): String {
         val provider = """{"id":"p","name":"Gateway","format":"OPENAI_CHAT","baseUrl":"https://gateway.ai.cloudflare.com/v1/0123456789abcdef0123456789abcdef/gw/openai?key=$plainKey","model":"m"}"""
         val draft = """{"id":"d","name":"Draft sk-${"b".repeat(24)}","api":"OPENAI_RESPONSES","baseUrl":"https://u:hunter22pw@mcp.x.com/v1?api_key=$plainKey","models":["m1"],""" +
-            """"headers":{"Authorization":"Bearer $plainKey","X-Org":"acme"},"chatTitle":"Set up sk-proj-${"a".repeat(24)}"}"""
+            """"headers":{"Authorization":"Bearer $plainKey","X-Org":"acme"},"fields":{"metadata":"{\"k\":\"sk-${"c".repeat(24)}\"}","user":"\"acme\""},"chatTitle":"Set up sk-proj-${"a".repeat(24)}"}"""
         return """{"providers":[$provider],"providerDrafts":[$draft],"customAgents":[{"id":"c","name":"Coder","command":"coder --fast"}]}"""
     }
 
@@ -47,9 +47,10 @@ class NoKeysReviewTest {
     @Test
     fun `a provider draft's name, address, header values and chat title are cleaned, and a gateway's account id stays`() {
         val (text, settings) = cleanedSettings()
-        assertFalse(plainKey in text || "hunter22pw" in text || "sk-proj-" in text || "b".repeat(24) in text, text)
+        assertFalse(plainKey in text || "hunter22pw" in text || "sk-proj-" in text || "b".repeat(24) in text || "c".repeat(24) in text, text)
         val draft = settings.providerDrafts.single()
         assertEquals("acme", draft.headers["X-Org"])
+        assertEquals("\"acme\"", draft.fields["user"])
         assertEquals(listOf("m1"), draft.models)
         assertTrue("0123456789abcdef0123456789abcdef/gw/openai" in settings.providers.single().baseUrl, settings.providers.single().baseUrl)
     }

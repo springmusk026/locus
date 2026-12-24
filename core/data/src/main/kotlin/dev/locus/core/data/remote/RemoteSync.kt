@@ -26,8 +26,9 @@ data class SyncState(
     /** Changes a sync was about to make when it was cut off ([SyncStore]); the next sync settles them first. */
     val pending: Map<String, Pending> = emptyMap(),
 ) {
+    /** [unsure]: the machine's file may have been edited since without its stamps showing it ([SyncRecheck]). */
     @Serializable
-    data class Synced(val hash: String, val size: Long, val mtime: Long, val remoteSize: Long, val remoteMtime: Long)
+    data class Synced(val hash: String, val size: Long, val mtime: Long, val remoteSize: Long, val remoteMtime: Long, val unsure: Boolean = false)
 
     /**
      * What a sync is about to place at a path, journaled before it does: the content's [hash], plus the phone's
@@ -86,12 +87,14 @@ data class LocalScan(
 /**
  * The project folder on the machine, as listed over SFTP; null [files] when the folder doesn't exist yet.
  * [refused] are entries whose names can't be a file in a folder (`..`, a `/`, a NUL), never copied. [listings] are the
- * folders as listed, whatever is in them, by path in the project ("" for the project folder).
+ * folders as listed, whatever is in them, by path in the project ("" for the project folder). [leftovers] are old copies
+ * a sync put aside there ([SftpFs.OLD_PREFIX]) and never took away.
  */
 data class RemoteScan(
     val files: Map<String, RemoteStat>?,
     val refused: List<String> = emptyList(),
     val listings: Map<String, List<RemoteEntry>> = emptyMap(),
+    val leftovers: List<String> = emptyList(),
 )
 
 /** One change sync-back made on the phone, for change tracking. */
@@ -130,6 +133,12 @@ data class SyncReport(
      * are named again at each sync until the user resolves it.
      */
     val blocked: List<String> = emptyList(),
+    /** Files deleted on the phone that changed on the machine since the last sync: not deleted there, so they come back. */
+    val deletedHere: List<String> = emptyList(),
+    /** Files deleted on the machine that changed on the phone since the last sync: the phone's stay, and go there again. */
+    val deletedThere: List<String> = emptyList(),
+    /** Old copies put aside on the machine that are still there ([RemoteScan.leftovers]): one may hold an edit made there. */
+    val leftovers: List<String> = emptyList(),
 )
 
 /**
@@ -178,6 +187,9 @@ class RemoteSync(
     private val root: File = localRoot.canonicalFile
 
     private val anchor: File = anchor.canonicalFile
+
+    /** For [down]'s `apply`: checks, right before it writes or deletes a file, that it is still the one [down] compared. */
+    val compared = ComparedFile()
 
     /**
      * [path] (relative, `/`-separated) in the project folder on the phone, or null when it isn't safe to
@@ -261,6 +273,7 @@ class RemoteSync(
         val files = linkedMapOf<String, RemoteStat>()
         val refused = mutableListOf<String>()
         val listings = HashMap<String, List<RemoteEntry>>()
+        val leftovers = mutableListOf<String>()
         // (folder on the machine, its path in the project with a trailing '/', its entries)
         var level = listOf(Triple(remoteRoot, "", top))
         while (level.isNotEmpty()) {
@@ -274,6 +287,7 @@ class RemoteSync(
                         continue
                     }
                     // An upload's temporary file or backup (SftpFs.upload), not the project's.
+                    if (e.name.startsWith(SftpFs.OLD_PREFIX)) leftovers += prefix + e.name
                     if (e.name.startsWith(SftpFs.PART_PREFIX) || e.name.startsWith(SftpFs.OLD_PREFIX)) continue
                     val path = prefix + e.name
                     when (e.kind) {
@@ -289,7 +303,7 @@ class RemoteSync(
             }
             level = folders.mapNotNull { (dir, prefix) -> listed[dir]?.let { Triple(dir, prefix, it) } }
         }
-        return RemoteScan(files, refused, listings)
+        return RemoteScan(files, refused, listings, leftovers)
     }
 
     /**
@@ -307,7 +321,7 @@ class RemoteSync(
      * (through the workspace, so the old version goes to the trash and the change is tracked); it gets
      * the file on the phone, already checked to be inside the project ([local]), and the downloaded copy,
      * or null for a delete. Files over [MAX_FILE] stay on the machine; files whose names or places aren't
-     * safe are left alone and named in [SyncReport.refused].
+     * safe are left alone and named in [SyncReport.refused]. [apply] should call [ComparedFile.check] ([compared]) right before it changes the file.
      */
     suspend fun down(state: SyncState, apply: (path: String, target: File, downloaded: File?, kind: PulledChange.Kind) -> Unit): Pair<SyncState, SyncReport> =
         SyncDown(this, journal, onConflict, settle(state), apply).run()
@@ -334,7 +348,7 @@ class RemoteSync(
         /** Up to this many files new to the state are looked up on the machine one by one; more take one scan. */
         const val STAT_ONE_BY_ONE = 64
 
-        /** A phone mtime no file has: an entry agreed with it is hashed again at the next sync. */
+        /** An mtime no file has: an entry agreed with it on a side is hashed again there at the next sync. */
         internal const val REHASH = -1L
 
         /** The buffer a download is written to the phone through. */

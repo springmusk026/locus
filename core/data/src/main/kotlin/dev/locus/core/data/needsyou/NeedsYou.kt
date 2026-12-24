@@ -79,7 +79,7 @@ class NeedsYou internal constructor(
     /** Only the parts of the runner's states the feed reads, so streamed text doesn't rebuild it. */
     private val waitingStates = runner.states.map { all ->
         all.filterValues { it.approvals.isNotEmpty() || it.questions.isNotEmpty() || it.budgetPause != null }
-            .mapValues { (_, s) -> dev.locus.core.data.agent.RunState(approvals = s.approvals, questions = s.questions, budgetPause = s.budgetPause) }
+            .mapValues { (_, s) -> dev.locus.core.data.agent.RunState(approvals = s.approvals, questions = s.questions, budgetPause = s.budgetPause, parked = s.parked) }
     }.distinctUntilChanged()
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -92,7 +92,7 @@ class NeedsYou internal constructor(
     ) { (states, open, taskList), titles, lock, agents, _ -> Inputs(states, agents, open, taskList, titles, lock, clock()) }
         .mapLatest { i ->
             val unread = i.tasks.filter { it.resultUnread }.mapNotNull { it.lastConversationId }
-            val latest: Map<String, TaskReceipt?> = unread.associateWith { id -> runCatching { receipts.latest(id) }.getOrNull() }
+            val latest: Map<String, TaskReceipt?> = unread.associateWith { id -> runCatching { receipts.latest(id, i.states[id]?.waitingCall) }.getOrNull() }
             // Keys no longer waiting are forgotten, so an item that comes back counts as new.
             val feed = needsYouFeed(i.states, i.proposals, i.tasks, i.titles, latest, i.lock, i.now, i.agents) { key -> seen.getOrPut(key) { clock() } }
             val live = feed.waiting.mapTo(HashSet()) { it.key }

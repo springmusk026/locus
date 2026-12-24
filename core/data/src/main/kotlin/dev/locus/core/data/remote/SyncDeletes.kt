@@ -14,6 +14,9 @@ internal class SyncDeletes(
 ) {
     private enum class Gone { LEAVE, ALREADY, DELETE }
 
+    /** Files left there as they changed on the machine since the last sync. */
+    val changed = linkedSetOf<String>()
+
     /** Files deleted on the machine, or found gone there, so far. */
     var removed = 0
         private set
@@ -42,14 +45,12 @@ internal class SyncDeletes(
     /** Looked at again right before: a file changed there since the first look stays, and so does its entry. */
     private suspend fun removeOne(path: String): Boolean {
         val known = files.getValue(path)
-        val now = fileAt(path)
-        val changed = now != null && (now.size != known.remoteSize || now.mtime != known.remoteMtime)
-        if (now != null && !changed) sync.fs.remove(sync.remote(path))
-        val gone = !changed && (now == null || fileAt(path) == null)
+        val gone = sync.fs.remove(sync.remote(path), Expected.Stat(known.remoteSize, known.remoteMtime))
         if (gone) {
             forget(path)
             removed++
         } else {
+            if (fileAt(path)?.let(known::hasStamps) == false) changed += path
             journal.settled(path)
         }
         return gone
@@ -67,8 +68,15 @@ internal class SyncDeletes(
         return when {
             skip || known == null -> Gone.LEAVE
             remote == null -> Gone.ALREADY
-            remote.size == known.remoteSize && remote.mtime == known.remoteMtime -> Gone.DELETE
-            else -> Gone.LEAVE
+            sync.sameThere(path, known, remote) -> Gone.DELETE
+            // Its stamps can't vouch for it and it can't be read: never deleted unseen, and tried again at the next sync.
+            known.hasStamps(remote) && sync.fs.hashOrNull(sync.remote(path)) == null -> Gone.LEAVE
+            else -> {
+                changed += path
+                // Marked, as its stamps may not show the edit: the sync back brings it.
+                files[path] = known.edited()
+                Gone.LEAVE
+            }
         }
     }
 

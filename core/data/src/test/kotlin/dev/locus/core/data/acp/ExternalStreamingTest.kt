@@ -128,6 +128,7 @@ class ExternalStreamingTest {
         is ExternalItem.Thought -> "thought:$text"
         is ExternalItem.Tool -> "tool:${call.id}"
         is ExternalItem.Notice -> "notice:$kind"
+        is ExternalItem.Handoff -> "handoff:$chatId"
     }
 
     private companion object {

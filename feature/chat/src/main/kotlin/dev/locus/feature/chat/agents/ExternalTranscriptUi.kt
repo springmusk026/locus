@@ -85,6 +85,7 @@ internal fun TranscriptLine(row: ExternalRow, parts: TranscriptParts) {
             ExternalSteps(row, parts.live, parts.extras)
         }
         is ExternalRow.Notice -> NoticeLine(row.item)
+        is ExternalRow.Handoff -> HandoffLine(row.item, parts.agentName, parts.onOpenChat)
         is ExternalRow.Queued -> QueuedLine(row, parts.agentName, parts.queue)
         is ExternalRow.Receipt -> TurnReceiptLine(row)
     }

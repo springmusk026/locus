@@ -1,11 +1,17 @@
 package dev.locus.core.designsystem
 
 import android.content.res.Resources
+import android.icu.text.MeasureFormat
+import android.icu.util.Measure
+import android.icu.util.MeasureUnit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalResources
 import dev.locus.core.model.ApprovalLineText
 import dev.locus.core.model.ApprovalPhrase
+import dev.locus.core.model.ApprovalValue
+import java.time.format.TextStyle
+import java.util.Locale
 
 /*
  * Approval lines in the app's language (docs/design/localization.md). A tool that asks before it acts
@@ -17,13 +23,33 @@ import dev.locus.core.model.ApprovalPhrase
 
 /** The line in the user's language; an argument that is itself a line is worded first. */
 fun ApprovalLineText.asString(resources: Resources): String {
-    val values = args.map { if (it is ApprovalLineText) it.asString(resources) else it }.toTypedArray()
+    val values = args.map {
+        when (it) {
+            is ApprovalLineText -> it.asString(resources)
+            is ApprovalValue -> it.asString(resources.configuration.locales[0])
+            else -> it
+        }
+    }.toTypedArray()
     val id = phrase.res()
     return when {
         phrase.plural -> resources.getQuantityString(id, count ?: 0, *values)
         values.isEmpty() -> resources.getString(id)
         else -> resources.getString(id, *values)
     }
+}
+
+/** The value as [locale] writes it: "10 minutos", "周一、周三" for days. */
+fun ApprovalValue.asString(locale: Locale): String = when (this) {
+    is ApprovalValue.Length -> lengthInWords(seconds, locale)
+    is ApprovalValue.Days -> days.joinToString(if (locale.language == "zh") "、" else ", ") { it.getDisplayName(TextStyle.SHORT, locale) }
+}
+
+/** "1 hour, 30 minutes" in [locale]'s own words and plurals. */
+private fun lengthInWords(seconds: Int, locale: Locale): String {
+    val parts = listOf(seconds / 3600 to MeasureUnit.HOUR, seconds % 3600 / 60 to MeasureUnit.MINUTE, seconds % 60 to MeasureUnit.SECOND)
+        .filter { (n, _) -> n > 0 }.ifEmpty { listOf(0 to MeasureUnit.SECOND) }
+        .map { (n, unit) -> Measure(n, unit) }
+    return MeasureFormat.getInstance(locale, MeasureFormat.FormatWidth.WIDE).formatMeasures(*parts.toTypedArray())
 }
 
 /**
@@ -126,6 +152,9 @@ private val APPROVAL_RES: Map<ApprovalPhrase, Int> = mapOf(
     ApprovalPhrase.CHANGE_EVENT to R.string.designsystem_approval_change_event,
     ApprovalPhrase.DELETE_EVENT to R.string.designsystem_approval_delete_event,
     ApprovalPhrase.CANCEL_REMINDER to R.string.designsystem_approval_cancel_reminder,
+    ApprovalPhrase.ASK_CLOCK_TIMER to R.string.designsystem_approval_ask_clock_timer,
+    ApprovalPhrase.ASK_CLOCK_ALARM to R.string.designsystem_approval_ask_clock_alarm,
+    ApprovalPhrase.ASK_CLOCK_ALARM_DAYS to R.string.designsystem_approval_ask_clock_alarm_days,
     ApprovalPhrase.REASON_SOURCES_MORE to R.string.designsystem_approval_reason_sources_more,
     ApprovalPhrase.REASON_TAINT_KEEPS to R.string.designsystem_approval_reason_taint_keeps,
     ApprovalPhrase.REASON_TAINT_SCHEDULES to R.string.designsystem_approval_reason_taint_schedules,
@@ -164,6 +193,7 @@ private val APPROVAL_RES: Map<ApprovalPhrase, Int> = mapOf(
     ApprovalPhrase.REASON_PAGES_DEPLOY to R.string.designsystem_approval_reason_pages_deploy,
     ApprovalPhrase.REASON_CALENDAR_INVITES to R.string.designsystem_approval_reason_calendar_invites,
     ApprovalPhrase.REASON_CALENDAR_DELETE to R.string.designsystem_approval_reason_calendar_delete,
+    ApprovalPhrase.REASON_CLOCK_HELPER to R.string.designsystem_approval_reason_clock_helper,
     ApprovalPhrase.REASON_BROWSER_LONG_QUERY to R.string.designsystem_approval_reason_browser_long_query,
     ApprovalPhrase.REASON_BROWSER_UPLOAD to R.string.designsystem_approval_reason_browser_upload,
     ApprovalPhrase.ROW_CALENDAR to R.string.designsystem_approval_row_calendar,

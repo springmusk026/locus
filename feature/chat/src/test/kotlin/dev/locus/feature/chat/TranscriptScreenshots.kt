@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import androidx.compose.runtime.Composable
 import dev.locus.core.ui.QuestionCard
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
@@ -463,6 +464,38 @@ class TranscriptScreenshots : ScreenshotTest() {
             ReceiptLine(ChatItem.Receipt("r2", receipt(TaskOutcome.STOPPED, null, 191)), ReceiptActions())
             ReceiptLine(ChatItem.Receipt("r3", receipt(TaskOutcome.BUDGET, "This task has used its 500k-token budget.", 1_260)), ReceiptActions())
         }
+    }
+
+    /** Two parked tasks, as after an approval: the earlier one is calm, only the one still waiting asks for a look. */
+    @Composable
+    private fun ParkedLines() = OnScreen {
+        ReceiptLine(ChatItem.Receipt("p1", receipt(TaskOutcome.PARKED, "Write notes.md", 1_866).copy(files = 32)), ReceiptActions())
+        ReceiptLine(ChatItem.Receipt("p2", receipt(TaskOutcome.PARKED, "Run npm test", 191).copy(waiting = true)), ReceiptActions())
+    }
+
+    @Test
+    fun receiptParked() = snap("receipt-line-parked", heightDp = 260) { ParkedLines() }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+es")
+    fun receiptParkedSpanish() = snap("receipt-line-parked-es", heightDp = 260) { ParkedLines() }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+pt")
+    fun receiptParkedPortuguese() = snap("receipt-line-parked-pt", heightDp = 260) { ParkedLines() }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+b+zh+Hans")
+    fun receiptParkedChinese() = snap("receipt-line-parked-zh", heightDp = 260) { ParkedLines() }
+
+    @Test
+    fun receiptParkedSheet() = snap("sheet-receipt-parked", heightDp = 900) {
+        ReceiptSheet(receipt(TaskOutcome.PARKED, "Write notes.md", 1_866), ReceiptActions(), onDismiss = {})
+    }
+
+    @Test
+    fun receiptWaitingSheet() = snap("sheet-receipt-waiting", heightDp = 900) {
+        ReceiptSheet(receipt(TaskOutcome.PARKED, "Run npm test", 191).copy(waiting = true), ReceiptActions(), onDismiss = {})
     }
 
     /** A task with four helpers: each one's model and cost, one a floor, one without a known price. */

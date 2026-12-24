@@ -11,7 +11,7 @@ import java.util.concurrent.ConcurrentHashMap
  *   [SyncLookup]).
  * - A known path is uploaded only over the file the state agreed on: one only touched there (same hash) counts as
  *   that; one with other content is left, and named in [SyncReport.changedOnBoth]; one with the phone's new content
- *   just becomes agreed.
+ *   just becomes agreed. Where the stamps can't vouch for the file, its content is compared ([SyncRecheck]).
  * - Every upload and delete on the machine is journaled first ([SyncJournal.intents], on disk), and each one done
  *   right after, so a sync cut off anywhere is settled by the next ([SyncSettle]).
  * - Names that differ only in case ([SyncCase]), and a file that became a folder or the other way round ([SyncKinds]),
@@ -37,8 +37,8 @@ internal class SyncUp(
         /** Already the phone's new content. */
         data class Same(val stat: RemoteStat) : OnMachine
 
-        /** Changed there too. */
-        data object Changed : OnMachine
+        /** Changed there too; [read]: found by its content, which its stamps may not show. */
+        data class Changed(val read: Boolean) : OnMachine
 
         /** A folder is there now: neither side's is replaced. */
         data object Blocked : OnMachine
@@ -50,6 +50,7 @@ internal class SyncUp(
     private val kept = mutableListOf<String>()
     private val both = mutableListOf<String>()
     private val blocked = mutableListOf<String>()
+    private val deletedThere = mutableListOf<String>()
     private var secretFiles = 0
     private val deletes = SyncDeletes(sync, journal, files, scan)
     private val case = SyncCase(sync, journal, files, scan)
@@ -79,6 +80,7 @@ internal class SyncUp(
             uploaded = upload.done.size, removedRemote = deletes.removed, skippedSecrets = secretFiles + upload.secret.size + scan.secrets.size,
             refused = (refused + swapped).distinct(), swapped = swapped.distinct(), keptOnMachine = kept, changedOnBoth = both,
             blocked = (case.blocked + kinds.blocked + blocked + upload.blocked).distinct(),
+            deletedHere = deletes.changed.toList(), deletedThere = deletedThere,
         )
     }
 
@@ -134,17 +136,23 @@ internal class SyncUp(
         for (c in changes) {
             val known = agreed.getValue(c.path)
             when (val m = found.getValue(c.path)) {
-                is OnMachine.Upload -> plans[c.path] = SyncUpload.Plan(c, m.expected, known = true)
+                is OnMachine.Upload -> {
+                    if (m.expected == Expected.Nothing) deletedThere += c.path
+                    plans[c.path] = SyncUpload.Plan(c, m.expected, known = true)
+                }
                 is OnMachine.Touched -> {
-                    files[c.path] = known.copy(remoteSize = m.stat.size, remoteMtime = m.stat.mtime)
+                    files[c.path] = known.copy(remoteSize = m.stat.size, remoteMtime = m.stat.mtime, unsure = true)
                     plans[c.path] = SyncUpload.Plan(c, Expected.Stat(m.stat.size, m.stat.mtime), known = true)
                 }
                 is OnMachine.Same -> {
-                    val synced = SyncState.Synced(c.hash, c.local.size, c.local.mtime, m.stat.size, m.stat.mtime)
+                    val synced = SyncState.Synced(c.hash, c.local.size, c.local.mtime, m.stat.size, m.stat.mtime, unsure = true)
                     files[c.path] = synced
                     journal.agreed(c.path, synced)
                 }
-                OnMachine.Changed -> both += c.path
+                is OnMachine.Changed -> {
+                    both += c.path
+                    if (m.read) files[c.path] = known.edited()
+                }
                 OnMachine.Blocked -> blocked += c.path
             }
         }
@@ -154,17 +162,26 @@ internal class SyncUp(
     private suspend fun onMachine(c: Change, known: SyncState.Synced): OnMachine {
         val remote = sync.remote(c.path)
         val stat = sync.fs.stat(remote)
-        val unchanged = stat != null && stat.size == known.remoteSize && stat.mtime == known.remoteMtime
-        // Hashed only when its size could make it the agreed content or the phone's new one.
-        val sizeFits = stat != null && !stat.folder && (stat.size == known.remoteSize || stat.size == c.local.size)
-        val hash = if (sizeFits && !unchanged) sync.fs.hashOf(remote) else null
+        val unchanged = stat != null && known.hasStamps(stat) && !known.unsure
+        val hash = if (stat == null || unchanged) null else hashThere(c, known, stat)
         return when {
             stat == null -> OnMachine.Upload(Expected.Nothing)
             stat.folder -> OnMachine.Blocked
             unchanged -> OnMachine.Upload(Expected.Stat(stat.size, stat.mtime))
             hash == known.hash -> OnMachine.Touched(stat)
             hash == c.hash -> OnMachine.Same(stat)
-            else -> OnMachine.Changed
+            else -> OnMachine.Changed(read = hash != null)
+        }
+    }
+
+    /** The machine's content, read only when its size could make it the agreed content or the phone's new one. */
+    private suspend fun hashThere(c: Change, known: SyncState.Synced, stat: RemoteStat): String? {
+        val remote = sync.remote(c.path)
+        return when {
+            stat.folder || (stat.size != known.remoteSize && stat.size != c.local.size) -> null
+            // Only checked as its stamps can't vouch for it: one that can't be read is left, not overwritten.
+            known.hasStamps(stat) -> sync.fs.hashOrNull(remote)
+            else -> sync.fs.hashOf(remote)
         }
     }
 

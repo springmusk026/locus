@@ -57,7 +57,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * ([MessageDao.search] matches a plain substring of searchText); the FTS query itself is covered by
  * the sqlite3-based migration tests.
  */
-class FakeDatabase {
+class FakeDatabase : LocusDaos {
     private data class Tables(
         val conversations: Map<String, ConversationEntity> = emptyMap(),
         val messages: List<MessageEntity> = emptyList(),
@@ -181,7 +181,7 @@ class FakeDatabase {
         t.copy(conversations = t.conversations + (id to change(c)))
     }
 
-    val projectDao: ProjectDao = object : ProjectDao {
+    override val projectDao: ProjectDao = object : ProjectDao {
         private fun Tables.sorted() = projects.values.sortedByDescending { it.updatedAt }
         override fun observeAll() = select { t -> t.sorted() }
         override suspend fun all() = tables.value.sorted()
@@ -195,7 +195,7 @@ class FakeDatabase {
         override suspend fun delete(id: String) = write { t -> t.copy(projects = t.projects - id) }
     }
 
-    val conversationDao: ConversationDao = object : ConversationDao {
+    override val conversationDao: ConversationDao = object : ConversationDao {
         /** ConversationDao.runChats, following RUN_CHATS, whose SQL the sqlite3 tests run for real. */
         private fun Tables.runChatRows(taskId: String): List<RunChatRow> = let { t ->
                 t.conversations.values.filter { it.runOfTaskId == taskId && it.parentConversationId == null }
@@ -340,7 +340,7 @@ class FakeDatabase {
 
     // One override per query of the DAO it stands in for.
     @Suppress("TooManyFunctions")
-    val externalAgentChatDao: ExternalAgentChatDao = object : ExternalAgentChatDao {
+    override val externalAgentChatDao: ExternalAgentChatDao = object : ExternalAgentChatDao {
         // As Android's own SQLite would fail on a row past its CursorWindow (the bundled driver Room uses has no such
         // limit): code that reads a transcript whole when it may be large fails here too, not only on some phones.
         override suspend fun get(id: String) = tables.value.externalChats[id]?.also { row ->
@@ -357,6 +357,7 @@ class FakeDatabase {
             require(t.conversations.containsKey(chat.conversationId)) { "FOREIGN KEY constraint failed: no conversation ${chat.conversationId}" }
             t.copy(externalChats = t.externalChats + (chat.conversationId to chat))
         }
+        override suspend fun upsertConversation(chat: ConversationEntity) = conversationDao.upsert(chat)
         private fun update(id: String, change: (ExternalAgentChatEntity) -> ExternalAgentChatEntity) = write { t ->
             val row = t.externalChats[id] ?: return@write t
             t.copy(externalChats = t.externalChats + (id to change(row)))
@@ -372,13 +373,13 @@ class FakeDatabase {
                 ExternalAgentChatRow(e.conversationId, c.title, c.projectId, e.agentId, e.hostId, e.updatedAt, e.cwd)
             }.sortedByDescending { it.updatedAt }
         }
-        // EXTERNAL_EMPTY_IDS: no item of type "user" in the transcript's items (JSON1 in the real query).
+        // EXTERNAL_EMPTY_IDS: no item of type "user" or "handoff" in the transcript's items (JSON1 in the real query).
         override fun observeEmptyIds() = select { t -> t.externalChats.values.filterNot { hasUserItem(it.transcript) }.map { it.conversationId } }
         override suspend fun searchText(lowered: String, limit: Int) =
             tables.value.externalChats.values.filter { lowered in it.transcript.lowercase() }.sortedByDescending { it.updatedAt }.take(limit).map { it.conversationId }
     }
 
-    val messageDao: MessageDao = object : MessageDao {
+    override val messageDao: MessageDao = object : MessageDao {
         // Like Room, this re-runs on every write and doesn't skip equal results (Room only knows which
         // tables changed); callers deduplicate. Counted in [versionReads].
         override fun observeVersion(conversationId: String) = tables.map { t ->
@@ -492,7 +493,7 @@ class FakeDatabase {
         override fun observeAllStats() = observeStats(Long.MIN_VALUE).also { statsQueries[statsQueries.lastIndex] = "all" }
     }
 
-    val auditDao: AuditDao = object : AuditDao {
+    override val auditDao: AuditDao = object : AuditDao {
         override fun observeRecent(limit: Int) = select { t -> t.audit.sortedByDescending { it.startedAt }.take(limit) }
         override suspend fun insert(entry: AuditEntity) = write { t -> t.copy(audit = t.audit + entry) }
         override suspend fun forCalls(conversationId: String, callIds: List<String>) =
@@ -561,7 +562,7 @@ class FakeDatabase {
         }
     }
 
-    val scheduledTaskDao: ScheduledTaskDao = object : ScheduledTaskDao {
+    override val scheduledTaskDao: ScheduledTaskDao = object : ScheduledTaskDao {
         override fun observeAll() = select { t -> t.tasks.values.sortedByDescending { it.createdAt } }
             .onStart { if (failTaskReads) throw java.io.IOException("disk I/O error") }
         override suspend fun get(id: String) = tables.value.tasks[id]
@@ -650,7 +651,7 @@ class FakeDatabase {
     val proposalRows: List<ProposalEntity> get() = tables.value.proposals.values.sortedBy { it.createdAt }
 
     /** Following the SQL in Daos.kt (CLAIM_PROPOSAL and the guarded updates), each change in one locked step. */
-    val proposalDao: ProposalDao = object : ProposalDao {
+    override val proposalDao: ProposalDao = object : ProposalDao {
         override suspend fun insert(proposal: ProposalEntity) = write { t ->
             check(t.conversations.containsKey(proposal.conversationId)) { "FOREIGN KEY constraint failed" }
             check(proposal.id !in t.proposals) { "UNIQUE constraint failed" }
@@ -687,7 +688,7 @@ class FakeDatabase {
     /** The reach-me outbox's rows, oldest first, for assertions. */
     val outboxRows: List<ReachMeOutboxEntity> get() = tables.value.outbox.values.sortedWith(compareBy({ it.createdAt }, { it.id }))
 
-    val reachMeOutboxDao: ReachMeOutboxDao = object : ReachMeOutboxDao {
+    override val reachMeOutboxDao: ReachMeOutboxDao = object : ReachMeOutboxDao {
         private fun oldestFirst(rows: Collection<ReachMeOutboxEntity>) = rows.sortedWith(compareBy({ it.createdAt }, { it.id }))
         override suspend fun insert(rows: List<ReachMeOutboxEntity>) = write { t ->
             check(rows.none { it.id in t.outbox }) { "UNIQUE constraint failed" }
@@ -728,7 +729,7 @@ class FakeDatabase {
     /** Trigger events, for assertions. */
     val triggerEventRows: List<TriggerEventEntity> get() = tables.value.triggerEvents
 
-    val triggerEventDao: TriggerEventDao = object : TriggerEventDao {
+    override val triggerEventDao: TriggerEventDao = object : TriggerEventDao {
         override suspend fun insert(event: TriggerEventEntity) = write { t ->
             check(t.tasks.containsKey(event.taskId)) { "FOREIGN KEY constraint failed" }
             check(t.triggerEvents.none { it.id == event.id }) { "UNIQUE constraint failed" }
@@ -756,7 +757,7 @@ class FakeDatabase {
         }
     }
 
-    val usageEventDao: UsageEventDao = object : UsageEventDao {
+    override val usageEventDao: UsageEventDao = object : UsageEventDao {
         override suspend fun insert(event: UsageEventEntity) = write { t ->
             t.copy(usageEvents = t.usageEvents + event.copy(seq = t.usageEvents.size + 1L))
         }
@@ -771,7 +772,7 @@ class FakeDatabase {
 
     private var nextChangeSeq = 1L
 
-    val fileChangeDao: FileChangeDao = object : FileChangeDao {
+    override val fileChangeDao: FileChangeDao = object : FileChangeDao {
         private fun Tables.byTurn() = fileChanges.groupBy { it.turnId }
 
         override fun observe(conversationId: String) = select { t -> t.fileChanges.filter { it.conversationId == conversationId }.sortedBy { it.seq } }
@@ -800,7 +801,7 @@ class FakeDatabase {
         override suspend fun deleteTurns(turnIds: List<String>) = write { t -> t.copy(fileChanges = t.fileChanges.filterNot { it.turnId in turnIds }) }
     }
 
-    val taskRunDao: TaskRunDao = object : TaskRunDao {
+    override val taskRunDao: TaskRunDao = object : TaskRunDao {
         override suspend fun insert(run: TaskRunEntity) = synchronized(this@FakeDatabase) {
             val t = tables.value
             check(t.conversations.containsKey(run.conversationId)) { "FOREIGN KEY constraint failed" }
@@ -824,7 +825,7 @@ class FakeDatabase {
         }
     }
 
-    val receiptDao: ReceiptDao = object : ReceiptDao {
+    override val receiptDao: ReceiptDao = object : ReceiptDao {
         override fun observeHelperUsage(parentId: String) = select { t ->
             val helpers = t.conversations.values.filter { it.parentConversationId == parentId }.associateBy { it.id }
             t.messages.filter { it.conversationId in helpers && it.role == "ASSISTANT" }.sortedBy { it.seq }.map { m ->
@@ -851,7 +852,7 @@ class FakeDatabase {
 
         private fun hasUserItem(transcript: String): Boolean = runCatching {
             val items = kotlinx.serialization.json.Json.parseToJsonElement(transcript).jsonObject["items"]?.jsonArray.orEmpty()
-            items.any { (it as? kotlinx.serialization.json.JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull == "user" }
+            items.any { (it as? kotlinx.serialization.json.JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull in setOf("user", "handoff") }
         }.getOrDefault(false)
     }
 }

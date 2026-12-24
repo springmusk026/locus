@@ -157,7 +157,7 @@ class HelperModel @Inject constructor(
             withTimeoutOrNull(timeoutMs) {
                 val startedAt = System.currentTimeMillis()
                 val message = Message(UUID.randomUUID().toString(), "helper", Role.USER, listOf(Part.Text(prompt)), startedAt)
-                val turn = access.chatModel(provider)
+                val turn = access.chatModel(provider, conversationId = conversationId)
                     // Never repeated, so a cache write would only add cost.
                     .stream(ChatRequest(system = "", messages = listOf(message), tools = emptyList(), cache = false))
                     .filterIsInstance<ChatEvent.Completed>()

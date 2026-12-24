@@ -44,6 +44,17 @@ class ProviderDraftScreenshots : ScreenshotTest() {
 
     @Test fun reviewTainted() = snap("provider-draft-review-tainted", heightDp = 2200, variants = variants, content = sheet(ProviderDraftRow(tainted, knownHost = false)))
 
+    /** Suggested request fields (#898): one that is fine, and one Locus sets itself once the API type is changed. */
+    @Test fun reviewFields() = snap(
+        "provider-draft-review-fields", heightDp = 2300, variants = variants,
+        content = sheet(ProviderDraftRow(groq.copy(fields = mapOf("service_tier" to "\"flex\"", "metadata" to """{"team":"mobile","app":"{app_version}"}""")), knownHost = true)),
+    )
+
+    @Test fun reviewFieldsRefused() = snap(
+        "provider-draft-review-fields-refused", heightDp = 2300, variants = variants,
+        content = sheet(ProviderDraftRow(groq.copy(fields = mapOf("tool_choice" to "\"none\"")), knownHost = true)),
+    )
+
     @Test fun reviewLocalNoKey() = snap("provider-draft-review-local", heightDp = 2000, variants = variants, content = sheet(ProviderDraftRow(ollama, knownHost = false)))
 
     @Test

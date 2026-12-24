@@ -33,8 +33,8 @@ internal class CompactionModels(
     private val directory: ModelDirectory,
     private val usage: UsageLog,
 ) {
-    suspend fun open(provider: ProviderConfig): ChatModel =
-        if (provider.format == ApiFormat.ON_DEVICE) onDevice.chatModel(provider.model) else access.chatModel(provider)
+    suspend fun open(provider: ProviderConfig, conversationId: String): ChatModel =
+        if (provider.format == ApiFormat.ON_DEVICE) onDevice.chatModel(provider.model) else access.chatModel(provider, conversationId = conversationId)
 
     suspend fun missing(provider: ProviderConfig): String? = access.missing(provider)
 
@@ -106,7 +106,7 @@ internal class ChatCompaction(
         val history = provider?.let { modelContext(conversations.history(conversationId)) }
         if (provider == null || history == null || history.size < MIN_HISTORY) return
         slot.update(conversationId) { it.withProgress(RunNote.Summarising) }
-        val model = models.open(provider)
+        val model = models.open(provider, conversation.id)
         val startedAt = System.currentTimeMillis()
         val chatTools = tools.forChat(conversation)
         val clearing = ColdClearing.policyFor(model.format, current.clearColdToolResults)
@@ -142,7 +142,7 @@ internal class ChatCompaction(
             error("the provider already compacted that part of the chat on its server")
         }
         slot.update(conversationId) { it.withProgress(RunNote.SummarisingFrom) }
-        val model = models.open(provider)
+        val model = models.open(provider, conversation.id)
         val startedAt = System.currentTimeMillis()
         val chatTools = tools.forChat(conversation)
         val clearing = ColdClearing.policyFor(model.format, current.clearColdToolResults)

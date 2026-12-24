@@ -123,10 +123,10 @@ A sync appends: an intent batch before it changes anything (fsynced before any c
 |---|---|
 | a rename in case only on the machine | Settled first, one by one. Only the first rename made (nothing at the new name, the `.locus-old-case-` name there): the second is made. Then, if the machine spells the new name exactly, every known file at or under the old name moves to the new one (to be hashed again on the phone); otherwise the entries stay and the next up tries again. |
 | an upload intent, nothing placed | `recover` puts back a file a replace had moved aside only when it is the file the upload replaced: the intent records its stamps (`existed`, `remoteSize`, `remoteMtime`), and the backup's content must have the known hash (#830). A backup newer than the file replaced goes back too: it was edited there just before the rename, and is then seen as changed on both sides. Any other backup moves to a free `.locus-old-<n>-` name, never deleted, and an upload that expected nothing never restores one. The part file is removed. The machine's file isn't the intent's content: intent dropped, the usual rules apply. |
-| an upload placed, not yet agreed | The machine's file has the intent's size and hash: agreed, with the phone's stamps from the intent. Known stamps alone don't decide it (SFTP mtimes are in seconds). When another known path has the same name but for case, it is agreed only if the machine spells this one exactly. |
+| an upload placed, not yet agreed | The machine's file has the intent's size and hash: agreed, with the phone's stamps from the intent, and unsure. The old file it replaced goes if it is still aside. Known stamps alone don't decide it (SFTP mtimes are in seconds). When another known path has the same name but for case, it is agreed only if the machine spells this one exactly. |
 | an upload, and the machine's file is gone | Intent and known entry are forgotten, so the phone's file is uploaded as new rather than read as "deleted on the machine". |
 | an upload, and someone changed the machine's file since | Not the intent's hash: intent dropped, known entry kept. Up then sees both sides changed and leaves the machine's file. |
-| a delete on the machine | Gone, or a folder there now: forgotten. Still there: intent dropped, and the usual stamp rule decides. |
+| a delete on the machine | A file only moved aside is put back first (`recover`, as for an upload). Gone, or a folder there now: forgotten. Still there: intent dropped, and the usual stamp rule decides. |
 | a pull, applied | The phone's file has the pulled hash: agreed with the machine's stamps from the intent. |
 | a pull, not applied | The phone's file still has the size and mtime the intent recorded (or there is still none): intent dropped, and the pull is done again. |
 | a pull, and the phone's file was edited, put back or deleted since | It can't be told whether the pull was applied first, so the known entry is dropped too. A phone file that differs then counts as changed on both sides: the machine's version stays, the phone's goes to the trash, and both are named. |
@@ -136,7 +136,24 @@ A sync appends: an intent batch before it changes anything (fsynced before any c
 
 **The upload itself.** `RemoteFs.upload(…, expected)` places a file only over what was checked: nothing (`Expected.Nothing`) or a file with given stamps (`Expected.Stat`). `SftpFs` refuses a plain rename onto a file that appeared, and moves an old file back if its stamps aren't the expected ones (`RemoteChangedException`, reported as kept or changed on both). It returns the part file's stamps, taken before the renames, so a change made right after isn't recorded as agreed. A leftover backup that isn't the expected file is moved to `.locus-old-<n>-<name>`, never deleted. The renames run in `NonCancellable` within 20 s. The upload stream is hashed as it is read; if the file changed since it was hashed, the upload stops before the rename and a snapshot in private storage is checked for secrets, journaled and uploaded instead, agreed with an mtime no file has, so the phone's file is hashed again next time.
 
-**Deletes on the machine** are journaled first, each file is looked up again right before its remove, and an entry is forgotten only once a second look finds the file gone.
+**Edits the stamps don't show (#822).** SFTP gives a size and whole seconds ([draft-ietf-secsh-filexfer-02](https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02), section 5, read 2026-12-24), and some disks keep coarser steps (FAT: 2 s). So an edit of the same size, in the second the file was written, looks like no edit: a `sed` right after an upload didn't come back, and a later phone edit overwrote it. Git has the same problem with its index and compares the content of such "racily clean" entries ([racy-git](https://git-scm.com/docs/racy-git), read 2026-12-24). The sync does the same (`SyncRecheck`):
+
+- An entry is `unsure` in the state when the machine's file could be edited without its stamps changing: its mtime isn't older than the machine's clock was before its content was read. That clock is the time an empty file made in the project folder gets (`RemoteFs.clock`, `.locus-part-clock`, removed at once), so neither the phone's clock nor the disk's steps matter. If it can't be made, the entries stay unsure. It costs four requests, only in a sync back that reads something.
+- Equal stamps don't vouch for an unsure entry. Its content is compared before the machine's file is overwritten or deleted, and before a folder holding it gives way to a phone file. Other content counts as changed on the machine: the usual rules keep it, name it and bring it back. A file that can't be read then is left alone.
+- Each sync back compares up to 64 unsure files and 8 MB, the ones written last first, as those are what a command run right after the upload can hide. An entry found unchanged in a later second is sure from then on. After an ordinary command that is each file just uploaded, read once.
+- A new file is dated 2 s back as its mode is set (the same request), so any edit after it has a later time and it is never unsure. A first link of 10,000 files reads none of them again. A replaced file keeps its real time: dated back, it could look older than something built from the old one a moment before, and `make` wouldn't build it again. A machine that refuses the time gets the mode alone, and the entry is unsure.
+
+With nothing changed a sync back is still only the listing (`SyncSameSecondTest` counts requests).
+
+The phone has the same question after a pull. A pulled file is agreed with an mtime no file has, so the next up hashes it once and an edit made right after the write is sent.
+
+**Deletes on the machine** are journaled first. Right before its remove each file is moved to `.locus-old-<name>` and looked at there, where no program edits it by its name any more: the agreed file is deleted, another goes back. This takes no more requests than looking before and after did. An entry is forgotten only once the file is gone.
+
+**Deleted on one side, changed on the other.** The changed file wins, and the tool result names it (`SyncReport.deletedHere`, `deletedThere`).
+
+**Old copies left behind.** Each sync back names the `.locus-old-` files it sees in the project's folders (`SyncReport.leftovers`) until someone deletes them, as one may hold an edit made on the machine. The one an upload had replaced is removed by the next settle.
+
+**`sftp_upload`** uses temporary names of its own (`.locus-part-<random>-<name>`), so one running during a sync, or two at once, never write into each other's file.
 
 **Down** journals each pull or delete right before it is applied and agrees it right after. A file the state doesn't know, where the phone has different content, is a conflict too. Conflicts are written to `SyncConflicts` (`<hash>.conflicts.json`, atomic) once the phone's copy is in the trash and before the file is agreed; the intent says it is a conflict, so a sync cut off in between has it recorded by the next settle, and the banner never names a copy that isn't in the trash yet. A known path missing from the machine's listing is deleted on the phone only when a `stat` finds nothing there: one the rules skip now (a new `.locusignore` line), one over 100 MB or a link keeps its entry and the phone's file. Also, and the changes card records applied files even when the sync fails or is stopped.
 
@@ -181,19 +198,20 @@ Down does the same on the way back: when a command renamed a file or folder in c
 
 **Still possible:**
 
-- A machine edit with the same size in the same second as Locus's own write isn't seen: SFTP stamps are a size and whole seconds. A later phone edit then replaces it.
-- A phone edit in the instant between the last look at the file and its replacement by a sync back is not named as a conflict, and one between the trash copy and the write is lost: Android has no atomic compare-and-replace.
-- A machine edit in the instant between the last `stat` and a delete is deleted: SFTP has no conditional delete.
-- A file deleted on one side and changed on the other: the changed file wins and comes back, with no conflict named.
-- A file deleted on the phone by a sync back that was killed before its journal line, then restored from the trash, goes to the trash once more at the next sync.
-- Two uploads to one path at once (`sftp_upload` during a sync) share the part file's name.
+- A machine edit of the same size, in the second the file was written, isn't brought back at once when more than 64 files (or 8 MB) were written after it; the next syncs get to it. It is never overwritten or deleted meanwhile. The same edit made between that comparison and the rename an instant later is overwritten: it takes a second upload of the file within the second of the first.
+- An edit that puts the old size and time back on purpose (`touch -r`, `cp -p`) isn't seen, except on an unsure file; nor is one made while the machine's clock is set back. Entries agreed by a version before #822 count as sure.
+- A phone edit in the instant between the last look and the write of a sync back is lost: Android has no atomic compare-and-replace. The last look comes after the copy for the trash is made, so an edit during that copy is compared again, kept in the trash and named.
+- A program that already has a file open on the machine can still write into it while it is replaced or deleted, and that write is lost. An edit by name, in the instant before, isn't.
+- A file deleted on the phone by a sync back that was killed before its journal line, then restored from the trash, goes to the trash once more at the next sync. Restoring keeps the file's stamps, so it looks the same as a delete that wasn't made, and guessing the other way would bring files deleted on the machine back on both sides. The kill must fall between two steps that follow each other at once, and the file is still in the trash.
+- Two phones syncing the same machine folder at once share the sync's temporary names (one phone syncs a project once at a time).
+- An upload cut off right after it moved an edited file aside puts the edit back when it is newer than the file it expected; otherwise it stays as `.locus-old-<n>-<name>`. A rename in case cut off between its steps, with a new file made under that name since, leaves the earlier file as `.locus-old-case-<name>`. Both are named in the results.
 - A known file deleted on the phone while the machine renamed it in case, with no other spelling of it on the phone or in the state, is deleted under its new name: a suspect needs two spellings on the phone's side.
 - On a phone folder that ignores case (not the app's own storage), a rename in case made on the machine can't be shown: the phone keeps its spelling, and the next up renames the machine's file back.
 - A folder renamed in case on the machine leaves the old, empty folder on the phone.
 - A new phone file in a synced folder the machine has renamed in case since isn't blocked: it goes up into the renamed folder, and the sync back moves the phone's folder, that file included, to the new name. Checking for it would cost a listing for every new file in a known folder.
 - A folder made on the machine in another case in the instant between the look at it and the upload still takes the file.
 - Names that differ only in Unicode normalization (NFC and NFD, as an HFS+ disk stores them) count as the same name too, so on a machine that ignores case such a pair is blocked like one differing in case. A disk that stores names in another normalization than it was given (HFS+; APFS keeps it as given, [Apple's APFS FAQ](https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/APFS_Guide/FAQ/FAQ.html), read 2026-12-23) still renames a new file so on the phone at the next sync back.
-- The machine itself losing power right after an upload: SFTP has no fsync here, so its file may be cut short, and the next sync back brings that copy to the phone, with the phone's in the trash.
+- The machine itself losing power right after an upload: SFTP has no fsync here (sshlib offers no `fsync@openssh.com`), so its file may be cut short, and the next sync back brings that copy to the phone, with the phone's in the trash. It is listed as changed like any other file: a cut-off file can't be told from an edit.
 
 ### What is never copied
 
@@ -249,6 +267,8 @@ Exit code 0 (84.2 s).
 ```
 
 That corrects `run_command`'s description (Alpine on the phone, `/workspace`) for this call without touching the cached prefix. `cwd` keeps its meaning: `/workspace` and `/workspace/x` map into the synced folder, and a relative path is taken under it.
+
+**Without a command.** "Continue on…" in a coding agent's chat ([external-agents.md](external-agents.md)) runs one sync by itself: `RemoteExecution.syncOnce`, up or down, the same `syncUp`/`syncDown` under the same project lock. `staysOnPhone` names what the next upload leaves out, from the phone's side alone.
 
 ### Long builds: a detached job, followed and reattached
 
@@ -323,6 +343,7 @@ Also:
 - `SyncNewFileCaseTest`, `SyncCaseRandomTest` (core/data/remote): new files where only the machine has a folder or file of the name in another case or normalization (empty, filled, nested, more than 64), kind and case changed at once, and the requests each look costs; and random phones and machines with such names, some syncs cut off, where no content may be lost and no phone file moved or left out without being named. Both run only where the test folder tells case apart.
 - `SyncCaseTest`, `SyncKindChangeTest` (core/data/remote): names that differ only in case on machines that ignore case and that don't (renames on either side, edits on either side, pairs of phone files, a cut-off rename finished by a sync back first; the pairs only where the test folder tells case apart), and every file-to-folder and folder-to-file change on either side, clean and blocked, each followed by two more syncs.
 - `RemoteExecutionInterruptedTest`, `RemoteExecutionConflictTest`: the same end to end over the test SSH server: an edit after a failed sync up or sync back, a link cut off and retried, a failed link to another folder; and the note, the trash and the kept conflict when both sides changed. `SyncPullSettleTest`, `SyncIgnoredTest`, `SyncRaceTest`, `SyncDurabilityTest`, `SyncStoreTest`, `SyncNotesTest` and `SftpFsExpectedTest` cover the single rules above.
+- `SyncSameSecondTest` (core/data/remote): edits of the same size on a machine whose clock stands still or keeps 2 s steps, by the command and after the sync, before a phone edit, a phone delete and a folder that becomes a file; how many requests an idle sync makes after a link, after a large pull and after 150 changed files; named leftovers and files deleted on one side; and random edits and deletes on both sides, some syncs cut off, where nothing written may be lost.
 - `SyncRulesTest`: secret names, folders, `.locusignore`, vault values, job ids and `cwd` mapping; the job script run with `/bin/sh` for folders and machine names holding shell syntax, and control characters refused.
 - `ProjectRemoteTest` (core/model): folder checks, the seal over `projectRemotes`, and the verification card's host.
 

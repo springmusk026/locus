@@ -110,6 +110,17 @@ object TaskReceipts {
     }
 
     /**
+     * Marks the receipt whose approval still waits ([TaskReceipt.waiting]): the parked task that wrote the message [path]
+     * ends on, while that message holds [waitingCall], the call the chat is parked on now (null: none). By message, not
+     * by the last parked record: a resumed task that parks on the same call again leaves no message of its own.
+     */
+    fun markWaiting(receipts: List<TaskReceipt>, path: List<Message>, waitingCall: String?): List<TaskReceipt> {
+        val step = path.lastOrNull { m -> m.parts.none { it is dev.locus.core.model.Part.Checkpoint } }
+            ?.takeIf { m -> waitingCall != null && m.toolCalls.any { it.id == waitingCall } } ?: return receipts
+        return receipts.map { r -> if (r.outcome == TaskOutcome.PARKED && step.createdAt in r.startedAt..r.endedAt) r.copy(waiting = true) else r }
+    }
+
+    /**
      * What planning and running cost together, for a task with a [TaskReceipt.plan]: the sum where either is
      * known, a floor ([ReceiptCost.partial]) when one isn't. Null without a plan or with no price at all.
      */
@@ -325,7 +336,7 @@ object TaskReceipts {
         TaskOutcome.STEP_LIMIT -> "Step limit reached"
         TaskOutcome.INTERRUPTED -> "Interrupted"
         TaskOutcome.TOOL_LOOP -> "Stopped"
-        TaskOutcome.PARKED -> "Waiting for your approval"
+        TaskOutcome.PARKED -> if (r.waiting) "Waiting for your approval" else "Paused for your approval"
     }
 
     /** The outcome with its reason: "Failed: the provider refused the key". */

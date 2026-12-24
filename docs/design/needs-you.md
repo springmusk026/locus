@@ -33,7 +33,7 @@ Scheduled and triggered runs are read-only: anything that isn't an observation i
 
 The model reads a normal, non-error result: "Not run yet: this is an unattended run, so Locus recorded the call as a proposal for the user (…). Don't call it again. In your final answer, say what you proposed." The audit log records `PROPOSED`, which Activity shows as "Proposed".
 
-**Prompt caches.** Nothing in any chat's system prompt or tool list changes, and no tool was added: the run learns about proposals from the call's result. The scheduled run's own first message (written fresh for each run) now says sending an email, adding an event or writing a file is recorded as a proposal, where it used to say the run can't write or send anything. Interactive chats, the Read-only chat mode and the Telegram remote chat are unchanged: they aren't unattended, so they never propose.
+**Prompt caches.** Nothing in any chat's system prompt or tool list changes, and no tool was added: the run learns about proposals from the call's result. The scheduled run's own first message (written fresh for each run) now says sending an email, adding an event, writing a file or setting a timer or alarm is recorded as a proposal, where it used to say the run can't write or send anything. Interactive chats, the Read-only chat mode and the Telegram remote chat are unchanged: they aren't unattended, so they never propose.
 
 Helpers that a scheduled run starts still refuse: only the run's own agent proposes, so a helper can't add to the user's list on its own.
 
@@ -46,6 +46,7 @@ Helpers that a scheduled run starts still refuse: only the run's own agent propo
 | `email_send` | A mail from the agent's own mailbox. It always asks in a chat too; the card shows the recipients, subject and body. |
 | `calendar_create` | A new event in the one calendar the user lets Locus change; guests show in caution. Repeating events are created as a whole series, as in a chat. |
 | `write_file` | A file in the workspace, a draft the user can open. Never a connected folder (the user's own files outside Locus, `Tool.asksFirst`): those are refused as before. |
+| `device_timer`, `device_alarm` | Clock starts them without its own screen (#840), so the card is the question. The timer runs from the approval; the alarm is for the next time the clock shows that hour ([timers and alarms](phone-integrations.md#timers-and-alarms)). |
 
 Not on it, and why:
 
@@ -53,7 +54,7 @@ Not on it, and why:
 - **Shell commands, SSH, deploys, deletes**: their effects can't be shown field by field on a card, and they run against a machine whose state has moved on.
 - **Edits to existing files** (`edit_file`, `multi_edit`): Locus forgets after a restart which files a chat has read, so an edit approved the next day would be refused. A run can propose a new file instead.
 - **Memory and skills**: they have their own approval flows (docs/design/memory-approval.md).
-- **Phone hand-offs** (SMS, dial, share sheets): they need the user's screen anyway.
+- **Other phone hand-offs** (SMS, dial, share sheets): they need the user's screen anyway.
 - **`notify_me`**: not needed. It only reaches the user's own channels, so background runs may already use it.
 
 ### Approving

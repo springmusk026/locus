@@ -97,7 +97,8 @@ class AgentService : LifecycleService() {
             }.distinctUntilChanged().collectLatest { model -> refreshNotifications(model.appVisible) }
         }
         // A chat that starts running while the day's budget is spent gets the notice too, and one whose run ended
-        // loses it. Idempotent: it only touches running chats that have no notice, and the notice itself.
+        // loses it. Idempotent: it only touches running chats that have no notice, and the notice itself; one the
+        // user closed stays closed.
         lifecycleScope.launch {
             runner.states.collect { if (budgetSpent) runner.noteWakeBudgetSpent() }
         }
@@ -109,6 +110,7 @@ class AgentService : LifecycleService() {
             RunWakeLock(
                 AndroidWakeLock(this@AgentService),
                 budget = wakeBudget,
+                onBudgetRoom = runner::offerWakeNoticeAgain,
                 onBudgetSpent = { spent ->
                     budgetSpent = spent
                     if (spent) runner.noteWakeBudgetSpent() else runner.clearWakeBudgetNotice()

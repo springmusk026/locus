@@ -101,6 +101,20 @@ class ProviderDraftsTest {
     }
 
     @Test
+    fun `approved request fields go to the vault, and only the ones kept`() = runTest {
+        val g = TestGraph(backgroundScope, quiet)
+        g.settingsRepository.addProviderDraft(draft().copy(fields = mapOf("user" to "\"u\"", "seed" to "1")))
+        val approved = ProviderDrafts.approved(
+            g.settingsRepository.current().providerDrafts.single(), "p9", "P", ProviderDraftApi.OPENAI_CHAT, "https://x.example/v1", "m",
+            requiresKey = false, headerNames = emptyList(), fieldNames = listOf("user"),
+        )
+        assertTrue(g.settingsRepository.approveProviderDraft("draft-1", approved, null, fieldValues = mapOf("user" to "\"u\"")))
+        assertEquals(listOf("user"), g.settingsRepository.current().providers.single { it.id == "p9" }.network.fieldNames)
+        assertEquals("\"u\"", g.secrets.get(SecretStore.providerField("p9", "user")))
+        assertNull(g.secrets.get(SecretStore.providerField("p9", "seed")))
+    }
+
+    @Test
     fun `discard removes the draft and nothing else`() = runTest {
         val g = TestGraph(backgroundScope, quiet)
         g.settingsRepository.addProviderDraft(draft())

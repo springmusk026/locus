@@ -46,6 +46,25 @@ sealed interface ExternalItem {
     @SerialName("tool")
     data class Tool(override val key: String, val call: AcpToolCall, override val shortened: ExternalShortened? = null) : ExternalItem
 
+    /**
+     * "Continue on…" (docs/design/external-agents.md): this chat went on in chat [chatId] ([from] false), or goes on from it.
+     * [machine] is where the other chat's agent runs; null: the phone.
+     */
+    @Serializable
+    @SerialName("handoff")
+    data class Handoff(
+        override val key: String,
+        val chatId: String,
+        val from: Boolean,
+        val machine: String? = null,
+        /** [from]: what the new session starts from, sent with the user's first message. */
+        val note: String = "",
+        /** The agent's session that was given [note]; another one is given it again. */
+        val told: String? = null,
+        /** The old agent couldn't be confirmed stopped: it may still work where it was. */
+        val mayStillRun: Boolean = false,
+    ) : ExternalItem
+
     /** Something that happened to the session, in Locus's words ([Kind]); [detail] is the agent's or the system's text. */
     @Serializable
     @SerialName("notice")
@@ -262,6 +281,17 @@ internal fun ExternalTranscript.noted(kind: ExternalItem.Notice.Kind): ExternalT
     return if (repeat) this else notice(kind)
 }
 
+/** The note this chat goes on from, while [session] hasn't been given it ([ExternalItem.Handoff.told]). */
+internal fun ExternalTranscript.untold(session: String?): String? =
+    items.firstNotNullOfOrNull { (it as? ExternalItem.Handoff)?.takeIf { h -> h.from && h.told != session } }?.note
+
+/** [session]'s agent has answered: it was given the note. */
+internal fun ExternalTranscript.told(session: String?): ExternalTranscript =
+    if (untold(session) == null) this else copy(items = items.map { if (it is ExternalItem.Handoff && it.from) it.copy(told = session) else it })
+
+/** The chat went on elsewhere and the user hasn't written here since: its agent isn't started by itself. */
+val ExternalTranscript.wentOn: Boolean get() = (items.lastOrNull() as? ExternalItem.Handoff)?.from == false
+
 /** Notes about the session itself, not said twice in a row ([noted]). */
 private val SESSION_NOTES = setOf(ExternalItem.Notice.Kind.RESUMED, ExternalItem.Notice.Kind.NEW_SESSION)
 
@@ -291,6 +321,7 @@ private fun ExternalItem.renumbered(by: Int): ExternalItem {
         is ExternalItem.Thought -> copy(key = k)
         is ExternalItem.Tool -> copy(key = k)
         is ExternalItem.Notice -> copy(key = k)
+        is ExternalItem.Handoff -> copy(key = k)
     }
 }
 

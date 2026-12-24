@@ -160,10 +160,16 @@ class SettingsRepository @Inject constructor(
      * Approve in the review sheet, the only way a draft becomes a provider: [provider] (built from the draft
      * with the user's edits, [dev.locus.core.model.ProviderDrafts.approved]) is saved exactly as the provider
      * editor saves one the user added, its address confirmed and sealed, and the draft goes in the same
-     * write. [apiKey] and [headerValues] go to the vault. False when the draft is gone (discarded, or dropped
+     * write. [apiKey], [headerValues] and [fieldValues] go to the vault. False when the draft is gone (discarded, or dropped
      * because the settings were changed outside Locus): nothing is saved then.
      */
-    suspend fun approveProviderDraft(draftId: String, provider: ProviderConfig, apiKey: String?, headerValues: Map<String, String> = emptyMap()): Boolean {
+    suspend fun approveProviderDraft(
+        draftId: String,
+        provider: ProviderConfig,
+        apiKey: String?,
+        headerValues: Map<String, String> = emptyMap(),
+        fieldValues: Map<String, String> = emptyMap(),
+    ): Boolean {
         val cleaned = provider.copy(network = NetworkSecretEdits.sanitize(provider.network), addressUnconfirmed = false)
         var found = false
         store.updateData { s ->
@@ -178,7 +184,7 @@ class SettingsRepository @Inject constructor(
         }
         if (!found) return false
         if (!apiKey.isNullOrBlank()) secrets.put(SecretStore.providerKey(cleaned.id), apiKey.trim())
-        NetworkSecretEdits(headerValues = headerValues).apply(secrets, cleaned.id, null, cleaned.network)
+        NetworkSecretEdits(headerValues = headerValues, fieldValues = fieldValues).apply(secrets, cleaned.id, null, cleaned.network)
         return true
     }
 

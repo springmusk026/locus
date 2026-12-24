@@ -227,6 +227,44 @@ class KeptSessionTest {
     }
 
     @Test
+    fun `a chat that goes on elsewhere stops its running turn, and the machine says nothing is left`() = runBlocking {
+        val first = server()
+        val s = started(first)
+        val pid = agentPid()
+        assertTrue(s.move.stop())
+        assertFalse(alive(pid))
+        assertEquals(emptyList(), folders())
+        assertEquals(0, runs.orphans("h1").size)
+        assertFalse(s.state.value.working)
+        // Until the move is over nothing here starts it again; when it failed, the chat works as before.
+        s.connect()
+        assertIs<ExternalPhase.Offline>(s.state.value.phase)
+        s.move.ended()
+        s.connect()
+        s.until("ready") { it.phase == ExternalPhase.Ready }
+        s.dispose()
+    }
+
+    @Test
+    fun `a chat whose machine can't be reached says it can't tell, and the agent is stopped at the next contact`() = runBlocking {
+        val first = server()
+        val s = started(first)
+        val pid = agentPid()
+        first.close()
+        s.until("away") { it.away }
+        assertTrue(runCatching { s.move.stop() }.exceptionOrNull() is Exception)
+        assertTrue(alive(pid))
+        assertEquals(1, runs.orphans("h1").size)
+        server(first.port)
+        val other = session()
+        other.connect()
+        other.until("ready") { it.phase == ExternalPhase.Ready }
+        assertFalse(alive(pid))
+        other.dispose()
+        s.dispose()
+    }
+
+    @Test
     fun `Off, and a machine without mkfifo, run the agent as before`() = runBlocking {
         val first = server()
         trust(first)
