@@ -251,10 +251,53 @@ class MachineAgentsTest {
                 external.signIns.cancel()
                 confirm.countDown()
                 put("go", "")
-                withTimeout(LIMIT) { external.signIns.current.first { it?.phase == AgentSignIn.Phase.Cancelled } }
+                assertFalse(cancelled().mayStillRun)
                 ended(pid)
             } finally {
                 confirm.countDown()
+            }
+        }
+    }
+
+    private suspend fun cancelled(): AgentSignIn = withTimeout(LIMIT) { external.signIns.current.first { it?.phase == AgentSignIn.Phase.Cancelled }!! }
+
+    @Test
+    fun `a cancelled sign-in the machine never told about may still run`() = runBlocking {
+        trusted()
+        holdOutput()
+        external.signIns.start(fake(check = null, login = AgentLogin(CHILD, "")), machines.login("h1", null))
+        val pid = child()
+        try {
+            external.signIns.cancel()
+            assertTrue(cancelled().mayStillRun)
+        } finally {
+            put("go", "")
+            ProcessHandle.of(pid).ifPresent { it.destroyForcibly() }
+        }
+    }
+
+    @Test
+    fun `a cancelled sign-in the machine doesn't stop may still run, confirmed started or not`() = runBlocking {
+        for (confirmed in listOf(true, false)) {
+            server?.close()
+            trusted()
+            File(home, "child").delete()
+            val confirm = CountDownLatch(if (confirmed) 0 else 1)
+            val login = "sh -c 'echo https://example.com/login; echo \$\$ > ~/child; exec sleep 300'"
+            server!!.onStarted = { confirm.await() }
+            external.signIns.start(fake(check = null, login = AgentLogin(login, "")), machines.login("h1", null))
+            val pid = child()
+            try {
+                // Its link shows only once Locus has the login to stop.
+                if (confirmed) withTimeout(LIMIT) { external.signIns.current.first { it?.phase == AgentSignIn.Phase.Waiting } }
+                server!!.refusing = true
+                external.signIns.cancel()
+                confirm.countDown()
+                assertTrue(cancelled().mayStillRun, "confirmed: $confirmed")
+                assertTrue(ProcessHandle.of(pid).isPresent)
+            } finally {
+                confirm.countDown()
+                ProcessHandle.of(pid).ifPresent { it.destroyForcibly() }
             }
         }
     }

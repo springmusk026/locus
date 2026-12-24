@@ -42,7 +42,10 @@ class TestSshServer(
         keyPairProvider = SimpleGeneratorHostKeyProvider(File(keyDir, "hostkey.ser").toPath())
         passwordAuthenticator = PasswordAuthenticator { user, password, _ -> user == USER && (keyless || password == PASSWORD) }
         publicKey?.let { expected -> publickeyAuthenticator = PublickeyAuthenticator { user, key, _ -> user == USER && key == expected } }
-        commandFactory = CommandFactory { _, command -> HostCommand(command) }
+        commandFactory = CommandFactory { _, command ->
+            if (refusing) throw java.io.IOException("refused by the test")
+            HostCommand(command)
+        }
         subsystemFactories = listOf(SftpSubsystemFactory.Builder().build())
         fileSystemFactory = NativeFileSystemFactory().apply { usersHomeDir = home.parentFile.path }
         start()
@@ -107,6 +110,9 @@ class TestSshServer(
 
     /** Called with each command once its program started, before the client hears that it did. */
     @Volatile var onStarted: (command: String) -> Unit = {}
+
+    /** From now on no command is run: each request for one is refused, while what runs goes on. */
+    @Volatile var refusing = false
 
     companion object {
         const val USER = "builder"
