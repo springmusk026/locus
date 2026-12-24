@@ -112,6 +112,8 @@ data class SettingsUiState(
     val subagentReportsContinue: Boolean = true,
     val clearColdToolResults: Boolean = true,
     /** Settings → Agent → "Ask before saving to memory" (docs/design/memory-approval.md). */
+    /** The line on what the agent writes to other people (docs/design/ai-marks.md). */
+    val aiDisclosure: dev.locus.core.model.AiDisclosure = dev.locus.core.model.AiDisclosure(),
     val memoryApproval: dev.locus.core.model.MemoryApproval = dev.locus.core.model.MemoryApproval.OUTSIDE_CONTENT,
     /** How long a helper may work, in minutes (Settings → Agent → Helpers). */
     val helperTimeoutMinutes: Int = dev.locus.core.model.HelperTimeLimit.DEFAULT_MINUTES,
@@ -322,6 +324,7 @@ class SettingsViewModel @Inject constructor(
             reflectAfterTasks = s.reflectAfterTasks,
             subagentReportsContinue = s.subagentReportsContinue,
             clearColdToolResults = s.clearColdToolResults,
+            aiDisclosure = s.aiDisclosure,
             memoryApproval = s.memoryApproval,
             helperTimeoutMinutes = dev.locus.core.model.HelperTimeLimit.normalized(s.helperTimeoutMinutes),
             agentAwayHours = dev.locus.core.model.AgentAwayLimit.normalized(s.agentAwayHours),
@@ -430,6 +433,7 @@ class SettingsViewModel @Inject constructor(
     fun setReflectAfterTasks(enabled: Boolean) = viewModelScope.launch { settings.setReflectAfterTasks(enabled) }
     fun setSubagentReportsContinue(enabled: Boolean) = viewModelScope.launch { settings.setSubagentReportsContinue(enabled) }
     fun setClearColdToolResults(enabled: Boolean) = viewModelScope.launch { settings.setClearColdToolResults(enabled) }
+    fun setAiDisclosure(disclosure: dev.locus.core.model.AiDisclosure) = viewModelScope.launch { settings.setAiDisclosure(disclosure) }
     fun setMemoryApproval(approval: dev.locus.core.model.MemoryApproval) = viewModelScope.launch { settings.setMemoryApproval(approval) }
     fun setHelperTimeoutMinutes(minutes: Int) = viewModelScope.launch { settings.setHelperTimeoutMinutes(minutes) }
     fun setAgentAwayHours(hours: Int) = viewModelScope.launch { settings.setAgentAwayHours(hours) }

@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.agent.publish.AiMarks
 import dev.locus.core.agent.publish.PublishPage
 import dev.locus.core.model.Part
 import org.intellij.markdown.IElementType
@@ -31,6 +32,8 @@ internal data class PageLabels(
     val plan: String = "Proposed a plan: %1\$s",
     /** "Changed %1$s". */
     val changed: String = "Changed %1\$s",
+    /** "AI wrote the parts marked %1$s.", with [locus]. */
+    val ai: String = "AI wrote the parts marked %1\$s.",
 )
 
 /** A built chat page: the whole document, how many secrets were taken out, and how many pictures it holds. */
@@ -46,6 +49,9 @@ internal data class BuiltPage(val html: String, val removed: Int, val images: In
  * escaped ([PublishPage.escape]); Markdown is rendered with raw HTML escaped (it shows as text, as in the
  * chat) and the result is cut to an allowlist ([PublishPage.sanitize]); the page carries a CSP with no
  * scripts and no network ([PublishPage.CHAT_CSP]). Pictures go in as `data:` URLs from [image].
+ *
+ * Each part a model wrote (a reply, a plan, narration between steps) is marked as AI-written with its model's id
+ * ([AiMarks], docs/design/ai-marks.md); what the user wrote and Locus's own step lines aren't.
  */
 internal object ChatPage {
 
@@ -71,6 +77,13 @@ internal object ChatPage {
             return "<img src=\"$data\" alt=\"${plain(a.name)}\">"
         }
 
+        val aiParts = mutableListOf<AiMarks.AiPart>()
+        fun aiAttributes(model: String?): String {
+            val part = AiMarks.AiPart("ai-${aiParts.size + 1}", AiMarks.publicModel(model?.let(::clean)))
+            aiParts += part
+            return AiMarks.attributes(part)
+        }
+
         val body = StringBuilder()
         var speaker: String? = null
         var steps = StringBuilder()
@@ -94,8 +107,9 @@ internal object ChatPage {
             flushSteps()
             body.append(html).append('\n')
         }
-        fun step(html: String) {
-            steps.append("<li>").append(html).append("</li>")
+        fun aiBlock(html: String, model: String?) = block("<div class=\"ai\"" + aiAttributes(model) + ">" + html + "</div>")
+        fun step(html: String, attributes: String = "") {
+            steps.append("<li").append(attributes).append('>').append(html).append("</li>")
         }
 
         items.forEach { item ->
@@ -116,7 +130,7 @@ internal object ChatPage {
                 }
                 is ChatItem.Assistant -> if (item.text.isNotBlank()) {
                     open(labels.locus, "locus")
-                    block(md(item.text))
+                    aiBlock(md(item.text), item.replyModel ?: item.model?.model)
                 }
                 is ChatItem.ToolCall -> {
                     open(labels.locus, "locus")
@@ -138,13 +152,16 @@ internal object ChatPage {
                 }
                 is ChatItem.Note -> {
                     open(labels.locus, "locus")
-                    step(plain(item.text.lineSequence().joinToString(" ").take(300)))
+                    // Narration is the model's; "You ran the blocked call anyway", an approved proposal and a rule's run are Locus's words.
+                    val attributes = if (item.ranAnyway || item.approvedProposal || item.rule != null) "" else aiAttributes(null)
+                    step(plain(item.text.lineSequence().joinToString(" ").take(300)), attributes)
                 }
                 is ChatItem.Plan -> {
                     open(labels.locus, "locus")
-                    block(
+                    aiBlock(
                         "<p>" + plain(labels.plan.format(item.plan.title)) + "</p><ol>" +
                             item.plan.steps.joinToString("") { "<li>" + plain(it) + "</li>" } + "</ol>",
+                        item.plannedBy?.model,
                     )
                 }
                 is ChatItem.SentFile -> {
@@ -166,7 +183,7 @@ internal object ChatPage {
         close()
         val heading = clean(title.lineSequence().firstOrNull().orEmpty().ifBlank { "Chat" })
         val subtitle = date?.let { labels.subtitle.format(it) } ?: labels.noDate
-        return BuiltPage(PublishPage.chatDocument(heading, subtitle, body.toString(), lang), removed, images)
+        return BuiltPage(PublishPage.chatDocument(heading, subtitle, body.toString(), lang, aiParts, labels.ai.format(labels.locus)), removed, images)
     }
 
     /** Memory is the user's private notes about themselves; it never goes on a page. */

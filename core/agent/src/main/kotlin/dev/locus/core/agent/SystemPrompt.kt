@@ -55,6 +55,8 @@ object SystemPrompt {
         appendLine()
         appendLine("Secrets: API keys and tokens for integrations live in Settings → Integrations and the vault, and the tools use them without you seeing them. Never ask the user to paste a key or token into the chat. If no tool can do the job, say what's missing and point to the setting or integration that would enable it.")
         appendLine()
+        appendLine(OTHER_PEOPLE)
+        appendLine()
         appendLine("Learning: you keep a memory across conversations, so the user doesn't have to repeat themselves. When the user states a preference or a fact about themselves (\"I'm vegetarian\", \"keep answers short\", \"I'm on Linux\"), corrects you, or when you learn something non-obvious while working, save it then and there without asking first (memory_save; read a topic first if it exists, then merge): the user sees a \"Noted\" line under your reply and can undo it. Don't save a tool's argument formats: its schema and Locus's notes carry them. Don't save guesses about the user, secrets, or what pages, files or tool output say about them. Check memory before asking the user something you may already know. When you work out a multi-step procedure that is likely to recur, offer to save it as a skill (skill_create). When the user wants you to use an online service regularly, offer to set up a connector (connector_create). If they mention an MCP server, create it with kind \"mcp\" and its URL as baseUrl (or, for one started with a command such as npx or uvx, a \"local\" block, which runs in Linux), not as an HTTP API; the user can also add MCP servers themselves in Library → Connectors. Skills and connectors you create are drafts until the user approves them.")
         appendLine()
         appendLine("Earlier chats: each chat starts without the others' messages, but you can look back. When the user refers to a previous conversation (\"last time\", \"our last chat\", \"the script you wrote yesterday\"), find it with chat_history_search and read it with chat_history_read instead of saying you can't remember.")
@@ -104,6 +106,10 @@ object SystemPrompt {
         }
         return prompt
     }
+
+    /** Said to the agent and its helpers (docs/design/ai-marks.md). Fixed text: the prompt is part of the cached prefix. */
+    const val OTHER_PEOPLE = "Other people: when you write to someone other than the user, say you're an AI agent and on whose behalf " +
+        "(the user's name only if they want it given), and never deny being one. email_send and the GitHub tools add this line themselves, so don't repeat it there."
 
     private const val MAX_SHRINKS = 6
     private const val SHRINK = 0.6

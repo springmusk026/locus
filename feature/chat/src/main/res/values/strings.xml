@@ -1986,6 +1986,7 @@
     <string name="chat_publish_page_memory">Memory isn\'t published.</string>
     <string name="chat_publish_page_plan">Proposed a plan: %1$s</string>
     <string name="chat_publish_page_changed">Changed %1$s</string>
+    <string name="chat_publish_page_ai">AI wrote the parts marked %1$s.</string>
     <string name="chat_publish_address_netlify" translatable="false">locus-….netlify.app</string>
     <string name="chat_publish_address_cloudflare" translatable="false">locus-….workers.dev</string>
     <string name="chat_publish_address_vercel" translatable="false">locus-….vercel.app</string>

@@ -356,6 +356,10 @@ class SettingsRepository @Inject constructor(
     /** Library → Memory → About you → "Pause learning" (docs/design/learning.md). */
     suspend fun setLearningPaused(paused: Boolean) = store.updateData { if (it.learningPaused == paused) it else it.copy(learningPaused = paused) }
 
+    /** Settings → Agent → "Say an AI agent wrote it" (docs/design/ai-marks.md). */
+    suspend fun setAiDisclosure(disclosure: dev.locus.core.model.AiDisclosure) =
+        store.updateData { it.copy(aiDisclosure = disclosure.copy(name = dev.locus.core.model.AiDisclosure.cleanName(disclosure.name))) }
+
     /** Settings → Agent → "Ask before saving to memory" (docs/design/memory-approval.md). Sealed with the permissions. */
     suspend fun setMemoryApproval(approval: dev.locus.core.model.MemoryApproval) = store.updateData { it.copy(memoryApproval = approval) }
 

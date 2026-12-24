@@ -92,6 +92,15 @@ class PromptBudgetTest {
     }
 
     @Test
+    fun `the agent and its helpers are told once to say they are an AI, in fixed words`() {
+        val prompt = SystemPrompt.build("", home.snapshot(), day)
+        assertEquals(2, prompt.split(SystemPrompt.OTHER_PEOPLE).size)
+        assertTrue(TokenEstimate.of(SystemPrompt.OTHER_PEOPLE) <= 80, "${TokenEstimate.of(SystemPrompt.OTHER_PEOPLE)} tokens")
+        val helper = dev.locus.core.agent.tools.SubagentPrompts.system(dev.locus.core.agent.tools.AgentProfile("x", "X", "", emptyList(), instructions = "Do it."))
+        assertEquals(2, helper.split(SystemPrompt.OTHER_PEOPLE).size)
+    }
+
+    @Test
     fun `unknown windows use the standard budget and large windows never exceed it`() {
         assertEquals(PromptBudget.STANDARD, PromptBudget.forWindow(null))
         assertEquals(PromptBudget.STANDARD.total, PromptBudget.forWindow(1_000_000).total)

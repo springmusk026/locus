@@ -124,6 +124,28 @@ class PublishFlowTest {
     }
 
     @Test
+    fun `an artifact is marked as AI-written only when a reply wrote it`() {
+        keys.value = setOf("integration-cloudflare")
+        val page = "<!doctype html><html><body><p>Chart</p></body></html>"
+        val artifact = Artifact(ArtifactKind.Html, page, "Chart")
+        val reply = ChatItem.Assistant("a", "Here:\n```html artifact\n$page\n```", replyModel = "gpt-5.2")
+        assertEquals(reply, replyOf(artifact, listOf(ChatItem.User("u", reply.text), reply)))
+        // The same page from a file the agent sent, or pasted by the user, may be the user's own.
+        assertEquals(null, replyOf(artifact, listOf(ChatItem.User("u", reply.text), ChatItem.Assistant("b", "Sent."))))
+        fun built(from: ChatItem.Assistant?): String {
+            val vm = viewModel()
+            vm.open(PublishSource.Page("c1", artifact, from), PageLabels())
+            vm.build()
+            vm.await(PublishStep.Preview)
+            return vm.ui.value.built!!.html
+        }
+        assertEquals(page, built(null))
+        val marked = built(reply)
+        assertTrue("TrainedAlgorithmicMediaDigitalSource" in marked && "Locus (gpt-5.2)" in marked, marked)
+        assertTrue(marked.endsWith("<body><p>Chart</p></body></html>"))
+    }
+
+    @Test
     fun `publishing from a locked chat asks for authentication first`() {
         val locked = AppLockStatus(settings = AppLockSettings(lockedChats = setOf("c1")), available = true)
         assertTrue(PublishPolicy.needsUnlock(locked, "c1"))

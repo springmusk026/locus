@@ -1,7 +1,12 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.agent.publish.AiMarks
 import dev.locus.core.agent.publish.PublishPage
 import dev.locus.core.model.Part
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
@@ -154,7 +159,55 @@ class ChatPageTest {
         assertTrue(html.startsWith("<!doctype html>"))
         assertTrue(PublishPage.CHAT_CSP in html)
         assertTrue("prefers-color-scheme:dark" in html)
-        assertFalse("<script" in html || "http://" in html || "src=\"https" in html)
+        // The one script element is a data block, which no browser runs; IPTC's identifier is the one http address.
+        assertEquals(listOf("<script type=\"application/ld+json\">"), Regex("<script[^>]*>").findAll(html).map { it.value }.toList())
+        assertFalse("http://" in html.replace(AiMarks.IPTC_AI, "") || "src=\"https" in html)
         assertTrue("<p class=\"who\">You</p>" in html && "<p class=\"who\">Locus</p>" in html)
+    }
+
+    @Test
+    fun `what a model wrote is marked with its model, what the user wrote is not`() {
+        val plan = ChatItem.Plan("p", dev.locus.core.model.ProposedPlan("Ship it", listOf("Test")), PlanStatus.Waiting, plannedBy = dev.locus.core.model.ModelRef("my-server", "qwen3"))
+        val items = listOf(
+            ChatItem.User("u", "My own words"),
+            ChatItem.Note("n", "Let me look"),
+            ChatItem.Note("r", "rm x", ranAnyway = true),
+            ChatItem.ToolCall("t", "run_command", """{"command":"ls"}""", null),
+            ChatItem.Assistant("a", "First </script><script>alert(1)</script> reply", replyModel = "gpt-5.2"),
+            plan,
+            ChatItem.User("u2", "Thanks"),
+            ChatItem.Assistant("b", "Second", replyModel = "http://llm.home.example/v1/secret-model"),
+        )
+        val html = build(items).html
+        // Each marked element: its id, its model and the start of what it holds.
+        val marked = Regex("<(?:div class=\"ai\"|li) id=\"(ai-\\d+)\" data-ai-generated=\"true\"(?: data-ai-model=\"([^\"]*)\")? data-digital-source-type=\"([^\"]*)\">([^\\n]*)")
+            .findAll(html).map { it.groupValues }.toList()
+        assertEquals(marked.size, Regex("data-ai-generated").findAll(html).count(), html)
+        assertEquals(listOf("", "gpt-5.2", "qwen3", ""), marked.map { it[2] })
+        assertTrue(marked.all { it[3] == AiMarks.IPTC_AI })
+        listOf("Let me look</li>", "First &lt;/script&gt;&lt;script&gt;", "Proposed a plan: Ship it", "Second").forEachIndexed { i, text -> assertTrue(text in marked[i][4], marked[i][4]) }
+        // The user's turns, up to the end of their section, hold no mark; nor does the blocked call the user ran.
+        Regex("<section class=\"turn user\">.*?</section>", RegexOption.DOT_MATCHES_ALL).findAll(html).toList().let { turns ->
+            assertEquals(2, turns.size)
+            assertTrue(turns.none { "data-ai" in it.value })
+        }
+        assertTrue("<li>rm x</li>" in html, html)
+        assertFalse("llm.home.example" in html || "my-server" in html, html)
+
+        // The JSON-LD lists the same parts by id and says nothing about the page as a whole.
+        val data = Json.parseToJsonElement(Regex("<script type=\"application/ld\\+json\">(.*?)</script>").findAll(html).single().groupValues[1]).jsonObject
+        assertEquals("Conversation", data["@type"]!!.jsonPrimitive.content)
+        assertFalse("digitalSourceType" in data)
+        val parts = data["hasPart"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(marked.map { "#" + it[1] }, parts.map { it["@id"]!!.jsonPrimitive.content })
+        assertTrue(parts.all { it["digitalSourceType"]!!.jsonPrimitive.content == AiMarks.SCHEMA_AI })
+        assertTrue(AiMarks.GENERATOR_META in html)
+        assertTrue("AI wrote the parts marked Locus." in html.substringAfter("<header>").substringBefore("</header>"))
+    }
+
+    @Test
+    fun `a page with nothing an AI wrote says nothing about AI`() {
+        val html = build(listOf(ChatItem.User("u", "Only me"))).html
+        assertFalse("ld+json" in html || "data-ai" in html || "AI wrote" in html, html)
     }
 }
