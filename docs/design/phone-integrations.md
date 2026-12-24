@@ -5,6 +5,7 @@ Status: unreleased, *not yet tried on the phone*. Builds on the read-only integr
 Code:
 - Calendar: `core/data/.../device/CalendarWriteTools.kt` (tools, parsing, the one-calendar rule), `AndroidCalendar.kt` (CalendarContract), `AndroidPhone.calendarWriteAccess` and `PhoneRequest.Permissions` (the rationale and Android's prompt), `PhoneRequestHost` in `app/.../MainActivity.kt`.
 - Reminders: `core/data/.../device/Reminders.kt` (store, tools), `AndroidReminders.kt` (AlarmManager, the notification, `ReminderReceiver`), `RemindersUi.kt` in feature/tasks.
+- Timers and alarms: `core/data/.../device/ClockTools.kt` (tools, bounds, results), `PhoneIntents.clock` and `openClock`, `IntentLauncher.askClock`; `ClockTools` in core/model (names); `ClockStepUi.kt` and `voice/VoiceClock.kt` in feature/chat.
 - Hand-offs: `core/data/.../device/PhoneHandoffTools.kt`, `PhoneIntents.kt`.
 - Settings → Phone: `feature/settings/.../PhoneSettings.kt`. Its Text selection section turns Locus's entry in other apps' text-selection menu on or off ([everyday tools](everyday-tools.md)).
 - Approval card fields: `Tool.preview` and `ApprovalPreview` (core/agent), `ApprovalPreviewRows` in `feature/chat/.../ChatScreen.kt`. "This calendar": `Tool.rememberScope`, `ApprovalMemory.matchScope`, `ApprovalScopeKind.CALENDAR`.
@@ -92,6 +93,48 @@ Status: built 2026-12-08. Roadmap: "Repeating reminders" under "From the coding 
 - **Save as:** `ACTION_CREATE_DOCUMENT` through `PhoneRequests` (on screen only), then the file is copied to the picked document. It never overwrites; the result names the file the provider created. Default Allow because the system picker is the confirmation (as `device_*` hand-offs are), and taint still asks in a tainted run.
 - **Clipboard:** the text goes through `SecretScrubber` with the vault's values (as chat history and long outputs do), so vault secrets and credential-looking tokens become `[secret]`, and the result tells the agent when something was removed. The clip is always flagged sensitive (`EXTRA_IS_SENSITIVE` on 33+, the plain key before), so Android's copy preview and keyboards don't show it; Locus shows no toast of its own. It's OUTWARD because any app can paste it, so a tainted run asks (a copied link is a paste-jacking vector). There is no clipboard read tool: that would read other apps' data.
 
+## Timers and alarms
+
+Status: unreleased (#840), *not yet tried on a phone*. Tests: `ClockToolsTest` (the approval rule through the real agent loop, bounds, results), `ProposalApprovalTest`, `PhoneAndroidTest` (the intents), `VoiceSessionTest`. Renders: `clock-step-*`.
+
+`device_timer(seconds, label?)` and `device_alarm(hour, minute, label?, days?)` used to open the Clock app filled in, and the user started it there. Now Clock is asked to start without its own screen (`EXTRA_SKIP_UI = true`), so that question moves into Locus.
+
+**What Android promises** (read 2026-12-24)
+- [AlarmClock](https://developer.android.com/reference/android/provider/AlarmClock): EXTRA_SKIP_UI, "If true, the application is asked to bypass any intermediate UI." EXTRA_LENGTH "ranges from 1 to 86400 (24 hours)", EXTRA_HOUR 0 to 23, EXTRA_MINUTES 0 to 59. The page names no result. [Common intents](https://developer.android.com/guide/components/intents-common) words it more strongly ("the app must bypass any confirmation UI") and asks for the `SET_ALARM` permission, which Locus already declares. It is a normal permission, with no prompt ([Manifest.permission](https://developer.android.com/reference/android/Manifest.permission#SET_ALARM)).
+- [Android's own open-source Clock](https://android.googlesource.com/platform/packages/apps/DeskClock/+/refs/heads/main/src/com/android/deskclock/HandleApiCalls.kt) starts the timer or sets the alarm from an activity with no display and opens a screen only without the flag. An alarm that doesn't repeat is deleted after it rang when the flag is set. Google's and Samsung's Clock are closed source: what they do is for the phone checklist.
+- [Background starts](https://developer.android.com/guide/components/activities/background-starts): since Android 10 an app needs a visible window (or a listed exception) to start another app's activity; a foreground service isn't among the exceptions. So Locus asks Clock only while it is on screen, and says so otherwise. Android 8 and 9 have no such limit, but the rule is the same there. The page lists changes for Android 14 to 17 to pending intents, not to a start from a visible app.
+- Starting an activity needs no `<queries>` entry ([package visibility](https://developer.android.com/training/package-visibility/automatic)).
+
+**Who is asked**
+
+| Where the call comes from | What happens | By which mechanism |
+|---|---|---|
+| The user's own chat | Runs at once | Default Allow |
+| A chat that has read outside content (web, mail, connectors, command output, another app's request) | Asks | [Taint](taint.md): both tools are `OUTWARD` |
+| A helper | Asks, whatever the tool's setting short of Deny | `mustConfirmText`, from `ToolCallContext.depth` |
+| A scheduled or event-triggered run | Becomes a proposal in [Needs you](needs-you.md) | `Proposals.TOOLS` |
+| A helper of such a run | Refused | Read-only, as every change there |
+
+The user's own Ask or Deny for the tool applies everywhere. Locus can't check that a call in a plain chat is what the user meant; it is what the model made of their words, with nothing else read. A proposed timer runs from the approval, and a proposed alarm is for the next time the clock shows that hour.
+
+What counts as outside content is taint's list, unchanged. A file read with `read_file`, one in a connected folder included, isn't on it.
+
+**What Locus says.** "Asked Clock for a timer of 10 minutes.", never that it is set or will ring, and the result tells the model the same. The step in the chat shows the length or time, that Android doesn't tell Locus whether Clock set it, and **Open Clock** (`ACTION_SHOW_TIMERS`, `ACTION_SHOW_ALARMS`).
+
+**When it doesn't go quietly.** A Clock that shows its screen anyway is finished there, as before, and voice mode goes on once Locus is back in front ([voice mode](voice-mode.md#exiting-and-pausing)). With no clock app the call fails and says nothing was set. Values out of range (0 seconds, 40 hours, 24:00, "funday") are refused with why, before anyone is asked; they used to be bent into range.
+
+**Prompt cache.** The two descriptions and `days` change what's declared. Chats from before tool discovery declare every tool, so each of those misses its cache once after the update; discovery chats find these tools on demand and don't.
+
+**Phone checklist** (a Pixel and a Samsung)
+- [ ] In a new chat, "set a timer for ten minutes": it starts with no Clock screen and no tap. Open Clock shows it.
+- [ ] The same in voice mode: the reply is spoken and it listens again without a tap.
+- [ ] "Wake me at 7 on weekdays": the alarm is in Clock with those days.
+- [ ] If Clock shows its own screen: finish or leave it, go back to Locus; voice mode goes on by itself.
+- [ ] Ask Locus to read a web page, then for a timer: an approval card in Locus, and nothing starts before Allow.
+- [ ] Set Timer to Ask, then to Deny, in Settings → Permissions: both are respected.
+- [ ] A scheduled task that asks for a timer: a proposal in Needs you; Approve starts it.
+- [ ] "Set a timer for 40 hours": refused in plain words.
+
 ## Tool lists and the prompt cache
 
 All twelve phone integrations are in `DeviceIntegrations.ALL`, which is `ToolDiscovery.DISCOVERY_ONLY`:
@@ -114,7 +157,7 @@ No Play services, no new library, no network. The F-Droid metadata and the priva
 ## Not done
 
 - Editing or deleting a single occurrence of a repeating event (exceptions); the user does that in the calendar app.
-- `device_alarm` with `SKIP_UI`.
+- Cancelling, changing or listing timers and alarms: Android has intents for some of it, and none gives an answer.
 - Repeating reminders: yearly repeats, "the last day of the month" or "the second Tuesday" as rules, editing one time's text or hour (Skip next time and Snooze cover one time), and changing a reminder's time from the sheet.
 - A "created from outside content" line on reminders set in a tainted run.
 - Choosing a calendar per call: Locus writes to the one in Settings → Phone.

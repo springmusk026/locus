@@ -160,7 +160,8 @@ private val toolLabels: Map<String, ToolCall.() -> ToolLabelText> = buildMap {
 
     // The phone's own apps.
     on("device_calendar_event") { say(ToolPhrase.DRAFT_EVENT, arg("title")) }
-    on("device_alarm", "device_timer") { say(ToolPhrase.OPEN_CLOCK) }
+    on(ClockTools.TIMER) { say(ToolPhrase.ASK_CLOCK_TIMER) }
+    on(ClockTools.ALARM) { say(ToolPhrase.ASK_CLOCK_ALARM) }
     on("device_email") { say(ToolPhrase.DRAFT_EMAIL, arg("to")) }
     on("device_sms") { say(ToolPhrase.DRAFT_SMS, arg("to")) }
     on("device_dial") { say(ToolPhrase.OPEN_DIALER, arg("number")) }

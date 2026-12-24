@@ -458,6 +458,59 @@ class VoiceSessionTest {
         assertIs<VoicePhase.Listening>(s.phase.value)
     }
 
+    /** Clock, asked by Locus, showed its own screen: [asked] reaches voice mode before or after Locus leaves the screen. */
+    private fun coveredByClock(askedFirst: Boolean): VoiceSession {
+        val s = session()
+        s.onAgent(VoiceAgentView(replyKey = "r0"))
+        s.start()
+        s.heard("set a timer for ten minutes")
+        s.onAgent(VoiceAgentView(running = true, replyKey = "r0"))
+        val asked = VoiceAgentView(running = true, replyKey = "r0", clockAsked = "k1")
+        if (askedFirst) s.onAgent(asked)
+        clock += 500
+        s.inFront(false)
+        s.backgrounded()
+        assertIs<VoicePhase.Paused>(s.phase.value)
+        clock += 60_000
+        s.inFront(true)
+        if (!askedFirst) s.onAgent(asked)
+        return s
+    }
+
+    @Test
+    fun `after a Clock that showed its screen it goes on by itself and listens again`() {
+        for (askedFirst in listOf(true, false)) {
+            val s = coveredByClock(askedFirst)
+            assertIs<VoicePhase.Working>(s.phase.value, "$askedFirst")
+            s.onAgent(VoiceAgentView(replyKey = "r1", replyText = "I asked Clock for it.", clockAsked = "k1"))
+            assertEquals("I asked Clock for it.", mouth.lastText)
+            s.done()
+            assertEquals(VoicePhase.Listening("", ListenFor.MESSAGE), s.phase.value)
+        }
+    }
+
+    @Test
+    fun `leaving long after a timer, or before one asked with the person back, still waits for a tap`() {
+        val s = session()
+        s.onAgent(VoiceAgentView(clockAsked = "old"))
+        s.start()
+        // One already in the chat when voice mode opened isn't why it's left now.
+        s.inFront(false)
+        s.backgrounded()
+        s.inFront(true)
+        assertEquals(VoicePhase.Paused(VoiceWords().pausedBackground), s.phase.value)
+        // Back for a while and still paused: a task's timer doesn't turn the microphone on.
+        clock += 10_000
+        s.onAgent(VoiceAgentView(running = true, clockAsked = "k1"))
+        assertEquals(VoicePhase.Paused(VoiceWords().pausedBackground), s.phase.value)
+        s.tap()
+        clock += 10_000
+        s.inFront(false)
+        s.backgrounded()
+        s.inFront(true)
+        assertEquals(VoicePhase.Paused(VoiceWords().pausedBackground), s.phase.value)
+    }
+
     @Test
     fun `a call that ends while another app is in front waits for Locus to be in front`() {
         val s = session()

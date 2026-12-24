@@ -5,6 +5,8 @@ import android.content.res.Resources
 import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.model.ApprovalLineText
 import dev.locus.core.model.ApprovalPhrase
+import dev.locus.core.model.ApprovalValue
+import java.time.DayOfWeek
 import java.util.Locale
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,6 +68,24 @@ class ApprovalLinesResourcesTest {
         assertEquals("Commit all changes: “Fix it”", line.asString(english))
         val spanish = resources(Locale.forLanguageTag("es"))
         assertEquals("Hacer commit de todos los cambios: “Fix it”", line.asString(spanish))
+    }
+
+    @Test
+    fun aLengthAndDaysAreWordedInTheSameLanguage() {
+        val spanish = resources(Locale.forLanguageTag("es"))
+        val chinese = resources(Locale.forLanguageTag("zh-Hans-CN"))
+        for (seconds in listOf(1, 60, 600, 3_661, 5_400, 86_400)) {
+            val line = ApprovalLineText(ApprovalPhrase.ASK_CLOCK_TIMER, ApprovalValue.Length(seconds))
+            assertEquals(line.english, line.asString(english))
+        }
+        val timer = ApprovalLineText(ApprovalPhrase.ASK_CLOCK_TIMER, ApprovalValue.Length(600))
+        assertEquals("Ask Clock for a timer: 10 minutes", timer.english)
+        assertTrue("10 minutos" in timer.asString(spanish), timer.asString(spanish))
+        assertTrue("分钟" in timer.asString(chinese), timer.asString(chinese))
+        val alarm = ApprovalLineText(ApprovalPhrase.ASK_CLOCK_ALARM_DAYS, "07:00", ApprovalValue.Days(listOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)))
+        assertEquals("Ask Clock for an alarm at 07:00, every week on Mon, Wed", alarm.english)
+        assertEquals(alarm.english, alarm.asString(english))
+        assertTrue("周一、周三" in alarm.asString(chinese), alarm.asString(chinese))
     }
 
     @Test

@@ -72,6 +72,22 @@ class ProposalApprovalTest {
     }
 
     @Test
+    fun `a scheduled run's timer is proposed too, and a nonsense one is refused`() = runTest {
+        val g = TestGraph(backgroundScope, settings)
+        g.database.scheduledTaskDao.upsert(ScheduledTaskEntity("t", "Tea", "Start a timer", 60, true, 0, null, null, null))
+        g.script(
+            ScriptedProvider.toolCall("call-1", "device_timer", """{"seconds":600}"""),
+            ScriptedProvider.toolCall("call-2", "device_timer", """{"seconds":0}"""),
+            ScriptedProvider.text("I proposed a timer."),
+        )
+        ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets).run("t", "w1", runNow = false, stopReason = { 0 }, notify = { _, _, _ -> })
+        val p = g.proposals.get(g.database.proposalRows.single().id)!!
+        assertEquals("Ask Clock for a timer: 10 minutes", p.summary)
+        val decisions = g.conversations.history(p.conversationId).flatMap { it.toolResults }.map { it.decision }
+        assertEquals(listOf(ApprovalDecision.PROPOSED, ApprovalDecision.INVALID_INPUT), decisions)
+    }
+
+    @Test
     fun `approve runs it once, as the user's approval, and tells the run's chat`() = runTest {
         val f = proposed()
         val p = f.proposal()

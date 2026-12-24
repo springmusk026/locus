@@ -2,6 +2,7 @@ package dev.locus.feature.chat.voice
 
 import dev.locus.core.agent.tools.UserQuestion
 import dev.locus.core.data.agent.RunState
+import dev.locus.core.model.Part
 import dev.locus.feature.chat.ChatItem
 import dev.locus.feature.chat.ChatUiState
 import org.junit.Test
@@ -27,6 +28,15 @@ class VoiceViewTest {
         assertEquals("a2", view.replyKey)
         assertEquals("Second", view.replyText)
         assertNull(view.question)
+    }
+
+    @Test
+    fun `the latest timer or alarm Clock was handed is named, not one that failed`() {
+        fun step(key: String, name: String, error: Boolean = false) =
+            ChatItem.ToolCall(key, name, "{}", Part.ToolResult(key, name, "x", isError = error))
+        val asked = listOf(step("k1", "device_timer"), step("k2", "device_alarm"), step("k3", "device_timer", error = true), step("k4", "device_share"))
+        assertEquals("k2", voiceView(ChatUiState(items = asked)).clockAsked)
+        assertNull(voiceView(ChatUiState(items = listOf(ChatItem.ToolCall("k5", "device_timer", "{}", null)))).clockAsked)
     }
 
     @Test

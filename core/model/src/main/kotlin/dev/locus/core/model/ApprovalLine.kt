@@ -18,13 +18,37 @@ data class ApprovalLineText(val phrase: ApprovalPhrase, val args: List<Any>, val
     val english: String get() {
         val template = if (phrase.englishOne != null && count == 1) phrase.englishOne else phrase.english
         if (args.isEmpty()) return template
-        val values = args.map { if (it is ApprovalLineText) it.english else it }.toTypedArray()
+        val values = args.map {
+            when (it) {
+                is ApprovalLineText -> it.english
+                is ApprovalValue -> it.english
+                else -> it
+            }
+        }.toTypedArray()
         return String.format(Locale.ROOT, template, *values)
     }
 
     companion object {
         /** A plural phrase: [count] picks the form and is one of the [args]. */
         fun counted(phrase: ApprovalPhrase, count: Int, vararg args: Any) = ApprovalLineText(phrase, args.toList(), count = count)
+    }
+}
+
+/** A value in an approval line that each language writes its own way; [english] is how the audit log has it. */
+sealed interface ApprovalValue {
+    val english: String
+
+    /** A length of time: "1 hour, 30 minutes". */
+    data class Length(val seconds: Int) : ApprovalValue {
+        override val english: String
+            get() = listOf(seconds / 3600 to "hour", seconds % 3600 / 60 to "minute", seconds % 60 to "second")
+                .filter { (n, unit) -> n > 0 || (seconds == 0 && unit == "second") }
+                .joinToString(", ") { (n, unit) -> if (n == 1) "1 $unit" else "$n ${unit}s" }
+    }
+
+    /** Days of the week: "Mon, Wed". */
+    data class Days(val days: List<java.time.DayOfWeek>) : ApprovalValue {
+        override val english: String get() = days.joinToString(", ") { it.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH) }
     }
 }
 
@@ -127,6 +151,9 @@ enum class ApprovalPhrase(val english: String, val englishOne: String? = null) {
     CHANGE_EVENT("Change a calendar event"),
     DELETE_EVENT("Delete a calendar event"),
     CANCEL_REMINDER("Cancel a reminder"),
+    ASK_CLOCK_TIMER("Ask Clock for a timer: %1\$s"),
+    ASK_CLOCK_ALARM("Ask Clock for an alarm at %1\$s"),
+    ASK_CLOCK_ALARM_DAYS("Ask Clock for an alarm at %1\$s, every week on %2\$s"),
 
     // Why a call asks (the card's lines under the call's own line), in English as AgentLoop joins them.
     // Taint (core/agent Taint): who the run read, then why this call needs a person.
@@ -172,6 +199,7 @@ enum class ApprovalPhrase(val english: String, val englishOne: String? = null) {
     REASON_PAGES_DEPLOY("This builds and deploys the Cloudflare Pages project."),
     REASON_CALENDAR_INVITES("Invites %1\$s: the calendar's server emails each of them an invitation."),
     REASON_CALENDAR_DELETE("Deleting an event always needs your confirmation; it's removed on the calendar's server too."),
+    REASON_CLOCK_HELPER("A helper wants this, not you in this chat, and Clock starts it without asking you."),
     REASON_BROWSER_LONG_QUERY("This address carries a lot of data in it."),
     REASON_BROWSER_UPLOAD("Uploads %1\$s to %2\$s."),
 

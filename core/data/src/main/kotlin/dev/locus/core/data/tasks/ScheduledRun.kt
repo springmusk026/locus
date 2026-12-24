@@ -587,8 +587,8 @@ private fun outcomeOf(run: BackgroundRun?, budget: Duration): Pair<TaskRunOutcom
 internal fun prompt(text: String, fromEvent: Boolean = false, news: Boolean = false) =
     "$text${ScheduledRun.RUN_NOTE}" +
         (if (fromEvent) ", started by the event described in the note below" else "") +
-        ". You can open and read web pages, files and connectors, but not click or type. Sending an email, adding a calendar event " +
-        "or writing a file isn't done now: Locus records it as a proposal the user approves later. Reply with a short plain-text " +
+        ". You can open and read web pages, files and connectors, but not click or type. Sending an email, adding a calendar event, " +
+        "writing a file or setting a timer or alarm isn't done now: Locus records it as a proposal the user approves later. Reply with a short plain-text " +
         "summary the user will see in a notification, including anything you proposed." +
         (if (news) " ${ScheduledRun.NO_NEWS_INSTRUCTION}" else "") + ")"
 

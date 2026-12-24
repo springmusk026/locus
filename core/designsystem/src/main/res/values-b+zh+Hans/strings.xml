@@ -122,6 +122,9 @@
     <string name="designsystem_approval_change_event">更改一个日程</string>
     <string name="designsystem_approval_delete_event">删除一个日程</string>
     <string name="designsystem_approval_cancel_reminder">取消一个提醒</string>
+    <string name="designsystem_approval_ask_clock_timer">请时钟启动计时器：%1$s</string>
+    <string name="designsystem_approval_ask_clock_alarm">请时钟设置 %1$s 的闹钟</string>
+    <string name="designsystem_approval_ask_clock_alarm_days">请时钟设置 %1$s 的闹钟，每周重复：%2$s</string>
     <string name="designsystem_tool_move_past">已移动 %1$s → %2$s</string>
     <string name="designsystem_tool_move_present">移动 %1$s → %2$s</string>
     <string name="designsystem_tool_copy_past">已复制 %1$s → %2$s</string>
@@ -238,8 +241,10 @@
     <string name="designsystem_tool_draft_task_present">起草任务“%1$s”，供你审阅</string>
     <string name="designsystem_tool_draft_event_past">已起草日程“%1$s”</string>
     <string name="designsystem_tool_draft_event_present">起草日程“%1$s”</string>
-    <string name="designsystem_tool_open_clock_past">已打开时钟</string>
-    <string name="designsystem_tool_open_clock_present">打开时钟</string>
+    <string name="designsystem_tool_ask_clock_timer_past">已请时钟启动计时器</string>
+    <string name="designsystem_tool_ask_clock_timer_present">请时钟启动计时器</string>
+    <string name="designsystem_tool_ask_clock_alarm_past">已请时钟设置闹钟</string>
+    <string name="designsystem_tool_ask_clock_alarm_present">请时钟设置闹钟</string>
     <string name="designsystem_tool_draft_email_past">已起草发给 %1$s 的邮件</string>
     <string name="designsystem_tool_draft_email_present">起草发给 %1$s 的邮件</string>
     <string name="designsystem_tool_draft_sms_past">已起草发给 %1$s 的短信</string>
@@ -787,6 +792,7 @@
     <string name="designsystem_approval_reason_pages_deploy">此操作会构建并部署 Cloudflare Pages 项目。</string>
     <string name="designsystem_approval_reason_calendar_invites">邀请 %1$s：日历服务器会给每个人发送邀请邮件。</string>
     <string name="designsystem_approval_reason_calendar_delete">删除日程总是需要你确认；它也会从日历服务器上删除。</string>
+    <string name="designsystem_approval_reason_clock_helper">这是助手提出的，不是你在此对话中要求的，而且时钟会直接启动，不再询问你。</string>
     <string name="designsystem_approval_reason_browser_long_query">这个地址里携带了大量数据。</string>
     <string name="designsystem_approval_reason_browser_upload">将 %1$s 上传到 %2$s。</string>
     <string name="designsystem_approval_row_calendar">日历</string>

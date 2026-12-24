@@ -1,5 +1,6 @@
 package dev.locus.core.agent
 
+import dev.locus.core.model.ClockTools
 import dev.locus.core.model.DeviceIntegrations
 
 /**
@@ -13,14 +14,16 @@ object Proposals {
      * full on the card before it happens, and none of them spends money or drives a screen:
      * - `email_send`: a mail from the agent's own mailbox (it always asks in a chat too);
      * - `calendar_create`: a new event in the one calendar the user lets Locus change;
-     * - `write_file`: a file in the workspace (never a connected folder of the user's own files, see [Tool.asksFirst]).
+     * - `write_file`: a file in the workspace (never a connected folder of the user's own files, see [Tool.asksFirst]);
+     * - `device_timer` and `device_alarm`: Clock starts them without a screen of its own, so this card is the question.
+     *   A timer runs from the approval, and an alarm is for the next time the clock shows that hour.
      *
      * Not on it: payments and anything in the browser, shell commands, SSH, deploys, deletes, edits of existing
      * files (Locus forgets after a restart which files a chat has read, so an approved edit would fail), memory
-     * and skills, and the phone hand-offs, which need the user's screen anyway. `notify_me` isn't here because
+     * and skills, and the other phone hand-offs, which need the user's screen anyway. `notify_me` isn't here because
      * a background run may already use it: it only reaches the user.
      */
-    val TOOLS: Set<String> = setOf("email_send", DeviceIntegrations.CALENDAR_CREATE, "write_file")
+    val TOOLS: Set<String> = setOf("email_send", DeviceIntegrations.CALENDAR_CREATE, "write_file") + ClockTools.ALL
 
     /** How long a proposal can be approved; after that it shows as expired and never runs. */
     const val EXPIRY_MS: Long = 7L * 24 * 60 * 60 * 1000
