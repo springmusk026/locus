@@ -175,7 +175,8 @@ the full table). Compose UI is most of what's uncovered in the feature modules.
   following the SQL in `Daos.kt`), `InMemoryDataStore`, `TestContext` (a Context that only answers
   for directories), and `TestGraph`, which wires the real repositories, runner and tool catalog as
   Hilt does, over those doubles and a Ktor `MockEngine`. `ScriptedProvider` answers chat requests
-  with canned streams, so a test can run a whole agent turn.
+  with canned streams, so a test can run a whole agent turn. `Steps`, `everyStep` and `TestProcess` stop
+  work at each of its writes and start the app again (see [below](#stopped-at-every-step)).
 - **View models**: a test with `MainDispatcherRule` hands every view model it builds to `main.own(...)`
   (or to a `ViewModelHost` it clears itself). A view model's `viewModelScope` runs on Main, and work
   it sent to a real thread (a `withContext(io)`, a `flowOn`) resumes on Main when it ends; if that
@@ -204,6 +205,56 @@ the full table). Compose UI is most of what's uncovered in the feature modules.
 - HTTP is always a `MockEngine`; no test reaches the network. (The exception is `:bench`, whose
   tests use a real HTTP client against loopback fixture servers and a scripted fake model; see
   [benchmarks](benchmarks/README.md). It also runs SSH end to end against an in-process server.)
+
+## Stopped at every step
+
+Android can kill Locus, the user can press Stop, and the disk can fill up between any two writes. Tests
+that pick one moment by hand miss the others, so these stop the work at every one (#873):
+
+| Test | Work stopped |
+|---|---|
+| `RunStoppedAtEveryStepTest` (`:core:data`) | an agent run with three tool calls, and the repair at the next start |
+| `QueuedMessageStoppedAtEveryStepTest` (`:core:data`) | a message sent while the run works, and while its last reply comes in |
+| `DeleteStoppedAtEveryStepTest` (`:core:data`) | the delete of a chat with a helper, tracked changes, approvals and a waiting message, idle and running |
+| `StagedDeleteStoppedAtEveryStepTest` (`:feature:chat`) | a delete from the chat list with its undo window, with and without Undo |
+
+After every stop they check that no tool call ran twice, no message is lost or doubled, each call has one
+true answer, the chat isn't shown running, nothing is half deleted, and Continue finishes the task.
+
+Two things are allowed, because nothing could keep them: a message is lost when the process dies before it
+was first written, and a task's record stays open when writing its end fails, until the next start closes it.
+
+**How it works.** `everyStep` (`:core:testing`) runs the work with a `Steps` that stops at write 1, then 2,
+and so on until the work ends undisturbed, once for each `Stop`: `KILLED` (the process dies before the
+write; not even a `finally` runs), `CANCELLED` and `CANCELLED_AFTER` (the user stops it just before or just
+after the write), and `FAILED` (the write fails, the ones after it work). `TestProcess` is one process of
+the app over a folder. When it dies, the folder is copied at that moment, and the next `TestProcess`
+starts on the copy with the app's own start-up repair; the tests repair nothing themselves.
+
+**What a step is.** One call of a DAO method that writes, one changed DataStore value, or one file: a
+workspace file a tool writes, the queued messages, the staged deletes, a draft.
+
+- `Steps.watch` wraps each DAO's interface. Calls a DAO's own `@Transaction` method makes don't come
+  through the wrapper, so such a method is one step. That matches SQLite, which keeps all of a transaction
+  or none. `RoomFile` watches the SQL below Room and fails the test when a write wasn't counted, or when
+  one DAO call wrote in more than one transaction.
+- `:core:data` uses the real Room database in a file. `:feature:chat` has no desktop SQLite on its test
+  classpath, so its test keeps `FakeDatabase` across the restart in place of the disk; the delete's SQL is
+  stopped in `:core:data`.
+- Killing a process here doesn't cut a write in half or lose what the system hadn't flushed yet. SQLite's
+  journal and the write-then-rename of the files are trusted for that.
+
+**When one fails**, the message names the way, the number and the write:
+
+    - CANCELLED at step 4, MessageDao.insertAsLeafIfChat (after ...). Again: everyStep(only = Stop.CANCELLED to 4)
+
+Pass that `only` to the test's `everyStep` call to run just that stop, under a debugger if needed. Take it
+out afterwards: a test with `only` left in fails even when the stop passes. A test also fails when there was
+nothing to stop, or when a write named in `expected` never came.
+
+**Adding one.** Build the work on a `TestProcess`, call `steps.arm()` when the part to stop begins, then
+`end()` and a new `TestProcess` on the result, and check. A write that isn't a DAO's or a DataStore's goes
+through `steps.file` (or `steps.background` when the app hands it to another thread).
 
 ## Benchmarks
 

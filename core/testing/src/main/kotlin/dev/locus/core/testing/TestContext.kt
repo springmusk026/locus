@@ -26,6 +26,7 @@ class TestContext(val root: File) : ContextWrapper(null) {
     override fun getFilesDir(): File = files
     override fun getCacheDir(): File = cache
     override fun getNoBackupFilesDir(): File = File(root, "no-backup").apply { mkdirs() }
+    override fun getDatabasePath(name: String): File = File(name).takeIf { it.isAbsolute } ?: File(File(root, "databases").apply { mkdirs() }, name)
     override fun getApplicationInfo(): ApplicationInfo = info
     override fun getApplicationContext(): Context = this
     override fun getPackageName(): String = "dev.locus.test"

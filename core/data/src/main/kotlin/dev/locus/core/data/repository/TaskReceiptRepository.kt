@@ -93,10 +93,13 @@ class TaskReceiptRepository @Inject constructor(
 ) {
     internal var clock: () -> Long = System::currentTimeMillis
 
-    /** Opens a record for a task starting now in [conversationId]; null if it couldn't be written. */
+    /**
+     * Opens a record for a task starting now in [conversationId]; null if it couldn't be written. A Stop as it's written
+     * still gives the caller its id: without it nobody would close the record before the next start (#873).
+     */
     suspend fun begin(conversationId: String): String? = guarded {
         val id = UUID.randomUUID().toString()
-        runs.insert(TaskRunEntity(id, conversationId, clock()))
+        withContext(NonCancellable) { runs.insert(TaskRunEntity(id, conversationId, clock())) }
         id
     }
 

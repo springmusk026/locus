@@ -93,7 +93,16 @@ class TestGraph(
     realEngine: (() -> HttpClientEngine)? = null,
     /** The database; another graph's, to start over the same storage. */
     val database: FakeDatabase = FakeDatabase(),
+    /**
+     * Counts this graph's writes and stops them at one ([Steps], docs/TESTING.md, "Stopped at every step"): every DAO
+     * and [settingsStore] go through it. Null: nothing is counted.
+     */
+    steps: Steps? = null,
+    /** The DAOs the graph runs on, when they aren't [database]'s: the real ones over a file ([RoomFile]). [database] is unused then. */
+    storage: LocusDaos = database,
 ) {
+    private val daos: LocusDaos = steps?.watch(storage) ?: storage
+
     init {
         if (ownedRoots.remove(root)) scope.coroutineContext[Job]?.invokeOnCompletion { root.deleteRecursively() }
     }
@@ -131,7 +140,7 @@ class TestGraph(
     val httpClient = HttpClient(engine()) { expectSuccess = false }
 
     val context = TestContext(root)
-    val settingsStore = InMemoryDataStore(settings)
+    val settingsStore = InMemoryDataStore(settings, steps, "settings")
     val secretStore = InMemoryDataStore(emptyMap<String, String>())
     val secrets = SecretStore(secretStore)
 
@@ -169,11 +178,11 @@ class TestGraph(
     /** Which address each connector key was saved for, in the vault. */
     val keyOrigins = dev.locus.core.data.mcp.ConnectorKeyOrigins(secrets, home, io)
     /** The approved MCP tool definitions, in [settingsStore]. */
-    val mcpPins = dev.locus.core.data.mcp.McpToolPinStore(settingsStore, database.conversationDao)
+    val mcpPins = dev.locus.core.data.mcp.McpToolPinStore(settingsStore, daos.conversationDao)
     /** Pictures MCP servers returned, kept per chat and swept after deletes, in [context]'s files. */
     val connectorImages = dev.locus.core.data.mcp.ConnectorImages(
         File(context.filesDir, dev.locus.core.data.mcp.ConnectorImages.DIR),
-        dev.locus.core.data.mcp.KeptPictureRows.of(database.conversationDao, database.messageDao),
+        dev.locus.core.data.mcp.KeptPictureRows.of(daos.conversationDao, daos.messageDao),
     )
 
     /** Files and links MCP servers return, saved in [workspace]'s `inbox/connectors/`. */
@@ -193,7 +202,7 @@ class TestGraph(
         ),
     )
     val mcpPreference = McpPreference(home, secrets, settingsStore, mcp)
-    val projects = dev.locus.core.data.repository.ProjectRepository(database.projectDao, database.conversationDao, home, settingsRepository, workspace, io)
+    val projects = dev.locus.core.data.repository.ProjectRepository(daos.projectDao, daos.conversationDao, home, settingsRepository, workspace, io)
     /**
      * Whether a chat starting on a model is chat only. Null (the default): the app's own rule, from what
      * [directory] knows of the model. Tests set their own to start chats on a model that can't use tools.
@@ -204,15 +213,15 @@ class TestGraph(
     /** What browser steps' pages looked like (docs/design/browser.md, "The page as it was"), shared by the browser and the chats. */
     val browserPages = dev.locus.core.browser.BrowserPages(context)
     val conversations = ConversationRepository(
-        database.conversationDao, database.messageDao, database.auditDao, settingsRepository, home, mcpPreference, projects,
+        daos.conversationDao, daos.messageDao, daos.auditDao, settingsRepository, home, mcpPreference, projects,
         // Read at each use: the directory is made below, and tests may swap the rule.
         chatOnlyRule = { p, m -> (chatOnlyRule ?: dev.locus.core.data.repository.ModelChatOnlyRule(settingsRepository, directory)).startsChatOnly(p, m) },
         browserPages = browserPages,
-        externalChats = database.externalAgentChatDao,
+        externalChats = daos.externalAgentChatDao,
         windowRule = { p, m -> (chatWindowRule ?: dev.locus.core.data.repository.ModelChatWindowRule(settingsRepository, directory)).contextWindow(p, m) },
         connectorImages = connectorImages,
     )
-    val library = LibraryRepository(home, secrets, mcp, mcpSignIn, linux, httpClient, secretResolver, context, io, database.conversationDao, database.projectDao, keyOrigins)
+    val library = LibraryRepository(home, secrets, mcp, mcpSignIn, linux, httpClient, secretResolver, context, io, daos.conversationDao, daos.projectDao, keyOrigins)
     val ssh = SshService(settingsRepository)
     /** Saved site logins, in the vault (docs/design/browser.md, "Saved logins"). */
     val siteLogins = dev.locus.core.data.logins.SiteLoginStore(secrets)
@@ -230,11 +239,11 @@ class TestGraph(
     /** The on-device crash guard: a fake exit history that never names a cause; tests set its files directly. */
     val crashGuard = dev.locus.core.ondevice.NativeCrashGuard(java.io.File(context.filesDir, "ondevice-guard"), { _, _ -> dev.locus.core.ondevice.ExitCause.UNKNOWN }, { 1 })
     val onDevice = OnDeviceEngines(context, onDeviceModels, conditions, ggufModels, crashGuard, dev.locus.core.data.repository.AttachmentFiles(workspace))
-    val usage = UsageLog(database.usageEventDao)
-    val helper = HelperModel(access, settingsRepository, usage, database.conversationDao, database.projectDao)
+    val usage = UsageLog(daos.usageEventDao)
+    val helper = HelperModel(access, settingsRepository, usage, daos.conversationDao, daos.projectDao)
     val reviewer = ReviewerModel(access, helper, usage)
     /** Library → Memory → Tidy up (docs/design/memory-approval.md). */
-    val memoryTidy = dev.locus.core.data.repository.MemoryTidyRepository(home, helper, settingsRepository, access, database.projectDao, library, io)
+    val memoryTidy = dev.locus.core.data.repository.MemoryTidyRepository(home, helper, settingsRepository, access, daos.projectDao, library, io)
     /** Library → Memory → Suggest memories from imported chats (docs/design/import-chats.md). */
     val memorySuggest by lazy { dev.locus.core.data.repository.MemorySuggestRepository(home, helper, settingsRepository, conversations, memoryTidy, io) }
     /** WorkManager for tasks, in memory. */
@@ -251,11 +260,11 @@ class TestGraph(
 
     /** Results a reach-me channel didn't take, sent again (docs/design/reach-me-channels.md, "Outbox"), over [http]. */
     val outbox = dev.locus.core.data.outbox.ReachMeOutbox(
-        database.reachMeOutboxDao, database.scheduledTaskDao, httpClient, secretResolver, secrets::valuesForScrubbing, outboxWork,
+        daos.reachMeOutboxDao, daos.scheduledTaskDao, httpClient, secretResolver, secrets::valuesForScrubbing, outboxWork,
         clock = { outboxClock() }, online = { online },
     )
     val tasks = TaskRepository(
-        database.scheduledTaskDao, database.triggerEventDao, taskWork, secrets,
+        daos.scheduledTaskDao, daos.triggerEventDao, taskWork, secrets,
         // The time of day the fake was asked for, as the real one records it.
         DailySlots { id -> taskWork.timesOfDay[id]?.let { DailySlot(it, null) } },
         dev.locus.core.data.tasks.TaskResultNotices { taskWork.resultsSeen += it },
@@ -268,12 +277,12 @@ class TestGraph(
     val reminders = dev.locus.core.data.device.Reminders(settingsRepository, reminderAlarms, reminderNotifier)
     val workspaceRepository = WorkspaceRepository(context, workspace, io)
     val fileReads = dev.locus.core.agent.tools.FileReads()
-    val changes = dev.locus.core.data.repository.ChangeRepository(database.fileChangeDao, workspace, fileReads, io)
+    val changes = dev.locus.core.data.repository.ChangeRepository(daos.fileChangeDao, workspace, fileReads, io)
     val telegram = TelegramSetup(httpClient, secrets, settingsRepository)
     val reachMe = dev.locus.core.data.integrations.ReachMeSetup(httpClient, secrets)
     val email = dev.locus.core.data.integrations.EmailSetup(httpClient, secrets)
     val deferred = dev.locus.core.data.agent.DeferredWork(scope, conditions, settingsRepository)
-    val directory = ModelDirectory(settingsRepository, httpClient, context, scope, deferred, onDeviceModels, ggufModels, database.conversationDao, database.projectDao)
+    val directory = ModelDirectory(settingsRepository, httpClient, context, scope, deferred, onDeviceModels, ggufModels, daos.conversationDao, daos.projectDao)
 
     /** Remote execution for projects linked to an SSH machine (docs/design/remote-execution.md). */
     val remote = dev.locus.core.data.remote.RemoteExecution(settingsRepository, ssh, workspace, changes, secrets, context)
@@ -289,14 +298,14 @@ class TestGraph(
     val sentRequests = SentRequests(secrets, conversations)
 
     val receipts = dev.locus.core.data.repository.TaskReceiptRepository(
-        database.taskRunDao, database.receiptDao, conversations, changes, settingsRepository, directory, io, projects,
+        daos.taskRunDao, daos.receiptDao, conversations, changes, settingsRepository, directory, io, projects,
     )
 
     /** The clock proposals are stamped and expired by; tests move it to make one expire. */
     var proposalClock: Long = 1_000_000L
 
     /** Needs you's proposals (docs/design/needs-you.md), on [proposalClock]. */
-    val proposals = dev.locus.core.data.needsyou.ProposalRepository(database.proposalDao, { proposalClock }, { java.util.UUID.randomUUID().toString() })
+    val proposals = dev.locus.core.data.needsyou.ProposalRepository(daos.proposalDao, { proposalClock }, { java.util.UUID.randomUUID().toString() })
 
     /**
      * Created on first use: its init starts recovery and helper tracking in [scope].
@@ -308,7 +317,20 @@ class TestGraph(
      */
     val runner: AgentRunner by lazy {
         AgentRunner(context, scope, access, conversations, settingsRepository, tools, library, onDevice, helper, reviewer, subagents, sentRequests, questions, usage, directory, receipts, projects, deferred, changes, proposals)
-            .also { r -> scope.launch { paceWhileRunning(r) } }
+            .also { r ->
+                steps?.let { countQueueWrites(r, it) }
+                scope.launch { paceWhileRunning(r) }
+            }
+    }
+
+    /**
+     * The runner saves queued messages on a thread of its own; here each save is a step instead, made on the caller's
+     * thread. By reflection: both fields are private, and the app has no use for a way in.
+     */
+    private fun countQueueWrites(runner: AgentRunner, steps: Steps) {
+        val queue = AgentRunner::class.java.getDeclaredField("queue").apply { isAccessible = true }.get(runner)
+        val writer: (Runnable) -> Unit = { save -> steps.background("queued messages file") { save.run() } }
+        queue.javaClass.getDeclaredField("writer").apply { isAccessible = true }.set(queue, writer)
     }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -318,7 +340,7 @@ class TestGraph(
         }
 
     /** Coding agents' turns and their reported cost (docs/design/external-agents.md, "After a turn"). */
-    val agentTurns = dev.locus.core.data.acp.AgentTurns(database.taskRunDao)
+    val agentTurns = dev.locus.core.data.acp.AgentTurns(daos.taskRunDao)
 
     /** The full text of agent-chat items shortened for storage, under [root]. */
     val fullTexts = dev.locus.core.data.acp.ExternalFullTexts(File(root, "agent-full-texts"), io)
@@ -327,10 +349,10 @@ class TestGraph(
     val externalAgents: dev.locus.core.data.acp.ExternalAgents by lazy {
         val runs = dev.locus.core.data.agent.ExternalRuns(context)
         dev.locus.core.data.acp.ExternalAgents(
-            linux, ssh, settingsRepository, projects, database.conversationDao, database.externalAgentChatDao, workspace, changes, runs,
+            linux, ssh, settingsRepository, projects, daos.conversationDao, daos.externalAgentChatDao, workspace, changes, runs,
             dev.locus.core.data.acp.AgentSignIns(linux, runs, scope), dev.locus.core.data.acp.AgentQuotas(linux, context, scope), scope, conversations,
             dev.locus.core.data.acp.ExternalQueueStore(File(root, "external-queue"), io),
-            dev.locus.core.data.acp.AgentChatTitles(database.conversationDao, settingsRepository, helper), agentTurns,
+            dev.locus.core.data.acp.AgentChatTitles(daos.conversationDao, settingsRepository, helper), agentTurns,
             fullTexts, networkSwitches, dev.locus.core.data.acp.KeptStore(File(root, "kept-agents"), io),
             dev.locus.core.data.acp.MachineAgents(ssh, settingsRepository, runs, scope),
         )
@@ -339,7 +361,7 @@ class TestGraph(
     /** Deletes temporary chats when they're left (docs/design/temporary-chats.md). */
     val temporaryChats: dev.locus.core.data.repository.TemporaryChats by lazy {
         dev.locus.core.data.repository.TemporaryChats(
-            database.conversationDao, database.messageDao, conversations, runner, workspace, scope,
+            daos.conversationDao, daos.messageDao, conversations, runner, workspace, scope,
         )
     }
 
