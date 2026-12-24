@@ -66,11 +66,12 @@ class ListedChatsSqlTest {
 
     @Test
     fun `an agent chat is empty until its transcript has a user item`() {
-        listOf("none", "items", "said", "replayed").forEach { chat(it, hidden = 1, updatedAt = 2, type = "external-agent") }
+        listOf("none", "items", "said", "moved", "replayed").forEach { chat(it, hidden = 1, updatedAt = 2, type = "external-agent") }
         // kotlinx leaves out default values: a new chat's transcript has no items at all.
         external("none", "{}")
         external("items", """{"items":[{"type":"notice","key":"n0","kind":"NEW_SESSION"},{"type":"agent","key":"a1","text":"\"type\":\"user\""}],"next":2}""")
         external("said", """{"items":[{"type":"user","key":"u0","text":"Fix the build","at":5}],"next":1}""")
+        external("moved", """{"items":[{"type":"handoff","key":"m0","chatId":"said","from":true,"note":"x"}],"next":1}""")
         external("replayed", """{"items":[{"type":"agent","key":"a0","text":"hi"},{"type":"user","key":"u1","text":"go on","at":0}],"next":2}""")
         assertEquals(listOf("items", "none"), db.rows("$EXTERNAL_EMPTY_IDS ORDER BY conversationId;"))
     }

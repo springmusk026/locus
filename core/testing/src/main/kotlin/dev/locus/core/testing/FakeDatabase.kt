@@ -357,6 +357,7 @@ class FakeDatabase {
             require(t.conversations.containsKey(chat.conversationId)) { "FOREIGN KEY constraint failed: no conversation ${chat.conversationId}" }
             t.copy(externalChats = t.externalChats + (chat.conversationId to chat))
         }
+        override suspend fun upsertConversation(chat: ConversationEntity) = conversationDao.upsert(chat)
         private fun update(id: String, change: (ExternalAgentChatEntity) -> ExternalAgentChatEntity) = write { t ->
             val row = t.externalChats[id] ?: return@write t
             t.copy(externalChats = t.externalChats + (id to change(row)))
@@ -372,7 +373,7 @@ class FakeDatabase {
                 ExternalAgentChatRow(e.conversationId, c.title, c.projectId, e.agentId, e.hostId, e.updatedAt, e.cwd)
             }.sortedByDescending { it.updatedAt }
         }
-        // EXTERNAL_EMPTY_IDS: no item of type "user" in the transcript's items (JSON1 in the real query).
+        // EXTERNAL_EMPTY_IDS: no item of type "user" or "handoff" in the transcript's items (JSON1 in the real query).
         override fun observeEmptyIds() = select { t -> t.externalChats.values.filterNot { hasUserItem(it.transcript) }.map { it.conversationId } }
         override suspend fun searchText(lowered: String, limit: Int) =
             tables.value.externalChats.values.filter { lowered in it.transcript.lowercase() }.sortedByDescending { it.updatedAt }.take(limit).map { it.conversationId }
@@ -851,7 +852,7 @@ class FakeDatabase {
 
         private fun hasUserItem(transcript: String): Boolean = runCatching {
             val items = kotlinx.serialization.json.Json.parseToJsonElement(transcript).jsonObject["items"]?.jsonArray.orEmpty()
-            items.any { (it as? kotlinx.serialization.json.JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull == "user" }
+            items.any { (it as? kotlinx.serialization.json.JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull in setOf("user", "handoff") }
         }.getOrDefault(false)
     }
 }

@@ -55,7 +55,7 @@ internal fun ExternalChatState.sendable(id: String): ExternalQueued? = queue.fir
 internal fun ExternalChatState.unanswered(message: ExternalUnsent): ExternalChatState {
     val at = message.keys.lastOrNull()?.let { last -> transcript.items.indexOfFirst { it.key == last } } ?: -1
     // Only Locus's notes after it (the agent ended), nothing from the agent.
-    val answered = at < 0 || transcript.items.drop(at + 1).any { it !is ExternalItem.Notice }
+    val answered = at < 0 || transcript.items.drop(at + 1).any { it !is ExternalItem.Notice && it !is ExternalItem.Handoff }
     return if (answered) this else copy(transcript = transcript.markNotSent(message.keys, notSent = true), unsent = unsent?.then(message) ?: message)
 }
 

@@ -128,7 +128,7 @@ internal fun ExternalTopBar(
                 }
                 ChatMenu(
                     state.connecting, actions.onReconnect, onSessions = actions.sessions.onShow.takeIf { state.agent?.listSessions == true },
-                    addToHome = chrome.addToHome,
+                    addToHome = chrome.addToHome, onContinueOn = chrome.onContinueOn,
                 ) { ui.confirmDelete = true }
             }
         },
@@ -177,7 +177,7 @@ private fun AgentLine(header: ExternalChatHeader, maxLines: Int, modifier: Modif
     }
 }
 
-/** The top bar's menu: the agent's earlier sessions (when it lists them), Reconnect, Add to home screen and Delete. */
+/** The top bar's menu: the agent's earlier sessions (when it lists them), Continue on…, Reconnect, Add to home screen and Delete. */
 @Composable
 private fun ChatMenu(
     connecting: Boolean,
@@ -185,6 +185,8 @@ private fun ChatMenu(
     onSessions: (() -> Unit)?,
     /** The "Add to home screen" entry, given the menu's close; null where it isn't offered. */
     addToHome: (@Composable (close: () -> Unit) -> Unit)? = null,
+    /** "Continue on…"; null while there's nothing to go on with. */
+    onContinueOn: (() -> Unit)? = null,
     onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -193,6 +195,9 @@ private fun ChatMenu(
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             onSessions?.let { show ->
                 DropdownMenuItem(text = { Text(stringResource(R.string.external_sessions_title)) }, onClick = { menu = false; show() })
+            }
+            onContinueOn?.let { go ->
+                DropdownMenuItem(text = { Text(stringResource(R.string.continue_on_title)) }, onClick = { menu = false; go() })
             }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.external_reconnect)) },
@@ -216,7 +221,7 @@ internal fun exportItems(items: List<ExternalItem>, streaming: String = ""): Lis
         // The reply being written has its text in the stream ([streaming]), not in the screen's state.
         is ExternalItem.Agent -> item.text.ifEmpty { streaming.takeIf { item === items.last() }.orEmpty() }.takeIf { it.isNotBlank() }?.let { ChatItem.Assistant(item.key, it) }
         is ExternalItem.Tool -> item.call.title.takeIf { it.isNotBlank() }?.let { ChatItem.Note(item.key, it) }
-        is ExternalItem.Thought, is ExternalItem.Notice -> null
+        is ExternalItem.Thought, is ExternalItem.Notice, is ExternalItem.Handoff -> null
     }
 }
 

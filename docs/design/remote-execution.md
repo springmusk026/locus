@@ -250,6 +250,8 @@ Exit code 0 (84.2 s).
 
 That corrects `run_command`'s description (Alpine on the phone, `/workspace`) for this call without touching the cached prefix. `cwd` keeps its meaning: `/workspace` and `/workspace/x` map into the synced folder, and a relative path is taken under it.
 
+**Without a command.** "Continue on…" in a coding agent's chat ([external-agents.md](external-agents.md)) runs one sync by itself: `RemoteExecution.syncOnce`, up or down, the same `syncUp`/`syncDown` under the same project lock. `staysOnPhone` names what the next upload leaves out, from the phone's side alone.
+
 ### Long builds: a detached job, followed and reattached
 
 Every remote command runs as a `RemoteJobs` job: `nohup sh` in `~/.locus-jobs/<id>.{sh,log,pid,exit,start}`.
