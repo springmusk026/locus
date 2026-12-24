@@ -685,6 +685,9 @@
     <string name="chat_home_import_title">Trae tus chats de ChatGPT o Claude</string>
     <string name="chat_home_import_body">Importa su exportación de datos para tener aquí tus chats anteriores: de solo lectura, con búsqueda, y un chat nuevo puede continuar desde uno. El archivo se lee en este teléfono.</string>
     <string name="chat_home_import_action">Importar chats</string>
+    <string name="chat_home_backup_title">Haz una copia de tus chats</string>
+    <string name="chat_home_backup_body">Locus los guarda en este teléfono, no en una cuenta, y la copia de seguridad de Android no los incluye. Si pierdes el teléfono o desinstalas Locus, los chats sin copia se pierden.</string>
+    <string name="chat_home_backup_action">Configurar copias</string>
     <string name="chat_home_starters_title">Prompts de inicio</string>
     <string name="chat_home_starters_body">Prompts listos para estudiar, escribir, una pequeña empresa, investigar, programar y el día a día. Añade los que te gusten.</string>
     <string name="chat_home_setup_ssh_title">Agrega una máquina</string>

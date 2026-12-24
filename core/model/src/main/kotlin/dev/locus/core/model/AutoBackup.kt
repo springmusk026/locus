@@ -66,8 +66,20 @@ data class AutoBackupSettings(
      * never ended (the provider blocked, or the job was stopped), so the next run gives up on it.
      */
     val checking: String? = null,
+    /**
+     * Home's backup reminder is over: dismissed, a manual backup was saved, or a backup was restored here. In this file
+     * because no backup carries it, so it says what happened on this phone.
+     */
+    val reminderClosed: Boolean = false,
 ) {
     val configured: Boolean get() = enabled && folderUri != null
+
+    /**
+     * Whether Home may still offer to set up backups: not once automatic backups were turned on or have worked, even if
+     * they are off now ([folderUri] and [recorded] stay), nor after [reminderClosed].
+     */
+    val mayRemind: Boolean
+        get() = !reminderClosed && !enabled && folderUri == null && lastSuccessAt == null && recorded.isEmpty()
 
     /** Stopped until the user enters the password again: the schedule stays off so nothing re-notifies daily. */
     val needsPassword: Boolean get() = lastOutcome == AutoBackupOutcome.KeyLost || lastOutcome == AutoBackupOutcome.PasswordNeeded

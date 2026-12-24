@@ -168,6 +168,7 @@ fun ConversationsRoute(
     val composer by viewModel.composer.collectAsStateWithLifecycle()
     val remoteModeUntil by viewModel.remoteModeUntil.collectAsStateWithLifecycle()
     val needsYou by viewModel.needsYouFeed.collectAsStateWithLifecycle()
+    val offerBackup by viewModel.offerBackup.collectAsStateWithLifecycle()
     // Read only inside the featured card, so a tool call recomposes that card, not the whole list.
     val activeTools = viewModel.activeTools.collectAsStateWithLifecycle()
     val activeTool: (String) -> String? = remember(activeTools) { { id -> activeTools.value[id] } }
@@ -235,6 +236,7 @@ fun ConversationsRoute(
         needsYouActions = needsYouActions,
         waiting = waiting,
         activeTool = activeTool,
+        offerBackup = offerBackup,
         actions = HomeActions(
             onStart = { text ->
                 // A coding agent's chat sends nothing to a model provider, so no local-network check.
@@ -287,6 +289,9 @@ fun ConversationsRoute(
             // The import on its own page, with how to get the export; back returns here.
             onImportChats = { settingsLinks?.open(SettingsDestination.ImportChats) ?: onOpenSettings() },
             onDismissImport = viewModel::dismissImportOffer,
+            // Backup & restore itself, where both kinds of backup are; back returns here.
+            onOpenBackup = { settingsLinks?.open(SettingsDestination.Backup) ?: onOpenSettings() },
+            onDismissBackup = viewModel::dismissBackupOffer,
             onSetLocked = { row, locked -> locker.toggle(row.conversation.id, locked, row.redacted) },
             homeShortcut = rememberHomeShortcut(),
         ),
@@ -325,6 +330,10 @@ internal class HomeActions(
     val onImportChats: () -> Unit = {},
     /** The import card's close button: it doesn't come back. */
     val onDismissImport: () -> Unit = {},
+    /** The backup reminder: Settings → Backup & restore (docs/design/backup.md). */
+    val onOpenBackup: () -> Unit = {},
+    /** The backup reminder's close button: it doesn't come back. */
+    val onDismissBackup: () -> Unit = {},
     /** All chats' selection (docs/design/chat-selection.md): delete these chats, each as [onDelete] does one; completes with how many went. */
     val onDeleteChats: (Collection<String>) -> kotlinx.coroutines.Deferred<Int> = { kotlinx.coroutines.CompletableDeferred(it.size) },
     /**
@@ -421,6 +430,8 @@ internal fun ConversationsScreen(
     waiting: List<WaitingEntry> = emptyList(),
     /** The tool a running chat is using right now, by chat id, for the featured card; null when none. */
     activeTool: (String) -> String? = { null },
+    /** Enough chats to lose and never a backup: Home may remind the user ([homeOffer]). */
+    offerBackup: Boolean = false,
 ) {
     var pendingRename by remember { mutableStateOf<ConversationRow?>(null) }
     var allChats by rememberSaveable { mutableStateOf(false) }
@@ -500,6 +511,7 @@ internal fun ConversationsScreen(
                 else -> HomeList(
                     ready, padding, actions, rowActions, onAllChats = { allChats = true; focusSearch = false }, projects = projects, remoteModeUntil = remoteModeUntil,
                     needsYou = needsYou, needsYouActions = needsYouActions, now = now, waiting = waiting, activeTool = activeTool, onStarters = prompts?.openStarters,
+                    offerBackup = offerBackup,
                 )
             }
         }
@@ -583,6 +595,7 @@ private fun HomeList(
     activeTool: (String) -> String? = { null },
     /** Opens the starter prompts, offered while Home has no chats; null where prompts aren't offered. */
     onStarters: (() -> Unit)? = null,
+    offerBackup: Boolean = false,
 ) {
     // The chat that needs the user most, featured on top while it's active. Once Needs you lists what's waiting
     // (answerable there), the featured card is the chat that's working.
@@ -594,6 +607,7 @@ private fun HomeList(
         if (needsYou.waiting.isNotEmpty()) null
         else waitingBanner(waiting, exclude = setOfNotNull(featured?.takeIf { it.needsApproval }?.conversation?.id), sayMore = true)
     }
+    val offer = homeOffer(state, offerBackup, waiting = needsYou.asksUser() || waitingBanner != null || featured?.needsApproval == true)
     val pinned = state.rows.filter { it !== featured && it.conversation.pinned }
     // Scheduled runs stay out of Recent: the task result card carries their news, All chats keeps them.
     val recent = state.rows.filter { it !== featured && !it.conversation.pinned && !it.isScheduledRun }
@@ -621,10 +635,14 @@ private fun HomeList(
         // What needs the user, from every chat and every scheduled or triggered run (docs/design/needs-you.md).
         needsYouSection(needsYou, needsYouActions, now)
         item(key = "projects") { ProjectsStrip(projects, actions, Modifier.entrance(1)) }
-        // One setup card at a time, the next step Quick start skipped; the eyebrow says how many are left.
-        state.setup.firstOrNull()?.let { next ->
+        // One card at a time: the backup reminder, or the next step Quick start skipped (its eyebrow says how many are left).
+        offer?.let { card ->
             item(key = "setup") {
-                HomeSetupCard(next, left = state.setup.size, actions, Modifier.animateItem().padding(top = Spacing.md).entrance(1))
+                val place = Modifier.animateItem().padding(top = Spacing.md).entrance(1)
+                when (card) {
+                    HomeOffer.Backup -> BackupOfferCard(actions, place)
+                    is HomeOffer.Setup -> HomeSetupCard(card.item, card.left, actions, place)
+                }
             }
         }
         // Unread results are in Needs you; the latest-result card is for when there's nothing new there.

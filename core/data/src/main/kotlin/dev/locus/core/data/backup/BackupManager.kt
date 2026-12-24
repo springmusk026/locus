@@ -59,6 +59,7 @@ class BackupManager @Inject constructor(
     @param:ApplicationScope private val scope: CoroutineScope,
     private val integrity: dev.locus.core.data.integrity.PolicyIntegrity,
     private val projects: dev.locus.core.database.ProjectDao,
+    private val reminder: BackupReminder,
 ) {
     private val pending = PendingRestore.forApp(context)
     private val agentHomeDir get() = File(context.filesDir, PendingRestore.AGENT_HOME_DIR)
@@ -113,7 +114,7 @@ class BackupManager @Inject constructor(
                 ManualBackup(scratch, SafBackupTarget(context, target), password, recovery.dir).write { open ->
                     // Into the scratch file, which each attempt starts again: the picked file isn't open yet.
                     retryChangedFiles { backup(open, password, options, onProgress) }
-                }
+                }.also { reminder.close() }
             } finally {
                 inFlight.decrementAndGet()
                 // A failed backup may have kept the earlier one (BackupNotRestoredException).
@@ -320,6 +321,8 @@ class BackupManager @Inject constructor(
                 tasks.get().cancelAllScheduled()
                 pending.markReady()
             }
+            // Whoever restores has a backup: Home doesn't ask them to make their first one.
+            reminder.close()
         } catch (e: Exception) {
             withContext(NonCancellable + Dispatchers.IO) { runCatching { pending.stagedVault.delete() } }
             if (pending.rescheduleOwed()) rescheduleTasks()

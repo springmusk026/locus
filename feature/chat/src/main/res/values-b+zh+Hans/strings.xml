@@ -609,6 +609,9 @@
     <string name="chat_home_import_title">导入你的 ChatGPT 或 Claude 对话</string>
     <string name="chat_home_import_body">导入它们的数据导出文件，把以前的对话保留在这里：只读、可搜索，新对话也可以接着其中一个继续。文件只在这台手机上读取。</string>
     <string name="chat_home_import_action">导入对话</string>
+    <string name="chat_home_backup_title">备份你的对话</string>
+    <string name="chat_home_backup_body">Locus 把对话保存在这部手机上，不在任何账号里，Android 自带的备份也不包含它们。手机丢失或卸载 Locus 后，没有备份的对话就找不回来了。</string>
+    <string name="chat_home_backup_action">设置备份</string>
     <string name="chat_home_starters_title">入门提示词</string>
     <string name="chat_home_starters_body">为学习、写作、小企业、研究、编程和日常生活准备好的提示词。挑你喜欢的添加。</string>
     <string name="chat_home_setup_ssh_title">添加一台机器</string>
