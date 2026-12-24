@@ -215,6 +215,8 @@ that pick one moment by hand miss the others, so these stop the work at every on
 |---|---|
 | `RunStoppedAtEveryStepTest` (`:core:data`) | an agent run with three tool calls, and the repair at the next start |
 | `QueuedMessageStoppedAtEveryStepTest` (`:core:data`) | a message sent while the run works, and while its last reply comes in |
+| `DeleteStoppedAtEveryStepTest` (`:core:data`) | the delete of a chat with a helper, tracked changes, approvals and a waiting message, idle and running |
+| `StagedDeleteStoppedAtEveryStepTest` (`:feature:chat`) | a delete from the chat list with its undo window, with and without Undo |
 
 After every stop they check that no tool call ran twice, no message is lost or doubled, each call has one
 true answer, the chat isn't shown running, nothing is half deleted, and Continue finishes the task.
@@ -230,14 +232,15 @@ the app over a folder. When it dies, the folder is copied at that moment, and th
 starts on the copy with the app's own start-up repair; the tests repair nothing themselves.
 
 **What a step is.** One call of a DAO method that writes, one changed DataStore value, or one file: a
-workspace file a tool writes, or the queued messages.
+workspace file a tool writes, the queued messages, the staged deletes, a draft.
 
 - `Steps.watch` wraps each DAO's interface. Calls a DAO's own `@Transaction` method makes don't come
   through the wrapper, so such a method is one step. That matches SQLite, which keeps all of a transaction
   or none. `RoomFile` watches the SQL below Room and fails the test when a write wasn't counted, or when
   one DAO call wrote in more than one transaction.
-- The database is the real Room one, in a file. The desktop SQLite it needs is only on `:core:data`'s test
-  classpath; other modules can pass `TestProcess` a `FakeDatabase` that stands in for the disk.
+- `:core:data` uses the real Room database in a file. `:feature:chat` has no desktop SQLite on its test
+  classpath, so its test keeps `FakeDatabase` across the restart in place of the disk; the delete's SQL is
+  stopped in `:core:data`.
 - Killing a process here doesn't cut a write in half or lose what the system hadn't flushed yet. SQLite's
   journal and the write-then-rename of the files are trusted for that.
 
