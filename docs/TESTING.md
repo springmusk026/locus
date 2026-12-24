@@ -63,12 +63,13 @@ identity hash to `SchemaIdentityTest`. Without a bump, Room rewrites the newest 
 ## Is a streaming reply steady
 
 Replies once jumped and flickered while they streamed, on a real phone, with every check green. Two checks look
-for that. Both watch a chat that follows the end of a reply:
+for that. Both watch a chat that follows the end of a reply, except where noted:
 
 - **`StreamSteadyTest`, `StreamSteadyEndTest`, `StreamStartTest`, `StreamThinkingTest`** and, for coding agents'
   chats, **`AgentStreamStartTest`** (`:feature:chat`, Robolectric, part of `unitTests`, so on every PR) stream a
   scripted reply into the real chat screens and step Compose's clock frame by frame, checking text positions,
-  sizes and code colours, not pictures: a long reply, how a reply starts and ends, and one with thinking. Run them
+  sizes and code colours, not pictures: a long reply, how a reply starts and ends, and one with thinking.
+  **`StreamReadingBackTest`** drags back up while the reply streams and checks that the text being read stays put. Run them
   by themselves after a change to the transcript's scrolling, the Markdown rendering, the live thought or code
   highlighting: `./gradlew :feature:chat:testDebugUnitTest --tests '*Stream*'`.
 - **`tools/smoothness/check_recording.py`** checks a screen recording from a phone, for what only shows up
@@ -293,7 +294,7 @@ No workflow uses the flag, on a pull request or a release
 
 | Test | What it checks |
 |---|---|
-| `ScreensOpenTest` | Every route of the navigation opens with its real Hilt view model (a missing generated Hilt module crashes here, not at build time). |
+| `ScreensOpenTest` | Every route in `Routes.kt` (listed in `OpenedRoutes.kt`) and every page a `SettingsDestination` names opens over home through the app's own navigation entries, with its real Hilt view model (a missing generated Hilt module crashes here, not at build time). Each shows its title and something besides, and back returns to home. All of them again in dark, with 200% text, in the right-to-left pseudolocale. A route that isn't listed fails it, and fails `RoutesListedTest` (JVM) on the pull request that adds it. Not opened: Appearance and the privacy map, two Settings pages no link names. |
 | `LaunchTest` | MainActivity starts on setup on a first run, and at home otherwise; home's doors open and come back through the real navigation. |
 | `LongTaskTest` | 64 tool steps (real file writes) run to the end with no step cap; during the run Compose keeps reaching idle and the main thread answers in under a second. |
 | `ApprovalTest` | A tool set to Ask shows the approval card; Allow runs it, Deny is recorded (audit and an error result). In the background the request is a notification with Deny/Allow, and tapping Allow in the shade runs it. |
@@ -355,7 +356,8 @@ file modes for the app's own files, and fail early with a clear message if it do
    `awaitRunEnd(id)`.
 3. Assert on what's stored too (`conversations.history`, `workspace`, the audit), not only the screen.
 4. Never sleep for a fixed time: wait for a condition (`waitUntil`, `compose.waitUntil`) or a `Gate`.
-5. Override `toolPolicies` for tools that should ask; `seedProvider = false` to start unconfigured.
+5. A new route goes in `OpenedRoutes.kt`, with its title and any data it needs; a new `SettingsDestination` is opened by itself.
+6. Override `toolPolicies` for tools that should ask; `seedProvider = false` to start unconfigured.
 
 ### CI
 
