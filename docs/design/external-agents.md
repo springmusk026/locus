@@ -393,6 +393,37 @@ The time is counted in the keeper's own waits, so a computer that slept doesn't 
 
 **What it doesn't do.** A link that dies without a word while the agent is idle keeps the idle agent until the machine's sshd notices, as before: nothing is sent on a timer in an idle chat. A reply over 20,000 characters that was still being written when Android ended Locus keeps the cut that storage made in it. Deleting a chat while its machine can't be reached leaves the agent to the limits above; Locus stops it the next time an agent chat reaches that machine.
 
+## Continue on… (moving work between the phone and a computer)
+
+Built 2026-12-24 (#920, section 2: the note and the files). Code: `AgentMoves` (the steps), `HandoffNote`, `ChatHandover`, `SessionMove` in `core/data/.../acp/`; `ContinueOnHost`, `ContinueOnSheet`, `HandoffLine` in `feature/chat`.
+
+**What it is.** The chat's menu has "Continue on…" once the user has written in it. They pick a place (the place sheet, without the place the chat is at) and read a review: how the agent stands there, what happens to the files, what stays behind, and a note they can edit. "Continue there" starts a **new session** of the same agent, in a new chat, from that note. The agent's own session isn't moved, and the sheet says the agent won't remember everything. It works for all six agents and custom ones, because it uses nothing of an agent's own files.
+
+**The steps** (`AgentMoves`), only from the user's tap, one at a time for a chat, and going on when the screen closes:
+
+1. *Checking.* The agent is installed and signed in there (asked now, not from the last look) and the folder exists; the machine the chat is on can be reached. Nothing has changed until here.
+2. *Stopping.* A running turn is stopped as Stop does (its questions are cancelled, never answered; its queue is held), then the agent's program. Over SSH the machine is then asked, over a connection of its own, whether anything of this chat's agent is left: every kept run of the chat (`KeptScripts.stopAll`, "Keeping the turn alive") and the program last started. Until the move ends nothing starts the agent here again.
+3. *Files.* In a project's chat that goes from the phone to the project's linked folder, or back, one sync of the project runs (`RemoteExecution.syncOnce`), by the rules in [remote-execution.md](remote-execution.md). Anywhere else nothing is copied, and the review says so and names the files the agent changed.
+4. *Switching.* One database transaction (`ExternalAgentChatDao.continueIn`) stores the new chat, its note, and the old chat's mark. No schema change, and no journal: this is the only change to the chats, so if Android ends Locus at any point there are either both or neither.
+
+**When it can't.** Every failure leaves the chat where it was, with the reason in the review.
+
+| What | What happens |
+|---|---|
+| Not installed, not signed in, unreachable, folder gone | Install, Sign in or Try again in the review, which then goes on |
+| The old computer can't be reached | "It may still be working there." Going on is a separate button; both chats then keep saying so, and Locus stops a kept run at the next contact |
+| The old computer answers that the agent still runs | The move ends; there's no way past it |
+| Files changed in both places, or couldn't be copied | Named; going on is a separate button. Towards the computer nothing is overwritten; coming back, the computer's version is on the phone and the phone's in the workspace trash, as after every sync |
+| Cancelled | The old agent may be stopped already, and files copied by then stay; writing in the chat starts it again |
+
+**The note.** Made on the phone from Locus's copy of the chat: the first request, the last three exchanges, the plan, the names of changed files, and both folders; at most 16,000 characters. Only the user's and the agent's words and file names: no tool output, input or title, no thoughts. Each text is scrubbed of vault values and credential-looking tokens before it is cut, and the user's edited text again before it's stored. It says it is background and that the user's messages say what to do.
+
+**In the chats.** `ExternalItem.Handoff` is in both transcripts, each opening the other chat. The new chat's holds the note; it goes in front of the user's first message, so nothing runs and no turn is spent before they write. `told` records the agent's session that was given it once a turn is answered, so a turn that failed, or a session that had to be replaced, gets it again. While the mark is the last thing in the old chat, opening that chat doesn't start its agent; writing there does, and the mark says so.
+
+**What doesn't travel.** Sign-ins, permission choices, the mode and options, queued messages, git history, and what sync leaves out.
+
+**Not built yet.** Comparing the git repositories of two computers, moving the real session of Claude Code and OpenCode, "Go back", and having the old agent write the note.
+
 ## Signing in
 
 The owner's bug: Codex installed but not signed in hung the chat on "Opening the session…", because `codex app-server` waits for a sign-in instead of answering `session/new`, Locus had no timeout, and nothing checked first. Now:

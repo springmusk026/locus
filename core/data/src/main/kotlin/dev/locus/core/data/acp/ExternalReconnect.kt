@@ -55,7 +55,8 @@ internal class ExternalReconnect(
     private val saved: () -> Unit,
 ) {
     /** The program the dropped connection ran, still to be stopped before the next start. */
-    @Volatile private var left: RemoteProgram? = null
+    @Volatile var left: RemoteProgram? = null
+        private set
 
     /** A turn was cut by a drop and what was missed of it isn't picked up yet: the next session/load merges it. */
     @Volatile var pickUp = false
@@ -142,7 +143,7 @@ internal class ExternalReconnect(
     }
 
     /** Cancel while reconnecting: it ends as giving up does, the waiting message not sent and the queue held. */
-    fun cancel() = control {
+    suspend fun halt() = controls.withLock {
         if (active) stopAttempt()
         // Not when the session opened just before: then there's nothing left to cancel.
         if (active) {

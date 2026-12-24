@@ -26,7 +26,7 @@ fun ExternalTranscript.withMissed(replay: ExternalTranscript): ExternalTranscrip
     val words = (items.getOrNull(sentAt) as ExternalItem.User?)?.let { squeezed(it.text) }
     // Where that turn starts in the replay: the last user message with its words.
     val anchor = if (words == null) -1 else replay.items.indexOfLast { it is ExternalItem.User && (words.isEmpty() || words in squeezed(it.text)) }
-    val turn = { from: List<ExternalItem> -> from.filter { it !is ExternalItem.User && it !is ExternalItem.Notice } }
+    val turn = { from: List<ExternalItem> -> from.filter { it !is ExternalItem.User && it !is ExternalItem.Notice && it !is ExternalItem.Handoff } }
     // That turn only: a later message in the replay (another client's) and its answer aren't part of it.
     val tail = turn(replay.items.drop(anchor + 1).takeWhile { it !is ExternalItem.User })
     return if (anchor < 0 || answersEarlier(tail, items.take(sentAt), words.orEmpty(), replay)) this else merged(tail, turn(items.drop(sentAt + 1)))

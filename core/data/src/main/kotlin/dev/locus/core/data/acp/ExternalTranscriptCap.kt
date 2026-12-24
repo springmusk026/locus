@@ -126,6 +126,8 @@ private object ItemShortening {
         // A notice's detail is an error message: cut, with nothing worth a file.
         is ExternalItem.Notice -> if ((item.detail?.length ?: 0) <= limit) item else item.copy(detail = item.detail?.let { cut(it, limit, keep) })
         is ExternalItem.Tool -> tool(item, limit, keep, diffs, keeper)
+        // The agent may still have to be given the note, whole; it's short ([HandoffNote.MAX]).
+        is ExternalItem.Handoff -> item
     }
 
     private fun cut(text: String, limit: Int, keep: Int) = ExternalTranscriptCap.cut(text, limit, keep)

@@ -59,6 +59,11 @@ internal sealed interface ExternalRow {
         override val key: String get() = item.key
     }
 
+    /** Where the chat went on, or goes on from ("Continue on…"). */
+    data class Handoff(val item: ExternalItem.Handoff) : ExternalRow {
+        override val key: String get() = item.key
+    }
+
     data class Changes(val turn: String, val files: List<TrackedChange>) : ExternalRow {
         override val key: String get() = "$turn:changes"
     }
@@ -232,6 +237,7 @@ private class RowBuilder(
             is ExternalItem.Thought -> if (inWork) run += item else row(ExternalRow.Thought(item))
             is ExternalItem.Agent -> agent(item, inWork, streaming)
             is ExternalItem.Notice -> row(ExternalRow.Notice(item))
+            is ExternalItem.Handoff -> row(ExternalRow.Handoff(item))
         }
     }
 

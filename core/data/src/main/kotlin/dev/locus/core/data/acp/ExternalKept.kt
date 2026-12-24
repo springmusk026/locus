@@ -105,6 +105,9 @@ internal class ExternalSaver(
         }
     }
 
+    /** [block] with no save running or starting meanwhile: it saves the transcript itself. */
+    suspend fun <T> alone(block: suspend () -> T): T = saving.withLock { block() }
+
     /**
      * One save at a time, each reading the state when it runs, so an older transcript never lands last (#533). With the
      * chunks still held: what's saved is everything the agent sent.

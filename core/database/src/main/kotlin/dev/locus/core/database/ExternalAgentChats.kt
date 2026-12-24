@@ -86,6 +86,20 @@ interface ExternalAgentChatDao {
     @Upsert
     suspend fun upsert(chat: ExternalAgentChatEntity)
 
+    @Upsert
+    suspend fun upsertConversation(chat: ConversationEntity)
+
+    /**
+     * "Continue on…" (docs/design/external-agents.md): the new chat ([chat], [row]) and the old one's [transcript], which
+     * says where it went on, in one step: wherever Android ends Locus, both are there or neither.
+     */
+    @Transaction
+    suspend fun continueIn(chat: ConversationEntity, row: ExternalAgentChatEntity, oldId: String, transcript: String) {
+        upsertConversation(chat)
+        upsert(row)
+        setTranscript(oldId, transcript, row.createdAt)
+    }
+
     /** Drops the agent's row of a chat that goes back to being Locus's (ConversationRepository.unadoptAgent). */
     @Query("DELETE FROM external_agent_chats WHERE conversationId = :id")
     suspend fun delete(id: String)
@@ -108,7 +122,7 @@ interface ExternalAgentChatDao {
     fun observeRows(): Flow<List<ExternalAgentChatRow>>
 
     /**
-     * Chats the user never wrote in: no `user` item in the transcript (JSON1 over `$.items`, whose entries
+     * Chats the user never wrote in: no `user` item in the transcript, nor the `handoff` one goes on from (JSON1 over `$.items`, whose entries
      * carry kotlinx's class discriminator `type`). Lists hide them as they hide empty Locus chats.
      */
     @Query(EXTERNAL_EMPTY_IDS)
@@ -142,7 +156,7 @@ private suspend fun ExternalAgentChatDao.readParts(id: String, size: Long, partB
 
 /** [ExternalAgentChatDao.observeEmptyIds]; a constant so its SQL is tested on a real SQLite. */
 const val EXTERNAL_EMPTY_IDS = "SELECT conversationId FROM external_agent_chats WHERE NOT EXISTS " +
-    "(SELECT 1 FROM json_each(external_agent_chats.transcript, '$.items') WHERE json_extract(value, '$.type') = 'user')"
+    "(SELECT 1 FROM json_each(external_agent_chats.transcript, '$.items') WHERE json_extract(value, '$.type') IN ('user', 'handoff'))"
 
 /** [ExternalAgentChatDao.searchText], newest first. */
 const val EXTERNAL_SEARCH_TEXT = "SELECT conversationId FROM external_agent_chats WHERE instr(lower(transcript), :lowered) > 0 ORDER BY updatedAt DESC LIMIT :limit"

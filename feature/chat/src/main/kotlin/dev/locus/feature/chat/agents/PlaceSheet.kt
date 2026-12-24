@@ -52,6 +52,9 @@ internal fun PlaceSheet(
     action: String,
     onDismiss: () -> Unit,
     onInstall: () -> Unit,
+    title: String = stringResource(R.string.agents_start_title, row.spec.name),
+    /** A place that can't be picked: where the chat is now ("Continue on…"). */
+    isCurrent: (PlaceChoice) -> Boolean = { false },
     onStart: (PlaceChoice) -> Unit,
 ) {
     val onPhone = phoneReady(row)
@@ -60,22 +63,19 @@ internal fun PlaceSheet(
     var browsing by rememberSaveable { mutableStateOf(false) }
     val machine = where.machine(choice.hostId)
     val folders = remember(options, choice) {
-        val listed = options.folders(choice.hostId)
-        // One found by browsing joins the list, first, once it's picked.
-        val browsed = choice.folder?.takeIf { machine != null && listed.none { f -> f.choice == choice } }
-        listOfNotNull(browsed?.let { machineFolder(choice.hostId.orEmpty(), choice.projectId, it) }) + listed
+        foldersWith(choice, options.folders(choice.hostId), onMachine = machine != null)
     }
     val install = machine == null && installable
     LocusSheet(
-        title = stringResource(R.string.agents_start_title, row.spec.name),
+        title = title,
         onDismiss = onDismiss,
         action = if (install) stringResource(R.string.agents_install) else action,
-        actionEnabled = if (machine == null) onPhone || installable else folders.any { it.choice == choice },
+        actionEnabled = !isCurrent(choice) && if (machine == null) onPhone || installable else folders.any { it.choice == choice },
         onAction = { if (install) onInstall() else onStart(choice) },
     ) {
         RunsOn(row, options, where, choice, installable) { choice = it }
         FolderSection(folders, choice, machine, onPick = { choice = it }, onBrowse = { browsing = true })
-        PlaceNote(row, machine, folders.firstOrNull { it.choice == choice })
+        if (isCurrent(choice)) Says(stringResource(R.string.continue_on_here)) else PlaceNote(row, machine, folders.firstOrNull { it.choice == choice })
     }
     if (browsing && machine != null) {
         MachineFolderSheet(machine, start = choice.folder, onDismiss = { browsing = false }) { path ->
@@ -83,6 +83,12 @@ internal fun PlaceSheet(
             choice = PlaceChoice(machine.hostId, projectId, path)
         }
     }
+}
+
+/** The [listed] folders, and first the one found by browsing, once it's picked. */
+private fun foldersWith(choice: PlaceChoice, listed: List<FolderOption>, onMachine: Boolean): List<FolderOption> {
+    val browsed = choice.folder?.takeIf { onMachine && listed.none { f -> f.choice == choice } }
+    return listOfNotNull(browsed?.let { machineFolder(choice.hostId.orEmpty(), choice.projectId, it) }) + listed
 }
 
 /** This phone, every machine, and Add a machine. */

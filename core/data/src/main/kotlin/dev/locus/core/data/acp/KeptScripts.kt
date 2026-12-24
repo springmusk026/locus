@@ -58,6 +58,19 @@ internal object KeptScripts {
     /** Stops [run]: the agent, everything it started and its keeper; then its folder goes. */
     fun stop(chatId: String, run: String): String = script(chatId, run, "stop")
 
+    /** Stops every run of [chatId], as [start] does first: prints [STOPPED] when none is left, else [STILL_THERE]. */
+    fun stopAll(chatId: String): String {
+        require(valid(chatId)) { "bad chat" }
+        val stop = $$"""
+            for r in "$HOME/.locus-jobs/agents/$$chatId"/*/; do
+              r=${r%/}
+              [ ! -f "$r/stop" ] || [ "$(sh "$r/stop" 2>/dev/null)" = "$$STOPPED" ] || { echo "$$STILL_THERE"; exit 0; }
+            done
+            echo "$$STOPPED"
+        """.trimIndent()
+        return RemoteJobs.portable(stop)
+    }
+
     /**
      * Starts [command] (as [AgentLauncher.agentCommand] gives it) as [run] of chat [chatId]: every earlier run of the chat
      * is stopped first. Prints [STARTED], [STILL_THERE], or why the machine can't; anything else is a shell that can't.
