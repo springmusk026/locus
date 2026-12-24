@@ -20,7 +20,7 @@ class AgentLimitErrorsTest {
         Triple(-32003, "You've hit your limit \u00b7 resets 3pm", null),
         Triple(-32603, "Internal error: API Error", """{"errorKind":"rate_limit"}"""),
         Triple(-32603, "Internal error: Something", """{"errorKind":"billing_error"}"""),
-        // codex-acp 2.16.1: src/AccountQuota.ts, src/CodexEventHandler.ts.
+        // codex-acp 2.17.0: src/AccountQuota.ts, src/CodexEventHandler.ts.
         Triple(-32003, "Try again later.", null),
         Triple(-32603, "Internal error", """{"message":"Codex turn failed.","codexErrorInfo":"usageLimitExceeded"}"""),
         // Gemini CLI: packages/cli/src/acp/acpSession.ts.

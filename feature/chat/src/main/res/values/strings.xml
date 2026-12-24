@@ -2523,6 +2523,14 @@
     <string name="external_option_change">Change %1$s</string>
     <string name="external_command_hint">then %1$s</string>
     <string name="external_options_note">These are the agent\'s own settings for this session; it applies them from the next message.</string>
+    <string name="external_modes_outdated_title">Update %1$s to run commands</string>
+    <string name="external_modes_outdated_body">%1$s\'s own sandbox can\'t run on this phone, so its commands fail except in Full access. The newer version asks you before commands and file changes instead.</string>
+    <string name="external_modes_update">Update</string>
+    <string name="external_modes_not_allowed_title">%1$s can\'t run commands here</string>
+    <string name="external_modes_not_allowed_body">The sandbox built into %1$s can\'t run on this phone, and the rules in its settings or on your account don\'t allow the mode that works without it. Use %1$s on a computer over SSH instead.</string>
+    <string name="external_modes_note">Other modes aren\'t offered: they need the sandbox built into %1$s, which can\'t run on this phone. No sandbox limits its commands or its network access here. In Host sandbox it asks you before commands and file changes; in Full access it doesn\'t ask.</string>
+    <string name="external_tool_sandbox">This command didn\'t run: the sandbox built into %1$s can\'t run on this phone.</string>
+    <string name="external_tool_sandbox_update">This command didn\'t run: the sandbox built into %1$s can\'t run on this phone. Update %1$s to run commands without it.</string>
     <string name="external_sessions_title">Earlier sessions</string>
     <string name="external_sessions_subtitle">%1$s\'s sessions in this folder</string>
     <string name="external_sessions_failed">Couldn\'t list the sessions</string>

@@ -2341,6 +2341,14 @@
     <string name="external_option_change">更改%1$s</string>
     <string name="external_command_hint">然后输入 %1$s</string>
     <string name="external_options_note">这些是代理自己针对本次会话的设置；从下一条消息开始生效。</string>
+    <string name="external_modes_outdated_title">更新 %1$s 才能运行命令</string>
+    <string name="external_modes_outdated_body">%1$s 自带的沙盒无法在这部手机上运行，因此除 Full access 外，它的命令都会失败。新版本会改为在运行命令和更改文件前询问你。</string>
+    <string name="external_modes_update">更新</string>
+    <string name="external_modes_not_allowed_title">%1$s 无法在这里运行命令</string>
+    <string name="external_modes_not_allowed_body">%1$s 自带的沙盒无法在这部手机上运行，而它的设置或你的账号中的规则不允许使用不需要沙盒的模式。请通过 SSH 在电脑上使用 %1$s。</string>
+    <string name="external_modes_note">未提供其他模式：它们需要 %1$s 自带的沙盒，而它无法在这部手机上运行。在这里，没有沙盒限制它的命令或网络访问。在 Host sandbox 模式下，它会在运行命令和更改文件前询问你；在 Full access 模式下不会询问。</string>
+    <string name="external_tool_sandbox">此命令没有运行：%1$s 自带的沙盒无法在这部手机上运行。</string>
+    <string name="external_tool_sandbox_update">此命令没有运行：%1$s 自带的沙盒无法在这部手机上运行。更新 %1$s 后，无需沙盒即可运行命令。</string>
     <string name="external_sessions_title">之前的会话</string>
     <string name="external_sessions_subtitle">%1$s 在此文件夹中的会话</string>
     <string name="external_sessions_failed">无法列出会话</string>

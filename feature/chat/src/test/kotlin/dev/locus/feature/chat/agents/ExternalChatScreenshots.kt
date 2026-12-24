@@ -244,6 +244,29 @@ class ExternalChatScreenshots : ScreenshotTest() {
         ExternalChatScreen(null, false, ExternalChatState(), emptyMap(), null, ExternalChatActions())
     }
 
+    private val codexPhone = phone.copy(spec = dev.locus.core.data.acp.AgentCatalog.builtIn.first { it.id == "codex-acp" })
+
+    /** An older Codex on the phone (#880): the update offered, and why the command under it didn't run. */
+    @Test
+    fun codexOutdated() = snap("external-codex-outdated", heightDp = 1000, variants = two + Variant.Font200) {
+        val pwd = AcpToolCall("t1", "pwd", AcpToolKind.EXECUTE, AcpToolStatus.FAILED, listOf(AcpToolContent.Text("error building bubblewrap command: cannot establish app-server socket mount isolation")))
+        val t = ExternalTranscript(items = listOf(ExternalItem.User("u0", "Where are you?", 0), ExternalItem.Tool("c1", pwd), ExternalItem.Agent("a2", "The shell failed to start.")), next = 3)
+        ExternalChatScreen(codexPhone, true, ExternalChatState(phase = ExternalPhase.Ready, transcript = t, modeTrouble = dev.locus.core.data.acp.ModeTrouble.OUTDATED), emptyMap(), null, ExternalChatActions())
+    }
+
+    /** Codex's modes on the phone: the two that work, and what protects the user in them. */
+    @Test
+    fun codexModes() = snap("external-codex-modes", variants = two + Variant.Font200) {
+        val mode = AcpConfigOption(
+            "mode", "Mode", "Approval and sandboxing preset for the session", AcpConfigOption.MODE, current = "external-sandbox",
+            choices = listOf(
+                AcpConfigChoice("agent-full-access", "Full access", "Unrestricted access to the internet and any file on your computer"),
+                AcpConfigChoice("external-sandbox", "Host sandbox", "Ask before untrusted commands and file changes in the host's sandbox."),
+            ),
+        )
+        OptionSheet(mode, onPick = {}, onDismiss = {}, note = modesNote(codexPhone, ExternalChatState(options = listOf(mode)), mode))
+    }
+
     // Claude's options as it advertised them on the phone (core/data test resources acp/claude.json), trimmed.
     private val options = listOf(
         AcpConfigOption("mode", "Mode", category = AcpConfigOption.MODE, current = "default", choices = listOf(AcpConfigChoice("default", "Default"), AcpConfigChoice("plan", "Plan"), AcpConfigChoice("acceptEdits", "Accept edits"))),

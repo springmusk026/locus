@@ -115,6 +115,8 @@ data class ExternalAgentSpec(
      * sign-in check and its sign-out ([onPhone]). Flags and paths only, never a secret.
      */
     val phoneEnv: Map<String, String> = emptyMap(),
+    /** The modes that work in Locus's Linux, for an agent whose others can't there; null: all of them. */
+    val phoneModes: PhoneModes? = null,
     /** The source the commands were checked against. */
     val source: String,
     /** A custom agent the user added. */
@@ -140,11 +142,10 @@ data class ExternalAgentSpec(
     val phoneWithdrawn: Boolean get() = phoneInstall == null && phoneRestore != null
 
     /** [command] as Locus's Linux runs it: [phoneEnv] exported first. */
-    fun onPhone(command: String): String = if (phoneEnv.isEmpty()) {
-        command
-    } else {
-        phoneEnv.entries.joinToString("; ", postfix = "; ") { (k, v) -> "export $k=${dev.locus.core.data.mcp.LocalLaunch.shellQuote(v)}" } + command
-    }
+    fun onPhone(command: String): String = exported(phoneEnv, command)
+
+    private fun exported(env: Map<String, String>, command: String): String =
+        env.entries.joinToString("") { (k, v) -> "export $k=${dev.locus.core.data.mcp.LocalLaunch.shellQuote(v)}; " } + command
 
     /** [credentialCheck] for a machine over SSH, which may be a Mac ([keychainOnMac]: a missing file is "can't tell" there). */
     val machineCheck: String?
@@ -152,8 +153,8 @@ data class ExternalAgentSpec(
             if (keychainOnMac) "( $check\n) && exit 0; [ \"\$(uname)\" = Darwin ] && exit 2; exit 1" else check
         }
 
-    /** The launch line for [where]: with [phoneEnv] on the phone, as it is over SSH. */
-    fun launchCommand(where: ExternalWhere): String = if (where is ExternalWhere.Phone) onPhone(command) else command
+    /** The launch line for [where]: with [phoneEnv] and [phoneModes]' variables on the phone, as it is over SSH. */
+    fun launchCommand(where: ExternalWhere): String = if (where is ExternalWhere.Phone) onPhone(exported(phoneModes?.env.orEmpty(), command)) else command
 
     /** The install steps as one script: stops at the first failure, says which step it ran. Null without [phoneInstall]. */
     fun installScript(): String? = phoneInstall?.let { steps ->
@@ -227,12 +228,26 @@ object AgentCatalog {
         val desktopInstall: String get() = "npm install -g $spec"
     }
 
-    // registry.npmjs.org/@agentclientprotocol/codex-acp/latest, 2026-12-17. Not 2.14.x: it didn't start on a Node
-    // without zstd (fixed in 2.15.0, codex-acp#884). It bundles Codex 0.178 (`@openai/codex` ^0.178.0).
+    // registry.npmjs.org/@agentclientprotocol/codex-acp/2.17.0, 2026-12-24. Not older: 2.17.0 is the first with the mode
+    // Codex needs on the phone ([CODEX_PHONE_MODES]). It bundles Codex 0.179 (`@openai/codex` ^0.179.0).
     internal val CODEX_ACP = NpmPackage(
         "@agentclientprotocol/codex-acp",
-        "2.16.1",
-        "sha512-N37j29uZeTTd56RZEIkAAMUy8ptRGstpopBOQAg6dVdlJcdp2DLsNSfa+SUw4EFcalQhJg75ZOOxd8xjvpn7uw==",
+        "2.17.0",
+        "sha512-7Xnm2t5fqT2pU3TIzHA1Mck4mZj6yBHO+N0I0JssANxXnmAYG18YSG09BwoY055tFdTAJ+3GHi1RcxO4c1lREA==",
+    )
+
+    /**
+     * Codex's modes on the phone (#880). Its own sandbox (bubblewrap) can't start under proot since Codex 0.156.0, so
+     * Read-only, Workspace access, Auto review and custom permission profiles can't run a command there. "Host sandbox"
+     * (`external-sandbox`: approval policy `untrusted`, the user as reviewer) asks first and starts no sandbox; it's
+     * offered with `CODEX_ACP_EXTERNAL_SANDBOX=true`, and `INITIAL_AGENT_MODE` opens every session in it, a saved one too
+     * (agentclientprotocol/codex-acp bcbec20f, src/AgentMode.ts, docs/permissions.md, read 2026-12-24).
+     */
+    private val CODEX_PHONE_MODES = PhoneModes(
+        start = "external-sandbox",
+        others = setOf("agent-full-access"),
+        since = "2.17.0",
+        env = mapOf("CODEX_ACP_EXTERNAL_SANDBOX" to "true", "INITIAL_AGENT_MODE" to "external-sandbox"),
     )
 
     // registry.npmjs.org/@github/copilot/latest, 2026-12-17. 1.0.122 was the version checked under proot; the package
@@ -457,6 +472,8 @@ object AgentCatalog {
             signOut = "$CODEX\nexec \"\$@\" logout",
             desktopInstall = CODEX_ACP.desktopInstall,
             desktopSignIn = "codex login",
+            // Not over SSH: there its own sandbox works.
+            phoneModes = CODEX_PHONE_MODES,
             source = "https://github.com/agentclientprotocol/codex-acp",
         ),
         ExternalAgentSpec(
