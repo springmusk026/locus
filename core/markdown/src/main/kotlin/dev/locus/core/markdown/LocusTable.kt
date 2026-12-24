@@ -229,10 +229,10 @@ private class FillWidth(base: MarkdownDimens) : MarkdownDimens by base {
 }
 
 private val CellPadding = Spacing.sm
-private val DefaultText = 16.dp
+private val DefaultText = 16.dp // design-exception: the body text size other sizes are compared with
 
 /** The longest word a column widens for; a longer one (a path, a link) breaks. */
-private val LongestWord = 144.dp
+private val LongestWord = 144.dp // design-exception: a width of text, about 18 letters
 
 /** How far a column widens with the text size. */
 private const val MAX_TEXT_SCALE = 1.6f

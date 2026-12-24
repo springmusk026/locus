@@ -132,9 +132,9 @@ internal class TableSizing(scale: Float, private val padding: Dp) {
     }
 
     private companion object {
-        val READABLE = 72.dp
-        val STEP = 8.dp
-        val WIDEST = 240.dp
+        val READABLE = 72.dp // design-exception: a width of text, about nine letters
+        val STEP = 8.dp // design-exception: a width of text, about one letter
+        val WIDEST = 240.dp // design-exception: a width of text, about 30 letters
         const val COMFORT = 1.5f
         const val NARROWEST = 0.75f
         const val MAX_LINES = 16f
