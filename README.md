@@ -66,7 +66,7 @@ Locus gives a capable model hands on your phone: a Linux shell, a browser you ca
 - Anthropic and OpenAI API keys, your **ChatGPT Plus or Pro plan** through OpenAI's official sign-in (not offered in the Google Play build), any OpenAI-compatible server, **Gemma 4** on the phone through LiteRT-LM, and GGUF models through llama.cpp ([on-device GGUF](docs/design/llamacpp.md)). Switch models per chat; with hundreds of models behind one key (OpenRouter, a local server), the picker lists only the ones you chose, and its search still finds the rest ([model picker](docs/design/model-picker.md)).
 - Backup models and backup keys take over when a model is out of quota, rate limited or overloaded ([fallbacks](docs/design/fallbacks.md)). Locus checks a model's tools, vision and context window before routing work to it, and says why one was skipped ([capabilities](docs/design/model-capabilities.md)).
 - Cost accounting: per-task receipts, budgets and Insights count cache reads and writes and server-side summaries, and long chats are summarised below a model's price step. Effort follows each model's own default ([cost](docs/design/cost.md)); on current Claude and GPT models, changing effort mid-chat keeps the prompt cache ([mid-chat changes](docs/design/midchat-config.md)).
-- **Usage & limits (next):** Locus's spend per provider, each provider's own balance where it has an API for your key (OpenRouter, DeepSeek, Moonshot), the rate limits its last answer stated, limits reached, and your coding agents' plans, on one page and the usage widget ([usage & limits](docs/design/usage-limits.md)).
+- **Usage & limits:** Locus's spend per provider, each provider's own balance where it has an API for your key (OpenRouter, DeepSeek, Moonshot), the rate limits its last answer stated, limits reached, and your coding agents' plans, on one page and the usage widget ([usage & limits](docs/design/usage-limits.md)).
 - **Compare models:** send one message to a second model and keep the answer you prefer; the second model can only read ([compare models](docs/design/compare-models.md)). **Plan on one model, run on another** in plan mode ([plan run](docs/design/plan-run.md)).
 
 ### Agent
@@ -107,7 +107,7 @@ Locus gives a capable model hands on your phone: a Linux shell, a browser you ca
 
 ### On the phone
 
-- **Voice mode:** a hands-free conversation with the same tools and approvals, using Android's speech services and keeping no audio; replies can be spoken by your own voice model instead ([voice mode](docs/design/voice-mode.md)).
+- **Voice mode:** a hands-free conversation with the same tools and approvals, using Android's speech services and keeping no audio; replies can be spoken by your own voice model instead **(next)** ([voice mode](docs/design/voice-mode.md)).
 - **Ways in:** launcher and Direct Share shortcuts, a quick settings tile, Locus in the text-selection menu (rewrite, fix grammar, shorten, translate or ask about the selection; [everyday tools](docs/design/everyday-tools.md)), the default assistant role, and opt-in automation intents for Tasker and Automate ([Android bridge](docs/design/android-bridge.md)).
 - **Home-screen widgets:** a status widget with what Locus is doing and the latest scheduled-task result (also the next run, sized to fit), and a usage widget with today's spend or tokens and the last seven days ([widgets](docs/design/android-bridge.md#the-widget)).
 - **Your language:** Locus's screens are in English, Spanish, Portuguese (Brazil) and Simplified Chinese. Settings → Language picks one for Locus alone (Android 13 and later; older phones follow the phone's language). What the model reads stays English, and it answers in the language you write in ([localization](docs/design/localization.md)).
@@ -121,7 +121,7 @@ Locus gives a capable model hands on your phone: a Linux shell, a browser you ca
 - **Scheduled tasks:** read-only background runs that report by notification, ntfy or Telegram, on a period or at a time of day ("every day at 07:30"). **Event triggers** start them when something happens instead: a calendar entry, an ntfy message, new mail or another app, each with a history. Open a running task's chat and send a message to take it over ([scheduled runs](docs/design/scheduled-runs.md), [event triggers](docs/design/event-triggers.md)).
 - **Needs you:** one section on Home with every approval, question and budget pause, and what scheduled tasks proposed for you to approve ([needs you](docs/design/needs-you.md)).
 - **Battery and heat:** non-urgent work waits while the phone is hot or in battery saver ([battery and heat](docs/design/battery-thermal.md)).
-- **Encrypted backup and restore** to a file you pick, checked before anything is replaced ([backup](docs/design/backup.md)).
+- **Encrypted backup and restore** to a file you pick, checked before anything is replaced, and automatic backups every day or week to a folder you choose ([backup](docs/design/backup.md)).
 - **Quick start:** set up a model and start; the optional steps wait as cards on Home ([quick start](docs/design/onboarding-quick-start.md)).
 
 ## Screenshots
@@ -208,7 +208,8 @@ Found a vulnerability? Please [report it privately](https://github.com/springmus
 |---|---|
 | Anthropic | Messages API with prompt caching, server-side compaction and effort |
 | OpenAI | Responses API with an API key, or a **ChatGPT Plus or Pro** plan through OpenAI's sign-in (not in the Google Play build) |
-| OpenAI-compatible | OpenRouter, Groq, Gemini, Ollama, LM Studio, vLLM and any server that speaks Chat Completions |
+| Google Gemini | Gemini API, counting cached and thinking tokens |
+| OpenAI-compatible | OpenRouter, Groq, Ollama, LM Studio, vLLM and any server that speaks Chat Completions |
 | On the phone | Gemma 4 E2B and E4B through LiteRT-LM; GGUF models through llama.cpp, from a recommended list, Hugging Face search, a URL or a file |
 
 Model lists are fetched from each provider. Per-provider network settings cover extra headers, a proxy and custom CA certificates ([network](docs/design/network.md)). Benchmark results with a real model are in [docs/benchmarks](docs/benchmarks/README.md#results).
@@ -267,7 +268,7 @@ No. The Linux workspace runs Alpine Linux under proot as an ordinary app, and Lo
 <details>
 <summary><strong>Is Locus on F-Droid or Google Play?</strong></summary>
 
-Not yet. Releases reproduce byte for byte against their APKs, and an F-Droid submission was made, but it was closed because the project is too new. It will be resubmitted once Locus meets that requirement ([docs/FDROID.md](docs/FDROID.md)). Google Play is researched but not started. Meanwhile use [GitHub releases or Obtainium](#download-and-updates).
+Not publicly yet. On Google Play, Locus is in a closed test that [you can join](#download-and-updates). It isn't on F-Droid: releases reproduce byte for byte against their APKs, and an F-Droid submission was made, but it was closed because the project is too new. It will be resubmitted once Locus meets that requirement ([docs/FDROID.md](docs/FDROID.md)). Otherwise, use [GitHub releases or Obtainium](#download-and-updates).
 </details>
 
 <details>
