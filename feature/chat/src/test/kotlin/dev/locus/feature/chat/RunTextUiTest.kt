@@ -274,6 +274,8 @@ class RunTextUiTest {
             base.copy(outcome = TaskOutcome.STEP_LIMIT, endedAt = 4_000_000, helperRuns = emptyList()),
             base.copy(outcome = TaskOutcome.INTERRUPTED, checks = emptyList(), helperRuns = emptyList(), helpers = emptyList()),
             base.copy(outcome = TaskOutcome.TOOL_LOOP, detail = "Stopped: the model kept calling tools it can't use."),
+            base.copy(outcome = TaskOutcome.PARKED, detail = "Write notes.md", waiting = true),
+            base.copy(outcome = TaskOutcome.PARKED, detail = "Write notes.md"),
         )
         variants.forEach { r ->
             assertEquals(TaskReceipts.summary(r), receiptSummary(english, r))

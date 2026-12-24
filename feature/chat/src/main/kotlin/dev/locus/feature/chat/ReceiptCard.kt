@@ -69,20 +69,26 @@ class ReceiptActions(
     val usage: UsageTarget? = null,
 )
 
-/** The tone of a receipt's outcome: done is calm, a failure is critical, anything cut short asks for a look. */
+/**
+ * The tone of a receipt's outcome: done is calm, a failure is critical, anything cut short asks for a look. A task that
+ * paused for an approval is calm too, unless that approval still waits ([TaskReceipt.waiting], the overload below).
+ */
 internal fun receiptTone(outcome: TaskOutcome): Tone = when (outcome) {
     TaskOutcome.DONE -> Tone.Live
     TaskOutcome.FAILED -> Tone.Critical
-    TaskOutcome.STOPPED -> Tone.Neutral
-    TaskOutcome.BUDGET, TaskOutcome.REFUSED, TaskOutcome.STEP_LIMIT, TaskOutcome.INTERRUPTED, TaskOutcome.TOOL_LOOP, TaskOutcome.PARKED -> Tone.Caution
+    TaskOutcome.STOPPED, TaskOutcome.PARKED -> Tone.Neutral
+    TaskOutcome.BUDGET, TaskOutcome.REFUSED, TaskOutcome.STEP_LIMIT, TaskOutcome.INTERRUPTED, TaskOutcome.TOOL_LOOP -> Tone.Caution
 }
+
+/** [r]'s outcome tone; caution while its approval still waits for the user. */
+internal fun receiptTone(r: TaskReceipt): Tone = if (r.waiting) Tone.Caution else receiptTone(r.outcome)
 
 /**
  * The receipt line's tone: its outcome's, except a task that finished while a check failed, or passed and then
  * files changed, which asks for a look (caution) rather than reading as all well.
  */
 internal fun receiptLineTone(r: TaskReceipt): Tone =
-    if (r.outcome == TaskOutcome.DONE && r.checks.any { it.passed == false || it.outdated }) Tone.Caution else receiptTone(r.outcome)
+    if (r.outcome == TaskOutcome.DONE && r.checks.any { it.passed == false || it.outdated }) Tone.Caution else receiptTone(r)
 
 /**
  * The receipt's Outcome row, with a provider's raw failure ("HTTP 529: Overloaded") said in words. The
@@ -274,7 +280,7 @@ internal fun ReceiptSheet(
     reply: List<Pair<String, String>> = emptyList(),
 ) {
     val resources = LocalResources.current
-    val tone = receiptTone(r.outcome)
+    val tone = receiptTone(r)
     val item = ChatItem.Receipt("receipt:${r.taskId}", r)
     LocusSheet(title = stringResource(R.string.chat_receipt_title), subtitle = receiptSummary(resources, r), onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth()) {
