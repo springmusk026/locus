@@ -25,7 +25,7 @@ internal object SettingsCopy {
     /** For a list of objects (or a map of such lists, by id) at the top: the fields of each object and what they are. */
     private val LISTS = mapOf(
         "providers" to mapOf("name" to Kind.TEXT, "baseUrl" to Kind.ADDRESS),
-        "providerDrafts" to mapOf("name" to Kind.TEXT, "baseUrl" to Kind.ADDRESS, "headers" to Kind.VALUES, "chatTitle" to Kind.TEXT),
+        "providerDrafts" to mapOf("name" to Kind.TEXT, "baseUrl" to Kind.ADDRESS, "headers" to Kind.VALUES, "fields" to Kind.VALUES, "chatTitle" to Kind.TEXT),
         "customAgents" to mapOf("name" to Kind.TEXT, "command" to Kind.COMMAND),
         "projectRules" to mapOf("name" to Kind.TEXT, "pattern" to Kind.TEXT, "command" to Kind.COMMAND, "message" to Kind.TEXT),
         "rememberedApprovals" to mapOf("value" to Kind.TEXT),
@@ -62,7 +62,7 @@ internal object SettingsCopy {
     private fun field(kind: Kind, value: JsonElement, t: BackupText): JsonElement {
         val s = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
         val cleaned = when {
-            // A draft's headers, by name: read as a call's arguments, so a credential's header loses its value.
+            // A draft's headers and request fields, by name: read as a call's arguments, so a credential's header loses its value.
             kind == Kind.VALUES -> (value as? JsonObject)?.let { Json.parseToJsonElement(t.arguments(it.toString())) }
             s == null -> null
             else -> JsonPrimitive(
@@ -81,7 +81,7 @@ internal object SettingsCopy {
      * header names, hosts. With [LISTS], every string field of each is decided (`NoKeysReviewTest` checks).
      */
     val KEPT: Map<String, Set<String>> = mapOf(
-        "providers" to setOf("id", "model", "effort", "network.headerNames", "network.proxy.host", "network.certificateIds"),
+        "providers" to setOf("id", "model", "effort", "network.headerNames", "network.fieldNames", "network.proxy.host", "network.certificateIds"),
         "providerDrafts" to setOf("id", "models", "conversationId", "taintSources"),
         "customAgents" to setOf("id"),
     )

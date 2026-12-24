@@ -5,6 +5,7 @@ import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.RequestFields
 import dev.locus.core.model.Role
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
@@ -46,6 +47,8 @@ class AnthropicChatModel(
     private val observer: ResponseObserver? = null,
     /** Reads attached files for the request; the app reads workspace files through the workspace (#597). */
     private val attachments: AttachmentReader = AttachmentReader.NoFollow,
+    /** Fields the user added to the provider ([dev.locus.core.model.RequestFields], #898), merged into every request; checked before they get here. */
+    private val fields: JsonObject = NO_FIELDS,
 ) : ChatModel {
 
     override val format = ApiFormat.ANTHROPIC_MESSAGES
@@ -248,7 +251,7 @@ class AnthropicChatModel(
     ): JsonObject = buildJsonObject {
         // Vertex names the model in the URL and takes the API version in the body.
         if (cloud is AnthropicCloud.Vertex) put("anthropic_version", API_VERSION) else put("model", wireModel)
-        put("max_tokens", config.maxOutputTokens)
+        put("max_tokens", config.outputLimit)
         put("stream", true)
         // Prompt caching (see the companion's CACHE notes): one breakpoint ends the frozen prefix
         // (tools + system) and is kept for an hour; one ends the conversation so far and moves forward
@@ -303,7 +306,7 @@ class AnthropicChatModel(
                 }
             }
         }
-    }
+    }.let { RequestFields.merge(it, fields) }
 
     /**
      * Whether this request uses Anthropic's server-side tool search: the chat has deferred tools, the

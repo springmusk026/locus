@@ -5,6 +5,7 @@ import dev.locus.core.llm.ChatModel
 import dev.locus.core.llm.ChatRequest
 import dev.locus.core.llm.LlmException
 import dev.locus.core.llm.LlmFailure
+import dev.locus.core.llm.WrappingChatModel
 import dev.locus.core.model.ApiFormat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -15,11 +16,11 @@ import kotlinx.coroutines.flow.catch
  * failure itself goes on as it was.
  */
 internal class LimitWatchingChatModel(
-    private val inner: ChatModel,
+    override val inner: ChatModel,
     private val providerId: String,
     private val hit: (providerId: String, resetsAtMs: Long?) -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
-) : ChatModel {
+) : WrappingChatModel {
     override val format: ApiFormat get() = inner.format
 
     override fun stream(request: ChatRequest): Flow<ChatEvent> = inner.stream(request).catch { e ->

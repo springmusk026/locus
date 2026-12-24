@@ -72,4 +72,36 @@ class NetworkSettingsTest {
         assertEquals(ProxyConfig(ProxyType.HTTP, "proxy.corp", 3128, hasCredentials = true), draft.network().proxy)
         assertEquals("alice" to "pw", draft.secrets().proxyCredentials)
     }
+
+    @Test
+    fun `added request fields are saved by name, and a new value takes the old one's place in any spelling`() {
+        val draft = NetworkDraft(ProviderNetwork(fieldNames = listOf("service_tier", "user")))
+        assertFalse(draft.dirty)
+        draft.addFields(mapOf("serviceTier" to "\"gw-secret\"", "metadata" to "{}"))
+        assertTrue(draft.dirty)
+        assertEquals(listOf("serviceTier", "user", "metadata"), draft.network().fieldNames)
+        assertEquals(mapOf("serviceTier" to "\"gw-secret\"", "metadata" to "{}"), draft.secrets().fieldValues)
+        assertFalse("gw-secret" in draft.network().toString() + draft.secrets() + draft.fields.toList())
+    }
+
+    @Test
+    fun `every problem names what's wrong`() {
+        fun words(text: String) = fieldProblemInWords(res, dev.locus.core.model.RequestFields.parse(text, dev.locus.core.model.ApiFormat.OPENAI_CHAT).problem!!)
+        assertEquals("“model” can't be added: Locus sets the model from your choice.", words("""{"model":"x"}"""))
+        assertEquals("“stream_options.include_usage” can't be added: Locus sets how the reply arrives.", words("""{"stream_options":{"include_usage":false}}"""))
+        assertEquals("“stream_options” has to be an object, because Locus adds to it too.", words("""{"stream_options":1}"""))
+        assertEquals("This isn't valid JSON yet. Names and text need double quotes.", words("{"))
+        val all = dev.locus.core.model.FieldOwner.entries.map { fieldProblemInWords(res, dev.locus.core.model.FieldProblem.Owned("x", it)) }
+        assertEquals(all.size, all.toSet().size)
+    }
+
+    @Test
+    fun `a longest reply is empty, or fits between the minimum and the context window`() {
+        fun problem(reply: String, window: String = "") = longestReplyProblem(reply, window)?.let { (it as dev.locus.core.designsystem.UiText.Res).id }
+        assertNull(problem(""))
+        assertNull(problem("1024"))
+        assertNull(problem("8000", "200000"))
+        assertEquals(R.string.settings_models_longest_reply_small, problem("1023"))
+        assertEquals(R.string.settings_models_longest_reply_large, problem("200000", "200000"))
+    }
 }

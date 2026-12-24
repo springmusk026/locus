@@ -2583,7 +2583,7 @@ class AgentRunner @Inject constructor(
         // A new turn: the per-turn helper limits start over.
         subagents.engine.beginTurn(conversationId)
         val reviewer = turnReviewer(conversationId, turn, history)
-        val model = if (provider.format == ApiFormat.ON_DEVICE) onDevice.chatModel(provider.model) else access.chatModel(provider)
+        val model = if (provider.format == ApiFormat.ON_DEVICE) onDevice.chatModel(provider.model) else access.chatModel(provider, conversationId = conversationId)
         val served = Served(model, provider)
         val fallbacks = turnFallbacks(turn, served)
         return AgentLoop(
@@ -2637,7 +2637,7 @@ class AgentRunner @Inject constructor(
                 ) {
                     access.missing(config)?.let { throw dev.locus.core.llm.LlmException(it) }
                     if (!turn.backups.allowsNow(backup)) throw dev.locus.core.llm.LlmException("Backup models were limited for this chat while it ran.")
-                    access.chatModel(config).also { served.model = it; served.provider = config }
+                    access.chatModel(config, conversationId = turn.conversation.id).also { served.model = it; served.provider = config }
                 }
             }
         }

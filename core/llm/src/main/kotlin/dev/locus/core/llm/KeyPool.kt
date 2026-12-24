@@ -74,7 +74,10 @@ class KeyPoolChatModel(
     private val keys: List<String>,
     private val pool: KeyPool,
     private val create: (apiKey: String) -> ChatModel,
-) : ChatModel {
+) : WrappingChatModel {
+    /** The same request goes out on every key, so the first one's model says what is sent. */
+    override val inner: ChatModel get() = create(keys.first())
+
     init {
         require(keys.isNotEmpty()) { "A key pool needs at least one key." }
     }

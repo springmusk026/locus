@@ -142,73 +142,90 @@ data class LlmErrorText(
 
         /** The model id, the Google Cloud location: on Vertex AI the model needs data sharing with Anthropic there, which is off. */
         VERTEX_DATA_SHARING,
+
+        /** Provider, the field, the provider's own words: it refused a field the user added to its requests (#898). */
+        FIELD_REFUSED,
+
+        /** Provider, the field: an added field with no saved value, so the request isn't sent without it. */
+        FIELD_NO_VALUE,
+
+        /** Provider, the field: an added field that is one of Locus's own, so the request isn't sent. */
+        FIELD_OWNED,
     }
 
     /** The message in English, exactly as [LlmException.message] has it. */
     val english: String = render()
 
-    private fun render(): String {
-        val v = values
-        return when (kind) {
-            Kind.PROVIDER_WORDS -> "${v[0]} returned HTTP ${v[1]}: ${v[2]}"
-            Kind.BAD_REQUEST -> "${v[0]} couldn't accept the request (HTTP 400)."
-            Kind.KEY_REFUSED -> "${v[0]} didn't accept the API key (HTTP 401). Check it in Settings → Models."
-            Kind.FORBIDDEN -> "${v[0]} refused the request (HTTP 403). The key may not have access to this model. Check it in Settings → Models."
-            Kind.NOT_FOUND -> "${v[0]} couldn't find the model or the address (HTTP 404). Check the base URL and model in Settings → Models."
-            Kind.TIMED_OUT -> "The request to ${v[0]} timed out (HTTP 408). Try again."
-            Kind.TOO_LARGE -> "The request was too large for ${v[0]} (HTTP 413). Try a shorter message or fewer attachments."
-            Kind.HEADERS_TOO_LARGE -> "${v[0]}'s gateway refused the request because its headers were too large (HTTP ${v[1]}). Check this provider's API key and custom headers in Settings → Models."
-            Kind.RATE_LIMITED -> "${v[0]} is limiting how often requests can be made (HTTP 429). Wait a moment and try again."
-            Kind.INTERNAL_ERROR -> "${v[0]} had an internal error (HTTP 500). This is usually temporary. Try again."
-            Kind.BAD_GATEWAY -> "${v[0]}'s gateway got no valid answer from the model server (HTTP 502). This is usually temporary. Try again."
-            Kind.UNAVAILABLE -> "${v[0]} is unavailable or overloaded right now (HTTP 503). This is usually temporary. Try again in a moment."
-            Kind.GATEWAY_TIMEOUT -> "${v[0]}'s gateway timed out (HTTP 504). This is usually temporary. Try again."
-            Kind.GATEWAY_UNREACHABLE -> "${v[0]}'s gateway couldn't reach the model server (HTTP ${v[1]}). This is usually temporary. Try again."
-            Kind.GATEWAY_CONNECT_TIMEOUT -> "${v[0]}'s gateway timed out connecting to the model server (HTTP 522). This is usually temporary. Try again."
-            Kind.GATEWAY_MODEL_TIMEOUT -> "${v[0]}'s gateway timed out waiting for the model (HTTP 524). This is usually temporary. Try again."
-            Kind.OVERLOADED -> "${v[0]} is overloaded right now (HTTP 529). Try again in a moment."
-            Kind.SERVER_ERROR -> "${v[0]} had a server error (HTTP ${v[1]}). This is usually temporary. Try again."
-            Kind.STATUS_TITLE -> "${v[0]} returned HTTP ${v[1]} (${v[2]})."
-            Kind.STATUS -> "${v[0]} returned HTTP ${v[1]}."
-            Kind.BILLING -> billing(v[0], v[1])
-            Kind.BILLING_NO_DETAIL -> billing(v[0], "out of credit")
-            Kind.DAILY_QUOTA -> dailyQuota(v[0], v[1])
-            Kind.DAILY_QUOTA_NO_DETAIL -> dailyQuota(v[0], "daily quota reached")
-            Kind.CHATGPT_LIMIT -> ChatGptErrors.LIMIT_MESSAGE + ChatGptErrors.resetText(resetsAt)
-            Kind.CHATGPT_NOT_INCLUDED -> "This ChatGPT plan doesn't include use in other apps like Locus. Check the plan in ChatGPT, or pick another model."
-            Kind.CHATGPT_OUT_OF_CREDIT -> "ChatGPT: out of credit for this plan"
-            Kind.CHATGPT_USAGE_UNAVAILABLE -> "ChatGPT couldn't check your plan's usage right now. Try again in a moment."
-            Kind.CHATGPT_NOT_ELIGIBLE -> "This ChatGPT account or workspace can't use its plan in other apps. ChatGPT plan use needs Plus or Pro."
-            Kind.CHATGPT_UNSUPPORTED -> unsupported(null, null)
-            Kind.CHATGPT_UNSUPPORTED_PARAM -> unsupported(v[0], null)
-            Kind.CHATGPT_UNSUPPORTED_MESSAGE -> unsupported(null, v[0])
-            Kind.CHATGPT_UNSUPPORTED_PARAM_MESSAGE -> unsupported(v[0], v[1])
-            Kind.CHATGPT_SIGN_IN_REFUSED -> SIGN_IN_REFUSED
-            Kind.CHATGPT_SIGN_IN_REFUSED_DETAIL -> "$SIGN_IN_REFUSED (${v[0]})"
-            Kind.CHATGPT_ROUTE_NOT_SUPPORTED -> "ChatGPT doesn't allow this request type with a plan sign-in."
-            Kind.CHATGPT_OVERLOADED -> "ChatGPT is overloaded right now."
-            Kind.CHATGPT_OVERLOADED_MESSAGE -> "ChatGPT is overloaded right now: ${v[0]}"
-            Kind.CHATGPT_SERVER_ERROR -> "ChatGPT: the server had an error."
-            Kind.CHATGPT_TOO_MANY_REQUESTS -> "ChatGPT: too many requests for now."
-            Kind.RESPONSE_FAILED_CODE -> "${v[0]}: the response failed with “${v[1]}”."
-            Kind.CHATGPT_REFUSED_DETAIL -> "ChatGPT refused the request: ${v[0]}"
-            Kind.CHATGPT_REFUSED -> "ChatGPT refused the request (HTTP 403)."
-            Kind.CHATGPT_PLAN_UNAVAILABLE_DETAIL -> "ChatGPT plan use is unavailable right now: ${v[0]}"
-            Kind.CHATGPT_PLAN_UNAVAILABLE -> "ChatGPT plan use is unavailable right now (HTTP 503). Try again in a moment."
-            Kind.UNEXPLAINED -> "${v[0]} ended the response with an error and gave no reason."
-            Kind.UNEXPLAINED_WITH_ID -> "${v[0]} ended the response with an error and gave no reason (request id ${v[1]})."
-            Kind.EMPTY_CONTENT_REFUSED ->
-                "${v[0]} refused this chat because a message in it has no text (HTTP ${v[1]}). Locus left empty messages out and sent it " +
-                    "again in the strictest form, and it still refused. Another model can carry on with this chat, or start a new one."
-            Kind.REASONING_ONLY -> "${v[0]} returned only its reasoning, no answer. Locus asked once more and got the same. Try again, or pick another model."
-            Kind.EMPTY_REPLY -> "${v[0]} returned an empty reply. Locus asked once more and got the same. Try again, or pick another model."
-            Kind.OUTPUT_LIMIT_NO_ANSWER -> "${v[0]} reached its output limit before it gave an answer, most likely while reasoning. Lower the reasoning effort, or pick another model."
-            Kind.MODEL_SWITCHED_OFF, Kind.MODEL_PLANNED_OFF -> retired(kind, v, day)
-            Kind.SCHEMA_FAILED, Kind.UNKNOWN_STOP, Kind.DATA_RETENTION, Kind.BEDROCK_PROFILE_NEEDED, Kind.BEDROCK_DATA_RETENTION, Kind.VERTEX_DATA_SHARING -> anthropic(kind, v)
-        }
+    private fun render(v: List<String> = values): String = when (kind) {
+        Kind.PROVIDER_WORDS -> "${v[0]} returned HTTP ${v[1]}: ${v[2]}"
+        Kind.BAD_REQUEST -> "${v[0]} couldn't accept the request (HTTP 400)."
+        Kind.KEY_REFUSED -> "${v[0]} didn't accept the API key (HTTP 401). Check it in Settings → Models."
+        Kind.FORBIDDEN -> "${v[0]} refused the request (HTTP 403). The key may not have access to this model. Check it in Settings → Models."
+        Kind.NOT_FOUND -> "${v[0]} couldn't find the model or the address (HTTP 404). Check the base URL and model in Settings → Models."
+        Kind.TIMED_OUT -> "The request to ${v[0]} timed out (HTTP 408). Try again."
+        Kind.TOO_LARGE -> "The request was too large for ${v[0]} (HTTP 413). Try a shorter message or fewer attachments."
+        Kind.HEADERS_TOO_LARGE -> "${v[0]}'s gateway refused the request because its headers were too large (HTTP ${v[1]}). Check this provider's API key and custom headers in Settings → Models."
+        Kind.RATE_LIMITED -> "${v[0]} is limiting how often requests can be made (HTTP 429). Wait a moment and try again."
+        Kind.INTERNAL_ERROR -> "${v[0]} had an internal error (HTTP 500). This is usually temporary. Try again."
+        Kind.BAD_GATEWAY -> "${v[0]}'s gateway got no valid answer from the model server (HTTP 502). This is usually temporary. Try again."
+        Kind.UNAVAILABLE -> "${v[0]} is unavailable or overloaded right now (HTTP 503). This is usually temporary. Try again in a moment."
+        Kind.GATEWAY_TIMEOUT -> "${v[0]}'s gateway timed out (HTTP 504). This is usually temporary. Try again."
+        Kind.GATEWAY_UNREACHABLE -> "${v[0]}'s gateway couldn't reach the model server (HTTP ${v[1]}). This is usually temporary. Try again."
+        Kind.GATEWAY_CONNECT_TIMEOUT -> "${v[0]}'s gateway timed out connecting to the model server (HTTP 522). This is usually temporary. Try again."
+        Kind.GATEWAY_MODEL_TIMEOUT -> "${v[0]}'s gateway timed out waiting for the model (HTTP 524). This is usually temporary. Try again."
+        Kind.OVERLOADED -> "${v[0]} is overloaded right now (HTTP 529). Try again in a moment."
+        Kind.SERVER_ERROR -> "${v[0]} had a server error (HTTP ${v[1]}). This is usually temporary. Try again."
+        Kind.STATUS_TITLE -> "${v[0]} returned HTTP ${v[1]} (${v[2]})."
+        Kind.STATUS -> "${v[0]} returned HTTP ${v[1]}."
+        Kind.BILLING -> billing(v[0], v[1])
+        Kind.BILLING_NO_DETAIL -> billing(v[0], "out of credit")
+        Kind.DAILY_QUOTA -> dailyQuota(v[0], v[1])
+        Kind.DAILY_QUOTA_NO_DETAIL -> dailyQuota(v[0], "daily quota reached")
+        Kind.CHATGPT_LIMIT -> ChatGptErrors.LIMIT_MESSAGE + ChatGptErrors.resetText(resetsAt)
+        Kind.CHATGPT_NOT_INCLUDED -> "This ChatGPT plan doesn't include use in other apps like Locus. Check the plan in ChatGPT, or pick another model."
+        Kind.CHATGPT_OUT_OF_CREDIT -> "ChatGPT: out of credit for this plan"
+        Kind.CHATGPT_USAGE_UNAVAILABLE -> "ChatGPT couldn't check your plan's usage right now. Try again in a moment."
+        Kind.CHATGPT_NOT_ELIGIBLE -> "This ChatGPT account or workspace can't use its plan in other apps. ChatGPT plan use needs Plus or Pro."
+        Kind.CHATGPT_UNSUPPORTED -> unsupported(null, null)
+        Kind.CHATGPT_UNSUPPORTED_PARAM -> unsupported(v[0], null)
+        Kind.CHATGPT_UNSUPPORTED_MESSAGE -> unsupported(null, v[0])
+        Kind.CHATGPT_UNSUPPORTED_PARAM_MESSAGE -> unsupported(v[0], v[1])
+        Kind.CHATGPT_SIGN_IN_REFUSED -> SIGN_IN_REFUSED
+        Kind.CHATGPT_SIGN_IN_REFUSED_DETAIL -> "$SIGN_IN_REFUSED (${v[0]})"
+        Kind.CHATGPT_ROUTE_NOT_SUPPORTED -> "ChatGPT doesn't allow this request type with a plan sign-in."
+        Kind.CHATGPT_OVERLOADED -> "ChatGPT is overloaded right now."
+        Kind.CHATGPT_OVERLOADED_MESSAGE -> "ChatGPT is overloaded right now: ${v[0]}"
+        Kind.CHATGPT_SERVER_ERROR -> "ChatGPT: the server had an error."
+        Kind.CHATGPT_TOO_MANY_REQUESTS -> "ChatGPT: too many requests for now."
+        Kind.RESPONSE_FAILED_CODE -> "${v[0]}: the response failed with “${v[1]}”."
+        Kind.CHATGPT_REFUSED_DETAIL -> "ChatGPT refused the request: ${v[0]}"
+        Kind.CHATGPT_REFUSED -> "ChatGPT refused the request (HTTP 403)."
+        Kind.CHATGPT_PLAN_UNAVAILABLE_DETAIL -> "ChatGPT plan use is unavailable right now: ${v[0]}"
+        Kind.CHATGPT_PLAN_UNAVAILABLE -> "ChatGPT plan use is unavailable right now (HTTP 503). Try again in a moment."
+        Kind.UNEXPLAINED -> "${v[0]} ended the response with an error and gave no reason."
+        Kind.UNEXPLAINED_WITH_ID -> "${v[0]} ended the response with an error and gave no reason (request id ${v[1]})."
+        Kind.EMPTY_CONTENT_REFUSED ->
+            "${v[0]} refused this chat because a message in it has no text (HTTP ${v[1]}). Locus left empty messages out and sent it " +
+                "again in the strictest form, and it still refused. Another model can carry on with this chat, or start a new one."
+        Kind.REASONING_ONLY -> "${v[0]} returned only its reasoning, no answer. Locus asked once more and got the same. Try again, or pick another model."
+        Kind.EMPTY_REPLY -> "${v[0]} returned an empty reply. Locus asked once more and got the same. Try again, or pick another model."
+        Kind.OUTPUT_LIMIT_NO_ANSWER -> "${v[0]} reached its output limit before it gave an answer, most likely while reasoning. Lower the reasoning effort, or pick another model."
+        Kind.MODEL_SWITCHED_OFF, Kind.MODEL_PLANNED_OFF -> retired(kind, v, day)
+        Kind.SCHEMA_FAILED, Kind.UNKNOWN_STOP, Kind.DATA_RETENTION, Kind.BEDROCK_PROFILE_NEEDED, Kind.BEDROCK_DATA_RETENTION, Kind.VERTEX_DATA_SHARING -> anthropic(kind, v)
+        Kind.FIELD_REFUSED, Kind.FIELD_NO_VALUE, Kind.FIELD_OWNED -> addedField(kind, v)
     }
 
     private companion object {
+        /** The messages about a field the user added to a provider's requests ([AddedFieldsChatModel], core/data `AddedFields`). */
+        fun addedField(kind: Kind, v: List<String>): String = when (kind) {
+            Kind.FIELD_REFUSED ->
+                "${v[0]} refused a field you added to its requests: ${v[1]}. Change or remove it in Settings → Models, under Extra request fields. ${v[0]} said: ${v[2]}"
+            Kind.FIELD_NO_VALUE ->
+                "The field ${v[1]} you added to ${v[0]}'s requests has no saved value, so nothing was sent. Enter it again or remove it in Settings → Models, under Extra request fields."
+            else ->
+                "The field ${v[1]} you added to ${v[0]}'s requests is one Locus sets itself, so nothing was sent. Remove it in Settings → Models, under Extra request fields."
+        }
+
         /** The messages for what Anthropic's API, Bedrock and Vertex send about Claude (core/llm `AnthropicFailures`). */
         fun anthropic(kind: Kind, v: List<String>): String = when (kind) {
             Kind.BEDROCK_PROFILE_NEEDED, Kind.BEDROCK_DATA_RETENTION, Kind.VERTEX_DATA_SHARING -> cloud(kind, v)

@@ -11,6 +11,7 @@ import dev.locus.core.model.NetworkDefaults
 import dev.locus.core.model.ProviderNetwork
 import dev.locus.core.model.ProxyConfig
 import dev.locus.core.model.ProxyMode
+import dev.locus.core.model.RequestFields
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -23,14 +24,15 @@ import javax.inject.Singleton
  * The vault side of a provider's network settings, as edited in the provider editor.
  *
  * [headerValues]: new values by header name; a header listed in the settings but missing here keeps
- * its saved value. [proxyCredentials]: null keeps what is saved, a pair replaces it, and two empty
+ * its saved value. [fieldValues]: the same for added request fields, each value as JSON. [proxyCredentials]: null keeps what is saved, a pair replaces it, and two empty
  * strings remove it. [toString] never shows a value.
  */
 data class NetworkSecretEdits(
     val headerValues: Map<String, String> = emptyMap(),
     val proxyCredentials: Pair<String, String>? = null,
+    val fieldValues: Map<String, String> = emptyMap(),
 ) {
-    override fun toString() = "NetworkSecretEdits(headers=${headerValues.keys}, proxyCredentials=${if (proxyCredentials == null) "kept" else "changed"})"
+    override fun toString() = "NetworkSecretEdits(headers=${headerValues.keys}, fields=${fieldValues.keys}, proxyCredentials=${if (proxyCredentials == null) "kept" else "changed"})"
 
     internal suspend fun apply(secrets: SecretStore, providerId: String, before: ProviderNetwork?, after: ProviderNetwork) {
         val kept = after.headerNames.map { it.lowercase() }.toSet()
@@ -38,6 +40,8 @@ data class NetworkSecretEdits(
         for ((name, value) in headerValues) {
             if (name.lowercase() in kept && HeaderRules.checkValue(value) == null) secrets.put(SecretStore.providerHeader(providerId, name), value)
         }
+        before?.fieldNames?.filter { it !in after.fieldNames }?.forEach { secrets.put(SecretStore.providerField(providerId, it), null) }
+        for ((name, value) in fieldValues) if (name in after.fieldNames) secrets.put(SecretStore.providerField(providerId, name), value)
         val proxyKey = SecretStore.proxyCredentials(providerId)
         val wantsCredentials = after.proxyMode == ProxyMode.CUSTOM && after.proxy?.hasCredentials == true
         when {
@@ -59,6 +63,7 @@ data class NetworkSecretEdits(
             val proxy = network.proxy?.let { it.copy(host = it.host.trim()) }
             return network.copy(
                 headerNames = names,
+                fieldNames = network.fieldNames.filter { it.isNotEmpty() }.distinct().take(RequestFields.MAX_FIELDS),
                 allowAuthOverride = network.allowAuthOverride && names.any(HeaderRules::isCredential),
                 proxy = proxy,
                 proxyMode = if (network.proxyMode == ProxyMode.CUSTOM && proxy?.isValid != true) ProxyMode.DEFAULT else network.proxyMode,
@@ -68,30 +73,35 @@ data class NetworkSecretEdits(
 
         /** Removes every network secret of a deleted provider. */
         internal suspend fun forget(secrets: SecretStore, providerId: String) {
-            val prefix = SecretStore.providerHeader(providerId, "")
-            secrets.names.first().filter { it.startsWith(prefix) }.forEach { secrets.put(it, null) }
+            val prefixes = listOf(SecretStore.providerHeader(providerId, ""), SecretStore.providerField(providerId, ""))
+            secrets.names.first().filter { name -> prefixes.any(name::startsWith) }.forEach { secrets.put(it, null) }
             secrets.put(SecretStore.proxyCredentials(providerId), null)
         }
     }
 }
 
 /**
- * Which network secrets exist, never their values: header names (lowercase) by provider id, and the
+ * Which network secrets exist, never their values: header names (lowercase) and added request fields by provider id, and the
  * proxy credential scopes (provider ids, or [DEFAULT_SCOPE]).
  */
-data class SavedNetworkSecrets(val headers: Map<String, Set<String>> = emptyMap(), val proxyScopes: Set<String> = emptySet()) {
+data class SavedNetworkSecrets(val headers: Map<String, Set<String>> = emptyMap(), val proxyScopes: Set<String> = emptySet(), val fields: Map<String, Set<String>> = emptyMap()) {
     fun hasHeader(providerId: String, name: String) = name.trim().lowercase() in headers[providerId].orEmpty()
+
+    fun hasField(providerId: String, name: String) = name in fields[providerId].orEmpty()
 
     companion object {
         const val DEFAULT_SCOPE = SecretStore.DEFAULT_PROXY_SCOPE
 
         internal fun from(names: Set<String>): SavedNetworkSecrets {
-            val headers = names.filter { it.startsWith(SecretStore.PROVIDER_HEADER_PREFIX) }
-                .map { it.removePrefix(SecretStore.PROVIDER_HEADER_PREFIX) }
+            fun byProvider(prefix: String) = names.filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }
                 .groupBy({ it.substringBefore(':') }, { it.substringAfter(':') })
                 .mapValues { it.value.toSet() }
             val prefix = SecretStore.proxyCredentials("")
-            return SavedNetworkSecrets(headers, names.filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }.toSet())
+            return SavedNetworkSecrets(
+                byProvider(SecretStore.PROVIDER_HEADER_PREFIX),
+                names.filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }.toSet(),
+                byProvider(SecretStore.PROVIDER_FIELD_PREFIX),
+            )
         }
     }
 }

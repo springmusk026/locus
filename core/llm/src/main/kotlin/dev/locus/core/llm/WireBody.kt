@@ -1,5 +1,6 @@
 package dev.locus.core.llm
 
+import dev.locus.core.model.RequestFieldValues
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -15,6 +16,17 @@ fun ChatModel.wireBody(request: ChatRequest): JsonObject? = when (this) {
     is OpenAiChatModel -> buildBody(request)
     is OpenAiResponsesModel -> buildBody(request)
     is GeminiChatModel -> buildBody(request)
-    is InterruptOnNetworkSwitch -> inner.wireBody(request)
+    // An added field may hold a secret, and what was sent is shown and copied: its name only.
+    is AddedFieldsChatModel -> inner.wireBody(request)?.let { RequestFieldValues.hidden(it, fields, format) }
+    is WrappingChatModel -> inner.wireBody(request)
     else -> null
+}
+
+/**
+ * A model that adds something around another one (scrubbing its errors, watching its limits, trying more keys) and sends
+ * its requests as they are. Implement this rather than [ChatModel] for a wrapper, or [wireBody] can't see the request
+ * and "What was sent" shows none of it.
+ */
+interface WrappingChatModel : ChatModel {
+    val inner: ChatModel
 }

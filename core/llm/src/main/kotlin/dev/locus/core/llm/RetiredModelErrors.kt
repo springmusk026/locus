@@ -46,11 +46,11 @@ object RetiredModelErrors {
 
 /** [inner] for [model], whose failures say so when the model was retired ([RetiredModelErrors]). [clock] is the wall clock. */
 class RetirementAwareChatModel(
-    private val inner: ChatModel,
+    override val inner: ChatModel,
     private val baseUrl: String,
     private val model: String,
     private val clock: () -> Long = System::currentTimeMillis,
-) : ChatModel {
+) : WrappingChatModel {
     override val format: ApiFormat get() = inner.format
 
     override fun stream(request: ChatRequest): Flow<ChatEvent> = inner.stream(request).catch { e ->
