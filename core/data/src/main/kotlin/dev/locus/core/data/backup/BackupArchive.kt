@@ -209,12 +209,7 @@ object BackupArchive {
                     // Before writing anything: the backup must fit, as its manifest declares it.
                     val free = staging.usableSpace
                     if (free > 0 && free < total + FREE_SPACE_MARGIN) {
-                        throw BackupException(
-                            BackupError.NoSpace,
-                            message = "Needs ${total / (1024 * 1024)} MB, ${free / (1024 * 1024)} MB free",
-                            neededBytes = total + FREE_SPACE_MARGIN,
-                            freeBytes = free,
-                        )
+                        throw noSpace(total, free)
                     }
                     continue
                 }
@@ -255,6 +250,8 @@ object BackupArchive {
         } catch (e: BackupException) {
             throw e
         } catch (e: IOException) {
+            // The disk filled up while it was unpacked: nothing is wrong with the backup.
+            if (e.isNoSpace()) throw noSpace(total, staging.usableSpace, e)
             // Tink reports a segment that fails to authenticate (or a cut-short file) as an IOException.
             throw BackupException(BackupError.Damaged, e)
         } catch (e: IllegalArgumentException) {
@@ -273,6 +270,14 @@ object BackupArchive {
         listOf(AGENT_HOME, WORKSPACE).filter { m.section(it) != null }.forEach { File(root, it).mkdirs() }
         return ExtractedBackup(m, root, vault)
     }
+
+    private fun noSpace(total: Long, free: Long, cause: Throwable? = null) = BackupException(
+        BackupError.NoSpace,
+        cause,
+        message = "Needs ${total / (1024 * 1024)} MB, ${free / (1024 * 1024)} MB free",
+        neededBytes = total + FREE_SPACE_MARGIN,
+        freeBytes = free,
+    )
 
     /** Parses a manifest and refuses one this app can't restore. */
     internal fun readManifest(bytes: ByteArray, maxSchema: Int): BackupManifest {

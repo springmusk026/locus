@@ -263,7 +263,7 @@ fun ChatRoute(
         dev.locus.core.markdown.artifact.ArtifactHost(
             saveToWorkspace = viewModel::saveArtifact,
             shareImage = { name, png -> shareArtifactImage(artifactContext, name, png, feedbackState, conversationId) },
-            publish = { artifact -> publishing.open(PublishSource.Page(conversationId, artifact), pageLabels) },
+            publish = { artifact -> publishing.open(PublishSource.Page(conversationId, artifact, replyOf(artifact, viewModel.uiState.value.items)), pageLabels) },
         )
     }
     // Voice mode (docs/design/voice-mode.md): over the chat, talking to this chat's agent.
@@ -614,6 +614,7 @@ private fun rememberPageLabels(): PageLabels {
             memoryHidden = resources.getString(R.string.chat_publish_page_memory),
             plan = resources.getString(R.string.chat_publish_page_plan),
             changed = resources.getString(R.string.chat_publish_page_changed),
+            ai = resources.getString(R.string.chat_publish_page_ai),
         )
     }
 }

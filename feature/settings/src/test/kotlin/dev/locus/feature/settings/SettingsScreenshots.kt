@@ -217,6 +217,15 @@ class SettingsScreenshots : ScreenshotTest() {
         SettingsScreenHost(populated.copy(memoryApproval = dev.locus.core.model.MemoryApproval.ALWAYS), SettingsDestination.Agent)
     }
 
+    /** The line on what the agent writes to other people (docs/design/ai-marks.md): named, off, and at a large font. */
+    @Test fun agentDisclosureNamed() = snap("settings-agent-disclosure", heightDp = 3600) {
+        SettingsScreenHost(populated.copy(aiDisclosure = dev.locus.core.model.AiDisclosure(name = "Ana Ruiz")), SettingsDestination.Agent)
+    }
+
+    @Test fun agentDisclosureOff() = snap("settings-agent-disclosure-off", heightDp = 2200) {
+        SettingsScreenHost(populated.copy(aiDisclosure = dev.locus.core.model.AiDisclosure(enabled = false)), SettingsDestination.Agent)
+    }
+
     @Test fun permissions() = snap("settings-permissions", heightDp = 2400) { SettingsScreenHost(populated, SettingsDestination.Permissions) }
 
     @Test fun integrations() = snap("settings-integrations", heightDp = 1400) { SettingsScreenHost(populated, SettingsDestination.Integrations) }

@@ -849,6 +849,10 @@
     <string name="designsystem_approval_row_notes">Notas</string>
     <string name="designsystem_approval_row_reminder">Recordatorio</string>
     <string name="designsystem_approval_row_machine">Máquina</string>
+    <string name="designsystem_approval_row_to">Para</string>
+    <string name="designsystem_approval_row_cc">Cc</string>
+    <string name="designsystem_approval_row_subject">Asunto</string>
+    <string name="designsystem_approval_row_message">Mensaje</string>
     <string name="designsystem_approval_row_value_no_title">(sin título)</string>
     <string name="designsystem_approval_row_value_cleared">(vaciado)</string>
     <string name="designsystem_approval_row_value_event">%1$s · %2$s</string>

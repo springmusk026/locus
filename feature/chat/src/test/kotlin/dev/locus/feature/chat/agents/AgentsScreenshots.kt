@@ -227,6 +227,21 @@ class AgentsScreenshots : ScreenshotTest() {
         )
     }
 
+    /** Ready on its free models, on the phone and on a machine: the chip has little room, so the row says it (it was cut to "Ready · free m…"). */
+    @Test
+    fun freeModels() = snap("agents-list-free-models", heightDp = 700, variants = two + Variant.Font200) { AgentsScreen(freeState, null, null, AgentsActions()) }
+
+    @Test
+    fun freeModelsMachine() = snap("agents-sheet-free-models-machine", heightDp = 1500, variants = two + Variant.Font200) {
+        AgentsScreen(freeState, null, null, AgentsActions(), initialSheet = "details:opencode")
+    }
+
+    private val freeState = state.copy(
+        agents = listOf(AgentRow(spec("opencode"), AgentPhoneStatus.READY_NO_SIGN_IN), AgentRow(spec("claude-acp"), AgentPhoneStatus.READY)),
+        chats = emptyList(),
+        where = mapOf(null to machines().copy(states = mapOf(MachineAgent("opencode", "h1") to MachineAgentState(MachineAgentState.Status.READY_NO_SIGN_IN)))),
+    )
+
     @Test
     fun opencodeInstallDone() = snap("agents-install-done-opencode", heightDp = 1100, variants = two) {
         val log = "OK: 412 MiB in 96 packages"

@@ -6,6 +6,7 @@ import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.SQLiteStatement
 import dev.locus.core.database.AuditDao
 import dev.locus.core.database.ConversationDao
+import dev.locus.core.database.DatabaseBackup
 import dev.locus.core.database.ExternalAgentChatDao
 import dev.locus.core.database.FileChangeDao
 import dev.locus.core.database.MessageDao
@@ -71,6 +72,9 @@ class RoomFile(context: Context, file: File, queries: CoroutineContext, private 
         override val taskRunDao: TaskRunDao by dao()
         override val receiptDao: ReceiptDao by dao()
     }
+
+    /** What a backup snapshots this database with, and a restore opens it with, as Hilt makes it. */
+    val backup: DatabaseBackup = DatabaseBackup::class.java.constructors.single { it.parameterCount == 1 }.newInstance(database) as DatabaseBackup
 
     /** The DAO the database hands out under the property's own name. */
     private inline fun <reified T : Any> dao() = PropertyDelegateProvider<Any?, ReadOnlyProperty<Any?, T>> { _, property ->

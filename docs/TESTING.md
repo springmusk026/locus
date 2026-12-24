@@ -246,8 +246,10 @@ that pick one moment by hand miss the others, so these stop the work at every on
 | `QueuedMessageStoppedAtEveryStepTest` (`:core:data`) | a message sent while the run works, and while its last reply comes in |
 | `DeleteStoppedAtEveryStepTest` (`:core:data`) | the delete of a chat with a helper, tracked changes, approvals and a waiting message, idle and running |
 | `StagedDeleteStoppedAtEveryStepTest` (`:feature:chat`) | a delete from the chat list with its undo window, with and without Undo |
+| `BackupStoppedAtEveryStepTest` (`:core:data`) | a manual backup over an earlier one and into a new file, and an automatic one (#874) |
+| `RestoreStoppedAtEveryStepTest` (`:core:data`) | a restore while it is checked and confirmed, and while it is swapped in at the next start (#874) |
 
-After every stop they check that no tool call ran twice, no message is lost or doubled, each call has one
+After every stop the first four check that no tool call ran twice, no message is lost or doubled, each call has one
 true answer, the chat isn't shown running, nothing is half deleted, and Continue finishes the task.
 
 Two things are allowed, because nothing could keep them: a message is lost when the process dies before it
@@ -284,6 +286,18 @@ nothing to stop, or when a write named in `expected` never came.
 **Adding one.** Build the work on a `TestProcess`, call `steps.arm()` when the part to stop begins, then
 `end()` and a new `TestProcess` on the result, and check. A write that isn't a DAO's or a DataStore's goes
 through `steps.file` (or `steps.background` when the app hands it to another thread).
+
+**Backup and restore.** `BackupPhone` is one process with the app's own `BackupManager`, Room, settings, vault
+and agent-home in real files; only the Keystore and WorkManager are stand-ins. Its two tests compare
+everything the phone holds, by kind, and a mix of two phones names what was mixed. `UsedPhone` fills every
+table and changes every setting from what the code declares, so a new table or setting is covered without an
+edit. Between two writes that no wrapper reaches, the test stops at the nearest moment it can see: the
+progress of a backup, a seal being made. Of the many alike, all in the cache or the stage,
+every third (a manual backup) or fortieth (unpacking) is a stop. The three clean-ups of the staged database (proposals, triggers,
+outbox) count as one, and SQLite's own writes of the snapshot aren't cut. Passwords take one round in place
+of 600,000 in the stopped tests; `BackupRoundTripTest`, which moves everything from one phone to another,
+uses the real number. A cut SSH sync is covered by `InterruptedSyncTest`, at every request and every change
+on the phone.
 
 ## Benchmarks
 

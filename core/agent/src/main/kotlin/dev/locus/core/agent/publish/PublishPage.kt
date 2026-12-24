@@ -58,35 +58,66 @@ object PublishPage {
 
     /**
      * A whole chat page: [title], one muted [subtitle] line and [body] (already escaped or sanitised). Neutral
-     * type, light and dark through `prefers-color-scheme`, readable on a phone, no script.
+     * type, light and dark through `prefers-color-scheme`, readable on a phone, no script. [aiParts] are the parts of
+     * [body] an AI wrote (docs/design/ai-marks.md): listed as JSON-LD, a data block no browser runs, and said to the
+     * reader by [aiNote].
      */
-    fun chatDocument(title: String, subtitle: String, body: String, lang: String = "en"): String = buildString {
+    fun chatDocument(
+        title: String,
+        subtitle: String,
+        body: String,
+        lang: String = "en",
+        aiParts: List<AiMarks.AiPart> = emptyList(),
+        aiNote: String? = null,
+    ): String = buildString {
         append("<!doctype html>\n<html lang=\"").append(escape(lang)).append("\">\n<head>\n<meta charset=\"utf-8\">\n")
         append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
         append("<meta http-equiv=\"Content-Security-Policy\" content=\"").append(CHAT_CSP).append("\">\n")
         append("<meta name=\"referrer\" content=\"no-referrer\">\n")
         append("<meta name=\"robots\" content=\"noindex\">\n")
-        append("<meta name=\"color-scheme\" content=\"light dark\">\n")
-        append("<title>").append(escape(title)).append("</title>\n<style>").append(CSS).append("</style>\n</head>\n<body>\n<main>\n")
-        append("<header><h1>").append(escape(title)).append("</h1><p class=\"meta\">").append(escape(subtitle)).append("</p></header>\n")
+        append("<meta name=\"color-scheme\" content=\"light dark\">\n").append(AiMarks.GENERATOR_META).append('\n')
+        append("<title>").append(escape(title)).append("</title>\n<style>").append(CSS).append("</style>\n")
+        if (aiParts.isNotEmpty()) append(AiMarks.conversation(aiParts)).append('\n')
+        append("</head>\n<body>\n<main>\n")
+        append("<header><h1>").append(escape(title)).append("</h1><p class=\"meta\">").append(escape(subtitle)).append("</p>")
+        if (aiParts.isNotEmpty() && aiNote != null) append("<p class=\"meta\">").append(escape(aiNote)).append("</p>")
+        append("</header>\n")
         append(body)
         append("\n</main>\n</body>\n</html>\n")
     }
 
     /**
      * An artifact as a page: HTML that is already a document goes as it is; a fragment or an SVG gets the
-     * smallest wrapper that makes it one (doctype, charset, viewport, title).
+     * smallest wrapper that makes it one (doctype, charset, viewport, title). With [ai] (a reply wrote it), either
+     * gets the machine-readable marks in its head (docs/design/ai-marks.md), and nothing a visitor sees.
      */
-    fun artifactDocument(content: String, svg: Boolean, title: String): String {
+    fun artifactDocument(content: String, svg: Boolean, title: String, ai: AiMarks.AiPart? = null): String {
+        val marks = ai?.let { AiMarks.GENERATOR_META + AiMarks.page(it.model) }.orEmpty()
         val head = content.trimStart().take(512).lowercase()
-        if (!svg && (head.startsWith("<!doctype html") || head.startsWith("<html"))) return content
+        if (!svg && (head.startsWith("<!doctype html") || head.startsWith("<html"))) return withMarks(content, marks)
         return buildString {
             append("<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
             append("<title>").append(escape(title)).append("</title>\n")
+            if (marks.isNotEmpty()) append(marks).append('\n')
             if (svg) append("<style>body{margin:0;display:flex;justify-content:center;background:#fff}svg{max-width:100%;height:auto}</style>\n")
             append("</head>\n<body>\n").append(content).append("\n</body>\n</html>\n")
         }
     }
+
+    /**
+     * [document] with [marks] at the start of its head: after its opening tags as far as they stand together, which the
+     * HTML parser puts in the head whether or not the tag is written. The charset goes first, so the marks can't push
+     * the page's own past the bytes a browser looks for it in; the file is always UTF-8.
+     */
+    private fun withMarks(document: String, marks: String): String {
+        if (marks.isEmpty()) return document
+        val at = HEAD_START.find(document)?.range?.last?.plus(1) ?: 0
+        return document.substring(0, at) + "<meta charset=\"utf-8\">" + marks + document.substring(at)
+    }
+
+    // A tag's attributes: quoted values may hold a `>`. Possessive, so odd text costs one pass.
+    private const val ATTRIBUTES = "(?:\\s(?:[^>\"']|\"[^\"]*+\"|'[^']*+')*+)?+>"
+    private val HEAD_START = Regex("^\\s*+(?:<!doctype[^>]*+>\\s*+)?+(?:<html$ATTRIBUTES\\s*+)?+(?:<head$ATTRIBUTES)?+", RegexOption.IGNORE_CASE)
 
     // Neutral: system fonts, greys, one link colour; dark follows the reader's system.
     private const val CSS = ":root{color-scheme:light dark;--bg:#fff;--fg:#1d1d1f;--muted:#6b6b70;--line:#e3e3e6;--soft:#f5f5f7;--link:#2f6f4f}" +
@@ -98,7 +129,7 @@ object PublishPage {
         "h1{font-size:1.5rem;line-height:1.3;margin:0 0 .25rem}.meta{color:var(--muted);margin:0;font-size:.875rem}" +
         ".turn{margin:1.5rem 0}.who{font-weight:600;font-size:.875rem;color:var(--muted);margin:0 0 .25rem}" +
         ".user .body{background:var(--soft);border-radius:12px;padding:.75rem 1rem}" +
-        ".body>:first-child{margin-top:0}.body>:last-child{margin-bottom:0}" +
+        ".body>:first-child,.body>.ai:first-child>:first-child{margin-top:0}.body>.ai:last-child>:last-child{margin-bottom:0}.body>:last-child{margin-bottom:0}" +
         "a{color:var(--link)}img{max-width:100%;height:auto;border-radius:8px}" +
         "pre{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:.75rem;overflow-x:auto;font-size:.8125rem;line-height:1.5}" +
         "code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em}pre code{font-size:inherit}" +

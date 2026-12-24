@@ -162,6 +162,13 @@
     <string name="settings_agent_memory_ask_outside">Tras contenido externo</string>
     <string name="settings_agent_memory_ask_always">Siempre</string>
     <string name="settings_agent_memory_note_outside">Locus pregunta antes de guardar u olvidar una nota solo cuando el chat ya ha leído contenido externo (una página web, un correo, la salida de un comando), que podría haberla colado. Las demás notas se guardan solas; revísalas en Biblioteca → Memoria.</string>
+    <string name="settings_agent_disclosure_section">Escribir a otras personas</string>
+    <string name="settings_agent_disclosure_title">Decir que lo escribió un agente de IA</string>
+    <string name="settings_agent_disclosure_subtitle">Añade una primera línea a los correos, issues, comentarios y pull requests de GitHub que envía el agente</string>
+    <string name="settings_agent_disclosure_name">Tu nombre (opcional)</string>
+    <string name="settings_agent_disclosure_name_hint">Solo para la línea del correo, para decir en nombre de quién actúa el agente</string>
+    <string name="settings_agent_disclosure_note_on">El correo empieza con «%1$s». Las publicaciones de GitHub empiezan con «%2$s», sin tu nombre. La tarjeta de aprobación muestra el texto tal como se envía.</string>
+    <string name="settings_agent_disclosure_note_off">Locus no añade nada, así que puede que la gente no sepa que le escribió un agente de IA.</string>
     <string name="settings_agent_memory_note_always">Cada vez que guarde u olvide algo en la memoria preguntará antes, con la nota completa en la tarjeta, también en los proyectos. Aprender tras las tareas no guardará nada entonces, porque no hay nadie para aprobarlo. Los chats mantienen las mismas herramientas y el mismo prompt.</string>
     <string name="settings_agent_long_chats_section">Chats largos</string>
     <string name="settings_agent_cold_clearing_title">Borrar resultados de herramientas antiguos tras una pausa larga</string>

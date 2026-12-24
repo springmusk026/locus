@@ -104,6 +104,7 @@ fun SettingsRoute(
         onSetHelperReports = { viewModel.setSubagentReportsContinue(it) },
         onSetColdClearing = { viewModel.setClearColdToolResults(it) },
         onSetMemoryApproval = { viewModel.setMemoryApproval(it) },
+        onSetAiDisclosure = { viewModel.setAiDisclosure(it) },
         onSetHelperTimeout = { viewModel.setHelperTimeoutMinutes(it) },
         onSetAgentAway = { viewModel.setAgentAwayHours(it) },
         onSetHelper = viewModel::setHelperModel,
@@ -213,6 +214,7 @@ internal fun SettingsScreen(
     onSetHelperReports: (Boolean) -> Unit = {},
     onSetColdClearing: (Boolean) -> Unit = {},
     onSetMemoryApproval: (dev.locus.core.model.MemoryApproval) -> Unit = {},
+    onSetAiDisclosure: (dev.locus.core.model.AiDisclosure) -> Unit = {},
     onSetHelperTimeout: (Int) -> Unit = {},
     onSetAgentAway: (Int) -> Unit = {},
     onSetHelper: (String?, String, Boolean) -> Unit = { _, _, _ -> },
@@ -319,7 +321,7 @@ internal fun SettingsScreen(
             SettingsPage.Agent -> AgentSettings(
                 state, onBack = back, onSaveInstructions = onSaveInstructions, onOpenAgentSetup = onOpenAgentSetup, onSetTaskBudget = onSetTaskBudget,
                 onSetHelperReports = onSetHelperReports, onSetHelperTimeout = onSetHelperTimeout, onSetColdClearing = onSetColdClearing,
-                onSetMemoryApproval = onSetMemoryApproval,
+                onSetMemoryApproval = onSetMemoryApproval, onSetAiDisclosure = onSetAiDisclosure,
             )
             SettingsPage.Permissions -> PermissionsSettings(
                 state, onBack = back, onSetPolicy = onSetPolicy,

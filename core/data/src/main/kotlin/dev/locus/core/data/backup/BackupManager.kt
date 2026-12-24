@@ -76,7 +76,7 @@ class BackupManager @Inject constructor(
     private val restoredOutbox = RestoredOutbox()
 
     /** A verified backup waiting for the user to confirm; the vault stays in memory only. */
-    private var verified: ExtractedBackup? = null
+    @Volatile private var verified: ExtractedBackup? = null
 
     suspend fun estimate(): BackupEstimate = withContext(Dispatchers.IO) {
         val db = context.getDatabasePath(DatabaseBackup.NAME)
@@ -271,11 +271,14 @@ class BackupManager @Inject constructor(
 
     /**
      * Deletes backup scratch folders (each holds a plaintext snapshot of the database) left by an earlier
-     * process. Only ones from before this process started: a backup running now keeps its own.
+     * process. Only ones from before this process started: a backup running now keeps its own. When that process died
+     * while it wrote over an earlier backup, the copy of that one is kept for the user first ([ManualBackup.rescue]).
      */
     private fun sweepScratch() {
         context.cacheDir.listFiles { f -> f.name.startsWith(SCRATCH_PREFIX) && f.lastModified() < processStart }
-            ?.forEach { FileTrees.delete(it) }
+            // One that couldn't be moved to safety stays for the next start.
+            ?.forEach { if (ManualBackup.rescue(it, recovery.dir)) FileTrees.delete(it) }
+        recovery.refresh()
     }
 
     /** When this process's backup manager was made; scratch folders older than this are from a process that died. */
@@ -324,10 +327,21 @@ class BackupManager @Inject constructor(
             // Whoever restores has a backup: Home doesn't ask them to make their first one.
             reminder.close()
         } catch (e: Exception) {
-            withContext(NonCancellable + Dispatchers.IO) { runCatching { pending.stagedVault.delete() } }
-            if (pending.rescheduleOwed()) rescheduleTasks()
+            // All of it in here: with the caller cancelled, coming back from another dispatcher throws, and nothing after it runs.
+            withContext(NonCancellable + Dispatchers.IO) { giveUpRestore(cancelled = e is CancellationException) }
             throw e
         }
+    }
+
+    /** After [confirmRestore] failed or was [cancelled]: the next start changes nothing, and the tasks are scheduled again. */
+    private fun giveUpRestore(cancelled: Boolean) {
+        // The marker first: a stage confirmed but without its keys would be a mix of two phones at the next start.
+        if (pending.unconfirm()) {
+            pending.stagedVault.delete()
+            // The screen was left: nobody is there to try again, and a stage waiting for them holds automatic backups up.
+            if (cancelled) discardVerified()
+        }
+        if (pending.rescheduleOwed()) rescheduleTasks()
     }
 
     /**
