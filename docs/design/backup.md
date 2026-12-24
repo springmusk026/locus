@@ -331,6 +331,32 @@ cancelling the picker forgets the password. The old folder's grant is released o
   keyset an older version stored in cleartext is "key lost": the user enters the password again, which makes a new
   keyset under the Keystore.
 
+### The reminder on Home
+
+Automatic backups are off until someone finds them, so Home offers them once (#328): "Back up your chats", with **Set up
+backups**, which opens Settings → Backup & restore (Back returns to Home), and a close button. The code is
+`BackupReminder` (core/data) and `HomeBackupOffer.kt` (feature/chat).
+
+- **When.** 20 chats, or at least 5 with the oldest two weeks old. Twenty is a history someone would miss; five over two
+  weeks is someone who came back, while two weeks alone would nag a person who tried Locus once. Imported chats don't
+  count (their export is a copy, and they keep their original dates), nor do scheduled runs' chats, which a task makes by
+  itself. It is counted from the chat list Home already has: no message is read, and whether a backup was made is
+  looked up only once there are enough chats, apart from the list, so Home never waits for it.
+- **It goes for good** when it's dismissed, a manual backup was saved, automatic backups were turned on or worked (also if
+  they are off again), or a backup was restored on this phone: whoever restores has one. The answer is in
+  `auto_backup.json` (`AutoBackupSettings.reminderClosed` and `mayRemind`), which no backup carries. Locus kept no record
+  of manual backups before this, so someone who only made those can see the card once; its text is true for them too.
+- **One card.** It takes the place Quick start's setup cards have, before them, because lost chats can't be brought back
+  and a skipped step can wait. While something waits for the user (an approval, a question, a budget pause, a proposal)
+  or no model is connected, the place stays empty. Unread results don't hold it back: a daily task would for ever.
+- **What it says is true.** Android's cloud backup skips Locus (`allowBackup="false"`), and the device-to-device transfer
+  that some phones do regardless is told to leave out every file, database and setting (`data_extraction_rules.xml`;
+  [Auto Backup](https://developer.android.com/identity/data/autobackup), read 2026-12-24).
+- **Failing automatic backups** aren't its business: a notification and Settings say so ("Notifications" above).
+
+Tests: `BackupReminderTest`, `HomeBackupOfferTest`, `HomeBackupOfferUiTest`, `ConversationsViewModelTest`,
+`HomeScreenshots.homeBackupOffer`.
+
 ### Not done: Argon2id
 
 Part 3 of #328, deriving the file key with Argon2id instead of PBKDF2, isn't done. It needs a new crypto dependency

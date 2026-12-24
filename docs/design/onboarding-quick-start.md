@@ -23,7 +23,7 @@ Setup has nine steps. Only the model is needed to chat; identity, Linux, SSH mac
 
 **Quick start** stores the skipped steps that aren't already done in `AppSettings.setupLater` (identity unless persona files exist, Linux unless it's installed or can't run on this phone, SSH unless a machine is saved, connectors unless a key or connector is), then marks onboarding done and opens Home. Home, not a new chat: the first setup card is in view next to the ask bar, so the user sees at once where the rest went.
 
-**Home: one card at a time.** The first pending item is a `SetupCard` after the projects strip and before a task result and the chat groups, so it never pushes the active chat or the launcher down. Its eyebrow reads "Finish setting up · 3 left". The action opens the screen where that step is done, and the close button dismisses it.
+**Home: one card at a time.** The first pending item is a `SetupCard` after the projects strip and before a task result and the chat groups, so it never pushes the active chat or the launcher down. Its eyebrow reads "Finish setting up · 3 left". The action opens the screen where that step is done, and the close button dismisses it. While Home has a backup reminder to show, it has this place instead ([backup.md](backup.md), "The reminder on Home").
 
 | Item | Card | Opens |
 |---|---|---|
