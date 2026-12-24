@@ -225,6 +225,13 @@ class ExternalAgentSession(
         connectJob = scope.launch { start() }
     }
 
+    /** [prompt] with [blocks] waits for the session ([ExternalChatState.queued]), and the agent starts for it ([afterStart]). */
+    private fun connectFor(prompt: String, blocks: List<AcpPromptBlock>) {
+        _state.update { it.copy(queued = prompt, queuedBlocks = blocks) }
+        connect()
+        scope.afterStart(connectJob, _state, reconnect, ::sendWaiting) { connect() }
+    }
+
     /**
      * The chat opened: the agent starts in the background, picking the session up again, so the user never has to
      * press Reconnect for it. Not when it's running or starting, waits for a sign-in, or stopped with a problem
@@ -271,7 +278,7 @@ class ExternalAgentSession(
         val prompt = text.trim()
         if (prompt.isEmpty() && blocks.isEmpty()) return
         // The agent is busy, or the message before is still waiting for it: this one waits its turn.
-        if (_state.value.working || _state.value.queued != null) return outbox.enqueue(prompt, blocks, attachments, preface)
+        if (outbox.enqueue(prompt, blocks, attachments, preface)) return
         // A message that wasn't sent goes first, then the queue held back: every bubble shows, so the agent gets them all.
         var message: ExternalUnsent? = null
         _state.update { s -> s.sending(prompt, clock(), attachments) { key -> ExternalUnsent(listOfNotNull(key), prompt, preface, blocks) }.let { (after, m) -> message = m; after } }
@@ -313,8 +320,7 @@ class ExternalAgentSession(
         if (_state.value.phase == ExternalPhase.Ready) {
             runPrompt(message.wire, message.blocks)
         } else {
-            _state.update { it.copy(queued = message.wire, queuedBlocks = message.blocks) }
-            connect()
+            connectFor(message.wire, message.blocks)
         }
     }
 
@@ -363,7 +369,7 @@ class ExternalAgentSession(
             reconnect.cancel()
         } else if (phase is ExternalPhase.Connecting || (_state.value.queued != null && phase !is ExternalPhase.Working)) {
             _state.update { it.queuedUnsent().holdQueue() }
-            scope.launch { shutdown() }
+            reconnect.control { shutdown() }
             return
         }
         if (phase !is ExternalPhase.Working || phase.stopping) return
@@ -687,8 +693,7 @@ class ExternalAgentSession(
         if (_state.value.phase == ExternalPhase.Ready) {
             runPrompt(failed.prompt, failed.blocks)
         } else {
-            _state.update { it.copy(queued = failed.prompt, queuedBlocks = failed.blocks) }
-            connect()
+            connectFor(failed.prompt, failed.blocks)
         }
     }
 
