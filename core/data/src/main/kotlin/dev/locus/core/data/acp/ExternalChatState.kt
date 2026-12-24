@@ -235,8 +235,11 @@ data class ExternalUnsent(
  */
 data class ExternalCutOff(val text: String, val blocks: List<AcpPromptBlock> = emptyList(), val attachments: List<ExternalAttachment> = emptyList())
 
-/** A turn the agent refused with an error ([message], as it wrote it, links included); Retry sends [prompt] and [blocks] again. */
-data class ExternalFailure(val message: String, val prompt: String, val blocks: List<AcpPromptBlock> = emptyList()) {
+/**
+ * A turn the agent refused with an error ([message], as it wrote it, links included); Retry sends [prompt] and [blocks] again.
+ * [limit]: for a used-up quota, a spending limit or a rate limit ([AgentLimitErrors]).
+ */
+data class ExternalFailure(val message: String, val prompt: String, val blocks: List<AcpPromptBlock> = emptyList(), val limit: Boolean = false) {
     /** The first web link in the agent's message (a support page, say), for Open link. */
     val link: String? get() = LINK.find(message)?.value?.trimEnd('.', ',', ';', ':', ')', ']', '}', '!', '?', '\'', '"')
 

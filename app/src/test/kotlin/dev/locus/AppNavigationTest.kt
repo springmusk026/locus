@@ -140,6 +140,7 @@ class AppNavigationTest {
         AppNavigation.back(settings) { error("closed the app") }
         assertEquals<NavKey>(SettingsRoute(SettingsDestination.Models), settings.last())
         assertEquals(UsageLimitsRoute(agentId = "claude-acp"), UsageTarget(agentId = "claude-acp").route())
+        assertEquals(UsageLimitsRoute(agentId = "codex-acp", host = "mac-mini"), UsageTarget(agentId = "codex-acp", host = "mac-mini").route())
     }
 
     @Test

@@ -73,12 +73,14 @@ data class UsageLimitsInputs(
     val balances: Map<String, BalanceState>,
     val quotas: Map<String, AgentQuotaState>,
     val agentSpend: List<AgentSpend>,
+    /** The coding agent whose chat opened the page: listed even when Locus knows nothing of its plan, so the page can say so. */
+    val chatAgent: String? = null,
 )
 
 /**
  * Usage & limits from its inputs. Pure. Providers: every cloud provider that needs a key or a sign-in, and any other
  * (a server on the user's network) that answered in the last 30 days; on-device models aren't listed (nothing to
- * limit). Most spent first, then by name. Agents: those Locus has a plan reading or a reported cost for.
+ * limit). Most spent first, then by name. Agents: those Locus has a plan reading or a reported cost for, and the chat's.
  */
 fun usageLimitsReport(input: UsageLimitsInputs): UsageLimitsReport {
     val month = input.month
@@ -103,7 +105,7 @@ fun usageLimitsReport(input: UsageLimitsInputs): UsageLimitsReport {
         )
     }.sortedWith(compareByDescending<ProviderLimitsRow> { it.spend.usd }.thenByDescending { it.requests }.thenBy { it.name.lowercase() })
     val spendByAgent = input.agentSpend.groupBy { it.agentId }
-    val agentIds = (input.quotas.filterValues { it.quota != null || it.checking || it.problem != null }.keys + spendByAgent.keys)
+    val agentIds = (input.quotas.filterValues { it.quota != null || it.checking || it.problem != null }.keys + spendByAgent.keys + setOfNotNull(input.chatAgent))
     val agents = agentIds.map { id ->
         AgentLimitsRow(
             agentId = id,

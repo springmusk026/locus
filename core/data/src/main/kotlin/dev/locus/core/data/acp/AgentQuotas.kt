@@ -253,6 +253,7 @@ class AgentQuotas internal constructor(
         const val COPILOT = "github-copilot-cli"
         const val KIRO = "kiro"
         const val ANTIGRAVITY = "antigravity-acp"
+        const val OPENCODE = "opencode"
 
         /** What the user runs in the terminal to see Antigravity's quota. */
         const val ANTIGRAVITY_COMMAND = "agy usage"
