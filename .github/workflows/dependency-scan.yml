@@ -45,7 +45,7 @@ permissions:
   contents: read
 
 env:
-  # As in ci.yml: refused downloads are tried again for about a minute.
+  # As in ci.yml: refused downloads are tried again for about a minute, then tools/ci_gradle.py waits longer.
   GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
 
 jobs:
@@ -83,7 +83,7 @@ jobs:
 
       - name: Write the release runtime lockfile
         if: steps.gate.outputs.scan == 'true'
-        run: ./gradlew -I gradle/osv/runtime-lockfile.init.gradle :app:writeOsvLockfile
+        run: python3 tools/ci_gradle.py run -I gradle/osv/runtime-lockfile.init.gradle :app:writeOsvLockfile
 
       # Downloaded by the scan into the root of its checkout, as ./gradle.lockfile.
       - if: steps.gate.outputs.scan == 'true'
