@@ -11,9 +11,11 @@ internal class GuestLaunch(
     private val fakeProc: List<String>,
     private val hiddenPids: Collection<Int>,
     private val hiddenDevices: Collection<String>,
+    /** What a program built for Android needs ([AndroidPrograms]); none for every other launch. */
+    private val androidFiles: List<String> = emptyList(),
 ) {
     /** proot's options for a program starting in [cwd] (a path inside Linux). */
-    fun proot(cwd: String): List<String> = ProotArgs.build(paths, cwd, fakeProc, hiddenPids, hiddenDevices)
+    fun proot(cwd: String): List<String> = ProotArgs.build(paths, cwd, fakeProc, hiddenPids, hiddenDevices, androidFiles)
 
     /** `/bin/sh -c` [command]: run_command, services, git tools and local MCP servers. */
     fun command(command: String, cwd: String): List<String> = proot(cwd) + listOf("/bin/sh", "-c", command)

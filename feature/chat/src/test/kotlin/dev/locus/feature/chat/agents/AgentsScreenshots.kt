@@ -136,7 +136,7 @@ class AgentsScreenshots : ScreenshotTest() {
 
     @Test
     fun listLinuxMissing() = snap("agents-list-linux-missing", variants = two) {
-        // Antigravity can't be installed on the phone (#780): without Linux it's SSH only, as ExternalAgents.statusOf says.
+        // As ExternalAgents.statusOf says, without Linux: one with no build for this phone is SSH only.
         val noLinux = { r: AgentRow -> if (r.spec.phoneWithdrawn) AgentPhoneStatus.DESKTOP_ONLY else AgentPhoneStatus.LINUX_MISSING }
         AgentsScreen(state.copy(agents = state.agents.map { if (it.spec.runsOnPhone && !it.spec.custom) it.copy(status = noLinux(it)) else it }, chats = emptyList()), null, null, AgentsActions())
     }
@@ -161,10 +161,22 @@ class AgentsScreenshots : ScreenshotTest() {
         AgentsScreen(state, null, null, AgentsActions(), initialSheet = "details:antigravity-acp")
     }
 
-    /** Antigravity not on the phone: Google withdrew its build for Locus's Linux (#780), so the sheet says why, with no Install. */
+    /** Antigravity on an x86_64 device, which Google has no build for: the sheet says why, with no Install. */
     @Test
     fun antigravityWithdrawn() = snap("agents-sheet-antigravity-withdrawn", heightDp = 1200, variants = two) {
-        AgentsScreen(state.copy(agents = listOf(AgentRow(spec("antigravity-acp"), AgentPhoneStatus.DESKTOP_ONLY))), null, null, AgentsActions(), initialSheet = "details:antigravity-acp")
+        AgentsScreen(state.copy(agents = listOf(AgentRow(AgentCatalog.builtInFor(x86 = true).first { it.id == "antigravity-acp" }, AgentPhoneStatus.DESKTOP_ONLY))), null, null, AgentsActions(), initialSheet = "details:antigravity-acp")
+    }
+
+    /** On a 64-bit ARM phone it installs: Google's build for Android. */
+    @Test
+    fun antigravityNotInstalled() = snap("agents-sheet-antigravity-not-installed", heightDp = 1200, variants = two) {
+        AgentsScreen(state.copy(agents = listOf(AgentRow(spec("antigravity-acp"), AgentPhoneStatus.NOT_INSTALLED))), null, null, AgentsActions(), initialSheet = "details:antigravity-acp")
+    }
+
+    @Test
+    fun antigravityGone() = snap("agents-install-gone", heightDp = 900, variants = two) {
+        val log = "Google no longer has this version of Antigravity at its address (HTTP 404)."
+        AgentsScreen(state, AgentInstall("antigravity-acp", 2, 2, log, AgentInstall.Result.FAILED, exitCode = ExternalAgentSpec.GONE_EXIT), null, AgentsActions())
     }
 
     @Test

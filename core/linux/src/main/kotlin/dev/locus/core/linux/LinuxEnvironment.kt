@@ -731,13 +731,15 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
      * The proot command lines ([GuestLaunch]), with [mount] at /workspace. Locus's own processes and
      * threads, and the binder devices, are hidden from the guest (see [ProcIsolation]). They're
      * looked up again for every launch, so processes and threads Locus started since the last one
-     * are hidden too.
+     * are hidden too. With [android] the few files a program built for Android needs are there as well
+     * ([AndroidPrograms]).
      */
-    private fun guest(mount: File = scopedWorkspace()): GuestLaunch = GuestLaunch(
+    private fun guest(mount: File = scopedWorkspace(), android: Boolean = AndroidPrograms.wanted()): GuestLaunch = GuestLaunch(
         ProotArgs.Paths(proot.path, rootfs.path, BindSources.realDir(tmp).path, bindableMount(mount).path, fakes.path, emptyShadow().path),
         FAKE_PROC.onEach(::checkFake),
         hiddenPids = hiddenProcesses(),
         hiddenDevices = ProcIsolation.BINDER_DEVICES.filter { File(it).exists() },
+        androidFiles = if (android) AndroidPrograms.binds() else emptyList(),
     )
 
     /**
@@ -758,7 +760,8 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
      * workspace at /workspace like local MCP servers, since the terminal belongs to no chat or
      * project. The terminal opens the PTY and starts the process itself. Never installs Linux: throws
      * [LinuxNotInstalledException] instead. Locus processes started after the shell aren't in its
-     * hidden list; the non-dumpable flag ([ProcIsolation]) still keeps their files closed to it.
+     * hidden list; the non-dumpable flag ([ProcIsolation]) still keeps their files closed to it. Once a
+     * program built for Android is installed ([AndroidPrograms.MARK]), it can be run here too.
      */
     suspend fun terminalLaunch(cwd: String = "/workspace"): TerminalLaunch {
         if (!isInstalled || host != null) throw LinuxNotInstalledException((_status.value as? LinuxStatus.Unavailable)?.reason)
@@ -766,7 +769,8 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
             linkSharedLibraries()
             tmp.mkdirs()
             workspace.mkdirs()
-            val argv = guest(workspace).loginShell(cwd, hasBash = File(rootfs, "bin/bash").exists())
+            val android = File(rootfs, "root/${AndroidPrograms.MARK}").exists()
+            val argv = guest(workspace, android).loginShell(cwd, hasBash = File(rootfs, "bin/bash").exists())
             TerminalLaunch(argv.first(), argv, GuestLaunch.terminalEnvironment(prootEnvironment()), workspace.path)
         }
     }

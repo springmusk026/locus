@@ -523,7 +523,7 @@ class ExternalAgentSession(
         step(ExternalPhase.Connecting.Step.STARTING)
         // runCatching: a launch fails in many ways (Linux, SSH, the program); each becomes the chat's problem. A program a
         // dropped connection left running is stopped first.
-        val transport = runCatching { reconnect.stopLeft(); AcpTimings.time(chatId, "spawn") { launcher.launchFor(chatId, spec.launchCommand(where), where, scope) } }.getOrElse { e ->
+        val transport = runCatching { reconnect.stopLeft(); AcpTimings.time(chatId, "spawn") { spec.inLinux { launcher.launchFor(chatId, spec.launchCommand(where), where, scope) } } }.getOrElse { e ->
             if (e is CancellationException) throw e
             if (!(reconnect.active && worthRetry(e))) offline(launchProblem(e, where))
             return null

@@ -126,8 +126,16 @@ internal object ProotArgs {
      *
      * [hiddenPids] are the processes and threads to hide; [hiddenDevices] are `/dev` entries to hide
      * (only ones that exist on the host: binding a missing one would make proot invent it).
+     * [androidFiles] are the `host:guest` binds a program built for Android needs ([AndroidPrograms.binds]); normally none.
      */
-    fun build(paths: Paths, cwd: String, fakeProc: List<String>, hiddenPids: Collection<Int>, hiddenDevices: Collection<String>): List<String> = buildList {
+    fun build(
+        paths: Paths,
+        cwd: String,
+        fakeProc: List<String>,
+        hiddenPids: Collection<Int>,
+        hiddenDevices: Collection<String>,
+        androidFiles: List<String> = emptyList(),
+    ): List<String> = buildList {
         add(paths.proot)
         add("--kill-on-exit")
         add("-0")
@@ -141,6 +149,7 @@ internal object ProotArgs {
         fakeProc.forEach { name -> add("-b"); add("${paths.procFakes}/$name:/proc/$name") }
         hiddenPids.filter { it > 0 }.distinct().sorted().forEach { pid -> add("-b"); add("${paths.shadow}:/proc/$pid") }
         hiddenDevices.distinct().forEach { dev -> add("-b"); add("${paths.shadow}:$dev") }
+        androidFiles.forEach { add("-b"); add(it) }
         add("-b"); add("${paths.tmp}:/tmp")
         add("-b"); add("${paths.workspace}:/workspace")
         add("-w"); add(cwd)

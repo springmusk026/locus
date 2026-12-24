@@ -1,0 +1,3 @@
+### Fixed
+- **Antigravity installs on the phone again.** Google removed the version Locus used, so for a while it was only offered over SSH. Locus now installs the version Google makes for Android, checked against Google's checksum, and puts it in place only once it has started. A copy you already have keeps working, and a Linux update links it again instead of downloading it. It needs a phone with a 64-bit ARM processor; on others it's still SSH only, and its page says why. (#780)
+- **A coding agent's failed install says when its maker removed that version.** For now this covers Antigravity. (#780)

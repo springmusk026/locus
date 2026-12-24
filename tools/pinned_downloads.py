@@ -10,7 +10,7 @@ found out first. The pins are read from the code itself, not from a list kept by
 - gguf/catalog.json: each model's repo, file, revision, sizeBytes and sha256, at
   https://huggingface.co/{repo}/resolve/{revision}/{file} (HfFileRef.resolveUrl).
 - AlpineImage.kt: the enum entries (url, sha256).
-- AgentCatalog.kt: the `"url" to "sha"` pairs of each `download(` call, and each `NpmPackage(name,
+- AgentCatalog.kt: the `"url" to "sha"` pairs of each `download(` and `downloadAndroid(` call, and each `NpmPackage(name,
   version, integrity)` at NpmPackage.tarball's address. Legacy agents count too.
 
 Kotlin is read with a small tokenizer that knows strings, templates and comments: `//` inside a URL is
@@ -233,6 +233,18 @@ def _pin(id, url, digest, file, line, size=None, literal=None, integrity=None, v
     return Pin(id, url, digest, HEX[len(digest)], file, line, size, (url, literal or integrity or digest), integrity, version)
 
 
+def _pairs(rel, toks, k, params):
+    """The `"url" to "sha"` pairs of the download call at toks[k]."""
+    f, line = _fields(toks, k + 1, params), toks[k].line
+    agent, pairs = _lit(f, "id", line), [(n, v, ln) for n, (v, ln) in f.items() if len(v) == 3 and v[1].text == "to"]
+    if not pairs:
+        raise ParseError(line, f'{toks[k].text}( with no "url" to "sha" pair')
+    for n, v, ln in pairs:
+        if any(t.kind != "str" or t.tmpl for t in (v[0], v[2])):
+            raise ParseError(ln, f"{agent} {n} isn't a pair of plain string literals")
+    return [_pin(f"{agent}-{n}", v[0].value, v[2].value.lower(), rel, ln, literal=v[2].value) for n, v, ln in pairs]
+
+
 def _kotlin_pins(rel, toks):
     pins = []
     if rel == ONDEVICE:
@@ -253,16 +265,10 @@ def _kotlin_pins(rel, toks):
             k = _args(toks, k + 1)[1] + 1
             k += toks[k].text == ","
     elif rel == AGENTS:
-        params = _params(toks, "fun", "download")
-        for k in _calls(toks, "download"):
-            f, line = _fields(toks, k + 1, params), toks[k].line
-            agent, pairs = _lit(f, "id", line), [(n, v, ln) for n, (v, ln) in f.items() if len(v) == 3 and v[1].text == "to"]
-            if not pairs:
-                raise ParseError(line, 'download( with no "url" to "sha" pair')
-            for n, v, ln in pairs:
-                if any(t.kind != "str" or t.tmpl for t in (v[0], v[2])):
-                    raise ParseError(ln, f"{agent} {n} isn't a pair of plain string literals")
-                pins.append(_pin(f"{agent}-{n}", v[0].value, v[2].value.lower(), rel, ln, literal=v[2].value))
+        # downloadAndroid: a vendor's build for Android itself.
+        for name in ("download", "downloadAndroid"):
+            for k in _calls(toks, name):
+                pins += _pairs(rel, toks, k, _params(toks, "fun", name))
         params = _params(toks, "class", "NpmPackage")
         for k in _calls(toks, "NpmPackage"):
             f, line = _fields(toks, k + 1, params), toks[k].line
@@ -622,6 +628,9 @@ def _latest(ctx, kind, key, pin):
     if kind == "kiro":
         latest = _json(ctx, "https://prod.download.cli.kiro.dev/stable/latest/manifest.json")["version"]
         return latest, re.search(r"/stable/([^/]+)/", pin.url)[1], "Kiro's stable manifest's version", ""
+    if kind == "antigravity":
+        latest = _json(ctx, "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/android_arm64.json")["version"]
+        return latest, re.search(r"/antigravity-cli/([\d.]+)-", pin.url)[1], "Google's Android manifest's version", ""
     branch, ver, arch = re.search(r"/alpine/([^/]+)/releases/[^/]+/alpine-minirootfs-([\d.]+)-([^/]+)\.tar\.gz$", pin.url).groups()
     for entry in re.split(r"(?m)^-", _json(ctx, f"https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/{arch}/latest-releases.yaml", "text/plain")):
         f = dict(re.findall(r"(?m)^\s+(\w+):\s*(\S+)\s*$", entry))
@@ -674,6 +683,8 @@ def _group(pin):
         return "github", "/".join(u.path.split("/")[1:3])
     if u.hostname == "dl-cdn.alpinelinux.org" and "/alpine-minirootfs-" in u.path:
         return "alpine", "alpine"
+    if u.hostname == "storage.googleapis.com" and u.path.startswith("/antigravity-public/antigravity-cli/"):
+        return "antigravity", "antigravity"
     return ("kiro", "kiro") if u.hostname == "prod.download.cli.kiro.dev" else ("unknown", u.hostname)
 
 

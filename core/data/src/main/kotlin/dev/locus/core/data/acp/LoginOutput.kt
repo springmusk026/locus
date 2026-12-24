@@ -89,7 +89,7 @@ object LoginOutput {
      * trace's own frames skipped), else the last line. The whole output stays in the sheet's output box.
      */
     fun headline(output: String): String {
-        val lines = clean(output).lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("at ") }
+        val lines = clean(output).lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("at ") && !AgentOutput.isNoise(it) }
         return (lines.firstOrNull { ERROR_LINE.containsMatchIn(it) } ?: lines.lastOrNull()).orEmpty().take(HEADLINE_CHARS)
     }
 
@@ -138,17 +138,22 @@ object AgentOutput {
     /**
      * Lines an agent prints on every start that say nothing about why it stopped. Kiro warns about root on
      * every start (Locus's Linux runs as a stand-in root); its install turns that off, but one installed
-     * before still says it.
+     * before still says it. Android's linker warns that its generated configuration isn't there, which a program built
+     * for Android runs without ([dev.locus.core.linux.AndroidPrograms]); on stderr (AOSP linker_globals.h, `DL_WARN`).
      */
     private val NOISE = listOf(
         Regex("""^Warning: Kiro CLI is running as root\b"""),
         Regex("""^Hide this warning: kiro-cli settings app\.warnOnElevatedPrivileges false$"""),
+        Regex("""^WARNING: linker: Warning: failed to find generated linker configuration\b"""),
     )
+
+    /** [line] is one of those start-up warnings. */
+    fun isNoise(line: String): Boolean = NOISE.any { it.containsMatchIn(line.trim()) }
 
     /** The last [lines] lines worth reading: colours removed, blank lines and known start-up warnings left out. */
     fun lastWords(stderr: String, lines: Int = LAST_LINES): String = LoginOutput.clean(stderr).lines()
         .map { it.trimEnd() }
-        .filter { line -> line.isNotBlank() && NOISE.none { it.containsMatchIn(line.trim()) } }
+        .filter { line -> line.isNotBlank() && !isNoise(line) }
         .takeLast(lines)
         .joinToString("\n")
 

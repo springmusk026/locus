@@ -12,7 +12,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.data.acp.AgentCatalog
+import dev.locus.core.data.acp.AgentInstall
 import dev.locus.core.data.acp.AgentPhoneStatus
+import dev.locus.core.data.acp.ExternalAgentSpec
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalPhase
 import dev.locus.core.data.acp.ExternalProblem
@@ -29,8 +31,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * Antigravity, whose build for Locus's Linux Google withdrew (#780): not on the phone, it's offered only on a computer and
- * says why, with no Install anywhere; a copy already on the phone shows as any installed agent.
+ * Antigravity on an x86_64 device, which Google has no build for: not on the phone, it's offered only on a computer and
+ * says why, with no Install anywhere; a copy already on the phone shows as any installed agent. On ARM it installs.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w360dp-h800dp-mdpi")
@@ -40,7 +42,7 @@ class AgentWithdrawnUiTest {
 
     private var scenario: ActivityScenario<ComponentActivity>? = null
     private val context: Context get() = ApplicationProvider.getApplicationContext()
-    private val agy = AgentCatalog.builtIn.first { it.id == "antigravity-acp" }
+    private val agy = AgentCatalog.builtInFor(x86 = true).first { it.id == "antigravity-acp" }
     private val reason: String get() = context.getString(R.string.agents_phone_withdrawn, agy.name)
 
     @Before
@@ -128,6 +130,30 @@ class AgentWithdrawnUiTest {
         compose.onNodeWithText(context.getString(R.string.external_problem_missing_phone, agy.name)).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.agents_install)).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.external_reconnect)).assertExists()
+    }
+
+    @Test
+    fun `on ARM its sheet lists the install steps and Install`() {
+        val arm = AgentCatalog.builtInFor(x86 = false).first { it.id == "antigravity-acp" }
+        val state = AgentsUiState(agents = listOf(AgentRow(arm, AgentPhoneStatus.NOT_INSTALLED)), loaded = true)
+        show { AgentsScreen(state, null, null, AgentsActions(), initialSheet = "details:antigravity-acp") }
+        compose.onNodeWithText(context.getString(R.string.agents_install)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.agents_step_download)).assertExists()
+        compose.onNodeWithText(reason).assertDoesNotExist()
+    }
+
+    @Test
+    fun `an install whose version its maker removed says so, another failure says a step failed`() {
+        val gone = context.getString(R.string.agents_install_gone, agy.name)
+        val general = context.getString(R.string.agents_install_failed_body)
+        val failed = AgentInstall("antigravity-acp", 2, 2, "", AgentInstall.Result.FAILED, exitCode = ExternalAgentSpec.GONE_EXIT)
+        show { AgentsScreen(state(AgentPhoneStatus.NOT_INSTALLED), failed, null, AgentsActions()) }
+        compose.onNodeWithText(gone).assertExists()
+        compose.onNodeWithText(general).assertDoesNotExist()
+        scenario?.close()
+        show { AgentsScreen(state(AgentPhoneStatus.NOT_INSTALLED), failed.copy(exitCode = 1), null, AgentsActions()) }
+        compose.onNodeWithText(general).assertExists()
+        compose.onNodeWithText(gone).assertDoesNotExist()
     }
 
     @Test

@@ -4,6 +4,9 @@ import dev.locus.core.data.R
 import dev.locus.core.linux.EngineText
 import dev.locus.core.linux.SystemCarry
 import dev.locus.core.linux.SystemCarry.Journal
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * The coding agents Locus installs in Linux with its own recipes (docs/design/external-agents.md), so an
@@ -18,6 +21,9 @@ interface LinuxAgentRecipes {
 
     /** Its install script, run in Linux; null when Locus no longer knows how to install it. */
     fun script(id: String): String?
+
+    /** What its script needs of the coroutine that runs it ([dev.locus.core.linux.AndroidPrograms]). */
+    fun context(id: String): CoroutineContext = EmptyCoroutineContext
 
     /** No agents (tests, and builds without them). */
     object None : LinuxAgentRecipes {
@@ -183,7 +189,7 @@ internal class LinuxUpdater(
             progress(EngineText.Res(R.string.data_linux_phase_reinstalling_agent, name, i + 1, agentIds.size), i.toFloat() / agentIds.size)
             val key = Journal.agentKey(id)
             val script = agents.script(id)
-            val reason = if (script == null) LinuxUpdateReport.REASON_UNKNOWN_AGENT else installer.attempt(script, AGENT_TIMEOUT_MS)
+            val reason = if (script == null) LinuxUpdateReport.REASON_UNKNOWN_AGENT else withContext(agents.context(id)) { installer.attempt(script, AGENT_TIMEOUT_MS) }
             j = j.record(key, reason)
             linux.saveUpdateJournal(j)
         }

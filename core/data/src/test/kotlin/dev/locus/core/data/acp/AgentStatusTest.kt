@@ -38,10 +38,19 @@ class AgentStatusTest {
         assertEquals(AgentPhoneStatus.NEEDS_SIGN_IN, ExternalAgents.statusOf(claude, true, false, installed, false, null, checking = true))
     }
 
-    private val agy = AgentCatalog.builtIn.first { it.id == "antigravity-acp" }
+    private val agy = AgentCatalog.builtInFor(x86 = true).first { it.id == "antigravity-acp" }
 
     @Test
-    fun `Antigravity, withdrawn from the phone, is SSH only unless a copy is there, and then as any installed agent`() {
+    fun `Antigravity on an ARM phone stands as any agent that installs there`() {
+        val arm = AgentCatalog.builtInFor(x86 = false).first { it.id == "antigravity-acp" }
+        assertEquals(AgentPhoneStatus.LINUX_MISSING, ExternalAgents.statusOf(arm, false, false, null, null, null))
+        assertEquals(AgentPhoneStatus.NOT_INSTALLED, ExternalAgents.statusOf(arm, true, false, emptySet(), null, null))
+        assertEquals(AgentPhoneStatus.NEEDS_SIGN_IN, ExternalAgents.statusOf(arm, true, false, setOf("agy"), false, null))
+        assertEquals(AgentPhoneStatus.READY, ExternalAgents.statusOf(arm, true, false, setOf("agy"), true, null))
+    }
+
+    @Test
+    fun `Antigravity, with no build for x86, is SSH only there unless a copy is there, and then as any installed agent`() {
         val installed = setOf("agy")
         // Can't be installed: never Not installed or Linux missing, which would offer an install.
         assertEquals(AgentPhoneStatus.DESKTOP_ONLY, ExternalAgents.statusOf(agy, false, false, installed, true, null))
