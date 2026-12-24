@@ -106,6 +106,9 @@ internal fun llmErrorInWords(resources: Resources, text: LlmErrorText, withIds: 
         LlmErrorText.Kind.REASONING_ONLY, LlmErrorText.Kind.EMPTY_REPLY, LlmErrorText.Kind.OUTPUT_LIMIT_NO_ANSWER,
         LlmErrorText.Kind.SCHEMA_FAILED, LlmErrorText.Kind.UNKNOWN_STOP, LlmErrorText.Kind.DATA_RETENTION, LlmErrorText.Kind.BEDROCK_PROFILE_NEEDED,
         LlmErrorText.Kind.BEDROCK_DATA_RETENTION, LlmErrorText.Kind.VERTEX_DATA_SHARING -> replyErrorInWords(resources, text.kind, v)
+        LlmErrorText.Kind.FIELD_REFUSED -> s(R.string.chat_error_field_refused, v[0], v[1], v[2])
+        LlmErrorText.Kind.FIELD_NO_VALUE -> s(R.string.chat_error_field_no_value, v[0], v[1])
+        LlmErrorText.Kind.FIELD_OWNED -> s(R.string.chat_error_field_owned, v[0], v[1])
     }
 }
 

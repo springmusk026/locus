@@ -92,7 +92,7 @@ internal class ReflectionPass(
         var queued = 0
         val history = conversations.history(conversation.id)
         val reflection = AgentLoop(
-            model = access.chatModel(provider),
+            model = access.chatModel(provider, conversationId = conversation.id),
             // The full tool list keeps the request a prompt-cache hit; everything but memory is denied.
             tools = tools.forChat(conversation),
             // The user's own setting for each memory tool still applies; with nobody to ask, Ask means no.

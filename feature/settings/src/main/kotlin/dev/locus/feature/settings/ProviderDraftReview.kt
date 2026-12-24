@@ -68,6 +68,10 @@ import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.ProviderDraft
 import dev.locus.core.model.ProviderDraftApi
 import dev.locus.core.model.ProviderDrafts
+import dev.locus.core.model.FieldProblem
+import dev.locus.core.model.RequestFields
+import kotlinx.serialization.json.JsonObject
+import androidx.compose.ui.platform.LocalResources
 import dev.locus.core.model.ServiceAddress
 import dev.locus.core.ui.asString
 import dev.locus.core.designsystem.RadioRow
@@ -82,8 +86,8 @@ data class ProviderDraftRow(
     val unfamiliar: Boolean get() = !knownHost && !draft.userNamedHost && !draft.local
 }
 
-/** What the review sheet hands back on Approve: the provider, the key typed (null for none) and the header values kept. */
-data class DraftApproval(val draftId: String, val provider: ProviderConfig, val key: String?, val headers: Map<String, String>)
+/** What the review sheet hands back on Approve: the provider, the key typed (null for none), and the header values and request fields kept. */
+data class DraftApproval(val draftId: String, val provider: ProviderConfig, val key: String?, val headers: Map<String, String>, val fields: Map<String, String> = emptyMap())
 
 /** Test connection's outcome in the review sheet. */
 internal sealed interface DraftCheck {
@@ -134,6 +138,7 @@ internal fun ProviderDraftSheet(
     var key by rememberTypedSecret("provider-draft-key:${draft.id}", initialKey)
     var noKey by rememberSaveable(draft.id) { mutableStateOf(draft.local) }
     var removedHeaders by rememberSaveable(draft.id) { mutableStateOf(emptyList<String>()) }
+    var removedFields by rememberSaveable(draft.id) { mutableStateOf(emptyList<String>()) }
     var check by remember(draft.id) { mutableStateOf(initialCheck) }
     var generation by remember(draft.id) { mutableIntStateOf(0) }
     var confirmDiscard by remember { mutableStateOf(false) }
@@ -149,10 +154,15 @@ internal fun ProviderDraftSheet(
     val local = url?.let(ProviderDraft::isLocalAddress) ?: draft.local
     val unfamiliar = if (edited) false else row.unfamiliar
     val headers = draft.headers.filterKeys { it !in removedHeaders }
+    val fields = draft.fields.filterKeys { it !in removedFields }
+    // Checked for the API type picked here, whose own fields may be others than the drafted type's.
+    val fieldProblem = remember(fields, api) { draftFieldsProblem(fields, api) }
     val needsKey = !noKey
-    val ready = name.isNotBlank() && url != null && model.isNotBlank() && (!needsKey || key.isNotBlank())
+    val ready = name.isNotBlank() && url != null && model.isNotBlank() && (!needsKey || key.isNotBlank()) && fieldProblem == null
 
-    fun config(id: String) = ProviderDrafts.approved(draft, id, name, api, url ?: draft.baseUrl, model, requiresKey = needsKey, headerNames = headers.keys.toList())
+    fun config(id: String) = ProviderDrafts.approved(
+        draft, id, name, api, url ?: draft.baseUrl, model, requiresKey = needsKey, headerNames = headers.keys.toList(), fieldNames = fields.keys.toList(),
+    )
 
     LocusSheet(
         title = stringResource(R.string.settings_draft_title),
@@ -162,7 +172,7 @@ internal fun ProviderDraftSheet(
         actionEnabled = ready,
         onAction = {
             val approved = config(java.util.UUID.randomUUID().toString())
-            localNetwork.run(approved.baseUrl) { onApprove(DraftApproval(draft.id, approved, key.trim().takeIf { needsKey && it.isNotEmpty() }, headers)) }
+            localNetwork.run(approved.baseUrl) { onApprove(DraftApproval(draft.id, approved, key.trim().takeIf { needsKey && it.isNotEmpty() }, headers, fields)) }
         },
     ) {
         Destination(host, url ?: baseUrl, known = row.knownHost && !edited, named = draft.userNamedHost && !edited, local = local, unfamiliar = unfamiliar)
@@ -248,6 +258,8 @@ internal fun ProviderDraftSheet(
             SupportingText(stringResource(R.string.settings_draft_headers_note, host))
         }
 
+        DraftFieldsSection(fields, fieldProblem, host, onRemove = { removedFields = removedFields + it })
+
         SectionLabel(stringResource(R.string.settings_draft_key_section))
         CardGroup {
             SwitchRow(
@@ -303,6 +315,38 @@ internal fun ProviderDraftSheet(
             onDismiss = { confirmDiscard = false },
         )
     }
+}
+
+/** What stops [fields] (names to JSON) from being added on a provider of [api], or null. */
+private fun draftFieldsProblem(fields: Map<String, String>, api: ProviderDraftApi): FieldProblem? {
+    val values = fields.mapValues { RequestFields.value(it.value) ?: return FieldProblem.NotJson }
+    return RequestFields.check(JsonObject(values), api.format)
+}
+
+/** The request fields the agent suggests, each with its value and a way to remove it (#898); nothing when there are none. */
+@Composable
+private fun DraftFieldsSection(fields: Map<String, String>, problem: FieldProblem?, host: String, onRemove: (String) -> Unit) {
+    if (fields.isEmpty()) return
+    SectionLabel(stringResource(R.string.settings_fields_title))
+    problem?.let { Banner(fieldProblemInWords(LocalResources.current, it), Tone.Caution, title = stringResource(R.string.settings_fields_cant_add)) }
+    CardGroup {
+        fields.entries.forEachIndexed { i, (name, value) ->
+            if (i > 0) GroupDivider()
+            ListRow(
+                title = name,
+                titleMaxLines = 2,
+                subtitle = value,
+                // In full: what the user approves is what is sent.
+                subtitleMaxLines = Int.MAX_VALUE,
+                trailing = {
+                    IconButton(onClick = { onRemove(name) }) {
+                        Icon(LocusIcons.Close, contentDescription = stringResource(R.string.settings_pnet_header_remove, name), modifier = Modifier.size(IconSize.medium))
+                    }
+                },
+            )
+        }
+    }
+    SupportingText(stringResource(R.string.settings_fields_draft_note, host))
 }
 
 /**

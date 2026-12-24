@@ -17,6 +17,7 @@ Asked to "add Groq" or "set up my Ollama", the agent used to say it couldn't. Th
 | `base_url` | Optional for the named APIs (their documented address), required for `openai_chat`. An Azure OpenAI address (`openai_chat` or `openai_responses`) is stored as the resource's v1 address, a legacy deployment URL's deployment first among the models ([test-connection.md](test-connection.md)). |
 | `models` | Optional model ids, the first preselected (at most 20). |
 | `headers` | Optional non-secret headers (at most 8), e.g. OpenRouter's `HTTP-Referer` / `X-Title`. |
+| `fields` | Optional fields to add to every request's JSON (at most 8), never ones Locus sets itself ([request-fields.md](request-fields.md)). |
 
 What it refuses, before anything is saved:
 
@@ -47,7 +48,7 @@ Drafts are covered by the **endpoint seal**: the payload gains a `providerDrafts
 1. **The destination**, first and large: "Requests and your key would go to" and the host in headline size, the full address under it in mono, and a pill: *Known provider* (a preset, a first-party endpoint, or a host in the models.dev catalogue when the user turned it on), *On your network*, *You named it*, or *Unfamiliar*. An unfamiliar host is outlined and written in the caution tone, with a banner: "… isn't a provider Locus knows, and you didn't name it in the chat. Approving sends your key and your chats there." Editing the address drops the agent's verdicts: the new one is judged as typed.
 2. **The taint warning**, when the run had read outside content: "Drafted after reading outside content. The agent drafted this after reading a web page, which can tell it what to add. Check the address and the name are ones you asked for."
 3. **Not encrypted**, for plain http on the local network.
-4. **Editable fields**: name, base URL (checked as typed), API type, model (the agent's suggestions as chips), extra headers (each removable).
+4. **Editable fields**: name, base URL (checked as typed), API type, model (the agent's suggestions as chips), extra headers and request fields (each with its value, each removable; a field the chosen API type can't take stops Approve and says why).
 5. **Key**: the design system's `PasswordField` (masked, show/hide, no learning keyboard, the screen marked sensitive on Android 15+), or **No key needed**, on by default for local servers.
 6. **Test connection**: the provider editor's own check, a models list (`SettingsRepository.listModels`), only on a tap, with the key typed here. It says how many models the server lists and whether the chosen model is among them. The extra headers are added on approval, not sent by the test (the sheet says so).
 7. **Approve** (the sheet's action) and **Discard draft** (confirmed).

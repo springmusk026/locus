@@ -4,6 +4,7 @@ import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.RequestFields
 import dev.locus.core.model.Role
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
@@ -46,6 +47,8 @@ class OpenAiResponsesModel(
     private val observer: ResponseObserver? = null,
     /** Reads attached files for the request; the app reads workspace files through the workspace (#597). */
     private val attachments: AttachmentReader = AttachmentReader.NoFollow,
+    /** Fields the user added to the provider ([dev.locus.core.model.RequestFields], #898), merged into every request; checked before they get here. */
+    private val fields: JsonObject = NO_FIELDS,
 ) : ChatModel {
 
     private val chatGpt = config.format == ApiFormat.CHATGPT
@@ -327,8 +330,8 @@ class OpenAiResponsesModel(
             putJsonArray("include") { add("reasoning.encrypted_content") }
         }
         // Not accepted on the ChatGPT plan route.
-        if (!chatGpt) put("max_output_tokens", config.maxOutputTokens)
-    }
+        if (!chatGpt) put("max_output_tokens", config.outputLimit)
+    }.let { RequestFields.merge(it, fields) }
 
     private fun function(tool: dev.locus.core.model.ToolSpec, deferred: Boolean) = buildJsonObject {
         put("type", "function")

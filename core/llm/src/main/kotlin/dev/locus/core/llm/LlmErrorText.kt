@@ -142,6 +142,15 @@ data class LlmErrorText(
 
         /** The model id, the Google Cloud location: on Vertex AI the model needs data sharing with Anthropic there, which is off. */
         VERTEX_DATA_SHARING,
+
+        /** Provider, the field, the provider's own words: it refused a field the user added to its requests (#898). */
+        FIELD_REFUSED,
+
+        /** Provider, the field: an added field with no saved value, so the request isn't sent without it. */
+        FIELD_NO_VALUE,
+
+        /** Provider, the field: an added field that is one of Locus's own, so the request isn't sent. */
+        FIELD_OWNED,
     }
 
     /** The message in English, exactly as [LlmException.message] has it. */
@@ -205,10 +214,21 @@ data class LlmErrorText(
             Kind.OUTPUT_LIMIT_NO_ANSWER -> "${v[0]} reached its output limit before it gave an answer, most likely while reasoning. Lower the reasoning effort, or pick another model."
             Kind.MODEL_SWITCHED_OFF, Kind.MODEL_PLANNED_OFF -> retired(kind, v, day)
             Kind.SCHEMA_FAILED, Kind.UNKNOWN_STOP, Kind.DATA_RETENTION, Kind.BEDROCK_PROFILE_NEEDED, Kind.BEDROCK_DATA_RETENTION, Kind.VERTEX_DATA_SHARING -> anthropic(kind, v)
+            Kind.FIELD_REFUSED, Kind.FIELD_NO_VALUE, Kind.FIELD_OWNED -> addedField(kind, v)
         }
     }
 
     private companion object {
+        /** The messages about a field the user added to a provider's requests ([AddedFieldsChatModel], core/data `AddedFields`). */
+        fun addedField(kind: Kind, v: List<String>): String = when (kind) {
+            Kind.FIELD_REFUSED ->
+                "${v[0]} refused a field you added to its requests: ${v[1]}. Change or remove it in Settings → Models, under Extra request fields. ${v[0]} said: ${v[2]}"
+            Kind.FIELD_NO_VALUE ->
+                "The field ${v[1]} you added to ${v[0]}'s requests has no saved value, so nothing was sent. Enter it again or remove it in Settings → Models, under Extra request fields."
+            else ->
+                "The field ${v[1]} you added to ${v[0]}'s requests is one Locus sets itself, so nothing was sent. Remove it in Settings → Models, under Extra request fields."
+        }
+
         /** The messages for what Anthropic's API, Bedrock and Vertex send about Claude (core/llm `AnthropicFailures`). */
         fun anthropic(kind: Kind, v: List<String>): String = when (kind) {
             Kind.BEDROCK_PROFILE_NEEDED, Kind.BEDROCK_DATA_RETENTION, Kind.VERTEX_DATA_SHARING -> cloud(kind, v)

@@ -128,7 +128,7 @@ class SideQuestions @Inject constructor(
         // A snapshot of the chat as it is now; the task appending meanwhile doesn't change it.
         val history = directory.picturesFor(provider, modelContext(conversations.history(conversationId)))
         val chatTools = tools.forChat(conversation)
-        val model = access.chatModel(provider)
+        val model = access.chatModel(provider, conversationId = conversationId)
         val clearing = dev.locus.core.agent.ColdClearing.policyFor(model.format, settings.current().clearColdToolResults)
         val request = sideQuestionRequest(conversation, history, chatTools.specs, question, earlier, runner.taskBudgetTokens(conversationId), clearing = clearing)
             .copy(deferredTools = chatTools.requestDeferred())

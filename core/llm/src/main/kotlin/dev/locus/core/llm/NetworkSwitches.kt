@@ -62,7 +62,7 @@ class NetworkSwitchedException : java.io.IOException("the phone switched network
  * [inner], with each stream ended by a [NetworkSwitchedException] as soon as the default network
  * changes after it started ([NetworkSwitches]). Cancelling the collection cancels the HTTP call.
  */
-class InterruptOnNetworkSwitch(internal val inner: ChatModel, private val switches: NetworkSwitches) : ChatModel {
+class InterruptOnNetworkSwitch(override val inner: ChatModel, private val switches: NetworkSwitches) : WrappingChatModel {
     override val format: ApiFormat get() = inner.format
 
     override fun stream(request: ChatRequest): Flow<ChatEvent> = flow {

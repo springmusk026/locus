@@ -5,6 +5,7 @@ import dev.locus.core.llm.ChatEvent
 import dev.locus.core.llm.ChatModel
 import dev.locus.core.llm.ChatRequest
 import dev.locus.core.llm.LlmException
+import dev.locus.core.llm.WrappingChatModel
 import dev.locus.core.model.ApiFormat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -59,7 +60,8 @@ class ProviderErrorLog internal constructor(
     }
 
     /** [model] with every failure that carries a body recorded on its way out. */
-    fun watch(model: ChatModel, provider: String, modelId: String): ChatModel = object : ChatModel {
+    fun watch(model: ChatModel, provider: String, modelId: String): ChatModel = object : WrappingChatModel {
+        override val inner: ChatModel get() = model
         override val format: ApiFormat get() = model.format
         override fun stream(request: ChatRequest): Flow<ChatEvent> = model.stream(request).catch { e ->
             if (e is LlmException) record(provider, modelId, e)

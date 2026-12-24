@@ -63,6 +63,9 @@
     <string name="chat_error_bedrock_profile_needed">Amazon Bedrock 在此区域无法用不带前缀的 ID 运行 %1$s。请在“设置 → 模型”中，在模型 ID 前加上 global.（任意区域）或 us.（仅限美国区域）。</string>
     <string name="chat_error_bedrock_data_retention">%1$s 需要将 Amazon Bedrock 在 %2$s 的数据保留模式设为 aws_review。设置后，AWS 会将提示和回复保留最多 30 天，并可能进行审查。Claude Opus 5.5 无需此设置。要进行设置，请运行：%3$s</string>
     <string name="chat_error_vertex_data_sharing">%1$s 需要开启与 Anthropic 的数据共享，而它目前未开启。开启后，Anthropic 可以访问此模型的提示和回复。要开启，请先在 Google Cloud 的 Model Garden 中启用此模型，再为位置 %2$s 发送 Google 的 setPublisherModelConfig 请求，并将 dataSharingEnabledProvider 设为 ANTHROPIC。Claude Opus 5.5 不需要它。</string>
+    <string name="chat_error_field_refused">%1$s 拒绝了你添加到请求中的字段：%2$s。请在“设置 → 模型”的“额外请求字段”中修改或移除它。%1$s 的说明：%3$s</string>
+    <string name="chat_error_field_no_value">你添加到 %1$s 请求中的字段 %2$s 没有已保存的值，因此没有发送任何内容。请在“设置 → 模型”的“额外请求字段”中重新输入或移除它。</string>
+    <string name="chat_error_field_owned">你添加到 %1$s 请求中的字段 %2$s 由 Locus 自己设置，因此没有发送任何内容。请在“设置 → 模型”的“额外请求字段”中移除它。</string>
     <string name="chat_error_overflow">此任务已超出 %1$s 的上下文窗口。</string>
     <string name="chat_error_overflow_after_summary">即使总结了之前的消息，此任务仍超出 %1$s 的上下文窗口。</string>
     <string name="chat_error_overflow_next">请开始新对话继续剩下的部分（那里的智能体可以用 chat_history_read 读取此对话），或换用上下文窗口更大的模型。</string>

@@ -44,7 +44,7 @@ class ReviewerModel @Inject constructor(
             ?.copy(maxOutputTokens = MAX_OUTPUT_TOKENS, effort = "low")
             ?: return null
         if (access.missing(provider) != null) return null
-        val model = access.chatModel(provider)
+        val model = access.chatModel(provider, conversationId = conversationId)
         return ToolReviewer { ctx ->
             val startedAt = System.currentTimeMillis()
             val message = Message(UUID.randomUUID().toString(), "reviewer", Role.USER, listOf(Part.Text(ctx.render())), startedAt)

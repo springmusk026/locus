@@ -51,6 +51,7 @@ import dev.locus.core.model.ProviderNetwork
 import dev.locus.core.model.ProxyConfig
 import dev.locus.core.model.ProxyMode
 import dev.locus.core.model.ProxyType
+import dev.locus.core.model.RequestFieldRules
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.RowChevron
 import android.content.res.Resources
@@ -68,6 +69,9 @@ internal data class HeaderDraft(val name: String, val newValue: String? = null)
 @Stable
 internal class NetworkDraft(initial: ProviderNetwork) {
     val headers = mutableStateListOf<HeaderDraft>().apply { addAll(initial.headerNames.map { HeaderDraft(it) }) }
+
+    /** Fields added to the request's JSON (#898), edited in [ProviderFieldsSheet]. */
+    val fields = mutableStateListOf<FieldDraft>().apply { addAll(initial.fieldNames.map { FieldDraft(it) }) }
     var allowAuthOverride by mutableStateOf(initial.allowAuthOverride)
     var proxyMode by mutableStateOf(initial.proxyMode)
     var proxyType by mutableStateOf(initial.proxy?.type ?: ProxyType.HTTP)
@@ -82,6 +86,7 @@ internal class NetworkDraft(initial: ProviderNetwork) {
     /** Anything changed from what the provider has saved, for the editor's "Discard your changes?" (#554). */
     val dirty: Boolean
         get() = headers.map { it.name } != start.headerNames || headers.any { it.newValue != null } ||
+            fields.map { it.name } != start.fieldNames || fields.any { it.newValue != null } ||
             allowAuthOverride != start.allowAuthOverride || proxyMode != start.proxyMode ||
             proxyType != (start.proxy?.type ?: ProxyType.HTTP) || proxyHost != start.proxy?.host.orEmpty() ||
             proxyPort != start.proxy?.port?.toString().orEmpty() || proxyAuth != (start.proxy?.hasCredentials == true) ||
@@ -101,6 +106,7 @@ internal class NetworkDraft(initial: ProviderNetwork) {
 
     fun network(): ProviderNetwork = ProviderNetwork(
         headerNames = headers.map { it.name },
+        fieldNames = fields.map { it.name },
         allowAuthOverride = allowAuthOverride && headers.any { HeaderRules.isCredential(it.name) },
         proxyMode = proxyMode,
         proxy = if (proxyMode == ProxyMode.CUSTOM) customProxy else customProxy.takeIf { proxyHost.isNotBlank() },
@@ -110,7 +116,16 @@ internal class NetworkDraft(initial: ProviderNetwork) {
     fun secrets(): NetworkSecretEdits = NetworkSecretEdits(
         headerValues = headers.mapNotNull { h -> h.newValue?.let { h.name to it } }.toMap(),
         proxyCredentials = if (proxyAuth && (proxyUser.isNotEmpty() || proxyPassword.isNotEmpty())) proxyUser to proxyPassword else null,
+        fieldValues = fields.mapNotNull { f -> f.newValue?.let { f.name to it } }.toMap(),
     )
+
+    /** Adds [added] (names to JSON values), each in place of a field of the same name in any spelling. */
+    fun addFields(added: Map<String, String>) {
+        for ((name, value) in added) {
+            val at = fields.indexOfFirst { RequestFieldRules.normalize(it.name) == RequestFieldRules.normalize(name) }
+            if (at < 0) fields.add(FieldDraft(name, value)) else fields[at] = FieldDraft(name, value)
+        }
+    }
 }
 
 /** "2 headers · Default proxy · 1 certificate". */
@@ -183,8 +198,9 @@ internal fun ProviderNetworkSheet(
                         saved -> stringResource(R.string.settings_pnet_header_saved)
                         else -> null
                     },
+                    // Under the name: beside the button it pushed the button out of the row at a large font.
+                    meta = if (header.newValue == null && !saved) ({ StatusPill(stringResource(R.string.settings_pnet_header_no_value), Tone.Caution) }) else null,
                     trailing = {
-                        if (header.newValue == null && !saved) StatusPill(stringResource(R.string.settings_pnet_header_no_value), Tone.Caution)
                         IconButton(onClick = { draft.headers.removeAt(i) }) {
                             Icon(LocusIcons.Trash, contentDescription = stringResource(R.string.settings_pnet_header_remove, header.name))
                         }

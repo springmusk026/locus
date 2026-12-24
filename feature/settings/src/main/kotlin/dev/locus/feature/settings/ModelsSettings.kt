@@ -534,9 +534,12 @@ private fun ProviderEditor(
     // What's stored: "Use model effort" saves at once, so the cleared field isn't an unsaved change.
     var storedEffort by rememberSaveable { mutableStateOf(initial.effort) }
     var contextWindow by rememberSaveable { mutableStateOf(initial.contextWindow?.toString().orEmpty()) }
+    var longestReply by rememberSaveable { mutableStateOf(initial.longestReply?.toString().orEmpty()) }
+    val replyProblem = longestReplyProblem(longestReply, contextWindow)
     var confirmDelete by remember { mutableStateOf(false) }
     val network = remember(initial.id) { NetworkDraft(initial.network) }
     var editingNetwork by remember { mutableStateOf(false) }
+    var editingFields by remember { mutableStateOf(false) }
     var browsing by remember { mutableStateOf(false) }
     // An Azure OpenAI resource: its name or endpoint and the deployment instead of an address and a model id.
     val azure = remember(initial.id) { ProviderPresets.editsAsAzure(initial, editing.isNew) }
@@ -550,7 +553,7 @@ private fun ProviderEditor(
     val onDevice = initial.format == ApiFormat.ON_DEVICE
     val signsIn = initial.signsIn
     val hasCredential = if (signsIn) chatGptSignedIn else !initial.requiresKey || editing.hasKey || key.isNotBlank()
-    val canSave = name.isNotBlank() && (onDevice || (if (azure) azureForm.baseUrl else baseUrl).isNotBlank()) && model.isNotBlank() && hasCredential && (onDevice || network.problem == null) &&
+    val canSave = name.isNotBlank() && (onDevice || (if (azure) azureForm.baseUrl else baseUrl).isNotBlank()) && model.isNotBlank() && hasCredential && (onDevice || (network.problem == null && replyProblem == null)) &&
         (!azure || azureForm.valid) && cloudForm.let { f -> f == null || (f.valid && f.credentialOk(key)) }
     val localNetwork = rememberLocalNetworkGate()
 
@@ -571,6 +574,7 @@ private fun ProviderEditor(
     // Something typed that Save hasn't stored: a stray tap outside asks first (#554).
     val unsaved = name != initial.name || baseUrl != initial.baseUrl || model != initial.model || effort != storedEffort ||
         key.isNotBlank() || backupKeys.isNotBlank() || clearBackupKeys || contextWindow != initial.contextWindow?.toString().orEmpty() ||
+        longestReply != initial.longestReply?.toString().orEmpty() ||
         network.dirty
     LocusSheet(
         title = if (editing.isNew) stringResource(R.string.settings_models_new_provider) else initial.name,
@@ -589,6 +593,7 @@ private fun ProviderEditor(
                     contextWindow.filter(Char::isDigit).toIntOrNull()?.takeIf { it > 0 }
                 },
                 network = if (onDevice) initial.network else network.network(),
+                longestReply = longestReply.toIntOrNull(),
             )
             val newKey = key.takeIf { it.isNotBlank() }
             // Null keeps the saved backup keys; empty removes them.
@@ -675,8 +680,11 @@ private fun ProviderEditor(
                 supportingText = { Text(stringResource(R.string.settings_models_context_window_hint)) },
                 modifier = Modifier.fillMaxWidth(),
             )
+            // The ChatGPT plan takes no output limit.
+            if (!signsIn) LongestReplyField(longestReply, { longestReply = it }, replyProblem, initial.format)
             pickerRow()
             ProviderNetworkRow(network, networkDefaults, onOpen = { editingNetwork = true })
+            if (dev.locus.core.model.RequestFieldRules.supports(initial.format)) ProviderFieldsRow(network, onOpen = { editingFields = true })
             if (TestBlock.offered(initial)) ConnectionTestSection(
                 config = initial,
                 state = connectionTest.state,
@@ -738,6 +746,17 @@ private fun ProviderEditor(
         )
     }
 
+    if (editingFields) {
+        ProviderFieldsSheet(
+            providerId = initial.id,
+            providerName = name.ifBlank { initial.name },
+            format = initial.format,
+            draft = network,
+            savedSecrets = networkSecrets,
+            onDismiss = { editingFields = false },
+        )
+    }
+
     if (browsing) {
         dev.locus.core.ui.ModelBrowserSheet(
             provider = dev.locus.core.ui.BrowserProvider(initial.id, initial.name, initial.baseUrl, initial.format, initial.model, initial.contextWindow),
@@ -760,6 +779,39 @@ private fun ProviderEditor(
             onDismiss = { confirmDelete = false },
         )
     }
+}
+
+/** Why [reply], the typed Longest reply, can't be saved next to [window], the typed context window; null when it can (empty: the default). */
+internal fun longestReplyProblem(reply: String, window: String): UiText? {
+    val tokens = reply.toIntOrNull()
+    val fits = window.toIntOrNull()?.takeIf { it > 0 }
+    return when {
+        reply.isEmpty() -> null
+        tokens == null || tokens < ProviderConfig.MIN_LONGEST_REPLY -> UiText.Res(R.string.settings_models_longest_reply_small, ProviderConfig.MIN_LONGEST_REPLY)
+        fits != null && tokens >= fits -> UiText.Res(R.string.settings_models_longest_reply_large)
+        else -> null
+    }
+}
+
+/** The most tokens one reply may use (#901); empty for Locus's own limit, which Chat Completions doesn't send. */
+@Composable
+private fun LongestReplyField(value: String, onValue: (String) -> Unit, problem: UiText?, format: ApiFormat) {
+    OutlinedTextField(
+        value,
+        { onValue(it.filter(Char::isDigit).take(8)) },
+        label = { Text(stringResource(R.string.settings_models_longest_reply)) },
+        placeholder = {
+            Text(
+                if (format == ApiFormat.OPENAI_CHAT) stringResource(R.string.settings_models_longest_reply_none)
+                else stringResource(R.string.settings_models_longest_reply_default, ProviderConfig.DEFAULT_OUTPUT_TOKENS),
+            )
+        },
+        singleLine = true,
+        isError = problem != null,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        supportingText = { Text(problem?.asString() ?: stringResource(R.string.settings_models_longest_reply_hint)) },
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /**

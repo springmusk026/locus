@@ -184,7 +184,8 @@ class SubagentRunner @Inject constructor(
         return PreparedChild(
             conversation = child,
             history = prefix + task,
-            model = access.chatModel(provider),
+            // Its requests count as its chat's for an added field's {chat_id}.
+            model = access.chatModel(provider, conversationId = request.parentConversationId),
             modelName = provider.model,
             providerName = provider.name,
             providerBaseUrl = provider.baseUrl,
@@ -259,7 +260,7 @@ class SubagentRunner @Inject constructor(
         } else {
             if (request.helper.fork) throw ToolException("A forked helper can't be continued after Locus restarted.")
             val provider = savedProvider(helperChat, request)
-            model = access.chatModel(provider)
+            model = access.chatModel(provider, conversationId = helperChat.parentConversationId ?: helperChat.id)
             modelName = provider.model
             providerName = provider.name
             providerBaseUrl = provider.baseUrl

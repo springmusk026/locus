@@ -142,7 +142,7 @@ object ConnectionTest {
     )
 
     /** [config] as the test sends it: its output capped at [MAX_OUTPUT_TOKENS], everything else (effort too) as saved. */
-    fun configFor(config: ProviderConfig): ProviderConfig = config.copy(maxOutputTokens = minOf(config.maxOutputTokens, MAX_OUTPUT_TOKENS))
+    fun configFor(config: ProviderConfig): ProviderConfig = config.copy(maxOutputTokens = minOf(config.outputLimit, MAX_OUTPUT_TOKENS))
 
     /** Sends [request] through [model] and reports what came back. */
     suspend fun run(model: ChatModel, timeoutMs: Long = TIMEOUT_MS): ConnectionReport {

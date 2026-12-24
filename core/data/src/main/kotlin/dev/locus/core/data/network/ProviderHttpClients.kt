@@ -5,6 +5,7 @@ import dev.locus.core.datastore.SecretStore
 import dev.locus.core.llm.ChatEvent
 import dev.locus.core.llm.ChatModel
 import dev.locus.core.llm.ChatRequest
+import dev.locus.core.llm.WrappingChatModel
 import dev.locus.core.llm.LlmException
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ApiFormat
@@ -191,7 +192,7 @@ internal fun scrubSecrets(text: String, secrets: Collection<String>): String =
  * that echoes request headers in its error body would otherwise put them in the chat. See [scrubbedError]
  * (ProviderErrors.kt).
  */
-internal class ScrubbingChatModel(private val inner: ChatModel, private val secrets: List<String>) : ChatModel {
+internal class ScrubbingChatModel(override val inner: ChatModel, private val secrets: List<String>) : WrappingChatModel {
     override val format: ApiFormat get() = inner.format
 
     override fun stream(request: ChatRequest): Flow<ChatEvent> = inner.stream(request).catch { e ->

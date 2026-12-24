@@ -63,7 +63,7 @@ data class ProviderConfig(
      * to `medium`. Providers saved before blank meant this keep the level they stored.
      */
     val effort: String = "",
-    val maxOutputTokens: Int = 64_000,
+    val maxOutputTokens: Int = DEFAULT_OUTPUT_TOKENS,
     val requiresKey: Boolean = true,
     /** The model's context window in tokens, from its provider's model list or set by the user. */
     val contextWindow: Int? = null,
@@ -74,12 +74,35 @@ data class ProviderConfig(
      * until the user checks the address and saves the provider again.
      */
     val addressUnconfirmed: Boolean = false,
+    /**
+     * The most tokens one reply may use, thinking included, as the user set it (Settings → Models → a provider →
+     * Longest reply, #901); null: Locus's own limit, [maxOutputTokens], and none on Chat Completions.
+     */
+    val longestReply: Int? = null,
 ) {
+    /**
+     * The output limit to send: [longestReply] when the user set one, but never more than a side job asked for
+     * ([maxOutputTokens] below its default: a title, a summary).
+     */
+    val outputLimit: Int get() = when {
+        longestReply == null -> maxOutputTokens
+        maxOutputTokens == DEFAULT_OUTPUT_TOKENS -> longestReply
+        else -> minOf(maxOutputTokens, longestReply)
+    }
+
     /** ChatGPT providers sign in through the browser instead of taking a key. */
     val signsIn: Boolean get() = format == ApiFormat.CHATGPT
 
     /** Needs something from the user (a key or a sign-in) before it can answer. */
     val needsCredential: Boolean get() = requiresKey || signsIn
+
+    companion object {
+        /** [maxOutputTokens] when nothing sets it. */
+        const val DEFAULT_OUTPUT_TOKENS = 64_000
+
+        /** The smallest [longestReply] the editor takes: less leaves no room for an answer after a little thinking. */
+        const val MIN_LONGEST_REPLY = 1_024
+    }
 }
 
 data class ProviderPreset(
