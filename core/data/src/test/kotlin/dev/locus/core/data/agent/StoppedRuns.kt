@@ -15,6 +15,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -32,6 +33,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * One attempt of a run that is stopped at a write: the processes it goes through (each on what the last one left), the
@@ -86,13 +88,18 @@ internal class StoppedRuns(private val test: TestScope, private val steps: Steps
     /** [block] on the application scope's dispatcher. Hangs in a dead process. */
     suspend fun <T> inApp(block: suspend () -> T): T = withContext(now.scope.coroutineContext) { block() }
 
-    /** Until no run is left and what ends launched is done, or the process died. Virtual time only. */
+    /**
+     * Until no run is left and what ends launched is done, or the process died. In virtual time; only a run that is still
+     * going after [QUICK_LOOKS] looks may be waiting for a real thread, and gets real time for it, up to [NEVER_ENDS].
+     */
     suspend fun settle() {
         val runner = runner
         delay(1)
-        var waited = 0
+        val began = TimeSource.Monotonic.markNow()
+        var looks = 0
         while (now.steps.alive && runner.activeCount > 0) {
-            assertTrue(waited++ < MOST_WAITS, "a run never ends; stopped at ${now.steps.stopped}")
+            assertTrue(began.elapsedNow() < NEVER_ENDS, "a run never ends; stopped at ${now.steps.stopped}")
+            if (looks++ >= QUICK_LOOKS) withContext(Dispatchers.Default) { delay(1) }
             delay(5)
         }
         delay(1_000)
@@ -149,13 +156,16 @@ internal class StoppedRuns(private val test: TestScope, private val steps: Steps
 
     companion object {
         /** Real time one attempt may take before it counts as hanging: they take milliseconds. */
-        val HANGS = 10.seconds
+        val HANGS = 30.seconds
 
         /** `LocusApplication.TEMPORARY_SWEEP_DELAY_MS`. */
         const val SWEEP_DELAY_MS = 10_000L
 
-        /** Looks at a run that is still going, 5 ms of virtual time apart, before it counts as stuck. */
-        private const val MOST_WAITS = 20_000
+        /** Real time one run may take before it counts as stuck: less than [HANGS], so the failure says where it was stopped. */
+        private val NEVER_ENDS = 20.seconds
+
+        /** Looks at a run that is still going, 5 ms of virtual time apart, before real time passes between them. */
+        private const val QUICK_LOOKS = 200
 
         val SETTINGS = AppSettings(
             providers = listOf(ScriptedProvider.config), defaultProviderId = ScriptedProvider.config.id,
