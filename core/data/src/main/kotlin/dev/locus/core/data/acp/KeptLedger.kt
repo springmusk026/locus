@@ -56,6 +56,9 @@ internal class KeptLedger(saved: KeptRun) {
     @get:Synchronized
     val turn: Long get() = state.turn
 
+    /** The turn the machine was last told of: while it's one, the agent goes on there without the phone. */
+    @Volatile var told: Long = saved.turn
+
     @get:Synchronized
     val program: RemoteProgram? get() = state.program
 

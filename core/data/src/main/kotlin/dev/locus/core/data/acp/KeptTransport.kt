@@ -125,6 +125,9 @@ internal class KeptTransport(
     @Volatile private var end: AcpEnd? = null
     @Volatile private var closed = false
 
+    /** The connection ended with a turn over here that the machine still takes for running: the agent would go on to its limit. */
+    @Volatile private var left = false
+
     /** [close] is done with the connection it stops the run over. */
     private val released = CompletableDeferred<Unit>()
     @Volatile override var parked: ExternalProblem? = null
@@ -221,7 +224,10 @@ internal class KeptTransport(
         lines.stop()
         isAway.value = false
         again.trySend(Unit)
-        if (over) return
+        if (over) {
+            if (left) orphaned()
+            return
+        }
         val up = wire
         val gone = up != null && withTimeoutOrNull(timings.stop) { quietly { up.channel.stopRun() } } == true
         released.complete(Unit)
@@ -254,7 +260,7 @@ internal class KeptTransport(
         while (end == null) {
             val began = timings.now()
             val held = when {
-                ledger.turn == 0L -> { finish(AcpEnd.Disconnected("connection lost")); 0L }
+                ledger.turn == 0L -> { left = ledger.told > 0; finish(AcpEnd.Disconnected("connection lost")); 0L }
                 began - (since ?: began.also { since = it }) > timings.limit.inWholeMilliseconds -> { park(ExternalProblem.SshAway(null)); 0L }
                 else -> { isAway.value = true; attached() }
             }
@@ -461,7 +467,12 @@ internal class KeptWire(
         while (true) {
             val turn = ledger.turn
             val lines = ledger.after(last)
-            if (turn != told) channel.line("t $turn ${ledger.queued}")
+            if (turn != told) {
+                // Before a turn's start is sent, after its end is: a drop in between counts as running.
+                if (turn > 0) ledger.told = turn
+                channel.line("t $turn ${ledger.queued}")
+                ledger.told = turn
+            }
             told = turn
             if (lines.isNotEmpty() && turn > 0) save()
             for ((seq, line) in lines) {
