@@ -40,6 +40,25 @@
       "timeout_minutes": 60
     },
     {
+      "id": "seeded-random",
+      "title": "Seeded random text and times",
+      "where": "ci",
+      "protects": "Secrets, spoken answers, hidden text, Markdown and schedules keep their rules on twenty times the inputs a pull request tries.",
+      "run": [
+        ["env", "LOCUS_SEEDED_TIMES=20", "./gradlew", "--no-build-cache", ":core:data:testDebugUnitTest", "--rerun", "--tests", "*SeededTest", ":feature:chat:testDebugUnitTest", "--rerun", "--tests", "*SeededTest"],
+        ["grep", "-rhoE", "Seeded: [A-Za-z]+\\..*: [0-9]+ inputs", "core/data/build/test-results/testDebugUnitTest", "feature/chat/build/test-results/testDebugUnitTest"]
+      ],
+      "expect": [
+        "Seeded: SecretScrubberSeededTest\\..*: 80000 inputs",
+        "Seeded: HiddenTextSeededTest\\..*: 800000 inputs",
+        "Seeded: TaskTimingSeededTest\\..*: 400000 inputs",
+        "Seeded: VoiceApprovalsSeededTest\\..*: 200000 inputs",
+        "Seeded: MarkdownSeededTest\\..*: 800000 inputs"
+      ],
+      "needs": ["java", "robolectric"],
+      "timeout_minutes": 45
+    },
+    {
       "id": "screenshots",
       "title": "Screenshot tests and the render guard",
       "where": "ci",
@@ -180,7 +199,6 @@
     {"id": "stop-every-step-runs", "title": "Stop at every step: agent runs, message queue, deletes", "issue": 873},
     {"id": "stop-every-step-backup", "title": "Stop at every step: backup, restore, sync", "issue": 874},
     {"id": "provider-faults", "title": "Provider contract tests with faults, through the real HTTP client", "issue": 875},
-    {"id": "seeded-random", "title": "Seeded random text and times", "issue": 876},
     {"id": "random-actions", "title": "Random action sequences against the rules", "issue": 877},
     {"id": "every-route", "title": "Every route and settings page opens", "issue": 878},
     {"id": "linux-isolation-phone", "title": "Linux isolation on a phone", "issue": 862},

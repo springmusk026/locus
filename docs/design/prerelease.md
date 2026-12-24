@@ -97,4 +97,4 @@ Each CI job first uploads a placeholder result that says failed ("the job starte
 
 ## What isn't covered yet
 
-The "No check yet" section of every report lists them: the update lane, the release build opening every screen, a reply streaming over time, stopping at every step, provider faults, seeded random text and actions, every route, Linux isolation and Doze on a phone, and scheduled tasks stopped at each step. The device check needs `tools/device_tests.sh` from #862, and the phone part needs the `-Plocus.check=true` build flag from the first PR of #871. Until both are merged, those checks fail.
+The "No check yet" section of every report lists them: the update lane, the release build opening every screen, a reply streaming over time, stopping at every step, provider faults, random actions, every route, Linux isolation and Doze on a phone, and scheduled tasks stopped at each step. The device check needs `tools/device_tests.sh` from #862, and the phone part needs the `-Plocus.check=true` build flag from the first PR of #871. Until both are merged, those checks fail.

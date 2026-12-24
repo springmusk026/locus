@@ -207,6 +207,32 @@ the full table). Compose UI is most of what's uncovered in the feature modules.
   tests use a real HTTP client against loopback fixture servers and a scripted fake model; see
   [benchmarks](benchmarks/README.md). It also runs SSH end to end against an in-process server.)
 
+## Seeded random inputs
+
+Text rules and clocks break on inputs nobody thought to write down, so these tests make thousands up and check a
+rule on each (#876):
+
+| Test | Rule |
+|---|---|
+| `SecretScrubberSeededTest` (`:core:data`) | a planted fake secret never comes out of the scrubber, whole or split by invisible characters, in text or JSON; text without one stays the same |
+| `HiddenTextSeededTest` (`:core:data`) | hidden characters go in one pass, a second changes nothing, and nothing a person sees is lost |
+| `TaskTimingSeededTest` (`:core:data`) | the next run is ahead, on its day, at its time and never twice, across time zones, clock changes, clock jumps, late runs and edits |
+| `VoiceApprovalsSeededTest` (`:feature:chat`) | words around an answer never make it an approval, in all four languages |
+| `MarkdownSeededTest` (`:feature:chat`) | formulas are taken out of a reply without losing text, twice is the same as once, and any reply can be read aloud |
+| `OutboundLinkPropertyTest` (`:core:data`) | no address is left in text sent to a chat app (it came first and has settings of its own) |
+
+**How it works.** `SeededRule` (`:core:testing`) makes each input from a seed of its own. The seeds are fixed, so every run
+tries the same inputs. When the rule is broken it leaves out parts of the input for as long as it still fails, then prints
+the seed, the smallest input it found, and the command that tries that seed again:
+
+```sh
+LOCUS_SEED=876025 ./gradlew :core:data:testDebugUnitTest --rerun --tests "<class>.<test>"
+```
+
+An input that throws, or isn't done after a minute, breaks the rule too. `LOCUS_SEEDED_TIMES=20` tries twenty times as many
+inputs; the pre-release check `seeded-random` does that. A bug found this way also gets a named test with its smallest input:
+the seeds give other inputs once a generator changes. On another JDK, new characters or time-zone rules can change them too.
+
 ## Stopped at every step
 
 Android can kill Locus, the user can press Stop, and the disk can fill up between any two writes. Tests
