@@ -284,8 +284,28 @@ class InterruptedSyncTest {
                     w.assertBoth(if (edited) s.withEdit else s.withoutEdit, what)
                     assertTrue(w.trash.none { "EDIT" in it }, "$what: an edit went to the trash: ${w.trash}")
                     assertEquals(emptyList(), up.changedOnBoth + up.keptOnMachine + down.conflicts, what)
+                    assertEquals(emptyList(), up.deletedHere + up.deletedThere + down.deletedThere, what)
+                    assertEquals(emptyList(), down.leftovers, "$what: nothing is left aside")
                 }
             }
+        }
+    }
+
+    /** A delete on the machine moves the file aside first: an edit made right before that goes back, wherever the sync is cut off. */
+    @Test
+    fun `a file edited on the machine as its delete begins is never lost, wherever the sync is cut off`() {
+        val s = scenarios.first { it.name == "phone delete" }
+        everyTrap(s) { trap ->
+            val w = World()
+            s.change(w)
+            var edited = false
+            w.machine.hooks["rename:$ROOT/g.txt"] = {
+                w.machine.put("$ROOT/g.txt", "MACHINE g")
+                edited = true
+            }
+            w.interrupted(trap)
+            w.retry()
+            if (edited) w.assertBoth(BASE + ("g.txt" to "MACHINE g"), "$trap") else w.assertBoth(BASE - "g.txt", "$trap")
         }
     }
 

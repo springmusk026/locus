@@ -151,6 +151,61 @@ class SftpFsExpectedTest {
     }
 
     @Test
+    fun `an upload to the same path in the middle of a sync's never mixes with it`() {
+        sftp.put(path, "old")
+        val expected = expectedNow()
+        val other = { runBlocking { SftpFs(sftp).upload(path, { "from sftp_upload".byteInputStream() }, false) } }
+        // The sync's part file is open when the other upload runs from start to end.
+        val during = { other(); "from the sync".byteInputStream() }
+        assertFailsWith<RemoteChangedException> { runBlocking { SftpFs(sftp).upload(path, during, false, expected) } }
+        assertEquals(mapOf(path to "from sftp_upload"), files())
+    }
+
+    @Test
+    fun `a new file is dated a moment back, so an edit right after it always shows, and a replaced one isn't`() {
+        sftp.frozen = true
+        val new = upload(Expected.Nothing)
+        assertEquals(sftp.clock - SftpFs.BACK_S, new.mtime)
+        assertEquals(new.mtime, runBlocking { SftpFs(sftp).stat(path)!!.mtime })
+        assertEquals(false, new.recent)
+        val replaced = upload(expectedNow())
+        assertEquals(sftp.clock.toLong(), replaced.mtime)
+        assertEquals(true, replaced.recent)
+    }
+
+    @Test
+    fun `a machine that won't take a time still gets the file, whose time is then not trusted`() {
+        val stubborn = object : SftpClient by sftp {
+            override suspend fun setstat(path: String, attrs: SftpAttributes): SftpResult<Unit> =
+                if (attrs.mtime != null) SftpResult.ServerError(org.connectbot.sshlib.SftpStatusCode.PERMISSION_DENIED, "no") else sftp.setstat(path, attrs)
+        }
+        assertEquals(true, upload(Expected.Nothing, stubborn).recent)
+        assertEquals("new", sftp.text(path))
+    }
+
+    @Test
+    fun `a remove takes only the expected file, and leaves an older leftover and no gap`() = runBlocking {
+        val fs = SftpFs(sftp)
+        sftp.put(old, "only copy of something")
+        sftp.put(path, "agreed")
+        val expected = expectedNow()
+        sftp.put(path, "edited there")
+        assertEquals(false, fs.remove(path, expected))
+        assertEquals("edited there", sftp.text(path))
+        assertEquals(true, fs.remove(path, expectedNow()))
+        assertEquals(true, fs.remove(path, expected), "gone already")
+        assertEquals(mapOf("/srv/app/.locus-old-1-main.py" to "only copy of something"), files())
+    }
+
+    @Test
+    fun `the clock is the machine's own, and asking leaves nothing behind`() = runBlocking {
+        sftp.clock = 50
+        assertEquals(51, SftpFs(sftp).clock("/srv/app"))
+        assertEquals(null, SftpFs(sftp).clock("/srv/none"))
+        assertEquals(emptyMap(), files())
+    }
+
+    @Test
     fun `a folder is made where nothing is, refused under a file, and found through a link`() = runBlocking {
         val fs = SftpFs(sftp)
         fs.mkdirs("/srv/app/src/main")

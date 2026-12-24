@@ -92,7 +92,7 @@ internal class SyncUpload(private val sync: RemoteSync, private val journal: Syn
      */
     private suspend fun place(p: Plan, source: File): SyncState.Synced? = try {
         val stat = sync.fs.upload(sync.remote(p.path), { HashCheckedInput(sync.open(source), p.change.hash) }, source.canExecute(), p.expected)
-        SyncState.Synced(p.change.hash, p.change.local.size, p.change.local.mtime, stat.size, stat.mtime)
+        SyncState.Synced(p.change.hash, p.change.local.size, p.change.local.mtime, stat.size, stat.mtime, unsure = stat.recent)
     } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
         if (!e.causes<HashCheckedInput.ChangedException>()) throw e
         snapshot(p, source)
@@ -116,7 +116,7 @@ internal class SyncUpload(private val sync: RemoteSync, private val journal: Syn
             val size = snap.length()
             journal.intents(mapOf(p.path to p.intent(hash, size, RemoteSync.REHASH)), durable = true)
             val stat = sync.fs.upload(sync.remote(p.path), { HashCheckedInput(snap.inputStream(), hash) }, source.canExecute(), p.expected)
-            return SyncState.Synced(hash, size, RemoteSync.REHASH, stat.size, stat.mtime)
+            return SyncState.Synced(hash, size, RemoteSync.REHASH, stat.size, stat.mtime, unsure = stat.recent)
         } finally {
             snap.delete()
         }

@@ -14,9 +14,10 @@ import java.io.OutputStream
 
 /**
  * A file on the machine: size, modification time (seconds) and permission bits. [folder]: a folder is there. Where the
- * sync expects a file, a folder means "no such file here": it is never hashed, downloaded or removed as one.
+ * sync expects a file, a folder means "no such file here": it is never hashed, downloaded or removed as one. [recent], from
+ * an upload: written just now, so an edit right after it may have the same size and time ([SyncRecheck]).
  */
-data class RemoteStat(val size: Long, val mtime: Long, val executable: Boolean, val folder: Boolean = false)
+data class RemoteStat(val size: Long, val mtime: Long, val executable: Boolean, val folder: Boolean = false, val recent: Boolean = false)
 
 /** One entry of a remote folder listing. */
 data class RemoteEntry(val name: String, val kind: Kind, val stat: RemoteStat) {
@@ -41,12 +42,31 @@ class RemoteChangedException(val path: String) : java.io.IOException("$path chan
 class FileInTheWayException(val path: String) :
     java.io.IOException("SFTP: $path is a file on the machine, so no folder can be made there; nothing was changed.")
 
+/** What a sync looks at and takes away on the machine, and by which clock. Absolute paths. */
+interface RemoteFiles {
+    suspend fun stat(path: String): RemoteStat?
+
+    suspend fun remove(path: String)
+
+    /**
+     * Removes the file at [path] if it still is the [expected] one; whether no file is there now. Another file stays, and
+     * so does one the machine won't remove. The default looks and then removes; [SftpFs] leaves no gap between the two.
+     */
+    suspend fun remove(path: String, expected: Expected.Stat): Boolean {
+        val now = stat(path)?.takeUnless { it.folder }
+        val ours = now != null && expected.matches(now)
+        if (ours) remove(path)
+        return now == null || (ours && stat(path)?.folder != false)
+    }
+
+    /** The time a file made in [dir] now is given there (seconds, by the machine's clock and its disk's steps), or null when that can't be told. */
+    suspend fun clock(dir: String): Long? = null
+}
+
 /** The file operations a project sync needs on the machine. Absolute paths. */
-interface RemoteFs {
+interface RemoteFs : RemoteFiles {
     /** The folder's entries, or null when it doesn't exist. */
     suspend fun list(dir: String): List<RemoteEntry>?
-
-    suspend fun stat(path: String): RemoteStat?
 
     /**
      * Writes what [source] opens to [path] through a temporary file renamed into place, so a reader never
@@ -76,8 +96,6 @@ interface RemoteFs {
 
     suspend fun mkdirs(path: String)
 
-    suspend fun remove(path: String)
-
     /** Renames [from] to [to], a file or a folder; throws when the machine refuses (a v3 rename refuses an existing target). */
     suspend fun rename(from: String, to: String): Unit = throw java.io.IOException("SFTP: this machine can't rename $from.")
 
@@ -90,6 +108,8 @@ class SftpFs(
     private val sftp: SftpClient,
     /** How long [SftpReplace]'s renames may take together before the connection counts as gone. Tests shorten it. */
     private val renameTimeoutMs: Long = RENAME_TIMEOUT_MS,
+    /** What sets apart the temporary names of an upload that isn't a sync's (`sftp_upload`): two at once never share one (#822). */
+    private val ownName: () -> String = { java.util.UUID.randomUUID().toString().take(OWN_CHARS) + "-" },
 ) : RemoteFs {
     override suspend fun list(dir: String): List<RemoteEntry>? {
         val entries = when (val r = sftp.listdir(dir)) {
@@ -131,7 +151,9 @@ class SftpFs(
     private suspend fun upload(path: String, source: () -> InputStream, mode: Int, expected: Expected?): RemoteStat {
         val dir = path.substringBeforeLast('/')
         val name = path.substringAfterLast('/')
-        val tmp = "$dir/$PART_PREFIX$name"
+        // A sync's names are fixed, so the next one can clear up after it ([recover]); one sync at a time runs in a project.
+        val own = if (expected == null) ownName() else ""
+        val tmp = "$dir/$PART_PREFIX$own$name"
         val placed: RemoteStat?
         try {
             val handle = sftp.open(tmp, setOf(SftpOpenFlag.WRITE, SftpOpenFlag.CREATE, SftpOpenFlag.TRUNCATE)).orThrow(tmp)
@@ -140,11 +162,10 @@ class SftpFs(
             } finally {
                 withContext(NonCancellable) { sftp.close(handle) }
             }
-            sftp.setstat(tmp, SftpAttributes(null, null, null, mode and 0b111_111_111, null, null)).orThrow(tmp)
             // For the sync, what it placed: a rename keeps size and mtime, and a stat of [path] afterwards could see a
             // file someone put there since, which would then count as agreed and be overwritten later.
-            placed = if (expected != null) written(tmp) else null
-            SftpReplace(sftp, this, renameTimeoutMs).replace(tmp, path, "$dir/$OLD_PREFIX$name", expected)
+            placed = finish(tmp, mode and 0b111_111_111, expected)
+            SftpReplace(sftp, this, renameTimeoutMs).replace(tmp, path, "$dir/$OLD_PREFIX$own$name", expected)
         } catch (e: Throwable) {
             // Whatever failed, the half-written or unplaced copy doesn't stay behind. The old file is untouched.
             // Bounded: on a dead connection this would otherwise wait forever, and Stop with it.
@@ -152,6 +173,23 @@ class SftpFs(
             throw e
         }
         return placed ?: written(path)
+    }
+
+    /**
+     * Gives the written part [tmp] its [mode], and for the sync returns its stamps. A new file's time is also set
+     * [BACK_S] back: an edit right after it then always has a later one, and needs no reading to be seen. Not a replaced
+     * file's: what was built from the old one a moment ago must not look newer than it (make compares times).
+     */
+    private suspend fun finish(tmp: String, mode: Int, expected: Expected?): RemoteStat? {
+        val now = if (expected == Expected.Nothing) written(tmp) else null
+        val back = (now?.mtime ?: 0) - BACK_S
+        val dated = back > 0 && sftp.setstat(tmp, SftpAttributes(null, null, null, mode, back.toInt(), back.toInt())) is SftpResult.Success
+        if (!dated) sftp.setstat(tmp, SftpAttributes(null, null, null, mode, null, null)).orThrow(tmp)
+        return when {
+            expected == null -> null
+            now != null && dated -> now.copy(mtime = back)
+            else -> (now ?: written(tmp)).copy(recent = true)
+        }
     }
 
     private suspend fun written(path: String) = stat(path) ?: throw ToolException("SFTP: $path is missing right after it was written.")
@@ -244,6 +282,20 @@ class SftpFs(
         sftp.remove(path)
     }
 
+    override suspend fun remove(path: String, expected: Expected.Stat): Boolean =
+        SftpReplace(sftp, this, renameTimeoutMs).remove(path, expected)
+
+    /** By making an empty file there, as nothing else tells the clock its disk goes by. */
+    override suspend fun clock(dir: String): Long? {
+        val probe = "$dir/${PART_PREFIX}clock"
+        val made = sftp.open(probe, setOf(SftpOpenFlag.WRITE, SftpOpenFlag.CREATE, SftpOpenFlag.TRUNCATE))
+        if (made !is SftpResult.Success) return null
+        withContext(NonCancellable) { withTimeoutOrNull(renameTimeoutMs) { sftp.close(made.value) } }
+        val now = (sftp.lstat(probe) as? SftpResult.Success)?.value?.mtime
+        withContext(NonCancellable) { withTimeoutOrNull(renameTimeoutMs) { sftp.remove(probe) } }
+        return now?.toLong()
+    }
+
     override suspend fun rename(from: String, to: String) {
         sftp.rename(from, to).orThrow(from)
     }
@@ -279,6 +331,11 @@ class SftpFs(
 
         /** [SftpReplace]'s renames together, in milliseconds: past this the connection is taken as gone. */
         internal const val RENAME_TIMEOUT_MS = 20_000L
+
+        /** How far back a new file's time is set: the coarsest step of a file system in use (FAT's 2 s). */
+        internal const val BACK_S = 2L
+
+        private const val OWN_CHARS = 8
 
         private const val S_IFMT = 0xF000
         private const val S_IFDIR = 0x4000

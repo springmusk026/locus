@@ -142,12 +142,23 @@ internal class PhoneDeletes(
 ) {
     /** Deletes [local] (at [path]) when it is a file with [hash], hashed again right before; whether it did. */
     fun delete(path: String, local: File, hash: String): Boolean {
+        val before = PhoneStamps.of(local)
         val same = local.isFile && sync.checked(path, swapped) { sync.open(local).use(RemoteSync::sha256) } == hash
-        if (same) {
-            journal.intents(mapOf(path to SyncState.Pending(SyncState.Pending.Kind.DELETE_LOCAL, hash)), durable = false)
+        val done = same && applied(path, local, before, hash)
+        if (done) pulled += PulledChange(path, PulledChange.Kind.DELETED)
+        return done
+    }
+
+    /** False, with nothing deleted, when the file was edited since [before]. */
+    private fun applied(path: String, local: File, before: PhoneStamps, hash: String): Boolean {
+        journal.intents(mapOf(path to SyncState.Pending(SyncState.Pending.Kind.DELETE_LOCAL, hash)), durable = false)
+        sync.compared.set(local, before)
+        return try {
             apply(path, local, null, PulledChange.Kind.DELETED)
-            pulled += PulledChange(path, PulledChange.Kind.DELETED)
+            true
+        } catch (_: PhoneChangedException) {
+            journal.settled(path)
+            false
         }
-        return same
     }
 }

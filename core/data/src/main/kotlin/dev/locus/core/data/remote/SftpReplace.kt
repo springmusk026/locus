@@ -23,14 +23,33 @@ import org.connectbot.sshlib.SftpResult
  * that upload replaced (#830). A backup left from an older failure must never take the place of a newer file.
  */
 internal class SftpReplace(private val sftp: SftpClient, private val fs: SftpFs, private val timeoutMs: Long) {
-    suspend fun replace(tmp: String, path: String, backup: String, expected: Expected?) {
-        val done = withContext(NonCancellable) {
-            withTimeoutOrNull(timeoutMs) {
-                steps(tmp, path, backup, expected)
-                true
-            }
+    suspend fun replace(tmp: String, path: String, backup: String, expected: Expected?) = together("putting $path in place") {
+        steps(tmp, path, backup, expected)
+    }
+
+    /**
+     * Removes [path] if it is the [expected] file; whether no file is there now. It is moved to its backup name first and
+     * looked at there, where no program edits it by its name any more; another file goes back. [recover] puts back what
+     * was cut off in between.
+     */
+    suspend fun remove(path: String, expected: Expected.Stat): Boolean = together("deleting $path") { removeSteps(path, expected) }
+
+    private suspend fun <T : Any> together(what: String, block: suspend () -> T): T =
+        withContext(NonCancellable) { withTimeoutOrNull(timeoutMs) { block() } }
+            ?: throw java.io.IOException("SFTP: $what took over ${timeoutMs / MS_PER_S} s; the connection seems gone.")
+
+    private suspend fun removeSteps(path: String, expected: Expected.Stat): Boolean {
+        val backup = path.substringBeforeLast('/') + "/" + SftpFs.OLD_PREFIX + path.substringAfterLast('/')
+        var moved = sftp.rename(path, backup) is SftpResult.Success
+        if (!moved && fs.stat(backup) != null) {
+            // An older leftover has the name: it may be the only copy of something.
+            fs.moveAside(backup)
+            moved = sftp.rename(path, backup) is SftpResult.Success
         }
-        if (done == null) throw java.io.IOException("SFTP: putting $path in place took over ${timeoutMs / MS_PER_S} s; the connection seems gone.")
+        val gone = moved && fs.stat(backup)?.let(expected::matches) == true && sftp.remove(backup) is SftpResult.Success
+        if (moved && !gone) putBack(backup, path, "it changed on the machine meanwhile, or can't be deleted")
+        // Refused: it stays, unless it was gone already.
+        return gone || (!moved && fs.stat(path)?.folder != false)
     }
 
     private suspend fun steps(tmp: String, path: String, backup: String, expected: Expected?) {
@@ -69,11 +88,9 @@ internal class SftpReplace(private val sftp: SftpClient, private val fs: SftpFs,
         if (expected !is Expected.Stat || expected.matches(old)) {
             with(fs) { sftp.remove(backup).orThrow(backup) }
         } else {
-            moveAside(backup)
+            fs.moveAside(backup)
         }
     }
-
-    private suspend fun moveAside(backup: String) = fs.moveAside(backup)
 
     /**
      * With nothing at [path] and a backup next to it, the backup goes back only when the upload had [replaced] a file
@@ -90,7 +107,7 @@ internal class SftpReplace(private val sftp: SftpClient, private val fs: SftpFs,
             val same = replaced is Expected.Stat && replaced.matches(old) && knownHash != null && fs.hashOf(backup) == knownHash
             // Changed on the machine right before it was moved: newer than what was to be replaced, so no old leftover.
             val ours = same || (replaced is Expected.Stat && !old.folder && replaced.mtime in 1 until old.mtime)
-            if (ours) with(fs) { sftp.rename(backup, path).orThrow(backup) } else moveAside(backup)
+            if (ours) with(fs) { sftp.rename(backup, path).orThrow(backup) } else fs.moveAside(backup)
         }
         sftp.remove("$dir/${SftpFs.PART_PREFIX}$name")
     }
@@ -98,7 +115,7 @@ internal class SftpReplace(private val sftp: SftpClient, private val fs: SftpFs,
     private suspend fun putBack(backup: String, path: String, why: String) {
         val back = sftp.rename(backup, path)
         if (back !is SftpResult.Success) {
-            throw ToolException("SFTP: couldn't put the new $path in place ($why), nor the old one back; it is at $backup.")
+            throw ToolException("SFTP: couldn't put the machine's own $path back ($why); it is at $backup.")
         }
     }
 
