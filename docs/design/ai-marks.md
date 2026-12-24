@@ -1,12 +1,12 @@
 # Saying an AI wrote it
 
-Status: unreleased (#663, parts 1 to 3), unit-tested, *not yet tried on the phone*. Exports (part 4) aren't marked yet; see [Not done](#not-done).
+Status: unreleased (#663), unit-tested, *not yet tried on the phone*. What isn't marked is under [Not done](#not-done).
 
 What Locus writes for other people to read says, to them and to machines, that an AI wrote it. These are marks, not proof: a reader can remove them, and Locus doesn't claim that they meet any law.
 
-Code: `integrations/AgentDisclosure.kt`, `Email.kt`, `GitHub.kt`, `SystemPrompt.OTHER_PEOPLE`, `publish/AiMarks.kt`, `publish/PublishPage.kt` (core/agent); `AiDisclosure.kt` (core/model); `integrations/DisclosureText.kt`, `ToolCatalog` (core/data); `AgentSettings.kt` (feature/settings); `ChatPage.kt`, `PublishFlow.kt` (feature/chat).
+Code: `integrations/AgentDisclosure.kt`, `Email.kt`, `GitHub.kt`, `SystemPrompt.OTHER_PEOPLE`, `publish/AiMarks.kt`, `publish/PublishPage.kt`, `publish/AiXmp.kt` (core/agent); `AiDisclosure.kt` (core/model); `integrations/DisclosureText.kt`, `ToolCatalog` (core/data); `AgentSettings.kt` (feature/settings); `ChatPage.kt`, `PublishFlow.kt`, `ChatExport.kt`, `ChatPdf.kt`, `ShareChat.kt`, `ReplyShare.kt`, `ReplyShareSheet.kt` (feature/chat).
 
-Tests: `EmailToolsTest`, `GitHubPullRequestTest`, `PromptBudgetTest`, `AiMarksTest` (core/agent), `DisclosureTextTest` (core/data), `SettingsViewModelTest` (feature/settings), `ChatPageTest`, `PublishFlowTest` (feature/chat). Renders: `settings-agent-disclosure`, `settings-agent-disclosure-off`, `approval-card-email`.
+Tests: `EmailToolsTest`, `GitHubPullRequestTest`, `PromptBudgetTest`, `AiMarksTest`, `AiXmpTest` (core/agent), `DisclosureTextTest` (core/data), `SettingsViewModelTest` (feature/settings), `ChatPageTest`, `PublishFlowTest`, `ChatExportTest`, `PdfLayoutTest`, `ReplyShareTest` (feature/chat). Renders: `chat-export-pdf`, `reply-share-card`, `settings-agent-disclosure`, `settings-agent-disclosure-off`, `approval-card-email`.
 
 ## Messages to other people
 
@@ -46,6 +46,25 @@ A page without a part a model wrote gets only the generator tag. An artifact pag
 
 **Safety.** The JSON is made by the serializer, then `<`, `>` and `&` become `\u003c`, `\u003e` and `\u0026`, so no value can close the script element. Text a model wrote isn't in it, only ids and checked model ids. The CSP is unchanged: a script element of another type is a data block, and HTML's "prepare the script element" returns at step 15, before the CSP check at step 23.
 
+## Exports
+
+A file the user makes from a chat. There is no HTML export; a chat as HTML is a published page, above.
+
+| File | For readers | For machines |
+| --- | --- | --- |
+| Chat as Markdown (Share, Export chats) | "AI wrote the parts marked Locus." under the date; every turn has its speaker's name. An agent's chat says its name ("Claude Code") | Nothing, see below |
+| Chat as PDF | The same line and names | XMP `Iptc4xmpExt:DigitalSourceType` = `compositeSynthetic`, "Composite including generative AI elements": the user wrote part of it |
+| One reply as Markdown | First line, in italics: "Written by AI, shared from Locus" | Nothing |
+| One reply as a picture | The same words in the footer | XMP `Iptc4xmpExt:DigitalSourceType` = `trainedAlgorithmicMedia` |
+| Picture of an artifact | Nothing: it would cover the artifact's own layout | The same as a reply's picture, when a reply in the chat on screen holds the artifact |
+
+- **Not marked**: a chat in which no model wrote anything (`ChatExport.hasAiText`). Within a chat, the user's turns carry the user's name and the PDF's value says "at least one" part, never the whole.
+- **No setting.** Like a published page, and unlike mail and GitHub posts, an export is always marked. The switch in Settings is about what the agent itself sends to other people.
+- **What the XMP holds**: the source type and `xmp:CreatorTool` "Locus". No model, name, title or date.
+- **PNG**: Android's encoder writes no metadata, so `AiXmp.png` puts one uncompressed `iTXt` chunk with the keyword `XML:com.adobe.xmp` after the header chunk. The pixels are untouched.
+- **PDF**: Android's `PdfDocument` can't write metadata. `AiXmp.pdf` appends an incremental update: the metadata stream, the catalog again with `/Metadata`, and a cross-reference section with `/Prev`. It reads only what Android's writer makes (Skia: one plain cross-reference table). Anything else comes back unchanged, so the worst case is a PDF with the readers' line alone. Marking single turns for machines would take a tagged PDF, which `PdfDocument` can't make.
+- **Markdown** has no place for metadata: neither CommonMark nor the `text/markdown` registration defines one. YAML front matter is a convention of particular tools, none of which was found to define a field for this, and CommonMark shows it as a rule and a heading. So Locus doesn't make a field up.
+
 ## Sources (read 2026-12-24)
 
 - [IPTC NewsCodes, trainedAlgorithmicMedia](https://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia): "Digital media created algorithmically using an Artificial Intelligence model trained on captured content". The identifier is an `http` URI. The [IPTC user guide](https://www.iptc.org/std/photometadata/documentation/userguide/) says the definitions "can equally apply to video, audio or text", with "A GPT-3 generated news story" as an example.
@@ -54,11 +73,19 @@ A page without a part a model wrote gets only the generator tag. An artifact pag
 - [HTML, prepare the script element](https://html.spec.whatwg.org/multipage/scripting.html#prepare-the-script-element) and [restrictions for contents of script elements](https://html.spec.whatwg.org/multipage/scripting.html#restrictions-for-contents-of-script-elements).
 - The Commission's guidelines on agents that write to other people are quoted in #663 (read 2026-12-22; the page didn't load again on 2026-12-24).
 
-`data-ai-generated` and `data-ai-model` are Locus's own names; no standard attribute was looked for.
+- [IPTC Photo Metadata Standard 2025.1](https://www.iptc.org/std/photometadata/specification/IPTC-PhotoMetadata): Digital Source Type is `Iptc4xmpExt:DigitalSourceType`, one URI from the NewsCodes, in the namespace `http://iptc.org/std/Iptc4xmpExt/2008-02-29/`. The [user guide](https://www.iptc.org/std/photometadata/documentation/userguide/) suggests `trainedAlgorithmicMedia` or `compositeSynthetic` for AI-generated images. [compositeSynthetic](https://cv.iptc.org/newscodes/digitalsourcetype/compositeSynthetic): "Mix or composite of several elements, at least one of which is Generative AI".
+- The IPTC property is defined for images. Using it in a PDF's XMP is Locus's reading: PDF takes any XMP, and IPTC says its terms apply to text too. No source was found that names a field for AI text in a PDF.
+- [PNG, third edition](https://www.w3.org/TR/png-3/#11keywords): the keyword `XML:com.adobe.xmp`, in `iTXt`, not compressed, with an empty language tag and translated keyword.
+- [ISO 32000-1:2008](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf): 14.3.2 metadata streams (`/Type /Metadata /Subtype /XML`, named by the catalog), 7.5.6 incremental updates.
+- [Skia's SkPDFDocument](https://android.googlesource.com/platform/external/skia/+/refs/heads/android16-release/src/pdf/SkPDFDocument.cpp), which Android's `PdfDocument` writes with: the cross-reference table, trailer and catalog, and that it writes XMP only for PDF/A.
+- [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/) and [RFC 7763](https://www.rfc-editor.org/rfc/rfc7763) (`text/markdown`): neither mentions metadata or front matter.
+
+`data-ai-generated` and `data-ai-model` are Locus's own names. HTML has no standard attribute for this; an `ai-disclosure` attribute is [proposed](https://lists.w3.org/Archives/Public/public-webai/2026Jan/0006.html).
 
 ## Not done
 
-- **Exports**: HTML and PDF metadata, Markdown, and the PNG's XMP (#663, part 4). The formats haven't been checked against their standards yet.
+- Nothing for machines in Markdown, and in a PDF only for the file as a whole (above).
+- Copied text, an artifact's source saved to the workspace, and files the agent wrote there aren't marked: they may be code or the user's own.
 - Signed marks (C2PA), generated images and read-aloud audio are out of scope here.
 - Connectors and MCP tools rely on the prompt.
 
@@ -69,3 +96,5 @@ A page without a part a model wrote gets only the generator tag. An artifact pag
 3. Turn the switch off and send again: no line.
 4. Ask for a comment on a test GitHub issue: the card and the comment start with the italic line, without your name.
 5. Publish a chat: "AI wrote the parts marked Locus." is under the title; the page's source has the marks on the replies and none on your messages.
+6. Share a chat as PDF: it opens in a PDF viewer, with the line under the date, on every Android version you can try.
+7. Share a reply as image and as Markdown: the footer and the first line say "Written by AI, shared from Locus".

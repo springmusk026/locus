@@ -153,7 +153,7 @@ internal object ChatPage {
                 is ChatItem.Note -> {
                     open(labels.locus, "locus")
                     // Narration is the model's; "You ran the blocked call anyway", an approved proposal and a rule's run are Locus's words.
-                    val attributes = if (item.ranAnyway || item.approvedProposal || item.rule != null) "" else aiAttributes(null)
+                    val attributes = if (item.byModel) aiAttributes(null) else ""
                     step(plain(item.text.lineSequence().joinToString(" ").take(300)), attributes)
                 }
                 is ChatItem.Plan -> {

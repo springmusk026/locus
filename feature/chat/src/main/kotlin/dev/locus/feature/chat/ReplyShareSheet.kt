@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.agent.SecretScrubber
+import dev.locus.core.agent.publish.AiXmp
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
@@ -44,6 +45,7 @@ import dev.locus.core.designsystem.Tone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 /**
@@ -158,7 +160,7 @@ private fun pictureReady(heightPx: Int, busy: Boolean, scrubber: SecretScrubber?
 
 /**
  * The card the picture shows: the reply as the chat draws it, scrubbed with [scrubber] (the vault's, when shared; the
- * patterns alone until it's read), on the theme's background, with a quiet footer.
+ * patterns alone until it's read), on the theme's background, with a quiet footer that says an AI wrote it.
  */
 @Composable
 internal fun ReplyShareCard(text: String, modifier: Modifier = Modifier, scrubber: SecretScrubber? = null) {
@@ -187,7 +189,7 @@ internal fun ReplyShareCard(text: String, modifier: Modifier = Modifier, scrubbe
     }
 }
 
-/** Draws [layer] into a PNG in cache/exports, in [chatId]'s folder when the reply's chat is known, and returns it. */
+/** Draws [layer] into a PNG in cache/exports, in [chatId]'s folder when the reply's chat is known, marked as AI-written ([AiXmp]), and returns it. */
 private suspend fun writeReplyPng(context: android.content.Context, layer: GraphicsLayer, chatId: String?): File {
     val drawn = layer.toImageBitmap().asAndroidBitmap()
     return withContext(Dispatchers.IO) {
@@ -195,8 +197,9 @@ private suspend fun writeReplyPng(context: android.content.Context, layer: Graph
         val bitmap = if (drawn.config == Bitmap.Config.HARDWARE) checkNotNull(drawn.copy(Bitmap.Config.ARGB_8888, false)) else drawn
         try {
             val file = File(exportsDir(context, chatId), ReplyShare.fileName(System.currentTimeMillis()))
-            val written = file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, it) }
-            check(written) { "PNG not written" }
+            val png = ByteArrayOutputStream()
+            check(bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, png)) { "PNG not written" }
+            file.writeBytes(AiXmp.png(png.toByteArray()))
             file
         } finally {
             if (bitmap !== drawn) bitmap.recycle()
