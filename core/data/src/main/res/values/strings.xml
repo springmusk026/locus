@@ -417,4 +417,8 @@
     <string name="data_calendar_rationale_read_message">When you ask, Locus reads your events and sends them to the chat\'s model provider as part of the conversation. A task started by a calendar event also sends that event\'s title, location and description. An on-device model keeps them on the phone.</string>
     <string name="data_calendar_rationale_blocked">Calendar access is turned off for Locus. Allow it in App info → Permissions → Calendar.</string>
     <string name="data_ssh_alias_taken">Another SSH machine is already called %1$s. Pick a different name.</string>
+    <!-- The line Locus adds to email and GitHub posts the agent writes to other people (docs/design/ai-marks.md): read by the people they go to. %1$s is the user's name. -->
+    <string name="data_disclosure_email">Sent by an AI agent</string>
+    <string name="data_disclosure_email_for">Sent by an AI agent for %1$s</string>
+    <string name="data_disclosure_post">Posted by an AI agent on behalf of this account\'s owner</string>
 </resources>

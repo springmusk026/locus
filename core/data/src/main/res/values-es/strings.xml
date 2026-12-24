@@ -414,4 +414,7 @@
     <string name="data_calendar_rationale_read_message">Cuando se lo pides, Locus lee tus eventos y los envía al proveedor de modelo del chat como parte de la conversación. Una tarea que inicia un evento del calendario también envía el título, el lugar y la descripción de ese evento. Un modelo en el dispositivo los mantiene en el teléfono.</string>
     <string name="data_calendar_rationale_blocked">El acceso al calendario está desactivado para Locus. Actívalo en Información de la app → Permisos → Calendario.</string>
     <string name="data_ssh_alias_taken">Ya hay otra máquina SSH llamada %1$s. Elige otro nombre.</string>
+    <string name="data_disclosure_email">Enviado por un agente de IA</string>
+    <string name="data_disclosure_email_for">Enviado por un agente de IA en nombre de %1$s</string>
+    <string name="data_disclosure_post">Publicado por un agente de IA en nombre del titular de esta cuenta</string>
 </resources>

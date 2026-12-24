@@ -45,11 +45,12 @@ A published page opens a small sheet: its address, Copy, Share, Open, **Unpublis
 
 `ChatPage.build` turns the rows the chat shows (the active branch) into one `index.html`:
 
+- **AI marks**: each part a model wrote is marked for machines, and a line under the title says which parts those are ([AI marks](ai-marks.md)).
 - **Who said what**: "You" and "Locus" turns, the chat's title, its date and "Published from Locus". The words come from string resources, so the page is in the app's language (`lang` is set to it).
 - **Steps** are one line each (the chat's own labels, `ChatExport.stepLabel`, which already blanks `password=…`-style arguments), in a muted list. With **Include tool results**, each step is a `<details>` with its result (scrubbed, escaped, cut at 4,000 characters) and any pictures it showed.
 - **Never on the page**: reasoning, the system prompt, memory (a `memory_*` tool's result says "Memory isn't published." even with tool results on), helper transcripts, receipts, provider drafts, and branch controls.
 - **Pictures**: images the user attached (and, with tool results, images a tool showed) go in as `data:` URLs, PNG, JPEG, GIF or WebP up to 3 MB each. Other attachments are listed by name.
-- **Design**: neutral system fonts, greys and one link colour; light and dark through `prefers-color-scheme`; readable at phone width; no script at all.
+- **Design**: neutral system fonts, greys and one link colour; light and dark through `prefers-color-scheme`; readable at phone width; no script that runs (the one script element is JSON-LD, a data block).
 
 ### Escaping and sanitising (in this order)
 
@@ -60,7 +61,7 @@ A published page opens a small sheet: its address, Copy, Share, Open, **Unpublis
 
 ## The artifact page
 
-The artifact's HTML goes as it is (it is the user's page, and may load its libraries from a CDN, which the published page is free to do). A fragment or an SVG gets the smallest wrapper that makes it a document: doctype, charset, viewport and title; an SVG is centred. Its text is scrubbed like a chat's (so a key inside its script becomes `[secret]`, and the preview says so).
+The artifact's HTML goes as it is (it is the user's page, and may load its libraries from a CDN, which the published page is free to do). A fragment or an SVG gets the smallest wrapper that makes it a document: doctype, charset, viewport and title; an SVG is centred. One that a reply wrote also gets machine-readable [AI marks](ai-marks.md) in its head. Its text is scrubbed like a chat's (so a key inside its script becomes `[secret]`, and the preview says so).
 
 ## Scrub and block rules
 
@@ -101,7 +102,7 @@ A reply's More menu has Share as Markdown and Share as image (both greyed for a 
 ## Phone checklist
 
 1. No deploy integration: Share chat → Publish… says "Nowhere to publish yet" and the link opens Settings → Integrations.
-2. With a Netlify token: publish a chat; the Preview shows the page in light and dark (follow the phone's theme); Done's address opens in the browser and shows the same page; the page's source has no `<script>`.
+2. With a Netlify token: publish a chat; the Preview shows the page in light and dark (follow the phone's theme); Done's address opens in the browser and shows the same page; the page's source has no `<script>` other than the `application/ld+json` block.
 3. Paste a saved key into a message, publish: the Preview says "1 secret removed" and the page shows `[secret]`.
 4. Publish again: Update keeps the address; the page changes.
 5. Unpublish: the address stops answering; the site is gone from the Netlify dashboard.

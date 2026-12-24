@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -15,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
@@ -27,6 +31,8 @@ import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.TextArea
 import dev.locus.core.designsystem.helperTimeLimitLabel
+import dev.locus.core.data.integrations.disclosureLines
+import dev.locus.core.model.AiDisclosure
 import dev.locus.core.model.HelperTimeLimit
 import dev.locus.core.model.MemoryApproval
 import dev.locus.core.designsystem.LocusType
@@ -44,6 +50,7 @@ internal fun AgentSettings(
     onSetHelperTimeout: (Int) -> Unit = {},
     onSetColdClearing: (Boolean) -> Unit = {},
     onSetMemoryApproval: (MemoryApproval) -> Unit = {},
+    onSetAiDisclosure: (AiDisclosure) -> Unit = {},
 ) {
     // Everything else here saves as it changes; the instructions wait for Save, so leaving with them unsaved asks (#554).
     var instructions by rememberSaveable(state.customInstructions) { mutableStateOf(state.customInstructions) }
@@ -102,6 +109,10 @@ internal fun AgentSettings(
                 NotePadding,
             )
         }
+        // docs/design/ai-marks.md: the line on email and GitHub posts; the approval card shows it too.
+        item { SectionLabel(stringResource(R.string.settings_agent_disclosure_section), SectionPadding) }
+        item { DisclosureEditor(state.aiDisclosure, state.loading, onSetAiDisclosure) }
+        item { SectionNote(disclosureNote(state.aiDisclosure), NotePadding) }
         item { SectionLabel(stringResource(R.string.settings_agent_long_chats_section), SectionPadding) }
         item {
             CardGroup {
@@ -147,6 +158,43 @@ internal fun AgentSettings(
         }
     }
 }
+
+/** The switch and, while it's on, the name email gives. Saves as it's typed; the field keeps the text as typed. */
+@Composable
+private fun DisclosureEditor(disclosure: AiDisclosure, loading: Boolean, onChange: (AiDisclosure) -> Unit) {
+    // Taken once the settings are read; until then the switch waits, or it would save an empty name.
+    var name by rememberSaveable(loading) { mutableStateOf(disclosure.name) }
+    CardGroup {
+        SwitchRow(
+            title = stringResource(R.string.settings_agent_disclosure_title),
+            checked = disclosure.enabled,
+            onCheckedChange = { onChange(AiDisclosure(it, name)) },
+            subtitle = stringResource(R.string.settings_agent_disclosure_subtitle),
+            icon = LocusIcons.Mail,
+            enabled = !loading,
+        )
+        if (disclosure.enabled) {
+            OutlinedTextField(
+                name,
+                { v ->
+                    name = v.replace('\n', ' ').take(AiDisclosure.MAX_NAME)
+                    onChange(AiDisclosure(true, name))
+                },
+                label = { Text(stringResource(R.string.settings_agent_disclosure_name)) },
+                singleLine = true,
+                supportingText = { Text(stringResource(R.string.settings_agent_disclosure_name_hint)) },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                modifier = Modifier.fillMaxWidth().padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md),
+            )
+        }
+    }
+}
+
+/** What the lines say now, word for word, or that there are none. */
+@Composable
+private fun disclosureNote(disclosure: AiDisclosure): String =
+    disclosureLines(LocalResources.current, disclosure)?.let { stringResource(R.string.settings_agent_disclosure_note_on, it.email, it.post) }
+        ?: stringResource(R.string.settings_agent_disclosure_note_off)
 
 @Composable
 private fun InstructionsEditor(saved: String, text: String, onText: (String) -> Unit, onSave: (String) -> Unit) {

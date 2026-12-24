@@ -1264,6 +1264,8 @@ object SubagentPrompts {
                 "If the user declines, don't retry it: work around it or say so in your report.",
         )
         appendLine()
+        appendLine(dev.locus.core.agent.SystemPrompt.OTHER_PEOPLE)
+        appendLine()
         appendLine("Workspace: file paths are relative to the workspace folder you share with the main agent (/workspace in the Linux shell).")
         appendLine()
         appendLine(

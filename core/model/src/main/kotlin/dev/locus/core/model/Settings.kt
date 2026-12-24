@@ -252,6 +252,8 @@ data class AppSettings(
      * and prompts don't change. Not sealed: switching it off from outside Locus grants nothing the taint rules don't gate.
      */
     val learningPaused: Boolean = false,
+    /** Settings → Agent → "Say an AI agent wrote it" (docs/design/ai-marks.md). Not sealed: see [AiDisclosure]. */
+    val aiDisclosure: AiDisclosure = AiDisclosure(),
     /** Lock Locus and locked chats (docs/design/app-lock.md). Not sealed: see [AppLockSettings]. */
     val appLock: AppLockSettings = AppLockSettings(),
     /**

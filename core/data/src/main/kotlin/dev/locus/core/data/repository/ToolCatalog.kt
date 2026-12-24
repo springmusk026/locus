@@ -240,7 +240,7 @@ class ToolCatalog @Inject constructor(
             commandChanges: dev.locus.core.agent.tools.CommandChangeTracker? = null,
             subagents: () -> dev.locus.core.agent.tools.SubagentEngine,
         ): List<Tool> =
-            workspaceTools(workspace, dev.locus.core.linux.LinuxSyntaxCheck(linux, workspace, remote), reads, changes) + webTools(http, fetchNetwork(settings, home, http)) + browserTools(browser, workspace) + linuxTools(linux, workspace, remote, commandChanges) + dev.locus.core.linux.codingLinuxTools(linux, workspace, remote, changes) + homeTools(home, http, secrets, scripts, origins = { mcp.origins.allowed(it) }, memoryWrites = memoryWrites(settings, conversations, knownSecrets), connectorHttp = connectorClient(http)) + integrationTools(http, secrets, workspace, dev.locus.core.agent.integrations.VaultValues { knownSecrets() }) + emailTools(secrets) + openDataTools(http) + mcpTools(mcp) + sshTools(ssh, settings, workspace) + deviceTools(context) + dev.locus.core.data.device.deviceIntegrationTools(phone) +
+            workspaceTools(workspace, dev.locus.core.linux.LinuxSyntaxCheck(linux, workspace, remote), reads, changes) + webTools(http, fetchNetwork(settings, home, http)) + browserTools(browser, workspace) + linuxTools(linux, workspace, remote, commandChanges) + dev.locus.core.linux.codingLinuxTools(linux, workspace, remote, changes) + homeTools(home, http, secrets, scripts, origins = { mcp.origins.allowed(it) }, memoryWrites = memoryWrites(settings, conversations, knownSecrets), connectorHttp = connectorClient(http)) + integrationTools(http, secrets, workspace, dev.locus.core.agent.integrations.VaultValues { knownSecrets() }, disclosure(settings, context)) + emailTools(secrets, disclosure(settings, context)) + openDataTools(http) + mcpTools(mcp) + sshTools(ssh, settings, workspace) + deviceTools(context) + dev.locus.core.data.device.deviceIntegrationTools(phone) +
                 dev.locus.core.data.device.calendarWriteTools(phone, calendar, dev.locus.core.data.device.SettingsCalendarChoice(settings)) +
                 dev.locus.core.data.device.reminderTools(reminders ?: dev.locus.core.data.device.Reminders(settings, dev.locus.core.data.device.NoReminderAlarms, dev.locus.core.data.device.NoReminderNotifier)) +
                 dev.locus.core.data.device.phoneHandoffTools(phone, workspace) { dev.locus.core.agent.SecretScrubber(knownSecrets()) } +
@@ -254,6 +254,10 @@ class ToolCatalog @Inject constructor(
                 dev.locus.core.agent.tools.Calculate() +
                 // A scheduled task proposed as a card in the chat; only the task sheet's Save creates it (docs/design/scheduled-runs.md).
                 dev.locus.core.agent.tools.TaskDraftTool()
+
+        /** The line on what the agent writes to other people, as the settings have it at each call, in the app's language. */
+        private fun disclosure(settings: SettingsRepository, context: Context) =
+            dev.locus.core.agent.integrations.AgentDisclosure { dev.locus.core.data.integrations.disclosureLines(context.resources, settings.current().aiDisclosure) }
 
         /**
          * When memory writes ask (Settings → Agent → "Ask before saving to memory"), read for each call, and project

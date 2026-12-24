@@ -2052,6 +2052,7 @@
     <string name="chat_publish_page_memory">La memoria no se publica.</string>
     <string name="chat_publish_page_plan">Propuso un plan: %1$s</string>
     <string name="chat_publish_page_changed">Cambió %1$s</string>
+    <string name="chat_publish_page_ai">La IA escribió las partes marcadas como %1$s.</string>
     <plurals name="chat_publish_removed">
         <item quantity="one">%1$d secreto quitado</item>
         <item quantity="many">%1$d secretos quitados</item>
