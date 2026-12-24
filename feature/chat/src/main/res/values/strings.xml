@@ -2267,6 +2267,7 @@
     <string name="agents_status_needs_sign_in">Needs sign-in</string>
     <string name="agents_status_ready">Ready</string>
     <string name="agents_status_ready_free">Ready · free models</string>
+    <string name="agents_free_models">Free models</string>
     <string name="agents_status_running">Running</string>
     <string name="agents_where_phone_or_computer">On this phone or a computer</string>
     <string name="agents_where_computer_only">On a computer over SSH</string>

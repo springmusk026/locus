@@ -2089,6 +2089,7 @@
     <string name="agents_status_needs_sign_in">需要登录</string>
     <string name="agents_status_ready">就绪</string>
     <string name="agents_status_ready_free">就绪 · 免费模型</string>
+    <string name="agents_free_models">免费模型</string>
     <string name="agents_status_running">运行中</string>
     <string name="agents_where_phone_or_computer">在这部手机或电脑上</string>
     <string name="agents_where_computer_only">通过 SSH 在电脑上</string>
