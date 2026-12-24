@@ -41,19 +41,20 @@ internal class AddedFields(private val secrets: SecretStore, private val appVers
     suspend fun of(provider: ProviderConfig, conversationId: String?): Loaded {
         val names = provider.network.fieldNames
         if (names.isEmpty() || !RequestFieldRules.supports(provider.format)) return Loaded(JsonObject(emptyMap()), emptyList())
-        val saved = names.associateWith { name ->
-            secrets.get(SecretStore.providerField(provider.id, name)) ?: throw failure(LlmErrorText.Kind.FIELD_NO_VALUE, provider, name)
-        }
+        val saved = names.associateWith { name -> found(secrets.get(SecretStore.providerField(provider.id, name)), provider, name) }
         val chat = conversationId?.takeIf { saved.values.any(RequestFieldValues::usesChatId) }?.let { chatId(provider.id, it) }
         val values = LinkedHashMap<String, JsonElement>()
         for ((name, text) in saved) {
-            val value = RequestFields.value(text) ?: throw failure(LlmErrorText.Kind.FIELD_NO_VALUE, provider, name)
+            val value = found(RequestFields.value(text), provider, name)
             values[name] = RequestFieldValues.filled(value, chat, appVersion)
         }
         val fields = JsonObject(values)
         RequestFields.check(fields, provider.format)?.let { throw failure(LlmErrorText.Kind.FIELD_OWNED, provider, nameIn(it, names)) }
         return Loaded(fields, saved.values.toList())
     }
+
+    /** [value], or the error that the field [name] has none. */
+    private fun <T : Any> found(value: T?, provider: ProviderConfig, name: String): T = value ?: throw failure(LlmErrorText.Kind.FIELD_NO_VALUE, provider, name)
 
     private fun nameIn(problem: FieldProblem, names: List<String>): String = when (problem) {
         is FieldProblem.Owned -> problem.path

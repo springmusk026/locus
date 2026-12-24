@@ -28,7 +28,7 @@ object ChatModels {
             ApiFormat.ANTHROPIC_MESSAGES -> AnthropicChatModel(
                 http,
                 config,
-                apiKey ?: throw LlmException("${config.name} needs an API key. Add one in Settings → Models."),
+                required(apiKey, "${config.name} needs an API key. Add one in Settings → Models."),
                 observer,
                 attachments,
                 added,
@@ -40,7 +40,7 @@ object ChatModels {
                 http,
                 config,
                 apiKey = null,
-                bearer = bearer ?: throw LlmException("${config.name} isn't signed in. Continue with ChatGPT in Settings → Models."),
+                bearer = required(bearer, "${config.name} isn't signed in. Continue with ChatGPT in Settings → Models."),
                 observer = observer,
                 attachments = attachments,
             )
@@ -48,4 +48,7 @@ object ChatModels {
         }
         return if (added.isEmpty()) model else AddedFieldsChatModel(model, config.name, added)
     }
+
+    /** The [credential] a provider can't be asked without, or [missing] as the error. */
+    private fun <T : Any> required(credential: T?, missing: String): T = credential ?: throw LlmException(missing)
 }

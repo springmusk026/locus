@@ -62,6 +62,12 @@ import dev.locus.core.designsystem.RowCheckbox
 /** One extra header in the editor: its name, and a new value when the user typed one. */
 internal data class HeaderDraft(val name: String, val newValue: String? = null)
 
+/** One field added to a provider's requests, in the editor: its name, and its new value as JSON when the user typed one. */
+internal data class FieldDraft(val name: String, val newValue: String? = null) {
+    /** Never the value: it may be a secret. */
+    override fun toString() = "FieldDraft($name, new=${newValue != null})"
+}
+
 /**
  * The provider editor's network settings while they are edited; nothing is saved until the provider
  * is. Values typed here go to the vault with the provider ([secrets]), never into its settings.

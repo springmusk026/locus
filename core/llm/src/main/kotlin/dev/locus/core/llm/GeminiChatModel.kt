@@ -120,7 +120,7 @@ class GeminiChatModel(
                 o.cacheOff && refusesCacheControl(body) -> o.copy(cacheOff = false).also { RejectedFields.reject(config, RejectedFields.Field.CACHE_CONTROL) }
                 o.level != null && refusesThinking(body) -> o.copy(level = null).also { reject("level:${o.level}") }
                 o.thoughts && refusesThinking(body) -> o.copy(thoughts = false).also { reject(THOUGHTS) }
-                o.outputLimit && config.longestReply == null && refusesOutputLimit(body) -> o.copy(outputLimit = false).also { RejectedFields.reject(config, RejectedFields.Field.OUTPUT_LIMIT) }
+                o.outputLimit && refusesOutputLimit(body) -> o.copy(outputLimit = false).also { RejectedFields.reject(config, RejectedFields.Field.OUTPUT_LIMIT) }
                 else -> return false
             }
             return true
@@ -191,8 +191,9 @@ class GeminiChatModel(
 
     private fun refusesCacheControl(body: String): Boolean = FieldRefusal.refuses(body, values = true) { CACHE_CONTROL_FIELD.containsMatchIn(it) }
 
-    private fun refusesOutputLimit(body: String): Boolean =
-        FieldRefusal.refuses(body, values = true) { OUTPUT_FIELD.containsMatchIn(it) } || OUTPUT_RANGE.containsMatchIn(body)
+    /** Whether [body] refuses Locus's own output limit; one the user set is never left out, so the error is shown. */
+    private fun refusesOutputLimit(body: String): Boolean = config.longestReply == null &&
+        (FieldRefusal.refuses(body, values = true) { OUTPUT_FIELD.containsMatchIn(it) } || OUTPUT_RANGE.containsMatchIn(body))
 
     private companion object {
         val SUCCESS = 200..299

@@ -38,12 +38,6 @@ import dev.locus.core.model.FieldProblem
 import dev.locus.core.model.RequestFieldRules
 import dev.locus.core.model.RequestFields
 
-/** One field added to a provider's requests, in the editor: its name, and its new value as JSON when the user typed one. */
-internal data class FieldDraft(val name: String, val newValue: String? = null) {
-    /** Never the value: it may be a secret. */
-    override fun toString() = "FieldDraft($name, new=${newValue != null})"
-}
-
 /** [problem] in words that name the field and say why. */
 internal fun fieldProblemInWords(res: Resources, problem: FieldProblem): String = when (problem) {
     FieldProblem.NotJson -> res.getString(R.string.settings_fields_problem_json)
