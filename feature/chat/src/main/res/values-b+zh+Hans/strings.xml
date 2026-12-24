@@ -1828,6 +1828,7 @@
     <string name="chat_publish_page_memory">记忆不会被发布。</string>
     <string name="chat_publish_page_plan">提出了计划：%1$s</string>
     <string name="chat_publish_page_changed">修改了 %1$s</string>
+    <string name="chat_publish_page_ai">标有 %1$s 的部分由 AI 撰写。</string>
     <plurals name="chat_publish_removed">
         <item quantity="other">已移除 %1$d 个机密</item>
     </plurals>
@@ -2088,6 +2089,7 @@
     <string name="agents_status_needs_sign_in">需要登录</string>
     <string name="agents_status_ready">就绪</string>
     <string name="agents_status_ready_free">就绪 · 免费模型</string>
+    <string name="agents_free_models">免费模型</string>
     <string name="agents_status_running">运行中</string>
     <string name="agents_where_phone_or_computer">在这部手机或电脑上</string>
     <string name="agents_where_computer_only">通过 SSH 在电脑上</string>

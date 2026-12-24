@@ -1986,6 +1986,7 @@
     <string name="chat_publish_page_memory">Memory isn\'t published.</string>
     <string name="chat_publish_page_plan">Proposed a plan: %1$s</string>
     <string name="chat_publish_page_changed">Changed %1$s</string>
+    <string name="chat_publish_page_ai">AI wrote the parts marked %1$s.</string>
     <string name="chat_publish_address_netlify" translatable="false">locus-….netlify.app</string>
     <string name="chat_publish_address_cloudflare" translatable="false">locus-….workers.dev</string>
     <string name="chat_publish_address_vercel" translatable="false">locus-….vercel.app</string>
@@ -2266,6 +2267,7 @@
     <string name="agents_status_needs_sign_in">Needs sign-in</string>
     <string name="agents_status_ready">Ready</string>
     <string name="agents_status_ready_free">Ready · free models</string>
+    <string name="agents_free_models">Free models</string>
     <string name="agents_status_running">Running</string>
     <string name="agents_where_phone_or_computer">On this phone or a computer</string>
     <string name="agents_where_computer_only">On a computer over SSH</string>

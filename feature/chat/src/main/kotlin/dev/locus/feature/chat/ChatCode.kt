@@ -71,7 +71,7 @@ internal fun chatMarkdownComponents(streaming: Boolean): MarkdownComponents = ma
     },
     checkbox = { MarkdownCheckBox(it.content, it.node, it.typography.text) },
     // A table that scrolls sideways shows it at its edges, in Locus's chat and an agent's alike.
-    table = { ChatTable(it) },
+    table = { ChatTable(it, streaming) },
 )
 
 internal val SavedChatComponents = chatMarkdownComponents(streaming = false)

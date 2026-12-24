@@ -5,11 +5,13 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.integrations.PublishHost
+import dev.locus.core.agent.publish.AiMarks
 import dev.locus.core.agent.publish.PublishPage
 import dev.locus.core.data.publish.PublishService
 import dev.locus.core.data.publish.PublishedPage
 import dev.locus.core.markdown.artifact.Artifact
 import dev.locus.core.markdown.artifact.ArtifactKind
+import dev.locus.core.markdown.artifact.findArtifacts
 import dev.locus.core.model.AppLockStatus
 import dev.locus.core.model.Part
 import kotlinx.coroutines.CancellationException
@@ -40,12 +42,17 @@ internal sealed interface PublishSource {
         override val source get() = "chat:$conversationId"
     }
 
-    data class Page(override val conversationId: String, val artifact: Artifact) : PublishSource {
+    /** An artifact; [reply] is the reply that wrote it, null when none did (an .html file the agent sent may be the user's). */
+    data class Page(override val conversationId: String, val artifact: Artifact, val reply: ChatItem.Assistant? = null) : PublishSource {
         override val title get() = artifact.title ?: artifact.fileName().substringBeforeLast('.')
         override val kind get() = PublishedPage.Kind.ARTIFACT
         override val source get() = "artifact:$conversationId:${artifact.key}"
     }
 }
+
+/** The reply among [items] that wrote [artifact] as a fence (docs/design/ai-marks.md), or null. */
+internal fun replyOf(artifact: Artifact, items: List<ChatItem>): ChatItem.Assistant? =
+    items.filterIsInstance<ChatItem.Assistant>().firstOrNull { reply -> findArtifacts(reply.text).any { it.key == artifact.key } }
 
 /** A page built in its own folder, ready to preview and upload. [blocked]: it still holds a vault value. */
 internal data class BuiltSite(val folder: File, val html: String, val bytes: Long, val removed: Int, val images: Int, val blocked: Boolean)
@@ -210,7 +217,8 @@ class PublishViewModel @Inject constructor(
             }
             is PublishSource.Page -> {
                 val scrubbed = scrubber.scrub(source.artifact.content)
-                Triple(PublishPage.artifactDocument(scrubbed.text, source.artifact.kind == ArtifactKind.Svg, source.title), scrubbed.removed, 0)
+                val ai = source.reply?.let { AiMarks.AiPart(null, AiMarks.publicModel(it.replyModel?.let { id -> scrubber.scrub(id).text })) }
+                Triple(PublishPage.artifactDocument(scrubbed.text, source.artifact.kind == ArtifactKind.Svg, source.title, ai), scrubbed.removed, 0)
             }
         }
         val index = File(folder, "index.html").apply { writeText(html) }

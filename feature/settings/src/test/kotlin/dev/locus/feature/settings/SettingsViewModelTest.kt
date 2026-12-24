@@ -299,6 +299,17 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `the AI agent line is on, names nobody, and keeps a name on one line`() = runTest {
+        val f = fixture()
+        assertEquals(dev.locus.core.model.AiDisclosure(enabled = true, name = ""), f.vm.state { !it.loading }.aiDisclosure)
+        f.vm.setAiDisclosure(dev.locus.core.model.AiDisclosure(true, " Ana\r\nBcc: x "))
+        assertEquals("Ana Bcc: x", f.vm.state { it.aiDisclosure.name.isNotEmpty() }.aiDisclosure.name)
+        f.vm.setAiDisclosure(dev.locus.core.model.AiDisclosure(false, "Ana"))
+        f.vm.state { !it.aiDisclosure.enabled }
+        assertEquals(dev.locus.core.model.AiDisclosure(false, "Ana"), f.graph.settingsRepository.current().aiDisclosure)
+    }
+
+    @Test
     fun `ask before saving to memory is saved and read back`() = runTest {
         val f = fixture()
         assertEquals(dev.locus.core.model.MemoryApproval.OUTSIDE_CONTENT, f.vm.state { !it.loading }.memoryApproval)

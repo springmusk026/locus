@@ -8,6 +8,8 @@ import dev.locus.core.agent.integrations.EmailConfig
 import dev.locus.core.agent.integrations.EmailConfigException
 import dev.locus.core.agent.integrations.EmailFormat
 import dev.locus.core.agent.integrations.MailSecurity
+import dev.locus.core.agent.integrations.AgentDisclosure
+import dev.locus.core.agent.integrations.DisclosureLines
 import dev.locus.core.agent.integrations.emailTools
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
@@ -259,6 +261,37 @@ class EmailToolsTest {
         assertEquals("Report", m.subject)
         assertTrue((m.content as String).contains("All done."))
         assertFalse("s3cret" in r.content)
+    }
+
+    private fun tool(disclosure: AgentDisclosure) = emailTools(SecretResolver { if (it == "integration-email") config() else null }, disclosure).first { it.spec.name == "email_send" }
+
+    private fun sentText() = (green.receivedMessages.last().content as String).replace("\r\n", "\n").trimEnd()
+
+    @Test
+    fun `the card shows the mail exactly as it is sent, the AI agent line first`() {
+        val send = tool { DisclosureLines("Sent by an AI agent for Ana", "unused") }
+        val call = args("to" to "Bob <bob@x.test>", "cc" to "carol@x.test", "subject" to "Report", "body" to "All done.\nBye")
+        val rows = runBlocking { send.preview(call) }!!.rows
+        assertEquals(listOf("To", "Cc", "Subject", "Message"), rows.map { it.label })
+        assertEquals(listOf("bob@x.test", "carol@x.test", "Report", "Sent by an AI agent for Ana\n\nAll done.\nBye"), rows.map { it.value })
+        assertEquals(listOf(true, true, false, false), rows.map { it.outward })
+        runBlocking { send.execute(call) }
+        assertEquals(rows.last().value, sentText())
+    }
+
+    @Test
+    fun `with the line off a mail goes out as the model wrote it, and by default it says who sent it`() {
+        val call = args("to" to "bob@x.test", "subject" to "Report", "body" to "All done.")
+        val off = tool { null }
+        assertEquals("All done.", runBlocking { off.preview(call) }!!.rows.last().value)
+        runBlocking { off.execute(call) }
+        assertEquals("All done.", sentText())
+        // The mailbox's display name is the agent's, so the default line names nobody.
+        runBlocking { tool(AgentDisclosure.Default).execute(call) }
+        assertEquals("Sent by an AI agent\n\nAll done.", sentText())
+        // A body that already starts with the line doesn't get it twice.
+        runBlocking { tool(AgentDisclosure.Default).execute(args("to" to "bob@x.test", "subject" to "x", "body" to "Sent by an AI agent\n\nAgain")) }
+        assertEquals("Sent by an AI agent\n\nAgain", sentText())
     }
 
     @Test

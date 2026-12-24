@@ -376,4 +376,7 @@
     <string name="data_calendar_rationale_read_message">你要求时，Locus 会读取你的日程，并作为对话的一部分发送给该聊天所用的模型提供方。由日历日程触发的任务也会发送该日程的标题、地点和描述。使用设备端模型时，日程只留在手机上。</string>
     <string name="data_calendar_rationale_blocked">Locus 的日历权限已关闭。请在“应用信息 → 权限 → 日历”中允许。</string>
     <string name="data_ssh_alias_taken">已有另一台 SSH 机器名为 %1$s。请换一个名称。</string>
+    <string name="data_disclosure_email">由 AI 智能体发送</string>
+    <string name="data_disclosure_email_for">由 AI 智能体代表 %1$s 发送</string>
+    <string name="data_disclosure_post">由 AI 智能体代表此账号的所有者发布</string>
 </resources>

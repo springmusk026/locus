@@ -3,6 +3,7 @@ package dev.locus.core.agent.integrations
 import dev.locus.core.agent.AgentErrorPhrase
 import dev.locus.core.agent.AgentErrorText
 import dev.locus.core.agent.AgentTextError
+import dev.locus.core.agent.ApprovalPreview
 import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.Tool
 import dev.locus.core.agent.ToolException
@@ -62,9 +63,9 @@ import dev.locus.core.model.ToolReach
  *
  * Mail is written by whoever sent it, so everything read back is marked as untrusted.
  */
-fun emailTools(secrets: SecretResolver): List<Tool> {
+fun emailTools(secrets: SecretResolver, disclosure: AgentDisclosure = AgentDisclosure.Default): List<Tool> {
     val mail = MailClient(secrets)
-    return listOf(EmailSend(mail), EmailList(mail), EmailRead(mail))
+    return listOf(EmailSend(mail, disclosure), EmailList(mail), EmailRead(mail))
 }
 
 enum class MailSecurity { SSL, STARTTLS, NONE }
@@ -412,7 +413,7 @@ private class MailClient(private val secrets: SecretResolver) {
     }
 }
 
-private class EmailSend(private val mail: MailClient) : Tool {
+private class EmailSend(private val mail: MailClient, private val disclosure: AgentDisclosure) : Tool {
     override val risk = ToolRisk.NETWORK
     override val defaultPolicy = ToolPolicy.ASK
     override val spec = ToolSpec(
@@ -431,13 +432,27 @@ private class EmailSend(private val mail: MailClient) : Tool {
     override fun describe(args: JsonObject) = describeText(args).english
 
     override fun describeText(args: JsonObject): ApprovalLineText {
-        val cc = args.str("cc")?.takeIf { it.isNotBlank() }?.let { EmailFormat.shownRecipientsText(it, "cc") }
-        val subject: Any = EmailFormat.subject(args.str("subject")).takeIf { it.isNotEmpty() }
-            ?: ApprovalLineText(if (args.str("reply_to_message_id") != null) ApprovalPhrase.EMAIL_REPLY_SUBJECT else ApprovalPhrase.EMAIL_NO_SUBJECT)
+        val cc = shownCc(args)
+        val subject = shownSubject(args)
         val preview = args.str("body").orEmpty().replace(Regex("\\s+"), " ").take(80)
         val to = EmailFormat.shownRecipientsText(args.str("to"), "to")
         return if (cc != null) ApprovalLineText(ApprovalPhrase.EMAIL_SEND_CC, to, cc, subject, preview) else ApprovalLineText(ApprovalPhrase.EMAIL_SEND, to, subject, preview)
     }
+
+    private fun shownCc(args: JsonObject): Any? = args.str("cc")?.takeIf { it.isNotBlank() }?.let { EmailFormat.shownRecipientsText(it, "cc") }
+
+    private fun shownSubject(args: JsonObject): Any = EmailFormat.subject(args.str("subject")).takeIf { it.isNotEmpty() }
+        ?: ApprovalLineText(if (args.str("reply_to_message_id") != null) ApprovalPhrase.EMAIL_REPLY_SUBJECT else ApprovalPhrase.EMAIL_NO_SUBJECT)
+
+    /** The mail as it's sent, Locus's own first line included (docs/design/ai-marks.md). */
+    override suspend fun preview(args: JsonObject) = ApprovalPreview(
+        listOfNotNull(
+            sentRow(ApprovalPhrase.ROW_TO, EmailFormat.shownRecipientsText(args.str("to"), "to"), outward = true),
+            shownCc(args)?.let { sentRow(ApprovalPhrase.ROW_CC, it, outward = true) },
+            sentRow(ApprovalPhrase.ROW_SUBJECT, shownSubject(args)),
+            sentText(disclosure.email(args.str("body").orEmpty())),
+        ),
+    )
 
     override suspend fun mustConfirmText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.REASON_EMAIL_SEND, EmailFormat.shownRecipientsText(args.str("to"), "to"))
 
@@ -454,6 +469,7 @@ private class EmailSend(private val mail: MailClient) : Tool {
         val parent = replyId?.let { parent(it) }
         val subject = EmailFormat.subject(args.str("subject")).ifEmpty { parent?.let { EmailFormat.replySubject(it.subject) }.orEmpty() }
 
+        val text = disclosure.email(body)
         val account = mail.account()
         val sentId = mail.io(account, account.smtp) {
             val session = mail.session(account, "smtp", account.smtp)
@@ -462,7 +478,7 @@ private class EmailSend(private val mail: MailClient) : Tool {
             msg.setRecipients(Message.RecipientType.TO, to.toTypedArray())
             if (cc.isNotEmpty()) msg.setRecipients(Message.RecipientType.CC, cc.toTypedArray())
             msg.setSubject(subject, "UTF-8")
-            msg.setText(body, "UTF-8")
+            msg.setText(text, "UTF-8")
             msg.sentDate = Date()
             parent?.messageId?.let {
                 msg.setHeader("In-Reply-To", it)

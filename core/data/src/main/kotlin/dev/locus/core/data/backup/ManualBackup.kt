@@ -103,7 +103,8 @@ internal class ManualBackup(
             if (!opened && held == Held.EMPTY) withContext(NonCancellable) { runCatching { target.delete() } }
             throw e
         } finally {
-            withContext(NonCancellable) { scratch.deleteRecursively() }
+            // The marker first: what is left of a folder half deleted isn't an earlier backup to keep.
+            withContext(NonCancellable) { if (!marker(scratch).exists() || marker(scratch).delete()) scratch.deleteRecursively() }
         }
     }
 
@@ -133,7 +134,7 @@ internal class ManualBackup(
      * stops it. Fails (the target untouched) without room. Its own length is what the copy read.
      */
     private suspend fun keepPrevious(): File {
-        val copy = File(scratch, "previous")
+        val copy = File(scratch, PREVIOUS)
         try {
             target.openIn().use { input -> copy.outputStream().use { out -> copyUnlessCancelled(input, out) } }
         } catch (e: IOException) {
@@ -149,6 +150,8 @@ internal class ManualBackup(
     @Suppress("TooGenericExceptionCaught") // Put back whatever stopped the copy, an Error included, then rethrow it.
     private suspend fun copyIn(file: File, previous: File?, held: Held) {
         withContext(NonCancellable) {
+            // From here until the target is whole again, a process that dies leaves it cut off: the next start keeps the copy.
+            previous?.let { marker(scratch).writeText("") }
             // Refused to open (a provider with no truncating mode): nothing was written, so nothing to put back, but
             // an empty file the save dialog made goes.
             val out = try {
@@ -210,29 +213,49 @@ internal class ManualBackup(
      * moved it is copied to a `.part` file first, which the recovery section doesn't list, and renamed into place only
      * once complete: a copy cut short never shows as a kept backup.
      */
-    @Suppress("TooGenericExceptionCaught")
-    private fun keep(previous: File): File? {
-        recovery.mkdirs()
-        val dest = File(recovery, "${System.currentTimeMillis()}.locusbackup")
-        if (runCatching { move(previous, dest) }.getOrDefault(false)) return dest
-        val part = File(recovery, "${dest.name}.part")
-        return try {
-            copy(previous, part)
-            if (!move(part, dest)) throw IOException("Couldn't move the kept copy into place")
-            dest
-        } catch (_: Exception) {
-            part.delete()
-            null
+    private fun keep(previous: File): File? = keep(previous, recovery, move, copy)
+
+    companion object {
+        private const val BUFFER = 256 * 1024
+
+        /** The copy of what the picked file held, in the scratch folder. */
+        private const val PREVIOUS = "previous"
+
+        /** In the scratch folder while the picked file is being written over: [PREVIOUS] is the only whole copy then. */
+        private fun marker(scratch: File) = File(scratch, "copying")
+
+        /**
+         * At a start, before [scratch] of a process that died is deleted: when it died while the picked file was being
+         * written over, the earlier backup moves to [recovery], where Settings offers it. False when it is still only in
+         * [scratch], which must stay then.
+         */
+        fun rescue(scratch: File, recovery: File): Boolean {
+            val previous = File(scratch, PREVIOUS)
+            if (!marker(scratch).exists() || !previous.isFile) return true
+            return keep(previous, recovery, { from, to -> from.renameTo(to) }, { from, to -> from.copyTo(to, overwrite = true) }) != null
+        }
+
+        @Suppress("TooGenericExceptionCaught")
+        private fun keep(previous: File, recovery: File, move: (File, File) -> Boolean, copy: (File, File) -> Unit): File? {
+            recovery.mkdirs()
+            val dest = File(recovery, "${System.currentTimeMillis()}.locusbackup")
+            if (runCatching { move(previous, dest) }.getOrDefault(false)) return dest
+            val part = File(recovery, "${dest.name}.part")
+            return try {
+                copy(previous, part)
+                if (!move(part, dest)) throw IOException("Couldn't move the kept copy into place")
+                dest
+            } catch (_: Exception) {
+                part.delete()
+                null
+            }
         }
     }
-
-    private fun Throwable.isNoSpace(): Boolean =
-        generateSequence(this) { it.cause }.mapNotNull { it.message }.any { "No space left" in it || "ENOSPC" in it }
-
-    private companion object {
-        const val BUFFER = 256 * 1024
-    }
 }
+
+/** Whether the disk was full, as Android's file calls say it. */
+internal fun Throwable.isNoSpace(): Boolean =
+    generateSequence(this) { it.cause }.mapNotNull { it.message }.any { "No space left" in it || "ENOSPC" in it }
 
 /** Copies [input] to [out] in chunks, stopping with the coroutine's cancellation between them. */
 private suspend fun copyUnlessCancelled(input: java.io.InputStream, out: OutputStream) {
