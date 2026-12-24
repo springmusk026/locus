@@ -164,6 +164,8 @@ internal class ComposerOffer(
     val onVoiceMode: (() -> Unit)? = null,
     /** Locus's `/context`: what the agent reported about its context; null where the agent has a `context` command of its own. */
     val onContext: (() -> Unit)? = null,
+    /** Locus's `/usage`: Usage & limits with this agent first; null where the agent has both its words. */
+    val usage: UsageCommand? = null,
     /** Passages quoted from the agent's replies, above the box (docs/design/quote-reply.md); null for none. */
     val quotes: dev.locus.feature.chat.ComposerQuotes? = null,
 )

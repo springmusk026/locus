@@ -12,6 +12,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import dev.locus.core.data.acp.AgentQuota
+import dev.locus.core.data.acp.AgentQuotas
 import dev.locus.core.data.acp.QuotaProblem
 import dev.locus.core.data.acp.QuotaSupport
 import dev.locus.core.data.acp.QuotaWindow
@@ -30,10 +31,11 @@ import dev.locus.feature.analytics.agentCost
 
 /**
  * One coding agent on Usage & limits: what it said its turns cost in the last 30 days, then its plan's windows as
- * Locus last read them (docs/design/external-agents.md, "Plan quota"), with when, and why a check failed.
+ * Locus last read them (docs/design/external-agents.md, "Plan quota"), with when, and why a check failed. [host]: the
+ * computer the chat runs on, null on this phone: Locus reads plans on the phone only, and says so.
  */
 @Composable
-internal fun AgentLimitsCard(row: AgentLimitsRow, now: Long, modifier: Modifier = Modifier) {
+internal fun AgentLimitsCard(row: AgentLimitsRow, now: Long, modifier: Modifier = Modifier, host: String? = null) {
     CardGroup(modifier) {
         val turns = row.spend.sumOf { it.turns }
         val costs = row.spend.filter { it.turns > 0 }.map { agentCost(it.cost, it.currency) }
@@ -51,8 +53,19 @@ internal fun AgentLimitsCard(row: AgentLimitsRow, now: Long, modifier: Modifier 
             titleMaxLines = 2,
         )
         Column(Modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            Plan(row, now)
+            if (host != null && row.support != QuotaSupport.NONE) HostPlan(row, now, host) else Plan(row, now)
         }
+    }
+}
+
+/** The plan of an agent on [host], which may be signed in to another account: not read there, and a reading from this phone says it's that. */
+@Composable
+private fun HostPlan(row: AgentLimitsRow, now: Long, host: String) {
+    if (row.quota?.quota == null) {
+        SupportingText(stringResource(R.string.limits_agent_host, host, row.name))
+    } else {
+        SupportingText(stringResource(R.string.limits_agent_host_phone, host, row.name))
+        Plan(row, now)
     }
 }
 
@@ -65,7 +78,7 @@ private fun Plan(row: AgentLimitsRow, now: Long) {
     quota?.windows?.forEach { Window(it, now) }
     when {
         state?.checking == true -> Checking(stringResource(R.string.limits_agent_checking))
-        quota == null && state?.problem == null -> SupportingText(stringResource(noPlan(row.support), row.name))
+        quota == null && state?.problem == null -> SupportingText(stringResource(noPlan(row), row.name))
     }
     val note = listOfNotNull(
         quota?.let { LimitWords.asOf(context, it.asOf, now) },
@@ -75,11 +88,11 @@ private fun Plan(row: AgentLimitsRow, now: Long) {
     if (note.isNotEmpty()) SupportingText(note)
 }
 
-/** Why there's no plan to show yet, by how Locus reads [support]'s plan. */
-private fun noPlan(support: QuotaSupport): Int = when (support) {
+/** Why there's no plan to show yet, by how Locus reads [row]'s plan. */
+private fun noPlan(row: AgentLimitsRow): Int = when (row.support) {
     QuotaSupport.AFTER_TURN -> R.string.limits_agent_after_turn
     QuotaSupport.TERMINAL -> R.string.limits_agent_terminal
-    QuotaSupport.NONE -> R.string.limits_agent_none
+    QuotaSupport.NONE -> if (row.agentId == AgentQuotas.OPENCODE) R.string.limits_agent_none else R.string.limits_agent_unknown
     else -> R.string.limits_agent_not_checked
 }
 

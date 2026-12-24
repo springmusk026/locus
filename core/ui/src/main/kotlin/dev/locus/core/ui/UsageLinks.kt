@@ -23,9 +23,12 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.RowChevron
 import kotlinx.coroutines.flow.Flow
 
-/** Whose card Usage & limits shows first: a saved provider's or a coding agent's; neither from Settings. */
+/**
+ * Whose card Usage & limits shows first: a saved provider's or a coding agent's; neither from Settings. [host]: the
+ * computer the agent's chat runs on (null: this phone), where it may be signed in to another account.
+ */
 @Immutable
-data class UsageTarget(val providerId: String? = null, val agentId: String? = null)
+data class UsageTarget(val providerId: String? = null, val agentId: String? = null, val host: String? = null)
 
 /**
  * The ways in to Usage & limits (docs/design/usage-limits.md, "Ways in"). The app root provides them

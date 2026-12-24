@@ -155,6 +155,7 @@ internal fun EntryProviderScope<NavKey>.chatEntries(backStack: MutableList<NavKe
             providerName = { r, name -> r.providerName(name) },
             firstProvider = key.providerId,
             firstAgent = key.agentId,
+            agentHost = key.host,
         )
     }
 }

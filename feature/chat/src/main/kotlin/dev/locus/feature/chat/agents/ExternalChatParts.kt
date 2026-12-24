@@ -157,6 +157,7 @@ internal fun AgentSheets(header: ExternalChatHeader, state: ExternalChatState, a
             onTerminal = { command -> close(); actions.onOpenTerminal(command) },
             // `/context`: what the agent reports is all there is; Locus doesn't build its requests.
             noSplit = sheet == CONTEXT_SHEET,
+            limits = header.usageTarget,
         )
         sheet == CONTEXT_SHEET -> NoUsageSheet(header.spec.name, onDismiss = close)
         sheet == MODE_SHEET && modes != null -> ExternalModeSheet(modes, onPick = { close(); actions.onMode(it) }, onDismiss = close)

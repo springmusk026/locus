@@ -51,6 +51,7 @@ class RoutesSavedStateTest {
             AnalyticsRoute,
             UsageLimitsRoute(),
             UsageLimitsRoute(providerId = "or", agentId = "claude-acp"),
+            UsageLimitsRoute(agentId = "codex-acp", host = "mac-mini"),
             ProjectsRoute,
             ProjectRoute("p1"),
             ProjectEditRoute(),
