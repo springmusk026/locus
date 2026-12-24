@@ -229,6 +229,9 @@
     <string name="limits_agent_after_turn">%1$s informa o plano após uma resposta neste telefone</string>
     <string name="limits_agent_terminal">O plano de %1$s aparece no terminal: execute agy usage</string>
     <string name="limits_agent_none">%1$s usa o plano do provedor</string>
+    <string name="limits_agent_unknown">%1$s não compartilha o plano com o Locus</string>
+    <string name="limits_agent_host">Este chat roda em %1$s, onde %2$s pode usar outra conta. O Locus não lê o plano lá.</string>
+    <string name="limits_agent_host_phone">Este chat roda em %1$s, onde %2$s pode usar outra conta. O plano abaixo é o deste telefone.</string>
     <string name="limits_agent_not_checked">O plano de %1$s ainda não foi verificado</string>
     <string name="limits_agent_from_reply">do último relatório de %1$s</string>
     <string name="limits_agent_signed_out">%1$s está desconectado</string>

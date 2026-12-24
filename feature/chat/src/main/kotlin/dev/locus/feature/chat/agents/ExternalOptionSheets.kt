@@ -46,6 +46,8 @@ import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.compactCount
 import dev.locus.feature.chat.EffortRow
+import dev.locus.core.ui.UsageLink
+import dev.locus.core.ui.UsageTarget
 import dev.locus.feature.chat.R
 import dev.locus.feature.chat.SheetRow
 import dev.locus.feature.chat.attachShot
@@ -197,6 +199,8 @@ internal fun UsageSheet(
     onTerminal: (String) -> Unit = {},
     /** Opened with `/context`: says a split by part isn't available for coding agents. */
     noSplit: Boolean = false,
+    /** Whose card Usage & limits opens on, from the link at the end; null: no link. */
+    limits: UsageTarget? = null,
 ) {
     LocusSheet(title = stringResource(if (usage != null) R.string.chat_tokens_title else R.string.quota_open), subtitle = agentName, onDismiss = onDismiss) {
         if (usage != null) {
@@ -216,6 +220,7 @@ internal fun UsageSheet(
             if (usage != null) GroupDivider(inset = 0.dp)
             PlanSection(agentName, plan.view, plan.now, onRefresh = onRefreshQuota, onTerminal = onTerminal, chatCredits = plan.chatCredits)
         }
+        if (limits != null) UsageLink(limits, beforeOpen = onDismiss)
     }
 }
 

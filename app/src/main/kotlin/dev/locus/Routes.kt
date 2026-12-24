@@ -86,12 +86,12 @@ import kotlinx.serialization.Serializable
 
 /**
  * Usage & limits: spend, provider balances and rate limits, plan limits (docs/design/usage-limits.md). [providerId] or
- * [agentId]: whose card comes first, where a chat opened it.
+ * [agentId]: whose card comes first, where a chat opened it; [host]: the computer that agent's chat runs on, null on this phone.
  */
-@Serializable data class UsageLimitsRoute(val providerId: String? = null, val agentId: String? = null) : NavKey
+@Serializable data class UsageLimitsRoute(val providerId: String? = null, val agentId: String? = null, val host: String? = null) : NavKey
 
 /** Where a link to Usage & limits goes: the page, with this target's card first. */
-internal fun UsageTarget.route(): NavKey = UsageLimitsRoute(providerId, agentId)
+internal fun UsageTarget.route(): NavKey = UsageLimitsRoute(providerId, agentId, host)
 
 /** Every project (docs/design/projects.md). */
 @Serializable data object ProjectsRoute : NavKey

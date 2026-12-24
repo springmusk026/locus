@@ -53,6 +53,9 @@ import dev.locus.feature.chat.ComposerSendAction
 import dev.locus.feature.chat.ComposerSendActions
 import dev.locus.feature.chat.ComposerSuggestionList
 import dev.locus.feature.chat.R
+import dev.locus.feature.chat.SlashCommand
+import dev.locus.feature.chat.description
+import dev.locus.feature.chat.icon
 import dev.locus.feature.chat.dictatedText
 import dev.locus.feature.chat.rememberComposerAttach
 import dev.locus.feature.chat.rememberComposerTextState
@@ -102,7 +105,8 @@ internal fun ExternalComposer(
             }
         }
         val context = offer.onContext?.let { open -> { onTextChange(""); open() } }
-        AgentCommands(state.commands, slash, switchMatch?.let { m -> switch?.let { m to it } }, context) { c -> onTextChange("/${c.word} ") }
+        val usage = offer.usage?.let { u -> UsageCommand(u.words) { onTextChange(""); u.open() } }
+        AgentCommands(state.commands, slash, switchMatch?.let { m -> switch?.let { m to it } }, context, usage) { c -> onTextChange("/${c.word} ") }
         ComposerMentionList(mention, offer.mentions, text, box, onTextChange)
         ComposerFieldRow(
             text, flags,
@@ -240,8 +244,8 @@ private fun OptionPill(option: AcpConfigOption, icon: ImageVector, enabled: Bool
 
 /**
  * The agent's `/` commands matching what's typed ([query], null when the box isn't a `/` word), in the `/` list's
- * look, a pick putting `/name ` in the box; then Locus's `/context` ([onContext], null where the agent has its own),
- * which acts at once; then the other agents ([switch]: `/acp`, their words) under "Switch to".
+ * look, a pick putting `/name ` in the box; then Locus's `/context` ([onContext], null where the agent has its own)
+ * and `/usage` ([usage], under the word the agent leaves free), which act at once; then the other agents ([switch]: `/acp`, their words) under "Switch to".
  */
 @Composable
 private fun AgentCommands(
@@ -249,11 +253,14 @@ private fun AgentCommands(
     query: String?,
     switch: Pair<dev.locus.feature.chat.AgentSlashMatch, dev.locus.feature.chat.ComposerAgentSlash>?,
     onContext: (() -> Unit)?,
+    usage: UsageCommand?,
     onPick: (AcpCommand) -> Unit,
 ) {
     val matches = remember(commands, query) { query?.let { agentCommandMatches(commands, it) }.orEmpty() }
     val context = onContext?.takeIf { query != null && CONTEXT_SHEET.startsWith(query.lowercase()) }
-    if (matches.isEmpty() && switch == null && context == null) return
+    // Listed for either word, so `/usage` still finds the page (as `/limits`) under an agent's own `/usage`.
+    val limits = usage?.takeIf { query != null && freeUsageWords(emptyList()).any { w -> w.startsWith(query.lowercase()) } }
+    if (matches.isEmpty() && switch == null && listOfNotNull(context, limits).isEmpty()) return
     ComposerSuggestionList(AGENT_SLASH_TAG) {
         matches.forEach { c ->
             ListRow(
@@ -264,21 +271,24 @@ private fun AgentCommands(
                 leading = { IconTile(LocusIcons.Prompt) },
             )
         }
-        if (context != null) {
-            ListRow(
-                title = stringResource(R.string.chat_command_title, CONTEXT_SHEET),
-                subtitle = stringResource(R.string.chat_command_context_external),
-                subtitleMaxLines = 2,
-                onClick = context,
-                leading = { IconTile(LocusIcons.Gauge) },
-            )
-        }
+        if (context != null) LocusCommandRow(CONTEXT_SHEET, SlashCommand.CONTEXT, stringResource(R.string.chat_command_context_external), context)
+        if (limits != null) LocusCommandRow(limits.words.first(), SlashCommand.USAGE, stringResource(SlashCommand.USAGE.description()), limits.open)
         if (switch != null) {
             dev.locus.core.designsystem.SectionLabel(stringResource(R.string.agents_switch_to))
             dev.locus.feature.chat.AgentSlashRows(switch.first, switch.second)
         }
     }
 }
+
+/** One of Locus's own commands in the agent's list, as `/`[word], with the icon a Locus chat gives it. */
+@Composable
+private fun LocusCommandRow(word: String, command: SlashCommand, description: String, onClick: () -> Unit) = ListRow(
+    title = stringResource(R.string.chat_command_title, word),
+    subtitle = description,
+    subtitleMaxLines = 2,
+    onClick = onClick,
+    leading = { IconTile(command.icon()) },
+)
 
 /** The agent's commands whose name starts with [query] (case ignored), then those that only contain it. */
 internal fun agentCommandMatches(commands: List<AcpCommand>, query: String): List<AcpCommand> {

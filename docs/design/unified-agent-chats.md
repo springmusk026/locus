@@ -93,6 +93,7 @@ Tests: `ListedChatsSqlTest` (the three queries on a real SQLite), `AgentChatsLis
   - `/acp` lists the other agents under "Switch to", and their words do the same.
   - The agent's own commands win: a word it has is not Locus's, and `/acp` means nothing to Locus when the agent has it.
   - `/context` (Locus's, after the agent's matching commands) acts at once: it opens the usage sheet with what the agent last reported (context used and window, cost, plan) and a line that a split by part isn't available, since Locus doesn't build an agent's requests; before the agent has reported anything, a sheet that says so. An agent with its own `context` command keeps the word.
+  - `/usage` (or `/limits`), Locus's too, opens [Usage & limits](usage-limits.md#in-a-coding-agents-chat) with this agent first. An agent with its own `/usage` keeps it, and Locus's is `/limits`.
   - Switching opens a new agent chat in the same project (on the same computer when this one runs over SSH), with the rest of the line as its draft.
 
 ### Tests

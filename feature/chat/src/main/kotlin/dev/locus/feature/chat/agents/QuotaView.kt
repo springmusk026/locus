@@ -6,8 +6,6 @@ import dev.locus.core.data.acp.AgentQuotas
 import dev.locus.core.data.acp.ExternalAgentSpec
 import dev.locus.core.data.acp.QuotaSupport
 
-private const val OPENCODE = "opencode"
-
 /** What an agent's plan section shows (docs/design/external-agents.md, "Plan quota"). */
 internal sealed interface QuotaView {
     /** Read from the vendor's tool, or told after turns: whatever is known ([state]) and how ([support]). */
@@ -31,7 +29,7 @@ internal fun quotaView(row: AgentRow, state: AgentQuotaState?): QuotaView? {
     val support = AgentQuotas.support(row.spec.id)
     return when {
         row.spec.custom || !phoneReady(row) -> null
-        row.spec.id == OPENCODE -> QuotaView.ProviderDependent
+        row.spec.id == AgentQuotas.OPENCODE -> QuotaView.ProviderDependent
         support == QuotaSupport.NONE -> null
         row.status == AgentPhoneStatus.NEEDS_SIGN_IN -> QuotaView.SignIn
         support == QuotaSupport.TERMINAL -> QuotaView.Terminal
@@ -44,7 +42,7 @@ internal fun quotaView(spec: ExternalAgentSpec, sshHost: String?, state: AgentQu
     val support = AgentQuotas.support(spec.id)
     return when {
         spec.custom -> null
-        spec.id == OPENCODE -> QuotaView.ProviderDependent
+        spec.id == AgentQuotas.OPENCODE -> QuotaView.ProviderDependent
         support == QuotaSupport.NONE -> null
         sshHost != null -> QuotaView.Ssh(sshHost)
         support == QuotaSupport.TERMINAL -> QuotaView.Terminal
