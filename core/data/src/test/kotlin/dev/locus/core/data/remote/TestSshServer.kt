@@ -56,7 +56,13 @@ class TestSshServer(
         private lateinit var output: OutputStream
         private lateinit var error: OutputStream
         private lateinit var exit: ExitCallback
-        private var process: Process? = null
+
+        /** Started before the client's request is answered, as OpenSSH does. SHELL is the login shell, which sshd always sets. */
+        private val process: Process = ProcessBuilder("/bin/sh", "-c", command)
+            .directory(home)
+            .apply { environment().apply { clear(); put("HOME", home.path); put("SHELL", "/bin/sh"); put("PATH", System.getenv("PATH") ?: "/usr/bin:/bin") } }
+            .start()
+            .also { onStarted(command) }
 
         private var input: InputStream? = null
 
@@ -66,11 +72,7 @@ class TestSshServer(
         override fun setExitCallback(callback: ExitCallback) { exit = callback }
 
         override fun start(channel: ChannelSession, environment: Environment) {
-            val p = ProcessBuilder("/bin/sh", "-c", command)
-                .directory(home)
-                .apply { environment().apply { clear(); put("HOME", home.path); put("PATH", System.getenv("PATH") ?: "/usr/bin:/bin") } }
-                .start()
-            process = p
+            val p = process
             Thread({
                 if (halfOpen) Thread({ feed(p) }, "test-ssh-stdin").apply { isDaemon = true }.start() else p.outputStream.close()
                 val out = Thread { runCatching { if (halfOpen) passOn(p.inputStream, output) else p.inputStream.copyTo(output); output.flush() } }.apply { start() }
@@ -99,9 +101,12 @@ class TestSshServer(
         }
 
         override fun destroy(channel: ChannelSession) {
-            if (!halfOpen) process?.destroyForcibly()
+            if (!halfOpen) process.destroyForcibly()
         }
     }
+
+    /** Called with each command once its program started, before the client hears that it did. */
+    @Volatile var onStarted: (command: String) -> Unit = {}
 
     companion object {
         const val USER = "builder"
