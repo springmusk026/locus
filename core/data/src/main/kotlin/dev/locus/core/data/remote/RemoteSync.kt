@@ -235,6 +235,9 @@ class RemoteSync(
     /** Whether [e], or what caused it (an upload wraps its source's failure), is [NoFollowFiles]'s refusal. */
     internal fun isLink(e: Throwable): Boolean = generateSequence(e) { it.cause }.any { it is NoFollowFiles.LinkException }
 
+    /** The phone's time from before anything is read there ([phoneMtime]). */
+    internal val startedAt = System.currentTimeMillis()
+
     fun scanLocal(): LocalScan {
         val files = linkedMapOf<String, LocalFile>()
         val secret = mutableListOf<String>()

@@ -93,6 +93,16 @@ class UsageLimitsTest {
         assertTrue(r.agents.none { it.name.isBlank() })
     }
 
+    @Test
+    fun `the agent whose chat opened the page is listed with nothing known of it, once`() {
+        val empty = inputs()
+        assertTrue(usageLimitsReport(empty).agents.isEmpty())
+        val row = usageLimitsReport(empty.copy(chatAgent = "opencode")).agents.single()
+        assertEquals(AgentLimitsRow("opencode", "OpenCode", QuotaSupport.NONE), row)
+        val known = inputs(spend = listOf(AgentSpend("opencode", "USD", 1.0, 3))).copy(chatAgent = "opencode")
+        assertEquals(1, usageLimitsReport(known).agents.size)
+    }
+
     private fun row(id: String, balance: ProviderBalance? = null, hit: LimitHit? = null) = ProviderLimitsRow(
         id, id, ApiFormat.OPENAI_CHAT,
         balance = balance?.let { BalanceView.Known(BalanceSource.OPENROUTER, BalanceState(it)) } ?: BalanceView.Unsupported,

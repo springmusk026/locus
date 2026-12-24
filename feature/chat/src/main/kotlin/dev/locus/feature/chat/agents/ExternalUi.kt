@@ -231,10 +231,12 @@ internal fun userHosts(items: List<ExternalItem>): Set<String> =
 
 /**
  * Sends [text] with [send], except that a lone `/context` where Locus offers it ([onContext] not null) opens the sheet
- * instead and isn't sent to the agent. True when the box is to be cleared.
+ * instead, and one of [usage]'s words Usage & limits; neither is sent to the agent. True when the box is to be cleared.
  */
-internal fun sendOrContext(text: String, onContext: (() -> Unit)?, send: (String) -> Boolean): Boolean {
-    if (onContext == null || text.trim() != "/$CONTEXT_SHEET") return send(text)
-    onContext()
+internal fun sendOrContext(text: String, onContext: (() -> Unit)?, usage: UsageCommand? = null, send: (String) -> Boolean): Boolean {
+    val word = text.trim()
+    val open = if (word == "/$CONTEXT_SHEET") onContext else usage?.takeIf { u -> u.words.any { word == "/$it" } }?.open
+    if (open == null) return send(text)
+    open()
     return true
 }

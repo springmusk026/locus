@@ -337,7 +337,7 @@ internal fun ExternalChatScreen(
                     onOption = { o -> ui.sheet = if (o == null) MODE_SHEET else OPTION_SHEET + o.id },
                     onToggle = { o, on -> actions.onOption(o.id, on.toString()) },
                     switchTo = rememberAgentSwitch(header, shown, others, setText, actions.onSwitch),
-                    onVoiceMode = voice?.opener,
+                    onVoiceMode = voice?.opener, usage = rememberUsageCommand(header, shown.commands),
                     // The agent's own `/context` wins: it can say more about its context than Locus can.
                     onContext = { ui.sheet = CONTEXT_SHEET }.takeIf { shown.commands.none { it.word.equals(CONTEXT_SHEET, ignoreCase = true) } },
                 )
@@ -348,9 +348,9 @@ internal fun ExternalChatScreen(
                         // A queued message's edit: it changes before it goes (or goes as a new message if it went meanwhile).
                         actions.queue.edit(editing, text)
                         edit.end(setText)
-                    } else if (sendOrContext(text, offer.onContext, actions.onSend)) {
-                        // Refused (no session yet): the text stays where it was typed.
-                        text = ""
+                    } else if (sendOrContext(text, offer.onContext, offer.usage?.takeIf { shown.commandsKnown }, actions.onSend)) {
+                        // Refused (no session yet): the text stays where it was typed. The saved draft goes too: a command isn't one.
+                        setText("")
                     }
                 }
             }
