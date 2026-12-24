@@ -43,6 +43,9 @@ class SnapshotWhileWritingTest {
         writer.execSQL("PRAGMA journal_mode = WAL")
         // What Room's connection does: the WAL isn't folded into the database file behind the copy's back.
         writer.execSQL("PRAGMA wal_autocheckpoint = 0")
+        // Nor is a write refused at once: a connection that opens while the WAL's header is being written takes the
+        // write lock for a moment to read it again. That a copy doesn't need the lock is the first test's to show.
+        writer.execSQL("PRAGMA busy_timeout = 3000")
         writer.execSQL("CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT NOT NULL)")
         writer.execSQL("PRAGMA user_version = 20")
         writer.execSQL("BEGIN")
