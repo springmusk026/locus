@@ -431,12 +431,27 @@ class ExternalAgentSessionTest {
         assertEquals(message.substringBefore(" (Request ID"), failed.failed?.message)
         assertEquals("https://support.aws.amazon.com/#/contacts/kiro", failed.failed?.link)
         assertNull(failed.queued)
+        assertEquals(false, failed.failed?.limit)
         fail = false
         s.retry()
         val done = s.state.first { it.phase == ExternalPhase.Ready && it.transcript.items.any { i -> i is ExternalItem.Agent } }
         assertNull(done.failed)
         assertEquals(1, done.transcript.items.count { it is ExternalItem.User })
         assertEquals(2, agents.single().sent("session/prompt").size)
+    }
+
+    @Test
+    fun `a used-up free quota is the agent's error, marked as a limit`() = runTest {
+        // OpenCode v2.5.1 (packages/cli/src/acp/error.ts): the kind is in the data.
+        val message = "Internal error: Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models."
+        val s = session(mutableListOf(), signedIn = { true }, configure = { a ->
+            a.on["session/prompt"] = { _ ->
+                error(received.last()["id"]!!, -32603, message, buildJsonObject { put("service", "session"); put("errorName", "provider.free-limit") })
+                null
+            }
+        })
+        s.send("hi")
+        assertEquals(ExternalFailure(message, "hi", listOf(), limit = true), s.state.first { it.failed != null }.failed)
     }
 
     @Test

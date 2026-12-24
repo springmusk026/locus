@@ -113,9 +113,18 @@ class PendingRestore internal constructor(
             RUN_CHATS_CHECKED to runChatsChecked,
         )
 
-    /** Marks the stage as confirmed; it's applied on the next start. */
+    /** Marks the stage as confirmed; it's applied on the next start. Whole or not at all: a full disk leaves no marker. */
     fun markReady() {
-        confirmed.writeText(System.currentTimeMillis().toString())
+        fs.write(confirmed, System.currentTimeMillis().toString())
+    }
+
+    /**
+     * Takes [markReady] back when the restore was given up after it: the stage isn't applied, and may be changed again.
+     * False when the marker couldn't be deleted; the stage must then stay whole, since the next start applies it.
+     */
+    fun unconfirm(): Boolean {
+        confirmed.delete()
+        return !confirmed.exists()
     }
 
     /**

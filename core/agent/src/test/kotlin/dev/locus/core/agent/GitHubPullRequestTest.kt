@@ -2,6 +2,8 @@ package dev.locus.core.agent
 
 import dev.locus.core.agent.home.SecretResolver
 import dev.locus.core.agent.integrations.McpFirst
+import dev.locus.core.agent.integrations.AgentDisclosure
+import dev.locus.core.agent.integrations.DisclosureLines
 import dev.locus.core.agent.integrations.integrationTools
 import dev.locus.core.model.ApprovalLineText
 import dev.locus.core.model.GitTools
@@ -69,8 +71,33 @@ class GitHubPullRequestTest {
         assertEquals("fix-login", sent["head"]!!.jsonPrimitive.content)
         assertEquals("main", sent["base"]!!.jsonPrimitive.content)
         assertEquals("Fix login", sent["title"]!!.jsonPrimitive.content)
-        assertEquals("Closes #3", sent["body"]!!.jsonPrimitive.content)
+        val text = "_Posted by an AI agent on behalf of this account's owner_\n\nCloses #3"
+        assertEquals(text, runBlocking { tool.preview(call) }!!.rows.single().value, "the card shows what is sent")
+        assertEquals(text, sent["body"]!!.jsonPrimitive.content)
         assertEquals("true", sent["draft"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `issues and comments start with the AI agent line, as their cards show, and never name the user`() {
+        val created = HttpStatusCode.Created to """{"number":8,"html_url":"https://github.com/me/app/issues/8"}"""
+        fun body(disclosure: AgentDisclosure, name: String, call: JsonObject): Pair<String?, String?> {
+            val http = HttpClient(MockEngine { req -> seen += req; respond(created.second, created.first) })
+            val tool = integrationTools(http, SecretResolver { "gh-key" }, disclosure = disclosure).single { it.spec.name == name }
+            runBlocking { tool.execute(call) }
+            val sent = Json.parseToJsonElement(String((seen.last().body as OutgoingContent.ByteArrayContent).bytes())).jsonObject
+            return runBlocking { tool.preview(call) }?.rows?.single()?.value to sent["body"]?.jsonPrimitive?.content
+        }
+        val named = AgentDisclosure { DisclosureLines("Sent by an AI agent for Ana", "Posted by an AI agent") }
+        val issue = args("repo" to "me/app", "title" to "Crash", "body" to "```\nunclosed fence")
+        val comment = args("repo" to "me/app", "number" to 8, "body" to "Fixed")
+        assertEquals("_Posted by an AI agent_\n\n```\nunclosed fence".let { it to it }, body(named, "github_create_issue", issue))
+        assertEquals("_Posted by an AI agent_\n\nFixed".let { it to it }, body(named, "github_comment", comment))
+        // An issue without a text gets the line as its text; with the setting off, nothing is added.
+        assertEquals("_Posted by an AI agent_".let { it to it }, body(named, "github_create_issue", args("repo" to "me/app", "title" to "Crash")))
+        assertEquals("Fixed" to "Fixed", body({ null }, "github_comment", comment))
+        // A blank comment shows and sends the same blank text, for GitHub to refuse.
+        assertEquals("" to "", body(named, "github_comment", args("repo" to "me/app", "number" to 8, "body" to "")))
+        assertEquals(null to null, body({ null }, "github_create_issue", args("repo" to "me/app", "title" to "Crash")))
     }
 
     @Test

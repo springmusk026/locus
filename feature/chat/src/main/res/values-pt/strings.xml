@@ -2052,6 +2052,7 @@
     <string name="chat_publish_page_memory">A memória não é publicada.</string>
     <string name="chat_publish_page_plan">Propôs um plano: %1$s</string>
     <string name="chat_publish_page_changed">Alterou %1$s</string>
+    <string name="chat_publish_page_ai">A IA escreveu as partes marcadas como %1$s.</string>
     <plurals name="chat_publish_removed">
         <item quantity="one">%1$d segredo removido</item>
         <item quantity="many">%1$d segredos removidos</item>
@@ -2322,6 +2323,7 @@
     <string name="agents_status_needs_sign_in">Falta entrar</string>
     <string name="agents_status_ready">Pronto</string>
     <string name="agents_status_ready_free">Pronto · modelos gratuitos</string>
+    <string name="agents_free_models">Modelos gratuitos</string>
     <string name="agents_status_running">Rodando</string>
     <string name="agents_where_phone_or_computer">Neste telefone ou em um computador</string>
     <string name="agents_where_computer_only">Em um computador por SSH</string>

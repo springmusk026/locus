@@ -17,7 +17,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -228,7 +227,7 @@ class MachineAgents @Inject constructor(
     /** [hostId] for a sign-in to run on ([AgentSignIns.start]). */
     internal fun login(hostId: String, projectId: String?) = LoginMachine(hostId) { tty, block ->
         if (!allowed(settings.current(), projectId)) throw SshRefusedException("Commands on SSH machines are set to Deny.")
-        ssh.withOpenClient(hostId) { client, host -> coroutineScope { block(MachineLogin(ssh, client, host, tty, this)) } }
+        ssh.withOpenClient(hostId) { client, host -> block(MachineLogin(ssh, client, host, tty)) }
     }
 
     companion object {
@@ -257,10 +256,11 @@ class MachineAgents @Inject constructor(
 /** An installer running on a machine, its output shown in [install] as it comes. */
 private class InstallRun(private val ssh: SshService, private val install: MutableStateFlow<AgentInstall?>) {
     /** Runs [command] as it is, with nothing to read and no terminal, its output live in [install]; its exit code. */
-    suspend fun run(client: SshClient, host: SshHost, command: String): Int = coroutineScope {
-        val program = MachineProgram.start(ssh, client, host, "exec 2>&1 </dev/null\n$command", tty = false, scope = this)
+    suspend fun run(client: SshClient, host: SshHost, command: String): Int {
+        val program = MachineProgram.open(ssh, client, host)
         var over = false
-        try {
+        return try {
+            program.begin("exec 2>&1 </dev/null\n$command", tty = false)
             follow(program.output)
             // The output ended; the exit code follows it.
             val code = withTimeoutOrNull(EXIT_WAIT_MS) {
@@ -308,11 +308,18 @@ private class MachineLogin(
     private val client: SshClient,
     private val host: SshHost,
     private val tty: Boolean,
-    private val scope: CoroutineScope,
 ) : LoginLauncher {
     // [env] is in the command already ([AgentLogin.machineCommand]).
     override suspend fun start(command: String, env: Map<String, String>): LoginProcess {
-        val program = MachineProgram.start(ssh, client, host, if (tty) command else "exec 2>&1\n$command", tty, scope)
+        val program = MachineProgram.open(ssh, client, host)
+        var begun = false
+        try {
+            program.begin(if (tty) command else "exec 2>&1\n$command", tty)
+            begun = true
+        } finally {
+            // Nobody has it to stop yet, and the machine may have started it before the Cancel.
+            if (!begun) withContext(NonCancellable) { program.stop() }
+        }
         return object : LoginProcess {
             override val output: InputStream = program.output
             override fun write(text: String) = kotlinx.coroutines.runBlocking { program.write(text) }

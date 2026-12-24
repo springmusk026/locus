@@ -153,6 +153,13 @@
     <string name="settings_agent_memory_ask_outside">After outside content</string>
     <string name="settings_agent_memory_ask_always">Always</string>
     <string name="settings_agent_memory_note_outside">Locus asks before it saves or forgets a note only once the chat has read outside content (a web page, an email, a command\'s output), which could have planted it. Other notes are saved on their own; check them in Library → Memory.</string>
+    <string name="settings_agent_disclosure_section">Writing to other people</string>
+    <string name="settings_agent_disclosure_title">Say an AI agent wrote it</string>
+    <string name="settings_agent_disclosure_subtitle">Adds a first line to the email, GitHub issues, comments and pull requests the agent sends</string>
+    <string name="settings_agent_disclosure_name">Your name (optional)</string>
+    <string name="settings_agent_disclosure_name_hint">Only for the line in email, to say who the agent acts for</string>
+    <string name="settings_agent_disclosure_note_on">Email starts with “%1$s”. GitHub posts start with “%2$s”, without your name. The approval card shows the text as it\'s sent.</string>
+    <string name="settings_agent_disclosure_note_off">Locus adds nothing, so people may not know that an AI agent wrote to them.</string>
     <string name="settings_agent_memory_note_always">Every save to memory and every forget asks first, with the whole note on the card, in projects too. Learn after tasks saves nothing then, since nobody is there to approve it. Chats keep the same tools and prompt.</string>
     <string name="settings_agent_long_chats_section">Long chats</string>
     <string name="settings_agent_cold_clearing_title">Clear old tool results after a long pause</string>

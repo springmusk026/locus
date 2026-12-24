@@ -11,12 +11,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.future.await
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -175,7 +177,86 @@ class MachineAgentsTest {
         val end = installed()
         assertEquals(AgentInstall.Result.CANCELLED, end.result)
         assertFalse(end.mayStillRun)
-        assertFalse(ProcessHandle.of(pid).map { it.isAlive }.orElse(false), "the installer's child is gone too")
+        ended(pid)
+    }
+
+    /** Until [go] exists the machine sends nothing the program prints, not even which process it is. */
+    private fun holdOutput() = put(
+        ".profile",
+        "mkfifo ~/held\n( exec <~/held; while [ ! -f ~/go ]; do sleep 0.05; done; exec cat ) &\nexec >~/held\n",
+    )
+
+    /**
+     * Process [pid], which would run for 5 minutes, was stopped. One the stop script ended counts as alive until whoever
+     * has it now took its exit code, so this waits for that.
+     */
+    private suspend fun ended(pid: Long) {
+        ProcessHandle.of(pid).orElse(null)?.onExit()?.let { withTimeout(LIMIT) { it.await() } }
+    }
+
+    private suspend fun child(): Long {
+        val child = File(home, "child")
+        withTimeout(LIMIT) { while (!child.exists() || !child.readText().endsWith("\n")) delay(20) }
+        return child.readText().trim().toLong()
+    }
+
+    @Test
+    fun `Cancel before the machine said which process it is still stops the installer`() = runBlocking {
+        trusted()
+        holdOutput()
+        use(fake(install = CHILD))
+        machines.install("fake", "h1")
+        val pid = child()
+        machines.cancelInstall()
+        put("go", "")
+        val end = installed()
+        assertEquals(AgentInstall.Result.CANCELLED, end.result)
+        assertFalse(end.mayStillRun)
+        ended(pid)
+    }
+
+    @Test
+    fun `Cancel before the machine confirmed the start still stops the installer`() = runBlocking {
+        trusted()
+        use(fake(install = CHILD))
+        val confirm = CountDownLatch(1)
+        server!!.onStarted = { confirm.await() }
+        try {
+            machines.install("fake", "h1")
+            val pid = child()
+            machines.cancelInstall()
+            confirm.countDown()
+            val end = installed()
+            assertEquals(AgentInstall.Result.CANCELLED, end.result)
+            assertFalse(end.mayStillRun)
+            ended(pid)
+        } finally {
+            confirm.countDown()
+        }
+    }
+
+    @Test
+    fun `Cancel stops a sign-in the machine started but hasn't told about yet`() = runBlocking {
+        for (held in listOf(true, false)) {
+            server?.close()
+            trusted()
+            File(home, "child").delete()
+            File(home, "go").delete()
+            if (held) holdOutput() else File(home, ".profile").delete()
+            val confirm = CountDownLatch(if (held) 0 else 1)
+            server!!.onStarted = { confirm.await() }
+            try {
+                external.signIns.start(fake(check = null, login = AgentLogin(CHILD, "")), machines.login("h1", null))
+                val pid = child()
+                external.signIns.cancel()
+                confirm.countDown()
+                put("go", "")
+                withTimeout(LIMIT) { external.signIns.current.first { it?.phase == AgentSignIn.Phase.Cancelled } }
+                ended(pid)
+            } finally {
+                confirm.countDown()
+            }
+        }
     }
 
     @Test
@@ -242,6 +323,9 @@ class MachineAgentsTest {
     private companion object {
         val KEY = MachineAgent("fake", "h1")
         const val LIMIT = 30_000L
+
+        /** Notes the pid of what it started, then waits for it. */
+        const val CHILD = "sh -c 'echo \$\$ > ~/child; exec sleep 300' & wait"
         const val INSTALL = "mkdir -p ~/.local/bin && printf '#!/bin/sh\\n' > ~/.local/bin/locus-fake-agent && chmod 755 ~/.local/bin/locus-fake-agent && " +
             "echo 'it'\\''s \"in\" \\ place' && echo 'and done' >&2"
     }

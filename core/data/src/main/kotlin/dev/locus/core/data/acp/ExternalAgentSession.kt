@@ -804,7 +804,7 @@ class ExternalAgentSession(
         } else {
             // The agent's own words, with Retry (a suspended account, a quota): no sign-in would help. The queue waits.
             outgoing = null
-            outbox.change { it.failedWith(ExternalFailure(ExternalFailure.readable(e.message.orEmpty()), text, blocks)) }
+            outbox.change { it.failedWith(ExternalFailure(ExternalFailure.readable(e.message.orEmpty()), text, blocks, limit = AgentLimitErrors.isLimit(e))) }
         }
     }
 

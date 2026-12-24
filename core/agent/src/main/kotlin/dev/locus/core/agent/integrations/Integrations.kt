@@ -263,8 +263,10 @@ fun integrationTools(
     secrets: SecretResolver,
     workspace: Workspace? = null,
     vault: VaultValues = VaultValues { emptyList() },
+    /** The line GitHub issues, comments and pull requests start with (docs/design/ai-marks.md). */
+    disclosure: AgentDisclosure = AgentDisclosure.Default,
 ): List<Tool> =
-    listOf(WebSearch(http, secrets), FirecrawlScrape(http, secrets), NotifyMe(http, secrets)) + gitHubTools(http, secrets) +
+    listOf(WebSearch(http, secrets), FirecrawlScrape(http, secrets), NotifyMe(http, secrets)) + gitHubTools(http, secrets, disclosure) +
         vercelTools(http, secrets, workspace, vault) + netlifyTools(http, secrets, workspace, vault) + cloudflareTools(http, secrets, workspace, vault) +
         supabaseTools(http, secrets, workspace, vault) + renderTools(http, secrets)
 

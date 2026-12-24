@@ -62,6 +62,10 @@ class ApprovalCardScreenshots : ScreenshotTest() {
         )
     }
 
+    /** A mail as it's sent, Locus's AI agent line first (docs/design/ai-marks.md). */
+    @Test
+    fun email() = snap("approval-card-email", heightDp = 1100) { Card(emailRequest) }
+
     /** A task's proposal in Needs you: Approve and Decline, nothing to remember. */
     @Test
     fun proposal() = snap("approval-card-proposal", heightDp = HEIGHT) {
@@ -158,6 +162,13 @@ class ApprovalCardScreenshots : ScreenshotTest() {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.padding(Spacing.lg)) { content() }
         }
+    }
+
+    private val emailRequest: ApprovalRequest = kotlinx.coroutines.runBlocking {
+        val tool = dev.locus.core.agent.integrations.emailTools({ null }, { dev.locus.core.agent.integrations.DisclosureLines("Sent by an AI agent for Ana Ruiz", "") }).first()
+        val json = """{"to":"bo@example.com","cc":"kim@example.com","subject":"Thursday's meeting","body":"Hi Bo,\n\nAna can't make 10:00. Would 14:00 work?\n\nThanks"}"""
+        val args = kotlinx.serialization.json.Json.parseToJsonElement(json) as kotlinx.serialization.json.JsonObject
+        request("email_send", tool.describe(args), json, risk = ToolRisk.NETWORK).copy(summaryText = tool.describeText(args), preview = tool.preview(args))
     }
 
     private val commandRequest = request(

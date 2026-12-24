@@ -61,6 +61,19 @@ internal fun statusLabel(status: AgentPhoneStatus): Pair<String, Tone> = when (s
     AgentPhoneStatus.RUNNING -> stringResource(R.string.agents_status_running) to Tone.Live
 }
 
+/**
+ * [statusLabel] for a chip at a row's end, which has less than half the row: there "Ready · free models" was cut, so the
+ * chip says "Ready" and the row says the rest under its title ([FreeModelsLine]).
+ */
+@Composable
+internal fun statusChip(status: AgentPhoneStatus): Pair<String, Tone> = statusLabel(if (status == AgentPhoneStatus.READY_NO_SIGN_IN) AgentPhoneStatus.READY else status)
+
+/** Under a row's title: the agent is ready without a sign-in, on its own free models. Wraps, so it's never cut. */
+@Composable
+internal fun FreeModelsLine() {
+    SupportingText(stringResource(R.string.agents_free_models), style = LocusType.rowSupporting)
+}
+
 /** Where an agent can run, in one line for its row: a withdrawn agent that isn't on the phone ([withdrawnHere]) only on a computer. */
 @Composable
 internal fun whereLine(row: AgentRow): String = when {

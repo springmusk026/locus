@@ -57,7 +57,7 @@ data class AgentLogin(
         return listOfNotNull(setup, run).joinToString("\n")
     }
 
-    /** The same on an SSH machine, where a login that needs a terminal gets one from SSH ([MachineProgram.start]). */
+    /** The same on an SSH machine, where a login that needs a terminal gets one from SSH ([MachineProgram.begin]). */
     fun machineCommand(): String {
         val exports = env.map { (k, v) -> "export $k=${dev.locus.core.data.mcp.LocalLaunch.shellQuote(v)}" }
         return (exports + listOfNotNull(setup) + "exec $command").joinToString("\n")

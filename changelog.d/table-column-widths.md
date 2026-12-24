@@ -1,0 +1,3 @@
+### Fixed
+- **Table columns are as wide as what they hold.** Every column had the same width, so a column of single digits took as much room as one with sentences, rows grew tall and you had to scroll sideways past empty space. Now short columns take little, long ones share the rest, and a table scrolls only when it can't be read in the space. Cells start at the top of their row. While a table is being written, its columns settle in the first row and then move only for a cell longer than those above it. Not yet tried on a phone.
+- **An agent's status on the Coding agents screen isn't cut.** OpenCode's said "Ready · free m…"; the chip now says "Ready" and the row "Free models", also in the agent picker and for your computers. Not yet tried on a phone.

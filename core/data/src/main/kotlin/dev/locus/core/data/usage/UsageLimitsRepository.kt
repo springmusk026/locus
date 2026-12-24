@@ -48,9 +48,13 @@ class UsageLimitsRepository @Inject constructor(
         UsageLimitsInputs(s.providers, s.customAgents, m, rates, hits, balances, q, spend)
     }
 
-    /** The whole report, with the last 30 days' spend once Insights' report is built (null spend until then). */
-    fun report(zone: ZoneId = ZoneId.systemDefault()): Flow<UsageLimitsReport> =
-        inputs(analytics.report(AnalyticsPeriod.Month, zone).onStart<AnalyticsReport?> { emit(null) }, zone).map(::usageLimitsReport).distinctUntilChanged()
+    /**
+     * The whole report, with the last 30 days' spend once Insights' report is built (null spend until then). [chatAgent]: the
+     * coding agent whose chat opened the page, listed whatever is known of it.
+     */
+    fun report(chatAgent: String? = null, zone: ZoneId = ZoneId.systemDefault()): Flow<UsageLimitsReport> =
+        inputs(analytics.report(AnalyticsPeriod.Month, zone).onStart<AnalyticsReport?> { emit(null) }, zone)
+            .map { usageLimitsReport(it.copy(chatAgent = chatAgent)) }.distinctUntilChanged()
 
     /**
      * The tightest limit known, for the usage widget: no spend figures, so no report is built for it. Worked out again

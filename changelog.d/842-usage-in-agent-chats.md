@@ -1,0 +1,2 @@
+### Added
+- **Usage & limits opens from coding agents' chats too.** Type `/usage` (or `/limits`) in a chat with Claude Code, Codex, OpenCode or another agent to open it with that agent first. The usage sheet links there, and so does the error when an agent's quota is used up or it's rate limited, next to Retry. An agent with a `/usage` command of its own keeps it, and Locus's page is then under `/limits`. When an agent doesn't share its plan, or the chat runs on a computer whose plan Locus doesn't read, the page says so. Not yet tried on a phone. (#842)

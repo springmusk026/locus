@@ -14,9 +14,10 @@ import dev.locus.core.designsystem.ActionRow
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.ui.UsageAction
 import dev.locus.feature.chat.R
 
-/** The agent answered the last message with an error that isn't a sign-in: its own words, Open link, Retry. */
+/** The agent answered the last message with an error that isn't a sign-in: its own words, Retry, Usage & limits when it's a limit, Open link. */
 @Composable
 internal fun FailureBanner(header: ExternalChatHeader, failure: ExternalFailure, actions: ExternalChatActions) {
     val uri = LocalUriHandler.current
@@ -30,6 +31,7 @@ internal fun FailureBanner(header: ExternalChatHeader, failure: ExternalFailure,
     ) {
         ActionRow(contentPadding = PaddingValues()) {
             Button(onClick = actions.onRetry) { Text(stringResource(R.string.external_retry)) }
+            UsageAction(header.usageTarget.takeIf { failure.limit })
             failure.link?.let { link -> TextButton(onClick = { runCatching { uri.openUri(link) } }) { Text(stringResource(R.string.external_open_link)) } }
         }
     }

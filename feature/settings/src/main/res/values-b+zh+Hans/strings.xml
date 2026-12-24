@@ -140,6 +140,13 @@
     <string name="settings_agent_memory_ask_outside">读取外部内容后</string>
     <string name="settings_agent_memory_ask_always">始终</string>
     <string name="settings_agent_memory_note_outside">只有当对话读取过外部内容（网页、邮件、命令输出）后，Locus 才会在保存或忘记笔记前询问，因为这些内容可能会植入笔记。其他笔记会自动保存；可在“资料库 → 记忆”中查看。</string>
+    <string name="settings_agent_disclosure_section">写给其他人</string>
+    <string name="settings_agent_disclosure_title">注明由 AI 智能体撰写</string>
+    <string name="settings_agent_disclosure_subtitle">在智能体发送的邮件以及 GitHub issue、评论和拉取请求开头加一行说明</string>
+    <string name="settings_agent_disclosure_name">你的姓名（可选）</string>
+    <string name="settings_agent_disclosure_name_hint">仅用于邮件中的这一行，说明智能体代表谁</string>
+    <string name="settings_agent_disclosure_note_on">邮件以“%1$s”开头。GitHub 内容以“%2$s”开头，不含你的姓名。审批卡片会按发送时的原样显示文本。</string>
+    <string name="settings_agent_disclosure_note_off">Locus 不添加任何内容，因此对方可能不知道是 AI 智能体写给他们的。</string>
     <string name="settings_agent_memory_note_always">每次保存或忘记记忆前都会先询问，卡片上显示完整笔记，项目中也是如此。此时“任务后总结经验”不会保存任何内容，因为没有人可以批准。对话的工具和提示保持不变。</string>
     <string name="settings_agent_long_chats_section">长对话</string>
     <string name="settings_agent_cold_clearing_title">长时间暂停后清除旧的工具结果</string>

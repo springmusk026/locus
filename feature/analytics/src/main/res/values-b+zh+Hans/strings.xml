@@ -203,6 +203,9 @@
     <string name="limits_agent_after_turn">%1$s 会在本机回复后报告其套餐</string>
     <string name="limits_agent_terminal">%1$s 的套餐显示在其终端中：运行 agy usage</string>
     <string name="limits_agent_none">%1$s 使用其提供商的套餐</string>
+    <string name="limits_agent_unknown">%1$s 不向 Locus 提供其套餐信息</string>
+    <string name="limits_agent_host">此对话在 %1$s 上运行，%2$s 在那里可能使用另一个账号。Locus 不会读取那里的套餐。</string>
+    <string name="limits_agent_host_phone">此对话在 %1$s 上运行，%2$s 在那里可能使用另一个账号。下面是本机上的套餐。</string>
     <string name="limits_agent_not_checked">尚未查询 %1$s 的套餐</string>
     <string name="limits_agent_from_reply">来自 %1$s 的最近报告</string>
     <string name="limits_agent_signed_out">%1$s 未登录</string>

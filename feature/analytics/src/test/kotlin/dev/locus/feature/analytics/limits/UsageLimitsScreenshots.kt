@@ -108,6 +108,20 @@ class UsageLimitsScreenshots : ScreenshotTest() {
         UsageLimitsScreen(state(listOf(openRouter), listOf(claude, codex)), onBack = {}, onRefresh = {}, onOpenInsights = {}, firstAgent = "codex-acp")
     }
 
+    private fun agentChat(name: String, agent: AgentLimitsRow, host: String? = null) = snap(name, heightDp = 1200) {
+        UsageLimitsScreen(state(listOf(openRouter), listOf(agent)), onBack = {}, onRefresh = {}, onOpenInsights = {}, firstAgent = agent.agentId, agentHost = host)
+    }
+
+    /** An agent with no plan of its own, and one that shares nothing: the page says so. */
+    @Test fun fromOpenCodeChat() = agentChat("usage-limits-from-opencode-chat", AgentLimitsRow("opencode", "OpenCode", QuotaSupport.NONE))
+
+    @Test fun fromCustomAgentChat() = agentChat("usage-limits-from-custom-agent-chat", AgentLimitsRow("custom-1", "Goose", QuotaSupport.NONE))
+
+    /** The chat runs on a computer: this phone's plan is said to be this phone's; without one, that it isn't read there. */
+    @Test fun fromAgentChatOnComputer() = agentChat("usage-limits-from-agent-chat-computer", claude, host = "mac-mini")
+
+    @Test fun fromAgentChatOnComputerUnread() = agentChat("usage-limits-from-agent-chat-computer-unread", codex.copy(quota = null), host = "mac-mini")
+
     @Test fun empty() = snap("usage-limits-empty", content = screen(state(emptyList(), emptyList())))
 
     @Test fun loading() = snap("usage-limits-loading", content = screen(UsageLimitsUiState()))
