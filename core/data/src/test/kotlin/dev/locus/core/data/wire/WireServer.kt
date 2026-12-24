@@ -89,10 +89,8 @@ internal class WireServer(private val format: WireFormat, private val clock: () 
             socket.use {
                 val input = BufferedInputStream(socket.getInputStream())
                 try {
-                    while (true) {
-                        val request = read(input, number) ?: break
-                        if (!answer(socket, input, answerTo(request))) break
-                    }
+                    var open = true
+                    while (open) open = read(input, number)?.let { answer(socket, input, answerTo(it)) } ?: false
                 } catch (@Suppress("SwallowedException") e: IOException) {
                     // The app hung up; what it did about it is the test's to check.
                 }

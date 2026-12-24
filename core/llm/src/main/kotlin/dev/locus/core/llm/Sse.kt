@@ -175,8 +175,9 @@ internal suspend fun ByteReadChannel.forEachSseEvent(
 internal fun streamCutOff(provider: String, terminal: String): LlmException = LlmException(
     cutOffWords(provider),
     retryable = true,
-    // For whoever debugs it; the message is for the user, to whom an event's name says nothing.
-    cause = java.io.EOFException("The stream ended before $terminal."),
+    // For whoever debugs it; the message is for the user, to whom an event's name says nothing. Not an IOException:
+    // the connection itself was fine, and ConnectionVerdict would call it a network failure.
+    cause = IllegalStateException("The stream ended before $terminal."),
     kind = LlmFailure.TRANSIENT,
 )
 
