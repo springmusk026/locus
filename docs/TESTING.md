@@ -294,7 +294,7 @@ No workflow uses the flag, on a pull request or a release
 
 | Test | What it checks |
 |---|---|
-| `ScreensOpenTest` | Every route in `Routes.kt` (listed in `OpenedRoutes.kt`) and every page a `SettingsDestination` names opens over home through the app's own navigation entries, with its real Hilt view model (a missing generated Hilt module crashes here, not at build time). Each shows its title and something besides, and back returns to home. All of them again in dark, with 200% text, in the right-to-left pseudolocale. A route that isn't listed fails it, and fails `RoutesListedTest` (JVM) on the pull request that adds it. Not opened: Appearance and the privacy map, two Settings pages no link names. |
+| `ScreensOpenTest` | Every route in `Routes.kt` (listed in `OpenedRoutes.kt`) and every page a `SettingsDestination` names opens over home through the app's own navigation entries, with its real Hilt view model (a missing generated Hilt module crashes here, not at build time). Each shows its title (the browser: its name for TalkBack) and something besides, and back returns to home. All of them again in dark, with 200% text, in the right-to-left pseudolocale. A route that isn't listed fails it, and fails `RoutesListedTest` (JVM) on the pull request that adds it. Not opened: Appearance and the privacy map, two Settings pages no link names. |
 | `LaunchTest` | MainActivity starts on setup on a first run, and at home otherwise; home's doors open and come back through the real navigation. |
 | `LongTaskTest` | 64 tool steps (real file writes) run to the end with no step cap; during the run Compose keeps reaching idle and the main thread answers in under a second. |
 | `ApprovalTest` | A tool set to Ask shows the approval card; Allow runs it, Deny is recorded (audit and an error result). In the background the request is a notification with Deny/Allow, and tapping Allow in the shade runs it. |
@@ -308,8 +308,8 @@ No workflow uses the flag, on a pull request or a release
 | `EarlyBroadcastTest` | A broadcast to a Hilt receiver before any test has built the graph is dropped instead of ending the run (#862; see [How it's built](#how-its-built)). |
 | `StoreScreenshotsTest` | Not a check: takes the README and store screenshots from demo content, and only with `-Pandroid.testInstrumentationRunnerArguments.storeScreenshots=true` (skipped otherwise). See [docs/screenshots/README.md](screenshots/README.md). |
 
-**Where it has run.** Only on the CI emulator (API 35, x86_64): all 39 tests passed there on
-2026-12-23. Between 7 November and that day it ran in full once, on 2026-12-04; the other nightly runs
+**Where it has run.** Only on the CI emulator (API 35, x86_64): all 42 tests passed there on
+2026-12-24. Between 7 November and 23 December it ran in full once, on 2026-12-04; the other nightly runs
 that got as far as the emulator were too short to have run it, and the reports that still exist say 0
 tests (#862). `StoreScreenshotsTest` has also run on a phone; nothing records the other classes running on one.
 Most likely to need adjusting on a given phone: `ApprovalTest.allowFromTheNotification`
