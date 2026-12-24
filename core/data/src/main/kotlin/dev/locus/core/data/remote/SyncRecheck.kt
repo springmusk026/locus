@@ -80,6 +80,23 @@ internal suspend fun RemoteFs.hashOrNull(path: String): String? = try {
     null
 }
 
+/**
+ * How far apart two edits must be to surely give a phone file different mtimes: the kernel's clock tick is up to 10 ms on
+ * internal storage, FAT and exFAT keep 2 seconds.
+ */
+private const val PHONE_TICK_MS = 2_000L
+
+/** A phone file dated further ahead than this has a date of its own: an edit now gives it another. */
+private const val PHONE_AHEAD_MS = 3_600_000L
+
+/**
+ * The mtime to agree a phone file with that has [mtime]: [RemoteSync.REHASH] when it was written so shortly before this
+ * sync, or during it, that an edit after it was read could leave the same mtime (and size). The next sync then compares
+ * its content. [SyncRecheck] is the same for the machine's side.
+ */
+internal fun RemoteSync.phoneMtime(mtime: Long): Long =
+    if (mtime in startedAt - PHONE_TICK_MS..startedAt + PHONE_AHEAD_MS) RemoteSync.REHASH else mtime
+
 /** What tells that a file on the phone was touched. */
 internal data class PhoneStamps(val existed: Boolean, val size: Long, val mtime: Long) {
     companion object {

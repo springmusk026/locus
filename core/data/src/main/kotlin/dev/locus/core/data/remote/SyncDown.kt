@@ -109,7 +109,7 @@ internal class SyncDown(
                 // Read through a folder swapped for a link: neither compared nor replaced.
                 local.isFile && localHash == null -> true
                 localHash == f.hash -> {
-                    agree(f.path, SyncState.Synced(f.hash, before.size, before.mtime, f.stat.size, f.stat.mtime, recheck.unsure(f.stat)))
+                    agree(f.path, SyncState.Synced(f.hash, before.size, sync.phoneMtime(before.mtime), f.stat.size, f.stat.mtime, recheck.unsure(f.stat)))
                     true
                 }
                 // The phone has other content than agreed, or than nothing agreed (a file the state doesn't know).

@@ -97,10 +97,11 @@ internal class SyncUp(
         val hash = if (known != null && known.size == local.size && known.mtime == local.mtime) known.hash
         else sync.checked(path, swapped) { sync.open(local.file).use(RemoteSync::sha256) } ?: return@mapNotNull null
         if (known != null && known.hash == hash) {
-            if (known.mtime != local.mtime) files[path] = known.copy(mtime = local.mtime, size = local.size)
+            val mtime = sync.phoneMtime(local.mtime)
+            if (known.mtime != mtime) files[path] = known.copy(mtime = mtime, size = local.size)
             null
         } else {
-            Change(path, local, hash)
+            Change(path, local.copy(mtime = sync.phoneMtime(local.mtime)), hash)
         }
     }
 

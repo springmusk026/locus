@@ -139,7 +139,7 @@ internal class SyncSettle(private val sync: RemoteSync, private val journal: Syn
         val untouched = if (intent.existed) file != null && file.length() == intent.size && file.lastModified() == intent.mtime else !local.exists()
         return when {
             file != null && hash == intent.hash ->
-                Outcome.Agreed(SyncState.Synced(intent.hash, file.length(), file.lastModified(), intent.remoteSize, intent.remoteMtime, unsure = true))
+                Outcome.Agreed(SyncState.Synced(intent.hash, file.length(), sync.phoneMtime(file.lastModified()), intent.remoteSize, intent.remoteMtime, unsure = true))
             untouched -> Outcome.Settled
             else -> Outcome.Forgotten
         }
