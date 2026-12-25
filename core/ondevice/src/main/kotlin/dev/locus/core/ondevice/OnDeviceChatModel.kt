@@ -207,7 +207,7 @@ class OnDeviceEngines @Inject constructor(
      * run ([ModelRun]), the run holds the model until it ends ([RunHolds]); so does [withEngine].
      */
     internal suspend fun <T> withLlama(modelId: String, block: suspend (GgufModel, Long) -> T): T = lock.withLock {
-        val model = gguf.model(modelId) ?: throw LlmException("This imported model was deleted. Pick another model for this chat.")
+        val model = gguf.model(modelId) ?: throw OnDeviceRefusals.importedModelDeleted()
         val current = llama?.takeIf { it.modelId == modelId } ?: loadLlama(model)
         currentCoroutineContext()[ModelRun]?.let { runHolds.hold(it.job, modelId) }
         tracker.busy(true)
@@ -257,7 +257,7 @@ class OnDeviceEngines @Inject constructor(
     private fun loadLlama(model: GgufModel): LoadedLlama {
         if (!gguf.isReady(model.id)) throw LlmException("${model.name}'s file is missing. Delete it in Settings → Models and import it again.")
         // A model bigger than the phone's memory would only get Locus killed mid-load.
-        if (gguf.tooLarge(model)) throw LlmException(gguf.ramWarning(model) ?: "${model.name} is too large for this phone.")
+        if (gguf.tooLarge(model)) throw gguf.tooLargeError(model)
         closeLoaded()
         gguf.ramWarning(model)?.let { android.util.Log.w(TAG, "loading ${model.id}: $it") }
         // Over Play's background memory limit: noted, never refused (#658).

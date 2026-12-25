@@ -50,7 +50,7 @@ internal class DeletingModels {
     fun refuseLoad(modelId: String, settle: () -> Unit) {
         if (!ids.containsKey(modelId)) return
         settle()
-        throw LlmException("This model is being deleted. Pick another model for this chat.")
+        throw OnDeviceRefusals.beingDeleted()
     }
 
     suspend fun <T> during(modelId: String, block: suspend () -> T): T {

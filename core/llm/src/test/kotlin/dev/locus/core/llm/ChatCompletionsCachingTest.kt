@@ -261,6 +261,8 @@ class ChatCompletionsCachingTest {
     fun `a router's reply names the model it chose, and an ordinary model's reply is left alone`() = runTest {
         assertEquals("anthropic/claude-sonnet-5.5", served("openrouter/auto", "anthropic/claude-sonnet-5.5"))
         assertEquals("openai/gpt-5.2", served("openrouter/auto-code", "openai/gpt-5.2"))
+        assertEquals("openai/gpt-5.2", served("typesafe/jev-router", "openai/gpt-5.2"))
+        assertNull(served("typesafe/jev-router", "typesafe/jev-router"))
         assertNull(served("openrouter/auto", null))
         assertNull(served("openrouter/auto", "openrouter/auto"))
         // A dated variant of the model asked for isn't another model.

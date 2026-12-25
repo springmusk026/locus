@@ -5,6 +5,9 @@ package dev.locus.core.model
  * (`openrouter/auto-code`, …) pick a model for each request, and "The `model` field in each response tells you
  * which model answered" (https://openrouter.ai/docs/guides/routing/routers/auto-router, read 2026-12-25). It bills
  * at that model's rate, so the reply, its price and Insights go by the model that answered.
+ *
+ * OpenRouter's Jev Router has an id of its own, `typesafe/jev-router`, and "The response `model` field reports the
+ * model that served the request" (https://openrouter.ai/docs/guides/routing/routers/jev-router, read 2026-12-25).
  */
 object ModelRouter {
     /** Whether [model] is a router's id alone. A label naming the provider too ("openrouter/auto (OpenRouter)") isn't one. */
@@ -12,12 +15,12 @@ object ModelRouter {
 
     /**
      * The model a reply to [requested] names in [answered], when a router chose it; null when [requested] is an ordinary
-     * model, or the reply names none, the router itself, or another `openrouter/` id (OpenRouter's own test models answer so).
+     * model, or the reply names none, the router itself, or another router's id (OpenRouter's own test models answer so).
      */
     fun chosen(requested: String, answered: String?): String? =
         answered?.trim()?.takeIf { isRouter(requested) && it.isNotEmpty() && !isRouter(it) }
 
-    private val ID = Regex("""openrouter/[^\s()]+""", RegexOption.IGNORE_CASE)
+    private val ID = Regex("""openrouter/[^\s()]+|typesafe/jev-router""", RegexOption.IGNORE_CASE)
 }
 
 /**

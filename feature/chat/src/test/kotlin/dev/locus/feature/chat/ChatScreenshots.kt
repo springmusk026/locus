@@ -648,6 +648,47 @@ class ChatScreenshots : ScreenshotTest() {
         )
     }
 
+    /** A passing error in a chat whose backup models are off: Switch model the first time, beside the chat's own setting (#901). */
+    @Test
+    fun errorBackupsOffPassing() = snap("chat-error-backups-off-passing") {
+        Chat(backupsOffPassingState(), backups = chatBackups)
+    }
+
+    /** The same in Spanish. */
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+es")
+    fun errorBackupsOffPassingSpanish() = snap("chat-error-backups-off-passing-es") {
+        Chat(backupsOffPassingState(), backups = chatBackups)
+    }
+
+    private val chatBackups = ChatBackups(ChatBackupChoice(dev.locus.core.model.BackupUse.NONE, project = null, noBackups = false), set = {}, onEditProject = null)
+
+    private fun backupsOffPassingState(): ChatUiState {
+        val limit = dev.locus.core.model.BackupLimit(dev.locus.core.model.BackupUse.NONE, byChat = true)
+        val text = dev.locus.core.llm.LlmErrorText(dev.locus.core.llm.LlmErrorText.Kind.UNAVAILABLE, listOf("Anthropic"))
+        val failure = RunFailure(
+            provider = "Anthropic", model = "claude-opus-5-5", httpStatus = 503, errorCode = null, requestId = null, responseId = null,
+            at = Fx.T0, rawBody = null, kind = LlmFailure.TRANSIENT, cause = LikelyCause.TRANSIENT, text = text, backupLimit = limit,
+        )
+        return Fx.state(
+            Fx.conversation + ChatItem.User("u3", "Now write a test for it"),
+            title = "Debounce a search field",
+            run = RunState(error = text.english + dev.locus.core.model.BackupLimit.SEPARATOR + limit.english, failure = failure),
+        )
+    }
+
+    /** The chat's imported model was deleted: the message and Switch model, in Spanish (#901). */
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+es")
+    fun errorImportedModelDeleted() = snap("chat-error-imported-model-deleted-es") {
+        val text = dev.locus.core.llm.LlmErrorText(dev.locus.core.llm.LlmErrorText.Kind.IMPORTED_MODEL_DELETED)
+        val failure = RunFailure(
+            provider = "On this phone", model = "gguf:qwen", httpStatus = null, errorCode = null, requestId = null, responseId = null,
+            at = Fx.T0, rawBody = null, kind = LlmFailure.OTHER, text = text,
+        )
+        Chat(Fx.state(listOf(ChatItem.User("u1", "Resume mis notas")), title = "Notas", run = RunState(error = text.english, failure = failure)))
+    }
+
     /** A Qwen-style model answering twice with only its reasoning (#494): both thoughts, the failure, Try again. */
     @Test
     fun errorReasoningOnly() = snap("chat-error-reasoning-only") {

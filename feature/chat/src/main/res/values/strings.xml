@@ -66,6 +66,9 @@
     <string name="chat_error_field_refused">%1$s refused a field you added to its requests: %2$s. Change or remove it in Settings → Models, under Extra request fields. %1$s said: %3$s</string>
     <string name="chat_error_field_no_value">The field %2$s you added to %1$s\'s requests has no saved value, so nothing was sent. Enter it again or remove it in Settings → Models, under Extra request fields.</string>
     <string name="chat_error_field_owned">The field %2$s you added to %1$s\'s requests is one Locus sets itself, so nothing was sent. Remove it in Settings → Models, under Extra request fields.</string>
+    <string name="chat_error_imported_model_deleted">This imported model was deleted. Pick another model for this chat.</string>
+    <string name="chat_error_model_being_deleted">This model is being deleted. Pick another model for this chat.</string>
+    <string name="chat_error_model_too_large">%1$s needs about %2$s GB of memory and this phone has %3$s GB. Android would stop Locus while loading it. Pick a smaller model or quantisation.</string>
     <string name="chat_error_overflow">This task no longer fits in %1$s\'s context window.</string>
     <string name="chat_error_overflow_after_summary">This task no longer fits in %1$s\'s context window, even after summarising the earlier messages.</string>
     <string name="chat_error_overflow_next">Start a new chat for the rest (the agent there can read this one with chat_history_read), or switch to a model with a larger window.</string>

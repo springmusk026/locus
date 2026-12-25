@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.model.GGUF_MODEL_PREFIX
 import dev.locus.core.ondevice.OnDeviceModels
+import dev.locus.core.ondevice.OnDeviceRefusals
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -131,6 +132,9 @@ class GgufModels @Inject constructor(
     fun ramWarning(model: GgufModel): String? = GgufMemory.warning(model.name, model.ramBytes, onDevice.deviceMemory())
 
     fun tooLarge(model: GgufModel): Boolean = GgufMemory.tooLarge(model.ramBytes, onDevice.deviceMemory())
+
+    /** Why [model] isn't loaded when it's [tooLarge]. */
+    internal fun tooLargeError(model: GgufModel) = OnDeviceRefusals.tooLarge(model.name, model.ramBytes, onDevice.deviceMemory())
 
     /** The note that [model] goes over Google Play's background memory limit on this phone, or null. Never a block. */
     fun backgroundWarning(model: GgufModel): BackgroundMemoryWarning? = model.backgroundWarning(onDevice.deviceMemory())

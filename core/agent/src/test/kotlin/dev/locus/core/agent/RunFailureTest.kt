@@ -1,9 +1,12 @@
 package dev.locus.core.agent
 
 import dev.locus.core.llm.ChatGptErrors
+import dev.locus.core.llm.LlmErrorText
 import dev.locus.core.llm.LlmException
 import dev.locus.core.llm.LlmFailure
 import dev.locus.core.llm.llmFailure
+import dev.locus.core.model.BackupLimit
+import dev.locus.core.model.BackupUse
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -98,15 +101,45 @@ class RunFailureTest {
         assertEquals("req_x", inner.withIds("req_other").requestId)
     }
 
+    /** Whether a message tells the user another model is a way out. */
+    private fun namesAnotherModel(message: String) =
+        listOf("another model", "Claude Opus 5.5", "replacement", "smaller model", "switch to a model").any { it.lowercase() in message.lowercase() }
+
     @Test
     fun `every message that names another model offers to switch the first time, and no other does`() {
-        val said = dev.locus.core.llm.LlmErrorText.Kind.entries.filter { kind ->
-            val text = dev.locus.core.llm.LlmErrorText(kind, listOf("A", "B", "C"))
-            val offered = of(LlmException(text.english, text = text)).suggestSwitchModel
-            val names = listOf("another model", "Claude Opus 5.5", "replacement").any { it.lowercase() in text.english.lowercase() }
-            assertEquals(names, offered, "$kind: ${text.english}")
+        val said = LlmErrorText.Kind.entries.filter { kind ->
+            val text = LlmErrorText(kind, listOf("A", "B", "C"))
+            val names = namesAnotherModel(text.english)
+            assertEquals(names, of(LlmException(text.english, text = text)).suggestSwitchModel, "$kind: ${text.english}")
             names
         }
-        assertEquals(12, said.size)
+        assertEquals(15, said.size)
+        assertTrue(said.containsAll(listOf(LlmErrorText.Kind.IMPORTED_MODEL_DELETED, LlmErrorText.Kind.MODEL_BEING_DELETED, LlmErrorText.Kind.MODEL_TOO_LARGE)))
+    }
+
+    @Test
+    fun `a full context window offers to switch the first time, once its message names a larger one`() {
+        val error = LlmException("too long", 400, kind = LlmFailure.CONTEXT_OVERFLOW)
+        assertFalse(of(error).suggestSwitchModel)
+        for (summarised in listOf(false, true)) {
+            val overflow = ContextOverflowText("gpt-6.1-sol", summarised, "too long")
+            assertTrue(namesAnotherModel(overflow.english), overflow.english)
+            val failure = of(error).copy(overflow = overflow)
+            assertEquals(1, failure.occurrences)
+            assertTrue(failure.suggestSwitchModel, "summarised $summarised")
+        }
+    }
+
+    @Test
+    fun `limited backup models offer to switch the first time`() {
+        val passing = LlmException("busy", 503, retryable = true)
+        assertFalse(of(passing).suggestSwitchModel)
+        for (use in listOf(BackupUse.NONE, BackupUse.SAME_PROVIDER)) {
+            for (byChat in listOf(false, true)) {
+                val limit = BackupLimit(use, byChat)
+                assertTrue(namesAnotherModel(limit.english), limit.english)
+                assertTrue(of(passing).copy(backupLimit = limit).suggestSwitchModel, "$limit")
+            }
+        }
     }
 }

@@ -59,8 +59,8 @@ data class RunFailure(
     /** Its maker retired the model (docs/design/model-retirements.md): the message names the replacement. */
     val modelRetired: Boolean get() = text?.kind == dev.locus.core.llm.LlmErrorText.Kind.MODEL_SWITCHED_OFF || text?.kind == dev.locus.core.llm.LlmErrorText.Kind.MODEL_PLANNED_OFF
 
-    /** The error's own text names another model as a way out, so the banner offers it the first time already (#901). */
-    private val textNamesAnotherModel: Boolean get() = overflow != null || text?.kind in NAMES_ANOTHER_MODEL
+    /** What the banner says names another model as a way out, so it offers one the first time already (#901). */
+    private val textNamesAnotherModel: Boolean get() = overflow != null || backupLimit != null || text?.kind in NAMES_ANOTHER_MODEL
 
     /**
      * Offer "Switch model": the message says to, this model can't take the chat now (a usage limit, its maker retired it),
@@ -93,10 +93,11 @@ data class RunFailure(
     companion object {
         const val LARGE_CONTEXT_TOKENS = 64_000
 
-        /** The messages that end in "pick another model", or name a Claude model that works without the missing setting. */
+        /** The messages that say to pick another model, or name a Claude model that works without the missing setting. */
         private val NAMES_ANOTHER_MODEL = setOf(
             Kind.CHATGPT_NOT_INCLUDED, Kind.EMPTY_CONTENT_REFUSED, Kind.REASONING_ONLY, Kind.EMPTY_REPLY, Kind.OUTPUT_LIMIT_NO_ANSWER,
             Kind.SCHEMA_FAILED, Kind.UNKNOWN_STOP, Kind.DATA_RETENTION, Kind.BEDROCK_DATA_RETENTION, Kind.VERTEX_DATA_SHARING,
+            Kind.IMPORTED_MODEL_DELETED, Kind.MODEL_BEING_DELETED, Kind.MODEL_TOO_LARGE,
         )
 
         /**

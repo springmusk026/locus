@@ -151,6 +151,15 @@ data class LlmErrorText(
 
         /** Provider, the field: an added field that is one of Locus's own, so the request isn't sent. */
         FIELD_OWNED,
+
+        /** No values: the chat's imported on-device model isn't on this phone any more (core/ondevice). */
+        IMPORTED_MODEL_DELETED,
+
+        /** No values: the chat's on-device model is being deleted right now. */
+        MODEL_BEING_DELETED,
+
+        /** The model's name, the memory it needs and the phone's, in GB: it can't be loaded here. */
+        MODEL_TOO_LARGE,
     }
 
     /** The message in English, exactly as [LlmException.message] has it. */
@@ -213,9 +222,19 @@ data class LlmErrorText(
         Kind.MODEL_SWITCHED_OFF, Kind.MODEL_PLANNED_OFF -> retired(kind, v, day)
         Kind.SCHEMA_FAILED, Kind.UNKNOWN_STOP, Kind.DATA_RETENTION, Kind.BEDROCK_PROFILE_NEEDED, Kind.BEDROCK_DATA_RETENTION, Kind.VERTEX_DATA_SHARING -> anthropic(kind, v)
         Kind.FIELD_REFUSED, Kind.FIELD_NO_VALUE, Kind.FIELD_OWNED -> addedField(kind, v)
+        Kind.IMPORTED_MODEL_DELETED, Kind.MODEL_BEING_DELETED, Kind.MODEL_TOO_LARGE -> onDevice(kind, v)
     }
 
     private companion object {
+        /** The messages for an on-device model that can't answer in this chat (core/ondevice `OnDeviceRefusals`). */
+        fun onDevice(kind: Kind, v: List<String>): String = when (kind) {
+            Kind.IMPORTED_MODEL_DELETED -> "This imported model was deleted. Pick another model for this chat."
+            Kind.MODEL_BEING_DELETED -> "This model is being deleted. Pick another model for this chat."
+            else ->
+                "${v[0]} needs about ${v[1]} GB of memory and this phone has ${v[2]} GB. Android would stop Locus while loading it. " +
+                    "Pick a smaller model or quantisation."
+        }
+
         /** The messages about a field the user added to a provider's requests ([AddedFieldsChatModel], core/data `AddedFields`). */
         fun addedField(kind: Kind, v: List<String>): String = when (kind) {
             Kind.FIELD_REFUSED ->

@@ -69,8 +69,10 @@ for Diagnostics.
   (`RetirementAwareChatModel`, `RunFailure.modelRetired`; docs/design/model-retirements.md). Before the day the
   provider's own error shows.
 - **A message that names another model** ("Try again, or pick another model", a full context window, a Claude model
-  that needs data retention or data sharing) offers **Switch model** the first time too, also in the banner for unsent
-  messages (`RunFailure.suggestSwitchModel`; `RunFailureTest` checks every message against its button).
+  that needs data retention or data sharing, backup models limited for the chat or its project, an on-device model that
+  was deleted, is being deleted or is too large for the phone) offers **Switch model** the first time too, also in the
+  banner for unsent messages (`RunFailure.suggestSwitchModel`). `RunFailureTest` checks every `LlmErrorText` kind, the
+  full context window and the backup limit against the button; the on-device ones come from `OnDeviceRefusals`.
 - **Details** (`FailureDetailsSheet`, built from design-system components) lists:
   - provider and model
   - HTTP status ("None (the stream had started)" for a mid-stream failure)
