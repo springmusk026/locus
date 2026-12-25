@@ -471,6 +471,17 @@ class ChangeRepository @Inject constructor(
         if (total == null || total > MAX_DIFF_CHARS || history.overCap()) pruneAll()
     }
 
+    /** The turns of [conversationId] with tracked changes, whose edit histories go with the chat ([forgetDeleted]). */
+    suspend fun turnsOf(conversationId: String): List<String> = dao.turnsNewestFirst(conversationId)
+
+    /** Chats [conversationIds] were deleted, their records with them: the edit histories of their [turnIds] and their command notes go too. False when some of it is still there. */
+    suspend fun forgetDeleted(conversationIds: Collection<String>, turnIds: Collection<String>): Boolean = withContext(io) {
+        lock.withLock {
+            val histories = history.deleteTurns(turnIds)
+            notes.forget(conversationIds) && histories
+        }
+    }
+
     /** Drops the oldest turns past [MAX_DIFF_CHARS] across chats, and the histories of turns no longer kept. */
     private suspend fun pruneAll() {
         val sizes = dao.turnSizesOldestFirst()

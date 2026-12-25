@@ -146,9 +146,9 @@ fun ExternalChatRoute(
 }
 
 
-/** The chat list's message when the chat couldn't be deleted ([ExternalChatViewModel.deleteFailed]). */
+/** The chat list's message when the chat couldn't be deleted ([ExternalChatViewModel.deleteFailed], [AgentsViewModel.deleteFailed]). */
 @Composable
-private fun DeleteFailedMessage(failures: kotlinx.coroutines.flow.Flow<Unit>) {
+internal fun DeleteFailedMessage(failures: kotlinx.coroutines.flow.Flow<Unit>) {
     val feedback by rememberUpdatedState(dev.locus.core.designsystem.Locus.feedback)
     val resources by rememberUpdatedState(LocalResources.current)
     LaunchedEffect(failures) {

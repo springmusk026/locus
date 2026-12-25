@@ -1,13 +1,10 @@
 package dev.locus.core.data.repository
 
-import dev.locus.core.agent.SavedOutput
-import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.data.agent.AgentRunner
 import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.database.ConversationDao
 import dev.locus.core.database.MessageDao
 import dev.locus.core.database.UsageEventEntity
-import dev.locus.core.model.FileTrees
 import dev.locus.core.model.UsageSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -15,7 +12,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -40,8 +36,9 @@ class TemporaryChats @Inject constructor(
     private val messages: MessageDao,
     private val conversations: ConversationRepository,
     private val runner: AgentRunner,
-    private val workspace: Workspace,
     @ApplicationScope private val scope: CoroutineScope,
+    /** What is kept beside a chat goes with it, also when the process ends in the middle ([ChatDeleter.deleting]). */
+    private val deleter: ChatDeleter,
 ) {
     /** Open screens per chat (a chat can be on two screens in a moment of navigation). */
     private val open = ConcurrentHashMap<String, Int>()
@@ -75,7 +72,8 @@ class TemporaryChats @Inject constructor(
     suspend fun sweep(): Int {
         // Helpers a delete before #532 left without their chat go too; never the reason the sweep stops.
         try {
-            conversations.deleteOrphanHelpers()
+            val orphans = chats.orphanHelpers()
+            if (orphans.isNotEmpty()) deleter.deleting { begin -> begin(orphans); chats.deleteOrphanHelpers() }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -143,25 +141,13 @@ class TemporaryChats @Inject constructor(
                     )
                 }
             }
-            chats.deleteTemporary(all, kept)
-            spilled.forEach(::deleteSpill)
-            conversations.forgetDeleted(all)
+            deleter.deleting(outputs = spilled) { begin -> begin(listOf(root.id)); chats.deleteTemporary(all, kept) }
             true
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             // Nothing was deleted: the next start-up's sweep tries again.
             false
-        }
-    }
-
-    /** One saved long output (`.locus/out/<name>`), only if it's a plain file of Locus's own naming. */
-    private fun deleteSpill(name: String) {
-        runCatching {
-            val dir = File(workspace.base, SavedOutput.DIR)
-            if (FileTrees.isLink(dir) || FileTrees.isLink(dir.parentFile ?: return)) return
-            val file = File(dir, name)
-            if (file.isFile && !FileTrees.isLink(file)) file.delete()
         }
     }
 

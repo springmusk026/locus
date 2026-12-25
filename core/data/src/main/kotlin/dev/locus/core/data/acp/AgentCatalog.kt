@@ -295,6 +295,13 @@ object AgentCatalog {
         "sha512-C7adydGy0vHs8Pf2B3h87cZVWGVoya8+Lgo9Ui3OisQ48nxSw9EbDsW8VkW+c28K69sy4CB3JiH7BHzJbhMoQw==",
     )
 
+    /**
+     * Copilot's own switch for its updates: "Disable automatic CLI updates and prevent a newer cached version from running
+     * instead of the installed version" (`--no-auto-update`, and this variable; docs.github.com …/cli-command-reference, read
+     * 2026-12-25). New versions come with Locus, checked under proot first.
+     */
+    private val COPILOT_ENV = mapOf("COPILOT_AUTO_UPDATE" to "false")
+
     // registry.npmjs.org/@google/gemini-cli/latest, 2026-12-17.
     internal val GEMINI_CLI = NpmPackage(
         "@google/gemini-cli",
@@ -338,15 +345,17 @@ object AgentCatalog {
      * symbols ("Node-API symbol napi_… has not been loaded", then SIGABRT; checked on the owner's phone, 1.0.122). That
      * build unpacks its JavaScript package to `~/.cache/copilot/pkg/<platform>/<version>` on its first run, even for
      * `--version` (2 s, offline), and that package runs fine on Alpine's `node`, login and `--acp` included. So: unpack it
-     * once, then make `copilot` a script that runs the newest unpacked version with `/usr/bin/node` (it updates itself
-     * into a new version folder), or npm's loader when there's none.
+     * once, then make `copilot` a script that runs the pinned version ([COPILOT]) with `/usr/bin/node`, or the newest
+     * unpacked one when that's gone, or npm's loader when there's none. It doesn't update itself ([COPILOT_ENV]).
      */
-    private const val COPILOT_ON_NODE = "copilot --version >/dev/null 2>&1 || true\n" +
+    internal val COPILOT_ON_NODE = "copilot --version >/dev/null 2>&1 || true\n" +
         "rm -f /usr/local/bin/copilot\n" +
         "cat > /usr/local/bin/copilot <<'LOCUS_EOF'\n" +
         "#!/bin/sh\n" +
-        "d=\$(ls -d \"\$HOME\"/.cache/copilot/pkg/linuxmusl-*/*/ 2>/dev/null | sort -V | tail -n 1)\n" +
-        "if [ -n \"\$d\" ] && [ -f \"\${d}index.js\" ]; then exec /usr/bin/node \"\${d}index.js\" \"\$@\"; fi\n" +
+        COPILOT_ENV.entries.joinToString("") { (k, v) -> "export $k=$v\n" } +
+        "f=\$(ls -d \"\$HOME\"/.cache/copilot/pkg/linuxmusl-*/${COPILOT.version}/index.js 2>/dev/null | tail -n 1)\n" +
+        "[ -n \"\$f\" ] || f=\$(ls -d \"\$HOME\"/.cache/copilot/pkg/linuxmusl-*/*/index.js 2>/dev/null | sort -V | tail -n 1)\n" +
+        "if [ -n \"\$f\" ]; then exec /usr/bin/node \"\$f\" \"\$@\"; fi\n" +
         "exec /usr/bin/node /usr/local/lib/node_modules/@github/copilot/npm-loader.js \"\$@\"\n" +
         "LOCUS_EOF\n" +
         "chmod 755 /usr/local/bin/copilot\n" +
@@ -618,6 +627,8 @@ object AgentCatalog {
             // there or in a keyring (seen on the phone after a device-code sign-in). No listed account is signed out.
             credentialCheck = "f=\"\${COPILOT_HOME:-\$HOME/.copilot}/config.json\"; test -s \"\$f\" || exit 1; " +
                 "tr -d ' \\t\\r\\n' < \"\$f\" | grep -q '\"loggedInUsers\":\\[{' && exit 0; exit 1",
+            // For the launcher script an earlier version of Locus wrote as well.
+            phoneEnv = COPILOT_ENV,
             desktopInstall = COPILOT.desktopInstall,
             desktopSignIn = "copilot login",
             source = "https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server",

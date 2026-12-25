@@ -45,13 +45,22 @@ class ShellNotes(private val file: File?) {
         all.map { notes -> notes.filter { it.conversationId == conversationId }.groupBy { it.turnId } }.distinctUntilChanged()
 
     fun add(note: ShellNote) {
-        all.update { (it + note).takeLast(MAX_NOTES) }
-        val f = file ?: return
-        val parent = f.parentFile ?: return
-        runCatching {
+        save { (it + note).takeLast(MAX_NOTES) }
+    }
+
+    /** Drops the notes of deleted chats [conversationIds]; writes nothing when there are none. False when the file couldn't be written. */
+    fun forget(conversationIds: Collection<String>): Boolean =
+        all.value.none { it.conversationId in conversationIds } || save { notes -> notes.filterNot { it.conversationId in conversationIds } }
+
+    /** Makes [change] here and on the disk; false when the disk refused. */
+    private fun save(change: (List<ShellNote>) -> List<ShellNote>): Boolean {
+        all.update(change)
+        val f = file
+        val parent = f?.parentFile ?: return true
+        return runCatching {
             if (!FileTrees.exists(parent)) parent.mkdirs()
             FileTrees.writeReplacing(parent, f, json.encodeToString(serializer, all.value))
-        }
+        }.isSuccess
     }
 
     companion object {

@@ -107,6 +107,14 @@ class ChatDrafts(
         write(chatId, null)
     }
 
+    /** [clear] for deleted chats [chatIds], returning once their files are gone; false when one still is there. */
+    suspend fun forget(chatIds: Collection<String>): Boolean {
+        loaded.value
+        _drafts.update { it - chatIds.toSet() }
+        val dir = dir ?: return true
+        return deletedOn(writer::execute) { chatIds.filter(SAFE_ID::matches).map { dir.deleteSaved(it, SUFFIX) }.all { it } }
+    }
+
     private fun load() {
         val files = dir?.listFiles { f -> f.isFile && f.name.endsWith(SUFFIX) }.orEmpty()
         val saved = files.mapNotNull { f -> runCatching { f.name.removeSuffix(SUFFIX) to f.readText() }.getOrNull()?.takeIf { it.second.isNotBlank() } }.toMap()

@@ -7,6 +7,9 @@ object HiddenReplies {
 
     fun key(conversationId: String, replyId: String): String = "$conversationId/$replyId"
 
+    /** The chat of an entry [key] made. */
+    fun chatOf(key: String): String = key.substringBefore('/')
+
     fun hide(list: List<String>, conversationId: String, replyId: String): List<String> =
         (list - key(conversationId, replyId) + key(conversationId, replyId)).takeLast(MAX)
 

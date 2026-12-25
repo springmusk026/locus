@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -308,7 +309,8 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
         signInJob = viewModelScope.launch {
             _signIn.value = SignInStatus.Working(label)
             val result = runCatching { block() }
-            if (result.exceptionOrNull() is CancellationException) return@launch
+            // Cancelled, or another sign-in took its place: the banner is no longer this one's, whatever it ended with.
+            if (!isActive || result.exceptionOrNull() is CancellationException) return@launch
             _signIn.value = result.fold(onSuccess = { null }, onFailure = { SignInStatus.Failed(it.userText(UiText.Res(R.string.library_connectors_sign_in_failed))) })
         }
     }
