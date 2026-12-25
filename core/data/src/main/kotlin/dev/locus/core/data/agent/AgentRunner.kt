@@ -2744,8 +2744,9 @@ class AgentRunner @Inject constructor(
         { tool, args ->
             val c = conversations.get(conversationId)
             // A temporary chat refuses memory tools here; its helpers inherit this restriction.
-            ChatPolicy.denial(tool, args, planMode = c?.planMode == true, disabled = c?.disabledTools.orEmpty(), temporary = c?.temporary == true)
-                ?: ChatPolicy.projectDenial(tool, args, c?.projectId?.let { settings.current().projectPolicies[it] })
+            // The project's connectors first: the chat's mode may ask a connector what the call does.
+            ChatPolicy.projectDenial(tool, args, c?.projectId?.let { settings.current().projectPolicies[it] })
+                ?: ChatPolicy.denial(tool, args, planMode = c?.planMode == true, disabled = c?.disabledTools.orEmpty(), temporary = c?.temporary == true)
                 // A comparison's second answer only reads (docs/design/compare-models.md).
                 ?: if (compare != null) ChatPolicy.compareDenial(tool, args) else null
         }

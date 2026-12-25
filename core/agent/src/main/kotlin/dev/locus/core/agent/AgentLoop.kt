@@ -2098,11 +2098,12 @@ class AgentLoop(
      * [resolved] with exact, safe type fixes to its arguments ([Tool.coerce]: `"5"` → 5 for an integer), so every
      * check after this, the approval card and the call itself see the fixed values. The model's own call stays as
      * it was in the transcript; its result ends with a note naming what was converted ([ResolvedCall.note]).
+     * A call the limits refuse, or whose tool is set to Deny, is left as it is: a tool may ask its server for the schema.
      */
     private suspend fun coerced(conversationId: String, resolved: ResolvedCall, transcript: List<Message>, review: RunReview?, taint: RunTaint): ResolvedCall {
         val tool = tools[resolved.call.name]?.takeIf { resolved.error == null }
         val args = tool?.let { runCatching { LlmJson.parseToJsonElement(resolved.call.argumentsJson) as JsonObject }.getOrNull() }?.takeIf { INVALID_INPUT_KEY !in it }
-        val c = if (tool == null || args == null) {
+        val c = if (tool == null || args == null || refusedUnseen(tool, args)) {
             null
         } else {
             withContext(callContext(conversationId, resolved.call.id, transcript, review, taint) + ChatScope.element(limits.project)) {
@@ -2112,6 +2113,9 @@ class AgentLoop(
         val value = c?.takeIf { it.changed }?.value as? JsonObject
         return if (value == null) resolved else resolved.copy(call = resolved.call.copy(argumentsJson = value.toString()), note = c?.note())
     }
+
+    /** Whether [tool] is off or the limits refuse the call, so nothing about it needs preparing. */
+    private suspend fun refusedUnseen(tool: Tool, args: JsonObject): Boolean = policyFor(tool) == ToolPolicy.DENY || limitRefusal(tool, args) != null
 
     /**
      * Whether [call] may run alongside its neighbours: it only looks ([Tool.isObservation]), runs
@@ -2128,9 +2132,10 @@ class AgentLoop(
         if (tool.runsAlone || tool.endsTurn) return false
         val args = runCatching { LlmJson.parseToJsonElement(call.argumentsJson) as JsonObject }.getOrNull() ?: return false
         if (INVALID_INPUT_KEY in args || validateArguments(tool.spec.inputSchema, args) != null) return false
-        if (!tool.isObservation(args)) return false
+        // The limits first: what a call does may be a question to its server ([Tool.isObservation] of a connector's tool).
         if (limits.restrict?.invoke(tool, args) != null) return false
         if (policyFor(tool) != ToolPolicy.ALLOW) return false
+        if (!tool.isObservation(args)) return false
         if (tool.mustConfirm(args) != null) return false
         if (call.id in taint.repaired) return false
         if (withContext(ChatScope.element(limits.project)) { tool.asksFirst(args) }) return false
@@ -2296,7 +2301,8 @@ class AgentLoop(
                 ApprovalDecision.INVALID_INPUT,
                 ToolResult.error(buildJsonObject { put("INVALID_JSON", args?.str(INVALID_INPUT_KEY) ?: call.argumentsJson) }.toString()),
             )
-            else -> validateArguments(tool.spec.inputSchema, args)?.let { Authorized(ApprovalDecision.INVALID_INPUT, ToolResult.error(it)) }
+            // The limits before the arguments' form: a call that may not run isn't sent back to be fixed.
+            else -> limitRefusal(tool, args) ?: validateArguments(tool.spec.inputSchema, args)?.let { Authorized(ApprovalDecision.INVALID_INPUT, ToolResult.error(it)) }
                 ?: authorizeWithoutHeldLinks(conversationId, call, tool, args, transcript, review, taint)
         }
         // The model's own call is what the audit records: its result says which links were taken out before it ran.
@@ -2412,10 +2418,10 @@ class AgentLoop(
     }
 
     /**
-     * The gate every call goes through, in this order: the run's limits and the project's block rules; the user's
-     * policy and the gates that make a call ask (taint, private data, a loaded skill, the run's scope, the tool's
-     * own confirmation); remembered approvals; the precheck and a background run's proposal or refusal; the
-     * reviewer and the user; then the call itself. Each phase returns a refusal, or null to go on to the next.
+     * The gate every call goes through once the run's limits and the project's block rules let it ([limitRefusal], in
+     * [runCall]), in this order: the user's policy and the gates that make a call ask (taint, private data, a loaded
+     * skill, the run's scope, the tool's own confirmation); remembered approvals; the precheck and a background run's
+     * proposal or refusal; the reviewer and the user; then the call itself. Each phase returns a refusal, or null to go on to the next.
      */
     private suspend fun FlowCollector<AgentEvent>.authorizeAndRun(
         conversationId: String,
@@ -2427,7 +2433,7 @@ class AgentLoop(
         taint: RunTaint,
     ): Authorized {
         val c = CallCheck(conversationId, call, tool, args, transcript, review, taint)
-        return limitRefusal(tool, args) ?: taintGate(c) ?: disclosureGate(c) ?: skillGate(c) ?: scopeGate(c) ?: confirmGate(c)
+        return taintGate(c) ?: disclosureGate(c) ?: skillGate(c) ?: scopeGate(c) ?: confirmGate(c)
             ?: rememberedGate(c) ?: decide(c) ?: runAuthorized(c)
     }
 
@@ -2474,7 +2480,7 @@ class AgentLoop(
         lateinit var decision: ApprovalDecision
     }
 
-    /** Deterministic limits come first and the reviewer is never consulted for them. */
+    /** Deterministic limits come first, before the arguments are prepared or checked, and the reviewer is never consulted for them. */
     private suspend fun limitRefusal(tool: Tool, args: JsonObject): Authorized? {
         // With the chat's scope: where a project's commands run (Tool.sendsOffPhone) depends on it.
         val reason = withContext(ChatScope.element(limits.project)) { limits.restrict?.invoke(tool, args) }
