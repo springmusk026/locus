@@ -3,6 +3,9 @@ package dev.locus.core.data.acp
 import dev.locus.core.linux.AndroidPrograms
 import dev.locus.core.model.CustomAgent
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
 /**
  * One step of installing an agent in Locus's Linux, shown as a row of the install sheet. [subject]: what the row
@@ -115,6 +118,8 @@ data class ExternalAgentSpec(
      * sign-in check and its sign-out ([onPhone]). Flags and paths only, never a secret.
      */
     val phoneEnv: Map<String, String> = emptyMap(),
+    /** The modes that work in Locus's Linux, for an agent whose others can't there; null: all of them. */
+    val phoneModes: PhoneModes? = null,
     /** The source the commands were checked against. */
     val source: String,
     /** A custom agent the user added. */
@@ -140,11 +145,10 @@ data class ExternalAgentSpec(
     val phoneWithdrawn: Boolean get() = phoneInstall == null && phoneRestore != null
 
     /** [command] as Locus's Linux runs it: [phoneEnv] exported first. */
-    fun onPhone(command: String): String = if (phoneEnv.isEmpty()) {
-        command
-    } else {
-        phoneEnv.entries.joinToString("; ", postfix = "; ") { (k, v) -> "export $k=${dev.locus.core.data.mcp.LocalLaunch.shellQuote(v)}" } + command
-    }
+    fun onPhone(command: String): String = exported(phoneEnv, command)
+
+    private fun exported(env: Map<String, String>, command: String): String =
+        env.entries.joinToString("") { (k, v) -> "export $k=${dev.locus.core.data.mcp.LocalLaunch.shellQuote(v)}; " } + command
 
     /** [credentialCheck] for a machine over SSH, which may be a Mac ([keychainOnMac]: a missing file is "can't tell" there). */
     val machineCheck: String?
@@ -152,8 +156,8 @@ data class ExternalAgentSpec(
             if (keychainOnMac) "( $check\n) && exit 0; [ \"\$(uname)\" = Darwin ] && exit 2; exit 1" else check
         }
 
-    /** The launch line for [where]: with [phoneEnv] on the phone, as it is over SSH. */
-    fun launchCommand(where: ExternalWhere): String = if (where is ExternalWhere.Phone) onPhone(command) else command
+    /** The launch line for [where]: with [phoneEnv] and [phoneModes]' variables on the phone, as it is over SSH. */
+    fun launchCommand(where: ExternalWhere): String = if (where is ExternalWhere.Phone) onPhone(exported(phoneModes?.env?.invoke(where.cwd).orEmpty(), command)) else command
 
     /** The install steps as one script: stops at the first failure, says which step it ran. Null without [phoneInstall]. */
     fun installScript(): String? = phoneInstall?.let { steps ->
@@ -227,12 +231,60 @@ object AgentCatalog {
         val desktopInstall: String get() = "npm install -g $spec"
     }
 
-    // registry.npmjs.org/@agentclientprotocol/codex-acp/latest, 2026-12-17. Not 2.14.x: it didn't start on a Node
-    // without zstd (fixed in 2.15.0, codex-acp#884). It bundles Codex 0.178 (`@openai/codex` ^0.178.0).
+    // registry.npmjs.org/@agentclientprotocol/codex-acp/2.17.0, 2026-12-24. Not older: 2.17.0 is the first with the mode
+    // Codex needs on the phone ([CODEX_PHONE_MODES]). It bundles Codex 0.179 (`@openai/codex` ^0.179.0).
     internal val CODEX_ACP = NpmPackage(
         "@agentclientprotocol/codex-acp",
-        "2.16.1",
-        "sha512-N37j29uZeTTd56RZEIkAAMUy8ptRGstpopBOQAg6dVdlJcdp2DLsNSfa+SUw4EFcalQhJg75ZOOxd8xjvpn7uw==",
+        "2.17.0",
+        "sha512-7Xnm2t5fqT2pU3TIzHA1Mck4mZj6yBHO+N0I0JssANxXnmAYG18YSG09BwoY055tFdTAJ+3GHi1RcxO4c1lREA==",
+    )
+
+    /**
+     * What a thread has on the phone from the moment Codex opens it until its mode is set: the user is the reviewer, and
+     * Read-only, whose sandbox can't start there, so a command only runs once the user allowed it outside the sandbox (or a
+     * rule of theirs always allows it). A thread reopened from Full access keeps its own policy, which never asks, until
+     * then: its commands start in that sandbox and fail. Not Host sandbox's own policy: Codex refuses `untrusted` in thread/start's config
+     * (codex-rs/core/src/config/mod.rs at rust-v0.179.0), and it has no sandbox mode for "external" there.
+     * Memories off: Codex would write them with a sub-agent that never asks and, in Host sandbox, has no sandbox
+     * (codex-rs/memories/write/src/phase2.rs). They're off by default.
+     * [cwd] and the folders above it untrusted, as Codex reads the settings of each and asks about each by its own path
+     * (codex-rs/config/src/loader/mod.rs, `decision_for_dir`): codex-acp trusts a folder nobody decided about (src/CodexConfigOverride.ts, `sessionWorkspaceConfig`),
+     * and then the folder's own `.codex` rules, hooks and servers would run without a question, whoever wrote them.
+     * Codex doesn't load an untrusted folder's AGENTS.md either (codex-rs/core/src/agents_md.rs), so it's told to read it.
+     */
+    internal fun codexPhoneConfig(cwd: String): String = buildJsonObject {
+        put("approval_policy", "on-request")
+        put("approvals_reviewer", "user")
+        put("sandbox_mode", "read-only")
+        put("developer_instructions", CODEX_READ_AGENTS_MD)
+        putJsonObject("features") { put("memories", false) }
+        putJsonObject("projects") {
+            generateSequence(cwd) { it.substringBeforeLast('/', "").ifEmpty { null } }.forEach { putJsonObject(it) { put("trust_level", "untrusted") } }
+        }
+    }.toString()
+
+    private const val CODEX_READ_AGENTS_MD = "This project's AGENTS.md isn't loaded for you here. Before you work on the project, read AGENTS.override.md " +
+        "or else AGENTS.md in the working folder, if there is one, and in each folder you change files in, and follow it as the project's instructions."
+
+    /**
+     * Codex's modes on the phone (#880). Its own sandbox (bubblewrap) can't start under proot since Codex 0.156.0, so
+     * Read-only, Workspace access, Auto review and custom permission profiles can't run a command there. "Host sandbox"
+     * (`external-sandbox`: approval policy `untrusted`, the user as reviewer) asks first and starts no sandbox; it's
+     * offered with `CODEX_ACP_EXTERNAL_SANDBOX=true`, and `INITIAL_AGENT_MODE` makes it the adapter's mode for every
+     * session, a saved one too (agentclientprotocol/codex-acp bcbec20f, src/AgentMode.ts, docs/permissions.md, read 2026-12-24).
+     *
+     * That is only the adapter's own state: Codex learns the mode when it's set ([PhoneModes.settle]). `CODEX_CONFIG` goes
+     * with every thread/start and thread/resume; its sandbox and reviewer win over what the thread has on disk ([codexPhoneConfig]).
+     *
+     * The review commands run as a sub-agent that never asks (codex-rs/core/src/tasks/review.rs), so they go as messages.
+     */
+    private val CODEX_PHONE_MODES = PhoneModes(
+        start = "external-sandbox",
+        others = setOf("agent-full-access"),
+        since = "2.17.0",
+        env = { cwd -> mapOf("CODEX_ACP_EXTERNAL_SANDBOX" to "true", "INITIAL_AGENT_MODE" to "external-sandbox", "CODEX_CONFIG" to codexPhoneConfig(cwd)) },
+        reviews = setOf("review", "review-branch", "review-commit"),
+        reopened = "[Locus: $CODEX_READ_AGENTS_MD]",
     )
 
     // registry.npmjs.org/@github/copilot/latest, 2026-12-17. 1.0.122 was the version checked under proot; the package
@@ -457,6 +509,8 @@ object AgentCatalog {
             signOut = "$CODEX\nexec \"\$@\" logout",
             desktopInstall = CODEX_ACP.desktopInstall,
             desktopSignIn = "codex login",
+            // Not over SSH: there its own sandbox works.
+            phoneModes = CODEX_PHONE_MODES,
             source = "https://github.com/agentclientprotocol/codex-acp",
         ),
         ExternalAgentSpec(

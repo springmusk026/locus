@@ -108,9 +108,9 @@ internal fun ExternalMoreSheet(
     }
 }
 
-/** One of the agent's options: its choices in the look of the normal chat's thinking and mode sheets, grouped as the agent groups them. */
+/** One of the agent's options: its choices in the look of the normal chat's thinking and mode sheets, grouped as the agent groups them; [note]: Locus's own words about them. */
 @Composable
-internal fun OptionSheet(option: AcpConfigOption, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun OptionSheet(option: AcpConfigOption, onPick: (String) -> Unit, onDismiss: () -> Unit, note: String? = null) {
     LocusSheet(title = option.name, subtitle = option.description, onDismiss = onDismiss) {
         option.choices.groupBy { it.group }.forEach { (group, choices) ->
             if (group != null) SupportingText(group, style = LocusType.label)
@@ -121,6 +121,7 @@ internal fun OptionSheet(option: AcpConfigOption, onPick: (String) -> Unit, onDi
                 }
             }
         }
+        if (note != null) SectionNote(note)
         SectionNote(stringResource(R.string.external_options_note))
     }
 }

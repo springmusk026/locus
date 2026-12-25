@@ -53,6 +53,10 @@ interface AcpClientHost {
     suspend fun releaseTerminal(sessionId: String, terminalId: String): Unit = notOffered("terminal/release")
 }
 
+/** [blocks] with the first text [AcpClient.worded]: an agent reads a command there only. */
+internal fun AcpClient.wordedIn(blocks: List<AcpPromptBlock>): List<AcpPromptBlock> =
+    blocks.mapIndexed { i, b -> if (i == 0 && b is AcpPromptBlock.Text) AcpPromptBlock.Text(worded(b.text)) else b }
+
 /** How the turn ended that [answer] ([AcpRequests.expect]) belongs to; returns when it ends. */
 internal suspend fun promptAnswer(answer: kotlinx.coroutines.CompletableDeferred<JsonElement>): AcpStopReason = stopReason(answer.await())
 
@@ -80,6 +84,8 @@ class AcpClient(
     private val clientVersion: String = "1",
     private val terminals: Boolean = false,
     private val elicitation: Boolean = false,
+    /** The user's words as this agent gets them, in every message that goes to it ([PhoneModes.worded]). */
+    internal val worded: (String) -> String = { it },
 ) {
     val connection = AcpConnection(transport, scope, Handler())
 
@@ -179,7 +185,7 @@ class AcpClient(
             AcpRequests.PROMPT,
             buildJsonObject {
                 put("sessionId", sessionId)
-                put("prompt", buildJsonArray { blocks.forEach { add(it.toJson()) } })
+                put("prompt", buildJsonArray { wordedIn(blocks).forEach { add(it.toJson()) } })
             },
         )
         return stopReason(result)

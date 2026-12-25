@@ -80,6 +80,10 @@ An entry that proves nothing, an unknown key, a duplicate id or `min_tests` belo
 
 Each CI job first uploads a placeholder result that says failed ("the job started, but left no result"). The real result overwrites it at the end. So a job that dies early, or a re-run that dies after an earlier attempt passed, still shows as failed.
 
+## 16 KB pages
+
+`release-build` and `play-build` also run `tools/check_page_size.py` on the APK and the bundle they just built: from 2027-02-01 Google Play refuses updates that don't support 16 KB memory pages. It names every native library with its result, and fails when it finds none. What it checks is in [RELEASING.md](../RELEASING.md#16-kb-pages). It adds no build and isn't part of pull request CI. The release APK here is arm64-v8a only; the bundle holds both ABIs, and the release workflow checks both APKs.
+
 ## The phone part
 
 `tools/prerelease_phone.py` runs the device suite on the owner's phone, which also holds the real Locus and Locus Debug with real data. So:

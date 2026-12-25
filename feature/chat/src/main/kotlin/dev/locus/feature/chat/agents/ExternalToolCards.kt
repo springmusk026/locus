@@ -33,6 +33,7 @@ import dev.locus.core.data.acp.AcpToolStatus
 import dev.locus.core.data.acp.ExternalFileView
 import dev.locus.core.data.acp.ExternalItem
 import dev.locus.core.data.acp.ExternalTerminalView
+import dev.locus.core.data.acp.PhoneModes
 import dev.locus.core.data.acp.ProjectFiles
 import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.IconSize
@@ -102,6 +103,7 @@ private fun ExternalToolRow(item: ExternalItem.Tool, working: Boolean, live: Liv
             ToolExtras(call, working, terminals, extras.files, extras.tools)
             // Shortened for storage: said under the title, open or closed, so the cut output reads as such.
             ShortenedNote(item, extras.fullTexts, Modifier.padding(start = IconSize.large + Spacing.sm))
+            extras.sandboxNote?.takeIf { PhoneModes.sandboxFailed(call) }?.let { SupportingText(it, Modifier.padding(start = IconSize.large + Spacing.sm, top = Spacing.xs)) }
         },
         details = if (!hasDetails) null else { { ToolDetails(call, texts, diffs) } },
         labelLines = TITLE_LINES,

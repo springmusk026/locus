@@ -64,27 +64,49 @@ internal object VoiceApprovals {
     /**
      * Reads an answer, in English or the app's language ([answers]). While [confirming], only a confirm
      * word ("confirm", "confirmar", "确认") allows; "yes" alone is not enough, so a stray yes can't
-     * approve. Any negation wins over a yes: "don't allow" denies, and "yes no" is unclear rather than
-     * either. Chinese has no spaces between words, so there a word counts when it is in what was heard.
+     * approve. Either way nothing else may be said with it ([onlyApproves]). Any negation wins over a yes: "don't allow" denies,
+     * and "yes no" is unclear rather than either. Chinese has no spaces between words, so there a word counts when it is in
+     * what was heard.
      */
     fun parse(heard: String, confirming: Boolean, answers: VoiceAnswers = VoiceAnswers()): VoiceReply {
         val words = words(heard)
         if (words.isEmpty() || words.size > MAX_WORDS) return VoiceReply.UNCLEAR
         val joined = words.joinToString(" ")
         val negated = words.any { has(it, answers.negations) }
-        val yes = words.any { has(it, answers.yes) } || answers.yesPhrases.any { it in joined }
+        val yes = words.any { has(it, answers.yes) } || answers.yesPhrases.any { " $it " in " $joined " }
         val confirm = words.any { has(it, answers.confirms) }
         return when {
             // "don't allow", "do not confirm", "no": a negation decides, whatever else was said with it,
             // unless it comes with a plain yes word too ("yes no"), which is unclear.
             negated && (yes || confirm) && !negatesAction(words, answers) -> VoiceReply.UNCLEAR
             negated -> VoiceReply.DENY
+            !onlyApproves(joined, answers) -> VoiceReply.UNCLEAR
             confirming && confirm -> VoiceReply.CONFIRM
             confirming -> VoiceReply.UNCLEAR
             yes || confirm -> VoiceReply.ALLOW
             else -> VoiceReply.UNCLEAR
         }
     }
+
+    /**
+     * Every word of [heard] is one for yes or confirm, or one that adds nothing to it ([ADDS_NOTHING]). A word this doesn't know
+     * may turn the answer around, so Locus asks again instead of guessing.
+     */
+    private fun onlyApproves(heard: String, answers: VoiceAnswers): Boolean {
+        val known = answers.yes + answers.confirms + ADDS_NOTHING
+        val rest = answers.yesPhrases.fold(" $heard ") { text, phrase -> text.replace(" $phrase ", " ") }
+        // The longest first: a short one may be a part of it.
+        val parts = known.filter(::unspaced).sortedByDescending { it.length }
+        return rest.split(' ').filter { it.isNotEmpty() && it !in known }
+            .all { word -> unspaced(word) && parts.fold(word) { left, part -> left.replace(part, "") }.isEmpty() }
+    }
+
+    /** What people say around a yes in Locus's languages, as [VoiceAnswers.normalize] writes it. None of these changes an answer. */
+    private val ADDS_NOTHING = setOf(
+        "i", "it", "that", "this", "please", "and", "just", "now",
+        "yo", "lo", "esto", "eso", "por", "favor", "eu", "o", "isso", "isto", "agora", "ahora",
+        "我", "请", "吧", "了", "这个", "现在",
+    )
 
     /** [word] is one of [set], or, in a language written without spaces, holds one. */
     private fun has(word: String, set: Set<String>): Boolean = word in set || (unspaced(word) && set.any { unspaced(it) && it in word })
@@ -100,9 +122,10 @@ internal object VoiceApprovals {
     private fun words(text: String): List<String> =
         VoiceAnswers.normalize(text).split(NOT_LETTERS).map { it.trim('\'') }.filter { it.isNotEmpty() }
 
-    /** Han, kana and Hangul: written without spaces between words. */
-    private fun unspaced(word: String): Boolean = word.any { Character.UnicodeScript.of(it.code) in UNSPACED }
-
-    private val UNSPACED = setOf(Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA, Character.UnicodeScript.HANGUL)
     private val NOT_LETTERS = Regex("[^\\p{L}']+")
 }
+
+/** Han, kana and Hangul: written without spaces between words. */
+private fun unspaced(word: String): Boolean = word.any { Character.UnicodeScript.of(it.code) in UNSPACED }
+
+private val UNSPACED = setOf(Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA, Character.UnicodeScript.HANGUL)

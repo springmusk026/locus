@@ -308,7 +308,9 @@ Two more runs on main:
   and never get a nightly run. Only a successful night counts, so a failed one (or one that never
   reached Gradle) is tried again the next night. The emulator workflow counts any finished night except
   cancelled runs and startup failures, since its minutes cost the most. It also refreshes the Gradle caches that PRs read. The emulator workflow
-  (`instrumentation.yml`, 03:30 UTC) has the same gate, since its minutes cost the most. GitHub turns off scheduled workflows in a public repository after 60 days without
+  (`instrumentation.yml`, 03:30 UTC) has the same gate, since its minutes cost the most, and so has its
+  weekly run on API 34 and 36 (`instrumentation-weekly.yml`, Sundays 05:30 UTC), which asks about the last
+  weekly run. GitHub turns off scheduled workflows in a public repository after 60 days without
   activity.
 - **On demand**: Actions → CI → Run workflow (`workflow_dispatch`), on main or any branch.
 
