@@ -35,10 +35,13 @@ internal class LocalKeptMachine(private val home: File, private val scope: Corou
     var chat = "chat-1"
     var run = "run-1"
 
+    /** Folders before the usual ones in the PATH of what runs from now on, each with a `:` after it. */
+    @Volatile var path = ""
+
     val folder get() = File(home, ".locus-jobs/agents/$chat/$run")
 
     private fun process(script: String): Process = ProcessBuilder(shell, "-c", script).directory(home)
-        .apply { environment().apply { clear(); put("HOME", home.path); put("PATH", System.getenv("PATH") ?: "/usr/bin:/bin") } }.start().also { processes += it }
+        .apply { environment().apply { clear(); put("HOME", home.path); put("PATH", path + (System.getenv("PATH") ?: "/usr/bin:/bin")) } }.start().also { processes += it }
 
     /** What [script] prints. */
     suspend fun sh(script: String): String = withContext(Dispatchers.IO) {
