@@ -38,6 +38,7 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.meterFraction
+import dev.locus.core.designsystem.wordList
 import java.text.NumberFormat
 
 /**
@@ -110,7 +111,7 @@ internal fun importTexts(res: Resources): ImportTexts = ImportTexts(
             images.takeIf { it > 0 }?.let { res.getQuantityString(R.plurals.settings_import_images, it, it) },
             files.takeIf { it > 0 }?.let { res.getQuantityString(R.plurals.settings_import_unnamed_files, it, it) },
         )
-        res.getString(R.string.settings_import_not_imported_line, parts.joinToString(", "))
+        res.getString(R.string.settings_import_not_imported_line, res.wordList(parts))
     },
 )
 

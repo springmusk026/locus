@@ -370,7 +370,7 @@
     <string name="chat_changes_collapsed">مطوي</string>
     <plurals name="chat_changes_lines_added">
         <item quantity="zero">تمت إضافة %1$s سطر</item>
-        <item quantity="one">تمت إضافة سطر واحد (%1$s)</item>
+        <item quantity="one">تمت إضافة سطر واحد</item>
         <item quantity="two">تمت إضافة سطرين (%1$s)</item>
         <item quantity="few">تمت إضافة %1$s أسطر</item>
         <item quantity="many">تمت إضافة %1$s سطرًا</item>
@@ -754,7 +754,7 @@
         <item quantity="many">المهام، %1$d مجدولة</item>
         <item quantity="other">المهام، %1$d مجدولة</item>
     </plurals>
-    <string name="chat_home_files">مساحة العمل</string>
+    <string name="chat_home_files">المساحة</string>
     <string name="chat_home_files_description">مساحة العمل، الملفات وLinux</string>
     <string name="chat_home_activity">النشاط</string>
     <string name="chat_home_activity_description">النشاط، كل ما فعله</string>
@@ -1680,7 +1680,7 @@
     <string name="chat_changes_summary_binary_changed">تغيّر الملف الثنائي</string>
     <plurals name="chat_changes_summary_new_lines">
         <item quantity="zero">جديد · %1$s سطر</item>
-        <item quantity="one">جديد · سطر واحد (%1$s)</item>
+        <item quantity="one">جديد · سطر واحد</item>
         <item quantity="two">جديد · سطران (%1$s)</item>
         <item quantity="few">جديد · %1$s أسطر</item>
         <item quantity="many">جديد · %1$s سطرًا</item>
@@ -1689,7 +1689,7 @@
     <string name="chat_changes_summary_new_empty">جديد · فارغ</string>
     <plurals name="chat_changes_summary_deleted_lines">
         <item quantity="zero">حُذف · %1$s سطر</item>
-        <item quantity="one">حُذف · سطر واحد (%1$s)</item>
+        <item quantity="one">حُذف · سطر واحد</item>
         <item quantity="two">حُذف · سطران (%1$s)</item>
         <item quantity="few">حُذف · %1$s أسطر</item>
         <item quantity="many">حُذف · %1$s سطرًا</item>
@@ -1699,7 +1699,7 @@
     <string name="chat_changes_summary_none">لا تغييرات في الأسطر</string>
     <plurals name="chat_changes_totals_new">
         <item quantity="zero">%1$s ملف جديد</item>
-        <item quantity="one">ملف جديد واحد (%1$s)</item>
+        <item quantity="one">ملف جديد واحد</item>
         <item quantity="two">ملفان جديدان (%1$s)</item>
         <item quantity="few">%1$s ملفات جديدة</item>
         <item quantity="many">%1$s ملفًا جديدًا</item>
@@ -2525,8 +2525,8 @@
     <string name="chat_voice_say_blocked_heat">الهاتف ساخن أو في وضع توفير شحن البطارية، لذلك يسألك Locus قبل الرد من نموذج على الجهاز.</string>
     <string name="chat_voice_answer_yes" tools:ignore="Typos">نعم سماح السماح اسمح أسمح مسموح موافق موافقة أوافق أقبل</string>
     <string name="chat_voice_answer_confirm" tools:ignore="Typos">تأكيد التأكيد أؤكد أكد</string>
-    <string name="chat_voice_answer_no" tools:ignore="Typos">لا كلا رفض الرفض ارفض أرفض مرفوض ممنوع إلغاء ألغ ألغي توقف أوقف قف أبدًا لن لم ليس لست غير عدم</string>
-    <string name="chat_voice_answer_negators" tools:ignore="Typos">لا لن لم ليس لست غير عدم</string>
+    <string name="chat_voice_answer_no" tools:ignore="Typos">لا كلا رفض الرفض ارفض أرفض مرفوض ممنوع إلغاء ألغ ألغي توقف أوقف قف أبدًا لن لم ليس لست غير عدم مش مو</string>
+    <string name="chat_voice_answer_negators" tools:ignore="Typos">لا لن لم ليس لست غير عدم ما مش مو</string>
     <!-- Voice mode in a coding agent's chat (docs/design/voice-mode.md, "Coding-agent chats"). VoiceWords' are English as VoiceWords() says it (VoiceWordsTest). -->
     <string name="chat_voice_say_stopping">جارٍ الإيقاف</string>
     <string name="chat_voice_say_still_working">لا يزال العمل جاريًا.</string>

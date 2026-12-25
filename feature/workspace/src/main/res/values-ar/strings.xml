@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="workspace_files_title">مساحة العمل</string>
+    <string name="workspace_files_title">المساحة</string>
     <string name="workspace_files_label">الملفات</string>
     <string name="workspace_files_no_folder_picker">لا توجد في هذا الهاتف أداة لاختيار المجلدات، لذا لا يمكن ربط مجلدات.</string>
     <string name="workspace_files_undo">تراجع</string>

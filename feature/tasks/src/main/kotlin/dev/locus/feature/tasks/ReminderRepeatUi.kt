@@ -1,5 +1,6 @@
 package dev.locus.feature.tasks
 
+import dev.locus.core.designsystem.wordList
 import dev.locus.core.model.asciiDigits
 import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
@@ -191,7 +192,7 @@ internal fun repeatSummary(resources: Resources, rule: ReminderRepeat, zone: Zon
         RepeatUnit.HOURS -> if (n == 1) resources.getString(R.string.tasks_reminder_summary_hour) else resources.getQuantityString(R.plurals.tasks_reminder_summary_hours, n, n)
         RepeatUnit.DAYS -> if (n == 1) resources.getString(R.string.tasks_reminder_summary_day) else resources.getQuantityString(R.plurals.tasks_reminder_summary_days, n, n)
         RepeatUnit.WEEKS -> if (rule.isWeekdays) resources.getString(R.string.tasks_reminder_summary_weekdays) else {
-            val days = runCatching { rule.weekdays() }.getOrDefault(rule.days).joinToString(", ") { DayOfWeek.of(it).getDisplayName(TextStyle.SHORT, locale) }
+            val days = resources.wordList(runCatching { rule.weekdays() }.getOrDefault(rule.days).map { DayOfWeek.of(it).getDisplayName(TextStyle.SHORT, locale) })
             if (n == 1) resources.getString(R.string.tasks_reminder_summary_week, days) else resources.getQuantityString(R.plurals.tasks_reminder_summary_weeks, n, n, days)
         }
         RepeatUnit.MONTHS -> {

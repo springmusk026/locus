@@ -57,7 +57,7 @@ Locus gives a capable model hands on your phone: a Linux shell, a browser you ca
 - **Your model, your keys, no middleman.** Anthropic, OpenAI, a ChatGPT plan, any OpenAI-compatible server or a model running on the phone. There is no Locus account or server, and no analytics or telemetry.
 - **A real agent, not a chat box.** A Linux shell with Python, Node and git, a browser it drives while you watch, SSH to your machines, MCP servers and connectors, helpers that work in parallel, and a receipt for every task.
 - **You stay in charge.** Every tool is Allow, Ask or Deny. Once a run has read outside content, anything that could send data out asks first, and secrets never reach the model.
-- **Built for a phone.** Voice mode, home-screen widgets, a quick settings tile, Direct Share, Telegram approvals, background tasks that respect heat and battery, and calendar, reminders and hand-offs to your other apps. In English, Spanish, Portuguese (Brazil) or Simplified Chinese.
+- **Built for a phone.** Voice mode, home-screen widgets, a quick settings tile, Direct Share, Telegram approvals, background tasks that respect heat and battery, and calendar, reminders and hand-offs to your other apps. In English, Spanish, Portuguese (Brazil), Simplified Chinese or Arabic.
 
 ## Features
 
@@ -110,7 +110,7 @@ Locus gives a capable model hands on your phone: a Linux shell, a browser you ca
 - **Voice mode:** a hands-free conversation with the same tools and approvals, using Android's speech services and keeping no audio; replies can be spoken by your own voice model instead **(next)** ([voice mode](docs/design/voice-mode.md)).
 - **Ways in:** launcher and Direct Share shortcuts, a quick settings tile, Locus in the text-selection menu (rewrite, fix grammar, shorten, translate or ask about the selection; [everyday tools](docs/design/everyday-tools.md)), the default assistant role, and opt-in automation intents for Tasker and Automate ([Android bridge](docs/design/android-bridge.md)).
 - **Home-screen widgets:** a status widget with what Locus is doing and the latest scheduled-task result (also the next run, sized to fit), and a usage widget with today's spend or tokens and the last seven days ([widgets](docs/design/android-bridge.md#the-widget)).
-- **Your language:** Locus's screens are in English, Spanish, Portuguese (Brazil) and Simplified Chinese. Settings → Language picks one for Locus alone (Android 13 and later; older phones follow the phone's language). What the model reads stays English, and it answers in the language you write in ([localization](docs/design/localization.md)).
+- **Your language:** Locus's screens are in English, Spanish, Portuguese (Brazil), Simplified Chinese and Arabic (right to left). Settings → Language picks one for Locus alone (Android 13 and later; older phones follow the phone's language). What the model reads stays English, and it answers in the language you write in ([localization](docs/design/localization.md)).
 - **Calendar, reminders and hand-offs:** create, edit and delete events on one calendar you pick; reminders with snooze that survive a reboot; new contacts, Save as and clipboard handed to the system with you in the loop ([phone integrations](docs/design/phone-integrations.md)).
 - **Telegram remote:** approve a background request from your bot chat, or start tasks by messaging it. Off by default ([Telegram remote](docs/design/telegram-remote.md)).
 
@@ -280,7 +280,7 @@ It's an Alpine Linux root filesystem run with proot, downloaded only when you ch
 <details>
 <summary><strong>Which languages does it speak?</strong></summary>
 
-The app is in English, Spanish, Portuguese (Brazil) and Simplified Chinese; pick one in Settings → Language on Android 13 and later. The translations were made with AI help and checked for meaning and consistency, but not yet by native speakers, so corrections are welcome ([CONTRIBUTING.md](CONTRIBUTING.md#translations)). The model answers in whatever language you write to it.
+The app is in English, Spanish, Portuguese (Brazil), Simplified Chinese and Arabic (right to left); pick one in Settings → Language on Android 13 and later. The translations were made with AI help and checked for meaning and consistency, but not yet by native speakers, so corrections are welcome ([CONTRIBUTING.md](CONTRIBUTING.md#translations)). The model answers in whatever language you write to it.
 </details>
 
 <details>

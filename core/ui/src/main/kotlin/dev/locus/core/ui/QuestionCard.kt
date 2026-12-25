@@ -114,6 +114,7 @@ fun QuestionCard(
                 modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
                 placeholder = { Text(stringResource(R.string.ui_question_answer_hint)) },
                 maxLines = 4,
+                textStyle = LocusType.body,
             )
         }
         Row(Modifier.fillMaxWidth().padding(top = Spacing.sm).bringIntoViewRequester(answers), verticalAlignment = Alignment.CenterVertically) {

@@ -1070,7 +1070,7 @@
     <string name="settings_models_api_key">مفتاح API</string>
     <string name="settings_models_backup_keys_saved">المفاتيح البديلة (محفوظة — اكتب لاستبدالها)</string>
     <string name="settings_models_backup_keys">المفاتيح البديلة (اختيارية)</string>
-    <string name="settings_models_backup_keys_hint">مفاتيح إضافية لهذا المزوّد، بينها فاصلة لاتينية (,). عندما تنفد حصة مفتاح أو يُرفض، يتولى المفتاح التالي. المفاتيح التي تتبع الحساب أو المشروع نفسه تشترك في حدوده.</string>
+    <string name="settings_models_backup_keys_hint">مفاتيح إضافية لهذا المزوّد، بينها فاصلة. عندما تنفد حصة مفتاح أو يُرفض، يتولى المفتاح التالي. المفاتيح التي تتبع الحساب أو المشروع نفسه تشترك في حدوده.</string>
     <string name="settings_models_backup_keys_remove">إزالة</string>
     <string name="settings_models_context_window">نافذة السياق (بالرموز)</string>
     <string name="settings_models_context_window_placeholder">مثال: 200000</string>

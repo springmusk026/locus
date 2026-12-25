@@ -100,7 +100,7 @@
     <string name="designsystem_approval_email_invalid_addresses">(قائمة عناوين غير صالحة، ولن تُرسَل)</string>
     <string name="designsystem_approval_github_create_issue">فتح مشكلة «%1$s» في %2$s</string>
     <string name="designsystem_approval_github_comment">التعليق على %1$s#%2$s</string>
-    <string name="designsystem_approval_github_create_pr">فتح طلب دمج «%1$s» في %2$s: من %3$s إلى %4$s</string>
+    <string name="designsystem_approval_github_create_pr">فتح طلب سحب «%1$s» في %2$s: من %3$s إلى %4$s</string>
     <string name="designsystem_approval_vercel_deploy_production">نشر %1$s إلى مشروع Vercel %2$s (الإنتاج)</string>
     <string name="designsystem_approval_vercel_deploy_preview">نشر %1$s إلى مشروع Vercel %2$s (معاينة)</string>
     <string name="designsystem_approval_vercel_redeploy_production">إعادة نشر %1$s إلى مشروع Vercel %2$s (الإنتاج)</string>
@@ -379,8 +379,8 @@
     <string name="designsystem_tool_github_prs_present">الاطلاع على طلبات السحب في %1$s</string>
     <string name="designsystem_tool_github_pr_past">تم التحقق من طلب السحب #%1$s في %2$s</string>
     <string name="designsystem_tool_github_pr_present">التحقق من طلب السحب #%1$s في %2$s</string>
-    <string name="designsystem_tool_github_create_pr_past">تم فتح طلب دمج «%1$s» في %2$s</string>
-    <string name="designsystem_tool_github_create_pr_present">فتح طلب دمج «%1$s» في %2$s</string>
+    <string name="designsystem_tool_github_create_pr_past">تم فتح طلب سحب «%1$s» في %2$s</string>
+    <string name="designsystem_tool_github_create_pr_present">فتح طلب سحب «%1$s» في %2$s</string>
     <string name="designsystem_tool_github_comment_past">تم التعليق على %1$s#%2$s</string>
     <string name="designsystem_tool_github_comment_present">التعليق على %1$s#%2$s</string>
     <string name="designsystem_tool_email_reply_past">تم الرد على %1$s</string>
@@ -606,6 +606,7 @@
     <string name="common_cancel">إلغاء</string>
     <string name="common_ok">حسنًا</string>
     <string name="common_retry">إعادة المحاولة</string>
+    <string name="common_install_linux">تثبيت Linux</string>
     <string name="common_sentence_join">%1$s %2$s</string>
     <string name="common_try_again">إعادة المحاولة</string>
     <string name="common_back">رجوع</string>
@@ -686,9 +687,9 @@
     <string name="designsystem_duration_ms">%1$d م.ث</string>
     <string name="designsystem_duration_seconds">%1$s ث</string>
     <string name="designsystem_duration_minutes_seconds">%1$d د %2$02d ث</string>
-    <string name="designsystem_money_about">≈%1$s</string>
-    <string name="designsystem_money_under">أقل من %1$s</string>
-    <string name="designsystem_money_or_more">%1$s أو أكثر</string>
+    <string name="designsystem_money_about">\u2066≈%1$s\u2069</string>
+    <string name="designsystem_money_under">\u2066&lt;%1$s\u2069</string>
+    <string name="designsystem_money_or_more">\u2066%1$s+\u2069</string>
     <string name="designsystem_amount_minutes">%1$d د</string>
     <string name="designsystem_amount_hours">%1$d س</string>
     <string name="designsystem_count_thousands">%1$s ألف</string>
@@ -825,7 +826,7 @@
     <string name="designsystem_tool_project_rule_present">تشغيل قاعدة المشروع «%1$s»</string>
 
     <!-- Attachments' counters and the ChatGPT sign-in button -->
-    <string name="designsystem_attachments_more">+%1$d</string>
+    <string name="designsystem_attachments_more">\u2066+%1$d\u2069</string>
     <string name="designsystem_attachments_position">%1$d / %2$d</string>
     <string name="designsystem_chatgpt_continue">المتابعة باستخدام ChatGPT</string>
     <string name="designsystem_chatgpt_waiting">في انتظار المتصفح…</string>

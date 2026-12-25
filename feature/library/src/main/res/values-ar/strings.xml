@@ -400,7 +400,7 @@
     <string name="library_rules_highest">أعلى درجة ضبط</string>
     <string name="library_rules_extra_label">طلب الموافقة دائمًا أيضًا على (اختياري)</string>
     <string name="library_rules_extra_placeholder">vacuum, switch.heater, البوابة الأمامية</string>
-    <string name="library_rules_extra_hint">نطاقات أو معرّفات كيانات أو إجراءات أو أسماء، بينها فاصلة لاتينية (,).</string>
+    <string name="library_rules_extra_hint">نطاقات أو معرّفات كيانات أو إجراءات أو أسماء، بينها فاصلة.</string>
     <string name="library_rules_sheet_subtitle">لخدمة %1$s. يطلب Locus الموافقة قبل كل تغيير في منزلك؛ كما لا يمكن تذكّر الموافقة على هذه أو الرد عليها عن بُعد.</string>
     <string name="library_toolchanges_badge_changed">تغيّرت الأدوات</string>
     <string name="library_toolchanges_badge_duplicate">أداة مدرجة مرتين</string>

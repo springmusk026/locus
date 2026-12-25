@@ -68,7 +68,7 @@ The model answers in the user's language when the user writes in it; the scaffol
 
 - Every key has the same placeholders, by number and type, in every language.
 - Every plural has all the categories its language uses (es and pt: `one`, `many`, `other`; zh: `other`; ar: all six).
-- Nothing is cut off or squeezed in es and pt, which often run longer than English: render the module's screens in each language, at 200% font too. The language goes in front of the density qualifier: `tools/render-screens.sh` or `-Plocus.screenshots.dir=<dir> -Plocus.screenshots.density=es-xhdpi` (`pt-xhdpi`, `b+zh+Hans-xhdpi`) with `-Proborazzi.test.record=true`. The render guard writes cut-off titles to `build/reports/render-guard/findings.txt`. Screenshots that tap a button by its English label before capturing only render in English.
+- Nothing is cut off or squeezed in es and pt, which often run longer than English: render the module's screens in each language, at 200% font too. The language goes in front of the density qualifier: `tools/render-screens.sh` or `-Plocus.screenshots.dir=<dir> -Plocus.screenshots.density=es-xhdpi` (`pt-xhdpi`, `b+zh+Hans-xhdpi`, and `ar-ldrtl-xhdpi`, which also turns the layout around, sheets included) with `-Proborazzi.test.record=true`. The render guard writes cut-off titles to `build/reports/render-guard/findings.txt`. Screenshots that tap a button by its English label before capturing only render in English.
 - Chinese wraps at any character, and buttons and chips with Chinese text keep their line breaks sensible: check the renders.
 - `translatable="false"` is on brand names, URLs, commands and ids, and on nothing a person reads as a sentence.
 
@@ -83,6 +83,8 @@ Arabic turns the layout around. Compose mirrors rows, `start`/`end` padding and 
 - **Code, commands, paths, addresses, keys, the terminal and maths** read left to right everywhere: `LocusType.code` and `LocusType.path`, and `LeftToRight { … }` around a block that scrolls sideways or has columns (a code card, a diff line, the file, table and PDF viewers, the terminal and its key row). `InLayout(direction)` puts Locus's own words inside such a block back.
 
 **Markdown** (`directed()`): a list, a quote, an alert and a table are each one block, laid out by their first letter outside code and links, so markers, the quote's bar and the first column are on the side the text starts. What is nested keeps the outer block's side. Inline code and bare addresses in a text with right-to-left letters are wrapped in Unicode isolates (`isolatingCode()`, U+2066 and U+2069), as the [W3C advises](https://www.w3.org/International/questions/qa-bidi-unicode-controls) for text without markup; quoting a selection drops them. A published page has `dir="auto"` on the same blocks and `dir="ltr"` on code; the PDF export aligns each paragraph by its first letter.
+
+**A value inside one of Locus's sentences** needs isolating, or its signs and slashes jump to the other side: `Resources.leftToRight(text)` for a path or line counts ("+12 −3"), `Resources.isolated(text)` for words someone else wrote. Approval lines and tool steps do it for every value (`ApprovalLineText.asString`, `ToolLabelText.asString`). Money is "$0.25" and stays left to right (`moneyAmount`). All of them change nothing in the other languages. Text fields for prose use `textStyle = LocusType.body`, so what is typed follows its own first letter.
 
 **Drawing and motion** don't mirror by themselves: `PageMotion` takes the layout direction, `BarChart` puts its first bar at the start, the working mark travels from start to end, and a chevron that opens something under it uses `disclosureTurn(open)`. In a custom `Layout`, use `placeRelative`, not `place`. Arrow characters don't turn either: `destinationPath` writes ← between Arabic names, and translations do the same ("الإعدادات ← النماذج"), except for the English menus of other products.
 
@@ -146,7 +148,8 @@ Dates, times and money follow the app's language, never a fixed pattern (core/de
 - **Clipboard labels** are string resources too.
 
 - **Times inside a sentence** ("checked 5 minutes ago") use `relativeTimeInSentence`: only the first letter of a relative phrase is lowercased, the language's way (`lowercaseFirst`), and a date from a week away keeps its capitals ("checked Nov 3").
-- **Sentences one after the other** go through `joinSentences` (core/designsystem, `common_sentence_join`): a space in English, Spanish and Portuguese, none in Chinese. Only for translated sentences; English for the model is joined where core writes it.
+- **Sentences one after the other** go through `joinSentences` (core/designsystem, `common_sentence_join`): a space in every language but Chinese, which has none. Only for translated sentences; English for the model is joined where core writes it.
+- **Words in a list** (days, checks, sources) go through `Resources.wordList` (core/designsystem): "، " in Arabic, "、" in Chinese, ", " elsewhere. File and package names keep ", ".
 - **Lists on screen** sorted by name (Workspace's files, saved logins, the privacy map's services, Automation's apps, workflows) use `displayOrder` / `sortedForDisplay` (`java.text.Collator` for the locale): "Árbol.md" sorts with the A's. Orders the model reads or that are stored keep their own.
 - **Decimal numbers typed in** accept a decimal comma ("0,7") as well as a point: a coding agent's question form (`numberValue`), like the service templates.
 - **Right to left**: icons that point along the reading direction (`LocusIcons.Back`, `ChevronRight`, `ChevronLeft`, `Restore`, `Skip`, `OpenExternal`, `Speaker`) are `autoMirror`; a chevron turned to point up or down is `LocusIcons.Disclosure`, which never mirrors. Scroll-edge fades follow `LayoutDirection`, and the browser's element-pick outline is placed with `absoluteOffset`, since the WebView's page doesn't mirror.
@@ -171,69 +174,71 @@ Translated by AI with a second review pass, not yet by native speakers. Worth a 
 - Sentences that insert another string: a policy word into the project editor text, "helper"/"skill" into Library's changed-outside banners, verb phrases into workflow text. Gender and word order may not always agree in es and pt.
 - Short chips at 200% font in es and pt ("Predeterminado", "Por revisar").
 - Brazilian wording: "Saúde do Linux", "Status do Locus".
+- Arabic, all of it: no native speaker has read it. First the voice words that answer an approval (`chat_voice_answer_*`: any word of refusal wins, and an unknown word is asked about again), then the warnings about outside content ("تشغيل غير موثوق"), the names of Android's own settings pages (written from general knowledge, not read off a phone in Arabic), and the plurals for two, which keep the number in brackets ("ملفان (2)").
 
 ## Glossary
 
 One term per concept, reused across modules. New translations follow this table; change a row only together with every string that uses it.
 
-| English | Español | Português | 简体中文 |
-|---|---|---|---|
-| workspace | espacio de trabajo | espaço de trabalho | 工作区 |
-| task (scheduled) | tarea | tarefa | 任务 |
-| scheduled task | tarea programada | tarefa agendada | 定时任务 |
-| schedule (verb) | programar | agendar | 设置定时 |
-| skill | habilidad | habilidade | 技能 |
-| memory | memoria | memória | 记忆 |
-| connector | conector | conector | 连接器 |
-| helper (sub-agent) | ayudante | ajudante | 助手 |
-| agent | agente | agente | 智能体 |
-| workflow | flujo de trabajo | fluxo de trabalho | 工作流 |
-| provider | proveedor | provedor | 提供商 |
-| model | modelo | modelo | 模型 |
-| chat | chat | chat | 对话 |
-| run (noun) / run (verb) | ejecución / ejecutar | execução / executar | 运行 |
-| action (a tool call) | acción | ação | 操作 |
-| tool | herramienta | ferramenta | 工具 |
-| approval / approve | aprobación / aprobar | aprovação / aprovar | 批准 |
-| allow | permitir | permitir | 允许 |
-| deny | rechazar | negar | 拒绝 |
-| reject (a draft) | rechazar | rejeitar | 驳回 |
-| dismiss | descartar | dispensar | 忽略 |
-| reviewer (safety) | revisor | revisor | 审查器 |
-| trash | papelera | lixeira | 回收站 |
-| delete | eliminar | excluir | 删除 |
-| remove | quitar | remover | 移除 |
-| save | guardar | salvar | 保存 |
-| settings | ajustes | configurações | 设置 |
-| sign in / login (saved) | iniciar sesión / inicio de sesión | entrar / login | 登录 |
-| password | contraseña | senha | 密码 |
-| key (API key) | clave | chave | 密钥 |
-| token | token | token | 令牌 |
-| phone | teléfono | telefone | 手机 |
-| file / folder | archivo / carpeta | arquivo / pasta | 文件 / 文件夹 |
-| tab (browser) | pestaña | aba | 标签页 |
-| terminal | terminal | terminal | 终端 |
-| package (apk) | paquete | pacote | 软件包 |
-| digest | resumen | resumo | 摘要 |
-| event (task trigger) | evento | evento | 事件 |
-| quiet hours | horas de silencio | horário silencioso | 免打扰时段 |
-| reminder | recordatorio | lembrete | 提醒 |
-| receipt (of a run) | recibo | recibo | 回执 |
-| command (shell) | comando | comando | 命令 |
-| snapshot (of files) | instantánea | snapshot | 快照 |
-| failed | con error | com falha | 失败 |
-| preview | vista previa | prévia | 预览 |
-| library | biblioteca | biblioteca | 资料库 |
-| insights | estadísticas | estatísticas | 统计 |
-| take over / hand back (browser) | tomar control / devolver | assumir / devolver | 接管 / 交还 |
-| knowledge graph | grafo de conocimiento | grafo de conhecimento | 知识图谱 |
-| custom (provider) | personalizado | personalizado | 自定义 |
-| backup model | modelo de respaldo | modelo de reserva | 备用模型 |
-| retire / switched off (a model) | retirar / desactivado | desativar / desativado | 停用 / 已停用 |
-| voice mode | modo de voz | modo de voz | 语音模式 |
+| English | Español | Português | 简体中文 | العربية |
+|---|---|---|---|---|
+| workspace | espacio de trabajo | espaço de trabalho | 工作区 | مساحة العمل |
+| task (scheduled) | tarea | tarefa | 任务 | مهمة |
+| scheduled task | tarea programada | tarefa agendada | 定时任务 | مهمة مجدولة |
+| schedule (verb) | programar | agendar | 设置定时 | جدولة |
+| skill | habilidad | habilidade | 技能 | مهارة |
+| memory | memoria | memória | 记忆 | الذاكرة |
+| connector | conector | conector | 连接器 | موصل |
+| helper (sub-agent) | ayudante | ajudante | 助手 | مساعد فرعي |
+| agent | agente | agente | 智能体 | الوكيل |
+| workflow | flujo de trabajo | fluxo de trabalho | 工作流 | سير عمل |
+| provider | proveedor | provedor | 提供商 | مزوّد |
+| model | modelo | modelo | 模型 | نموذج |
+| chat | chat | chat | 对话 | محادثة |
+| run (noun) / run (verb) | ejecución / ejecutar | execução / executar | 运行 | تشغيل / تشغيل |
+| action (a tool call) | acción | ação | 操作 | إجراء |
+| tool | herramienta | ferramenta | 工具 | أداة |
+| approval / approve | aprobación / aprobar | aprovação / aprovar | 批准 | موافقة / الموافقة |
+| allow | permitir | permitir | 允许 | سماح |
+| deny | rechazar | negar | 拒绝 | رفض |
+| reject (a draft) | rechazar | rejeitar | 驳回 | رفض |
+| dismiss | descartar | dispensar | 忽略 | إغلاق / تجاهل |
+| reviewer (safety) | revisor | revisor | 审查器 | مراجع السلامة |
+| trash | papelera | lixeira | 回收站 | سلة المهملات |
+| delete | eliminar | excluir | 删除 | حذف |
+| remove | quitar | remover | 移除 | إزالة |
+| save | guardar | salvar | 保存 | حفظ |
+| settings | ajustes | configurações | 设置 | الإعدادات |
+| sign in / login (saved) | iniciar sesión / inicio de sesión | entrar / login | 登录 | تسجيل الدخول / بيانات الدخول المحفوظة |
+| password | contraseña | senha | 密码 | كلمة المرور |
+| key (API key) | clave | chave | 密钥 | مفتاح |
+| token | token | token | 令牌 | رمز |
+| phone | teléfono | telefone | 手机 | هاتف |
+| file / folder | archivo / carpeta | arquivo / pasta | 文件 / 文件夹 | ملف / مجلد |
+| tab (browser) | pestaña | aba | 标签页 | علامة تبويب |
+| terminal | terminal | terminal | 终端 | الطرفية |
+| package (apk) | paquete | pacote | 软件包 | حزمة |
+| digest | resumen | resumo | 摘要 | الموجز |
+| event (task trigger) | evento | evento | 事件 | حدث |
+| quiet hours | horas de silencio | horário silencioso | 免打扰时段 | ساعات الهدوء |
+| reminder | recordatorio | lembrete | 提醒 | تذكير |
+| receipt (of a run) | recibo | recibo | 回执 | إيصال |
+| command (shell) | comando | comando | 命令 | أمر |
+| snapshot (of files) | instantánea | snapshot | 快照 | لقطة |
+| failed | con error | com falha | 失败 | فشل |
+| preview | vista previa | prévia | 预览 | معاينة |
+| library | biblioteca | biblioteca | 资料库 | المكتبة |
+| insights | estadísticas | estatísticas | 统计 | الإحصاءات |
+| take over / hand back (browser) | tomar control / devolver | assumir / devolver | 接管 / 交还 | تولّي التحكم / إعادة التحكم |
+| knowledge graph | grafo de conocimiento | grafo de conhecimento | 知识图谱 | الرسم المعرفي |
+| custom (provider) | personalizado | personalizado | 自定义 | مخصّص |
+| backup model | modelo de respaldo | modelo de reserva | 备用模型 | نموذج بديل |
+| retire / switched off (a model) | retirar / desactivado | desativar / desativado | 停用 / 已停用 | إيقاف / متوقف |
+| voice mode | modo de voz | modo de voz | 语音模式 | الوضع الصوتي |
 
 Notes:
 
 - Plurals in Spanish and Portuguese copy `other` into `many` where the noun needs no change ("1 000 000 acciones"); fix any `many` that needs "de" ("1 000 000 de acciones") when a string is next reviewed.
+- Arabic: Modern Standard Arabic, short and plain. Buttons are verbal nouns (حفظ، حذف), not commands to a man or a woman. Names, commands, paths and units stay in Latin letters, without the article ال joined to them ("تطبيق Locus"). `commit` and `shell` stay in Latin letters. A path that starts with "/" inside a sentence sits between `\u2066` and `\u2069`, or its slash moves to the other side.
 - Stepper chips and other tight spots may use a shorter word than the table (onboarding: "Espacio" / "Espaço" for the Workspace step).
 - Phrases where English builds a sentence around another string (see the fragments listed in the translation PR) keep the English word order only where the target language allows it.

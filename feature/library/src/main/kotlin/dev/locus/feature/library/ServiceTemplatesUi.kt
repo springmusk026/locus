@@ -393,7 +393,7 @@ internal class RulesForm(initial: Connector.HomeAssistantRules) {
         val lo = decimal(min)
         val hi = decimal(max)
         if (lo == null || hi == null) return null to UiText.Res(R.string.library_rules_range_not_numbers)
-        val entries = extra.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val entries = extra.split(',', '،', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         val rules = Connector.HomeAssistantRules(entries, lo, hi)
         val problem = runCatching { rules.validate() }.exceptionOrNull()?.let { e -> e.message?.let(UiText::Plain) ?: UiText.Res(R.string.library_rules_check_fields) }
         return (if (problem == null) rules else null) to problem

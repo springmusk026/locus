@@ -228,7 +228,7 @@
     <string name="data_service_redirect_elsewhere">يعيد %1$s التوجيه إلى عنوان آخر. لا يتبع Locus عمليات إعادة التوجيه عند إرسال مفتاح: استخدم العنوان الذي يعيد التوجيه إليه.</string>
     <string name="data_service_refused">رفض %1$s المفتاح (HTTP 401). تأكد من أنه نُسخ كاملًا ولم تنتهِ صلاحيته.</string>
     <string name="data_service_forbidden">قَبِل %1$s المفتاح لكنه لا يملك الإذن اللازم لهذا (HTTP 403). تحقق من أذونات المفتاح.</string>
-    <string name="data_service_not_found">لم يُعثر على شيء في هذا العنوان (HTTP 404). تحقق منه، بما في ذلك أي مسار فرعي مثل /miniflux.</string>
+    <string name="data_service_not_found">لم يُعثر على شيء في هذا العنوان (HTTP 404). تحقق منه، بما في ذلك أي مسار فرعي مثل \u2066/miniflux\u2069.</string>
     <string name="data_service_server_error">حدث خطأ لدى %1$s (HTTP %2$d). أعد المحاولة لاحقًا.</string>
     <string name="data_service_http">كانت استجابة %1$s هي HTTP %2$d.</string>
     <string name="data_service_unknown_host">تعذّر العثور على %1$s. تحقق من العنوان، ومن أن هذا الهاتف يمكنه الوصول إليه (الشبكة نفسها أو VPN).</string>

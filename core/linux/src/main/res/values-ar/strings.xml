@@ -87,7 +87,7 @@
     <string name="linux_health_phantom_on_detail">قد يوقف Android 12 والإصدارات الأحدث برامج Linux عندما يكون Locus في الخلفية.</string>
     <string name="linux_health_phantom_on_detail_unknown">قد يوقف Android 12 والإصدارات الأحدث برامج Linux عندما يكون Locus في الخلفية (لا يسمح هذا الهاتف لتطبيق Locus بالتحقق من هذا الإعداد).</string>
     <string name="linux_health_dns_config_title">لم يتم ضبط خادم DNS</string>
-    <string name="linux_health_dns_config_detail">لا يحدّد ملف /etc/resolv.conf في Linux أي خادم أسماء، لذلك لا يستطيع Linux الوصول إلى الإنترنت.</string>
+    <string name="linux_health_dns_config_detail">لا يحدّد ملف \u2066/etc/resolv.conf\u2069 في Linux أي خادم أسماء، لذلك لا يستطيع Linux الوصول إلى الإنترنت.</string>
     <string name="linux_health_network_dns_title">يتعذّر على Linux البحث عن أسماء المواقع</string>
     <string name="linux_health_network_dns_detail">فشل DNS داخل Linux. إذا كان الهاتف متصلًا بالإنترنت، أعد ضبط خوادم DNS الخاصة بنظام Linux.</string>
     <string name="linux_health_network_https_title">يتعذّر الوصول إلى خادم Alpine</string>

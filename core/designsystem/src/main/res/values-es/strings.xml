@@ -565,6 +565,7 @@
     <string name="common_cancel">Cancelar</string>
     <string name="common_ok">Aceptar</string>
     <string name="common_retry">Reintentar</string>
+    <string name="common_install_linux">Instalar Linux</string>
     <string name="common_sentence_join">%1$s %2$s</string>
     <string name="common_try_again">Reintentar</string>
     <string name="common_back">Atrás</string>

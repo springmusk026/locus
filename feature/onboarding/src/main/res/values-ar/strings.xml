@@ -172,9 +172,9 @@
     <string name="onboarding_identity_route_title">هوية الوكيل</string>
     <string name="onboarding_identity_route_save">حفظ</string>
     <string name="onboarding_linux_title">مساحة العمل وLinux</string>
-    <string name="onboarding_linux_body">يحفظ الوكيل ملفاته في مساحة عمل خاصة يمكنك فتحها أيضًا من تطبيق الملفات في هاتفك. وإذا اخترت ذلك، يمكنه أيضًا استخدام نظام Linux صغير (Alpine) لتشغيل الأكواد هناك، في /workspace. لا يلزم وصول الجذر (root). نظام Linux اختياري.</string>
+    <string name="onboarding_linux_body">يحفظ الوكيل ملفاته في مساحة عمل خاصة يمكنك فتحها أيضًا من تطبيق الملفات في هاتفك. وإذا اخترت ذلك، يمكنه أيضًا استخدام نظام Linux صغير (Alpine) لتشغيل الأكواد هناك، في \u2066/workspace\u2069. لا يلزم وصول الجذر (root). نظام Linux اختياري.</string>
     <string name="onboarding_linux_not_installed">غير مثبَّت. لا يُنزَّل إلا إذا اخترت تثبيته أدناه.</string>
-    <string name="onboarding_linux_installed_note">مثبَّت، ومساحة عملك في /workspace</string>
+    <string name="onboarding_linux_installed_note">مثبَّت، ومساحة عملك في \u2066/workspace\u2069</string>
     <string name="onboarding_linux_ready">جاهز</string>
     <string name="onboarding_linux_installing">جارٍ التثبيت</string>
     <string name="onboarding_linux_failed">فشل</string>

@@ -342,6 +342,7 @@ private fun Rules(value: String, label: String, placeholder: String, onChange: (
     OutlinedTextField(
         value,
         { onChange(it.take(1_000)) },
+        textStyle = LocusType.body,
         label = { Text(label) },
         placeholder = { Text(placeholder) },
         minLines = 2,

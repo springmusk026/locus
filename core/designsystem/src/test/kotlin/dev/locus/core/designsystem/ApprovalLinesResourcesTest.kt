@@ -90,6 +90,15 @@ class ApprovalLinesResourcesTest {
     }
 
     @Test
+    fun inArabicEachValueIsIsolatedLineByLine() {
+        val arabic = resources(Locale.forLanguageTag("ar"))
+        assertEquals("تشغيل: \u2068ls\u2069", ApprovalLineText(ApprovalPhrase.RUN_COMMAND, "ls").asString(arabic))
+        assertEquals("تشغيل: \u2068cd app\u2069\n\u2068ls\u2069", ApprovalLineText(ApprovalPhrase.RUN_COMMAND, "cd app\nls").asString(arabic))
+        assertEquals("\u2066+12\u2069", arabic.leftToRight("+12"))
+        assertEquals("+12", english.leftToRight("+12"))
+    }
+
+    @Test
     fun theCardWordsTheLineAndKeepsWhyItAsks() {
         val line = ApprovalLineText(ApprovalPhrase.RUN_COMMAND, "rm -rf build")
         val summary = "Run: rm -rf build\nThis run read a web page, so Locus asks."

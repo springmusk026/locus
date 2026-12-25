@@ -136,7 +136,7 @@
     <string name="tasks_trigger_app_event">اسم الحدث</string>
     <string name="tasks_trigger_app_event_help">إذا تُرك فارغًا، يُقبل أي اسم حدث.</string>
     <string name="tasks_trigger_app_allowed">التطبيقات المسموح لها (اختياري)</string>
-    <string name="tasks_trigger_app_allowed_help">أسماء الحزم، بينها فاصلة لاتينية (,). لا يُحتسب الحدث إلا إذا أفاد Android بالتطبيق الذي أرسله.</string>
+    <string name="tasks_trigger_app_allowed_help">أسماء الحزم، بينها فاصلة. لا يُحتسب الحدث إلا إذا أفاد Android بالتطبيق الذي أرسله.</string>
     <string name="tasks_trigger_app_intent">يرسل التطبيق intent لنشاط (activity) بالإجراء %1$s، والقيمة الإضافية %2$s وفيها اسم الحدث، واختياريًا %3$s وفيها ما حدث.</string>
     <string name="tasks_trigger_gap_title">تشغيل واحد على الأكثر كل</string>
     <string name="tasks_trigger_gap_5m">5 دقائق</string>

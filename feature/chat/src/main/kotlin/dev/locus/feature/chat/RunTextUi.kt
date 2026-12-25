@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.wordList
 import dev.locus.core.ui.providerName
 import android.content.res.Resources
 import dev.locus.core.agent.AgentLoop
@@ -496,7 +497,7 @@ internal fun receiptCompletionCheck(resources: Resources, r: TaskReceipt): Strin
     r.completionCheck?.let { n -> resources.getQuantityString(R.plurals.chat_receipt_completion_items, n, n) }
 
 /** The outside content a task read, each kind in the user's language. */
-internal fun receiptOutside(resources: Resources, r: TaskReceipt): String = r.outsideContent.joinToString(", ") { label ->
+internal fun receiptOutside(resources: Resources, r: TaskReceipt): String = resources.wordList(r.outsideContent.map { label ->
     when (TaskReceipts.OutsideSource.ofLabel(label)) {
         TaskReceipts.OutsideSource.WEB_SEARCH -> resources.getString(R.string.chat_receipt_source_web_search)
         TaskReceipts.OutsideSource.WEB_PAGES -> resources.getString(R.string.chat_receipt_source_web_pages)
@@ -512,7 +513,7 @@ internal fun receiptOutside(resources: Resources, r: TaskReceipt): String = r.ou
         TaskReceipts.OutsideSource.EARLIER_CHATS -> resources.getString(R.string.chat_receipt_source_earlier_chats)
         null -> label
     }
-}
+})
 
 /**
  * The receipt in one line ([TaskReceipts.summary]) in the user's language:

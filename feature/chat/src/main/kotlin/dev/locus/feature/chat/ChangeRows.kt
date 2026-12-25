@@ -20,6 +20,7 @@ import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.diff
+import dev.locus.core.designsystem.leftToRight
 import dev.locus.core.designsystem.relativeTime
 import dev.locus.core.model.ConnectedFolders
 
@@ -183,12 +184,12 @@ private fun changeSubtitle(text: ChangeRowText): AnnotatedString {
         withStyle(SpanStyle(color = tagColor)) { append(unbreakable(changeTagLabel(resources, text.tag))) }
         text.counts?.let { (added, removed) ->
             append(SEPARATOR)
-            if (added > 0) withStyle(SpanStyle(color = colors.added)) { append("+${formatCount(added)}") }
+            if (added > 0) withStyle(SpanStyle(color = colors.added)) { append(resources.leftToRight("+${formatCount(added)}")) }
             if (added > 0 && removed > 0) append(unbreakable(" "))
-            if (removed > 0) withStyle(SpanStyle(color = colors.removed)) { append("−${formatCount(removed)}") }
+            if (removed > 0) withStyle(SpanStyle(color = colors.removed)) { append(resources.leftToRight("−${formatCount(removed)}")) }
         }
         text.words?.let { append(SEPARATOR); append(unbreakable(it)) }
-        text.folder?.let { append(SEPARATOR); append(it) }
+        text.folder?.let { append(SEPARATOR); append(resources.leftToRight(it)) }
     }
 }
 

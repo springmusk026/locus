@@ -253,7 +253,7 @@
     <string name="ui_workflow_type_choice">اختيار من قائمة</string>
     <string name="ui_workflow_required">مطلوب</string>
     <string name="ui_workflow_default">القيمة الافتراضية</string>
-    <string name="ui_workflow_options">الخيارات، بينها فاصلة لاتينية (,)</string>
+    <string name="ui_workflow_options">الخيارات، بينها فاصلة</string>
     <string name="ui_workflow_run">تشغيل</string>
     <string name="ui_workflow_choose">اختيار</string>
     <string name="ui_workflow_optional">%1$s (اختياري)</string>
@@ -736,7 +736,7 @@
     <string name="ui_research_outside">كل ما يقرؤه يُعد محتوى خارجيًا. إرسال أي شيء خارج هاتفك أو تغييره يطلب موافقتك أولًا، وكذلك فتح موقع لم تذكره.</string>
 
     <!-- Catalogue names that are words (CatalogRes.PRESET_NAME, MCP_NAME), and the descriptions Locus writes for connectors the user adds; the saved English stays -->
-    <string name="ui_catalog_preset_on_device_name">على هذا الهاتف (Gemma 4، بدون إنترنت)</string>
+    <string name="ui_catalog_preset_on_device_name">على الهاتف (Gemma 4، بلا إنترنت)</string>
     <string name="ui_catalog_preset_on_this_phone_name">على هذا الهاتف</string>
     <string name="ui_catalog_preset_chatgpt_name">ChatGPT (اشتراكك)</string>
     <string name="ui_catalog_preset_ollama_name">Ollama (شبكتك)</string>

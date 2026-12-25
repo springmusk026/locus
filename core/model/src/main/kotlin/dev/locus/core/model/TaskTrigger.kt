@@ -133,7 +133,7 @@ data class TaskTrigger(
         fun fromJson(value: String?): TaskTrigger? = value?.takeIf { it.isNotBlank() }?.let { runCatching { json.decodeFromString(serializer(), it) }.getOrNull() }
 
         /** "a,b c" as package names, in order, without duplicates. */
-        fun parseApps(text: String): List<String> = text.split(',', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        fun parseApps(text: String): List<String> = text.split(',', '،', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
     }
 }
 

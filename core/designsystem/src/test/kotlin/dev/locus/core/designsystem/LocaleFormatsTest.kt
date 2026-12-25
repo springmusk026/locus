@@ -57,11 +57,13 @@ class LocaleFormatsTest {
     }
 
     @Test
-    fun `Arabic has its own words, and a dollar amount keeps its sign beside its letters`() {
+    fun `Arabic has its own words, and money reads left to right`() {
         val ar = Locale.forLanguageTag("ar")
         assertTrue("نوفمبر" in date(DateSkeleton.DAY_MONTH, ar), date(DateSkeleton.DAY_MONTH, ar))
         val amount = usdAmount(ar, 0.25)
-        assertTrue("\u2066US$\u2069" in amount, amount)
+        assertTrue(amount.startsWith("\u2066$") && amount.endsWith("\u2069"), amount)
+        assertTrue(moneyAmount(ar, 110.0, "CNY").startsWith("\u2066CN¥"), moneyAmount(ar, 110.0, "CNY"))
+        assertEquals("¥120", moneyAmount(Locale.US, 120.0, "JPY"))
         assertTrue("0.25" in amount.withAsciiNumber(), amount)
         assertFalse('\u2066' in usdAmount(es, 0.25))
     }
