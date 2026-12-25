@@ -7,17 +7,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -35,6 +40,7 @@ import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.WrappingStatusLine
 import dev.locus.core.designsystem.joinSentences
 import dev.locus.core.designsystem.rememberLocalNetworkGate
 import dev.locus.core.designsystem.retirementFactText
@@ -92,9 +98,11 @@ internal fun LazyListScope.ownVoiceSection(own: OwnVoice, ui: OwnVoiceUi, onChan
         }
     }
     if (!own.on) return
-    ui.retirement?.let { status -> item { OwnVoiceRetirement(status, own.model, onUsePhone = { onChange { it.copy(on = false) } }) } }
-    item { SectionLabel(stringResource(R.string.settings_voice_own_provider), SectionPadding) }
-    item {
+    // The warning comes and goes while the model's name is typed, so from here on the items have keys: without them the
+    // field would be another item then, and lose the focus and the keyboard in the middle of a word.
+    ui.retirement?.let { status -> item(key = "own-voice-retirement") { OwnVoiceRetirement(status, own.model, onUsePhone = { onChange { it.copy(on = false) } }) } }
+    item(key = "own-voice-provider-title") { SectionLabel(stringResource(R.string.settings_voice_own_provider), SectionPadding) }
+    item(key = "own-voice-providers") {
         CardGroup {
             ui.providers.forEach { p ->
                 RadioRow(
@@ -106,9 +114,9 @@ internal fun LazyListScope.ownVoiceSection(own: OwnVoice, ui: OwnVoiceUi, onChan
             AddRow(stringResource(R.string.settings_voice_own_add), onClick = ui.onOpenModels)
         }
     }
-    item { SectionNote(stringResource(R.string.settings_voice_own_provider_note), NotePadding) }
-    item { VoiceDetails(own, ui, onChange) }
-    item { SectionNote(stringResource(R.string.settings_voice_own_note), NotePadding) }
+    item(key = "own-voice-provider-note") { SectionNote(stringResource(R.string.settings_voice_own_provider_note), NotePadding) }
+    item(key = "own-voice-details") { VoiceDetails(own, ui, onChange) }
+    item(key = "own-voice-note") { SectionNote(stringResource(R.string.settings_voice_own_note), NotePadding) }
 }
 
 /** The speech model is being retired or was switched off, and what to use instead: the phone's voice with a tap, or another provider below. */
@@ -119,7 +127,7 @@ private fun OwnVoiceRetirement(status: RetirementStatus, model: String, onUsePho
     Banner(
         joinSentences(listOf(fact, stringResource(R.string.settings_voice_own_retirement_instead))),
         Tone.Caution,
-        // It can appear while the model's name is typed further down.
+        // It can appear when a provider is chosen below; while the model is typed, [TypedModelRetirement] is the one in view.
         Modifier.fillMaxWidth().padding(top = Spacing.sm).semantics { liveRegion = LiveRegionMode.Polite },
         actionsBelow = true,
     ) { TextButton(onClick = onUsePhone) { Text(stringResource(R.string.settings_voice_own_use_phone)) } }
@@ -131,27 +139,54 @@ private fun VoiceDetails(own: OwnVoice, ui: OwnVoiceUi, onChange: ((OwnVoice) ->
     var model by remember { mutableStateOf(own.model) }
     var voice by remember { mutableStateOf(own.voice) }
     Column(Modifier.padding(top = Spacing.md, bottom = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-        NameField(model, R.string.settings_voice_own_model, R.string.settings_voice_own_model_note) { text ->
-            model = text
-            onChange { it.copy(model = text.trim()) }
+        var typing by remember { mutableStateOf(false) }
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            NameField(
+                model, R.string.settings_voice_own_model, R.string.settings_voice_own_model_note,
+                onChange = { text ->
+                    model = text
+                    onChange { it.copy(model = text.trim()) }
+                },
+                modifier = Modifier.onFocusChanged { typing = it.isFocused },
+            )
+            ui.retirement?.let { TypedModelRetirement(it, own.model, typing) }
         }
-        NameField(voice, R.string.settings_voice_own_name, R.string.settings_voice_own_name_note) { text ->
+        NameField(voice, R.string.settings_voice_own_name, R.string.settings_voice_own_name_note, onChange = { text ->
             voice = text
             onChange { it.copy(voice = text.trim()) }
-        }
+        })
         SampleButton(own, ui)
     }
 }
 
+/** What [OwnVoiceRetirement] says of [model], short and at its field: the banner is usually out of view while [typing]. */
 @Composable
-private fun NameField(value: String, label: Int, note: Int, onChange: (String) -> Unit) {
+private fun TypedModelRetirement(status: RetirementStatus, model: String, typing: Boolean) {
+    val view = remember { BringIntoViewRequester() }
+    // Not on opening the page: it would scroll there by itself.
+    LaunchedEffect(Unit) {
+        if (!typing) return@LaunchedEffect
+        withFrameNanos {} // Its place is known once it has been laid out.
+        view.bringIntoView()
+    }
+    WrappingStatusLine(
+        retirementFactText(LocalResources.current, status, model.trim()),
+        Tone.Caution,
+        Modifier.padding(horizontal = Spacing.lg).bringIntoViewRequester(view)
+            .semantics(mergeDescendants = true) { if (typing) liveRegion = LiveRegionMode.Polite },
+        maxLines = Int.MAX_VALUE,
+    )
+}
+
+@Composable
+private fun NameField(value: String, label: Int, note: Int, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
     OutlinedTextField(
         value, onChange,
         label = { Text(stringResource(label)) },
         supportingText = { Text(stringResource(note)) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     )
 }
 

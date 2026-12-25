@@ -213,7 +213,7 @@ When a piece fails, the phone's voice says it and the rest. One message says why
 
 #### When the speech model is switched off
 
-OpenAI's three speech models go on 2027-01-06, and it has no other for this format ([model retirements](model-retirements.md)). Settings → Voice says so under the voice choice, before and after the day, and offers the phone's voice; the other providers are listed below it. Only OpenAI's own address counts, so a server of the user's own that serves a `tts-1` has no warning.
+OpenAI's three speech models go on 2027-01-06, and it has no other for this format ([model retirements](model-retirements.md)). Settings → Voice says so under the voice choice, before and after the day, and offers the phone's voice; the other providers are listed below it. The model's own field says the short form too, because the banner is usually out of view while an ID is typed; the banner coming or going never takes the focus from the field. Only OpenAI's own address counts, so a server of the user's own that serves a `tts-1` has no warning.
 
 From that day a request that answers "no such model" is `SpeechProblem.RETIRED`: the phone's voice says that piece and the rest, one message says the provider switched the model off and where to change it, and the model isn't asked for again until Locus restarts, in any chat. The message is shown once while Locus runs, not once per chat. While OpenAI still answers after the day, the voice goes on.
 
