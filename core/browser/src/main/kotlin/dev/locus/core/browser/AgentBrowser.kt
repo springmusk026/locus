@@ -145,15 +145,29 @@ class AgentBrowser @Inject constructor(
     /** browser_upload's files, read after the approval through the workspace (#597). Made at the first upload, which clears copies an earlier run left. */
     private val uploads by lazy { UploadSources(workspace, java.io.File(appContext.cacheDir, "browser-uploads")) }
 
+    private val downloadFolder = DownloadFolder(workspace)
+
     /** "Save this login?" after the user signed in themselves; null when there's nothing to ask. */
     private val offer = MutableStateFlow<LoginOffer?>(null)
     val loginOffer: StateFlow<LoginOffer?> = offer.asStateFlow()
 
-    /** The user saved the offered login, with the username as they left it in the sheet. */
-    suspend fun saveOffer(username: String) {
-        val o = offer.value ?: return
-        offer.value = null
-        logins.save(o.origin, username.trim(), o.password)
+    /**
+     * The user saved the offered login, with the username as they left it in the sheet. The offer goes once the login
+     * is stored; when that fails it stays, marked [LoginOffer.saveFailed], so they can try again or dismiss it.
+     * Whether it was stored.
+     */
+    suspend fun saveOffer(username: String): Boolean {
+        val o = offer.value ?: return false
+        val saved = try {
+            logins.save(o.origin, username.trim(), o.password)
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+        offer.update { if (it?.isSame(o) != true) it else if (saved) null else it.failed(username) }
+        return saved
     }
 
     /** "Not now": the typed password is dropped. */
@@ -173,7 +187,7 @@ class AgentBrowser @Inject constructor(
         offer.value = o
         io.launch {
             delay(LoginCapture.TTL_MS)
-            offer.compareAndSet(o, null)
+            offer.update { if (it?.isSame(o) == true) null else it }
         }
     }
 
@@ -341,6 +355,9 @@ class AgentBrowser @Inject constructor(
 
     private val refusalIds = java.util.concurrent.atomic.AtomicLong()
 
+    /** Tells apart the page's jobs of two blob downloads started in the same millisecond. */
+    private val blobIds = java.util.concurrent.atomic.AtomicLong()
+
     /** For work after a session's running call ([clearData]). */
     // Lazy: Dispatchers.Main doesn't exist in JVM tests that build the app graph, and only clearData needs it.
     private val main by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
@@ -373,6 +390,9 @@ class AgentBrowser @Inject constructor(
         val loginSecret = PageReply.newSecret()
         var hasPage = false
         var pageLoad: CompletableDeferred<Unit>? = null
+
+        /** The history entry [pageLoad] goes to, until a page starts loading for it ([PageLoads.withinPage]). */
+        var awaitedEntry: String? = null
 
         /** Why the last main-frame load failed, set by the WebViewClient during a navigation. */
         var loadError: String? = null
@@ -543,13 +563,17 @@ class AgentBrowser @Inject constructor(
     suspend fun back(): Boolean = action {
         val view = ensure()
         if (!view.canGoBack()) return@action false
-        navigate { it.goBack() }
+        val entries = view.copyBackForwardList()
+        val before = entries.getItemAtIndex(entries.currentIndex - 1)?.url
+        navigate(toEntry = before) { it.goBack() }
         true
     }
 
-    private suspend fun Session.navigate(start: (WebView) -> Unit) {
+    /** [toEntry]: the history entry's address when going to one, which may be within the page that is open. */
+    private suspend fun Session.navigate(toEntry: String? = null, start: (WebView) -> Unit) {
         val tab = activeTab()
         tab.loadError = null
+        tab.awaitedEntry = toEntry
         val load = CompletableDeferred<Unit>().also { tab.pageLoad = it }
         val downloads = downloadsStarted
         start(ensure())
@@ -557,6 +581,7 @@ class AgentBrowser @Inject constructor(
         // page, so stop waiting for the load when either happens.
         withTimeoutOrNull(NAVIGATION_TIMEOUT_MS) { while (!load.isCompleted && dialog == null && downloadsStarted == downloads) delay(50) }
         // Reloaded in a fresh WebView meanwhile (another tab's page hung): not the page it asked for.
+        tab.awaitedEntry = null
         PageLoads.check(load)
         tab.loadError?.let { throw ToolException(it) }
         if (tab.hasPage) orDialog { settle() }
@@ -1237,10 +1262,7 @@ class AgentBrowser @Inject constructor(
         var written = 0L
         io.launch {
             val result = runCatching {
-                // The folder is made, and the file opened, without following a link (Workspace.write).
-                val dir = workspace.resolve(Transfers.DOWNLOAD_DIR)
-                val file = File(dir, Transfers.unique(name) { dev.locus.core.model.FileTrees.exists(File(dir, it)) })
-                try {
+                downloadFolder.save(name) { file ->
                     when {
                         url.startsWith("data:") -> {
                             val bytes = Transfers.decodeDataUrl(url)?.first ?: throw IOException("it isn't valid data")
@@ -1249,11 +1271,7 @@ class AgentBrowser @Inject constructor(
                         url.startsWith("blob:") -> readBlob(tab, url, file)
                         else -> fetchTo(url, userAgent, { hop -> cookieManager.getCookie(hop) }, referer, file)
                     }
-                } catch (e: Exception) {
-                    file.delete()
-                    throw e
                 }
-                file
             }
             written = result.getOrNull()?.length() ?: 0L
             withContext(Dispatchers.Main) {
@@ -1290,7 +1308,7 @@ class AgentBrowser @Inject constructor(
     /** blob: URLs only exist inside the page that made them, so the page reads them for us. */
     private suspend fun readBlob(tab: Tab, url: String, file: File) {
         val s = tab.session
-        val id = "dl${SystemClock.uptimeMillis()}"
+        val id = "dl${SystemClock.uptimeMillis()}x${blobIds.incrementAndGet()}"
         withContext(Dispatchers.Main) { s.js("__locus.readBlob(${quote(url)}, ${quote(id)})", tab) }
         var length = -1
         withTimeoutOrNull(BLOB_WAIT_MS) {
@@ -1799,7 +1817,12 @@ class AgentBrowser @Inject constructor(
                 if (request.isForMainFrame) s.event(LoadErrors.httpStatus(request.url.toString(), response.statusCode, response.reasonPhrase.orEmpty()))
             }
 
+            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                if (PageLoads.withinPage(tab.awaitedEntry, url)) tab.pageLoad?.complete(Unit)
+            }
+
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                tab.awaitedEntry = null
                 tab.logs.clear()
                 tab.shownError = null
                 tab.hasPage = true

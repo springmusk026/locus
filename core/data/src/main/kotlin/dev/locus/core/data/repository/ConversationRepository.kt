@@ -28,6 +28,9 @@ import dev.locus.core.model.Conversation
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.Role
+import dev.locus.core.model.takeWhole
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -35,6 +38,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.util.UUID
@@ -289,7 +293,7 @@ class ConversationRepository @Inject constructor(
         runCatching {
             val conversation = conversations.get(conversationId)
             if (conversation != null && conversation.title == "New chat") {
-                conversations.rename(conversationId, text.lineSequence().first().take(60).ifBlank { attachments.firstOrNull()?.name ?: "New chat" })
+                conversations.rename(conversationId, text.lineSequence().first().takeWhole(60).ifBlank { attachments.firstOrNull()?.name ?: "New chat" })
             }
             if (!ownRun && conversation?.runOfTaskId != null) conversations.detachRun(conversationId)
         }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
@@ -357,20 +361,23 @@ class ConversationRepository @Inject constructor(
         val now = System.currentTimeMillis()
         val id = UUID.randomUUID().toString()
         val copies = MessageTree.forkCopies(path, upTo, inclusive, id) { UUID.randomUUID().toString() }
-        conversations.upsert(
+        // Forked mid-step: answer calls that have no result yet, as recovery would, so the new chat can continue.
+        val missing = dev.locus.core.agent.recoverTranscript(copies).missingResults
+        val answer = if (missing.isEmpty()) null else Message(UUID.randomUUID().toString(), id, Role.TOOL, missing, now)
+        val rows = copies.mapIndexed { i, copy -> copy.toEntity(parentId = copies.getOrNull(i - 1)?.id, copiedFrom = path[i].id) } +
+            listOfNotNull(answer?.toEntity(parentId = copies.lastOrNull()?.id))
+        // In one transaction: a stop in between leaves no chat without its messages.
+        messages.saveNewChat(
             source.copy(
                 id = id, title = forkTitle(source.title), createdAt = now, updatedAt = now, pinned = false, runOfTaskId = null,
                 // A copy of a temporary chat is temporary too: its prompt has no memory and it says so.
                 parentConversationId = null, parentCallId = null, agentType = null, agentStatus = null, hidden = source.hidden && source.parentConversationId == null,
-                activeLeafId = copies.lastOrNull()?.id,
+                activeLeafId = rows.lastOrNull()?.id,
             ),
+            rows,
         )
-        messages.insertAll(copies.mapIndexed { i, copy -> copy.toEntity(parentId = copies.getOrNull(i - 1)?.id, copiedFrom = path[i].id) })
         // The copy uses the backup models the source may (docs/design/fallbacks.md, "Per project and chat").
         settings.copyChatBackupUse(conversationId, id)
-        // Forked mid-step: answer calls that have no result yet, as recovery would, so the new chat can continue.
-        val missing = dev.locus.core.agent.recoverTranscript(copies).missingResults
-        if (missing.isNotEmpty()) append(Message(UUID.randomUUID().toString(), id, Role.TOOL, missing, now))
         return conversations.get(id)?.toModel()
     }
 
@@ -410,8 +417,6 @@ class ConversationRepository @Inject constructor(
     suspend fun helpers(parentConversationId: String): List<Conversation> = conversations.children(parentConversationId).map { it.toModel() }
 
     fun observeHelperByCall(parentCallId: String): Flow<Conversation?> = conversations.observeByParentCall(parentCallId).map { it?.toModel() }
-
-    suspend fun helperByCall(parentCallId: String): Conversation? = conversations.byParentCall(parentCallId)?.toModel()
 
     suspend fun helpersWithStatus(status: dev.locus.core.model.SubagentStatus): List<Conversation> =
         conversations.helpersWithStatus(status.wire).map { it.toModel() }
@@ -602,16 +607,24 @@ class ConversationRepository @Inject constructor(
         if (dao == null || longest == null) return hits
         val found = hits.mapTo(HashSet()) { it.conversation.id }
         val chats = listed.first().associateBy { it.id }
-        val byTranscript = dao.searchText(longest.lowercase(java.util.Locale.ROOT), TRANSCRIPT_CANDIDATES)
-            .mapNotNull { id ->
-                val chat = chats[id]?.takeIf { id !in found } ?: return@mapNotNull null
-                // One that can't be read whole or decoded is left out, not shown as empty.
-                val row = runCatching { dao.load(id) }.onFailure { if (it !is IllegalStateException) throw it }.getOrNull() ?: return@mapNotNull null
-                val items = dev.locus.core.data.acp.ExternalTranscript.read(row.transcript)?.items ?: return@mapNotNull null
-                if (!parsed.matchesTitle(transcriptText(items))) return@mapNotNull null
-                ChatSearchHit(chat, dev.locus.core.data.search.TranscriptSnippet.find(items, parsed, chat.updatedAt, snippetTokens.coerceIn(1, 64)))
+        val candidates = dao.searchText(longest.lowercase(java.util.Locale.ROOT), TRANSCRIPT_CANDIDATES).mapNotNull { id -> chats[id]?.takeIf { id !in found } }
+        val byTranscript = mutableListOf<ChatSearchHit>()
+        // Newest first, so [limit] matches are enough. Long transcripts take a while to decode: never on the caller's thread.
+        withContext(Dispatchers.Default) {
+            for (chat in candidates) {
+                ensureActive()
+                transcriptHit(dao, chat, parsed, snippetTokens)?.let(byTranscript::add)
+                if (byTranscript.size >= limit) break
             }
+        }
         return (hits + byTranscript).sortedByDescending { it.at }.take(limit)
+    }
+
+    /** [chat]'s hit for [query] in its transcript, or null. One that can't be read whole or decoded is left out, not shown as empty. */
+    private suspend fun transcriptHit(dao: dev.locus.core.database.ExternalAgentChatDao, chat: Conversation, query: dev.locus.core.data.search.SearchQuery, tokens: Int): ChatSearchHit? {
+        val row = runCatching { dao.load(chat.id) }.onFailure { if (it !is IllegalStateException || it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+        val items = row?.let { dev.locus.core.data.acp.ExternalTranscript.read(it.transcript)?.items }?.takeIf { query.matchesTitle(transcriptText(it)) }
+        return items?.let { ChatSearchHit(chat, dev.locus.core.data.search.TranscriptSnippet.find(it, query, chat.updatedAt, tokens.coerceIn(1, MAX_SNIPPET_TOKENS))) }
     }
 
     /** What an agent chat's transcript says, the user's and the agent's words, for [searchListed]. */
@@ -795,9 +808,12 @@ class ConversationRepository @Inject constructor(
         fun forkTitle(title: String): String {
             val base = title.removeSuffix(FORK_SUFFIX).trim()
             if (base.length <= FORK_TITLE_MAX) return base + FORK_SUFFIX
-            val cut = base.take(FORK_TITLE_MAX).substringBeforeLast(' ').ifBlank { base.take(FORK_TITLE_MAX) }
+            val cut = base.takeWhole(FORK_TITLE_MAX).substringBeforeLast(' ').ifBlank { base.takeWhole(FORK_TITLE_MAX) }
             return cut.trimEnd(' ', ',', '.', ';', ':', '-') + "…" + FORK_SUFFIX
         }
+
+        /** FTS5 `snippet()` takes at most this many. */
+        private const val MAX_SNIPPET_TOKENS = 64
 
         private const val FORK_TITLE_MAX = 40
 

@@ -115,7 +115,7 @@ class GgufTransfer(private val http: ModelHttp) {
             // On a 200 the old .part is written over from its start: its bytes count as free (#588).
             val free = freeBytes() + (start - have)
             if (free < need) {
-                throw DownloadException("Not enough free storage: the download needs ${gb(need)} GB more and ${gb(free)} GB is free.", retryable = false)
+                throw DownloadException("Not enough free storage: the download needs ${gb(need)} GB more and ${gb(free)} GB is free.", autoRetry = false)
             }
             val input = r.body
             openPart(part, have).use { out ->
@@ -133,12 +133,12 @@ class GgufTransfer(private val http: ModelHttp) {
                     try {
                         while (bb.hasRemaining()) out.write(bb)
                     } catch (e: IOException) {
-                        throw DownloadException("Couldn't write the download: ${e.message}", retryable = false)
+                        throw DownloadException("Couldn't write the download: ${e.message}", autoRetry = false)
                     }
                     have += n
                     if (have - lastCheck >= SPACE_CHECK_EVERY) {
                         lastCheck = have
-                        if (freeBytes() < STORAGE_MARGIN / 2) throw DownloadException("The phone ran out of storage. Free some space and resume.", retryable = false)
+                        if (freeBytes() < STORAGE_MARGIN / 2) throw DownloadException("The phone ran out of storage. Free some space and resume.", autoRetry = false)
                     }
                     if (have - reported >= REPORT_EVERY) {
                         reported = have
@@ -148,8 +148,8 @@ class GgufTransfer(private val http: ModelHttp) {
                 try {
                     out.force(false)
                 } catch (e: IOException) {
-                    // The last bytes didn't reach the disk (it's full): not something a retry fixes.
-                    throw DownloadException("Couldn't write the download: ${e.message}", retryable = false, cause = e)
+                    // The last bytes didn't reach the disk (it's full): resuming works once there is room, but only the user can make it.
+                    throw DownloadException("Couldn't write the download: ${e.message}", autoRetry = false, cause = e)
                 }
                 onProgress(have, limit)
             }
@@ -182,7 +182,7 @@ class GgufTransfer(private val http: ModelHttp) {
         } catch (e: DownloadException) {
             throw e
         } catch (e: IOException) {
-            throw DownloadException("Couldn't open the download file: ${e.message}", retryable = false)
+            throw DownloadException("Couldn't open the download file: ${e.message}", autoRetry = false)
         }
     }
 

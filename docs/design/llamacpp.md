@@ -626,7 +626,8 @@ counted in a `<id>.failures` file (`TransientFailures`), not by WorkManager's `r
 also counts the times Android stopped the job (Wi-Fi lost); a success, a final failure or the user
 starting the download again resets the count. What trying again can't
 fix fails at once with its reason: a `404`/`410`, a gated repo, another `4xx`, too little storage, a
-file that isn't a usable GGUF. A checksum mismatch deletes the file and offers Retry, but doesn't
+file that isn't a usable GGUF. When storage runs out on the way, what was downloaded stays and the row
+offers Resume. A checksum mismatch deletes the file and offers Retry, but doesn't
 download gigabytes again by itself. Cancelling the job (Pause) closes the connection, which OkHttp
 reports as an I/O error; `ModelHttp` checks for cancellation first, so a pause stays a pause and
 never turns into "Download failed", and an error the transfer reports while the job is being

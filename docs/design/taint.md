@@ -383,6 +383,10 @@ One of the user's own chats counts for what it had read itself, by the rule for 
 - It had read only the workspace's own output, or it's shown with `include_tool_results`: marked too, with a note that says so, and like that output it doesn't count for remembered approvals or for commands that reach the network (`Taint.isLocalResult`).
 - It had read nothing: unmarked. So are a list of recent chats and a chat found by its title alone, as in a new chat's `<recent_chats>`.
 
+## Chat titles
+
+Titles are the user's to give, and later chats see them as plain text (`<recent_chats>`, the list of recent chats). The automatic title of a chat that has read outside content (`QuotedReplies.originOf`) is made from the user's own messages only (`TitleAndSuggestions`). Test: `AfterTurnJobsTest`.
+
 ## What the Activity log shows
 
 The audit log stores a call's arguments as the model sent them. The Activity screen shows them through `AuditRedactor` (`ActivityRepository.observe`), and so does every label built from them. It reuses `SecretScrubber` (the vault's values and the credential patterns of the "What was sent" viewer) and adds what arguments carry: values under secret-shaped keys (`Authorization`, `Cookie`, `password`, `api_key`, `*token*`, `*secret*`), form fields named or labelled as a password, card or one-time code, the password in `scheme://user:password@host`, and secret-looking query values (`token`, `key`, `sig`, `code`, …). Each is replaced by a label of its kind, such as `[redacted: Authorization header]` or `[redacted: saved secret]`. The stored rows and what the model gets are unchanged. Activity has no export of its own; chat exports already redact tool labels (`ChatExport`).

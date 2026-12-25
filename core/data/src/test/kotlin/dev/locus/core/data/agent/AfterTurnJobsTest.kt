@@ -1,8 +1,11 @@
 package dev.locus.core.data.agent
 
+import dev.locus.core.agent.UntrustedContent
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.MemoryApproval
+import dev.locus.core.model.Message
 import dev.locus.core.model.Part
+import dev.locus.core.model.Role
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.TestGraph
@@ -124,6 +127,20 @@ class AfterTurnJobsTest {
         assertEquals(listOf(HelperModel.suggestionsPrompt(HelperModel.excerpt(history, turns = 6, perMessage = 600), settings)), messages(ideas).flatMap(::textsOf).filter { it.length > 20 })
         assertEquals(1, f.usage("title").size)
         assertEquals(1, f.usage("suggestions").size)
+    }
+
+    @Test
+    fun `a chat that read outside content is titled from the user's own words`() = runTest {
+        val f = fixture(settings.copy(autoTitle = true))
+        f.graph.conversations.append(
+            Message("t0", f.chat, Role.TOOL, listOf(Part.ToolResult("c0", "web_fetch", UntrustedContent.wrap("page", UntrustedContent.note("from the web")))), 1),
+        )
+        f.graph.replies(ScriptedProvider.text("The page says blue."), ScriptedProvider.text("Fence colours"))
+        f.turn("Which colour does the page suggest?")
+        f.graph.conversations.observe(f.chat).first { it?.title == "Fence colours" }
+        val prompt = textsOf(f.graph.bodies()[1]["messages"]!!).joinToString()
+        assertTrue("Which colour does the page suggest?" in prompt)
+        assertFalse("The page says blue." in prompt, prompt)
     }
 
     /** A reply the provider cut off at its output limit (Chat Completions `finish_reason: "length"`). */

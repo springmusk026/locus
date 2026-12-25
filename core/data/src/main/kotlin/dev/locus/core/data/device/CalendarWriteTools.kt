@@ -17,6 +17,7 @@ import dev.locus.core.model.PhoneSettings
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
+import dev.locus.core.model.takeWhole
 import kotlinx.serialization.json.JsonObject
 import java.time.Instant
 import java.time.LocalDate
@@ -108,6 +109,16 @@ interface CalendarChoice {
     suspend fun save(calendar: WritableCalendar)
 }
 
+/**
+ * The calendar picked in Settings → Phone among the phone's [calendars], or null when it isn't there. Ids are the
+ * phone's own small numbers and the choice travels in backups, so an id counts only with the name and account it was
+ * picked with; a calendar with that name and account under another id is the same one on a new phone.
+ */
+fun PhoneSettings.pickedFrom(calendars: List<WritableCalendar>): WritableCalendar? {
+    val same = calendars.filter { it.name == calendarName && it.account == calendarAccount }
+    return if (calendarId == null) null else same.firstOrNull { it.id == calendarId } ?: same.singleOrNull()
+}
+
 /** The calendar write tools (docs/design/phone-integrations.md). */
 fun calendarWriteTools(
     phone: PhoneIntegrations,
@@ -141,16 +152,19 @@ internal class CalendarWriter(
 
     /**
      * The calendar Locus may change: the one picked in Settings → Phone, else the phone's primary writable
-     * calendar, which is then saved as the choice. Throws with the reason when there's none.
+     * calendar, which is then saved as the choice. A picked one that has another id on this phone ([pickedFrom]) is
+     * saved again with it. Throws with the reason when there's none.
      */
     suspend fun target(): WritableCalendar {
         val calendars = data.writableCalendars()
         val picked = choice.current()
         picked.calendarId?.let { id ->
-            return calendars.firstOrNull { it.id == id } ?: throw ToolException(
-                "The calendar picked in Settings → Phone (“${picked.calendarName.ifBlank { "#$id" }}”) is gone or can't be changed now. " +
-                    "Ask the user to pick another one there.",
+            val found = picked.pickedFrom(calendars) ?: throw ToolException(
+                "The calendar picked in Settings → Phone (“${picked.calendarName.ifBlank { "#$id" }}”) is gone, was renamed or can't be changed now. " +
+                    "Ask the user to pick one there again.",
             )
+            if (found.id != id) choice.save(found)
+            return found
         }
         val first = calendars.firstOrNull { it.primary } ?: calendars.firstOrNull()
             ?: throw ToolException("No calendar on this phone can be changed (each one is read-only or not synced). Use device_calendar_event to let the user add it in their calendar app.")
@@ -247,7 +261,7 @@ internal class CalendarCreate(private val w: CalendarWriter) : Tool {
         val rrule = args.str("recurrence")?.takeIf { it.isNotBlank() }?.let(Recurrence::normalize).orEmpty()
         val reminder = args.int("reminder_minutes")?.also { if (it !in 0..MAX_REMINDER) throw ToolException("reminder_minutes must be 0–$MAX_REMINDER.") }
         return NewEvent(
-            title = title.take(MAX_TITLE),
+            title = title.takeWhole(MAX_TITLE),
             start = times.start,
             end = times.end,
             allDay = times.allDay,
@@ -339,15 +353,14 @@ internal class CalendarUpdate(private val w: CalendarWriter) : Tool {
         val times = if (start != null) {
             val allDay = args.bool("all_day") ?: event.allDay
             // Without an end or a length, the event keeps its length.
-            val minutes = args.int("duration_minutes") ?: if (args.str("end").isNullOrBlank()) ((event.end - event.start) / 60_000).toInt().coerceAtLeast(1) else null
-            parseTimes(start, args.str("end"), if (allDay && args.str("end").isNullOrBlank()) null else minutes, allDay, w.zone(), w.now())
+            parseTimes(start, args.str("end"), args.int("duration_minutes"), allDay, w.zone(), w.now(), keepMillis = event.end - event.start)
         } else if (!args.str("end").isNullOrBlank()) {
             throw ToolException("Give start with end, even when only the end changes.")
         } else null
         val rrule = args.str("recurrence")?.let { if (it.isBlank()) throw ToolException("recurrence can't be emptied here; ask the user to change it in their calendar app.") else Recurrence.normalize(it) }
         if (rrule != null && !event.recurring) throw ToolException("Locus doesn't turn a one-off event into a repeating one; create a new repeating event instead.")
         return EventChange(
-            title = args.str("title")?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_TITLE),
+            title = args.str("title")?.trim()?.takeIf { it.isNotEmpty() }?.takeWhole(MAX_TITLE),
             times = times,
             location = args.str("location")?.trim(),
             notes = args.str("notes")?.trim(),
@@ -444,12 +457,11 @@ private fun cleared(value: String): Any = value.ifEmpty { null } ?: ApprovalLine
 /** A row whose value may be Locus's own words ([titleOf], [cleared]). */
 private fun row(label: ApprovalPhrase, value: Any) = if (value is ApprovalLineText) row(label, value) else row(label, value.toString())
 
-/** "This calendar", for a call without guests in the calendar Settings → Phone names. */
+/** "This calendar", for a call without guests: the calendar on this phone the call would change, as it is now. */
 private suspend fun calendarScope(w: CalendarWriter, tool: String, args: JsonObject): ApprovalScope? {
-    if (guests(args.str("guests") ?: args.str("add_guests")).isNotEmpty()) return null
-    val s = w.choice.current()
-    val value = s.calendarScope ?: return null
-    return ApprovalScope(tool, ApprovalScopeKind.CALENDAR, value, "events in ${s.calendarName.ifBlank { "this calendar" }}")
+    val remembers = guests(args.str("guests") ?: args.str("add_guests")).isEmpty() && w.choice.current().calendarId != null && w.data.hasWriteAccess()
+    val calendar = (if (remembers) runCatching { w.target() }.getOrNull() else null) ?: return null
+    return ApprovalScope(tool, ApprovalScopeKind.CALENDAR, "${calendar.id}:${calendar.name}", "events in ${calendar.name.ifBlank { "this calendar" }}")
 }
 
 private val EMAIL = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
@@ -501,22 +513,26 @@ internal fun formatWhen(start: Long, end: Long, allDay: Boolean, zone: ZoneId): 
  * or Z is taken as that instant. All-day events become UTC midnights with an exclusive end, as
  * CalendarContract requires ("If allDay is set to 1 eventTimezone must be UTC and the time must correspond
  * to a midnight boundary"). Times more than a year in the past or ten years ahead are refused as mistakes.
+ *
+ * [keepMillis] is the length an event being changed has: used when neither [end] nor [durationMinutes] is given, whatever
+ * it is (the limits are for lengths the call gives), in whole days, rounded up, for an all-day event.
  */
-internal fun parseTimes(start: String?, end: String?, durationMinutes: Int?, allDay: Boolean, zone: ZoneId, now: Long): EventTimes {
+internal fun parseTimes(start: String?, end: String?, durationMinutes: Int?, allDay: Boolean, zone: ZoneId, now: Long, keepMillis: Long? = null): EventTimes {
     val startText = start?.trim()?.takeIf { it.isNotEmpty() } ?: throw ToolException("Give a start, like 2026-11-10T15:30.")
     if (durationMinutes != null && durationMinutes !in 1..MAX_MINUTES) throw ToolException("duration_minutes must be 1–$MAX_MINUTES.")
+    val kept = keepMillis?.takeIf { it > 0 && end.isNullOrBlank() && durationMinutes == null }
     val times = if (allDay) {
         val first = date(startText, "start")
         val last = end?.trim()?.takeIf { it.isNotEmpty() }?.let { date(it, "end") }
-            ?: durationMinutes?.let { first.plusDays(((it + 1439) / 1440 - 1).toLong()) } ?: first
+            ?: (kept ?: durationMinutes?.let { it * MINUTE_MILLIS })?.let { first.plusDays((it + DAY_MILLIS - 1) / DAY_MILLIS - 1) } ?: first
         if (last.isBefore(first)) throw ToolException("The end date is before the start date.")
-        if (last.toEpochDay() - first.toEpochDay() > MAX_DAYS) throw ToolException("An all-day event can last at most $MAX_DAYS days.")
+        if (kept == null && last.toEpochDay() - first.toEpochDay() > MAX_DAYS) throw ToolException("An all-day event can last at most $MAX_DAYS days.")
         EventTimes(first.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(), last.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(), true, "UTC")
     } else {
         val s = instant(startText, zone, "start")
-        val e = end?.trim()?.takeIf { it.isNotEmpty() }?.let { instant(it, zone, "end") } ?: (s + (durationMinutes ?: 60) * 60_000L)
+        val e = end?.trim()?.takeIf { it.isNotEmpty() }?.let { instant(it, zone, "end") } ?: (s + (kept ?: ((durationMinutes ?: 60) * MINUTE_MILLIS)))
         if (e <= s) throw ToolException("The end must be after the start.")
-        if (e - s > MAX_DAYS * 86_400_000L) throw ToolException("An event can last at most $MAX_DAYS days.")
+        if (kept == null && e - s > MAX_DAYS * DAY_MILLIS) throw ToolException("An event can last at most $MAX_DAYS days.")
         EventTimes(s, e, false, zone.id)
     }
     val year = 365L * 86_400_000L
@@ -528,6 +544,8 @@ internal fun parseTimes(start: String?, end: String?, durationMinutes: Int?, all
 
 private const val MAX_MINUTES = 14 * 24 * 60
 private const val MAX_DAYS = 31
+private const val MINUTE_MILLIS = 60_000L
+private const val DAY_MILLIS = 86_400_000L
 
 private fun date(text: String, field: String): LocalDate = try {
     LocalDate.parse(text.take(10))

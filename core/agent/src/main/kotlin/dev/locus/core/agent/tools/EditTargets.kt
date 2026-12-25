@@ -20,11 +20,15 @@ internal sealed interface EditTarget {
 
     fun record(chat: String)
 
+    /** Its text; a [dev.locus.core.agent.ToolException] when it isn't UTF-8, which an edit would damage. */
     fun readText(): String
 
     fun backup(): TrashEntry
 
     fun write(text: String)
+
+    /** Puts [kept] (the copy [backup] made) back after a write that failed, if it's needed; whether the file holds it now. */
+    fun putBack(kept: File): Boolean
 }
 
 internal class FileEdit(private val ws: Workspace, private val reads: FileReads, val file: File) : EditTarget {
@@ -33,9 +37,15 @@ internal class FileEdit(private val ws: Workspace, private val reads: FileReads,
     override val stored get() = ws.stored(file)
     override fun state(chat: String) = reads.state(chat, file)
     override fun record(chat: String) = reads.record(chat, file)
-    override fun readText() = ws.readText(file)
+    override fun readText() = Utf8Text.decode(ws.readBytes(file)) ?: throw Utf8Text.refusal(display, connected = false)
     override fun backup() = ws.backup(file, TrashEntry.Reason.OVERWRITTEN)
     override fun write(text: String) = ws.writeText(file, text)
+    override fun putBack(kept: File): Boolean {
+        if (!holds(kept)) ws.write(file) { out -> kept.inputStream().use { it.copyTo(out) } }
+        return holds(kept)
+    }
+
+    private fun holds(kept: File) = ws.read(file) { FailedWrites.same(it, kept.inputStream()) }
 }
 
 internal class ConnectedEdit(private val c: ConnectedFiles, private val reads: FileReads, val target: ConnectedFiles.Target) : EditTarget {
@@ -47,7 +57,7 @@ internal class ConnectedEdit(private val c: ConnectedFiles, private val reads: F
     override val stored get() = target.path
     override fun state(chat: String) = c.readState(reads, chat, target)
     override fun record(chat: String) = c.recordRead(reads, chat, target, last ?: c.readBytes(target))
-    override fun readText() = c.readBytes(target).also { last = it }.decodeToString()
+    override fun readText() = Utf8Text.decode(c.readBytes(target).also { last = it }) ?: throw Utf8Text.refusal(display, connected = true)
     override fun backup() = c.backup(target, TrashEntry.Reason.OVERWRITTEN)
     override fun write(text: String) {
         val bytes = text.toByteArray()
@@ -55,4 +65,11 @@ internal class ConnectedEdit(private val c: ConnectedFiles, private val reads: F
         c.writeFile(target, bytes)
         last = bytes
     }
+
+    override fun putBack(kept: File): Boolean {
+        if (!holds(kept) && kept.length() <= ConnectedFiles.MAX_FILE_BYTES) c.writeFile(target, kept.readBytes())
+        return holds(kept)
+    }
+
+    private fun holds(kept: File) = FailedWrites.same(c.open(target), kept.inputStream())
 }

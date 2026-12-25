@@ -38,9 +38,10 @@ internal fun LoginOfferSheet(offer: LoginOffer?, actions: BrowserActions, feedba
         host = SiteOrigin.host(offer.origin),
         username = offer.username,
         isUpdate = offer.isUpdate,
-        onSave = { user -> actions.saveLogin(user); feedback.show(loginMessage, Tone.Live) },
+        onSave = { user -> actions.saveLogin(user) { feedback.show(loginMessage, Tone.Live) } },
         onNever = actions.neverSaveLogin,
         onDismiss = actions.dismissLogin,
+        saveFailed = offer.saveFailed,
     )
 }
 

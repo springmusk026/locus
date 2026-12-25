@@ -1,12 +1,16 @@
 package dev.locus.core.agent
 
 import dev.locus.core.agent.home.RepoInstructions
+import dev.locus.core.agent.tools.ConnectedFolderSource
+import dev.locus.core.agent.tools.DocEntry
+import dev.locus.core.agent.tools.DocTree
 import dev.locus.core.agent.tools.ImagePreparer
 import dev.locus.core.agent.tools.PreparedImage
 import dev.locus.core.agent.tools.ToolImageStore
 import dev.locus.core.agent.tools.ViewImage
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.agent.tools.workspaceTools
+import dev.locus.core.model.ConnectedFolder
 import dev.locus.core.model.FileTrees
 import dev.locus.core.model.JvmNoFollowOpener
 import dev.locus.core.model.NoFollowFiles
@@ -187,6 +191,46 @@ class WorkspaceReadRaceTest {
         val info = run("project_info", "path" to "app").content
         assertTrue("Node.js" in info, info)
         assertFalse(SECRET in info, info)
+    }
+
+    /** A connected folder over [dir], for copies between it and the workspace. */
+    private class Folder(private val dir: File) : ConnectedFolderSource, DocTree {
+        private fun at(path: List<String>) = path.fold(dir) { d, p -> File(d, p) }
+        private fun entry(f: File) = DocEntry(f.name, f.isDirectory, f.length(), f.lastModified())
+        override fun folders() = listOf(ConnectedFolder("v", "vault", "content://tree/vault"))
+        override fun tree(folder: ConnectedFolder) = this
+        override fun root() = entry(dir)
+        override fun list(path: List<String>) = at(path).listFiles().orEmpty().map(::entry)
+        override fun open(path: List<String>) = at(path).inputStream()
+        override fun write(path: List<String>, bytes: ByteArray) = at(path).writeBytes(bytes)
+        override fun createFile(parent: List<String>, name: String) = name.also { File(at(parent), it).createNewFile() }
+        override fun createDirectory(parent: List<String>, name: String) = name.also { File(at(parent), it).mkdir() }
+        override fun delete(path: List<String>) { at(path).deleteRecursively() }
+        override fun rename(path: List<String>, newName: String) = newName.also { at(path).renameTo(File(at(path).parentFile, it)) }
+    }
+
+    @Test
+    fun `a folder copied into a connected folder is read with the same checks`() = runTest {
+        val vault = File(tmp, "vault").apply { mkdirs() }
+        val ws = Workspace(ws.base, File(tmp, "trash"), connectedFolders = Folder(vault))
+        race(src)
+        val copy = ToolRegistry(workspaceTools(ws))["copy_path"]!!
+        assertFailsWith<ToolException> { copy.execute(JsonObject(mapOf("from" to JsonPrimitive("src"), "to" to JsonPrimitive("folders/vault/src")))) }
+        assertTrue(raced, "the copy didn't go through the checked opener")
+        assertFalse(vault.walkTopDown().filter { it.isFile }.any { SECRET in it.readText() })
+    }
+
+    @Test
+    fun `a folder copied out of a connected folder is written with the same checks`() = runTest {
+        val vault = File(tmp, "vault/box").apply { mkdirs(); File(this, "notes.md").writeText("vault") }
+        val ws = Workspace(ws.base, File(tmp, "trash"), connectedFolders = Folder(vault.parentFile))
+        val opened = mutableListOf<String>()
+        NoFollowFiles.opener = object : NoFollowOpener by JvmNoFollowOpener {
+            override fun open(path: Path, create: Boolean): NoFollowOpener.Opened = JvmNoFollowOpener.open(path, create).also { opened += path.fileName.toString() }
+        }
+        ToolRegistry(workspaceTools(ws))["copy_path"]!!.execute(JsonObject(mapOf("from" to JsonPrimitive("folders/vault/box"), "to" to JsonPrimitive("box"))))
+        assertEquals(listOf("notes.md"), opened)
+        assertEquals("vault", File(ws.base, "box/notes.md").readText())
     }
 
     private companion object {

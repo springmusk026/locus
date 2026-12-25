@@ -1,0 +1,13 @@
+### Fixed
+- **Downloads with the same name each keep their own file.** Two downloads of "report.pdf" running at once, in one chat or in two, are saved as "report.pdf" and "report (2).pdf", and one that fails or is stopped removes only its own.
+- **Files that aren't UTF-8 text stay as they are.** Reading one says so, and Locus's editing tools leave it unchanged instead of saving it with damaged characters.
+- **Deletes, renames and writes in connected folders lose nothing.** If a storage app deletes only part of a folder, the full copy stays in Trash and the result says so. A write that fails part way puts the earlier version back, and changing only upper and lower case in a name works.
+- **Moving an event keeps its length.** A five-day all-day event given a new start stays five days long.
+- **The calendar you picked is found again after a restore on another phone.** Locus looks for its name and account. If it isn't there, Locus asks you to pick one, and never writes to another calendar.
+- **A paused task doesn't catch up when you turn it on again.** Mail, ntfy messages and calendar entries from while it was off start nothing.
+- **Going back within a web app no longer waits for a page load that never comes.**
+- **A login that couldn't be saved says so.** The sheet stays open, and you can try again.
+- **A model download that runs out of storage waits for you.** What was downloaded stays, and the row offers Resume.
+- **Forking a chat is all or nothing.** If the app is closed halfway, no empty chat is left behind.
+- **Searching long coding agent chats and looking for models keep the app responsive.**
+- **Titles cut short at an emoji no longer end in a broken character.**

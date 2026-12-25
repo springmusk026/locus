@@ -150,6 +150,12 @@ object NoFollowFiles {
     inline fun <T> writeStream(root: File, file: File, opener: NoFollowOpener = this.opener, createNew: Boolean = false, block: (OutputStream) -> T): T =
         openChecked(root, file, opener, createNew).use { opened -> opened.stream().use(block) }
 
+    /** Makes folder [dir] below [root], and missing folders on the way, as [write] makes them: never through a link. */
+    fun makeFolder(root: File, dir: File) {
+        val base = root.absoluteFile.toPath().normalize()
+        folders(base, dir.absoluteFile.toPath().normalize(), create = true)
+    }
+
     /** Opens [file] below [root] for [write] and [writeStream], checked as they describe; nothing is truncated yet. */
     @PublishedApi
     internal fun openChecked(root: File, file: File, opener: NoFollowOpener, createNew: Boolean = false): NoFollowOpener.Opened {

@@ -130,7 +130,6 @@ Every site in the table uses them. The listings don't enter linked folders. If a
 
 - a write: closed for file contents on Android, see [Closing the write race](#closing-the-write-race). What remains is a folder that `NoFollowFiles` creates through a folder swapped at that instant: it appears, empty, at the link's target;
 - a delete: `FileTrees.delete` lists a folder by path, so a folder swapped for a link between the walk's look at it and its listing has the target's entries deleted. The trash is safe (its trees are renamed out of Linux's reach first, then deleted) and restore runs before Linux starts, but removing or reinstalling Linux while a Linux process survives isn't;
-- a copy: a folder swapped the same way is entered (`copy_path`), so its files are copied into the workspace;
 - a read: closed for file contents on Android, see [Closing the read race](#closing-the-read-race): reads served to coding agents, the copy kept before any overwrite, every read Locus's own file tools show the model (#592), and every read of a chat's attachments and of files that leave the phone (#597). Reads whose content never reaches the model or a host still go by path: the binary sniff (`CodeFiles.isText`), `.gitignore` patterns, the read-before-edit hash (`FileReads`), a deploy's secret scan, and the Files tab's preview. One read that hands a file to another program still opens it by path: the documents provider (`WorkspaceDocumentsProvider.openDocument`, `ParcelFileDescriptor.open` for other apps, which may also write), which Open with and Share on a chat's file chips go through. The agent browser's file picker gets Locus's own copies, opened by path in Locus's cache, out of Linux's reach;
 - a bind: the folder checked by `BindSources` could be swapped between the check and proot's own `realpath`.
 
@@ -156,7 +155,7 @@ What it doesn't close:
 - **On the JVM** (unit tests, and any platform without `/proc/self/fd`) step 3 checks the folders once more instead, which catches a swap that stays but not one undone in between.
 - **Hard links.** A hard link to a Locus file would be written as that file; Linux can't make one (see below).
 - `SavedOutput.prune` writes `.locus/.gitignore` (fixed content `*`) with `.locus` as the root, so its anchor is `/workspace`, which Linux can replace; the other writes anchor on `files/`.
-- Deletes, copies and binds are unchanged (above). Reads served to coding agents and Locus's own file tools are closed the same way ([Closing the read race](#closing-the-read-race)).
+- Deletes and binds are unchanged (above). Copies between the workspace and connected folders read, write and make folders through the checked calls. Reads served to coding agents and Locus's own file tools are closed the same way ([Closing the read race](#closing-the-read-race)).
 
 Tests (`NoFollowFilesTest`, real symbolic links): a link at the name, a dangling link, a linked folder, a folder swapped just before the open (a stray file is removed), a swap undone right after the open (an existing file reached through it is neither truncated nor written), the workspace itself swapped, and the JVM fallback.
 

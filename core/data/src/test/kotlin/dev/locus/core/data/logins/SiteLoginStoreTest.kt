@@ -77,6 +77,12 @@ class SiteLoginStoreTest {
         assertNull(browser.loginOffer.value)
         assertEquals("alice", g.siteLogins.forOrigin("https://accounts.example.com")!!.username)
         assertEquals(password, g.siteLogins.forOrigin("https://accounts.example.com")!!.password)
+        // A login that can't be stored: the offer stays and says so, and can still be dismissed.
+        browser.showOffer(LoginOffer("http://mail.example.org", "bob", false, "other-pass-Q2", 1))
+        assertFalse(browser.saveOffer("bobby"))
+        assertTrue(browser.loginOffer.value!!.saveFailed)
+        assertEquals("bobby", browser.loginOffer.value!!.username)
+        browser.dismissOffer()
         // Not now: nothing saved, nothing kept.
         browser.showOffer(LoginOffer("https://mail.example.org", "bob", false, "other-pass-Q2", 1))
         browser.dismissOffer()

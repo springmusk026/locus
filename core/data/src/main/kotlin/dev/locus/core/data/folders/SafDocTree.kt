@@ -114,7 +114,7 @@ class SafDocTree(
         val now = clock()
         for (i in path.indices) {
             val key = path.subList(0, i + 1).joinToString("/")
-            val cached = ids[key]?.takeIf { now - it.first < ID_TTL_MS }?.second
+            val cached = ids[key]?.takeIf { now - it.first in 0 until ID_TTL_MS }?.second
             id = cached ?: run {
                 val child = children(id).firstOrNull { it.entry.name == path[i] }
                     ?: throw DocTreeException(Problem.NOT_FOUND, "'${path.joinToString("/")}' isn't there")

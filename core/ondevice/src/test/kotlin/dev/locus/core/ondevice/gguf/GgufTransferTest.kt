@@ -159,6 +159,26 @@ class GgufTransferTest {
         val e = assertFailsWith<DownloadException> { transfer { serve(it) }.download(target, part, { 1_000L }) { _, _ -> } }
         assertTrue("storage" in e.message.orEmpty())
         assertFalse(part.exists())
+        assertTrue(e.retryable && !e.autoRetry)
+    }
+
+    @Test
+    fun aFullDiskOnTheWayCanBeResumedByTheUser() = runTest {
+        // Enough room at the start, then none: the check runs every 64 MB.
+        val big = ByteArray(70 * 1024 * 1024) { it.toByte() }
+        val part = part()
+        var checks = 0
+        val e = assertFailsWith<DownloadException> {
+            transfer { serve(it, big) }.download(GgufTransfer.Target(url, big.size.toLong(), sha(big)), part, { if (checks++ == 0) plenty() else 0L }) { _, _ -> }
+        }
+        assertTrue("resume" in e.message.orEmpty(), e.message)
+        assertTrue(e.retryable, "the row offers Resume")
+        assertFalse(e.autoRetry, "only the user can make room")
+        val kept = part.length()
+        assertTrue(kept >= 64L * 1024 * 1024, "the part stays: $kept")
+        // Room again: it goes on from there.
+        assertEquals(sha(big), transfer { serve(it, big) }.download(GgufTransfer.Target(url, big.size.toLong(), sha(big)), part, plenty) { _, _ -> })
+        assertEquals("bytes=$kept-", requests.single().headers["Range"])
     }
 
     @Test

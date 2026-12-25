@@ -18,7 +18,15 @@ class LoginOffer(
     val isUpdate: Boolean,
     internal val password: String,
     val at: Long,
+    /** Saving it was tried and failed: the sheet says so and stays. */
+    val saveFailed: Boolean = false,
 ) {
+    /** This offer after a save that failed, with the username as the user left it. */
+    internal fun failed(username: String) = LoginOffer(origin, username, isUpdate, password, at, saveFailed = true)
+
+    /** Whether [other] is about the same sign-in, before or after a failed save. */
+    internal fun isSame(other: LoginOffer) = origin == other.origin && at == other.at && password == other.password
+
     override fun toString(): String = "LoginOffer(origin=$origin, isUpdate=$isUpdate)"
 }
 

@@ -227,7 +227,8 @@ data class AppSettings(
     val endpointSeal: String = "",
     /**
      * Settings → Phone: the calendar Locus may change (docs/design/phone-integrations.md). Not sealed: it
-     * only narrows which calendar the calendar tools write to; whether they run is the tool policies' call.
+     * only says which one calendar the calendar tools write to, checked against the phone's calendars at each call;
+     * whether they run is the tool policies' call.
      */
     val phone: PhoneSettings = PhoneSettings(),
     /** Reminders set with `remind_me`, still to come or shown but not yet answered (docs/design/phone-integrations.md). */

@@ -239,7 +239,7 @@ class ConnectedFiles internal constructor(
     /** The children of folder [t], from a listing at most [LISTING_TTL_MS] old unless [fresh]. */
     fun list(t: Target, fresh: Boolean = false): List<DocEntry> {
         val k = key(t)
-        if (!fresh) synchronized(listings) { listings[k]?.takeIf { clock() - it.at < LISTING_TTL_MS }?.let { return it.entries } }
+        if (!fresh) synchronized(listings) { listings[k]?.takeIf { clock() - it.at in 0 until LISTING_TTL_MS }?.let { return it.entries } }
         val entries = provider(t) { tree(t).list(t.segments) }
         synchronized(listings) { listings[k] = Listing(clock(), entries) }
         return entries
@@ -340,15 +340,16 @@ class ConnectedFiles internal constructor(
         var at = Target(t.folder, emptyList())
         for (segment in t.segments) {
             val next = at.child(segment)
-            val e = stat(next, fresh = true)
+            val siblings = list(at, fresh = true)
+            val e = siblings.firstOrNull { it.name == segment }
             when {
                 e == null -> {
                     checkName(next)
                     val got = provider(next) { tree(next).createDirectory(at.segments, segment) }
                     forget(at)
                     if (got != segment) {
-                        runCatching { tree(next).delete(at.segments + got) }
-                        throw ToolException("The storage app wouldn't make the folder '${next.path}' (it made '$got' instead, so a name that differs only in case may exist). Pick another name.")
+                        dropMisnamed(at, got, siblings)
+                        throw ToolException("The storage app wouldn't make the folder '${next.path}' (it answered with '$got' instead, so a name that differs only in case may exist). Pick another name.")
                     }
                 }
                 !e.isDirectory -> throw ToolException("'${next.path}' is a file, not a folder.")
@@ -361,16 +362,17 @@ class ConnectedFiles internal constructor(
     fun writeFile(t: Target, bytes: ByteArray): Boolean {
         val parent = t.parent ?: throw ToolException("'${t.path}' is the connected folder itself.")
         mkdirs(parent)
-        val e = stat(t, fresh = true)
+        val siblings = list(parent, fresh = true)
+        val e = siblings.firstOrNull { it.name == t.name }
         if (e?.isDirectory == true) throw ToolException("'${t.path}' is a folder.")
         if (e == null) {
             checkName(t)
             val got = provider(t) { tree(t).createFile(parent.segments, t.name) }
             if (got != t.name) {
-                runCatching { tree(t).delete(parent.segments + got) }
+                dropMisnamed(parent, got, siblings)
                 forget(parent)
                 throw ToolException(
-                    "The storage app wouldn't create '${t.path}' under that name (it made '$got'), so a file whose name differs only in case " +
+                    "The storage app wouldn't create '${t.path}' under that name (it answered with '$got'), so a file whose name differs only in case " +
                         "probably exists. Read the folder with list_files and use that file's exact name.",
                 )
             }
@@ -385,22 +387,51 @@ class ConnectedFiles internal constructor(
         return e != null
     }
 
-    /** Copies what's at [t] into the trash and deletes it. A folder is refused when it's too large to keep. */
+    /**
+     * Removes the file or folder a provider just made in [parent] under another name ([got]) than asked. Something
+     * that was there [before] the call is the user's own, whatever the provider answered: it is left alone.
+     */
+    private fun dropMisnamed(parent: Target, got: String, before: List<DocEntry>) {
+        if (before.none { it.name == got }) runCatching { tree(parent).delete(parent.segments + got) }
+    }
+
+    /**
+     * Copies what's at [t] into the trash and deletes it. A folder is refused when it's too large to keep. When the
+     * delete fails, the copy goes again only if everything is still there: a provider deletes a folder file by file
+     * (AOSP's `FileSystemProvider.deleteDocument` empties it first), so a failed delete may have removed part of it.
+     */
     fun trash(t: Target, reason: TrashEntry.Reason): TrashEntry {
         if (t.segments.isEmpty()) throw ToolException("A connected folder itself can't be deleted from Locus; the user can disconnect it in Workspace → Connected folders.")
-        val e = existing(t)
+        // Copied from a fresh look: a file another app added a moment ago must be in the copy.
+        forget(t)
+        val e = stat(t, fresh = true) ?: throw ToolException("'${t.path}' does not exist.")
         if (!e.canDelete) throw ToolException("The storage app that holds ${ConnectedFolders.pathOf(t.folder)} doesn't let apps delete '${t.path}'.")
         val entry = keep(t, e, reason)
         try {
             provider(t) { tree(t).delete(t.segments) }
-        } catch (ex: Exception) {
-            ws.purgeTrash(entry.id)
-            throw ex
+        } catch (@Suppress("TooGenericExceptionCaught", "SwallowedException") ex: Exception) {
+            forget(t)
+            if (runCatching { isWhole(t, ws.trashPayload(entry.id)!!) }.getOrDefault(false)) {
+                ws.purgeTrash(entry.id)
+                throw ex
+            }
+            throw ToolException("${ex.message ?: "The delete failed."} Part of '${t.path}' may be deleted already. A copy of all of it is in the workspace trash, where the user can restore it.")
         } finally {
             forget(t.parent!!)
             forget(t)
         }
         return entry
+    }
+
+    /** Whether everything in [kept] (a copy just made of [t]) is still at [t], by name, kind and size. */
+    private fun isWhole(t: Target, kept: File): Boolean {
+        val e = stat(t, fresh = true)
+        return when {
+            e == null || e.isDirectory != kept.isDirectory -> false
+            // Not every provider reports a size; the bytes decide then.
+            !e.isDirectory -> e.size == kept.length() || (e.size == 0L && FailedWrites.same(open(t), kept.inputStream()))
+            else -> kept.listFiles().orEmpty().all { isWhole(t.child(it.name), it) }
+        }
     }
 
     /** Keeps a copy of file [t] before it is overwritten. */
@@ -424,7 +455,7 @@ class ConnectedFiles internal constructor(
     fun copyOut(t: Target, dest: File, budget: LongArray = longArrayOf(MAX_KEPT_FILES.toLong(), MAX_KEPT_BYTES)) {
         val e = existing(t)
         if (e.isDirectory) {
-            dest.mkdirs()
+            ws.makeFolder(dest)
             for (child in list(t)) copyOut(t.child(child.name), File(dest, child.name), budget)
         } else {
             budget[0]--
@@ -432,26 +463,37 @@ class ConnectedFiles internal constructor(
             if (budget[0] < 0 || budget[1] < 0) {
                 throw ToolException("'${t.path}' is too large to copy (over $MAX_KEPT_FILES files or ${MAX_KEPT_BYTES / 1024 / 1024} MB). Ask the user to do this in their Files app.")
             }
-            dest.parentFile?.mkdirs()
-            open(t).use { input -> dest.outputStream().use { input.copyTo(it) } }
+            // Checked like every write in the workspace; a copy for the trash is outside it.
+            open(t).use { input ->
+                if (ws.contains(dest)) {
+                    ws.write(dest) { input.copyTo(it) }
+                } else {
+                    dest.parentFile?.mkdirs()
+                    dest.outputStream().use { input.copyTo(it) }
+                }
+            }
         }
     }
 
-    /** Copies [src] (a workspace file or folder, never through a link) to [t], which must not exist yet. */
-    fun copyIn(src: File, t: Target, budget: LongArray = longArrayOf(MAX_KEPT_FILES.toLong(), MAX_KEPT_BYTES)) {
-        if (FileTrees.isLink(src)) return
-        if (src.isDirectory) {
-            mkdirs(t)
-            for (child in src.listFiles().orEmpty().sortedBy { it.name }) copyIn(child, t.child(child.name), budget)
-        } else {
-            budget[0]--
-            budget[1] -= src.length()
-            if (budget[0] < 0 || budget[1] < 0) {
-                throw ToolException("'${src.name}' is too large to copy into a connected folder (over $MAX_KEPT_FILES files or ${MAX_KEPT_BYTES / 1024 / 1024} MB).")
-            }
-            if (src.length() > MAX_FILE_BYTES) throw ToolException("'${src.name}' is over ${MAX_FILE_BYTES / 1024 / 1024} MB, too large to copy into a connected folder.")
-            writeFile(t, src.readBytes())
+    /**
+     * Copies [src] (a workspace file or folder, or a copy from the trash) to [t], which must not exist yet. Links aren't
+     * followed or copied (a document tree has none): returns how many were left out.
+     */
+    fun copyIn(src: File, t: Target, budget: LongArray = longArrayOf(MAX_KEPT_FILES.toLong(), MAX_KEPT_BYTES)): Int {
+        if (FileTrees.isLink(src)) return 1
+        if (src.isDirectory) mkdirs(t) else copyFileIn(src, t, budget)
+        // Nothing to list for a file.
+        return src.listFiles().orEmpty().sortedBy { it.name }.sumOf { child -> copyIn(child, t.child(child.name), budget) }
+    }
+
+    private fun copyFileIn(src: File, t: Target, budget: LongArray) {
+        budget[0]--
+        budget[1] -= src.length()
+        if (budget[0] < 0 || budget[1] < 0) {
+            throw ToolException("'${src.name}' is too large to copy into a connected folder (over $MAX_KEPT_FILES files or ${MAX_KEPT_BYTES / 1024 / 1024} MB).")
         }
+        if (src.length() > MAX_FILE_BYTES) throw ToolException("'${src.name}' is over ${MAX_FILE_BYTES / 1024 / 1024} MB, too large to copy into a connected folder.")
+        writeFile(t, if (ws.contains(src)) ws.readBytes(src) else src.readBytes())
     }
 
     /** Copies within connected folders: [from] to [to], which must not exist. */
@@ -468,15 +510,23 @@ class ConnectedFiles internal constructor(
         }
     }
 
-    /** Renames [t] within its folder to [name] (the provider's own rename: no copy). */
+    /**
+     * Renames [t] within its folder to [name] (the provider's own rename: no copy). Returns where it is now, which may be
+     * another name: a provider picks a free one when it thinks [name] is taken. Storage that ignores case thinks so of a
+     * change of case alone, so that is asked again from the name it picked, which leaves [name] free.
+     */
     fun rename(t: Target, name: String): Target {
-        val to = t.parent!!.child(name)
-        checkName(to)
-        val got = provider(t) { tree(t).rename(t.segments, name) }
-        forget(t.parent!!)
+        val parent = t.parent!!
+        checkName(parent.child(name))
+        var got = provider(t) { tree(t).rename(t.segments, name) }
+        forget(parent)
         forget(t)
-        if (got != name) throw ToolException("The storage app renamed '${t.path}' to '$got' instead of '$name'.")
-        return to
+        if (got != name && got != t.name && name.equals(t.name, ignoreCase = true)) {
+            got = runCatching { tree(t).rename(parent.segments + got, name) }.getOrDefault(got)
+            forget(parent)
+        }
+        if (got == t.name) throw ToolException("The storage app kept the name of '${t.path}'.")
+        return parent.child(got)
     }
 
     /** Puts trash entry [entry] (kept by [keep]) back from [payload]; what is there now goes to the trash first. */
