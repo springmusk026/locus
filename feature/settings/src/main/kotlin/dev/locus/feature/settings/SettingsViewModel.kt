@@ -409,7 +409,7 @@ class SettingsViewModel @Inject constructor(
         val s = settings.current()
         when (notice.slot) {
             ModelSlot.Default -> switchedProvider(s, notice)?.let { settings.saveProvider(it, null) }
-            ModelSlot.Helper -> if (helperStillRetiring(s, notice)) settings.setHelperModel(notice.provider.id, notice.replacement)
+            ModelSlot.Helper -> notice.replacement?.takeIf { helperStillRetiring(s, notice) }?.let { settings.setHelperModel(notice.provider.id, it) }
             is ModelSlot.Backup -> switchedBackups(s, notice)?.let { settings.setFallbackModels(it) }
         }
     }

@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.data.repository.RetirementNotices
 import dev.locus.core.data.speech.OwnVoiceSpeech
 import dev.locus.core.data.speech.SpeechPlayer
 import dev.locus.core.llm.SpeechProblem
@@ -21,7 +22,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import org.junit.Test
+import java.time.Instant
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** Settings → Voice → "Play a sample": what each outcome shows, and that a change or leaving ends it. */
@@ -48,7 +51,7 @@ class VoiceSettingsViewModelTest {
             g.settingsRepository.saveProvider(provider, null)
             g.settingsRepository.setVoice { it.copy(own = OwnVoice(on = true, providerId = "s", model = "speech-1")) }
             g.http = { respond("ID3 sound") }
-            block(g, host.add(VoiceSettingsViewModel(g.settingsRepository, OwnVoiceSpeech(g.settingsStore, g.access, g.providerClients, g.secrets), player)))
+            block(g, host.add(VoiceSettingsViewModel(g.settingsRepository, OwnVoiceSpeech(g.settingsStore, g.access, g.providerClients, g.secrets), player, RetirementNotices(null) { Instant.parse("2026-12-25T00:00:00Z").toEpochMilli() })))
         } finally {
             host.clear()
             scope.cancel()
@@ -69,6 +72,22 @@ class VoiceSettingsViewModelTest {
         g.http = { respond("{}", HttpStatusCode.Unauthorized) }
         vm.playSample("Hello.")
         assertEquals(VoiceSample.Failed(SpeechProblem.KEY, null), vm.sampleWhen { it != VoiceSample.Playing })
+    }
+
+    @Test
+    fun `OpenAI's own speech model warns, the same name on the user's server doesn't, nor with the phone's voice`() = test { g, vm ->
+        g.settingsRepository.saveProvider(provider.copy(id = "o", name = "OpenAI", baseUrl = "https://api.openai.com/v1"), null)
+        val s = g.settingsRepository
+        suspend fun warned(own: OwnVoice) = ownVoiceRetirement(own, s.current().providers, Instant.parse("2026-12-25T00:00:00Z")) != null
+        for (id in listOf("tts-1", "tts-1-hd", "gpt-4o-mini-tts", "gpt-4o-mini-tts-2025-03-20", "gpt-4o-mini-tts-2025-12-15")) {
+            assertTrue(warned(OwnVoice(on = true, providerId = "o", model = id)), id)
+            assertFalse(warned(OwnVoice(on = true, providerId = "s", model = id)), id)
+            assertFalse(warned(OwnVoice(on = false, providerId = "o", model = id)), id)
+        }
+        vm.update { it.copy(own = OwnVoice(on = true, providerId = "o", model = "tts-1")) }
+        assertEquals("2027-01-06", withTimeout(30_000) { vm.retirement.first { it != null } }?.retirement?.day.toString())
+        vm.update { it.copy(own = it.own.copy(on = false)) }
+        withTimeout(30_000) { vm.retirement.first { it == null } }
     }
 
     @Test

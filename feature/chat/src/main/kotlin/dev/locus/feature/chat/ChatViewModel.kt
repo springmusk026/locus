@@ -544,7 +544,8 @@ class ChatViewModel @AssistedInject constructor(
     fun switchRetiredModel(notice: ChatRetirementNotice) = viewModelScope.launch {
         val chat = conversations.get(conversationId)
         val provider = settings.current().provider(chat?.providerId)
-        if (provider?.id == notice.providerId && provider.effectiveModel(chat?.modelOverride) == notice.model) setModel(notice.providerId, notice.replacement)
+        val replacement = notice.replacement ?: return@launch
+        if (provider?.id == notice.providerId && provider.effectiveModel(chat?.modelOverride) == notice.model) setModel(notice.providerId, replacement)
     }
 
     /** Dismiss on the banner: gone for this chat until the model reaches its next phase (switched off) or changes. */

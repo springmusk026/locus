@@ -480,7 +480,7 @@ class TasksViewModel @Inject constructor(
         val task = repository.tasks.first().firstOrNull { it.id == taskId }
         val from = task?.let { inheritedModel(settings.current(), projects?.get(taskProjectId(it))) }
         val retirement = from?.retirement(retirements.now())?.takeIf { it.canSwitch } ?: return
-        val replacement = retirement.status.retirement.replacement
+        val replacement = retirement.status.retirement.replacement ?: return
         val project = from.project
         if (project != null) {
             projects?.update(project.copy(model = replacement))

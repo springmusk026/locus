@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.locus.core.data.repository.RetirementNotices
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.data.speech.OwnVoiceSpeech
 import dev.locus.core.data.speech.SpeechPlayer
@@ -51,6 +52,7 @@ import dev.locus.core.llm.SpeechException
 import dev.locus.core.llm.SpeechProblem
 import dev.locus.core.model.OwnVoice
 import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.RetirementStatus
 import dev.locus.core.model.VoicePause
 import dev.locus.core.model.VoiceSettings
 import kotlinx.coroutines.Job
@@ -68,6 +70,7 @@ class VoiceSettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val speech: OwnVoiceSpeech,
     private val player: SpeechPlayer,
+    private val retirements: RetirementNotices = RetirementNotices(null),
 ) : ViewModel() {
     /** Null until read: the name fields start from what is saved. */
     val voice: StateFlow<VoiceSettings?> = settings.settings.map<_, VoiceSettings?> { it.voice }
@@ -76,6 +79,10 @@ class VoiceSettingsViewModel @Inject constructor(
     /** The providers the user's own voice can speak through. */
     val providers: StateFlow<List<ProviderConfig>> = settings.settings.map { s -> s.providers.filter(OwnVoice::canSpeak) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The own voice's speech model being retired or switched off by its maker (docs/design/model-retirements.md); null for neither. */
+    val retirement: StateFlow<RetirementStatus?> = settings.settings.map { s -> ownVoiceRetirement(s.voice.own, s.providers, retirements.now()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val sampleState = MutableStateFlow<VoiceSample>(VoiceSample.Idle)
     internal val sample: StateFlow<VoiceSample> = sampleState
@@ -115,9 +122,10 @@ internal fun VoiceRoute(onBack: () -> Unit, onOpenModels: () -> Unit = {}, viewM
     val voice by viewModel.voice.collectAsStateWithLifecycle()
     val providers by viewModel.providers.collectAsStateWithLifecycle()
     val sample by viewModel.sample.collectAsStateWithLifecycle()
+    val retirement by viewModel.retirement.collectAsStateWithLifecycle()
     DisposableEffect(viewModel) { onDispose { viewModel.stopSample() } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.stopSample() }
-    VoiceSettingsPage(voice ?: return, onBack, viewModel::update, OwnVoiceUi(providers, sample, viewModel::playSample, viewModel::stopSample, onOpenModels))
+    VoiceSettingsPage(voice ?: return, onBack, viewModel::update, OwnVoiceUi(providers, sample, viewModel::playSample, viewModel::stopSample, onOpenModels, retirement))
 }
 
 /** "1.25×" for a speed. */

@@ -1913,6 +1913,8 @@
     <string name="settings_voice_phone_subtitle">A voz e o mecanismo definidos acima.</string>
     <string name="settings_voice_own_title">Sua própria voz</string>
     <string name="settings_voice_own_subtitle">Uma voz gerada por IA de um provedor que você adicionou, com a sua chave. As respostas lidas em voz alta são enviadas a esse provedor, que pode cobrar por elas.</string>
+    <string name="settings_voice_own_retirement_instead">Use a voz do celular ou escolha abaixo uma voz de outro provedor.</string>
+    <string name="settings_voice_own_use_phone">Usar a voz do celular</string>
     <string name="settings_voice_own_provider">Provedor</string>
     <string name="settings_voice_own_add">Adicionar um provedor ou servidor de voz</string>
     <string name="settings_voice_own_provider_note">Qualquer serviço, ou um servidor seu, que ofereça voz no formato da OpenAI (/audio/speech). Nem todo provedor oferece.</string>

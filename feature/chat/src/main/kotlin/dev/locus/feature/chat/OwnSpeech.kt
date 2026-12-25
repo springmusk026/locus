@@ -1,6 +1,7 @@
 package dev.locus.feature.chat
 
 import android.content.Context
+import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -119,8 +120,18 @@ internal interface OwnSpeechEntryPoint {
 }
 
 /** Looked up when something is said, not when the screen is drawn: previews have no app graph. */
-private suspend fun fetchSpeech(context: Context, own: OwnVoice, text: String): ByteArray =
-    EntryPointAccessors.fromApplication(context.applicationContext, OwnSpeechEntryPoint::class.java).ownVoiceSpeech().audio(own, text)
+private fun ownVoiceSpeech(context: Context): OwnVoiceSpeech =
+    EntryPointAccessors.fromApplication(context.applicationContext, OwnSpeechEntryPoint::class.java).ownVoiceSpeech()
+
+/**
+ * The message for the own voice's first failure on a screen. A model that was switched off stays off, so that is said
+ * once ([firstTimeGone]) and not in every chat: null after that.
+ */
+internal fun ownVoiceFailedText(resources: Resources, problem: SpeechProblem, firstTimeGone: () -> Boolean): String? = when {
+    problem != SpeechProblem.RETIRED -> resources.getString(R.string.chat_own_voice_failed, problem.text(resources))
+    firstTimeGone() -> resources.getString(R.string.chat_own_voice_retired)
+    else -> null
+}
 
 /** This screen's [OwnSpeech], following [voice]; its first failure shows as a message. */
 @Composable
@@ -128,10 +139,11 @@ internal fun rememberOwnSpeech(voice: VoiceSettings): OwnSpeech {
     val context = LocalContext.current.applicationContext
     val feedback by rememberUpdatedState(Locus.feedback)
     val resources by rememberUpdatedState(LocalResources.current)
+    val own by rememberUpdatedState(voice.own)
     // One for the screen's life: voice mode and Read aloud keep it.
     val speech = remember {
-        OwnSpeech({ own, text -> fetchSpeech(context, own, text) }, AndroidSpeechPlayer()) { problem ->
-            feedback.show(resources.getString(R.string.chat_own_voice_failed, problem.text(resources)), Tone.Caution)
+        OwnSpeech({ asked, text -> ownVoiceSpeech(context).audio(asked, text) }, AndroidSpeechPlayer()) { problem ->
+            ownVoiceFailedText(resources, problem) { ownVoiceSpeech(context).firstTimeGone(own) }?.let { feedback.show(it, Tone.Caution) }
         }
     }
     speech.settings = voice
