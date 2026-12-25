@@ -131,12 +131,12 @@ class PolicyPrecedenceTest {
         override suspend fun execute(args: JsonObject) = ToolResult("ran")
     }
 
-    private suspend fun askTwice(tool: Asking, policy: ToolPolicy, restrict: (suspend (Tool, JsonObject) -> String?)?): Store {
+    private suspend fun askTwice(tool: Asking, policy: ToolPolicy, readOnly: Boolean = false, args: String = "{\"n\":\"5\"}", restrict: (suspend (Tool, JsonObject) -> String?)? = null): Store {
         val store = Store()
         var n = 0
-        // "5" is a string where the tool takes an integer; two calls, which may run side by side.
-        val calls = AssistantTurn("", listOf("a", "b").map { Part.ToolCall(it, "probe", "{\"n\":\"5\"}") }, StopReason.TOOL_USE, ApiFormat.OPENAI_CHAT, null)
-        AgentLoop(Scripted(calls, done), ToolRegistry(listOf(tool)), { policy }, CountingGate(true), store, AgentConfig(restrict = restrict), ids = { "id${n++}" })
+        // By default "5", a string where the tool takes an integer; two calls, which may run side by side.
+        val calls = AssistantTurn("", listOf("a", "b").map { Part.ToolCall(it, "probe", args) }, StopReason.TOOL_USE, ApiFormat.OPENAI_CHAT, null)
+        AgentLoop(Scripted(calls, done), ToolRegistry(listOf(tool)), { policy }, CountingGate(true), store, AgentConfig(readOnly = readOnly, restrict = restrict), ids = { "id${n++}" })
             .run(conversation, listOf(user)).toList()
         return store
     }
@@ -153,6 +153,20 @@ class PolicyPrecedenceTest {
         val ran = askTwice(allowed, ToolPolicy.ALLOW) { _, _ -> null }
         assertTrue(allowed.asked > 0)
         assertTrue(ran.messages.first { it.role == Role.TOOL }.toolResults.all { it.content.startsWith("ran") }, "the quoted number is still converted")
+    }
+
+    @Test
+    fun `a tool set to Deny is refused without asking what the call does`() = runTest {
+        // A read-only background run, and a read-only chat, whose limit asks whether the call only looks.
+        val background = Asking()
+        val chat = Asking()
+        val refused = listOf(
+            askTwice(background, ToolPolicy.DENY, readOnly = true, args = "{\"n\":5}"),
+            askTwice(chat, ToolPolicy.DENY, args = "{\"n\":5}") { tool, args -> ChatPolicy.modeDenial(dev.locus.core.model.ChatMode.READ_ONLY, tool, args) },
+        )
+        assertEquals(listOf(0, 0), listOf(background.asked, chat.asked))
+        assertTrue(refused.all { store -> store.audit.size == 2 && store.audit.all { it.decision == ApprovalDecision.POLICY_DENIED } })
+        assertTrue("turned this tool off" in refused[1].messages.first { it.role == Role.TOOL }.toolResults.first().content)
     }
 
     @Test

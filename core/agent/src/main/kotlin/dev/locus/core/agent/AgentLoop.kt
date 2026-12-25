@@ -46,7 +46,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
@@ -705,6 +708,8 @@ class AgentLoop(
      * run_command follows ssh_exec), in English for the model; null: the tool's own setting.
      */
     private val denialFor: (Tool) -> String? = { null },
+    /** Times the waits for the network ([NetworkOutage]); not [clock], which the phone may set when it's back online. */
+    private val time: kotlin.time.TimeSource = kotlin.time.TimeSource.Monotonic,
 ) {
 
     /**
@@ -1266,7 +1271,7 @@ class AgentLoop(
         // question, the part the last request read or wrote in the provider's cache read from it again.
         val cached = turn.usage?.takeIf { it.cacheRead > 0 || it.cacheWrite > 0 }?.input ?: 0
         val estimate = TokenUsage(input = context + Compaction.estimateTokens(setup.prompt), output = 0, cacheRead = cached)
-        early.start(request, serving.model, serving.servedBy, covered, context, estimate)
+        early.start(request, serving, covered, context, estimate)
     }
 
     /**
@@ -1444,6 +1449,9 @@ class AgentLoop(
         val label: String get() = fellBackTo ?: config.modelLabel ?: servedBy.second ?: "the chat's model"
         private var fellBackTo: String? = null
 
+        /** How long the run has been without a connection, over all its requests. */
+        val outage = NetworkOutage(time)
+
         /** The label of the run's own model once a backup answers for it; null while it's still on its own. */
         var fellBackFrom: String? = null
             private set
@@ -1548,7 +1556,7 @@ class AgentLoop(
             val ask = Message(ids(), conversation.id, Role.USER, emptyList(), clock())
             try {
                 val summaryRequest = Compaction.request(conversation.systemPrompt, sendable(source, serving), specsFor(conversation.id), cacheKey, taskBudget, setup.prompt, ask, clearingFor(serving))
-                summary = summarise(summaryRequest.copy(deferredTools = deferredFor(conversation.id)), serving.model, failed, countCancelled = true) { waiting ->
+                summary = summarise(summaryRequest.copy(deferredTools = deferredFor(conversation.id)), serving.model, failed, serving.outage, countCancelled = true) { waiting ->
                     emit(AgentEvent.WaitingForNetwork(waiting))
                     if (!waiting) emit(AgentEvent.Compacting(overflow))
                 }
@@ -1610,19 +1618,35 @@ class AgentLoop(
          * [estimate] is what the request costs if it's cancelled before its usage comes back: the provider read the
          * prompt all the same.
          */
-        fun start(request: ChatRequest, model: ChatModel, servedBy: Pair<String?, String?>, covered: List<Message>, context: Int, estimate: TokenUsage) {
+        fun start(request: ChatRequest, serving: Serving, covered: List<Message>, context: Int, estimate: TokenUsage) {
             val startedAt = clock()
             val failed = BillTray()
+            val model = serving.model
+            val outage = serving.outage
+            val waiting = MutableStateFlow<Boolean?>(false)
             val job = scope.async {
                 try {
-                    Result.success(summarise(request, model, failed) to clock() - startedAt)
+                    Result.success(summarise(request, model, failed, outage) { waiting.value = it } to clock() - startedAt)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     Result.failure(e)
                 }
             }
-            pending = Started(job, servedBy, covered, context, estimate, startedAt, model.format, failed)
+            job.invokeOnCompletion { waiting.value = null }
+            pending = Started(job, serving.servedBy, covered, context, estimate, startedAt, model.format, failed, waiting)
+        }
+
+        /** Until it's back (or failed), [tell]s when it begins (true) and stops (false) waiting for the network; a wait already on is told at once. */
+        suspend fun followWaits(tell: suspend (Boolean) -> Unit) {
+            var told = false
+            pending?.waiting?.takeWhile { it != null }?.collect { waiting ->
+                if (waiting != told) {
+                    told = !told
+                    tell(told)
+                }
+            }
+            if (told) tell(false)
         }
 
         /** The run was stopped: what a summary still held here was billed is counted, one still out from its estimate. */
@@ -1676,6 +1700,8 @@ class AgentLoop(
         val format: dev.locus.core.model.ApiFormat,
         /** Its attempts that failed after the provider billed them, until they're counted ([summaryAttempts]). */
         val failed: BillTray,
+        /** Whether it waits for the network now ([NetworkWait]); null once it's back or failed. */
+        val waiting: StateFlow<Boolean?>,
     )
 
     /** [cancelled]: it was still out and was dropped, and its usage is [Started.estimate], Locus's estimate. */
@@ -1719,6 +1745,10 @@ class AgentLoop(
         if (!early.started) return false
         // Still out: the threshold waits for it, as it would for the ordinary summary, which would start later.
         if (!early.done) emit(AgentEvent.Compacting(overflow = false))
+        early.followWaits { waiting ->
+            emit(AgentEvent.WaitingForNetwork(waiting))
+            if (!waiting) emit(AgentEvent.Compacting(overflow = false))
+        }
         val taken = early.take() ?: return false
         summaryAttempts(taken.started.failed, budget, taken.started.servedBy)
         val (summary, durationMs) = taken.result.getOrNull() ?: return false
@@ -1763,26 +1793,37 @@ class AgentLoop(
      * A summary's reply, not streamed to the UI, retrying transient failures as a step does. Attempts that failed after
      * the provider billed them go to [failed]; the run's own coroutine counts them ([summaryAttempts]). So does one cut
      * short by the run's stop, with [countCancelled]; a background one's is counted from its estimate ([EarlySummary]).
-     * Without a network it waits as a step does ([NetworkWait], which [onWait] follows).
+     * Without a network it waits as a step does ([NetworkWait], which [onWait] follows), within the run's [outage].
      */
     private suspend fun summarise(
         request: ChatRequest,
         model: ChatModel,
         failed: BillTray,
+        outage: NetworkOutage,
         countCancelled: Boolean = false,
-        onWait: suspend (Boolean) -> Unit = {},
+        onWait: suspend (Boolean) -> Unit,
     ): BilledReply {
-        val network = NetworkWait(onWait)
+        val network = NetworkWait(outage, onWait)
         var attempt = 0
         while (true) {
+            var billed = false
             try {
-                return BilledReply.read(model, request, countCancelled, failed::add).also { network.ended() }
+                return BilledReply.read(model, request, countCancelled) {
+                    billed = true
+                    failed.add(it)
+                }.also { network.answered() }
             } catch (e: LlmException) {
+                network.answered()
                 if (!e.retryable || attempt >= Failover.retriesFor(e, config.maxRetries)) throw e
                 attempt++
                 delay(Failover.backoffMs(attempt, e))
             } catch (e: IOException) {
-                if (network.goesAgain(model)) continue
+                // As in [streamWithRetry]: only a try that was billed counts while there's no network.
+                if (billed) network.answered()
+                if (!(billed && attempt >= config.maxRetries) && network.goesAgain(model)) {
+                    if (billed) attempt++
+                    continue
+                }
                 if (attempt >= config.maxRetries) throw LlmException(droppedConnection(e), cause = e)
                 attempt++
                 delay(Failover.backoffMs(attempt, null))
@@ -1831,7 +1872,8 @@ class AgentLoop(
      * [AgentEvent.Retrying], also when the attempt had started streaming a tool call (a long
      * `write_file` cut off halfway on mobile data). Tools never run during streaming (only after a
      * completed turn), so a retry can't repeat one; the half-streamed call is dropped with the rest.
-     * When it dropped because the phone has no network, the retry waits for one and isn't counted ([NetworkWait]).
+     * When it dropped because the phone has no network, the retry waits for one ([NetworkWait]) and is counted
+     * only if the provider had billed the attempt: a step is never billed for more attempts than its retries allow.
      *
      * When the model can't answer (out of quota, key refused, a `retry-after` too long to wait, or
      * retries spent on rate limits and overload), the same request goes to the next model of the
@@ -1847,7 +1889,7 @@ class AgentLoop(
         budget: RunBudget? = null,
     ): Streamed {
         var request = first
-        val network = NetworkWait { emit(AgentEvent.WaitingForNetwork(it)) }
+        val network = NetworkWait(serving.outage) { emit(AgentEvent.WaitingForNetwork(it)) }
         var attempt = 0
         while (true) {
             val spend = AttemptSpend()
@@ -1862,7 +1904,7 @@ class AgentLoop(
                     if (thinkingFrom != null && thinkingUntil == null) thinkingUntil = clock()
                 }
                 serving.model.stream(request).collect { event ->
-                    network.ended()
+                    network.answered()
                     if (firstAt == null && event !is ChatEvent.Completed && event !is ChatEvent.UsageSoFar) firstAt = clock()
                     spend.seen(event)
                     when (event) {
@@ -1902,6 +1944,7 @@ class AgentLoop(
                 billStopped(cutOff, serving.servedBy, budget)
                 throw e
             } catch (e: LlmException) {
+                network.answered()
                 billFailed(spend, request, serving, budget)
                 val spent = !e.retryable || attempt >= Failover.retriesFor(e, config.maxRetries)
                 if (serving.canSwitch && (Failover.switchesNow(e) || (spent && Failover.switchesAfterRetries(e)))) {
@@ -1922,8 +1965,11 @@ class AgentLoop(
                 emit(AgentEvent.Retrying(attempt, e.message.orEmpty(), wait))
                 delay(wait)
             } catch (e: IOException) {
-                billFailed(spend, request, serving, budget)
-                if (network.goesAgain(serving.model)) continue
+                val billed = billFailed(spend, request, serving, budget)
+                if (!(billed && attempt >= config.maxRetries) && network.goesAgain(serving.model)) {
+                    if (billed) attempt++
+                    continue
+                }
                 val reason = droppedConnection(e)
                 if (attempt >= config.maxRetries) throw LlmException(reason, cause = e)
                 attempt++
@@ -1936,10 +1982,12 @@ class AgentLoop(
 
     /**
      * Counts a failed attempt the provider billed (#529): one it had started answering ([AttemptSpend.billed]). In the
-     * task budget, priced as the model it went to, and as an [AgentEvent.AttemptBilled] for the usage records.
+     * task budget, priced as the model it went to, and as an [AgentEvent.AttemptBilled] for the usage records. True if it was billed.
      */
-    private suspend fun FlowCollector<AgentEvent>.billFailed(spend: AttemptSpend, request: ChatRequest, serving: Serving, budget: RunBudget?) {
-        spend.billed(request).forEach { bill(it, serving.servedBy, budget) }
+    private suspend fun FlowCollector<AgentEvent>.billFailed(spend: AttemptSpend, request: ChatRequest, serving: Serving, budget: RunBudget?): Boolean {
+        val bills = spend.billed(request)
+        bills.forEach { bill(it, serving.servedBy, budget) }
+        return bills.isNotEmpty()
     }
 
     /**
@@ -2115,7 +2163,21 @@ class AgentLoop(
     }
 
     /** Whether [tool] is off or the limits refuse the call, so nothing about it needs preparing. */
-    private suspend fun refusedUnseen(tool: Tool, args: JsonObject): Boolean = policyFor(tool) == ToolPolicy.DENY || limitRefusal(tool, args) != null
+    private suspend fun refusedUnseen(tool: Tool, args: JsonObject): Boolean = offRefusal(tool) != null || limitRefusal(tool, args) != null
+
+    /** The refusal of a call whose tool is set to Deny, from the setting alone: a mode's limit may ask what the call does, which a connector's server answers. */
+    private fun offRefusal(tool: Tool): Authorized? = if (policyFor(tool) == ToolPolicy.DENY) policyRefusal(tool) else null
+
+    private fun policyRefusal(tool: Tool) = Authorized(
+        ApprovalDecision.POLICY_DENIED,
+        ToolResult.error(
+            when {
+                limits.readOnly -> "Not allowed: this is a read-only background run."
+                else -> denialFor(tool)?.let { "Not allowed: $it. Don't call ${tool.spec.name} again here; answer the user without it." }
+                    ?: "Not allowed: the user has turned this tool off. Don't call it again; answer the user without it."
+            },
+        ),
+    )
 
     /**
      * Whether [call] may run alongside its neighbours: it only looks ([Tool.isObservation]), runs
@@ -2132,9 +2194,9 @@ class AgentLoop(
         if (tool.runsAlone || tool.endsTurn) return false
         val args = runCatching { LlmJson.parseToJsonElement(call.argumentsJson) as JsonObject }.getOrNull() ?: return false
         if (INVALID_INPUT_KEY in args || validateArguments(tool.spec.inputSchema, args) != null) return false
-        // The limits first: what a call does may be a question to its server ([Tool.isObservation] of a connector's tool).
-        if (limits.restrict?.invoke(tool, args) != null) return false
+        // The settings first: what a call does may be a question to its server ([Tool.isObservation] of a connector's tool).
         if (policyFor(tool) != ToolPolicy.ALLOW) return false
+        if (limits.restrict?.invoke(tool, args) != null) return false
         if (!tool.isObservation(args)) return false
         if (tool.mustConfirm(args) != null) return false
         if (call.id in taint.repaired) return false
@@ -2301,8 +2363,8 @@ class AgentLoop(
                 ApprovalDecision.INVALID_INPUT,
                 ToolResult.error(buildJsonObject { put("INVALID_JSON", args?.str(INVALID_INPUT_KEY) ?: call.argumentsJson) }.toString()),
             )
-            // The limits before the arguments' form: a call that may not run isn't sent back to be fixed.
-            else -> limitRefusal(tool, args) ?: validateArguments(tool.spec.inputSchema, args)?.let { Authorized(ApprovalDecision.INVALID_INPUT, ToolResult.error(it)) }
+            // Deny and the limits before the arguments' form: a call that may not run isn't sent back to be fixed.
+            else -> offRefusal(tool) ?: limitRefusal(tool, args) ?: validateArguments(tool.spec.inputSchema, args)?.let { Authorized(ApprovalDecision.INVALID_INPUT, ToolResult.error(it)) }
                 ?: authorizeWithoutHeldLinks(conversationId, call, tool, args, transcript, review, taint)
         }
         // The model's own call is what the audit records: its result says which links were taken out before it ran.
@@ -2418,8 +2480,8 @@ class AgentLoop(
     }
 
     /**
-     * The gate every call goes through once the run's limits and the project's block rules let it ([limitRefusal], in
-     * [runCall]), in this order: the user's policy and the gates that make a call ask (taint, private data, a loaded
+     * The gate every call goes through once its tool isn't set to Deny ([offRefusal]) and the run's limits and the
+     * project's block rules let it ([limitRefusal], both in [runCall]), in this order: the user's policy and the gates that make a call ask (taint, private data, a loaded
      * skill, the run's scope, the tool's own confirmation); remembered approvals; the precheck and a background run's
      * proposal or refusal; the reviewer and the user; then the call itself. Each phase returns a refusal, or null to go on to the next.
      */
@@ -2589,20 +2651,7 @@ class AgentLoop(
         confirmReason = listOfNotNull(ownReason, repairedReason, taintReason, disclosureReason, typing, skillReason, escalated).joinToString("\n").ifEmpty { null }
         flags = approvalFlags(c, ownReason, repairedReason)
         policy = if (confirmReason != null) ToolPolicy.ASK else basePolicy
-        if (policy == ToolPolicy.DENY) {
-            Authorized(
-                ApprovalDecision.POLICY_DENIED,
-                ToolResult.error(
-                    when {
-                        limits.readOnly -> "Not allowed: this is a read-only background run."
-                        else -> denialFor(tool)?.let { "Not allowed: $it. Don't call ${tool.spec.name} again here; answer the user without it." }
-                            ?: "Not allowed: the user has turned this tool off. Don't call it again; answer the user without it."
-                    },
-                ),
-            )
-        } else {
-            null
-        }
+        if (policy == ToolPolicy.DENY) policyRefusal(tool) else null
     }
 
     private fun approvalFlags(c: CallCheck, ownReason: String?, repairedReason: String?): Set<ApprovalFlag> = with(c) {

@@ -35,10 +35,12 @@ class ChatGptAuthException private constructor(
     val signInAgain: Boolean,
     /** The issued client itself was refused (`invalid_client`); the next sign-in registers a new one. */
     val clientInvalid: Boolean,
-) : Exception(message), AgentTextError {
+    cause: Throwable? = null,
+) : Exception(message, cause), AgentTextError {
     /** Words that aren't Locus's own (the loopback listener's), shown as they are. */
     constructor(message: String, signInAgain: Boolean = false, clientInvalid: Boolean = false) : this(message, null, signInAgain, clientInvalid)
-    constructor(text: AgentErrorText, signInAgain: Boolean = false, clientInvalid: Boolean = false) : this(text.english, text, signInAgain, clientInvalid)
+    constructor(text: AgentErrorText, signInAgain: Boolean = false, clientInvalid: Boolean = false, cause: Throwable? = null) :
+        this(text.english, text, signInAgain, clientInvalid, cause)
     constructor(phrase: AgentErrorPhrase, vararg values: Any) : this(AgentErrorText(phrase, *values))
 }
 
@@ -382,7 +384,7 @@ class ChatGptTokens(
             if (e is kotlinx.coroutines.CancellationException) throw e
             // A network hiccup: keep the session, and use the current token while it still works.
             if (session.expiresAt > now()) return@withLock session.accessToken
-            throw ChatGptAuthException(AgentErrorPhrase.CHATGPT_COULDNT_REFRESH, e.message ?: e::class.simpleName.toString())
+            throw ChatGptAuthException(AgentErrorText(AgentErrorPhrase.CHATGPT_COULDNT_REFRESH, e.message ?: e::class.simpleName.toString()), cause = e)
         }
         save(id, fresh)
         fresh.accessToken

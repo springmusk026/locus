@@ -36,6 +36,7 @@ import io.ktor.client.request.header
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -173,6 +174,8 @@ class ProviderAccess @Inject constructor(
         try {
             chatGpt.accessToken(providerId)
         } catch (e: ChatGptAuthException) {
+            // The connection, not the sign-in: the run retries it or waits for the network, as for the request itself.
+            if (e.cause is IOException) throw IOException(e.message, e)
             throw LlmException(e.message ?: "The ChatGPT sign-in failed.", httpStatus = 401, cause = e)
         }
     }
