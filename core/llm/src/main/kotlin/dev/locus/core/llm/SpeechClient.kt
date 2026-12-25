@@ -42,6 +42,9 @@ enum class SpeechProblem {
     /** An answer that isn't audio the phone can play, or is too large. */
     NOT_AUDIO,
 
+    /** Its maker switched the speech model off (docs/design/model-retirements.md), and the provider no longer finds it. */
+    RETIRED,
+
     /** Any other refusal: the address, model or voice name is wrong. */
     REFUSED,
     ;

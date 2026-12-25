@@ -13,6 +13,7 @@ fun SpeechProblem.text(resources: Resources): String = resources.getString(
         SpeechProblem.NETWORK -> R.string.ui_speech_network
         SpeechProblem.TIMEOUT -> R.string.ui_speech_timeout
         SpeechProblem.NOT_AUDIO -> R.string.ui_speech_not_audio
+        SpeechProblem.RETIRED -> R.string.ui_speech_retired
         SpeechProblem.REFUSED -> R.string.ui_speech_refused
     },
 )

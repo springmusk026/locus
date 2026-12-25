@@ -26,7 +26,7 @@ data class TaskRetirement(
     val providerName: String,
     /** The project whose model changes on a switch; null when it is the provider's default model. */
     val projectName: String? = null,
-    /** False for a provider whose address isn't confirmed: Settings → Models confirms it, not a switch from here. */
+    /** False without a replacement, and for a provider whose address isn't confirmed: Settings → Models confirms it, not a switch from here. */
     val canSwitch: Boolean = true,
 )
 
@@ -55,5 +55,5 @@ internal fun inheritedModel(task: ScheduledTask, settings: AppSettings, projects
 /** This model's retirement on its provider at [now], any phase; null when it isn't retiring there. */
 internal fun TaskModel.retirement(now: Instant): TaskRetirement? {
     val status = ModelRetirements.status(provider, now, model) ?: return null
-    return TaskRetirement(status, model, provider.name, project?.name, canSwitch = project != null || !provider.addressUnconfirmed)
+    return TaskRetirement(status, model, provider.name, project?.name, canSwitch = status.retirement.replacement != null && (project != null || !provider.addressUnconfirmed))
 }

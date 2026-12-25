@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,11 +35,16 @@ import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.joinSentences
 import dev.locus.core.designsystem.rememberLocalNetworkGate
+import dev.locus.core.designsystem.retirementFactText
 import dev.locus.core.llm.SpeechProblem
+import dev.locus.core.model.ModelRetirements
 import dev.locus.core.model.OwnVoice
 import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.RetirementStatus
 import dev.locus.core.ui.text
+import java.time.Instant
 
 /** How "Play a sample" is going. */
 internal sealed interface VoiceSample {
@@ -58,7 +64,16 @@ internal class OwnVoiceUi(
     val onSample: (String) -> Unit = {},
     val onStopSample: () -> Unit = {},
     val onOpenModels: () -> Unit = {},
+    /** The speech model's retirement ([ownVoiceRetirement]), or null. */
+    val retirement: RetirementStatus? = null,
 )
+
+/**
+ * [own]'s speech model's retirement at [now], where its provider among [providers] is the maker's own API: a server of
+ * the user's own that serves the same name has none.
+ */
+internal fun ownVoiceRetirement(own: OwnVoice, providers: List<ProviderConfig>, now: Instant): RetirementStatus? =
+    own.providerIn(providers)?.takeIf { own.on }?.let { ModelRetirements.status(it, now, own.model) }
 
 /** The phone's voice or the user's own (docs/design/voice-mode.md, "Your own voice"), and the own one's provider, model and name. */
 internal fun LazyListScope.ownVoiceSection(own: OwnVoice, ui: OwnVoiceUi, onChange: ((OwnVoice) -> OwnVoice) -> Unit) {
@@ -77,6 +92,7 @@ internal fun LazyListScope.ownVoiceSection(own: OwnVoice, ui: OwnVoiceUi, onChan
         }
     }
     if (!own.on) return
+    ui.retirement?.let { status -> item { OwnVoiceRetirement(status, own.model, onUsePhone = { onChange { it.copy(on = false) } }) } }
     item { SectionLabel(stringResource(R.string.settings_voice_own_provider), SectionPadding) }
     item {
         CardGroup {
@@ -93,6 +109,20 @@ internal fun LazyListScope.ownVoiceSection(own: OwnVoice, ui: OwnVoiceUi, onChan
     item { SectionNote(stringResource(R.string.settings_voice_own_provider_note), NotePadding) }
     item { VoiceDetails(own, ui, onChange) }
     item { SectionNote(stringResource(R.string.settings_voice_own_note), NotePadding) }
+}
+
+/** The speech model is being retired or was switched off, and what to use instead: the phone's voice with a tap, or another provider below. */
+@Composable
+private fun OwnVoiceRetirement(status: RetirementStatus, model: String, onUsePhone: () -> Unit) {
+    // The ID as typed below, so it's plain which field it is about.
+    val fact = retirementFactText(LocalResources.current, status, model.trim())
+    Banner(
+        joinSentences(listOf(fact, stringResource(R.string.settings_voice_own_retirement_instead))),
+        Tone.Caution,
+        // It can appear while the model's name is typed further down.
+        Modifier.fillMaxWidth().padding(top = Spacing.sm).semantics { liveRegion = LiveRegionMode.Polite },
+        actionsBelow = true,
+    ) { TextButton(onClick = onUsePhone) { Text(stringResource(R.string.settings_voice_own_use_phone)) } }
 }
 
 @Composable

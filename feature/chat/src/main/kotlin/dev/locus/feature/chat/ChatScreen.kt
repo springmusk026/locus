@@ -1931,7 +1931,7 @@ private fun RunBanners(state: ChatUiState, ui: ChatScreenState, dock: DockAction
     val noReply = rememberNoReply(state)
     if (noReply) NoReplyBanner(dock.onResume, bannerModifier)
     // A retiring model, last: never in place of an error, a notice, unsent messages or "no reply" (one banner at a time).
-    RetirementBannerUnlessRunBanner(state, noReply, dock.retirement, bannerModifier)
+    RetirementBannerUnlessRunBanner(state, noReply, dock.retirement, bannerModifier, onChooseModel = { ui.sheet = ControlSheet.Model })
 }
 
 /**

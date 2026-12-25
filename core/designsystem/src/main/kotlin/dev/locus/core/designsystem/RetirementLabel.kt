@@ -17,7 +17,7 @@ import java.time.ZoneOffset
 
 /** The short label on a model row, or none. */
 sealed interface RetirementLabel {
-    /** A firm day ahead: "Retiring 14 Jan 2027". */
+    /** A day ahead: "Retiring 14 Jan 2027". */
     data class Retiring(val day: LocalDate) : RetirementLabel
 
     /** A plan ahead: "Retiring by Dec 2026". */
@@ -39,8 +39,8 @@ sealed interface RetirementLabel {
             val firm = r.plan == RetirementPlan.FIRM
             return when {
                 status.after -> if (firm) SwitchedOff else MayBeOff
-                firm -> Retiring(r.day)
-                else -> Planned(r.day)
+                r.plan == RetirementPlan.PLANNED -> Planned(r.day)
+                else -> Retiring(r.day)
             }
         }
     }
@@ -59,20 +59,27 @@ fun retirementLabelText(resources: Resources, label: RetirementLabel): String = 
 }
 
 /**
- * The sentence for [modelName] under [status]: who retires it and when, or that it was switched off, and its
- * replacement. A planned retirement says the maker plans (or planned) it, never that it is certainly off.
+ * What [status] says of [modelName]: who retires it and when, or that it was switched off. A planned retirement says
+ * the maker plans (or planned) it, never that it is certainly off.
  */
-fun retirementNoticeText(resources: Resources, status: RetirementStatus, modelName: String, replacementName: String): String {
+fun retirementFactText(resources: Resources, status: RetirementStatus, modelName: String): String {
     val r = status.retirement
-    val maker = r.maker.label
-    return if (r.plan == RetirementPlan.FIRM) {
-        val day = retirementDay(resources, r.day, DateSkeleton.FULL_DATE)
-        resources.getString(if (status.after) R.string.common_retirement_off else R.string.common_retirement_ahead, maker, modelName, day, replacementName)
-    } else {
-        val month = retirementDay(resources, r.day, DateSkeleton.MONTH_YEAR)
-        resources.getString(if (status.after) R.string.common_retirement_planned_past else R.string.common_retirement_planned_ahead, maker, modelName, month, replacementName)
+    val (ahead, past) = when (r.plan) {
+        RetirementPlan.FIRM -> R.string.common_retirement_ahead to R.string.common_retirement_off
+        RetirementPlan.PLANNED_DAY -> R.string.common_retirement_planned_day_ahead to R.string.common_retirement_planned_day_past
+        RetirementPlan.PLANNED -> R.string.common_retirement_planned_ahead to R.string.common_retirement_planned_past
     }
+    val day = retirementDay(resources, r.day, if (r.plan == RetirementPlan.PLANNED) DateSkeleton.MONTH_YEAR else DateSkeleton.FULL_DATE)
+    return resources.getString(if (status.after) past else ahead, r.maker.label, modelName, day)
 }
+
+/** The replacement as a sentence, or to choose another model when the maker names none. */
+fun retirementReplacementText(resources: Resources, replacementName: String?): String =
+    replacementName?.let { resources.getString(R.string.common_retirement_replacement, it) } ?: resources.getString(R.string.common_retirement_no_replacement)
+
+/** [retirementFactText] and [retirementReplacementText]: the whole sentence for [modelName] under [status]. */
+fun retirementNoticeText(resources: Resources, status: RetirementStatus, modelName: String, replacementName: String?): String =
+    resources.joinSentences(listOf(retirementFactText(resources, status, modelName), retirementReplacementText(resources, replacementName)))
 
 /** [retirementLabelText] in the composition's language. */
 @Composable

@@ -13,11 +13,11 @@ import dev.locus.core.designsystem.Tone
 /**
  * A caution with [text] (for a model, [dev.locus.core.designsystem.retirementNoticeText]) and a "Switch to
  * [replacementName]" button: the chat's dock, Settings → Models and the helper model (docs/design/model-retirements.md).
- * [onSwitch] is the only thing that changes the model; without it there is no button.
+ * [onSwitch] is the only thing that changes the model; without it, or without a replacement, there is no button.
  */
 @Composable
-fun RetirementWarning(text: String, replacementName: String, onSwitch: (() -> Unit)?, modifier: Modifier = Modifier.fillMaxWidth(), onDismiss: (() -> Unit)? = null) {
-    val label = stringResource(dev.locus.core.designsystem.R.string.common_retirement_switch, replacementName)
-    val actions: (@Composable RowScope.() -> Unit)? = if (onSwitch == null) null else ({ TextButton(onClick = onSwitch) { Text(label) } })
+fun RetirementWarning(text: String, replacementName: String?, onSwitch: (() -> Unit)?, modifier: Modifier = Modifier.fillMaxWidth(), onDismiss: (() -> Unit)? = null) {
+    val label = replacementName?.let { stringResource(dev.locus.core.designsystem.R.string.common_retirement_switch, it) }
+    val actions: (@Composable RowScope.() -> Unit)? = if (onSwitch == null || label == null) null else ({ TextButton(onClick = onSwitch) { Text(label) } })
     Banner(text, Tone.Caution, modifier, actionsBelow = true, onDismiss = onDismiss, actions = actions)
 }

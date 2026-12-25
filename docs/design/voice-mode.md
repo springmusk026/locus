@@ -211,6 +211,12 @@ One piece plays while the next is fetched, never more than one ahead, so little 
 
 When a piece fails, the phone's voice says it and the rest. One message says why and "Using the phone's voice", once per screen until the voice's settings change. After a refused key, no credit, a timeout (20 s for one piece), an answer that isn't audio or any other refusal, the phone's voice is used until the chat is opened again or the setting changes. After no network or a busy service, the next reply tries again.
 
+#### When the speech model is switched off
+
+OpenAI's three speech models go on 2027-01-06, and it has no other for this format ([model retirements](model-retirements.md)). Settings → Voice says so under the voice choice, before and after the day, and offers the phone's voice; the other providers are listed below it. Only OpenAI's own address counts, so a server of the user's own that serves a `tts-1` has no warning.
+
+From that day a request that answers "no such model" is `SpeechProblem.RETIRED`: the phone's voice says that piece and the rest, one message says the provider switched the model off and where to change it, and the model isn't asked for again until Locus restarts, in any chat. The message is shown once while Locus runs, not once per chat. While OpenAI still answers after the day, the voice goes on.
+
 ### What leaves the phone
 
 The text said, after `SpeechText` and `SpeechSecrets` ([What is never said](#what-is-never-said)): replies, and in voice mode also spoken status, questions and approval prompts. `OwnSpeech.say` cleans the whole text before cutting it. The choice in Settings says that replies are sent and may cost money, before it's turned on. The [privacy map](privacy-map.md) shows the provider while it's on. Neither text nor key is logged, and a failure carries no cause.

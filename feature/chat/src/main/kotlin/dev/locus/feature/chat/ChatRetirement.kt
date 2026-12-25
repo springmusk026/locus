@@ -2,10 +2,14 @@ package dev.locus.feature.chat
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.repository.RetirementNotices
+import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.Tone
@@ -19,16 +23,17 @@ import java.time.Instant
 
 /**
  * The chat's model within [ModelRetirements.NOTICE] of its retirement day or past it (docs/design/model-retirements.md),
- * for the dock's banner: what to call it and its replacement, and the provider the replacement is picked on.
+ * for the dock's banner: what to call it and its replacement (null when its maker names none), and the provider the
+ * replacement is picked on.
  */
 data class ChatRetirementNotice(
     val providerId: String,
     val model: String,
     val status: RetirementStatus,
     val modelName: String,
-    val replacementName: String,
+    val replacementName: String?,
 ) {
-    val replacement: String get() = status.retirement.replacement
+    val replacement: String? get() = status.retirement.replacement
 }
 
 /**
@@ -46,7 +51,7 @@ internal fun chatRetirementNotice(
     val known = provider?.takeIf { model.isNotBlank() } ?: return null
     return ModelRetirements.status(known, now, model)
         ?.takeIf { it.warn && RetirementNotices.key(conversationId, model, it.phase) !in dismissed }
-        ?.let { ChatRetirementNotice(known.id, model, it, name(model), name(it.retirement.replacement)) }
+        ?.let { ChatRetirementNotice(known.id, model, it, name(model), it.retirement.replacement?.let(name)) }
 }
 
 /** The banner and what its buttons do: "Switch to" picks the replacement as the model sheet does; Dismiss hides it for this chat and phase. */
@@ -64,14 +69,23 @@ internal fun runBannerShown(state: ChatUiState, noReply: Boolean = endsWithoutRe
 
 /** [RetirementBanner], only when no banner of the run's shows: it never takes the place of an error. */
 @Composable
-internal fun RetirementBannerUnlessRunBanner(state: ChatUiState, noReply: Boolean, dock: RetirementDock?, modifier: Modifier = Modifier) {
-    if (dock != null && !runBannerShown(state, noReply)) RetirementBanner(dock, modifier)
+internal fun RetirementBannerUnlessRunBanner(state: ChatUiState, noReply: Boolean, dock: RetirementDock?, modifier: Modifier = Modifier, onChooseModel: () -> Unit = {}) {
+    if (dock != null && !runBannerShown(state, noReply)) RetirementBanner(dock, modifier, onChooseModel)
 }
 
-/** The dock's banner for a retiring or switched-off model. Nothing changes until "Switch to" is tapped. */
+/**
+ * The dock's banner for a retiring or switched-off model. Nothing changes until "Switch to" is tapped; without a
+ * replacement to switch to, "Switch model" opens the model sheet ([onChooseModel]).
+ */
 @Composable
-internal fun RetirementBanner(dock: RetirementDock, modifier: Modifier = Modifier) {
+internal fun RetirementBanner(dock: RetirementDock, modifier: Modifier = Modifier, onChooseModel: () -> Unit = {}) {
     val n = dock.notice
+    if (n.replacementName == null) {
+        Banner(retirementNoticeText(LocalResources.current, n.status, n.modelName, null), Tone.Caution, modifier, actionsBelow = true, onDismiss = dock.onDismiss) {
+            TextButton(onClick = onChooseModel) { Text(stringResource(R.string.chat_screen_switch_model)) }
+        }
+        return
+    }
     RetirementWarning(
         retirementNoticeText(LocalResources.current, n.status, n.modelName, n.replacementName),
         n.replacementName,

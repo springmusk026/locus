@@ -113,7 +113,7 @@ class RunFailureTest {
             assertEquals(names, of(LlmException(text.english, text = text)).suggestSwitchModel, "$kind: ${text.english}")
             names
         }
-        assertEquals(15, said.size)
+        assertEquals(16, said.size)
         assertTrue(said.containsAll(listOf(LlmErrorText.Kind.IMPORTED_MODEL_DELETED, LlmErrorText.Kind.MODEL_BEING_DELETED, LlmErrorText.Kind.MODEL_TOO_LARGE)))
     }
 

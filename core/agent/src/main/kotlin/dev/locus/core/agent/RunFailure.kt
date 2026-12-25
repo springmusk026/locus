@@ -57,7 +57,8 @@ data class RunFailure(
     val suggestCompact: Boolean get() = cause == LikelyCause.CONTEXT || (cause == LikelyCause.REQUEST && contextLarge)
 
     /** Its maker retired the model (docs/design/model-retirements.md): the message names the replacement. */
-    val modelRetired: Boolean get() = text?.kind == dev.locus.core.llm.LlmErrorText.Kind.MODEL_SWITCHED_OFF || text?.kind == dev.locus.core.llm.LlmErrorText.Kind.MODEL_PLANNED_OFF
+    val modelRetired: Boolean get() = text?.kind == dev.locus.core.llm.LlmErrorText.Kind.MODEL_SWITCHED_OFF ||
+        text?.kind == dev.locus.core.llm.LlmErrorText.Kind.MODEL_PLANNED_OFF_DAY || text?.kind == dev.locus.core.llm.LlmErrorText.Kind.MODEL_PLANNED_OFF
 
     /** What the banner says names another model as a way out, so it offers one the first time already (#901). */
     private val textNamesAnotherModel: Boolean get() = overflow != null || backupLimit != null || text?.kind in NAMES_ANOTHER_MODEL
