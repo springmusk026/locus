@@ -136,7 +136,7 @@ class AfterTurnJobsTest {
         // notification (a cut-off reply used to end Completed: titled, and announced as finished).
         val f = fixture(settings.copy(autoTitle = true))
         val notified = CompletableDeferred<String>()
-        f.runner.onRunFinished = { _, title, _, _ -> notified.complete(dev.locus.core.data.EnglishResources.render(title)) }
+        f.runner.onRunFinished = { _, end, _ -> notified.complete(dev.locus.core.data.EnglishResources.render(end.title)) }
         f.graph.replies(cutOff("Part one"), cutOff("part two"), cutOff("part three"), ScriptedProvider.text("Long report"))
         f.turn("Write the long report")
         runCurrent()

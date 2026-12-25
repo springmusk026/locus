@@ -95,14 +95,16 @@ class AskSafetyTest {
         val title = EngineText.Res(dev.locus.core.data.R.string.data_notif_run_done)
         val text = EngineText.Plain("The migration to Postgres is done; the password is in .env")
         val lock = AskLock.of(AppLockSettings(lockedChats = setOf("secret")))
-        val (shownTitle, shownText) = FinishedNotices.shown("secret", title, text, lock)
+        val end = EndNotice(title, text, from = EngineText.Plain("Claude"))
+        val (shownTitle, shownText, from) = FinishedNotices.shown("secret", end, lock)
+        assertNull(from, "a locked chat's notice is no message, so it gets no Reply")
         val words = EnglishResources.render(shownTitle) + "\n" + EnglishResources.render(shownText)
         assertFalse("Postgres" in words, words)
         assertEquals("Locus", EnglishResources.render(shownTitle))
         // Unknown lock: the same.
-        assertFalse("Postgres" in EnglishResources.render(FinishedNotices.shown("open", title, text, AskLock.of(null)).second))
+        assertFalse("Postgres" in EnglishResources.render(FinishedNotices.shown("open", end, AskLock.of(null)).text))
         // An unlocked chat keeps its words.
-        assertEquals(text, FinishedNotices.shown("open", title, text, lock).second)
+        assertEquals(end, FinishedNotices.shown("open", end, lock))
         assertNotNull(lock)
     }
 }

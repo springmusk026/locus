@@ -249,7 +249,8 @@ class RunFinishedWatch @Inject constructor(
             RunEnd.FAILED -> EngineText.Res(R.string.data_notif_agent_failed, agent)
             RunEnd.NOT_SENT -> EngineText.Res(R.string.data_notif_agent_not_sent, agent)
         }
-        val text = detail?.lineSequence()?.firstOrNull { it.isNotBlank() }?.take(TEXT_CHARS)?.let(EngineText::Plain)
+        val words = FinishedNotices.words(detail)
+        val text = words
             ?: EngineText.Res(
                 when {
                     droppedTurn(before.second, after.second) -> R.string.data_notif_agent_dropped
@@ -257,7 +258,7 @@ class RunFinishedWatch @Inject constructor(
                     else -> R.string.data_notif_failed_open
                 },
             )
-        FinishedNotices.chat(context, chatId, title, text, AskLock.of(appLock.status.value?.settings))
+        FinishedNotices.chat(context, chatId, EndNotice(title, text, from = EngineText.Plain(agent).takeIf { end == RunEnd.DONE && words != null }), AskLock.of(appLock.status.value?.settings))
     }
 
     private fun install(after: AgentInstall, end: RunEnd) {
@@ -276,8 +277,6 @@ class RunFinishedWatch @Inject constructor(
     }
 
     private companion object {
-        const val TEXT_CHARS = 160
-
         /** Each value of [flow] with the one before it. */
         fun <T> pairs(flow: Flow<T>): Flow<Pair<T, T>> = kotlinx.coroutines.flow.flow {
             var last: Any? = NONE

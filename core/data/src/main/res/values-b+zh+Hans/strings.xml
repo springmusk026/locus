@@ -272,6 +272,9 @@
     <string name="data_notif_agent_failed">%1$s 因出错而停止</string>
     <string name="data_notif_agent_dropped">这一轮进行时连接断开了。打开聊天查看。</string>
     <string name="data_notif_agent_not_sent">你发给 %1$s 的消息未发送</string>
+    <string name="data_notif_you">你</string>
+    <string name="data_notif_reply_not_sent">你的回复未发送</string>
+    <string name="data_notif_reply_not_sent_text">打开对话即可发送。</string>
     <string name="data_notif_install_done">%1$s 已安装</string>
     <string name="data_notif_install_failed">%1$s 未能安装</string>
     <string name="data_notif_linux_done">Linux 已就绪</string>

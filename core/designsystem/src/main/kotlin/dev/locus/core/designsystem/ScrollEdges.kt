@@ -30,6 +30,15 @@ fun Modifier.horizontalScrollEdges(state: ScrollState, fade: Dp = ScrollEdgeFade
         if (sides.right) fadeEdge(size.width - w, w, Color.Black, Color.Transparent) // design-exception: an alpha mask, not a colour
     }
 
+/** [horizontalScrollEdges] for text that scrolls up and down in a box of its own: put it before `verticalScroll(state)`. */
+fun Modifier.verticalScrollEdges(state: ScrollState, fade: Dp = ScrollEdgeFade): Modifier =
+    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+        drawContent()
+        val h = fade.toPx().coerceAtMost(size.height / 2)
+        if (state.canScrollBackward) fadeBand(0f, h, Color.Transparent, Color.Black) // design-exception: an alpha mask, not a colour
+        if (state.canScrollForward) fadeBand(size.height - h, h, Color.Black, Color.Transparent) // design-exception: an alpha mask, not a colour
+    }
+
 /** Which of the viewport's physical sides fade. */
 internal data class FadeSides(val left: Boolean, val right: Boolean)
 
@@ -46,6 +55,15 @@ private fun ContentDrawScope.fadeEdge(left: Float, width: Float, from: Color, to
         Brush.horizontalGradient(listOf(from, to), startX = left, endX = left + width),
         topLeft = Offset(left, 0f),
         size = Size(width, size.height),
+        blendMode = BlendMode.DstIn,
+    )
+}
+
+private fun ContentDrawScope.fadeBand(top: Float, height: Float, from: Color, to: Color) {
+    drawRect(
+        Brush.verticalGradient(listOf(from, to), startY = top, endY = top + height),
+        topLeft = Offset(0f, top),
+        size = Size(size.width, height),
         blendMode = BlendMode.DstIn,
     )
 }

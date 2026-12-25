@@ -84,7 +84,7 @@ class NotificationAnswerGateTest {
     @Test
     fun `only the buttons that need the unlock are checked, and each needs every lock open`() {
         val checked = AskButton.entries.filter { it.needsUnlock }.toSet()
-        assertEquals(setOf(AskButton.ALLOW, AskButton.CONTINUE, AskButton.AGENT_ANSWER), checked)
+        assertEquals(setOf(AskButton.ALLOW, AskButton.CONTINUE, AskButton.AGENT_ANSWER, AskButton.CHAT_REPLY), checked)
         for (button in AskButton.entries) {
             allowing.forEach { assertTrue(NotificationAnswerGate.allows(button, it, CHAT), "$button with $it") }
             refusing.forEach { assertEquals(button !in checked, NotificationAnswerGate.allows(button, it, CHAT), "$button with $it") }

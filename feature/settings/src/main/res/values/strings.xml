@@ -244,6 +244,8 @@
     <string name="settings_privacy_agents_custom">your own: %1$s</string>
     <string name="settings_privacy_voice_title">Speech to text</string>
     <string name="settings_privacy_voice_body">Voice mode uses the phone\'s on-device recognizer when it has one; otherwise it asks the phone\'s speech service to work offline, and that service may still send the audio to its provider. Dictation in the message box opens the phone\'s own speech app, which may send the audio to its provider. Read aloud uses the phone\'s text-to-speech.</string>
+    <string name="settings_privacy_notices_title">Notifications on a watch or glasses</string>
+    <string name="settings_privacy_notices_body">A finished notification holds the start of the reply. A watch or glasses you connect to this phone may show it or read it out. Google\'s audio glasses read notifications out with Gemini Live. A locked chat\'s notification says none of it.</string>
     <string name="settings_privacy_locus_section">Locus itself</string>
     <string name="settings_privacy_updates_daily">On: about once a day, one request to %1$s for the latest release, with nothing about you.</string>
     <string name="settings_privacy_updates_manual">Only when you tap Check now: one request to %1$s.</string>
