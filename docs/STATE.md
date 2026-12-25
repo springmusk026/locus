@@ -104,7 +104,7 @@ Older, still untried on the phone or with real accounts:
 - Projects: no per-project skills or helper types, no project knowledge beyond the folder (docs/design/projects.md).
 - Diagnostics: native crash tombstones aren't read (docs/design/diagnostics.md).
 - The benchmark has one published real-model run so far (`claude-haiku-5-5`, 2026-11-05: 97.4% pass@1 at k = 3, $0.19 for all 114 trials; the one failing task was a grader bug, since fixed). The standard tier is close to saturated for a current model; a hard tier of 15 tasks is built and verified with scripted transcripts but not yet run against a real model. On the JVM it runs Linux commands in the host shell and leaves out the browser and phone intents (docs/benchmarks/README.md).
-- The instrumentation suite runs nightly and on demand on an API 35 emulator, not on PRs, until it has been reliably green. Most nightly runs from 7 November to 22 December 2026 passed too quickly to have run it, and every report still kept says 0 tests (#862); a run that misses tests now fails.
+- The instrumentation suite runs nightly and on demand on an API 35 emulator, not on PRs, until it has been reliably green. A weekly run on API 34 and 36 is set up but hasn't run yet. Most nightly runs from 7 November to 22 December 2026 passed too quickly to have run it, and every report still kept says 0 tests (#862); a run that misses tests now fails.
 
 ## What can be done next
 
