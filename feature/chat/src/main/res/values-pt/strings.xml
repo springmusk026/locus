@@ -2575,6 +2575,14 @@
     <string name="external_option_change">Alterar %1$s</string>
     <string name="external_command_hint">depois %1$s</string>
     <string name="external_options_note">São as configurações do próprio agente para esta sessão; ele as aplica a partir da próxima mensagem.</string>
+    <string name="external_modes_outdated_title">Atualize o %1$s para executar comandos</string>
+    <string name="external_modes_outdated_body">O ambiente isolado do próprio %1$s não funciona neste celular, então os comandos falham, exceto em Full access. A versão mais nova pergunta a você antes de executar comandos e alterar arquivos.</string>
+    <string name="external_modes_update">Atualizar</string>
+    <string name="external_modes_not_allowed_title">O %1$s não consegue executar comandos aqui</string>
+    <string name="external_modes_not_allowed_body">O ambiente isolado do próprio %1$s não funciona neste celular, e as regras das configurações dele ou da sua conta não permitem o modo que funciona sem ele. Use o %1$s em um computador por SSH.</string>
+    <string name="external_modes_note">Outros modos não são oferecidos: eles precisam do ambiente isolado do próprio %1$s, que não funciona neste celular. Aqui nenhum ambiente isolado limita os comandos nem o acesso à rede. Em Host sandbox, ele pergunta a você antes de alterar arquivos e de executar comandos que você não tenha permitido sempre; em Full access, não pergunta.</string>
+    <string name="external_tool_sandbox">Este comando não foi executado: o ambiente isolado do próprio %1$s não funciona neste celular.</string>
+    <string name="external_tool_sandbox_update">Este comando não foi executado: o ambiente isolado do próprio %1$s não funciona neste celular. Atualize o %1$s para executar comandos sem ele.</string>
     <string name="external_sessions_title">Sessões anteriores</string>
     <string name="external_sessions_subtitle">Sessões de %1$s nesta pasta</string>
     <string name="external_sessions_failed">Não foi possível listar as sessões</string>

@@ -172,7 +172,7 @@ class ExternalAgentSession(
     private val turnLog = ExternalTurnLog(this, events)
     private val kept = ExternalKept(chatId, store, initial.kept, savedRun)
     private val titleNotes = ExternalTitleNotes(_state) { persistSoon() }
-    private val switches = ExternalSessionSwitches(scope, _state)
+    private val switches = ExternalSessionSwitches(scope, _state, spec.phoneModes.takeIf { where is ExternalWhere.Phone })
     private val outbox = ExternalOutbox(chatId, scope, _state, store, clock, persistTranscript = { persistNow() })
     private val questionDesk = ExternalQuestionDesk { qs -> _state.update { it.copy(questions = qs) } }
     private val reconnect: ExternalReconnect = ExternalReconnect(
@@ -546,7 +546,7 @@ class ExternalAgentSession(
     /** The client on [transport], the chat's from now on, its link watched and its end heard; not [AcpClient.start]ed yet. */
     private fun connected(transport: AcpTransport): AcpClient {
         val watch = (where as? ExternalWhere.Ssh)?.let { ExternalLinkWatch(transport, networkSwitches, _state.map { s -> s.working }, linkTimings) }
-        val c = AcpClient(watch ?: transport, scope, Host(), files = files != null, terminalAuth = where is ExternalWhere.Phone, terminals = terminalStarter != null, elicitation = true)
+        val c = AcpClient(watch ?: transport, scope, Host(), files = files != null, terminalAuth = where is ExternalWhere.Phone, terminals = terminalStarter != null, elicitation = true, worded = switches::worded)
         client = c
         val link = transport.kept
         kept.link = link
@@ -630,10 +630,10 @@ class ExternalAgentSession(
             null
         } else {
             previous?.takeIf { info?.loadSession == true || info?.resumeSession == true }?.let { resume(c, info, it, announce) } ?: newSession(c, info, previous)
-        } ?: return
+        }?.let { switches.settle(c, it, previous, sessionTimeout) } ?: return
         sessionId = start.sessionId
         store.saveSession(chatId, start.sessionId)
-        _state.update { it.copy(phase = ExternalPhase.Ready, modes = start.modes, options = start.options, earlier = false) }
+        _state.update { switches.fit(it.copy(phase = ExternalPhase.Ready, modes = start.modes, options = start.options, earlier = false)) }
         persistNow()
         sendWaiting()
     }
@@ -917,7 +917,7 @@ class ExternalAgentSession(
         private fun applyUpdate(update: AcpUpdate) {
             // More of the message being written waits to be joined: not a transcript copy and a state change per chunk.
             if (chunks.held(update)) return
-            _state.update { it.with(update) }
+            switches.take(update, client, sessionId)
             if (update is AcpUpdate.ToolCall || update is AcpUpdate.ToolCallUpdate || update is AcpUpdate.AgentFile) persistSoon()
         }
 

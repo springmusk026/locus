@@ -89,6 +89,19 @@ class VoiceApprovalsTest {
     }
 
     @Test
+    fun `an approval is only the words for it`() {
+        for (yes in listOf("yes, please allow it", "I approve that", "OK do it now", "go ahead and allow it")) {
+            assertEquals(VoiceReply.ALLOW, VoiceApprovals.parse(yes, confirming = false), yes)
+        }
+        for (confirm in listOf("I confirm", "Yes, I confirm it.", "confirm please", "OK, confirmed")) {
+            assertEquals(VoiceReply.CONFIRM, VoiceApprovals.parse(confirm, confirming = true), confirm)
+        }
+        for (other in listOf("yes banana", "banana allow it", "redo it", "confirm the banana", "banana confirm")) {
+            for (confirming in listOf(false, true)) assertEquals(VoiceReply.UNCLEAR, VoiceApprovals.parse(other, confirming), other)
+        }
+    }
+
+    @Test
     fun `barge-in needs two words that aren't Locus's own`() {
         assertFalse(BargeIn.interrupts("allow", "Say allow, or deny."))
         assertFalse(BargeIn.interrupts("sunny today", "It is sunny today."))

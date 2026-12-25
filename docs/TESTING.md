@@ -495,6 +495,19 @@ crashes while it lists the tests ([android-test #1834](https://github.com/androi
 and Gradle passes; so check the count, not just the tick. The `instrumentation-reports` artifact holds the
 reports, `logcat.txt` and `crashes.txt` (the crash lines from it) for 14 days, whether or not the run passed.
 
+`.github/workflows/instrumentation-weekly.yml` runs the same job on API 34 and API 36 every Sunday and on
+demand, when main moved since the last weekly run. It keeps no caches. In both workflows `device_tests.sh`
+first checks that the emulator really runs the API level asked for. **The weekly run hasn't run yet**
+(written 2026-12-25), so tests that only work on API 35 may show up in its first run.
+
+API 37 isn't in it. Its image exists (`system-images;android-37.0;google_apis;x86_64`), but GitHub's Ubuntu
+image has [command-line tools 12.0](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md),
+which create it as `android-0`, and its screen process then keeps crashing
+([emulator action #482](https://github.com/ReactiveCircus/android-emulator-runner/issues/482)). A newer
+pin of the action isn't enough: it installs its own command-line tools only when the runner has none
+([`sdk-installer.ts`](https://github.com/ReactiveCircus/android-emulator-runner/blob/v2.38.0/src/sdk-installer.ts)).
+It needs version 22.0 or newer installed first. Sources read 2026-12-25.
+
 ### Sources
 
 - Hilt testing: https://developer.android.com/training/dependency-injection/hilt-testing, https://dagger.dev/hilt/testing
