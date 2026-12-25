@@ -259,6 +259,7 @@
     <string name="data_notif_status_approval">Waiting for your approval</string>
     <string name="data_notif_status_answer">Waiting for your answer</string>
     <string name="data_notif_status_paused">Paused at the task budget</string>
+    <string name="data_notif_status_network">Waiting for a connection</string>
     <string name="data_notif_status_working">Working</string>
     <string name="data_notif_status_working_alone">Working…</string>
     <plurals name="data_notif_status_helpers">

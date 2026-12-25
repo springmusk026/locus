@@ -90,6 +90,7 @@
     <string name="chat_run_compact_now_failed">Couldn\'t summarise the chat: %1$s</string>
     <string name="chat_run_retrying_busy">Provider busy, retrying (%1$d)…</string>
     <string name="chat_run_retrying_dropped">Connection dropped, retrying (%1$d)…</string>
+    <string name="chat_run_waiting_network">Waiting for a connection…</string>
     <string name="chat_run_retrying_busy_wait">Provider busy, retrying in %1$d s (%2$d)…</string>
     <string name="chat_run_retrying_dropped_wait">Connection dropped, retrying in %1$d s (%2$d)…</string>
     <string name="chat_run_fell_back">%1$s couldn\'t answer, switching to %2$s…</string>
@@ -1271,6 +1272,7 @@
     <string name="chat_helper_tokens">%1$s tokens</string>
     <string name="chat_helper_note_queued">your note is queued: sent when its current step ends</string>
     <string name="chat_helper_waiting_approval">waiting for your approval</string>
+    <string name="chat_helper_waiting_network">waiting for a connection</string>
     <string name="chat_helper_background">in the background</string>
     <string name="chat_helper_reason_timeout">timed out</string>
     <string name="chat_helper_reason_cancelled">stopped</string>

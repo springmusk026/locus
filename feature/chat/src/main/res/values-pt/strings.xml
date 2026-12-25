@@ -90,6 +90,7 @@
     <string name="chat_run_compact_now_failed">Não foi possível resumir o chat: %1$s</string>
     <string name="chat_run_retrying_busy">Provedor ocupado, tentando de novo (%1$d)…</string>
     <string name="chat_run_retrying_dropped">A conexão caiu, tentando de novo (%1$d)…</string>
+    <string name="chat_run_waiting_network">Aguardando conexão…</string>
     <string name="chat_run_retrying_busy_wait">Provedor ocupado, tentando de novo em %1$d s (%2$d)…</string>
     <string name="chat_run_retrying_dropped_wait">A conexão caiu, tentando de novo em %1$d s (%2$d)…</string>
     <string name="chat_run_fell_back">%1$s não conseguiu responder, mudando para %2$s…</string>
@@ -1313,6 +1314,7 @@
     <string name="chat_helper_tokens">%1$s tokens</string>
     <string name="chat_helper_note_queued">sua nota está na fila: enviada quando o passo atual terminar</string>
     <string name="chat_helper_waiting_approval">aguardando sua aprovação</string>
+    <string name="chat_helper_waiting_network">aguardando conexão</string>
     <string name="chat_helper_background">em segundo plano</string>
     <string name="chat_helper_reason_timeout">tempo esgotado</string>
     <string name="chat_helper_reason_cancelled">parado</string>

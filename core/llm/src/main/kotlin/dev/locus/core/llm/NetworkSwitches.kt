@@ -20,13 +20,18 @@ import kotlinx.coroutines.launch
  *
  * Only a different default network counts. Losing the network with nothing to replace it doesn't: a
  * retry then would fail at once and spend the retries, while the stream may still recover if the same
- * network comes back. The idle timeout covers that case.
+ * network comes back. The idle timeout covers that case, and [online] tells a request that failed meanwhile to wait.
  */
 class NetworkSwitches {
     private val _generation = MutableStateFlow(0L)
 
     /** Goes up by one on every switch. */
     val generation: StateFlow<Long> = _generation.asStateFlow()
+
+    private val _online = MutableStateFlow(true)
+
+    /** Whether the phone has a network that can carry data now. True until [unavailable] says otherwise. */
+    val online: StateFlow<Boolean> = _online.asStateFlow()
 
     private var current: Any? = null
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
@@ -41,7 +46,14 @@ class NetworkSwitches {
             current = network
             before != null && before != network
         }
+        // Before [online]: a request that waited for it must not start on the old network's connections, or be ended by this switch.
         if (switched) switched()
+        _online.value = true
+    }
+
+    /** No network, or the one in use can't carry data for now (a phone without signal); [available] ends it. */
+    fun unavailable() {
+        _online.value = false
     }
 
     /** Runs [listener] after every switch, e.g. to drop pooled connections that belonged to the old network. */
@@ -62,8 +74,14 @@ class NetworkSwitchedException : java.io.IOException("the phone switched network
  * [inner], with each stream ended by a [NetworkSwitchedException] as soon as the default network
  * changes after it started ([NetworkSwitches]). Cancelling the collection cancels the HTTP call.
  */
-class InterruptOnNetworkSwitch(override val inner: ChatModel, private val switches: NetworkSwitches) : WrappingChatModel {
+class InterruptOnNetworkSwitch(
+    override val inner: ChatModel,
+    private val switches: NetworkSwitches,
+    /** False for a server on this phone or the local network, which may answer when the phone reports no network. */
+    private val needsNetwork: Boolean = true,
+) : WrappingChatModel {
     override val format: ApiFormat get() = inner.format
+    override val online: StateFlow<Boolean>? get() = if (needsNetwork) switches.online else null
 
     override fun stream(request: ChatRequest): Flow<ChatEvent> = flow {
         val started = switches.generation.value

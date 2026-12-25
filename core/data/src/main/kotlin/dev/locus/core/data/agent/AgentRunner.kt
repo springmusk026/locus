@@ -2754,8 +2754,9 @@ class AgentRunner @Inject constructor(
         { tool, args ->
             val c = conversations.get(conversationId)
             // A temporary chat refuses memory tools here; its helpers inherit this restriction.
-            ChatPolicy.denial(tool, args, planMode = c?.planMode == true, disabled = c?.disabledTools.orEmpty(), temporary = c?.temporary == true)
-                ?: ChatPolicy.projectDenial(tool, args, c?.projectId?.let { settings.current().projectPolicies[it] })
+            // The project's connectors first: the chat's mode may ask a connector what the call does.
+            ChatPolicy.projectDenial(tool, args, c?.projectId?.let { settings.current().projectPolicies[it] })
+                ?: ChatPolicy.denial(tool, args, planMode = c?.planMode == true, disabled = c?.disabledTools.orEmpty(), temporary = c?.temporary == true)
                 // A comparison's second answer only reads (docs/design/compare-models.md).
                 ?: if (compare != null) ChatPolicy.compareDenial(tool, args) else null
         }
@@ -2834,7 +2835,7 @@ class AgentRunner @Inject constructor(
                 }
                 is AgentEvent.ReasoningDelta -> reasoning(event)
                 is AgentEvent.StepStarted -> stepStarted(event)
-                is AgentEvent.Retrying, is AgentEvent.FellBack, is AgentEvent.Compacting -> restarting(event)
+                is AgentEvent.Retrying, is AgentEvent.WaitingForNetwork, is AgentEvent.FellBack, is AgentEvent.Compacting -> restarting(event)
                 is AgentEvent.MessageAppended -> appended(event)
                 else -> {
                     // Everything else is rare; show the text streamed so far before it.
@@ -2862,6 +2863,7 @@ class AgentRunner @Inject constructor(
         private fun restarting(event: AgentEvent) {
             val progress = when (event) {
                 is AgentEvent.Retrying -> retryNote(event)
+                is AgentEvent.WaitingForNetwork -> if (event.waiting) RunNote.WaitingForNetwork else null
                 is AgentEvent.FellBack -> fallbackNote(event)
                 is AgentEvent.Compacting -> RunNote.Compacting(event.overflow)
                 else -> null
