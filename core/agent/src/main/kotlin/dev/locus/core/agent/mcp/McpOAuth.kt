@@ -67,16 +67,20 @@ data class OAuthSession(
     fun isOver(now: Long) = expiresAt != null && expiresAt <= now
 }
 
-/** The OAuth errors of a refresh that only a new sign-in gets past: the refresh token or the client is no longer accepted. */
+/** The OAuth errors of a refresh that only a new sign-in gets past, whatever the status: the refresh token or the client is no longer accepted. */
 private val SIGN_IN_OVER = setOf("invalid_grant", "invalid_client", "unauthorized_client")
+
+/** The OAuth errors that pass (RFC 6749, section 4.1.2.1; RFC 8628, section 3.5), which some servers also send with a 400. */
+private val TEMPORARY = setOf("temporarily_unavailable", "server_error", "slow_down")
 
 /**
  * Whether this answer to a refresh says the sign-in is no longer good: an OAuth error that means so (RFC 6749, section
- * 5.2), or a 400 or 401 that gives no error code at all.
+ * 5.2), or a 400 or 401 with any other code, such as a server's own, or none, unless the code is a [TEMPORARY] one.
  */
 private suspend fun HttpResponse.refusesRefresh(): Boolean {
     val code = runCatching { (Json.parseToJsonElement(bodyAsText()) as? JsonObject)?.get("error") as? JsonPrimitive }.getOrNull()?.contentOrNull
-    return if (code != null) code in SIGN_IN_OVER else status == HttpStatusCode.BadRequest || status == HttpStatusCode.Unauthorized
+    val refused = status == HttpStatusCode.BadRequest || status == HttpStatusCode.Unauthorized
+    return code in SIGN_IN_OVER || (refused && code !in TEMPORARY)
 }
 
 /**

@@ -28,12 +28,13 @@ internal class RemoteJobLog(private val spool: File, private val clock: () -> Lo
 
     /**
      * Reads what the log at [path] has gained, up to its size now, so a job that keeps writing never holds the caller
-     * here. Past [deadline], and past what [spool] takes, only the last [CHUNK] of it. [ended]: the job is over, no more comes.
+     * here. Past [deadline] (once the start that [shown] needs is read), and past what [spool] takes, only the last
+     * [CHUNK] of it. [ended]: the job is over, no more comes.
      */
     suspend fun pull(fs: RemoteFs, path: String, deadline: Long, ended: Boolean) {
         val size = fs.stat(path)?.size ?: 0
         while (offset < size) {
-            val enough = offset >= MAX_SAVED || (offset > 0 && clock() >= deadline)
+            val enough = offset >= MAX_SAVED || (head.length >= KEPT && clock() >= deadline)
             if (enough && size - offset > CHUNK) skipTo(size - CHUNK)
             val bytes = fs.readFrom(path, offset, minOf(CHUNK, size - offset).toInt())
             if (bytes.isEmpty()) break

@@ -1,13 +1,20 @@
 package dev.locus.core.data.remote
 
+import dev.locus.core.data.diagnostics.StorageMeter
+import dev.locus.core.model.FileTrees
 import dev.locus.core.testing.TestGraph
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.io.OutputStream
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -63,6 +70,22 @@ class RemoteJobLogTest {
         val shown = log.shown { it }
         assertTrue(shown.cut && log.capped)
         assertTrue(shown.text.startsWith("xxx") && shown.text.endsWith("BUILD FAILED\n"))
+    }
+
+    @Test
+    fun `a short start read before the deadline is shown when much more comes after it`() = runTest {
+        val m = Machine("$ make\nfirst error\n".toByteArray())
+        val log = log(m)
+        log.pull(m, "log", deadline = 60_000, ended = false)
+        m.now = 60_000
+        m.log += ByteArray(3_000_000) { 'x'.code.toByte() } + "BUILD FAILED\n".toByteArray()
+        log.pull(m, "log", deadline = 60_000, ended = true)
+        assertTrue(m.read <= 2 * RemoteJobLog.CHUNK + 100, "${m.read}")
+        val shown = log.shown { it }
+        assertTrue(shown.cut && log.capped)
+        assertTrue(shown.text.startsWith("$ make\nfirst error\nxxx"), shown.text.take(60))
+        assertEquals(RemoteJobLog.HALF, shown.text.substringBefore("\n…[output").length)
+        assertTrue(shown.text.endsWith("BUILD FAILED\n"))
     }
 
     @Test
@@ -142,6 +165,29 @@ class RemoteJobLogTest {
         b.complete(Unit)
         runCurrent()
         assertNull(remote.activity.value["p"])
+    }
+
+    @Test
+    fun `commands run after the cache was cleared, and a command marks its folder as in use`() = runBlocking<Unit> {
+        RemoteHarness().use { h ->
+            h.setUp()
+            h.link()
+            val folder = File(h.graph.context.cacheDir, "remote-sync")
+            assertTrue("one" in h.call("run_command", "command" to "echo one").content)
+            assertTrue(File(folder, "logs").isDirectory)
+            FileTrees.delete(folder)
+            val again = h.call("run_command", "command" to "echo two")
+            assertTrue(!again.isError && "two" in again.content, again.content)
+
+            // The folder is old and a command has just started: clearing caches leaves it.
+            val logs = File(folder, "logs")
+            folder.setLastModified(System.currentTimeMillis() - 2 * StorageMeter.IN_USE_MS)
+            val running = launch(Dispatchers.Default) { h.call("run_command", "command" to "sleep 3; echo three") }
+            withTimeout(20_000) { while (logs.listFiles().isNullOrEmpty()) delay(20) }
+            StorageMeter.clearCaches(h.graph.context.cacheDir, System.currentTimeMillis())
+            assertTrue(logs.isDirectory)
+            running.join()
+        }
     }
 
     private companion object {

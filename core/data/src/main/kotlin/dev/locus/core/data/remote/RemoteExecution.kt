@@ -86,11 +86,14 @@ class RemoteExecution @Inject constructor(
     private val locks = ConcurrentHashMap<String, Mutex>()
 
     /** Where followed jobs' logs are kept while they're read ([RemoteJobLog]); what an earlier process left there goes first. */
-    private val logs: File by lazy {
-        File(tmpRoot, "logs").apply {
-            dev.locus.core.model.FileTrees.delete(this)
-            mkdirs()
-        }
+    private val logs: File by lazy { File(tmpRoot, "logs").also { dev.locus.core.model.FileTrees.delete(it) } }
+
+    /** A new file in [logs]. The cache can be cleared at any time, so the folder is made for each one, and marked as in use. */
+    private fun newLog(id: String): File {
+        logs.mkdirs()
+        // Clearing caches goes by this folder's time (StorageMeter), which a file two levels down doesn't change.
+        tmpRoot.setLastModified(System.currentTimeMillis())
+        return File.createTempFile(id, ".log", logs)
     }
 
     /** How often a running job is checked. Tests shorten it. */
@@ -225,7 +228,7 @@ class RemoteExecution @Inject constructor(
         val script = script(target.folder, target.alias, cwd, command)
         val started = System.nanoTime()
         val deadline = System.currentTimeMillis() + timeoutMs
-        val log = RemoteJobLog(File.createTempFile(id, ".log", logs))
+        val log = RemoteJobLog(newLog(id))
         try {
             // Sync up and start, or find the same command still running (or finished but not yet reported).
             val (upReport, startProbe) = busy(target.projectId, RemoteActivity.SYNCING) {

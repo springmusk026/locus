@@ -112,7 +112,7 @@ Supabase's `?project_ref=…&read_only=true`), and the key field when it takes o
   quoted, and nothing of a 2xx or 3xx one, which could carry a token (#709, `McpOAuthTokenTest`).
 - **Renewing a sign-in** (`McpSignIn`, `McpOAuth.refresh`). A token is renewed a minute before it ends, and is used until then
   when renewing it fails. Only a refusal of the sign-in itself (`invalid_grant`, `invalid_client`, `unauthorized_client`, or a
-  400 or 401 with no OAuth error code; [RFC 6749, section 5.2](https://www.rfc-editor.org/rfc/rfc6749#section-5.2), read
+  400 or 401 with any other code or none, except `temporarily_unavailable`, `server_error` and `slow_down`; [RFC 6749, section 5.2](https://www.rfc-editor.org/rfc/rfc6749#section-5.2), read
   2026-12-25) asks for a new one; offline, a rate limit or a server error says to try again later. A renewal that began is
   finished and saved even when the chat that asked for it is stopped, as the server may have replaced the refresh token.
 - **One server at a time, each on its own.** Renewing and connecting are serialised per connector (`McpClients.client`), so a
