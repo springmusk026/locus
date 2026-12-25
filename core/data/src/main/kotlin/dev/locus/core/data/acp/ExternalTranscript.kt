@@ -108,9 +108,6 @@ sealed interface ExternalItem {
 
             /** The machine stopped the agent: its output took too much room on the disk. */
             KEPT_DISK,
-
-            /** The user's message above was the agent's review command, which Locus doesn't send where this chat runs ([PhoneModes.withheld]). */
-            REVIEW_NOT_SENT,
         }
     }
 }

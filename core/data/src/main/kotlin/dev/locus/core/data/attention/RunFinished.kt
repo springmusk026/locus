@@ -113,8 +113,6 @@ fun agentTurnEnd(before: TurnSnapshot, after: TurnSnapshot): Pair<RunEnd, String
     !before.working || after.working -> null
     // The user pressed Stop, or Locus stopped the agent: they know.
     before.stopping || after.lastNotice == ExternalItem.Notice.Kind.STOPPED -> null
-    // Nothing went to the agent.
-    after.lastNotice == ExternalItem.Notice.Kind.REVIEW_NOT_SENT -> null
     // Signing in is on the needs-you list instead.
     after.signIn -> null
     else -> workedEnd(after)

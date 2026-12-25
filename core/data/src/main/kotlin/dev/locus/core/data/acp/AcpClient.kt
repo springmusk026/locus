@@ -80,6 +80,8 @@ class AcpClient(
     private val clientVersion: String = "1",
     private val terminals: Boolean = false,
     private val elicitation: Boolean = false,
+    /** The user's words as this agent gets them, in every message that goes to it ([PhoneModes.worded]). */
+    internal val worded: (String) -> String = { it },
 ) {
     val connection = AcpConnection(transport, scope, Handler())
 
@@ -179,11 +181,14 @@ class AcpClient(
             AcpRequests.PROMPT,
             buildJsonObject {
                 put("sessionId", sessionId)
-                put("prompt", buildJsonArray { blocks.forEach { add(it.toJson()) } })
+                put("prompt", buildJsonArray { blocks.worded().forEach { add(it.toJson()) } })
             },
         )
         return stopReason(result)
     }
+
+    /** These with the first text [AcpClient.worded]: an agent reads a command there only. */
+    internal fun List<AcpPromptBlock>.worded(): List<AcpPromptBlock> = mapIndexed { i, b -> if (i == 0 && b is AcpPromptBlock.Text) AcpPromptBlock.Text(worded(b.text)) else b }
 
     /** `session/prompt` with one text block. */
     suspend fun prompt(sessionId: String, text: String): AcpStopReason = prompt(sessionId, listOf(AcpPromptBlock.Text(text)))

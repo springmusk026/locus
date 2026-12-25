@@ -184,7 +184,6 @@ class ExternalAgentSession(
     /** The reply and thought being streamed, joined before they reach [_state] ([ExternalChunks]). */
     private val chunks = ExternalChunks(_state, scope)
     private val saver = ExternalSaver(scope, persistDelayMs, kept, _state, chunks)
-    private val withheld = ExternalWithheld(_state, switches.phoneModes, clock) { outbox.save(transcript = true) }
 
     /** The message on its way (sent, or waiting for the agent to start): what becomes [ExternalChatState.unsent] if it can't go. */
     @Volatile private var outgoing: ExternalUnsent? = null
@@ -277,8 +276,8 @@ class ExternalAgentSession(
     fun send(text: String, blocks: List<AcpPromptBlock>, attachments: List<ExternalAttachment>, preface: String? = null) {
         val prompt = text.trim()
         if (prompt.isEmpty() && blocks.isEmpty()) return
-        // It isn't sent here; or the agent is busy, or the message before is still waiting for it: this one waits its turn.
-        if (withheld.keeps(prompt, attachments) || outbox.enqueue(prompt, blocks, attachments, preface)) return
+        // The agent is busy, or the message before is still waiting for it: this one waits its turn.
+        if (outbox.enqueue(prompt, blocks, attachments, preface)) return
         // A message that wasn't sent goes first, then the queue held back: every bubble shows, so the agent gets them all.
         var message: ExternalUnsent? = null
         _state.update { s -> s.sending(prompt, clock(), attachments) { key -> ExternalUnsent(listOfNotNull(key), prompt, preface, blocks) }.let { (after, m) -> message = m; after } }
@@ -293,7 +292,7 @@ class ExternalAgentSession(
      * can't change any more, so [text] goes as a new message, as the normal chat does.
      */
     fun editQueued(id: String, text: String) {
-        if (withheld.keeps(text.trim())) removeQueued(id) else if (!outbox.edit(id, text)) send(text)
+        if (!outbox.edit(id, text)) send(text)
     }
 
     /** Takes queued message [id] back, while it's still Locus's (not steered to the agent). */
@@ -310,7 +309,8 @@ class ExternalAgentSession(
         val s = _state.value
         val item = s.sendable(id) ?: return
         val c = client ?: return
-        sessionId?.takeIf { s.steers(item) }?.let { outbox.steerer.steer(c, it, item) } ?: outbox.stopAndSend(::stopTurn)
+        val session = sessionId
+        if (s.steers(item) && session != null) outbox.steerer.steer(c, session, item) else outbox.stopAndSend(::stopTurn)
     }
 
     /** Sends [message] now when the session is open, else once the agent has started. */
@@ -546,7 +546,7 @@ class ExternalAgentSession(
     /** The client on [transport], the chat's from now on, its link watched and its end heard; not [AcpClient.start]ed yet. */
     private fun connected(transport: AcpTransport): AcpClient {
         val watch = (where as? ExternalWhere.Ssh)?.let { ExternalLinkWatch(transport, networkSwitches, _state.map { s -> s.working }, linkTimings) }
-        val c = AcpClient(watch ?: transport, scope, Host(), files = files != null, terminalAuth = where is ExternalWhere.Phone, terminals = terminalStarter != null, elicitation = true)
+        val c = AcpClient(watch ?: transport, scope, Host(), files = files != null, terminalAuth = where is ExternalWhere.Phone, terminals = terminalStarter != null, elicitation = true, worded = switches::worded)
         client = c
         val link = transport.kept
         kept.link = link
@@ -732,7 +732,7 @@ class ExternalAgentSession(
         val id = sessionId ?: return
         _state.update { it.copy(phase = ExternalPhase.Working(clock()), transcript = it.transcript.saysKept(kept.link)) }
         val message = ExternalUnsent(emptyList(), text, blocks = blocks)
-        runTurn(c, message) { withheld.or(message.after(_state.value.transcript.untold(id))) { c.send(id, it) } }
+        runTurn(c, message) { c.send(id, message.after(_state.value.transcript.untold(id))) }
     }
 
     /** Runs the turn [answer] waits for, asked by [message], and the queue after it; then [after]. The phase is Working already. */
@@ -749,7 +749,7 @@ class ExternalAgentSession(
                 var next: ExternalUnsent? = turn(c, message, drained = false, firstTurn, first, answer)
                 while (next != null) {
                     val queued: ExternalUnsent = next
-                    next = turn(c, queued, drained = true, turnLog.start(_state.value)) { withheld.or(queued.after(_state.value.transcript.untold(sessionId))) { c.send(sessionId.orEmpty(), it) } }
+                    next = turn(c, queued, drained = true, turnLog.start(_state.value)) { c.send(sessionId.orEmpty(), queued.after(_state.value.transcript.untold(sessionId))) }
                 }
             } finally {
                 onBusy(false)

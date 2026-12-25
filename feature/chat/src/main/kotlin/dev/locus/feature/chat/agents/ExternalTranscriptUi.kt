@@ -162,8 +162,7 @@ private const val MINUTES_PER_HOUR = 60
 private fun noticeTone(kind: ExternalItem.Notice.Kind): Tone = when (kind) {
     ExternalItem.Notice.Kind.FAILED, ExternalItem.Notice.Kind.ENDED -> Tone.Critical
     ExternalItem.Notice.Kind.REFUSED, ExternalItem.Notice.Kind.LIMIT, ExternalItem.Notice.Kind.NEW_SESSION, ExternalItem.Notice.Kind.DROPPED,
-    ExternalItem.Notice.Kind.RESUMED_WITHOUT_MISSED, ExternalItem.Notice.Kind.KEPT_LIMIT, ExternalItem.Notice.Kind.KEPT_DISK,
-    ExternalItem.Notice.Kind.REVIEW_NOT_SENT -> Tone.Caution
+    ExternalItem.Notice.Kind.RESUMED_WITHOUT_MISSED, ExternalItem.Notice.Kind.KEPT_LIMIT, ExternalItem.Notice.Kind.KEPT_DISK -> Tone.Caution
     else -> Tone.Neutral
 }
 
@@ -195,5 +194,5 @@ internal const val LIVE_REPLY = "live-reply"
 /** What [LiveParts.probe] is told, before the thought's key, when a thought's text is drawn. */
 internal const val LIVE_THOUGHT = "live-thought:"
 
-/** What an agent does, or did, on the user's machine without the phone, and why it was stopped or not asked: read whole at any font size. */
-private val WHOLE_NOTICES = setOf(ExternalItem.Notice.Kind.KEPT, ExternalItem.Notice.Kind.KEPT_LIMIT, ExternalItem.Notice.Kind.KEPT_DISK, ExternalItem.Notice.Kind.REVIEW_NOT_SENT)
+/** What an agent does, or did, on the user's machine without the phone, and why it was stopped: read whole at any font size. */
+private val WHOLE_NOTICES = setOf(ExternalItem.Notice.Kind.KEPT, ExternalItem.Notice.Kind.KEPT_LIMIT, ExternalItem.Notice.Kind.KEPT_DISK)

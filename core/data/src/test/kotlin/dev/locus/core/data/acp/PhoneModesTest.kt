@@ -1,7 +1,6 @@
 package dev.locus.core.data.acp
 
 import dev.locus.core.data.acp.FakeAcpAgent.Companion.params
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -33,6 +32,13 @@ class PhoneModesTest {
         override suspend fun saveSession(chatId: String, sessionId: String?) = Unit
     }
 
+    private object NoHost : AcpClientHost {
+        override fun onUpdate(sessionId: String, update: AcpUpdate) = Unit
+        override suspend fun requestPermission(request: AcpPermissionRequest): String? = null
+        override suspend fun readTextFile(sessionId: String, path: String, line: Int?, limit: Int?) = ""
+        override suspend fun writeTextFile(sessionId: String, path: String, content: String) = Unit
+    }
+
     /** codex-acp's mode option, as 2.17.0 lists it with Host sandbox on, or as 2.16.1 does. */
     private fun modes(current: String, all: List<String> = WITH_HOST) = JsonArray(
         listOf(
@@ -52,10 +58,10 @@ class PhoneModesTest {
         on["session/set_config_option"] = { p -> buildJsonObject { put("configOptions", modes(p.getValue("value").jsonPrimitive.content, all)) } }
     }
 
-    private fun TestScope.session(where: ExternalWhere, agent: MutableList<FakeAcpAgent>, previous: String? = null, queue: List<ExternalQueued> = emptyList(), store: ExternalChatStore = NoStore, script: FakeAcpAgent.() -> Unit) = ExternalAgentSession(
+    private fun TestScope.session(where: ExternalWhere, agent: MutableList<FakeAcpAgent>, previous: String? = null, queue: List<ExternalQueued> = emptyList(), script: FakeAcpAgent.() -> Unit) = ExternalAgentSession(
         chatId = "chat-1234567890", spec = codex, where = where, initial = ExternalTranscript(), sessionId = previous,
         launcher = ExternalLauncher { _, _, scope: CoroutineScope -> FakeAcpAgent(scope).also { it.script(); agent += it } },
-        store = store, files = null, parent = backgroundScope, persistDelayMs = 10, initialQueue = queue,
+        store = NoStore, files = null, parent = backgroundScope, persistDelayMs = 10, initialQueue = queue,
     )
 
     private fun FakeAcpAgent.modesSet() = sent("session/set_config_option").map { it.params().getValue("value").jsonPrimitive.content }
@@ -135,125 +141,75 @@ class PhoneModesTest {
 
     @Test
     fun `Codex's memories, which it writes without asking, are off on the phone`() {
-        val config = Json.parseToJsonElement(codex.phoneModes!!.env.getValue("CODEX_CONFIG")).jsonObject
+        val config = Json.parseToJsonElement(codex.phoneModes!!.env("/workspace/app").getValue("CODEX_CONFIG")).jsonObject
         assertEquals("false", config.getValue("features").jsonObject.getValue("memories").jsonPrimitive.content)
     }
 
-    private fun FakeAcpAgent.listCommands(vararg names: String) = update(
-        buildJsonObject {
-            put("sessionUpdate", "available_commands_update")
-            put("availableCommands", JsonArray(names.map { buildJsonObject { put("name", it); put("description", it) } }))
-        },
-    )
+    /** The text of every prompt and steered message the agent got. */
+    private fun FakeAcpAgent.told() = (sent("session/prompt") + sent("_session/steering")).map { it.params().getValue("prompt").jsonArray.first().jsonObject.getValue("text").jsonPrimitive.content }
 
-    private val ExternalChatState.notices get() = transcript.items.filterIsInstance<ExternalItem.Notice>().map { it.kind }
+    /** What codex-acp takes [text] for: a command's name, or null for an ordinary message (src/CodexCommands.ts, `parseCommand`). */
+    private fun command(text: String) = text.trim { it.isWhitespace() || it == '\uFEFF' }.takeIf { it.startsWith("/") }?.drop(1)?.trim()?.split(Regex("\\s+"))?.first()?.lowercase()
 
     @Test
-    fun `the review commands aren't offered on the phone, and stay over SSH`() = runTest {
-        val all = arrayOf("plan", "review", "review-branch", "review-commit", "compact", "goal")
-        for ((where, offered) in listOf(phone to listOf("plan", "compact", "goal"), ssh to all.toList())) {
-            val agents = mutableListOf<FakeAcpAgent>()
-            val s = session(where, agents) { codex("2.17.0", "external-sandbox") }
-            s.opened()
-            agents.single().listCommands(*all)
-            assertEquals(offered, s.state.first { it.commands.isNotEmpty() }.commands.map { it.word })
-        }
-    }
-
-    @Test
-    fun `a typed review command isn't sent on the phone and says why, however it's written`() = runTest {
+    fun `a review command goes as an ordinary message on the phone, however it's written`() = runTest {
         for (typed in listOf("/review", "/review look at the login", "/review-branch main", "/review-commit abc123", " / Review", "\uFEFF/REVIEW\nplease")) {
             val agents = mutableListOf<FakeAcpAgent>()
             val s = session(phone, agents) { codex("2.17.0", "external-sandbox") }
             s.opened()
             s.send(typed)
-            testScheduler.runCurrent()
-            assertEquals(listOf(ExternalItem.Notice.Kind.REVIEW_NOT_SENT), s.state.value.notices, typed)
+            s.state.first { it.transcript.items.any { i -> i is ExternalItem.Agent } }
+            val told = agents.single().told().single()
+            assertNull(command(told), typed)
+            assertTrue(told.endsWith(typed.trim()), told)
+            // The chat shows what the user wrote, not Locus's note.
             assertEquals(typed.trim(), s.state.value.transcript.items.filterIsInstance<ExternalItem.User>().single().text)
-            assertIs<ExternalPhase.Ready>(s.state.value.phase)
-            assertTrue(agents.single().sent("session/prompt").isEmpty(), typed)
         }
     }
 
     @Test
-    fun `a review asked for in words, and other commands, are sent as ever, and over SSH the command too`() = runTest {
+    fun `other messages and commands go as they are, and over SSH the review command too`() = runTest {
         for ((where, text) in listOf(phone to "Please /review my changes", phone to "/reviewer", phone to "/compact", ssh to "/review")) {
             val agents = mutableListOf<FakeAcpAgent>()
             val s = session(where, agents) { codex("2.17.0", "external-sandbox") }
             s.opened()
             s.send(text)
             s.state.first { it.transcript.items.any { i -> i is ExternalItem.Agent } }
-            assertEquals(1, agents.single().sent("session/prompt").size, text)
-            assertTrue(s.state.value.notices.isEmpty(), text)
+            assertEquals(listOf(text), agents.single().told())
         }
     }
 
     @Test
-    fun `a review command typed while Codex works isn't queued, nor put in a queued message`() = runTest {
+    fun `a review command that waited goes as a message with everything it's joined with`() = runTest {
         val agents = mutableListOf<FakeAcpAgent>()
-        val finish = CompletableDeferred<Unit>()
-        val s = session(phone, agents) {
-            codex("2.17.0", "external-sandbox")
-            on["session/prompt"] = { finish.await(); buildJsonObject { put("stopReason", "end_turn") } }
-        }
-        s.opened()
-        s.send("build it")
-        s.state.first { it.working }
-        s.send("/review")
-        assertTrue(s.state.value.queue.isEmpty())
-        assertTrue(s.state.value.working)
-        s.send("then test it")
-        s.editQueued(s.state.value.queue.single().id, "/review-branch main")
-        assertTrue(s.state.value.queue.isEmpty())
-        finish.complete(Unit)
-        val after = s.state.first { it.phase is ExternalPhase.Ready }
-        assertEquals(List(2) { ExternalItem.Notice.Kind.REVIEW_NOT_SENT }, after.notices)
-        assertEquals(1, agents.single().sent("session/prompt").size)
-    }
-
-    @Test
-    fun `a review command queued before the update isn't sent, and what's written next is`() = runTest {
-        val agents = mutableListOf<FakeAcpAgent>()
-        val saved = mutableListOf<Any>()
-        val store = object : ExternalChatStore by NoStore {
-            override suspend fun saveTranscript(chatId: String, transcript: ExternalTranscript) { saved += transcript }
-            override suspend fun saveQueue(chatId: String, queue: List<ExternalQueued>) { saved += queue }
-        }
-        val s = session(phone, agents, queue = listOf(ExternalQueued("q1", "/review", 0)), store = store) { codex("2.17.0", "external-sandbox") }
-        assertEquals(listOf(ExternalItem.Notice.Kind.REVIEW_NOT_SENT), s.state.value.notices)
-        // The bubble before the queue without it, so a kill in between doesn't lose the message.
-        testScheduler.runCurrent()
-        assertEquals("/review", (saved.first() as ExternalTranscript).items.filterIsInstance<ExternalItem.User>().single().text)
-        assertEquals(emptyList<ExternalQueued>(), saved[1])
-        s.opened()
-        s.send("build it")
-        s.state.first { it.transcript.items.any { i -> i is ExternalItem.Agent } }
-        assertEquals("build it", agents.single().sent("session/prompt").single().params().getValue("prompt").jsonArray.single().jsonObject.getValue("text").jsonPrimitive.content)
-    }
-
-    @Test
-    fun `messages that make a review command once joined aren't sent`() = runTest {
-        val agents = mutableListOf<FakeAcpAgent>()
-        val s = session(phone, agents, queue = listOf(ExternalQueued("q1", "/", 0), ExternalQueued("q2", "review", 0))) { codex("2.17.0", "external-sandbox") }
+        val queue = listOf(ExternalQueued("q1", "/", 0), ExternalQueued("q2", "review", 0), ExternalQueued("q3", "also fix the login bug", 0))
+        val s = session(phone, agents, queue = queue) { codex("2.17.0", "external-sandbox") }
         s.opened()
         s.resend()
-        val after = s.state.first { it.queue.isEmpty() && it.phase is ExternalPhase.Ready }
-        assertEquals(listOf(ExternalItem.Notice.Kind.REVIEW_NOT_SENT), after.notices)
-        assertTrue(agents.single().sent("session/prompt").isEmpty())
+        s.state.first { it.queue.isEmpty() && it.transcript.items.any { i -> i is ExternalItem.Agent } }
+        val told = agents.single().told().single()
+        assertNull(command(told))
+        assertTrue(told.endsWith("/\n\nreview\n\nalso fix the login bug"), told)
     }
 
     @Test
-    fun `a review command typed while an earlier session loads keeps its messages and isn't sent`() = runTest {
-        val agents = mutableListOf<FakeAcpAgent>()
-        val s = session(phone, agents, previous = "s1") {
-            codex("2.17.0", "external-sandbox")
-            on["session/load"] = { update(FakeAcpAgent.text("Earlier reply")); buildJsonObject { put("configOptions", modes("external-sandbox")) } }
+    fun `a review command sent into the running turn goes as a message too`() = runTest {
+        val agent = FakeAcpAgent(backgroundScope)
+        agent.on["_session/steering"] = { buildJsonObject { put("outcome", "injected") } }
+        val client = AcpClient(agent, backgroundScope, NoHost, files = false, terminalAuth = false, worded = codex.phoneModes!!::worded).also { it.start() }
+        client.steer(ExternalSteering.STEERING, "s1", "/review-branch main", emptyList())
+        assertNull(command(agent.told().single()))
+    }
+
+    @Test
+    fun `the chat's folder isn't trusted on the phone, so its own Codex rules don't count, whatever its name`() {
+        for (folder in listOf("app", "it's \"mine\"")) {
+            val where = ExternalWhere.Phone(folder)
+            val config = Json.parseToJsonElement(codex.phoneModes!!.env(where.cwd).getValue("CODEX_CONFIG")).jsonObject
+            assertEquals("untrusted", config.getValue("projects").jsonObject.getValue("/workspace/$folder").jsonObject.getValue("trust_level").jsonPrimitive.content)
+            // Codex doesn't load the AGENTS.md of a folder that isn't trusted.
+            assertTrue("AGENTS.md" in config.getValue("developer_instructions").jsonPrimitive.content)
         }
-        s.send("/review")
-        val after = s.state.first { it.phase is ExternalPhase.Ready && it.notices.isNotEmpty() }
-        assertTrue(after.transcript.items.any { it is ExternalItem.Agent && it.text == "Earlier reply" })
-        assertTrue(ExternalItem.Notice.Kind.REVIEW_NOT_SENT in after.notices)
-        assertTrue(agents.single().sent("session/prompt").isEmpty())
     }
 
     private suspend fun ExternalAgentSession.opened(): ExternalChatState {

@@ -5,28 +5,28 @@ package dev.locus.core.data.acp
  * docs/design/external-agents.md, "Codex on the phone"). [start]: the mode it starts in, which asks the user instead;
  * [env], the agent's own launch variables, picks it. [others]: more that work, only ever the
  * user's own choice. Any other mode isn't offered: one Locus doesn't know may need the sandbox too. [since]: the first
- * version of the agent's program that has [start]. [withheld]: the agent's `/` commands that don't keep to the mode
- * (they run commands without asking); they're neither offered nor sent.
+ * version of the agent's program that has [start]. [reviews]: the agent's `/` commands that don't keep to the mode (they
+ * run commands without asking); they go as an ordinary message that asks for the same ([worded]).
  */
-data class PhoneModes(val start: String, val others: Set<String>, val since: String, val env: Map<String, String>, val withheld: Set<String> = emptySet()) {
+data class PhoneModes(val start: String, val others: Set<String>, val since: String, val env: (cwd: String) -> Map<String, String>, val reviews: Set<String> = emptySet()) {
     private fun works(mode: String) = mode == start || mode in others
 
     /**
-     * The [withheld] command [text] is, as the agent would read it, or null. codex-acp reads one with spaces or line
-     * breaks around the slash and in any case too (src/CodexCommands.ts, `parseCommand`).
+     * The user's [text] as the agent gets it: one of [reviews] behind Locus's note, so the agent doesn't take it for its
+     * command but does the review in the turn itself, which asks. codex-acp reads a command with spaces or line breaks around
+     * the slash and in any case too (src/CodexCommands.ts, `parseCommand`). Nothing of the text is lost, whatever it was joined with.
      */
-    internal fun withheldIn(text: String): String? {
+    internal fun worded(text: String): String {
         val typed = text.trim(::blank)
-        if (!typed.startsWith('/')) return null
-        return typed.drop(1).trimStart(::blank).takeWhile { !blank(it) }.lowercase().takeIf { it in withheld }
+        val command = if (typed.startsWith('/')) typed.drop(1).trimStart(::blank).takeWhile { !blank(it) }.lowercase() else null
+        return if (command in reviews) "$REVIEW_NOTE\n\n$text" else text
     }
 
     /** What JavaScript's `trim` takes off: Kotlin's blanks and the byte order mark. */
     private fun blank(c: Char) = c.isWhitespace() || c == '\uFEFF'
 
-    /** [all] with only the commands that are sent and the modes that work, the current one kept whatever it is, and [ExternalChatState.modeTrouble]. */
-    internal fun fit(all: ExternalChatState): ExternalChatState {
-        val state = all.copy(commands = all.commands.filterNot { withheldIn("/" + it.word) != null })
+    /** [state] with only the modes that work, the current one kept whatever it is, and [ExternalChatState.modeTrouble]. */
+    internal fun fit(state: ExternalChatState): ExternalChatState {
         val option = state.modeOption
         val offered = option?.choices?.map { it.value } ?: state.modes?.available?.map { it.id } ?: return state.copy(modeTrouble = null)
         return state.copy(
@@ -80,6 +80,12 @@ data class PhoneModes(val start: String, val others: Set<String>, val since: Str
     private fun numbers(version: String) = version.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
 
     companion object {
+        /** Before a review command that goes as a message; for the agent, not shown. */
+        internal const val REVIEW_NOTE = "[Locus: the review command isn't run here, because it would run commands without asking the user. " +
+            "Do the review yourself in this turn, as an ordinary request: /review means the changes that aren't committed, " +
+            "/review-branch the changes against the branch named after it, and /review-commit the commit named after it. " +
+            "Any other words are the user's instructions. Report what you find, and change no files unless asked.]"
+
         /**
          * What Codex's sandbox prints when it can't start (openai/codex codex-rs/linux-sandbox/src/linux_run_main.rs,
          * `exit_with_bwrap_build_error`, at rust-v0.179.0): the command didn't run.
