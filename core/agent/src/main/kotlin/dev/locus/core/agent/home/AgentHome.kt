@@ -263,12 +263,10 @@ class AgentHome(
     fun draftImportedSkill(bundle: SkillBundle, name: String = bundle.name) {
         require(SKILL_NAME.matches(name)) { "Skill names use lowercase letters, digits and single hyphens (max 64), e.g. \"weekly-report\"." }
         val dir = requireNamedDir(skillDraftsDir, name, "skill")
+        val targets = bundle.files.mapKeys { (path, _) -> HomeFiles.skillTarget(dir, path) }
         FileTrees.delete(dir)
         dir.mkdirs()
-        val root = dir.canonicalPath + File.separator
-        bundle.files.forEach { (path, bytes) ->
-            val target = File(dir, path).canonicalFile
-            require(target.path.startsWith(root) && path != "SKILL.md" && path != SkillImport.SOURCE_FILE) { "Invalid file path $path" }
+        targets.forEach { (target, bytes) ->
             target.parentFile?.mkdirs()
             writeAtomically(target, bytes)
         }
@@ -284,16 +282,15 @@ class AgentHome(
     fun draftSkill(name: String, description: String, body: String, files: Map<String, String>) {
         require(SKILL_NAME.matches(name)) { "Skill names use lowercase letters, digits and single hyphens (max 64), e.g. \"weekly-report\"." }
         require(description.isNotBlank() && description.length <= 1024) { "Description must be 1–1024 characters." }
-        files.keys.forEach { require(!it.startsWith(".locus-") && !it.startsWith("./.locus-")) { "Invalid file path $it" } }
         val dir = requireNamedDir(skillDraftsDir, name, "skill")
+        // Checked before the draft that's there is replaced.
+        val targets = files.mapKeys { (path, _) -> HomeFiles.skillTarget(dir, path) }
         FileTrees.delete(dir)
         dir.mkdirs()
         val manifest = SkillManifestInference.infer(body, files)
         writeAtomically(File(dir, "SKILL.md"), skillMarkdown(name, description, body, manifest))
         writeAtomically(File(dir, INFERRED_FILE), "Locus inferred this skill's manifest from its text.\n")
-        files.forEach { (path, content) ->
-            val target = File(dir, path).canonicalFile
-            require(target.path.startsWith(dir.canonicalPath + File.separator) && !path.equals("SKILL.md", true)) { "Invalid file path $path" }
+        targets.forEach { (target, content) ->
             target.parentFile?.mkdirs()
             writeAtomically(target, content)
         }
@@ -361,21 +358,22 @@ class AgentHome(
 
     fun connectors(): List<Connector> {
         if (!checkConnectorSeal()) return emptyList()
-        return loadConnectors(connectorsDir)
+        return HomeFiles.connectors(connectorsDir)
     }
 
-    fun connectorDrafts(): List<Connector> = loadConnectors(connectorDraftsDir)
+    fun connectorDrafts(): List<Connector> = HomeFiles.connectors(connectorDraftsDir)
 
+    /** The active connector [id]; null for anything that isn't the id of one ([HomeFiles.connector]). */
     fun connector(id: String): Connector? {
         if (!checkConnectorSeal()) return null
-        return File(connectorsDir, "$id.json").takeIf { it.isFile }?.let(::parseConnector)
+        return HomeFiles.readConnector(connectorsDir, id)
     }
 
     /** Adds a connector the user set up themselves; it is active immediately. */
     @Synchronized
     fun addConnector(connector: Connector) {
-        val target = File(connectorsDir, "${connector.id}.json")
-        connector.validate(savedAddress = parseConnector(target)?.baseUrl)
+        connector.validate(savedAddress = HomeFiles.readConnector(connectorsDir, connector.id)?.baseUrl)
+        val target = HomeFiles.requireConnector(connectorsDir, connector.id)
         requireConnectorSeal()
         if (target.exists()) archive(target, "connectors")
         writeAtomically(target, json.encodeToString(Connector.serializer(), connector))
@@ -389,7 +387,7 @@ class AgentHome(
      * user saved for one server to another (docs/design/mcp-connectors.md, "Keys belong to an address").
      */
     fun draftConnector(connector: Connector) {
-        connector.validate(savedAddress = parseConnector(File(connectorDraftsDir, "${connector.id}.json"))?.baseUrl)
+        connector.validate(savedAddress = HomeFiles.readConnector(connectorDraftsDir, connector.id)?.baseUrl)
         // The checks below read the active connectors: they must be known, not hidden because the Keystore didn't answer.
         requireConnectorSeal()
         val others = (connectors() + connectorDrafts()).filter { it.id != connector.id }
@@ -404,16 +402,19 @@ class AgentHome(
                 "“${reused.first()}” was saved for ${current.host}, so it can't be sent to ${connector.host}. Name a new secret, e.g. “${connector.id}-key”."
             }
         }
-        writeAtomically(File(connectorDraftsDir, "${connector.id}.json"), json.encodeToString(Connector.serializer(), connector))
+        writeAtomically(HomeFiles.requireConnector(connectorDraftsDir, connector.id), json.encodeToString(Connector.serializer(), connector))
     }
 
     @Synchronized
     fun approveConnector(id: String) {
         requireConnectorSeal()
-        val draft = File(connectorDraftsDir, "$id.json").also { parseConnector(it)?.requireNoUserInfo() }
-        val target = File(connectorsDir, "$id.json")
+        val draft = HomeFiles.requireConnector(connectorDraftsDir, id)
+        val target = HomeFiles.requireConnector(connectorsDir, id)
+        // Before anything is touched: approving again, once the draft is gone, leaves the active connector alone.
+        check(draft.isFile) { "There's no draft “$id” any more." }
+        checkNotNull(HomeFiles.readConnector(connectorDraftsDir, id)) { "The draft “$id” can't be read." }.requireNoUserInfo()
         if (target.exists()) archive(target, "connectors")
-        target.delete()
+        // The rename replaces the active file in one step.
         check(draft.renameTo(target)) { "Could not activate connector $id" }
         connectorSeal?.write(connectorsDir)
     }
@@ -446,22 +447,17 @@ class AgentHome(
     }
 
     fun rejectConnector(id: String) {
-        File(connectorDraftsDir, "$id.json").delete()
+        HomeFiles.requireConnector(connectorDraftsDir, id).delete()
     }
 
     @Synchronized
     fun removeConnector(id: String) {
         requireConnectorSeal()
-        val file = File(connectorsDir, "$id.json")
+        val file = HomeFiles.requireConnector(connectorsDir, id)
         if (file.exists()) archive(file, "connectors")
         file.delete()
         connectorSeal?.write(connectorsDir)
     }
-
-    private fun loadConnectors(root: File) =
-        root.listFiles { f -> f.isFile && f.name.endsWith(".json") }.orEmpty().mapNotNull(::parseConnector).sortedBy { it.id }
-
-    private fun parseConnector(file: File) = runCatching { json.decodeFromString(Connector.serializer(), file.readText()) }.getOrNull()
 
     // ---- Helper (sub-agent) definitions ------------------------------------------------------------
 
@@ -1127,7 +1123,7 @@ data class Connector(
      */
     fun validate(savedAddress: String? = null) {
         if (baseUrl != savedAddress) requireNoUserInfo()
-        require(Regex("^[a-z0-9]+(-[a-z0-9]+)*$").matches(id) && id.length <= 48) { "Connector id must look like \"todoist\" or \"home-assistant\"." }
+        require(isId(id)) { "Connector id must look like \"todoist\" or \"home-assistant\"." }
         require(kind in setOf("http", "mcp")) { "kind must be http or mcp." }
         require(secretNames.none(ConnectorKeys::reserved)) { "Built-in integration keys (integration-…) can't be used by a connector. Name a new secret, e.g. \"$id-token\"." }
         if (local != null) {
@@ -1177,6 +1173,12 @@ data class Connector(
     companion object {
         /** Why an address with a user name or password is refused ([validate]). */
         const val USER_INFO = "baseUrl can't contain a user name or password: name a secret in auth and the user enters it in Library → Connectors."
+
+        private val ID = Regex("^[a-z0-9]+(-[a-z0-9]+)*$")
+        private const val MAX_ID = 48
+
+        /** Whether [id] can be a connector's id. Ids are file names, so nothing else ever becomes a path. */
+        fun isId(id: String): Boolean = id.length <= MAX_ID && ID.matches(id)
 
         /** The vault name of connector [id]'s OAuth session: the only one it may use. */
         fun oauthSecret(id: String) = "$id-oauth"
@@ -1422,9 +1424,23 @@ class MemoryStore internal constructor(
     /** Where each topic's current version came from, by topic slug. Kept beside the notes, never shown to the model. */
     private val provenanceFile = File(dir, ".provenance.json")
 
-    private fun provenance(): Map<String, MemoryProvenance> = runCatching {
-        if (!provenanceFile.exists()) emptyMap() else provenanceJson.decodeFromString<Map<String, MemoryProvenance>>(provenanceFile.readText())
-    }.getOrDefault(emptyMap())
+    /** The damaged record [provenanceForWrite] moved aside, if there ever was one. */
+    private val unreadableProvenance = File(dir, "${provenanceFile.name}.unreadable")
+
+    /**
+     * What's recorded about each note. Once a record couldn't be read, a note with no readable entry counts as from
+     * outside content ([MemoryTrust.UNKNOWN_ORIGIN]): it may have been one. The user editing it in Library clears that.
+     */
+    private fun provenance(): Map<String, MemoryProvenance> {
+        val read = if (!provenanceFile.exists()) emptyMap() else runCatching { decodeProvenance() }.getOrNull()
+        if (read != null && !unreadableProvenance.exists()) return read
+        val known = read.orEmpty()
+        return known + topicFiles().filter { it.nameWithoutExtension !in known }.associate { f ->
+            f.nameWithoutExtension to MemoryProvenance(MemoryTrust.UNKNOWN_ORIGIN, f.lastModified(), taintedBy = listOf(MemoryTrust.UNKNOWN_ORIGIN))
+        }
+    }
+
+    private fun decodeProvenance() = provenanceJson.decodeFromString<Map<String, MemoryProvenance>>(provenanceFile.readText())
 
     private fun recordProvenance(slug: String, entry: MemoryProvenance?): Unit = atomically {
         val all = provenanceForWrite().toMutableMap()
@@ -1436,14 +1452,15 @@ class MemoryStore internal constructor(
     /**
      * The provenance as it stands, to change and write back. A file that can't be read (damaged outside Locus: Locus's
      * own writes are whole, [writeAtomically]) is never taken for "no provenance" and overwritten, which would drop every
-     * other note's outside-content flag (#566): it's kept beside the notes as `.provenance.json.unreadable`.
+     * other note's outside-content flag (#566): it's kept beside the notes as `.provenance.json.unreadable`, and
+     * [provenance] goes on treating the notes it covered as flagged.
      */
     private fun provenanceForWrite(): Map<String, MemoryProvenance> {
         if (!provenanceFile.exists()) return emptyMap()
         return try {
-            provenanceJson.decodeFromString<Map<String, MemoryProvenance>>(provenanceFile.readText())
+            decodeProvenance()
         } catch (_: Exception) {
-            provenanceFile.renameTo(File(dir, "${provenanceFile.name}.unreadable"))
+            provenanceFile.renameTo(unreadableProvenance)
             emptyMap()
         }
     }

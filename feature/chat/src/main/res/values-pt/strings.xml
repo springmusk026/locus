@@ -2932,6 +2932,7 @@
     <string name="chat_quote_show_less">Mostrar menos</string>
     <string name="chat_home_draft_quote">Citação</string>
     <string name="chat_receipt_source_quoted_replies">respostas citadas</string>
+    <string name="chat_receipt_source_earlier_chats">chats anteriores</string>
     <string name="chat_tool_picture_only_you">Só você pode ver esta imagem. Ela não foi enviada ao modelo.</string>
     <string name="chat_tool_pictures_only_you">Só você pode ver estas imagens. Elas não foram enviadas ao modelo.</string>
     <plurals name="chat_tool_pictures_too_large">

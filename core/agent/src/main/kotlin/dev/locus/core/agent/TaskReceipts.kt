@@ -300,6 +300,9 @@ object TaskReceipts {
 
         /** Passages of replies the user quoted, from a chat that had read outside content ([QuotedReplies.SOURCE]). */
         QUOTED_REPLIES("quoted replies"),
+
+        /** The user's own chats read back, ones that had read outside content ([EarlierChats.SOURCE]). */
+        EARLIER_CHATS("earlier chats"),
         ;
 
         companion object {
@@ -316,6 +319,7 @@ object TaskReceipts {
                 SubagentTools.isAgentTool(source) || source == "a helper's report" -> HELPER_REPORTS
                 source.startsWith(dev.locus.core.agent.home.MemoryTrust.SOURCE_PREFIX) -> MEMORY_NOTES
                 source == QuotedReplies.SOURCE -> QUOTED_REPLIES
+                source == EarlierChats.SOURCE -> EARLIER_CHATS
                 else -> null
             }
 

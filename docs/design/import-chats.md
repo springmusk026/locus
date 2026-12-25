@@ -57,7 +57,7 @@ The chat's title is the export's (`title`, `name`), else the first line of the f
 Imported text is outside content ([taint](taint.md)): it was written elsewhere, by the user and another assistant, and could carry instructions (a pasted web page, a jailbreak someone tried).
 
 - `chat_history_read` on an imported chat returns the transcript inside `<untrusted_web_content>` with a note naming the source. A marked result is a taint source (`Taint.isSource`), so the run is tainted exactly as after `web_read`: opening hosts the user didn't name asks, sending asks, `memory_save` asks, and a background run refuses them. It also tells the model that "You" in that chat was ChatGPT or Claude, not itself.
-- `chat_history_search` lists imported chats after the user's own, inside the same markers; a search that finds only Locus chats is unmarked as before.
+- `chat_history_search` lists imported chats after the user's own, inside the same markers; Locus's own chats are marked for what they had read themselves ([taint](taint.md#earlier-chats)).
 - `chat_history_*` are private reads already, so disclosure rules apply too.
 - `ChatHistoryReadTest`'s behaviour for Locus chats is unchanged; `ChatImporterTest` checks both tools on imported and own chats.
 

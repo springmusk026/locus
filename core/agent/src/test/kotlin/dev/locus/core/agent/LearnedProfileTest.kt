@@ -380,4 +380,22 @@ class LearnedProfileTest {
         assertEquals(UndoOutcome.UNDONE, home.globalMemory.undo(undoKey("c", "s2")))
         assertNull(home.readMemory("tea"))
     }
+
+    @Test
+    fun `nothing is saved while the settings can't be read`() = runTest {
+        val failing = object : MemoryWrites {
+            override suspend fun paused(): Boolean = error("settings unreadable")
+        }
+        val home = home()
+        val note = """{"topic":"coffee","summary":"Flat white","content":"Flat white."}"""
+        val store = run(home, call("memory_save", note), writes = failing)
+        assertTrue("couldn't read its settings" in store.result("memory_save").content, store.result("memory_save").content)
+        assertTrue(home.memoryTopics().isEmpty())
+
+        val noVault = object : MemoryWrites {
+            override suspend fun knownSecrets(): Collection<String> = error("vault unreadable")
+        }
+        assertTrue("Not saved" in run(home, call("memory_save", saveProfile("Prefers metric units")), writes = noVault).result("memory_save").content)
+        assertTrue(home.profile.lines().isEmpty())
+    }
 }

@@ -2666,6 +2666,7 @@
     <string name="chat_quote_show_less">收起</string>
     <string name="chat_home_draft_quote">引用</string>
     <string name="chat_receipt_source_quoted_replies">引用的回复</string>
+    <string name="chat_receipt_source_earlier_chats">之前的聊天</string>
     <string name="chat_tool_picture_only_you">只有你能看到这张图片，它没有发送给模型。</string>
     <string name="chat_tool_pictures_only_you">只有你能看到这些图片，它们没有发送给模型。</string>
     <plurals name="chat_tool_pictures_too_large">

@@ -1,6 +1,7 @@
 package dev.locus.core.data.history
 
 import dev.locus.core.agent.SecretScrubber
+import dev.locus.core.agent.Taint
 import dev.locus.core.agent.UntrustedContent
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
@@ -10,6 +11,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -38,7 +40,8 @@ class ChatHistoryReadTest {
         val end = tool.execute(buildJsonObject { put("id", chat); put("max_chars", 1_000) }).content
         assertTrue("A summary was written here" in end, end)
         assertTrue("read it with offset 0" in end)
-        assertFalse(UntrustedContent.OPEN in end)
+        // The chat had read the workspace's own output (local commands), so it's marked as that and no more.
+        assertTrue(Taint.isSource("chat_history_read", end) && Taint.isLocalResult("chat_history_read", null, end), end)
 
         // From the start, forward, with the next page's offset.
         val first = tool.execute(buildJsonObject { put("id", chat); put("offset", 0); put("max_chars", 1_000) }).content
@@ -50,7 +53,7 @@ class ChatHistoryReadTest {
         // Tool results on request: inside the untrusted markers, secrets gone.
         val withResults = tool.execute(buildJsonObject { put("id", chat); put("offset", 7); put("max_chars", 4_000); put("include_tool_results", true) }).content
         assertTrue("[result: run_command]" in withResults, withResults)
-        assertTrue("${UntrustedContent.OPEN}\ntoken=" in withResults, withResults)
+        assertTrue("[result: run_command]\ntoken=" in withResults.substringAfter(UntrustedContent.OPEN).substringBefore(UntrustedContent.CLOSE), withResults)
         assertFalse("sk-abcdefghijklmnopqrstuvwxyz" in withResults)
         assertTrue(SecretScrubber.SECRET in withResults)
     }
@@ -70,5 +73,77 @@ class ChatHistoryReadTest {
 
         val all = tool.execute(buildJsonObject { put("id", chat); put("offset", 0) }).content
         assertTrue("#5 [A summary was written here; for the model it replaced the entries up to #2, and kept the ones after]" in all, all)
+    }
+
+    private suspend fun webChat(g: TestGraph): String {
+        val repo = g.conversations
+        val chat = repo.create(null).id
+        repo.appendUserMessage(chat, "summarise the kayak page")
+        repo.append(Message("w1", chat, Role.ASSISTANT, listOf(Part.ToolCall("k1", "web_read", """{"url":"https://example.com"}""")), clock++))
+        repo.append(Message("w2", chat, Role.TOOL, listOf(Part.ToolResult("k1", "web_read", UntrustedContent.wrap("Kayaks are boats.", "(page)"))), clock++))
+        repo.append(Message("w3", chat, Role.ASSISTANT, listOf(Part.Text("The page says kayaks are paddled boats.")), clock++))
+        return chat
+    }
+
+    @Test
+    fun `a chat that had read outside content is marked when it's read or found by its words, others aren't`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val web = webChat(g)
+        val clean = g.conversations.create(null).id
+        g.conversations.appendUserMessage(clean, "my own kayak plans")
+        val (search, read) = chatHistoryTools(g.conversations)
+
+        val text = read.execute(buildJsonObject { put("id", web) }).content
+        assertTrue("paddled boats" in text.substringAfter(UntrustedContent.OPEN).substringBefore(UntrustedContent.CLOSE), text)
+        assertEquals("an earlier chat", Taint.sourceName("chat_history_read", text))
+        assertFalse(Taint.isLocalResult("chat_history_read", null, text))
+        // With its tool output, one block still: nothing inside it closes it early.
+        val results = read.execute(buildJsonObject { put("id", web); put("offset", 0); put("include_tool_results", true) }).content
+        assertEquals(1, Regex(Regex.escape(UntrustedContent.CLOSE)).findAll(results).count(), results)
+        assertTrue("Kayaks are boats." in results, results)
+
+        assertFalse(UntrustedContent.isMarked(read.execute(buildJsonObject { put("id", clean) }).content))
+
+        val found = search.execute(buildJsonObject { put("query", "kayak") }).content
+        assertTrue(clean in found.substringBefore(UntrustedContent.OPEN), found)
+        assertTrue(web in found.substringAfter(UntrustedContent.OPEN), found)
+        assertFalse(UntrustedContent.isMarked(search.execute(buildJsonObject { put("query", "plans") }).content))
+        assertFalse(UntrustedContent.isMarked(search.execute(buildJsonObject {}).content))
+    }
+
+    @Test
+    fun `an entry too long for one page says so and can be read to its end`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val chat = g.conversations.create(null).id
+        val log = (1..600).joinToString(" ") { "line$it" }
+        g.conversations.appendUserMessage(chat, log)
+        g.conversations.append(Message("a", chat, Role.ASSISTANT, listOf(Part.Text("Read it.")), clock++))
+        val tool = ChatHistoryRead(g.conversations) { SecretScrubber() }
+
+        val read = StringBuilder()
+        var next: Int? = 0
+        var pages = 0
+        while (next != null) {
+            val page = tool.execute(buildJsonObject { put("id", chat); put("offset", 0); put("max_chars", 1_000); put("entry_offset", next) }).content
+            val more = Regex("\\n…\\(entry #0 cut: .* with entry_offset (\\d+), for what follows it offset 1\\)$").find(page)
+            read.append(page.substringAfter("entries:\n\n").substringBefore("\n#1 You").let { if (more != null) it.substringBefore("\n…(entry #0") else it.substringBefore("\n…(more").substringBefore("\n(end") })
+            next = more?.groupValues?.get(1)?.toInt()
+            pages++
+        }
+        assertEquals("#0 User: $log", read.toString())
+        assertTrue(pages > 2)
+        assertTrue("(end of chat)" in tool.execute(buildJsonObject { put("id", chat); put("offset", 1) }).content)
+    }
+
+    @Test
+    fun `a secret at a cut leaves no part of itself`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val secret = "correct-horse-battery-staple"
+        val chat = g.conversations.create(null).id
+        g.conversations.appendUserMessage(chat, "a".repeat(980) + " $secret " + "b".repeat(985))
+        val tool = ChatHistoryRead(g.conversations) { SecretScrubber(listOf(secret)) }
+        val start = tool.execute(buildJsonObject { put("id", chat); put("offset", 0); put("max_chars", 1_000) }).content
+        val end = tool.execute(buildJsonObject { put("id", chat); put("max_chars", 1_000) }).content
+        for (text in listOf(start, end)) assertFalse("correct" in text || "staple" in text, text)
     }
 }

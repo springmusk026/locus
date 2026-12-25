@@ -77,4 +77,9 @@ class MemoryOriginTest {
     fun `a note saved after reading a flagged note says so`() {
         assertEquals("a memory note from outside content, an email", taintSources(res, listOf("a memory note from an imported chat", "email_read")))
     }
+
+    @Test
+    fun `an earlier chat and an unknown origin have words of their own`() {
+        assertEquals("an earlier chat, outside content", taintSources(res, listOf("an earlier chat", "content of unknown origin")))
+    }
 }
