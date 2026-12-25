@@ -28,11 +28,11 @@ class ScrubGuardTest {
     /** [SecretScrubber.scrub] as it was before the guard. */
     private fun everyPattern(scrubber: SecretScrubber, vaultLabel: String, text: String): String {
         val split = scrubber.secrets.any(SplitSecrets::hasInvisible) || SplitSecrets.hasInvisible(text)
-        var out = if (split) SplitSecrets.values(text, scrubber.secrets, vaultLabel, 6) else text
+        var out = SplitSecrets.values(text, scrubber.secrets, vaultLabel, 6)
         for (s in scrubber.secrets) if (out.contains(s)) out = out.replace(s, vaultLabel)
         for (rule in scrubber.patterns) {
-            if (split) out = SplitSecrets.pattern(out, rule.regex, rule.keep, rule.rest)
-            out = rule.regex.replace(out, rule.replacement)
+            if (split) out = rule.replaceSplit(out)
+            out = rule.replace(out)
         }
         return out
     }

@@ -22,8 +22,9 @@ package dev.locus.core.model
  * Kept: ZWJ and ZWNJ where a script or emoji needs them (UTS #39 §3.1.1.1 contexts A1, A2, B, read
  * loosely, plus emoji ZWJ sequences, UTS #51 ED-16): one joiner between two non-ASCII letters, marks or
  * symbols, or after an Indic virama. A joiner next to ASCII, whitespace, another joiner, a character that is
- * itself removed, or the start or end of the text carries nothing a script needs and is removed. So cleaning
- * twice gives the same text as cleaning once. Line breaks, tabs and other control
+ * itself removed, or the start or end of the text carries nothing a script needs and is removed. Two halves of a
+ * character (UTF-16 surrogates) that stand side by side once what was between them is gone are read as that character,
+ * and removed when it is a hidden one. So cleaning twice gives the same text as cleaning once. Line breaks, tabs and other control
  * characters are left alone, and so are visible format characters (Arabic number signs, Egyptian
  * hieroglyph controls).
  */
@@ -31,57 +32,62 @@ object HiddenText {
     /** [text] without its hidden characters, and how many code points were [removed]. */
     data class Cleaned(val text: String, val removed: Int)
 
-    fun clean(text: String): Cleaned {
-        if (!mayHide(text)) return Cleaned(text, 0)
-        val out = StringBuilder(text.length)
-        var removed = 0
-        var i = 0
-        // The last code point kept, for the joiner and selector rules.
-        var last = -1
-        while (i < text.length) {
-            val cp = text.codePointAt(i)
-            val n = Character.charCount(cp)
-            when {
-                cp == BLACK_FLAG -> {
-                    val end = subdivisionFlagEnd(text, i + n)
-                    if (end > 0) {
-                        out.append(text, i, end)
-                        last = TAG_CANCEL
-                        i = end
-                        continue
-                    }
-                    out.appendCodePoint(cp)
-                    last = cp
-                }
-                cp in TAGS -> removed++
-                isJoiner(cp) -> {
-                    val next = if (i + n < text.length) text.codePointAt(i + n) else -1
-                    if (keepJoiner(cp, last, out, next)) {
-                        out.appendCodePoint(cp)
-                        last = cp
-                    } else {
-                        removed++
-                    }
-                }
-                isSelector(cp) -> {
-                    // One selector, after a character it can apply to; never two in a row, never after nothing.
-                    val next = if (i + n < text.length) text.codePointAt(i + n) else -1
-                    if (keepSelector(cp, last, next)) {
-                        out.appendCodePoint(cp)
-                        last = cp
-                    } else {
-                        removed++
-                    }
-                }
-                isHidden(cp) -> removed++
-                else -> {
-                    out.appendCodePoint(cp)
-                    last = cp
+    fun clean(text: String): Cleaned = if (mayHide(text)) Cleaner(text).run() else Cleaned(text, 0)
+
+    /** One pass over [text]: what is kept goes to [out], and [last] is the last code point there, for the joiner and selector rules. */
+    private class Cleaner(private val text: String) {
+        private val out = StringBuilder(text.length)
+        private var removed = 0
+        private var last = -1
+
+        fun run(): Cleaned {
+            var i = 0
+            while (i < text.length) {
+                val cp = text.codePointAt(i)
+                val end = i + Character.charCount(cp)
+                val flag = if (cp == BLACK_FLAG) subdivisionFlagEnd(text, end) else -1
+                if (flag > 0) {
+                    out.append(text, i, flag)
+                    last = TAG_CANCEL
+                    i = flag
+                } else {
+                    take(cp, if (end < text.length) text.codePointAt(end) else -1)
+                    i = end
                 }
             }
-            i += n
+            return if (removed == 0) Cleaned(text, 0) else Cleaned(out.toString(), removed)
         }
-        return if (removed == 0) Cleaned(text, 0) else Cleaned(out.toString(), removed)
+
+        /** Keeps [cp], which [next] follows, or counts it as removed. */
+        private fun take(cp: Int, next: Int) {
+            if (!keeps(cp, next)) {
+                removed++
+                return
+            }
+            out.appendCodePoint(cp)
+            last = cp
+            val whole = if (Character.charCount(cp) == 1) joined(out) else -1
+            if (whole >= 0) {
+                // The other half of the one kept before it: judged as the whole character, after what stands before both.
+                out.setLength(out.length - 2)
+                last = codePointBefore(out, out.length)
+                take(whole, next)
+            }
+        }
+
+        private fun keeps(cp: Int, next: Int): Boolean = when {
+            cp in TAGS -> false
+            isJoiner(cp) -> keepJoiner(cp, last, out, next)
+            // One selector, after a character it can apply to; never two in a row, never after nothing.
+            isSelector(cp) -> keepSelector(cp, last, next)
+            else -> !isHidden(cp)
+        }
+    }
+
+    /** The character the last two chars of [text] are the halves of, or -1. */
+    internal fun joined(text: CharSequence): Int {
+        val n = text.length
+        return if (n >= 2 && Character.isSurrogatePair(text[n - 2], text[n - 1])) Character.toCodePoint(text[n - 2], text[n - 1]) else -1
     }
 
     fun strip(text: String): String = clean(text).text
