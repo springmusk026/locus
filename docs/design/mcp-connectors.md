@@ -110,6 +110,13 @@ Supabase's `?project_ref=…&read_only=true`), and the key field when it takes o
   as that request. Its error names the HTTP status and, for a non-2xx JSON answer only, its `error_description`
   (at most 200 characters, credentials scrubbed) or else its OAuth `error` code. Nothing else of the answer is
   quoted, and nothing of a 2xx or 3xx one, which could carry a token (#709, `McpOAuthTokenTest`).
+- **Renewing a sign-in** (`McpSignIn`, `McpOAuth.refresh`). A token is renewed a minute before it ends, and is used until then
+  when renewing it fails. Only a refusal of the sign-in itself (`invalid_grant`, `invalid_client`, `unauthorized_client`, or a
+  400 or 401 with no OAuth error code; [RFC 6749, section 5.2](https://www.rfc-editor.org/rfc/rfc6749#section-5.2), read
+  2026-12-25) asks for a new one; offline, a rate limit or a server error says to try again later. A renewal that began is
+  finished and saved even when the chat that asked for it is stopped, as the server may have replaced the refresh token.
+- **One server at a time, each on its own.** Renewing and connecting are serialised per connector (`McpClients.client`), so a
+  server that doesn't answer holds up no other. A stopped chat says nothing about a server's state (`RemoteMcpHealth`).
 - **The sign-in page's site is named first** (#687). The MCP server chooses where to sign in. When that page is on another
   host than the server, Locus shows both hosts (letters outside ASCII as punycode) and opens the browser only once you go
   on; Cancel stops before Locus registers with that site (`McpSignInSheet`, `SignInAddresses.page`). Addresses on this phone are

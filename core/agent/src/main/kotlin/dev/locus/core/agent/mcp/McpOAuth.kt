@@ -20,6 +20,7 @@ import io.ktor.http.URLBuilder
 import io.ktor.http.Url
 import io.ktor.http.contentType
 import io.ktor.http.parameters
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -44,6 +45,9 @@ class McpAuthException private constructor(message: String, override val text: A
     constructor(message: String) : this(message, null)
     constructor(text: AgentErrorText) : this(text.english, text)
     constructor(phrase: AgentErrorPhrase, vararg values: Any) : this(AgentErrorText(phrase, *values))
+
+    /** The sign-in itself is over: only a new one helps. Any other failure may pass. */
+    val expired: Boolean get() = text?.phrase == AgentErrorPhrase.MCP_EXPIRED
 }
 
 /** What a signed-in MCP connector keeps in the vault. Tokens never reach the model. */
@@ -201,6 +205,13 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
 
     fun needsRefresh(session: OAuthSession) = session.expiresAt != null && session.expiresAt - now() < 60_000
 
+    /** Whether [session]'s access token can't be used any more, as far as its server said; [needsRefresh] comes a minute earlier. */
+    fun isOver(session: OAuthSession) = session.expiresAt != null && session.expiresAt <= now()
+
+    /**
+     * New tokens for [session]. Fails with [McpAuthException.expired] when the server refuses the sign-in itself
+     * ([refusesSignIn]); a rate limit, a server error or no connection is a failure of this request only.
+     */
     suspend fun refresh(session: OAuthSession): OAuthSession {
         // A session saved before its address was checked as [SignInAddresses.isSecure] does now needs a new sign-in.
         val refreshToken = session.refreshToken?.takeIf { SignInAddresses.isSecure(session.tokenEndpoint, session.resource) }
@@ -214,8 +225,18 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
                 append("resource", session.resource)
             },
         )
-        if (response.status.value in 400..499) throw McpAuthException(AgentErrorPhrase.MCP_EXPIRED)
+        if (refusesSignIn(response)) throw McpAuthException(AgentErrorPhrase.MCP_EXPIRED)
         return session(parse(response, TOKEN_REFRESH), session.issuer, session.clientId, session.tokenEndpoint, session.resource, session.scope, previousRefresh = refreshToken)
+    }
+
+    /**
+     * Whether [response] to a refresh says the sign-in is no longer good: an OAuth error that means so (RFC 6749, section
+     * 5.2), or a 400 or 401 that gives no error code at all.
+     */
+    private suspend fun refusesSignIn(response: HttpResponse): Boolean {
+        if (response.status.value !in 400..499) return false
+        val code = runCatching { (json.parseToJsonElement(response.bodyAsText()) as? JsonObject)?.get("error") as? JsonPrimitive }.getOrNull()?.contentOrNull
+        return if (code != null) code in SIGN_IN_OVER else response.status.value in setOf(400, 401)
     }
 
     private fun session(obj: JsonObject, issuer: String, clientId: String, tokenEndpoint: String, resource: String, scope: String?, previousRefresh: String?): OAuthSession {
@@ -238,7 +259,7 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
     private suspend fun fetchJson(url: String): JsonObject? = runCatching {
         val response = http.get(url) { header("Accept", "application/json") }
         if (response.status.value != 200) null else json.parseToJsonElement(response.bodyAsText()) as? JsonObject
-    }.getOrNull()
+    }.onFailure { if (it is CancellationException) throw it }.getOrNull()
 
     /**
      * The token endpoint's client: it doesn't follow redirects, so the form (a code and PKCE verifier, or a refresh
@@ -282,6 +303,9 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
 
         /** The 3xx statuses: a redirect, never followed for the token endpoint. */
         private val REDIRECTS = 300..399
+
+        /** The OAuth errors of a refresh that only a new sign-in gets past: the refresh token or the client is no longer accepted. */
+        private val SIGN_IN_OVER = setOf("invalid_grant", "invalid_client", "unauthorized_client")
 
         /** An OAuth error code (RFC 6749, section 5.2: `invalid_grant`, `invalid_client`…). */
         private val OAUTH_ERROR_CODE = Regex("[a-z_]{1,40}")

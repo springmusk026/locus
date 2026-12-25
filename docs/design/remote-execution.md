@@ -279,7 +279,7 @@ Every remote command runs as a `RemoteJobs` job: `nohup sh` in `~/.locus-jobs/<i
 
 Following a job:
 
-- Locus keeps one connection open and checks the job every second. Each check reads the log bytes added since the last one over SFTP, which streams the log into a head-and-tail buffer and a spool file. The whole log is saved to `.locus/out/` when long, as locally.
+- Locus keeps one connection open and checks the job every second. Each check reads the log bytes added since the last one over SFTP, which streams the log into a head-and-tail buffer and a spool file (`RemoteJobLog`). A check reads up to the size the log had when it began, so a command that writes all the time is still checked every second and ends at its timeout. Past the timeout, and past the 8 MB that are saved, only the last 256 KB are read. The log is saved to `.locus/out/` when long, as locally. It's scrubbed first and shortened after, and a character split between two reads is put together again.
 - **Dropped connection** (Doze, a network change): Locus reconnects every 3 s until the call's timeout. The job runs on regardless. A changed host key is never retried.
 - **Timeout reached**: the result starts "Still running on build-server after 120s, as job …". It isn't an exit code, so no verification card yet. It tells the agent how to wait for the job.
 - **Reattach.** A job's id is derived from the project, `cwd` and the command. Calling `run_command` again with the same command (in a later turn, after the phone slept, or after Locus restarted) **attaches to the running job instead of starting it again**. A job that finished but whose result was never reported is reported then, with its exit code, so the verification card appears. Once reported, the job is marked seen, and the same command starts afresh next time.
@@ -319,7 +319,7 @@ Gaps:
 ### UI
 
 - **Project editor.** A "Where commands run" row (This phone (Linux), or "On build-server" with the folder) opens the sheet above. Choosing the phone again asks first, in a sheet, and leaves the copy on the machine.
-- **Chat header.** Next to the project chip: "Runs on build-server". It becomes "Syncing with build-server" or "Running on build-server" with the working mark while that's happening. Tapping it opens a sheet explaining what runs there, with a link to the project's settings.
+- **Chat header.** Next to the project chip: "Runs on build-server". It becomes "Syncing with build-server" or "Running on build-server" with the working mark while that's happening, for as long as any chat or helper in the project does it. Tapping it opens a sheet explaining what runs there, with a link to the project's settings.
 
 All confirmations are sheets.
 

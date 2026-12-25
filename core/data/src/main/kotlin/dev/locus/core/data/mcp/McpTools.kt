@@ -11,6 +11,7 @@ import dev.locus.core.agent.home.Connector
 import dev.locus.core.agent.home.ConnectorKeys
 import dev.locus.core.agent.home.KeyOrigins
 import dev.locus.core.agent.home.SecretResolver
+import dev.locus.core.agent.mcp.McpAuthException
 import dev.locus.core.agent.mcp.McpOAuth
 import dev.locus.core.agent.str
 import dev.locus.core.model.ToolPolicy
@@ -25,6 +26,7 @@ import io.modelcontextprotocol.kotlin.sdk.types.Implementation
 import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -62,7 +64,13 @@ class McpClients @Inject constructor(
 
     /** The most one reply (or one event) may be ([ReplyCap]); tests lower it before the first connection. */
     internal var replyCap: Long = McpReplyCaps.MAX_BYTES
-    private val clients = mutableMapOf<String, Client>()
+    /** A connector's open connection, with the OAuth access token it was built with, to notice refreshes. */
+    private class Connection(val client: Client, val token: String?)
+
+    private val connections = ConcurrentHashMap<String, Connection>()
+
+    /** By connector: one at a time signs in, connects or closes it. A server that doesn't answer holds up no other. */
+    private val locks = ConcurrentHashMap<String, Mutex>()
     /** Each connector's last tool list as the server sent it, so approvals don't ask the server again on every call. */
     private val toolLists = ConcurrentHashMap<String, McpToolList>()
 
@@ -73,9 +81,6 @@ class McpClients @Inject constructor(
      * A complete listing, or forgetting the connector, clears it. Shown on the server in Library → Connectors.
      */
     val partLists: StateFlow<Map<String, McpListing.Partial>> = _partLists
-    /** The OAuth access token each cached client was built with, to notice refreshes. */
-    private val tokens = mutableMapOf<String, String>()
-    private val lock = Mutex()
 
     private val _health = MutableStateFlow(RemoteMcpHealth())
 
@@ -116,7 +121,7 @@ class McpClients @Inject constructor(
             }
             if (e is kotlinx.coroutines.CancellationException || connector.auth.type != "oauth" || !isAuthFailure(e)) throw e
             forget(id)
-            signIn.forceRefresh(connector.auth.secret, connector.baseUrl) ?: throw ToolException("Sign-in for “$id” expired. Ask the user to sign in again under Library → Connectors.")
+            renewed(connector) { signIn.forceRefresh(connector.auth.secret, connector.baseUrl) } ?: throw signInExpired(id)
             // The retry's reply is capped the same way.
             capped(id) { block(client(id).second) }
         }
@@ -136,31 +141,57 @@ class McpClients @Inject constructor(
     }
 
     private suspend fun tooLarge(id: String, cause: Throwable): ToolException {
-        lock.withLock { clients.remove(id)?.let { runCatching { it.close() } } }
+        lockOf(id).withLock { disconnect(id) }
         return ToolException(McpReplyCaps.message(displayName(id))).apply { initCause(cause) }
     }
 
-    suspend fun client(id: String): Pair<Connector, Client> = lock.withLock {
+    suspend fun client(id: String): Pair<Connector, Client> = lockOf(id).withLock {
         val connector = home.connector(id)?.takeIf { it.kind == "mcp" && it.local == null } ?: throw ToolException("No active MCP connector “$id”.")
         // Refreshes a token that's about to expire; a new token means a new connection.
         val token = if (connector.auth.type == "oauth") oauthToken(connector) else null
-        clients[id]?.let { cached ->
-            if (token == null || tokens[id] == token) return@withLock connector to cached
-            clients.remove(id)?.let { runCatching { it.close() } }
+        connections[id]?.let { cached ->
+            if (token == null || cached.token == token) return@withLock connector to cached.client
+            disconnect(id)
         }
-        val client = try {
-            connect(connector, token)
-        } catch (e: Exception) {
-            // An OAuth token the server no longer accepts: refresh once and retry.
-            val refreshed = (if (connector.auth.type == "oauth") signIn.forceRefresh(connector.auth.secret, connector.baseUrl) else null)
-                ?: throw ToolException("Could not connect to ${connector.host}: " + McpErrors.server(e.message.orEmpty(), id))
-            runCatching { connect(connector, refreshed) }.getOrElse { throw ToolException("Could not connect to ${connector.host}: " + McpErrors.server(it.message.orEmpty(), id)) }
-                .also { tokens[id] = refreshed }
-        }
-        clients[id] = client
-        if (token != null && id !in tokens) tokens[id] = token
-        connector to client
+        val made = open(connector, token)
+        connections[id] = made
+        connector to made.client
     }
+
+    private fun lockOf(id: String): Mutex = locks.getOrPut(id) { Mutex() }
+
+    /** Closes [id]'s connection, if there is one. Under its lock. */
+    private suspend fun disconnect(id: String) {
+        connections.remove(id)?.let { runCatching { it.client.close() } }
+    }
+
+    /** A connection to [connector] with [token]. An OAuth token the server no longer accepts is refreshed once, and the connection tried again. */
+    private suspend fun open(connector: Connector, token: String?): Connection = try {
+        Connection(connect(connector, token), token)
+    } catch (e: Exception) {
+        // Stopped meanwhile: not a word about the server.
+        currentCoroutineContext().ensureActive()
+        val refreshed = if (connector.auth.type == "oauth") refreshedAfter(connector, e) else null
+        if (refreshed == null) throw couldNotConnect(connector, e)
+        try {
+            Connection(connect(connector, refreshed), refreshed)
+        } catch (again: Exception) {
+            currentCoroutineContext().ensureActive()
+            throw couldNotConnect(connector, again)
+        }
+    }
+
+    /** A new token after connecting failed with [why]; null when there's none, and then [why] is what's told. */
+    private suspend fun refreshedAfter(connector: Connector, why: Exception): String? = try {
+        signIn.forceRefresh(connector.auth.secret, connector.baseUrl)
+    } catch (e: Exception) {
+        currentCoroutineContext().ensureActive()
+        if (isAuthFailure(why) && e is McpAuthException && e.expired) throw signInExpired(connector.id)
+        null
+    }
+
+    private fun couldNotConnect(connector: Connector, e: Exception) =
+        ToolException("Could not connect to ${connector.host}: " + McpErrors.server(e.message.orEmpty(), connector.id))
 
     /**
      * Whether the server refused the request with HTTP 401, as the transport reports it. Never judged from
@@ -170,14 +201,28 @@ class McpClients @Inject constructor(
         generateSequence(e) { it.cause }.any { it is StreamableHttpError && it.code == 401 }
 
     private suspend fun oauthToken(connector: Connector): String {
-        runCatching { signIn.accessToken(connector.auth.secret, connector.baseUrl) }.getOrNull()?.let { return it }
+        renewed(connector) { signIn.accessToken(connector.auth.secret, connector.baseUrl) }?.let { return it }
         // A session issued for another server (RFC 8707 resource) is never sent here.
-        val resource = runCatching { signIn.sessionResource(connector.auth.secret) }.getOrNull()
+        val resource = signIn.sessionResource(connector.auth.secret)
         if (resource != null && !McpOAuth.covers(resource, connector.baseUrl)) {
             throw ToolException("“${connector.id}”'s saved sign-in is for $resource, not ${connector.host}, so Locus didn't send it. Ask the user to sign in again under Library → Connectors.")
         }
         throw ToolException("“${connector.id}” needs the user to sign in. Ask them to tap Sign in under Library → Connectors.")
     }
+
+    /** [token]'s answer; a refresh that failed says whether the user has to sign in again or it's worth trying later. */
+    private suspend fun renewed(connector: Connector, token: suspend () -> String?): String? = try {
+        token()
+    } catch (e: Exception) {
+        currentCoroutineContext().ensureActive()
+        if (e is McpAuthException && e.expired) throw signInExpired(connector.id)
+        throw ToolException(
+            "Locus couldn't renew the sign-in for “${connector.id}” just now, so nothing was sent. The user is still signed in: " +
+                "try again later, when the phone is online and the server answers. " + McpErrors.server(e.message ?: e::class.simpleName.orEmpty(), connector.id),
+        )
+    }
+
+    private fun signInExpired(id: String) = ToolException("Sign-in for “$id” expired. Ask the user to sign in again under Library → Connectors.")
 
     private suspend fun connect(connector: Connector, oauthToken: String?): Client {
         val secret = when (connector.auth.type) {
@@ -287,10 +332,7 @@ class McpClients @Inject constructor(
         _partLists.update { it - id }
         // Its settings changed: what we saw of it before no longer says anything.
         _health.update { h -> h.copy(working = h.working - id, failing = h.failing - id, generation = h.generation + 1) }
-        lock.withLock {
-            tokens.remove(id)
-            clients.remove(id)?.let { runCatching { it.close() } }
-        }
+        lockOf(id).withLock { disconnect(id) }
         local.stop(id, "Stopped: its settings changed")
     }
 }

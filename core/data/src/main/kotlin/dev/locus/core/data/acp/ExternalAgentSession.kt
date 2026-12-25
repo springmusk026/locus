@@ -436,7 +436,16 @@ class ExternalAgentSession(
     /** The running client once the session is open, starting the agent if it isn't; throws when it doesn't open. */
     private suspend fun ready(): AcpClient {
         connect()
-        val phase = _state.first { it.phase is ExternalPhase.Ready || it.phase is ExternalPhase.Working || it.phase is ExternalPhase.SignIn || (it.phase as? ExternalPhase.Offline)?.problem != null }.phase
+        // The start itself is waited for, then the phase read: before it runs, the phase is still the last end's. One that
+        // takes its place (a reconnect) is waited for too. Stopped, refused by a move or failed, there's none left.
+        withTimeoutOrNull(START_WAIT) {
+            var start = connectJob
+            while (start != null) {
+                start.join()
+                start = connectJob.takeIf { it?.isActive == true }
+            }
+        }
+        val phase = _state.value.phase
         return client?.takeIf { phase is ExternalPhase.Ready || phase is ExternalPhase.Working } ?: throw AcpException(AcpException.INTERNAL_ERROR, "The agent isn't running.")
     }
 
@@ -500,6 +509,16 @@ class ExternalAgentSession(
         close()
         // A run left for the next start: there won't be one.
         kept.take()?.let { launcher.stopKept(chatId, it, where) }
+        reconnect.busy.release()
+        scope.cancel()
+    }
+
+    /** The agent is stopped, and everything the chat shows is in what's stored: opened again, it is as it is now. */
+    internal val rests: Boolean
+        get() = client == null && connectJob?.isActive != true && turnJob?.isActive != true && !move.active && !kept.pending && _state.value.stored
+
+    /** Ends what's left of a session that [rests]: its watchers. Nothing is saved, as nothing changed. */
+    internal fun release() {
         reconnect.busy.release()
         scope.cancel()
     }
@@ -943,6 +962,9 @@ class ExternalAgentSession(
         /** Locus's own option ids, for the question it asks before a write to the agent's settings. */
         const val ALLOW = "locus-allow"
         const val REJECT = "locus-reject"
+
+        /** How long the agent's list of sessions waits for the agent to start: past the start's own time limits. */
+        private val START_WAIT = 3.minutes
 
         /** Kiro's own notification with the turn's context use and the credits it cost (kiro.dev/docs/cli/acp). */
         const val KIRO_METADATA = "_kiro.dev/metadata"
