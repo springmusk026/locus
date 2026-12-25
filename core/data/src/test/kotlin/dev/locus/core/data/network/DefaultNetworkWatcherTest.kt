@@ -11,6 +11,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.ConscryptMode
 import org.robolectric.shadows.ShadowNetworkCapabilities
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -18,6 +19,8 @@ import kotlin.test.assertTrue
 
 /** What the platform's callbacks mean for a request that waits for the network (docs/design/stream-timeouts.md). */
 @RunWith(RobolectricTestRunner::class)
+// Off, so that Conscrypt isn't left as the first security provider for the tests after this one (TestSshServer).
+@ConscryptMode(ConscryptMode.Mode.OFF)
 @Config(sdk = [36], application = android.app.Application::class)
 class DefaultNetworkWatcherTest {
     private val context: Context = RuntimeEnvironment.getApplication()
