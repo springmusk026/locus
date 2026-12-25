@@ -408,18 +408,16 @@ class ExternalAgentSession(
     /** Closes the card of a link the user opened from question [id]. */
     fun dismissQuestion(id: Long) = questionDesk.dismiss(id)
 
-    fun setMode(modeId: String) {
-        client?.let { c -> sessionId?.let { switches.mode(c, it, modeId) } }
-    }
+    fun setMode(modeId: String) = inSession { c, id -> switches.mode(c, id, modeId) }
 
     /**
      * Sets the session's option [id] to [value] (a select's value id, or "true"/"false"). Shown at once; the
      * agent's answer then gives every option as it stands (a new model may have other effort levels), and a
      * refusal puts the option back.
      */
-    fun setOption(id: String, value: String) {
-        client?.let { c -> sessionId?.let { switches.option(c, it, id, value) } }
-    }
+    fun setOption(id: String, value: String) = inSession { c, session -> switches.option(c, session, id, value) }
+
+    private fun inSession(act: (AcpClient, String) -> Unit) = client?.let { c -> sessionId?.let { act(c, it) } } ?: Unit
 
     /**
      * The agent's earlier sessions in this chat's folder (session/list), a page at a time; starts the agent
@@ -506,8 +504,8 @@ class ExternalAgentSession(
      * Ends what's left of this session, its watchers, when the agent is stopped and everything the chat shows is in what's
      * stored: opened again, it is as it is now. Nothing is saved, as nothing changed. False when it has to stay.
      */
-    internal fun release(): Boolean = (client == null && connectJob?.isActive != true && turnJob?.isActive != true && !move.active && !kept.pending && _state.value.stored)
-        .also { if (it) scope.cancel() }
+    internal fun release(): Boolean =
+        (client == null && listOf(connectJob, turnJob).none { it?.isActive == true } && !move.active && !kept.pending && _state.value.stored).also { if (it) scope.cancel() }
 
     private suspend fun start() = lock.withLock {
         val began = System.nanoTime()
