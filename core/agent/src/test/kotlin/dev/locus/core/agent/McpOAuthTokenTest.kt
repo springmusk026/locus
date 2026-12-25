@@ -133,4 +133,22 @@ class McpOAuthTokenTest {
     private companion object {
         const val AS_META = """{"issuer":"https://auth.test/t1","authorization_endpoint":"https://auth.test/authorize","token_endpoint":"https://auth.test/token","code_challenge_methods_supported":["S256"],"authorization_response_iss_parameter_supported":true}"""
     }
+
+    @Test
+    fun `a refresh asks for a new sign-in only when the server refuses this one`() = runTest {
+        suspend fun refused(status: HttpStatusCode, body: String) = assertFailsWith<McpAuthException> { oauth(Answer(status, body)).refresh(session) }.expired
+        assertTrue(refused(HttpStatusCode.BadRequest, """{"error":"invalid_grant"}"""))
+        assertTrue(refused(HttpStatusCode.Unauthorized, """{"error":"invalid_client"}"""))
+        assertTrue(refused(HttpStatusCode.BadRequest, "no reason"))
+        assertTrue(refused(HttpStatusCode.BadRequest, """{"error":"invalid_request"}"""))
+        assertTrue(refused(HttpStatusCode.Unauthorized, """{"error":"invalid_refresh_token"}"""))
+        assertTrue(refused(HttpStatusCode.Forbidden, """{"error":"invalid_grant"}"""))
+        assertFalse(refused(HttpStatusCode.Forbidden, """{"error":"blocked"}"""))
+        assertFalse(refused(HttpStatusCode.BadRequest, """{"error":"server_error"}"""))
+        assertFalse(refused(HttpStatusCode.RequestTimeout, ""))
+        assertFalse(refused(HttpStatusCode.TooManyRequests, """{"error":"slow_down"}"""))
+        assertFalse(refused(HttpStatusCode.BadRequest, """{"error":"temporarily_unavailable"}"""))
+        assertFalse(refused(HttpStatusCode.ServiceUnavailable, "down"))
+        assertTrue(assertFailsWith<McpAuthException> { oauth(Answer(HttpStatusCode.OK, "{}")).refresh(session.copy(refreshToken = null)) }.expired)
+    }
 }

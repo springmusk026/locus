@@ -9,6 +9,7 @@ import dev.locus.core.agent.RememberOffer
 import dev.locus.core.model.ApprovalScopeKind
 import dev.locus.core.model.Part
 import dev.locus.core.model.ToolRisk
+import dev.locus.core.data.repository.deleteSaved
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -148,6 +149,11 @@ internal class ParkedRuns(
     fun remove(chatId: String): Boolean = synchronized(lock) {
         val file = fileOf(chatId) ?: return true
         file.delete() || !file.exists()
+    }
+
+    /** [remove] for deleted chats [chatIds], with a copy set aside as unreadable. */
+    fun forget(chatIds: Collection<String>): Boolean = synchronized(lock) {
+        chatIds.filter(SAFE_ID::matches).map { dir.deleteSaved(it, SUFFIX) }.all { it }
     }
 
     private fun fileOf(chatId: String): File? = if (SAFE_ID.matches(chatId)) File(dir, chatId + SUFFIX) else null

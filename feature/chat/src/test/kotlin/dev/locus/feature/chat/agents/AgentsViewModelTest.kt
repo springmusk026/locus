@@ -11,12 +11,20 @@ import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.TestGraph
 import dev.locus.core.testing.ViewModelHost
+import dev.locus.feature.chat.StagedChatDeletes
+import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -25,13 +33,6 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertIs
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /**
  * The Agents screen's model over the test graph, with Locus's Linux not installed (so no agent ever starts): how the
@@ -61,7 +62,8 @@ class AgentsViewModelTest {
     private fun TestScope.screen(): Screen {
         val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
         val copies = ShareCopies.withoutVault(temp.newFolder())
-        return Screen(g, copies, host.add(AgentsViewModel(g.externalAgents, g.projects, g.settingsRepository, copies)))
+        val deletes = StagedChatDeletes(backgroundScope, g.conversations, g.runner, g.chatDeleter(shareCopies = copies, external = g.externalAgents))
+        return Screen(g, copies, host.add(AgentsViewModel(g.externalAgents, g.projects, g.settingsRepository, deletes)))
     }
 
     /** Waits for the screen's state to say [ok], however many emissions that takes. */
@@ -231,6 +233,25 @@ class AgentsViewModelTest {
         s.vm.delete(id)
         eventually { s.graph.conversations.get(id) == null && !copy.exists() }
         assertEquals(emptyList(), s.until { it.chats.isEmpty() }.chats)
+    }
+
+    @Test
+    fun `a delete that fails keeps the chat and says so, and one that works says nothing`() = runTest {
+        val s = screen()
+        val id = s.graph.externalAgents.create("claude-acp", projectId = null, hostId = null)
+        s.until { it.chats.size == 1 }
+        var said = 0
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { s.vm.deleteFailed.collect { said++ } }
+        s.graph.database.failChatDelete = IllegalStateException("database is locked")
+        s.vm.delete(id)
+        eventually { said == 1 }
+        assertNotNull(s.graph.conversations.get(id), "the chat is still there")
+
+        s.graph.database.failChatDelete = null
+        s.vm.delete(id)
+        eventually { s.graph.conversations.get(id) == null }
+        advanceUntilIdle()
+        assertEquals(1, said)
     }
 
     @Test

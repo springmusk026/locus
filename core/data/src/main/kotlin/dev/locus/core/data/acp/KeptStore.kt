@@ -3,6 +3,7 @@ package dev.locus.core.data.acp
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.data.di.IoDispatcher
+import dev.locus.core.data.repository.deleteSaved
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -29,6 +30,7 @@ class KeptStore(private val dir: File?, private val io: CoroutineDispatcher = Di
 
     private val json = Json { ignoreUnknownKeys = true }
     private val lock = Mutex()
+    private val runs = ListSerializer(Saved.serializer())
 
     @Serializable
     private data class Saved(val number: Long, val run: KeptRun)
@@ -38,13 +40,16 @@ class KeptStore(private val dir: File?, private val io: CoroutineDispatcher = Di
     data class Orphan(val hostId: String, val chatId: String, val run: String)
 
     /** The run saved for [chatId] as [number]; null when it isn't there. */
-    suspend fun load(chatId: String, number: Long): KeptRun? = locked { read(chatId).firstOrNull { it.number == number }?.run }
+    suspend fun load(chatId: String, number: Long): KeptRun? = locked { read(fileOf(chatId), runs).firstOrNull { it.number == number }?.run }
 
     /** Keeps [run] as [chatId]'s save [number], with the one before it; null: no turn runs any more, the file goes. */
     suspend fun save(chatId: String, number: Long, run: KeptRun?) = locked {
-        val before = if (run == null) emptyList() else read(chatId).filter { it.number != number }.takeLast(1)
-        write(fileOf(chatId), before + listOfNotNull(run?.let { Saved(number, it) }), ListSerializer(Saved.serializer()))
+        val before = if (run == null) emptyList() else read(fileOf(chatId), runs).filter { it.number != number }.takeLast(1)
+        write(fileOf(chatId), before + listOfNotNull(run?.let { Saved(number, it) }), runs)
     }
+
+    /** Deletes what is kept for deleted chat [chatId], a temporary file a [save] cut short left included; false when some of it is still there. */
+    suspend fun forget(chatId: String): Boolean = locked { dir?.takeIf { SAFE_ID.matches(chatId) }?.deleteSaved(chatId, SUFFIX) != false }
 
     suspend fun orphans(hostId: String): List<Orphan> = locked { orphans().filter { it.hostId == hostId } }
 
@@ -53,8 +58,6 @@ class KeptStore(private val dir: File?, private val io: CoroutineDispatcher = Di
     suspend fun dropOrphan(orphan: Orphan) = locked { write(fileOf(ORPHANS), orphans() - orphan, ListSerializer(Orphan.serializer())) }
 
     private suspend fun <T> locked(block: () -> T): T = withContext(io) { lock.withLock { block() } }
-
-    private fun read(chatId: String): List<Saved> = read(fileOf(chatId), ListSerializer(Saved.serializer()))
 
     private fun orphans(): List<Orphan> = read(fileOf(ORPHANS), ListSerializer(Orphan.serializer()))
 
@@ -74,10 +77,11 @@ class KeptStore(private val dir: File?, private val io: CoroutineDispatcher = Di
         }
     }
 
-    private fun fileOf(name: String): File? = dir?.takeIf { SAFE_ID.matches(name) }?.let { File(it, "$name.json") }
+    private fun fileOf(name: String): File? = dir?.takeIf { SAFE_ID.matches(name) }?.let { File(it, name + SUFFIX) }
 
     private companion object {
         const val DIR = "kept-agents"
+        const val SUFFIX = ".json"
         const val ORPHANS = "_to-stop"
         const val MAX_ORPHANS = 50
         val SAFE_ID = Regex("[A-Za-z0-9_-]{1,80}")

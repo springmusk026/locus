@@ -4,6 +4,8 @@ import dev.locus.core.model.Part
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import dev.locus.core.data.repository.deleteSaved
+import dev.locus.core.data.repository.deletedOn
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -156,6 +158,12 @@ class MessageQueue(
         (inFlight.remove(chatId).orEmpty() + get(chatId)).forEach { tickets -= it.id }
         if (chatId !in merged) discarded += chatId
         set(chatId, emptyList())
+    }
+
+    /** [clear] for deleted chats [chatIds], returning once their files are gone; false when one still is there. */
+    suspend fun forget(chatIds: Collection<String>): Boolean {
+        chatIds.forEach(::clear)
+        return deletedOn(writer) { chatIds.filter(SAFE_ID::matches).map { dir.deleteSaved(it, SUFFIX) }.all { it } }
     }
 
     /** Hands over the waiting messages older than [before] (every one by default), oldest first. They stay saved until [delivered]. */

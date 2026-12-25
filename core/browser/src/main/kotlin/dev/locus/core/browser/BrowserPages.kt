@@ -112,9 +112,9 @@ class BrowserPages internal constructor(
         return File(chat, "$name$PICTURE").takeIf { it.isFile }
     }
 
-    /** Deletes everything kept for [conversationIds] (a deleted chat and its helpers). */
-    fun forget(conversationIds: Collection<String>) = synchronized(lock) {
-        conversationIds.forEach { id -> dirOf(id)?.deleteRecursively() }
+    /** Deletes everything kept for [conversationIds] (a deleted chat and its helpers); false when some of it couldn't be. */
+    fun forget(conversationIds: Collection<String>): Boolean = synchronized(lock) {
+        conversationIds.map { id -> dirOf(id)?.deleteRecursively() != false }.all { it }
     }
 
     private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
