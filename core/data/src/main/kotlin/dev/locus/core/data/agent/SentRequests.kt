@@ -7,12 +7,19 @@ import dev.locus.core.agent.SentRequest
 import dev.locus.core.agent.SentRequestLog
 import dev.locus.core.agent.SentView
 import dev.locus.core.data.repository.ConversationRepository
+import dev.locus.core.data.repository.ModelDirectory
+import dev.locus.core.data.repository.SettingsRepository
+import dev.locus.core.data.repository.priceLookup
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.llm.ChatModel
 import dev.locus.core.llm.ChatRequest
+import dev.locus.core.llm.ModelCatalogIndex
 import dev.locus.core.llm.wireBody
 import dev.locus.core.model.ApiFormat
+import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.ReplyInfo
+import dev.locus.core.model.TokenUsage
 import dev.locus.core.ondevice.OnDeviceText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,6 +35,8 @@ import javax.inject.Singleton
 class SentRequests @Inject constructor(
     private val secrets: SecretStore,
     private val conversations: ConversationRepository,
+    private val settings: SettingsRepository,
+    private val directory: ModelDirectory,
 ) {
     private val log = SentRequestLog()
 
@@ -75,13 +84,27 @@ class SentRequests @Inject constructor(
         return if (provider.format == ApiFormat.ON_DEVICE) {
             SentView.fromOnDevice(provider.name, provider.model, sent.request.system, OnDeviceText.declaredTools(sent.model, sent.request), OnDeviceText.turns(sent.request), scrubber)
         } else {
-            val reported = sent.replyId?.let { id -> conversations.history(conversationId).firstOrNull { it.id == id }?.usage }
+            val reply = sent.replyId?.let { id -> conversations.history(conversationId).firstOrNull { it.id == id } }
+            val reported = reply?.usage
             val body = sent.model.wireBody(sent.request)
             if (body == null) {
                 SentView.fromOnDevice(provider.name, provider.model, sent.request.system, sent.request.tools, emptyList(), scrubber)
             } else {
                 SentView.fromBody(provider.format, provider.name, provider.model, provider.baseUrl, body, scrubber, reportedUsage = reported)
+                    .copy(cost = reported?.let { sentCost(settings.current(), directory.index(), provider, reply.reply, it) })
             }
         }
+    }
+}
+
+/** [usage] at the price of the model that answered ([reply]; a backup or a router's choice too), else of the one [asked]. */
+internal fun sentCost(settings: AppSettings, catalog: ModelCatalogIndex?, asked: ProviderConfig, reply: ReplyInfo?, usage: TokenUsage): SentView.Cost {
+    val model = reply?.model?.ifBlank { null } ?: asked.model
+    val price = priceLookup(settings, catalog)(reply?.providerId ?: asked.id, model)
+    return when {
+        !settings.modelCatalog -> SentView.Cost.PricesOff
+        catalog == null -> SentView.Cost.NotLoaded
+        price == null -> SentView.Cost.NoPrice(model)
+        else -> SentView.Cost.Known(price.cost(usage))
     }
 }

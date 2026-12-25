@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -14,7 +16,9 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.data.agent.SubagentView
 import dev.locus.core.designsystem.LocusTheme
+import dev.locus.core.designsystem.ProvideSettingsLinks
 import dev.locus.core.model.AppSettings
+import dev.locus.core.model.HelperStop
 import dev.locus.core.model.SubagentStatus
 import dev.locus.core.screenshot.PrivateComposable
 import dev.locus.core.testing.MainDispatcherRule
@@ -79,7 +83,7 @@ class HelperLifecycleTest {
             it.setContent {
                 CompositionLocalProvider(LocalLifecycleOwner provides screen) {
                     LocusTheme(darkTheme = false) {
-                        PrivateComposable("dev.locus.feature.chat.SubagentRowKt", "SubagentTranscriptSheet", helper, "Read the docs", graph.subagents, null, {}, {})
+                        PrivateComposable("dev.locus.feature.chat.SubagentRowKt", "SubagentTranscriptSheet", helper, "Read the docs", graph.subagents, null, null, {}, {})
                     }
                 }
             }
@@ -90,5 +94,31 @@ class HelperLifecycleTest {
         screen.registry.currentState = Lifecycle.State.RESUMED
         compose.waitForIdle()
         assertTrue(graph.database.versionReads - before > 0, "started: the transcript is read")
+    }
+
+    /** The note about the time limit names its settings page: the button closes the sheet, then opens it (#901). */
+    @Test
+    fun `a timed out helper's note opens Settings on Agent, and closes the sheet first`() {
+        val helper = SubagentView(
+            "h1", "Researcher #1", "researcher", "test-model", "Scripted", "https://example.invalid",
+            SubagentStatus.PARTIAL, 2, null, 1_000, false, false, stop = HelperStop.TIMEOUT, partial = true,
+        )
+        val done = mutableListOf<String>()
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
+            it.setContent {
+                LocusTheme(darkTheme = false) {
+                    ProvideSettingsLinks({ page -> done += page.name }) {
+                        PrivateComposable(
+                            "dev.locus.feature.chat.SubagentRowKt", "SubagentTranscriptSheet", helper, "Read the docs", graph.subagents,
+                            partialNote(HelperStop.TIMEOUT), partialNoteSettings(HelperStop.TIMEOUT), {}, { done += "closed" },
+                        )
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Open Agent").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("closed", "Agent"), done)
+        assertEquals(null, partialNoteSettings(HelperStop.TOKEN_BUDGET))
     }
 }

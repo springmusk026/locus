@@ -57,6 +57,7 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.ProviderBadge
+import dev.locus.core.designsystem.SettingsActionFor
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.StatusDot
@@ -68,6 +69,7 @@ import dev.locus.core.model.HelperStop
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.Role
+import dev.locus.core.model.SettingsDestination
 import dev.locus.core.model.SubagentStatus
 import dev.locus.core.model.SubagentTools
 import dev.locus.core.designsystem.localizedToolActivity
@@ -119,7 +121,7 @@ internal fun SubagentRow(item: ChatItem.ToolCall) {
     // Why it stopped early: live in this process, else from its report's `stopped` attribute (a foreground spawn's result).
     val stop = helper.stop ?: HelperStop.fromReport(item.result?.content)
     val partial = helper.partial || (stop != null && stop != HelperStop.CANCELLED && helper.steps > 0)
-    if (open) SubagentTranscriptSheet(helper, task, runner, partialNote = partialNote(stop).takeIf { partial }, onSteer = { steering = true }, onDismiss = { open = false })
+    if (open) SubagentTranscriptSheet(helper, task, runner, partialNote = partialNote(stop).takeIf { partial }, partialNoteSettings = partialNoteSettings(stop), onSteer = { steering = true }, onDismiss = { open = false })
     if (steering) SteerDialog(helper, runner, onDismiss = { steering = false })
     val running = helper.status == SubagentStatus.RUNNING
     // At a large font Steer and Stop go on a line of their own, so the helper's name keeps the width.
@@ -194,21 +196,6 @@ internal fun partialReason(stop: HelperStop?): UiText = UiText.Res(
     },
 )
 
-/** The note at the top of a partial helper's transcript: why it stopped and what the main agent got. */
-internal fun partialNote(stop: HelperStop?): UiText = UiText.Res(
-    R.string.chat_helper_note,
-    UiText.Res(
-        when (stop) {
-            HelperStop.TIMEOUT -> R.string.chat_helper_note_timeout
-            HelperStop.CANCELLED -> R.string.chat_helper_note_cancelled
-            HelperStop.TOKEN_BUDGET -> R.string.chat_helper_note_tokens
-            HelperStop.STEP_LIMIT -> R.string.chat_helper_note_steps
-            HelperStop.TASK_BUDGET -> R.string.chat_helper_note_budget
-            null -> R.string.chat_helper_note_early
-        },
-    ),
-)
-
 @Composable
 private fun RefusedSpawn(item: ChatItem.ToolCall) {
     var expanded by rememberSaveable(item.key) { mutableStateOf(false) }
@@ -245,6 +232,8 @@ private fun SubagentTranscriptSheet(
     task: String,
     runner: SubagentRunner,
     partialNote: UiText?,
+    /** The settings page [partialNote] names, as a button that closes the sheet first; null for a note that names none. */
+    partialNoteSettings: SettingsDestination?,
     onSteer: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -268,7 +257,12 @@ private fun SubagentTranscriptSheet(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            if (partialNote != null) item(key = "partial") { Banner(partialNote.asString(), Tone.Caution, title = stringResource(R.string.chat_helper_partial)) }
+            if (partialNote != null) item(key = "partial") {
+                Banner(
+                    partialNote.asString(), Tone.Caution, title = stringResource(R.string.chat_helper_partial), actionsBelow = partialNoteSettings != null,
+                    actions = partialNoteSettings?.let { page -> { SettingsActionFor(null, page, beforeOpen = onDismiss) } },
+                )
+            }
             if (entries.isEmpty() && task.isNotBlank()) item { TaskBlock(task, stringResource(R.string.chat_helper_task)) }
             items(entries, key = { it.key }) { entry ->
                 when (entry) {

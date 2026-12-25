@@ -621,7 +621,7 @@ class AnthropicChatModel(
                 },
                 format = ApiFormat.ANTHROPIC_MESSAGES,
                 rawPayload = JsonArray(finalBlocks).toString(),
-                // Anthropic bills thinking as output: `output_tokens` already includes it (no separate count).
+                // Anthropic bills thinking as output: `output_tokens` already includes it ([usageOf] reads how much).
                 // Top-level usage covers only the attempt that produced the turn (server-side fallback included);
                 // a server-side summary written on the way is billed in `usage.iterations` only.
                 usage = usage?.let(::usageOf)?.let { u -> compaction?.let { u.copy(serverCompaction = it) } ?: u },
@@ -847,7 +847,14 @@ private fun usageOf(u: JsonObject): dev.locus.core.model.TokenUsage {
     val write = u.int("cache_creation_input_tokens") ?: 0
     // The 1-hour part of the writes (`cache_creation` splits the total by lifetime), billed at 2x input.
     val write1h = (u["cache_creation"] as? JsonObject)?.int("ephemeral_1h_input_tokens") ?: 0
-    return dev.locus.core.model.TokenUsage(fresh + read + write, u.int("output_tokens") ?: 0, read, write, cacheWrite1h = write1h.coerceIn(0, write))
+    val output = u.int("output_tokens") ?: 0
+    // "Always ≤ `output_tokens`", which "remains the inclusive, authoritative total used for billing"
+    // (platform.claude.com/docs/en/api/messages/create, Usage, read 2026-12-25): a part of the output, never added to it.
+    val thinking = (u["output_tokens_details"] as? JsonObject)?.int("thinking_tokens") ?: 0
+    return dev.locus.core.model.TokenUsage(
+        fresh + read + write, output, read, write,
+        reasoning = thinking.coerceIn(0, output.coerceAtLeast(0)), cacheWrite1h = write1h.coerceIn(0, write),
+    )
 }
 
 /**

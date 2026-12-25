@@ -55,6 +55,7 @@ import dev.locus.core.model.Branch
 import dev.locus.core.model.Effort
 import dev.locus.core.model.effectiveModel
 import dev.locus.core.model.overrideFor
+import dev.locus.core.model.router
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.startsTurn
 import dev.locus.core.model.ProposedPlan
@@ -2036,10 +2037,11 @@ internal fun currentTodos(messages: List<Message>): List<TodoItem>? {
     return Todos.latest(messages.drop(lastUser + 1))?.takeIf { it.isNotEmpty() }
 }
 
-/** The note under a reply a backup model wrote: which model answered, and which couldn't. */
+/** The note under a reply another model than the chat's wrote: which answered, and which couldn't or what chose it. */
 internal fun fallbackNote(message: Message): UiText? {
     val reply = message.reply ?: return null
     val from = reply.fallbackFrom ?: return null
+    if (reply.router != null) return reply.model?.let { UiText.Res(R.string.chat_router_note, dev.locus.core.model.ModelNames.display(it)) }
     val answered = reply.model?.let(dev.locus.core.model.ModelNames::short)?.let(UiText::Plain) ?: UiText.Res(R.string.chat_fallback_backup_model)
     return UiText.Res(R.string.chat_fallback_note, answered, from)
 }

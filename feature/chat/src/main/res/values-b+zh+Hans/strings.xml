@@ -1348,6 +1348,7 @@
     <string name="chat_screen_live_plan">正在撰写计划</string>
     <string name="chat_note_ran_anyway">你仍然运行了被拦截的调用：%1$s</string>
     <string name="chat_fallback_note">由 %1$s 回答 · %2$s 无法回答</string>
+    <string name="chat_router_note">由 %1$s 回答 · 由 OpenRouter 选择</string>
     <string name="chat_fallback_backup_model">备用模型</string>
     <string name="chat_project_already_started">此对话已经开始，因此保持原位。请改为在该项目中新建对话。</string>
     <string name="chat_code_language_code">代码</string>

@@ -680,6 +680,24 @@ class ChatScreenshots : ScreenshotTest() {
         )
     }
 
+    /** The same failure with a message still queued: the one banner for both offers Switch model too (#901). */
+    @Test
+    fun errorReasoningOnlyQueued() = snap("chat-error-reasoning-only-queued") {
+        val state = reasoningOnlyState(dismissed = false)
+        Chat(state.copy(run = state.run.copy(queued = listOf(dev.locus.core.data.agent.QueuedMessage("q1", "And the header row?", createdAt = Fx.T0)))))
+    }
+
+    /** OpenRouter's auto router chose the model that answered: its name is under the reply (#901). */
+    @Test
+    fun routedReply() = snap("chat-routed-reply") {
+        val messages = listOf(
+            msg("u1", Role.USER, Part.Text("What does parse.py do with quoted fields?")),
+            msg("a1", Role.ASSISTANT, Part.Text("It keeps commas inside quotes and strips the quotes."), usage = TokenUsage(3_100, 640))
+                .copy(reply = dev.locus.core.model.ReplyInfo("or", "anthropic/claude-sonnet-5.5", fallbackFrom = "openrouter/auto")),
+        )
+        Chat(Fx.state(transcriptItems(messages), title = "CSV parser"))
+    }
+
     @Test
     fun errorPlain() = snap("chat-error-no-key") {
         Chat(

@@ -306,6 +306,20 @@ on each step's new tokens.
 
 A provider that reports neither reads nor writes shows "none reported".
 
+Below it, a **Cost** row (`SentView.Cost`, `SentRequests.sentCost`) gives the request's estimated cost, with the same
+models.dev prices as receipts and Insights and in the receipt's words. It's priced as the model that answered, so a
+backup or a router's choice counts at its own rate. Without a price the row says why: models.dev lists none, or the
+prices haven't loaded yet. With model details switched off there is no row; a line under the card links to Settings →
+Models. A request without reported usage, or on the phone, has neither.
+
+## Thinking tokens
+
+Insights shows how much of the output was thinking ("of which 12K thinking"). For Claude it comes from
+`usage.output_tokens_details.thinking_tokens`, which is "Always ≤ `output_tokens`"; `output_tokens` "remains the
+inclusive, authoritative total used for billing" ([Messages API](https://platform.claude.com/docs/en/api/messages/create),
+Usage, read 2026-12-25). It's stored as `TokenUsage.reasoning`, a part of the output that is never added to it, so no
+cost or budget changes. Replies from before this, and servers that don't send the field, count 0.
+
 **Anthropic `diagnostics` is not used.** The cache diagnostics page says the API "stores a fingerprint
 only for requests that include the `diagnostics` object". It also says the comparison is "independent
 of whether the cache actually hit". It doesn't say whether adding the field to an existing chat keeps

@@ -20,8 +20,10 @@ import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
+import dev.locus.core.designsystem.SettingsLink
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.model.Reminder
+import dev.locus.core.model.SettingsDestination
 import java.time.Instant
 import java.time.ZoneId
 import androidx.compose.foundation.layout.padding
@@ -67,6 +69,7 @@ internal fun LazyListScope.remindersSection(
             stringResource(if (exact) R.string.tasks_reminders_note else R.string.tasks_reminders_note_inexact),
             Modifier.padding(top = Spacing.sm),
         )
+        if (!exact) SettingsLink(SettingsDestination.Phone, Modifier.padding(start = Spacing.md))
     }
 }
 

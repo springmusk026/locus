@@ -1518,6 +1518,7 @@
     <string name="chat_screen_live_plan">Escribiendo el plan</string>
     <string name="chat_note_ran_anyway">Ejecutaste de todos modos la llamada bloqueada: %1$s</string>
     <string name="chat_fallback_note">Respondió %1$s · %2$s no pudo responder</string>
+    <string name="chat_router_note">Respondió %1$s · lo eligió OpenRouter</string>
     <string name="chat_fallback_backup_model">un modelo de respaldo</string>
     <string name="chat_project_already_started">Este chat ya empezó, así que se queda donde está. Mejor empieza un chat nuevo en el proyecto.</string>
     <string name="chat_code_language_code">Código</string>

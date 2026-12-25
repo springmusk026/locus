@@ -74,7 +74,7 @@ class HelperLargeFontTest {
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
             it.setContent {
                 LocusTheme(darkTheme = false) {
-                    PrivateComposable("dev.locus.feature.chat.SubagentRowKt", "SubagentTranscriptSheet", running, "Read the docs", graph.subagents, null, {}, {})
+                    PrivateComposable("dev.locus.feature.chat.SubagentRowKt", "SubagentTranscriptSheet", running, "Read the docs", graph.subagents, null, null, {}, {})
                 }
             }
         }

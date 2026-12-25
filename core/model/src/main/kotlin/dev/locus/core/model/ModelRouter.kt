@@ -1,0 +1,31 @@
+package dev.locus.core.model
+
+/**
+ * A model choice that is a router rather than a model: OpenRouter's `openrouter/auto` and its siblings
+ * (`openrouter/auto-code`, …) pick a model for each request, and "The `model` field in each response tells you
+ * which model answered" (https://openrouter.ai/docs/guides/routing/routers/auto-router, read 2026-12-25). It bills
+ * at that model's rate, so the reply, its price and Insights go by the model that answered.
+ */
+object ModelRouter {
+    /** Whether [model] is a router's id alone. A label naming the provider too ("openrouter/auto (OpenRouter)") isn't one. */
+    fun isRouter(model: String?): Boolean = model != null && ID.matches(model.trim())
+
+    /**
+     * The model a reply to [requested] names in [answered], when a router chose it; null when [requested] is an ordinary
+     * model, or the reply names none, the router itself, or another `openrouter/` id (OpenRouter's own test models answer so).
+     */
+    fun chosen(requested: String, answered: String?): String? =
+        answered?.trim()?.takeIf { isRouter(requested) && it.isNotEmpty() && !isRouter(it) }
+
+    private val ID = Regex("""openrouter/[^\s()]+""", RegexOption.IGNORE_CASE)
+}
+
+/**
+ * The router that chose this reply's [ReplyInfo.model], when one did. It's stored where a backup's original model is
+ * ([ReplyInfo.fallbackFrom], which needs no new column), but as the router's bare id; a backup's always names its
+ * provider too, so the two can't be mistaken for each other.
+ */
+val ReplyInfo.router: String? get() = fallbackFrom?.takeIf(ModelRouter::isRouter)
+
+/** The model the chat asked for when that differs only by a router's choice: the router itself, else [ReplyInfo.model]. */
+val ReplyInfo.askedModel: String? get() = router ?: model

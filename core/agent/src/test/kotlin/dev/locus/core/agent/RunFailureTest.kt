@@ -97,4 +97,16 @@ class RunFailureTest {
         assertEquals("req_2", LlmException("x").withIds("req_2", "resp_2").requestId)
         assertEquals("req_x", inner.withIds("req_other").requestId)
     }
+
+    @Test
+    fun `every message that names another model offers to switch the first time, and no other does`() {
+        val said = dev.locus.core.llm.LlmErrorText.Kind.entries.filter { kind ->
+            val text = dev.locus.core.llm.LlmErrorText(kind, listOf("A", "B", "C"))
+            val offered = of(LlmException(text.english, text = text)).suggestSwitchModel
+            val names = listOf("another model", "Claude Opus 5.5", "replacement").any { it.lowercase() in text.english.lowercase() }
+            assertEquals(names, offered, "$kind: ${text.english}")
+            names
+        }
+        assertEquals(12, said.size)
+    }
 }

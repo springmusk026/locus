@@ -1,6 +1,7 @@
 package dev.locus.feature.tasks
 
 import dev.locus.core.agent.integrations.ReachMe
+import dev.locus.core.data.outbox.OutboxError
 import dev.locus.core.database.ReachMeOutboxEntity
 import dev.locus.core.model.TaskRunOutcome
 import dev.locus.core.screenshot.ScreenshotTest
@@ -64,6 +65,10 @@ class DeliveryScreenshots : ScreenshotTest() {
 
     @Test
     fun gaveUp() = render("tasks-delivery-gave-up", ReachMeOutboxEntity.GAVE_UP, listOf(ReachMe.TELEGRAM), 8, "Telegram answered HTTP 502.")
+
+    /** Given up because the channel is gone: the message names its settings page, with a link there (#901). */
+    @Test
+    fun channelRemoved() = render("tasks-delivery-channel-removed", ReachMeOutboxEntity.GAVE_UP, listOf(ReachMe.TELEGRAM), 2, OutboxError.CHANNEL_REMOVED.code)
 
     @Test
     fun delivered() = render("tasks-delivery-delivered", ReachMeOutboxEntity.DELIVERED, listOf(ReachMe.TELEGRAM), 2, null)

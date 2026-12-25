@@ -336,6 +336,26 @@ class AnthropicChatModelTest {
         assertEquals("You are Locus.", body["system"]!!.jsonPrimitive.content)
         assertEquals(0, breakpoints(body))
     }
+
+    @Test
+    fun `thinking tokens are read as a part of the output, and are 0 when the API doesn't say`() = runTest {
+        suspend fun usage(details: String) = (AnthropicChatModel(
+            RecordingEngine(
+                body = sse(
+                    null to """{"type":"message_start","message":{"id":"m","model":"claude-opus-5-5","usage":{"input_tokens":500,"output_tokens":1}}}""",
+                    null to """{"type":"content_block_start","index":0,"content_block":{"type":"text","text":"answer"}}""",
+                    null to """{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":300$details}}""",
+                ),
+            ).client,
+            config, "key",
+        ).stream(request).toList().last() as ChatEvent.Completed).turn.usage!!
+        val thought = usage(""","output_tokens_details":{"thinking_tokens":220}""")
+        assertEquals(220, thought.reasoning)
+        assertEquals(300, thought.output)
+        assertEquals(0, usage("").reasoning)
+        assertEquals(0, usage(""","output_tokens_details":null""").reasoning)
+        assertEquals(300, usage(""","output_tokens_details":{"thinking_tokens":900}""").reasoning)
+    }
 }
 
 class AttachmentWireTest {

@@ -73,4 +73,14 @@ class SentSheetTest {
         val before = requestRows(testResources, gemini.copy(reportedUsage = dev.locus.core.model.TokenUsage(10_000, 5, cacheRead = 3_000)))
         assertEquals("Cache" to "warm · 30% read · 0 written", before.last())
     }
+
+    @Test
+    fun `the cost row gives the estimate or the reason there is none, and is left to the link with prices off`() {
+        fun cost(cost: SentView.Cost?) = requestRows(testResources, view("openrouter.ai", ApiFormat.OPENAI_CHAT, emptyList(), 10_000).copy(cost = cost)).firstOrNull { it.first == "Cost" }?.second
+        assertEquals("≈$0.09 · estimate from models.dev prices", cost(SentView.Cost.Known(0.087)))
+        assertTrue(cost(SentView.Cost.NoPrice("openrouter/auto"))!!.startsWith("models.dev lists no price for"))
+        assertTrue(cost(SentView.Cost.NotLoaded)!!.startsWith("Model prices haven't loaded yet"))
+        assertEquals(null, cost(SentView.Cost.PricesOff))
+        assertEquals(null, cost(null))
+    }
 }

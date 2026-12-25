@@ -69,13 +69,13 @@ fun SettingsLinkIn(
  * Models."): "Open Models", which opens [destination] over the screen; back returns to it. Nothing when
  * [destination] is null. It defaults to the page [message] names in English; text from a string resource
  * passes it, as for [SettingsLinkIn]. Put it in the banner's actions, with [hasSettingsAction] for
- * `actionsBelow`.
+ * `actionsBelow`. [beforeOpen] runs first, to close the sheet the banner is in.
  */
 @Composable
-fun SettingsActionFor(message: String?, destination: SettingsDestination? = SettingsDestination.inText(message)) {
+fun SettingsActionFor(message: String?, destination: SettingsDestination? = SettingsDestination.inText(message), beforeOpen: () -> Unit = {}) {
     val page = destination ?: return
     val links = LocalSettingsLinks.current ?: return
-    TextButton(onClick = { links.open(page) }) { Text(settingsActionLabel(LocalResources.current, page)) }
+    TextButton(onClick = { beforeOpen(); links.open(page) }) { Text(settingsActionLabel(LocalResources.current, page)) }
 }
 
 /** Whether [message] gets a [SettingsActionFor] button: [destination], the same one passed to it, isn't null. */

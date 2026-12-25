@@ -42,6 +42,8 @@ data class SentView(
     val cacheLifetime: String? = null,
     /** Earlier tool results this request sent cleared past a cold-cache gap ([ColdClearing]); null when none were. */
     val cleared: ColdClearing.Cleared? = null,
+    /** What this request cost at models.dev's prices, or why that isn't known; null when the reply carried no usage. */
+    val cost: Cost? = null,
 ) {
     val onDevice: Boolean get() = format == ApiFormat.ON_DEVICE
 
@@ -55,6 +57,20 @@ data class SentView(
     val cache: String? get() = reportedUsage?.let { cacheLine(it, cacheLifetime, writesEstimated) }
 
     data class Estimate(val system: Int, val tools: Int, val messages: Int)
+
+    /** The request's estimated cost ([dev.locus.core.model.ModelPrice.cost]), as receipts and Insights price it. */
+    sealed interface Cost {
+        data class Known(val usd: Double) : Cost
+
+        /** Model details (models.dev), where the prices come from, are switched off. */
+        data object PricesOff : Cost
+
+        /** They're on, but haven't been fetched yet. */
+        data object NotLoaded : Cost
+
+        /** models.dev lists no price for [model], the one that answered. */
+        data class NoPrice(val model: String) : Cost
+    }
 
     companion object {
         /** Clipboard transfers go over binder (about 1 MB); keep the copy well under it. */

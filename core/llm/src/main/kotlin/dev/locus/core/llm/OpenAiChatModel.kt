@@ -2,6 +2,7 @@ package dev.locus.core.llm
 
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.Message
+import dev.locus.core.model.ModelRouter
 import dev.locus.core.model.Part
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.RequestFields
@@ -480,7 +481,11 @@ class OpenAiChatModel(
         val finished: Boolean get() = finishReason != null
         private var usage: JsonObject? = null
 
+        /** The model that answered, when the chat asked a router (`openrouter/auto`) to choose one ([ModelRouter]). */
+        private var routedTo: String? = null
+
         fun handle(chunk: JsonObject): List<ChatEvent> {
+            ModelRouter.chosen(config.model, chunk.string("model"))?.let { routedTo = it }
             (chunk["usage"] as? JsonObject)?.let { usage = it }
             (chunk["error"] as? JsonObject)?.let { error ->
                 // OpenRouter sends errors that happen after the stream opened as a chunk with the HTTP code
@@ -572,6 +577,7 @@ class OpenAiChatModel(
                 },
                 format = ApiFormat.OPENAI_CHAT,
                 usage = billed(),
+                servedModel = routedTo,
                 rawPayload = rawPayload(calls.values.mapIndexedNotNull { i, call -> call.extra?.let { toolCalls[i].id to it } }),
             )
         }
@@ -585,7 +591,7 @@ class OpenAiChatModel(
          * chunk" (API reference): without one, nothing is reported and the attempt is estimated. Some servers send running counts on every chunk: one
          * that came before the reply's finish_reason is partial.
          */
-        fun bill(): ChatEvent.UsageSoFar? = billed()?.let { ChatEvent.UsageSoFar(it, final = true, partial = !finished) }
+        fun bill(): ChatEvent.UsageSoFar? = billed()?.let { ChatEvent.UsageSoFar(it, final = true, servedModel = routedTo, partial = !finished) }
 
         /** What the turn keeps for its next requests: the calls' `extra_content`, and reasoning to send back. Null for neither. */
         private fun rawPayload(extras: List<Pair<String, JsonObject>>): String? {
