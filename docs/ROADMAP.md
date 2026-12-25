@@ -32,7 +32,7 @@ Best value first.
 
 1. **A smaller APK** (#894). The arm64 APK is about 28 MiB. Nothing waits for it, but a smaller download helps.
 2. **Developer verification** (#770). The owner registers the GitHub release key for `dev.locus` before the rollout starts in January 2027.
-3. **Codex commands on the phone** (#880). Codex's own sandbox doesn't start in Locus's Linux, so Codex can't run commands there.
+3. **Codex commands on the phone** (#880). Built: Codex starts in a mode without its own sandbox, which doesn't start in Locus's Linux. Still to do: a check on a phone.
 4. **Backups without keys** (#866, #906). A connector can lose ordinary parts and fail to start after a restore, and with a very large history such a backup is slow.
 5. **Faster cold start** (#557). Startup still reads every chat in full and builds most of the app on the main thread.
 6. **On-device models under the new memory limits** (#772, #658). Test them under Android 18's background limits and Google Play's thresholds from 2027-02-15.

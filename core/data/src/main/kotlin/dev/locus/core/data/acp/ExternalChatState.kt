@@ -177,6 +177,8 @@ data class ExternalChatState(
      * ([KeptLink.away]). The phase stays [ExternalPhase.Working].
      */
     val away: Boolean = false,
+    /** The agent lacks the mode that works on the phone ([PhoneModes]): its commands fail in every mode but full access. */
+    val modeTrouble: ModeTrouble? = null,
 ) {
     val working: Boolean get() = phase is ExternalPhase.Working
 

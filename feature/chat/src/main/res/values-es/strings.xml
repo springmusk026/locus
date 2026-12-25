@@ -2576,6 +2576,14 @@
     <string name="external_option_change">Cambiar %1$s</string>
     <string name="external_command_hint">después %1$s</string>
     <string name="external_options_note">Son los ajustes propios del agente para esta sesión; los aplica desde el siguiente mensaje.</string>
+    <string name="external_modes_outdated_title">Actualiza %1$s para ejecutar comandos</string>
+    <string name="external_modes_outdated_body">El entorno aislado propio de %1$s no puede funcionar en este teléfono, así que sus comandos fallan salvo en Full access. La versión nueva te pregunta antes de ejecutar comandos y cambiar archivos.</string>
+    <string name="external_modes_update">Actualizar</string>
+    <string name="external_modes_not_allowed_title">%1$s no puede ejecutar comandos aquí</string>
+    <string name="external_modes_not_allowed_body">El entorno aislado propio de %1$s no puede funcionar en este teléfono, y las reglas de sus ajustes o de tu cuenta no permiten el modo que funciona sin él. Usa %1$s en un ordenador por SSH.</string>
+    <string name="external_modes_note">No se ofrecen otros modos: necesitan el entorno aislado propio de %1$s, que no puede funcionar en este teléfono. Aquí ningún entorno aislado limita sus comandos ni su acceso a la red. En Host sandbox te pregunta antes de cambiar archivos y de ejecutar comandos que no hayas permitido siempre; en Full access no pregunta.</string>
+    <string name="external_tool_sandbox">Este comando no se ejecutó: el entorno aislado propio de %1$s no puede funcionar en este teléfono.</string>
+    <string name="external_tool_sandbox_update">Este comando no se ejecutó: el entorno aislado propio de %1$s no puede funcionar en este teléfono. Actualiza %1$s para ejecutar comandos sin él.</string>
     <string name="external_sessions_title">Sesiones anteriores</string>
     <string name="external_sessions_subtitle">Sesiones de %1$s en esta carpeta</string>
     <string name="external_sessions_failed">No se pudieron listar las sesiones</string>

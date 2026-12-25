@@ -84,6 +84,17 @@ class AcpPiecesTest {
     }
 
     @Test
+    fun `Codex starts in the mode without its own sandbox on the phone, and as it is over SSH`() {
+        val codex = AgentCatalog.builtIn.first { it.id == "codex-acp" }
+        val launch = codex.launchCommand(ExternalWhere.Phone("app"))
+        assertTrue(launch.startsWith("export CODEX_ACP_EXTERNAL_SANDBOX='true'; export INITIAL_AGENT_MODE='external-sandbox'; export CODEX_CONFIG='{"), launch)
+        assertTrue(launch.endsWith("}'; codex-acp"), launch)
+        assertEquals("codex-acp", codex.launchCommand(ExternalWhere.Ssh("h", "mac", "/src")))
+        // The version Locus installs has the mode.
+        assertEquals(codex.phoneModes?.since, AgentCatalog.CODEX_ACP.version)
+    }
+
+    @Test
     fun `Copilot runs its JavaScript package with Alpine's Node, not its single-file build`() {
         val script = AgentCatalog.builtIn.first { it.id == "github-copilot-cli" }.installScript()!!
         // The single executable unpacks the package on its first run; then `copilot` becomes the launcher script.
@@ -118,8 +129,8 @@ class AcpPiecesTest {
             copilot.sha512,
         )
         assertTrue("echo \"${copilot.sha512}  " in AgentCatalog.builtIn.first { it.id == "github-copilot-cli" }.installScript()!!)
-        assertEquals("https://registry.npmjs.org/@agentclientprotocol/codex-acp/-/codex-acp-2.16.1.tgz", AgentCatalog.CODEX_ACP.tarball)
-        assertEquals("npm install -g @agentclientprotocol/codex-acp@2.16.1", AgentCatalog.builtIn.first { it.id == "codex-acp" }.desktopInstall)
+        assertEquals("https://registry.npmjs.org/@agentclientprotocol/codex-acp/-/codex-acp-2.17.0.tgz", AgentCatalog.CODEX_ACP.tarball)
+        assertEquals("npm install -g @agentclientprotocol/codex-acp@2.17.0", AgentCatalog.builtIn.first { it.id == "codex-acp" }.desktopInstall)
         // The install sheet names the package and version, not the script.
         assertEquals("@github/copilot@1.0.128", AgentCatalog.builtIn.first { it.id == "github-copilot-cli" }.phoneInstall!!.first { it.kind == InstallStep.Kind.NPM }.subject)
         assertFailsWith<IllegalArgumentException> { AgentCatalog.NpmPackage("x", "1.0.0", "sha1-abc").sha512 }
@@ -182,7 +193,7 @@ class AcpPiecesTest {
             assertTrue(urls.all { version in it }, "$id: $urls")
             assertTrue(urls.any { "arm64" in it || "aarch64" in it } && urls.any { "x64" in it || "x86_64" in it }, id)
         }
-        assertEquals("2.16.1", AgentCatalog.CODEX_ACP.version)
+        assertEquals("2.17.0", AgentCatalog.CODEX_ACP.version)
         assertEquals("1.0.128", AgentCatalog.COPILOT.version)
         assertEquals("0.74.0", AgentCatalog.GEMINI_CLI.version)
         // Codex stays off 2.14.x, which didn't start on a Node without zstd.

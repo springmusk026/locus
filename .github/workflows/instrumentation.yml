@@ -4,15 +4,23 @@
 # 20-40 minutes and emulators on shared runners are slower and less predictable than the JVM suite.
 # It runs nightly and on demand (Actions → Instrumentation tests → Run workflow, optionally on a
 # branch). Make it required only once it has been green for a while.
+# instrumentation-weekly.yml calls it with other Android versions.
 name: Instrumentation tests
 
 on:
   schedule:
     - cron: '30 3 * * *'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      api-level:
+        description: The emulator's API level, one whose google_apis x86_64 image is named by a plain number
+        required: true
+        type: string
 
+# Called, github.workflow is the caller's name, so the weekly and nightly runs don't cancel each other.
 concurrency:
-  group: instrumentation-${{ github.ref }}
+  group: instrumentation-${{ github.workflow }}-${{ inputs.api-level || 'nightly' }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -39,12 +47,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
+          # Called, this is the caller's file: the weekly run compares itself with the last weekly run.
+          WORKFLOW_REF: ${{ github.workflow_ref }}
         run: |
+          file=${WORKFLOW_REF%%@*}; file=${file##*/}
           if [ "$EVENT" != schedule ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/instrumentation.yml/runs?event=schedule&status=completed&branch=${GITHUB_REF_NAME}&per_page=20" \
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$file/runs?event=schedule&status=completed&branch=${GITHUB_REF_NAME}&per_page=20" \
             --jq "[.workflow_runs[] | select(.conclusion != \"cancelled\" and .conclusion != \"startup_failure\" and .id != $GITHUB_RUN_ID)][0].head_sha // \"\"")
-          if [ "$last" = "$GITHUB_SHA" ]; then echo "main is still at $GITHUB_SHA, tested by the last nightly run: skipping."; echo "run=false" >> "$GITHUB_OUTPUT"
-          else echo "main moved: ${last:-no earlier nightly run} -> $GITHUB_SHA."; echo "run=true" >> "$GITHUB_OUTPUT"; fi
+          if [ "$last" = "$GITHUB_SHA" ]; then echo "main is still at $GITHUB_SHA, tested by the last scheduled run: skipping."; echo "run=false" >> "$GITHUB_OUTPUT"
+          else echo "main moved: ${last:-no earlier scheduled run} -> $GITHUB_SHA."; echo "run=true" >> "$GITHUB_OUTPUT"; fi
 
   emulator:
     needs: gate
@@ -52,9 +63,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      # API 35, Google APIs, x86_64: the newest image the emulator action installs by plain level
-      # (API 37's package is android-37.0). Notifications need 33+; Live Updates (36+) aren't covered here.
-      API_LEVEL: 35
+      # API 35 unless called with another, Google APIs, x86_64. Not 37: see instrumentation-weekly.yml.
+      # Notifications need 33+; Live Updates need 36+.
+      API_LEVEL: ${{ inputs.api-level || '35' }}
       TARGET: google_apis
       ARCH: x86_64
       EMULATOR_OPTIONS: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
@@ -73,10 +84,12 @@ jobs:
           # The action's clean-up also drops small dependency files this run had no need to open, and the next
           # run downloads them again (#909; docs/design/ci.md, "Gradle caching").
           cache-cleanup: never
+          # The weekly run reads the caches and saves none: they'd only push others out.
+          cache-read-only: ${{ inputs.api-level != '' || github.ref != 'refs/heads/main' }}
 
       # What the action's own clean-up is replaced with: see cache-trim below.
       - name: Note which cached files this run uses
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && !inputs.api-level
         run: python3 tools/ci_gradle.py cache-start
 
       # core:terminal builds libtermux.so with this NDK (ndkVersion there; docs/design/terminal.md), read
@@ -112,8 +125,10 @@ jobs:
           echo "$PKG: revision $REV"
           echo "revision=$REV" >> "$GITHUB_OUTPUT"
 
-      # A booted AVD snapshot, so later runs skip the cold boot.
+      # A booted AVD snapshot, so later runs skip the cold boot. Not weekly: GitHub drops a cache nobody
+      # read for 7 days, so the test step boots its own.
       - name: AVD cache
+        if: ${{ !inputs.api-level }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: avd-cache
         with:
@@ -123,7 +138,7 @@ jobs:
           key: avd-${{ env.API_LEVEL }}-${{ env.TARGET }}-${{ env.ARCH }}-${{ steps.image.outputs.revision }}
 
       - name: Create the AVD snapshot
-        if: steps.avd-cache.outputs.cache-hit != 'true'
+        if: ${{ !inputs.api-level && steps.avd-cache.outputs.cache-hit != 'true' }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: ${{ env.API_LEVEL }}
@@ -144,17 +159,19 @@ jobs:
           emulator-options: -no-snapshot-save ${{ env.EMULATOR_OPTIONS }}
           disable-animations: true
           script: tools/device_tests.sh
+        env:
+          LOCUS_EXPECT_API: ${{ env.API_LEVEL }}
 
       # Only main saves caches. Drops the build outputs this run didn't use and keeps every download.
       - name: Trim the Gradle cache
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && !inputs.api-level
         run: python3 tools/ci_gradle.py cache-trim
 
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: instrumentation-reports
+          name: instrumentation-reports${{ inputs.api-level && format('-api{0}', inputs.api-level) }}
           path: |
             app/build/reports/androidTests/
             app/build/outputs/androidTest-results/

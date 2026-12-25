@@ -184,6 +184,8 @@ internal class TranscriptExtras(
     val tools: ExternalToolActions = ExternalToolActions(),
     /** The full text of items shortened for storage, by item key, while it's on the phone ([ShortenedNote]). */
     val fullTexts: Map<String, java.io.File> = emptyMap(),
+    /** Said under a command the agent's own sandbox stopped ([sandboxNote]); null where it can run. */
+    val sandboxNote: String? = null,
 )
 
 /** What the question card's buttons do: answer (accept, decline or cancel), and for a link, open it and say done. */

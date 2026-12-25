@@ -149,7 +149,7 @@ internal fun AgentSheets(header: ExternalChatHeader, state: ExternalChatState, a
     val usage = state.transcript.usage
     val modes = state.modePicker
     when {
-        option != null -> OptionSheet(option, onPick = { close(); actions.onOption(option.id, it) }, onDismiss = close)
+        option != null -> OptionSheet(option, onPick = { close(); actions.onOption(option.id, it) }, onDismiss = close, note = modesNote(header, state, option))
         (sheet == USAGE_SHEET || sheet == CONTEXT_SHEET) && (usage != null || plan.view != null) -> UsageSheet(
             header.spec.name, usage, onDismiss = close,
             plan = plan,

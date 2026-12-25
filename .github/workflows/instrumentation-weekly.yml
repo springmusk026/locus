@@ -1,0 +1,33 @@
+# The device suite of instrumentation.yml on more Android versions, once a week and on demand (#862,
+# docs/TESTING.md, "CI"). The nightly run covers API 35.
+#
+# Android 14 (34) and 16 (36): the pinned emulator action installs their images by plain level.
+# Not Android 17 (37) yet: its package is android-37.0, and command-line tools 12.0, which GitHub's
+# Ubuntu image ships, make an "android-0" device from it whose screen process keeps crashing. A newer
+# pin alone won't help: the action only installs its own tools when the runner has none
+# (https://github.com/ReactiveCircus/android-emulator-runner/issues/482 and src/sdk-installer.ts,
+# read 2026-12-25). It needs newer command-line tools installed first.
+name: Instrumentation tests, weekly
+
+on:
+  schedule:
+    - cron: '30 5 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: API ${{ matrix.api-level }}
+    strategy:
+      # One version failing says nothing about the other.
+      fail-fast: false
+      matrix:
+        api-level: ['34', '36']
+    permissions:
+      contents: read
+      actions: read # the gate asks for the last weekly run
+    uses: ./.github/workflows/instrumentation.yml
+    with:
+      api-level: ${{ matrix.api-level }}
