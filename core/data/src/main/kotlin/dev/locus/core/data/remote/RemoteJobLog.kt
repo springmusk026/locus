@@ -33,7 +33,8 @@ internal class RemoteJobLog(private val spool: File, private val clock: () -> Lo
     suspend fun pull(fs: RemoteFs, path: String, deadline: Long, ended: Boolean) {
         val size = fs.stat(path)?.size ?: 0
         while (offset < size) {
-            if (offset > 0 && size - offset > CHUNK && (offset >= MAX_SAVED || clock() >= deadline)) skipTo(size - CHUNK)
+            val enough = offset >= MAX_SAVED || (offset > 0 && clock() >= deadline)
+            if (enough && size - offset > CHUNK) skipTo(size - CHUNK)
             val bytes = fs.readFrom(path, offset, minOf(CHUNK, size - offset).toInt())
             if (bytes.isEmpty()) break
             offset += bytes.size

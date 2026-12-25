@@ -62,7 +62,22 @@ data class OAuthSession(
     val refreshToken: String? = null,
     /** Epoch millis, or null when the server didn't say. */
     val expiresAt: Long? = null,
-)
+) {
+    /** Whether the access token has ended at [now] (epoch millis), as far as the server said. */
+    fun isOver(now: Long) = expiresAt != null && expiresAt <= now
+}
+
+/** The OAuth errors of a refresh that only a new sign-in gets past: the refresh token or the client is no longer accepted. */
+private val SIGN_IN_OVER = setOf("invalid_grant", "invalid_client", "unauthorized_client")
+
+/**
+ * Whether this answer to a refresh says the sign-in is no longer good: an OAuth error that means so (RFC 6749, section
+ * 5.2), or a 400 or 401 that gives no error code at all.
+ */
+private suspend fun HttpResponse.refusesRefresh(): Boolean {
+    val code = runCatching { (Json.parseToJsonElement(bodyAsText()) as? JsonObject)?.get("error") as? JsonPrimitive }.getOrNull()?.contentOrNull
+    return if (code != null) code in SIGN_IN_OVER else status == HttpStatusCode.BadRequest || status == HttpStatusCode.Unauthorized
+}
 
 /**
  * OAuth for remote MCP servers, following the MCP authorization spec (2026-07-28): protected
@@ -205,12 +220,9 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
 
     fun needsRefresh(session: OAuthSession) = session.expiresAt != null && session.expiresAt - now() < 60_000
 
-    /** Whether [session]'s access token can't be used any more, as far as its server said; [needsRefresh] comes a minute earlier. */
-    fun isOver(session: OAuthSession) = session.expiresAt != null && session.expiresAt <= now()
-
     /**
      * New tokens for [session]. Fails with [McpAuthException.expired] when the server refuses the sign-in itself
-     * ([refusesSignIn]); a rate limit, a server error or no connection is a failure of this request only.
+     * ([refusesRefresh]); a rate limit, a server error or no connection is a failure of this request only.
      */
     suspend fun refresh(session: OAuthSession): OAuthSession {
         // A session saved before its address was checked as [SignInAddresses.isSecure] does now needs a new sign-in.
@@ -225,18 +237,8 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
                 append("resource", session.resource)
             },
         )
-        if (refusesSignIn(response)) throw McpAuthException(AgentErrorPhrase.MCP_EXPIRED)
+        if (response.refusesRefresh()) throw McpAuthException(AgentErrorPhrase.MCP_EXPIRED)
         return session(parse(response, TOKEN_REFRESH), session.issuer, session.clientId, session.tokenEndpoint, session.resource, session.scope, previousRefresh = refreshToken)
-    }
-
-    /**
-     * Whether [response] to a refresh says the sign-in is no longer good: an OAuth error that means so (RFC 6749, section
-     * 5.2), or a 400 or 401 that gives no error code at all.
-     */
-    private suspend fun refusesSignIn(response: HttpResponse): Boolean {
-        if (response.status.value !in 400..499) return false
-        val code = runCatching { (json.parseToJsonElement(response.bodyAsText()) as? JsonObject)?.get("error") as? JsonPrimitive }.getOrNull()?.contentOrNull
-        return if (code != null) code in SIGN_IN_OVER else response.status.value in setOf(400, 401)
     }
 
     private fun session(obj: JsonObject, issuer: String, clientId: String, tokenEndpoint: String, resource: String, scope: String?, previousRefresh: String?): OAuthSession {
@@ -303,9 +305,6 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
 
         /** The 3xx statuses: a redirect, never followed for the token endpoint. */
         private val REDIRECTS = 300..399
-
-        /** The OAuth errors of a refresh that only a new sign-in gets past: the refresh token or the client is no longer accepted. */
-        private val SIGN_IN_OVER = setOf("invalid_grant", "invalid_client", "unauthorized_client")
 
         /** An OAuth error code (RFC 6749, section 5.2: `invalid_grant`, `invalid_client`…). */
         private val OAUTH_ERROR_CODE = Regex("[a-z_]{1,40}")

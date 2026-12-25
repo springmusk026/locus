@@ -135,7 +135,7 @@ class McpSignIn @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (force || oauth.isOver(session)) throw e else session.accessToken
+                if (force || session.isOver(System.currentTimeMillis())) throw e else session.accessToken
             }
         }
     }.await()

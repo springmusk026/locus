@@ -27,9 +27,10 @@ class AgentInstallCancelTest {
     fun `Cancel stops a program that says nothing and doesn't end, and the next install can start`() = runBlocking<Unit> {
         val agents = TestGraph(scope, AppSettings(linuxConsentVersion = LinuxConsent.VERSION)).externalAgents
         val programs = java.util.concurrent.CopyOnWriteArrayList<Process>()
-        agents.installs = ExternalAgents.InstallPrograms(
+        agents.installs = InstallPrograms(
             start = { ProcessBuilder("sh", "-c", "echo working; exec sleep 60").start().also { programs += it } },
-            stop = { it.destroy() },
+            // Until it has ended, as stopPiped does.
+            stop = { it.destroy(); it.waitFor() },
         )
         val id = AgentCatalog.builtIn.first { it.installScript() != null }.id
         agents.install(id)

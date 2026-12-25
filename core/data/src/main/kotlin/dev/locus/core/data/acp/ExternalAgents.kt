@@ -15,13 +15,11 @@ import dev.locus.core.database.ExternalAgentChatRow
 import dev.locus.core.linux.LinuxEnvironment
 import dev.locus.core.linux.LinuxNotInstalledException
 import dev.locus.core.linux.LinuxStatus
-import dev.locus.core.linux.PipedLife
 import dev.locus.core.model.Conversation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -553,52 +551,12 @@ class ExternalAgents @Inject constructor(
         if (_install.value?.running != true) _install.value = null
     }
 
-    /** Starts and stops an install's program in Locus's Linux; a fake in tests. */
-    internal class InstallPrograms(val start: suspend (String) -> Process, val stop: suspend (Process) -> Unit)
-
+    /** Install programs in Locus's Linux; a fake in tests. */
     internal var installs = InstallPrograms({ linux.startPiped(it, emptyMap()) }, { linux.stopPiped(it) })
 
     private suspend fun runInstall(agentId: String, script: String, total: Int): AgentInstall.Result {
-        val process = installs.start(script)
-        val log = InstallLog { line ->
-            when {
-                line.startsWith(ExternalAgentSpec.STEP_MARK) -> {
-                    line.removePrefix(ExternalAgentSpec.STEP_MARK).trim().toIntOrNull()?.let { n -> _install.update { it?.copy(step = n.coerceIn(1, total)) } }
-                    false
-                }
-                else -> !line.startsWith(ExternalAgentSpec.DONE_MARK)
-            }
-        }
-        try {
-            // The reads block: Cancel stops the program, which ends them (#533).
-            val code = PipedLife.readStoppable(stop = { installs.stop(process) }) {
-                runCatching { process.outputStream.close() }
-                coroutineScope {
-                    // Read as it comes, not line by line: a progress line rewritten with \r shows its latest state ([InstallLog]).
-                    val streams = listOf(process.inputStream, process.errorStream).mapIndexed { i, stream ->
-                        async {
-                            stream.reader(Charsets.UTF_8).use { reader ->
-                                val chunk = CharArray(BUFFER)
-                                while (true) {
-                                    val n = reader.read(chunk)
-                                    if (n < 0) break
-                                    log.feed(i, String(chunk, 0, n))
-                                    _install.update { it?.copy(log = log.text()) }
-                                }
-                            }
-                        }
-                    }
-                    streams.forEach { it.await() }
-                }
-                log.close()
-                _install.update { it?.copy(log = log.text()) }
-                process.waitFor()
-            }
-            _install.update { it?.copy(exitCode = code) }
-            return if (code == 0) AgentInstall.Result.DONE.also { outcomes.update { o -> o - agentId } } else AgentInstall.Result.FAILED
-        } finally {
-            withContext(NonCancellable) { installs.stop(process) }
-        }
+        val code = installs.run(script, total) { change -> _install.update { it?.let(change) } }
+        return if (code == 0) AgentInstall.Result.DONE.also { outcomes.update { o -> o - agentId } } else AgentInstall.Result.FAILED
     }
 
     /**
@@ -778,13 +736,13 @@ class ExternalAgents @Inject constructor(
 
     /**
      * Lets go of closed chat [chatId]'s [session], with its transcript in memory: the chat opens again from what's stored.
-     * Not while something of it is only here ([ExternalAgentSession.rests]), a screen shows it or it's moving elsewhere.
+     * Not while something of it is only here ([ExternalAgentSession.release]), a screen shows it or it's moving elsewhere.
      */
     private suspend fun release(chatId: String, session: ExternalAgentSession) = sessionLock.withLock {
         val wanted = screens.containsKey(chatId) || AgentMoves.busyKey(chatId) in runs.active.value
-        if (!wanted && session.rests && sessions.remove(chatId, session)) {
+        if (!wanted && sessions[chatId] === session && session.release()) {
+            sessions.remove(chatId)
             opened.value = sessions.toMap()
-            session.release()
         }
     }
 
@@ -948,8 +906,6 @@ class ExternalAgents @Inject constructor(
     }
 
     companion object {
-        private const val BUFFER = 4_096
-
         /**
          * How long a closed chat's session stays: coming back to it soon finds it as it was, and what follows a turn
          * (its notice, a title from the helper model) is done by then.

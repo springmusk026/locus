@@ -166,31 +166,27 @@ class McpClients @Inject constructor(
     }
 
     /** A connection to [connector] with [token]. An OAuth token the server no longer accepts is refreshed once, and the connection tried again. */
-    private suspend fun open(connector: Connector, token: String?): Connection = try {
-        Connection(connect(connector, token), token)
-    } catch (e: Exception) {
-        // Stopped meanwhile: not a word about the server.
-        currentCoroutineContext().ensureActive()
-        val refreshed = if (connector.auth.type == "oauth") refreshedAfter(connector, e) else null
-        if (refreshed == null) throw couldNotConnect(connector, e)
-        try {
-            Connection(connect(connector, refreshed), refreshed)
-        } catch (again: Exception) {
-            currentCoroutineContext().ensureActive()
-            throw couldNotConnect(connector, again)
+    private suspend fun open(connector: Connector, token: String?): Connection {
+        var used = token
+        val client = attempt { connect(connector, token) }.recoverCatching { e ->
+            used = (if (connector.auth.type == "oauth") refreshedAfter(connector, e) else null) ?: throw couldNotConnect(connector, e)
+            attempt { connect(connector, used) }.getOrElse { throw couldNotConnect(connector, it) }
         }
+        return Connection(client.getOrThrow(), used)
     }
+
+    /** [block]'s value or failure; a caller stopped meanwhile is stopped, which says nothing about the server. */
+    private suspend fun <T> attempt(block: suspend () -> T): Result<T> =
+        runCatching { block() }.onFailure { currentCoroutineContext().ensureActive() }
 
     /** A new token after connecting failed with [why]; null when there's none, and then [why] is what's told. */
-    private suspend fun refreshedAfter(connector: Connector, why: Exception): String? = try {
-        signIn.forceRefresh(connector.auth.secret, connector.baseUrl)
-    } catch (e: Exception) {
-        currentCoroutineContext().ensureActive()
-        if (isAuthFailure(why) && e is McpAuthException && e.expired) throw signInExpired(connector.id)
-        null
-    }
+    private suspend fun refreshedAfter(connector: Connector, why: Throwable): String? =
+        attempt { signIn.forceRefresh(connector.auth.secret, connector.baseUrl) }.getOrElse { e ->
+            if (isAuthFailure(why) && e is McpAuthException && e.expired) throw signInExpired(connector.id)
+            null
+        }
 
-    private fun couldNotConnect(connector: Connector, e: Exception) =
+    private fun couldNotConnect(connector: Connector, e: Throwable) =
         ToolException("Could not connect to ${connector.host}: " + McpErrors.server(e.message.orEmpty(), connector.id))
 
     /**
@@ -211,10 +207,7 @@ class McpClients @Inject constructor(
     }
 
     /** [token]'s answer; a refresh that failed says whether the user has to sign in again or it's worth trying later. */
-    private suspend fun renewed(connector: Connector, token: suspend () -> String?): String? = try {
-        token()
-    } catch (e: Exception) {
-        currentCoroutineContext().ensureActive()
+    private suspend fun renewed(connector: Connector, token: suspend () -> String?): String? = attempt(token).getOrElse { e ->
         if (e is McpAuthException && e.expired) throw signInExpired(connector.id)
         throw ToolException(
             "Locus couldn't renew the sign-in for “${connector.id}” just now, so nothing was sent. The user is still signed in: " +
