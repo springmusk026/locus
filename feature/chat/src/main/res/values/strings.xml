@@ -2528,7 +2528,7 @@
     <string name="external_modes_update">Update</string>
     <string name="external_modes_not_allowed_title">%1$s can\'t run commands here</string>
     <string name="external_modes_not_allowed_body">The sandbox built into %1$s can\'t run on this phone, and the rules in its settings or on your account don\'t allow the mode that works without it. Use %1$s on a computer over SSH instead.</string>
-    <string name="external_modes_note">Other modes aren\'t offered: they need the sandbox built into %1$s, which can\'t run on this phone. No sandbox limits its commands or its network access here. In Host sandbox it asks you before commands and file changes; in Full access it doesn\'t ask.</string>
+    <string name="external_modes_note">Other modes aren\'t offered: they need the sandbox built into %1$s, which can\'t run on this phone. No sandbox limits its commands or its network access here. In Host sandbox it asks you before file changes and before commands you haven\'t always allowed; in Full access it doesn\'t ask. Its /review commands never ask, so they aren\'t available here.</string>
     <string name="external_tool_sandbox">This command didn\'t run: the sandbox built into %1$s can\'t run on this phone.</string>
     <string name="external_tool_sandbox_update">This command didn\'t run: the sandbox built into %1$s can\'t run on this phone. Update %1$s to run commands without it.</string>
     <string name="external_sessions_title">Earlier sessions</string>
@@ -2963,6 +2963,7 @@
     <string name="external_notice_kept_plain">If the connection drops, this agent goes on working on the computer</string>
     <string name="external_notice_kept_limit">The agent was stopped: it had worked without the phone for as long as you allow</string>
     <string name="external_notice_kept_disk">The agent was stopped: its output took too much space on the computer</string>
+    <string name="external_notice_review_not_sent">The agent\'s review command wasn\'t sent, because on this phone it would run commands without asking you. Ask for a review in your own words instead: that goes like any other message.</string>
     <string name="agent_voice_ssh_away">%1$s\'s computer can\'t be reached. It may still be working there. Reconnect to try again.</string>
     <string name="chat_own_voice_failed">%1$s Using the phone\'s voice.</string>
     <string name="continue_on_title">Continue on…</string>

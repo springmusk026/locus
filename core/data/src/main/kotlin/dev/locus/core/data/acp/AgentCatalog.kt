@@ -115,7 +115,7 @@ data class ExternalAgentSpec(
      * sign-in check and its sign-out ([onPhone]). Flags and paths only, never a secret.
      */
     val phoneEnv: Map<String, String> = emptyMap(),
-    /** The modes that work in Locus's Linux, for an agent whose others can't there; null: all of them. */
+    /** The modes and commands that work in Locus's Linux, for an agent some of whose don't there; null: all of them. */
     val phoneModes: PhoneModes? = null,
     /** The source the commands were checked against. */
     val source: String,
@@ -237,17 +237,33 @@ object AgentCatalog {
     )
 
     /**
+     * What a thread has on the phone from the moment Codex opens it until its mode is set: the user is the reviewer, and
+     * Read-only, whose sandbox can't start there, so a command only runs once the user allowed it outside the sandbox (or a
+     * rule of theirs always allows it). Not Host sandbox's own policy: Codex refuses `untrusted` in thread/start's config
+     * (codex-rs/core/src/config/mod.rs at rust-v0.179.0), and it has no sandbox mode for "external" there.
+     * Memories off: Codex would write them with a sub-agent that never asks and, in Host sandbox, has no sandbox
+     * (codex-rs/memories/write/src/phase2.rs). They're off by default.
+     */
+    internal const val CODEX_PHONE_CONFIG = """{"approval_policy":"on-request","approvals_reviewer":"user","sandbox_mode":"read-only","features":{"memories":false}}"""
+
+    /**
      * Codex's modes on the phone (#880). Its own sandbox (bubblewrap) can't start under proot since Codex 0.156.0, so
      * Read-only, Workspace access, Auto review and custom permission profiles can't run a command there. "Host sandbox"
      * (`external-sandbox`: approval policy `untrusted`, the user as reviewer) asks first and starts no sandbox; it's
-     * offered with `CODEX_ACP_EXTERNAL_SANDBOX=true`, and `INITIAL_AGENT_MODE` opens every session in it, a saved one too
-     * (agentclientprotocol/codex-acp bcbec20f, src/AgentMode.ts, docs/permissions.md, read 2026-12-24).
+     * offered with `CODEX_ACP_EXTERNAL_SANDBOX=true`, and `INITIAL_AGENT_MODE` makes it the adapter's mode for every
+     * session, a saved one too (agentclientprotocol/codex-acp bcbec20f, src/AgentMode.ts, docs/permissions.md, read 2026-12-24).
+     *
+     * That is only the adapter's own state: Codex learns the mode when it's set ([PhoneModes.settle]). `CODEX_CONFIG` goes
+     * with every thread/start and thread/resume, and wins over what the thread has on disk ([CODEX_PHONE_CONFIG]).
+     *
+     * The review commands run as a sub-agent that never asks (codex-rs/core/src/tasks/review.rs), so they aren't sent.
      */
     private val CODEX_PHONE_MODES = PhoneModes(
         start = "external-sandbox",
         others = setOf("agent-full-access"),
         since = "2.17.0",
-        env = mapOf("CODEX_ACP_EXTERNAL_SANDBOX" to "true", "INITIAL_AGENT_MODE" to "external-sandbox"),
+        env = mapOf("CODEX_ACP_EXTERNAL_SANDBOX" to "true", "INITIAL_AGENT_MODE" to "external-sandbox", "CODEX_CONFIG" to CODEX_PHONE_CONFIG),
+        withheld = setOf("review", "review-branch", "review-commit"),
     )
 
     // registry.npmjs.org/@github/copilot/latest, 2026-12-17. 1.0.122 was the version checked under proot; the package

@@ -2580,7 +2580,7 @@
     <string name="external_modes_update">Atualizar</string>
     <string name="external_modes_not_allowed_title">O %1$s não consegue executar comandos aqui</string>
     <string name="external_modes_not_allowed_body">O ambiente isolado do próprio %1$s não funciona neste celular, e as regras das configurações dele ou da sua conta não permitem o modo que funciona sem ele. Use o %1$s em um computador por SSH.</string>
-    <string name="external_modes_note">Outros modos não são oferecidos: eles precisam do ambiente isolado do próprio %1$s, que não funciona neste celular. Aqui nenhum ambiente isolado limita os comandos nem o acesso à rede. Em Host sandbox, ele pergunta a você antes de executar comandos e alterar arquivos; em Full access, não pergunta.</string>
+    <string name="external_modes_note">Outros modos não são oferecidos: eles precisam do ambiente isolado do próprio %1$s, que não funciona neste celular. Aqui nenhum ambiente isolado limita os comandos nem o acesso à rede. Em Host sandbox, ele pergunta a você antes de alterar arquivos e de executar comandos que você não tenha permitido sempre; em Full access, não pergunta. Os comandos /review dele nunca perguntam, por isso não estão disponíveis aqui.</string>
     <string name="external_tool_sandbox">Este comando não foi executado: o ambiente isolado do próprio %1$s não funciona neste celular.</string>
     <string name="external_tool_sandbox_update">Este comando não foi executado: o ambiente isolado do próprio %1$s não funciona neste celular. Atualize o %1$s para executar comandos sem ele.</string>
     <string name="external_sessions_title">Sessões anteriores</string>
@@ -3039,6 +3039,7 @@
     <string name="external_notice_kept_plain">Se a conexão cair, este agente continua trabalhando no computador</string>
     <string name="external_notice_kept_limit">O agente foi parado: trabalhou sem o celular por todo o tempo que você permite</string>
     <string name="external_notice_kept_disk">O agente foi parado: a saída dele ocupou espaço demais no computador</string>
+    <string name="external_notice_review_not_sent">O comando de revisão do agente não foi enviado, porque neste celular ele executaria comandos sem perguntar a você. Peça a revisão com suas próprias palavras: ela é enviada como qualquer outra mensagem.</string>
     <string name="agent_voice_ssh_away">Não foi possível acessar o computador de %1$s. Ele pode ainda estar trabalhando lá. Reconecte para tentar de novo.</string>
     <string name="chat_own_voice_failed">%1$s Usando a voz do celular.</string>
     <string name="continue_on_title">Continuar em…</string>

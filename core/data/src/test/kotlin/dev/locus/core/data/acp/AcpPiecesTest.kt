@@ -86,7 +86,8 @@ class AcpPiecesTest {
     @Test
     fun `Codex starts in the mode without its own sandbox on the phone, and as it is over SSH`() {
         val codex = AgentCatalog.builtIn.first { it.id == "codex-acp" }
-        assertEquals("export CODEX_ACP_EXTERNAL_SANDBOX='true'; export INITIAL_AGENT_MODE='external-sandbox'; codex-acp", codex.launchCommand(ExternalWhere.Phone("app")))
+        val config = """{"approval_policy":"on-request","approvals_reviewer":"user","sandbox_mode":"read-only","features":{"memories":false}}"""
+        assertEquals("export CODEX_ACP_EXTERNAL_SANDBOX='true'; export INITIAL_AGENT_MODE='external-sandbox'; export CODEX_CONFIG='$config'; codex-acp", codex.launchCommand(ExternalWhere.Phone("app")))
         assertEquals("codex-acp", codex.launchCommand(ExternalWhere.Ssh("h", "mac", "/src")))
         // The version Locus installs has the mode.
         assertEquals(codex.phoneModes?.since, AgentCatalog.CODEX_ACP.version)

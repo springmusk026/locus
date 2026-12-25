@@ -254,6 +254,13 @@ class ExternalChatScreenshots : ScreenshotTest() {
         ExternalChatScreen(codexPhone, true, ExternalChatState(phase = ExternalPhase.Ready, transcript = t, modeTrouble = dev.locus.core.data.acp.ModeTrouble.OUTDATED), emptyMap(), null, ExternalChatActions())
     }
 
+    /** A review command on the phone: not sent, and why. */
+    @Test
+    fun codexReviewNotSent() = snap("external-codex-review-not-sent", variants = two + Variant.Font200) {
+        val t = ExternalTranscript(items = listOf(ExternalItem.User("u0", "/review", 0), ExternalItem.Notice("n1", ExternalItem.Notice.Kind.REVIEW_NOT_SENT)), next = 2)
+        ExternalChatScreen(codexPhone, true, ExternalChatState(phase = ExternalPhase.Ready, transcript = t), emptyMap(), null, ExternalChatActions())
+    }
+
     /** Codex's modes on the phone: the two that work, and what protects the user in them. */
     @Test
     fun codexModes() = snap("external-codex-modes", variants = two + Variant.Font200) {

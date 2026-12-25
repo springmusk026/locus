@@ -83,3 +83,10 @@ internal fun ExternalChatState.unanswered(message: ExternalUnsent): ExternalChat
 /** The agent answered the prompt with [failure]: its words in the transcript and Retry; the queue waits for the user. */
 internal fun ExternalChatState.failedWith(failure: ExternalFailure): ExternalChatState =
     copy(transcript = transcript.settle().notice(ExternalItem.Notice.Kind.FAILED, failure.message.ifBlank { null }), phase = ExternalPhase.Ready, failed = failure).holdQueue()
+
+/**
+ * The user's message [text] is a review command that isn't sent ([PhoneModes.withheld]): its bubble, and why. The turn that
+ * may be running, the queue and the plan stay as they are.
+ */
+internal fun ExternalChatState.reviewNotSent(text: String, at: Long, attachments: List<ExternalAttachment>): ExternalChatState =
+    copy(transcript = transcript.add({ ExternalItem.User(it, text, at, attachments) }, "u").notice(ExternalItem.Notice.Kind.REVIEW_NOT_SENT))

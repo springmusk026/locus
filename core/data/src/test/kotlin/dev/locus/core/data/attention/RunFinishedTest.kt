@@ -45,6 +45,8 @@ class RunFinishedTest {
     fun `Stop, a sign-in, and anything that isn't an end say nothing`() {
         assertNull(agentTurnEnd(working.copy(stopping = true), ready))
         assertNull(agentTurnEnd(working, ready.copy(lastNotice = ExternalItem.Notice.Kind.STOPPED)))
+        // A review command Locus kept back: nothing went to the agent.
+        assertNull(agentTurnEnd(working, ready.copy(lastNotice = ExternalItem.Notice.Kind.REVIEW_NOT_SENT)))
         assertNull(agentTurnEnd(working, working.copy(working = false, signIn = true)))
         assertNull(agentTurnEnd(ready, ready))
         assertNull(agentTurnEnd(working, working))

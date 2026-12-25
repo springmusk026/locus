@@ -98,6 +98,13 @@ class ExternalModeTroubleUiTest {
     }
 
     @Test
+    fun `a review command that wasn't sent says why, and how to ask instead`() {
+        val t = ExternalTranscript(items = listOf(ExternalItem.User("u0", "/review", 0), ExternalItem.Notice("n1", ExternalItem.Notice.Kind.REVIEW_NOT_SENT)), next = 2)
+        chat(header, ExternalChatState(phase = ExternalPhase.Ready, transcript = t))
+        compose.onNodeWithText("because on this phone it would run commands without asking you. Ask for a review in your own words instead", substring = true).assertExists()
+    }
+
+    @Test
     fun `on a computer the same words are Codex's own business`() {
         chat(header.copy(where = ExternalWhere.Ssh("h1", "mac-mini", "/Users/sam/app")), ExternalChatState(phase = ExternalPhase.Ready, transcript = stopped))
         compose.onNodeWithText("This command didn't run", substring = true).assertDoesNotExist()

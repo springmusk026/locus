@@ -13,13 +13,16 @@ import kotlinx.coroutines.launch
 internal class ExternalSessionSwitches(
     private val scope: CoroutineScope,
     private val state: MutableStateFlow<ExternalChatState>,
-    /** The modes that work where the agent runs, when some don't. */
+    /** The modes and commands that work where the agent runs, when some don't. */
     private val phoneModes: PhoneModes? = null,
 ) {
-    /** [state] with only the modes that work here. */
+    /** [state] with only the modes and commands that work here. */
     fun fit(state: ExternalChatState): ExternalChatState = phoneModes?.fit(state) ?: state
 
-    /** [opened] in a mode that works here ([PhoneModes.settle]). */
+    /** The command [text] is that isn't sent here ([PhoneModes.withheld]), or null. */
+    fun withheld(text: String): String? = phoneModes?.withheldIn(text)
+
+    /** [opened] in the mode that works here ([PhoneModes.settle]). */
     suspend fun settle(c: AcpClient, opened: AcpSessionStart): AcpSessionStart = phoneModes?.settle(c, opened) ?: opened
 
     /** The agent's [update] into the chat; one that takes [session] to a mode that doesn't work here is answered with the one that does. */
