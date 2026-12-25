@@ -13,8 +13,8 @@ import java.time.Instant
  * A request to a model its maker has retired, said in plain words (docs/design/model-retirements.md): when the
  * provider answers that the model isn't there ([ConnectionErrors.modelNotFound]: Anthropic's 404 `not_found_error`,
  * OpenAI's `model_not_found` and the like) and [ModelRetirements] has the model past its day on that provider, the
- * failure says the maker switched it off on that day, or planned to by the end of that month, and names the
- * replacement. Before the day, or for any other error, the error stays as it was.
+ * failure says the maker switched it off on that day, or planned to on that day or by the end of that month, and names
+ * the replacement if there is one. Before the day, or for any other error, the error stays as it was.
  *
  * The new failure keeps everything else (status, code, ids, body, kind), so retries, fallbacks and Details work as
  * before, and its [LlmException.text] lets screens word it in the user's language.
@@ -39,8 +39,12 @@ object RetiredModelErrors {
     /** The message for [model] past its retirement [retired]. */
     fun textFor(model: String, retired: RetirementStatus): LlmErrorText {
         val r = retired.retirement
-        val kind = if (r.plan == RetirementPlan.PLANNED) LlmErrorText.Kind.MODEL_PLANNED_OFF else LlmErrorText.Kind.MODEL_SWITCHED_OFF
-        return LlmErrorText(kind, listOf(r.maker.label, ModelNames.display(model), ModelNames.display(r.replacement)), day = r.day.toString())
+        val kind = when (r.plan) {
+            RetirementPlan.FIRM -> LlmErrorText.Kind.MODEL_SWITCHED_OFF
+            RetirementPlan.PLANNED_DAY -> LlmErrorText.Kind.MODEL_PLANNED_OFF_DAY
+            RetirementPlan.PLANNED -> LlmErrorText.Kind.MODEL_PLANNED_OFF
+        }
+        return LlmErrorText(kind, listOfNotNull(r.maker.label, ModelNames.display(model), r.replacement?.let(ModelNames::display)), day = r.day.toString())
     }
 }
 

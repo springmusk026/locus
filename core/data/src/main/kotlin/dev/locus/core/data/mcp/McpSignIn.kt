@@ -11,11 +11,16 @@ import dev.locus.core.agent.mcp.OAuthSession
 import dev.locus.core.data.auth.LoopbackRedirect
 import dev.locus.core.datastore.SecretStore
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -47,13 +52,21 @@ class McpSignIn @Inject constructor(
     private val oauth = McpOAuth(http)
     private val json = Json { ignoreUnknownKeys = true }
     private val signInLock = Mutex()
-    /** Serialises token refreshes and saves, so a refresh can't overwrite a newer session. */
-    private val tokenLock = Mutex()
+    /** By session: serialises its refreshes and saves, so a refresh can't overwrite a newer one. One server's slow refresh holds up no other's. */
+    private val tokenLocks = ConcurrentHashMap<String, Mutex>()
+
+    /**
+     * Where refreshes run. A server may give a new refresh token and drop the old one at once, so a refresh that began is
+     * finished and saved even when the chat that asked for it is stopped.
+     */
+    private val refreshes = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** Whether [serverUrl] wants OAuth (it answers an unauthenticated request with 401). */
     suspend fun requiresSignIn(serverUrl: String): Boolean = withContext(Dispatchers.IO) {
         try {
             oauth.discover(serverUrl) != null
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: McpAuthException) {
             throw e
         } catch (e: Exception) {
@@ -77,7 +90,7 @@ class McpSignIn @Inject constructor(
                 try {
                     it.await(pending.state, { text -> McpAuthException(text) }) { params ->
                         val session = oauth.complete(discovery, clientId, pending, params)
-                        tokenLock.withLock { save(secretName, session) }
+                        lockOf(secretName).withLock { save(secretName, session) }
                     }
                 } catch (e: McpAuthException) {
                     // A registration the server forgot leaves the browser on an error page and us waiting;
@@ -93,26 +106,45 @@ class McpSignIn @Inject constructor(
     /**
      * A valid access token for [secretName], refreshed (and saved) when it's about to expire; null
      * when there's no session or it was issued for another server than [serverUrl] (its `resource`,
-     * RFC 8707). A token is only ever sent to the server it was issued for.
+     * RFC 8707). A token is only ever sent to the server it was issued for. When the refresh fails while the
+     * token is still good, that token is given; after that the failure is thrown ([McpAuthException.expired]:
+     * only a new sign-in helps).
      */
-    suspend fun accessToken(secretName: String, serverUrl: String): String? = tokenLock.withLock {
-        val session = load(secretName)?.takeIf { McpOAuth.covers(it.resource, serverUrl) } ?: return@withLock null
-        if (!oauth.needsRefresh(session)) return@withLock session.accessToken
-        val fresh = withContext(Dispatchers.IO) { oauth.refresh(session) }
-        save(secretName, fresh)
-        fresh.accessToken
+    suspend fun accessToken(secretName: String, serverUrl: String): String? {
+        val now = session(secretName, serverUrl) ?: return null
+        return if (oauth.needsRefresh(now)) renewed(secretName, serverUrl, force = false) else now.accessToken
     }
 
     /** The server the session [secretName] was issued for, or null when there's none. */
     suspend fun sessionResource(secretName: String): String? = load(secretName)?.resource
 
-    /** After the server rejected the token: refresh if possible; returns the new token or null. Only for [serverUrl]'s own session. */
-    suspend fun forceRefresh(secretName: String, serverUrl: String): String? = tokenLock.withLock {
-        val session = load(secretName)?.takeIf { McpOAuth.covers(it.resource, serverUrl) } ?: return@withLock null
-        val fresh = runCatching { withContext(Dispatchers.IO) { oauth.refresh(session) } }.getOrNull() ?: return@withLock null
-        save(secretName, fresh)
-        fresh.accessToken
-    }
+    /**
+     * After the server rejected the token: a new one, for [serverUrl]'s own session only; null when there's no such
+     * session. Throws when the refresh fails ([McpAuthException.expired]: only a new sign-in helps).
+     */
+    suspend fun forceRefresh(secretName: String, serverUrl: String): String? = renewed(secretName, serverUrl, force = true)
+
+    /** The session's access token once it's refreshed, on [refreshes]: a caller cancelled meanwhile leaves at once. */
+    private suspend fun renewed(secretName: String, serverUrl: String, force: Boolean): String? = refreshes.async {
+        lockOf(secretName).withLock {
+            // Read again: another call may have refreshed it, or the user signed in, while this one waited.
+            val session = session(secretName, serverUrl) ?: return@withLock null
+            if (!force && !oauth.needsRefresh(session)) return@withLock session.accessToken
+            try {
+                oauth.refresh(session).also { save(secretName, it) }.accessToken
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (force || session.isOver(System.currentTimeMillis())) throw e else session.accessToken
+            }
+        }
+    }.await()
+
+    /** [secretName]'s session when it was issued for [serverUrl]. */
+    private suspend fun session(secretName: String, serverUrl: String): OAuthSession? =
+        load(secretName)?.takeIf { McpOAuth.covers(it.resource, serverUrl) }
+
+    private fun lockOf(secretName: String): Mutex = tokenLocks.getOrPut(secretName) { Mutex() }
 
     private suspend fun load(secretName: String): OAuthSession? =
         secrets.get(SecretStore.mcpOAuthSession(secretName))?.let { runCatching { json.decodeFromString(OAuthSession.serializer(), it) }.getOrNull() }

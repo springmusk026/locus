@@ -142,7 +142,7 @@ class AgentMoves @Inject constructor(
     fun start(chatId: String, request: Request) {
         if (_runs.value[chatId]?.running == true) return
         _runs.update { it + (chatId to MoveRun(request, MoveRun.Step.CHECKING)) }
-        val key = "move:$chatId"
+        val key = busyKey(chatId)
         busy.busy(key, true)
         jobs[chatId] = scope.launch {
             val done = runCatching { move(chatId, request) { step -> _runs.update { it + (chatId to MoveRun(request, step)) } } }
@@ -248,6 +248,9 @@ class AgentMoves @Inject constructor(
 
     companion object {
         private const val FOLDER_MS = 15_000L
+
+        /** Chat [chatId]'s move in [ExternalRuns.active] while it runs. */
+        fun busyKey(chatId: String) = "move:$chatId"
 
         /** The states an agent on the phone can start a chat in. */
         val PHONE_READY = setOf(

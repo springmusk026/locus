@@ -263,6 +263,7 @@
     <string name="data_notif_status_approval">Esperando tu aprobación</string>
     <string name="data_notif_status_answer">Esperando tu respuesta</string>
     <string name="data_notif_status_paused">En pausa por el presupuesto de la tarea</string>
+    <string name="data_notif_status_network">Esperando conexión</string>
     <string name="data_notif_status_working">Trabajando</string>
     <string name="data_notif_status_working_alone">Trabajando…</string>
     <plurals name="data_notif_status_helpers">

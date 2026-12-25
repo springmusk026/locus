@@ -1775,6 +1775,8 @@
     <string name="settings_voice_phone_subtitle">使用上方设置的语音和引擎。</string>
     <string name="settings_voice_own_title">你自己的语音</string>
     <string name="settings_voice_own_subtitle">由你添加的提供商通过你的密钥生成的 AI 语音。朗读的回复会发送给该提供商，并可能产生费用。</string>
+    <string name="settings_voice_own_retirement_instead">请使用手机的语音，或在下方选择其他服务商的语音。</string>
+    <string name="settings_voice_own_use_phone">使用手机的语音</string>
     <string name="settings_voice_own_provider">提供商</string>
     <string name="settings_voice_own_add">添加提供商或语音服务器</string>
     <string name="settings_voice_own_provider_note">任何以 OpenAI 格式（/audio/speech）提供语音的服务或你自己的服务器。并非所有提供商都支持。</string>

@@ -50,6 +50,18 @@ class RetirementScreenshots : ScreenshotTest() {
     @Test
     fun bannerAfter() = snap("chat-retirement-banner-after") { Chat(after) }
 
+    /** No replacement named: "Switch model" opens the model sheet. */
+    @Test
+    fun bannerNoReplacement() = snap("chat-retirement-banner-no-replacement") {
+        val qwen = ProviderConfig("q", "Qwen", ApiFormat.OPENAI_CHAT, "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "qwen3.5-plus")
+        val notice = chatRetirementNotice("c", qwen, "qwen3.5-plus", Instant.parse("2026-12-25T00:00:00Z"), emptySet()) { dev.locus.core.model.ModelNames.display(it) }!!
+        ChatScreen(
+            state = Fx.state(items, provider = chatProvider(qwen)).copy(controls = Fx.controls.copy(model = "qwen3.5-plus", modelName = "Qwen3.5 Plus")),
+            onBack = {}, onOpenBrowser = {}, onSend = {}, onStop = {}, onAnswer = { _, _ -> }, onDismissMessages = {}, onResume = {},
+            retirement = RetirementDock(notice, onSwitch = {}, onDismiss = {}),
+        )
+    }
+
     /** The sheet: the chat's model pinned as retiring, a switched-off one and one the catalogue marks deprecated. */
     @Test
     fun sheetLabels() = snap("sheet-model-retirement-labels", heightDp = 1200) {

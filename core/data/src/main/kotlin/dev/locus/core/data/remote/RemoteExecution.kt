@@ -85,6 +85,17 @@ class RemoteExecution @Inject constructor(
     private val tmpRoot = File(context.cacheDir, "remote-sync")
     private val locks = ConcurrentHashMap<String, Mutex>()
 
+    /** Where followed jobs' logs are kept while they're read ([RemoteJobLog]); what an earlier process left there goes first. */
+    private val logs: File by lazy { File(tmpRoot, "logs").also { dev.locus.core.model.FileTrees.delete(it) } }
+
+    /** A new file in [logs]. The cache can be cleared at any time, so the folder is made for each one, and marked as in use. */
+    private fun newLog(id: String): File {
+        logs.mkdirs()
+        // Clearing caches goes by this folder's time (StorageMeter), which a file two levels down doesn't change.
+        tmpRoot.setLastModified(System.currentTimeMillis())
+        return File.createTempFile(id, ".log", logs)
+    }
+
     /** How often a running job is checked. Tests shorten it. */
     internal var pollMs = 1_000L
 
@@ -217,7 +228,7 @@ class RemoteExecution @Inject constructor(
         val script = script(target.folder, target.alias, cwd, command)
         val started = System.nanoTime()
         val deadline = System.currentTimeMillis() + timeoutMs
-        val log = LogSink(File(tmpRoot.apply { mkdirs() }, "$id.log"))
+        val log = RemoteJobLog(newLog(id))
         try {
             // Sync up and start, or find the same command still running (or finished but not yet reported).
             val (upReport, startProbe) = busy(target.projectId, RemoteActivity.SYNCING) {
@@ -244,12 +255,12 @@ class RemoteExecution @Inject constructor(
                 // Its runner is gone without an exit code: killed, or the machine restarted. Not "still running".
                 throw ToolException(
                     "The command stopped on ${target.alias} without finishing (killed, or the machine restarted), so it has no exit code. Job $id.\n" +
-                        untrusted(scrubber.scrub(log.text())),
+                        untrusted(log.shown(scrubber::scrub).text),
                 )
             }
             if (!end.done) {
                 val note = important(target, upReport, null, "The command is running") + upNote(upReport)
-                return@withContext RemoteRun(null, scrubber.scrub(log.text()), stillRunning = true, jobId = id, durationMs = null, syncNote = note, attached = attached)
+                return@withContext RemoteRun(null, log.shown(scrubber::scrub).text, stillRunning = true, jobId = id, durationMs = null, syncNote = note, attached = attached)
             }
             val down = busy(target.projectId, RemoteActivity.SYNCING) {
                 ssh.withClient(target.hostId) { client, host ->
@@ -263,15 +274,16 @@ class RemoteExecution @Inject constructor(
                 startProbe?.running == true && end.startedAt > 0 -> (end.now - end.startedAt) * 1000
                 else -> null
             }
-            val saved = if (log.truncated && saveFullOutputTo != null) {
+            val shown = log.shown(scrubber::scrub)
+            val saved = if (shown.cut && saveFullOutputTo != null) {
                 // In /workspace, where Linux can leave a link at the name: replaced, never written through.
-                dev.locus.core.model.FileTrees.writeReplacing(workspace.base, saveFullOutputTo, scrubber.scrub(log.spooled()))
+                dev.locus.core.model.FileTrees.writeReplacing(workspace.base, saveFullOutputTo, log.spooled(scrubber::scrub))
                 saveFullOutputTo
             } else {
                 null
             }
             RemoteRun(
-                end.exitCode, scrubber.scrub(log.text()), stillRunning = false, jobId = id, durationMs = duration,
+                end.exitCode, shown.text, stillRunning = false, jobId = id, durationMs = duration,
                 syncNote = important(target, upReport, down, "The command ran") + upNote(upReport) + " " +
                     downNote(down.copy(blocked = down.blocked - upReport.blocked.toSet()), target),
                 attached = attached,
@@ -373,7 +385,7 @@ class RemoteExecution @Inject constructor(
      * dropped connection (the phone slept, the network changed) is retried until the deadline: the job
      * itself keeps running on the machine. A changed host key is never retried.
      */
-    private suspend fun follow(target: RemoteTarget, id: String, deadline: Long, log: LogSink): RemoteJobs.Probe {
+    private suspend fun follow(target: RemoteTarget, id: String, deadline: Long, log: RemoteJobLog): RemoteJobs.Probe {
         var lastError: Exception? = null
         while (true) {
             try {
@@ -381,7 +393,7 @@ class RemoteExecution @Inject constructor(
                     val fs = sftp(client, host)
                     while (true) {
                         val p = probe(client, host, id)
-                        log.pull(fs, logPath(p.home, id))
+                        log.pull(fs, logPath(p.home, id), deadline, ended = !p.running)
                         if (!p.running || System.currentTimeMillis() >= deadline) return@withClient p
                         delay(pollMs)
                     }
@@ -417,15 +429,16 @@ class RemoteExecution @Inject constructor(
         return home
     }
 
-    /** The last [maxChars] of job [id]'s log. */
+    /** The last [maxChars] of job [id]'s log, scrubbed before it's cut to them ([RemoteJobLog.MARGIN]). */
     private suspend fun tail(target: RemoteTarget, id: String, home: String, maxChars: Int): String =
         ssh.withClient(target.hostId) { client, host ->
             val fs = sftp(client, host)
             val path = logPath(home, id)
             val size = fs.stat(path)?.size ?: return@withClient ""
-            val from = (size - maxChars * 2L).coerceAtLeast(0)
-            String(fs.readFrom(path, from, (size - from).toInt()), Charsets.UTF_8).takeLast(maxChars)
-        }.let { SecretScrubber(vaultValues()).scrub(it) }
+            val from = (size - maxChars * 2L - RemoteJobLog.MARGIN * MAX_CHAR_BYTES).coerceAtLeast(0)
+            val text = SecretScrubber(vaultValues()).scrub(String(fs.readFrom(path, from, (size - from).toInt()), Charsets.UTF_8))
+            (if (from > 0) text.drop(RemoteJobLog.MARGIN) else text).takeLast(maxChars)
+        }
 
     /** This project's jobs on the machine: (name the agent uses, state). */
     private suspend fun listJobs(target: RemoteTarget): List<Pair<String, String>> {
@@ -587,14 +600,22 @@ class RemoteExecution @Inject constructor(
 
     private suspend fun <T> lock(projectId: String, block: suspend () -> T): T = locks.getOrPut(projectId) { Mutex() }.withLock { block() }
 
-    private suspend fun <T> busy(projectId: String, what: RemoteActivity, block: suspend () -> T): T {
-        val before = _activity.value[projectId]
-        _activity.update { it + (projectId to what) }
+    internal suspend fun <T> busy(projectId: String, what: RemoteActivity, block: suspend () -> T): T {
+        running(projectId) { it + what }
         try {
             return block()
         } finally {
-            _activity.update { if (before == null) it - projectId else it + (projectId to before) }
+            running(projectId) { it - what }
         }
+    }
+
+    /** What runs for each project now, oldest first: chats and helpers in one project may overlap. [activity] shows the latest. */
+    private val busyWith = HashMap<String, List<RemoteActivity>>()
+
+    private fun running(projectId: String, change: (List<RemoteActivity>) -> List<RemoteActivity>) = synchronized(busyWith) {
+        val now = change(busyWith[projectId].orEmpty())
+        busyWith[projectId] = now
+        _activity.update { if (now.isEmpty()) it - projectId else it + (projectId to now.last()) }
     }
 
     private fun upNote(r: SyncReport): String = buildString {
@@ -679,64 +700,13 @@ class RemoteExecution @Inject constructor(
 
     private fun untrusted(text: String) = UntrustedContent.wrap(text.ifBlank { "(no output yet)" }, UntrustedContent.note("command output"))
 
-    /** The log of one followed job: its start and end in memory, all of it (up to a cap) in [spool]. */
-    private class LogSink(private val spool: File) {
-        private var offset = 0L
-        private val head = StringBuilder()
-        private val tail = StringBuilder()
-        private val out = spool.outputStream().buffered()
-        var truncated = false
-            private set
-        var capped = false
-            private set
-
-        suspend fun pull(fs: RemoteFs, path: String) {
-            while (true) {
-                val bytes = fs.readFrom(path, offset, 256 * 1024)
-                if (bytes.isEmpty()) return
-                offset += bytes.size
-                if (offset <= MAX_SAVED) out.write(bytes) else capped = true
-                append(String(bytes, Charsets.UTF_8))
-            }
-        }
-
-        private fun append(s: String) {
-            if (head.length < KEEP / 2) {
-                val take = minOf(s.length, KEEP / 2 - head.length)
-                head.append(s, 0, take)
-                if (take < s.length) appendTail(s.substring(take))
-            } else {
-                appendTail(s)
-            }
-        }
-
-        private fun appendTail(s: String) {
-            tail.append(s)
-            if (tail.length > KEEP / 2) {
-                truncated = true
-                tail.delete(0, tail.length - KEEP / 2)
-            }
-        }
-
-        fun text(): String = if (truncated) "$head\n…[output truncated]…\n$tail" else "$head$tail"
-
-        fun spooled(): String {
-            out.flush()
-            return spool.readText()
-        }
-
-        fun close() {
-            runCatching { out.close() }
-            spool.delete()
-        }
-    }
-
     companion object {
         private const val SERVICE_SETTLE_MS = 4_000L
         private const val LOG_WINDOW = 512 * 1024
-        private const val KEEP = 30_000
-        private const val MAX_SAVED = 8L * 1024 * 1024
         private const val STATE_NAME_CHARS = 24
+
+        /** The most UTF-8 bytes behind one character of a String. */
+        private const val MAX_CHAR_BYTES = 3L
 
         private fun hash(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 

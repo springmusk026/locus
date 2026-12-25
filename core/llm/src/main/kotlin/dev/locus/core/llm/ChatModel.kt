@@ -5,6 +5,7 @@ import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.ToolSpec
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 data class ChatRequest(
     val system: String,
@@ -203,6 +204,9 @@ sealed interface ChatEvent {
 /** One provider endpoint. Implementations translate [ChatRequest] to a wire format and stream back. */
 interface ChatModel {
     val format: ApiFormat
+
+    /** Whether the phone has the network this model's requests need ([NetworkSwitches.online]); null when they need none, or it isn't known. */
+    val online: StateFlow<Boolean>? get() = null
     fun stream(request: ChatRequest): Flow<ChatEvent>
 }
 

@@ -7,6 +7,10 @@ import dev.locus.core.testing.TestGraph
 import dev.locus.core.testing.ViewModelHost
 import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -15,6 +19,7 @@ import kotlinx.coroutines.flow.toList
 import java.io.IOException
 import kotlin.test.assertFailsWith
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -217,6 +222,29 @@ class LibraryViewModelTest {
             vm.retryLoad()
             val ready = vm.uiState.first { (it as? LibraryUiState.Ready)?.library?.memory?.isNotEmpty() == true } as LibraryUiState.Ready
             assertEquals("coffee", ready.library.memory.single().name)
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
+    fun `cancelling a sign-in while its server is looked up leaves no error`() = runTest {
+        try {
+            val g = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
+            val asked = CompletableDeferred<Unit>()
+            g.http = {
+                asked.complete(Unit)
+                awaitCancellation()
+            }
+            val vm = host.add(LibraryViewModel(g.library))
+            vm.addMcpServer("Notes", "https://notes.example/mcp", null)
+            asked.await()
+            assertIs<SignInStatus.Working>(vm.signInStatus.value)
+            vm.cancelSignIn()
+            // The look runs on a real thread; its end comes back to this one.
+            withContext(Dispatchers.Default) { delay(300) }
+            testScheduler.advanceUntilIdle()
+            assertNull(vm.signInStatus.value)
         } finally {
             host.clear()
         }

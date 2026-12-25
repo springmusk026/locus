@@ -1931,7 +1931,7 @@ private fun RunBanners(state: ChatUiState, ui: ChatScreenState, dock: DockAction
     val noReply = rememberNoReply(state)
     if (noReply) NoReplyBanner(dock.onResume, bannerModifier)
     // A retiring model, last: never in place of an error, a notice, unsent messages or "no reply" (one banner at a time).
-    RetirementBannerUnlessRunBanner(state, noReply, dock.retirement, bannerModifier)
+    RetirementBannerUnlessRunBanner(state, noReply, dock.retirement, bannerModifier, onChooseModel = { ui.sheet = ControlSheet.Model })
 }
 
 /**
@@ -2828,7 +2828,7 @@ private fun LiveTurn(state: ChatUiState, shown: ShownStream) {
         val hasText by remember { derivedStateOf { replyShows(streamed()) } }
         liveStatus(state, thinking, hasText, LocalResources.current)?.let { (text, tone) ->
             // Live is Locus at work: the moving mark and the light across the line; anything else waits on the user.
-            if (tone == Tone.Live) WorkingStatusLine(text.asString()) else StatusLine(text.asString(), tone)
+            if (tone == Tone.Live) WorkingStatusLine(text.asString(), maxLines = if (largeFont()) 2 else 1) else StatusLine(text.asString(), tone)
         }
     }
 }

@@ -858,9 +858,13 @@
     <string name="common_retirement_label_off">已停用</string>
     <string name="common_retirement_label_may_be_off">可能已停用</string>
     <string name="common_retirement_label_deprecated">即将停用</string>
-    <string name="common_retirement_ahead">%1$s 将于 %3$s 停用 %2$s。替代模型是 %4$s。</string>
-    <string name="common_retirement_off">%1$s 已于 %3$s 停用 %2$s，发给它的请求会失败。替代模型是 %4$s。</string>
-    <string name="common_retirement_planned_ahead">%1$s 计划在 %3$s底前停用 %2$s。替代模型是 %4$s。</string>
-    <string name="common_retirement_planned_past">%1$s 曾计划在 %3$s底前停用 %2$s，它可能已不再响应。替代模型是 %4$s。</string>
+    <string name="common_retirement_ahead">%1$s 将于 %3$s 停用 %2$s。</string>
+    <string name="common_retirement_off">%1$s 已于 %3$s 停用 %2$s，发给它的请求会失败。</string>
+    <string name="common_retirement_planned_ahead">%1$s 计划在 %3$s底前停用 %2$s。</string>
+    <string name="common_retirement_planned_past">%1$s 曾计划在 %3$s底前停用 %2$s，它可能已不再响应。</string>
+    <string name="common_retirement_planned_day_ahead">%1$s 计划于 %3$s 停用 %2$s。</string>
+    <string name="common_retirement_planned_day_past">%1$s 曾计划于 %3$s 停用 %2$s，它可能已不再响应。</string>
+    <string name="common_retirement_replacement">替代模型是 %1$s。</string>
+    <string name="common_retirement_no_replacement">请选择其他模型。</string>
     <string name="common_retirement_switch">切换到 %1$s</string>
 </resources>

@@ -21,6 +21,9 @@ internal sealed interface StatusSays {
     /** "Running a command": the active [tool]'s activity phrase. */
     data class Tool(val tool: String) : StatusSays
 
+    /** "Waiting for a connection": the phone has no network. */
+    data object Network : StatusSays
+
     /** "Working". */
     data object Working : StatusSays
 }
@@ -77,6 +80,7 @@ internal data class AgentStatus(
             StatusSays.Answer -> EngineText.Res(R.string.data_notif_status_answer)
             StatusSays.BudgetPaused -> EngineText.Res(R.string.data_notif_status_paused)
             is StatusSays.Tool -> EngineText.Plain(activity(s.tool))
+            StatusSays.Network -> EngineText.Res(R.string.data_notif_status_network)
             StatusSays.Working -> EngineText.Res(R.string.data_notif_status_working)
         }
         return when {
@@ -193,6 +197,7 @@ internal fun agentStatus(states: Map<String, RunState>, questions: List<UserQues
         question != null -> StatusSays.Answer
         paused != null -> StatusSays.BudgetPaused
         running?.activeTool != null -> StatusSays.Tool(running.activeTool)
+        running?.progressNote == RunNote.WaitingForNetwork -> StatusSays.Network
         else -> StatusSays.Working
     }
     // "Step 100" would be cut off in the chip.

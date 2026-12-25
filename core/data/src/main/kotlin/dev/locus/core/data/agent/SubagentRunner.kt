@@ -90,6 +90,8 @@ data class SubagentView(
     val partial: Boolean = false,
     /** What its requests cost so far, at models.dev prices ([dev.locus.core.agent.HelperSpend.label] is null when none is known). */
     val spend: dev.locus.core.agent.HelperSpend = dev.locus.core.agent.HelperSpend(),
+    /** Its request waits for the phone's network. */
+    val waitingNetwork: Boolean = false,
 )
 
 /**
@@ -453,7 +455,7 @@ class SubagentRunner @Inject constructor(
             l?.let {
                 SubagentView(
                     it.agentId, it.label, it.type, it.model, it.providerName, it.providerBaseUrl, it.status, it.steps, it.currentTool, it.tokens,
-                    it.waitingApproval, it.background, it.pendingNotes, it.stop, it.partial, it.spend,
+                    it.waitingApproval, it.background, it.pendingNotes, it.stop, it.partial, it.spend, it.waitingNetwork,
                 )
             } ?: s
         }.distinctUntilChanged()

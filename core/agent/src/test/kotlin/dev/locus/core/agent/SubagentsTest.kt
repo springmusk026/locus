@@ -46,6 +46,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
@@ -500,6 +501,42 @@ class SubagentsTest {
         assertEquals(SubagentStatus.COMPLETED, engine.states.value.values.single().status)
         assertEquals(SubagentStatus.COMPLETED, backend.finished.single().first.status)
         assertTrue(backend.late.isEmpty())
+    }
+
+    /** Can't connect until [network] is back. */
+    private class Offline(val network: kotlinx.coroutines.flow.MutableStateFlow<Boolean>) : ChatModel {
+        override val format = ApiFormat.OPENAI_CHAT
+        override val online = network
+        override fun stream(request: ChatRequest): Flow<ChatEvent> = flow {
+            if (!network.value) throw java.io.IOException("Unable to resolve host")
+            emit(ChatEvent.Completed(AssistantTurn("Three flights.", emptyList(), StopReason.END_TURN, ApiFormat.OPENAI_CHAT, null)))
+        }
+    }
+
+    @Test
+    fun `waiting for the network shows on the helper and doesn't use up its time limit`() = runTest {
+        val network = kotlinx.coroutines.flow.MutableStateFlow(false)
+        val engine = engine(work(), Backend({ Offline(network) }, timeout = 60_000)) { testScheduler.currentTime }
+        val result = async { engine.spawn(ctx, "researcher", task) }
+        testScheduler.advanceTimeBy(4 * 60_000L)
+        assertTrue(engine.states.value.values.single().waitingNetwork)
+        network.value = true
+        assertTrue("status=\"completed\"" in result.await().content)
+        assertFalse(engine.states.value.values.single().waitingNetwork)
+    }
+
+    @Test
+    fun `a helper stopped while it waits for the network ends at once`() = runTest {
+        val engine = engine(work(), Backend({ Offline(kotlinx.coroutines.flow.MutableStateFlow(false)) }, timeout = 60_000)) { testScheduler.currentTime }
+        val result = async { engine.spawn(ctx, "researcher", task) }
+        // Past its time limit, which waits for the network to be back.
+        testScheduler.advanceTimeBy(90_000)
+        engine.stop(engine.states.value.keys.single())
+        result.await()
+        assertEquals(90_000, testScheduler.currentTime)
+        val state = engine.states.value.values.single()
+        assertEquals(SubagentStatus.CANCELLED, state.status)
+        assertFalse(state.waitingNetwork)
     }
 
     @Test

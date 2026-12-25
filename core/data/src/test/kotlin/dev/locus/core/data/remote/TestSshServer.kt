@@ -15,6 +15,7 @@ import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.PublicKey
+import java.security.Security
 
 /**
  * An in-process SSH and SFTP server on a loopback port (Apache MINA SSHD), the approach of the
@@ -36,6 +37,14 @@ class TestSshServer(
     port: Int = 0,
     private val halfOpen: Boolean = false,
 ) : AutoCloseable {
+    init {
+        // A Robolectric test before this one in the same JVM leaves Conscrypt as the first security provider, unless its
+        // class has ConscryptMode OFF. sshlib then hands Conscrypt's ML-KEM key to the JDK's own javax.crypto.KEM, which
+        // refuses it ("unsupported key type"), and no connection gets through. Android has no javax.crypto.KEM (none up
+        // to SDK 37.1): there sshlib uses its own ML-KEM.
+        Security.removeProvider("Conscrypt")
+    }
+
     private val server: SshServer = SshServer.setUpDefaultServer().apply {
         host = "127.0.0.1"
         this.port = port
