@@ -7,6 +7,14 @@ cd "$(dirname "$0")/.."
 OUT=app/build/outputs/device-tests
 mkdir -p "$OUT"
 
+# The Android version the workflow asked for: an emulator set up wrong can still boot, as another one.
+API=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+echo "Emulator: API $API"
+if [ -n "${LOCUS_EXPECT_API:-}" ] && [ "$API" != "$LOCUS_EXPECT_API" ]; then
+  echo "::error::The emulator runs API $API, not $LOCUS_EXPECT_API."
+  exit 1
+fi
+
 adb logcat -G 16M
 adb logcat -b all -c
 adb logcat -b all -v threadtime > "$OUT/logcat.txt" &

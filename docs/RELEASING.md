@@ -72,6 +72,21 @@ v0.4.0's arm64-v8a APK, 28,334,232 bytes (27.0 MiB):
 
 From 2026-12-19 one duplicate ggml CPU variant is gone (0.37 MB; [llamacpp.md](design/llamacpp.md#cpu-variants)). `main` on that day, with it gone, built a 28,652,280-byte (27.32 MiB) unsigned arm64-v8a APK: dex and resources had grown 0.7 MB since v0.4.0. Release 0.6.0 is about 27.85 MiB. If the check fails, look at the table it prints against this one before raising the line.
 
+## 16 KB pages
+
+From **2027-02-01** Google Play refuses updates that don't support devices with 16 KB memory pages ([Android's page-size guide](https://developer.android.com/guide/practices/page-sizes), read 2026-12-25). `tools/check_page_size.py <apk or aab>` checks what can be read from the file, with no key and nothing to install:
+
+- Every `LOAD` segment of every arm64-v8a and x86_64 library is aligned to at least 16 KB.
+- `GNU_RELRO` ends on a 16 KB boundary, or no writable data follows it in its segment. Otherwise that data becomes read-only on a 16 KB device and the app crashes.
+- In an APK, a library stored uncompressed starts on a 16 KB boundary. Locus's are compressed, so this only matters if that changes.
+- A bundle's own setting is `PAGE_ALIGNMENT_16K`, the value `bundletool dump config --bundle=X.aab | grep alignment` shows.
+
+It prints a line per library and fails when it finds no 64-bit library at all. The release workflow runs it on both APKs before they are signed. The pre-release checks run it on the arm64-v8a APK and on the Play bundle, which the release workflow doesn't build. **Before uploading a bundle to Play, run it on that exact file.**
+
+If a library fails: one built here needs the linker flags in `tools/build-proot.sh`, `tools/build-llama.sh` or `core/terminal/src/main/jni/Android.mk`; one from a dependency needs a newer version of it.
+
+It doesn't show that the app runs on such a device: code can still assume 4 KB pages. That needs a run on a 16 KB emulator image or a phone in 16 KB mode.
+
 ## Steps
 
 1. **Bump the version** in `app/build.gradle.kts`:

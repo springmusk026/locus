@@ -83,12 +83,14 @@
       "id": "release-build",
       "title": "Release build with R8",
       "where": "ci",
-      "protects": "The release APK builds with R8, holds no Play code and stays under 40 MiB.",
+      "protects": "The release APK builds with R8, holds no Play code, stays under 40 MiB and is ready for 16 KB pages.",
       "run": [
         ["./gradlew", "--no-build-cache", ":app:assembleRelease", "-Plocus.abi=arm64-v8a"],
         ["python3", "tools/check_no_play_services.py", "app/build/outputs/apk/release/app-arm64-v8a-release.apk"],
-        ["python3", "tools/apk_size.py", "--max-mib", "40", "app/build/outputs/apk/release/app-arm64-v8a-release.apk"]
+        ["python3", "tools/apk_size.py", "--max-mib", "40", "app/build/outputs/apk/release/app-arm64-v8a-release.apk"],
+        ["python3", "tools/check_page_size.py", "app/build/outputs/apk/release/app-arm64-v8a-release.apk"]
       ],
+      "expect": ["(?m)^[1-9]\\d* 64-bit native libraries checked, 0 problem\\(s\\)\\.$"],
       "proof": ["app/build/outputs/apk/release/app-arm64-v8a-release.apk"],
       "apks": ["app/build/outputs/apk/release/app-arm64-v8a-release.apk"],
       "needs": ["java", "ndk"],
@@ -98,11 +100,13 @@
       "id": "play-build",
       "title": "Play build",
       "where": "ci",
-      "protects": "The Play bundle builds, holds Google's in-app update library, and its module's tests pass.",
+      "protects": "The Play bundle builds, holds Google's in-app update library and is ready for 16 KB pages, and its module's tests pass.",
       "run": [
         ["./gradlew", "--no-build-cache", "-Plocus.store=play", "-Plocus.privacyUrl=https://locus.basanta.app/", ":store:play:testDebugUnitTest", ":app:bundleRelease"],
-        ["python3", "tools/check_no_play_services.py", "--expect-present", "app/build/outputs/bundle/release/app-release.aab"]
+        ["python3", "tools/check_no_play_services.py", "--expect-present", "app/build/outputs/bundle/release/app-release.aab"],
+        ["python3", "tools/check_page_size.py", "app/build/outputs/bundle/release/app-release.aab"]
       ],
+      "expect": ["(?m)^[1-9]\\d* 64-bit native libraries checked, 0 problem\\(s\\)\\.$"],
       "count": "unit",
       "modules": ["store/play"],
       "min_tests": 9,

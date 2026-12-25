@@ -203,6 +203,12 @@ jobs:
           python3 tools/apk_size.py --top 10 dist/*-x86_64.apk
           python3 tools/apk_size.py --top 10 --max-mib 40 dist/*-arm64-v8a.apk
 
+      # Every native library must work on devices with 16 KB memory pages (docs/RELEASING.md, "16 KB
+      # pages"). Reads the APKs built above. The Play bundle isn't built here: the pre-release checks
+      # check it (tools/prerelease_checks.json, play-build).
+      - name: Ready for 16 KB pages
+        run: python3 tools/check_page_size.py dist/*.apk
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-unsigned
