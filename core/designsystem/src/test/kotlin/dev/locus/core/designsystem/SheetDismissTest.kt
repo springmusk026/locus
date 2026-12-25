@@ -7,6 +7,8 @@ import androidx.activity.ComponentDialog
 import androidx.activity.compose.setContent
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -118,5 +120,20 @@ class SheetDismissTest {
 
     private fun androidx.compose.ui.test.junit4.ComposeTestRule.onNodeWithTextShown(text: String) {
         onNode(androidx.compose.ui.test.hasText(text), useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun `a problem is on screen while a long form is scrolled to its end`() {
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
+            it.setContent {
+                LocusTheme(darkTheme = false) {
+                    LocusSheet(title = "Edit", onDismiss = {}, action = "Save", onAction = {}, problem = "Keys are closed") { repeat(60) { i -> Text("Line $i") } }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Line 59").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Keys are closed").assertIsDisplayed()
     }
 }

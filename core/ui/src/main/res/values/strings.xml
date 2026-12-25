@@ -1058,4 +1058,5 @@
     <string name="ui_speech_refused">The speech service refused the request. Check the address, model and voice name.</string>
     <string name="ui_usage_title">Usage &amp; limits</string>
     <string name="ui_usage_hint">Balances, rate limits and coding agents\' plans</string>
+    <string name="ui_cleartext_note">Unencrypted connection to a public address: anyone on the way could read or change what is sent, including keys. Use https://.</string>
 </resources>

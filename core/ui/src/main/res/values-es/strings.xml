@@ -1000,4 +1000,5 @@
     <string name="ui_speech_refused">El servicio de voz rechazó la solicitud. Revisa la dirección, el modelo y el nombre de la voz.</string>
     <string name="ui_usage_title">Uso y límites</string>
     <string name="ui_usage_hint">Saldos, límites de frecuencia y planes de los agentes de código</string>
+    <string name="ui_cleartext_note">Conexión sin cifrar a una dirección pública: cualquiera en el camino podría leer o cambiar lo que se envía, incluidas las claves. Usa https://.</string>
 </resources>

@@ -988,9 +988,12 @@
     <string name="settings_models_preset_subtitle">Escolha onde seu modelo é executado. Você pode adicionar vários.</string>
     <string name="settings_models_new_provider">Novo provedor</string>
     <string name="settings_models_save">Salvar</string>
+    <string name="settings_save_failed">Não foi possível salvar. Tente novamente.</string>
+    <string name="settings_remove_failed">Não foi possível remover. Tente novamente.</string>
     <string name="settings_models_name">Nome</string>
     <string name="settings_models_base_url">URL base</string>
     <string name="settings_models_address_changed">Este endereço foi alterado fora do Locus. Confira: o Locus não enviará sua chave até você salvar.</string>
+    <string name="settings_models_address_changed_no_key">Este endereço foi alterado fora do Locus. Confira: o Locus não vai se conectar a ele até você salvar.</string>
     <string name="settings_models_api_key_saved">Chave de API (salva — digite para substituir)</string>
     <string name="settings_models_api_key">Chave de API</string>
     <string name="settings_models_backup_keys_saved">Chaves de backup (salvas — digite para substituir)</string>
@@ -1041,6 +1044,10 @@
     <string name="settings_models_saved_failed">%1$s salvo, mas a verificação falhou. Um chat dirá o que deu errado.</string>
     <string name="settings_models_remove_confirm">Remover</string>
     <string name="settings_models_load_failed">Não foi possível carregar os modelos: %1$s</string>
+    <string name="settings_models_load_failed_unknown">Não foi possível carregar os modelos. Confira o endereço e a chave.</string>
+    <string name="settings_models_load">Carregar modelos</string>
+    <string name="settings_models_load_note">Termine o endereço primeiro. O Locus se conecta a ele, com sua chave, quando você toca em Carregar modelos ou Salvar.</string>
+    <string name="settings_models_load_note_no_key">Termine o endereço primeiro. O Locus se conecta a ele quando você toca em Carregar modelos ou Salvar.</string>
     <string name="settings_models_model">Modelo</string>
     <string name="settings_models_loading">Carregando modelos…</string>
     <string name="settings_models_pick">Escolha ou digite um ID de modelo</string>
@@ -1058,6 +1065,7 @@
     <string name="settings_models_pause">Pausar</string>
     <string name="settings_models_verifying">Verificando o download…</string>
     <string name="settings_models_downloaded">Baixado</string>
+    <string name="settings_models_download_progress">Progresso do download</string>
     <string name="settings_models_delete">Excluir</string>
     <string name="settings_models_retry">Tentar de novo</string>
     <string name="settings_models_delete_title">Excluir %1$s?</string>
@@ -1067,7 +1075,6 @@
     <string name="settings_models_progress">%1$d / %2$d MB</string>
     <string name="settings_models_invalid_url">Não é uma URL válida.</string>
     <string name="settings_models_use_http">Use um endereço http:// ou https://.</string>
-    <string name="settings_models_unencrypted">Conexão sem criptografia com um endereço público. Seus prompts e sua chave ficariam legíveis em trânsito.</string>
     <plurals name="settings_models_count">
         <item quantity="one">%1$d modelo</item>
         <item quantity="many">%1$d modelos</item>
@@ -1463,9 +1470,14 @@
 
     <!-- Settings: agent cost note, saved logins and self-test messages -->
     <string name="settings_agent_cost_note">O custo precisa dos preços dos modelos: ative os detalhes de modelos (models.dev) em Configurações → Modelos.</string>
-    <string name="settings_logins_problem">Os logins salvos não podem ser abertos agora: %1$s.</string>
-    <string name="settings_logins_problem_locked">o cofre está bloqueado</string>
+    <string name="settings_logins_problem">Os logins salvos não podem ser abertos agora. %1$s</string>
+    <string name="settings_logins_problem_locked">O cofre está bloqueado.</string>
     <string name="settings_logins_save_failed">Não foi possível salvar o login.</string>
+    <string name="settings_logins_delete_failed">Não foi possível excluir o login. Tente novamente.</string>
+    <string name="settings_logins_replaces">“%1$s” já está salvo para este site. O Locus guarda um login por site, então salvar este o substitui.</string>
+    <string name="settings_logins_replace_title">Substituir “%1$s”?</string>
+    <string name="settings_logins_replace_message">O nome de usuário, a senha e a chave do autenticador dele são excluídos deste telefone. Não é possível desfazer.</string>
+    <string name="settings_logins_replace_confirm">Substituir</string>
 
     <!-- Settings → Models → On-device models: fit, states, problems and file kinds -->
     <string name="settings_ondevice_fitchip_fits">Cabe neste telefone</string>

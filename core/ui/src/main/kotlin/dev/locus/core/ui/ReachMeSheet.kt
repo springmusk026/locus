@@ -30,7 +30,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import dev.locus.core.agent.integrations.Gotify
 import dev.locus.core.agent.integrations.Integration
 import dev.locus.core.agent.integrations.Webhook
-import dev.locus.core.data.connectors.ServiceSetupException
 import dev.locus.core.data.connectors.errorText
 import dev.locus.core.data.device.PhoneIntents
 import dev.locus.core.data.integrations.ReachMeChannel
@@ -44,7 +43,6 @@ import dev.locus.core.designsystem.LocalNetworkGate
 import dev.locus.core.designsystem.LocalNetworkNote
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusSheet
-import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.designsystem.R as DesignR
 import dev.locus.core.designsystem.Spacing
@@ -56,6 +54,7 @@ import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.rememberCopyFeedback
 import dev.locus.core.designsystem.rememberLocalNetworkGate
 import dev.locus.core.model.ServiceAddress
+import dev.locus.core.model.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -65,7 +64,7 @@ class ReachMeActions(
     val saved: (channel: ReachMeChannel, onResult: (Saved?) -> Unit) -> Unit,
     val test: (channel: ReachMeChannel, url: String, secret: String?, onResult: (Result<Unit>) -> Unit) -> Unit,
     val save: (channel: ReachMeChannel, url: String, secret: String?, onResult: (Result<Unit>) -> Unit) -> Unit,
-    val remove: (channel: ReachMeChannel) -> Unit,
+    val remove: (channel: ReachMeChannel, onResult: (Result<Unit>) -> Unit) -> Unit,
     /** A new random signing secret for a webhook. */
     val newSecret: () -> String = { ReachMeSetup.newSecret() },
     /** Matrix: checks the homeserver, token and room, then posts a test; the result is the bot's user ID. */
@@ -77,7 +76,7 @@ class ReachMeActions(
     data class Saved(val url: String, val hasSecret: Boolean, val room: String? = null)
 
     companion object {
-        val None = ReachMeActions({ _, done -> done(null) }, { _, _, _, _ -> }, { _, _, _, _ -> }, {})
+        val None = ReachMeActions({ _, done -> done(null) }, { _, _, _, _ -> }, { _, _, _, _ -> }, { _, _ -> })
 
         /** The sheet's actions over [setup], run in [scope] (a view model's). Failures come back as results. */
         fun of(setup: ReachMeSetup, scope: CoroutineScope) = ReachMeActions(
@@ -92,7 +91,7 @@ class ReachMeActions(
             },
             test = { channel, url, secret, done -> scope.launch { done(runCatching { setup.sendTest(channel, url, secret); Unit }) } },
             save = { channel, url, secret, done -> scope.launch { done(runCatching { setup.save(channel, url, secret) }) } },
-            remove = { channel -> scope.launch { setup.remove(channel) } },
+            remove = { channel, done -> scope.launch { done(runCatchingCancellable { setup.remove(channel) }) } },
             matrixTest = { url, token, room, done ->
                 scope.launch { done(runCatching { checkNotNull(setup.sendTest(ReachMeChannel.MATRIX, url, token, room)) }) }
             },
@@ -103,7 +102,7 @@ class ReachMeActions(
 
 /** A failure in the user's language when core gave one, else its own words, else a generic line. */
 internal fun Throwable.uiText(): UiText =
-    (this as? ServiceSetupException)?.text?.toUiText() ?: message?.let(UiText::Plain) ?: UiText.Res(DesignR.string.common_error_generic)
+    userText(UiText.Res(DesignR.string.common_error_generic))
 
 /**
  * Gotify or a webhook as a reach-me channel, from Settings → Integrations and onboarding: the server's
@@ -134,7 +133,7 @@ fun ReachMeSheet(
     // A webhook signs by default; a saved one without a secret starts unsigned.
     var sign by rememberSaveable { mutableStateOf(initial?.sign ?: true) }
     var savedSecret by remember { mutableStateOf(initial?.savedSecret ?: false) }
-    /** The action running now ("test" or "save"), or null. */
+    /** The action running now ("test", "save" or "remove"), or null. */
     var running by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf<UiText?>(initial?.note) }
     var error by remember { mutableStateOf<UiText?>(initial?.error) }
@@ -169,6 +168,7 @@ fun ReachMeSheet(
         onDismiss = onDismiss,
         action = stringResource(DesignR.string.common_save),
         actionEnabled = ready,
+        problem = error?.asString(),
         onAction = {
             val target = checked.url ?: return@LocusSheet
             localNetwork.run(target) {
@@ -249,7 +249,6 @@ fun ReachMeSheet(
             if (hasKey) TextButton(onClick = { confirmRemove = true }, enabled = !busy) { Text(stringResource(DesignR.string.common_remove), color = Locus.colors.critical) }
         }
         note?.let { SupportingText(it.asString()) }
-        error?.let { Text(it.asString(), style = LocusType.supporting, color = Locus.colors.critical) }
         SupportingText(stringResource(R.string.ui_reachme_stored))
         TextButton(onClick = { uriHandler.openUri(integration.signupUrl) }) { Text(integration.linkLabelText(res)) }
     }
@@ -261,7 +260,11 @@ fun ReachMeSheet(
             message = stringResource(R.string.ui_reachme_remove_message, name),
             confirmLabel = stringResource(DesignR.string.common_remove),
             tone = Tone.Critical,
-            onConfirm = { confirmRemove = false; actions.remove(channel); onDismiss() },
+            onConfirm = {
+                confirmRemove = false
+                running = "remove"; edited()
+                actions.remove(channel) { r -> r.onSuccess { running = null; onDismiss() }.onFailure(::failed) }
+            },
             onDismiss = { confirmRemove = false },
         )
     }

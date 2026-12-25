@@ -988,9 +988,12 @@
     <string name="settings_models_preset_subtitle">Elige dónde se ejecuta tu modelo. Puedes añadir varios.</string>
     <string name="settings_models_new_provider">Nuevo proveedor</string>
     <string name="settings_models_save">Guardar</string>
+    <string name="settings_save_failed">No se pudo guardar. Inténtalo de nuevo.</string>
+    <string name="settings_remove_failed">No se pudo quitar. Inténtalo de nuevo.</string>
     <string name="settings_models_name">Nombre</string>
     <string name="settings_models_base_url">URL base</string>
     <string name="settings_models_address_changed">Esta dirección se cambió fuera de Locus. Revísala: Locus no enviará tu clave hasta que guardes.</string>
+    <string name="settings_models_address_changed_no_key">Esta dirección se cambió fuera de Locus. Revísala: Locus no se conectará a ella hasta que guardes.</string>
     <string name="settings_models_api_key_saved">Clave de API (guardada — escribe para reemplazarla)</string>
     <string name="settings_models_api_key">Clave de API</string>
     <string name="settings_models_backup_keys_saved">Claves de respaldo (guardadas — escribe para reemplazarlas)</string>
@@ -1041,6 +1044,10 @@
     <string name="settings_models_saved_failed">%1$s guardado, pero la comprobación falló. Un chat dirá qué salió mal.</string>
     <string name="settings_models_remove_confirm">Quitar</string>
     <string name="settings_models_load_failed">No se pudieron cargar los modelos: %1$s</string>
+    <string name="settings_models_load_failed_unknown">No se pudieron cargar los modelos. Revisa la dirección y la clave.</string>
+    <string name="settings_models_load">Cargar modelos</string>
+    <string name="settings_models_load_note">Termina primero la dirección. Locus se conecta a ella, con tu clave, cuando tocas Cargar modelos o Guardar.</string>
+    <string name="settings_models_load_note_no_key">Termina primero la dirección. Locus se conecta a ella cuando tocas Cargar modelos o Guardar.</string>
     <string name="settings_models_model">Modelo</string>
     <string name="settings_models_loading">Cargando modelos…</string>
     <string name="settings_models_pick">Elige o escribe un ID de modelo</string>
@@ -1058,6 +1065,7 @@
     <string name="settings_models_pause">Pausar</string>
     <string name="settings_models_verifying">Comprobando la descarga…</string>
     <string name="settings_models_downloaded">Descargado</string>
+    <string name="settings_models_download_progress">Progreso de la descarga</string>
     <string name="settings_models_delete">Eliminar</string>
     <string name="settings_models_retry">Reintentar</string>
     <string name="settings_models_delete_title">¿Eliminar %1$s?</string>
@@ -1067,7 +1075,6 @@
     <string name="settings_models_progress">%1$d / %2$d MB</string>
     <string name="settings_models_invalid_url">No es una URL válida.</string>
     <string name="settings_models_use_http">Usa una dirección http:// o https://.</string>
-    <string name="settings_models_unencrypted">Conexión sin cifrar a una dirección pública. Tus prompts y tu clave serían legibles en tránsito.</string>
     <plurals name="settings_models_count">
         <item quantity="one">%1$d modelo</item>
         <item quantity="many">%1$d modelos</item>
@@ -1463,9 +1470,14 @@
 
     <!-- Settings: agent cost note, saved logins and self-test messages -->
     <string name="settings_agent_cost_note">El coste necesita los precios de los modelos: activa los detalles de modelos (models.dev) en Ajustes → Modelos.</string>
-    <string name="settings_logins_problem">Ahora no se pueden abrir los inicios de sesión guardados: %1$s.</string>
-    <string name="settings_logins_problem_locked">el almacén está bloqueado</string>
+    <string name="settings_logins_problem">Ahora no se pueden abrir los inicios de sesión guardados. %1$s</string>
+    <string name="settings_logins_problem_locked">El almacén está bloqueado.</string>
     <string name="settings_logins_save_failed">No se pudo guardar el inicio de sesión.</string>
+    <string name="settings_logins_delete_failed">No se pudo eliminar el inicio de sesión. Inténtalo de nuevo.</string>
+    <string name="settings_logins_replaces">“%1$s” ya está guardado para este sitio. Locus guarda un inicio de sesión por sitio, así que al guardar este se reemplaza.</string>
+    <string name="settings_logins_replace_title">¿Reemplazar “%1$s”?</string>
+    <string name="settings_logins_replace_message">Su nombre de usuario, contraseña y clave de autenticador se eliminan de este teléfono. No se puede deshacer.</string>
+    <string name="settings_logins_replace_confirm">Reemplazar</string>
 
     <!-- Settings → Models → On-device models: fit, states, problems and file kinds -->
     <string name="settings_ondevice_fitchip_fits">Cabe en este teléfono</string>

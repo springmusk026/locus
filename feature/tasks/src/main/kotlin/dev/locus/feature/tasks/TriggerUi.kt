@@ -218,11 +218,11 @@ internal fun TriggerFields(
             )
             PasswordField(
                 draft.token, { onChange(draft.copy(token = it, clearToken = false)) },
-                label = stringResource(if (draft.hasToken && !draft.clearToken) R.string.tasks_trigger_ntfy_token_saved else R.string.tasks_trigger_ntfy_token_optional),
-                placeholder = stringResource(if (draft.hasToken && !draft.clearToken) R.string.tasks_trigger_ntfy_token_keep else R.string.tasks_trigger_ntfy_token_placeholder),
+                label = stringResource(if (draft.keepsToken) R.string.tasks_trigger_ntfy_token_saved else R.string.tasks_trigger_ntfy_token_optional),
+                placeholder = stringResource(if (draft.keepsToken) R.string.tasks_trigger_ntfy_token_keep else R.string.tasks_trigger_ntfy_token_placeholder),
                 supportingText = stringResource(R.string.tasks_trigger_ntfy_token_help),
             )
-            if (draft.hasToken && !draft.clearToken && draft.token.isBlank()) {
+            if (draft.keepsToken && draft.token.isBlank()) {
                 TextButton(onClick = { onChange(draft.copy(clearToken = true)) }) { Text(stringResource(R.string.tasks_trigger_ntfy_token_remove), color = Locus.colors.critical) }
             }
             Text(stringResource(R.string.tasks_trigger_ntfy_priority), style = LocusType.cardTitle)

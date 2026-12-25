@@ -40,7 +40,6 @@ import dev.locus.core.designsystem.LocalNetworkGate
 import dev.locus.core.designsystem.LocalNetworkNote
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusSheet
-import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.designsystem.R as DesignR
 import dev.locus.core.designsystem.Spacing
@@ -77,7 +76,7 @@ internal fun MatrixSheet(
     var url by rememberSaveable { mutableStateOf(initial?.url.orEmpty()) }
     var token by rememberTypedSecret("matrix-token", initial?.secret.orEmpty())
     var room by rememberSaveable { mutableStateOf(initial?.room.orEmpty()) }
-    /** The action running now ("test" or "save"), or null. */
+    /** The action running now ("test", "save" or "remove"), or null. */
     var running by remember { mutableStateOf(initial?.running) }
     var note by remember { mutableStateOf(initial?.note) }
     var error by remember { mutableStateOf(initial?.error) }
@@ -111,6 +110,7 @@ internal fun MatrixSheet(
         onDismiss = onDismiss,
         action = stringResource(DesignR.string.common_save),
         actionEnabled = ready,
+        problem = error?.asString(),
         onAction = {
             val target = checked.url ?: return@LocusSheet
             localNetwork.run(target) {
@@ -180,7 +180,7 @@ internal fun MatrixSheet(
             }
             if (hasKey) TextButton(onClick = { confirmRemove = true }, enabled = !busy) { Text(stringResource(DesignR.string.common_remove), color = Locus.colors.critical) }
         }
-        if (busy) {
+        if (busy && running != "remove") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (running == "save") {
                     InlineSpinner(size = IconSize.small)
@@ -190,7 +190,6 @@ internal fun MatrixSheet(
             }
         }
         note?.let { SupportingText(it.asString()) }
-        error?.let { Text(it.asString(), style = LocusType.supporting, color = Locus.colors.critical) }
         SupportingText(stringResource(R.string.ui_reachme_matrix_stored))
         TextButton(onClick = { uriHandler.openUri(integration.signupUrl) }) { Text(integration.linkLabelText(res)) }
     }
@@ -202,7 +201,11 @@ internal fun MatrixSheet(
             message = stringResource(R.string.ui_reachme_remove_message, name),
             confirmLabel = stringResource(DesignR.string.common_remove),
             tone = Tone.Critical,
-            onConfirm = { confirmRemove = false; actions.remove(ReachMeChannel.MATRIX); onDismiss() },
+            onConfirm = {
+                confirmRemove = false
+                running = "remove"; edited()
+                actions.remove(ReachMeChannel.MATRIX) { r -> r.onSuccess { running = null; onDismiss() }.onFailure(::failed) }
+            },
             onDismiss = { confirmRemove = false },
         )
     }

@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.datastore.core.DataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.datastore.VaultState
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.HeaderRules
 import dev.locus.core.model.NetworkDefaults
@@ -43,9 +44,8 @@ data class NetworkSecretEdits(
         before?.fieldNames?.filter { it !in after.fieldNames }?.forEach { secrets.put(SecretStore.providerField(providerId, it), null) }
         for ((name, value) in fieldValues) if (name in after.fieldNames) secrets.put(SecretStore.providerField(providerId, name), value)
         val proxyKey = SecretStore.proxyCredentials(providerId)
-        val wantsCredentials = after.proxyMode == ProxyMode.CUSTOM && after.proxy?.hasCredentials == true
         when {
-            !wantsCredentials -> secrets.put(proxyKey, null)
+            !wantsProxyCredentials(after) -> if (before != null && wantsProxyCredentials(before)) secrets.put(proxyKey, null)
             proxyCredentials != null -> secrets.put(
                 proxyKey,
                 proxyCredentials.takeUnless { it.first.isEmpty() && it.second.isEmpty() }?.let { ProviderHttpClients.writeProxyCredentials(it.first, it.second) },
@@ -53,7 +53,14 @@ data class NetworkSecretEdits(
         }
     }
 
+    /** Whether [apply] with the same [before] and [after] writes to the vault, so a save can open it before anything else. */
+    internal fun writesSecrets(before: ProviderNetwork?, after: ProviderNetwork): Boolean =
+        headerValues.isNotEmpty() || fieldValues.isNotEmpty() || proxyCredentials != null ||
+            before != null && (wantsProxyCredentials(before) && !wantsProxyCredentials(after) || (before.headerNames - after.headerNames.toSet()).isNotEmpty() || (before.fieldNames - after.fieldNames.toSet()).isNotEmpty())
+
     companion object {
+        private fun wantsProxyCredentials(network: ProviderNetwork) = network.proxyMode == ProxyMode.CUSTOM && network.proxy?.hasCredentials == true
+
         /** Drops header names that may never be sent, duplicates, and the credential override when unused. */
         fun sanitize(network: ProviderNetwork): ProviderNetwork {
             val names = network.headerNames.map { it.trim() }
@@ -122,13 +129,20 @@ class NetworkSettingsRepository @Inject constructor(
 
     val saved: Flow<SavedNetworkSecrets> = secrets.names.map(SavedNetworkSecrets::from)
 
-    /** [credentials]: null keeps the saved ones, two empty strings remove them. */
+    /**
+     * [credentials]: null keeps the saved ones, two empty strings remove them. With credentials to write or remove and
+     * the vault closed, it throws and nothing is changed.
+     */
     suspend fun setDefaultProxy(proxy: ProxyConfig?, credentials: Pair<String, String>?) {
         val clean = proxy?.copy(host = proxy.host.trim())?.takeIf { it.isValid }
+        val signsIn = clean?.hasCredentials == true
+        val hadCredentials = defaults.first().proxy?.hasCredentials == true
+        if (if (signsIn) credentials != null else hadCredentials) secrets.requireOpen()
         store.updateData { it.copy(network = it.network.copy(proxy = clean)) }
         val key = SecretStore.proxyCredentials(SecretStore.DEFAULT_PROXY_SCOPE)
         when {
-            clean == null || !clean.hasCredentials -> secrets.put(key, null)
+            // Nothing was saved with a proxy that had no sign-in, so a closed vault doesn't stop that save.
+            !signsIn -> if (secrets.openVault() == VaultState.Ready) secrets.put(key, null)
             credentials != null -> secrets.put(
                 key,
                 credentials.takeUnless { it.first.isEmpty() && it.second.isEmpty() }?.let { ProviderHttpClients.writeProxyCredentials(it.first, it.second) },

@@ -938,9 +938,12 @@
     <string name="settings_models_preset_subtitle">选择模型的运行位置。可以添加多个。</string>
     <string name="settings_models_new_provider">新建提供商</string>
     <string name="settings_models_save">保存</string>
+    <string name="settings_save_failed">无法保存。请重试。</string>
+    <string name="settings_remove_failed">无法移除。请重试。</string>
     <string name="settings_models_name">名称</string>
     <string name="settings_models_base_url">基础 URL</string>
     <string name="settings_models_address_changed">此地址在 Locus 之外被更改过。请核对：保存之前 Locus 不会发送你的密钥。</string>
+    <string name="settings_models_address_changed_no_key">此地址在 Locus 之外被更改过。请核对：保存之前 Locus 不会连接它。</string>
     <string name="settings_models_api_key_saved">API 密钥（已保存，输入以替换）</string>
     <string name="settings_models_api_key">API 密钥</string>
     <string name="settings_models_backup_keys_saved">备用密钥（已保存，输入以替换）</string>
@@ -989,6 +992,10 @@
     <string name="settings_models_saved_failed">已保存 %1$s，但检查失败。对话中会说明出了什么问题。</string>
     <string name="settings_models_remove_confirm">移除</string>
     <string name="settings_models_load_failed">无法加载模型：%1$s</string>
+    <string name="settings_models_load_failed_unknown">无法加载模型。请检查地址和密钥。</string>
+    <string name="settings_models_load">加载模型</string>
+    <string name="settings_models_load_note">请先填完地址。点按“加载模型”或“保存”时，Locus 才会带着你的密钥连接它。</string>
+    <string name="settings_models_load_note_no_key">请先填完地址。点按“加载模型”或“保存”时，Locus 才会连接它。</string>
     <string name="settings_models_model">模型</string>
     <string name="settings_models_loading">正在加载模型…</string>
     <string name="settings_models_pick">选择或输入模型 ID</string>
@@ -1006,6 +1013,7 @@
     <string name="settings_models_pause">暂停</string>
     <string name="settings_models_verifying">正在检查下载内容…</string>
     <string name="settings_models_downloaded">已下载</string>
+    <string name="settings_models_download_progress">下载进度</string>
     <string name="settings_models_delete">删除</string>
     <string name="settings_models_retry">重试</string>
     <string name="settings_models_delete_title">删除 %1$s？</string>
@@ -1015,7 +1023,6 @@
     <string name="settings_models_progress">%1$d / %2$d MB</string>
     <string name="settings_models_invalid_url">不是有效的 URL。</string>
     <string name="settings_models_use_http">请使用 http:// 或 https:// 地址。</string>
-    <string name="settings_models_unencrypted">以未加密方式连接公共地址。你的提示词和密钥在传输中可能被读取。</string>
     <plurals name="settings_models_count">
         <item quantity="other">%1$d 个模型</item>
     </plurals>
@@ -1387,9 +1394,14 @@
 
     <!-- Settings: agent cost note, saved logins and self-test messages -->
     <string name="settings_agent_cost_note">费用需要模型价格：请在“设置 → 模型”中开启模型详情（models.dev）。</string>
-    <string name="settings_logins_problem">目前无法打开已保存的登录：%1$s。</string>
-    <string name="settings_logins_problem_locked">保管库已锁定</string>
+    <string name="settings_logins_problem">目前无法打开已保存的登录。%1$s</string>
+    <string name="settings_logins_problem_locked">保管库已锁定。</string>
     <string name="settings_logins_save_failed">无法保存登录信息。</string>
+    <string name="settings_logins_delete_failed">无法删除登录信息。请重试。</string>
+    <string name="settings_logins_replaces">此网站已保存“%1$s”。Locus 每个网站只保留一个登录信息，保存这个会替换它。</string>
+    <string name="settings_logins_replace_title">替换“%1$s”？</string>
+    <string name="settings_logins_replace_message">它的用户名、密码和验证器密钥会从这部手机上删除，且无法撤销。</string>
+    <string name="settings_logins_replace_confirm">替换</string>
 
     <!-- Settings → Models → On-device models: fit, states, problems and file kinds -->
     <string name="settings_ondevice_fitchip_fits">适合此手机</string>

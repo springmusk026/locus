@@ -110,6 +110,7 @@
     <string name="onboarding_provider_device_model_size">%1$s · %2$.1f GB</string>
     <string name="onboarding_provider_device_download">Download</string>
     <string name="onboarding_provider_device_downloaded">Downloaded</string>
+    <string name="onboarding_provider_device_download_progress">Download progress</string>
     <string name="onboarding_provider_device_progress">%1$d / %2$d MB</string>
     <string name="onboarding_provider_device_pause">Pause</string>
     <string name="onboarding_provider_device_wifi_only">On Wi-Fi only: waits while you\'re on mobile data.</string>
@@ -250,6 +251,7 @@
     <string name="onboarding_connectors_mcp_add">Add server</string>
     <string name="onboarding_connectors_mcp_sign_in">Connecting. If a sign-in page opens, finish there.</string>
     <string name="onboarding_connectors_key_save">Save</string>
+    <string name="onboarding_connectors_key_save_failed">Couldn\'t save the key. Try again.</string>
     <string name="onboarding_connectors_key_label_saved">%1$s (saved — type to replace)</string>
     <string name="onboarding_connectors_key_remove">Remove key</string>
     <string name="onboarding_connectors_key_remove_title">Remove the %1$s key?</string>
