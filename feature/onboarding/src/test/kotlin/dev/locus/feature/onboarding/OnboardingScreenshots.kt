@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.currentComposer
 import androidx.lifecycle.SavedStateHandle
 import dev.locus.core.agent.integrations.Integrations
+import dev.locus.core.designsystem.UiText
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ProviderConfig
@@ -265,18 +266,18 @@ class OnboardingScreenshots : ScreenshotTest() {
 
     @Test
     fun integrationKey() = snap("onboarding-sheet-integration-key", heightDp = 800) {
-        CallPrivate(SETUP, "IntegrationKeySheet", Integrations.firecrawl, false, { _: String? -> }, {})
+        CallPrivate(SETUP, "IntegrationKeySheet", Integrations.firecrawl, false, { _: String?, _: (UiText) -> Unit -> }, {})
     }
 
     @Test
     fun integrationKeySaved() = snap("onboarding-sheet-integration-key-saved", heightDp = 800) {
-        CallPrivate(SETUP, "IntegrationKeySheet", Integrations.ntfy, true, { _: String? -> }, {})
+        CallPrivate(SETUP, "IntegrationKeySheet", Integrations.ntfy, true, { _: String?, _: (UiText) -> Unit -> }, {})
     }
 
     /** Remove key asks first, as Settings does: a removed key isn't kept anywhere. */
     @Test
     fun integrationKeyRemoveConfirm() = snapAfter("onboarding-sheet-integration-key-remove", listOf(dev.locus.core.screenshot.Step.Tap("Remove key")), heightDp = 800) {
-        CallPrivate(SETUP, "IntegrationKeySheet", Integrations.ntfy, true, { _: String? -> }, {})
+        CallPrivate(SETUP, "IntegrationKeySheet", Integrations.ntfy, true, { _: String?, _: (UiText) -> Unit -> }, {})
     }
 
     /** Calls a private composable of [fileClass] with [args]; Compose adds a composer and masks. */
