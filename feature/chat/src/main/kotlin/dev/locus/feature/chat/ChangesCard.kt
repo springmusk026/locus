@@ -381,16 +381,10 @@ internal fun unbreakable(text: String): String = text.replace(' ', ' ')
 
 
 /**
- * A diff's lines without the `---`/`+++` file header (the sheet's title already names the file), each with its
- * kind. Only the file header goes: a removed `-- comment` (SQL, Lua) starts with `--- ` too, and stays a
- * removed line ([diffLineKinds]).
+ * A diff ready for the sheet, without the `---`/`+++` file header (the sheet's title already names the file): each
+ * line with its kind and its old and new numbers ([diffLines]). Only the file header goes: a removed `-- comment`
+ * (SQL, Lua) starts with `--- ` too, and stays a removed line.
  */
-internal fun diffBody(diff: String?): List<Pair<String, DiffLineKind>> {
-    val body = diffWithoutFileHeaders(diff?.lines()?.dropLastWhile { it.isEmpty() }.orEmpty())
-    return body.zip(diffLineKinds(body))
-}
-
-/** [diffBody] ready for the sheet: each line's kind and its old and new numbers ([diffLines]). */
 internal fun diffSheetLines(diff: String?): DiffLines =
     diffLines(diffWithoutFileHeaders(diff?.lines()?.dropLastWhile { it.isEmpty() }.orEmpty()))
 
@@ -579,7 +573,7 @@ private fun UndoSheet(confirm: Confirm, onDismiss: () -> Unit, onConfirm: () -> 
     ) {
         if (blocked != null) {
             // Why, then what still works: the diff shows every line that changed.
-            Text(blocked, style = LocusType.rowSupporting)
+            Text(undoBlockText(blocked).asString(), style = LocusType.rowSupporting)
             SupportingText(undoBlockedNextStep(single).asString(), style = LocusType.rowSupporting)
             return@LocusSheet
         }

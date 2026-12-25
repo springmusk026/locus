@@ -302,6 +302,14 @@
     <string name="chat_changes_you_undid">You undid this change.</string>
     <string name="chat_changes_cannot_undo">The earlier version is no longer in the workspace trash, so this can\'t be undone.</string>
     <string name="chat_changes_cannot_undo_snapshot">The earlier version was in a command snapshot that\'s no longer kept, so this can\'t be undone.</string>
+    <string name="chat_changes_cannot_undo_untracked">Locus no longer tracks this change, so it can\'t be undone.</string>
+    <string name="chat_changes_cannot_undo_nothing_left">There\'s nothing left to undo here.</string>
+    <string name="chat_changes_cannot_undo_unreadable">What\'s at this path now can\'t be read, or the path is a link now. Locus leaves it as it is.</string>
+    <string name="chat_changes_undo_failed">The undo didn\'t run, so nothing was put back. Try again.</string>
+    <plurals name="chat_changes_undo_left">
+        <item quantity="one">%1$d change couldn\'t be undone and still stands.</item>
+        <item quantity="other">%1$d changes couldn\'t be undone and still stand.</item>
+    </plurals>
     <string name="chat_changes_by_command">By a command</string>
     <string name="chat_changes_edit_label_command">Changed by a command</string>
     <string name="chat_changes_untracked_title">Command changes not tracked</string>
@@ -1622,6 +1630,7 @@
     <string name="chat_rewind_file_deleted">Deleted after this point: comes back</string>
     <string name="chat_rewind_file_changed_since">Changed since: left as it is</string>
     <string name="chat_rewind_file_gone">Earlier version no longer in the trash</string>
+    <string name="chat_rewind_file_blocked">Can\'t be read, or is a link now: left as it is</string>
     <string name="chat_rewind_trash_note">What\'s there now moves to the workspace trash first, so nothing is lost.</string>
     <string name="chat_rewind_changed_since_title">Changed outside Locus since</string>
     <string name="chat_rewind_gone_title">Can\'t be put back</string>

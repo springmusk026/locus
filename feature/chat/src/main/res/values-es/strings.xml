@@ -325,6 +325,15 @@
     <string name="chat_changes_you_undid">Deshiciste este cambio.</string>
     <string name="chat_changes_cannot_undo">La versión anterior ya no está en la papelera del espacio de trabajo, así que no se puede deshacer.</string>
     <string name="chat_changes_cannot_undo_snapshot">La versión anterior estaba en una instantánea de comando que ya no se conserva, así que no se puede deshacer.</string>
+    <string name="chat_changes_cannot_undo_untracked">Locus ya no hace seguimiento de este cambio, así que no se puede deshacer.</string>
+    <string name="chat_changes_cannot_undo_nothing_left">Aquí ya no queda nada que deshacer.</string>
+    <string name="chat_changes_cannot_undo_unreadable">Lo que hay ahora en esta ruta no se puede leer, o la ruta ahora es un enlace. Locus lo deja como está.</string>
+    <string name="chat_changes_undo_failed">No se pudo deshacer y no se restauró nada. Inténtalo de nuevo.</string>
+    <plurals name="chat_changes_undo_left">
+        <item quantity="one">%1$d cambio no se pudo deshacer y sigue en pie.</item>
+        <item quantity="many">%1$d cambios no se pudieron deshacer y siguen en pie.</item>
+        <item quantity="other">%1$d cambios no se pudieron deshacer y siguen en pie.</item>
+    </plurals>
     <string name="chat_changes_by_command">Por un comando</string>
     <string name="chat_changes_edit_label_command">Cambiado por un comando</string>
     <string name="chat_changes_untracked_title">Cambios de comandos sin seguimiento</string>
@@ -1677,6 +1686,7 @@
     <string name="chat_rewind_file_deleted">Eliminado después de este punto: vuelve</string>
     <string name="chat_rewind_file_changed_since">Cambiado desde entonces: se deja como está</string>
     <string name="chat_rewind_file_gone">La versión anterior ya no está en la papelera</string>
+    <string name="chat_rewind_file_blocked">No se puede leer o ahora es un enlace: se deja como está</string>
     <string name="chat_rewind_trash_note">Lo que hay ahora va primero a la papelera del espacio de trabajo, así que no se pierde nada.</string>
     <string name="chat_rewind_changed_since_title">Cambiado fuera de Locus desde entonces</string>
     <string name="chat_rewind_gone_title">No se puede restaurar</string>

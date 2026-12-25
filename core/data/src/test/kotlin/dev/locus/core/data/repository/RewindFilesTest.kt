@@ -107,6 +107,44 @@ class RewindFilesTest {
     }
 
     @Test
+    fun `a file that is a link now is left and reported, and the others go back`() = runTest {
+        chat()
+        ws.resolve("a.txt").writeText("v0\n")
+        ws.resolve("b.txt").writeText("b0\n")
+        edit("a.txt", "v1\n", "t2")
+        edit("b.txt", "b1\n", "t2")
+        edit("a.txt", "v2\n", "t3")
+        val link = ws.resolve("a.txt").toPath()
+        Files.delete(link)
+        Files.createSymbolicLink(link, File(base, "nowhere").toPath())
+
+        val plan = repo.rewindPlan("c", listOf("t2", "t3"))
+        assertEquals(RewindFile.State.BLOCKED, plan.single { it.path == "a.txt" }.state)
+        val outcome = repo.rewind("c", listOf("t2", "t3"))
+        assertEquals(listOf("b.txt"), outcome.restored)
+        assertEquals(listOf("a.txt" to RewindFile.State.BLOCKED), outcome.skipped.map { it.path to it.state })
+        assertEquals("b0\n", ws.resolve("b.txt").readText())
+        assertTrue(Files.isSymbolicLink(link))
+    }
+
+    @Test
+    fun `a file that can't be put back after all is reported with the ones left`() = runTest {
+        chat()
+        ws.resolve("dir").mkdirs()
+        ws.resolve("dir/gone.txt").writeText("keep\n")
+        ws.resolve("b.txt").writeText("b0\n")
+        delete("dir/gone.txt", "t2")
+        edit("b.txt", "b1\n", "t2")
+        ws.resolve("dir").delete()
+        ws.resolve("dir").writeText("a file now\n")
+
+        assertTrue(repo.rewindPlan("c", listOf("t2")).all { it.state == RewindFile.State.RESTORE })
+        val outcome = repo.rewind("c", listOf("t2"))
+        assertEquals(listOf("b.txt"), outcome.restored)
+        assertEquals(listOf("dir/gone.txt" to RewindFile.State.BLOCKED), outcome.skipped.map { it.path to it.state })
+    }
+
+    @Test
     fun `a file changed between the plan and the confirm is left alone`() = runTest {
         chat()
         ws.resolve("a.txt").writeText("v0\n")

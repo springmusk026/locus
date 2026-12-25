@@ -69,8 +69,31 @@ data class UndoCheck(
     /** The file is no longer as the agent left it (the user, a command or a later turn changed it). */
     val changedSince: Boolean,
     /** Why it can't be undone, or null when it can. */
-    val blocked: String? = null,
+    val blocked: UndoBlock? = null,
 )
+
+/** Why a change can't be undone; the screens say it in the user's language. */
+enum class UndoBlock {
+    /** Its record is gone (the chat keeps its latest turns). */
+    NOT_TRACKED,
+
+    /** Already undone, or nothing in the turn still stands. */
+    NOTHING_LEFT,
+
+    /** The earlier version is no longer in the workspace trash (it was restored or emptied). */
+    TRASH_GONE,
+
+    /** The earlier version was in a command snapshot that is no longer kept (expired, or cleared in Settings → Storage). */
+    SNAPSHOT_GONE,
+
+    /** What's at the path now can't be read, or the path goes through a link: left as it is. */
+    UNREADABLE,
+}
+
+/**
+ * What an undo did: the paths put back ([restored]), and the ones that couldn't be ([failed]). One failing never stops the others.
+ */
+data class UndoOutcome(val restored: List<String> = emptyList(), val failed: List<String> = emptyList())
 
 /**
  * A path a rewind (docs/design/rewind.md) would put back as it was before the later turns, or why it won't.
@@ -94,6 +117,9 @@ data class RewindFile(
 
         /** Its earlier version is no longer in the workspace trash (restored or emptied). */
         GONE,
+
+        /** What's there can't be read or replaced ([UndoBlock.UNREADABLE]): left as it is. */
+        BLOCKED,
     }
 }
 
@@ -170,7 +196,8 @@ class ChangeRepository @Inject constructor(
     private fun recordEdit(change: FileChange, after: After, isDirectory: Boolean, now: Long) {
         val turnId = change.owner.turnId
         val before = if (change.existedBefore) beforePayload(change.beforeTrashId) else null
-        val previous = history.forTurn(turnId).lastOrNull { it.path == change.path && !it.outside }
+        var edits = history.forTurn(turnId)
+        val previous = edits.lastOrNull { it.path == change.path && !it.outside }
         if (previous != null && !isDirectory) {
             // What the file was just before this call: its trash copy, or nothing.
             val beforeSha = when {
@@ -179,7 +206,7 @@ class ChangeRepository @Inject constructor(
                 else -> previous.afterSha256 // unknown: don't claim an outside change
             }
             if (beforeSha != previous.afterSha256) {
-                history.append(turnId, FileEdit(change.path, "", OUTSIDE_TOOL, (now - 1).coerceAtLeast(previous.at), outside = true))
+                edits = history.append(turnId, FileEdit(change.path, "", OUTSIDE_TOOL, (now - 1).coerceAtLeast(previous.at), outside = true), edits)
             }
         }
         val diff = if (isDirectory) {
@@ -201,6 +228,7 @@ class ChangeRepository @Inject constructor(
                 added = diff?.added ?: 0, removed = diff?.removed ?: 0, diff = diff?.unified, binary = diff?.binary == true,
                 afterSha256 = after.sha256,
             ),
+            edits,
         )
     }
 
@@ -301,57 +329,70 @@ class ChangeRepository @Inject constructor(
 
     /** Whether change [id] can be undone, and whether the file changed since the agent left it. */
     suspend fun check(id: Long): UndoCheck = withContext(io) {
-        val row = dao.bySeq(id) ?: return@withContext UndoCheck(false, "This change is no longer tracked.")
+        val row = dao.bySeq(id) ?: return@withContext UndoCheck(false, UndoBlock.NOT_TRACKED)
         check(row)
     }
 
     /** [check] for every change of a turn that still stands: changed since if any file changed. */
     suspend fun checkTurn(conversationId: String, turnId: String): UndoCheck = withContext(io) {
         val rows = dao.turn(conversationId, turnId).filter { it.undoneAt == null }
-        if (rows.isEmpty()) return@withContext UndoCheck(false, "Nothing left to undo in this turn.")
+        if (rows.isEmpty()) return@withContext UndoCheck(false, UndoBlock.NOTHING_LEFT)
         val checks = rows.map { check(it) }
         UndoCheck(checks.any { it.changedSince }, checks.firstNotNullOfOrNull { it.blocked }.takeIf { checks.all { c -> c.blocked != null } })
     }
 
-    private fun check(row: FileChangeEntity): UndoCheck {
-        if (row.undoneAt != null) return UndoCheck(false, "Already undone.")
-        if (row.existedBefore && beforePayload(row.beforeTrashId) == null) {
-            if (ShellSnapshots.parseRef(row.beforeTrashId) != null) {
-                return UndoCheck(false, "The earlier version was in a command snapshot that is no longer kept (it expired or was cleared in Settings → Storage).")
-            }
-            return UndoCheck(false, "The earlier version is no longer in the workspace trash (it was restored or emptied).")
+    /** Never throws: a file that can't be looked at is a reason not to touch it ([UndoBlock.UNREADABLE]). */
+    private fun check(row: FileChangeEntity): UndoCheck = runCatching {
+        val blocked = when {
+            row.undoneAt != null -> UndoBlock.NOTHING_LEFT
+            row.existedBefore && beforePayload(row.beforeTrashId) == null ->
+                if (ShellSnapshots.parseRef(row.beforeTrashId) != null) UndoBlock.SNAPSHOT_GONE else UndoBlock.TRASH_GONE
+            workspace.leadsElsewhere(row.path) -> UndoBlock.UNREADABLE
+            else -> null
         }
-        return UndoCheck(changedSince(row))
-    }
+        UndoCheck(blocked == null && changedSince(row), blocked)
+    }.getOrElse { UndoCheck(false, UndoBlock.UNREADABLE) }
 
     /**
      * Undoes the changes [ids]: each path goes back to how it was before its turn changed it. What's
      * there now goes to the trash first, so the undo can be undone from Workspace → Trash. Later
-     * changes are undone first. Returns the paths put back; the chats that had read them must read
-     * them again ([FileReads.invalidate]).
+     * changes are undone first. Returns the paths put back, which the chats that had read them must read
+     * again ([FileReads.invalidate]), and the ones that couldn't be.
      */
-    suspend fun undo(ids: List<Long>): List<String> = withContext(io) {
+    suspend fun undo(ids: List<Long>): UndoOutcome = withContext(io) {
         lock.withLock { undoLocked(ids) }
     }
 
-    private suspend fun undoLocked(ids: List<Long>): List<String> {
+    private suspend fun undoLocked(ids: List<Long>): UndoOutcome {
         val rows = ids.mapNotNull { dao.bySeq(it) }.filter { it.undoneAt == null }.sortedByDescending { it.seq }
-        return rows.mapNotNull { row ->
-            if (check(row).blocked != null) return@mapNotNull null
-            val target = workspace.storedItem(row.path)
-            val shell = ShellSnapshots.parseRef(row.beforeTrashId)
-            if (row.existedBefore && shell != null) {
-                // A command's change: the snapshot's blob is copied back (other snapshots share it).
-                workspace.restoreCopy(row.path, beforePayload(row.beforeTrashId)!!, shell.second)
-            } else if (row.existedBefore) {
-                workspace.restore(row.beforeTrashId!!, allowRecovered = false)
-            } else if (target.exists) {
-                target.trash(TrashEntry.Reason.DELETED)
+        val restored = linkedSetOf<String>()
+        val failed = linkedSetOf<String>()
+        for (row in rows) {
+            // An older change of a path whose later one couldn't be undone stays too.
+            if (row.path in failed) continue
+            if (check(row).blocked == null && runCatching { putBack(row) }.isSuccess) {
+                dao.markUndone(row.seq, clock())
+                restored += row.path
+            } else {
+                failed += row.path
             }
-            dao.markUndone(row.seq, clock())
-            target.invalidate(reads)
-            row.path
-        }.distinct()
+        }
+        return UndoOutcome((restored - failed).toList(), failed.toList())
+    }
+
+    /** Puts [row]'s path back as it was before its turn, or throws and leaves it as it is. */
+    private fun putBack(row: FileChangeEntity) {
+        val target = workspace.storedItem(row.path)
+        val shell = ShellSnapshots.parseRef(row.beforeTrashId)
+        if (row.existedBefore && shell != null) {
+            // A command's change: the snapshot's blob is copied back (other snapshots share it).
+            workspace.restoreCopy(row.path, beforePayload(row.beforeTrashId)!!, shell.second)
+        } else if (row.existedBefore) {
+            workspace.restore(row.beforeTrashId!!, allowRecovered = false)
+        } else if (target.exists) {
+            target.trash(TrashEntry.Reason.DELETED)
+        }
+        target.invalidate(reads)
     }
 
     /**
@@ -373,20 +414,28 @@ class ChangeRepository @Inject constructor(
         lock.withLock {
             val groups = rewindGroups(conversationId, turnIds)
             val restore = groups.filter { it.first.state == RewindFile.State.RESTORE }
-            val restored = undoLocked(restore.flatMap { g -> g.second.map { it.seq } })
-            RewindOutcome(restored, groups.map { it.first }.filter { it.state != RewindFile.State.RESTORE })
+            val undone = undoLocked(restore.flatMap { g -> g.second.map { it.seq } })
+            // One that couldn't be put back after all is reported with the ones left as they are.
+            val files = groups.map { (file, _) -> if (file.path in undone.failed) file.copy(state = RewindFile.State.BLOCKED) else file }
+            RewindOutcome(undone.restored, files.filter { it.state != RewindFile.State.RESTORE })
         }
     }
 
     private suspend fun rewindGroups(conversationId: String, turnIds: List<String>): List<Pair<RewindFile, List<FileChangeEntity>>> {
         val rows = turnIds.distinct().flatMap { dao.turn(conversationId, it) }.filter { it.undoneAt == null }
+        val byCommandIn = rows.map { it.turnId }.distinct().associateWith { turn ->
+            history.forTurn(turn).filter { it.toolName == ShellSnapshots.TOOL }.mapTo(HashSet()) { it.path }
+        }
         return rows.groupBy { it.path }.map { (path, group) ->
             val newestFirst = group.sortedByDescending { it.seq }
             val newest = newestFirst.first()
             val oldest = newestFirst.last()
+            val checks = newestFirst.map { check(it) }
+            val blocked = checks.mapNotNull { it.blocked }
             val state = when {
-                newestFirst.any { check(it).blocked != null } -> RewindFile.State.GONE
-                changedSince(newest) -> RewindFile.State.CHANGED_SINCE
+                UndoBlock.UNREADABLE in blocked -> RewindFile.State.BLOCKED
+                blocked.isNotEmpty() -> RewindFile.State.GONE
+                checks.first().changedSince -> RewindFile.State.CHANGED_SINCE
                 else -> RewindFile.State.RESTORE
             }
             val kind = when {
@@ -396,14 +445,14 @@ class ChangeRepository @Inject constructor(
             }
             val byCommand = group.any { row ->
                 row.toolName == ShellSnapshots.TOOL || ShellSnapshots.parseRef(row.beforeTrashId) != null ||
-                    history.forTurn(row.turnId).any { it.path == path && it.toolName == ShellSnapshots.TOOL }
+                    path in byCommandIn.getValue(row.turnId)
             }
             RewindFile(path, kind, state, isDirectory = group.any { it.isDirectory }, byCommand = byCommand) to newestFirst
         }.sortedBy { it.first.path }
     }
 
     /** Undoes every change of [turnId] that still stands; see [undo]. */
-    suspend fun undoTurn(conversationId: String, turnId: String): List<String> =
+    suspend fun undoTurn(conversationId: String, turnId: String): UndoOutcome =
         undo(dao.turn(conversationId, turnId).filter { it.undoneAt == null }.map { it.seq })
 
     private fun changedSince(row: FileChangeEntity): Boolean {

@@ -18,7 +18,6 @@ import org.junit.After
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -70,12 +69,12 @@ class ChangeRepositoryTest {
 
         // Undo goes back to before the turn's first edit, and the chat must read the file again.
         reads.record("c", ws.resolve("a.txt"))
-        assertEquals(listOf("a.txt"), repo.undo(listOf(row.id)))
+        assertEquals(UndoOutcome(restored = listOf("a.txt")), repo.undo(listOf(row.id)))
         assertEquals("one\ntwo\n", ws.resolve("a.txt").readText())
         assertEquals(FileReads.State.REVERTED, reads.state("c", ws.resolve("a.txt")))
         assertTrue(changes().single().undone)
         // A second undo does nothing.
-        assertEquals(emptyList(), repo.undo(listOf(row.id)))
+        assertEquals(UndoOutcome(), repo.undo(listOf(row.id)))
     }
 
     @Test
@@ -144,9 +143,72 @@ class ChangeRepositoryTest {
         assertTrue(row.canUndo)
         ws.trashEntries().forEach { ws.purgeTrash(it.id) }
         assertFalse(changes().single().canUndo)
-        assertNotNull(repo.check(row.id).blocked)
-        assertEquals(emptyList(), repo.undo(listOf(row.id)))
+        assertEquals(UndoBlock.TRASH_GONE, repo.check(row.id).blocked)
+        assertEquals(UndoOutcome(failed = listOf("a.txt")), repo.undo(listOf(row.id)))
         assertEquals("v1\n", ws.resolve("a.txt").readText())
+    }
+
+    /** A turn that changed good.txt, [path] and new.txt, in that order. */
+    private suspend fun turnWith(path: String) {
+        chat("c")
+        listOf("good.txt", path).forEach { ws.resolve(it).apply { parentFile?.mkdirs() }.writeText("v0\n") }
+        edit("good.txt", "v1\n", "t1")
+        edit(path, "v1\n", "t1")
+        edit("new.txt", "v1\n", "t1")
+    }
+
+    /** Undo all leaves [path] and says so; the turn's other files go back. */
+    private suspend fun assertOnlyThisStays(path: String) {
+        assertEquals(UndoBlock.UNREADABLE, repo.check(changes().single { it.path == path }.id).blocked)
+        // The turn can still be undone: not every file is in the way.
+        assertNull(repo.checkTurn("c", "t1").blocked)
+        val outcome = repo.undoTurn("c", "t1")
+        assertEquals(setOf("good.txt", "new.txt"), outcome.restored.toSet())
+        assertEquals(listOf(path), outcome.failed)
+        assertEquals("v0\n", ws.resolve("good.txt").readText())
+        assertFalse(ws.resolve("new.txt").exists())
+        assertEquals(listOf(path), changes().filterNot { it.undone }.map { it.path })
+    }
+
+    @Test
+    fun `a file that can't be read stays, and the turn's others go back`() = runTest {
+        turnWith("locked.txt")
+        val locked = ws.resolve("locked.txt")
+        org.junit.Assume.assumeTrue(locked.setReadable(false) && !locked.canRead())
+        assertOnlyThisStays("locked.txt")
+        locked.setReadable(true)
+        assertEquals("v1\n", locked.readText())
+    }
+
+    @Test
+    fun `a path that is a link now stays, wherever the link leads`() = runTest {
+        val outside = File(base, "outside.txt").apply { writeText("v1\n") }
+        turnWith("a.txt")
+        val inside = ws.resolve("other.txt").apply { writeText("v1\n") }
+        val link = ws.resolve("a.txt").toPath()
+        for (target in listOf(File(base, "nowhere"), outside, inside)) {
+            Files.delete(link)
+            Files.createSymbolicLink(link, target.toPath())
+            assertEquals(UndoBlock.UNREADABLE, repo.check(changes().single { it.path == "a.txt" }.id).blocked, target.name)
+        }
+        assertOnlyThisStays("a.txt")
+        assertEquals("v1\n", outside.readText())
+        assertEquals("v1\n", inside.readText())
+        assertTrue(Files.isSymbolicLink(link))
+    }
+
+    @Test
+    fun `an undo that fails on the way leaves the file as it was, and the turn's others go back`() = runTest {
+        turnWith("dir/a.txt")
+        // The folder it was in is a file now, so there's nowhere to put it.
+        ws.resolve("dir").deleteRecursively()
+        ws.resolve("dir").writeText("mine\n")
+        val outcome = repo.undoTurn("c", "t1")
+        assertEquals(listOf("dir/a.txt"), outcome.failed)
+        assertEquals(setOf("good.txt", "new.txt"), outcome.restored.toSet())
+        assertEquals("mine\n", ws.resolve("dir").readText())
+        // Its earlier version is still there to put back by hand.
+        assertTrue(changes().single { it.path == "dir/a.txt" }.canUndo)
     }
 
     @Test

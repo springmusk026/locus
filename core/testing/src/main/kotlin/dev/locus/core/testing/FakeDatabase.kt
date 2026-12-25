@@ -375,8 +375,10 @@ class FakeDatabase : LocusDaos {
         }
         // EXTERNAL_EMPTY_IDS: no item of type "user" or "handoff" in the transcript's items (JSON1 in the real query).
         override fun observeEmptyIds() = select { t -> t.externalChats.values.filterNot { hasUserItem(it.transcript) }.map { it.conversationId } }
-        override suspend fun searchText(lowered: String, limit: Int) =
-            tables.value.externalChats.values.filter { lowered in it.transcript.lowercase() }.sortedByDescending { it.updatedAt }.take(limit).map { it.conversationId }
+        // EXTERNAL_SEARCH_TEXT: SQLite's lower() changes ASCII letters only, and text outside ASCII always passes.
+        override suspend fun searchText(folded: String) = tables.value.externalChats.values
+            .filter { chat -> chat.transcript.any { it.code > 127 } || folded in chat.transcript.lowercase() }
+            .sortedByDescending { it.updatedAt }.map { it.conversationId }
     }
 
     override val messageDao: MessageDao = object : MessageDao {
@@ -853,6 +855,6 @@ class FakeDatabase : LocusDaos {
         private fun hasUserItem(transcript: String): Boolean = runCatching {
             val items = kotlinx.serialization.json.Json.parseToJsonElement(transcript).jsonObject["items"]?.jsonArray.orEmpty()
             items.any { (it as? kotlinx.serialization.json.JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull in setOf("user", "handoff") }
-        }.getOrDefault(false)
+        }.getOrDefault(true)
     }
 }

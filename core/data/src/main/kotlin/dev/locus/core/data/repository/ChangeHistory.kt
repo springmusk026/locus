@@ -63,13 +63,12 @@ class ChangeHistory(private val dir: File?) {
         return runCatching { json.decodeFromString(serializer, file.readText()) }.getOrDefault(emptyList())
     }
 
-    /** Adds [edit] to [turnId]'s history, keeping the caps. */
-    fun append(turnId: String, edit: FileEdit) {
-        val edits = forTurn(turnId)
-        if (edits.size >= MAX_EDITS_PER_TURN) return
+    /** Adds [edit] to [turnId]'s history ([edits], when the caller has just read it), keeping the caps; returns it as it is now. */
+    fun append(turnId: String, edit: FileEdit, edits: List<FileEdit> = forTurn(turnId)): List<FileEdit> {
+        if (edits.size >= MAX_EDITS_PER_TURN) return edits
         val used = edits.sumOf { it.diff?.length ?: 0 }
         val kept = edit.diff?.takeIf { it.length <= MAX_EDIT_CHARS && used + it.length <= MAX_TURN_CHARS }
-        write(turnId, edits + edit.copy(diff = kept))
+        return (edits + edit.copy(diff = kept)).also { write(turnId, it) }
     }
 
     /** Forgets [path]'s edits in [turnId] (its change was undone and starts afresh, or no longer stands). */

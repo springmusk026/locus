@@ -151,4 +151,12 @@ class WorkspaceTrashCrashTest {
         assertEquals("precious", File(ws.base, restoredTo).readText())
         assertTrue(ws.trashEntries().isEmpty())
     }
+
+    @Test
+    fun `putting a copy back that fails leaves what was there, and nothing in the trash`() {
+        val file = note()
+        assertFailsWith<IOException> { ws.restoreCopy("notes/a.md", File(base, "no-such-copy"), 0b110_100_100) }
+        assertEquals("precious", file.readText())
+        assertTrue(ws.trashEntries().isEmpty())
+    }
 }

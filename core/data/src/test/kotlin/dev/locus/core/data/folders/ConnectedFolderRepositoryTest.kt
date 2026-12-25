@@ -73,7 +73,7 @@ class ConnectedFolderRepositoryTest {
         assertEquals("--- a/folders/vault/daily.md\n+++ b/folders/vault/daily.md\n@@ -1 +1 @@\n-one\n+two\n", edited.diff)
         assertEquals(TrackedChange.Kind.CREATED, rows.single { it.path == "folders/vault/new.md" }.kind)
 
-        assertEquals(setOf("folders/vault/daily.md", "folders/vault/new.md"), changes.undoTurn("c", "t1").toSet())
+        assertEquals(setOf("folders/vault/daily.md", "folders/vault/new.md"), changes.undoTurn("c", "t1").restored.toSet())
         assertEquals("one\n", File(vault, "daily.md").readText())
         assertFalse(File(vault, "new.md").exists())
         // The chat read the file before the undo, so it must read it again.

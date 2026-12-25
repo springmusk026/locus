@@ -109,7 +109,7 @@ fun ExternalChatRoute(
     val voice = rememberAgentVoice(startVoice)
     val voiceSettings by voiceSettingsViewModel.voice.collectAsStateWithLifecycle()
     val actions = remember(viewModel) { externalActions(viewModel, onBack, onOpenTerminal, onOpenLinux, onOpenWorkspaceFile, onOpenChat, onSwitchChat) }
-    AgentReplyReports(chatId, deleteFailed = viewModel.deleteFailed, refused = viewModel.refused, onRefusedDismiss = viewModel::refusedShown) {
+    AgentReplyReports(chatId, deleteFailed = viewModel.deleteFailed, undoProblems = viewModel.undoProblems, refused = viewModel.refused, onRefusedDismiss = viewModel::refusedShown) {
     CompositionLocalProvider(LocalOpenWorkspaceFile provides { path -> onOpenWorkspaceFile(path, null) }) {
     AgentVoiceOver(voice, state, header?.spec?.name, actions, voiceSettings, onSend = viewModel::sendSpoken) {
         ExternalChatScreen(
@@ -167,6 +167,8 @@ private fun AgentReplyReports(
     chatId: String,
     /** A delete from this screen that failed ([ExternalChatViewModel.deleteFailed]), said here too. */
     deleteFailed: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow(),
+    /** Undos that couldn't put everything back ([ExternalChatViewModel.undoProblems]). */
+    undoProblems: kotlinx.coroutines.flow.Flow<dev.locus.core.data.repository.UndoOutcome> = kotlinx.coroutines.flow.emptyFlow(),
     /** An earlier session refused ([ExternalChatViewModel.refused]), said once; [onRefusedDismiss] clears it. */
     refused: kotlinx.coroutines.flow.StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false),
     onRefusedDismiss: () -> Unit = {},
@@ -174,6 +176,7 @@ private fun AgentReplyReports(
     content: @Composable () -> Unit,
 ) {
     DeleteFailedMessage(deleteFailed)
+    dev.locus.feature.chat.UndoProblems(undoProblems, dev.locus.core.designsystem.Locus.feedback)
     OpenRefusedMessage(refused, onRefusedDismiss)
     val hiddenReplies by reports.hidden.collectAsStateWithLifecycle()
     val reportSheet by reports.sheet.collectAsStateWithLifecycle()

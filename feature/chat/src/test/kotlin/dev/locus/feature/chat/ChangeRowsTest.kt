@@ -109,4 +109,13 @@ class ChangeRowsTest {
         assertFalse(collapsible(4))
         assertTrue(collapsible(5))
     }
+
+    @Test
+    fun `an undo that left something says how much went back and how much didn't`() {
+        fun said(vararg failed: String, restored: List<String> = emptyList()) =
+            undoProblemText(testResources, dev.locus.core.data.repository.UndoOutcome(restored, failed.toList()))
+        assertEquals("1 file put back. 1 change couldn't be undone and still stands.", said("a", restored = listOf("b")))
+        assertEquals("2 changes couldn't be undone and still stand.", said("a", "b"))
+        assertEquals("The undo didn't run, so nothing was put back. Try again.", said())
+    }
 }

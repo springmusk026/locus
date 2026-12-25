@@ -297,6 +297,13 @@ class Workspace(
     }
 
     /**
+     * Whether [path], as change records store it, now goes through a link in the workspace. Records name real files,
+     * so a link on the way was put there since, and what it leads to isn't the file the record is about.
+     */
+    fun leadsElsewhere(path: String): Boolean =
+        connected?.storedTarget(path) == null && stored(resolveStored(path)) != path.trim().removePrefix("/")
+
+    /**
      * Puts a trashed item back. If something now occupies its path, that is trashed first. An entry rebuilt
      * from a kept payload ([trashEntries]) goes back to `recovered/<id>`; [allowRecovered] false (undo, which
      * must put the file back where it was) refuses one instead.
@@ -310,13 +317,35 @@ class Workspace(
             FileTrees.delete(entryDir)
             return entry.originalPath
         }
-        val target = resolveStored(entry.originalPath)
-        if (target.exists()) trash(target, TrashEntry.Reason.MOVED_OVER)
-        target.parentFile?.mkdirs()
         val payload = File(entryDir, PAYLOAD)
-        if (!payload.renameTo(target)) FileTrees.copy(payload, target, overwrite = true)
+        replacing(entry.originalPath) { target ->
+            target.parentFile?.mkdirs()
+            if (!payload.renameTo(target)) FileTrees.copy(payload, target, overwrite = true)
+        }
         FileTrees.delete(entryDir)
         return entry.originalPath
+    }
+
+    /**
+     * Runs [place], which puts something at [storedPath]. What is there now goes to the trash first; if [place]
+     * fails it comes back from there, so a restore that fails leaves the path as it was.
+     */
+    private fun replacing(storedPath: String, place: (File) -> Unit) {
+        val target = resolveStored(storedPath)
+        val displaced = if (FileTrees.exists(target)) trash(target, TrashEntry.Reason.MOVED_OVER) else null
+        try {
+            place(target)
+        } catch (e: Exception) {
+            // Only while the path still leads where it did: never through a link put there meanwhile.
+            if (runCatching { resolveStored(storedPath) }.getOrNull() == target) {
+                FileTrees.delete(target)
+                if (displaced != null) {
+                    val kept = File(trashDir, displaced.id)
+                    if (File(kept, PAYLOAD).renameTo(target)) FileTrees.delete(kept)
+                }
+            }
+            throw e
+        }
     }
 
     private fun restorable(entryDir: File, allowRecovered: Boolean): TrashEntry {
@@ -334,10 +363,10 @@ class Workspace(
      * following a link ([NoFollowFiles]).
      */
     fun restoreCopy(originalPath: String, payload: File, mode: Int) {
-        val target = resolveStored(originalPath)
-        if (FileTrees.exists(target)) trash(target, TrashEntry.Reason.MOVED_OVER)
-        write(target) { out -> java.nio.file.Files.newInputStream(payload.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS).use { it.copyTo(out) } }
-        ShellSnapshots.setMode(target.toPath(), mode)
+        replacing(originalPath) { target ->
+            write(target) { out -> java.nio.file.Files.newInputStream(payload.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS).use { it.copyTo(out) } }
+            ShellSnapshots.setMode(target.toPath(), mode)
+        }
     }
 
     /**

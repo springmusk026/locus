@@ -28,6 +28,8 @@ import dev.locus.core.model.Conversation
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.Role
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -35,6 +37,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.util.UUID
@@ -616,8 +619,10 @@ class ConversationRepository @Inject constructor(
         if (dao == null || longest == null) return hits
         val found = hits.mapTo(HashSet()) { it.conversation.id }
         val chats = listed.first().associateBy { it.id }
-        val byTranscript = dao.searchText(longest.lowercase(java.util.Locale.ROOT), TRANSCRIPT_CANDIDATES)
-            .mapNotNull { id ->
+        // Reading and decoding transcripts takes a while in a long list: off the caller's thread, and stopped with the search.
+        val byTranscript = withContext(Dispatchers.Default) {
+            dao.searchText(dev.locus.core.data.search.SearchQuery.fold(longest)).mapNotNull { id ->
+                ensureActive()
                 val chat = chats[id]?.takeIf { id !in found } ?: return@mapNotNull null
                 // One that can't be read whole or decoded is left out, not shown as empty.
                 val row = runCatching { dao.load(id) }.onFailure { if (it !is IllegalStateException) throw it }.getOrNull() ?: return@mapNotNull null
@@ -625,6 +630,7 @@ class ConversationRepository @Inject constructor(
                 if (!parsed.matchesTitle(transcriptText(items))) return@mapNotNull null
                 ChatSearchHit(chat, dev.locus.core.data.search.TranscriptSnippet.find(items, parsed, chat.updatedAt, snippetTokens.coerceIn(1, 64)))
             }
+        }
         return (hits + byTranscript).sortedByDescending { it.at }.take(limit)
     }
 
@@ -811,9 +817,6 @@ class ConversationRepository @Inject constructor(
         }
 
         private const val FORK_TITLE_MAX = 40
-
-        /** Agent chats whose transcript has a search's longest word, looked at further by [searchListed]. */
-        private const val TRANSCRIPT_CANDIDATES = 200
 
         const val FORK_SUFFIX = " (fork)"
 

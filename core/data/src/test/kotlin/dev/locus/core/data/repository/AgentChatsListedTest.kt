@@ -119,6 +119,22 @@ class AgentChatsListedTest {
     }
 
     @Test
+    fun `the user's search finds an agent chat with or without accents, in any case`() = runTest {
+        val g = graph()
+        val french = g.agentChat("One", said = "Book a café near Über's office")
+        val russian = g.agentChat("Two", said = "Привет, проверь сборку")
+        val plain = g.agentChat("Three", said = "Book a cafe")
+        suspend fun found(query: String) = g.conversations.searchListed(query).map { it.conversation.id }.toSet()
+
+        assertEquals(setOf(french, plain), found("cafe"))
+        assertEquals(setOf(french, plain), found("Café"))
+        assertEquals(setOf(french), found("über"))
+        assertEquals(setOf(french), found("UBER"))
+        assertEquals(setOf(russian), found("привет"))
+        assertEquals(emptySet(), found("tea"))
+    }
+
+    @Test
     fun `the user's search finds an agent chat by its words, not by the JSON around them`() = runTest {
         val g = graph()
         val own = g.ownChat("Plan a trip to Lisbon", "Lisbon trip")

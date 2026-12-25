@@ -573,11 +573,13 @@ class ExternalChatViewModel @AssistedInject constructor(
     )
 
     private fun undo(ids: List<Long> = emptyList(), turnId: String? = null) {
-        viewModelScope.launch {
-            val paths = runCatching { if (turnId != null) changes.undoTurn(chatId, turnId) else changes.undo(ids) }.getOrDefault(emptyList())
-            undone += paths
-        }
+        viewModelScope.launch { changeUndo.run(ids, turnId) }
     }
+
+    private val changeUndo = dev.locus.feature.chat.ChangeUndo(changes, chatId) { undone += it }
+
+    /** Undos that couldn't put everything back, for the screen to say. */
+    val undoProblems: kotlinx.coroutines.flow.Flow<dev.locus.core.data.repository.UndoOutcome> = changeUndo.problems
 
     /**
      * Gives this chat back to Locus (it was a Locus chat, and nothing was sent to the agent): the agent stops, and the
