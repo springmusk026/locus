@@ -977,6 +977,7 @@
     <string name="settings_models_name">Name</string>
     <string name="settings_models_base_url">Base URL</string>
     <string name="settings_models_address_changed">This address was changed outside Locus. Check it: Locus won\'t send your key until you save.</string>
+    <string name="settings_models_address_changed_no_key">This address was changed outside Locus. Check it: Locus won\'t contact it until you save.</string>
     <string name="settings_models_api_key_saved">API key (saved — type to replace)</string>
     <string name="settings_models_api_key">API key</string>
     <string name="settings_models_backup_keys_saved">Backup keys (saved — type to replace)</string>
@@ -1029,6 +1030,7 @@
     <string name="settings_models_load_failed_unknown">Couldn\'t load models. Check the address and the key.</string>
     <string name="settings_models_load">Load models</string>
     <string name="settings_models_load_note">Finish the address first. Locus contacts it, with your key, when you tap Load models or Save.</string>
+    <string name="settings_models_load_note_no_key">Finish the address first. Locus contacts it when you tap Load models or Save.</string>
     <string name="settings_models_model">Model</string>
     <string name="settings_models_loading">Loading models…</string>
     <string name="settings_models_pick">Pick or type a model ID</string>

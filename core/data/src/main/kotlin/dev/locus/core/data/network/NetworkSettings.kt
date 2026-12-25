@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.datastore.core.DataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.datastore.VaultState
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.HeaderRules
 import dev.locus.core.model.NetworkDefaults
@@ -128,13 +129,20 @@ class NetworkSettingsRepository @Inject constructor(
 
     val saved: Flow<SavedNetworkSecrets> = secrets.names.map(SavedNetworkSecrets::from)
 
-    /** [credentials]: null keeps the saved ones, two empty strings remove them. */
+    /**
+     * [credentials]: null keeps the saved ones, two empty strings remove them. With credentials to write or remove and
+     * the vault closed, it throws and nothing is changed.
+     */
     suspend fun setDefaultProxy(proxy: ProxyConfig?, credentials: Pair<String, String>?) {
         val clean = proxy?.copy(host = proxy.host.trim())?.takeIf { it.isValid }
+        val signsIn = clean?.hasCredentials == true
+        val hadCredentials = defaults.first().proxy?.hasCredentials == true
+        if (if (signsIn) credentials != null else hadCredentials) secrets.requireOpen()
         store.updateData { it.copy(network = it.network.copy(proxy = clean)) }
         val key = SecretStore.proxyCredentials(SecretStore.DEFAULT_PROXY_SCOPE)
         when {
-            clean == null || !clean.hasCredentials -> secrets.put(key, null)
+            // Nothing was saved with a proxy that had no sign-in, so a closed vault doesn't stop that save.
+            !signsIn -> if (secrets.openVault() == VaultState.Ready) secrets.put(key, null)
             credentials != null -> secrets.put(
                 key,
                 credentials.takeUnless { it.first.isEmpty() && it.second.isEmpty() }?.let { ProviderHttpClients.writeProxyCredentials(it.first, it.second) },

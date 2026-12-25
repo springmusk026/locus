@@ -710,6 +710,8 @@ fun LocusSheet(
      * discard it ([DiscardChangesSheet]), instead of closing at once. The sheet's own buttons aren't affected.
      */
     unsavedChanges: Boolean = false,
+    /** Why the [action] (or a removal) didn't work: under the header, above the scrolling content, so it is seen wherever the content is. */
+    problem: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // The sheet is a window of its own: a secret field in it ([SecretContent]) makes this window secure.
@@ -761,6 +763,7 @@ fun LocusSheet(
                     ) { Text(action) }
                 }
             }
+            if (problem != null) SheetProblem(problem)
             CompositionLocalProvider(LocalSectionInset provides 0.dp) {
                 Column(
                     Modifier.fillMaxWidth().weight(1f, fill = false).then(if (scrollable) Modifier.verticalScrollCompat() else Modifier)
@@ -806,6 +809,19 @@ internal class SheetClosing(
         unsaved.value -> { asking.value = true; false }
         else -> true
     }
+}
+
+/** [LocusSheet]'s problem line, read out when it appears; a long one (a server's own words) scrolls instead of taking the form's room. */
+@Composable
+private fun SheetProblem(text: String) {
+    Text(
+        text,
+        Modifier.fillMaxWidth().padding(start = Spacing.xl, end = Spacing.xl, bottom = Spacing.sm)
+            .heightIn(max = Sizes.sheetProblem * androidx.compose.ui.platform.LocalDensity.current.fontScale).verticalScrollCompat()
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        color = Locus.colors.onCriticalContainer,
+        style = LocusType.supporting,
+    )
 }
 
 /** A sheet's title and subtitle, with its [action] beside them while the title keeps most of the width, under them otherwise. */

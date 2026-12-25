@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
@@ -19,7 +20,10 @@ import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.designsystem.LocusTheme
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.model.ApiFormat
+import dev.locus.core.model.NetworkDefaults
 import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.ProxyConfig
+import dev.locus.core.model.ProxyType
 import dev.locus.core.model.SiteLogin
 import dev.locus.core.model.SshHost
 import org.junit.After
@@ -110,20 +114,85 @@ class KeyDestinationTest {
     }
 
     @Test
-    fun `a provider that can't be saved keeps its editor open and says why`() {
-        show {
-            ModelsSettings(
-                SettingsUiState(loading = false, providers = listOf(ProviderRow(openAi, hasKey = true, isDefault = true))),
-                onBack = {}, onSaveProvider = { _, _, _, _, done -> done(UiText.Plain("Keys are closed")) }, onDeleteProvider = {}, onSetDefault = {},
-                onModelAction = { _, _ -> }, onListModels = { _, _, _ -> },
-            )
-        }
+    fun `an address changed outside Locus offers no Load models, and says a save comes first`() {
+        val asked = mutableListOf<String>()
+        show { Models(openAi.copy(addressUnconfirmed = true), onListModels = { asked += it.baseUrl }) }
+        compose.onNodeWithText("OpenAI").performClick()
+        pastTheTypingPause()
+        compose.onNodeWithText(text(R.string.settings_models_address_changed)).assertExists()
+        compose.onNodeWithText(text(R.string.settings_models_load)).assertDoesNotExist()
+        field(R.string.settings_models_base_url).performTextReplacement("https://api.example.com/v1")
+        pastTheTypingPause()
+        compose.onNodeWithText(text(R.string.settings_models_load)).assertDoesNotExist()
+        assertTrue(asked.isEmpty())
+    }
+
+    @Test
+    fun `the note under Load models mentions a key only for a provider that has one`() {
+        val home = ProviderConfig("o", "Ollama", ApiFormat.OPENAI_CHAT, "http://localhost:11434/v1", "llama", requiresKey = false)
+        show { Models(home) }
+        compose.onNodeWithText("Ollama").performClick()
+        compose.waitForIdle()
+        field(R.string.settings_models_base_url).performTextReplacement("http://192.168.1.20:11434/v1")
+        pastTheTypingPause()
+        compose.onNodeWithText(text(R.string.settings_models_load_note_no_key)).assertExists()
+        compose.onNodeWithText(text(R.string.settings_models_load_note)).assertDoesNotExist()
+    }
+
+    /** Settings → Models with one saved provider. */
+    @Composable
+    private fun Models(provider: ProviderConfig, onSave: (SaveResult) -> Unit = {}, onListModels: (ProviderConfig) -> Unit = {}) = ModelsSettings(
+        SettingsUiState(loading = false, providers = listOf(ProviderRow(provider, hasKey = provider.requiresKey, isDefault = true))),
+        onBack = {}, onSaveProvider = { _, _, _, _, done -> onSave(done) }, onDeleteProvider = {}, onSetDefault = {},
+        onModelAction = { _, _ -> }, onListModels = { config, _, _ -> onListModels(config) },
+    )
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun `a provider that can't be saved keeps its editor open and says why on screen`() {
+        show { Models(openAi, onSave = { done -> done(UiText.Plain("Keys are closed")) }) }
         compose.onNodeWithText("OpenAI").performClick()
         compose.waitForIdle()
         compose.onNodeWithText(text(R.string.settings_models_save)).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Keys are closed").assertExists()
+        compose.onNodeWithText("Keys are closed").assertIsDisplayed()
         field(R.string.settings_models_base_url).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun `a machine that can't be saved keeps its editor open and says why on screen`() {
+        val saved = SshHost("h", "box", "10.0.0.5", 22, "me", fingerprint = "SHA256:abc")
+        show {
+            SshSettings(SettingsUiState(loading = false, sshHosts = listOf(saved)), onBack = {}, onProbe = { _, _, _ -> }, onSaveSsh = { _, _, _, _, done -> done(UiText.Plain("Keys are closed")) }, onDeleteSsh = {})
+        }
+        compose.onNodeWithText("box").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(text(R.string.settings_ssh_trust_and_save)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Keys are closed").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun `the default proxy's form stays open until it's saved`() {
+        val answers = ArrayDeque(listOf(UiText.Plain("Keys are closed"), null))
+        val proxy = ProxyConfig(ProxyType.HTTP, "proxy.corp", 3128)
+        show {
+            NetworkSettings(
+                NetworkUiState(NetworkDefaults(proxy = proxy)), onBack = {}, onImport = {}, onDismissMessage = {},
+                onSetProxy = { _, _, done -> done(answers.removeFirst()) }, onSetTrustedByAll = { _, _ -> }, onRemove = {},
+            )
+        }
+        compose.onNodeWithText("proxy.corp", substring = true).performClick()
+        compose.waitForIdle()
+        fun save() = compose.onNodeWithText(text(R.string.settings_network_save)).performClick()
+        save()
+        compose.onNodeWithText("Keys are closed").assertIsDisplayed()
+        save()
+        compose.waitForIdle()
+        compose.onNodeWithText("Keys are closed").assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.settings_network_save)).assertDoesNotExist()
     }
 
     @Test

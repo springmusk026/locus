@@ -297,6 +297,7 @@ private fun IntegrationKeySheet(
         onDismiss = onDismiss,
         action = stringResource(R.string.settings_integrations_save),
         actionEnabled = value.isNotBlank() && problem == null,
+        problem = error?.asString(),
         onAction = { error = null; onSave(value) { error = it } },
     ) {
         SupportingText(integration.descriptionText(res))
@@ -314,7 +315,6 @@ private fun IntegrationKeySheet(
             TextButton(onClick = { uriHandler.openUri(integration.signupUrl) }) { Text(integration.linkLabelText(res)) }
             if (hasKey) TextButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.settings_integrations_remove_key), color = Locus.colors.critical) }
         }
-        SaveError(error)
     }
     if (confirmRemove) {
         ConfirmSheet(

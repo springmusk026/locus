@@ -1,6 +1,7 @@
 package dev.locus.feature.tasks
 
 import dev.locus.core.data.device.restore
+import dev.locus.core.data.auth.VaultTexts
 import dev.locus.core.data.di.IoDispatcher
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -99,6 +100,9 @@ sealed interface TaskEvent {
      */
     data class TestSent(val title: String, val decision: TriggerDecision?, val reason: String?, val mismatch: TriggerMismatch? = null) : TaskEvent
 
+    /** The task sheet's task is saved: the sheet closes. A save that failed is in [TasksViewModel.saving] instead. */
+    data object Saved : TaskEvent
+
     /** A change didn't save. */
     data class Failed(val message: UiText) : TaskEvent
 
@@ -111,6 +115,9 @@ sealed interface TaskEvent {
     /** A one-off reminder still to come was cancelled: the message offers Undo, which puts [reminder] back. */
     data class ReminderCancelled(val reminder: dev.locus.core.model.Reminder) : TaskEvent
 }
+
+/** The task sheet's save: under way ([running]), or why the last one failed ([problem]). */
+data class TaskSaving(val running: Boolean = false, val problem: UiText? = null)
 
 /** How a task starts. */
 enum class StartMode { SCHEDULE, EVENT }
@@ -407,6 +414,14 @@ class TasksViewModel @Inject constructor(
     /** One-shot messages for the screen to show ([TaskEvent]). */
     val eventFlow: Flow<TaskEvent> = events.receiveAsFlow()
 
+    private val _saving = MutableStateFlow(TaskSaving())
+
+    /** Where the open task sheet's save ([create], [update]) stands; kept here, so it outlives a rotation. */
+    val saving: StateFlow<TaskSaving> = _saving.asStateFlow()
+
+    /** The sheet closed, or shows another task: the last problem isn't about it. */
+    fun clearSaveProblem() = _saving.update { it.copy(problem = null) }
+
     /** Tasks whose Run now this screen is following to its end. */
     private val following = MutableStateFlow<Set<String>>(emptySet())
 
@@ -493,11 +508,11 @@ class TasksViewModel @Inject constructor(
      * Creates the task [draft] describes. [origin]: the chat it was filled in from; when that was a task_draft card,
      * the card is marked saved once the task exists (a chat deleted meanwhile only leaves an unread mark).
      */
-    fun create(draft: TaskDraft, origin: dev.locus.core.data.tasks.TaskOrigin? = null) = mutate(UiText.Res(R.string.tasks_failure_create)) {
+    fun create(draft: TaskDraft, origin: dev.locus.core.data.tasks.TaskOrigin? = null) = save(UiText.Res(R.string.tasks_failure_create)) {
         val trigger = draft.toTrigger
         val delay = if (trigger == null) draft.firstRunAt?.let { delayUntil(it, draft.intervalMinutes, ZonedDateTime.now(zone())) } ?: 0 else 0
         val id = repository.create(draft.title, draft.prompt, draft.intervalMinutes, draft.conditions, trigger, draft.tokenToSave?.ifEmpty { null }, delay, draft.firstRunAt.takeIf { trigger == null }, draft.keepRuns, draft.notify)
-        val callId = origin?.callId ?: return@mutate
+        val callId = origin?.callId ?: return@save
         // The task exists either way: a mark that can't be written only leaves the card waiting. The marks file is read off Main.
         try {
             withContext(io) { draftMarks?.saved(origin.conversationId, callId, id) }
@@ -508,7 +523,7 @@ class TasksViewModel @Inject constructor(
         }
     }
 
-    fun update(id: String, draft: TaskDraft) = mutate(UiText.Res(R.string.tasks_failure_save)) {
+    fun update(id: String, draft: TaskDraft) = save(UiText.Res(R.string.tasks_failure_save)) {
         // The time of day as the sheet has it: the repository moves the task only when it differs from the one it runs at.
         check(repository.update(id, draft.title, draft.prompt, draft.intervalMinutes, draft.conditions, draft.toTrigger, draft.tokenToSave, draft.firstRunAt, draft.keepRuns, draft.notify)) { "gone" }
     }
@@ -605,16 +620,30 @@ class TasksViewModel @Inject constructor(
             ) { items, deliveries -> TasksUiState.Ready(items.map { it.copy(delivery = deliveries[it.task.id]) }) }
         }
 
+    /** The task sheet's save: [TaskEvent.Saved] when it's done, else why not in [saving]. One at a time, so a second tap adds no second task. */
+    private fun save(failure: UiText, block: suspend () -> Unit) = viewModelScope.launch {
+        if (_saving.value.running) return@launch
+        _saving.value = TaskSaving(running = true)
+        val problem = problemOf(failure, localized = false, block)
+        if (problem == null) events.send(TaskEvent.Saved)
+        _saving.value = TaskSaving(problem = problem)
+    }
+
     /** [localized]: show [failure] even for a refusal, whose own message is English for the model. */
     private fun mutate(failure: UiText, localized: Boolean = false, block: suspend () -> Unit) = viewModelScope.launch {
-        try {
-            block()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: IllegalArgumentException) {
-            events.send(TaskEvent.Failed(e.message?.takeUnless { localized }?.let(UiText::Plain) ?: failure))
-        } catch (_: Exception) {
-            events.send(TaskEvent.Failed(failure))
-        }
+        problemOf(failure, localized, block)?.let { events.send(TaskEvent.Failed(it)) }
     }
+}
+
+/** Runs [block]: null when it's done, else what to say: a refusal's own words (unless [localized]), why the saved keys can't be opened, or [failure]. */
+@Suppress("TooGenericExceptionCaught")
+private suspend fun problemOf(failure: UiText, localized: Boolean, block: suspend () -> Unit): UiText? = try {
+    block()
+    null
+} catch (e: CancellationException) {
+    throw e
+} catch (e: IllegalArgumentException) {
+    e.message?.takeUnless { localized }?.let(UiText::Plain) ?: failure
+} catch (e: Exception) {
+    VaultTexts.resourceOf(e)?.let { UiText.Res(it) } ?: failure
 }

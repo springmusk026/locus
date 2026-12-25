@@ -44,6 +44,7 @@ import dev.locus.core.ui.SshAddressFields
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.UiText
+import dev.locus.core.designsystem.asString
 import androidx.compose.runtime.saveable.listSaver
 import dev.locus.core.ui.sshEditorSave
 import dev.locus.core.ui.sshHostSubtitle
@@ -156,6 +157,7 @@ private fun SshHostEditor(
         action = stringResource(R.string.settings_ssh_trust_and_save),
         actionEnabled = alias.isNotBlank() && !aliasTaken && host.isNotBlank() && user.isNotBlank() && fingerprint.isNotBlank() &&
             sshSecretReady(method, initial.authMethod, isNew, privateKey, password),
+        problem = saveError?.asString(),
         onAction = {
             val saved = initial.copy(alias = alias.trim(), host = host, port = port.toIntOrNull() ?: 22, user = user, auth = method.id, fingerprint = fingerprint)
             val save = sshEditorSave(saved, privateKey, password, passphrase)
@@ -207,7 +209,6 @@ private fun SshHostEditor(
             probeError?.let { Text(it, color = Locus.colors.critical, style = LocusType.supporting) }
         }
         if (!isNew) CriticalOutlinedButton(stringResource(R.string.settings_ssh_remove), onClick = { confirmRemove = true })
-        SaveError(saveError)
     }
     // Removing deletes the saved key or password and the trusted host key with it, which can't be undone.
     if (confirmRemove) {

@@ -993,6 +993,7 @@
     <string name="settings_models_name">Nombre</string>
     <string name="settings_models_base_url">URL base</string>
     <string name="settings_models_address_changed">Esta dirección se cambió fuera de Locus. Revísala: Locus no enviará tu clave hasta que guardes.</string>
+    <string name="settings_models_address_changed_no_key">Esta dirección se cambió fuera de Locus. Revísala: Locus no se conectará a ella hasta que guardes.</string>
     <string name="settings_models_api_key_saved">Clave de API (guardada — escribe para reemplazarla)</string>
     <string name="settings_models_api_key">Clave de API</string>
     <string name="settings_models_backup_keys_saved">Claves de respaldo (guardadas — escribe para reemplazarlas)</string>
@@ -1046,6 +1047,7 @@
     <string name="settings_models_load_failed_unknown">No se pudieron cargar los modelos. Revisa la dirección y la clave.</string>
     <string name="settings_models_load">Cargar modelos</string>
     <string name="settings_models_load_note">Termina primero la dirección. Locus se conecta a ella, con tu clave, cuando tocas Cargar modelos o Guardar.</string>
+    <string name="settings_models_load_note_no_key">Termina primero la dirección. Locus se conecta a ella cuando tocas Cargar modelos o Guardar.</string>
     <string name="settings_models_model">Modelo</string>
     <string name="settings_models_loading">Cargando modelos…</string>
     <string name="settings_models_pick">Elige o escribe un ID de modelo</string>

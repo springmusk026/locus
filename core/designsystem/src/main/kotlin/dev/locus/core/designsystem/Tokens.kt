@@ -320,6 +320,9 @@ object Sizes {
      */
     val inlineScroll = 240.dp
 
+    /** The most a sheet's problem line takes before it scrolls: about seven lines (it grows with the font), so the form stays in view. */
+    val sheetProblem = 120.dp
+
     /**
      * The tallest the report sheet's preview of what's sent gets before it scrolls on its own. Taller than
      * [inlineScroll], since the preview is what the sheet is for and is read in full before sending.

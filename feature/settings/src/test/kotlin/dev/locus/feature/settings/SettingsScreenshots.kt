@@ -309,20 +309,20 @@ class SettingsScreenshots : ScreenshotTest() {
                 saved = SavedNetworkSecrets(proxyScopes = setOf(SavedNetworkSecrets.DEFAULT_SCOPE)),
                 usedBy = mapOf("corp-root" to listOf("OpenRouter", "Ollama on the desktop")),
             ),
-            onBack = {}, onImport = {}, onDismissMessage = {}, onSetProxy = { _, _ -> }, onSetTrustedByAll = { _, _ -> }, onRemove = {},
+            onBack = {}, onImport = {}, onDismissMessage = {}, onSetProxy = { _, _, _ -> }, onSetTrustedByAll = { _, _ -> }, onRemove = {},
         )
     }
 
     @Test
     fun networkEmpty() = snap("settings-network-empty") {
-        NetworkSettings(NetworkUiState(), onBack = {}, onImport = {}, onDismissMessage = {}, onSetProxy = { _, _ -> }, onSetTrustedByAll = { _, _ -> }, onRemove = {})
+        NetworkSettings(NetworkUiState(), onBack = {}, onImport = {}, onDismissMessage = {}, onSetProxy = { _, _, _ -> }, onSetTrustedByAll = { _, _ -> }, onRemove = {})
     }
 
     @Test
     fun networkImportFailed() = snap("settings-network-import-failed") {
         NetworkSettings(
             NetworkUiState(message = UiText.Plain("That file isn't a PEM or DER certificate.") to true),
-            onBack = {}, onImport = {}, onDismissMessage = {}, onSetProxy = { _, _ -> }, onSetTrustedByAll = { _, _ -> }, onRemove = {},
+            onBack = {}, onImport = {}, onDismissMessage = {}, onSetProxy = { _, _, _ -> }, onSetTrustedByAll = { _, _ -> }, onRemove = {},
         )
     }
 
@@ -1010,7 +1010,7 @@ class SettingsScreenshots : ScreenshotTest() {
     )
 
     private fun networkPage(state: NetworkUiState) = @androidx.compose.runtime.Composable {
-        NetworkSettings(state, onBack = {}, onImport = {}, onDismissMessage = {}, onSetProxy = { _, _ -> }, onSetTrustedByAll = { _, _ -> }, onRemove = {})
+        NetworkSettings(state, onBack = {}, onImport = {}, onDismissMessage = {}, onSetProxy = { _, _, _ -> }, onSetTrustedByAll = { _, _ -> }, onRemove = {})
     }
 
     private val sheetNetworkState = NetworkUiState(

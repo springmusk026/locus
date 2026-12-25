@@ -202,11 +202,16 @@ object VaultTexts {
     /** What [e] says when it is a closed vault's, in the app's language; null for any other error. */
     fun of(e: Throwable): EngineText? = (e as? VaultUnavailableException)?.message?.let(::text)
 
-    fun text(english: String): EngineText = when (english) {
-        VaultState.Locked.userMessage() -> EngineText.Res(R.string.data_selftest_vault_locked)
-        VaultState.NeedsReset("", permanent = false).userMessage() -> EngineText.Res(R.string.data_vault_needs_reset)
-        VaultState.NotOpened.userMessage() -> EngineText.Res(R.string.data_vault_unavailable)
-        else -> EngineText.Plain(english)
+    /** The string for [of], for a module that doesn't use [EngineText]; null for any other error. */
+    fun resourceOf(e: Throwable): Int? = (e as? VaultUnavailableException)?.let { it.message?.let(::resource) ?: R.string.data_vault_unavailable }
+
+    fun text(english: String): EngineText = resource(english)?.let { EngineText.Res(it) } ?: EngineText.Plain(english)
+
+    private fun resource(english: String): Int? = when (english) {
+        VaultState.Locked.userMessage() -> R.string.data_selftest_vault_locked
+        VaultState.NeedsReset("", permanent = false).userMessage() -> R.string.data_vault_needs_reset
+        VaultState.NotOpened.userMessage() -> R.string.data_vault_unavailable
+        else -> null
     }
 }
 

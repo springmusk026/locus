@@ -93,6 +93,17 @@ class SettingsViewModelTest {
         // An editor that's closed already: the screen's message says it.
         vm.deleteProvider("a").join()
         assertTrue(vm.failedRemovals.first() is dev.locus.core.designsystem.UiText.Res)
+        val removals = listOf<((Result<Unit>) -> Unit) -> Unit>(
+            { vm.telegramActions.remove(it) }, { vm.emailActions.remove(it) },
+            { vm.reachMeActions.remove(dev.locus.core.data.integrations.ReachMeChannel.GOTIFY, it) },
+        )
+        for (remove in removals) {
+            val answer = kotlinx.coroutines.CompletableDeferred<Result<Unit>>().also { d -> remove { d.complete(it) } }.await()
+            assertIs<dev.locus.core.datastore.VaultUnavailableException>(answer.exceptionOrNull())
+        }
+        val network = host.add(NetworkViewModel(dev.locus.core.data.network.NetworkSettingsRepository(g.context, g.settingsStore, g.secrets)))
+        network.setDefaultProxy(dev.locus.core.model.ProxyConfig(dev.locus.core.model.ProxyType.HTTP, "proxy.corp", 3128, hasCredentials = true), "alice" to "fake-pw") { problems += it }.join()
+        assertTrue(problems.size == 5 && problems.last() is dev.locus.core.designsystem.UiText.Res)
     }
 
     @Test

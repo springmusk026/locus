@@ -61,6 +61,7 @@ import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.UiText
+import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.color
 import dev.locus.core.designsystem.onContainer
 import dev.locus.core.designsystem.rememberLocalNetworkGate
@@ -172,6 +173,7 @@ internal fun ProviderDraftSheet(
         onDismiss = onDismiss,
         action = stringResource(R.string.settings_draft_approve),
         actionEnabled = ready,
+        problem = saveError?.asString(),
         onAction = {
             val approved = config(java.util.UUID.randomUUID().toString())
             saveError = null
@@ -306,7 +308,6 @@ internal fun ProviderDraftSheet(
         if (headers.isNotEmpty()) SupportingText(stringResource(R.string.settings_draft_test_note))
 
         CriticalOutlinedButton(stringResource(R.string.settings_draft_discard), onClick = { confirmDiscard = true })
-        SaveError(saveError)
     }
 
     if (confirmDiscard) {

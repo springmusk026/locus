@@ -943,6 +943,7 @@
     <string name="settings_models_name">名称</string>
     <string name="settings_models_base_url">基础 URL</string>
     <string name="settings_models_address_changed">此地址在 Locus 之外被更改过。请核对：保存之前 Locus 不会发送你的密钥。</string>
+    <string name="settings_models_address_changed_no_key">此地址在 Locus 之外被更改过。请核对：保存之前 Locus 不会连接它。</string>
     <string name="settings_models_api_key_saved">API 密钥（已保存，输入以替换）</string>
     <string name="settings_models_api_key">API 密钥</string>
     <string name="settings_models_backup_keys_saved">备用密钥（已保存，输入以替换）</string>
@@ -994,6 +995,7 @@
     <string name="settings_models_load_failed_unknown">无法加载模型。请检查地址和密钥。</string>
     <string name="settings_models_load">加载模型</string>
     <string name="settings_models_load_note">请先填完地址。点按“加载模型”或“保存”时，Locus 才会带着你的密钥连接它。</string>
+    <string name="settings_models_load_note_no_key">请先填完地址。点按“加载模型”或“保存”时，Locus 才会连接它。</string>
     <string name="settings_models_model">模型</string>
     <string name="settings_models_loading">正在加载模型…</string>
     <string name="settings_models_pick">选择或输入模型 ID</string>

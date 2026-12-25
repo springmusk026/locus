@@ -82,9 +82,6 @@ import dev.locus.core.ui.AzureFields
 import dev.locus.core.ui.CleartextNote
 import dev.locus.core.designsystem.rememberTypedDraft
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import dev.locus.core.ui.CloudCredentialFields
 import dev.locus.core.ui.CloudFields
 import dev.locus.core.model.CloudForm
@@ -590,6 +587,7 @@ private fun ProviderEditor(
         unsavedChanges = unsaved,
         action = stringResource(R.string.settings_models_save),
         actionEnabled = canSave,
+        problem = saveError?.asString(),
         onAction = {
             val config = initial.copy(
                 // Azure: the v1 address the fields show ("Requests go to …"), never an older form still in baseUrl.
@@ -637,7 +635,7 @@ private fun ProviderEditor(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 supportingText = (
                     urlWarning ?: if (initial.addressUnconfirmed) {
-                        UiText.Res(R.string.settings_models_address_changed)
+                        UiText.Res(if (initial.requiresKey) R.string.settings_models_address_changed else R.string.settings_models_address_changed_no_key)
                     } else {
                         null
                     }
@@ -685,6 +683,12 @@ private fun ProviderEditor(
                 load = { callback -> onListModels(initial.copy(baseUrl = address.trimEnd('/')), key, callback) },
                 reloadKey = address + key.length + chatGptSignedIn,
                 auto = loadsModelsByItself(initial, address),
+                // Nothing is asked of an address changed outside Locus until a save confirms it; its field says so.
+                loadNote = when {
+                    initial.addressUnconfirmed -> null
+                    initial.requiresKey -> R.string.settings_models_load_note
+                    else -> R.string.settings_models_load_note_no_key
+                },
                 beforeLoad = { localNetwork.run(address, it) },
             )
             OutlinedTextField(
@@ -749,7 +753,6 @@ private fun ProviderEditor(
             // Removing the provider is the one destructive action here: full width, outlined in the critical colour.
             CriticalOutlinedButton(stringResource(R.string.settings_models_remove_provider), onClick = { confirmDelete = true })
         }
-        SaveError(saveError)
     }
 
     if (editingNetwork) {
@@ -871,6 +874,8 @@ internal fun ModelField(
     reloadKey: Any,
     /** False while the address is one being typed ([loadsModelsByItself]): then only a tap loads the list. */
     auto: Boolean = true,
+    /** What a tap on Load models sends, under the button; null offers no button. */
+    loadNote: Int? = null,
     /** Runs a tapped load, after asking for what it needs (local network access). */
     beforeLoad: (() -> Unit) -> Unit = { it() },
 ) {
@@ -918,7 +923,7 @@ internal fun ModelField(
             supportingText = error?.let { { Text(it.asString(), color = Locus.colors.critical) } },
         )
         if (!auto) {
-            LoadModelsButton(loading, enabled = canLoad && !loading, onClick = { beforeLoad(fetch) })
+            LoadModelsButton(loading, loadNote, enabled = canLoad && !loading, onClick = { beforeLoad(fetch) })
         }
         if (open && matches.isNotEmpty()) ModelMatches(matches, onPick = { onModel(it.id, it.contextWindow); open = false })
     }
@@ -926,11 +931,12 @@ internal fun ModelField(
 
 /** Loads the list for an address the user has finished; the note says what the tap sends. */
 @Composable
-private fun LoadModelsButton(loading: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun LoadModelsButton(loading: Boolean, note: Int?, enabled: Boolean, onClick: () -> Unit) {
+    if (note == null) return
     OutlinedButton(onClick, enabled = enabled, modifier = Modifier.padding(vertical = Spacing.xs)) {
         Text(stringResource(if (loading) R.string.settings_models_loading else R.string.settings_models_load))
     }
-    SupportingText(stringResource(R.string.settings_models_load_note))
+    SupportingText(stringResource(note))
 }
 
 private fun loadFailure(e: Throwable): UiText =
@@ -956,13 +962,6 @@ private fun ModelMatches(matches: List<RemoteModel>, onPick: (RemoteModel) -> Un
             }
         }
     }
-}
-
-/** Why a save failed, at the end of an editor that stays open for it; nothing when there's no [problem]. */
-@Composable
-internal fun SaveError(problem: UiText?) {
-    if (problem == null) return
-    Text(problem.asString(), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Locus.colors.onCriticalContainer, style = LocusType.supporting)
 }
 
 @Composable

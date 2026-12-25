@@ -1,17 +1,21 @@
 package dev.locus.core.data.repository
 
+import dev.locus.core.data.network.NetworkSettingsRepository
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.datastore.VaultUnavailableException
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.ProviderDraft
 import dev.locus.core.model.ProviderDraftApi
+import dev.locus.core.model.ProxyConfig
+import dev.locus.core.model.ProxyType
 import dev.locus.core.model.SshHost
 import dev.locus.core.model.TaskConditions
 import dev.locus.core.model.TaskTrigger
 import dev.locus.core.model.TriggerSource
 import dev.locus.core.testing.TestGraph
 import dev.locus.core.testing.TestVault
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -74,6 +78,30 @@ class ClosedVaultSavesTest {
             g.settingsRepository.saveSshHost(SshHost("h", "box", "10.0.0.5", 22, "me", fingerprint = "SHA256:abc"), "pw", null, null)
         }
         assertTrue(g.settingsRepository.current().sshHosts.isEmpty())
+    }
+
+    @Test
+    fun `the default proxy saves with its sign-in or not at all, and one without a sign-in needs no vault`() = runTest {
+        val g = graph()
+        val network = NetworkSettingsRepository(g.context, g.settingsStore, g.secrets)
+        val key = SecretStore.proxyCredentials(SecretStore.DEFAULT_PROXY_SCOPE)
+        val plain = ProxyConfig(ProxyType.HTTP, "proxy.corp", 3128)
+        network.setDefaultProxy(plain, null)
+        assertEquals(plain, network.defaults.first().proxy)
+        val signedIn = plain.copy(port = 3129, hasCredentials = true)
+        assertFailsWith<VaultUnavailableException> { network.setDefaultProxy(signedIn, "alice" to "fake-pw") }
+        assertEquals(plain, network.defaults.first().proxy)
+
+        vault.setOpen(true)
+        network.setDefaultProxy(signedIn, "alice" to "fake-pw")
+        vault.setOpen(false)
+        // Turning it off removes the saved sign-in too.
+        assertFailsWith<VaultUnavailableException> { network.setDefaultProxy(null, null) }
+        assertEquals(signedIn, network.defaults.first().proxy)
+        vault.setOpen(true)
+        network.setDefaultProxy(null, null)
+        assertNull(network.defaults.first().proxy)
+        assertNull(g.secrets.get(key))
     }
 
     @Test
