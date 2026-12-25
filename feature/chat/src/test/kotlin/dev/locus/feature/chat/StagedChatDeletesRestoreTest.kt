@@ -78,7 +78,7 @@ class StagedChatDeletesRestoreTest {
         val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
         val drafts = ChatDrafts(dir = null)
         val lock = AppLock.forTest(g.settingsRepository, DeviceSecurity { true }, backgroundScope)
-        val deleter = ChatDeleter(g.conversations, g.runner, g.browser, drafts, g.externalAgents, lock)
+        val deleter = ChatDeleter(g.conversations, g.runner, g.browser, drafts, g.externalAgents, lock, io = g.io)
         return Disk(g, drafts, File(temp.root, "no-backup/staged-deletes.json"), deleter)
     }
 
@@ -274,8 +274,9 @@ class StagedChatDeletesRestoreTest {
         val committed = vm.stageDelete(listOf(y), host = Any())
         runCurrent()
         assertEquals(setOf(x), vm.undoDelete(undone))
-        vm.commitDelete(committed)
-        d.graph.conversations.listed.first { list -> list.none { it.id == y } }
+        // Its end, not only the list without it: what is kept beside the rows goes after them.
+        vm.commitDelete(committed).await()
+        assertNull(d.graph.conversations.get(y))
         runCurrent()
         assertEquals(emptyList(), d.store().load(), "nothing left to save")
         host.clear()

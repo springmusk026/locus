@@ -44,8 +44,15 @@ class ShellNotes(private val file: File?) {
     fun observe(conversationId: String): Flow<Map<String, List<ShellNote>>> =
         all.map { notes -> notes.filter { it.conversationId == conversationId }.groupBy { it.turnId } }.distinctUntilChanged()
 
-    fun add(note: ShellNote) {
-        all.update { (it + note).takeLast(MAX_NOTES) }
+    fun add(note: ShellNote) = save { (it + note).takeLast(MAX_NOTES) }
+
+    /** Drops the notes of deleted chats [conversationIds]; writes nothing when there are none. */
+    fun forget(conversationIds: Collection<String>) {
+        if (all.value.any { it.conversationId in conversationIds }) save { notes -> notes.filterNot { it.conversationId in conversationIds } }
+    }
+
+    private fun save(change: (List<ShellNote>) -> List<ShellNote>) {
+        all.update(change)
         val f = file ?: return
         val parent = f.parentFile ?: return
         runCatching {

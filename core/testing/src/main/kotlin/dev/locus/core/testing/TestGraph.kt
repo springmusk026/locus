@@ -367,12 +367,37 @@ class TestGraph(
         )
     }
 
+    /** What [temporaryChats] deletes with, set before its first use; null: [chatDeleter] with none of the test's own stores. */
+    var temporaryChatDeleter: dev.locus.core.data.repository.ChatDeleter? = null
+
     /** Deletes temporary chats when they're left (docs/design/temporary-chats.md). */
     val temporaryChats: dev.locus.core.data.repository.TemporaryChats by lazy {
         dev.locus.core.data.repository.TemporaryChats(
-            daos.conversationDao, daos.messageDao, conversations, runner, workspace, scope,
+            daos.conversationDao, daos.messageDao, conversations, runner, scope, temporaryChatDeleter ?: chatDeleter(),
         )
     }
+
+    /**
+     * Deletes chats with everything kept beside them, its notes in [context]'s no-backup folder as in the app; a note's
+     * file is a step. [drafts], [quotes], [appLock] and [shareCopies] are the test's own.
+     */
+    fun chatDeleter(
+        drafts: dev.locus.core.data.repository.ChatDrafts? = null,
+        quotes: dev.locus.core.data.repository.QuoteDrafts? = null,
+        appLock: dev.locus.core.data.lock.AppLock? = null,
+        shareCopies: dev.locus.core.data.export.ShareCopies? = null,
+        notices: dev.locus.core.data.attention.ChatNotices? = null,
+        changes: dev.locus.core.data.repository.ChangeRepository = this.changes,
+        external: dev.locus.core.data.acp.ExternalAgents? = null,
+    ) = dev.locus.core.data.repository.ChatDeleter(
+        conversations, runner, browser = null, drafts, external, appLock, shareCopies, quotes, deleteNotes, notices, changes, workspace, io,
+    )
+
+    /** The chat deletes under way, on the disk. */
+    val deleteNotes = dev.locus.core.data.repository.ChatDeleteNotes(
+        File(context.noBackupFilesDir, dev.locus.core.data.repository.ChatDeleteNotes.DIR), io,
+        change = { write -> if (steps == null) write() else steps.file("delete note", write) },
+    )
 
     /** Without its time limit: on virtual time a request in flight would hit it at once. */
     val sideQuestions: SideQuestions by lazy { SideQuestions(scope, access, conversations, settingsRepository, tools, usage, runner, directory).also { it.timeoutMs = null } }

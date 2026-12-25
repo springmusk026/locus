@@ -16,6 +16,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -23,6 +25,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -253,6 +257,8 @@ class BulkChatsTest {
         advanceUntilIdle()
 
         assertEquals(2, done.await())
+        // The lock's state follows the settings.
+        runCurrent()
         assertNull(f.graph.conversations.get(diary))
         assertNull(f.graph.conversations.get(other))
         assertNotNull(f.graph.conversations.get(kept))
@@ -314,7 +320,8 @@ class BulkChatsTest {
         f.graph.conversations.listed.first { list -> list.none { it.id == a } }
         assertNull(f.graph.conversations.get(a))
         assertNotNull(f.graph.conversations.get(kept))
-        assertNull(f.drafts.get(a))
+        // What is kept beside the rows goes right after them.
+        withContext(Dispatchers.Default) { withTimeout(10_000) { while (f.drafts.get(a) != null) delay(5) } }
     }
 
     @Test

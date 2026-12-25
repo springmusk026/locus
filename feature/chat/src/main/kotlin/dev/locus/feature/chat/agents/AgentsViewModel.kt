@@ -85,8 +85,8 @@ class AgentsViewModel @Inject constructor(
     private val external: ExternalAgents,
     projects: ProjectRepository,
     private val settings: SettingsRepository,
-    /** Copies waiting in cache/exports for the app they were shared to (#683), a chat's cleared when it goes, unless young (#713). */
-    private val shareCopies: dev.locus.core.data.export.ShareCopies? = null,
+    /** Deletes a chat as the chat list does, with everything kept beside it, also when this screen closes meanwhile. */
+    private val deletes: dev.locus.feature.chat.StagedChatDeletes,
 ) : ViewModel() {
     val state: StateFlow<AgentsUiState> = combine(
         combine(external.agents, external.statuses, combine(external.quotas.states, external.machines.states, ::Pair), ::Triple),
@@ -283,11 +283,6 @@ class AgentsViewModel @Inject constructor(
     }
 
     fun delete(chatId: String) {
-        viewModelScope.launch {
-            external.delete(chatId)
-            // Its backup choice too (#850), as the chat list's delete drops it.
-            settings.forgetChatBackupUse(listOf(chatId))
-            shareCopies?.forget(listOf(chatId))
-        }
+        deletes.deleteDetached(listOf(chatId))
     }
 }

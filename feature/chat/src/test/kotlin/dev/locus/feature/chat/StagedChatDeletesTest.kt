@@ -56,7 +56,7 @@ class StagedChatDeletesTest {
         val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
         val drafts = ChatDrafts(dir = null)
         val lock = AppLock.forTest(g.settingsRepository, DeviceSecurity { true }, backgroundScope)
-        val deleter = ChatDeleter(g.conversations, g.runner, g.browser, drafts, g.externalAgents, lock)
+        val deleter = ChatDeleter(g.conversations, g.runner, g.browser, drafts, g.externalAgents, lock, io = g.io)
         return Process(g, StagedChatDeletes(backgroundScope, g.conversations, g.runner, deleter, drafts, g.externalAgents))
     }
 

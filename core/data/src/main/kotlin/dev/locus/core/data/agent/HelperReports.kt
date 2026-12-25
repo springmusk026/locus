@@ -44,10 +44,11 @@ internal class HelperReports(private val files: HelperReportFiles) {
         for (id in agentIds) if (saved.remove(id) != null) files.delete(id)
     }
 
-    /** Chat [chatId] is being deleted: its helpers' records go with it (#852). */
-    fun dropChat(chatId: String) {
-        later.remove(chatId)
-        drop(saved.values.filter { it.chatId == chatId }.map { it.agentId })
+    /** Chats [chatIds] are deleted: their helpers' records go with them (#852), those saved by an earlier process and not read back yet included. */
+    fun forget(chatIds: Collection<String>) {
+        chatIds.forEach(later::remove)
+        drop(saved.values.filter { it.chatId in chatIds }.map { it.agentId })
+        files.load().filter { it.chatId in chatIds }.forEach { files.delete(it.agentId) }
     }
 
     /**

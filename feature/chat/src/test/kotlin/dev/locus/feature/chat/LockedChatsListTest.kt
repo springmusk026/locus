@@ -112,7 +112,8 @@ class LockedChatsListTest {
         f.lock.setChatLocked(diary, true)
         f.vm.ready { s -> s.rows.any { it.locked } }
         f.vm.delete(diary)
-        runCurrent()
-        assertTrue(f.graph.settingsRepository.current().appLock.lockedChats.isEmpty())
+        // After its rows, partly on a real thread.
+        val settings = f.graph.settingsRepository.settings.first { it.appLock.lockedChats.isEmpty() }
+        assertTrue(settings.appLock.lockedChats.isEmpty())
     }
 }
