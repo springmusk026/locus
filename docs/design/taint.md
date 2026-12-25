@@ -475,6 +475,7 @@ So every scrubber on a tool result's way to the model also runs `SplitSecrets` (
 - It matches on a copy with **every** invisible character removed (`HiddenText.isInvisible`: Default_Ignorable code points and whatever `clean` may remove, joiners and selectors included), maps each match back to the original and replaces that range there. Nothing else changes: Persian with ZWNJ, Indic ZWJ, emoji ZWJ sequences, flags and variation selectors outside the secret stay byte for byte.
 - Vault values are compared without their own invisible characters too, the longest first; a value shorter than the scrubber's minimum once they're out is skipped. A pattern's match (a key shape, a labelled credential) counts only when invisible characters split it, since an unsplit one is left to the pattern's own pass; a label's name stays as written.
 - Text without an invisible character, with values without one, is scrubbed exactly as before and costs one cheap scan. Otherwise it's one copy of the text per step, linear in its length.
+- It also reads the text's JSON escapes (`JsonEscapes`, up to four levels: JSON kept in a JSON string in a JSON string), so a vault value with a quote, a backslash or a line break in it is found in raw JSON as well. The whole escaped value is replaced, so the JSON stays valid. Text without a backslash skips this.
 - It is in the shared scrubbers, so it applies wherever they do: `SecretScrubber` (the "What was sent" viewer, the Activity log, Diagnostics, exports, chat history, saved long results, events, SSH output, `ServerReason`), `OutputRedactor` (command output, `LocalMcpServers.scrub`), `McpSecrets` (MCP files, links and names), a local server's own stderr scrub, `LoginScrubber` (browser results), a custom connector's replies (`scrubAll`), and mail, Telegram and Matrix errors. Model provider errors and the setup screens' errors, which no tool returns to the model, keep the exact match.
 
 Paths that scrub no secret today (web fetch and search, mail lists and bodies, `read_file` and `search_files`) still don't; a secret there reaches the model as it would without hidden characters.
@@ -484,6 +485,13 @@ Limits:
 - A selector is still kept after a base it applies to, so emoji and CJK text can carry about a byte per such character (and U+FE0E/FE0F only a bit). Recovering it takes a decoder, and a model doesn't run one by itself.
 - Lookalike letters (confusables) aren't touched; that is UTS #39's skeleton, a different problem.
 - Scripts in skills keep their characters. They run in Linux and aren't instructions to the model.
+
+### Names in names, and words after "basic"
+
+`SecretScrubber` reads a credential's name and the value after it. Two cases need more than the pattern (`ScrubRule.kt`):
+
+- **A name under a name** (`secret:`, then `  password: …` on the next line, or `secret: {password: …}`): the inner name stays and its value goes. On one line, or where the inner name isn't made of plain words and could be a value itself, name and value go together. Only the last 128 characters of a value are searched for such a name, so the cost stays linear.
+- **Ordinary words after "basic" and "bearer"** (`SchemeWords`, #964). After "basic", words of plain letters stay, since a Basic credential is the base64 of `user:password` ([RFC 7617](https://www.rfc-editor.org/rfc/rfc7617#section-2) §2, read 2026-12-25). A Bearer token may be any run of letters ([RFC 6750](https://www.rfc-editor.org/rfc/rfc6750#section-2.1) §2.1, read 2026-12-25), so there only a short list of words stays (`authentication`, `certificates`…). Neither applies after a header's or credential's name (`Authorization: Bearer …`) or to a word that names a secret (`mysecretvalue`).
 
 ## Links in replies
 
