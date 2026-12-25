@@ -78,7 +78,7 @@ class PhoneModesTest {
      * itself runs with what the thread has ([turns]).
      */
     private inner class RealCodex(private val agent: FakeAcpAgent, command: String, private val onDisk: Permissions, private val goal: Boolean = false) {
-        private val config = Regex("CODEX_CONFIG='([^']*)'").find(command)?.let { Json.parseToJsonElement(it.groupValues[1]).jsonObject }.orEmpty()
+        private val config = Regex("""CODEX_CONFIG='((?:[^']|'\\'')*)'""").find(command)?.let { Json.parseToJsonElement(it.groupValues[1].replace("""'\''""", "'")).jsonObject }.orEmpty()
         private val reported = Regex("INITIAL_AGENT_MODE='([^']*)'").find(command)?.groupValues?.get(1) ?: "agent"
         var thread: Permissions? = null
         val turns = mutableListOf<Permissions>()

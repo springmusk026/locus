@@ -53,6 +53,10 @@ interface AcpClientHost {
     suspend fun releaseTerminal(sessionId: String, terminalId: String): Unit = notOffered("terminal/release")
 }
 
+/** [blocks] with the first text [AcpClient.worded]: an agent reads a command there only. */
+internal fun AcpClient.wordedIn(blocks: List<AcpPromptBlock>): List<AcpPromptBlock> =
+    blocks.mapIndexed { i, b -> if (i == 0 && b is AcpPromptBlock.Text) AcpPromptBlock.Text(worded(b.text)) else b }
+
 /** How the turn ended that [answer] ([AcpRequests.expect]) belongs to; returns when it ends. */
 internal suspend fun promptAnswer(answer: kotlinx.coroutines.CompletableDeferred<JsonElement>): AcpStopReason = stopReason(answer.await())
 
@@ -181,14 +185,11 @@ class AcpClient(
             AcpRequests.PROMPT,
             buildJsonObject {
                 put("sessionId", sessionId)
-                put("prompt", buildJsonArray { blocks.worded().forEach { add(it.toJson()) } })
+                put("prompt", buildJsonArray { wordedIn(blocks).forEach { add(it.toJson()) } })
             },
         )
         return stopReason(result)
     }
-
-    /** These with the first text [AcpClient.worded]: an agent reads a command there only. */
-    internal fun List<AcpPromptBlock>.worded(): List<AcpPromptBlock> = mapIndexed { i, b -> if (i == 0 && b is AcpPromptBlock.Text) AcpPromptBlock.Text(worded(b.text)) else b }
 
     /** `session/prompt` with one text block. */
     suspend fun prompt(sessionId: String, text: String): AcpStopReason = prompt(sessionId, listOf(AcpPromptBlock.Text(text)))

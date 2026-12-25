@@ -79,7 +79,7 @@ suspend fun AcpClient.steer(kind: ExternalSteering, sessionId: String, text: Str
                 STEERING,
                 buildJsonObject {
                     put("sessionId", sessionId)
-                    put("prompt", buildJsonArray { prompt.worded().forEach { add(it.toJson()) } })
+                    put("prompt", buildJsonArray { wordedIn(prompt).forEach { add(it.toJson()) } })
                     put("_meta", buildJsonObject { put("steering", buildJsonObject { put("idleBehavior", "promptRequired") }) })
                 },
             ).obj()
