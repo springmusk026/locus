@@ -89,6 +89,11 @@
             android:name=".attention.AgentAskReceiver"
             android:exported="false" />
 
+        <!-- Reply on a finished notification (docs/design/needs-you.md, "Finished"). -->
+        <receiver
+            android:name=".attention.FinishedReplyReceiver"
+            android:exported="false" />
+
         <!-- Reminder alarms, Snooze and Done, and setting the alarms again after a reboot, an update or an
              exact-alarm grant, and a time-zone or clock change (docs/design/phone-integrations.md). Not exported: system broadcasts still arrive. -->
         <receiver

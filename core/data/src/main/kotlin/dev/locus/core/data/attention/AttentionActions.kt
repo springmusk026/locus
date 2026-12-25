@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
+import androidx.core.net.toUri
 import dev.locus.core.agent.tools.UserQuestion
 import dev.locus.core.data.R
 import dev.locus.core.data.agent.AgentService
@@ -112,6 +113,18 @@ internal class AttentionActions(private val context: Context) {
         return actions
     }
 
+    /**
+     * Reply on [chatId]'s finished message, or null where it isn't offered: it needs the phone unlocked as an agent's
+     * answers do, so not below Android 12 nor with Lock Locus on, and never for a locked chat. It can be sent once
+     * (FLAG_ONE_SHOT, which holds after Locus was closed too), and a newer notice of the chat replaces it.
+     */
+    fun finishedReply(chatId: String, lock: AskLock): NotificationCompat.Action? {
+        if (lock.locked(chatId) || !AskButton.CHAT_REPLY.offered(lock.privacy, Build.VERSION.SDK_INT)) return null
+        val data = FinishedReplyIntents.data(chatId)
+        val intent = Intent(context, FinishedReplyReceiver::class.java).setData(data.toUri())
+        return reply(intent, data.hashCode(), AskButton.CHAT_REPLY.unlock(lock.privacy), PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_CANCEL_CURRENT)
+    }
+
     /** Opens Locus on [chatId]'s chat; one request code per chat, so each notification keeps its own chat. */
     fun open(chatId: String?, kind: String = "open"): PendingIntent? = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
         // Without a chat every notification opens the same thing, so they share request code 0 and one intent.
@@ -129,9 +142,9 @@ internal class AttentionActions(private val context: Context) {
      * Reply with typed text. Mutable so the system can add the text; the intent is explicit (our own receiver) and
      * names what it answers only in its data, which a sender can't replace without FILL_IN_DATA (#371).
      */
-    private fun reply(intent: Intent, requestCode: Int, unlock: Boolean): NotificationCompat.Action {
+    private fun reply(intent: Intent, requestCode: Int, unlock: Boolean, flags: Int = PendingIntent.FLAG_UPDATE_CURRENT): NotificationCompat.Action {
         val input = RemoteInput.Builder(AgentService.KEY_REPLY).setLabel(context.getString(R.string.data_notif_reply_hint)).build()
-        val pending = PendingIntent.getBroadcast(context, requestCode, intent, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val pending = PendingIntent.getBroadcast(context, requestCode, intent, PendingIntent.FLAG_MUTABLE or flags)
         return NotificationCompat.Action.Builder(0, context.getString(R.string.data_notif_action_reply), pending)
             .addRemoteInput(input)
             .setAllowGeneratedReplies(false)

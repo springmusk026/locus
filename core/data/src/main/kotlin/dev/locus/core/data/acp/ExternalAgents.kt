@@ -721,13 +721,22 @@ class ExternalAgents @Inject constructor(
     /** The chat screen closed: the agent stops now if it's idle, or when its turn ends; the session goes a while later ([release]). */
     fun left(chatId: String) {
         screens.computeIfPresent(chatId) { _, n -> (n - 1).takeIf { it > 0 } }
-        val session = sessions[chatId] ?: return
+        sessions[chatId]?.let { closeWhenIdle(chatId, it) }
+    }
+
+    /** Sends [text] from [chatId]'s notification, open or not; false when the chat is gone. With no screen on it, it closes as if one had just left. */
+    suspend fun reply(chatId: String, text: String): Boolean {
+        val session = runs.holding(chatId, scope) { open(chatId)?.also { it.send(text) } }
+        if (session != null && !screens.containsKey(chatId)) closeWhenIdle(chatId, session)
+        return session != null
+    }
+
+    private fun closeWhenIdle(chatId: String, session: ExternalAgentSession) {
         leaving[chatId]?.cancel()
         leaving[chatId] = scope.launch {
             // Reconnecting with nothing to pick up or send stops now; with a cut turn it goes on, and closes once that's saved.
             session.leaving()
-            // A message waiting for a sign-in doesn't keep the agent: it starts again after the sign-in.
-            session.state.first { !it.working && it.permissions.isEmpty() && it.questions.none { q -> q.waiting } && (it.queued == null || it.phase is ExternalPhase.SignIn) && !it.connecting }
+            session.state.first { it.idle }
             session.close()
             delay(RELEASE_AFTER)
             release(chatId, session)

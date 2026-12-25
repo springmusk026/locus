@@ -253,6 +253,8 @@
     <string name="settings_privacy_agents_custom">os seus: %1$s</string>
     <string name="settings_privacy_voice_title">Fala para texto</string>
     <string name="settings_privacy_voice_body">O modo de voz usa o reconhecedor do telefone no dispositivo quando existe; senão, pede ao serviço de fala do telefone que funcione offline, e esse serviço ainda pode enviar o áudio ao provedor dele. Ditar na caixa de mensagem abre o app de fala do próprio telefone, que pode enviar o áudio ao provedor dele. Ler em voz alta usa a conversão de texto em fala do telefone.</string>
+    <string name="settings_privacy_notices_title">Notificações em um relógio ou óculos</string>
+    <string name="settings_privacy_notices_body">A notificação de conclusão traz o começo da resposta. Um relógio ou óculos conectados a este celular podem mostrá-la ou lê-la em voz alta. Os óculos de áudio do Google leem as notificações com o Gemini Live. A notificação de um chat bloqueado não diz nada disso.</string>
     <string name="settings_privacy_locus_section">O próprio Locus</string>
     <string name="settings_privacy_updates_daily">Ativada: cerca de uma vez por dia, uma solicitação a %1$s pela versão mais recente, sem nada sobre você.</string>
     <string name="settings_privacy_updates_manual">Só quando você toca em Verificar agora: uma solicitação a %1$s.</string>

@@ -1295,9 +1295,9 @@ class AgentRunner @Inject constructor(
      * a notification that opens the chat. Not after Stop (they were there to tap it); scheduled runs have their own
      * notification (TaskWorker). Replaced in tests.
      */
-    internal var onRunFinished: (conversationId: String, title: EngineText, text: EngineText, lock: dev.locus.core.data.attention.AskLock) -> Unit = { id, title, text, lock ->
+    internal var onRunFinished: (conversationId: String, end: dev.locus.core.data.attention.EndNotice, lock: dev.locus.core.data.attention.AskLock) -> Unit = { id, end, lock ->
         if (dev.locus.core.data.attention.notifyRunEnd(userStarted = true, stopped = false, onScreen = dev.locus.core.data.attention.ChatPresence.onScreen(id))) {
-            AgentService.postRunFinished(context, id, title, text, lock)
+            AgentService.postRunFinished(context, id, end, lock)
         }
     }
 
@@ -1309,21 +1309,11 @@ class AgentRunner @Inject constructor(
         if (!task || scheduled || silent) return
         val history = conversations.history(conversationId)
         val plan = dev.locus.core.agent.workflow.WorkflowRender.active(history)?.takeIf { it.id == dev.locus.core.agent.workflow.ResearchWorkflow.ID }
-        val done = end.outcome == dev.locus.core.model.TaskOutcome.DONE
-        // Worded in the app's language when posted (docs/design/localization.md, "Notifications"); the goal and the reply are the user's and the model's words.
-        val title = when {
-            plan == null -> if (done) R.string.data_notif_run_done else R.string.data_notif_run_failed
-            done -> R.string.data_notif_research_done
-            end.outcome == dev.locus.core.model.TaskOutcome.BUDGET -> R.string.data_notif_research_budget
-            else -> R.string.data_notif_research_failed
-        }
-        val line = plan?.goal ?: history.lastOrNull { it.role == dev.locus.core.model.Role.ASSISTANT }?.text?.takeIf { done }
-        val text = line?.lineSequence()?.firstOrNull { it.isNotBlank() }?.take(FINISHED_CHARS)?.let(EngineText::Plain)
-            ?: EngineText.Res(if (done) R.string.data_notif_finished_open else R.string.data_notif_failed_open)
+        val reply = history.lastOrNull { it.role == dev.locus.core.model.Role.ASSISTANT }?.text
+        val notice = dev.locus.core.data.attention.runEndNotice(end.outcome, researchGoal = plan?.goal, reply = reply)
         // A locked chat's notice names nothing (FinishedNotices.shown); the hook gets what would be posted.
         val lock = dev.locus.core.data.attention.AskLock.of(settings.current().appLock)
-        val (shownTitle, shownText) = dev.locus.core.data.attention.FinishedNotices.shown(conversationId, EngineText.Res(title), text, lock)
-        onRunFinished(conversationId, shownTitle, shownText, lock)
+        onRunFinished(conversationId, dev.locus.core.data.attention.FinishedNotices.shown(conversationId, notice, lock), lock)
     }
 
     /**
@@ -2980,9 +2970,6 @@ class AgentRunner @Inject constructor(
 
         /** Steps a scheduled (unwatched) run may take; chats the user watches have no step limit. */
         const val BACKGROUND_MAX_STEPS = 40
-
-        /** A "finished" notification shows this much of the reply. */
-        const val FINISHED_CHARS = 160
 
         /** How long deleting a chat waits for its cancelled run to finish its cleanup. */
         const val FORGET_WAIT_MS = 5_000L
