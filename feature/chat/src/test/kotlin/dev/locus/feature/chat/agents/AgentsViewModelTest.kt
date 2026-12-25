@@ -236,6 +236,25 @@ class AgentsViewModelTest {
     }
 
     @Test
+    fun `a delete that fails keeps the chat and says so, and one that works says nothing`() = runTest {
+        val s = screen()
+        val id = s.graph.externalAgents.create("claude-acp", projectId = null, hostId = null)
+        s.until { it.chats.size == 1 }
+        var said = 0
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { s.vm.deleteFailed.collect { said++ } }
+        s.graph.database.failChatDelete = IllegalStateException("database is locked")
+        s.vm.delete(id)
+        eventually { said == 1 }
+        assertNotNull(s.graph.conversations.get(id), "the chat is still there")
+
+        s.graph.database.failChatDelete = null
+        s.vm.delete(id)
+        eventually { s.graph.conversations.get(id) == null }
+        advanceUntilIdle()
+        assertEquals(1, said)
+    }
+
+    @Test
     fun `delete drops the chat's backup choice and leaves the others`() = runTest {
         val s = screen()
         val id = s.graph.externalAgents.create("claude-acp", projectId = null, hostId = null)

@@ -131,6 +131,10 @@ class DeleteStoppedAtEveryStepTest {
                         ExternalQueueStore(File(graph.root, "external-queue")).save(chat, listOf(ExternalQueued("q", "next", 1)))
                         KeptStore(File(graph.root, "kept-agents")).save(chat, 1, KeptRun("run"))
                     }
+                    // As a save that Android cut short, or a file set aside, would leave them.
+                    for (name in listOf("external-queue/$chat.json", "kept-agents/$chat.json")) {
+                        for (suffix in listOf(".tmp", ".corrupt")) File(graph.root, name + suffix).writeText("unsent")
+                    }
                     File(graph.root, "agent-full-texts/$chat/a1.txt").apply { parentFile.mkdirs() }.writeText("long")
                     val job = app.delete(chat, steps, external = true)
                     app.settleFiles(job)

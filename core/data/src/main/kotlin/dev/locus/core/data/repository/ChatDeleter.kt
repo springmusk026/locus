@@ -127,22 +127,22 @@ class ChatDeleter @Inject constructor(
             { withContext(io) { runner.forgetSaved(gone) } },
             { drafts?.forget(gone) != false },
             { quotes?.forget(gone) != false },
-            { changes?.forgetDeleted(gone, note.chats.filterKeys(gone::contains).values.flatten()); true },
-            { external?.takeIf { note.external }?.saved?.forget(gone); true },
-            { deleteOutputs(note.outputs.takeIf { gone.size == note.chats.size }.orEmpty()); true },
+            { changes?.forgetDeleted(gone, note.chats.filterKeys(gone::contains).values.flatten()) != false },
+            { external?.takeIf { note.external }?.saved?.forget(gone) != false },
+            { deleteOutputs(note.outputs.takeIf { gone.size == note.chats.size }.orEmpty()) },
             { notices?.clear(gone); true },
             { shareCopies?.forget(gone) != false },
         )
         return kinds.map { kind -> runCatchingCancellable { kind() }.getOrDefault(false) }.all { it }
     }
 
-    /** Saved long outputs (`.locus/out/<name>`), each only if it's a plain file of its own folder. */
-    private suspend fun deleteOutputs(names: Set<String>) {
-        val root = workspace?.base ?: return
-        withContext(io) {
+    /** Saved long outputs (`.locus/out/<name>`), each only if it's a plain file of its own folder; false when one is still there. */
+    private suspend fun deleteOutputs(names: Set<String>): Boolean {
+        val root = workspace?.base ?: return true
+        return withContext(io) {
             val dir = File(root, SavedOutput.DIR)
-            if (names.isEmpty() || FileTrees.isLink(dir) || dir.parentFile?.let(FileTrees::isLink) != false) return@withContext
-            names.map { File(dir, it) }.filter { it.parentFile == dir && it.isFile && !FileTrees.isLink(it) }.forEach { it.delete() }
+            if (names.isEmpty() || FileTrees.isLink(dir) || dir.parentFile?.let(FileTrees::isLink) != false) return@withContext true
+            names.map { File(dir, it) }.filter { it.parentFile == dir && it.isFile && !FileTrees.isLink(it) }.map { it.delete() || !it.exists() }.all { it }
         }
     }
 }

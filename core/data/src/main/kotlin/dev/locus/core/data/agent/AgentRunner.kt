@@ -1787,9 +1787,9 @@ class AgentRunner @Inject constructor(
      * reports. Stops nothing ([forget] did that). False when one couldn't be deleted. Deletes files on the caller's thread.
      */
     suspend fun forgetSaved(ids: Collection<String>): Boolean {
-        helperReports.forget(ids)
+        val reports = helperReports.forget(ids)
         val parked = parkedRuns.forget(ids)
-        return queue.forget(ids) && parked
+        return queue.forget(ids) && parked && reports
     }
 
     /** The running part of each chat's scheduled or triggered run ([deletable]): what deleting the chat stops. */

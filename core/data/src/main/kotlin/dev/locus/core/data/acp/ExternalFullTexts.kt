@@ -102,11 +102,12 @@ class ExternalFullTexts(private val dir: File?, private val io: CoroutineDispatc
         folderOf(chatId)?.takeIf { SAFE_FILE.matches(name) }?.let { File(it, name) }?.takeIf { it.isFile }
     }
 
-    /** Deletes chat [chatId]'s full texts. */
-    suspend fun delete(chatId: String) {
-        val folder = folderOf(chatId) ?: return
-        withContext(io) { folder.deleteRecursively() }
+    /** Deletes chat [chatId]'s full texts; false when some are still there. */
+    suspend fun delete(chatId: String): Boolean {
+        val folder = folderOf(chatId) ?: return true
+        val gone = withContext(io) { folder.deleteRecursively() }
         written.keys.removeIf { it.startsWith(folder.path + File.separator) }
+        return gone
     }
 
     /** Deletes the folders of chats [exists] says are gone. */

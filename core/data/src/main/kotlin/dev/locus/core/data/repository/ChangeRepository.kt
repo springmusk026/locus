@@ -474,11 +474,11 @@ class ChangeRepository @Inject constructor(
     /** The turns of [conversationId] with tracked changes, whose edit histories go with the chat ([forgetDeleted]). */
     suspend fun turnsOf(conversationId: String): List<String> = dao.turnsNewestFirst(conversationId)
 
-    /** Chats [conversationIds] were deleted, their records with them: the edit histories of their [turnIds] and their command notes go too. */
-    suspend fun forgetDeleted(conversationIds: Collection<String>, turnIds: Collection<String>) = withContext(io) {
+    /** Chats [conversationIds] were deleted, their records with them: the edit histories of their [turnIds] and their command notes go too. False when some of it is still there. */
+    suspend fun forgetDeleted(conversationIds: Collection<String>, turnIds: Collection<String>): Boolean = withContext(io) {
         lock.withLock {
-            history.deleteTurns(turnIds)
-            notes.forget(conversationIds)
+            val histories = history.deleteTurns(turnIds)
+            notes.forget(conversationIds) && histories
         }
     }
 

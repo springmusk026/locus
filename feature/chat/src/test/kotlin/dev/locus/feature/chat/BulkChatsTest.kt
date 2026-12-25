@@ -9,6 +9,7 @@ import dev.locus.core.data.repository.ChatDrafts
 import dev.locus.core.model.AppSettings
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.ScriptedProvider
+import dev.locus.core.testing.Steps
 import dev.locus.core.testing.TestGraph
 import dev.locus.core.testing.ViewModelHost
 import io.ktor.client.engine.mock.respond
@@ -66,7 +67,8 @@ class BulkChatsTest {
     private class Fixture(val graph: TestGraph, val drafts: ChatDrafts, val lock: AppLock, val cleared: MutableList<String>, val vm: ConversationsViewModel)
 
     private fun TestScope.fixture(appScope: kotlinx.coroutines.CoroutineScope? = null): Fixture {
-        val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
+        // With Steps, which stop nothing here, the queue's files go on the test's own time: a delete ends with them.
+        val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler), steps = Steps())
         val drafts = ChatDrafts(dir = null)
         val lock = AppLock.forTest(g.settingsRepository, DeviceSecurity { true }, backgroundScope)
         val cleared = mutableListOf<String>()

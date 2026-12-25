@@ -7,6 +7,7 @@ import dev.locus.core.data.repository.ChatDrafts
 import dev.locus.core.model.AppSettings
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.ScriptedProvider
+import dev.locus.core.testing.Steps
 import dev.locus.core.testing.TestGraph
 import dev.locus.core.testing.ViewModelHost
 import io.ktor.client.engine.mock.respond
@@ -75,7 +76,8 @@ class StagedChatDeletesRestoreTest {
     private class Process(val scope: CoroutineScope, val staged: StagedChatDeletes, val outcomes: MutableList<DeleteOutcome>)
 
     private fun TestScope.disk(): Disk {
-        val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
+        // With Steps, which stop nothing here, the queue's files go on the test's own time: a delete ends with them.
+        val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler), steps = Steps())
         val drafts = ChatDrafts(dir = null)
         val lock = AppLock.forTest(g.settingsRepository, DeviceSecurity { true }, backgroundScope)
         val deleter = ChatDeleter(g.conversations, g.runner, g.browser, drafts, g.externalAgents, lock, io = g.io)

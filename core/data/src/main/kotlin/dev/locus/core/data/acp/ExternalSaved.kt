@@ -7,10 +7,7 @@ class ExternalSaved internal constructor(
     private val transcripts: ExternalTranscriptRows,
     private val agentFiles: AgentFileResolver,
 ) {
-    /** Deletes it for chats [ids], whose rows are gone. */
-    suspend fun forget(ids: Collection<String>) = ids.forEach { id ->
-        queues.save(id, emptyList())
-        keptRuns.save(id, 0, null)
-        transcripts.forget(id) { agentFiles.forget(id) }
-    }
+    /** Deletes it for chats [ids], whose rows are gone; false when some of it is still there. Each kind is tried whatever became of the others. */
+    suspend fun forget(ids: Collection<String>): Boolean =
+        ids.flatMap { id -> listOf(queues.forget(id), keptRuns.forget(id), transcripts.forget(id) { agentFiles.forget(id) }) }.all { it }
 }
