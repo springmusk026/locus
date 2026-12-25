@@ -379,5 +379,7 @@
     <string name="tasks_row_retirement">%1$s：%2$s</string>
     <string name="tasks_retirement_default">此任务使用 %1$s 的默认模型。切换会更改这个默认模型，新对话也会使用 %2$s。</string>
     <string name="tasks_retirement_project">此任务在项目 %1$s 中运行，并使用该项目的模型。切换会更改项目的模型，该项目的新对话也会使用 %2$s。</string>
+    <string name="tasks_retirement_choose_default">此任务使用 %1$s 的默认模型。你可以在“设置 → 模型”中更改。</string>
+    <string name="tasks_retirement_choose_project">此任务在项目 %1$s 中运行，并使用该项目的模型。你可以编辑该项目来更改。</string>
     <string name="tasks_failure_switch_model">无法切换模型。</string>
 </resources>

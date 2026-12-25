@@ -19,16 +19,16 @@ import dev.locus.core.designsystem.retirementNoticeText
  * Each says where the model is set; only its Switch tap changes it.
  */
 
-/** [notice]'s sentence: who retires the model and when, or that it was switched off, and its replacement. */
+/** [notice]'s sentence: who retires the model and when, or that it was switched off, and its replacement or to choose another model. */
 @Composable
 private fun noticeSentence(notice: RetiringModel): String =
-    retirementNoticeText(LocalResources.current, notice.status, ModelNames.display(notice.model), ModelNames.display(notice.replacement))
+    retirementNoticeText(LocalResources.current, notice.status, ModelNames.display(notice.model), notice.replacement?.let(ModelNames::display))
 
 @Composable
 private fun SettingsRetirementWarning(notice: RetiringModel, text: String, onSwitch: (RetiringModel) -> Unit, modifier: Modifier = Modifier) =
     RetirementWarning(
         text = text,
-        replacementName = ModelNames.display(notice.replacement),
+        replacementName = notice.replacement?.let(ModelNames::display),
         // A default switch saves the provider, which also confirms its address: not for one whose address needs checking.
         onSwitch = { onSwitch(notice) }.takeIf { notice.slot != ModelSlot.Default || !notice.provider.addressUnconfirmed },
         modifier = modifier.fillMaxWidth().padding(top = Spacing.sm),

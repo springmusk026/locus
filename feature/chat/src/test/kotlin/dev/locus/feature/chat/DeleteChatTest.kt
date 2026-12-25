@@ -1,10 +1,12 @@
 package dev.locus.feature.chat
 
 import dev.locus.core.browser.PickedElement
+import dev.locus.core.data.repository.ChatDeleter
 import dev.locus.core.data.repository.ChatDrafts
 import dev.locus.core.model.AppSettings
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.ScriptedProvider
+import dev.locus.core.testing.Steps
 import dev.locus.core.testing.TestGraph
 import dev.locus.core.testing.ViewModelHost
 import io.ktor.client.engine.mock.respond
@@ -69,12 +71,16 @@ class DeleteChatTest {
     private class Fixture(val graph: TestGraph, val drafts: ChatDrafts, val vm: ConversationsViewModel)
 
     private fun TestScope.fixture(): Fixture {
-        val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
+        // With Steps, which stop nothing here, and the deleter on the graph's io: a delete, whose last part is what is kept
+        // beside the rows, runs on the test's own time and is over when advanceUntilIdle returns.
+        val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler), steps = Steps())
         val drafts = ChatDrafts(dir = null)
+        val deleter = ChatDeleter(g.conversations, g.runner, g.browser, drafts, external = null, appLock = null, io = g.io)
         val vm = host.add(
             ConversationsViewModel(
                 g.conversations, g.settingsRepository, g.directory, g.runner, g.library, g.tasks, g.workspaceRepository,
                 browser = g.browser, drafts = drafts,
+                stagedDeletes = StagedChatDeletes(backgroundScope, g.conversations, g.runner, deleter, drafts, external = null),
             ),
         )
         backgroundScope.launch { vm.uiState.collect {} }

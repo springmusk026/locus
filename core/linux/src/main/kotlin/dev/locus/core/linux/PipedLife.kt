@@ -34,15 +34,21 @@ object PipedLife {
     /**
      * Runs [read] (blocking reads of a program's output) on the IO threads. A blocking read doesn't see a cancellation,
      * so a cancelled caller [stop]s the program, which ends its output and so the reads, and then waits for them to
-     * finish: the caller is done only once nothing of the program is left.
+     * finish: the caller is done only once nothing of the program is left. Stopping it can also break off a read with an
+     * error of its own ("Stream closed"); a cancelled caller still sees its cancellation, not that error.
      */
-    suspend fun <T> readStoppable(stop: suspend () -> Unit, read: suspend CoroutineScope.() -> T): T = coroutineScope {
-        val reading = async(Dispatchers.IO, block = read)
-        try {
-            reading.await()
-        } catch (e: CancellationException) {
-            withContext(NonCancellable) { stop() }
-            throw e
+    suspend fun <T> readStoppable(stop: suspend () -> Unit, read: suspend CoroutineScope.() -> T): T = runCatching {
+        coroutineScope {
+            val reading = async(Dispatchers.IO, block = read)
+            try {
+                reading.await()
+            } catch (e: CancellationException) {
+                withContext(NonCancellable) { stop() }
+                throw e
+            }
         }
+    }.getOrElse { e ->
+        currentCoroutineContext().ensureActive()
+        throw e
     }
 }

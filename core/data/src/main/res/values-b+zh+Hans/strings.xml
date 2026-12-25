@@ -229,6 +229,7 @@
     <string name="data_notif_status_approval">等待你的批准</string>
     <string name="data_notif_status_answer">等待你的回答</string>
     <string name="data_notif_status_paused">已在任务预算处暂停</string>
+    <string name="data_notif_status_network">正在等待网络连接</string>
     <string name="data_notif_status_working">工作中</string>
     <string name="data_notif_status_working_alone">工作中…</string>
     <plurals name="data_notif_status_helpers">

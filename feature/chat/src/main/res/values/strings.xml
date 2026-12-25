@@ -53,10 +53,11 @@
     <string name="chat_error_reasoning_only">%1$s returned only its reasoning, no answer. Locus asked once more and got the same. Try again, or pick another model.</string>
     <string name="chat_error_empty_reply">%1$s returned an empty reply. Locus asked once more and got the same. Try again, or pick another model.</string>
     <string name="chat_error_output_limit_no_answer">%1$s reached its output limit before it gave an answer, most likely while reasoning. Lower the reasoning effort, or pick another model.</string>
-    <string name="chat_error_model_switched_off">%1$s switched off %2$s on %3$s. Its replacement is %4$s.</string>
-    <string name="chat_error_model_switched_off_no_day">%1$s switched off %2$s. Its replacement is %3$s.</string>
-    <string name="chat_error_model_planned_off">%1$s planned to switch off %2$s by the end of %3$s, and it now says the model can\'t be found. Its replacement is %4$s.</string>
-    <string name="chat_error_model_planned_off_no_day">%1$s planned to switch off %2$s, and it now says the model can\'t be found. Its replacement is %3$s.</string>
+    <string name="chat_error_model_switched_off">%1$s switched off %2$s on %3$s.</string>
+    <string name="chat_error_model_switched_off_no_day">%1$s switched off %2$s.</string>
+    <string name="chat_error_model_planned_off">%1$s planned to switch off %2$s by the end of %3$s, and it now says the model can\'t be found.</string>
+    <string name="chat_error_model_planned_off_day">%1$s planned to switch off %2$s on %3$s, and it now says the model can\'t be found.</string>
+    <string name="chat_error_model_planned_off_no_day">%1$s planned to switch off %2$s, and it now says the model can\'t be found.</string>
     <string name="chat_error_schema_failed">%1$s couldn\'t write a tool call that fits the tool\'s format, and trying again didn\'t help. Nothing from that reply was run. Try again, reword the request, or pick another model.</string>
     <string name="chat_error_unknown_stop">%1$s ended the reply in a way Locus doesn\'t know (%2$s), so its tool calls weren\'t run. Try again, or pick another model.</string>
     <string name="chat_error_data_retention">%1$s only works with 30-day data retention, and it\'s off for this API key\'s organization or workspace. Turn it on in the Claude Console under Data retention, use a key from a workspace that has it, or switch to Claude Opus 5.5, which doesn\'t need it.</string>
@@ -89,6 +90,7 @@
     <string name="chat_run_compact_now_failed">Couldn\'t summarise the chat: %1$s</string>
     <string name="chat_run_retrying_busy">Provider busy, retrying (%1$d)…</string>
     <string name="chat_run_retrying_dropped">Connection dropped, retrying (%1$d)…</string>
+    <string name="chat_run_waiting_network">Waiting for a connection…</string>
     <string name="chat_run_retrying_busy_wait">Provider busy, retrying in %1$d s (%2$d)…</string>
     <string name="chat_run_retrying_dropped_wait">Connection dropped, retrying in %1$d s (%2$d)…</string>
     <string name="chat_run_fell_back">%1$s couldn\'t answer, switching to %2$s…</string>
@@ -1270,6 +1272,7 @@
     <string name="chat_helper_tokens">%1$s tokens</string>
     <string name="chat_helper_note_queued">your note is queued: sent when its current step ends</string>
     <string name="chat_helper_waiting_approval">waiting for your approval</string>
+    <string name="chat_helper_waiting_network">waiting for a connection</string>
     <string name="chat_helper_background">in the background</string>
     <string name="chat_helper_reason_timeout">timed out</string>
     <string name="chat_helper_reason_cancelled">stopped</string>
@@ -2970,6 +2973,7 @@
     <string name="external_notice_kept_disk">The agent was stopped: its output took too much space on the computer</string>
     <string name="agent_voice_ssh_away">%1$s\'s computer can\'t be reached. It may still be working there. Reconnect to try again.</string>
     <string name="chat_own_voice_failed">%1$s Using the phone\'s voice.</string>
+    <string name="chat_own_voice_retired">The provider switched off your voice\'s speech model. Using the phone\'s voice. You can change this in Settings → Voice.</string>
     <string name="continue_on_title">Continue on…</string>
     <string name="continue_on_next">Next</string>
     <string name="continue_on_here">The chat is here now. Pick another place.</string>

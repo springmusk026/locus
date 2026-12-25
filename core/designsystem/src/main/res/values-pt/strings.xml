@@ -894,9 +894,13 @@
     <string name="common_retirement_label_off">Desativado</string>
     <string name="common_retirement_label_may_be_off">Pode estar desativado</string>
     <string name="common_retirement_label_deprecated">Sendo desativado</string>
-    <string name="common_retirement_ahead">A %1$s vai desativar o %2$s em %3$s. O substituto é o %4$s.</string>
-    <string name="common_retirement_off">A %1$s desativou o %2$s em %3$s, então os pedidos a ele falham. O substituto é o %4$s.</string>
-    <string name="common_retirement_planned_ahead">A %1$s planeja desativar o %2$s até o fim de %3$s. O substituto é o %4$s.</string>
-    <string name="common_retirement_planned_past">A %1$s planejava desativar o %2$s até o fim de %3$s, então ele pode não responder mais. O substituto é o %4$s.</string>
+    <string name="common_retirement_ahead">A %1$s vai desativar o %2$s em %3$s.</string>
+    <string name="common_retirement_off">A %1$s desativou o %2$s em %3$s, então os pedidos a ele falham.</string>
+    <string name="common_retirement_planned_ahead">A %1$s planeja desativar o %2$s até o fim de %3$s.</string>
+    <string name="common_retirement_planned_past">A %1$s planejava desativar o %2$s até o fim de %3$s, então ele pode não responder mais.</string>
+    <string name="common_retirement_planned_day_ahead">A %1$s planeja desativar o %2$s em %3$s.</string>
+    <string name="common_retirement_planned_day_past">A %1$s planejava desativar o %2$s em %3$s, então ele pode não responder mais.</string>
+    <string name="common_retirement_replacement">O substituto é o %1$s.</string>
+    <string name="common_retirement_no_replacement">Escolha outro modelo.</string>
     <string name="common_retirement_switch">Mudar para %1$s</string>
 </resources>

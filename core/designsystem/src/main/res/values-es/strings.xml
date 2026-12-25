@@ -894,9 +894,13 @@
     <string name="common_retirement_label_off">Desactivado</string>
     <string name="common_retirement_label_may_be_off">Puede estar desactivado</string>
     <string name="common_retirement_label_deprecated">En retirada</string>
-    <string name="common_retirement_ahead">%1$s retira %2$s el %3$s. Su sustituto es %4$s.</string>
-    <string name="common_retirement_off">%1$s desactivó %2$s el %3$s, así que las solicitudes a ese modelo fallan. Su sustituto es %4$s.</string>
-    <string name="common_retirement_planned_ahead">%1$s planea retirar %2$s antes de que termine %3$s. Su sustituto es %4$s.</string>
-    <string name="common_retirement_planned_past">%1$s planeaba retirar %2$s antes de que terminara %3$s, así que puede que ya no responda. Su sustituto es %4$s.</string>
+    <string name="common_retirement_ahead">%1$s retira %2$s el %3$s.</string>
+    <string name="common_retirement_off">%1$s desactivó %2$s el %3$s, así que las solicitudes a ese modelo fallan.</string>
+    <string name="common_retirement_planned_ahead">%1$s planea retirar %2$s antes de que termine %3$s.</string>
+    <string name="common_retirement_planned_past">%1$s planeaba retirar %2$s antes de que terminara %3$s, así que puede que ya no responda.</string>
+    <string name="common_retirement_planned_day_ahead">%1$s planea retirar %2$s el %3$s.</string>
+    <string name="common_retirement_planned_day_past">%1$s planeaba retirar %2$s el %3$s, así que puede que ya no responda.</string>
+    <string name="common_retirement_replacement">Su sustituto es %1$s.</string>
+    <string name="common_retirement_no_replacement">Elige otro modelo.</string>
     <string name="common_retirement_switch">Cambiar a %1$s</string>
 </resources>

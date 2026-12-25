@@ -23,6 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +40,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.put
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -383,10 +385,11 @@ class ExternalAgents @Inject constructor(
             } finally {
                 checking.value = emptySet()
                 refreshing.unlock()
-            }
-            if (again) {
-                again = false
-                refresh()
+                // However this look ended.
+                if (again) {
+                    again = false
+                    refresh()
+                }
             }
         }
     }
@@ -531,8 +534,13 @@ class ExternalAgents @Inject constructor(
         }
         // Whether it's signed in already (a sign-in kept from before), so the sheet offers Sign in or Start chat, and the
         // list shows Needs sign-in rather than Installed: asked before the sheet says Done.
-        val signed = if (result == AgentInstall.Result.DONE) signIns.signedIn(spec) else null
-        _install.update { it?.copy(result = result, signedIn = signed) }
+        var signed: Boolean? = null
+        try {
+            if (result == AgentInstall.Result.DONE) signed = signIns.signedIn(spec)
+        } finally {
+            // Cancelled while it was asked: the install is done all the same.
+            _install.update { it?.copy(result = result, signedIn = signed) }
+        }
         refresh()
     }
 
@@ -544,46 +552,12 @@ class ExternalAgents @Inject constructor(
         if (_install.value?.running != true) _install.value = null
     }
 
+    /** Install programs in Locus's Linux; a fake in tests. */
+    internal var installs = InstallPrograms({ linux.startPiped(it, emptyMap()) }, { linux.stopPiped(it) })
+
     private suspend fun runInstall(agentId: String, script: String, total: Int): AgentInstall.Result {
-        val process = linux.startPiped(script, emptyMap())
-        val log = InstallLog { line ->
-            when {
-                line.startsWith(ExternalAgentSpec.STEP_MARK) -> {
-                    line.removePrefix(ExternalAgentSpec.STEP_MARK).trim().toIntOrNull()?.let { n -> _install.update { it?.copy(step = n.coerceIn(1, total)) } }
-                    false
-                }
-                else -> !line.startsWith(ExternalAgentSpec.DONE_MARK)
-            }
-        }
-        try {
-            withContext(Dispatchers.IO) {
-                runCatching { process.outputStream.close() }
-                coroutineScope {
-                    // Read as it comes, not line by line: a progress line rewritten with \r shows its latest state ([InstallLog]).
-                    val streams = listOf(process.inputStream, process.errorStream).mapIndexed { i, stream ->
-                        async {
-                            stream.reader(Charsets.UTF_8).use { reader ->
-                                val chunk = CharArray(BUFFER)
-                                while (true) {
-                                    val n = reader.read(chunk)
-                                    if (n < 0) break
-                                    log.feed(i, String(chunk, 0, n))
-                                    _install.update { it?.copy(log = log.text()) }
-                                }
-                            }
-                        }
-                    }
-                    streams.forEach { it.await() }
-                }
-                log.close()
-                _install.update { it?.copy(log = log.text()) }
-            }
-            val code = withContext(Dispatchers.IO) { process.waitFor() }
-            _install.update { it?.copy(exitCode = code) }
-            return if (code == 0) AgentInstall.Result.DONE.also { outcomes.update { o -> o - agentId } } else AgentInstall.Result.FAILED
-        } finally {
-            linux.stopPiped(process)
-        }
+        val code = installs.run(script, total) { change -> _install.update { it?.let(change) } }
+        return if (code == 0) AgentInstall.Result.DONE.also { outcomes.update { o -> o - agentId } } else AgentInstall.Result.FAILED
     }
 
     /**
@@ -725,7 +699,7 @@ class ExternalAgents @Inject constructor(
         sessions[chatId] = session
         opened.value = sessions.toMap()
         if (where is ExternalWhere.Phone) watch(spec.id, session)
-        if (where is ExternalWhere.Ssh) scope.launch { session.state.map { it.phase }.distinctUntilChanged().collect { machines.saw(spec, where.hostId, it) } }
+        if (where is ExternalWhere.Ssh) session.launchWhileOpen { session.state.map { it.phase }.distinctUntilChanged().collect { machines.saw(spec, where.hostId, it) } }
         session
     }
 
@@ -736,10 +710,17 @@ class ExternalAgents @Inject constructor(
      * The chat screen opened: its session as [open] gives it (the saved transcript, there before anything starts),
      * with its agent starting in the background ([ExternalAgentSession.connectOnOpen]).
      */
-    suspend fun show(chatId: String): ExternalAgentSession? = open(chatId)?.also { it.connectOnOpen() }
+    suspend fun show(chatId: String): ExternalAgentSession? {
+        screens.merge(chatId, 1, Int::plus)
+        return open(chatId)?.also { it.connectOnOpen() }
+    }
 
-    /** The chat screen closed: the agent stops now if it's idle, or when its turn ends. */
+    /** Chats [show]n and not [left] yet, with how many screens each has: one may open before the one it replaces closes. */
+    private val screens = ConcurrentHashMap<String, Int>()
+
+    /** The chat screen closed: the agent stops now if it's idle, or when its turn ends; the session goes a while later ([release]). */
     fun left(chatId: String) {
+        screens.computeIfPresent(chatId) { _, n -> (n - 1).takeIf { it > 0 } }
         val session = sessions[chatId] ?: return
         leaving[chatId]?.cancel()
         leaving[chatId] = scope.launch {
@@ -748,7 +729,21 @@ class ExternalAgents @Inject constructor(
             // A message waiting for a sign-in doesn't keep the agent: it starts again after the sign-in.
             session.state.first { !it.working && it.permissions.isEmpty() && it.questions.none { q -> q.waiting } && (it.queued == null || it.phase is ExternalPhase.SignIn) && !it.connecting }
             session.close()
+            delay(RELEASE_AFTER)
+            release(chatId, session)
             leaving.remove(chatId, coroutineContext[Job])
+        }
+    }
+
+    /**
+     * Lets go of closed chat [chatId]'s [session], with its transcript in memory: the chat opens again from what's stored.
+     * Not while something of it is only here ([ExternalAgentSession.release]), a screen shows it or it's moving elsewhere.
+     */
+    private suspend fun release(chatId: String, session: ExternalAgentSession) = sessionLock.withLock {
+        val wanted = screens.containsKey(chatId) || AgentMoves.busyKey(chatId) in runs.active.value
+        if (!wanted && sessions[chatId] === session && session.release()) {
+            sessions.remove(chatId)
+            opened.value = sessions.toMap()
         }
     }
 
@@ -881,19 +876,21 @@ class ExternalAgents @Inject constructor(
 
     /** Notes what a phone chat's agent did (asked to sign in, opened a session, is running) for the Agents screen. */
     private fun watch(agentId: String, session: ExternalAgentSession) {
-        scope.launch {
+        fun running(connected: Boolean) {
+            val others = sessions.values.any { it !== session && it.spec.id == agentId && live(it.state.value.phase) }
+            _running.update { set -> if (connected) set + agentId else if (!others) set - agentId else set }
+        }
+        session.launchWhileOpen {
             session.state.collect { s ->
                 val phase = s.phase
-                val connected = phase is ExternalPhase.Connecting || live(phase)
-                val others = sessions.values.any { it !== session && it.spec.id == agentId && live(it.state.value.phase) }
-                _running.update { set -> if (connected) set + agentId else if (!others) set - agentId else set }
+                running(phase is ExternalPhase.Connecting || live(phase))
                 when {
                     phase is ExternalPhase.SignIn -> outcomes.update { it + (agentId to AgentPhoneStatus.NEEDS_SIGN_IN) }
                     phase is ExternalPhase.Ready -> outcomes.update { it + (agentId to AgentPhoneStatus.READY) }
                     phase is ExternalPhase.Offline && phase.problem is ExternalProblem.NotInstalled -> installed.update { it?.minus(session.spec.binary) }
                 }
             }
-        }
+        }.invokeOnCompletion { running(false) }
     }
 
     private inner class Store : ExternalChatStore {
@@ -911,7 +908,11 @@ class ExternalAgents @Inject constructor(
     }
 
     companion object {
-        private const val BUFFER = 4_096
+        /**
+         * How long a closed chat's session stays: coming back to it soon finds it as it was, and what follows a turn
+         * (its notice, a title from the helper model) is done by then.
+         */
+        internal val RELEASE_AFTER = 2.minutes
 
         /** How long the model sheet's agent states count as fresh ([refreshIfStale]). */
         private const val STALE_MS = 60_000L

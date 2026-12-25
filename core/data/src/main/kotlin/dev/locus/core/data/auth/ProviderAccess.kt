@@ -29,12 +29,14 @@ import dev.locus.core.llm.RemoteModel
 import dev.locus.core.model.AnthropicCloud
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.ProviderDraft
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -126,7 +128,8 @@ class ProviderAccess @Inject constructor(
         val scrubbed = if (secretValues.isEmpty()) model else ScrubbingChatModel(model, secretValues)
         // A model its maker switched off says so, with its replacement (docs/design/model-retirements.md).
         val retirement = dev.locus.core.llm.RetirementAwareChatModel(scrubbed, provider.baseUrl, provider.model)
-        return InterruptOnNetworkSwitch(errors.watch(retirement, provider.name, provider.model), switches)
+        val watched = errors.watch(retirement, provider.name, provider.model)
+        return InterruptOnNetworkSwitch(watched, switches, needsNetwork = !ProviderDraft.isLocalAddress(provider.baseUrl))
     }
 
     /** The provider's models; [typedKey] is a key typed in the editor but not saved yet. */
@@ -171,6 +174,8 @@ class ProviderAccess @Inject constructor(
         try {
             chatGpt.accessToken(providerId)
         } catch (e: ChatGptAuthException) {
+            // The connection, not the sign-in: the run retries it or waits for the network, as for the request itself.
+            if (e.cause is IOException) throw IOException(e.message, e)
             throw LlmException(e.message ?: "The ChatGPT sign-in failed.", httpStatus = 401, cause = e)
         }
     }

@@ -3,6 +3,7 @@ package dev.locus.core.data.speech
 import com.sun.net.httpserver.HttpServer
 import dev.locus.core.data.di.NetworkModule
 import dev.locus.core.data.network.ProviderHttpClients
+import dev.locus.core.data.repository.RetirementNotices
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.llm.SpeechException
 import dev.locus.core.llm.SpeechProblem
@@ -22,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import java.net.InetSocketAddress
+import java.time.Instant
 import java.util.Collections
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -35,6 +37,12 @@ class OwnVoiceSpeechTest {
     private val other = speech.copy(id = "o", name = "Other", baseUrl = "https://other.example/v1")
     private val own = OwnVoice(on = true, providerId = "s", model = "speech-1", voice = "nova")
     private val audio = "ID3 sound".encodeToByteArray()
+
+    private val openAi = speech.copy(id = "s", name = "OpenAI", baseUrl = "https://api.openai.com/v1")
+    private val gone = """{"error":{"message":"The model `tts-1` does not exist or you do not have access to it.","code":"model_not_found"}}"""
+
+    private fun at(g: TestGraph, now: String) =
+        OwnVoiceSpeech(g.settingsStore, g.access, g.providerClients, g.secrets, RetirementNotices(null) { Instant.parse(now).toEpochMilli() })
 
     private fun withGraph(vararg providers: ProviderConfig, block: suspend (TestGraph, OwnVoiceSpeech) -> Unit) = runBlocking {
         val scope = CoroutineScope(SupervisorJob())
@@ -70,6 +78,34 @@ class OwnVoiceSpeechTest {
             assertEquals(SpeechProblem.NO_PROVIDER, s.problem(own.copy(providerId = "a")).problem)
             assertTrue(g.requests.isEmpty())
         }
+
+    @Test
+    fun `a speech model gone after its day is said to be switched off, and isn't asked for again`() = withGraph(openAi) { g, _ ->
+        g.secrets.put(SecretStore.providerKey("s"), "key-of-speech")
+        g.http = { respond(gone, HttpStatusCode.NotFound) }
+        val voice = own.copy(model = "tts-1")
+        assertEquals(SpeechProblem.REFUSED, at(g, "2027-01-05T23:59:59Z").problem(voice).problem)
+        val s = at(g, "2027-01-06T00:00:00Z")
+        val asked = g.requests.size
+        repeat(3) { assertEquals(SpeechProblem.RETIRED, s.problem(voice).problem) }
+        assertEquals(asked + 1, g.requests.size)
+        assertTrue(s.firstTimeGone(voice))
+        assertFalse(s.firstTimeGone(voice))
+        assertTrue(s.firstTimeGone(voice.copy(model = "tts-1-hd")))
+    }
+
+    @Test
+    fun `a speech model that still answers after its day goes on speaking`() = withGraph(openAi) { g, _ ->
+        g.secrets.put(SecretStore.providerKey("s"), "key-of-speech")
+        assertContentEquals(audio, at(g, "2027-01-07T00:00:00Z").audio(own.copy(model = "tts-1"), "Hello."))
+    }
+
+    @Test
+    fun `the user's own server without a tts-1 only refused it`() = withGraph(speech) { g, _ ->
+        g.secrets.put(SecretStore.providerKey("s"), "key-of-speech")
+        g.http = { respond(gone, HttpStatusCode.NotFound) }
+        assertEquals(SpeechProblem.REFUSED, at(g, "2027-01-07T00:00:00Z").problem(own.copy(model = "tts-1")).problem)
+    }
 
     @Test
     fun `a key the server echoes isn't in the failure`() = withGraph(speech) { g, s ->

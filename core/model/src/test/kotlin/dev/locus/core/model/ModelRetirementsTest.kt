@@ -102,11 +102,56 @@ class ModelRetirementsTest {
         val now = "2027-02-01T00:00:00Z"
         assertNotNull(status("GPT-4o-Mini", now))
         assertNotNull(status(" gpt-4o-2024-11-20 ", now))
-        for (id in listOf("gpt-4o-mini-tts", "gpt-4o-audio-preview", "gpt-4o-audio", "gpt-4.1-nano", "gpt-4o-2024-05-13", "gpt-5.4-mini", "gpt-5.2", "o3-mini", "gpt-6-luna", "kimi-k2.6-turbo")) {
+        for (id in listOf("gpt-4o-audio-preview", "tts-1-1106", "openai/tts-1", "gpt-4o-mini-tts-2026-01-01", "gpt-4o-audio", "gpt-4.1-nano", "gpt-4o-2024-05-13", "gpt-5.4-mini", "gpt-5.2", "o3-mini", "gpt-6-luna", "kimi-k2.6-turbo")) {
             assertNull(status(id, now), id)
         }
         assertNull(status("claude-opus-4-5-20990101", now, anthropic, ApiFormat.ANTHROPIC_MESSAGES))
         assertNull(status("claude-opus-4-6", now, anthropic, ApiFormat.ANTHROPIC_MESSAGES))
+    }
+
+    @Test
+    fun `OpenAI's speech models go on the sixth of January, on its own API only, with nothing to switch to`() {
+        for (id in listOf("tts-1", "tts-1-hd", "gpt-4o-mini-tts", "gpt-4o-mini-tts-2025-03-20", "gpt-4o-mini-tts-2025-12-15")) {
+            val before = assertNotNull(status(id, "2027-01-05T23:59:59Z", format = ApiFormat.OPENAI_CHAT), id)
+            assertFalse(before.after, id)
+            assertTrue(before.warn, id)
+            assertEquals(RetirementPlan.FIRM, before.retirement.plan, id)
+            assertNull(before.retirement.replacement, id)
+            assertTrue(status(id, "2027-01-06T00:00:00Z")!!.after, id)
+            for (own in listOf("http://192.168.1.20:8880/v1", "https://speech.example/v1", "https://openrouter.ai/api/v1", "https://my.openai.azure.com/openai/v1")) {
+                assertNull(status(id, "2027-01-06T00:00:00Z", own, ApiFormat.OPENAI_CHAT), "$id at $own")
+            }
+        }
+    }
+
+    @Test
+    fun `Alibaba Cloud's days are planned, and name no replacement`() {
+        val base = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+        for ((id, day) in listOf("qwen3.5-plus" to "2027-01-19", "qwen3.5-397b-a17b" to "2027-01-19", "qwen-plus" to "2027-03-01", "glm-5" to "2027-03-01", "MiniMax-M2.5" to "2027-03-01")) {
+            val before = assertNotNull(status(id, "${LocalDate.parse(day).minusDays(1)}T23:59:59Z", base, ApiFormat.OPENAI_CHAT), id)
+            assertEquals(ModelMaker.ALIBABA, before.retirement.maker)
+            assertEquals(LocalDate.parse(day), before.retirement.day, id)
+            assertEquals(RetirementPlan.PLANNED_DAY, before.retirement.plan, id)
+            assertNull(before.retirement.replacement, id)
+            assertFalse(before.after, id)
+            assertTrue(status(id, "${day}T00:00:00Z", base, ApiFormat.OPENAI_CHAT)!!.after, id)
+        }
+        for (id in listOf("qwen3.6-flash", "qwen4-max", "qwen3.5-plus-2026-09-01", "kimi-k2.6")) assertNull(status(id, "2027-03-02T00:00:00Z", base, ApiFormat.OPENAI_CHAT), id)
+    }
+
+    @Test
+    fun `Alibaba Cloud's pay-as-you-go addresses count, its plans and other hosts don't`() {
+        fun at(url: String, format: ApiFormat = ApiFormat.OPENAI_CHAT) = status("qwen-plus", "2027-02-01T00:00:00Z", url, format)
+        for (host in listOf(
+            "dashscope.aliyuncs.com", "dashscope-us.aliyuncs.com", "cn-hongkong.dashscope.aliyuncs.com",
+            "llm-abc123.ap-southeast-1.maas.aliyuncs.com", "LLM-abc123.cn-beijing.maas.aliyuncs.com", "trial.cn-beijing.maas.aliyuncs.com",
+        )) assertNotNull(at("https://$host/compatible-mode/v1"), host)
+        assertNotNull(at("https://dashscope.aliyuncs.com/apps/anthropic", ApiFormat.ANTHROPIC_MESSAGES))
+        for (host in listOf(
+            "coding-intl.dashscope.aliyuncs.com", "token-plan.ap-southeast-1.maas.aliyuncs.com", "maas.aliyuncs.com",
+            "a.b.maas.aliyuncs.com.example.net", "openrouter.ai", "qwen.example",
+        )) assertNull(at("https://$host/v1"), host)
+        assertNull(at("http://192.168.1.20:11434/v1"))
     }
 
     @Test

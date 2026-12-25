@@ -1860,6 +1860,8 @@
     <string name="settings_voice_phone_subtitle">The voice and engine set above.</string>
     <string name="settings_voice_own_title">Your own voice</string>
     <string name="settings_voice_own_subtitle">An AI-generated voice from a provider you added, with your key. Replies read aloud are sent to that provider, and it may charge you for them.</string>
+    <string name="settings_voice_own_retirement_instead">Use the phone\'s voice, or choose a voice from another provider below.</string>
+    <string name="settings_voice_own_use_phone">Use the phone\'s voice</string>
     <string name="settings_voice_own_provider">Provider</string>
     <string name="settings_voice_own_add">Add a provider or speech server</string>
     <string name="settings_voice_own_provider_note">Any service or server of your own that offers speech in OpenAI\'s format (/audio/speech). Not every provider does.</string>

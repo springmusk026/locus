@@ -59,6 +59,8 @@ class SshService @Inject constructor(private val settings: SettingsRepository) {
         when (val result = client.connect()) {
             is ConnectResult.TransportError -> throw ToolException("Can't reach $host:$port (${result.cause.message}).")
             is ConnectResult.AlgorithmMismatch -> throw ToolException("No common SSH algorithms: ${result.message}")
+            // What the connection ended with instead of a key, unless it ended because the key was read.
+            is ConnectResult.ProtocolError -> if (seen == null) throw ToolException("SSH error: ${result.message}")
             else -> Unit
         }
         runCatching { client.disconnect() }

@@ -46,6 +46,14 @@ class AgentStatusTest {
     }
 
     @Test
+    fun `a run without a network says it waits for a connection`() {
+        val waiting = RunState(running = true, step = 3).withProgress(RunNote.WaitingForNetwork)
+        assertEquals("Waiting for a connection", agentStatus(mapOf("a" to waiting), emptyList()).text)
+        assertEquals("Waiting for a connection · 2 helpers", agentStatus(mapOf("a" to waiting.copy(helpers = 2)), emptyList()).text)
+        assertEquals("Working…", agentStatus(mapOf("a" to waiting.withProgress(null)), emptyList()).text)
+    }
+
+    @Test
     fun `the chip counts steps from the second one`() {
         assertEquals("Working", agentStatus(mapOf("a" to RunState(running = true, step = 1)), emptyList()).chip)
         assertEquals("Step 2", agentStatus(mapOf("a" to RunState(running = true, step = 2)), emptyList()).chip)

@@ -59,6 +59,17 @@ class ChatRetirementTest {
     }
 
     @Test
+    fun `a model without a replacement has a banner that names none`() {
+        val qwen = ProviderConfig("q", "Qwen", ApiFormat.OPENAI_CHAT, "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "qwen3.5-plus")
+        val notice = assertNotNull(chatRetirementNotice("c", qwen, "qwen3.5-plus", at("2026-12-25T00:00:00Z"), emptySet()) { it })
+        assertNull(notice.replacement)
+        assertNull(notice.replacementName)
+        // Sixty days before the first of March is the thirty-first of December.
+        assertNull(chatRetirementNotice("c", qwen, "qwen-plus", at("2026-12-30T23:59:59Z"), emptySet()) { it })
+        assertNotNull(chatRetirementNotice("c", qwen, "qwen-plus", at("2026-12-31T00:00:00Z"), emptySet()) { it })
+    }
+
+    @Test
     fun `a dismissal holds for that chat and phase only`() {
         val name = { id: String -> id }
         val dismissed = setOf(RetirementNotices.key("c", "gpt-4o", RetirementPhase.BEFORE))
