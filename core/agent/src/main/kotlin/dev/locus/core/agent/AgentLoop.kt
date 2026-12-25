@@ -297,6 +297,12 @@ sealed interface AgentEvent {
     data class Retrying(val attempt: Int, val reason: String, val waitMs: Long = 0) : AgentEvent
 
     /**
+     * The connection failed and the phone has no network: the request goes again when it's back ([NetworkWait]), and any
+     * partial output streamed so far should be discarded. Not [waiting] any more: the request is on its way.
+     */
+    data class WaitingForNetwork(val waiting: Boolean) : AgentEvent
+
+    /**
      * The model [from] couldn't answer ([reason]), so the step starts over on the next model of the
      * fallback chain, [to]. Like [Retrying], any partial output streamed so far should be discarded:
      * the new model gets the same request and never sees it.
@@ -1542,7 +1548,10 @@ class AgentLoop(
             val ask = Message(ids(), conversation.id, Role.USER, emptyList(), clock())
             try {
                 val summaryRequest = Compaction.request(conversation.systemPrompt, sendable(source, serving), specsFor(conversation.id), cacheKey, taskBudget, setup.prompt, ask, clearingFor(serving))
-                summary = summarise(summaryRequest.copy(deferredTools = deferredFor(conversation.id)), serving.model, failed, countCancelled = true)
+                summary = summarise(summaryRequest.copy(deferredTools = deferredFor(conversation.id)), serving.model, failed, countCancelled = true) { waiting ->
+                    emit(AgentEvent.WaitingForNetwork(waiting))
+                    if (!waiting) emit(AgentEvent.Compacting(overflow))
+                }
                 break
             } catch (e: CancellationException) {
                 billStopped(failed.drain(), serving.servedBy, budget, summary = true)
@@ -1754,17 +1763,26 @@ class AgentLoop(
      * A summary's reply, not streamed to the UI, retrying transient failures as a step does. Attempts that failed after
      * the provider billed them go to [failed]; the run's own coroutine counts them ([summaryAttempts]). So does one cut
      * short by the run's stop, with [countCancelled]; a background one's is counted from its estimate ([EarlySummary]).
+     * Without a network it waits as a step does ([NetworkWait], which [onWait] follows).
      */
-    private suspend fun summarise(request: ChatRequest, model: ChatModel, failed: BillTray, countCancelled: Boolean = false): BilledReply {
+    private suspend fun summarise(
+        request: ChatRequest,
+        model: ChatModel,
+        failed: BillTray,
+        countCancelled: Boolean = false,
+        onWait: suspend (Boolean) -> Unit = {},
+    ): BilledReply {
+        val network = NetworkWait(onWait)
         var attempt = 0
         while (true) {
             try {
-                return BilledReply.read(model, request, countCancelled, failed::add)
+                return BilledReply.read(model, request, countCancelled, failed::add).also { network.ended() }
             } catch (e: LlmException) {
                 if (!e.retryable || attempt >= Failover.retriesFor(e, config.maxRetries)) throw e
                 attempt++
                 delay(Failover.backoffMs(attempt, e))
             } catch (e: IOException) {
+                if (network.goesAgain(model)) continue
                 if (attempt >= config.maxRetries) throw LlmException(droppedConnection(e), cause = e)
                 attempt++
                 delay(Failover.backoffMs(attempt, null))
@@ -1813,6 +1831,7 @@ class AgentLoop(
      * [AgentEvent.Retrying], also when the attempt had started streaming a tool call (a long
      * `write_file` cut off halfway on mobile data). Tools never run during streaming (only after a
      * completed turn), so a retry can't repeat one; the half-streamed call is dropped with the rest.
+     * When it dropped because the phone has no network, the retry waits for one and isn't counted ([NetworkWait]).
      *
      * When the model can't answer (out of quota, key refused, a `retry-after` too long to wait, or
      * retries spent on rate limits and overload), the same request goes to the next model of the
@@ -1828,6 +1847,7 @@ class AgentLoop(
         budget: RunBudget? = null,
     ): Streamed {
         var request = first
+        val network = NetworkWait { emit(AgentEvent.WaitingForNetwork(it)) }
         var attempt = 0
         while (true) {
             val spend = AttemptSpend()
@@ -1842,6 +1862,7 @@ class AgentLoop(
                     if (thinkingFrom != null && thinkingUntil == null) thinkingUntil = clock()
                 }
                 serving.model.stream(request).collect { event ->
+                    network.ended()
                     if (firstAt == null && event !is ChatEvent.Completed && event !is ChatEvent.UsageSoFar) firstAt = clock()
                     spend.seen(event)
                     when (event) {
@@ -1902,6 +1923,7 @@ class AgentLoop(
                 delay(wait)
             } catch (e: IOException) {
                 billFailed(spend, request, serving, budget)
+                if (network.goesAgain(serving.model)) continue
                 val reason = droppedConnection(e)
                 if (attempt >= config.maxRetries) throw LlmException(reason, cause = e)
                 attempt++

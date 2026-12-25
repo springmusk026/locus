@@ -234,6 +234,7 @@ internal fun runNoteInWords(resources: Resources, note: RunNote): String = when 
         )
         else -> resources.getString(if (note.dropped) R.string.chat_run_retrying_dropped else R.string.chat_run_retrying_busy, note.attempt)
     }
+    RunNote.WaitingForNetwork -> resources.getString(R.string.chat_run_waiting_network)
     is RunNote.FellBack -> {
         val switching = if (note.skipped.isEmpty()) {
             resources.getString(R.string.chat_run_fell_back, note.from, note.to)

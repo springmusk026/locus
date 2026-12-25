@@ -1,0 +1,2 @@
+### Changed
+- **Replies wait for the network.** When the connection drops because the phone has no network (a lift, a tunnel, airplane mode), the chat and its notification say "Waiting for a connection" and the reply goes on by itself when the network is back, for up to about ten minutes; before, it ended with an error after about 14 seconds. Stop works at once, no tool runs twice, and helpers and summaries wait too. Models on the phone or your home network don't wait. In English, Spanish, Portuguese and Chinese. Not yet tried on a phone. (#971)

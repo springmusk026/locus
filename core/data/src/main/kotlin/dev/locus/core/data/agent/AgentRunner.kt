@@ -2824,7 +2824,7 @@ class AgentRunner @Inject constructor(
                 }
                 is AgentEvent.ReasoningDelta -> reasoning(event)
                 is AgentEvent.StepStarted -> stepStarted(event)
-                is AgentEvent.Retrying, is AgentEvent.FellBack, is AgentEvent.Compacting -> restarting(event)
+                is AgentEvent.Retrying, is AgentEvent.WaitingForNetwork, is AgentEvent.FellBack, is AgentEvent.Compacting -> restarting(event)
                 is AgentEvent.MessageAppended -> appended(event)
                 else -> {
                     // Everything else is rare; show the text streamed so far before it.
@@ -2852,6 +2852,7 @@ class AgentRunner @Inject constructor(
         private fun restarting(event: AgentEvent) {
             val progress = when (event) {
                 is AgentEvent.Retrying -> retryNote(event)
+                is AgentEvent.WaitingForNetwork -> if (event.waiting) RunNote.WaitingForNetwork else null
                 is AgentEvent.FellBack -> fallbackNote(event)
                 is AgentEvent.Compacting -> RunNote.Compacting(event.overflow)
                 else -> null
