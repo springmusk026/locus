@@ -54,6 +54,27 @@ class SecretScrubberNestedTest {
     }
 
     @Test
+    fun `a nested name stays before a scheme and its hidden credential`() {
+        val cases = listOf(
+            "secret:\n  password: Bearer abcdefgh1234" to "secret:\n  password: Bearer [secret]",
+            "token:\n  authorization: Basic opensesame" to "token:\n  authorization: Basic [secret]",
+            "secret: {\"authorization\": \"Bearer abcdefgh1234\"}" to "secret: {\"authorization\": \"Bearer [secret]\"}",
+            "secret:\n  x9Kq-token: Bearer abcdefgh1234" to "secret:\n  [secret] Bearer [secret]",
+        )
+        for ((text, expected) in cases) {
+            assertEquals(expected, scrubber.scrub(text), text)
+            assertEquals(expected, scrubber.scrub(expected), "twice: $text")
+        }
+        assertEquals("token:\n  authorization: Bearer [redacted]", SecretScrubber(patternLabel = "[redacted]").scrub("token:\n  authorization: Bearer abcdefgh1234"))
+    }
+
+    @Test
+    fun `a value that is or starts with no-break spaces goes`() {
+        assertEquals("password=[secret]", scrubber.scrub("password=" + "\u00A0".repeat(8)))
+        assertEquals("password=[secret]", scrubber.scrub("password=\u2028hunter2hunter2"))
+    }
+
+    @Test
     fun `a private key in brackets goes whole`() {
         val key = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----"
         assertEquals("secret: [secret][secret]}", scrubber.scrub("secret: {$key}"))

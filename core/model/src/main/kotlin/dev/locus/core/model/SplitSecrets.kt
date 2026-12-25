@@ -131,11 +131,20 @@ object SplitSecrets {
      * inside it is left to the caller's own replacement with the same pattern, which runs after this one (before, it
      * would replace the part ahead of the invisible character and leave the rest).
      */
-    fun pattern(text: String, pattern: Regex, keep: Int, replacement: String): String = pattern(text, replacement) { folded ->
-        pattern.findAll(folded).mapNotNull { m ->
-            val from = if (keep == 0) m.range.first else m.groups[keep]?.range?.let { it.last + 1 }
-            from?.let { Found(m.range.first, it, m.range.last + 1) }
-        }.toList()
+    fun pattern(text: String, pattern: Regex, keep: Int, replacement: String): String = pattern(text, replacement) { matches(it, pattern, keep) }
+
+    /**
+     * Every match of [pattern] in [text], with what stands up to the end of group [keep] (0: none of it). One matcher finds
+     * them all: `findAll` makes one per match, and on Android each copies the whole text.
+     */
+    fun matches(text: CharSequence, pattern: Regex, keep: Int): List<Found> {
+        val matcher = pattern.toPattern().matcher(text)
+        val found = mutableListOf<Found>()
+        while (matcher.find()) {
+            val kept = if (keep == 0) matcher.start() else matcher.end(keep)
+            if (kept >= 0) found += Found(matcher.start(), kept, matcher.end())
+        }
+        return found
     }
 
     /** The same for what [find] finds in the copy without invisible characters: ranges in order that don't overlap. */

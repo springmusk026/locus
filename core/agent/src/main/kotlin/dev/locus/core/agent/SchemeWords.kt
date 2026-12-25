@@ -16,7 +16,7 @@ import dev.locus.core.model.SplitSecrets
  */
 internal object SchemeWords {
     /** Whether what starts at [value] in [text], after the scheme's name at [scheme], is prose. Read as a person sees it, without invisible characters. */
-    fun ordinary(text: String, scheme: Int, value: Int): Boolean {
+    fun ordinary(text: CharSequence, scheme: Int, value: Int): Boolean {
         val rest = SplitSecrets.visible(text.substring(value, minOf(text.length, value + LONGEST * 2)))
         val run = RUN.matchAt(rest, 0)?.value.orEmpty()
         val words = run.trimEnd('.', '-', '_')

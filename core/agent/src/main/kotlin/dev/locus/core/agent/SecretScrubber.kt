@@ -219,24 +219,30 @@ class SecretScrubber(
             """(?=[A-Za-z]++[ \t]*+(?:\#|\r?+(?:\n|\z)))"""
 
         /**
-         * A credential's value: quoted, right after `=`/`:` (`DB_PASSWORD=hunter2…`, `--password=…`), or after a
+         * Where a credential's value starts: quoted, right after `=`/`:` (`DB_PASSWORD=hunter2…`, `--password=…`), or after a
          * space when it isn't a plain word (`password: s3cr3t-value`) or is the only word of an INI line
-         * (`password = correcthorse`). Six characters at least, read once (possessive). A value that starts like a
-         * placeholder but isn't one (`$Up3rS3cret!`, `%Tg7&kq2Z`) may hold `&`.
+         * (`password = correcthorse`).
          */
-        private const val CREDENTIAL_VALUE = NOT_A_VALUE +
-            """(?:(?<=["'`])|(?<=:)$NOT_CODE|(?<==)$NOT_CODE_AFTER_EQUALS|(?<=\s)$NOT_CODE(?:$NOT_A_WORD|$YAML_WORD|$INI_WORD))""" +
-            """(?:(?=[\x24<{%])[^\s"'`,;]{6,}+|[^\s"'`,;&]{6,}+)"""
+        private const val VALUE_START = NOT_A_VALUE +
+            """(?:(?<=["'`])|(?<=:)$NOT_CODE|(?<==)$NOT_CODE_AFTER_EQUALS|(?<=\s)$NOT_CODE(?:$NOT_A_WORD|$YAML_WORD|$INI_WORD))"""
+
+        private val SCHEME_VALUE = NamedValue("""\b(bearer|basic)\s++""", least = 8) { times -> """[A-Za-z0-9._~+/=\-]$times""" }
 
         /** `Bearer …` and `Basic …`: the credential after the scheme. Ordinary words there stay ([SchemeWords]). */
-        internal val BEARER = Regex("""(?i)\b(bearer|basic)\s++[A-Za-z0-9._~+/=\-]{8,}+""")
+        internal val BEARER = SCHEME_VALUE.regex
+
+        private val CREDENTIAL_VALUE = NamedValue(CREDENTIAL_NAME + ASSIGN + VALUE_START, least = 6) { times ->
+            """(?:(?=[\x24<{%])[^\s"'`,;]$times|[^\s"'`,;&]$times)"""
+        }
 
         /**
          * A value under a credential's name: `password=…`, `DB_PASSWORD=…`, `x-api-key: …`, `"client_secret": "…"`,
          * `"private_key_id": "…"`, `token: …` (#684). Names in prose and code (`max_tokens: 4096`, `val token: String`,
-         * `Set GITHUB_TOKEN in CI`) are left alone; see [CREDENTIAL_VALUE].
+         * `Set GITHUB_TOKEN in CI`) are left alone; see [VALUE_START]. A
+         * value has six characters at least and is read once (possessive). One that starts like a placeholder but isn't
+         * one (`$Up3rS3cret!`, `%Tg7&kq2Z`) may hold `&`.
          */
-        internal val CREDENTIAL = Regex("(?i)$CREDENTIAL_NAME$ASSIGN$CREDENTIAL_VALUE")
+        internal val CREDENTIAL = CREDENTIAL_VALUE.regex
 
         // Named so the deploy guard (integrations/SiteSafety.kt) can treat them specially in whole files.
         internal val SK_KEY = Regex("""\bsk-[A-Za-z0-9_\-]{16,}+""")
@@ -320,8 +326,8 @@ class SecretScrubber(
 
         /** Credentials found by the words around them, then the shapes; each match becomes [label]. */
         private fun patternsFor(label: String): List<ScrubRule> = listOf(
-            NamedValueRule(BEARER, 1, " $label", SchemeWords::ordinary, NamedValueRule.CREDENTIALS + BEARER),
-            NamedValueRule(CREDENTIAL, 2, label),
+            NamedValueRule(SCHEME_VALUE, 1, " $label", SchemeWords::ordinary, NamedValueRule.CREDENTIALS + BEARER),
+            NamedValueRule(CREDENTIAL_VALUE, 2, label),
             ScrubRule(AWS_LABELLED, 2, label),
             ScrubRule(AWS_SECRET_KEY, 2, label),
         ) + TOKEN_SHAPES.map { ScrubRule(it, 0, label) }
