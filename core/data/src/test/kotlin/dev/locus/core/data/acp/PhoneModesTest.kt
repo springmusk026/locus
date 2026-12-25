@@ -52,10 +52,10 @@ class PhoneModesTest {
         on["session/set_config_option"] = { p -> buildJsonObject { put("configOptions", modes(p.getValue("value").jsonPrimitive.content, all)) } }
     }
 
-    private fun TestScope.session(where: ExternalWhere, agent: MutableList<FakeAcpAgent>, previous: String? = null, queue: List<ExternalQueued> = emptyList(), script: FakeAcpAgent.() -> Unit) = ExternalAgentSession(
+    private fun TestScope.session(where: ExternalWhere, agent: MutableList<FakeAcpAgent>, previous: String? = null, queue: List<ExternalQueued> = emptyList(), store: ExternalChatStore = NoStore, script: FakeAcpAgent.() -> Unit) = ExternalAgentSession(
         chatId = "chat-1234567890", spec = codex, where = where, initial = ExternalTranscript(), sessionId = previous,
         launcher = ExternalLauncher { _, _, scope: CoroutineScope -> FakeAcpAgent(scope).also { it.script(); agent += it } },
-        store = NoStore, files = null, parent = backgroundScope, persistDelayMs = 10, initialQueue = queue,
+        store = store, files = null, parent = backgroundScope, persistDelayMs = 10, initialQueue = queue,
     )
 
     private fun FakeAcpAgent.modesSet() = sent("session/set_config_option").map { it.params().getValue("value").jsonPrimitive.content }
@@ -214,8 +214,17 @@ class PhoneModesTest {
     @Test
     fun `a review command queued before the update isn't sent, and what's written next is`() = runTest {
         val agents = mutableListOf<FakeAcpAgent>()
-        val s = session(phone, agents, queue = listOf(ExternalQueued("q1", "/review", 0))) { codex("2.17.0", "external-sandbox") }
+        val saved = mutableListOf<Any>()
+        val store = object : ExternalChatStore by NoStore {
+            override suspend fun saveTranscript(chatId: String, transcript: ExternalTranscript) { saved += transcript }
+            override suspend fun saveQueue(chatId: String, queue: List<ExternalQueued>) { saved += queue }
+        }
+        val s = session(phone, agents, queue = listOf(ExternalQueued("q1", "/review", 0)), store = store) { codex("2.17.0", "external-sandbox") }
         assertEquals(listOf(ExternalItem.Notice.Kind.REVIEW_NOT_SENT), s.state.value.notices)
+        // The bubble before the queue without it, so a kill in between doesn't lose the message.
+        testScheduler.runCurrent()
+        assertEquals("/review", (saved.first() as ExternalTranscript).items.filterIsInstance<ExternalItem.User>().single().text)
+        assertEquals(emptyList<ExternalQueued>(), saved[1])
         s.opened()
         s.send("build it")
         s.state.first { it.transcript.items.any { i -> i is ExternalItem.Agent } }

@@ -14,13 +14,10 @@ internal class ExternalSessionSwitches(
     private val scope: CoroutineScope,
     private val state: MutableStateFlow<ExternalChatState>,
     /** The modes and commands that work where the agent runs, when some don't. */
-    private val phoneModes: PhoneModes? = null,
+    val phoneModes: PhoneModes? = null,
 ) {
     /** [state] with only the modes and commands that work here. */
     fun fit(state: ExternalChatState): ExternalChatState = phoneModes?.fit(state) ?: state
-
-    /** The command [text] is that isn't sent here ([PhoneModes.withheld]), or null. */
-    fun withheld(text: String): String? = phoneModes?.withheldIn(text)
 
     /** [opened] in the mode that works here ([PhoneModes.settle]). */
     suspend fun settle(c: AcpClient, opened: AcpSessionStart): AcpSessionStart = phoneModes?.settle(c, opened) ?: opened
