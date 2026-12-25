@@ -6,6 +6,8 @@ import kotlin.test.assertEquals
 
 /** The diff sheet drops a file's `---`/`+++` header but keeps body lines that look like one (#454). */
 class DiffBodyTest {
+    private fun shown(diff: String?) = diffSheetLines(diff).let { it.lines.zip(it.kinds) }
+
     @Test
     fun `a removed sql comment stays in the diff sheet, tinted as removed`() {
         val diff = "--- a/q.sql\n+++ b/q.sql\n@@ -1,2 +1,2 @@\n--- count the rows\n SELECT 1;\n+++ x\n"
@@ -16,8 +18,8 @@ class DiffBodyTest {
                 " SELECT 1;" to DiffLineKind.Context,
                 "+++ x" to DiffLineKind.Added,
             ),
-            diffBody(diff),
+            shown(diff),
         )
-        assertEquals(emptyList(), diffBody(null))
+        assertEquals(emptyList(), shown(null))
     }
 }

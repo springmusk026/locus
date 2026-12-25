@@ -301,6 +301,7 @@ fun ChatRoute(
     // Coding agents in the model sheet and `/` words (docs/design/unified-agent-chats.md, "Picking an agent").
     val agentPicker by viewModel.agentPicker.collectAsStateWithLifecycle()
     AgentNotice(viewModel, feedbackState)
+    UndoProblems(viewModel.undoProblems, feedbackState)
     val agentActions = remember(viewModel, agentLinks) {
         { draft: () -> String, clear: () -> Unit -> viewModel.agentActions(onOpenChat, draft, clear, agentLinks) }
     }

@@ -8,6 +8,7 @@ import androidx.annotation.MainThread
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.locus.core.linux.EngineText
 import dev.locus.core.linux.LinuxEnvironment
 import dev.locus.core.linux.LinuxStatus
 import kotlinx.coroutines.Dispatchers
@@ -47,8 +48,8 @@ class TerminalSessions @Inject constructor(
      * write"). They come from terminal callbacks, outside any composition, so they wait here (the latest
      * one) until the screen collects them: never a Toast over whatever else is on screen.
      */
-    private val _notices = Channel<String>(Channel.CONFLATED)
-    val notices: Flow<String> = _notices.receiveAsFlow()
+    private val _notices = Channel<EngineText>(Channel.CONFLATED)
+    val notices: Flow<EngineText> = _notices.receiveAsFlow()
 
     private val prefs = context.getSharedPreferences("terminal", Context.MODE_PRIVATE)
     private val _fontSize = MutableStateFlow(prefs.getInt(KEY_FONT, DEFAULT_FONT_SP).coerceIn(MIN_FONT_SP, MAX_FONT_SP))
@@ -135,7 +136,9 @@ class TerminalSessions @Inject constructor(
 
         override fun onCopyTextToClipboard(session: TerminalSession, text: String?) {
             if (text.isNullOrEmpty()) return
-            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Terminal", text))
+            // The clipboard takes about 1 MB; the scrollback can hold more.
+            runCatching { context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Terminal", text)) }
+                .onFailure { _notices.trySend(EngineText.Res(R.string.terminal_copy_too_big)) }
         }
 
         /** Whether this tab already said it ignored a program's clipboard write (said once, not on every yank). */
@@ -149,7 +152,7 @@ class TerminalSessions @Inject constructor(
         override fun onRemoteCopyToClipboard(session: TerminalSession, text: String?) {
             if (toldRemoteCopy) return
             toldRemoteCopy = true
-            _notices.trySend("A program in the terminal tried to set the clipboard. Locus ignored it: select the text and tap Copy instead.")
+            _notices.trySend(EngineText.Res(R.string.terminal_clipboard_ignored))
         }
 
         override fun onPasteTextFromClipboard(session: TerminalSession?) {

@@ -104,6 +104,10 @@ class ReceiptItemsTest {
             replyDetails(testResources, TurnUsage(1_200, 70, 1_000, 640), speed),
         )
         assertEquals(emptyList(), replyDetails(testResources, null, null))
+        // Some servers report no input tokens: no share from cache then.
+        for (usage in listOf(TurnUsage(0, 5, 0, 0), TurnUsage(0, 5, 100, 0))) {
+            assertEquals(listOf("0", "5"), replyDetails(testResources, usage, null).map { it.second })
+        }
         // With a prefill speed too, as core/ondevice words it.
         val both = speed.copy(prefillPerSecond = 240.0)
         assertEquals(dev.locus.core.ondevice.OnDeviceFormat.turnLine(both), speedLine(testResources, both))

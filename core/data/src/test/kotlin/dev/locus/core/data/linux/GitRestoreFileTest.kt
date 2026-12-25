@@ -106,7 +106,7 @@ class GitRestoreFileTest {
         // Recorded like an edit; undo puts back what was there, and the trash kept it.
         val row = graph.changes.observe("c").first().single()
         assertEquals("a.txt", row.path)
-        assertEquals(listOf("a.txt"), graph.changes.undo(listOf(row.id)))
+        assertEquals(listOf("a.txt"), graph.changes.undo(listOf(row.id)).restored)
         assertEquals("one\nTWO\nthree\n", File(root, "a.txt").readText())
     }
 

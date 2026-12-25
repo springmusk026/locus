@@ -327,6 +327,20 @@
     <string name="chat_changes_you_undid">Você desfez esta alteração.</string>
     <string name="chat_changes_cannot_undo">A versão anterior não está mais na lixeira do espaço de trabalho, então não dá para desfazer.</string>
     <string name="chat_changes_cannot_undo_snapshot">A versão anterior estava em um snapshot de comando que não é mais mantido, então não dá para desfazer.</string>
+    <string name="chat_changes_cannot_undo_untracked">O Locus não rastreia mais esta alteração, então não dá para desfazê-la.</string>
+    <string name="chat_changes_cannot_undo_nothing_left">Não há mais nada para desfazer aqui.</string>
+    <string name="chat_changes_cannot_undo_unreadable">O que está neste caminho agora não pode ser lido, ou o caminho agora é um link. O Locus deixa como está.</string>
+    <string name="chat_changes_undo_failed">Não foi possível desfazer e nada foi restaurado. Tente de novo.</string>
+    <plurals name="chat_changes_undo_left">
+        <item quantity="one">%1$d alteração não pôde ser desfeita e continua valendo.</item>
+        <item quantity="many">%1$d alterações não puderam ser desfeitas e continuam valendo.</item>
+        <item quantity="other">%1$d alterações não puderam ser desfeitas e continuam valendo.</item>
+    </plurals>
+    <plurals name="chat_changes_undo_incomplete">
+        <item quantity="one">%1$d arquivo não foi restaurado por inteiro e pode estar faltando ou cortado. Procure as versões dele na lixeira do espaço de trabalho.</item>
+        <item quantity="many">%1$d arquivos não foram restaurados por inteiro e podem estar faltando ou cortados. Procure as versões deles na lixeira do espaço de trabalho.</item>
+        <item quantity="other">%1$d arquivos não foram restaurados por inteiro e podem estar faltando ou cortados. Procure as versões deles na lixeira do espaço de trabalho.</item>
+    </plurals>
     <string name="chat_changes_by_command">Por um comando</string>
     <string name="chat_changes_edit_label_command">Alterado por um comando</string>
     <string name="chat_changes_untracked_title">Alterações de comandos não rastreadas</string>
@@ -1680,6 +1694,7 @@
     <string name="chat_rewind_file_deleted">Excluído depois deste ponto: volta</string>
     <string name="chat_rewind_file_changed_since">Alterado desde então: fica como está</string>
     <string name="chat_rewind_file_gone">A versão anterior não está mais na lixeira</string>
+    <string name="chat_rewind_file_blocked">Não pode ser lido ou agora é um link: fica como está</string>
     <string name="chat_rewind_trash_note">O que está lá agora vai primeiro para a lixeira do espaço de trabalho, então nada se perde.</string>
     <string name="chat_rewind_changed_since_title">Alterado fora do Locus desde então</string>
     <string name="chat_rewind_gone_title">Não dá para restaurar</string>

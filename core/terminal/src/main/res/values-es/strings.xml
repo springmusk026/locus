@@ -7,4 +7,6 @@
         <item quantity="many">Puede haber como máximo %1$d terminales abiertas. Cierra una primero.</item>
         <item quantity="other">Puede haber como máximo %1$d terminales abiertas. Cierra una primero.</item>
     </plurals>
+    <string name="terminal_clipboard_ignored">Un programa de la terminal intentó cambiar el portapapeles. Locus lo ignoró: selecciona el texto y toca Copiar.</string>
+    <string name="terminal_copy_too_big">La selección es demasiado grande para copiarla. Selecciona menos texto.</string>
 </resources>

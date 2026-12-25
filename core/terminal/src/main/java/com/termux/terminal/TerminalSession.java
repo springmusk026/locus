@@ -44,9 +44,11 @@ public final class TerminalSession extends TerminalOutput {
     final ByteQueue mProcessToTerminalIOQueue = new ByteQueue(4096);
     /**
      * A queue written to from the main thread due to user interaction, and read by another thread which forwards by
-     * writing to the {@link #mTerminalFileDescriptor}.
+     * writing to the {@link #mTerminalFileDescriptor}. Locus: writing to it never waits.
      */
-    final ByteQueue mTerminalToProcessIOQueue = new ByteQueue(4096);
+    final PendingInput mTerminalToProcessIOQueue = new PendingInput();
+    /** Locus: whether the emulator is reading program output, so what it writes is a reply and not the user's. Main thread only. */
+    private boolean mReplying;
     /** Buffer to write translate code points into utf8 before writing to mTerminalToProcessIOQueue */
     private final byte[] mUtf8InputBuffer = new byte[5];
 
@@ -104,7 +106,8 @@ public final class TerminalSession extends TerminalOutput {
         if (mEmulator == null) {
             initializeEmulator(columns, rows, cellWidthPixels, cellHeightPixels);
         } else {
-            JNI.setPtyWindowSize(mTerminalFileDescriptor, rows, columns, cellWidthPixels, cellHeightPixels);
+            // Locus: a finished session's descriptor is closed, and its number may be another tab's by now.
+            if (mTerminalFileDescriptor >= 0) JNI.setPtyWindowSize(mTerminalFileDescriptor, rows, columns, cellWidthPixels, cellHeightPixels);
             mEmulator.resize(columns, rows, cellWidthPixels, cellHeightPixels);
         }
     }
@@ -152,7 +155,7 @@ public final class TerminalSession extends TerminalOutput {
                 final byte[] buffer = new byte[4096];
                 try (FileOutputStream termOut = new FileOutputStream(terminalFileDescriptorWrapped)) {
                     while (true) {
-                        int bytesToWrite = mTerminalToProcessIOQueue.read(buffer, true);
+                        int bytesToWrite = mTerminalToProcessIOQueue.read(buffer);
                         if (bytesToWrite == -1) return;
                         termOut.write(buffer, 0, bytesToWrite);
                     }
@@ -175,7 +178,17 @@ public final class TerminalSession extends TerminalOutput {
     /** Write data to the shell process. */
     @Override
     public void write(byte[] data, int offset, int count) {
-        if (mShellPid > 0) mTerminalToProcessIOQueue.write(data, offset, count);
+        if (mShellPid > 0) mTerminalToProcessIOQueue.write(data, offset, count, mReplying);
+    }
+
+    /** Locus: gives the emulator what the program printed; anything it writes meanwhile is a reply. */
+    void receive(byte[] data, int count) {
+        mReplying = true;
+        try {
+            mEmulator.append(data, count);
+        } finally {
+            mReplying = false;
+        }
     }
 
     /** Write the Unicode code point to the terminal encoded in UTF-8. */
@@ -254,6 +267,7 @@ public final class TerminalSession extends TerminalOutput {
         mTerminalToProcessIOQueue.close();
         mProcessToTerminalIOQueue.close();
         JNI.close(mTerminalFileDescriptor);
+        mTerminalFileDescriptor = -1;
     }
 
     @Override
@@ -349,7 +363,7 @@ public final class TerminalSession extends TerminalOutput {
         public void handleMessage(Message msg) {
             int bytesRead = mProcessToTerminalIOQueue.read(mReceiveBuffer, false);
             if (bytesRead > 0) {
-                mEmulator.append(mReceiveBuffer, bytesRead);
+                receive(mReceiveBuffer, bytesRead);
                 notifyScreenUpdate();
             }
 

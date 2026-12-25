@@ -459,7 +459,7 @@ class AgentRunner @Inject constructor(
     /** How long a card waits with its run held before the run parks; tests shorten it. */
     internal var parkAfter: kotlin.time.Duration = PARK_AFTER
     /** The user undid changes to [paths] in [conversationId]: the agent is told before its next request. */
-    fun noteUndo(conversationId: String, paths: List<String>) = rewinds.noteUndo(conversationId, paths)
+    fun noteUndo(conversationId: String, note: UndoNote) = rewinds.noteUndo(conversationId, note)
 
     /** "Run anyway" on calls the safety reviewer blocked: run now, or queued for the running turn's next step boundary. */
     private val overrides = ReviewerOverrides(conversations, settings, tools, projects, this::update)

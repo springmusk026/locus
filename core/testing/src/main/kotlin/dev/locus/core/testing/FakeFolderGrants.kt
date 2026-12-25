@@ -11,11 +11,15 @@ import java.io.InputStream
 
 /**
  * Connected folders over plain directories: a "tree URI" is `file://` plus a directory's path. Grants
- * can be revoked ([revoke]) and a provider made read-only ([readOnlyProvider]) to test those states.
+ * can be revoked ([revoke]), a provider made read-only ([readOnlyProvider]) and its next writes cut short ([failingWrites])
+ * to test those states.
  */
 class FakeFolderGrants : FolderGrants {
     val held = mutableSetOf<String>()
     val readOnlyProvider = mutableSetOf<String>()
+
+    /** How many of the next writes stop halfway with an error. */
+    var failingWrites = 0
 
     fun uriOf(dir: File): String = "file://" + dir.absolutePath
 
@@ -39,11 +43,19 @@ class FakeFolderGrants : FolderGrants {
         return PickedFolder(uri, dir.name, "Phone storage › Documents/${dir.name}", writable = uri !in readOnlyProvider)
     }
 
-    override fun tree(uri: String): DocTree = DirectoryTree(File(uri.removePrefix("file://")), { uri in held }, { uri !in readOnlyProvider })
+    override fun tree(uri: String): DocTree = DirectoryTree(File(uri.removePrefix("file://")), { uri in held }, { uri !in readOnlyProvider }) {
+        (failingWrites > 0).also { if (it) failingWrites-- }
+    }
 }
 
 /** A [DocTree] over a directory, for tests and screenshots. */
-class DirectoryTree(private val root: File, private val granted: () -> Boolean = { true }, private val writable: () -> Boolean = { true }) : DocTree {
+class DirectoryTree(
+    private val root: File,
+    private val granted: () -> Boolean = { true },
+    private val writable: () -> Boolean = { true },
+    /** Asked at each write: true stops it halfway. */
+    private val cutShort: () -> Boolean = { false },
+) : DocTree {
     private fun at(path: List<String>): File {
         if (!granted()) throw DocTreeException(Problem.PERMISSION_LOST, "no grant")
         if (!root.isDirectory) throw DocTreeException(Problem.GONE, "gone")
@@ -63,7 +75,9 @@ class DirectoryTree(private val root: File, private val granted: () -> Boolean =
     override fun open(path: List<String>): InputStream = at(path).inputStream()
     override fun write(path: List<String>, bytes: ByteArray) {
         mutable()
-        at(path).writeBytes(bytes)
+        val cut = cutShort()
+        at(path).writeBytes(if (cut) bytes.copyOf(bytes.size / 2) else bytes)
+        if (cut) throw DocTreeException(Problem.FAILED, "no space left")
     }
     override fun createFile(parent: List<String>, name: String): String {
         mutable()

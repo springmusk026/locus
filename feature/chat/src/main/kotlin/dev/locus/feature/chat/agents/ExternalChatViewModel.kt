@@ -183,9 +183,6 @@ class ExternalChatViewModel @AssistedInject constructor(
         session.value?.takeIf { it.where is ExternalWhere.Phone }?.let { external.refreshQuota(it.spec.id, force = true) }
     }
 
-    /** Files the user undid since the last message: the agent is told before the next one, as Locus's own agent is. */
-    private val undone = linkedSetOf<String>()
-
     init {
         viewModelScope.launch {
             // The saved transcript at once; the agent starts in the background (no Reconnect needed).
@@ -316,11 +313,7 @@ class ExternalChatViewModel @AssistedInject constructor(
     fun discardQueue() = session.value?.discardQueue()
 
     /** Locus's note that the user undid some of the agent's writes, once: it goes before the next message. */
-    private fun takePreface(): String? {
-        val preface = undone.takeIf { it.isNotEmpty() }?.let { "[Locus: the user undid your changes to ${it.joinToString(", ")}. Read those files again before you change them.]" }
-        undone.clear()
-        return preface
-    }
+    private fun takePreface(): String? = changes.undoNotes.take(chatId)?.let(::undoPreface)
 
     /**
      * Copies picked, shot or pasted files in, as a Locus chat does, but within what an agent may get: a credential's
@@ -573,11 +566,13 @@ class ExternalChatViewModel @AssistedInject constructor(
     )
 
     private fun undo(ids: List<Long> = emptyList(), turnId: String? = null) {
-        viewModelScope.launch {
-            val paths = runCatching { if (turnId != null) changes.undoTurn(chatId, turnId) else changes.undo(ids) }.getOrDefault(emptyList())
-            undone += paths
-        }
+        viewModelScope.launch { changeUndo.run(ids, turnId) }
     }
+
+    private val changeUndo = dev.locus.feature.chat.ChangeUndo(changes, chatId) { changes.undoNotes.add(chatId, it) }
+
+    /** Undos that couldn't put everything back, for the screen to say. */
+    val undoProblems: kotlinx.coroutines.flow.Flow<dev.locus.core.data.repository.UndoOutcome> = changeUndo.problems
 
     /**
      * Gives this chat back to Locus (it was a Locus chat, and nothing was sent to the agent): the agent stops, and the
@@ -625,6 +620,14 @@ class ExternalChatViewModel @AssistedInject constructor(
     interface Factory {
         fun create(chatId: String): ExternalChatViewModel
     }
+}
+
+/** What a coding agent is told, before the user's next message, about the files [note] names. */
+internal fun undoPreface(note: dev.locus.core.data.agent.UndoNote): String {
+    val undone = note.undone.takeIf { it.isNotEmpty() }
+        ?.let { "the user undid your changes to ${it.joinToString(", ")}. Read those files again before you change them." }
+    val incomplete = note.incomplete.takeIf { it.isNotEmpty() }?.let { dev.locus.core.model.ModeNote.incompleteUndo(it) }
+    return "[Locus: ${listOfNotNull(undone, incomplete).joinToString(" ")}]"
 }
 
 /** Every file in [state]'s transcript the chat shows a card for, by [fileKey]: the ones the agent sent, and the local files its replies name. */

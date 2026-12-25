@@ -5,4 +5,6 @@
     <plurals name="terminal_too_many_tabs">
         <item quantity="other">最多只能打开 %1$d 个终端。请先关闭一个。</item>
     </plurals>
+    <string name="terminal_clipboard_ignored">终端中的程序试图设置剪贴板。Locus 已忽略：请选中文本并点按“复制”。</string>
+    <string name="terminal_copy_too_big">所选内容太大，无法复制。请少选一些文本。</string>
 </resources>

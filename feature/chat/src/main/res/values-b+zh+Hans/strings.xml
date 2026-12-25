@@ -279,6 +279,16 @@
     <string name="chat_changes_you_undid">你已撤销此更改。</string>
     <string name="chat_changes_cannot_undo">工作区回收站中已没有更早的版本，因此无法撤销。</string>
     <string name="chat_changes_cannot_undo_snapshot">更早的版本保存在一个已不再保留的命令快照中，因此无法撤销。</string>
+    <string name="chat_changes_cannot_undo_untracked">Locus 已不再跟踪此更改，因此无法撤销。</string>
+    <string name="chat_changes_cannot_undo_nothing_left">这里已没有可撤销的内容。</string>
+    <string name="chat_changes_cannot_undo_unreadable">此路径现在的内容无法读取，或该路径现在是一个链接。Locus 会让它保持原样。</string>
+    <string name="chat_changes_undo_failed">撤销未执行，没有恢复任何内容。请重试。</string>
+    <plurals name="chat_changes_undo_left">
+        <item quantity="other">%1$d 项更改无法撤销，仍然保留。</item>
+    </plurals>
+    <plurals name="chat_changes_undo_incomplete">
+        <item quantity="other">%1$d 个文件未能完整恢复，可能缺失或不完整。请在工作区回收站中查找其各个版本。</item>
+    </plurals>
     <string name="chat_changes_by_command">由命令更改</string>
     <string name="chat_changes_edit_label_command">由命令更改</string>
     <string name="chat_changes_untracked_title">未跟踪命令的更改</string>
@@ -1498,6 +1508,7 @@
     <string name="chat_rewind_file_deleted">此后删除：恢复回来</string>
     <string name="chat_rewind_file_changed_since">之后又有改动：保持现状</string>
     <string name="chat_rewind_file_gone">回收站中已没有之前的版本</string>
+    <string name="chat_rewind_file_blocked">无法读取或现在是链接：保持原样</string>
     <string name="chat_rewind_trash_note">当前的内容会先移到工作区回收站，不会丢失任何东西。</string>
     <string name="chat_rewind_changed_since_title">之后在 Locus 之外被修改过</string>
     <string name="chat_rewind_gone_title">无法恢复</string>

@@ -739,11 +739,11 @@ public final class TerminalEmulator {
                             case 't': // "${CSI}${TOP}${LEFT}${BOTTOM}${RIGHT}${ATTRIBUTES}$t"
                                 // Reverse attributes in rectangular area (DECRARA - http://www.vt100.net/docs/vt510-rm/DECRARA).
                                 boolean reverse = b == 't';
-                                // FIXME: "coordinates of the rectangular area are affected by the setting of origin mode (DECOM)".
-                                int top = Math.min(getArg(0, 1, true) - 1, effectiveBottomMargin) + effectiveTopMargin;
-                                int left = Math.min(getArg(1, 1, true) - 1, effectiveRightMargin) + effectiveLeftMargin;
-                                int bottom = Math.min(getArg(2, mRows, true) + 1, effectiveBottomMargin - 1) + effectiveTopMargin;
-                                int right = Math.min(getArg(3, mColumns, true) + 1, effectiveRightMargin - 1) + effectiveLeftMargin;
+                                // Locus: relative to the origin, then kept inside the margins, as DECFRA and DECERA above.
+                                int top = Math.min(getArg(0, 1, true) - 1 + effectiveTopMargin, effectiveBottomMargin);
+                                int left = Math.min(getArg(1, 1, true) - 1 + effectiveLeftMargin, effectiveRightMargin);
+                                int bottom = Math.min(getArg(2, mRows, true) + effectiveTopMargin, effectiveBottomMargin);
+                                int right = Math.min(getArg(3, mColumns, true) + effectiveLeftMargin, effectiveRightMargin);
                                 if (mArgIndex >= 4) {
                                     if (mArgIndex >= mArgs.length) mArgIndex = mArgs.length - 1;
                                     for (int i = 4; i <= mArgIndex; i++) {
@@ -1012,7 +1012,8 @@ public final class TerminalEmulator {
                                 mSession.write("\033P1+r" + part + "=" + hexEncoded + "\033\\");
                             }
                         } else {
-                            Logger.logError(mClient, LOG_TAG, "Invalid device termcap/terminfo name of odd length: " + part);
+                            // Locus: without the text, which never goes to the log.
+                            Logger.logError(mClient, LOG_TAG, "Invalid device termcap/terminfo name of odd length");
                         }
                     }
                 } else {
@@ -2108,7 +2109,8 @@ public final class TerminalEmulator {
                     // Locus: a program's OSC 52 isn't the user's Copy; it goes to its own callback, which Locus ignores.
                     mSession.onRemoteCopyToClipboard(clipboardText);
                 } catch (Exception e) {
-                    Logger.logError(mClient, LOG_TAG, "OSC Manipulate selection, invalid string '" + textParameter + "");
+                    // Locus: without the text, which never goes to the log.
+                    Logger.logError(mClient, LOG_TAG, "OSC Manipulate selection, invalid string");
                 }
                 break;
             case 104:
@@ -2120,22 +2122,15 @@ public final class TerminalEmulator {
                     mColors.reset();
                     mSession.onColorsChanged();
                 } else {
-                    int lastIndex = 0;
-                    for (int charIndex = 0; ; charIndex++) {
-                        boolean endOfInput = charIndex == textParameter.length();
-                        if (endOfInput || textParameter.charAt(charIndex) == ';') {
-                            try {
-                                int colorToReset = Integer.parseInt(textParameter.substring(lastIndex, charIndex));
-                                mColors.reset(colorToReset);
-                                mSession.onColorsChanged();
-                                if (endOfInput) break;
-                                charIndex++;
-                                lastIndex = charIndex;
-                            } catch (NumberFormatException e) {
-                                // Ignore.
-                            }
-                        }
+                    // Locus: only whole numbers that name a colour are reset; anything else in the list is skipped.
+                    boolean changed = false;
+                    for (String part : textParameter.split(";")) {
+                        int colorToReset = parseColorIndex(part);
+                        if (colorToReset < 0) continue;
+                        mColors.reset(colorToReset);
+                        changed = true;
                     }
+                    if (changed) mSession.onColorsChanged();
                 }
                 break;
             case 110: // Reset foreground color.
@@ -2151,6 +2146,16 @@ public final class TerminalEmulator {
                 break;
         }
         finishSequence();
+    }
+
+    /** Locus: the colour [0, NUM_INDEXED_COLORS) that text names, or -1. */
+    private static int parseColorIndex(String text) {
+        try {
+            int index = Integer.parseInt(text);
+            return index < TextStyle.NUM_INDEXED_COLORS ? Math.max(index, -1) : -1;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     private void blockClear(int sx, int sy, int w) {

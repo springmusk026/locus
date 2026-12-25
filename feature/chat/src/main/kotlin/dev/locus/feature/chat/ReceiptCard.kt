@@ -206,7 +206,7 @@ internal fun replyFact(resources: Resources, usage: TurnUsage?, speed: dev.locus
  */
 internal fun replyDetails(resources: Resources, usage: TurnUsage?, speed: dev.locus.core.ondevice.TurnSpeed?): List<Pair<String, String>> = buildList {
     usage?.let { u ->
-        val cached = (u.cacheRead * 100 / u.input).takeIf { u.cacheRead > 0 && u.input > 0 }?.let { resources.getString(R.string.chat_tokens_from_cache, it.toInt()) }
+        val cached = u.takeIf { it.cacheRead > 0 && it.input > 0 }?.let { it.cacheRead * 100 / it.input }?.let { resources.getString(R.string.chat_tokens_from_cache, it.toInt()) }
         add(resources.getString(R.string.chat_tokens_in) to listOfNotNull(compactCount(resources, u.lastInput.toLong()), cached).joinToString(" · "))
         add(resources.getString(R.string.chat_tokens_out) to compactCount(resources, u.output))
     }

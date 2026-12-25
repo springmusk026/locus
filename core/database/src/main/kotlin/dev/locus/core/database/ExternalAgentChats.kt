@@ -123,18 +123,20 @@ interface ExternalAgentChatDao {
 
     /**
      * Chats the user never wrote in: no `user` item in the transcript, nor the `handoff` one goes on from (JSON1 over `$.items`, whose entries
-     * carry kotlinx's class discriminator `type`). Lists hide them as they hide empty Locus chats.
+     * carry kotlinx's class discriminator `type`). Lists hide them as they hide empty Locus chats. A transcript that isn't
+     * JSON counts as written.
      */
     @Query(EXTERNAL_EMPTY_IDS)
     fun observeEmptyIds(): Flow<List<String>>
 
     /**
-     * Chats whose transcript contains [lowered] (already lower case), as a first cut for search: the caller
-     * matches the words in the transcript's text, since this also sees the JSON around it. At most [limit].
+     * Chats whose transcript may have the word [folded] (lower case, no accents), as a first cut for search: the caller
+     * matches the words in the transcript's text, since this also sees the JSON around it. SQLite folds the case of
+     * ASCII only and knows no accents, so every transcript with a character outside ASCII passes.
      * Ids only: the caller reads each with [load], so no transcript has to fit in one value.
      */
     @Query(EXTERNAL_SEARCH_TEXT)
-    suspend fun searchText(lowered: String, limit: Int): List<String>
+    suspend fun searchText(folded: String): List<String>
 }
 
 /**
@@ -155,11 +157,12 @@ private suspend fun ExternalAgentChatDao.readParts(id: String, size: Long, partB
 }
 
 /** [ExternalAgentChatDao.observeEmptyIds]; a constant so its SQL is tested on a real SQLite. */
-const val EXTERNAL_EMPTY_IDS = "SELECT conversationId FROM external_agent_chats WHERE NOT EXISTS " +
-    "(SELECT 1 FROM json_each(external_agent_chats.transcript, '$.items') WHERE json_extract(value, '$.type') IN ('user', 'handoff'))"
+const val EXTERNAL_EMPTY_IDS = "SELECT conversationId FROM external_agent_chats WHERE CASE WHEN json_valid(transcript) THEN NOT EXISTS " +
+    "(SELECT 1 FROM json_each(external_agent_chats.transcript, '$.items') WHERE json_extract(value, '$.type') IN ('user', 'handoff')) ELSE 0 END"
 
 /** [ExternalAgentChatDao.searchText], newest first. */
-const val EXTERNAL_SEARCH_TEXT = "SELECT conversationId FROM external_agent_chats WHERE instr(lower(transcript), :lowered) > 0 ORDER BY updatedAt DESC LIMIT :limit"
+const val EXTERNAL_SEARCH_TEXT = "SELECT conversationId FROM external_agent_chats WHERE instr(lower(transcript), :folded) > 0 " +
+    "OR length(CAST(transcript AS BLOB)) > length(transcript) ORDER BY updatedAt DESC"
 
 /** [ExternalAgentChatDao.transcriptBytes]: CAST to BLOB, so `length()` counts the UTF-8 bytes SQLite keeps. */
 const val EXTERNAL_TRANSCRIPT_BYTES = "SELECT length(CAST(transcript AS BLOB)) FROM external_agent_chats WHERE conversationId = :id"

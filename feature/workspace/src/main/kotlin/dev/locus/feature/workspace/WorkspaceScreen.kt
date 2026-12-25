@@ -33,6 +33,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.feature.workspace.linux.asString
 import dev.locus.feature.workspace.preview.FilePreview
+import dev.locus.feature.workspace.preview.copyText
 import dev.locus.feature.workspace.preview.defaultShowsSource
 import dev.locus.feature.workspace.preview.hasSourceToggle
 import dev.locus.feature.workspace.preview.openWith
@@ -98,9 +99,16 @@ fun WorkspaceRoute(
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) viewModel.import(uris)
     }
+    // The file being exported, kept while the system's picker is open: Android may end Locus meanwhile.
+    var exporting by rememberSaveable { mutableStateOf<String?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
-        val path = state.openFile?.path
+        val path = exporting
+        exporting = null
         if (uri != null && path != null) viewModel.export(path, uri)
+    }
+    val export = { file: dev.locus.feature.workspace.preview.OpenFile ->
+        exporting = file.path
+        exportLauncher.launch(file.name)
     }
     // Connect a folder (docs/design/connected-folders.md): the system folder picker, for a new folder or to reconnect one.
     var reconnecting by rememberSaveable { mutableStateOf<String?>(null) }
@@ -230,13 +238,9 @@ fun WorkspaceRoute(
                                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                     DropdownMenuItem(text = { Text(stringResource(R.string.workspace_files_open_with)) }, onClick = { menuOpen = false; openWith(context, open, feedback) })
                                     DropdownMenuItem(text = { Text(stringResource(R.string.workspace_files_share)) }, onClick = { menuOpen = false; share(context, open, feedback) })
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.workspace_files_export)) }, onClick = { menuOpen = false; exportLauncher.launch(open.name) })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.workspace_files_export)) }, onClick = { menuOpen = false; export(open) })
                                     if (open.text != null) {
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.workspace_files_copy_text)) }, onClick = {
-                                            menuOpen = false
-                                            val cm = context.getSystemService(android.content.ClipboardManager::class.java)
-                                            cm?.setPrimaryClip(android.content.ClipData.newPlainText(open.name, open.text))
-                                        })
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.workspace_files_copy_text)) }, onClick = { menuOpen = false; copyText(context, open, feedback) })
                                     }
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.workspace_files_delete), color = Locus.colors.critical) },
@@ -273,7 +277,7 @@ fun WorkspaceRoute(
                     FilePreview(
                         open,
                         showSource = view.showSource,
-                        onExport = { exportLauncher.launch(open.name) },
+                        onExport = { export(open) },
                         // Only the file on screen sets the top bar's fact, not one animating out.
                         onDetail = { if (shownPage == page) detail = it },
                         modifier = Modifier.padding(padding),
