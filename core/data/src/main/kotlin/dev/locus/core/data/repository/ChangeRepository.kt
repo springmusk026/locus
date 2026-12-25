@@ -403,7 +403,9 @@ class ChangeRepository @Inject constructor(
         for (row in rows) {
             // An older change of a path whose later one couldn't be undone stays too.
             if (row.path in failed || row.path in incomplete) continue
-            val problem = if (check(row).blocked == null) runCatching { putBack(row) } else null
+            // So does one of a folder around such a path, which would take it along, or of something in such a folder.
+            val held = (failed + incomplete).any { isInside(it, row.path) || isInside(row.path, it) }
+            val problem = if (!held && check(row).blocked == null) runCatching { putBack(row) } else null
             when {
                 problem?.isSuccess == true -> {
                     dao.markUndone(row.seq, clock())
@@ -417,12 +419,14 @@ class ChangeRepository @Inject constructor(
         return UndoOutcome((restored - failed - incomplete).toList(), failed.toList(), incomplete.toList())
     }
 
+    private fun isInside(path: String, folder: String) = path.startsWith("$folder/")
+
     /**
      * Puts [row]'s path back as it was before its turn, or throws and leaves it as it is; [RestoreIncompleteException]
      * when it couldn't be left so.
      */
     private fun putBack(row: FileChangeEntity) {
-        val target = workspace.storedItem(row.path)
+        val target = workspace.itemToUndo(row.path, row.beforeTrashId)
         try {
             putBack(row, target)
         } catch (e: RestoreIncompleteException) {
@@ -475,7 +479,7 @@ class ChangeRepository @Inject constructor(
         val byCommandIn = rows.map { it.turnId }.distinct().associateWith { turn ->
             history.forTurn(turn).filter { it.toolName == ShellSnapshots.TOOL }.mapTo(HashSet()) { it.path }
         }
-        return rows.groupBy { it.path }.map { (path, group) ->
+        val groups = rows.groupBy { it.path }.map { (path, group) ->
             val newestFirst = group.sortedByDescending { it.seq }
             val newest = newestFirst.first()
             val oldest = newestFirst.last()
@@ -498,14 +502,21 @@ class ChangeRepository @Inject constructor(
             }
             RewindFile(path, kind, state, isDirectory = group.any { it.isDirectory }, byCommand = byCommand) to newestFirst
         }.sortedBy { it.first.path }
+        // A folder stays when something that changed in it later stays: putting the folder back would take that along.
+        val left = groups.filter { it.first.state != RewindFile.State.RESTORE }
+        return groups.map { (file, changes) ->
+            val holds = left.any { (other, newer) -> isInside(other.path, file.path) && newer.first().seq > changes.last().seq }
+            (if (holds && file.state == RewindFile.State.RESTORE) file.copy(state = RewindFile.State.BLOCKED) else file) to changes
+        }
     }
 
     /** Undoes every change of [turnId] that still stands; see [undo]. */
     suspend fun undoTurn(conversationId: String, turnId: String): UndoOutcome =
         undo(dao.turn(conversationId, turnId).filter { it.undoneAt == null }.map { it.seq })
 
+    /** Throws when it can't be known ([Workspace.itemToUndo]). */
     private fun changedSince(row: FileChangeEntity): Boolean {
-        val file = workspace.storedItem(row.path)
+        val file = workspace.itemToUndo(row.path, row.beforeTrashId)
         if (!row.afterExists) return file.exists
         if (!file.exists) return true
         if (row.isDirectory) return !file.isDirectory

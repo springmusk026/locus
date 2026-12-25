@@ -8,7 +8,9 @@ import dev.locus.core.agent.tools.FileReads
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.agent.tools.workspaceTools
 import dev.locus.core.data.repository.ChangeRepository
+import dev.locus.core.data.repository.RewindFile
 import dev.locus.core.data.repository.TrackedChange
+import dev.locus.core.data.repository.UndoBlock
 import dev.locus.core.data.repository.UndoOutcome
 import dev.locus.core.database.ConversationEntity
 import dev.locus.core.model.AppSettings
@@ -95,6 +97,61 @@ class ConnectedFolderRepositoryTest {
         assertFailsWith<ToolException> { call("write_file", "path" to "folders/vault/daily.md", "content" to "three\n") }
         assertEquals(listOf("folders/vault/daily.md"), changes.undoTurn("c", "t1").restored)
         assertEquals("one\n", File(vault, "daily.md").readText())
+    }
+
+    /** Undo and a rewind of new.md, made by the agent, both leave it and say so. */
+    private suspend fun assertNewStays() {
+        val path = "folders/vault/new.md"
+        val row = changes.observe("c").first().single()
+        assertEquals(UndoBlock.UNREADABLE, changes.check(row.id).blocked)
+        assertEquals(UndoOutcome(failed = listOf(path)), changes.undoTurn("c", "t1"))
+        val rewound = changes.rewind("c", listOf("t1"))
+        assertEquals(listOf(path to RewindFile.State.BLOCKED), rewound.skipped.map { it.path to it.state })
+        assertTrue(rewound.restored.isEmpty())
+        assertFalse(changes.observe("c").first().single().undone)
+    }
+
+    @Test
+    fun `a file the agent made isn't undone while its folder can't be reached`() = runTest {
+        db.conversationDao.upsert(ConversationEntity("c", "Chat", null, "", 0, 0))
+        val id = connect()
+        call("write_file", "path" to "folders/vault/new.md", "content" to "fresh\n")
+        val uri = grants.uriOf(vault)
+
+        grants.revoke(uri)
+        assertNewStays()
+        grants.take(uri)
+
+        val away = File(base, "card-out")
+        assertTrue(vault.renameTo(away))
+        assertNewStays()
+        assertTrue(away.renameTo(vault))
+
+        folders.remove(id)
+        assertNewStays()
+        assertEquals("fresh\n", File(vault, "new.md").readText())
+
+        connect()
+        assertEquals(listOf("folders/vault/new.md"), changes.undoTurn("c", "t1").restored)
+        assertFalse(File(vault, "new.md").exists())
+    }
+
+    @Test
+    fun `an edit isn't undone while its folder is connected under another name`() = runTest {
+        editedDaily()
+        folders.remove(folders.folders().single().id)
+        connect("other")
+        assertEquals(UndoBlock.UNREADABLE, changes.check(changes.observe("c").first().single().id).blocked)
+        assertEquals(UndoOutcome(failed = listOf("folders/vault/daily.md")), changes.undoTurn("c", "t1"))
+    }
+
+    @Test
+    fun `a file the agent made that is really gone counts as undone`() = runTest {
+        db.conversationDao.upsert(ConversationEntity("c", "Chat", null, "", 0, 0))
+        connect()
+        call("write_file", "path" to "folders/vault/new.md", "content" to "fresh\n")
+        File(vault, "new.md").delete()
+        assertEquals(listOf("folders/vault/new.md"), changes.undoTurn("c", "t1").restored)
     }
 
     @Test

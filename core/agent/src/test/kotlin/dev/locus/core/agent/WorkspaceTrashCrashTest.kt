@@ -59,6 +59,23 @@ class WorkspaceTrashCrashTest {
     }
 
     @Test
+    fun `two items that draw the same name in the trash each keep their own copy`() {
+        val names = ArrayDeque(listOf("1-aa", "1-aa", "1-bb", "1-bb", "1-aa", "1-cc", "1-cc", "1-dd"))
+        ws.newId = { names.removeFirst() }
+        val first = ws.trash(note(), TrashEntry.Reason.DELETED)
+        // In one place, the later item would replace the earlier copy, or fail to move.
+        val folder = File(ws.base, "dir").apply { mkdirs() }.also { File(it, "b.md").writeText("folder") }
+        val second = ws.trash(folder, TrashEntry.Reason.DELETED)
+        val third = ws.backup(note().apply { writeText("newer") }, TrashEntry.Reason.OVERWRITTEN)
+        val fourth = ws.keep("folders/x/a.md", "f1", TrashEntry.Reason.DELETED, false) { it.writeText("connected") }
+        assertEquals(listOf("1-aa", "1-bb", "1-cc", "1-dd"), listOf(first, second, third, fourth).map { it.id })
+        assertEquals("precious", ws.trashPayload(first.id)!!.readText())
+        assertEquals("folder", File(ws.trashPayload(second.id)!!, "b.md").readText())
+        assertEquals("newer", ws.trashPayload(third.id)!!.readText())
+        assertEquals("connected", ws.trashPayload(fourth.id)!!.readText())
+    }
+
+    @Test
     fun `a delete interrupted before the entry was written is listed and restores`() {
         val dir = File(trashDir, "1700000000000-ab").apply { mkdirs() }
         File(dir, "payload").writeText("precious")

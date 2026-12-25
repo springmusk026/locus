@@ -107,6 +107,28 @@ class RewindFilesTest {
     }
 
     @Test
+    fun `a new folder stays when the user changed a file in it, and a deleted one comes back`() = runTest {
+        chat()
+        ws.resolve("site").mkdirs()
+        repo.record(FileChange(ChangeOwner("c", "t2"), "call", "copy_path", "site", false, null, isDirectory = true))
+        edit("site/page.txt", "v1\n", "t2")
+        ws.resolve("site/page.txt").writeText("mine\n")
+        // Changed, then deleted with its folder: the folder is what goes back.
+        ws.resolve("old").mkdirs()
+        edit("old/a.txt", "v1\n", "t2")
+        val entry = ws.trash(ws.resolve("old"), TrashEntry.Reason.DELETED)
+        repo.record(FileChange(ChangeOwner("c", "t2"), "call", "delete_path", "old", true, entry.id, isDirectory = true, left = LeftState.Absent))
+
+        val states = repo.rewindPlan("c", listOf("t2")).associate { it.path to it.state }
+        assertEquals(RewindFile.State.CHANGED_SINCE, states["site/page.txt"])
+        assertEquals(RewindFile.State.BLOCKED, states["site"])
+        assertEquals(RewindFile.State.RESTORE, states["old"])
+        assertEquals(listOf("old"), repo.rewind("c", listOf("t2")).restored)
+        assertEquals("mine\n", ws.resolve("site/page.txt").readText())
+        assertEquals("v1\n", ws.resolve("old/a.txt").readText())
+    }
+
+    @Test
     fun `a file that is a link now is left and reported, and the others go back`() = runTest {
         chat()
         ws.resolve("a.txt").writeText("v0\n")

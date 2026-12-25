@@ -211,6 +211,33 @@ class ChangeRepositoryTest {
         assertTrue(changes().single { it.path == "dir/a.txt" }.canUndo)
     }
 
+    /** A turn that copied template/ to site/ and then changed site/page.txt, which is a link now. */
+    private suspend fun folderWithAFileLeft() {
+        chat("c")
+        ws.resolve("site").mkdirs()
+        ws.resolve("site/page.txt").writeText("v0\n")
+        repo.record(FileChange(ChangeOwner("c", "t1"), "call", "copy_path", "site", false, null, isDirectory = true))
+        edit("site/page.txt", "v1\n", "t1")
+        edit("sitemap.txt", "v1\n", "t1")
+        val page = ws.resolve("site/page.txt").toPath()
+        Files.delete(page)
+        Files.createSymbolicLink(page, File(base, "nowhere").toPath())
+    }
+
+    @Test
+    fun `a new folder stays when a file in it can't be undone`() = runTest {
+        folderWithAFileLeft()
+        val outcome = repo.undoTurn("c", "t1")
+        assertEquals(listOf("sitemap.txt"), outcome.restored)
+        assertEquals(listOf("site/page.txt", "site"), outcome.failed)
+        assertTrue(Files.isSymbolicLink(File(ws.base, "site/page.txt").toPath()))
+
+        val plan = repo.rewindPlan("c", listOf("t1"))
+        assertEquals(listOf("site", "site/page.txt").associateWith { RewindFile.State.BLOCKED }, plan.associate { it.path to it.state })
+        assertTrue(repo.rewind("c", listOf("t1")).restored.isEmpty())
+        assertTrue(ws.resolve("site").isDirectory)
+    }
+
     @Test
     fun `undo all goes back through moves in reverse`() = runTest {
         chat("c")
