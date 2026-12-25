@@ -32,11 +32,14 @@ import androidx.compose.runtime.LaunchedEffect
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.IconSize
+import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusChip
+import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusListScreen
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SectionLabel
@@ -200,6 +203,11 @@ private fun LazyListScope.agentItems(state: AgentsUiState, where: AgentWhere, no
     }
 }
 
+/** A locked chat's padlock, as home shows it. */
+private val lockedMark: @Composable () -> Unit = {
+    IconTile(LocusIcons.Lock, size = IconSize.tile, contentDescription = stringResource(R.string.chat_lock_locked_description))
+}
+
 /** The recent chats with external agents, when there are any. */
 private fun LazyListScope.chatItems(chats: List<AgentChatRow>, onOpenChat: (String) -> Unit) {
     if (chats.isEmpty()) return
@@ -214,10 +222,11 @@ private fun LazyListScope.chatItems(chats: List<AgentChatRow>, onOpenChat: (Stri
                     else -> stringResource(R.string.agents_where_on_machine, c.machine)
                 }
                 ListRow(
-                    title = shownChatTitle(c.title),
+                    title = if (c.redacted) stringResource(R.string.chat_lock_hidden_title) else shownChatTitle(c.title),
                     subtitle = listOfNotNull(c.agentName, c.projectName, where, relativeTime(c.updatedAt)).joinToString(" · "),
                     subtitleMaxLines = 2,
                     onClick = { onOpenChat(c.id) },
+                    leading = if (c.redacted) lockedMark else null,
                     trailing = { RowChevron() },
                 )
             }

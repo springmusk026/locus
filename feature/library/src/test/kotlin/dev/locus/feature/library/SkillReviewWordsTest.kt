@@ -80,4 +80,11 @@ class SkillReviewWordsTest {
             diff.changes().forEach { assertFalse(changeText(res, it) == it.english, it.english) }
         }
     }
+
+    @Test
+    fun `the new permissions an update asks for are worded in the app's language`() {
+        assertEquals(diff.changes().take(5), diff.added())
+        assertTrue(diff.copy(becameUndeclared = false, addedCapabilities = emptyList(), addedHosts = emptyList(), addedDependencies = emptyList()).added().isEmpty())
+        diff.added().forEach { assertFalse(changeText(chinese, it).startsWith("New"), it.english) }
+    }
 }

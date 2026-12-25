@@ -68,7 +68,6 @@ state-colour-text	feature/tasks/src/main/kotlin/dev/locus/feature/tasks/Reminder
 state-colour-text	feature/tasks/src/main/kotlin/dev/locus/feature/tasks/TriggerUi.kt	2
 state-colour-text	feature/workspace/src/main/kotlin/dev/locus/feature/workspace/WorkspaceScreen.kt	1
 state-colour-text	feature/workspace/src/main/kotlin/dev/locus/feature/workspace/terminal/TerminalScreen.kt	1
-text-colour	app/src/main/kotlin/dev/locus/AutomationActivity.kt	1
 text-colour	app/src/main/kotlin/dev/locus/widget/LocusWidget.kt	1
 text-colour	feature/chat/src/main/kotlin/dev/locus/feature/chat/ChangesCard.kt	4
 text-colour	feature/chat/src/main/kotlin/dev/locus/feature/chat/ChatScreen.kt	3

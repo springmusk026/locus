@@ -395,7 +395,7 @@ class ProjectInfoOutputTest {
                 "Files by extension (dependency and build folders skipped): css 2, html 1\n" +
                 "\n" +
                 "## Static website\n" +
-                "- Preview: linux_service_start with `python3 -m http.server 8000` (after apk add python3) in this folder, then browser_open http://localhost:8000\n" +
+                "- Preview: linux_service_start with `python3 -m http.server 8000 --bind 127.0.0.1` (after apk add python3) in this folder, then browser_open http://localhost:8000\n" +
                 "\n" +
                 "## Version control\n" +
                 "- Not a git repository.\n" +

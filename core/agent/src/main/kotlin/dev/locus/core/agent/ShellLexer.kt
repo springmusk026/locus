@@ -187,6 +187,7 @@ internal class ShellLexer(
             out.endWord()
         }
         if (text[i] == '<') out.inputs++
+        if (text[i] == '>' || text.startsWith("<>", i)) out.writes = true
         if (hereDocs && text.startsWith("<<", i) && !text.startsWith("<<<", i)) {
             i += 2
             out.hereTabs = text.getOrNull(i) == '-'

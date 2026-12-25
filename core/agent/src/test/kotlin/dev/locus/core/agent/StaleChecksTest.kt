@@ -174,6 +174,14 @@ class StaleChecksTest {
     }
 
     @Test
+    fun `quoted text of a step is read, and only a read leaves the files alone`() {
+        listOf("grep -rn \"a > b; c\" src", "sed -n '1,20p' a.kt", "awk '{print \$1}' f", "npm test | grep 'x && y'", "git log --grep='a | b'", "git branch -a").forEach { assertFalse(CommandSteps.changesFiles(it), it) }
+        listOf("sed 'w out' a.kt", "awk 'BEGIN{system(\"x\")}'", "find . '-delete'", "env rm a.kt", "sort -o f f", "git diff --output=f", "git diff '--output=f'").forEach { assertTrue(CommandSteps.changesFiles(it), it) }
+        assertTrue(CommandSteps.editsAfterCheck("npm test && env rm a.kt"))
+        assertFalse(CommandSteps.editsAfterCheck("npm test && git status | sort"))
+    }
+
+    @Test
     fun `a command's tracked change after the tests counts`() {
         run(tests())
         tracked(run(command("npx prettier --write src")), "src/checkout.ts")

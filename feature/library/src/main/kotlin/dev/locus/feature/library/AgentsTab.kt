@@ -138,10 +138,15 @@ private fun DefinitionRow(agent: AgentHome.AgentDefinition, viewModel: LibraryVi
             listOfNotNull(modelLabel, effortLabel, stepsLabel, backgroundLabel).joinToString(" · "),
             style = LocusType.mono,
         )
-        Markdown(
-            content = agent.body,
-            modifier = Modifier.fillMaxWidth().codeWell(),
-        )
+        if (agent.draft) {
+            // These become the helper's instructions: shown as written, so rendering hides nothing.
+            CodeBox(agent.body, maxHeight = 360)
+        } else {
+            Markdown(
+                content = agent.body,
+                modifier = Modifier.fillMaxWidth().codeWell(),
+            )
+        }
         // Actions wrap to a second line at a large font instead of running off the card.
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
         androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {

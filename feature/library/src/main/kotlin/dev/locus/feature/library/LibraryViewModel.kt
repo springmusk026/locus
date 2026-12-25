@@ -48,9 +48,17 @@ sealed interface SkillImportStatus {
     data class Failed(val message: UiText) : SkillImportStatus
     /**
      * Fetched and checked: the user reads its manifest (and, when [clash] isn't None, how it changes
-     * the skill of the same name) and then saves it, renames it, or replaces the one there.
+     * the skill of the same name) and then saves it, renames it, or replaces the one there. [taken]: the names of
+     * the skills and drafts there are, read once.
      */
-    data class Review(val bundle: SkillBundle, val review: SkillReview, val clash: SkillClash) : SkillImportStatus
+    data class Review(val bundle: SkillBundle, val review: SkillReview, val clash: SkillClash, val taken: Set<String> = emptySet()) : SkillImportStatus {
+        /** Why [name] can't be used for this import, or null if it can. */
+        fun renameProblem(name: String): UiText? = when {
+            !AgentHome.SKILL_NAME.matches(name) -> UiText.Res(R.string.library_skills_rename_invalid)
+            name in taken -> UiText.Res(R.string.library_skills_rename_taken)
+            else -> null
+        }
+    }
     data class Imported(val name: String) : SkillImportStatus
 }
 
@@ -337,17 +345,10 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
         save(review.bundle, review.bundle.name)
     }
 
-    /** Saves the reviewed import under [name]; check it with [renameProblem] first. */
+    /** Saves the reviewed import under [name]; check it with [SkillImportStatus.Review.renameProblem] first. */
     fun renameImport(name: String) {
         val review = _import.value as? SkillImportStatus.Review ?: return
-        if (renameProblem(name.trim()) == null) save(review.bundle, name.trim())
-    }
-
-    /** Why [name] can't be used for an import, or null if it can. */
-    fun renameProblem(name: String): UiText? = when {
-        !AgentHome.SKILL_NAME.matches(name) -> UiText.Res(R.string.library_skills_rename_invalid)
-        repository.skillClash(name) != SkillClash.None -> UiText.Res(R.string.library_skills_rename_taken)
-        else -> null
+        if (review.renameProblem(name.trim()) == null) save(review.bundle, name.trim())
     }
 
     fun cancelImport() {
@@ -362,7 +363,7 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
             _import.value = try {
                 val bundle = fetch()
                 // Nothing is saved before the user has read what it declares (and what it changes).
-                SkillImportStatus.Review(bundle, repository.reviewImport(bundle), repository.skillClash(bundle.name))
+                SkillImportStatus.Review(bundle, repository.reviewImport(bundle), repository.skillClash(bundle.name), repository.skillNames())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

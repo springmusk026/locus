@@ -2,9 +2,10 @@ package dev.locus.core.agent
 
 /**
  * One simple command of a shell line: its words, quotes removed, and the targets of its redirections.
- * [inputs] is how many of its redirections read into it (`<`, `<<`, `<<<`, `<&`).
+ * [inputs] is how many of its redirections read into it (`<`, `<<`, `<<<`, `<&`); [writes] whether one can write
+ * (`>`, `>>`, `2>&1`, `<>`).
  */
-internal class SimpleCommand(val words: List<String>, val redirects: List<String>, private val inputs: Int = 0) {
+internal class SimpleCommand(val words: List<String>, val redirects: List<String>, private val inputs: Int = 0, val writes: Boolean = false) {
     private val bodies = mutableListOf<String?>()
 
     /** Adds the body of one of its here-documents ([HereBody.program]: null when the shell expands it). */
@@ -30,6 +31,7 @@ internal class CommandBuilder {
     var quoted = false
     var redirectNext = false
     var inputs = 0
+    var writes = false
 
     /** After `<<` or `<<-`: the next word is a here-document's delimiter; true when `<<-` strips leading tabs. */
     var hereTabs: Boolean? = null
@@ -111,10 +113,11 @@ internal class CommandBuilder {
         endWord()
         redirectNext = false
         hereTabs = null
-        if (words.isNotEmpty() || redirects.isNotEmpty() || inputs > 0) commands += SimpleCommand(words, redirects, inputs)
+        if (words.isNotEmpty() || redirects.isNotEmpty() || inputs > 0) commands += SimpleCommand(words, redirects, inputs, writes)
         words = mutableListOf()
         redirects = mutableListOf()
         inputs = 0
+        writes = false
         leading = true
     }
 

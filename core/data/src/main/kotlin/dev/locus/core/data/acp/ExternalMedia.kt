@@ -310,7 +310,8 @@ sealed interface ExternalFileView {
 /**
  * Finds the file an agent named or sent: one Locus saved, or a path in the phone's Linux ([LinuxPaths];
  * never outside it). A Linux file outside the workspace is copied into the chat's inbox so Locus's viewer
- * and other apps can open it, at most [maxBytes]; the copy is made again only when the file changed.
+ * and other apps can open it, at most [maxBytes]; the copy is made again only when the file changed. A key or
+ * sign-in file ([SignInFiles]) is never copied: it shows as not found.
  */
 class AgentFileResolver(private val workspace: Workspace, private val paths: LinuxPaths, private val maxBytes: Long = WorkspaceMediaSink.MAX_BYTES) {
     fun resolve(chatId: String, file: ExternalFile, onPhone: Boolean): ExternalFileView = resolve(chatId, file.path, file.name, file.mimeType, file.stored, onPhone)
@@ -319,7 +320,9 @@ class AgentFileResolver(private val workspace: Workspace, private val paths: Lin
         val found = when {
             stored -> path.takeIf { it.isNotEmpty() }?.let { runCatching { workspace.resolveStored(it) }.getOrNull() }?.takeIf { it.isFile }
             !onPhone -> return ExternalFileView.Remote(name, path)
-            else -> paths.resolve(path)?.takeIf { it.isFile }?.let { real -> inWorkspace(real) ?: copied(chatId, path, real) }
+            else -> paths.resolve(path)?.takeIf { it.isFile }?.let { real ->
+                inWorkspace(real) ?: if (SignInFiles.matches(path) || SignInFiles.matches(real.path)) null else copied(chatId, path, real)
+            }
         }
         return found?.let { ready(it, name, mimeType) } ?: ExternalFileView.Missing(name, path)
     }
@@ -353,10 +356,11 @@ class AgentFileResolver(private val workspace: Workspace, private val paths: Lin
      * relative to open folders from `files/` down, never through a link, even one swapped in meanwhile
      * ([NoFollowDelete]). True when there are none; false when they couldn't be deleted that way; [sweep] tries again at a later start.
      */
-    fun forget(chatId: String): Boolean {
-        val copies = WorkspaceMediaSink.linuxCopies(chatId)
-        if (!FileTrees.exists(File(workspace.base, copies))) return true
-        val parts = copies.split('/')
+    fun forget(chatId: String): Boolean = delete(WorkspaceMediaSink.linuxCopies(chatId))
+
+    private fun delete(folder: String): Boolean {
+        if (!FileTrees.exists(File(workspace.base, folder))) return true
+        val parts = folder.split('/')
         val anchor = workspace.base.parentFile
         return parts.none { it.isEmpty() } && anchor != null && NoFollowDelete.deleteBelow(anchor, listOf(workspace.base.name) + parts)
     }
@@ -364,11 +368,20 @@ class AgentFileResolver(private val workspace: Workspace, private val paths: Lin
     /**
      * Removes the copies of Linux files of chats that are gone (a delete killed or cancelled after the chat's rows
      * went, a restored backup), but not of one given back to Locus, whose conversation stays: `linux/` in each folder of `inbox/agents/` named by a chat id [exists] says is gone.
-     * Nothing else: not a folder with another name, nor anything beside `linux/`. Safe to run again.
+     * Nothing else: not a folder with another name, nor anything beside `linux/`. A chat that exists keeps its copies,
+     * except of a key or sign-in file ([SignInFiles]). Safe to run again.
      */
     suspend fun sweep(exists: suspend (String) -> Boolean) {
         val folders = File(workspace.base, WorkspaceMediaSink.FOLDER).list().orEmpty().filter { CHAT_ID.matches(it) }
-        for (id in folders) if (!exists(id)) forget(id)
+        for (id in folders) if (!exists(id)) forget(id) else forgetSignIns(id)
+    }
+
+    /** Each copy has a folder of its own in `linux/`, which goes with it. */
+    private fun forgetSignIns(chatId: String) {
+        val copies = WorkspaceMediaSink.linuxCopies(chatId)
+        File(workspace.base, copies).list().orEmpty().forEach { folder ->
+            if (File(workspace.base, "$copies/$folder").list().orEmpty().any(SignInFiles::named)) delete("$copies/$folder")
+        }
     }
 
     private companion object {

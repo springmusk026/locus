@@ -1,9 +1,11 @@
 package dev.locus.feature.chat.agents
 
 import dev.locus.core.data.acp.AcpSessionInfo
+import dev.locus.core.data.acp.AcpSessionPage
 import dev.locus.core.data.acp.AgentCatalog
 import dev.locus.core.data.acp.AgentPhoneStatus
 import dev.locus.core.data.export.ShareCopies
+import dev.locus.core.data.lock.AppLock
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ProjectRemote
 import dev.locus.core.model.SshHost
@@ -57,13 +59,14 @@ class AgentsViewModelTest {
         }
     }
 
-    private class Screen(val graph: TestGraph, val copies: ShareCopies, val vm: AgentsViewModel)
+    private class Screen(val graph: TestGraph, val copies: ShareCopies, val lock: AppLock, val vm: AgentsViewModel)
 
     private fun TestScope.screen(): Screen {
         val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
         val copies = ShareCopies.withoutVault(temp.newFolder())
         val deletes = StagedChatDeletes(backgroundScope, g.conversations, g.runner, g.chatDeleter(shareCopies = copies, external = g.externalAgents))
-        return Screen(g, copies, host.add(AgentsViewModel(g.externalAgents, g.projects, g.settingsRepository, deletes)))
+        val lock = AppLock.forTest(g.settingsRepository, { true }, backgroundScope)
+        return Screen(g, copies, lock, host.add(AgentsViewModel(g.externalAgents, g.projects, g.settingsRepository, deletes, lock)))
     }
 
     /** Waits for the screen's state to say [ok], however many emissions that takes. */
@@ -264,6 +267,24 @@ class AgentsViewModelTest {
         s.vm.delete(id)
         eventually { s.graph.conversations.get(id) == null && id !in s.graph.settingsRepository.current().chatBackupUse }
         assertEquals(mapOf("another-chat" to dev.locus.core.model.BackupUse.SAME_PROVIDER), s.graph.settingsRepository.current().chatBackupUse)
+    }
+
+    @Test
+    fun `a locked chat is listed without its title until the session is unlocked`() = runTest {
+        val s = screen()
+        val locked = s.graph.externalAgents.create("claude-acp", projectId = null, hostId = null, sessionId = "s1", title = "Private plans")
+        val open = s.graph.externalAgents.create("claude-acp", projectId = null, hostId = null, sessionId = "s2", title = "Garden")
+        s.lock.setChatLocked(locked, true)
+        val rows = s.until { st -> st.chats.any { it.redacted } && st.chats.any { !it.redacted } }.chats.associateBy { it.id }
+        assertEquals("" to true, rows.getValue(locked).let { it.title to it.redacted })
+        assertEquals("Garden" to false, rows.getValue(open).let { it.title to it.redacted })
+        // The agent's own list of sessions names it no more than the chat list does.
+        val page = AcpSessionPage(listOf(AcpSessionInfo("s1", "/workspace", "Private plans", null), AcpSessionInfo("s2", "/workspace", "Garden", null)), null)
+        assertEquals(listOf(null, "Garden"), s.graph.externalAgents.withoutLockedTitles(page, "claude-acp", null, s.lock).sessions.map { it.title })
+
+        s.lock.unlocked()
+        assertEquals("Private plans", s.until { st -> st.chats.none { it.redacted } }.chats.first { it.id == locked }.title)
+        assertEquals(page, s.graph.externalAgents.withoutLockedTitles(page, "claude-acp", null, s.lock))
     }
 
     @Test

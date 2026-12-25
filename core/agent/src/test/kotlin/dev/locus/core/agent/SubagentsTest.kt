@@ -102,13 +102,13 @@ class SubagentsTest {
     }
 
     @Test
-    fun `prefix patterns, writer and browser flags`() {
+    fun `prefix patterns, and who may write`() {
         assertTrue(AgentProfile.CODER.allows("linux_service_start"))
         assertTrue(AgentProfile.CODER.writes)
         assertTrue(AgentProfile.OPS.writes)
         assertFalse(AgentProfile.RESEARCHER.writes)
         assertFalse(AgentProfile.EXPLORER.writes)
-        assertTrue(AgentProfile.BROWSER.usesBrowser && AgentProfile.BROWSER.allows("browser_click"))
+        assertTrue(AgentProfile.BROWSER.allows("browser_click"))
         assertTrue(AgentProfile.RESEARCHER.looksOnly && AgentProfile.EXPLORER.looksOnly)
         assertFalse(AgentProfile.CODER.looksOnly)
     }
@@ -136,6 +136,33 @@ class SubagentsTest {
         assertNotNull(reason("sudo ls"))
         assertFalse(ReadCommands.isReadOnly("ls; reboot"))
         assertNull(AgentProfile.RESEARCHER.confirmReason("ssh_exec", buildJsonObject { put("command", "reboot") }))
+    }
+
+    @Test
+    fun `everyday read commands run without a question`() {
+        listOf(
+            "ls -la /var/log", "ps aux | grep nginx | awk '{print \$2}'", "awk -F: '\$3 == 0 {print \$1}' /etc/passwd", "sort -k2 -n f | uniq -c | sort -rn",
+            "uniq -f 1 a", "date", "date -u +%FT%TZ", "date -d '1 day ago' '+%Y-%m-%d'", "hostname", "hostname -I", "env | sort", "dmesg -T | tail -n 50",
+            "dmesg --color=never", "ss -tlnp", "ip a", "ip -br a", "ip addr show eth0", "ip route", "ip route get 1.1.1.1", "ip link show", "tree -L 2 src",
+            "git branch", "git branch -a", "git branch -vv", "git branch --list 'feat/*'", "git branch --contains abc123", "git remote -v", "git remote show origin",
+            "git log --oneline -5", "git diff HEAD~1 -- a.kt", "sed -n '1,20p' f", "sed -n -e '/start/,/end/p' f", "sed 's/a/b/g' f", "find . -name '*.log' -mtime +3",
+            "cat /etc/hosts; df -h", "/usr/bin/df -h", "wc -l < f", "grep -n 'a;b' f", "docker ps -a", "kubectl get pods", "journalctl --since today -n 50", "du -sh \$HOME",
+            "lsof -i :80", "less f", "file a.bin", "top -bn1 | head",
+        ).forEach { assertTrue(ReadCommands.isReadOnly(it), it) }
+    }
+
+    @Test
+    fun `a command whose arguments change something, or can't be told, asks`() {
+        listOf(
+            "env rm -rf x", "env A=b sh", "awk 'BEGIN{system(\"x\")}'", "awk '{print > \"f\"}' a", "awk '{print | \"sh\"}' a", "awk -f x.awk a", "gawk -i inplace '{print}' f",
+            "sort -o f f", "sort -ro f f", "sort --output=f f", "sort --compress-program=x f", "uniq a b", "uniq a -", "tree -o f", "tree -R -L 1", "hostname box", "hostname -F f",
+            "date -s 12:00", "date 010100002030", "date --set=x", "dmesg -c", "dmesg -C", "dmesg --clear", "ss -K dst 1.2.3.4", "ss --kill", "ip link set eth0 down",
+            "ip route del default", "ip addr flush dev eth0", "ip -batch f", "git branch -D main", "git branch new", "git branch -m a b", "git remote remove origin",
+            "git remote -v update", "git diff --output=f", "git log --outp f", "git diff --ext-diff", "find . -fprint0 f", "find . '-delete'", "find . -exec rm {} +",
+            "find . {-delete,-ls}", "find . -\$X", "sed 'w f' a", "sed '1e x' a", "sed 's/a/b/w f' a", "sed -ni p f", "sed -f x.sed a", "sed --expr='1e x' a", "sed --in-place p f",
+            "./ls", "/tmp/df", "ls > f", "ls 2>f", "ls &>f", "echo \"\$(reboot)\"", "echo `reboot`", "ls & reboot", "cat <(reboot)", "less +x f", "less -o f a", "file -C -m f",
+            "journalctl --vacuum-size=1M", "X=1 ls", "f() { ls; }", "nginx -s stop", "echo 'unclosed", "", "# only a comment",
+        ).forEach { assertFalse(ReadCommands.isReadOnly(it), it) }
     }
 
     @Test
