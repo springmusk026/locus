@@ -10,11 +10,13 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Test
+import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /** A program started for a caller that's cancelled is always stopped (#533): while it starts, and while its output is read. */
@@ -77,5 +79,22 @@ class PipedLifeTest {
         // Without the stop the read would block for its 30 seconds.
         withTimeout(5_000) { done.await() }
         assertEquals(1, stops)
+    }
+
+    @Test
+    fun `a read the stop breaks off with an error is still a cancellation, and a live caller sees the error`() = runBlocking<Unit> {
+        val output = Silent()
+        val seen = CompletableDeferred<Throwable?>()
+        val job = launch(Dispatchers.Default) {
+            seen.complete(
+                runCatching { PipedLife.readStoppable<Unit>(stop = { output.close() }) { output.read(); throw IOException("Stream closed") } }.exceptionOrNull(),
+            )
+        }
+        assertTrue(output.reading.await(5, TimeUnit.SECONDS))
+        job.cancel()
+        assertIs<CancellationException>(withTimeout(5_000) { seen.await() })
+
+        val error = assertFailsWith<IOException> { PipedLife.readStoppable<Unit>(stop = {}) { throw IOException("Broken pipe") } }
+        assertEquals("Broken pipe", error.message)
     }
 }

@@ -6,10 +6,13 @@ import dev.locus.core.data.tasks.TaskWorkerFixture.Companion.TASK
 import dev.locus.core.model.TaskConditions
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -64,8 +67,8 @@ class TaskLockTest {
     /** Starts [first] and parks it inside the lock, then [second], and shows [second] waits; then lets both finish. */
     private suspend fun TestScope.race(d: Daily, first: Deferred<*>, second: () -> Deferred<*>, whileWaiting: suspend () -> Unit) {
         val other = try {
-            runCurrent()
-            assertTrue(d.parked.isCompleted, "the first side is inside the lock")
+            // Not runCurrent: WorkManager answers on a thread of its own, which the test's clock doesn't wait for.
+            withContext(Dispatchers.Default) { withTimeout(LIMIT) { d.parked.await() } }
             val waiting = second()
             runCurrent()
             assertFalse(waiting.isCompleted, "the other side waits for the lock")
@@ -165,5 +168,6 @@ class TaskLockTest {
         val DUE: Instant = Instant.parse("2026-03-10T08:00:00Z")
         val NEXT: Instant = Instant.parse("2026-03-11T08:00:00Z")
         const val NINE = 9 * 60
+        const val LIMIT = 10_000L
     }
 }
