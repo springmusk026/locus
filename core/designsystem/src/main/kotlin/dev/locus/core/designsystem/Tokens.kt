@@ -1,5 +1,6 @@
 package dev.locus.core.designsystem
 
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.Easing
@@ -160,8 +161,8 @@ object LocusType {
     /** A list row's title. */
     val rowTitle: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.bodyLarge
 
-    /** Prose: the paragraphs of a message or a rendered document. */
-    val body: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.bodyLarge
+    /** Prose: the paragraphs of a message or a rendered document. Each reads in the direction of its own first letter. */
+    val body: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content)
 
     /** The line under a row's title, and body text in cards and sheets. */
     val rowSupporting: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.bodyMedium
@@ -175,20 +176,30 @@ object LocusType {
     /** Chips and pills. */
     val chip: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.labelMedium
 
-    /** Times, sizes, paths and ids. */
+    /** Times, sizes and ids. */
     val mono: TextStyle get() = MonoCaption
+
+    /** Paths, addresses and one-line commands: [mono] that reads left to right even when a name in it is Arabic. */
+    val path: TextStyle get() = PathCaption
 
     /** Code and command output. */
     val code: TextStyle get() = CodeTextStyle
+
+    /** Prompts, templates and Markdown shown or typed as source: [code] whose paragraphs read by their own first letter. */
+    val source: TextStyle get() = SourceText
 
     /** The one big number a screen is about (Insights' token total), in mono so it doesn't jitter as it changes. */
     val heroFigure: TextStyle get() = HeroFigure
 
     /** A figure in a row of figures on a card ("Requests 1.2k"), mono at title size. */
-    val figure: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace)
+    val figure: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace, textDirection = TextDirection.ContentOrLtr)
 }
 
-private val HeroFigure = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 40.sp, lineHeight = 44.sp)
+private val SourceText = CodeTextStyle.copy(textDirection = TextDirection.ContentOrLtr)
+
+private val PathCaption = MonoCaption.copy(textDirection = TextDirection.Ltr)
+
+private val HeroFigure = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 40.sp, lineHeight = 44.sp, textDirection = TextDirection.ContentOrLtr)
 
 /**
  * Muted text that supports something else: a note, a caption, a path. Replaces the hand-written pair
@@ -210,7 +221,7 @@ fun SupportingText(
     Text(
         text,
         modifier,
-        style = style,
+        style = style.directedBy(text),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = maxLines,
         overflow = overflow,
@@ -231,7 +242,7 @@ fun SupportingText(
     Text(
         text,
         modifier,
-        style = style,
+        style = style.directedBy(text),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,

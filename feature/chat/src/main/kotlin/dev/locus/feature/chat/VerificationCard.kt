@@ -198,7 +198,7 @@ private fun RunEntry(run: CheckRun, number: Int, total: Int, latest: Boolean, ru
                 )
                 o?.durationMs?.let { SupportingText(durationLabel(resources, it), style = LocusType.mono) }
             }
-            SupportingText(runCommand(run.call), style = LocusType.mono, maxLines = 3)
+            SupportingText(runCommand(run.call), style = LocusType.path, maxLines = 3)
         } else {
             // One run: the sheet's title and subtitle already say its result and command.
             o?.durationMs?.let { SupportingText(stringResource(R.string.chat_checks_took, durationLabel(resources, it))) }

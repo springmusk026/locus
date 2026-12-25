@@ -432,7 +432,7 @@ internal fun ColumnScope.BrowserMenuItems(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
             ) {
                 Text(state.title.ifBlank { displayHost(state.url) }, style = LocusType.cardTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                SupportingText(displayAddress(state.url), style = LocusType.mono, maxLines = 2)
+                SupportingText(displayAddress(state.url), style = LocusType.path, maxLines = 2)
             }
             HorizontalDivider(color = Locus.colors.hairline, thickness = Stroke.hairline)
         }

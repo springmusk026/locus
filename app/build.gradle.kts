@@ -81,7 +81,7 @@ android {
     // many more, and Android would offer a language Locus's own screens don't speak.
     androidResources {
         generateLocaleConfig = true
-        localeFilters += listOf("en", "es", "pt", "b+zh+Hans")
+        localeFilters += listOf("en", "es", "pt", "b+zh+Hans", "ar")
     }
 
     testOptions {

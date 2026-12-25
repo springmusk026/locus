@@ -166,12 +166,16 @@ Text on a tone's container uses `tone.onContainer()`, never `tone.color()`. In t
 | `supporting` | bodySmall | Notes, captions, help under a control |
 | `label` | labelLarge | Buttons, links, a status line |
 | `chip` | labelMedium | Chips |
-| `mono` | `MonoCaption` | Times, sizes, paths, ids |
-| `code` | `CodeTextStyle` | Code and command output |
+| `mono` | `MonoCaption` | Times, sizes, ids |
+| `path` | `MonoCaption`, left to right | Paths, addresses, one-line commands |
+| `code` | `CodeTextStyle`, left to right | Code and command output |
+| `source` | `CodeTextStyle`, by its own first letter | Prompts, templates and Markdown shown or typed as source |
 | `figure` | titleLarge, mono | A figure in a row of figures on a card ("Requests 1.2k") |
 | `heroFigure` | 40sp mono semibold | The one big number a screen is about (Insights' token total) |
 
 `SupportingText(text, style = LocusType.supporting)` is the muted pair, a supporting role in `onSurfaceVariant`. It replaces the 98 hand-written pairs: 42 bodySmall, 21 bodyMedium and 35 MonoCaption, each with onSurfaceVariant.
+
+Which way text reads, and what mirrors in Arabic (`directedBy(text)`, `LeftToRight`, `layoutEnd()`, `disclosureTurn()`): [Right to left and digits](localization.md#right-to-left-and-digits).
 
 ### Motion (`Motion`)
 
@@ -189,7 +193,7 @@ All but `sweep()` use `FastOutSlowInEasing`. Compose scales them by the system's
 
 ### Page motion (`PageMotion`)
 
-Moving between pages uses `PageMotion.forward()` (the new page comes in from the end, a fifth of the width, over `Motion.standard()`) and `PageMotion.back()` (the page underneath comes in from the start while the one being left slides towards the edge, shrinks to `PEEK_SCALE` 0.9 and fades). The app's screens use them through Nav3's `transitionSpec`, `popTransitionSpec` and `predictivePopTransitionSpec` (`MainActivity`), so Android's predictive back gesture peeks at the screen underneath.
+Every spec takes the layout direction, so in Arabic pages come in from the left. Moving between pages uses `PageMotion.forward()` (the new page comes in from the end, a fifth of the width, over `Motion.standard()`) and `PageMotion.back()` (the page underneath comes in from the start while the one being left slides towards the edge, shrinks to `PEEK_SCALE` 0.9 and fades). The app's screens use them through Nav3's `transitionSpec`, `popTransitionSpec` and `predictivePopTransitionSpec` (`MainActivity`), so Android's predictive back gesture peeks at the screen underneath.
 
 Pages inside one screen use the same two, and their back is predictive too: a `SeekableTransitionState` drives the `AnimatedContent`, and `PredictiveBackHandler` seeks it towards the page underneath as the finger moves, goes there on release and animates back on cancel (Settings' pages, Onboarding's steps, Workspace's files, trash and folders, Activity's view of one chat; [Nav3: animate destinations](https://developer.android.com/guide/navigation/navigation-3/animate-destinations)). `rememberPredictivePages(page, previous, onBack)` (PredictivePages.kt) is that handler and state for any page key, and `PredictivePages` the `AnimatedContent`, moving by each page's depth (`PageMotion.byDepth`). Onboarding, Workspace and Activity use the first, Workspace and Activity the second; Settings still has its own copy of the same steps. A page shows the screen's live state only while it's the current one: the page underneath shows what back will show and a page animating out keeps what it last showed (`PageSnapshots`), so it never shows the next page's state (Workspace keeps three such snapshots, without a PDF's password; only the file on screen has it). In Workspace a file peeks at its folder and the trash at its folder; a folder peeks at its parent with the listing it had earlier in the session (the last 16 folders are kept), and back shows that listing at once while it's read again. A disconnected or reconnected connected folder's listings are dropped, and a restore from Trash drops them all. A parent not listed yet peeks a `LoadingState`, as does Activity's everything when the screen hasn't shown it (after a rotation). Activity's back is the screen's from the moment "View all in this chat" is tapped, though the page moves only once that chat's entries arrive (`enabled` without a page to peek at). If the page changes mid-gesture, the gesture stops seeking and a cancel leaves the new page. With Remove animations (`rememberReduceMotion()`) the gesture doesn't peek: letting go still goes back, cancelling leaves the page as it was. A screen whose back would leave it turns its handler off rather than calling `onBack` itself, so the app's predictive pop takes the gesture (Settings at the hub or on a linked page, Onboarding's first step, Workspace at its top or on a file opened from elsewhere, Activity on the scope it opened on, the agent identity screen). `android:enableOnBackInvokedCallback="true"` in the manifest turns the system animations on for Android 13 to 15; from Android 16 they're on for apps targeting it.
 

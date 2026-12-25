@@ -1,5 +1,6 @@
 package dev.locus.core.designsystem
 
+import dev.locus.core.model.withAsciiDigits
 import android.content.res.Configuration
 import android.content.res.Resources
 import androidx.test.core.app.ApplicationProvider
@@ -33,7 +34,7 @@ class ApprovalLinesResourcesTest {
     }
 
     private val english = resources(Locale.US)
-    private val translations = listOf(Locale.forLanguageTag("es"), Locale.forLanguageTag("pt-BR"), Locale.forLanguageTag("zh-Hans-CN")).map(::resources)
+    private val translations = listOf(Locale.forLanguageTag("es"), Locale.forLanguageTag("pt-BR"), Locale.forLanguageTag("zh-Hans-CN"), Locale.forLanguageTag("ar")).map(::resources)
     private val placeholder = Regex("""%(\d+)\$([sd])""")
 
     /** Each phrase with values for its placeholders: words for `%s`, [count] for `%d`. */
@@ -56,7 +57,7 @@ class ApprovalLinesResourcesTest {
         for (r in translations) {
             lines(3).forEach { line ->
                 val said = line.asString(r)
-                line.args.forEach { v -> assertTrue(v.toString() in said, "${line.phrase} lost $v: $said") }
+                line.args.forEach { v -> assertTrue(v.toString() in said.withAsciiDigits(), "${line.phrase} lost $v: $said") }
             }
             assertNotEquals(ApprovalLineText(ApprovalPhrase.DELETE_TO_TRASH, "a.txt").english, ApprovalLineText(ApprovalPhrase.DELETE_TO_TRASH, "a.txt").asString(r))
         }

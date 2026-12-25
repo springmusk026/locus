@@ -1,5 +1,6 @@
 package dev.locus.core.ui
 
+import dev.locus.core.model.asciiDigits
 import android.content.res.Resources
 import dev.locus.core.designsystem.PasswordField
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -109,7 +110,7 @@ fun SshAddressFields(
     }
     val portField = @Composable { modifier: Modifier ->
         OutlinedTextField(
-            port, { onPort(it.filter(Char::isDigit).take(5)) },
+            port, { onPort(it.asciiDigits(5)) },
             label = { Text(portLabel) }, singleLine = true, modifier = modifier,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )

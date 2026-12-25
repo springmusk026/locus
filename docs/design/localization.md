@@ -1,8 +1,8 @@
 # Localisation
 
-Status: shipped in main 2026-11-10. Every module's own UI text is in resources and translated into es, pt (Brazilian) and zh-Hans; `MissingTranslation` and `ExtraTranslation` are lint errors. Not yet tried on the phone or by native speakers. What is still English is listed under [Still English](#still-english). Code: `AppLocale` and `UiText` (core/designsystem), `LanguageSettings.kt` (feature/settings), `HardcodedTextGuardTest` (core/designsystem), `tools/i18n_check.py`, `androidResources` in `app/build.gradle.kts`, `lint.xml`.
+Status: shipped in main 2026-11-10. Every module's own UI text is in resources and translated into es, pt (Brazilian), zh-Hans and ar; `MissingTranslation` and `ExtraTranslation` are lint errors. Not yet tried on the phone or by native speakers. What is still English is listed under [Still English](#still-english). Code: `AppLocale` and `UiText` (core/designsystem), `LanguageSettings.kt` (feature/settings), `HardcodedTextGuardTest` (core/designsystem), `tools/i18n_check.py`, `androidResources` in `app/build.gradle.kts`, `lint.xml`.
 
-Locus ships in English, Spanish, Portuguese (Brazil) and Simplified Chinese. The user picks a language for Locus alone in Settings → Language, or in App info → Language on Android 13 and later.
+Locus ships in English, Spanish, Portuguese (Brazil), Simplified Chinese and Arabic. The user picks a language for Locus alone in Settings → Language, or in App info → Language on Android 13 and later.
 
 ## Languages and folders
 
@@ -12,10 +12,11 @@ Locus ships in English, Spanish, Portuguese (Brazil) and Simplified Chinese. The
 | Spanish | `es` | `values-es` |
 | Portuguese (Brazil) | `pt` | `values-pt` |
 | Simplified Chinese | `zh-Hans` | `values-b+zh+Hans` |
+| Arabic | `ar` | `values-ar` |
 
 - `values-pt` holds Brazilian Portuguese. Most Portuguese speakers are Brazilian, and a phone set to `pt-PT` falls back to `values-pt` too, so one folder serves both. If European Portuguese ever gets its own text, it goes in `values-pt-rPT`, and `values-pt` stays Brazilian.
 - `values-b+zh+Hans` is the BCP 47 form. It matches a phone set to Chinese (China), Singapore or any other Simplified Chinese locale, because Android works out the script from the region. Traditional Chinese (`zh-TW`, `zh-HK`) isn't offered and gets English.
-- `app/src/main/res/resources.properties` says `values` is `en-US`. AGP builds the LocaleConfig Android 13+ shows in App info from the folders (`generateLocaleConfig = true`), and `localeFilters` keeps it, and the APK, to these four. Libraries ship dozens of languages, and Android would otherwise offer a language whose screens are English.
+- `app/src/main/res/resources.properties` says `values` is `en-US`. AGP builds the LocaleConfig Android 13+ shows in App info from the folders (`generateLocaleConfig = true`), and `localeFilters` keeps it, and the APK, to these five. Libraries ship dozens of languages, and Android would otherwise offer a language whose screens are English.
 - Debug builds turn on the pseudo-locales (`isPseudoLocalesEnabled`): English (XA) stretches and accents every resource string, and Arabic (XB) mirrors the layout. Text that stays plain English in en-XA is still hardcoded.
 
 ## The per-app language
@@ -26,14 +27,14 @@ Android's own per-app language, through `AppLocale` (core/designsystem), which c
 - Below API 33 Locus follows the phone's language and Settings doesn't show the Language row. The guide's only way to choose a language there is AppCompat (`AppCompatDelegate` with an `AppCompatActivity` and an AppCompat theme); Locus stays a Compose `ComponentActivity` app with its platform theme, so it doesn't use it.
 - With `generateLocaleConfig`, Android 13+ also lists Locus under Settings → System → Languages → App languages, picker or not.
 
-Changing the language recreates the open screens. Settings → Language lists "Same as phone" (an empty locale list) and the four languages, each named in its own language and never translated, so someone who picked the wrong one can find theirs.
+Changing the language recreates the open screens. Settings → Language lists "Same as phone" (an empty locale list) and the five languages, each named in its own language and never translated, so someone who picked the wrong one can find theirs.
 
 ## Strings
 
 - **One `strings.xml` per module**, in that module's `src/main/res/values`, beside the code that shows it. A key is `<module>_<screen>_<element>`: `settings_hub_language_title`, `chat_composer_send`. Text two or more modules share is `common_*` in core/designsystem (`common_cancel`, `common_retry`).
 - **Composables** read `stringResource(R.string.…)` and `pluralStringResource(R.plurals.…, count, count)`.
 - **Text made outside a composable** (a view model's message, a use case's error) is a `UiText`: `UiText.Res(R.string.backup_saved, size)`, `UiText.Plural(R.plurals.tasks_scheduled, n)`, or `UiText.Plain(serverMessage)` for text that isn't ours. The screen calls `asString()`; a `UiText` argument resolves first. A `UiText.Plural` with no arguments passes its count.
-- **Plurals** have every CLDR category the language uses: `one` and `other` in English; `one`, `many` and `other` in Spanish and Portuguese (`many` is for large round numbers such as 1 000 000); `other` only in Chinese. Never build a plural from `if (n == 1)`.
+- **Plurals** have every CLDR category the language uses: `one` and `other` in English; `one`, `many` and `other` in Spanish and Portuguese (`many` is for large round numbers such as 1 000 000); `other` only in Chinese; `zero`, `one`, `two`, `few`, `many` and `other` in Arabic. Never build a plural from `if (n == 1)`.
 - **Arguments are positional**: `%1$s`, `%2$d`. Translators reorder them; a bare `%s` can't move.
 - **Escaping**: `\'` or a string in double quotes for an apostrophe, `\"` for a quote, `\n` for a line break, `%%` for a percent sign in a formatted string, `&lt;` and `&amp;` for XML. `…` is one character (`&#8230;` or the character itself), not three dots.
 - **`translatable="false"`** for anything that isn't words: the brand (Locus), product and provider names, URLs, commands, file names, model ids, units Locus doesn't translate.
@@ -53,7 +54,7 @@ The model answers in the user's language when the user writes in it; the scaffol
 ## Guardrails
 
 - `HardcodedTextGuardTest` (core/designsystem) counts string literals handed to Compose text APIs (`Text("…")`, `text =`, `title =`, `subtitle =`, `label =`, `summary =`, `contentDescription =`, `placeholder =`, `LocusChip("…")`, `SectionLabel("…")`, `feedback.show("…")`, `showSnackbar("…")`) per module in app, every feature and core/designsystem, ui, browser, markdown and terminal. A module may not go above its line in `core/designsystem/hardcoded-text-baseline.properties`. When it goes down, the test says so; lower the line with `LOCUS_HARDCODED_TEXT_UPDATE=1 ./gradlew :core:designsystem:testDebugUnitTest --tests '*HardcodedTextGuardTest*'`. The heuristic is a line-level pattern: it misses literals in an `if`, and counts a few that are fine. It only has to be stable. core/designsystem's 57 are all in its catalogue previews and sample data (`*Preview` composables, `Arrangements.kt`, `Previews.kt`) or Compose animation labels (`label = "press"`), which no one reads.
-- Lint: `MissingTranslation` and `ExtraTranslation` are errors (`lint.xml`): a new English string needs its es, pt and zh-Hans translations (or `translatable="false"`) in the same PR, and a removed one goes from every language.
+- Lint: `MissingTranslation` and `ExtraTranslation` are errors (`lint.xml`): a new English string needs its es, pt, zh-Hans and ar translations (or `translatable="false"`) in the same PR, and a removed one goes from every language.
 - `python3 tools/i18n_check.py` (`--strict` also fails on a module with English strings and no translations) compares every translation with English: keys, placeholders, plural categories, escaping. Run it with every strings change.
 
 ## Migration order
@@ -66,10 +67,28 @@ The model answers in the user's language when the user writes in it; the scaffol
 ## Review checklist
 
 - Every key has the same placeholders, by number and type, in every language.
-- Every plural has all the categories its language uses (es and pt: `one`, `many`, `other`; zh: `other`).
+- Every plural has all the categories its language uses (es and pt: `one`, `many`, `other`; zh: `other`; ar: all six).
 - Nothing is cut off or squeezed in es and pt, which often run longer than English: render the module's screens in each language, at 200% font too. The language goes in front of the density qualifier: `tools/render-screens.sh` or `-Plocus.screenshots.dir=<dir> -Plocus.screenshots.density=es-xhdpi` (`pt-xhdpi`, `b+zh+Hans-xhdpi`) with `-Proborazzi.test.record=true`. The render guard writes cut-off titles to `build/reports/render-guard/findings.txt`. Screenshots that tap a button by its English label before capturing only render in English.
 - Chinese wraps at any character, and buttons and chips with Chinese text keep their line breaks sensible: check the renders.
 - `translatable="false"` is on brand names, URLs, commands and ids, and on nothing a person reads as a sentence.
+
+## Right to left and digits
+
+Arabic turns the layout around. Compose mirrors rows, `start`/`end` padding and `Modifier.offset` by itself; what follows is what it can't know. The one place for it is `TextDirections.kt` (core/designsystem), and `ContentDirection.kt` for Markdown (core/markdown).
+
+**Text has one of three directions.**
+
+- **Locus's own sentences** follow the layout. Nothing to do. Never give them `TextDirection.Content`: an Arabic sentence that starts with "Locus" would turn left to right.
+- **What people and models write** follows its own first letter (#974): `LocusType.body` (messages, the message box, prose), `LocusType.source` (prompts and Markdown shown as source), and the Markdown styles (`byContent()`). In a row, `TextStyle.directedBy(text)` reads a title in its own direction and keeps it on the row's side; `ListRow`, `ExpandableRow`, `KeyValueRow`, `SupportingText`, `LocusChip` and `Banner` do that themselves.
+- **Code, commands, paths, addresses, keys, the terminal and maths** read left to right everywhere: `LocusType.code` and `LocusType.path`, and `LeftToRight { … }` around a block that scrolls sideways or has columns (a code card, a diff line, the file, table and PDF viewers, the terminal and its key row). `InLayout(direction)` puts Locus's own words inside such a block back.
+
+**Markdown** (`directed()`): a list, a quote, an alert and a table are each one block, laid out by their first letter outside code and links, so markers, the quote's bar and the first column are on the side the text starts. What is nested keeps the outer block's side. Inline code and bare addresses in a text with right-to-left letters are wrapped in Unicode isolates (`isolatingCode()`, U+2066 and U+2069), as the [W3C advises](https://www.w3.org/International/questions/qa-bidi-unicode-controls) for text without markup; quoting a selection drops them. A published page has `dir="auto"` on the same blocks and `dir="ltr"` on code; the PDF export aligns each paragraph by its first letter.
+
+**Drawing and motion** don't mirror by themselves: `PageMotion` takes the layout direction, `BarChart` puts its first bar at the start, the working mark travels from start to end, and a chevron that opens something under it uses `disclosureTurn(open)`. In a custom `Layout`, use `placeRelative`, not `place`. Arrow characters don't turn either: `destinationPath` writes ← between Arabic names, and translations do the same ("الإعدادات ← النماذج"), except for the English menus of other products.
+
+**Digits.** `"%d".format(n)`, `String.format` and `DateFormat` without a locale write ٠١٢ in Arabic. That is right for what is only shown. For everything else (a command, a file name, an address, JSON, a stored value, text the model reads, anything parsed again) pass `Locale.ROOT`, or `Locale.ENGLISH` for a date in words. A number people type can be in either digits: `asciiDigits()`, `withAsciiDigits()` and `withAsciiNumber()` (core/model `Digits.kt`) make it 0-9 where it comes in.
+
+**To look at a screen right to left** before its words are translated, use the `ar-XB` pseudolocale in a debug build, or `CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl)` in a screenshot test (`ArabicScreenshots`).
 
 ## Text from the engine
 
@@ -101,7 +120,7 @@ Settings → Permissions → Remembered names a rule with the tool step's words 
 
 ## Voice mode
 
-Voice mode's own words, what it says and shows (prompts, pauses, errors, the recognizer's name and notes, "Code block." for read-aloud), are `VoiceWords` and `SpeechWords` (feature/chat): the defaults are the English the session tests compare, and `voiceWords` / `speechWords` build them from the module's strings (`VoiceWordsTest` checks the English strings say exactly the defaults). The model's own words (replies, `ask_user` questions, provider errors) are said as they came. Approvals by voice are answered in the app's language and in English: `chat_voice_answer_*` lists the words, which match without accents (si, nao), and in Chinese wherever they are in what was heard; a negation still wins over a yes ("no permitir", "不允许"), and the confirm step still needs a confirm word. The voice speaks the app's language when the phone's text-to-speech engine has it.
+Voice mode's own words, what it says and shows (prompts, pauses, errors, the recognizer's name and notes, "Code block." for read-aloud), are `VoiceWords` and `SpeechWords` (feature/chat): the defaults are the English the session tests compare, and `voiceWords` / `speechWords` build them from the module's strings (`VoiceWordsTest` checks the English strings say exactly the defaults). The model's own words (replies, `ask_user` questions, provider errors) are said as they came. Approvals by voice are answered in the app's language and in English: `chat_voice_answer_*` lists the words, which match without accents (si, nao), in Arabic without vowel marks, hamzas or the difference between ة and ه or ى and ي, and in Chinese wherever they are in what was heard; a negation still wins over a yes ("no permitir", "不允许", "غير موافق"), and the confirm step still needs a confirm word. The voice speaks the app's language when the phone's text-to-speech engine has it.
 
 ## Notifications
 
@@ -130,7 +149,7 @@ Dates, times and money follow the app's language, never a fixed pattern (core/de
 - **Sentences one after the other** go through `joinSentences` (core/designsystem, `common_sentence_join`): a space in English, Spanish and Portuguese, none in Chinese. Only for translated sentences; English for the model is joined where core writes it.
 - **Lists on screen** sorted by name (Workspace's files, saved logins, the privacy map's services, Automation's apps, workflows) use `displayOrder` / `sortedForDisplay` (`java.text.Collator` for the locale): "Árbol.md" sorts with the A's. Orders the model reads or that are stored keep their own.
 - **Decimal numbers typed in** accept a decimal comma ("0,7") as well as a point: a coding agent's question form (`numberValue`), like the service templates.
-- **Right to left**: icons that point along the reading direction (`LocusIcons.Back`, `ChevronRight`, `ChevronLeft`, `Restore`, `Skip`) are `autoMirror`; a chevron turned to point up or down is `LocusIcons.Disclosure`, which never mirrors. Scroll-edge fades follow `LayoutDirection`, and the browser's element-pick outline is placed with `absoluteOffset`, since the WebView's page doesn't mirror.
+- **Right to left**: icons that point along the reading direction (`LocusIcons.Back`, `ChevronRight`, `ChevronLeft`, `Restore`, `Skip`, `OpenExternal`, `Speaker`) are `autoMirror`; a chevron turned to point up or down is `LocusIcons.Disclosure`, which never mirrors. Scroll-edge fades follow `LayoutDirection`, and the browser's element-pick outline is placed with `absoluteOffset`, since the WebView's page doesn't mirror.
 
 The design guard's `fixed-format` rule counts `ofPattern(`, `SimpleDateFormat("…` and `"$%` in feature modules and core/ui. A machine format there (a file name) says so with `// design-exception: <reason>`. Still fixed on purpose: the core's text for the model and logs (`Reminders`, `CalendarWriteTools`, `DeviceIntegrationTools`, `ChatGptErrors`, `Email`), file-name stamps (`SavedOutput`, `BrowserTools`) and compact token counts (`RunBudget.compactTokens`).
 

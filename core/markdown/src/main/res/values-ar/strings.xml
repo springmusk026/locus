@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="markdown_mermaid_diagram">مخطط</string>
+    <string name="markdown_mermaid_source">المصدر</string>
+    <string name="markdown_mermaid_drawing">جارٍ رسم المخطط…</string>
+    <string name="markdown_mermaid_zoom_hint">مخطط. انقر للتكبير.</string>
+    <string name="markdown_mermaid_copy">نسخ مصدر المخطط</string>
+
+    <string name="markdown_artifact_preview_title">معاينة %1$s</string>
+    <plurals name="markdown_artifact_requests_blocked">
+        <item quantity="zero">تم حظر %1$d طلب</item>
+        <item quantity="one">تم حظر طلب واحد</item>
+        <item quantity="two">تم حظر طلبين (%1$d)</item>
+        <item quantity="few">تم حظر %1$d طلبات</item>
+        <item quantity="many">تم حظر %1$d طلبًا</item>
+        <item quantity="other">تم حظر %1$d طلب</item>
+    </plurals>
+    <string name="markdown_artifact_too_large">الحجم أكبر من أن تمكن معاينته (%1$s؛ الحد الأقصى %2$s).</string>
+    <string name="markdown_artifact_view_source">عرض المصدر</string>
+    <string name="markdown_artifact_show_preview">عرض المعاينة</string>
+    <string name="markdown_artifact_stopped_tap">توقفت المعاينة. انقر لتشغيلها مرة أخرى.</string>
+    <string name="markdown_artifact_stopped">توقفت المعاينة.</string>
+    <string name="markdown_artifact_run">تشغيل المعاينة</string>
+    <string name="markdown_artifact_tap_run">انقر لتشغيل المعاينة</string>
+    <string name="markdown_artifact_interact">التفاعل مع المعاينة</string>
+    <string name="markdown_artifact_tap_interact">انقر للتفاعل</string>
+    <string name="markdown_artifact_snapshot">لقطة من %1$s</string>
+    <string name="markdown_artifact_the_preview">المعاينة</string>
+    <string name="markdown_artifact_full_screen">فتح بملء الشاشة</string>
+    <string name="markdown_artifact_save">حفظ في مساحة العمل</string>
+    <string name="markdown_artifact_saved">تم الحفظ في مساحة العمل باسم %1$s</string>
+    <string name="markdown_artifact_save_failed">تعذّر الحفظ في مساحة العمل.</string>
+    <string name="markdown_artifact_share_image">مشاركة كصورة</string>
+    <string name="markdown_artifact_run_first">شغّل المعاينة أولًا.</string>
+    <string name="markdown_artifact_sandboxed">بيئة معزولة · بلا شبكة</string>
+    <string name="markdown_artifact_open_elsewhere">فتح في تطبيق آخر</string>
+    <string name="markdown_artifact_browser_title">هل تريد الفتح في المتصفح؟</string>
+    <string name="markdown_artifact_browser_message">تحتوي المعاينة على رابط إلى:\n%1$s</string>
+    <string name="markdown_artifact_no_browser">لا يوجد هنا متصفح يمكنه فتحه.</string>
+    <string name="markdown_artifact_blocked_styles_scripts">الأنماط والبرامج النصية من الويب محظورة هنا</string>
+    <string name="markdown_artifact_blocked_styles">الأنماط من الويب محظورة هنا</string>
+    <string name="markdown_artifact_blocked_scripts">البرامج النصية من الويب محظورة هنا</string>
+    <string name="markdown_artifact_blocked_other">الصور والخطوط من الويب محظورة هنا</string>
+
+    <string name="markdown_artifact_publish">نشر كصفحة ويب</string>
+</resources>

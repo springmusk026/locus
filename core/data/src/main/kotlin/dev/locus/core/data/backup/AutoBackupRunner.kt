@@ -1,5 +1,6 @@
 package dev.locus.core.data.backup
 
+import java.util.Locale
 import dev.locus.core.datastore.AutoBackupPassword
 import dev.locus.core.datastore.AutoBackupStore
 import dev.locus.core.model.AutoBackupOutcome
@@ -241,7 +242,7 @@ class AutoBackupRunner(
 /** Exactly the names automatic backups get: `locus-auto-20260131-021500.locusbackup`. */
 val AUTO_BACKUP_NAME = Regex("""locus-auto-\d{8}-\d{6}\.locusbackup""")
 
-private val NAME_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneOffset.UTC)
+private val NAME_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss", Locale.ROOT).withZone(ZoneOffset.UTC)
 
 /** The file name for an automatic backup made at [at]; UTC, so names sort in the order they were made. */
 fun autoBackupName(at: Long): String = "locus-auto-${NAME_TIME.format(Instant.ofEpochMilli(at))}.locusbackup"

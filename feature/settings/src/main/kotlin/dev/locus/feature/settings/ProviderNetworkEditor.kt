@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.model.asciiDigits
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -384,7 +385,7 @@ internal fun ProxyFields(
     val portField = @Composable { modifier: Modifier ->
         OutlinedTextField(
             port,
-            { onPort(it.filter(Char::isDigit).take(5)) },
+            { onPort(it.asciiDigits(5)) },
             label = { Text(stringResource(R.string.settings_pnet_port)) },
             placeholder = { Text(stringResource(if (type == ProxyType.SOCKS5) R.string.settings_pnet_port_socks else R.string.settings_pnet_port_http)) },
             singleLine = true,

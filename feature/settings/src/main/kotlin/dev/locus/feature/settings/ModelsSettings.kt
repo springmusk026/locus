@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.model.asciiDigits
 import android.content.res.Resources
 import dev.locus.core.ui.descriptionText
 import dev.locus.core.ui.text
@@ -672,7 +673,7 @@ private fun ProviderEditor(
             )
             OutlinedTextField(
                 contextWindow,
-                { contextWindow = it.filter(Char::isDigit).take(8) },
+                { contextWindow = it.asciiDigits(8) },
                 label = { Text(stringResource(R.string.settings_models_context_window)) },
                 placeholder = { Text(stringResource(R.string.settings_models_context_window_placeholder)) },
                 singleLine = true,
@@ -798,7 +799,7 @@ internal fun longestReplyProblem(reply: String, window: String): UiText? {
 private fun LongestReplyField(value: String, onValue: (String) -> Unit, problem: UiText?, format: ApiFormat) {
     OutlinedTextField(
         value,
-        { onValue(it.filter(Char::isDigit).take(8)) },
+        { onValue(it.asciiDigits(8)) },
         label = { Text(stringResource(R.string.settings_models_longest_reply)) },
         placeholder = {
             Text(

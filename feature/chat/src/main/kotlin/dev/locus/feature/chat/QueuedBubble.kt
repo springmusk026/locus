@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.layoutEnd
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,7 +22,6 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.text.style.TextAlign
 import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Sizes
@@ -73,11 +73,11 @@ internal fun QueuedBubble(
                 ),
                 modifier = Modifier.widthIn(max = Sizes.readable),
             ) {
-                Text(text, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md), style = LocusType.rowTitle.inTranscript())
+                Text(text, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md), style = LocusType.body.inTranscript())
             }
         }
         if (actionsBelow) {
-            SupportingText(label, style = LocusType.supporting, textAlign = TextAlign.End)
+            SupportingText(label, style = LocusType.supporting, textAlign = layoutEnd())
             FlowRow(horizontalArrangement = Arrangement.End, itemVerticalAlignment = Alignment.CenterVertically) {
                 actions.forEach { a -> TextButton(onClick = a.onClick) { Text(a.label) } }
             }

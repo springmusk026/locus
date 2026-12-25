@@ -1,5 +1,9 @@
 package dev.locus.core.designsystem
 
+import dev.locus.core.model.hasRightToLeft
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.TextStyle
 import android.content.res.Configuration
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.getValue
@@ -93,7 +97,7 @@ fun SearchField(
             // The padding inside the field, so a tap on it lands on the field: 48dp tall, not the text's 24dp.
             decorationBox = { inner ->
                 Box(Modifier.padding(horizontal = Spacing.md, vertical = Spacing.md)) {
-                    if (query.isEmpty()) Text(placeholder, style = LocusType.body, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    if (query.isEmpty()) Text(placeholder, style = LocusType.rowTitle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     inner()
                 }
             },
@@ -159,7 +163,8 @@ fun AddressField(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
-                textStyle = LocusType.body.copy(color = MaterialTheme.colorScheme.onSurface),
+                // An address reads left to right in every language; a search typed here is by its own words.
+                textStyle = LocusType.body.copy(color = MaterialTheme.colorScheme.onSurface).addressed(query),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { onGo(); focus.clearFocus() }),
@@ -172,7 +177,7 @@ fun AddressField(
                     }
                     .semantics { contentDescription = addressLabel },
                 decorationBox = { inner ->
-                    if (query.isEmpty()) Text(placeholder, style = LocusType.body, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (query.isEmpty()) Text(placeholder, style = LocusType.rowTitle, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     inner()
                 },
             )
@@ -181,7 +186,7 @@ fun AddressField(
             }
         } else {
             val color = if (address.isBlank() || !enabled) muted else MaterialTheme.colorScheme.onSurface
-            val style = LocusType.body
+            val style = if (address.isBlank()) LocusType.rowTitle else LocusType.body.addressed(address)
             BasicText(
                 address.ifBlank { placeholder },
                 Modifier.weight(1f)
@@ -202,6 +207,11 @@ fun AddressField(
         }
     }
 }
+
+/** [text] in the browser's pill: left to right at the layout's start, unless it has words of a right-to-left language (a search). */
+@Composable
+private fun TextStyle.addressed(text: String): TextStyle =
+    if (text.hasRightToLeft() && ' ' in text) this else copy(textDirection = TextDirection.Ltr).directedBy(text)
 
 /** The smallest an [AddressField]'s address steps down to, as a share of [LocusType.body]. */
 private const val ADDRESS_MIN_SCALE = 0.75f
@@ -242,7 +252,7 @@ fun TextArea(
     mono: Boolean = false,
     enabled: Boolean = true,
 ) {
-    val style = if (mono) LocusType.code else LocusType.body
+    val style = if (mono) LocusType.source else LocusType.body
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -251,7 +261,7 @@ fun TextArea(
         textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         decorationBox = { inner ->
-            if (value.isEmpty() && placeholder != null) Text(placeholder, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (value.isEmpty() && placeholder != null) Text(placeholder, style = if (mono) style else LocusType.rowTitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
             inner()
         },
     )
@@ -299,6 +309,8 @@ fun PasswordField(
         isError = isError,
         enabled = enabled,
         singleLine = true,
+        // A key or a password reads left to right, also beside Arabic labels.
+        textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr).directedBy(value),
         visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = imeAction),
         keyboardActions = keyboardActions,

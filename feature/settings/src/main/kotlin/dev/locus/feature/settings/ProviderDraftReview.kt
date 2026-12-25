@@ -374,7 +374,7 @@ private fun Destination(host: String, url: String, known: Boolean, named: Boolea
             color = if (unfamiliar) Tone.Caution.onContainer() else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(top = Spacing.xxs).semantics { heading() },
         )
-        SupportingText(url, style = LocusType.mono, maxLines = 3)
+        SupportingText(url, style = LocusType.path, maxLines = 3)
         Box(Modifier.padding(top = Spacing.sm)) { StatusPill(pill, tone) }
     }
 }

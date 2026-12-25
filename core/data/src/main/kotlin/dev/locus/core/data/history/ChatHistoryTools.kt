@@ -1,5 +1,6 @@
 package dev.locus.core.data.history
 
+import java.util.Locale
 import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.SecretScrubber
 import dev.locus.core.agent.Tool
@@ -33,7 +34,7 @@ fun chatHistoryTools(
     scrubber: suspend () -> SecretScrubber = { SecretScrubber() },
 ): List<Tool> = listOf(ChatHistorySearch(conversations), ChatHistoryRead(conversations, scrubber))
 
-private fun stamp(millis: Long) = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
+private fun stamp(millis: Long) = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.ENGLISH).format(Date(millis))
 
 private class ChatHistorySearch(private val conversations: ConversationRepository) : Tool {
     override val risk = ToolRisk.READ

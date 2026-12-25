@@ -153,7 +153,7 @@ internal fun ColumnScope.IdentityFields(state: OnboardingUiState, viewModel: Onb
                 subtitle = preview[f].readable().ifBlank { stringResource(R.string.onboarding_identity_nothing_yet) },
                 subtitleMaxLines = 5,
                 onClick = { editing = f.name },
-                trailing = { SupportingText(f.fileName, style = LocusType.mono) },
+                trailing = { SupportingText(f.fileName, style = LocusType.path) },
             )
         }
     }

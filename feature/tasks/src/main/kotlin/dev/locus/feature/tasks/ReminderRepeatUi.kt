@@ -1,5 +1,6 @@
 package dev.locus.feature.tasks
 
+import dev.locus.core.model.asciiDigits
 import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -387,7 +388,7 @@ private fun Problem(text: String) {
 private fun NumberBox(value: String, label: String, problem: String?, onChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
-        onValueChange = { onChange(it.filter(Char::isDigit).take(RepeatDraft.MAX_DIGITS)) },
+        onValueChange = { onChange(it.asciiDigits(RepeatDraft.MAX_DIGITS)) },
         singleLine = true,
         isError = problem != null,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

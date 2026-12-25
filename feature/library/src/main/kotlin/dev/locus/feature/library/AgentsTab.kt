@@ -23,7 +23,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.mikepenz.markdown.m3.Markdown
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.tools.AgentProfile
 import dev.locus.core.data.repository.Library
@@ -138,10 +137,7 @@ private fun DefinitionRow(agent: AgentHome.AgentDefinition, viewModel: LibraryVi
             listOfNotNull(modelLabel, effortLabel, stepsLabel, backgroundLabel).joinToString(" · "),
             style = LocusType.mono,
         )
-        Markdown(
-            content = agent.body,
-            modifier = Modifier.fillMaxWidth().codeWell(),
-        )
+        SourceMarkdown(agent.body, Modifier.fillMaxWidth().codeWell())
         // Actions wrap to a second line at a large font instead of running off the card.
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
         androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {

@@ -1,0 +1,297 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="analytics_screen_title">الإحصاءات</string>
+    <string name="analytics_screen_subtitle">محسوبة على هذا الهاتف من محادثاتك</string>
+    <string name="analytics_period_week">7 أيام</string>
+    <string name="analytics_period_month">30 يومًا</string>
+    <string name="analytics_period_all">كل الوقت</string>
+    <string name="analytics_empty_title">لا شيء لحسابه بعد</string>
+    <string name="analytics_empty_body">يظهر هنا استخدام الرموز وأوقات الرد واستدعاءات الأدوات بعد أن تتحدث مع Locus في هذه الفترة.</string>
+
+    <string name="analytics_section_spend">الإنفاق التقديري</string>
+    <string name="analytics_section_spend_models">الإنفاق حسب النموذج</string>
+    <string name="analytics_section_spend_sources">الإنفاق حسب المصدر</string>
+    <string name="analytics_section_models">حسب النموذج</string>
+    <string name="analytics_section_sources">أين استُخدمت الرموز</string>
+    <string name="analytics_section_tools">الأدوات</string>
+    <string name="analytics_section_slowest">أبطأ الأدوات</string>
+    <string name="analytics_section_slowest_note">مقيسة على الاستدعاءات التي عملت من دون سؤالك.</string>
+    <string name="analytics_section_chats">أنشط المحادثات</string>
+    <string name="analytics_section_tasks">المهام المجدولة</string>
+
+    <string name="analytics_tokens_title">الرموز</string>
+    <string name="analytics_tokens_input">الداخل %1$s</string>
+    <string name="analytics_tokens_output">الخارج %1$s</string>
+    <string name="analytics_tokens_cached">%1$d%% من الذاكرة المؤقتة</string>
+    <string name="analytics_tokens_cache">الذاكرة المؤقتة: قراءة %1$s · كتابة %2$s</string>
+    <string name="analytics_tokens_cache_estimated">من عمليات الكتابة، %1$s لنماذج Gemini، وهي مقدّرة من حجم الموجّه لأن Google لا تبلّغ عنها.</string>
+    <string name="analytics_tokens_estimated">حوالي %1$s من هذه الرموز تقدير من Locus، لطلبات انقطعت قبل أن يبلّغ المزوّد عن استخدامها.</string>
+    <string name="analytics_tokens_cache_1h">الذاكرة المؤقتة: قراءة %1$s · كتابة %2$s (%3$s لمدة ساعة)</string>
+    <string name="analytics_tokens_thinking">منها %1$s للتفكير</string>
+    <string name="analytics_tokens_chart_day">الرموز في اليوم، %1$s إجمالًا</string>
+    <string name="analytics_tokens_chart_week">الرموز في الأسبوع، %1$s إجمالًا</string>
+    <plurals name="analytics_tokens_caption">
+        <item quantity="zero">الرموز %1$s · %2$d طلب</item>
+        <item quantity="one">الرموز %1$s · طلب واحد (%2$d)</item>
+        <item quantity="two">الرموز %1$s · طلبان (%2$d)</item>
+        <item quantity="few">الرموز %1$s · %2$d طلبات</item>
+        <item quantity="many">الرموز %1$s · %2$d طلبًا</item>
+        <item quantity="other">الرموز %1$s · %2$d طلب</item>
+    </plurals>
+
+    <string name="analytics_speed_requests">الطلبات</string>
+    <string name="analytics_speed_median">وسيط زمن الرد</string>
+    <string name="analytics_speed_slowest">أبطأ 5%</string>
+    <string name="analytics_speed_first_token">أول رمز بعد %1$s</string>
+    <string name="analytics_speed_first_token_slowest">أول رمز بعد %1$s · أبطأ 5%%: %2$s</string>
+
+    <string name="analytics_cost_title">الإنفاق</string>
+    <string name="analytics_cost_estimate">تقدير</string>
+    <string name="analytics_cost_today">اليوم</string>
+    <string name="analytics_cost_week">7 أيام</string>
+    <string name="analytics_cost_month">30 يومًا</string>
+    <string name="analytics_cost_turn_on">تفعيل الأسعار</string>
+    <string name="analytics_cost_try_again">إعادة المحاولة</string>
+    <string name="analytics_cost_chart_day">الإنفاق التقديري في اليوم، %1$s في هذه الفترة</string>
+    <string name="analytics_cost_chart_week">الإنفاق التقديري في الأسبوع، %1$s في هذه الفترة</string>
+    <plurals name="analytics_cost_row_unpriced">
+        <item quantity="zero">%1$d من %2$d بلا سعر</item>
+        <item quantity="one">%1$d من %2$d بلا سعر</item>
+        <item quantity="two">%1$d من %2$d بلا سعر</item>
+        <item quantity="few">%1$d من %2$d بلا سعر</item>
+        <item quantity="many">%1$d من %2$d بلا سعر</item>
+        <item quantity="other">%1$d من %2$d بلا سعر</item>
+    </plurals>
+
+    <plurals name="analytics_row_requests_short">
+        <item quantity="zero">%1$d طلب</item>
+        <item quantity="one">طلب واحد</item>
+        <item quantity="two">طلبان (%1$d)</item>
+        <item quantity="few">%1$d طلبات</item>
+        <item quantity="many">%1$d طلبًا</item>
+        <item quantity="other">%1$d طلب</item>
+    </plurals>
+    <string name="analytics_models_via">عبر %1$s</string>
+    <string name="analytics_share_description">النسبة إلى الأكبر</string>
+
+    <string name="analytics_source_chat">ردود المحادثات</string>
+    <string name="analytics_source_helper">المساعدون الفرعيون</string>
+    <string name="analytics_source_title">عناوين المحادثات</string>
+    <string name="analytics_source_suggestions">الردود المقترحة</string>
+    <string name="analytics_source_compaction">الملخّصات</string>
+    <string name="analytics_source_reviewer">مراجع السلامة</string>
+    <string name="analytics_source_reflection">دروس للذاكرة</string>
+    <string name="analytics_source_side_question">الأسئلة الجانبية</string>
+    <string name="analytics_source_memory_tidy">ترتيب الذاكرة</string>
+    <string name="analytics_source_memory_suggest">اقتراحات الذاكرة</string>
+    <string name="analytics_source_text_action">تحديد النص</string>
+    <string name="analytics_source_other">غير ذلك</string>
+
+    <string name="analytics_tools_calls">الاستدعاءات</string>
+    <string name="analytics_tools_succeeded">نجحت</string>
+    <string name="analytics_tools_failed">فشلت</string>
+    <string name="analytics_tools_success_rate">%1$d%%</string>
+    <plurals name="analytics_tools_chart_day">
+        <item quantity="zero">استدعاءات الأدوات في اليوم: %1$d، فشل منها %2$d</item>
+        <item quantity="one">استدعاءات الأدوات في اليوم: %1$d، فشل منها %2$d</item>
+        <item quantity="two">استدعاءات الأدوات في اليوم: %1$d، فشل منها %2$d</item>
+        <item quantity="few">استدعاءات الأدوات في اليوم: %1$d، فشل منها %2$d</item>
+        <item quantity="many">استدعاءات الأدوات في اليوم: %1$d، فشل منها %2$d</item>
+        <item quantity="other">استدعاءات الأدوات في اليوم: %1$d، فشل منها %2$d</item>
+    </plurals>
+    <plurals name="analytics_tools_chart_week">
+        <item quantity="zero">استدعاءات الأدوات في الأسبوع: %1$d، فشل منها %2$d</item>
+        <item quantity="one">استدعاءات الأدوات في الأسبوع: %1$d، فشل منها %2$d</item>
+        <item quantity="two">استدعاءات الأدوات في الأسبوع: %1$d، فشل منها %2$d</item>
+        <item quantity="few">استدعاءات الأدوات في الأسبوع: %1$d، فشل منها %2$d</item>
+        <item quantity="many">استدعاءات الأدوات في الأسبوع: %1$d، فشل منها %2$d</item>
+        <item quantity="other">استدعاءات الأدوات في الأسبوع: %1$d، فشل منها %2$d</item>
+    </plurals>
+    <plurals name="analytics_tools_caption">
+        <item quantity="zero">%1$d استدعاء</item>
+        <item quantity="one">استدعاء واحد</item>
+        <item quantity="two">استدعاءان (%1$d)</item>
+        <item quantity="few">%1$d استدعاءات</item>
+        <item quantity="many">%1$d استدعاءً</item>
+        <item quantity="other">%1$d استدعاء</item>
+    </plurals>
+    <plurals name="analytics_tools_caption_failed">
+        <item quantity="zero">%1$d استدعاء · فشل %2$d</item>
+        <item quantity="one">استدعاء واحد (%1$d) · فشل %2$d</item>
+        <item quantity="two">استدعاءان (%1$d) · فشل %2$d</item>
+        <item quantity="few">%1$d استدعاءات · فشل %2$d</item>
+        <item quantity="many">%1$d استدعاءً · فشل %2$d</item>
+        <item quantity="other">%1$d استدعاء · فشل %2$d</item>
+    </plurals>
+    <string name="analytics_tools_approvals">الموافقات</string>
+    <string name="analytics_tools_auto">تلقائيًا %1$d</string>
+    <string name="analytics_tools_approved">وافقت على %1$d</string>
+    <string name="analytics_tools_blocked">حُظر %1$d</string>
+
+    <plurals name="analytics_slow_calls">
+        <item quantity="zero">%1$s · %2$d استدعاء</item>
+        <item quantity="one">%1$s · استدعاء واحد (%2$d)</item>
+        <item quantity="two">%1$s · استدعاءان (%2$d)</item>
+        <item quantity="few">%1$s · %2$d استدعاءات</item>
+        <item quantity="many">%1$s · %2$d استدعاءً</item>
+        <item quantity="other">%1$s · %2$d استدعاء</item>
+    </plurals>
+    <plurals name="analytics_slow_failed">
+        <item quantity="zero">فشل %1$d</item>
+        <item quantity="one">فشل %1$d</item>
+        <item quantity="two">فشل %1$d</item>
+        <item quantity="few">فشل %1$d</item>
+        <item quantity="many">فشل %1$d</item>
+        <item quantity="other">فشل %1$d</item>
+    </plurals>
+    <string name="analytics_slow_average">المتوسط %1$s</string>
+
+    <plurals name="analytics_chats_summary">
+        <item quantity="zero">الرموز %1$s · الطلبات %2$d · الأدوات %3$d</item>
+        <item quantity="one">الرموز %1$s · الطلبات %2$d · الأدوات %3$d</item>
+        <item quantity="two">الرموز %1$s · الطلبات %2$d · الأدوات %3$d</item>
+        <item quantity="few">الرموز %1$s · الطلبات %2$d · الأدوات %3$d</item>
+        <item quantity="many">الرموز %1$s · الطلبات %2$d · الأدوات %3$d</item>
+        <item quantity="other">الرموز %1$s · الطلبات %2$d · الأدوات %3$d</item>
+    </plurals>
+    <plurals name="analytics_tasks_runs">
+        <item quantity="zero">%1$d عملية تشغيل</item>
+        <item quantity="one">عملية تشغيل واحدة</item>
+        <item quantity="two">عمليتا تشغيل (%1$d)</item>
+        <item quantity="few">%1$d عمليات تشغيل</item>
+        <item quantity="many">%1$d عملية تشغيل</item>
+        <item quantity="other">%1$d عملية تشغيل</item>
+    </plurals>
+    <string name="analytics_tasks_last_run">الأخير %1$s</string>
+    <string name="analytics_tasks_paused">متوقفة مؤقتًا</string>
+    <string name="analytics_tasks_removed">تمت إزالتها</string>
+
+    <string name="analytics_chart_week_of">أسبوع %1$s</string>
+    <string name="analytics_chart_today">اليوم</string>
+
+    <!-- Analytics: the spend card's figures and note -->
+    <string name="analytics_cost_unknown">غير معروف</string>
+    <string name="analytics_cost_note_fetching">جارٍ جلب الأسعار من models.dev…</string>
+    <string name="analytics_cost_note_off">يُقدَّر الإنفاق من قائمة الأسعار العامة على models.dev، وهي غير مفعّلة. عند تفعيلها يتم تنزيل القائمة (حوالي 0.6 MB، مرة واحدة في اليوم كحد أقصى)، ولا يُرسَل أي شيء عنك أو عن محادثاتك.</string>
+    <string name="analytics_cost_note_failed">تعذّر تنزيل الأسعار من models.dev. تحقق من الاتصال وأعد المحاولة.</string>
+    <string name="analytics_cost_note_not_loaded">لم يتم تحميل الأسعار من models.dev بعد، لذلك الإنفاق غير معروف.</string>
+    <string name="analytics_cost_note_no_price">لا يذكر models.dev سعرًا للنماذج المستخدمة، لذلك الإنفاق غير معروف.</string>
+    <plurals name="analytics_cost_note_unpriced">
+        <item quantity="zero">من أسعار models.dev. طلبات بلا سعر خلال 30 يومًا: %1$d من %2$d، لذلك المبالغ الإجمالية التي تحمل العلامة + هي الحد الأدنى.</item>
+        <item quantity="one">من أسعار models.dev. طلبات بلا سعر خلال 30 يومًا: %1$d من %2$d، لذلك المبالغ الإجمالية التي تحمل العلامة + هي الحد الأدنى.</item>
+        <item quantity="two">من أسعار models.dev. طلبات بلا سعر خلال 30 يومًا: %1$d من %2$d، لذلك المبالغ الإجمالية التي تحمل العلامة + هي الحد الأدنى.</item>
+        <item quantity="few">من أسعار models.dev. طلبات بلا سعر خلال 30 يومًا: %1$d من %2$d، لذلك المبالغ الإجمالية التي تحمل العلامة + هي الحد الأدنى.</item>
+        <item quantity="many">من أسعار models.dev. طلبات بلا سعر خلال 30 يومًا: %1$d من %2$d، لذلك المبالغ الإجمالية التي تحمل العلامة + هي الحد الأدنى.</item>
+        <item quantity="other">من أسعار models.dev. طلبات بلا سعر خلال 30 يومًا: %1$d من %2$d، لذلك المبالغ الإجمالية التي تحمل العلامة + هي الحد الأدنى.</item>
+    </plurals>
+    <string name="analytics_cost_note_priced">من الأسعار المعلنة على models.dev؛ قد تختلف فاتورة مزوّدك.</string>
+    <string name="analytics_cost_note_gemini_writes">تُسعَّر عمليات الكتابة في ذاكرة Gemini المؤقتة وفق تقدير Locus لها، المحسوب من حجم الموجّه، لأن Google لا تبلّغ عنها.</string>
+    <string name="analytics_locked_chat">محادثة مقفلة</string>
+    <string name="analytics_section_agents">وكلاء البرمجة</string>
+    <string name="analytics_agents_note">ما ذكره وكلاء البرمجة عن تكلفة جولاتهم، ضمن اشتراكاتهم الخاصة. غير محسوب ضمن إنفاق Locus.</string>
+    <plurals name="analytics_agents_turns">
+        <item quantity="zero">%1$d جولة</item>
+        <item quantity="one">جولة واحدة</item>
+        <item quantity="two">جولتان (%1$d)</item>
+        <item quantity="few">%1$d جولات</item>
+        <item quantity="many">%1$d جولة</item>
+        <item quantity="other">%1$d جولة</item>
+    </plurals>
+    <string name="analytics_section_picks">اختياراتك</string>
+    <string name="analytics_picks_note">من «مقارنة النماذج» في المحادثات: كم مرة احتفظت بإجابة كل نموذج. تبقى على هذا الهاتف فقط، ولا تُرسَل إلى أي مكان أبدًا.</string>
+    <string name="analytics_picks_row_description">مرات الاحتفاظ بالإجابة: %1$s (%2$d)، %3$s (%4$d)</string>
+    <string name="analytics_updating">جارٍ التحديث…</string>
+    <string name="limits_title">الاستخدام والحدود</string>
+    <string name="limits_subtitle">الإنفاق والأرصدة وحدود الاشتراكات</string>
+    <string name="limits_refresh">تحديث</string>
+    <string name="limits_refreshing">جارٍ التحديث</string>
+    <string name="limits_open_row">الاستخدام والحدود</string>
+    <string name="limits_open_row_hint">الأرصدة وحدود معدّل الطلبات واشتراكات وكلاء البرمجة</string>
+    <string name="limits_headline_label">الأقرب إلى الحد</string>
+    <string name="limits_section_chat">هذه المحادثة</string>
+    <string name="limits_section_providers">المزوّدون</string>
+    <string name="limits_providers_note">الإنفاق هو تقدير Locus لآخر 30 يومًا. أما الأرصدة وحدود المعدّل فتأتي من كل مزوّد.</string>
+    <string name="limits_section_agents">وكلاء البرمجة</string>
+    <string name="limits_agents_note">اشتراك كل وكيل كما قرأه Locus آخر مرة، وما ذكره الوكيل عن تكلفة جولاته خلال آخر 30 يومًا، ضمن اشتراكه الخاص.</string>
+    <string name="limits_empty_title">لا شيء لعرضه بعد</string>
+    <string name="limits_empty_body">أضف مزوّدًا أو أعدّ وكيل برمجة، وسيظهر إنفاقه وحدوده هنا.</string>
+    <string name="limits_open_insights">فتح الإحصاءات</string>
+    <string name="limits_spend_unknown">التكلفة غير معروفة</string>
+    <string name="limits_no_use">لا استخدام خلال آخر 30 يومًا</string>
+    <string name="limits_usage_line">30 يومًا · الرموز %1$s · %2$s</string>
+    <string name="limits_balance">الرصيد %1$s</string>
+    <string name="limits_balance_label">الرصيد</string>
+    <string name="limits_cap_left">يتبقى %1$s من %2$s</string>
+    <string name="limits_cap_daily">الحد اليومي للمفتاح</string>
+    <string name="limits_cap_weekly">الحد الأسبوعي للمفتاح</string>
+    <string name="limits_cap_monthly">الحد الشهري للمفتاح</string>
+    <string name="limits_cap_plain">حد المفتاح</string>
+    <string name="limits_cap_budget">حد الإنفاق</string>
+    <string name="limits_spent_month">الإنفاق هذا الشهر</string>
+    <string name="limits_free_requests">طلبات النماذج المجانية اليوم</string>
+    <string name="limits_of">%1$s من %2$s</string>
+    <string name="limits_exhausted_label">الحالة</string>
+    <string name="limits_exhausted_short">نفد الرصيد</string>
+    <string name="limits_balance_checking">جارٍ التحقق من الرصيد…</string>
+    <string name="limits_balance_not_checked">لم يتم التحقق من الرصيد بعد. انقر على «تحديث» لقراءته.</string>
+    <string name="limits_balance_unsupported">لا يوفّر %1$s واجهة API للرصيد مع المفتاح العادي</string>
+    <string name="limits_problem_offline">تعذّر الوصول إلى %1$s</string>
+    <string name="limits_problem_key">رفض %1$s المفتاح</string>
+    <string name="limits_problem_unreadable">استجاب %1$s بصيغة لا يعرفها Locus</string>
+    <string name="limits_problem_no_key">لا يوجد مفتاح محفوظ للمزوّد %1$s</string>
+    <string name="limits_problem_unconfirmed">تحقق أولًا من عنوان %1$s في الإعدادات ← النماذج</string>
+    <string name="limits_problem_failed">تعذّرت قراءة رصيد %1$s</string>
+    <string name="limits_as_of">آخر تحديث: %1$s</string>
+    <string name="limits_resets">تتم إعادة الضبط في %1$s</string>
+    <string name="limits_has_reset">تمت إعادة ضبطه</string>
+    <string name="limits_rate_title">حدود المعدّل · %1$s</string>
+    <string name="limits_rate_requests">الطلبات</string>
+    <string name="limits_rate_tokens">الرموز</string>
+    <string name="limits_rate_input">رموز الإدخال</string>
+    <string name="limits_rate_output">رموز الإخراج</string>
+    <string name="limits_rate_left_of">يتبقى %1$s من %2$s</string>
+    <string name="limits_rate_left">يتبقى %1$s</string>
+    <string name="limits_rate_limit">الحد %1$s</string>
+    <string name="limits_plan_note">لا تشارك OpenAI استخدام اشتراك ChatGPT مع التطبيقات الأخرى. يعرضه ChatGPT ضمن Settings → Usage.</string>
+    <string name="limits_plan_open">فتح استخدام ChatGPT</string>
+    <string name="limits_limit_label">الحد</string>
+    <string name="limits_reached_at">تم بلوغه في %1$s</string>
+    <string name="limits_refused_at">رُفض الطلب بسبب حد استخدام أو إنفاق في %1$s</string>
+    <string name="limits_reached_short">تم بلوغ الحد</string>
+    <string name="limits_meter_description">مستخدَم %1$s</string>
+    <string name="limits_window_five_hour">كل 5 ساعات</string>
+    <string name="limits_window_weekly">أسبوعي</string>
+    <string name="limits_window_monthly">شهري</string>
+    <string name="limits_window_credits">الأرصدة</string>
+    <string name="limits_window_premium">الطلبات المميزة</string>
+    <string name="limits_window_days">كل %1$d ي</string>
+    <string name="limits_window_hours">كل %1$d س</string>
+    <string name="limits_window_other">الاشتراك</string>
+    <string name="limits_left_percent">يتبقى %1$d%%</string>
+    <string name="limits_unlimited">غير محدود</string>
+    <string name="limits_window_balance">الرصيد %1$s</string>
+    <string name="limits_near_limit">قريب من الحد</string>
+    <string name="limits_within_limit">ضمن الحد</string>
+    <string name="limits_agent_plan">الاشتراك: %1$s</string>
+    <string name="limits_agent_no_cost">لم يُبلَّغ عن تكلفة خلال 30 يومًا</string>
+    <string name="limits_agent_checking">جارٍ التحقق من الاشتراك…</string>
+    <string name="limits_agent_after_turn">يبلّغ %1$s عن اشتراكه بعد رد على هذا الهاتف</string>
+    <string name="limits_agent_terminal">يظهر اشتراك %1$s في الطرفية الخاصة به: شغّل agy usage</string>
+    <string name="limits_agent_none">يستخدم %1$s اشتراك مزوّده</string>
+    <string name="limits_agent_unknown">لا يشارك %1$s اشتراكه مع Locus</string>
+    <string name="limits_agent_host">تعمل هذه المحادثة على %1$s، حيث قد يستخدم %2$s حسابًا آخر. لا يقرأ Locus اشتراكه هناك.</string>
+    <string name="limits_agent_host_phone">تعمل هذه المحادثة على %1$s، حيث قد يستخدم %2$s حسابًا آخر. الاشتراك أدناه هو الموجود على هذا الهاتف.</string>
+    <string name="limits_agent_not_checked">لم يتم التحقق من اشتراك %1$s بعد</string>
+    <string name="limits_agent_from_reply">من آخر تقرير من %1$s</string>
+    <string name="limits_agent_signed_out">لم يتم تسجيل الدخول إلى %1$s</string>
+    <string name="limits_agent_linux">أعدّ Linux أولًا</string>
+    <string name="limits_agent_problem">تعذّرت قراءة اشتراك %1$s</string>
+    <plurals name="limits_requests">
+        <item quantity="zero">%1$d طلب</item>
+        <item quantity="one">طلب واحد</item>
+        <item quantity="two">طلبان (%1$d)</item>
+        <item quantity="few">%1$d طلبات</item>
+        <item quantity="many">%1$d طلبًا</item>
+        <item quantity="other">%1$d طلب</item>
+    </plurals>
+</resources>

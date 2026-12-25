@@ -22,6 +22,8 @@ class ComponentCoverageTest {
         "SecretContent", "ProvideSecureWindow",
         // Tells typed secrets their screen is only set aside by the app lock (TypedSecretsTest); nothing to see.
         "ParkableContent",
+        // Set a direction for what they hold and draw nothing (RightToLeftLayoutTest).
+        "LeftToRight", "InLayout",
     )
 
     @Test

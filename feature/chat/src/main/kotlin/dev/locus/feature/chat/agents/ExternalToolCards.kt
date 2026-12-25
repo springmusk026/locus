@@ -1,5 +1,7 @@
 package dev.locus.feature.chat.agents
 
+import androidx.compose.ui.text.style.TextDirection
+import dev.locus.core.designsystem.directedBy
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -143,13 +145,13 @@ private fun ToolExtras(call: AcpToolCall, working: Boolean, terminals: () -> Map
 /** Tapped open: every file it's about, its input, its text output and its diffs. */
 @Composable
 private fun ToolDetails(call: AcpToolCall, texts: List<AcpToolContent.Text>, diffs: List<AcpToolContent.Diff>) {
-    if (call.locations.size > 1) SupportingText(call.locations.joinToString("\n") { it.label() })
+    if (call.locations.size > 1) SupportingText(call.locations.joinToString("\n") { it.label() }, style = LocusType.supporting.copy(textDirection = TextDirection.Ltr))
     call.input?.let { CodeBlock(stringResource(R.string.chat_screen_input), it) }
     texts.forEach { CodeBlock(stringResource(R.string.chat_screen_result), it.text) }
     diffs.forEach { c ->
         val diff = remember(c) { EditPreview.of(c.path, c.oldText, c.newText) }
         // The file's name is what to keep when the path doesn't fit: cut in the middle.
-        SupportingText(c.path.removePrefix(ProjectFiles.GUEST_ROOT + "/"), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+        SupportingText(c.path.removePrefix(ProjectFiles.GUEST_ROOT + "/"), style = LocusType.supporting.copy(textDirection = TextDirection.Ltr), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
         FileDiffRows(diff, highlighter = ChatDiffHighlighter)
     }
 }
@@ -169,14 +171,14 @@ private fun LocationLine(location: AcpLocation, title: String, onOpen: ((String,
             modifier.clip(MaterialTheme.shapes.small)
                 .clickable(role = Role.Button, onClickLabel = stringResource(R.string.external_tool_open_file)) { onOpen?.invoke(location.path, location.line) }
                 .heightIn(min = Sizes.touchTarget).wrapContentHeight(Alignment.CenterVertically),
-            style = LocusType.mono,
+            style = LocusType.path.directedBy(shown),
             color = MaterialTheme.colorScheme.primary,
             maxLines = 1,
             // The file's name and line are what to keep when the path doesn't fit: cut in the middle.
             overflow = TextOverflow.MiddleEllipsis,
         )
     } else {
-        SupportingText(shown, modifier, style = LocusType.mono, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+        SupportingText(shown, modifier, style = LocusType.path, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
     }
 }
 

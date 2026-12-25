@@ -22,6 +22,7 @@ class LanguageSettingsTest {
         assertEquals("pt", appLanguageFor("pt-PT")?.tag)
         assertEquals("es", appLanguageFor("es-419,en-US")?.tag)
         assertEquals("zh-Hans", appLanguageFor("zh-CN")?.tag)
+        assertEquals("ar", appLanguageFor("ar-EG")?.tag)
         assertEquals("zh-Hans", appLanguageFor("zh-Hans-SG")?.tag)
     }
 
@@ -37,5 +38,6 @@ class LanguageSettingsTest {
         assertEquals("Español", languageSummary("es"))
         assertEquals("Português (Brasil)", languageSummary("pt"))
         assertEquals("简体中文", languageSummary("zh-Hans"))
+        assertEquals("العربية", languageSummary("ar"))
     }
 }

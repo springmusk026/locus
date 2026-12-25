@@ -1,5 +1,6 @@
 package dev.locus.core.ui
 
+import dev.locus.core.model.withAsciiDigits
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -355,7 +356,7 @@ private fun ServerEditor(kind: MailKind, fields: ServerFields, problems: Map<Ema
         }
         val port = @Composable { modifier: Modifier ->
             OutlinedTextField(
-                fields.port, { v -> state.edit { it.withPort(kind, v) } },
+                fields.port, { v -> state.edit { it.withPort(kind, v.withAsciiDigits()) } },
                 label = { Text(stringResource(R.string.ui_email_port)) },
                 singleLine = true,
                 isError = portField in problems,

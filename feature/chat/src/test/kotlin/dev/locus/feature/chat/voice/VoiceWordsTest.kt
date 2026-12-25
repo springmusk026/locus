@@ -113,7 +113,7 @@ class VoiceWordsTest {
         }
         assertEquals("Editing 3 files", en.editing(3))
         assertEquals("It changed a file; it's on the screen.", en.changedFiles(1))
-        for (tag in listOf("es", "pt-BR", "zh-Hans-CN")) {
+        for (tag in listOf("es", "pt-BR", "zh-Hans-CN", "ar")) {
             val words = dev.locus.feature.chat.agents.agentVoiceWords(resources(tag))
             assertNotEquals(defaults.permissionTail, words.permissionTail, tag)
             assertNotEquals(defaults.editing(3), words.editing(3), tag)
@@ -135,7 +135,7 @@ class VoiceWordsTest {
 
     @Test
     fun thePermissionPromptNeverEndsWithTheWordThatRefusesIt() {
-        for (tag in listOf("en-US", "es", "pt-BR", "zh-Hans-CN")) {
+        for (tag in listOf("en-US", "es", "pt-BR", "zh-Hans-CN", "ar")) {
             val tail = dev.locus.feature.chat.agents.agentVoiceWords(resources(tag)).permissionTail
             val voice = voiceWords(resources(tag))
             val last = tail.split('.', '。').map { it.trim() }.last { it.isNotEmpty() }

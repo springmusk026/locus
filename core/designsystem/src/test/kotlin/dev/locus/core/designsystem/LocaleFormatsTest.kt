@@ -1,5 +1,8 @@
 package dev.locus.core.designsystem
 
+import dev.locus.core.model.withAsciiNumber
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import android.content.Context
 import android.content.res.Resources
 import androidx.test.core.app.ApplicationProvider
@@ -51,6 +54,16 @@ class LocaleFormatsTest {
         assertEquals("2026年11月", date(DateSkeleton.MONTH_YEAR, zh))
         assertEquals("novembro de 2026", date(DateSkeleton.MONTH_YEAR, pt))
         assertEquals("noviembre", date(DateSkeleton.MONTH, es))
+    }
+
+    @Test
+    fun `Arabic has its own words, and a dollar amount keeps its sign beside its letters`() {
+        val ar = Locale.forLanguageTag("ar")
+        assertTrue("نوفمبر" in date(DateSkeleton.DAY_MONTH, ar), date(DateSkeleton.DAY_MONTH, ar))
+        val amount = usdAmount(ar, 0.25)
+        assertTrue("\u2066US$\u2069" in amount, amount)
+        assertTrue("0.25" in amount.withAsciiNumber(), amount)
+        assertFalse('\u2066' in usdAmount(es, 0.25))
     }
 
     @Test

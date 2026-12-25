@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.directedBy
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.LocusChip
@@ -44,7 +45,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mikepenz.markdown.m3.Markdown
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.home.SkillImport
 import dev.locus.core.agent.home.SkillManifestDiff
@@ -253,10 +253,7 @@ private fun SkillRow(skill: AgentHome.Skill, replacesActive: Boolean, update: Sk
             Text("SKILL.md", style = LocusType.label)
             CodeBox(skill.raw, maxHeight = 360)
         } else {
-            Markdown(
-                content = skill.body,
-                modifier = Modifier.fillMaxWidth().codeWell(),
-            )
+            SourceMarkdown(skill.body, Modifier.fillMaxWidth().codeWell())
         }
         if (skill.files.isNotEmpty()) {
             val scripts = skill.files.count(::isScript)
@@ -274,7 +271,7 @@ private fun SkillRow(skill: AgentHome.Skill, replacesActive: Boolean, update: Sk
                         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     ) {
                         FileTypeIcon(path, isDirectory = false, size = IconSize.tileSmall)
-                        Text(path, Modifier.weight(1f), style = LocusType.code)
+                        Text(path, Modifier.weight(1f), style = LocusType.code.directedBy(path))
                         if (isScript(path)) LocusChip(stringResource(R.string.library_skills_script_chip), tone = Tone.Caution)
                         RowChevron()
                     }
@@ -327,7 +324,7 @@ private fun CodeBox(text: String, maxHeight: Int) {
             .verticalScroll(rememberScrollState())
             .padding(Spacing.md),
     ) {
-        SelectionContainer { Text(text, style = LocusType.code) }
+        SelectionContainer { Text(text, style = LocusType.source) }
     }
 }
 

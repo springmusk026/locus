@@ -216,7 +216,7 @@ private fun Installed(
         panel.running.forEach { service ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LocusChip(service.id, tone = Tone.Live, dot = true, contentDescription = stringResource(R.string.workspace_linux_service_running, service.id))
-                SupportingText(service.command, Modifier.weight(1f).padding(horizontal = Spacing.sm), style = LocusType.mono, maxLines = 1)
+                SupportingText(service.command, Modifier.weight(1f).padding(horizontal = Spacing.sm), style = LocusType.path, maxLines = 1)
                 IconButton(onClick = { viewModel.stopService(service.id) }) {
                     Icon(LocusIcons.Stop, contentDescription = stringResource(R.string.workspace_linux_service_stop, service.id), modifier = Modifier.size(IconSize.medium))
                 }

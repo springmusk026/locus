@@ -1,5 +1,7 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.markdown.directed
+import dev.locus.core.designsystem.LeftToRight
 import android.content.res.Resources
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
@@ -57,7 +59,7 @@ import kotlinx.coroutines.launch
  * mermaid fences (a diagram) and math fences (a display formula); the checkbox keeps the m3
  * module's default. [streaming] marks the live reply, whose last code block may still be growing.
  */
-internal fun chatMarkdownComponents(streaming: Boolean): MarkdownComponents = markdownComponents(
+internal fun chatMarkdownComponents(streaming: Boolean): MarkdownComponents = directed(markdownComponents(
     codeFence = { m ->
         // A saved reply's fences are complete even if the model never closed the last one.
         val closed = !streaming || isFenceClosed(m.node)
@@ -72,7 +74,7 @@ internal fun chatMarkdownComponents(streaming: Boolean): MarkdownComponents = ma
     checkbox = { MarkdownCheckBox(it.content, it.node, it.typography.text) },
     // A table that scrolls sideways shows it at its edges, in Locus's chat and an agent's alike.
     table = { ChatTable(it, streaming) },
-)
+))
 
 internal val SavedChatComponents = chatMarkdownComponents(streaming = false)
 internal val StreamingChatComponents = chatMarkdownComponents(streaming = true)
@@ -124,24 +126,26 @@ internal fun LocusCodeCard(code: String, language: String?, style: TextStyle, st
             }
             }
             // A theme switch re-highlights from scratch rather than briefly showing the old colours.
-            key(isDark) {
-                val highlighted = rememberHighlighted(code, syntax, isDark, streaming)
-                // Marked as code, so a quote of a selection keeps its lines and indentation (QuoteText).
-                val text = remember(highlighted) {
-                    AnnotatedString.Builder(highlighted).apply { addStringAnnotation(QuoteText.CODE, "", 0, highlighted.length) }.toAnnotatedString()
+            LeftToRight {
+                key(isDark) {
+                    val highlighted = rememberHighlighted(code, syntax, isDark, streaming)
+                    // Marked as code, so a quote of a selection keeps its lines and indentation (QuoteText).
+                    val text = remember(highlighted) {
+                        AnnotatedString.Builder(highlighted).apply { addStringAnnotation(QuoteText.CODE, "", 0, highlighted.length) }.toAnnotatedString()
+                    }
+                    val scroll = rememberScrollState()
+                    val padding = Modifier.padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.md)
+                    Text(
+                        text,
+                        style = style,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        softWrap = still,
+                        // A long line fades at the edge it runs past, as a wide table does.
+                        modifier = Modifier.fillMaxWidth().then(
+                            if (still) padding else Modifier.horizontalScrollEdges(scroll).horizontalScroll(scroll).then(padding),
+                        ),
+                    )
                 }
-                val scroll = rememberScrollState()
-                val padding = Modifier.padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.md)
-                Text(
-                    text,
-                    style = style,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    softWrap = still,
-                    // A long line fades at the edge it runs past, as a wide table does.
-                    modifier = Modifier.fillMaxWidth().then(
-                        if (still) padding else Modifier.horizontalScrollEdges(scroll).horizontalScroll(scroll).then(padding),
-                    ),
-                )
             }
         }
     }

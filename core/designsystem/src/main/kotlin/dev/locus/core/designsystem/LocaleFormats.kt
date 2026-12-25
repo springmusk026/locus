@@ -1,5 +1,7 @@
 package dev.locus.core.designsystem
 
+import android.view.View
+import android.text.TextUtils
 import android.content.Context
 import android.content.res.Resources
 import android.text.format.DateFormat
@@ -92,7 +94,10 @@ fun usdAmount(locale: Locale, amount: Double, fractionDigits: Int = 2): String {
     format.currency = android.icu.util.Currency.getInstance("USD")
     format.minimumFractionDigits = fractionDigits
     format.maximumFractionDigits = fractionDigits
-    return format.format(amount)
+    val said = format.format(amount)
+    // Right to left, the sign would land before its letters ("$US 0.25"): an isolate keeps "US$" together.
+    val rtl = TextUtils.getLayoutDirectionFromLocale(locale) == View.LAYOUT_DIRECTION_RTL
+    return if (rtl) said.replace("US$", "\u2066US$\u2069") else said
 }
 
 /** The language [resources] are in: what money and dates follow. */

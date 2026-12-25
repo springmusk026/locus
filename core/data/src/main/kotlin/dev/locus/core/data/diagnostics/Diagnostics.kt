@@ -3,6 +3,7 @@
 
 package dev.locus.core.data.diagnostics
 
+import java.util.Locale
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
@@ -63,7 +64,7 @@ internal fun exitTitle(reason: Int, description: String? = null): String = when 
 }
 
 internal fun exitText(exit: ExitRecord): String = buildString {
-    append("When: ").append(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM).format(Date(exit.timestamp))).append('\n')
+    append("When: ").append(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM, Locale.ENGLISH).format(Date(exit.timestamp))).append('\n')
     exit.description?.takeIf { it.isNotBlank() }?.let { append("Android says: ").append(it).append('\n') }
     append("Running in the foreground: ").append(if (exit.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE) "yes" else "no").append('\n')
     exit.trace?.takeIf { it.isNotBlank() }?.let { append("\n").append(it) }
@@ -107,7 +108,7 @@ class DiagnosticsRepository @Inject constructor(
             append("Locus diagnostics (secrets removed)\n").append(header).append("\n")
             for (e in _entries.value) {
                 append("\n--- ").append(e.title).append(" · ")
-                append(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM).format(Date(e.at))).append(" ---\n")
+                append(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM, Locale.ENGLISH).format(Date(e.at))).append(" ---\n")
                 append(e.text.trimEnd()).append('\n')
             }
         }

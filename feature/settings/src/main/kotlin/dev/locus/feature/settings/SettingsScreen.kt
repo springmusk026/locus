@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.SeekableTransitionState
@@ -289,8 +290,9 @@ internal fun SettingsScreen(
         }
     }
 
+    val layout = LocalLayoutDirection.current
     rememberTransition(transition, label = "settings-page").AnimatedContent(
-        transitionSpec = { if (popping) PageMotion.back() else PageMotion.forward() },
+        transitionSpec = { if (popping) PageMotion.back(layout) else PageMotion.forward(layout) },
     ) { current ->
         when (current) {
             SettingsPage.Hub -> SettingsHub(state, onBack = onBack, onOpen = open)
