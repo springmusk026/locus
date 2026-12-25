@@ -47,6 +47,11 @@ data class SkillManifestDiff(
         removedDependencies.forEach { add(SkillChange.RemovedDependency(it)) }
     }
 
+    /** The [changes] that ask for more than before. */
+    fun added(): List<SkillChange> = changes().filter {
+        it is SkillChange.NowUndeclared || it is SkillChange.AddedCapability || it is SkillChange.AddedHost || it is SkillChange.AddedDependency
+    }
+
     /** The changes in plain English words, new permissions first ([changes]). */
     fun lines(): List<String> = changes().map { it.english }
 

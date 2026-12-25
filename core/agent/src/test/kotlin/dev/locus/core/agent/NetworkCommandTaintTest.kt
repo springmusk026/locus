@@ -246,9 +246,9 @@ class NetworkCommandTaintTest {
     fun `a tainted chat's local web server starts without asking`() = runTest {
         val service = Shell("linux_service_start")
         val gate = Gate()
-        run(listOf(call("fetch_url"), call("linux_service_start", "python3 -m http.server 8000")), listOf(web, service), gate)
+        run(listOf(call("fetch_url"), call("linux_service_start", "python3 -m http.server 8000 --bind 127.0.0.1")), listOf(web, service), gate)
         assertTrue(gate.asked.isEmpty())
-        assertEquals(listOf("python3 -m http.server 8000"), service.ran)
+        assertEquals(listOf("python3 -m http.server 8000 --bind 127.0.0.1"), service.ran)
     }
 
     @Test

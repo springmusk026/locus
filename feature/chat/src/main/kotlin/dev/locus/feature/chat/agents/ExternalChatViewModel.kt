@@ -19,6 +19,7 @@ import dev.locus.core.data.repository.ChangeRepository
 import dev.locus.core.data.repository.TrackedChange
 import dev.locus.feature.chat.ChangeActions
 import dev.locus.core.data.acp.AcpSessionInfo
+import dev.locus.core.data.acp.AcpSessionPage
 import dev.locus.core.data.acp.ExternalAttachment
 import dev.locus.core.data.acp.ExternalFile
 import dev.locus.core.data.acp.ExternalFileView
@@ -100,6 +101,8 @@ class ExternalChatViewModel @AssistedInject constructor(
     private val deletes: dev.locus.feature.chat.StagedChatDeletes,
     /** The quotes waiting in the box (docs/design/quote-reply.md), part of the draft; null keeps them in memory (tests). */
     quoteDrafts: dev.locus.core.data.repository.QuoteDrafts? = null,
+    /** Which chats are locked: their sessions are listed without a title. Null in tests without it. */
+    private val appLock: dev.locus.core.data.lock.AppLock? = null,
 ) : ViewModel() {
     private val session = MutableStateFlow<ExternalAgentSession?>(null)
 
@@ -405,10 +408,17 @@ class ExternalChatViewModel @AssistedInject constructor(
 
     /** The sheet with the last list at once when there is one, while the agent is asked again. */
     fun showSessions() {
-        val s = session.value
-        _sessions.value = SessionsUi.opening(s?.let(external::cachedSessions), s?.sessionIdNow)
-        loadSessions(null)
+        _sessions.value = SessionsUi.Loading
+        viewModelScope.launch {
+            val s = session.value
+            val cached = s?.let(external::cachedSessions)?.let { withoutLockedTitles(it, s) }
+            _sessions.update { now -> if (now == SessionsUi.Loading) SessionsUi.opening(cached, s?.sessionIdNow) else now }
+            loadSessions(null)
+        }
     }
+
+    private suspend fun withoutLockedTitles(page: AcpSessionPage, s: ExternalAgentSession): AcpSessionPage =
+        external.withoutLockedTitles(page, s.spec.id, (s.where as? ExternalWhere.Ssh)?.hostId, appLock)
 
     fun moreSessions() {
         val loaded = _sessions.value as? SessionsUi.Loaded ?: return
@@ -425,7 +435,7 @@ class ExternalChatViewModel @AssistedInject constructor(
         val s = session.value ?: return
         viewModelScope.launch {
             // An agent that can't list says why, with Retry; leaving the chat cancels the ask.
-            val asked = runCatching { external.sessionsOf(s, cursor) }
+            val asked = runCatching { withoutLockedTitles(external.sessionsOf(s, cursor), s) }
             asked.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
             // The chat's own session is open already: it isn't listed.
             _sessions.update { now -> SessionsUi.answered(now, cursor, asked, own = s.sessionIdNow) }

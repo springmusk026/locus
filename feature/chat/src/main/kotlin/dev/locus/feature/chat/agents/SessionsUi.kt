@@ -125,7 +125,7 @@ internal fun SessionRows(
     CardGroup {
         state.sessions.forEachIndexed { i, s ->
             if (i > 0) GroupDivider()
-            val title = s.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.external_sessions_untitled)
+            val title = if (s.locked) stringResource(R.string.chat_lock_hidden_title) else s.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.external_sessions_untitled)
             ListRow(
                 title = title,
                 subtitle = listOfNotNull(s.updatedAt?.let(::sessionTime), s.cwd).joinToString(" · "),

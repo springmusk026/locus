@@ -99,6 +99,7 @@ A trip out that Locus starts itself and expects back from (its own credential pr
 A locked chat this session hasn't unlocked:
 - **Needs you** on home: a locked chat's approval, question, proposal or result keeps its place as "Locked chat" with a padlock and its state, nothing else; the tap opens the chat, which asks ([needs you](needs-you.md)).
 - **Home, All chats, Recent chats, the active-chat card, projects**: keeps its place and state (working, waiting), shown as "Locked chat" with a padlock instead of its model's logo. The view model blanks the title, so nothing can show it by mistake. Rename is hidden; Delete says "Locked chat".
+- **Agents**: a coding agent's chat and its session in the agent's earlier sessions show as "Locked chat" (`AgentsViewModel`, `withoutLockedTitles`).
 - **Search**: left out entirely, even a match on its name, so a search can't reveal that a locked chat contains a word.
 - **Activity**: its steps (and its helpers') are left out of the list. **Analytics**: listed as "Locked chat".
 - Once the session is unlocked it shows normally, still with the padlock.

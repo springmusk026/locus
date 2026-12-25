@@ -112,6 +112,7 @@ Like taint (docs/design/taint.md), this is a policy decision only. The tool list
   - **Content changed without a version bump:** flagged as "Changed without a new version".
   - **Different source:** noted.
   - **No change:** "No changes".
+- Another name is checked as it's typed against the names there were when the sheet opened, and looked up again when it's saved. If a chat has drafted a skill under it by then, nothing is saved and the sheet says it's taken.
 
 ## Agent-created skills
 

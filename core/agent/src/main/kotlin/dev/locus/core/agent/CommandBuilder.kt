@@ -2,9 +2,17 @@ package dev.locus.core.agent
 
 /**
  * One simple command of a shell line: its words, quotes removed, and the targets of its redirections.
- * [inputs] is how many of its redirections read into it (`<`, `<<`, `<<<`, `<&`).
+ * [inputs] is how many of its redirections read into it (`<`, `<<`, `<<<`, `<&`); [writes] whether one can write
+ * (`>`, `>>`, `2>&1`, `<>`).
  */
-internal class SimpleCommand(val words: List<String>, val redirects: List<String>, private val inputs: Int = 0) {
+internal class SimpleCommand(
+    val words: List<String>,
+    val redirects: List<String>,
+    private val inputs: Int = 0,
+    val writes: Boolean = false,
+    /** One of the words has braces that the shell turns into more words ([BraceReader]). */
+    val braces: Boolean = false,
+) {
     private val bodies = mutableListOf<String?>()
 
     /** Adds the body of one of its here-documents ([HereBody.program]: null when the shell expands it). */
@@ -30,6 +38,8 @@ internal class CommandBuilder {
     var quoted = false
     var redirectNext = false
     var inputs = 0
+    var writes = false
+    private val braces = BraceReader()
 
     /** After `<<` or `<<-`: the next word is a here-document's delimiter; true when `<<-` strips leading tabs. */
     var hereTabs: Boolean? = null
@@ -51,6 +61,12 @@ internal class CommandBuilder {
         inWord = true
     }
 
+    /** Adds [c], written with no quotes; [expansion] when it is the `{` of a `${…}`. */
+    fun bare(c: Char, expansion: Boolean) {
+        if (!expansion) braces.read(c)
+        append(c.toString())
+    }
+
     fun endWord() {
         if (!inWord) return
         val tabs = hereTabs
@@ -64,14 +80,17 @@ internal class CommandBuilder {
         redirectNext = false
         quoted = false
         word.clear()
+        braces.endWord()
         inWord = false
     }
 
     /**
      * `case` starts patterns (the first comes before its `)`), `esac` ends them; only in command position: as
      * a command's first word, with no assignment or redirection before it (bash reads `>f case` as a command).
+     * The `do` of `for NAME do …` starts a command of its own.
      */
     private fun keyword(text: String) {
+        if (text == "do" && !quoted && loopHeader(words)) finish()
         if (quoted || !commandPosition()) return
         if (text == "case") {
             cases++
@@ -109,17 +128,60 @@ internal class CommandBuilder {
 
     fun endCommand() {
         endWord()
+        finish()
+    }
+
+    /** Keeps the words read so far as a command, and starts the next. */
+    private fun finish() {
         redirectNext = false
         hereTabs = null
-        if (words.isNotEmpty() || redirects.isNotEmpty() || inputs > 0) commands += SimpleCommand(words, redirects, inputs)
+        if (words.isNotEmpty() || redirects.isNotEmpty() || inputs > 0) commands += SimpleCommand(words, redirects, inputs, writes, braces.expands)
         words = mutableListOf()
         redirects = mutableListOf()
         inputs = 0
+        writes = false
+        braces.expands = false
         leading = true
     }
 
     private companion object {
         /** Words before `case` that still leave it a command's first word. */
         val LEADING = setOf("!", "{", "then", "else", "elif", "do", "if", "while", "until")
+
+        val LOOPS = setOf("for", "select")
+
+        /** [words] end in `for NAME`, a loop over the script's own arguments when `do` comes next. */
+        fun loopHeader(words: List<String>): Boolean =
+            words.getOrNull(words.lastIndex - 1) in LOOPS && words.getOrNull(words.lastIndex - 2).let { it == null || it in LEADING }
+    }
+}
+
+/**
+ * Finds the braces in a word that the shell turns into several words: `{a,b}`, also nested, and `{1..5}`. Only
+ * characters without quotes are handed to it. `{}`, `{a}` and `stash@{0}` stay as they are.
+ */
+private class BraceReader {
+    /** True once a word of the command has such braces. */
+    var expands = false
+    private var open = false
+    private var comma = false
+    private var range = false
+    private var last = ' '
+
+    fun endWord() {
+        open = false
+        comma = false
+        range = false
+        last = ' '
+    }
+
+    fun read(c: Char) {
+        when (c) {
+            '{' -> { open = true; range = false }
+            ',' -> comma = comma || open
+            '.' -> range = range || open && last == '.'
+            '}' -> { expands = expands || comma || range; range = false }
+        }
+        last = c
     }
 }

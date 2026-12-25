@@ -35,13 +35,14 @@ internal object Loopback {
 
     /**
      * A port as written: none, a number up to 65535, or a variable (`$PORT`, `${PORT}`, `${PORT:-8080}`) that this
-     * line doesn't assign, or assigns a number ([LineVars]). Anything else may carry a host (`PORT=1@evil.example`).
+     * line doesn't set, or only ever sets to a number ([LineVars.values]). Anything else may carry a host
+     * (`PORT=1@evil.example`, `read PORT`).
      */
     fun port(raw: String): Boolean {
         val port = ShellText.plain(raw)
         val variable = VARIABLE_PORT.matchEntire(port)?.groupValues?.get(1)
         return when {
-            variable != null -> LineVars.value(variable)?.let(::number) ?: true
+            variable != null -> LineVars.values(variable)?.all(::number) ?: false
             else -> port.isEmpty() || number(port)
         }
     }
@@ -83,6 +84,9 @@ internal object Loopback {
 
     /** Whether [host] is loopback, as nc takes it. */
     fun host(host: String): Boolean = host.lowercase().let { it in HOSTS || IPV4_LOOPBACK.matches(it) }
+
+    /** Whether a server bound to [host] is reached from this phone only (`0.0.0.0` listens on every network). */
+    fun bind(host: String): Boolean = host(host) && host != "0.0.0.0"
 
     private const val MAX_PORT = 65_535
 

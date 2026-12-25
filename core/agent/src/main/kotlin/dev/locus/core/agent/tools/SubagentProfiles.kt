@@ -45,9 +45,6 @@ data class AgentProfile(
     /** Can change files, run programs or change remote machines: at most one such helper runs at a time. */
     val writes: Boolean get() = WRITE_TOOLS.any(::allows)
 
-    /** Drives the agent browser (holds the browser lease while it works). */
-    val usesBrowser: Boolean get() = tools.any { it.startsWith("browser_") || it == "browser*" }
-
     /** Only looks (reads, searches): allowed in plan mode and read-only runs. */
     val looksOnly: Boolean get() = tools.all { it in LOOK_TOOLS }
 
@@ -178,56 +175,5 @@ object SubagentPolicy {
         ToolPolicy.ALLOW -> 0
         ToolPolicy.ASK -> 1
         ToolPolicy.DENY -> 2
-    }
-}
-
-/**
- * Recognises shell commands that only look at a machine (status, logs, listings), for the ops
- * helper. Anything it doesn't recognise counts as possibly changing something, so it asks.
- */
-object ReadCommands {
-    private val SIMPLE = setOf(
-        "ls", "cat", "head", "tail", "grep", "egrep", "fgrep", "zgrep", "df", "du", "free", "uptime", "uname", "whoami", "id", "hostname",
-        "ps", "pgrep", "pstree", "date", "which", "whereis", "stat", "wc", "dmesg", "lsblk", "lscpu", "lsof", "ss", "netstat", "env",
-        "printenv", "echo", "pwd", "file", "md5sum", "sha1sum", "sha256sum", "w", "who", "last", "vmstat", "iostat", "nproc", "sort",
-        "uniq", "cut", "awk", "jq", "less", "more", "tree", "readlink", "realpath", "basename", "dirname", "test", "true", "getent",
-    )
-    private val WITH_SUBCOMMAND = mapOf(
-        "systemctl" to setOf("status", "is-active", "is-enabled", "is-failed", "list-units", "list-unit-files", "list-timers", "show", "cat"),
-        "journalctl" to null,
-        "docker" to setOf("ps", "logs", "images", "inspect", "stats", "version", "info", "top", "port"),
-        "podman" to setOf("ps", "logs", "images", "inspect", "stats", "version", "info", "top", "port"),
-        "git" to setOf("status", "log", "diff", "show", "branch", "remote", "rev-parse", "describe", "ls-files", "blame"),
-        "kubectl" to setOf("get", "describe", "logs", "top", "version", "explain"),
-        "ip" to setOf("a", "addr", "address", "r", "route", "link", "neigh", "-br", "-4", "-6"),
-        "apt" to setOf("list", "show", "policy", "search"),
-        "dpkg" to setOf("-l", "-L", "-s", "--list", "--status"),
-        "npm" to setOf("ls", "list", "view", "outdated"),
-        "pip" to setOf("list", "show", "freeze"),
-        "nginx" to setOf("-t", "-T", "-v", "-V"),
-        "find" to null,
-        "sed" to null,
-        "top" to setOf("-b", "-bn1", "-n"),
-    )
-
-    fun isReadOnly(command: String): Boolean {
-        val c = command.trim()
-        if (c.isEmpty()) return false
-        // Redirection, substitution and backgrounding can hide a change inside a harmless-looking command.
-        if (listOf(">", "`", "$(", "<(").any { it in c } || Regex("(^|[^&])&($|[^&])").containsMatchIn(c)) return false
-        return c.split(Regex("\\|\\||&&|;|\\||\\n")).map { it.trim() }.filter { it.isNotEmpty() }.all(::segmentIsRead)
-    }
-
-    private fun segmentIsRead(segment: String): Boolean {
-        val words = segment.split(Regex("\\s+")).filter { it.isNotEmpty() }
-        val cmd = words.firstOrNull()?.substringAfterLast('/') ?: return false
-        if (cmd in SIMPLE) return true
-        if (cmd !in WITH_SUBCOMMAND) return false
-        return when (cmd) {
-            "find" -> words.none { it in setOf("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf", "-fls") }
-            "sed" -> words.none { it.startsWith("-i") || it == "--in-place" }
-            "journalctl" -> words.none { it.startsWith("--vacuum") || it == "--rotate" || it == "--flush" }
-            else -> words.getOrNull(1)?.let { it in WITH_SUBCOMMAND.getValue(cmd).orEmpty() } ?: false
-        }
     }
 }

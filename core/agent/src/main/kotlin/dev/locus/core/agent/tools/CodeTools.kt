@@ -308,6 +308,6 @@ private fun ProjectReport.glibcOnly() {
 private fun ProjectReport.dotnetOrStatic() {
     if (dir.listFiles().orEmpty().any { it.name.endsWith(".csproj") || it.name.endsWith(".sln") }) section(".NET", "Toolchain: apk add dotnet8-sdk (not available on every architecture)", "Build: ${cd}dotnet build    Test: ${cd}dotnet test")
     if (found.isEmpty() && (has("index.html"))) {
-        section("Static website", "Preview: linux_service_start with `python3 -m http.server 8000` (after apk add python3) in this folder, then browser_open http://localhost:8000")
+        section("Static website", "Preview: linux_service_start with `python3 -m http.server 8000 --bind 127.0.0.1` (after apk add python3) in this folder, then browser_open http://localhost:8000")
     }
 }
