@@ -66,7 +66,7 @@ fun prepareMath(text: String): PreparedMarkdown {
 
 /**
  * Index ranges (inclusive, each covering whole lines) of fenced code blocks. An unclosed fence runs to
- * the end, as in CommonMark.
+ * the end, as in CommonMark. One may open on a list item's own line (`- ` and then the fence).
  */
 internal fun codeFenceRegions(text: String): List<IntRange> {
     val regions = ArrayList<IntRange>()
@@ -80,10 +80,11 @@ internal fun codeFenceRegions(text: String): List<IntRange> {
         val line = text.substring(lineStart, if (newline < 0) text.length else newline)
         val trimmed = line.trimStart(' ', '\t', '>')
         if (openStart < 0) {
-            val run = fenceRun(trimmed)
+            val opener = trimmed.replace(LIST_ITEMS, "")
+            val run = fenceRun(opener)
             if (run != null) {
                 // A backtick fence's info string may not contain backticks.
-                val info = trimmed.substring(run.second)
+                val info = opener.substring(run.second)
                 if (run.first != '`' || '`' !in info) {
                     openStart = lineStart
                     openChar = run.first
@@ -307,6 +308,9 @@ private fun stripQuotePrefix(line: String, prefix: String): String {
 
 /** Text before a formula's delimiter that is only a list marker ("- ", "1. ", inside quotes too). Compiled once, not per line. */
 private val LIST_MARKER = Regex("""^[ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]+$""")
+
+/** The list markers at the start of a line, one item in another ("- 1. ") and quotes between them included. */
+private val LIST_ITEMS = Regex("""^(?:(?:[-*+]|\d{1,9}[.)])[ \t]+(?:>[ \t]*)*)+""")
 
 /** A line's leading blockquote markers ("> ", ">>"). */
 private val QUOTE_MARKERS = Regex("""^[ \t]*(?:>[ \t]?)+""")
