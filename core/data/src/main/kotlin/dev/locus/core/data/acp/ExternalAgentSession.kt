@@ -630,7 +630,7 @@ class ExternalAgentSession(
             null
         } else {
             previous?.takeIf { info?.loadSession == true || info?.resumeSession == true }?.let { resume(c, info, it, announce) } ?: newSession(c, info, previous)
-        }?.let { switches.settle(c, it) } ?: return
+        }?.let { switches.settle(c, it, previous, sessionTimeout) } ?: return
         sessionId = start.sessionId
         store.saveSession(chatId, start.sessionId)
         _state.update { switches.fit(it.copy(phase = ExternalPhase.Ready, modes = start.modes, options = start.options, earlier = false)) }

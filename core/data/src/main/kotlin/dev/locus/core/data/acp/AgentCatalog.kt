@@ -242,11 +242,13 @@ object AgentCatalog {
     /**
      * What a thread has on the phone from the moment Codex opens it until its mode is set: the user is the reviewer, and
      * Read-only, whose sandbox can't start there, so a command only runs once the user allowed it outside the sandbox (or a
-     * rule of theirs always allows it). Not Host sandbox's own policy: Codex refuses `untrusted` in thread/start's config
+     * rule of theirs always allows it). A thread reopened from Full access keeps its own policy, which never asks, until
+     * then: its commands start in that sandbox and fail. Not Host sandbox's own policy: Codex refuses `untrusted` in thread/start's config
      * (codex-rs/core/src/config/mod.rs at rust-v0.179.0), and it has no sandbox mode for "external" there.
      * Memories off: Codex would write them with a sub-agent that never asks and, in Host sandbox, has no sandbox
      * (codex-rs/memories/write/src/phase2.rs). They're off by default.
-     * [cwd] untrusted: codex-acp trusts a folder nobody decided about (src/CodexConfigOverride.ts, `sessionWorkspaceConfig`),
+     * [cwd] and the folders above it untrusted, as Codex reads the settings of each and asks about each by its own path
+     * (codex-rs/config/src/loader/mod.rs, `decision_for_dir`): codex-acp trusts a folder nobody decided about (src/CodexConfigOverride.ts, `sessionWorkspaceConfig`),
      * and then the folder's own `.codex` rules, hooks and servers would run without a question, whoever wrote them.
      * Codex doesn't load an untrusted folder's AGENTS.md either (codex-rs/core/src/agents_md.rs), so it's told to read it.
      */
@@ -256,7 +258,9 @@ object AgentCatalog {
         put("sandbox_mode", "read-only")
         put("developer_instructions", CODEX_READ_AGENTS_MD)
         putJsonObject("features") { put("memories", false) }
-        putJsonObject("projects") { putJsonObject(cwd) { put("trust_level", "untrusted") } }
+        putJsonObject("projects") {
+            generateSequence(cwd) { it.substringBeforeLast('/', "").ifEmpty { null } }.forEach { putJsonObject(it) { put("trust_level", "untrusted") } }
+        }
     }.toString()
 
     private const val CODEX_READ_AGENTS_MD = "This project's AGENTS.md isn't loaded for you here. Before you work on the project, read AGENTS.override.md " +
@@ -270,7 +274,7 @@ object AgentCatalog {
      * session, a saved one too (agentclientprotocol/codex-acp bcbec20f, src/AgentMode.ts, docs/permissions.md, read 2026-12-24).
      *
      * That is only the adapter's own state: Codex learns the mode when it's set ([PhoneModes.settle]). `CODEX_CONFIG` goes
-     * with every thread/start and thread/resume, and wins over what the thread has on disk ([codexPhoneConfig]).
+     * with every thread/start and thread/resume; its sandbox and reviewer win over what the thread has on disk ([codexPhoneConfig]).
      *
      * The review commands run as a sub-agent that never asks (codex-rs/core/src/tasks/review.rs), so they go as messages.
      */
@@ -280,6 +284,7 @@ object AgentCatalog {
         since = "2.17.0",
         env = { cwd -> mapOf("CODEX_ACP_EXTERNAL_SANDBOX" to "true", "INITIAL_AGENT_MODE" to "external-sandbox", "CODEX_CONFIG" to codexPhoneConfig(cwd)) },
         reviews = setOf("review", "review-branch", "review-commit"),
+        reopened = "[Locus: $CODEX_READ_AGENTS_MD]",
     )
 
     // registry.npmjs.org/@github/copilot/latest, 2026-12-17. 1.0.122 was the version checked under proot; the package

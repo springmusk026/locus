@@ -68,8 +68,8 @@ class PhoneModesTest {
 
     /** What a thread of Codex's really runs with, whatever mode its adapter says: when it asks, and its sandbox. */
     private data class Permissions(val approval: String, val sandbox: String) {
-        /** Codex's own rule (codex-rs/core/src/exec_policy.rs, tools/sandboxing.rs at rust-v0.179.0) for a command nothing allows. */
-        val runsUnasked: Boolean get() = approval == "never" || (approval == "on-request" && sandbox in setOf("danger-full-access", "external-sandbox"))
+        /** Codex's own rule (codex-rs/core/src/exec_policy.rs, tools/sandboxing.rs at rust-v0.179.0) for a command nothing allows; in any other sandbox it can't start on the phone. */
+        val runsUnasked: Boolean get() = approval in setOf("never", "on-request") && sandbox in setOf("danger-full-access", "external-sandbox")
     }
 
     /**
@@ -102,7 +102,8 @@ class PhoneModesTest {
                 }
             }
             agent.on["session/load"] = {
-                opened(onDisk)
+                // The policy on disk stays, whatever the config says; its sandbox doesn't.
+                thread = Permissions(onDisk.approval, configured("sandbox_mode") ?: onDisk.sandbox)
                 // Codex goes on with an active goal at once, before anyone could set a mode.
                 if (goal) turns += thread!!
                 buildJsonObject { put("configOptions", modes(reported)) }
@@ -203,10 +204,13 @@ class PhoneModesTest {
 
     @Test
     fun `the chat's folder isn't trusted on the phone, so its own Codex rules don't count, whatever its name`() {
-        for (folder in listOf("app", "it's \"mine\"")) {
+        for (folder in listOf("app", "it's \"mine\"", "repo/a/b")) {
             val where = ExternalWhere.Phone(folder)
             val config = Json.parseToJsonElement(codex.phoneModes!!.env(where.cwd).getValue("CODEX_CONFIG")).jsonObject
             assertEquals("untrusted", config.getValue("projects").jsonObject.getValue("/workspace/$folder").jsonObject.getValue("trust_level").jsonPrimitive.content)
+            // Nor any folder above it, whose settings Codex reads too.
+            val above = generateSequence(where.cwd) { it.substringBeforeLast('/').ifEmpty { null } }.toSet()
+            assertEquals(above, config.getValue("projects").jsonObject.filterValues { it.jsonObject.getValue("trust_level").jsonPrimitive.content == "untrusted" }.keys)
             // Codex doesn't load the AGENTS.md of a folder that isn't trusted.
             assertTrue("AGENTS.md" in config.getValue("developer_instructions").jsonPrimitive.content)
         }
@@ -253,6 +257,30 @@ class PhoneModesTest {
         }
         assertIs<ExternalPhase.Offline>(s.opened().phase)
         assertTrue(agents.single().sent("session/prompt").isEmpty())
+    }
+
+    @Test
+    fun `a chat whose mode Codex never answers says so instead of connecting for ever`() = runTest {
+        val s = session(phone, mutableListOf(), previous = "s1") {
+            codex("2.17.0", "agent")
+            on["session/set_config_option"] = { null }
+        }
+        assertIs<ExternalPhase.Offline>(s.opened().phase)
+    }
+
+    @Test
+    fun `a reopened chat's first message tells Codex to read AGENTS md, once, and a command stays a command`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        val s = session(phone, agents, previous = "s1") { codex("2.17.0", "external-sandbox") }
+        s.opened()
+        for ((i, text) in listOf("/compact", "fix the bug", "and test it").withIndex()) {
+            s.send(text)
+            s.state.first { it.phase is ExternalPhase.Ready && agents.single().told().size == i + 1 }
+        }
+        val (compact, first, second) = agents.single().told()
+        assertEquals("/compact" to "and test it", compact to second)
+        assertTrue("AGENTS.md" in first && first.endsWith("\n\nfix the bug"), first)
+        assertFalse(s.state.value.transcript.items.filterIsInstance<ExternalItem.User>().any { "AGENTS.md" in it.text })
     }
 
     @Test

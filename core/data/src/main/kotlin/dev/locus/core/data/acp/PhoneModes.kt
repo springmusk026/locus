@@ -6,9 +6,10 @@ package dev.locus.core.data.acp
  * [env], the agent's own launch variables, picks it. [others]: more that work, only ever the
  * user's own choice. Any other mode isn't offered: one Locus doesn't know may need the sandbox too. [since]: the first
  * version of the agent's program that has [start]. [reviews]: the agent's `/` commands that don't keep to the mode (they
- * run commands without asking); they go as an ordinary message that asks for the same ([worded]).
+ * run commands without asking); they go as an ordinary message that asks for the same ([worded]). [reopened]: what an agent
+ * has to be told again in a session it reopened, before the user's next message there; for the agent, not shown.
  */
-data class PhoneModes(val start: String, val others: Set<String>, val since: String, val env: (cwd: String) -> Map<String, String>, val reviews: Set<String> = emptySet()) {
+data class PhoneModes(val start: String, val others: Set<String>, val since: String, val env: (cwd: String) -> Map<String, String>, val reviews: Set<String> = emptySet(), val reopened: String? = null) {
     private fun works(mode: String) = mode == start || mode in others
 
     /**

@@ -5,6 +5,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.time.Duration
 
 /**
  * A session's mode and config options as the user switches them ([ExternalAgentSession.setMode],
@@ -19,11 +22,22 @@ internal class ExternalSessionSwitches(
     /** [state] with only the modes that work here. */
     fun fit(state: ExternalChatState): ExternalChatState = phoneModes?.fit(state) ?: state
 
-    /** The user's [text] as the agent gets it here ([PhoneModes.worded]). */
-    fun worded(text: String): String = phoneModes?.worded(text) ?: text
+    /** [PhoneModes.reopened], until a message took it along. */
+    private val untold = AtomicReference<String?>()
 
-    /** [opened] in the mode that works here ([PhoneModes.settle]). */
-    suspend fun settle(c: AcpClient, opened: AcpSessionStart): AcpSessionStart = phoneModes?.settle(c, opened) ?: opened
+    /** The user's [text] as the agent gets it here ([PhoneModes.worded]), the first in a reopened session behind [untold]; a `/` command stays one. */
+    fun worded(text: String): String {
+        val words = phoneModes?.worded(text) ?: return text
+        val note = if (words.trimStart().startsWith('/')) null else untold.getAndSet(null)
+        return if (note == null) words else "$note\n\n$words"
+    }
+
+    /** [opened], which continues session [previous] or is a new one, in the mode that works here ([PhoneModes.settle]), within [timeout]. */
+    suspend fun settle(c: AcpClient, opened: AcpSessionStart, previous: String?, timeout: Duration): AcpSessionStart {
+        val phone = phoneModes ?: return opened
+        untold.set(phone.reopened.takeIf { opened.sessionId == previous })
+        return withTimeoutOrNull(timeout) { phone.settle(c, opened) } ?: throw AcpTimeoutException("session/set_config_option", timeout)
+    }
 
     /** The agent's [update] into the chat; one that takes [session] to a mode that doesn't work here is answered with the one that does. */
     fun take(update: AcpUpdate, c: AcpClient?, session: String?) {
