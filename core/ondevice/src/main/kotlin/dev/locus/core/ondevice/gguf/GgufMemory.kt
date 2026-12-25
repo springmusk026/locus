@@ -2,6 +2,7 @@ package dev.locus.core.ondevice.gguf
 
 import dev.locus.core.ondevice.DeviceMemory
 import dev.locus.core.ondevice.MemoryGate
+import dev.locus.core.ondevice.OnDeviceRefusals
 import dev.locus.core.ondevice.PlayMemoryLimits
 
 /**
@@ -142,8 +143,7 @@ object GgufMemory {
     fun warning(name: String, needBytes: Long, memory: DeviceMemory): String? = when {
         memory.totalBytes <= 0 -> null
         needBytes > memory.totalBytes ->
-            "$name needs about ${MemoryGate.gb(needBytes / MemoryGate.GIB)} GB of memory and this phone has " +
-                "${MemoryGate.gb(memory.totalBytes / MemoryGate.GIB)} GB. Android would stop Locus while loading it. Pick a smaller model or quantisation."
+            OnDeviceRefusals.tooLargeText(name, needBytes, memory).english
         needBytes > memory.totalBytes * BUDGET_SHARE || memory.lowMemory ->
             "$name needs about ${MemoryGate.gb(needBytes / MemoryGate.GIB)} GB of this phone's ${MemoryGate.gb(memory.totalBytes / MemoryGate.GIB)} GB. " +
                 "It may be slow, or Android may stop Locus to free memory. Close other apps first."

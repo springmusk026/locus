@@ -243,6 +243,26 @@ one that produced output before declining, or one that declined before any outpu
 notes the model it fell back from, as for the chain. Not yet: Insights doesn't count declined attempts,
 because chat replies are priced from the stored reply, which holds one model.
 
+### A router's choice (`openrouter/auto`)
+
+With `openrouter/auto`, `openrouter/auto-code` or another `openrouter/…` router as the model, "The `model` field in each
+response tells you which model answered", and the request is billed at that model's rate
+([Auto Router](https://openrouter.ai/docs/guides/routing/routers/auto-router), read 2026-12-25). OpenRouter's Jev Router
+(`typesafe/jev-router`) reports it the same way
+([Jev Router](https://openrouter.ai/docs/guides/routing/routers/jev-router), read 2026-12-25) and counts as a router too.
+That page doesn't say how it bills, and an "expert advisor" may help the model, so its cost here is an estimate from the
+answering model's price alone. The `<author>/auto` ids it also mentions aren't recognised.
+
+The Chat Completions adapter reads the field from the stream (`ModelRouter.chosen`) into `AssistantTurn.servedModel`, so
+the reply, its price, the task budget and Insights go by the model that answered. The reply says "Answered by Claude Sonnet 5.5 · chosen by
+OpenRouter".
+
+`fallbackFrom` holds the router's bare id for such a reply (`ReplyInfo.router`), which needs no new column. A backup's
+always names the provider too ("openrouter/auto (OpenRouter)"), so receipts don't list a router's choice as a backup.
+Compare and plan cards still know the reply by the router (`ReplyInfo.askedModel`), which is what the chat picked.
+Ordinary models are left alone: a dated variant in the response isn't another model. A cost limit still can't be set on
+a router chat, because models.dev has no price for the router itself.
+
 ## Not done
 
 - **A chain per chat.** One list covers every chat; a project or chat can narrow it (above) but not have a list of its

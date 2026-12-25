@@ -10,6 +10,7 @@ import dev.locus.core.model.ModelCompare
 import dev.locus.core.model.ModelNames
 import dev.locus.core.model.ModelRef
 import dev.locus.core.model.Part
+import dev.locus.core.model.askedModel
 
 /**
  * Compare models in the chat (docs/design/compare-models.md): the parts of it that are pure, so they're
@@ -22,10 +23,13 @@ import dev.locus.core.model.Part
  */
 data class ComparePick(val userMessageId: String, val kept: Boolean, val second: Boolean = false)
 
-/** The model that wrote the reply [replyId] of [turn], from its stored [dev.locus.core.model.ReplyInfo]. */
+/**
+ * The model the reply [replyId] of [turn] was asked of, from its stored [dev.locus.core.model.ReplyInfo]: the one that
+ * wrote it, or the router that chose that one, which is what the chat and Compare picked.
+ */
 internal fun replyModel(turn: List<Message>, replyId: String): ModelRef? {
     val reply = turn.firstOrNull { it.id == replyId }?.reply ?: return null
-    val model = reply.model?.takeIf { it.isNotBlank() } ?: return null
+    val model = reply.askedModel?.takeIf { it.isNotBlank() } ?: return null
     return ModelRef(reply.providerId.orEmpty(), model)
 }
 

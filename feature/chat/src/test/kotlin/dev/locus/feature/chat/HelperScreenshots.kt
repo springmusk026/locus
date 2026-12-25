@@ -154,7 +154,7 @@ class HelperScreenshots : ScreenshotTest() {
                 "dev.locus.feature.chat.SubagentRowKt", "SubagentTranscriptSheet",
                 // A floor: one request went to a model without a known price.
                 view("h2", "Researcher #2", SubagentStatus.PARTIAL, 3, 30_310, partial = true, stop = HelperStop.TIMEOUT, spend = dev.locus.core.agent.HelperSpend(0.031, 2, 1)),
-                pricingTask, graph.subagents, partialNote(HelperStop.TIMEOUT), {}, {},
+                pricingTask, graph.subagents, partialNote(HelperStop.TIMEOUT), partialNoteSettings(HelperStop.TIMEOUT), {}, {},
             )
         }
     }
@@ -166,7 +166,7 @@ class HelperScreenshots : ScreenshotTest() {
             PrivateComposable(
                 "dev.locus.feature.chat.SubagentRowKt", "SubagentTranscriptSheet",
                 view("h1", "Researcher #1", SubagentStatus.COMPLETED, 2, 15_030, spend = dev.locus.core.agent.HelperSpend(0.0187, 2, 0)),
-                docsTask, graph.subagents, null, {}, {},
+                docsTask, graph.subagents, null, null, {}, {},
             )
         }
     }
@@ -179,7 +179,7 @@ class HelperScreenshots : ScreenshotTest() {
             PrivateComposable(
                 "dev.locus.feature.chat.SubagentRowKt", "SubagentTranscriptSheet",
                 view("h1", "Researcher #1", SubagentStatus.RUNNING, 2, 15_030, tool = "fetch_url"),
-                docsTask, graph.subagents, null, {}, {},
+                docsTask, graph.subagents, null, null, {}, {},
             )
         }
     }

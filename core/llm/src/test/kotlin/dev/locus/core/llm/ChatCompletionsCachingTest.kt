@@ -247,4 +247,25 @@ class ChatCompletionsCachingTest {
     }
 
     private fun JsonArrayOf(items: List<kotlinx.serialization.json.JsonElement>) = kotlinx.serialization.json.JsonArray(items)
+
+    // ---- OpenRouter's routers --------------------------------------------------------------------
+
+    private suspend fun served(asked: String, answered: String?): String? {
+        val name = answered?.let { "\"model\":\"$it\"," }.orEmpty()
+        val reply = sse(null to """{$name"choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}""", null to "[DONE]")
+        val events = OpenAiChatModel(RecordingEngine(body = reply).client, provider(openRouter, asked), "k").stream(ChatRequest("s", turn1, tools)).toList()
+        return (events.last() as ChatEvent.Completed).turn.servedModel
+    }
+
+    @Test
+    fun `a router's reply names the model it chose, and an ordinary model's reply is left alone`() = runTest {
+        assertEquals("anthropic/claude-sonnet-5.5", served("openrouter/auto", "anthropic/claude-sonnet-5.5"))
+        assertEquals("openai/gpt-5.2", served("openrouter/auto-code", "openai/gpt-5.2"))
+        assertEquals("openai/gpt-5.2", served("typesafe/jev-router", "openai/gpt-5.2"))
+        assertNull(served("typesafe/jev-router", "typesafe/jev-router"))
+        assertNull(served("openrouter/auto", null))
+        assertNull(served("openrouter/auto", "openrouter/auto"))
+        // A dated variant of the model asked for isn't another model.
+        assertNull(served("anthropic/claude-sonnet-5.5", "anthropic/claude-sonnet-5.5-20260301"))
+    }
 }

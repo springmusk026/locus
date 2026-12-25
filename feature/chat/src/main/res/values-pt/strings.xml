@@ -66,6 +66,9 @@
     <string name="chat_error_field_refused">%1$s recusou um campo que você adicionou às solicitações: %2$s. Mude ou remova esse campo em Configurações → Modelos, em Campos extras da solicitação. %1$s disse: %3$s</string>
     <string name="chat_error_field_no_value">O campo %2$s que você adicionou às solicitações de %1$s não tem um valor salvo, então nada foi enviado. Digite o valor de novo ou remova o campo em Configurações → Modelos, em Campos extras da solicitação.</string>
     <string name="chat_error_field_owned">O campo %2$s que você adicionou às solicitações de %1$s é definido pelo próprio Locus, então nada foi enviado. Remova-o em Configurações → Modelos, em Campos extras da solicitação.</string>
+    <string name="chat_error_imported_model_deleted">Este modelo importado foi excluído. Escolha outro modelo para este chat.</string>
+    <string name="chat_error_model_being_deleted">Este modelo está sendo excluído. Escolha outro modelo para este chat.</string>
+    <string name="chat_error_model_too_large">%1$s precisa de cerca de %2$s GB de memória e este celular tem %3$s GB. O Android fecharia o Locus ao carregá-lo. Escolha um modelo ou uma quantização menores.</string>
     <string name="chat_error_overflow">Esta tarefa não cabe mais na janela de contexto de %1$s.</string>
     <string name="chat_error_overflow_after_summary">Esta tarefa não cabe mais na janela de contexto de %1$s, mesmo depois de resumir as mensagens anteriores.</string>
     <string name="chat_error_overflow_next">Comece um novo chat para o restante (o agente de lá pode ler este com chat_history_read) ou mude para um modelo com uma janela maior.</string>
@@ -1518,6 +1521,7 @@
     <string name="chat_screen_live_plan">Escrevendo o plano</string>
     <string name="chat_note_ran_anyway">Você executou mesmo assim a chamada bloqueada: %1$s</string>
     <string name="chat_fallback_note">Respondido por %1$s · %2$s não conseguiu responder</string>
+    <string name="chat_router_note">Respondido por %1$s · escolhido pelo OpenRouter</string>
     <string name="chat_fallback_backup_model">um modelo reserva</string>
     <string name="chat_project_already_started">Este chat já começou, então ele fica onde está. Comece um chat novo no projeto.</string>
     <string name="chat_code_language_code">Código</string>

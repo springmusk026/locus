@@ -68,6 +68,11 @@ for Diagnostics.
   so, with the day and the replacement, and offers **Switch model** the first time
   (`RetirementAwareChatModel`, `RunFailure.modelRetired`; docs/design/model-retirements.md). Before the day the
   provider's own error shows.
+- **A message that names another model** ("Try again, or pick another model", a full context window, a Claude model
+  that needs data retention or data sharing, backup models limited for the chat or its project, an on-device model that
+  was deleted, is being deleted or is too large for the phone) offers **Switch model** the first time too, also in the
+  banner for unsent messages (`RunFailure.suggestSwitchModel`). `RunFailureTest` checks every `LlmErrorText` kind, the
+  full context window and the backup limit against the button; the on-device ones come from `OnDeviceRefusals`.
 - **Details** (`FailureDetailsSheet`, built from design-system components) lists:
   - provider and model
   - HTTP status ("None (the stream had started)" for a mid-stream failure)
@@ -101,7 +106,7 @@ match:
 |---|---|---|
 | QUOTA (usage limit) | USAGE_LIMIT: Switch model offered | the same |
 | AUTH | AUTH: Open Models (from the message) | the same |
-| CONTEXT_OVERFLOW | CONTEXT: Summarise chat | the same |
+| CONTEXT_OVERFLOW | CONTEXT: Summarise chat, and Switch model when the message suggests a larger window | the same |
 | Rate limit, overload | TRANSIENT | TRANSIENT, with Switch model offered |
 | A dropped connection | TRANSIENT | TRANSIENT (it's the network) |
 | No code, or `server_error` | TRANSIENT | **REQUEST**: Switch model, plus Summarise chat when the context is large (64k tokens or more, or half the window) |

@@ -272,7 +272,7 @@ object TaskReceipts {
     private fun models(requests: List<Usage>): List<ReceiptModel> = requests.mapNotNull { r ->
         val name = r.model?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
         when (r.source) {
-            UsageSource.CHAT -> if (r.fallbackFrom != null) ReceiptModel(name, ReceiptModel.Kind.BACKUP, r.fallbackFrom) else ReceiptModel(name)
+            UsageSource.CHAT -> if (r.fallbackFrom != null && !dev.locus.core.model.ModelRouter.isRouter(r.fallbackFrom)) ReceiptModel(name, ReceiptModel.Kind.BACKUP, r.fallbackFrom) else ReceiptModel(name)
             UsageSource.HELPER -> ReceiptModel(name, ReceiptModel.Kind.HELPER)
             UsageSource.REVIEWER -> ReceiptModel(name, ReceiptModel.Kind.REVIEWER)
             UsageSource.COMPACTION -> ReceiptModel(name, ReceiptModel.Kind.SUMMARY)

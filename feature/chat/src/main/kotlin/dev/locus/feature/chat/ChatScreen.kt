@@ -1964,6 +1964,7 @@ private fun StoppedWithQueuedBanner(
     ) {
         SettingsActionFor(run.error)
         if (run.failure != null && run.error != null) TextButton(onClick = failureActions.onDetails) { Text(stringResource(R.string.chat_screen_details)) }
+        if (run.error != null && run.failure?.suggestSwitchModel == true) failureActions.onSwitchModel?.let { TextButton(onClick = it) { Text(stringResource(R.string.chat_screen_switch_model)) } }
         UsageAction(failureActions.usage)
         TextButton(onClick = onDiscard) { Text(stringResource(R.string.chat_screen_discard)) }
         TextButton(onClick = onResume) { Text(stringResource(R.string.chat_screen_continue)) }
@@ -2608,7 +2609,7 @@ internal fun AssistantText(
         AssistantMarkdown(text, quotable = true)
         if (compare != null && !archive) KeepAnswerRow(compare, enabled = branchEnabled, onKeep = onKeep)
         fallbackNote?.let {
-            SupportingText(it.asString(), Modifier.padding(top = Spacing.xs), style = LocusType.mono, maxLines = 2)
+            SupportingText(it.asString(), Modifier.padding(top = Spacing.xs), style = LocusType.mono, maxLines = 4)
         }
         sources()
         Row(verticalAlignment = Alignment.CenterVertically) {

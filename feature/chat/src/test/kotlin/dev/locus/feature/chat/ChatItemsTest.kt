@@ -180,4 +180,18 @@ class ChatItemsTest {
         val failed = turnItems(listOf(call, reply), results.filterValues { it.callId == "m3" || it.callId == "m4" })
         assertTrue(failed.none { it is ChatItem.Noted })
     }
+
+    @Test
+    fun `a reply a router's model wrote names that model, and Compare still knows it by the router`() {
+        fun reply(from: String?) = Message(
+            "a", "c", Role.ASSISTANT, listOf(Part.Text("Hi")), 1,
+            reply = dev.locus.core.model.ReplyInfo("or", "anthropic/claude-sonnet-5.5", fallbackFrom = from),
+        )
+        val routed = reply("openrouter/auto")
+        assertEquals(dev.locus.core.designsystem.UiText.Res(R.string.chat_router_note, "Claude Sonnet 5.5"), fallbackNote(routed))
+        assertEquals("openrouter/auto", replyModel(listOf(routed), "a")?.model)
+        // The router itself failed and a backup answered: that's still a backup's note.
+        assertEquals(R.string.chat_fallback_note, (fallbackNote(reply("openrouter/auto (OpenRouter)")) as dev.locus.core.designsystem.UiText.Res).id)
+        assertEquals(null, fallbackNote(reply(null)))
+    }
 }

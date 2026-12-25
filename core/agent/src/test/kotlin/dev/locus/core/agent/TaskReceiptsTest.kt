@@ -391,4 +391,13 @@ class TaskReceiptsTest {
         assertNull(build().single().completionCheck)
         assertNull(TaskReceipts.completionCheckLabel(build().single()))
     }
+
+    @Test
+    fun `a model a router chose is listed as the task's own, not as a backup, and priced as itself`() {
+        val routed = path.map { if (it.id == "a2") it.copy(reply = ReplyInfo("p", "gpt-5", fallbackFrom = "openrouter/auto")) else it }
+        val r = build(messages = routed).single()
+        assertTrue(r.models.none { it.kind == dev.locus.core.model.ReceiptModel.Kind.BACKUP }, "${r.models}")
+        assertTrue(r.models.any { it.name == "gpt-5" })
+        assertEquals(build().single().cost, r.cost)
+    }
 }

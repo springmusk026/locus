@@ -40,6 +40,7 @@ import dev.locus.core.model.ModelRef
 import dev.locus.core.model.PlanRun
 import dev.locus.core.model.PlanRunEstimate
 import dev.locus.core.model.Role
+import dev.locus.core.model.askedModel
 
 /*
  * Plan mode's "Run with" (docs/design/plan-run.md): the plan is made on the chat's model and run on another one
@@ -98,7 +99,7 @@ internal fun planRanOn(messages: List<Message>, planMessageId: String): ModelRef
     val approval = after.indexOfFirst { it.role == Role.USER && !ModeNote.isAgentNote(it) }.takeIf { it >= 0 } ?: return null
     if (after[approval].userText.trim() != AgentControlTools.PLAN_APPROVED) return null
     val reply = after.drop(approval + 1).firstOrNull { it.role == Role.ASSISTANT }?.reply ?: return null
-    val model = reply.model?.takeIf { it.isNotBlank() } ?: return null
+    val model = reply.askedModel?.takeIf { it.isNotBlank() } ?: return null
     return ModelRef(reply.providerId.orEmpty(), model)
 }
 

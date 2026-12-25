@@ -26,6 +26,7 @@ import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.SettingsLink
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
@@ -33,6 +34,7 @@ import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.color
 import dev.locus.core.designsystem.onContainer
+import dev.locus.core.model.SettingsDestination
 import java.time.Instant
 import java.time.ZoneId
 
@@ -153,6 +155,8 @@ internal fun DeliveryBlock(status: DeliveryStatus, at: String?, onRetry: () -> U
         if (status.state == DeliveryState.QUEUED && at != null) SupportingText(stringResource(R.string.tasks_delivery_next, at))
         status.lastError?.takeIf { it.isNotBlank() && status.state != DeliveryState.DELIVERED }?.let {
             SupportingText(deliveryErrorText(it).asString(), maxLines = 3)
+            // The message names the page a channel is set up on.
+            if (OutboxError.of(it) == OutboxError.CHANNEL_REMOVED) SettingsLink(SettingsDestination.Integrations)
         }
         if (status.state != DeliveryState.DELIVERED) {
             val sending = status.state == DeliveryState.SENDING

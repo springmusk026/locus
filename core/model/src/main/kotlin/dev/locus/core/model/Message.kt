@@ -628,7 +628,8 @@ data class ReplyInfo(
     val totalMs: Long? = null,
     /**
      * Set when a backup model answered because the chat's own couldn't (database v11): how the chat's
-     * own model is named, e.g. "claude-opus-5-5 (Anthropic)". Shown as a note under the reply.
+     * own model is named, e.g. "claude-opus-5-5 (Anthropic)". Shown as a note under the reply. A router's bare
+     * id ("openrouter/auto") when that is what chose [model]: read it through [router].
      */
     val fallbackFrom: String? = null,
 )

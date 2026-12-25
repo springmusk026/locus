@@ -1,5 +1,6 @@
 package dev.locus.core.agent
 
+import dev.locus.core.llm.LlmErrorText.Kind
 import dev.locus.core.llm.LlmException
 import dev.locus.core.llm.LlmFailure
 
@@ -58,9 +59,15 @@ data class RunFailure(
     /** Its maker retired the model (docs/design/model-retirements.md): the message names the replacement. */
     val modelRetired: Boolean get() = text?.kind == dev.locus.core.llm.LlmErrorText.Kind.MODEL_SWITCHED_OFF || text?.kind == dev.locus.core.llm.LlmErrorText.Kind.MODEL_PLANNED_OFF
 
-    /** Offer "Switch model": this model can't take the chat now (a usage limit, its maker retired it), or keeps failing on it. */
+    /** What the banner says names another model as a way out, so it offers one the first time already (#901). */
+    private val textNamesAnotherModel: Boolean get() = overflow != null || backupLimit != null || text?.kind in NAMES_ANOTHER_MODEL
+
+    /**
+     * Offer "Switch model": the message says to, this model can't take the chat now (a usage limit, its maker retired it),
+     * or it keeps failing on it.
+     */
     val suggestSwitchModel: Boolean get() =
-        cause == LikelyCause.USAGE_LIMIT || cause == LikelyCause.REQUEST || modelRetired || (repeated && cause != LikelyCause.AUTH)
+        textNamesAnotherModel || cause == LikelyCause.USAGE_LIMIT || cause == LikelyCause.REQUEST || modelRetired || (repeated && cause != LikelyCause.AUTH)
 
     /** One or two sentences for the banner, under the error itself, saying what this probably is and what to try. */
     val advice: String? get() = when {
@@ -85,6 +92,13 @@ data class RunFailure(
 
     companion object {
         const val LARGE_CONTEXT_TOKENS = 64_000
+
+        /** The messages that say to pick another model, or name a Claude model that works without the missing setting. */
+        private val NAMES_ANOTHER_MODEL = setOf(
+            Kind.CHATGPT_NOT_INCLUDED, Kind.EMPTY_CONTENT_REFUSED, Kind.REASONING_ONLY, Kind.EMPTY_REPLY, Kind.OUTPUT_LIMIT_NO_ANSWER,
+            Kind.SCHEMA_FAILED, Kind.UNKNOWN_STOP, Kind.DATA_RETENTION, Kind.BEDROCK_DATA_RETENTION, Kind.VERTEX_DATA_SHARING,
+            Kind.IMPORTED_MODEL_DELETED, Kind.MODEL_BEING_DELETED, Kind.MODEL_TOO_LARGE,
+        )
 
         /**
          * The failure for [error], counted against [previous] (the chat's last one): the same [signature]

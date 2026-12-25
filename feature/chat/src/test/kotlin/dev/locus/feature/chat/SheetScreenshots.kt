@@ -398,6 +398,28 @@ class SheetScreenshots : ScreenshotTest() {
         WhatWasSentSheet(SentState.Ready(sentView), onDismiss = {})
     }
 
+    /** The Cost row, priced as the model a router chose; then prices off, which is a link under the card instead (#901). */
+    @Test
+    fun sentCost() = snap("sheet-what-was-sent-cost", heightDp = 1400) {
+        WhatWasSentSheet(SentState.Ready(routedView.copy(cost = SentView.Cost.Known(0.087))), onDismiss = {})
+    }
+
+    @Test
+    fun sentCostOff() = snap("sheet-what-was-sent-cost-off", heightDp = 1400) {
+        WhatWasSentSheet(SentState.Ready(routedView.copy(cost = SentView.Cost.PricesOff)), onDismiss = {})
+    }
+
+    @Test
+    fun sentCostNoPrice() = snap("sheet-what-was-sent-cost-no-price", heightDp = 1400) {
+        WhatWasSentSheet(SentState.Ready(routedView.copy(cost = SentView.Cost.NoPrice("stealth/new-model-1"))), onDismiss = {})
+    }
+
+    private val routedView get() = sentView.copy(
+        format = ApiFormat.OPENAI_CHAT, provider = "OpenRouter", model = "openrouter/auto", host = "openrouter.ai",
+        params = listOf("model" to "openrouter/auto", "stream" to "true"),
+        reportedUsage = dev.locus.core.model.TokenUsage(18_412, 900, cacheRead = 12_000),
+    )
+
     /** On the phone: the model by its name in the subtitle and the rows, never by its gguf: id. */
     @Test
     fun sentOnPhone() = snap("sheet-what-was-sent-on-phone", heightDp = 1400) {

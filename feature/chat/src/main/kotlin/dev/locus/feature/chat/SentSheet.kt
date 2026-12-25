@@ -45,13 +45,16 @@ import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.MonoCaption
 import dev.locus.core.designsystem.SectionLabel
+import dev.locus.core.designsystem.SettingsLink
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.cardSegment
 import dev.locus.core.designsystem.compactCount
+import dev.locus.core.designsystem.usdEstimate
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ModelNames
+import dev.locus.core.model.SettingsDestination
 import kotlinx.coroutines.launch
 
 /** The "What was sent" sheet's state. */
@@ -125,8 +128,13 @@ private fun SentContent(view: SentView, onDismiss: () -> Unit) {
                     Modifier.cardSegment(i, request.size).padding(horizontal = Spacing.lg, vertical = Spacing.xs),
                     mono = true,
                     dense = true,
-                    valueMaxLines = 4,
+                    valueMaxLines = 8,
                 )
+            }
+
+            // Only the cost is missing: say where its prices are switched on.
+            if (view.cost == SentView.Cost.PricesOff) item(key = "cost-off") {
+                SettingsLink(SettingsDestination.Models, Modifier.padding(top = Spacing.sm), hint = stringResource(R.string.chat_budget_cost_off), beforeOpen = onDismiss)
             }
 
             item(key = "system-label") { Label(stringResource(R.string.chat_sent_system), estimate(view.estimate.system)) }
@@ -271,4 +279,16 @@ internal fun requestRows(resources: Resources, view: SentView): List<Pair<String
     view.cache?.let { add(resources.getString(R.string.chat_sent_row_cache) to it) }
     // Google reports no cache writes for Gemini 4: the count above is Locus's estimate (core/llm GeminiCacheWrites).
     if (view.writesEstimated && (view.reportedUsage?.cacheWrite ?: 0) > 0) add(resources.getString(R.string.chat_sent_row_cache_writes) to resources.getString(R.string.chat_sent_cache_writes_estimated))
+    view.cost?.let { sentCost(resources, view, it) }?.let { add(resources.getString(R.string.chat_receipt_cost) to it) }
+}
+
+/** The Cost row, worded as a task's receipt is; null with prices switched off, which the sheet says under the card with a link. */
+private fun sentCost(resources: Resources, view: SentView, cost: SentView.Cost): String? = when (cost) {
+    is SentView.Cost.Known -> resources.getString(
+        if (view.writesEstimated && (view.reportedUsage?.cacheWrite ?: 0) > 0) R.string.chat_receipt_cost_estimate_gemini else R.string.chat_receipt_cost_estimate,
+        usdEstimate(resources, cost.usd, partial = false),
+    )
+    is SentView.Cost.NoPrice -> resources.getString(R.string.chat_budget_cost_no_price, ModelNames.display(cost.model))
+    SentView.Cost.NotLoaded -> resources.getString(R.string.chat_budget_cost_not_loaded)
+    SentView.Cost.PricesOff -> null
 }

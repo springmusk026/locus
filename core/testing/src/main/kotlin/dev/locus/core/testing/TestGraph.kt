@@ -304,7 +304,7 @@ class TestGraph(
     )
     val subagents = SubagentRunner(scope, access, conversations, settingsRepository, tools, helper, home, workspace, usage, directory).also { subagentRunner = it }
 
-    val sentRequests = SentRequests(secrets, conversations)
+    val sentRequests = SentRequests(secrets, conversations, settingsRepository, directory)
 
     val receipts = dev.locus.core.data.repository.TaskReceiptRepository(
         daos.taskRunDao, daos.receiptDao, conversations, changes, settingsRepository, directory, io, projects,
