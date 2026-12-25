@@ -936,9 +936,13 @@
     <string name="common_retirement_label_off">تم إيقافه</string>
     <string name="common_retirement_label_may_be_off">ربما تم إيقافه</string>
     <string name="common_retirement_label_deprecated">في طور الإيقاف</string>
-    <string name="common_retirement_ahead">سيوقف %1$s النموذج %2$s في %3$s. بديله هو %4$s.</string>
-    <string name="common_retirement_off">أوقف %1$s النموذج %2$s في %3$s، لذا تفشل الطلبات إليه. بديله هو %4$s.</string>
-    <string name="common_retirement_planned_ahead">يخطط %1$s لإيقاف %2$s بحلول نهاية %3$s. بديله هو %4$s.</string>
-    <string name="common_retirement_planned_past">كان %1$s يخطط لإيقاف %2$s بحلول نهاية %3$s، لذا ربما لم يعد يستجيب. بديله هو %4$s.</string>
+    <string name="common_retirement_ahead">سيوقف %1$s النموذج %2$s في %3$s.</string>
+    <string name="common_retirement_off">أوقف %1$s النموذج %2$s في %3$s، لذا تفشل الطلبات إليه.</string>
+    <string name="common_retirement_planned_ahead">يخطط %1$s لإيقاف %2$s بحلول نهاية %3$s.</string>
+    <string name="common_retirement_planned_past">كان %1$s يخطط لإيقاف %2$s بحلول نهاية %3$s، لذا ربما لم يعد يستجيب.</string>
+    <string name="common_retirement_planned_day_ahead">يخطط %1$s لإيقاف %2$s في %3$s.</string>
+    <string name="common_retirement_planned_day_past">كان %1$s يخطط لإيقاف %2$s في %3$s، لذا ربما لم يعد يستجيب.</string>
+    <string name="common_retirement_replacement">بديله هو %1$s.</string>
+    <string name="common_retirement_no_replacement">اختر نموذجًا آخر.</string>
     <string name="common_retirement_switch">التبديل إلى %1$s</string>
 </resources>

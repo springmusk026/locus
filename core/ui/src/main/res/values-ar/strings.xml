@@ -1041,6 +1041,7 @@
     <string name="ui_speech_timeout">استغرقت خدمة الكلام وقتًا طويلًا جدًا.</string>
     <string name="ui_speech_not_audio">لم تردّ خدمة الكلام بصوت يستطيع هذا الهاتف تشغيله.</string>
     <string name="ui_speech_refused">رفضت خدمة الكلام الطلب. تحقق من العنوان والنموذج واسم الصوت.</string>
+    <string name="ui_speech_retired">أوقف المزوّد نموذج الكلام هذا.</string>
     <string name="ui_usage_title">الاستخدام والحدود</string>
     <string name="ui_usage_hint">الأرصدة وحدود الطلبات وباقات وكلاء البرمجة</string>
 </resources>

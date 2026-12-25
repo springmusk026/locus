@@ -2098,6 +2098,8 @@
     <string name="settings_voice_own_name">اسم الصوت</string>
     <string name="settings_voice_own_name_note">من قائمة الأصوات لدى المزوّد. اتركه فارغًا إذا كان لدى النموذج صوت واحد فقط.</string>
     <string name="settings_voice_own_note">يستخدمه «القراءة بصوت عالٍ» والوضع الصوتي، وفي محادثات وكلاء البرمجة أيضًا. المحادثات التي تستخدم نموذجًا على هذا الهاتف تستخدم صوت الهاتف دائمًا. تُزال أولًا كلمات المرور والمفاتيح التي يتعرّف عليها Locus. إذا فشل الصوت، يواصل صوت الهاتف. لا يمكن لتطبيق Locus معرفة تكلفة الكلام، لذا لا تظهر في «الإحصاءات» ولا في الميزانيات؛ راجع مزوّدك.</string>
+    <string name="settings_voice_own_retirement_instead">استخدم صوت الهاتف، أو اختر أدناه صوتًا من مزوّد آخر.</string>
+    <string name="settings_voice_own_use_phone">استخدام صوت الهاتف</string>
     <string name="settings_voice_sample">تشغيل عيّنة</string>
     <string name="settings_voice_sample_stop">إيقاف</string>
     <string name="settings_voice_sample_text">مرحبًا. هكذا يبدو Locus بهذا الصوت.</string>

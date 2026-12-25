@@ -313,6 +313,7 @@
     <string name="data_notif_title_needs_you">تطبيق Locus بانتظارك</string>
     <string name="data_notif_status_approval">بانتظار موافقتك</string>
     <string name="data_notif_status_answer">بانتظار إجابتك</string>
+    <string name="data_notif_status_network">بانتظار الاتصال</string>
     <string name="data_notif_status_paused">متوقف مؤقتًا عند ميزانية المهمة</string>
     <string name="data_notif_status_working">يعمل</string>
     <string name="data_notif_status_working_alone">جارٍ العمل…</string>

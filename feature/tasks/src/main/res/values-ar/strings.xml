@@ -502,5 +502,7 @@
     <string name="tasks_row_retirement">%1$s: %2$s</string>
     <string name="tasks_retirement_default">تستخدم هذه المهمة النموذج الافتراضي لدى %1$s. يغيّر التبديل هذا الإعداد الافتراضي، لذا تستخدم المحادثات الجديدة %2$s أيضًا.</string>
     <string name="tasks_retirement_project">تعمل هذه المهمة في المشروع %1$s وتستخدم نموذجه. يغيّر التبديل نموذج المشروع، لذا تستخدم محادثاته الجديدة %2$s أيضًا.</string>
+    <string name="tasks_retirement_choose_default">تستخدم هذه المهمة النموذج الافتراضي لدى %1$s. يمكنك تغييره في الإعدادات ← النماذج.</string>
+    <string name="tasks_retirement_choose_project">تعمل هذه المهمة في المشروع %1$s وتستخدم نموذجه. يمكنك تغييره بتعديل المشروع.</string>
     <string name="tasks_failure_switch_model">تعذّر تبديل النموذج.</string>
 </resources>

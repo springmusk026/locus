@@ -53,10 +53,11 @@
     <string name="chat_error_reasoning_only">أعاد %1$s استدلاله فقط دون إجابة. سأل Locus مرة أخرى وحصل على النتيجة نفسها. حاول مرة أخرى، أو اختر نموذجًا آخر.</string>
     <string name="chat_error_empty_reply">أعاد %1$s ردًا فارغًا. سأل Locus مرة أخرى وحصل على النتيجة نفسها. حاول مرة أخرى، أو اختر نموذجًا آخر.</string>
     <string name="chat_error_output_limit_no_answer">بلغ %1$s حد المخرجات قبل أن يقدّم إجابة، على الأرجح أثناء الاستدلال. اخفض مستوى الجهد، أو اختر نموذجًا آخر.</string>
-    <string name="chat_error_model_switched_off">أوقف %1$s النموذج %2$s في %3$s. بديله هو %4$s.</string>
-    <string name="chat_error_model_switched_off_no_day">أوقف %1$s النموذج %2$s. بديله هو %3$s.</string>
-    <string name="chat_error_model_planned_off">كان %1$s يخطط لإيقاف %2$s بحلول نهاية %3$s، وهو يقول الآن إنه لا يمكن العثور على النموذج. بديله هو %4$s.</string>
-    <string name="chat_error_model_planned_off_no_day">كان %1$s يخطط لإيقاف %2$s، وهو يقول الآن إنه لا يمكن العثور على النموذج. بديله هو %3$s.</string>
+    <string name="chat_error_model_switched_off">أوقف %1$s النموذج %2$s في %3$s.</string>
+    <string name="chat_error_model_switched_off_no_day">أوقف %1$s النموذج %2$s.</string>
+    <string name="chat_error_model_planned_off">كان %1$s يخطط لإيقاف %2$s بحلول نهاية %3$s، وهو يقول الآن إنه لا يمكن العثور على النموذج.</string>
+    <string name="chat_error_model_planned_off_day">كان %1$s يخطط لإيقاف %2$s في %3$s، وهو يقول الآن إنه لا يمكن العثور على النموذج.</string>
+    <string name="chat_error_model_planned_off_no_day">كان %1$s يخطط لإيقاف %2$s، وهو يقول الآن إنه لا يمكن العثور على النموذج.</string>
     <string name="chat_error_schema_failed">لم يتمكن %1$s من كتابة استدعاء أداة يطابق تنسيق الأداة، ولم تفد إعادة المحاولة. لم يُشغَّل أي شيء من ذلك الرد. حاول مرة أخرى، أو أعد صياغة الطلب، أو اختر نموذجًا آخر.</string>
     <string name="chat_error_unknown_stop">أنهى %1$s الرد بطريقة لا يعرفها Locus (%2$s)، لذا لم تُشغَّل استدعاءات الأدوات فيه. حاول مرة أخرى، أو اختر نموذجًا آخر.</string>
     <string name="chat_error_data_retention">لا يعمل %1$s إلا مع الاحتفاظ بالبيانات لمدة 30 يومًا، وهذا متوقف للمؤسسة أو مساحة العمل التابع لها مفتاح API هذا. فعّله في Claude Console ضمن Data retention، أو استخدم مفتاحًا من مساحة عمل مفعّل فيها، أو بدّل إلى Claude Opus 5.5 الذي لا يحتاج إليه.</string>
@@ -1533,6 +1534,8 @@
     <string name="chat_helper_tokens">%1$s رمز</string>
     <string name="chat_helper_note_queued">ملاحظتك في الانتظار: تُرسَل عند انتهاء خطوته الحالية</string>
     <string name="chat_helper_waiting_approval">بانتظار موافقتك</string>
+    <string name="chat_helper_waiting_network">بانتظار الاتصال</string>
+    <string name="chat_run_waiting_network">بانتظار الاتصال…</string>
     <string name="chat_helper_background">في الخلفية</string>
     <string name="chat_helper_reason_timeout">انتهت المهلة</string>
     <string name="chat_helper_reason_cancelled">أُوقف</string>
@@ -3485,6 +3488,7 @@
     <string name="external_notice_kept_disk">تم إيقاف الوكيل: شغلت مخرجاته مساحة كبيرة جدًا على الحاسوب</string>
     <string name="agent_voice_ssh_away">يتعذّر الوصول إلى حاسوب %1$s. قد لا يزال يعمل هناك. أعد الاتصال للمحاولة مجددًا.</string>
     <string name="chat_own_voice_failed">%1$s يُستخدم صوت الهاتف.</string>
+    <string name="chat_own_voice_retired">أوقف المزوّد نموذج الكلام الخاص بصوتك. يُستخدم صوت الهاتف. يمكنك تغيير ذلك في الإعدادات ← الصوت.</string>
     <string name="continue_on_title">المتابعة على…</string>
     <string name="continue_on_next">التالي</string>
     <string name="continue_on_here">المحادثة هنا الآن. اختر مكانًا آخر.</string>
