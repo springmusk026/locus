@@ -81,10 +81,14 @@ object Taint {
     /**
      * The name a taint source is recorded under once [isSource] said so: the tool's name, except for a
      * memory note saved after reading outside content, which is named for where its text came from
-     * ("a memory note from an imported chat", [dev.locus.core.agent.home.MemoryTrust.sourceOf]).
+     * ("a memory note from an imported chat", [dev.locus.core.agent.home.MemoryTrust.sourceOf]), and one of the
+     * user's own chats, which is [EarlierChats.SOURCE].
      */
-    fun sourceName(toolName: String, content: String): String =
-        if (toolName in MEMORY_READS) dev.locus.core.agent.home.MemoryTrust.sourceOf(content) ?: toolName else toolName
+    fun sourceName(toolName: String, content: String): String = when {
+        toolName in MEMORY_READS -> dev.locus.core.agent.home.MemoryTrust.sourceOf(content) ?: toolName
+        toolName in EarlierChats.TOOLS && EarlierChats.isOwn(content) -> EarlierChats.SOURCE
+        else -> toolName
+    }
 
     private val MEMORY_READS = setOf("memory_read", "memory_search")
 
@@ -111,9 +115,16 @@ object Taint {
     }
 
     /**
+     * [isLocalOutput] for a call that returned [content]: also a chat read back that had itself read nothing but the
+     * workspace's own output ([EarlierChats]).
+     */
+    fun isLocalResult(toolName: String, args: JsonObject?, content: String): Boolean =
+        isLocalOutput(toolName, args) || (toolName in EarlierChats.TOOLS && EarlierChats.isLocal(content))
+
+    /**
      * The sources already in [history]: tool results, and outside text Locus added to a user turn (a helper's report, a "Run anyway" result,
      * a quoted reply that had read some).
-     * With [skipLocal], results that are the workspace's own output ([isLocalOutput]) don't count: what
+     * With [skipLocal], results that are the workspace's own output ([isLocalResult]) don't count: what
      * remembered approvals treat as outside content.
      */
     fun sourcesIn(history: List<Message>, skipLocal: Boolean = false): Set<String> = buildSet {
@@ -128,7 +139,8 @@ object Taint {
             when (m.role) {
                 Role.TOOL -> m.toolResults.forEach { r ->
                     val name = if (r.toolName == DiscoveryTools.CALL_TOOL) ranAs[r.callId] ?: r.toolName else r.toolName
-                    if (isSource(name, r.content) && r.callId !in local) add(sourceName(name, r.content))
+                    val own = r.callId in local || (skipLocal && isLocalResult(name, null, r.content))
+                    if (isSource(name, r.content) && !own) add(sourceName(name, r.content))
                 }
                 Role.USER -> {
                     // A run another app started through the automation intents (docs/design/android-bridge.md).

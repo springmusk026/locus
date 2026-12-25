@@ -159,4 +159,26 @@ class LocalMcpToolsTest {
         g.tools.registry["mcp_list_tools"]!!.execute(args("connector" to "files"))
         assertEquals("sk-local-rotated", fake.launches.last().env["API_KEY"])
     }
+
+    @Test
+    fun `only an active connector's own id starts its server`() = runBlocking<Unit> {
+        g.stdioLauncher = fake
+        add()
+        val file = g.home.connectorsDir.resolve("files.json").readText()
+        g.home.dir.resolveSibling("workspace").apply { mkdirs() }.resolve("files.json").writeText(file)
+        g.home.connectorDraftsDir.resolve("other.json").writeText(file.replace("\"id\": \"files\"", "\"id\": \"other\""))
+        for (id in listOf("../../workspace/files", "../connectors-drafts/other", "../connectors/files", "other")) {
+            val list = g.tools.registry["mcp_list_tools"]!!
+            assertFailsWith<ToolException>(id) { list.execute(args("connector" to id)) }
+            val call = g.tools.registry["mcp_call"]!!
+            val echo = args("connector" to id, "tool" to "echo")
+            assertFalse(call.isObservation(echo), id)
+            assertTrue(call.mustConfirm(echo) != null, id)
+            assertTrue(call.precheck(echo) != null, id)
+            assertFailsWith<ToolException>(id) { call.execute(echo) }
+        }
+        assertTrue(fake.launches.isEmpty())
+        g.tools.registry["mcp_list_tools"]!!.execute(args("connector" to "files"))
+        assertEquals(1, fake.launches.size)
+    }
 }

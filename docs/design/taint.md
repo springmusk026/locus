@@ -216,6 +216,8 @@ Each memory topic's current version records a `MemoryProvenance` in `memory/.pro
 - the chat it was saved in;
 - `taintedBy`: the outside content the run had read when it saved, as tool names.
 
+If the record can't be read, it's kept beside the notes as `.provenance.json.unreadable` at the next save. From then on a note with no readable entry counts as saved after reading "content of unknown origin" (`MemoryTrust.UNKNOWN_ORIGIN`), so it's flagged until the user edits and saves it.
+
 Library shows "Saved by Locus in a chat · 2 Nov 2026, 14:05", with a link to that chat when it still exists (see [memory search](memory-search.md#provenance-in-library)). For a tainted save it also shows a caution line naming the sources and asking the user to check the note, and the collapsed row's meta says "· check". When the user edits and saves the note, it becomes theirs and the flag clears.
 
 ## Memory notes from outside content
@@ -370,6 +372,16 @@ Passages the user quotes from earlier replies ride on their message as a Locus r
 ## Imported chats
 
 Chats imported from a ChatGPT or Claude export ([import chats](import-chats.md)) were written outside Locus. `chat_history_read` returns an imported chat inside `<untrusted_web_content>`, and `chat_history_search` lists imported chats inside the markers after the user's own, so reading or finding one taints the run like a web page. Their titles stay out of new chats' `<recent_chats>`, and nothing ever runs in an imported chat itself.
+
+## Earlier chats
+
+Code: `EarlierChats` (core/agent), `ChatHistoryTools.kt` (core/data), `Taint.isLocalResult`. Tests: `EarlierChatsTest`, `ChatHistoryReadTest`.
+
+One of the user's own chats counts for what it had read itself, by the rule for quoted replies (`QuotedReplies.originOf`):
+
+- It had read outside content: `chat_history_read` returns its title and text inside `<untrusted_web_content>`, and `chat_history_search` lists it inside the markers when it shows words from a message. The source is "an earlier chat" (`Taint.sourceName`); receipts say "earlier chats" and Library "an earlier chat".
+- It had read only the workspace's own output, or it's shown with `include_tool_results`: marked too, with a note that says so, and like that output it doesn't count for remembered approvals or for commands that reach the network (`Taint.isLocalResult`).
+- It had read nothing: unmarked. So are a list of recent chats and a chat found by its title alone, as in a new chat's `<recent_chats>`.
 
 ## What the Activity log shows
 

@@ -71,11 +71,13 @@ class LocalLaunch(val command: String, val env: Map<String, String>) {
         fun shellQuote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
 
         /**
-         * The launch for [connector], with each env var's value read from the vault. A missing
+         * The launch for [connector] ([Connector.validate]d first), with each env var's value read from the vault. A missing
          * secret is refused by name (never by value) before anything starts.
          */
         suspend fun build(connector: Connector, secrets: SecretResolver): LocalLaunch {
             val local = connector.local ?: throw ToolException("“${connector.id}” isn't a local MCP server.")
+            // As when it was saved, so a definition Locus wouldn't save never starts and none of its secrets are read.
+            validated(connector)
             val missing = mutableListOf<String>()
             val env = local.env.associate { e ->
                 val value = secrets.resolve(e.secret)
@@ -88,6 +90,12 @@ class LocalLaunch(val command: String, val env: Map<String, String>) {
                 )
             }
             return LocalLaunch(commandLine(local), env)
+        }
+
+        private fun validated(connector: Connector) = try {
+            connector.validate()
+        } catch (e: IllegalArgumentException) {
+            throw ToolException("“${connector.id}” can't start: ${e.message} Ask the user to add it again in Library → Connectors.").apply { initCause(e) }
         }
     }
 }

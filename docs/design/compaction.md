@@ -213,15 +213,17 @@ checkpoint, `agent_send` continues from the checkpoint's view and no longer rese
 
 ### chat_history_read
 
-`chat_history_read` numbers a chat's entries from `#0` and gains two optional arguments:
+`chat_history_read` numbers a chat's entries from `#0` and has three optional arguments:
 
 - `offset`: read forward from that entry, with the offset of the next page at the end. Without it the
   tool shows the end, as before.
-- `include_tool_results`: also show what tools returned, each cut to 4,000 characters and wrapped in
-  `UntrustedContent` markers, since it can be web pages, mail or other outside text.
+- `entry_offset`: with `offset`, start that many characters into that entry. An entry longer than
+  `max_chars` ends the page, which says how much of it is shown and which `entry_offset` reads on.
+- `include_tool_results`: also show what tools returned, each cut to 4,000 characters.
 
-The whole result is passed through `SecretScrubber` with the vault's values first, as "What was sent"
-does. A checkpoint shows as "A summary was written here".
+A chat that had read something is marked for what it read, and so is one shown with its tool output
+([taint](taint.md#earlier-chats)). Each entry is passed through `SecretScrubber` with the vault's values,
+as "What was sent" does, before anything is cut. A checkpoint shows as "A summary was written here".
 
 ### Starting the summary early
 

@@ -139,6 +139,9 @@ class ConversationRepository @Inject constructor(
     /** The active branch as a linear transcript: what the model is sent, recovered, compacted and searched. */
     suspend fun history(id: String): List<Message> = thread(id).messages
 
+    /** Every message of the chat, on every branch, as [search] looks through them. */
+    suspend fun allMessages(id: String): List<Message> = messages.tree(id).map { it.message.toModel() }
+
     suspend fun thread(id: String): ChatThread = messages.tree(id).toThread()
 
     /**
