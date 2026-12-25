@@ -248,13 +248,6 @@ class SettingsRepository @Inject constructor(
         store.updateData { s -> s.chatBackupUse[from]?.let { s.copy(chatBackupUse = s.chatBackupUse + (to to it)) } ?: s }
     }
 
-    /** Drops the backup choices of deleted chats [conversationIds], in one write, and none when none of them had one. */
-    suspend fun forgetChatBackupUse(conversationIds: Collection<String>) {
-        val ids = conversationIds.toSet()
-        if (current().chatBackupUse.keys.none { it in ids }) return
-        store.updateData { s -> s.copy(chatBackupUse = s.chatBackupUse - ids) }
-    }
-
     /**
      * Before project [projectId] is deleted: each of its chats [chatIds] gets the project's backup choice where that's
      * stricter than its own, in one write, so none is looser once moved out. Nothing is written when the project had none.
@@ -321,11 +314,22 @@ class SettingsRepository @Inject constructor(
         )
     }
 
-    /** Forgets the "Allow for this chat" approvals of every chat in [conversationIds] (a chat deleted with its helpers), in one write. */
-    suspend fun forgetChatApprovals(conversationIds: Collection<String>) {
+    /**
+     * Drops what the settings keep of deleted chats [conversationIds], in one write: their "Allow for this chat"
+     * approvals, backup choices, hidden replies, and which of their messages were answered by two models (the picks'
+     * tally stays).
+     */
+    suspend fun forgetChats(conversationIds: Collection<String>) {
         val ids = conversationIds.toSet()
         if (ids.isEmpty()) return
-        store.updateData { s -> s.copy(rememberedApprovals = s.rememberedApprovals.filterNot { it.conversationId in ids }) }
+        store.updateData { s ->
+            s.copy(
+                rememberedApprovals = s.rememberedApprovals.filterNot { it.conversationId in ids },
+                chatBackupUse = s.chatBackupUse - ids,
+                hiddenReplies = s.hiddenReplies.filterNot { dev.locus.core.model.HiddenReplies.chatOf(it) in ids },
+                compareTurns = s.compareTurns.filterNot { it.conversationId in ids },
+            )
+        }
     }
 
     /** Settings → Phone: the calendar Locus may change (docs/design/phone-integrations.md). */

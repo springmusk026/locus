@@ -81,6 +81,14 @@ class QuoteDrafts(
     /** Drops [chatId]'s quotes (sent, or the chat deleted). */
     fun clear(chatId: String) = set(chatId, emptyList())
 
+    /** [clear] for deleted chats [chatIds], returning once their files are gone; false when one still is there. */
+    suspend fun forget(chatIds: Collection<String>): Boolean {
+        loaded.value
+        _quotes.update { it - chatIds.toSet() }
+        val dir = dir ?: return true
+        return deletedOn(writer::execute) { chatIds.filter(SAFE_ID::matches).map { dir.deleteSaved(it, SUFFIX) }.all { it } }
+    }
+
     private fun load() {
         val files = dir?.listFiles { f -> f.isFile && f.name.endsWith(SUFFIX) }.orEmpty()
         val saved = files.mapNotNull { f ->

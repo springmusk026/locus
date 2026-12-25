@@ -77,10 +77,10 @@ internal class ExternalTranscriptRows(private val dao: ExternalAgentChatDao, pri
 
     suspend fun fullText(chatId: String, shortened: ExternalShortened): File? = shortened.file?.let { fullTexts.file(chatId, it) }
 
-    /** Deletes chat [chatId]'s full texts, then runs [alsoForget] off the main thread (its copies of Linux files, [AgentFileResolver.forget]). */
-    suspend fun forget(chatId: String, alsoForget: () -> Unit = {}) {
-        fullTexts.delete(chatId)
-        withContext(Dispatchers.IO) { alsoForget() }
+    /** Deletes chat [chatId]'s full texts, then runs [alsoForget] off the main thread (its copies of Linux files, [AgentFileResolver.forget]). False when either left something. */
+    suspend fun forget(chatId: String, alsoForget: () -> Boolean = { true }): Boolean {
+        val texts = fullTexts.delete(chatId)
+        return withContext(Dispatchers.IO) { alsoForget() } && texts
     }
 
     /**

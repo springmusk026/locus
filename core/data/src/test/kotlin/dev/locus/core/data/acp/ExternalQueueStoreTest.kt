@@ -2,6 +2,7 @@ package dev.locus.core.data.acp
 
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.io.File
 import java.nio.file.Files
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -54,5 +55,17 @@ class ExternalQueueStoreTest {
         store.save("../escape", listOf(ExternalQueued("q1", "hi", 0)))
         assertTrue(dir.listFiles()!!.isEmpty())
         assertEquals(emptyList(), store.load("missing"))
+    }
+
+    @Test
+    fun `a deleted chat's queue goes with the temporary file beside it, and another chat's stays`() = runTest {
+        val store = ExternalQueueStore(dir)
+        store.save(chat, listOf(ExternalQueued("q1", "hi", 0)))
+        store.save("other", listOf(ExternalQueued("q2", "hello", 0)))
+        for (name in listOf("$chat.json.tmp", "$chat.json.corrupt", "other.json.tmp")) File(dir, name).writeText("unsent")
+        assertTrue(store.forget(chat))
+        assertEquals(setOf("other.json", "other.json.tmp"), dir.list()!!.toSet())
+        assertTrue(store.forget(chat), "nothing left to delete")
+        assertTrue(store.forget("../other"), "never outside its folder")
     }
 }

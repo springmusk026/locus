@@ -490,51 +490,42 @@ class ConversationRepository @Inject constructor(
 
     /**
      * Deletes the chat with its helper chats at any depth (their transcripts, usage and runs go with them, #532) in one
-     * transaction, then the "Allow for this chat" approvals that went with them and the browser pages they kept.
+     * transaction, then what [forgetDeleted] clears. For a chat nothing was done in yet; a chat the user has goes
+     * through [ChatDeleter], which clears everything kept beside it.
      */
     suspend fun delete(id: String) {
-        forgetDeleted(conversations.deleteTree(id).ifEmpty { listOf(id) })
+        forgetDeleted(deleteRows(id).ifEmpty { listOf(id) })
     }
+
+    /** The rows of [delete] alone. Only through [ChatDeleter.delete]. Returns the chats deleted. */
+    internal suspend fun deleteRows(id: String): List<String> = conversations.deleteTree(id)
+
+    /** Chat [id] and its helper chats at any depth; empty when it's gone. */
+    internal suspend fun tree(id: String): List<String> = conversations.tree(id)
+
+    /** Those of [ids] the database has. */
+    internal suspend fun existing(ids: Collection<String>): Set<String> = ids.chunked(ID_CHUNK).flatMapTo(HashSet()) { conversations.existingIds(it) }
 
     /**
      * Deletes those of [ids] that are still task [taskId]'s untouched run chats, checked in the same transaction, with
-     * their helper chats, approvals and kept browser pages (as [delete] does, but in one transaction for all of them).
-     * Returns the chats deleted, helpers included. Only through [ChatDeleter.deleteRunChats].
+     * their helper chats: the rows alone. Returns the chats deleted, helpers included. Only through
+     * [ChatDeleter.deleteRunChats].
      */
-    internal suspend fun deleteRunChats(taskId: String, ids: List<String>): List<String> {
-        val gone = conversations.deleteRunChats(taskId, ids)
-        if (gone.isNotEmpty()) forgetDeleted(gone)
-        return gone
-    }
+    internal suspend fun deleteRunChats(taskId: String, ids: List<String>): List<String> = conversations.deleteRunChats(taskId, ids)
 
     /**
-     * Deletes helper chats whose parent chat is gone (deleted before its helpers went with it, #532), with their pages.
-     * Returns how many. At start-up, with the temporary chats' sweep.
+     * What deleted chats [ids] leave in the settings (their "Allow for this chat" approvals, backup choices, hidden
+     * replies and comparisons), their kept browser pages and on-device caches, and (in the background) the connector
+     * pictures no remaining message shows. The pages go in the background too unless [io] is given: then they're gone on
+     * return, and false says that one couldn't be deleted.
      */
-    suspend fun deleteOrphanHelpers(): Int {
-        val gone = conversations.deleteOrphanHelpers()
-        if (gone.isNotEmpty()) forgetDeleted(gone)
-        return gone.size
-    }
-
-    /**
-     * What deleted chats [ids] leave outside the database: their "Allow for this chat" approvals, backup choices, kept
-     * browser pages and on-device caches, and (in the background) the connector pictures no remaining message shows.
-     */
-    suspend fun forgetDeleted(ids: Collection<String>) {
-        settings.forgetChatApprovals(ids)
-        forgetBackupUse(ids)
-        forgetBrowserPages(ids)
+    suspend fun forgetDeleted(ids: Collection<String>, io: kotlinx.coroutines.CoroutineDispatcher? = null): Boolean {
+        settings.forgetChats(ids)
+        val cleared = if (io == null) browserPages?.forgetSoon(ids) else kotlinx.coroutines.withContext(io) { browserPages?.forget(ids) }
         kvCache?.forget(ids)
         connectorImages?.sweepSoon()
+        return cleared != false
     }
-
-    /**
-     * Drops deleted chats' backup choices ([dev.locus.core.model.AppSettings.chatBackupUse]): with [forgetDeleted], and
-     * for a coding agent's chat, which [dev.locus.core.data.acp.ExternalAgents] deletes without it (an adopted chat may
-     * have had one).
-     */
-    suspend fun forgetBackupUse(ids: Collection<String>) = settings.forgetChatBackupUse(ids)
 
     /**
      * At start-up: drops backup choices whose chat or project no longer exists, so the privacy map's counts stay true.
@@ -558,14 +549,6 @@ class ConversationRepository @Inject constructor(
      */
     suspend fun forgetOnDeviceState(conversationId: String) {
         kvCache?.invalidate(conversationId)
-    }
-
-    /**
-     * Deletes the pages browser steps of [ids] kept for "See the page" (a deleted chat and its helpers), in the
-     * background: the caller doesn't wait on the disk.
-     */
-    fun forgetBrowserPages(ids: Collection<String>) {
-        browserPages?.forgetSoon(ids)
     }
 
     /** The user pinned or unpinned chat [id]: a task's run chat becomes theirs ([detachRun]). */
@@ -770,6 +753,9 @@ class ConversationRepository @Inject constructor(
     }
 
     internal companion object {
+        /** Well under SQLite's bound-variable limit. */
+        private const val ID_CHUNK = 500
+
         val json = Json { ignoreUnknownKeys = true; classDiscriminator = "kind" }
         val partsSerializer = ListSerializer(Part.serializer())
 

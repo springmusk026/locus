@@ -25,6 +25,7 @@ class LocusApplication : Application(), Configuration.Provider {
     @Inject lateinit var integrity: dagger.Lazy<PolicyIntegrity>
     @Inject lateinit var diagnostics: dagger.Lazy<DiagnosticsRepository>
     @Inject lateinit var connectorImages: dagger.Lazy<dev.locus.core.data.mcp.ConnectorImages>
+    @Inject lateinit var chatDeleter: dagger.Lazy<dev.locus.core.data.repository.ChatDeleter>
     @Inject @ApplicationScope lateinit var scope: CoroutineScope
     @Inject lateinit var shortcuts: dagger.Lazy<dev.locus.core.data.shortcuts.ChatShortcuts>
     @Inject lateinit var telegramRemote: dagger.Lazy<dev.locus.core.data.integrations.TelegramRemoteHub>
@@ -69,7 +70,7 @@ class LocusApplication : Application(), Configuration.Provider {
         }
         // Debug builds log where an agent chat's opening time goes (steps and counts, no content): `adb logcat -s LocusAcp`.
         if (BuildConfig.DEBUG) dev.locus.core.data.acp.AcpTimings.sink = { line -> Log.d("LocusAcp", line) }
-        LocusStartup.afterInjection(rescheduleTasks, backup, integrity, diagnostics, scope, connectorImages)
+        LocusStartup.afterInjection(rescheduleTasks, backup, integrity, diagnostics, scope, connectorImages, chatDeleter)
         // Lock Locus follows the app in and out of the foreground (docs/design/app-lock.md). First, so the
         // first screen already knows whether it's locked.
         appLock.start()

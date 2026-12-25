@@ -80,17 +80,17 @@ class ShareCopies internal constructor(
      * Chats [chatIds] were deleted: clears their subfolders' copies, except those younger than [READ_GRACE_MS], which
      * another app may still be reading (a share target opens the link lazily). Those go in one more pass, once the
      * youngest of them is past [READ_GRACE_MS] ([FOLLOW_UP_MARGIN_MS] later, on [later]); a process stopped before
-     * then leaves them to the hour's sweep. Other chats' copies and the folder's own are untouched. Then the hour's
-     * sweep.
+     * then leaves them to the next start ([dev.locus.core.data.repository.ChatDeleter.finishCutShort]) or the hour's sweep. Other chats' copies and the folder's own are untouched. Then the hour's
+     * sweep. Returns whether none is left now.
      */
-    suspend fun forget(chatIds: Collection<String>) {
-        val youngest = forgetNow(chatIds) ?: return
-        val scope = later ?: return
+    suspend fun forget(chatIds: Collection<String>): Boolean {
+        val youngest = forgetNow(chatIds) ?: return true
         val ids = chatIds.toList()
         // Measured on the same clock as the copies' ages, at most the whole grace (a copy dated ahead waits no longer).
         val wait = (youngest + READ_GRACE_MS - clock()).coerceIn(0L, READ_GRACE_MS) + FOLLOW_UP_MARGIN_MS
         // Once only: a copy still young then (its time ahead of the clock) is left to the hour's sweep or the lock.
-        scope.launch { delay(wait); forgetNow(ids) }
+        later?.launch { delay(wait); forgetNow(ids) }
+        return false
     }
 
     /** [forget]'s pass: the time of the youngest copy it left in those chats' folders, or null when it left none. */

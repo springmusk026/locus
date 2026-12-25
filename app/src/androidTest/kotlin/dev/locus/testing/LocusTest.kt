@@ -91,6 +91,7 @@ abstract class LocusTest {
     @Inject lateinit var integrity: dagger.Lazy<PolicyIntegrity>
     @Inject lateinit var diagnostics: dagger.Lazy<DiagnosticsRepository>
     @Inject lateinit var connectorImages: dagger.Lazy<dev.locus.core.data.mcp.ConnectorImages>
+    @Inject lateinit var chatDeleter: dagger.Lazy<dev.locus.core.data.repository.ChatDeleter>
     @Inject lateinit var attention: dagger.Lazy<AttentionNotifier>
     @Inject @ApplicationScope lateinit var appScope: CoroutineScope
 
@@ -115,7 +116,7 @@ abstract class LocusTest {
             Configuration.Builder().setWorkerFactory(workerFactory).setExecutor(SynchronousExecutor()).build(),
         )
         // The rest of LocusApplication.onCreate, now that the graph exists.
-        LocusStartup.afterInjection(LocusTestApplicationBase.rescheduleTasks, backup, integrity, diagnostics, appScope, connectorImages)
+        LocusStartup.afterInjection(LocusTestApplicationBase.rescheduleTasks, backup, integrity, diagnostics, appScope, connectorImages, chatDeleter)
         // Approvals and questions post their notifications from here, as in the app.
         attention.get().start()
         FakeModel.reset()

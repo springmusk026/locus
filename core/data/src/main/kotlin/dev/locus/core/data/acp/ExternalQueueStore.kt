@@ -3,6 +3,7 @@ package dev.locus.core.data.acp
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.data.di.IoDispatcher
+import dev.locus.core.data.repository.deleteSaved
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -52,6 +53,9 @@ class ExternalQueueStore(private val dir: File?, private val io: CoroutineDispat
         }
         Unit
     }
+
+    /** Deletes what is kept for deleted chat [chatId], a temporary file a [save] cut short left included; false when some of it is still there. */
+    suspend fun forget(chatId: String): Boolean = withContext(io) { dir?.takeIf { SAFE_ID.matches(chatId) }?.deleteSaved(chatId, SUFFIX) != false }
 
     private fun fileOf(chatId: String): File? = dir?.takeIf { SAFE_ID.matches(chatId) }?.let { File(it, chatId + SUFFIX) }
 

@@ -3,6 +3,7 @@ package dev.locus.core.data.acp
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Test
+import java.io.File
 import java.nio.file.Files
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -25,6 +26,16 @@ class KeptStoreTest {
         store.save("c1", 0, null)
         assertNull(store.load("c1", 3))
         assertNull(store.load("../c1", 3), "never outside its folder")
+    }
+
+    @Test
+    fun `a deleted chat's run goes with the temporary file beside it, and another chat's stays`() = runBlocking {
+        store.save("c1", 1, KeptRun("r1"))
+        store.save("c2", 1, KeptRun("r2"))
+        for (name in listOf("c1.json.tmp", "c1.json.corrupt", "c2.json.tmp")) File(dir, name).writeText("a run")
+        assertTrue(store.forget("c1"))
+        assertEquals(setOf("c2.json", "c2.json.tmp"), dir.list()!!.toSet())
+        assertEquals("r2", store.load("c2", 1)?.run)
     }
 
     @Test
