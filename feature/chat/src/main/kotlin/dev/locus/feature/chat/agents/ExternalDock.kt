@@ -40,6 +40,7 @@ internal fun PhaseBanner(header: ExternalChatHeader, state: ExternalChatState, a
         ExternalPhase.Ready -> {
             state.failed?.let { FailureBanner(header, it, actions) }
             state.cutOff?.let { CutOffBanner(header, actions) }
+            state.modeTrouble?.takeIf { state.failed == null && state.cutOff == null }?.let { ModeTroubleBanner(header, it, actions) }
         }
         is ExternalPhase.Working -> if (state.away) AwayLine(header, phase.stopping, actions.onReconnect)
     }

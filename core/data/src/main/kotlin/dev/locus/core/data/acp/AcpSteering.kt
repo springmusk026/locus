@@ -68,7 +68,7 @@ suspend fun AcpClient.steer(kind: ExternalSteering, sessionId: String, text: Str
                 KIRO_STEER,
                 buildJsonObject {
                     put("sessionId", sessionId)
-                    put("message", text)
+                    put("message", worded(text))
                 },
             ).obj()
             if (result?.get("queued").bool() == false) AcpSteerResult.NotTaken else AcpSteerResult.Queued(result?.get("messageId").str())
@@ -79,7 +79,7 @@ suspend fun AcpClient.steer(kind: ExternalSteering, sessionId: String, text: Str
                 STEERING,
                 buildJsonObject {
                     put("sessionId", sessionId)
-                    put("prompt", buildJsonArray { prompt.forEach { add(it.toJson()) } })
+                    put("prompt", buildJsonArray { wordedIn(prompt).forEach { add(it.toJson()) } })
                     put("_meta", buildJsonObject { put("steering", buildJsonObject { put("idleBehavior", "promptRequired") }) })
                 },
             ).obj()

@@ -358,7 +358,7 @@ internal fun ExternalChatScreen(
         // A hardware keyboard's Esc is the stop button while the agent works (docs/design/adaptive-layout.md).
         modifier = Modifier.stopOnEscape(running = { shown.busy }, onStop = actions.onStop),
     ) { padding ->
-        val extras = TranscriptExtras(files, ExternalToolActions(actions.onStopTerminal, actions.onOpenFile), fullTexts)
+        val extras = TranscriptExtras(files, ExternalToolActions(actions.onStopTerminal, actions.onOpenFile), fullTexts, sandboxNote(header, shown))
         val live = LiveParts(streamingText, terminals, liveSteps, rowProbe)
         val body = BodyParts(rows, list, extras, live, ui.flashKey, follower, onPick = setText, openFile = rememberFileOpener(header?.where, onOpenWorkspaceFile), queue = queueRowActions(edit, text, setText, actions.queue), quote = quoting?.handler, voiceActive = voice?.open == true, voice = voiceSettings)
         ChatBody(header, found, shown, actions, padding, body)
