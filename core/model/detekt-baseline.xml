@@ -8,7 +8,6 @@
     <ID>ComplexCondition:Project.kt:ProjectPolicy.Companion$parts.isEmpty() || parts.any { it.isEmpty() || it == "." || it == ".." || it.startsWith(".") || '\\' in it || '\u0000' in it }</ID>
     <ID>CyclomaticComplexMethod:ChatControls.kt:Effort$fun wireValue: String?</ID>
     <ID>CyclomaticComplexMethod:ChatControls.kt:ToolGroup.Companion$fun of: ToolGroup?</ID>
-    <ID>CyclomaticComplexMethod:HiddenText.kt:HiddenText$fun clean: Cleaned</ID>
     <ID>CyclomaticComplexMethod:HiddenText.kt:HiddenText$fun isDefaultIgnorable: Boolean</ID>
     <ID>CyclomaticComplexMethod:Integrity.kt:PolicySeal$fun check: SealCheck</ID>
     <ID>CyclomaticComplexMethod:Integrity.kt:PolicySeal$private fun payload: ByteArray</ID>

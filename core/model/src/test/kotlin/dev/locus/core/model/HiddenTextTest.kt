@@ -50,6 +50,16 @@ class HiddenTextTest {
     }
 
     @Test
+    fun `halves of a character that come together are judged as that character`() {
+        assertEquals("", HiddenText.strip("\uDB40\u200B\uDC41"))
+        assertEquals("ab", HiddenText.strip("a\uDB40\uDB40\u200B\uDC41\u200B\uDC42b"))
+        assertEquals("\uD83D\uDE00", HiddenText.strip("\uD83D\u200B\uDE00"))
+        assertEquals("a", SplitSecrets.visible("a\uDB40\u200B\uDC41"))
+        // Lone halves aren't hidden characters: they stay.
+        assertEquals("a\uDB40b\uDC41", HiddenText.strip("a\uDB40b\uDC41"))
+    }
+
+    @Test
     fun `bidi overrides, embeddings, isolates and marks are removed`() {
         val bidi = listOf(0x061C, 0x200E, 0x200F, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069)
         bidi.forEach { c -> assertEquals("ab", HiddenText.strip("a" + cp(c) + "b"), "U+%04X".format(c)) }

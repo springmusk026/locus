@@ -20,6 +20,8 @@ import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.prepareRequest
@@ -32,6 +34,7 @@ import io.ktor.http.URLBuilder
 import io.ktor.http.Url
 import io.ktor.http.charset
 import io.ktor.http.contentType
+import io.ktor.http.encodeURLPathPart
 import io.ktor.http.takeFrom
 import io.ktor.utils.io.readRemaining
 import kotlinx.io.readByteArray
@@ -158,8 +161,17 @@ private class MemorySave(home: AgentHome, private val writes: MemoryWrites) : Me
      * from a helper, a run that read outside content or a project kept to its own memory, never a secret,
      * and never more than its cap (docs/design/learning.md). Checked before anyone is asked.
      */
-    override suspend fun precheck(args: JsonObject): String? = when {
-        runCatching { writes.paused() }.getOrDefault(false) ->
+    override suspend fun precheck(args: JsonObject): String? = try {
+        problem(args)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // Whether learning is paused, or what the vault holds, isn't known: nothing is saved on a guess.
+        "Not saved: Locus couldn't read its settings, so it can't tell whether this may be saved. Try again in a moment."
+    }
+
+    private suspend fun problem(args: JsonObject): String? = when {
+        writes.paused() ->
             "Not saved: the user has paused learning (Library → Memory → About you), so nothing new goes into memory. " +
                 "If it matters, tell them what you would have saved."
         LearnedProfile.isTopic(args.str("topic").orEmpty()) -> profileProblem(args)
@@ -181,7 +193,7 @@ private class MemorySave(home: AgentHome, private val writes: MemoryWrites) : Me
                 if (lines.isEmpty()) {
                     "Not saved: the content is empty. Save the whole profile, one fact per line; to forget a line, save the list without it."
                 } else {
-                    val secrets = runCatching { writes.knownSecrets() }.getOrDefault(emptyList())
+                    val secrets = writes.knownSecrets()
                     LearnedProfile.problem(lines + home.profile.uncheckedLines().filter { it !in lines }, secrets)?.let { "Not saved: ${it.english}" }
                 }
             }
@@ -533,10 +545,20 @@ private class ConnectorCall(
         val result = try {
             engine.eval(connector.script + "\n;JSON.stringify((function(){ return $expression; })())")
         } catch (e: Exception) {
+            // A stopped run stays stopped; the script's own time limit is a failure like any other.
+            currentCoroutineContext().ensureActive()
             throw ToolException("The connector's script failed: ${e.message}")
         }
         // The sandbox returns the expression's string value, here the JSON we stringified.
         return runCatching { kotlinx.serialization.json.Json.parseToJsonElement(result) as? JsonObject }.getOrNull()
+    }
+
+    /** What a connector's `response()` [code] returned; null when it has none or failed (the reply is then shown as it is). */
+    private suspend fun shaped(engine: ScriptEngine, code: String): String? = try {
+        engine.eval(code).takeIf { it != "null" }
+    } catch (_: Exception) {
+        currentCoroutineContext().ensureActive()
+        null
     }
 
     private fun operation(args: JsonObject) = home.connector(args.str("connector").orEmpty())?.operations?.firstOrNull { it.name == args.str("operation") }
@@ -650,7 +672,9 @@ private class ConnectorCall(
         var path = overrides?.str("path") ?: op.path
         op.params.filter { it.location == "path" }.forEach { p ->
             val v = (values[p.name] as? JsonPrimitive)?.contentOrNull.orEmpty()
-            path = path.replace("{${p.name}}", java.net.URLEncoder.encode(v, "UTF-8"))
+            // It fills one part of the path, so it's encoded as one (a space is %20) and can't be a step to another.
+            if (v == "." || v == "..") throw ToolException("“${p.name}” can't be “$v”.")
+            path = path.replace("{${p.name}}", v.encodeURLPathPart())
         }
         val url = connector.baseUrl.trimEnd('/') + "/" + path.trimStart('/')
         // Requests may only go to the connector's own host, whatever the arguments say.
@@ -669,9 +693,7 @@ private class ConnectorCall(
         // the final scrub only knows the key's usual forms and the script could re-encode an echo (hex, reversed…).
         val clean = scrubAll(reply.text, forms.filter { it.length >= 6 })
         val shaped = if (connector.script.isNotBlank() && engine != null) {
-            runCatching {
-                engine.eval(connector.script + "\n;(function(){ return typeof response === 'function' ? String(response(${q(op.name)}, ${reply.status}, ${q(clean)})) : null; })()")
-            }.getOrNull()?.takeIf { it != "null" } ?: clean
+            shaped(engine, connector.script + "\n;(function(){ return typeof response === 'function' ? String(response(${q(op.name)}, ${reply.status}, ${q(clean)})) : null; })()") ?: clean
         } else clean
         val text = shaped.let { if (it.length > 30_000) it.take(30_000) + "\n…[truncated]" else it }
         // A connector must never echo its own credential back into the conversation.

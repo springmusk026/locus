@@ -196,6 +196,7 @@ class ExternalAgents @Inject constructor(
     private val terminals: TerminalStarter = LinuxTerminalStarter(linux)
     private val media: ExternalMediaSink = WorkspaceMediaSink(workspace)
     private val agentFiles = AgentFileResolver(workspace, LinuxPaths(linux.systemRoot, workspace.base, linux.tempRoot))
+    val saved = ExternalSaved(queues, keptRuns, transcripts, agentFiles)
 
     /** [file] from chat [chatId]'s agent as the chat shows it (saved, in the phone's Linux, or on the SSH machine). */
     suspend fun fileView(chatId: String, file: ExternalFile, onPhone: Boolean): ExternalFileView =
@@ -756,8 +757,11 @@ class ExternalAgents @Inject constructor(
     suspend fun transcript(chatId: String): ExternalTranscript? =
         sessions[chatId]?.state?.value?.transcript ?: transcripts.row(chatId)?.let { transcripts.read(chatId, it.transcript) }
 
-    /** Deletes the chat: stops its agent, then its rows (the transcript goes with the conversation) and its copies of Linux files. */
-    suspend fun delete(chatId: String) = sessionLock.withLock {
+    /**
+     * Deletes the chat: stops its agent, then deletes its [rows] with its helper chats' (a chat that was Locus's may
+     * have some; the transcript goes with the conversation), then what is [saved] beside them.
+     */
+    suspend fun delete(chatId: String, rows: suspend () -> Unit = { conversations.deleteTree(chatId) }) = sessionLock.withLock {
         // Under the sessions' lock: an [open] of this chat (its screen, a notification's tap) can't make a session for it
         // mid-delete and start its agent again.
         leaving.remove(chatId)?.cancel()
@@ -765,13 +769,11 @@ class ExternalAgents @Inject constructor(
         val session = sessions.remove(chatId)
         opened.value = sessions.toMap()
         session?.dispose() ?: kept.stop(chatId, launcher)
-        queues.save(chatId, emptyList())
         keptRuns.save(chatId, 0, null)
         runs.busy(chatId, false)
-        conversations.delete(chatId)
-        transcripts.forget(chatId) { agentFiles.forget(chatId) }
+        rows()
+        saved.forget(listOf(chatId))
     }
-
 
     /** Why [projectId]'s "before a command" rules refuse [line], as they would Locus's own run_command; null when none does. */
     private suspend fun commandBlock(projectId: String?, line: String): String? {

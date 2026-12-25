@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -85,8 +86,8 @@ class AgentsViewModel @Inject constructor(
     private val external: ExternalAgents,
     projects: ProjectRepository,
     private val settings: SettingsRepository,
-    /** Copies waiting in cache/exports for the app they were shared to (#683), a chat's cleared when it goes, unless young (#713). */
-    private val shareCopies: dev.locus.core.data.export.ShareCopies? = null,
+    /** Deletes a chat as the chat list does, with everything kept beside it, also when this screen closes meanwhile. */
+    private val deletes: dev.locus.feature.chat.StagedChatDeletes,
 ) : ViewModel() {
     val state: StateFlow<AgentsUiState> = combine(
         combine(external.agents, external.statuses, combine(external.quotas.states, external.machines.states, ::Pair), ::Triple),
@@ -282,12 +283,15 @@ class AgentsViewModel @Inject constructor(
         viewModelScope.launch { createdOrNull(::refuse) { external.openSession(asked.agentId, asked.projectId, null, info.sessionId, info.title) }?.let(open) }
     }
 
+    /** Deletes [chatId]; if it couldn't be deleted, the chat stays and [deleteFailed] says so. */
     fun delete(chatId: String) {
-        viewModelScope.launch {
-            external.delete(chatId)
-            // Its backup choice too (#850), as the chat list's delete drops it.
-            settings.forgetChatBackupUse(listOf(chatId))
-            shareCopies?.forget(listOf(chatId))
-        }
+        val going = deletes.deleteDetached(listOf(chatId))
+        viewModelScope.launch { if (going.await() == 0) _deleteFailed.trySend(Unit) }
     }
+
+    /** Kept until the screen reads it, so a failure while it was away (a rotation) is still said. */
+    private val _deleteFailed = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+
+    /** A [delete] that failed: the chat is still there, and the screen says so as the chat list does. */
+    val deleteFailed: kotlinx.coroutines.flow.Flow<Unit> = _deleteFailed.receiveAsFlow()
 }

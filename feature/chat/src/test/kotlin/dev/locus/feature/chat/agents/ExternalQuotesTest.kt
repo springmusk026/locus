@@ -45,7 +45,7 @@ class ExternalQuotesTest {
     private fun TestScope.vm(g: TestGraph, chatId: String, quotes: QuoteDrafts): ExternalChatViewModel {
         val drafts = ChatDrafts(dir = null)
         val lock = AppLock.forTest(g.settingsRepository, DeviceSecurity { true }, backgroundScope)
-        val deleter = ChatDeleter(g.conversations, g.runner, g.browser, drafts, g.externalAgents, lock)
+        val deleter = ChatDeleter(g.conversations, g.runner, g.browser, drafts, g.externalAgents, lock, io = g.io)
         val deletes = StagedChatDeletes(backgroundScope, g.conversations, g.runner, deleter, drafts, g.externalAgents)
         val attachments = AgentAttachments(g.workspace, { _, _ -> "" }, { emptyList() })
         return host.add(

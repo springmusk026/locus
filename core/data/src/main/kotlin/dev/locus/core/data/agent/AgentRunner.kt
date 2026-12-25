@@ -1772,7 +1772,7 @@ class AgentRunner @Inject constructor(
         // Nor a report the stopped run's end would keep ([keepHelperReports]): none is left to take, and one being stored is waited for.
         subagents.engine.takeUncollected(conversationId)
         // Nor one saved for after a restart (#852).
-        helperReports.dropChat(conversationId)
+        helperReports.forget(listOf(conversationId))
         briefHold(conversationId)?.let { hold -> kotlinx.coroutines.withTimeoutOrNull(FORGET_WAIT_MS) { hold.join() } }
         deferred.drop(conversationId)
         folders.remove(conversationId)
@@ -1780,6 +1780,16 @@ class AgentRunner @Inject constructor(
         lastFailures.remove(conversationId)
         // A run still holding the slot (a scheduled one, until its step boundary) keeps its state until it ends.
         synchronized(slotLock) { if (!jobs.containsKey(conversationId)) _states.update { it - conversationId } }
+    }
+
+    /**
+     * The files kept here for chats [ids], whose rows are gone, go: queued messages, a parked approval, helpers'
+     * reports. Stops nothing ([forget] did that). False when one couldn't be deleted. Deletes files on the caller's thread.
+     */
+    suspend fun forgetSaved(ids: Collection<String>): Boolean {
+        val reports = helperReports.forget(ids)
+        val parked = parkedRuns.forget(ids)
+        return queue.forget(ids) && parked && reports
     }
 
     /** The running part of each chat's scheduled or triggered run ([deletable]): what deleting the chat stops. */

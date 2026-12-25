@@ -50,7 +50,7 @@ class ExternalChatDeleteTest {
         val drafts = ChatDrafts(dir = null)
         val lock = AppLock.forTest(g.settingsRepository, DeviceSecurity { true }, backgroundScope)
         val copies = ShareCopies.withoutVault(temp.newFolder("cache"))
-        val deleter = ChatDeleter(g.conversations, g.runner, g.browser, drafts, g.externalAgents, lock, copies)
+        val deleter = ChatDeleter(g.conversations, g.runner, g.browser, drafts, g.externalAgents, lock, copies, io = g.io)
         val deletes = StagedChatDeletes(backgroundScope, g.conversations, g.runner, deleter, drafts, g.externalAgents)
         val id = g.externalAgents.create("claude-acp", projectId = null, hostId = null)
         // A share copy older than the grace period (a younger one is kept for the app reading it), a lock entry and a draft.

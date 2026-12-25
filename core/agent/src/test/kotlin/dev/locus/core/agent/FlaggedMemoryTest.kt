@@ -239,4 +239,24 @@ class FlaggedMemoryTest {
         assertEquals(ApprovalDecision.AUTO_ALLOWED, store.audit.single { it.toolName == "email_send" }.decision)
         assertTrue(Taint.sourcesIn(store.messages).isEmpty())
     }
+
+    // ---- A damaged record -----------------------------------------------------------------------
+
+    @Test
+    fun `when the record of where notes came from can't be read, they count as from outside until the user edits them`() = runTest {
+        saveFlagged()
+        home.saveMemory("plain", "Metric units", "Uses metric units.", by = MemoryAuthor.USER)
+        val record = java.io.File(home.memoryDir, ".provenance.json")
+        record.writeText(record.readText().dropLast(20))
+
+        suspend fun marked(name: String) = UntrustedContent.isMarked(tool("memory_read").execute(topic(name)).content)
+        assertTrue(marked("invoices") && marked("plain"))
+        assertTrue(MemoryTrust.INDEX_NOTE in home.globalMemory.promptIndex())
+
+        // A save starts a new record: the note it wrote is known again, the others still aren't.
+        home.saveMemory("plain", "Metric units", "Uses metric units.", by = MemoryAuthor.USER)
+        assertFalse(marked("plain"))
+        assertTrue(marked("invoices") && marked("coffee"))
+        assertEquals("a memory note from ${MemoryTrust.UNKNOWN_ORIGIN}", Taint.sourceName("memory_read", tool("memory_read").execute(topic("coffee")).content))
+    }
 }
