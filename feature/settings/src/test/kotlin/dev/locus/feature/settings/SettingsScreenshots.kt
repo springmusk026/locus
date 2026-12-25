@@ -241,6 +241,12 @@ class SettingsScreenshots : ScreenshotTest() {
         SettingsScreenHost(populated, SettingsDestination.Ssh)
     }
 
+    /** Another address for a saved machine: its host key is asked for again. */
+    @Test
+    fun sshOtherAddress() = snapAfter("settings-ssh-other-address", listOf(Step.Tap("homelab"), Step.Type("192.168.1.77", index = 1)), heightDp = 1400) {
+        SettingsScreenHost(populated, SettingsDestination.Ssh)
+    }
+
     // ---- Pages with their own view models: their stateless content
 
     private val logins = listOf(
@@ -251,36 +257,49 @@ class SettingsScreenshots : ScreenshotTest() {
 
     @Test
     fun savedLogins() = snap("settings-saved-logins") {
-        SavedLoginsSettings(SavedLoginsState(loading = false, logins = logins), onBack = {}, onSave = { _, _ -> }, onDelete = {})
+        SavedLoginsSettings(SavedLoginsState(loading = false, logins = logins), onBack = {}, onSave = { _, _ -> }, onDelete = { _, _ -> })
     }
 
     @Test
     fun savedLoginsLoading() = snap("settings-saved-logins-loading") {
-        SavedLoginsSettings(SavedLoginsState(), onBack = {}, onSave = { _, _ -> }, onDelete = {})
+        SavedLoginsSettings(SavedLoginsState(), onBack = {}, onSave = { _, _ -> }, onDelete = { _, _ -> })
     }
 
     @Test
     fun savedLoginsEmpty() = snap("settings-saved-logins-empty") {
-        SavedLoginsSettings(SavedLoginsState(loading = false), onBack = {}, onSave = { _, _ -> }, onDelete = {})
+        SavedLoginsSettings(SavedLoginsState(loading = false), onBack = {}, onSave = { _, _ -> }, onDelete = { _, _ -> })
     }
 
     @Test
     fun savedLoginsLocked() = snap("settings-saved-logins-locked") {
-        SavedLoginsSettings(SavedLoginsState(loading = false, problem = UiText.Res(R.string.settings_logins_problem, "Saved keys aren't open.")), onBack = {}, onSave = { _, _ -> }, onDelete = {})
+        SavedLoginsSettings(SavedLoginsState(loading = false, problem = UiText.Res(R.string.settings_logins_problem, "Saved keys aren't open.")), onBack = {}, onSave = { _, _ -> }, onDelete = { _, _ -> })
     }
 
     @Test
     fun savedLoginAdd() = snap("settings-saved-login-add", heightDp = 1000) {
         SavedLoginsSettings(
-            SavedLoginsState(loading = false, logins = logins), onBack = {}, onSave = { _, _ -> }, onDelete = {},
+            SavedLoginsState(loading = false, logins = logins), onBack = {}, onSave = { _, _ -> }, onDelete = { _, _ -> },
             initialEditing = dev.locus.core.model.SiteLogin("new", "", "", ""),
         )
     }
 
     @Test
     fun savedLoginEdit() = snap("settings-saved-login-edit", heightDp = 1000) {
-        SavedLoginsSettings(SavedLoginsState(loading = false, logins = logins), onBack = {}, onSave = { _, _ -> }, onDelete = {}, initialEditing = logins.first())
+        SavedLoginsSettings(SavedLoginsState(loading = false, logins = logins), onBack = {}, onSave = { _, _ -> }, onDelete = { _, _ -> }, initialEditing = logins.first())
     }
+
+    /** A login for a site that has one: the editor names it, and Save asks. */
+    @Test
+    fun savedLoginReplaces() = snap("settings-saved-login-replaces", heightDp = 1000) { replacing() }
+
+    @Test
+    fun savedLoginReplaceConfirm() = snapAfter("settings-saved-login-replace-confirm", listOf(Step.Tap("Save")), heightDp = 1000) { replacing() }
+
+    @androidx.compose.runtime.Composable
+    private fun replacing() = SavedLoginsSettings(
+        SavedLoginsState(loading = false, logins = logins), onBack = {}, onSave = { _, _ -> }, onDelete = { _, _ -> },
+        initialEditing = logins.first().copy(id = "new", username = "alice-work", password = "x-test-only"),
+    )
 
     @Test
     fun network() = snap("settings-network", heightDp = 1000) {
@@ -1125,6 +1144,11 @@ class SettingsScreenshots : ScreenshotTest() {
 
     @Test fun modelsEditOpenRouter() = snapAfter("settings-models-edit-openrouter", listOf(Step.Tap("OpenRouter")), heightDp = 1800, variants = fieldVariants) { SettingsScreenHost(populated, SettingsDestination.Models) }
 
+    /** An address on another server than the provider's, plain http on the internet: the note, and Load models. */
+    @Test fun modelsEditAddress() = snapAfter(
+        "settings-models-edit-address", listOf(Step.Tap("OpenRouter"), Step.Type("http://models.example.com/v1", index = 1)), heightDp = 1800, variants = fieldVariants,
+    ) { SettingsScreenHost(populated, SettingsDestination.Models) }
+
     /** Remove on a provider with no key says nothing about a key (#553). */
     @Test fun modelsRemoveKeyless() = snapAfter("settings-models-remove-keyless", listOf(Step.Tap("Ollama on the desktop"), Step.Tap("Remove provider")), heightDp = 1600) {
         SettingsScreenHost(populated, SettingsDestination.Models)
@@ -1303,14 +1327,14 @@ private fun SettingsScreenHost(state: SettingsUiState, page: SettingsDestination
     onBack = {},
     initialPage = page,
     onOpenConnectors = {},
-    onSaveProvider = { _, _, _, _ -> },
+    onSaveProvider = { _, _, _, _, _ -> },
     onDeleteProvider = {},
     onSetDefault = {},
     onSetPolicy = { _, _ -> },
     onSaveInstructions = {},
     onProbe = { _, _, _ -> },
-    onSaveSsh = { _, _, _, _ -> },
+    onSaveSsh = { _, _, _, _, _ -> },
     onDeleteSsh = {},
     onModelAction = { _, _ -> },
-    onSetIntegrationKey = { _, _ -> },
+    onSetIntegrationKey = { _, _, _ -> },
 )

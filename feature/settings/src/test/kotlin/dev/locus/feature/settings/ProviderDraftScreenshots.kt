@@ -35,7 +35,7 @@ class ProviderDraftScreenshots : ScreenshotTest() {
     )
 
     private fun sheet(row: ProviderDraftRow, key: String = "") = @androidx.compose.runtime.Composable {
-        ProviderDraftSheet(row, onTest = { _, _, _ -> }, onApprove = {}, onDiscard = {}, onDismiss = {}, initialKey = key)
+        ProviderDraftSheet(row, onTest = { _, _, _ -> }, onApprove = { _, _ -> }, onDiscard = {}, onDismiss = {}, initialKey = key)
     }
 
     @Test fun reviewKnownHost() = snap("provider-draft-review-known", heightDp = 2000, variants = variants, content = sheet(ProviderDraftRow(groq, knownHost = true), key = "gsk_example"))
@@ -60,7 +60,7 @@ class ProviderDraftScreenshots : ScreenshotTest() {
     @Test
     fun reviewTestPassed() = snap("provider-draft-review-tested", heightDp = 2000, variants = variants) {
         ProviderDraftSheet(
-            ProviderDraftRow(groq, knownHost = true), onTest = { _, _, _ -> }, onApprove = {}, onDiscard = {}, onDismiss = {}, initialKey = "gsk_example",
+            ProviderDraftRow(groq, knownHost = true), onTest = { _, _, _ -> }, onApprove = { _, _ -> }, onDiscard = {}, onDismiss = {}, initialKey = "gsk_example",
             initialCheck = DraftCheck.Passed(List(23) { dev.locus.core.llm.RemoteModel(if (it == 0) "llama-3.3-70b-versatile" else "model-$it") }),
         )
     }
@@ -75,8 +75,8 @@ class ProviderDraftScreenshots : ScreenshotTest() {
         )
         SettingsScreen(
             state = state, onBack = {}, initialPage = SettingsDestination.Models, onOpenConnectors = {},
-            onSaveProvider = { _, _, _, _ -> }, onDeleteProvider = {}, onSetDefault = {}, onSetPolicy = { _, _ -> }, onSaveInstructions = {},
-            onProbe = { _, _, _ -> }, onSaveSsh = { _, _, _, _ -> }, onDeleteSsh = {}, onModelAction = { _, _ -> }, onSetIntegrationKey = { _, _ -> },
+            onSaveProvider = { _, _, _, _, _ -> }, onDeleteProvider = {}, onSetDefault = {}, onSetPolicy = { _, _ -> }, onSaveInstructions = {},
+            onProbe = { _, _, _ -> }, onSaveSsh = { _, _, _, _, _ -> }, onDeleteSsh = {}, onModelAction = { _, _ -> }, onSetIntegrationKey = { _, _, _ -> },
         )
     }
 
@@ -90,8 +90,8 @@ class ProviderDraftScreenshots : ScreenshotTest() {
         )
         SettingsScreen(
             state = state, onBack = {}, initialPage = null, onOpenConnectors = {},
-            onSaveProvider = { _, _, _, _ -> }, onDeleteProvider = {}, onSetDefault = {}, onSetPolicy = { _, _ -> }, onSaveInstructions = {},
-            onProbe = { _, _, _ -> }, onSaveSsh = { _, _, _, _ -> }, onDeleteSsh = {}, onModelAction = { _, _ -> }, onSetIntegrationKey = { _, _ -> },
+            onSaveProvider = { _, _, _, _, _ -> }, onDeleteProvider = {}, onSetDefault = {}, onSetPolicy = { _, _ -> }, onSaveInstructions = {},
+            onProbe = { _, _, _ -> }, onSaveSsh = { _, _, _, _, _ -> }, onDeleteSsh = {}, onModelAction = { _, _ -> }, onSetIntegrationKey = { _, _, _ -> },
         )
     }
 }

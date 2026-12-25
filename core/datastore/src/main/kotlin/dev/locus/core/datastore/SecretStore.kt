@@ -56,18 +56,22 @@ class SecretStore @Inject constructor(
     suspend fun unavailableReason(): String? =
         runCatching { openVault() }.getOrElse { VaultState.Unavailable(it.toString()) }.userMessage()
 
-    private suspend fun ready() {
+    /**
+     * Opens the vault or throws [VaultUnavailableException]. A save that writes settings and a secret calls it first, so
+     * a closed vault stops it before anything is written.
+     */
+    suspend fun requireOpen() {
         val state = openVault()
         if (state != VaultState.Ready) throw VaultUnavailableException(state.userMessage() ?: "Saved keys aren't open")
     }
 
     suspend fun get(name: String): String? {
-        ready()
+        requireOpen()
         return store.data.first()[name]
     }
 
     suspend fun put(name: String, value: String?) {
-        ready()
+        requireOpen()
         store.updateData { current ->
             if (value.isNullOrEmpty()) current - name else current + (name to value)
         }
@@ -120,7 +124,7 @@ class SecretStore @Inject constructor(
 
     /** Every entry whose name starts with [prefix], for the stores that keep several records in the vault (site logins). */
     suspend fun entries(prefix: String): Map<String, String> {
-        ready()
+        requireOpen()
         return store.data.first().filterKeys { it.startsWith(prefix) }
     }
 
@@ -155,7 +159,7 @@ class SecretStore @Inject constructor(
      * (Settings → Backup). The values go straight into the password-encrypted stream, never to disk.
      */
     suspend fun exportAll(): Map<String, String> {
-        ready()
+        requireOpen()
         return store.data.first()
     }
 

@@ -999,4 +999,5 @@
     <string name="ui_speech_refused">O serviço de voz recusou a solicitação. Confira o endereço, o modelo e o nome da voz.</string>
     <string name="ui_usage_title">Uso e limites</string>
     <string name="ui_usage_hint">Saldos, limites de taxa e planos dos agentes de código</string>
+    <string name="ui_cleartext_note">Conexão sem criptografia para um endereço público: qualquer pessoa no caminho poderia ler ou alterar o que é enviado, incluindo chaves. Use https://.</string>
 </resources>

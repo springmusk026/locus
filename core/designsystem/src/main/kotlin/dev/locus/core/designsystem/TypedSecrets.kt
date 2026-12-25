@@ -6,7 +6,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -20,6 +22,9 @@ import androidx.lifecycle.ViewModelStoreOwner
  */
 internal class TypedSecrets : ViewModel() {
     val values = mutableStateMapOf<String, String>()
+
+    /** Whole drafts that hold typed secrets ([rememberTypedDraft]). */
+    val drafts = HashMap<String, Any>()
 }
 
 /**
@@ -28,19 +33,45 @@ internal class TypedSecrets : ViewModel() {
  */
 @Composable
 fun rememberTypedSecret(key: String, initial: String = ""): MutableState<String> {
-    val activity = LocalActivity.current
-    // The activity's store: kept across a configuration change. Previews and renders with no activity, or one not
-    // created yet (no store to ask): an ordinary remembered field.
-    val owner = activity as? ViewModelStoreOwner
-    val parked = LocalContentParked.current
-    val holder = remember(owner) { owner?.let { runCatching { ViewModelProvider(it)[TypedSecrets::class.java] }.getOrNull() } }
-        ?: return remember(key) { mutableStateOf(initial) }
-    DisposableEffect(holder, key) {
-        // Nothing is written until something is typed: [SecretState] reads [initial] until then.
-        // Left for good (closed, saved, navigated away) rather than recreated or set aside by the app lock: forget it.
-        onDispose { if (activity?.isChangingConfigurations != true && !parked()) holder.values.remove(key) }
-    }
+    val holder = typedSecrets() ?: return remember(key) { mutableStateOf(initial) }
+    // Nothing is written until something is typed: [SecretState] reads [initial] until then.
+    ForgetWhenLeft(holder, key) { holder.values.remove(key) }
     return remember(holder, key) { SecretState(holder, key, initial) }
+}
+
+/**
+ * A form's draft object under [key], kept as [rememberTypedSecret] keeps a field: for a draft with secrets among its
+ * values (extra header values, a proxy's password), which can't go into saved state either.
+ */
+@Composable
+fun <T : Any> rememberTypedDraft(key: String, create: () -> T): T {
+    val holder = typedSecrets() ?: return remember(key) { create() }
+    ForgetWhenLeft(holder, key) { holder.drafts.remove(key) }
+    // A key names one form, so what's under it is always that form's draft.
+    @Suppress("UNCHECKED_CAST")
+    return remember(holder, key) { holder.drafts.getOrPut(key, create) as T }
+}
+
+/**
+ * The activity's store: kept across a configuration change. Null in previews and renders with no activity, or one not
+ * created yet (no store to ask): then a field is an ordinary remembered one.
+ */
+@Composable
+private fun typedSecrets(): TypedSecrets? {
+    val owner = LocalActivity.current as? ViewModelStoreOwner
+    return remember(owner) { owner?.let { runCatching { ViewModelProvider(it)[TypedSecrets::class.java] }.getOrNull() } }
+}
+
+/** Runs [forget] when the form is left for good (closed, saved, navigated away) rather than recreated or set aside by the app lock. */
+@Composable
+private fun ForgetWhenLeft(holder: TypedSecrets, key: String, forget: () -> Unit) {
+    val activity = LocalActivity.current
+    val parked = LocalContentParked.current
+    val current by rememberUpdatedState(forget)
+    DisposableEffect(holder, key) {
+        val mine = current
+        onDispose { if (activity?.isChangingConfigurations != true && !parked()) mine() }
+    }
 }
 
 private class SecretState(private val holder: TypedSecrets, private val key: String, private val initial: String) : MutableState<String> {

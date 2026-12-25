@@ -44,8 +44,8 @@ class RetirementScreenshots : ScreenshotTest() {
         SettingsScreen(
             state = state(now),
             onBack = {}, initialPage = page, onOpenConnectors = {},
-            onSaveProvider = { _, _, _, _ -> }, onDeleteProvider = {}, onSetDefault = {}, onSetPolicy = { _, _ -> }, onSaveInstructions = {},
-            onProbe = { _, _, _ -> }, onSaveSsh = { _, _, _, _ -> }, onDeleteSsh = {}, onModelAction = { _, _ -> }, onSetIntegrationKey = { _, _ -> },
+            onSaveProvider = { _, _, _, _, _ -> }, onDeleteProvider = {}, onSetDefault = {}, onSetPolicy = { _, _ -> }, onSaveInstructions = {},
+            onProbe = { _, _, _ -> }, onSaveSsh = { _, _, _, _, _ -> }, onDeleteSsh = {}, onModelAction = { _, _ -> }, onSetIntegrationKey = { _, _, _ -> },
         )
     }
 

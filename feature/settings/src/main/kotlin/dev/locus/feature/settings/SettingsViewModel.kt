@@ -17,6 +17,8 @@ import dev.locus.core.data.mcp.McpPreference
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
 import dev.locus.core.ui.TelegramActions
+import dev.locus.core.ui.failureOf
+import dev.locus.core.designsystem.UiText
 import dev.locus.core.ui.integrationRows
 import dev.locus.core.ondevice.ModelState
 import dev.locus.core.ondevice.OnDeviceModel
@@ -193,10 +195,10 @@ class SettingsViewModel @Inject constructor(
 
     /**
      * Approve in the review sheet: the only path from a draft to a provider. The provider is saved and sealed as
-     * the editor saves one the user added; a draft gone meanwhile saves nothing.
+     * the editor saves one the user added; a draft gone meanwhile saves nothing. [onDone] gets null, or why it wasn't saved.
      */
-    fun approveDraft(approval: DraftApproval) = viewModelScope.launch {
-        settings.approveProviderDraft(approval.draftId, approval.provider, approval.key, approval.headers, approval.fields)
+    fun approveDraft(approval: DraftApproval, onDone: (UiText?) -> Unit = {}) = viewModelScope.launch {
+        onDone(failureOf(SaveFailed) { settings.approveProviderDraft(approval.draftId, approval.provider, approval.key, approval.headers, approval.fields) })
     }
 
     fun discardDraft(id: String) = viewModelScope.launch { settings.discardProviderDraft(id) }
@@ -262,7 +264,10 @@ class SettingsViewModel @Inject constructor(
         if (settings.current().providers.none { it.id == providerId }) runCatching { chatGpt.forget(providerId) }
     }
 
-    fun setIntegrationKey(integration: Integration, key: String?) = viewModelScope.launch { settings.setIntegrationKey(integration.secret, key) }
+    /** Saves [key] (null removes it); [onDone] gets null, or why it wasn't saved. */
+    fun setIntegrationKey(integration: Integration, key: String?, onDone: (UiText?) -> Unit = {}) = viewModelScope.launch {
+        onDone(failureOf(SaveFailed) { settings.setIntegrationKey(integration.secret, key) })
+    }
 
     fun listModels(config: ProviderConfig, key: String?, onResult: (Result<List<dev.locus.core.llm.RemoteModel>>) -> Unit) = viewModelScope.launch {
         onResult(runCatching { settings.listModels(config, key?.takeIf { it.isNotBlank() }) })
@@ -370,9 +375,12 @@ class SettingsViewModel @Inject constructor(
         backupKeys: String? = null,
         /** After the save, check the provider with a request that costs nothing and report it on [providerChecks] (#553). */
         check: Boolean = false,
+        /** Called once it's saved (before the check) with null, or with why it wasn't. */
+        onDone: (UiText?) -> Unit = {},
     ) = viewModelScope.launch {
-        settings.saveProvider(config, apiKey, network, backupKeys)
-        if (!check) return@launch
+        val problem = failureOf(SaveFailed) { settings.saveProvider(config, apiKey, network, backupKeys) }
+        onDone(problem)
+        if (problem != null || !check) return@launch
         // The saved config: what the check sends to is what was just stored, with its saved key.
         val saved = settings.current().providers.firstOrNull { it.id == config.id } ?: config
         val result = if (!ProviderCheck.checks(saved)) {
@@ -409,7 +417,16 @@ class SettingsViewModel @Inject constructor(
     /** The backup models, in order. */
     fun setFallbackModels(models: List<dev.locus.core.model.ModelRef>) = viewModelScope.launch { settings.setFallbackModels(models) }
 
-    fun deleteProvider(id: String) = viewModelScope.launch { settings.deleteProvider(id) }
+    fun deleteProvider(id: String) = viewModelScope.launch { reportFailure { settings.deleteProvider(id) } }
+
+    private val removeFailures = kotlinx.coroutines.channels.Channel<UiText>(kotlinx.coroutines.channels.Channel.BUFFERED)
+
+    /** Why a provider or a machine couldn't be removed, once each, for the screen's message: its editor is closed by then. */
+    val failedRemovals: kotlinx.coroutines.flow.Flow<UiText> = removeFailures.receiveAsFlow()
+
+    private suspend fun reportFailure(remove: suspend () -> Unit) {
+        failureOf(UiText.Res(R.string.settings_remove_failed), remove)?.let { removeFailures.send(it) }
+    }
 
     /**
      * The effort offer's tap: provider [id] moves from the old "high" to the model's own effort for new chats;
@@ -459,13 +476,13 @@ class SettingsViewModel @Inject constructor(
         onResult(runCatching { ssh.probeFingerprint(host, port) })
     }
 
-    fun saveSshHost(host: SshHost, password: String?, privateKey: String?, passphrase: String?) = viewModelScope.launch {
-        try {
-            settings.saveSshHost(host, password, privateKey, passphrase)
-        } catch (_: dev.locus.core.linux.EngineInputException) {
-            // An alias another machine has: the editor says so and doesn't offer Save, so there's nothing more to show.
-        }
+    /** [onDone] gets null once it's saved, or why it wasn't (an alias another machine has, a closed vault). */
+    fun saveSshHost(host: SshHost, password: String?, privateKey: String?, passphrase: String?, onDone: (UiText?) -> Unit = {}) = viewModelScope.launch {
+        onDone(failureOf(SaveFailed) { settings.saveSshHost(host, password, privateKey, passphrase) })
     }
 
-    fun deleteSshHost(id: String) = viewModelScope.launch { settings.deleteSshHost(id) }
+    fun deleteSshHost(id: String) = viewModelScope.launch { reportFailure { settings.deleteSshHost(id) } }
 }
+
+/** What a save that failed says when the error has no words of its own. */
+private val SaveFailed = UiText.Res(R.string.settings_save_failed)

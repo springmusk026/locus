@@ -79,6 +79,12 @@ import dev.locus.core.model.ProviderPreset
 import dev.locus.core.model.ProviderPresets
 import dev.locus.core.model.AzureForm
 import dev.locus.core.ui.AzureFields
+import dev.locus.core.ui.CleartextNote
+import dev.locus.core.designsystem.rememberTypedDraft
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import dev.locus.core.ui.CloudCredentialFields
 import dev.locus.core.ui.CloudFields
 import dev.locus.core.model.CloudForm
@@ -103,7 +109,7 @@ import dev.locus.core.designsystem.RadioRow
 internal fun ModelsSettings(
     state: SettingsUiState,
     onBack: () -> Unit,
-    onSaveProvider: (ProviderConfig, String?, NetworkSecretEdits, String?) -> Unit,
+    onSaveProvider: (ProviderConfig, String?, NetworkSecretEdits, String?, SaveResult) -> Unit,
     onDeleteProvider: (String) -> Unit,
     onSetDefault: (String) -> Unit,
     onModelAction: (String, String) -> Unit,
@@ -112,7 +118,7 @@ internal fun ModelsSettings(
     onSetModelCatalog: (Boolean) -> Unit = {},
     onSetFallbacks: (List<ModelRef>) -> Unit = {},
     onOpenOnDeviceModels: () -> Unit = {},
-    onApproveDraft: (DraftApproval) -> Unit = {},
+    onApproveDraft: (DraftApproval, SaveResult) -> Unit = { _, _ -> },
     onDiscardDraft: (String) -> Unit = {},
     /** A draft to open at once (the chat card's Review); [onDraftOpened] clears the request. */
     openDraft: String? = null,
@@ -316,7 +322,7 @@ internal fun ModelsSettings(
             if (row == null) LaunchedEffect(e.id) { editing = null } else ProviderDraftSheet(
                 row = row,
                 onTest = onListModels,
-                onApprove = { approval -> onApproveDraft(approval); editing = null },
+                onApprove = { approval, done -> onApproveDraft(approval) { problem -> if (problem == null) editing = null else done(problem) } },
                 onDiscard = { onDiscardDraft(row.draft.id); editing = null },
                 onDismiss = { editing = null },
             )
@@ -341,11 +347,11 @@ internal fun ModelsSettings(
             networkDefaults = state.network,
             networkSecrets = state.networkSecrets,
             connectionTest = ConnectionTestUi(connectionTests.of(e.config.id), connectionTests.offline) { connectionTestActions.run(e.config.id) },
-            onSave = { config, key, network, backupKeys ->
+            onSave = { config, key, network, backupKeys, done ->
                 // A test result was for the settings and key before this save.
                 connectionTestActions.clear(config.id)
-                onSaveProvider(config, key, network, backupKeys)
-                editing = null
+                // Open until it's saved, so nothing typed is lost when it can't be.
+                onSaveProvider(config, key, network, backupKeys) { problem -> if (problem == null) editing = null else done(problem) }
             },
             onDelete = {
                 connectionTestActions.clear(e.config.id)
@@ -516,7 +522,7 @@ private fun ProviderEditor(
     networkDefaults: NetworkDefaults,
     networkSecrets: SavedNetworkSecrets,
     connectionTest: ConnectionTestUi,
-    onSave: (ProviderConfig, String?, NetworkSecretEdits, String?) -> Unit,
+    onSave: (ProviderConfig, String?, NetworkSecretEdits, String?, SaveResult) -> Unit,
     onDelete: () -> Unit,
     onMakeDefault: () -> Unit,
     onDismiss: () -> Unit,
@@ -537,7 +543,9 @@ private fun ProviderEditor(
     var longestReply by rememberSaveable { mutableStateOf(initial.longestReply?.toString().orEmpty()) }
     val replyProblem = longestReplyProblem(longestReply, contextWindow)
     var confirmDelete by remember { mutableStateOf(false) }
-    val network = remember(initial.id) { NetworkDraft(initial.network) }
+    // Header values and proxy passwords are typed into it, so it's kept as they are: in memory, through a rotation.
+    val network = rememberTypedDraft("provider-network:${initial.id}") { NetworkDraft(initial.network) }
+    var saveError by remember { mutableStateOf<UiText?>(null) }
     var editingNetwork by remember { mutableStateOf(false) }
     var editingFields by remember { mutableStateOf(false) }
     var browsing by remember { mutableStateOf(false) }
@@ -598,11 +606,13 @@ private fun ProviderEditor(
             val newKey = key.takeIf { it.isNotBlank() }
             // Null keeps the saved backup keys; empty removes them.
             val newBackups = backupKeys.takeIf { it.isNotBlank() } ?: "".takeIf { clearBackupKeys }
+            saveError = null
+            val done: SaveResult = { saveError = it }
             if (onDevice) {
-                onSave(config, newKey, NetworkSecretEdits(), null)
+                onSave(config, newKey, NetworkSecretEdits(), null, done)
             } else {
                 val secrets = network.secrets()
-                localNetwork.run(config.baseUrl) { onSave(config, newKey, secrets, newBackups) }
+                localNetwork.run(config.baseUrl) { onSave(config, newKey, secrets, newBackups, done) }
             }
         },
     ) {
@@ -633,7 +643,10 @@ private fun ProviderEditor(
                     }
                     )?.let { { Text(it.asString(), color = Locus.colors.caution) } },
             )
-            if (!signsIn && !azure && cloud == null) LocalNetworkNote(baseUrl, localNetwork)
+            if (!signsIn && !azure && cloud == null) {
+                CleartextNote(baseUrl)
+                LocalNetworkNote(baseUrl, localNetwork)
+            }
             if (initial.requiresKey) {
                 if (cloud != null) {
                     CloudCredentialFields(
@@ -663,12 +676,16 @@ private fun ProviderEditor(
                 }
             }
             // Azure's model is the deployment, typed above: its model list names models, not deployments.
+            // Read here, not when the list is asked for: what's loaded is the address [loadsModelsByItself] looked at.
+            val address = baseUrl
             if (!azure) ModelField(
                 model = model,
                 onModel = { id, window -> contextWindow = windowAfterModel(contextWindow, model, id, window); model = id },
                 canLoad = baseUrl.isNotBlank() && hasCredential,
-                load = { callback -> onListModels(initial.copy(baseUrl = baseUrl.trimEnd('/')), key, callback) },
-                reloadKey = baseUrl + key.length + chatGptSignedIn,
+                load = { callback -> onListModels(initial.copy(baseUrl = address.trimEnd('/')), key, callback) },
+                reloadKey = address + key.length + chatGptSignedIn,
+                auto = loadsModelsByItself(initial, address),
+                beforeLoad = { localNetwork.run(address, it) },
             )
             OutlinedTextField(
                 contextWindow,
@@ -732,6 +749,7 @@ private fun ProviderEditor(
             // Removing the provider is the one destructive action here: full width, outlined in the critical colour.
             CriticalOutlinedButton(stringResource(R.string.settings_models_remove_provider), onClick = { confirmDelete = true })
         }
+        SaveError(saveError)
     }
 
     if (editingNetwork) {
@@ -841,8 +859,8 @@ private fun EffortOfferBanner(
 }
 
 /**
- * Model picker: fetches the provider's models once the address and key are filled in, and offers
- * them as a searchable list. Typing an id by hand still works for providers that don't list.
+ * Model picker: fetches the provider's models once the address and key are filled in ([auto]), or when the user
+ * taps Load models, and offers them as a searchable list. Typing an id by hand still works for providers that don't list.
  */
 @Composable
 internal fun ModelField(
@@ -851,6 +869,10 @@ internal fun ModelField(
     canLoad: Boolean,
     load: ((Result<List<RemoteModel>>) -> Unit) -> Unit,
     reloadKey: Any,
+    /** False while the address is one being typed ([loadsModelsByItself]): then only a tap loads the list. */
+    auto: Boolean = true,
+    /** Runs a tapped load, after asking for what it needs (local network access). */
+    beforeLoad: (() -> Unit) -> Unit = { it() },
 ) {
     var models by remember { mutableStateOf<List<RemoteModel>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -859,16 +881,26 @@ internal fun ModelField(
     // Each fetch gets a number; a slower, older answer (e.g. for a half-typed key) is ignored, so its
     // error can't sit under a list that a later fetch loaded.
     var generation by remember { mutableIntStateOf(0) }
-    LaunchedEffect(reloadKey, canLoad) {
-        if (!canLoad) return@LaunchedEffect
-        kotlinx.coroutines.delay(600) // wait until typing pauses
+    val fetch = {
         val mine = ++generation
         loading = true
         error = null
         load { result ->
             if (mine != generation) return@load
             loading = false
-            result.onSuccess { models = it; error = null }.onFailure { error = UiText.Res(R.string.settings_models_load_failed, it.message?.take(120).toString()) }
+            result.onSuccess { models = it; error = null }.onFailure { error = loadFailure(it) }
+        }
+    }
+    LaunchedEffect(reloadKey, canLoad, auto) {
+        if (!auto) {
+            // Another address or key than the list (or an answer still to come) was for.
+            generation++
+            models = emptyList()
+            loading = false
+            error = null
+        } else if (canLoad) {
+            kotlinx.coroutines.delay(600) // wait until typing pauses
+            fetch()
         }
     }
     val matches = models.filter { model.isBlank() || it.id.contains(model, true) || it.displayName.contains(model, true) }.take(40)
@@ -885,26 +917,52 @@ internal fun ModelField(
             },
             supportingText = error?.let { { Text(it.asString(), color = Locus.colors.critical) } },
         )
-        if (open && matches.isNotEmpty()) {
-            CardGroup {
-                Column(Modifier.heightIn(max = Sizes.inlineScroll).verticalScroll(rememberScrollState())) {
-                    matches.forEach { m ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { onModel(m.id, m.contextWindow); open = false }.padding(horizontal = Spacing.md, vertical = Spacing.sm),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ModelLogo(m.id, size = IconSize.large)
-                            Column(Modifier.weight(1f).padding(start = Spacing.sm)) {
-                                Text(m.displayName, style = LocusType.rowSupporting)
-                                if (m.displayName != m.id) SupportingText(m.id, style = LocusType.mono)
-                            }
-                            m.contextWindow?.let { SupportingText(compactCount(it.toLong()), style = LocusType.mono) }
-                        }
+        if (!auto) {
+            LoadModelsButton(loading, enabled = canLoad && !loading, onClick = { beforeLoad(fetch) })
+        }
+        if (open && matches.isNotEmpty()) ModelMatches(matches, onPick = { onModel(it.id, it.contextWindow); open = false })
+    }
+}
+
+/** Loads the list for an address the user has finished; the note says what the tap sends. */
+@Composable
+private fun LoadModelsButton(loading: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    OutlinedButton(onClick, enabled = enabled, modifier = Modifier.padding(vertical = Spacing.xs)) {
+        Text(stringResource(if (loading) R.string.settings_models_loading else R.string.settings_models_load))
+    }
+    SupportingText(stringResource(R.string.settings_models_load_note))
+}
+
+private fun loadFailure(e: Throwable): UiText =
+    e.message?.takeIf { it.isNotBlank() }?.let { UiText.Res(R.string.settings_models_load_failed, it.take(120)) } ?: UiText.Res(R.string.settings_models_load_failed_unknown)
+
+/** The models that match what's typed in [ModelField]; a tap picks one. */
+@Composable
+private fun ModelMatches(matches: List<RemoteModel>, onPick: (RemoteModel) -> Unit) {
+    CardGroup {
+        Column(Modifier.heightIn(max = Sizes.inlineScroll).verticalScroll(rememberScrollState())) {
+            matches.forEach { m ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onPick(m) }.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ModelLogo(m.id, size = IconSize.large)
+                    Column(Modifier.weight(1f).padding(start = Spacing.sm)) {
+                        Text(m.displayName, style = LocusType.rowSupporting)
+                        if (m.displayName != m.id) SupportingText(m.id, style = LocusType.mono)
                     }
+                    m.contextWindow?.let { SupportingText(compactCount(it.toLong()), style = LocusType.mono) }
                 }
             }
         }
     }
+}
+
+/** Why a save failed, at the end of an editor that stays open for it; nothing when there's no [problem]. */
+@Composable
+internal fun SaveError(problem: UiText?) {
+    if (problem == null) return
+    Text(problem.asString(), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Locus.colors.onCriticalContainer, style = LocusType.supporting)
 }
 
 @Composable
@@ -1032,7 +1090,7 @@ internal fun WifiOnlyRow(modifier: Modifier, onUseMobileData: () -> Unit) {
 @Composable
 private fun DownloadProgress(bytes: Long, total: Long, modifier: Modifier, action: String, onClick: () -> Unit) {
     Column(modifier) {
-        Meter(meterFraction(bytes, total), tone = Tone.Live, contentDescription = stringResource(R.string.settings_models_downloaded))
+        Meter(meterFraction(bytes, total), tone = Tone.Live, contentDescription = stringResource(R.string.settings_models_download_progress))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.settings_models_progress, bytes / 1_000_000, total / 1_000_000), Modifier.weight(1f), style = LocusType.mono)
             TextButton(onClick = onClick) { Text(action) }
@@ -1040,15 +1098,12 @@ private fun DownloadProgress(bytes: Long, total: Long, modifier: Modifier, actio
     }
 }
 
-/** Plain http is fine on a home network; anywhere else it would expose prompts and keys. */
+/** What's wrong with [url] as an address; null when it can be used. Plain http to a public one has its own note ([CleartextNote]). */
 internal fun insecureUrlWarning(url: String): UiText? {
     val uri = runCatching { URI(url) }.getOrNull() ?: return if (url.isBlank()) null else UiText.Res(R.string.settings_models_invalid_url)
     if (uri.scheme == "https") return null
     if (uri.scheme != "http") return UiText.Res(R.string.settings_models_use_http)
-    if (uri.host == null) return UiText.Res(R.string.settings_models_invalid_url)
-    // The same local/public rule as the MCP server form (dev.locus.core.model.LocalNetwork.cleartextWarning).
-    return dev.locus.core.model.LocalNetwork.cleartextWarning(url)
-        ?.let { UiText.Res(R.string.settings_models_unencrypted) }
+    return if (uri.host == null) UiText.Res(R.string.settings_models_invalid_url) else null
 }
 
 /** [LocusIcons.Disclosure] turned to point up ("earlier"); it never mirrors, so up stays up right to left. */

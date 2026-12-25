@@ -62,6 +62,7 @@ import dev.locus.core.ui.descriptionText
 import dev.locus.core.ui.displayName
 import dev.locus.core.ui.keyHelpText
 import dev.locus.core.ui.keyLabelText
+import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
 import dev.locus.core.ui.linkLabelText
 import dev.locus.core.ui.ntfyProblem
@@ -74,7 +75,7 @@ import android.content.res.Resources
 internal fun IntegrationsSettings(
     state: SettingsUiState,
     onBack: () -> Unit,
-    onSetIntegrationKey: (Integration, String?) -> Unit,
+    onSetIntegrationKey: (Integration, String?, SaveResult) -> Unit,
     onOpenConnectors: () -> Unit,
     onUseMcpTemplate: (String) -> Unit = {},
     onSetUseMcp: (String, Boolean) -> Unit = { _, _ -> },
@@ -169,7 +170,7 @@ internal fun IntegrationsSettings(
         IntegrationKeySheet(
             integration,
             hasKey = state.integrations.any { it.first == integration && it.second },
-            onSave = { onSetIntegrationKey(integration, it); keyForId = null },
+            onSave = { key, done -> onSetIntegrationKey(integration, key) { problem -> if (problem == null) keyForId = null else done(problem) } },
             onDismiss = { keyForId = null },
             onUseMcp = officialMcp(integration.id)?.let { t -> { keyForId = null; onUseMcpTemplate(t.id) } },
             mcpFirst = state.mcpFirst[integration.id]?.takeIf { it.both },
@@ -275,7 +276,7 @@ internal fun searchOrderNote(): String =
 private fun IntegrationKeySheet(
     integration: Integration,
     hasKey: Boolean,
-    onSave: (String?) -> Unit,
+    onSave: (String?, SaveResult) -> Unit,
     onDismiss: () -> Unit,
     /** Opens the official MCP server's template; null when there's none to recommend. */
     onUseMcp: (() -> Unit)? = null,
@@ -288,6 +289,7 @@ private fun IntegrationKeySheet(
     // A key: kept across a rotation in memory only, never in saved state (#554).
     var value by dev.locus.core.designsystem.rememberTypedSecret("integration-sheet-key:${integration.id}")
     var confirmRemove by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<UiText?>(null) }
     val problem = if (integration.id == Integrations.ntfy.id) ntfyProblem(value) else null
     LocusSheet(
         // No subtitle: the description below starts with the same words.
@@ -295,7 +297,7 @@ private fun IntegrationKeySheet(
         onDismiss = onDismiss,
         action = stringResource(R.string.settings_integrations_save),
         actionEnabled = value.isNotBlank() && problem == null,
-        onAction = { onSave(value) },
+        onAction = { error = null; onSave(value) { error = it } },
     ) {
         SupportingText(integration.descriptionText(res))
         if (mcpFirst != null) McpFirstCard(integration, mcpFirst, onSetUseMcp)
@@ -312,6 +314,7 @@ private fun IntegrationKeySheet(
             TextButton(onClick = { uriHandler.openUri(integration.signupUrl) }) { Text(integration.linkLabelText(res)) }
             if (hasKey) TextButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.settings_integrations_remove_key), color = Locus.colors.critical) }
         }
+        SaveError(error)
     }
     if (confirmRemove) {
         ConfirmSheet(
@@ -319,7 +322,7 @@ private fun IntegrationKeySheet(
             message = stringResource(R.string.settings_integrations_remove_message, integration.displayName(res)),
             confirmLabel = stringResource(R.string.settings_integrations_remove_confirm),
             tone = Tone.Critical,
-            onConfirm = { confirmRemove = false; onSave(null) },
+            onConfirm = { confirmRemove = false; error = null; onSave(null) { error = it } },
             onDismiss = { confirmRemove = false },
         )
     }

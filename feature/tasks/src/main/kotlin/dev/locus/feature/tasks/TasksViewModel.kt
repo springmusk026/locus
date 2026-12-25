@@ -135,6 +135,8 @@ data class TaskDraft(
     val token: String = "",
     /** Whether an access token is saved for this task already. */
     val hasToken: Boolean = false,
+    /** The ntfy topic [hasToken]'s token was saved with. */
+    val tokenTopic: String = "",
     /** Remove the saved access token. */
     val clearToken: Boolean = false,
     /**
@@ -169,12 +171,15 @@ data class TaskDraft(
 
     val valid: Boolean get() = title.isNotBlank() && prompt.isNotBlank() && problem == null
 
+    /** The saved access token stays: it isn't being removed, and the topic is still on the server it was saved for. */
+    val keepsToken: Boolean get() = hasToken && !clearToken && trigger.sameServer(TaskTrigger(TriggerSource.NTFY, topicUrl = tokenTopic))
+
     /** The access token to save: null keeps the saved one, empty removes it. */
     val tokenToSave: String?
         get() = when {
             mode == StartMode.SCHEDULE || trigger.source != TriggerSource.NTFY -> ""
             token.isNotBlank() -> token.trim()
-            clearToken -> ""
+            hasToken && !keepsToken -> ""
             else -> null
         }
 
@@ -197,6 +202,7 @@ data class TaskDraft(
                 quietFrom = trigger?.quietHours?.let { QuietHours.clock(it.startMinute) } ?: "22:00",
                 quietTo = trigger?.quietHours?.let { QuietHours.clock(it.endMinute) } ?: "07:00",
                 hasToken = hasToken,
+                tokenTopic = trigger?.topicUrl.orEmpty(),
                 firstRunAt = timeOfDay,
                 keepRuns = task.keepRuns,
                 notify = task.notify,
@@ -247,16 +253,17 @@ data class TaskDraft(
  */
 internal object TaskDraftState {
     /** How many values [toList] writes. */
-    const val SIZE = 19
+    const val SIZE = 20
 
-    /** Where [toList] puts the notify mode (the last value). */
+    /** Where [toList] puts the notify mode, and after it the topic the saved token is for. */
     private const val NOTIFY_INDEX = 18
+    private const val TOKEN_TOPIC_INDEX = 19
 
     fun toList(d: TaskDraft): List<Any> = listOf(
         d.title, d.prompt, d.intervalMinutes,
         d.conditions.requiresCharging, d.conditions.unmeteredOnly, d.conditions.batteryNotLow,
         d.mode.name, d.trigger.toJson(), d.apps, d.quietOn, d.quietFrom, d.quietTo,
-        "", d.hasToken, d.clearToken, d.firstRunAt ?: -1, d.readsCalendar, d.keepRuns, d.notify.name,
+        "", d.hasToken, d.clearToken, d.firstRunAt ?: -1, d.readsCalendar, d.keepRuns, d.notify.name, d.tokenTopic,
     )
 
     fun fromList(v: List<Any?>): TaskDraft = TaskDraft(
@@ -277,6 +284,7 @@ internal object TaskDraftState {
         readsCalendar = v[16] as Boolean,
         keepRuns = v[17] as Int,
         notify = TaskNotify.parse(v[NOTIFY_INDEX] as String),
+        tokenTopic = v[TOKEN_TOPIC_INDEX] as String,
     )
 }
 

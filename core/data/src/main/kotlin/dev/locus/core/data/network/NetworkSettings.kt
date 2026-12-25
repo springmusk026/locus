@@ -43,9 +43,8 @@ data class NetworkSecretEdits(
         before?.fieldNames?.filter { it !in after.fieldNames }?.forEach { secrets.put(SecretStore.providerField(providerId, it), null) }
         for ((name, value) in fieldValues) if (name in after.fieldNames) secrets.put(SecretStore.providerField(providerId, name), value)
         val proxyKey = SecretStore.proxyCredentials(providerId)
-        val wantsCredentials = after.proxyMode == ProxyMode.CUSTOM && after.proxy?.hasCredentials == true
         when {
-            !wantsCredentials -> secrets.put(proxyKey, null)
+            !wantsProxyCredentials(after) -> if (before != null && wantsProxyCredentials(before)) secrets.put(proxyKey, null)
             proxyCredentials != null -> secrets.put(
                 proxyKey,
                 proxyCredentials.takeUnless { it.first.isEmpty() && it.second.isEmpty() }?.let { ProviderHttpClients.writeProxyCredentials(it.first, it.second) },
@@ -53,7 +52,14 @@ data class NetworkSecretEdits(
         }
     }
 
+    /** Whether [apply] with the same [before] and [after] writes to the vault, so a save can open it before anything else. */
+    internal fun writesSecrets(before: ProviderNetwork?, after: ProviderNetwork): Boolean =
+        headerValues.isNotEmpty() || fieldValues.isNotEmpty() || proxyCredentials != null ||
+            before != null && (wantsProxyCredentials(before) && !wantsProxyCredentials(after) || (before.headerNames - after.headerNames.toSet()).isNotEmpty() || (before.fieldNames - after.fieldNames.toSet()).isNotEmpty())
+
     companion object {
+        private fun wantsProxyCredentials(network: ProviderNetwork) = network.proxyMode == ProxyMode.CUSTOM && network.proxy?.hasCredentials == true
+
         /** Drops header names that may never be sent, duplicates, and the credential override when unused. */
         fun sanitize(network: ProviderNetwork): ProviderNetwork {
             val names = network.headerNames.map { it.trim() }

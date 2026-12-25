@@ -12,6 +12,7 @@ import dev.locus.core.data.R
 import dev.locus.core.data.updates.UpdateBuild
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.datastore.VaultState
+import dev.locus.core.datastore.VaultUnavailableException
 import dev.locus.core.datastore.userMessage
 import dev.locus.core.linux.EngineText
 import dev.locus.core.llm.AttachmentReader
@@ -198,6 +199,9 @@ data class ProviderProblem(val english: String, val text: EngineText) {
 
 /** The saved-keys messages ([dev.locus.core.datastore.userMessage]) in the app's language; any other as it is. */
 object VaultTexts {
+    /** What [e] says when it is a closed vault's, in the app's language; null for any other error. */
+    fun of(e: Throwable): EngineText? = (e as? VaultUnavailableException)?.message?.let(::text)
+
     fun text(english: String): EngineText = when (english) {
         VaultState.Locked.userMessage() -> EngineText.Res(R.string.data_selftest_vault_locked)
         VaultState.NeedsReset("", permanent = false).userMessage() -> EngineText.Res(R.string.data_vault_needs_reset)

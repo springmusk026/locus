@@ -971,4 +971,5 @@
     <string name="ui_speech_refused">语音服务拒绝了请求。请检查地址、模型和语音名称。</string>
     <string name="ui_usage_title">用量与限额</string>
     <string name="ui_usage_hint">余额、速率限制和编程智能体的套餐</string>
+    <string name="ui_cleartext_note">到公共地址的连接未加密：途中的任何人都能读取或篡改发送的内容，包括密钥。请使用 https://。</string>
 </resources>

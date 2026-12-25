@@ -27,6 +27,8 @@ import dev.locus.core.designsystem.sortedForDisplay
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.ConfirmSheet
+import dev.locus.core.designsystem.R as DesignR
 import dev.locus.core.designsystem.CriticalOutlinedButton
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
@@ -52,6 +54,8 @@ import java.util.UUID
 import javax.inject.Inject
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
+import dev.locus.core.ui.failureOf
+import dev.locus.core.ui.userText
 
 /** What the Saved logins page shows. Secrets are in [logins] only to be edited; the list never shows them. */
 internal data class SavedLoginsState(
@@ -70,27 +74,33 @@ internal class SavedLoginsViewModel @Inject constructor(private val store: SiteL
         viewModelScope.launch { store.changes.collect { reload() } }
     }
 
+    /** Tries the vault again after it couldn't be opened. */
+    fun retry() = viewModelScope.launch { reload() }
+
     private suspend fun reload() {
         _state.value = runCatching { SavedLoginsState(loading = false, logins = store.all().sortedForDisplay { it.title }) }
             .getOrElse {
                 // The vault's own reason, from core, as it gave it.
-                val reason = it.message?.let(UiText::Plain) ?: UiText.Res(R.string.settings_logins_problem_locked)
+                val reason = it.userText(UiText.Res(R.string.settings_logins_problem_locked))
                 SavedLoginsState(loading = false, problem = UiText.Res(R.string.settings_logins_problem, reason))
             }
     }
 
     /** Saves [login]; [onDone] gets null, or what to fix. */
     fun save(login: SiteLogin, onDone: (UiText?) -> Unit) = viewModelScope.launch {
-        onDone(runCatching { store.upsert(login) }.exceptionOrNull()?.let { e -> e.message?.let(UiText::Plain) ?: UiText.Res(R.string.settings_logins_save_failed) })
+        onDone(failureOf(UiText.Res(R.string.settings_logins_save_failed)) { store.upsert(login) })
     }
 
-    fun delete(id: String) = viewModelScope.launch { runCatching { store.delete(id) } }
+    /** Deletes the login; [onDone] gets null, or why it's still there. */
+    fun delete(id: String, onDone: (UiText?) -> Unit) = viewModelScope.launch {
+        onDone(failureOf(UiText.Res(R.string.settings_logins_delete_failed)) { store.delete(id) })
+    }
 }
 
 @Composable
 internal fun SavedLoginsRoute(onBack: () -> Unit, viewModel: SavedLoginsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    SavedLoginsSettings(state, onBack, onSave = viewModel::save, onDelete = viewModel::delete)
+    SavedLoginsSettings(state, onBack, onSave = viewModel::save, onDelete = viewModel::delete, onRetry = { viewModel.retry() })
 }
 
 /**
@@ -102,7 +112,8 @@ internal fun SavedLoginsSettings(
     state: SavedLoginsState,
     onBack: () -> Unit,
     onSave: (SiteLogin, (UiText?) -> Unit) -> Unit,
-    onDelete: (String) -> Unit,
+    onDelete: (String, (UiText?) -> Unit) -> Unit,
+    onRetry: () -> Unit = {},
     /** The login open in the editor at first; for screenshots. */
     initialEditing: SiteLogin? = null,
 ) {
@@ -119,7 +130,13 @@ internal fun SavedLoginsSettings(
     }
 
     SettingsPageScaffold(stringResource(R.string.settings_logins_title), onBack) {
-        state.problem?.let { problem -> item { Banner(problem.asString(), Tone.Critical, NotePadding) } }
+        state.problem?.let { problem ->
+            item {
+                Banner(problem.asString(), Tone.Critical, NotePadding) {
+                    TextButton(onClick = onRetry) { Text(stringResource(DesignR.string.common_retry)) }
+                }
+            }
+        }
         if (state.loading && state.problem == null) item { LoadingState(Modifier.fillParentMaxSize()) }
         if (state.problem == null && !state.loading) {
             item { SectionLabel(stringResource(R.string.settings_logins_section), SectionPadding) }
@@ -152,8 +169,9 @@ internal fun SavedLoginsSettings(
         LoginEditor(
             initial = login,
             isNew = state.logins.none { it.id == login.id },
+            others = state.logins.filter { it.id != login.id },
             onSave = onSave,
-            onDelete = { onDelete(login.id); edit(null) },
+            onDelete = { done -> onDelete(login.id, done) },
             onDone = { edit(null) },
         )
     }
@@ -171,8 +189,10 @@ internal fun loginSubtitle(login: SiteLogin): String = listOfNotNull(
 private fun LoginEditor(
     initial: SiteLogin,
     isNew: Boolean,
+    /** The other saved logins: one for the same site is replaced by this one, after the user confirms. */
+    others: List<SiteLogin>,
     onSave: (SiteLogin, (UiText?) -> Unit) -> Unit,
-    onDelete: () -> Unit,
+    onDelete: ((UiText?) -> Unit) -> Unit,
     onDone: () -> Unit,
 ) {
     var site by rememberSaveable { mutableStateOf(initial.origin) }
@@ -185,7 +205,30 @@ private fun LoginEditor(
     var error by remember { mutableStateOf<UiText?>(null) }
     var saving by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmReplace by remember { mutableStateOf(false) }
     val origin = SiteOrigin.of(site.trim().let { if ("://" in it || it.isEmpty()) it else "https://$it" })
+    val replaced = others.firstOrNull { it.origin == origin }
+    val finish = { problem: UiText? ->
+        saving = false
+        if (problem == null) onDone() else error = problem
+    }
+    val save = {
+        saving = true
+        error = null
+        val saved = initial.copy(
+            origin = origin.orEmpty(),
+            username = username,
+            password = password.ifEmpty { initial.password },
+            totpSecret = when {
+                removeTotp -> null
+                totp.isNotBlank() -> totp
+                else -> initial.totpSecret
+            },
+            label = label,
+            createdAt = if (isNew) System.currentTimeMillis() else initial.createdAt,
+        )
+        onSave(saved, finish)
+    }
 
     LocusSheet(
         title = if (isNew) stringResource(R.string.settings_logins_add) else initial.title,
@@ -193,26 +236,7 @@ private fun LoginEditor(
         onDismiss = onDone,
         action = stringResource(if (saving) R.string.settings_logins_saving else R.string.settings_logins_save),
         actionEnabled = !saving && origin != null && (password.isNotEmpty() || !isNew),
-        onAction = {
-            saving = true
-            error = null
-            val saved = initial.copy(
-                origin = origin.orEmpty(),
-                username = username,
-                password = password.ifEmpty { initial.password },
-                totpSecret = when {
-                    removeTotp -> null
-                    totp.isNotBlank() -> totp
-                    else -> initial.totpSecret
-                },
-                label = label,
-                createdAt = if (isNew) System.currentTimeMillis() else initial.createdAt,
-            )
-            onSave(saved) { problem ->
-                saving = false
-                if (problem == null) onDone() else error = problem
-            }
-        },
+        onAction = { if (replaced != null) confirmReplace = true else save() },
     ) {
         OutlinedTextField(
             site, { site = it.trim(); error = null },
@@ -223,6 +247,7 @@ private fun LoginEditor(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth(),
         )
+        replaced?.let { Banner(stringResource(R.string.settings_logins_replaces, it.title), Tone.Caution) }
         OutlinedTextField(
             username, { username = it },
             label = { Text(stringResource(R.string.settings_logins_username)) },
@@ -260,12 +285,22 @@ private fun LoginEditor(
             if (confirmDelete) {
                 Banner(stringResource(R.string.settings_logins_delete_message, initial.title), Tone.Critical, title = stringResource(R.string.settings_logins_delete_title)) {
                     TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.settings_logins_delete_cancel)) }
-                    TextButton(onClick = onDelete) { Text(stringResource(R.string.settings_logins_delete_confirm), color = Locus.colors.critical) }
+                    TextButton(enabled = !saving, onClick = { saving = true; error = null; onDelete(finish) }) { Text(stringResource(R.string.settings_logins_delete_confirm), color = Locus.colors.critical) }
                 }
             } else {
                 CriticalOutlinedButton(stringResource(R.string.settings_logins_delete_title), onClick = { confirmDelete = true })
             }
         }
+    }
+    if (confirmReplace && replaced != null) {
+        ConfirmSheet(
+            title = stringResource(R.string.settings_logins_replace_title, replaced.title),
+            message = stringResource(R.string.settings_logins_replace_message),
+            confirmLabel = stringResource(R.string.settings_logins_replace_confirm),
+            tone = Tone.Critical,
+            onConfirm = { confirmReplace = false; save() },
+            onDismiss = { confirmReplace = false },
+        )
     }
 }
 

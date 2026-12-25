@@ -60,6 +60,7 @@ import dev.locus.core.designsystem.StatusPill
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.color
 import dev.locus.core.designsystem.onContainer
 import dev.locus.core.designsystem.rememberLocalNetworkGate
@@ -122,7 +123,7 @@ internal fun ProviderDraftListRow(row: ProviderDraftRow, onClick: () -> Unit) {
 internal fun ProviderDraftSheet(
     row: ProviderDraftRow,
     onTest: (ProviderConfig, String?, (Result<List<RemoteModel>>) -> Unit) -> Unit,
-    onApprove: (DraftApproval) -> Unit,
+    onApprove: (DraftApproval, SaveResult) -> Unit,
     onDiscard: () -> Unit,
     onDismiss: () -> Unit,
     /** Renders: the result of a test already run. */
@@ -142,6 +143,7 @@ internal fun ProviderDraftSheet(
     var check by remember(draft.id) { mutableStateOf(initialCheck) }
     var generation by remember(draft.id) { mutableIntStateOf(0) }
     var confirmDiscard by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<UiText?>(null) }
     val localNetwork = rememberLocalNetworkGate()
     // Read here, since the test callback runs outside composition.
     val noAnswer = stringResource(R.string.settings_draft_no_answer)
@@ -172,7 +174,8 @@ internal fun ProviderDraftSheet(
         actionEnabled = ready,
         onAction = {
             val approved = config(java.util.UUID.randomUUID().toString())
-            localNetwork.run(approved.baseUrl) { onApprove(DraftApproval(draft.id, approved, key.trim().takeIf { needsKey && it.isNotEmpty() }, headers, fields)) }
+            saveError = null
+            localNetwork.run(approved.baseUrl) { onApprove(DraftApproval(draft.id, approved, key.trim().takeIf { needsKey && it.isNotEmpty() }, headers, fields)) { saveError = it } }
         },
     ) {
         Destination(host, url ?: baseUrl, known = row.knownHost && !edited, named = draft.userNamedHost && !edited, local = local, unfamiliar = unfamiliar)
@@ -303,6 +306,7 @@ internal fun ProviderDraftSheet(
         if (headers.isNotEmpty()) SupportingText(stringResource(R.string.settings_draft_test_note))
 
         CriticalOutlinedButton(stringResource(R.string.settings_draft_discard), onClick = { confirmDiscard = true })
+        SaveError(saveError)
     }
 
     if (confirmDiscard) {

@@ -7,11 +7,14 @@ import dagger.hilt.components.SingletonComponent
 import dev.locus.core.browser.SiteLogins
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.datastore.SiteLoginCodec
+import dev.locus.core.datastore.VaultState
 import dev.locus.core.model.SiteLogin
 import dev.locus.core.model.SiteOrigin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
@@ -30,7 +33,9 @@ class SiteLoginStore @Inject constructor(private val vault: SecretStore) : SiteL
 
     /** Bumped on every change, so the Saved logins screen reloads. */
     private val version = MutableStateFlow(0)
-    val changes: Flow<Int> = version.asStateFlow()
+
+    /** Emits at once, then on every change and when the vault opens or closes. */
+    val changes: Flow<Int> = combine(version, vault.vaultState.map { it == VaultState.Ready }.distinctUntilChanged()) { v, _ -> v }
 
     var clock: () -> Long = System::currentTimeMillis
 
@@ -68,8 +73,10 @@ class SiteLoginStore @Inject constructor(private val vault: SecretStore) : SiteL
         val totp = login.totpSecret?.trim()?.takeIf { it.isNotEmpty() }
         require(totp == null || dev.locus.core.browser.Totp.valid(totp)) { "That authenticator key can't be read. Paste the setup key (letters A–Z and 2–7) or the otpauth:// link." }
         val clean = login.copy(origin = origin, username = login.username.trim(), totpSecret = totp, label = login.label.trim())
-        all().filter { it.origin == origin && it.id != clean.id }.forEach { vault.put(SecretStore.siteLogin(it.id), null) }
+        val replaced = all().filter { it.origin == origin && it.id != clean.id }
+        // The new one first: if a write fails, a login for the site is still saved.
         vault.put(SecretStore.siteLogin(clean.id), SiteLoginCodec.encode(clean))
+        replaced.forEach { vault.put(SecretStore.siteLogin(it.id), null) }
         version.value++
         clean
     }

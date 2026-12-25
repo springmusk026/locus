@@ -109,6 +109,8 @@ class TestGraph(
     steps: Steps? = null,
     /** The DAOs the graph runs on, when they aren't [database]'s: the real ones over a file ([RoomFile]). [database] is unused then. */
     storage: LocusDaos = database,
+    /** The vault's key; open unless a test closes it. */
+    vault: dev.locus.core.datastore.VaultAccess = dev.locus.core.datastore.VaultAccess.AlwaysOpen,
 ) {
     private val daos: LocusDaos = steps?.watch(storage) ?: storage
 
@@ -151,7 +153,7 @@ class TestGraph(
     val context = TestContext(root)
     val settingsStore = InMemoryDataStore(settings, steps, "settings")
     val secretStore = InMemoryDataStore(emptyMap<String, String>())
-    val secrets = SecretStore(secretStore)
+    val secrets = SecretStore(secretStore, vault = vault)
 
     val home = AgentHome(File(context.filesDir, "agent-home"))
     /** Connected folders over plain directories ([FakeFolderGrants]). */

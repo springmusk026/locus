@@ -43,7 +43,7 @@ class TaskSheetStateTest {
 
     @Test
     fun `a typed access token never goes into saved state, and whether one is saved does`() {
-        val draft = TaskDraft(mode = StartMode.EVENT, trigger = TaskTrigger(TriggerSource.NTFY, topicUrl = "https://ntfy.sh/homelab"), token = "tk_secret", hasToken = true)
+        val draft = TaskDraft(mode = StartMode.EVENT, trigger = TaskTrigger(TriggerSource.NTFY, topicUrl = "https://ntfy.sh/homelab"), token = "tk_secret", hasToken = true, tokenTopic = "https://ntfy.sh/homelab")
         val saved = TaskDraftState.toList(draft)
         assertFalse(saved.any { it == "tk_secret" }, saved.toString())
         val restored = TaskDraftState.fromList(saved)
@@ -51,6 +51,18 @@ class TaskSheetStateTest {
         assertTrue(restored.hasToken)
         // An empty token keeps the saved one, so a restored sheet never removes it by accident.
         assertEquals(null, restored.tokenToSave)
+    }
+
+    @Test
+    fun `a saved token stays with the topic's server`() {
+        val draft = TaskDraft(mode = StartMode.EVENT, trigger = TaskTrigger(TriggerSource.NTFY, topicUrl = "https://ntfy.sh/homelab"), hasToken = true, tokenTopic = "https://ntfy.sh/homelab")
+        fun topic(url: String) = draft.copy(trigger = draft.trigger.copy(topicUrl = url))
+        assertTrue(topic("https://ntfy.sh/backups").keepsToken)
+        // Another server: the sheet offers an empty token field, and saving it blank keeps none.
+        val moved = topic("https://ntfy.example/homelab")
+        assertFalse(moved.keepsToken)
+        assertEquals("", moved.tokenToSave)
+        assertEquals("tk_new", moved.copy(token = "tk_new").tokenToSave)
     }
 
     @Test

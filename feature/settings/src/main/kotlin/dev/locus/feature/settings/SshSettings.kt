@@ -7,6 +7,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -42,6 +43,7 @@ import dev.locus.core.ui.SshAuthFields
 import dev.locus.core.ui.SshAddressFields
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.UiText
 import androidx.compose.runtime.saveable.listSaver
 import dev.locus.core.ui.sshEditorSave
 import dev.locus.core.ui.sshHostSubtitle
@@ -60,7 +62,7 @@ internal fun SshSettings(
     state: SettingsUiState,
     onBack: () -> Unit,
     onProbe: (String, Int, (Result<String>) -> Unit) -> Unit,
-    onSaveSsh: (SshHost, String?, String?, String?) -> Unit,
+    onSaveSsh: (SshHost, String?, String?, String?, SaveResult) -> Unit,
     onDeleteSsh: (String) -> Unit,
     onSetAgentAway: (Int) -> Unit = {},
 ) {
@@ -109,7 +111,7 @@ internal fun SshSettings(
             isNew = state.sshHosts.none { it.id == host.id },
             others = state.sshHosts,
             onProbe = onProbe,
-            onSave = { h, pw, key, pass -> onSaveSsh(h, pw, key, pass); editingSsh = null },
+            onSave = { h, pw, key, pass, done -> onSaveSsh(h, pw, key, pass) { problem -> if (problem == null) editingSsh = null else done(problem) } },
             onDelete = { onDeleteSsh(host.id); editingSsh = null },
             onDismiss = { editingSsh = null },
         )
@@ -123,7 +125,7 @@ private fun SshHostEditor(
     /** The saved machines: an alias one of them has already (in any case) can't be saved. */
     others: List<SshHost>,
     onProbe: (String, Int, (Result<String>) -> Unit) -> Unit,
-    onSave: (SshHost, String?, String?, String?) -> Unit,
+    onSave: (SshHost, String?, String?, String?, SaveResult) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -140,7 +142,10 @@ private fun SshHostEditor(
     var checking by remember { mutableStateOf(false) }
     var probeError by remember { mutableStateOf<String?>(null) }
     var confirmRemove by rememberSaveable { mutableStateOf(false) }
-    val hostChanged = host != initial.host || port != initial.port.toString()
+    var saveError by remember { mutableStateOf<UiText?>(null) }
+    // Each check gets a number: an edit of the address starts a new one, so an answer for the old address is dropped.
+    var probe by remember { mutableIntStateOf(0) }
+    val addressEdited = { fingerprint = ""; probe++; checking = false; probeError = null }
     val aliasTaken = SshHost.aliasTaken(others, alias, initial.id)
     val localNetwork = rememberLocalNetworkGate()
 
@@ -154,7 +159,8 @@ private fun SshHostEditor(
         onAction = {
             val saved = initial.copy(alias = alias.trim(), host = host, port = port.toIntOrNull() ?: 22, user = user, auth = method.id, fingerprint = fingerprint)
             val save = sshEditorSave(saved, privateKey, password, passphrase)
-            localNetwork.run(host) { onSave(save.host, save.password, save.privateKey, save.passphrase) }
+            saveError = null
+            localNetwork.run(host) { onSave(save.host, save.password, save.privateKey, save.passphrase) { saveError = it } }
         },
     ) {
         OutlinedTextField(
@@ -166,8 +172,8 @@ private fun SshHostEditor(
             modifier = Modifier.fillMaxWidth(),
         )
         SshAddressFields(
-            host, { host = it; fingerprint = "" },
-            port, { port = it; fingerprint = "" },
+            host, { host = it; addressEdited() },
+            port, { port = it; addressEdited() },
             hostLabel = stringResource(R.string.settings_ssh_host),
             portLabel = stringResource(R.string.settings_ssh_port),
         )
@@ -180,7 +186,8 @@ private fun SshHostEditor(
             passphrase, { passphrase = it },
             needsSecret = sshNeedsSecret(method, initial.authMethod, isNew),
         )
-        if (fingerprint.isNotBlank() && !hostChanged || fingerprint.isNotBlank() && isNew) {
+        // The key that Trust and save would trust, always shown; editing the address clears it.
+        if (fingerprint.isNotBlank()) {
             CardGroup { KeyValueRow(stringResource(R.string.settings_ssh_host_key), fingerprint, mono = true) }
             SupportingText(stringResource(R.string.settings_ssh_host_key_hint))
         } else {
@@ -189,7 +196,9 @@ private fun SshHostEditor(
                 localNetwork.run(host) {
                     checking = true
                     probeError = null
+                    val mine = ++probe
                     onProbe(host, port.toIntOrNull() ?: 22) { result ->
+                        if (mine != probe) return@onProbe
                         checking = false
                         result.onSuccess { fingerprint = it }.onFailure { probeError = it.message }
                     }
@@ -198,6 +207,7 @@ private fun SshHostEditor(
             probeError?.let { Text(it, color = Locus.colors.critical, style = LocusType.supporting) }
         }
         if (!isNew) CriticalOutlinedButton(stringResource(R.string.settings_ssh_remove), onClick = { confirmRemove = true })
+        SaveError(saveError)
     }
     // Removing deletes the saved key or password and the trusted host key with it, which can't be undone.
     if (confirmRemove) {

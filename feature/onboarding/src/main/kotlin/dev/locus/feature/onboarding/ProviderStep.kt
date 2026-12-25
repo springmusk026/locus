@@ -25,6 +25,7 @@ import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.LocalNetworkGate
 import dev.locus.core.designsystem.LocalNetworkNote
+import dev.locus.core.ui.CleartextNote
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Meter
@@ -140,6 +141,7 @@ private fun RemoteFields(viewModel: OnboardingViewModel, localNetwork: LocalNetw
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             modifier = Modifier.fillMaxWidth(),
         )
+        CleartextNote(draft.baseUrl)
         LocalNetworkNote(draft.baseUrl, localNetwork)
     }
     val cloudKind = draft.cloudForm?.kind
@@ -257,7 +259,7 @@ private fun OnDevicePicker(state: OnboardingUiState, viewModel: OnboardingViewMo
                 when (modelState) {
                     ModelState.NotDownloaded -> TextButton(onClick = { viewModel.downloadModel(m.id) }) { Text(stringResource(R.string.onboarding_provider_device_download)) }
                     is ModelState.Downloading -> {
-                        Meter(meterFraction(modelState.bytes, modelState.total), tone = Tone.Live, contentDescription = stringResource(R.string.onboarding_provider_device_downloaded))
+                        Meter(meterFraction(modelState.bytes, modelState.total), tone = Tone.Live, contentDescription = stringResource(R.string.onboarding_provider_device_download_progress))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.onboarding_provider_device_progress, modelState.bytes / 1_000_000, modelState.total / 1_000_000), Modifier.weight(1f), style = LocusType.mono)
                             TextButton(onClick = { viewModel.pauseModel(m.id) }) { Text(stringResource(R.string.onboarding_provider_device_pause)) }

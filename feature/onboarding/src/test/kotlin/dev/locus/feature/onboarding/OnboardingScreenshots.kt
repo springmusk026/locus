@@ -130,6 +130,14 @@ class OnboardingScreenshots : ScreenshotTest() {
     }
 
     @Test
+    fun providerPublicHttp() {
+        val vm = vm(graph(), Step.Provider)
+        vm.pickPreset(ProviderPresets.all.first { it.name == "OpenRouter" })
+        vm.editProvider { it.copy(baseUrl = "http://models.example.com/v1") }
+        snap("onboarding-provider-public-http", heightDp = 1000, content = screen(vm))
+    }
+
+    @Test
     fun providerChatGpt() {
         val vm = vm(graph(), Step.Provider)
         vm.pickPreset(ProviderPresets.all.first { it.format == ApiFormat.CHATGPT })

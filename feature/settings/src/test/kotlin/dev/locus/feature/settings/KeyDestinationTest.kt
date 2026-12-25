@@ -1,0 +1,176 @@
+package dev.locus.feature.settings
+
+import android.content.ComponentName
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.designsystem.LocusTheme
+import dev.locus.core.designsystem.UiText
+import dev.locus.core.model.ApiFormat
+import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.SiteLogin
+import dev.locus.core.model.SshHost
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** Where the Settings editors send and save what's typed: only to an address the user finished, and never over another login unasked. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w411dp-h1600dp")
+class KeyDestinationTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private var scenario: ActivityScenario<ComponentActivity>? = null
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+    private val openAi = ProviderConfig("p", "OpenAI", ApiFormat.OPENAI_CHAT, "https://api.openai.test/v1", "gpt")
+
+    @Before
+    fun registerHost() {
+        shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
+    }
+
+    @After
+    fun closeHost() {
+        scenario?.close()
+    }
+
+    private fun show(content: @Composable () -> Unit) {
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity { it.setContent { LocusTheme(darkTheme = false) { content() } } }
+        compose.waitForIdle()
+    }
+
+    private fun text(id: Int, vararg args: Any) = context.getString(id, *args)
+    private fun field(id: Int) = compose.onNode(hasSetTextAction() and hasText(text(id)))
+    private fun pastTheTypingPause() {
+        // First what's on screen now (a sheet that just opened), so its pause starts before the clock moves.
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `the model list loads by itself only from the server the provider was opened with`() {
+        fun loads(address: String, opened: ProviderConfig = openAi) = loadsModelsByItself(opened, address)
+        assertTrue(loads("https://api.openai.test/v1"))
+        assertTrue(loads("https://api.openai.test/v2"))
+        for (other in listOf("https://api.openai.tes", "https://api.openai.test:8443/v1", "http://api.openai.test/v1", "https://me@api.openai.test/v1", "https://api.openai.test.evil.test/v1", "")) {
+            assertFalse(loads(other), other)
+        }
+        val public = openAi.copy(baseUrl = "http://models.example.com/v1")
+        assertFalse(loads(public.baseUrl, public))
+        val home = openAi.copy(baseUrl = "http://192.168.1.20:11434/v1")
+        assertTrue(loads(home.baseUrl, home))
+        assertFalse(loads(openAi.baseUrl, openAi.copy(addressUnconfirmed = true)))
+        // Nothing to fetch: Claude on Bedrock has a built-in list.
+        assertTrue(loads("https://bedrock-mantle.eu-west-1.api.aws/anthropic", ProviderConfig("b", "Bedrock", ApiFormat.ANTHROPIC_MESSAGES, "https://bedrock-mantle.us-east-1.api.aws/anthropic", "m")))
+    }
+
+    @Test
+    fun `an edited address is contacted when the user taps Load models`() {
+        val asked = mutableListOf<String>()
+        show {
+            ModelsSettings(
+                SettingsUiState(loading = false, providers = listOf(ProviderRow(openAi, hasKey = true, isDefault = true))),
+                onBack = {}, onSaveProvider = { _, _, _, _, _ -> }, onDeleteProvider = {}, onSetDefault = {}, onModelAction = { _, _ -> },
+                onListModels = { config, _, _ -> asked += config.baseUrl },
+            )
+        }
+        compose.onNodeWithText("OpenAI").performClick()
+        pastTheTypingPause()
+        assertEquals(listOf("https://api.openai.test/v1"), asked)
+
+        field(R.string.settings_models_base_url).performTextReplacement("https://api.example.co")
+        pastTheTypingPause()
+        field(R.string.settings_models_base_url).performTextReplacement("https://api.example.com/v1")
+        pastTheTypingPause()
+        assertEquals(1, asked.size, asked.toString())
+        compose.onNodeWithText(text(R.string.settings_models_load)).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals("https://api.example.com/v1", asked.last())
+    }
+
+    @Test
+    fun `a provider that can't be saved keeps its editor open and says why`() {
+        show {
+            ModelsSettings(
+                SettingsUiState(loading = false, providers = listOf(ProviderRow(openAi, hasKey = true, isDefault = true))),
+                onBack = {}, onSaveProvider = { _, _, _, _, done -> done(UiText.Plain("Keys are closed")) }, onDeleteProvider = {}, onSetDefault = {},
+                onModelAction = { _, _ -> }, onListModels = { _, _, _ -> },
+            )
+        }
+        compose.onNodeWithText("OpenAI").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(text(R.string.settings_models_save)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Keys are closed").assertExists()
+        field(R.string.settings_models_base_url).assertExists()
+    }
+
+    @Test
+    fun `the host key shown and saved is the one of the address in the fields`() {
+        val saved = SshHost("h", "box", "10.0.0.5", 22, "me", fingerprint = "SHA256:old")
+        val probes = mutableListOf<(Result<String>) -> Unit>()
+        show {
+            SshSettings(SettingsUiState(loading = false, sshHosts = listOf(saved)), onBack = {}, onProbe = { _, _, done -> probes += done }, onSaveSsh = { _, _, _, _, _ -> }, onDeleteSsh = {})
+        }
+        compose.onNodeWithText("box").performClick()
+        compose.waitForIdle()
+        val trust = compose.onNodeWithText(text(R.string.settings_ssh_trust_and_save))
+        fun check() = compose.onNodeWithText(text(R.string.settings_ssh_check)).performClick()
+
+        field(R.string.settings_ssh_host).performTextReplacement("10.0.0.6")
+        check()
+        // Edited while the check runs: its answer is for the address before.
+        field(R.string.settings_ssh_host).performTextReplacement("10.0.0.7")
+        probes.single()(Result.success("SHA256:six"))
+        compose.waitForIdle()
+        compose.onNodeWithText("SHA256:six").assertDoesNotExist()
+        trust.assertIsNotEnabled()
+
+        check()
+        probes.last()(Result.success("SHA256:seven"))
+        compose.waitForIdle()
+        compose.onNodeWithText("SHA256:seven").assertExists()
+        trust.assertIsEnabled()
+    }
+
+    @Test
+    fun `a login for a site that has one asks before replacing it`() {
+        val saves = mutableListOf<SiteLogin>()
+        val github = SiteLogin("1", "https://github.com", "alice", "pw", label = "Work")
+        val other = SiteLogin("2", "https://example.org", "bob", "pw2", label = "Forum")
+        show {
+            SavedLoginsSettings(SavedLoginsState(loading = false, logins = listOf(github, other)), onBack = {}, onSave = { l, _ -> saves += l }, onDelete = { _, _ -> }, initialEditing = other)
+        }
+        compose.onNodeWithText(text(R.string.settings_logins_replaces, "Work")).assertDoesNotExist()
+        field(R.string.settings_logins_site).performTextReplacement("github.com")
+        compose.waitForIdle()
+        compose.onNodeWithText(text(R.string.settings_logins_replaces, "Work")).assertExists()
+        compose.onNodeWithText(text(R.string.settings_logins_save)).performClick()
+        compose.waitForIdle()
+        assertTrue(saves.isEmpty())
+        compose.onNodeWithText(text(R.string.settings_logins_replace_confirm)).performClick()
+        compose.waitForIdle()
+        assertEquals("https://github.com", saves.single().origin)
+    }
+}

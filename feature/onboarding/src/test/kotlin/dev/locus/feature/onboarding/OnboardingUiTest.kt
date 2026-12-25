@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ActivityScenario
@@ -111,6 +112,29 @@ class OnboardingUiTest {
         compose.onNodeWithText("Machines").performScrollTo().performClick()
         compose.onNodeWithText("Integrations").performScrollTo().performClick()
         assertEquals(listOf(SettingsDestination.Ssh, SettingsDestination.Integrations), opened)
+    }
+
+    @Test
+    fun `a plain http address on the internet warns on the model and connectors steps, a home one doesn't`() {
+        val warning = "Unencrypted connection to a public address"
+        val model = vm(Step.Provider)
+        model.pickPreset(model.presets.first { it.name == "OpenRouter" })
+        show(model) { OnboardingRoute(onFinish = {}, onExit = {}, viewModel = model) }
+        fun address(url: String) {
+            scenario!!.onActivity { model.editProvider { it.copy(baseUrl = url) } }
+            compose.waitForIdle()
+        }
+        address("http://192.168.1.20:11434/v1")
+        compose.onNodeWithText(warning, substring = true).assertDoesNotExist()
+        address("http://api.example.com/v1")
+        compose.onNodeWithText(warning, substring = true).assertExists()
+
+        scenario!!.onActivity { model.go(Step.Connectors) }
+        compose.waitForIdle()
+        compose.onNodeWithText(warning, substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Server URL", substring = true).performScrollTo().performTextInput("http://mcp.example.com/mcp")
+        compose.waitForIdle()
+        compose.onNodeWithText(warning, substring = true).assertExists()
     }
 
     @Test

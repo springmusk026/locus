@@ -681,7 +681,6 @@
     <string name="library_localmcp_example_memory">Memoria</string>
     <string name="library_localmcp_example_fetch">Descargar páginas</string>
     <string name="library_localmcp_example_git_needs">uv y git: apk add uv git</string>
-    <string name="library_connectors_custom_cleartext">Conexión sin cifrar a una dirección pública: cualquiera en el camino podría leer o cambiar lo que se envía, incluidas las claves. Usa https://.</string>
     <string name="library_skill_can_files_read">Puede leer archivos de tu espacio de trabajo</string>
     <string name="library_skill_can_files_write">Puede crear, cambiar y eliminar archivos de tu espacio de trabajo</string>
     <string name="library_skill_can_linux">Puede ejecutar comandos de Linux. Los comandos pueden llegar a cualquier host; la lista de red no puede limitarlos</string>

@@ -91,6 +91,7 @@
     <string name="onboarding_provider_device_model_size">%1$s · %2$.1f GB</string>
     <string name="onboarding_provider_device_download">Descargar</string>
     <string name="onboarding_provider_device_downloaded">Descargado</string>
+    <string name="onboarding_provider_device_download_progress">Progreso de la descarga</string>
     <string name="onboarding_provider_device_progress">%1$d / %2$d MB</string>
     <string name="onboarding_provider_device_pause">Pausar</string>
     <string name="onboarding_provider_device_wifi_only">Solo con Wi-Fi: espera mientras usas datos móviles.</string>
@@ -223,6 +224,7 @@
     <string name="onboarding_connectors_mcp_add">Agregar servidor</string>
     <string name="onboarding_connectors_mcp_sign_in">Conectando. Si se abre una página de inicio de sesión, termina allí.</string>
     <string name="onboarding_connectors_key_save">Guardar</string>
+    <string name="onboarding_connectors_key_save_failed">No se pudo guardar la clave. Inténtalo de nuevo.</string>
     <string name="onboarding_connectors_key_label_saved">%1$s (guardada — escribe para reemplazar)</string>
     <string name="onboarding_connectors_key_remove">Quitar clave</string>
     <string name="onboarding_connectors_key_remove_title">¿Quitar la clave de %1$s?</string>
