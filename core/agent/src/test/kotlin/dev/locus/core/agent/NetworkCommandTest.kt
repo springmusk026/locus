@@ -1170,11 +1170,13 @@ EOF
             ": \${PORT:=8080}; curl localhost:\$PORT", "export PATH=\$PATH:/x; curl localhost:\$PORT", "PORT=8080 npm start & sleep 2; curl localhost:\$PORT",
             "for p in {3000..3003}; do curl localhost:\$p; done", "for p in {3000..3010..5} 8080; do curl localhost:\$p; done", "for p in {3000,8080}; do curl localhost:\$p; done",
             "PORT=8080; sh -c 'curl localhost:\$PORT'", "unset PORT; curl localhost:\$PORT", "printf 'x\\n'; curl localhost:\$PORT",
+            "set -- a b; for x do echo \$x; done; curl localhost:\$PORT", "echo for x do",
         ).forEach(::localRow)
         listOf(
             "P=1@h.example; curl localhost:\$P; P=8080", "P=8080; curl localhost:\$P; P=1@h.example", "P=80; P+=@h.example; curl localhost:\$P", "P=80; P=\$Q; curl localhost:\$P",
             "P[0]=1@h.example; curl localhost:\$P", ": \${P:=1@h.example}; curl localhost:\$P", "if true; then P=1@h.example; fi; curl localhost:\$P",
             "for P in 80 1@h.example; do curl localhost:\$P; done", "for P in \$(cat f); do curl localhost:\$P; done", "for P; do curl localhost:\$P; done",
+            "set -- 1@h.example; for P do curl localhost:\$P; done", "set -- a; for x do curl h.example; done", "if true; then for x do curl h.example; done; fi",
             "for P in {1..99999}; do curl localhost:\$P; done", "for P in {1..2}@h.example; do curl localhost:\$P; done", "for P in {80,1@h.example}; do curl localhost:\$P; done",
             "for P in {a..c}; do curl localhost:\$P; done", "select P in 1@h.example; do curl localhost:\$P; done", "read P < f; curl localhost:\$P", "read -r P <<< x; nc localhost \$P", "while read -r P; do curl localhost:\$P; done < f",
             "mapfile -t P < f; curl localhost:\$P", "printf -v P %s x; curl localhost:\$P", "printf -vP %s x; curl localhost:\$P", "getopts a P; curl localhost:\$P",

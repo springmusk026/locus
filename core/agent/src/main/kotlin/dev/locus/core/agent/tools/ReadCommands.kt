@@ -33,13 +33,29 @@ object ReadCommands {
         val program = c.words.firstOrNull()?.let(::systemProgram)
         val args = c.words.drop(1)
         val plainInput = !c.writes && c.redirects.none { ShellText.MARK in it || it.startsWith("/dev/") && it != "/dev/null" }
-        return plainInput && args.none { ShellText.MARK in it } && (program in PLAIN || ReadArguments.CHECKS[program]?.let { !c.braces && written(args) && it(args) } == true)
+        return plainInput && (c.words + c.redirects).none(ASSIGNS::containsMatchIn) && args.none { ShellText.MARK in it } && (program in PLAIN || ReadArguments.CHECKS[program]?.let { !c.braces && written(args) && it(args) } == true)
     }
 
-    /** The options among [args] are written out: none comes from a variable (`-$X`, `$'-o'`). */
+    /**
+     * The options among [args] are written out: none is put together with a variable. That is a word with one that
+     * starts with a dash (`-$X`), a dash or plus straight after a variable, which may be empty or end in a space
+     * (`$X-o`, `$'-o'`, `a${IFS}-o`), one in what `${X:-…}` stands for, or a character written as a code (`$'\x2do'`).
+     */
     private fun written(args: List<String>) = args.none { a ->
-        ShellText.VAR in a && (a.startsWith("-") || a.startsWith("${ShellText.VAR}$-"))
+        ShellText.VAR in a && (a.startsWith("-") || SPACES.containsMatchIn(a) || JOINED.containsMatchIn(a) || STANDS_FOR.findAll(a).any { m -> m.groupValues[1].any { it in "-+\\" } })
     }
+
+    /** `${X:=value}` sets a variable that a later command may use as an option. */
+    private val ASSIGNS = Regex("${ShellText.VAR}\\$\\{\\w+(?:\\[[^\\]]*\\])?:?=")
+
+    /** Variables the shell itself sets to something with a space, which splits an unquoted word in two. */
+    private val SPACES = Regex("${ShellText.VAR}\\$\\{?(?:IFS|PS[0-9])")
+
+    /** A variable with a dash, a plus or a backslash straight after it. */
+    private val JOINED = Regex("${ShellText.VAR}\\$(?:\\{[^}]*\\}+|[@*#?!$]|\\w*)[-+\\\\]")
+
+    /** What follows the name and operator in `${X:-…}`, `${X/a/…}` and the like. */
+    private val STANDS_FOR = Regex("${ShellText.VAR}\\$\\{[!#]?\\w*(?:\\[[^\\]]*\\])?(?::?[-=+?])?([^}]*)")
 
     private fun systemProgram(word: String): String? =
         word.substringAfterLast('/').takeIf { '/' !in word || word.substringBeforeLast('/') in SYSTEM_FOLDERS }

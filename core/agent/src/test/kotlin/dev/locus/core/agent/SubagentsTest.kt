@@ -152,6 +152,8 @@ class SubagentsTest {
             "ip a s", "ip a s eth0", "ip r s", "ip n s", "ip l sho", "ip a lis", "docker ps --format '{{.Names}},{{.Image}}'", "docker inspect -f \"{{.Id}},{{.Name}}\" x",
             "awk '{a=1; print \$1,\$2}' f", "sed -n '/x/{s/a,b/c/;p}' f", "sed -E 's/a{1,2}/b/' f", "find . -name '*.{a,b}'", "find . -name {}", "git show stash@{0}", "git log stash@{0} 'a',b}",
             "git diff stash@{0}..stash@{1}", "sort \${F}", "sort \${F:-a,b}", "ls src/{a,b}", "cat f{1..3}", "sort {a\\,b}", "sort {a','b}",
+            "find \$DIR -name x", "find \"\$HOME/my-logs\" -name '*.log'", "sort \"\$HOME/f\"", "git diff \$BASE..HEAD", "dmesg --ctime", "dmesg --ctim | tail",
+            "journalctl --system --since today", "journalctl --user-unit x --utc",
         ).forEach { assertTrue(ReadCommands.isReadOnly(it), it) }
     }
 
@@ -169,6 +171,11 @@ class SubagentsTest {
             "find . -{print,delete}", "find . -{print,exec} rm {} +", "git diff --{stat,output=f}", "journalctl --{flush,rotate}", "uniq {a,b}", "uniq f{1..2}", "uniq *",
             "sort -{n..o} f g", "sort -{n,{r,o}} f", "sort {-n,\"-o\"} f", "sort \\\${-n,-o} f", "sort \$''{-n,-o} f", "sort {-n,-o\${X}} f", "ip link s eth0 down", "ip l s eth0 down",
             "sed -nl 5 '1e x' f", "sed --line-length 5 'w out' f", "sed --line-length=5 p f", "sed -l 5 'w out' f", "sed -l 'w out' f", "sed -I '' s/a/b/ f", "sed -nI .bak s/a/b/ f", "nginx -s stop", "echo 'unclosed", "", "# only a comment",
+            "find . \$X-delete", "find . \${X}-delete", "find . \"\$X\"-delete", "find . \$@-delete", "find . \$X\$Y-delete", "find . \${X:--delete}", "find . \${X--delete}", "find . \${X:+-delete}",
+            "find . \${X:-\${Y}-delete}", "find . \${X/a/-delete}", "find . \$'\\x2ddelete'", "find . \$X\$'\\x2ddelete'", "find . \$\"-delete\"", "find .\${IFS}-delete", "find .\$IFS\$X",
+            "sort \$X-o out f", "sort \$'\\x2do' out f", "tree \$X-o f", "git diff \$X--output=f", "git diff \$'\\x2d-output=f'", "uniq a\${IFS}b", "uniq \$X", "less \$X+x f",
+            "echo \${X:=-delete}; find . \$X", "ls \${X=-o}; sort \$X f g", "wc -l < \${X:=-o}; sort \$X f g",
+            "dmesg --cle", "dmesg --console-off", "dmesg --read-clear", "journalctl --up", "journalctl --se", "journalctl --sm", "journalctl --update-catalog",
         ).forEach { assertFalse(ReadCommands.isReadOnly(it), it) }
     }
 

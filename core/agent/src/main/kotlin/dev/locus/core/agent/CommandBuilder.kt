@@ -87,8 +87,10 @@ internal class CommandBuilder {
     /**
      * `case` starts patterns (the first comes before its `)`), `esac` ends them; only in command position: as
      * a command's first word, with no assignment or redirection before it (bash reads `>f case` as a command).
+     * The `do` of `for NAME do …` starts a command of its own.
      */
     private fun keyword(text: String) {
+        if (text == "do" && !quoted && loopHeader(words)) finish()
         if (quoted || !commandPosition()) return
         if (text == "case") {
             cases++
@@ -126,6 +128,11 @@ internal class CommandBuilder {
 
     fun endCommand() {
         endWord()
+        finish()
+    }
+
+    /** Keeps the words read so far as a command, and starts the next. */
+    private fun finish() {
         redirectNext = false
         hereTabs = null
         if (words.isNotEmpty() || redirects.isNotEmpty() || inputs > 0) commands += SimpleCommand(words, redirects, inputs, writes, braces.expands)
@@ -140,6 +147,12 @@ internal class CommandBuilder {
     private companion object {
         /** Words before `case` that still leave it a command's first word. */
         val LEADING = setOf("!", "{", "then", "else", "elif", "do", "if", "while", "until")
+
+        val LOOPS = setOf("for", "select")
+
+        /** [words] end in `for NAME`, a loop over the script's own arguments when `do` comes next. */
+        fun loopHeader(words: List<String>): Boolean =
+            words.getOrNull(words.lastIndex - 1) in LOOPS && words.getOrNull(words.lastIndex - 2).let { it == null || it in LEADING }
     }
 }
 

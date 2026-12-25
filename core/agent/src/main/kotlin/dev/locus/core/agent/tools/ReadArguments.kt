@@ -1,6 +1,7 @@
 package dev.locus.core.agent.tools
 
 import dev.locus.core.agent.InlineCode
+import dev.locus.core.agent.ShellText
 
 /**
  * For [ReadCommands]: programs that look or change depending on their arguments, each with the check that its
@@ -12,13 +13,13 @@ internal object ReadArguments {
         // `env` prints the environment; with a word after it, it runs a program.
         put("env") { args -> args.all { it == "-0" || it == "--null" } }
         put("sort") { args -> args.none { short(it, "o") || long(it, "--o", "--co") } }
-        // A second file is written to, and a pattern can name two.
-        put("uniq") { args -> "--" !in args && args.none { a -> a.any { it in "*?[" } } && operands(args, setOf("-f", "-s", "-w")) <= 1 }
+        // A second file is written to, and a pattern or a variable can name two.
+        put("uniq") { args -> "--" !in args && args.none { a -> a.any { it in "*?[" || it == ShellText.VAR } } && operands(args, setOf("-f", "-s", "-w")) <= 1 }
         // `-R` writes a 00Tree.html in each folder.
         put("tree") { args -> args.none { short(it, "oR") || long(it, "--o") } }
         put("hostname") { args -> args.all { it in HOSTNAME_SHOWS } }
         put("date", ::date)
-        put("dmesg") { args -> args.none { short(it, "cCDEn") || long(it, "--c", "--rea") && !it.startsWith("--color") } }
+        put("dmesg") { args -> args.none { short(it, "cCDEn") || long(it, "--cl", "--con", "--rea") } }
         put("ss") { args -> args.none { short(it, "KD") || long(it, "--k", "--di") } }
         put("lsof") { args -> args.none { it.startsWith("-D") } }
         put("file") { args -> args.none { short(it, "C") || long(it, "--c") } }
@@ -26,7 +27,7 @@ internal object ReadArguments {
         listOf("awk", "gawk", "mawk").forEach { p -> put(p, ::awk) }
         put("sed", ::sed)
         put("find") { args -> args.none { a -> FIND_ACTS.any(a::startsWith) } }
-        put("journalctl") { args -> args.none { long(it, "--vac", "--rot", "--fl", "--syn", "--rel", "--smart", "--setup", "--update", "--cursor-f") } }
+        put("journalctl") { args -> args.none { long(it, "--vac", "--rot", "--fl", "--syn", "--rel", "--sm", "--se", "--up", "--cursor-f") } }
         put("ip", ::ip)
         put("git", ::git)
         put("systemctl", verbs("status", "is-active", "is-enabled", "is-failed", "list-units", "list-unit-files", "list-timers", "show", "cat"))
