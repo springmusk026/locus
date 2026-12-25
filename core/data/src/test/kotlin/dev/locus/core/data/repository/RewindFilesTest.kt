@@ -145,6 +145,22 @@ class RewindFilesTest {
     }
 
     @Test
+    fun `a file whose older change can't be undone after a later one was isn't reported as left`() = runTest {
+        chat()
+        ws.resolve("dir").mkdirs()
+        ws.resolve("dir/a.txt").writeText("v0\n")
+        delete("dir/a.txt", "t2")
+        edit("dir/a.txt", "v1\n", "t3")
+        // Undoing t3 moves its file to the trash; t2's then has no kept copy to go back from.
+        val first = db.fileChangeDao.turn("c", "t2").single()
+        File(base, "trash/${first.beforeTrashId}/entry.json").writeText("{")
+
+        val outcome = repo.rewind("c", listOf("t2", "t3"))
+        assertEquals(listOf("dir/a.txt"), outcome.incomplete)
+        assertTrue(outcome.restored.isEmpty() && outcome.skipped.isEmpty())
+    }
+
+    @Test
     fun `a file changed between the plan and the confirm is left alone`() = runTest {
         chat()
         ws.resolve("a.txt").writeText("v0\n")

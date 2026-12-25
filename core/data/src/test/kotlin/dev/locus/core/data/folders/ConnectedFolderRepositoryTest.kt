@@ -1,6 +1,7 @@
 package dev.locus.core.data.folders
 
 import dev.locus.core.agent.ToolCallContext
+import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolRegistry
 import dev.locus.core.agent.tools.ChangeOwner
 import dev.locus.core.agent.tools.FileReads
@@ -8,6 +9,7 @@ import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.agent.tools.workspaceTools
 import dev.locus.core.data.repository.ChangeRepository
 import dev.locus.core.data.repository.TrackedChange
+import dev.locus.core.data.repository.UndoOutcome
 import dev.locus.core.database.ConversationEntity
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ApprovalScopeKind
@@ -57,6 +59,51 @@ class ConnectedFolderRepositoryTest {
         val picked = folders.describe(uri)
         assertEquals("Vault", picked.displayName)
         return folders.connect(uri, name, readOnly = false, source = picked.source).id
+    }
+
+    /** daily.md as the user had it ("one"), then as the agent left it ("two"). */
+    private suspend fun editedDaily() {
+        db.conversationDao.upsert(ConversationEntity("c", "Chat", null, "", 0, 0))
+        connect()
+        File(vault, "daily.md").writeText("one\n")
+        call("read_file", "path" to "folders/vault/daily.md")
+        call("edit_file", "path" to "folders/vault/daily.md", "old_text" to "one", "new_text" to "two")
+    }
+
+    @Test
+    fun `an undo whose write fails puts the file back as it was, and it can be undone later`() = runTest {
+        editedDaily()
+        val trashed = ws.trashEntries().size
+        grants.failingWrites = 1
+        assertEquals(UndoOutcome(failed = listOf("folders/vault/daily.md")), changes.undoTurn("c", "t1"))
+        assertEquals("two\n", File(vault, "daily.md").readText())
+        assertEquals(trashed, ws.trashEntries().size)
+
+        assertEquals(listOf("folders/vault/daily.md"), changes.undoTurn("c", "t1").restored)
+        assertEquals("one\n", File(vault, "daily.md").readText())
+    }
+
+    @Test
+    fun `an undo that can't put anything back says the file isn't whole, and both versions are kept`() = runTest {
+        editedDaily()
+        grants.failingWrites = 2
+        assertEquals(UndoOutcome(incomplete = listOf("folders/vault/daily.md")), changes.undoTurn("c", "t1"))
+        val kept = ws.trashEntries().filter { it.originalPath == "folders/vault/daily.md" }.map { ws.trashPayload(it.id)!!.readText() }
+        assertEquals(setOf("one\n", "two\n"), kept.toSet())
+        // The agent must look again before it changes the file, and the change can still be undone.
+        assertFalse(changes.observe("c").first().single().undone)
+        assertFailsWith<ToolException> { call("write_file", "path" to "folders/vault/daily.md", "content" to "three\n") }
+        assertEquals(listOf("folders/vault/daily.md"), changes.undoTurn("c", "t1").restored)
+        assertEquals("one\n", File(vault, "daily.md").readText())
+    }
+
+    @Test
+    fun `a rewind names a file that didn't go back whole apart from the ones left`() = runTest {
+        editedDaily()
+        grants.failingWrites = 2
+        val outcome = changes.rewind("c", listOf("t1"))
+        assertEquals(listOf("folders/vault/daily.md"), outcome.incomplete)
+        assertTrue(outcome.restored.isEmpty() && outcome.skipped.isEmpty())
     }
 
     @Test

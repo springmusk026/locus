@@ -210,7 +210,7 @@ class RunTextUiTest {
             RunNote.BranchUnfinished, RunNote.ClosedMidTask, RunNote.BackgroundRefused(true), RunNote.BackgroundRefused(false),
             RunNote.ToolGone, RunNote.WakeBudgetSpent, RunNote.NoProvider, RunNote.LessonsSaved(1), RunNote.LessonsSaved(3),
             RunNote.SummarisingFrom, RunNote.SummariseFailed("timeout\nmore"), RunNote.SummariseFailed(null), RunNote.SummaryStale, RunNote.SummarySaved,
-            RunNote.Rewound(0, 0), RunNote.Rewound(1, 0), RunNote.Rewound(3, 1), RunNote.Rewound(0, 2),
+            RunNote.Rewound(0, 0), RunNote.Rewound(1, 0), RunNote.Rewound(3, 1), RunNote.Rewound(0, 2), RunNote.Rewound(1, 0, 1), RunNote.Rewound(0, 0, 2),
             RunNote.CutOff(paused = false), RunNote.CutOff(paused = true),
         ) + listOf(false, true).flatMap { unattended ->
             dev.locus.core.agent.ToolLoop.Kind.entries.map { RunNote.ToolLoopStopped(dev.locus.core.agent.ToolLoop(it, "run_command", 3, unattended)) }

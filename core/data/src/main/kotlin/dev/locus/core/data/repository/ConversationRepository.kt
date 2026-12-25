@@ -609,27 +609,40 @@ class ConversationRepository @Inject constructor(
      * chats, plus external-agent chats whose transcript (the user's and the agent's words) has every term, each
      * with a snippet of its best matching message ([dev.locus.core.data.search.TranscriptSnippet]). Never for the
      * model: chat_history uses [search].
+     *
+     * The transcripts are read one by one, newest first, until [limit] of them match, which takes a while in a long
+     * list. [ready] gets the hits of [search] before that, unless there are none.
      */
-    suspend fun searchListed(query: String, limit: Int = ChatSearch.DEFAULT_LIMIT, snippetTokens: Int = ChatSearch.SNIPPET_TOKENS): List<ChatSearchHit> {
+    suspend fun searchListed(
+        query: String,
+        limit: Int = ChatSearch.DEFAULT_LIMIT,
+        snippetTokens: Int = ChatSearch.SNIPPET_TOKENS,
+        ready: suspend (List<ChatSearchHit>) -> Unit = {},
+    ): List<ChatSearchHit> {
         val hits = listedSearch.search(query, limit, snippetTokens)
         val parsed = dev.locus.core.data.search.SearchQuery.parse(query)
         // Like message text, transcripts are searched only for words of two letters or more.
         val longest = parsed.terms.flatMap { it.words }.maxByOrNull { it.length }
         val dao = externalChats
         if (dao == null || longest == null) return hits
+        if (hits.isNotEmpty()) ready(hits)
         val found = hits.mapTo(HashSet()) { it.conversation.id }
         val chats = listed.first().associateBy { it.id }
         // Reading and decoding transcripts takes a while in a long list: off the caller's thread, and stopped with the search.
         val byTranscript = withContext(Dispatchers.Default) {
-            dao.searchText(dev.locus.core.data.search.SearchQuery.fold(longest)).mapNotNull { id ->
+            val matching = mutableListOf<ChatSearchHit>()
+            val candidates = dao.searchText(dev.locus.core.data.search.SearchQuery.fold(longest)).filter { it !in found }.mapNotNull { chats[it] }
+            for (chat in candidates) {
                 ensureActive()
-                val chat = chats[id]?.takeIf { id !in found } ?: return@mapNotNull null
+                if (matching.size >= limit) break
                 // One that can't be read whole or decoded is left out, not shown as empty.
-                val row = runCatching { dao.load(id) }.onFailure { if (it !is IllegalStateException) throw it }.getOrNull() ?: return@mapNotNull null
-                val items = dev.locus.core.data.acp.ExternalTranscript.read(row.transcript)?.items ?: return@mapNotNull null
-                if (!parsed.matchesTitle(transcriptText(items))) return@mapNotNull null
-                ChatSearchHit(chat, dev.locus.core.data.search.TranscriptSnippet.find(items, parsed, chat.updatedAt, snippetTokens.coerceIn(1, 64)))
+                val row = runCatching { dao.load(chat.id) }.onFailure { if (it !is IllegalStateException) throw it }.getOrNull()
+                val items = row?.let { dev.locus.core.data.acp.ExternalTranscript.read(it.transcript)?.items }
+                if (items != null && parsed.matchesTitle(transcriptText(items))) {
+                    matching += ChatSearchHit(chat, dev.locus.core.data.search.TranscriptSnippet.find(items, parsed, chat.updatedAt, snippetTokens.coerceIn(1, 64)))
+                }
             }
+            matching
         }
         return (hits + byTranscript).sortedByDescending { it.at }.take(limit)
     }

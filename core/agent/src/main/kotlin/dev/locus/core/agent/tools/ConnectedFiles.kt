@@ -47,6 +47,19 @@ class DocTreeException(val problem: Problem, message: String) : IOException(mess
 }
 
 /**
+ * Something couldn't be put back at [path], and neither could what was there before ([kept]: it is in the trash): the
+ * path may be missing or incomplete now. Any other failure of a restore leaves the path as it was.
+ */
+class RestoreIncompleteException(val path: String, val kept: Boolean, cause: Throwable) : ToolException(
+    "'$path' couldn't be put back (${cause.message ?: "the write failed"}) and may be missing or incomplete now." +
+        if (kept) " What was there is in the workspace trash." else "",
+) {
+    init {
+        initCause(cause)
+    }
+}
+
+/**
  * One connected folder's document tree, by path segments below its top ([] is the top). The Android
  * implementation (core/data's SafDocTree) speaks `DocumentsContract`; tests use a plain folder. It
  * never reaches outside the granted tree: every document is found by listing its parent's children.
@@ -479,19 +492,48 @@ class ConnectedFiles internal constructor(
         return to
     }
 
-    /** Puts trash entry [entry] (kept by [keep]) back from [payload]; what is there now goes to the trash first. */
+    /**
+     * Puts trash entry [entry] (kept by [keep]) back from [payload]; what is there now goes to the trash first. If that
+     * fails, what was there comes back; if it can't, it stays in the trash and this throws [RestoreIncompleteException].
+     */
     internal fun restore(entry: TrashEntry, payload: File) {
         val folder = all().firstOrNull { it.id == entry.folderId }
             ?: throw ToolException("${entry.originalPath} was in a folder that is no longer connected. Connect it again to restore this.")
         val p = parts(entry.originalPath)
         if (p.size < 3 || p[1] != folder.name) throw ToolException("${entry.originalPath} was in a folder that is now connected under another name.")
-        val t = Target(folder, checkSegments(entry.originalPath, p.drop(2)))
-        if (stat(t, fresh = true) != null) trash(t, TrashEntry.Reason.MOVED_OVER)
+        replace(Target(folder, checkSegments(entry.originalPath, p.drop(2))), payload)
+    }
+
+    private fun replace(t: Target, payload: File) {
+        val displaced = if (stat(t, fresh = true) != null) trash(t, TrashEntry.Reason.MOVED_OVER) else null
+        runCatching { place(payload, t) }.recoverCatching { e ->
+            throw if (runCatching { bringBack(t, displaced) }.isSuccess) e else RestoreIncompleteException(t.path, displaced != null, e)
+        }.getOrThrow()
+    }
+
+    /** Writes a kept copy to [t], where nothing is. */
+    private fun place(payload: File, t: Target) {
         if (payload.isDirectory) {
             mkdirs(t)
             payload.listFiles().orEmpty().forEach { copyIn(it, t.child(it.name)) }
         } else {
             writeFile(t, payload.readBytes())
+        }
+    }
+
+    /** Clears what a failed [place] left at [t] and puts [displaced] there again, or throws. */
+    private fun bringBack(t: Target, displaced: TrashEntry?) {
+        if (stat(t, fresh = true) != null) {
+            try {
+                provider(t) { tree(t).delete(t.segments) }
+            } finally {
+                forget(t.parent!!)
+                forget(t)
+            }
+        }
+        if (displaced != null) {
+            place(ws.trashPayload(displaced.id) ?: throw ToolException("Its copy is gone."), t)
+            ws.purgeTrash(displaced.id)
         }
     }
 

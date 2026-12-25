@@ -275,6 +275,7 @@ internal fun runNoteInWords(resources: Resources, note: RunNote): String = when 
             resources.getString(R.string.chat_run_rewound),
             note.restored.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.chat_run_rewound_restored, it, it) },
             note.skipped.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.chat_run_rewound_skipped, it, it) },
+            note.incomplete.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.chat_changes_undo_incomplete, it, it) },
         ),
     )
 }

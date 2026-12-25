@@ -334,6 +334,11 @@
         <item quantity="many">%1$d cambios no se pudieron deshacer y siguen en pie.</item>
         <item quantity="other">%1$d cambios no se pudieron deshacer y siguen en pie.</item>
     </plurals>
+    <plurals name="chat_changes_undo_incomplete">
+        <item quantity="one">%1$d archivo no se restauró del todo y puede faltar o estar cortado. Busca sus versiones en la papelera del espacio de trabajo.</item>
+        <item quantity="many">%1$d archivos no se restauraron del todo y pueden faltar o estar cortados. Busca sus versiones en la papelera del espacio de trabajo.</item>
+        <item quantity="other">%1$d archivos no se restauraron del todo y pueden faltar o estar cortados. Busca sus versiones en la papelera del espacio de trabajo.</item>
+    </plurals>
     <string name="chat_changes_by_command">Por un comando</string>
     <string name="chat_changes_edit_label_command">Cambiado por un comando</string>
     <string name="chat_changes_untracked_title">Cambios de comandos sin seguimiento</string>

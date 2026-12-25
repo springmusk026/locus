@@ -58,6 +58,9 @@ import kotlinx.serialization.json.jsonPrimitive
  * the sqlite3-based migration tests.
  */
 class FakeDatabase : LocusDaos {
+    /** Runs before a search looks through coding agents' transcripts: a test can hold it there. */
+    var beforeTranscriptSearch: suspend () -> Unit = {}
+
     private data class Tables(
         val conversations: Map<String, ConversationEntity> = emptyMap(),
         val messages: List<MessageEntity> = emptyList(),
@@ -376,9 +379,12 @@ class FakeDatabase : LocusDaos {
         // EXTERNAL_EMPTY_IDS: no item of type "user" or "handoff" in the transcript's items (JSON1 in the real query).
         override fun observeEmptyIds() = select { t -> t.externalChats.values.filterNot { hasUserItem(it.transcript) }.map { it.conversationId } }
         // EXTERNAL_SEARCH_TEXT: SQLite's lower() changes ASCII letters only, and text outside ASCII always passes.
-        override suspend fun searchText(folded: String) = tables.value.externalChats.values
-            .filter { chat -> chat.transcript.any { it.code > 127 } || folded in chat.transcript.lowercase() }
-            .sortedByDescending { it.updatedAt }.map { it.conversationId }
+        override suspend fun searchText(folded: String): List<String> {
+            beforeTranscriptSearch()
+            return tables.value.externalChats.values
+                .filter { chat -> chat.transcript.any { it.code > 127 } || folded in chat.transcript.lowercase() }
+                .sortedByDescending { it.updatedAt }.map { it.conversationId }
+        }
     }
 
     override val messageDao: MessageDao = object : MessageDao {

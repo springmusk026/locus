@@ -49,7 +49,8 @@ already, `ChangeRepository.rewindPlan` says what happens:
 
 A file that turns out not to go back while rewinding (its folder is gone and can't be made, say) doesn't stop the
 rewind: the others go back, the chat moves, and the file counts with the ones left as they are, in the chat's notice
-and in what the agent is told.
+and in what the agent is told. One that changed without going back whole is counted and told apart
+(`RewindOutcome.incomplete`; change-tracking.md, "When some of it can't").
 
 In a project with "Snapshot before shell commands" on ([shell-snapshots.md](shell-snapshots.md)), the files the later
 turns' `run_command` calls changed are tracked changes like any other: they go back too, newest first, through the

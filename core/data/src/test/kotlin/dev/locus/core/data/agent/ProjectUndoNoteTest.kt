@@ -47,7 +47,7 @@ class ProjectUndoNoteTest {
         val chat = g.conversations.create(ScriptedProvider.config.id, projectId = project.id).id
         g.conversations.appendUserMessage(chat, "write the notes")
         g.conversations.append(Message("a1", chat, Role.ASSISTANT, listOf(Part.Text("Written.")), 1_000L))
-        g.runner.noteUndo(chat, listOf("${project.folder}/todo.md", "${project.folder}/notes/plan.md"))
+        g.runner.noteUndo(chat, UndoNote(listOf("${project.folder}/todo.md", "${project.folder}/notes/plan.md")))
         return Fixture(g, chat, project.folder)
     }
 

@@ -135,6 +135,24 @@ class AgentChatsListedTest {
     }
 
     @Test
+    fun `the search gives Locus's own hits before it reads agent chats, and stops at the limit`() = runTest {
+        val g = graph()
+        val own = g.ownChat("Book a cafe", "Trip")
+        val agents = (1..4).map { g.agentChat("Chat $it", said = "Book a café") }
+        val ready = mutableListOf<List<String>>()
+        val all = g.conversations.searchListed("cafe") { hits -> ready += hits.map { it.conversation.id } }
+        assertEquals(listOf(listOf(own)), ready)
+        assertEquals((agents + own).toSet(), all.map { it.conversation.id }.toSet())
+        assertEquals(2, g.conversations.searchListed("cafe", limit = 2).size)
+
+        // With none of its own there's nothing to show yet.
+        g.agentChat("Other", said = "only the agent knows zebra")
+        ready.clear()
+        assertEquals(1, g.conversations.searchListed("zebra") { hits -> ready += hits.map { it.conversation.id } }.size)
+        assertTrue(ready.isEmpty())
+    }
+
+    @Test
     fun `the user's search finds an agent chat by its words, not by the JSON around them`() = runTest {
         val g = graph()
         val own = g.ownChat("Plan a trip to Lisbon", "Lisbon trip")

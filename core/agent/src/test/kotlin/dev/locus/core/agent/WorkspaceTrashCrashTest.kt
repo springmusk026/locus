@@ -1,6 +1,8 @@
 package dev.locus.core.agent
 
+import dev.locus.core.agent.tools.RestoreIncompleteException
 import dev.locus.core.agent.tools.TrashEntry
+import dev.locus.core.agent.tools.TrashStore
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.model.FileTrees
 import java.io.File
@@ -158,5 +160,22 @@ class WorkspaceTrashCrashTest {
         assertFailsWith<IOException> { ws.restoreCopy("notes/a.md", File(base, "no-such-copy"), 0b110_100_100) }
         assertEquals("precious", file.readText())
         assertTrue(ws.trashEntries().isEmpty())
+    }
+
+    @Test
+    fun `when what was there can't come back either, it stays in the trash and the error says so`() {
+        val file = note()
+        val copy = File(base, "copy").apply { writeText("newer") }
+        val folder = file.parentFile
+        // Its folder can't be written in once the file has moved to the trash.
+        ws.mover = { from, to -> TrashStore.move(from, to); folder.setWritable(false) }
+        val e = try {
+            assertFailsWith<Exception> { ws.restoreCopy("notes/a.md", copy, 0b110_100_100) }
+        } finally {
+            folder.setWritable(true)
+        }
+        assertTrue(e is RestoreIncompleteException && e.kept && "in the workspace trash" in e.message.orEmpty(), e.toString())
+        assertFalse(file.exists())
+        assertEquals("precious", ws.trashPayload(ws.trashEntries().single().id)!!.readText())
     }
 }

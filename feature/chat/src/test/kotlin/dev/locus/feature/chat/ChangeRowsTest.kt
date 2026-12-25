@@ -116,6 +116,11 @@ class ChangeRowsTest {
             undoProblemText(testResources, dev.locus.core.data.repository.UndoOutcome(restored, failed.toList()))
         assertEquals("1 file put back. 1 change couldn't be undone and still stands.", said("a", restored = listOf("b")))
         assertEquals("2 changes couldn't be undone and still stand.", said("a", "b"))
+        val broke = dev.locus.core.data.repository.UndoOutcome(restored = listOf("b"), incomplete = listOf("a"))
+        assertEquals(
+            "1 file put back. 1 file didn't go back whole and may be missing or cut short. Look for its versions in the workspace trash.",
+            undoProblemText(testResources, broke),
+        )
         assertEquals("The undo didn't run, so nothing was put back. Try again.", said())
     }
 }

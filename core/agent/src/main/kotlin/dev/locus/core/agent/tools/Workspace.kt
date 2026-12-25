@@ -328,7 +328,8 @@ class Workspace(
 
     /**
      * Runs [place], which puts something at [storedPath]. What is there now goes to the trash first; if [place]
-     * fails it comes back from there, so a restore that fails leaves the path as it was.
+     * fails it comes back from there, so a restore that fails leaves the path as it was. If that fails too, it stays
+     * in the trash and this throws [RestoreIncompleteException].
      */
     private fun replacing(storedPath: String, place: (File) -> Unit) {
         val target = resolveStored(storedPath)
@@ -336,16 +337,21 @@ class Workspace(
         try {
             place(target)
         } catch (e: Exception) {
-            // Only while the path still leads where it did: never through a link put there meanwhile.
-            if (runCatching { resolveStored(storedPath) }.getOrNull() == target) {
-                FileTrees.delete(target)
-                if (displaced != null) {
-                    val kept = File(trashDir, displaced.id)
-                    if (File(kept, PAYLOAD).renameTo(target)) FileTrees.delete(kept)
-                }
-            }
-            throw e
+            throw if (runCatching { cameBack(storedPath, target, displaced) }.getOrDefault(false)) e else RestoreIncompleteException(storedPath, displaced != null, e)
         }
+    }
+
+    /** Clears what a failed [replacing] left at [target] and brings [displaced] back; false when it couldn't. */
+    private fun cameBack(storedPath: String, target: File, displaced: TrashEntry?): Boolean {
+        // Only while the path still leads where it did: never through a link put there meanwhile.
+        if (runCatching { resolveStored(storedPath) }.getOrNull() != target) return displaced == null
+        FileTrees.delete(target)
+        if (displaced != null) {
+            val kept = File(trashDir, displaced.id)
+            TrashStore.move(File(kept, PAYLOAD), target)
+            FileTrees.delete(kept)
+        }
+        return FileTrees.exists(target) == (displaced != null)
     }
 
     private fun restorable(entryDir: File, allowRecovered: Boolean): TrashEntry {

@@ -310,6 +310,10 @@
         <item quantity="one">%1$d change couldn\'t be undone and still stands.</item>
         <item quantity="other">%1$d changes couldn\'t be undone and still stand.</item>
     </plurals>
+    <plurals name="chat_changes_undo_incomplete">
+        <item quantity="one">%1$d file didn\'t go back whole and may be missing or cut short. Look for its versions in the workspace trash.</item>
+        <item quantity="other">%1$d files didn\'t go back whole and may be missing or cut short. Look for their versions in the workspace trash.</item>
+    </plurals>
     <string name="chat_changes_by_command">By a command</string>
     <string name="chat_changes_edit_label_command">Changed by a command</string>
     <string name="chat_changes_untracked_title">Command changes not tracked</string>

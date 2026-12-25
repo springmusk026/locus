@@ -5,14 +5,17 @@ import dev.locus.core.agent.tools.FileChange
 import dev.locus.core.agent.tools.FileReads
 import dev.locus.core.agent.tools.LeftState
 import dev.locus.core.agent.tools.LineDiff
+import dev.locus.core.agent.tools.RestoreIncompleteException
 import dev.locus.core.agent.tools.ShellSnapshots
 import dev.locus.core.agent.tools.StoredItem
 import dev.locus.core.agent.tools.TrashEntry
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.database.FileChangeDao
 import dev.locus.core.database.FileChangeEntity
+import dev.locus.core.data.agent.UndoNotes
 import dev.locus.core.data.di.IoDispatcher
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -22,6 +25,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -91,9 +95,28 @@ enum class UndoBlock {
 }
 
 /**
- * What an undo did: the paths put back ([restored]), and the ones that couldn't be ([failed]). One failing never stops the others.
+ * What an undo did: the paths put back ([restored]), the ones that couldn't be and are as they were ([failed]), and the
+ * ones that changed without going back whole ([incomplete]). One failing never stops the others.
  */
-data class UndoOutcome(val restored: List<String> = emptyList(), val failed: List<String> = emptyList())
+data class UndoOutcome(
+    val restored: List<String> = emptyList(),
+    val failed: List<String> = emptyList(),
+    /** Missing, cut short or at a version in between; the versions they had are in the workspace trash. */
+    val incomplete: List<String> = emptyList(),
+) {
+    /** Every path went back. */
+    val whole: Boolean get() = failed.isEmpty() && incomplete.isEmpty()
+}
+
+/**
+ * Undos that left something, by chat, until the chat's screen says so. They outlive the screen: an undo goes on when the
+ * user leaves, and what it left is said when they are back.
+ */
+class UndoReports {
+    private val byChat = ConcurrentHashMap<String, Channel<UndoOutcome>>()
+
+    fun of(conversationId: String): Channel<UndoOutcome> = byChat.getOrPut(conversationId) { Channel(Channel.CONFLATED) }
+}
 
 /**
  * A path a rewind (docs/design/rewind.md) would put back as it was before the later turns, or why it won't.
@@ -123,8 +146,11 @@ data class RewindFile(
     }
 }
 
-/** What a rewind did to the files: [restored] paths, and the ones it left as they are ([skipped]). */
-data class RewindOutcome(val restored: List<String>, val skipped: List<RewindFile>)
+/**
+ * What a rewind did to the files: [restored] paths, the ones it left as they are ([skipped]), and the ones that changed
+ * without going back whole ([incomplete], as in [UndoOutcome]).
+ */
+data class RewindOutcome(val restored: List<String>, val skipped: List<RewindFile>, val incomplete: List<String> = emptyList())
 
 /**
  * Tracks the workspace changes agent tools make, per chat and per turn, and undoes them. The state
@@ -154,6 +180,12 @@ class ChangeRepository @Inject constructor(
 ) : ChangeRecorder {
     internal var clock: () -> Long = System::currentTimeMillis
     private val lock = Mutex()
+
+    /** Undos the user hasn't been told about yet ([UndoOutcome.whole] false, or nothing ran). */
+    val undoReports = UndoReports()
+
+    /** Files the user undid that a chat's agent, Locus's or a coding agent, hasn't been told about yet. */
+    val undoNotes = UndoNotes()
 
     /**
      * Diff text kept across all chats, kept up to date as rows change so recording doesn't sum the whole table
@@ -367,22 +399,40 @@ class ChangeRepository @Inject constructor(
         val rows = ids.mapNotNull { dao.bySeq(it) }.filter { it.undoneAt == null }.sortedByDescending { it.seq }
         val restored = linkedSetOf<String>()
         val failed = linkedSetOf<String>()
+        val incomplete = linkedSetOf<String>()
         for (row in rows) {
             // An older change of a path whose later one couldn't be undone stays too.
-            if (row.path in failed) continue
-            if (check(row).blocked == null && runCatching { putBack(row) }.isSuccess) {
-                dao.markUndone(row.seq, clock())
-                restored += row.path
-            } else {
-                failed += row.path
+            if (row.path in failed || row.path in incomplete) continue
+            val problem = if (check(row).blocked == null) runCatching { putBack(row) } else null
+            when {
+                problem?.isSuccess == true -> {
+                    dao.markUndone(row.seq, clock())
+                    restored += row.path
+                }
+                // Not as it was: the put-back broke off, or a later change of the path is undone and this one isn't.
+                problem?.exceptionOrNull() is RestoreIncompleteException || row.path in restored -> incomplete += row.path
+                else -> failed += row.path
             }
         }
-        return UndoOutcome((restored - failed).toList(), failed.toList())
+        return UndoOutcome((restored - failed - incomplete).toList(), failed.toList(), incomplete.toList())
     }
 
-    /** Puts [row]'s path back as it was before its turn, or throws and leaves it as it is. */
+    /**
+     * Puts [row]'s path back as it was before its turn, or throws and leaves it as it is; [RestoreIncompleteException]
+     * when it couldn't be left so.
+     */
     private fun putBack(row: FileChangeEntity) {
         val target = workspace.storedItem(row.path)
+        try {
+            putBack(row, target)
+        } catch (e: RestoreIncompleteException) {
+            target.invalidate(reads)
+            throw e
+        }
+        target.invalidate(reads)
+    }
+
+    private fun putBack(row: FileChangeEntity, target: StoredItem) {
         val shell = ShellSnapshots.parseRef(row.beforeTrashId)
         if (row.existedBefore && shell != null) {
             // A command's change: the snapshot's blob is copied back (other snapshots share it).
@@ -392,7 +442,6 @@ class ChangeRepository @Inject constructor(
         } else if (target.exists) {
             target.trash(TrashEntry.Reason.DELETED)
         }
-        target.invalidate(reads)
     }
 
     /**
@@ -417,7 +466,7 @@ class ChangeRepository @Inject constructor(
             val undone = undoLocked(restore.flatMap { g -> g.second.map { it.seq } })
             // One that couldn't be put back after all is reported with the ones left as they are.
             val files = groups.map { (file, _) -> if (file.path in undone.failed) file.copy(state = RewindFile.State.BLOCKED) else file }
-            RewindOutcome(undone.restored, files.filter { it.state != RewindFile.State.RESTORE })
+            RewindOutcome(undone.restored, files.filter { it.state != RewindFile.State.RESTORE }, undone.incomplete)
         }
     }
 
