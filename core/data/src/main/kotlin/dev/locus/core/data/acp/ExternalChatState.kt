@@ -182,6 +182,11 @@ data class ExternalChatState(
 ) {
     val working: Boolean get() = phase is ExternalPhase.Working
 
+    /** The agent is stopped without a problem, and nothing waits: no message, question or banner that only this holds. */
+    internal val stored: Boolean
+        get() = phase == ExternalPhase.Offline() && listOfNotNull(queued, unsent, failed, cutOff).isEmpty() &&
+            queue.isEmpty() && permissions.isEmpty() && questions.isEmpty()
+
     /** Locus is reconnecting by itself after the SSH connection dropped ([ExternalPhase.Connecting.Step.RECONNECTING]). */
     val reconnecting: Boolean get() = (phase as? ExternalPhase.Connecting)?.step == ExternalPhase.Connecting.Step.RECONNECTING
 

@@ -409,20 +409,16 @@ class ExternalAgentSession(
     /** Closes the card of a link the user opened from question [id]. */
     fun dismissQuestion(id: Long) = questionDesk.dismiss(id)
 
-    fun setMode(modeId: String) {
-        val c = client ?: return
-        sessionId?.let { switches.mode(c, it, modeId) }
-    }
+    fun setMode(modeId: String) = inSession { c, id -> switches.mode(c, id, modeId) }
 
     /**
      * Sets the session's option [id] to [value] (a select's value id, or "true"/"false"). Shown at once; the
      * agent's answer then gives every option as it stands (a new model may have other effort levels), and a
      * refusal puts the option back.
      */
-    fun setOption(id: String, value: String) {
-        val c = client ?: return
-        sessionId?.let { switches.option(c, it, id, value) }
-    }
+    fun setOption(id: String, value: String) = inSession { c, session -> switches.option(c, session, id, value) }
+
+    private fun inSession(act: (AcpClient, String) -> Unit) = client?.let { c -> sessionId?.let { act(c, it) } } ?: Unit
 
     /**
      * The agent's earlier sessions in this chat's folder (session/list), a page at a time; starts the agent
@@ -437,8 +433,8 @@ class ExternalAgentSession(
     /** The running client once the session is open, starting the agent if it isn't; throws when it doesn't open. */
     private suspend fun ready(): AcpClient {
         connect()
-        val phase = _state.first { it.phase is ExternalPhase.Ready || it.phase is ExternalPhase.Working || it.phase is ExternalPhase.SignIn || (it.phase as? ExternalPhase.Offline)?.problem != null }.phase
-        return client?.takeIf { phase is ExternalPhase.Ready || phase is ExternalPhase.Working } ?: throw AcpException(AcpException.INTERNAL_ERROR, "The agent isn't running.")
+        startEnded { connectJob }
+        return client?.takeIf { _state.value.working || _state.value.phase == ExternalPhase.Ready } ?: throw AcpException(AcpException.INTERNAL_ERROR, "The agent isn't running.")
     }
 
     /** Stops a command the agent runs in a terminal (the tool row's Stop); the agent sees it end. */
@@ -504,6 +500,13 @@ class ExternalAgentSession(
         reconnect.busy.release()
         scope.cancel()
     }
+
+    /**
+     * Ends what's left of this session, its watchers, when the agent is stopped and everything the chat shows is in what's
+     * stored: opened again, it is as it is now. Nothing is saved, as nothing changed. False when it has to stay.
+     */
+    internal fun release(): Boolean =
+        (client == null && listOf(connectJob, turnJob).none { it?.isActive == true } && !move.active && !kept.pending && _state.value.stored).also { if (it) scope.cancel() }
 
     private suspend fun start() = lock.withLock {
         val began = System.nanoTime()
@@ -945,18 +948,31 @@ class ExternalAgentSession(
         const val ALLOW = "locus-allow"
         const val REJECT = "locus-reject"
 
-        /** Kiro's own notification with the turn's context use and the credits it cost (kiro.dev/docs/cli/acp). */
-        const val KIRO_METADATA = "_kiro.dev/metadata"
-
-
-        /** The agent's word that a link opened from a question is done (protocol/v1/elicitation, "URL completion"). */
-        const val ELICITATION_COMPLETE = "elicitation/complete"
-
-        /** How a turn the agent ended with [stop] went, for its receipt. */
-        internal fun outcomeOf(stop: AcpStopReason): dev.locus.core.model.TaskOutcome = ExternalTurnLog.outcomeOf(stop)
-
         /** What an agent's end means for the user. */
         fun problemOf(end: AcpEnd?, stderr: String): ExternalProblem = agentProblemOf(end, stderr)
+    }
+}
+
+/** Kiro's own notification with the turn's context use and the credits it cost (kiro.dev/docs/cli/acp). */
+private const val KIRO_METADATA = "_kiro.dev/metadata"
+
+/** The agent's word that a link opened from a question is done (protocol/v1/elicitation, "URL completion"). */
+private const val ELICITATION_COMPLETE = "elicitation/complete"
+
+/** How long [startEnded] waits: past a start's own time limits. */
+private val START_WAIT = 3.minutes
+
+/**
+ * Waits for the start [running] now, and one that takes its place (a reconnect). Then the phase says how it went; before
+ * it runs, the phase is still the last end's. Stopped, refused by a move or failed, there's none left to wait for.
+ */
+private suspend fun startEnded(running: () -> Job?) {
+    withTimeoutOrNull(START_WAIT) {
+        var start = running()
+        while (start != null) {
+            start.join()
+            start = running().takeIf { it?.isActive == true }
+        }
     }
 }
 
