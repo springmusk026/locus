@@ -104,6 +104,8 @@ data class SubagentState(
     /** What its requests cost so far, at its model's price (a continued helper counts on from its earlier runs). */
     val spend: dev.locus.core.agent.HelperSpend = dev.locus.core.agent.HelperSpend(),
     val waitingApproval: Boolean = false,
+    /** Its request waits for the phone's network ([AgentEvent.WaitingForNetwork]). */
+    val waitingNetwork: Boolean = false,
     /** Notes the user sent with Steer that the helper hasn't seen yet (they reach it at its next step boundary). */
     val pendingNotes: Int = 0,
     val startedAt: Long,
@@ -392,7 +394,7 @@ class SubagentEngine(
             return taken.map { Message(ids(), prepared.conversation.id, Role.USER, SubagentPrompts.steer(it), clock()) }
         }
 
-        /** Approval cards open now, and the time ([clock]) closed ones took: the time limit doesn't count it. */
+        /** Approval cards open now (and a wait for the network), and the time ([clock]) closed ones took: the time limit doesn't count it. */
         val openWaits = MutableStateFlow(0)
         private val waitLock = Any()
         private var waitStartedAt = 0L
@@ -400,15 +402,28 @@ class SubagentEngine(
 
         /** Runs [block] (an approval card in the parent chat) without counting its time against the time limit. */
         suspend fun <T> waitingForUser(block: suspend () -> T): T {
-            synchronized(waitLock) { if (openWaits.value == 0) waitStartedAt = clock(); openWaits.value++ }
+            waitOpened()
             try {
                 return block()
             } finally {
-                synchronized(waitLock) { if (--openWaits.value == 0) waitedMs += clock() - waitStartedAt }
+                waitClosed()
             }
         }
 
-        /** Time the closed approval waits took. */
+        private fun waitOpened() = synchronized(waitLock) { if (openWaits.value == 0) waitStartedAt = clock(); openWaits.value++ }
+        private fun waitClosed() = synchronized(waitLock) { if (--openWaits.value == 0) waitedMs += clock() - waitStartedAt }
+
+        private var networkWait = false
+
+        /** Whether the run waits for the phone's network: its row says so, and the time limit doesn't count it. Only the run's own event loop calls it. */
+        fun waitingForNetwork(waiting: Boolean) {
+            if (waiting == networkWait) return
+            networkWait = waiting
+            if (waiting) waitOpened() else waitClosed()
+            update { it.copy(waitingNetwork = waiting) }
+        }
+
+        /** Time the closed waits took. */
         fun waitedMs(): Long = synchronized(waitLock) { waitedMs }
 
         val state: SubagentState get() = _states.value.getValue(agentId)
@@ -683,7 +698,14 @@ class SubagentEngine(
         val loop = childLoop(run, ctx, events)
         var stop = try {
             coroutineScope {
-                val job = launch { loop.run(run.prepared.conversation, run.prepared.history).collect(events::on) }
+                val job = launch {
+                    try {
+                        loop.run(run.prepared.conversation, run.prepared.history).collect(events::on)
+                    } finally {
+                        // Stopped while it waited: nothing else ends the wait, which the time limit would sit out.
+                        run.waitingForNetwork(false)
+                    }
+                }
                 run.loopJob = job
                 if (run.stopReason != null) job.cancel()
                 awaitWithinTime(run, job, timeoutMs)
@@ -796,6 +818,10 @@ class SubagentEngine(
                 }
                 // A retry, a fallback or a summary starts the reply over: what streamed so far is gone.
                 is AgentEvent.Retrying, is AgentEvent.FellBack, is AgentEvent.Compacting -> run.progress.discardReply()
+                is AgentEvent.WaitingForNetwork -> {
+                    run.progress.discardReply()
+                    run.waitingForNetwork(event.waiting)
+                }
                 is AgentEvent.TextDelta -> run.progress.streamed(event.text)
                 is AgentEvent.ToolCallStarted -> run.update { it.copy(currentTool = event.name) }
                 is AgentEvent.ToolFinished -> {
@@ -873,14 +899,14 @@ class SubagentEngine(
 
     /**
      * Waits for [run]'s loop [job] under its time limit, which counts working time only: what approval cards
-     * took is added to it as they close. Returns [Stop.TIMEOUT] when it ran out (the loop is cancelled), else null.
+     * and waits for the network took is added to it as they close. Returns [Stop.TIMEOUT] when it ran out (the loop is cancelled), else null.
      */
     private suspend fun awaitWithinTime(run: ChildRun, job: Job, timeoutMs: Long): Stop? {
         var slice = timeoutMs
         var counted = 0L
         var stop: Stop? = null
         while (stop == null && withTimeoutOrNull(slice) { job.join() } == null) {
-            // Out of time, unless some of it went to waiting for the user: a card still open is waited out first.
+            // Out of time, unless some of it went to waiting for the user or the network: one still open is waited out first.
             run.openWaits.first { it == 0 }
             val waited = run.waitedMs()
             slice = waited - counted
@@ -1060,6 +1086,7 @@ class SubagentEngine(
         return "${run.label} (${run.agentId}) is still working: step ${s.steps}, ${s.tokens} tokens" +
             (s.currentTool?.let { ", now ${toolLabel(it, "{}", done = false).lowercase()}" }.orEmpty()) +
             (if (s.waitingApproval) ", waiting for the user's approval" else "") +
+            (if (s.waitingNetwork) ", waiting for a network connection" else "") +
             ". Wait again with agent_wait, or stop it with agent_cancel."
     }
 

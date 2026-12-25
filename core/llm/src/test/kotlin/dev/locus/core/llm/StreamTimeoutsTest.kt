@@ -156,6 +156,30 @@ class StreamTimeoutsTest {
     }
 
     @Test
+    fun `no network is said until one is back, after the old connections were dropped`() {
+        val switches = NetworkSwitches()
+        assertTrue(switches.online.value, "nothing said yet")
+        switches.available("wifi")
+        switches.unavailable()
+        assertFalse(switches.online.value)
+        assertEquals(0, switches.generation.value, "losing the network isn't a switch")
+        var onlineAtSwitch: Boolean? = null
+        switches.onSwitch { onlineAtSwitch = switches.online.value }
+        switches.available("mobile")
+        assertEquals(false, onlineAtSwitch, "a request waiting for the network starts after the switch, not into it")
+        assertTrue(switches.online.value)
+    }
+
+    @Test
+    fun `only a server that needs the network reports it, through any wrapper`() {
+        val switches = NetworkSwitches()
+        val remote = InterruptOnNetworkSwitch(StalledModel(), switches)
+        assertEquals(switches.online, remote.online)
+        assertEquals(switches.online, object : WrappingChatModel { override val inner = remote; override val format = remote.format; override fun stream(request: ChatRequest) = remote.stream(request) }.online)
+        assertEquals(null, InterruptOnNetworkSwitch(StalledModel(), switches, needsNetwork = false).online)
+    }
+
+    @Test
     fun `a switch ends a stream in flight with a retryable error and cancels the call`() = runTest {
         val switches = NetworkSwitches().apply { available("wifi") }
         val inner = StalledModel()

@@ -81,7 +81,7 @@ Until then a stream on the old network may hang instead of failing.
   `onAvailable` is called at once with the current default network, then for each new default.
 - `NetworkSwitches` (core/llm) records the first network and counts each *different* default network
   as a switch. Losing the network with nothing to replace it isn't a switch: a retry then would fail
-  at once and spend the retries, while the stream may still recover. The idle timeout covers that case.
+  at once, while the stream may still recover. The idle timeout covers that case; a request that fails meanwhile waits (below).
 - `InterruptOnNetworkSwitch` wraps every cloud model from `ProviderAccess` (chats, helpers, the
   reviewer, summaries). A stream that started before a switch ends with `NetworkSwitchedException`
   (an `IOException`), which cancels the HTTP call; the agent loop's retry sends the request again on
@@ -89,6 +89,50 @@ Until then a stream on the old network may hang instead of failing.
   for the old network to be torn down or the idle timeout.
 - After a switch, the pooled connections of the shared OkHttpClient and of providers' own clients
   (proxy, extra CAs) are evicted, so the retry doesn't pick up a dead socket from the pool.
+
+## Waiting for the network
+
+Three retries end about 14 seconds after a drop, so a lift, a tunnel or a train used to end the reply with an error
+(#971). Now a model request whose connection fails while the phone has no network waits for one (`NetworkWait` in
+core/agent). The step starts over at the same clean point as any retry, before any of its tools run.
+
+- **What counts as no network** (`NetworkSwitches.online`, fed by `DefaultNetworkWatcher`): there is no default network,
+  or the default one is suspended. Android keeps a mobile network without signal and marks it: "the network is
+  temporarily unable to transfer data. This can happen, for example, if a cellular network experiences a temporary loss
+  of signal, such as when driving through a tunnel"
+  ([NET_CAPABILITY_NOT_SUSPENDED](https://developer.android.com/reference/android/net/NetworkCapabilities#NET_CAPABILITY_NOT_SUSPENDED),
+  API 28; read 2026-12-25). A network Android couldn't validate still counts as one: a home network without internet, or
+  a country where Google's check is blocked.
+- **Only after a failure.** Nothing is held back beforehand: the request goes out, and only a failed connection looks at
+  the network. With a working network it gets three retries as before, and an error the provider sent (429, 5xx) is
+  retried or moves to a backup model as before.
+- **Not for local servers.** On-device models, and providers whose address is on this phone or the local network
+  (`ProviderDraft.isLocalAddress`), don't wait: they may answer while Android reports no network (a hotspot, a server in Linux).
+- **For about ten minutes**, then failures count again and the run ends with "The connection dropped" and Try again.
+  It is ten minutes without an answer for the whole run (`NetworkOutage`), measured in time: a step, a summary and one
+  written in the background share them, and a try that hangs before it fails counts too.
+  The request also goes out every 30 seconds while it waits. Without a network that fails at once and reaches nobody; if
+  Android's report was wrong, it gets through. That is why there is no Retry now button: it could only do the same.
+- **On a suspended network** a try can hang until its connect timeout (30 seconds) instead of failing at once. If the
+  signal returns during one, that try may still get through; otherwise the next goes out when it has failed.
+- **A ChatGPT sign-in** gets a new access token about every hour. When that fails for want of a connection it is a
+  dropped connection like any other: it waits, or gets the three retries, and doesn't move to a backup model.
+- **When the network is back** the old network's pooled connections are dropped first (as at a switch), then the request goes out.
+- **Cost.** An attempt that had started answering when it dropped is counted once, as for any drop, and uses up one of
+  the three retries: a network that keeps coming and going can't have one step billed more than four times by one model. Tries without a network cost nothing and use up none.
+- **What the user sees.** "Waiting for a connection…" in the chat and in the run's notification (Live Update), with Stop
+  where it always is. Stop ends the wait at once.
+- **Screen off.** The run's foreground service and wake lock stay as they are during the wait ([stay-awake.md](stay-awake.md)):
+  a sleeping phone isn't sure to wake Locus when the network returns. It uses about ten minutes of the day's budget for one wait;
+  with the budget spent, the reply goes on when the phone next wakes.
+- **Summaries** inside a run wait the same way. When the run needs one that is being written in the background and that waits, the chat says so.
+- **Helpers** wait too: the helper's row says so, and the wait doesn't count toward its time limit.
+- **A task's time budget** keeps counting during the wait.
+- **Scheduled runs** need a network to run at all (`TaskConstraints`), so WorkManager stops one that loses it, and it is
+  recorded as stopped ([scheduled-runs.md](scheduled-runs.md)). A prompt that went out is never sent again. A run on a
+  suspended network waits within its own time limit.
+
+A VPN app can keep its network up while the phone has none; then nothing tells Locus, and the three retries apply.
 
 ## `fetch_url` and MCP
 

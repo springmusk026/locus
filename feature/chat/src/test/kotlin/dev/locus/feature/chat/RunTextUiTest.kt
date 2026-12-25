@@ -205,7 +205,7 @@ class RunTextUiTest {
             RunNote.Summarising, RunNote.Compacting(true), RunNote.Compacting(false), RunNote.Compacted(1), RunNote.Compacted(12),
             RunNote.CompactionFailed(null), RunNote.CompactionFailed("timeout\nmore"), RunNote.CompactNowFailed("boom"), RunNote.CompactNowFailed(null),
             RunNote.Retrying(true, null, 1), RunNote.Retrying(false, 30, 2), RunNote.Retrying(true, 7, 3), RunNote.Retrying(false, null, 4),
-            RunNote.FellBack("a", "b", emptyList(), null), RunNote.FellBack("a", "b", listOf("c: no vision", "d: no tools"), "vision"),
+            RunNote.WaitingForNetwork, RunNote.FellBack("a", "b", emptyList(), null), RunNote.FellBack("a", "b", listOf("c: no vision", "d: no tools"), "vision"),
             RunNote.Refused(null), RunNote.Refused("safety"), RunNote.StepLimit(1), RunNote.StepLimit(40), RunNote.BudgetStopped(reached),
             RunNote.BranchUnfinished, RunNote.ClosedMidTask, RunNote.BackgroundRefused(true), RunNote.BackgroundRefused(false),
             RunNote.ToolGone, RunNote.WakeBudgetSpent, RunNote.NoProvider, RunNote.LessonsSaved(1), RunNote.LessonsSaved(3),

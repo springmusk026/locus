@@ -89,6 +89,7 @@
     <string name="chat_run_compact_now_failed">无法总结对话：%1$s</string>
     <string name="chat_run_retrying_busy">提供商繁忙，正在重试（%1$d）…</string>
     <string name="chat_run_retrying_dropped">连接已断开，正在重试（%1$d）…</string>
+    <string name="chat_run_waiting_network">正在等待网络连接…</string>
     <string name="chat_run_retrying_busy_wait">提供商繁忙，将在 %1$d 秒后重试（%2$d）…</string>
     <string name="chat_run_retrying_dropped_wait">连接已断开，将在 %1$d 秒后重试（%2$d）…</string>
     <string name="chat_run_fell_back">%1$s 无法回答，正在切换到 %2$s…</string>
@@ -1164,6 +1165,7 @@
     <string name="chat_helper_tokens">%1$s 个令牌</string>
     <string name="chat_helper_note_queued">你的备注已排队：当前步骤结束时发送</string>
     <string name="chat_helper_waiting_approval">等待你批准</string>
+    <string name="chat_helper_waiting_network">等待网络连接</string>
     <string name="chat_helper_background">在后台</string>
     <string name="chat_helper_reason_timeout">已超时</string>
     <string name="chat_helper_reason_cancelled">已停止</string>

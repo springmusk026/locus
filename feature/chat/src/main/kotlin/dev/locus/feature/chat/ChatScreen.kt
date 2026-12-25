@@ -2828,7 +2828,7 @@ private fun LiveTurn(state: ChatUiState, shown: ShownStream) {
         val hasText by remember { derivedStateOf { replyShows(streamed()) } }
         liveStatus(state, thinking, hasText, LocalResources.current)?.let { (text, tone) ->
             // Live is Locus at work: the moving mark and the light across the line; anything else waits on the user.
-            if (tone == Tone.Live) WorkingStatusLine(text.asString()) else StatusLine(text.asString(), tone)
+            if (tone == Tone.Live) WorkingStatusLine(text.asString(), maxLines = if (largeFont()) 2 else 1) else StatusLine(text.asString(), tone)
         }
     }
 }

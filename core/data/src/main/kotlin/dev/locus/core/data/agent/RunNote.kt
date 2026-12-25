@@ -44,6 +44,11 @@ sealed interface RunNote {
         override val english get() = "${if (dropped) "Connection dropped" else "Provider busy"}, retrying${waitSeconds?.let { " in $it s" }.orEmpty()} ($attempt)…"
     }
 
+    /** "Waiting for a connection…": the phone has no network, and the request goes again when it's back. */
+    data object WaitingForNetwork : RunNote {
+        override val english get() = "Waiting for a connection…"
+    }
+
     /** The step moved to a backup model; [skipped] and [unconfirmed] are core/agent's own words. */
     data class FellBack(val from: String, val to: String, val skipped: List<String>, val unconfirmed: String?) : RunNote {
         override val english get() = buildString {
