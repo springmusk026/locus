@@ -65,6 +65,9 @@
     <string name="ui_question_other">其他…</string>
     <string name="ui_question_answer_hint">你的回答</string>
     <string name="ui_question_type_below_or">或在下方输入你的回答</string>
+    <string name="ui_question_show_less">收起</string>
+    <string name="ui_question_collapse">折叠问题</string>
+    <string name="ui_question_expand">展开问题</string>
     <string name="ui_question_type_below">请在下方输入你的回答</string>
     <string name="ui_question_send">发送</string>
     <string name="ui_ssh_auth_key">私钥</string>
