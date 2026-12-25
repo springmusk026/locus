@@ -22,9 +22,9 @@ import kotlin.random.Random
 class SecretScrubberSeededTest {
     /**
      * A secret [written] in a text, one string per character, invisible ones among them. [plain] is its random part, [vault]
-     * what the vault holds, empty when only its shape or its name gives it away.
+     * what the vault holds, empty when only its shape or its name gives it away. [levels]: how often it is escaped as JSON.
      */
-    private data class Planted(val vault: String, val plain: String, val before: List<String>, val written: List<String>, val after: List<String>) {
+    private data class Planted(val vault: String, val plain: String, val before: List<String>, val written: List<String>, val after: List<String>, val levels: Int = 0) {
         val text get() = (before + written + after).joinToString("")
     }
 
@@ -38,8 +38,8 @@ class SecretScrubberSeededTest {
         generate = generate,
     )
 
-    private fun SeededRule<Planted>.neverComesOut(scrub: (SecretScrubber, String) -> String = { scrubber, text -> scrubber.scrub(text) }) = holds { p ->
-        val out = SplitSecrets.visible(scrub(SecretScrubber(listOf(p.vault, OTHER)), p.text))
+    private fun SeededRule<Planted>.neverComesOut(scrub: (SecretScrubber, Planted) -> String = { scrubber, p -> scrubber.scrub(p.text) }) = holds { p ->
+        val out = SplitSecrets.visible(scrub(SecretScrubber(listOf(p.vault, OTHER)), p))
         // Eight random characters in a row don't turn up by chance, so this finds a part that stayed too.
         p.plain.windowed(PART).firstOrNull { it in out }?.let { "$it of the secret is left in ${escaped(out)}" }
     }
@@ -54,9 +54,19 @@ class SecretScrubberSeededTest {
     fun `a vault value never comes out of JSON`() = rule(1_000) { r ->
         val value = r.word(VAULT_CHARS, 8..40)
         Planted(value, value, r.around(), r.split(value), r.around())
-    }.neverComesOut { scrubber, text ->
-        val json = JsonObject(mapOf("messages" to JsonArray(listOf(JsonPrimitive(1), JsonObject(mapOf("content" to JsonPrimitive(text)))))))
+    }.neverComesOut { scrubber, p ->
+        val json = JsonObject(mapOf("messages" to JsonArray(listOf(JsonPrimitive(1), JsonObject(mapOf("content" to JsonPrimitive(p.text)))))))
         strings(scrubber.scrub(json)).joinToString("\n")
+    }
+
+    @Test
+    fun `a vault value never comes out of raw JSON text, escaped once or more`() = rule(2_000) { r ->
+        val value = r.word("$VAULT_CHARS\"\\\n\t", 8..40).trim().padEnd(8, '"')
+        val levels = r.nextInt(1, 4)
+        fun escape(part: List<String>) = part.map { piece -> (1..levels).fold(piece) { text, _ -> text.map { r.escaped(it) }.joinToString("") } }
+        Planted(value, value, escape(r.around()), escape(r.split(value)), escape(r.around()), levels)
+    }.neverComesOut { scrubber, p ->
+        (1..p.levels).fold(scrubber.scrub(p.text)) { text, _ -> unescaped(text) }
     }
 
     @Test
@@ -79,12 +89,13 @@ class SecretScrubberSeededTest {
     }.neverComesOut()
 
     @Test
-    fun `a value after a credential's name never comes out`() = rule(4_000) { r ->
+    fun `a value after a credential's name never comes out, under other names or not`() = rule(4_000) { r ->
         // Starts with a digit: a plain word there may be code, which stays (SecretScrubberLabelsTest).
         val plain = r.nextInt(10).toString() + r.word(LETTERS + "_-+/", 11..40)
         val name = listOf("", "DB_", "OPENAI_", "client_", "x-", "--").random(r) + NAMES.random(r).let { if (r.nextBoolean()) it.uppercase() else it }
         val (open, close) = listOf("=" to "\n", ": " to "\n", ":" to "\n", " = \"" to "\"", "='" to "'\n", "\": \"" to "\",").random(r)
-        Planted("", plain, r.around() + "\n", r.split(name) + open + r.split(plain), listOf(close) + r.around())
+        val parents = List(r.nextInt(3)) { NAMES.random(r) + listOf(":\n  ", ":\r\n\t", ": {", ": ", ":\n  \"", " = ").random(r) }
+        Planted("", plain, r.around() + "\n" + parents, r.split(name) + open + r.split(plain), listOf(close) + r.around())
     }.neverComesOut()
 
     @Test
@@ -92,7 +103,7 @@ class SecretScrubberSeededTest {
         cases = 3_000,
         shorter = ::shorterLists,
         show = { escaped(it.joinToString("")) },
-    ) { r -> List(r.nextInt(1, 8)) { (if (r.nextInt(3) == 0) r.split(PROSE.random(r)).joinToString("") else HARMLESS.random(r)) + "\n" } + r.around() }
+    ) { r -> List(r.nextInt(1, 8)) { (if (r.nextInt(3) == 0) r.split(PROSE.random(r)).joinToString("") else HARMLESS.random(r)) + "\n" } + r.around(ANY) }
         .holds { pieces ->
             val text = pieces.joinToString("")
             SCRUBBER.scrub(text).takeIf { it != text }?.let { "it became ${escaped(it)}" }
@@ -115,10 +126,26 @@ class SecretScrubberSeededTest {
         return out
     }
 
+    /** [text] with one level of JSON escapes read. Not with a JSON parser: a name's value in it may have taken a quote's backslash with it. */
+    private fun unescaped(text: String) = ESCAPE.replace(text) { m ->
+        val short = SHORT_ESCAPES.entries.firstOrNull { it.value == m.value }?.key
+        (short ?: m.value.drop(2).toInt(16).toChar()).toString()
+    }
+
+    /** [c] as JSON may write it: escaped where it must be, and now and then where it needn't. */
+    private fun Random.escaped(c: Char): String {
+        val short = SHORT_ESCAPES[c]
+        return when {
+            short != null && nextInt(4) > 0 -> short
+            c < ' ' || c == '"' || c == '\\' || nextInt(12) == 0 -> "\\u%04x".format(c.code)
+            else -> c.toString()
+        }
+    }
+
     /** What stands around a secret: prose, code and characters of any script, ending where a word does. */
-    private fun Random.around(): List<String> = List(nextInt(4)) {
+    private fun Random.around(any: List<Int> = ANY + LABELS): List<String> = List(nextInt(4)) {
         when (nextInt(4)) {
-            0 -> " " + Character.toString(ANY.random(this)) + " "
+            0 -> " " + Character.toString(any.random(this)) + " "
             1 -> " " + Character.toString(INVISIBLE.random(this)) + " "
             else -> " " + HARMLESS.random(this) + "\n"
         }
@@ -152,14 +179,20 @@ class SecretScrubberSeededTest {
         )
         val NAMES = listOf("password", "passwd", "api_key", "apikey", "api-key", "secret", "secret_key", "client_secret", "private_key", "token", "access_token")
 
-        /** Any character but `=` and `:`, which make a label of the words before them. */
+        /** `=` and `:`, which make a label of the words before them, so the next word goes too. Several, to come up often. */
+        val LABELS = List(20_000) { if (it % 2 == 0) '='.code else ':'.code }
+
+        /** Any character but those. */
         val ANY = (0x20..0x1FFFF).filter { it != '='.code && it != ':'.code && Character.isDefined(it) && Character.getType(it).toByte() !in setOf(Character.SURROGATE, Character.PRIVATE_USE, Character.CONTROL) }
+        val SHORT_ESCAPES = mapOf('"' to "\\\"", '\\' to "\\\\", '/' to "\\/", '\n' to "\\n", '\t' to "\\t")
+        val ESCAPE = Regex("""\\(?:["\\/nt]|u[0-9a-f]{4})""")
         val INVISIBLE = (0x80..0xE0FFF).filter { Character.isValidCodePoint(it) && HiddenText.isInvisible(it) }
             .let { all -> all + all.filter { it < 0xE0000 }.let { few -> few + few + few + few } }
 
         /** Also tried with invisible characters inside. Not the code below: a type or placeholder that holds one may be taken for a value. */
         val PROSE = listOf(
             "All done, see the notes.", "The password field is required.", "Set GITHUB_TOKEN in your CI secrets.", "max_tokens: 4096",
+            "A basic understanding of it, bearer certificates.", "Basic JavaScript and basic problem-solving", "Bearer authentication",
             "commit 3f2a9c1be07d4456aa10", "https://example.com/a/b?page=2#top", "7d9f1c52-0b7e-4c53-9f10-2f6d2b1c7a55", "| a | b |\n|---|---|", "sk-learn and pk-only",
             "\u0413\u043E\u0442\u043E\u0432\u043E. \u0414\u0430\u043B\u044C\u0448\u0435", "\u5B8C\u6210\u3002\u4E0B\u4E00\u6B65", "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645", "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67", "\u2764\uFE0F",
         )

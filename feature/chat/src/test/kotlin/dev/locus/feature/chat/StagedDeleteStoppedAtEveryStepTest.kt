@@ -1,6 +1,5 @@
 package dev.locus.feature.chat
 
-import dev.locus.core.data.repository.ChatDeleter
 import dev.locus.core.data.repository.ChatDrafts
 import dev.locus.core.model.AppSettings
 import dev.locus.core.testing.FakeDatabase
@@ -69,7 +68,7 @@ class StagedDeleteStoppedAtEveryStepTest {
                 delay(1)
             }
             if (steps.alive) {
-                delay(STAGED_DELETE_BACKSTOP_MS + 1_000)
+                delay(STAGED_DELETE_BACKSTOP_MS + DELETED_WITHIN_MS)
                 if (steps.alive) phone.check(going, other, undone, steps)
             }
 
@@ -79,7 +78,7 @@ class StagedDeleteStoppedAtEveryStepTest {
             assertTrue(steps.alive || saves != 1 || phone.has(going), "deleted at once, with its window still open")
             val offered = phone.app.staged.unoffered(host = this)
             if (!steps.alive && saves == 1 && undoAfterMs != null) assertEquals(listOf(going), offered.flatten(), "Undo isn't offered again")
-            delay(STAGED_DELETE_BACKSTOP_MS + 1_000)
+            delay(STAGED_DELETE_BACKSTOP_MS + DELETED_WITHIN_MS)
             phone.check(going, other, undone && steps.alive, steps)
             val finished = undoAfterMs == null && !undone && steps.stopped != "ConversationDao.deleteTree" && (steps.alive || saves > 0) && steps.how != Stop.FAILED
             if (finished) assertFalse(phone.has(going), "a delete that was saved wasn't finished")
@@ -107,7 +106,9 @@ class StagedDeleteStoppedAtEveryStepTest {
             val drafts = ChatDrafts(File(noBackup, ChatDrafts.DIR)) { steps.background("draft file", it::run) }
             val file = File(noBackup, "staged-deletes.json")
             val store = StagedDeleteStore(file, StoreWrites(steps, file), now = { 1_000_000L + test.testScheduler.currentTime })
-            val deleter = ChatDeleter(graph.conversations, graph.runner, browser = null, drafts, external = null, appLock = null)
+            val deleter = graph.chatDeleter(drafts)
+            // As `LocusStartup` does.
+            process.scope.launch { deleter.finishCutShort() }
             val staged = StagedChatDeletes(process.scope, graph.conversations, graph.runner, deleter, drafts, store = store)
             staged.presence = MutableStateFlow(emptySet())
             process.scope.launch { staged.listed.collect {} }
@@ -145,8 +146,8 @@ class StagedDeleteStoppedAtEveryStepTest {
             if (undone) assertTrue(has(going), "deleted although Undo was taken")
             val draft = File(drafts, "$going.txt").isFile
             if (has(going)) assertTrue(draft, "half deleted: its draft is gone")
-            // Left for the report below only when the write that removes it was the one that didn't happen.
-            else if (steps.stopped != "draft file") assertFalse(draft, "half deleted: its draft is still on disk")
+            // A process that couldn't delete it leaves it to the next start.
+            else if (app.process.steps !== steps || steps.stopped != "draft file") assertFalse(draft, "half deleted: its draft is still on disk")
         }
 
         override fun close() {
@@ -178,6 +179,9 @@ class StagedDeleteStoppedAtEveryStepTest {
 
     private companion object {
         const val STAGED = "staged deletes file"
+
+        /** Longer than a delete waits for the draft's and the queue's threads when one of them can't write. */
+        const val DELETED_WITHIN_MS = 20_000L
         val SETTINGS = AppSettings(
             providers = listOf(ScriptedProvider.config), defaultProviderId = ScriptedProvider.config.id,
             autoTitle = false, suggestFollowUps = false, reflectAfterTasks = false,

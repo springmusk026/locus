@@ -20,6 +20,7 @@ import io.ktor.http.URLBuilder
 import io.ktor.http.Url
 import io.ktor.http.contentType
 import io.ktor.http.parameters
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -44,6 +45,9 @@ class McpAuthException private constructor(message: String, override val text: A
     constructor(message: String) : this(message, null)
     constructor(text: AgentErrorText) : this(text.english, text)
     constructor(phrase: AgentErrorPhrase, vararg values: Any) : this(AgentErrorText(phrase, *values))
+
+    /** The sign-in itself is over: only a new one helps. Any other failure may pass. */
+    val expired: Boolean get() = text?.phrase == AgentErrorPhrase.MCP_EXPIRED
 }
 
 /** What a signed-in MCP connector keeps in the vault. Tokens never reach the model. */
@@ -58,7 +62,26 @@ data class OAuthSession(
     val refreshToken: String? = null,
     /** Epoch millis, or null when the server didn't say. */
     val expiresAt: Long? = null,
-)
+) {
+    /** Whether the access token has ended at [now] (epoch millis), as far as the server said. */
+    fun isOver(now: Long) = expiresAt != null && expiresAt <= now
+}
+
+/** The OAuth errors of a refresh that only a new sign-in gets past, whatever the status: the refresh token or the client is no longer accepted. */
+private val SIGN_IN_OVER = setOf("invalid_grant", "invalid_client", "unauthorized_client")
+
+/** The OAuth errors that pass (RFC 6749, section 4.1.2.1; RFC 8628, section 3.5), which some servers also send with a 400. */
+private val TEMPORARY = setOf("temporarily_unavailable", "server_error", "slow_down")
+
+/**
+ * Whether this answer to a refresh says the sign-in is no longer good: an OAuth error that means so (RFC 6749, section
+ * 5.2), or a 400 or 401 with any other code, such as a server's own, or none, unless the code is a [TEMPORARY] one.
+ */
+private suspend fun HttpResponse.refusesRefresh(): Boolean {
+    val code = runCatching { (Json.parseToJsonElement(bodyAsText()) as? JsonObject)?.get("error") as? JsonPrimitive }.getOrNull()?.contentOrNull
+    val refused = status == HttpStatusCode.BadRequest || status == HttpStatusCode.Unauthorized
+    return code in SIGN_IN_OVER || (refused && code !in TEMPORARY)
+}
 
 /**
  * OAuth for remote MCP servers, following the MCP authorization spec (2026-07-28): protected
@@ -201,6 +224,10 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
 
     fun needsRefresh(session: OAuthSession) = session.expiresAt != null && session.expiresAt - now() < 60_000
 
+    /**
+     * New tokens for [session]. Fails with [McpAuthException.expired] when the server refuses the sign-in itself
+     * ([refusesRefresh]); a rate limit, a server error or no connection is a failure of this request only.
+     */
     suspend fun refresh(session: OAuthSession): OAuthSession {
         // A session saved before its address was checked as [SignInAddresses.isSecure] does now needs a new sign-in.
         val refreshToken = session.refreshToken?.takeIf { SignInAddresses.isSecure(session.tokenEndpoint, session.resource) }
@@ -214,7 +241,7 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
                 append("resource", session.resource)
             },
         )
-        if (response.status.value in 400..499) throw McpAuthException(AgentErrorPhrase.MCP_EXPIRED)
+        if (response.refusesRefresh()) throw McpAuthException(AgentErrorPhrase.MCP_EXPIRED)
         return session(parse(response, TOKEN_REFRESH), session.issuer, session.clientId, session.tokenEndpoint, session.resource, session.scope, previousRefresh = refreshToken)
     }
 
@@ -238,7 +265,7 @@ class McpOAuth(private val http: HttpClient, private val now: () -> Long = Syste
     private suspend fun fetchJson(url: String): JsonObject? = runCatching {
         val response = http.get(url) { header("Accept", "application/json") }
         if (response.status.value != 200) null else json.parseToJsonElement(response.bodyAsText()) as? JsonObject
-    }.getOrNull()
+    }.onFailure { if (it is CancellationException) throw it }.getOrNull()
 
     /**
      * The token endpoint's client: it doesn't follow redirects, so the form (a code and PKCE verifier, or a refresh

@@ -16,11 +16,17 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.writeFully
 import io.ktor.utils.io.writer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
@@ -224,5 +230,40 @@ class ConnectorTransportTest {
         assertFalse(secret in result.content)
         val hex = secret.toByteArray().joinToString("") { "%02x".format(it) }
         assertFalse(hex in result.content, "the key reached the model, hex-encoded")
+    }
+
+    // ---- Path parameters and scripts ----
+
+    @Test
+    fun `a path parameter is encoded as one part of the path`() = runTest {
+        val paths = mutableListOf<String>()
+        val tool = call(HttpClient(MockEngine { paths += it.url.encodedPath; respond("ok") }))
+        connector(Connector.Auth("none"))
+        listOf("Living Room", "a/b", "50%", "Zürich").forEach { tool.execute(args("forecast", "city" to it)) }
+        assertEquals(listOf("Living%20Room", "a%2Fb", "50%25", "Z%C3%BCrich").map { "/v2/forecast/$it" }, paths)
+        for (step in listOf(".", "..")) assertFailsWith<ToolException>(step) { tool.execute(args("forecast", "city" to step)) }
+        assertEquals(4, paths.size)
+    }
+
+    @Test
+    fun `stopping a run stops a connector's script, and a script that times out is an ordinary failure`() = runTest {
+        connector(Connector.Auth("none"), script = "function request() {} function response() {}")
+        for (hook in listOf("request(", "response(")) {
+            val reached = CompletableDeferred<Unit>()
+            var finished = false
+            val hanging = ScriptEngine { code -> if ("$hook\"" in code) { reached.complete(Unit); awaitCancellation() } else "null" }
+            val job = launch {
+                runCatching { call(HttpClient(MockEngine { respond("sunny") }), hanging).execute(args("forecast", "city" to "Lisbon")) }
+                    .onFailure { if (it is CancellationException) throw it }
+                finished = true
+            }
+            reached.await()
+            job.cancelAndJoin()
+            assertFalse(finished, hook)
+        }
+        val slow = ScriptEngine { code -> if ("response(\"" in code) withTimeout(10) { awaitCancellation() } else "null" }
+        assertTrue("sunny" in call(HttpClient(MockEngine { respond("sunny") }), slow).execute(args("forecast", "city" to "Lisbon")).content)
+        val slowRequest = ScriptEngine { withTimeout(10) { awaitCancellation() } }
+        assertFailsWith<ToolException> { call(HttpClient(MockEngine { respond("sunny") }), slowRequest).execute(args("forecast", "city" to "Lisbon")) }
     }
 }

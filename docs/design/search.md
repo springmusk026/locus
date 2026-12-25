@@ -109,7 +109,7 @@ test in `core/data` checks that the SQL backfill and `SearchText` produce the sa
 | `core/data/search` | `SearchText` (what's indexed), `SearchQuery` (parsing, FTS query, title matching), `SearchSnippet` (snippet → text + match ranges), `ChatSearch` (merges index and title hits) |
 | `ConversationRepository.search` | the entry point for features and tools |
 | `feature/chat` | All chats: results in order, title + highlighted snippet + "You/Locus · when · On another branch" |
-| `chat_history_search` | same index; output format unchanged (`- id … · “title” · last active …` and an indented `…snippet…`), now ~40-token snippets from FTS instead of decoding each chat |
+| `chat_history_search` | same index; output format unchanged (`- id … · “title” · last active …` and an indented `…snippet…`), now ~40-token snippets from FTS instead of decoding each chat. The chats it found by their words are then read once, to mark those that had read outside content ([taint](taint.md#earlier-chats)) |
 
 ## Not done
 

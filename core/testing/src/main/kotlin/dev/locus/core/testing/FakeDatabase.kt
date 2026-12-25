@@ -300,20 +300,27 @@ class FakeDatabase : LocusDaos {
             1
         }
         override suspend fun delete(id: String) {
+            beforeChatDelete()
+            write { t -> t.without(setOf(id)) }
+        }
+
+        private suspend fun beforeChatDelete() {
             holdChatDelete?.let { hold ->
                 chatDeleteEntered.complete(Unit)
                 hold.await()
             }
             failChatDelete?.let { throw it }
-            write { t -> t.without(setOf(id)) }
         }
         override suspend fun tree(id: String) = tables.value.chatTree(id)
         override suspend fun orphanHelpers() = tables.value.orphanHelpers()
         override suspend fun deleteAll(ids: List<String>) = write { t -> t.without(ids.toSet()) }
         override suspend fun existingIds(ids: List<String>) = tables.value.conversations.keys.filter { it in ids.toSet() }
         // One write each, as Room's @Transaction commits them.
-        override suspend fun deleteTree(id: String): List<String> = synchronized(this@FakeDatabase) {
-            tables.value.chatTree(id).also { ids -> tables.value = tables.value.without(ids.toSet()) }
+        override suspend fun deleteTree(id: String): List<String> {
+            beforeChatDelete()
+            return synchronized(this@FakeDatabase) {
+                tables.value.chatTree(id).also { ids -> tables.value = tables.value.without(ids.toSet()) }
+            }
         }
         override suspend fun deleteOrphanHelpers(): List<String> = synchronized(this@FakeDatabase) {
             tables.value.orphanHelpers().also { ids -> tables.value = tables.value.without(ids.toSet()) }

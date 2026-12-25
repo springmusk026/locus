@@ -118,7 +118,7 @@ States:
 - **Lessons waiting:** the Lessons to review list described in phase 0.
 
 **Pause** (`AppSettings.learningPaused`) is a policy only. While paused:
-- every `memory_save` is refused in precheck, for notes and the profile alike, with "Learning is paused…";
+- every `memory_save` is refused in precheck, for notes and the profile alike, with "Learning is paused…" (a save is refused as well when Locus can't read its settings to tell);
 - the after-task reflection doesn't run.
 
 No prompt or tool list changes, so it can be toggled mid-chat. What Locus already knows is still used. The setting isn't sealed (unlike `memoryApproval`), because pausing only ever saves less.

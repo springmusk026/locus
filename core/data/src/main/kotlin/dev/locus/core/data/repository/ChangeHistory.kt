@@ -78,10 +78,11 @@ class ChangeHistory(private val dir: File?) {
         write(turnId, edits.filterNot { it.path == path })
     }
 
-    /** Deletes these turns' histories. */
-    fun deleteTurns(turnIds: Collection<String>) {
-        turnIds.forEach { id -> fileFor(id)?.let { f -> resized(f) { runCatching { FileTrees.delete(f) } } } }
-    }
+    /** Deletes these turns' histories; false when one is still there. */
+    fun deleteTurns(turnIds: Collection<String>): Boolean = turnIds.mapNotNull(::fileFor).map { f ->
+        resized(f) { runCatching { FileTrees.delete(f) } }
+        !FileTrees.exists(f)
+    }.all { it }
 
     /** Whether the histories take more than [MAX_TOTAL_BYTES], so [retain] has some to drop. */
     fun overCap(): Boolean {

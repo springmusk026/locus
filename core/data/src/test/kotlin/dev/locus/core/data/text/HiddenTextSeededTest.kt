@@ -15,11 +15,12 @@ class HiddenTextSeededTest {
 
     private fun text(codePoints: List<Int>) = buildString { codePoints.forEach(::appendCodePoint) }
 
-    private fun Random.character(): Int = when (nextInt(6)) {
+    private fun Random.character(): Int = when (nextInt(7)) {
         0 -> ANY.random(this)
         1 -> INVISIBLE.random(this)
         2 -> 0xE0000 + nextInt(0x80)
         3 -> FLAG.random(this)
+        4 -> HALVES.random(this)
         else -> JOINING.random(this)
     }
 
@@ -29,11 +30,18 @@ class HiddenTextSeededTest {
         return when {
             twice.text != once.text -> "it became ${escaped(once.text)}, and then ${escaped(twice.text)}"
             twice.removed != 0 -> "the second pass counts ${twice.removed} removed"
-            once.removed != text.codePoints().count().toInt() - once.text.codePoints().count().toInt() -> "it says it removed ${once.removed}, and became ${escaped(once.text)}"
+            !counts(text, once) -> "it says it removed ${once.removed}, and became ${escaped(once.text)}"
             SplitSecrets.visible(once.text) != SplitSecrets.visible(text) -> "it lost a character a person sees: ${escaped(once.text)}"
             ALWAYS_HIDDEN.any { it in once.text } -> "a hidden character stayed: ${escaped(once.text)}"
             else -> null
         }
+    }
+
+    /** Whether [once] says how many characters went. Halves that came together were two and are one, or gone as one. */
+    private fun counts(text: String, once: HiddenText.Cleaned): Boolean {
+        val gone = (text.codePoints().count() - once.text.codePoints().count()).toInt()
+        val halves = text.codePoints().anyMatch { it in 0xD800..0xDFFF }
+        return if (halves && gone > 0) once.removed in 1..gone else once.removed == gone
     }
 
     @Test
@@ -58,6 +66,9 @@ class HiddenTextSeededTest {
 
         /** The black flag, the end of a flag, and the letters of England's. */
         val FLAG = listOf(0x1F3F4, 0x1F3F4, 0xE007F, 0xE0067, 0xE0062, 0xE0065, 0xE006E)
+
+        /** Halves (UTF-16 surrogates) of hidden characters, a flag and emoji, which may come together. */
+        val HALVES = listOf(0xDB40, 0xDB40, 0xDC41, 0xDC7F, 0xDD00, 0xD83C, 0xDFF4, 0xDFFD, 0xD83D, 0xDC68, 0xDE00)
         val ALWAYS_HIDDEN = listOf("\u200B", "\u202E", "\u2066", "\u2060", "\uFEFF", "\u00AD", Character.toString(0xE0041))
     }
 }

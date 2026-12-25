@@ -31,7 +31,7 @@ class SecretScrubber(
     /** What a pattern's match becomes: [SECRET], or a chat export's own `[redacted]`. */
     patternLabel: String = SECRET,
 ) {
-    internal val patterns: List<Rule> = patternsFor(patternLabel)
+    internal val patterns: List<ScrubRule> = patternsFor(patternLabel)
 
     /** Longest first, so a value is replaced before any shorter value inside it. */
     internal val secrets: List<String> = known.flatMap(::candidates).filter { it.isNotBlank() }.distinct().sortedByDescending { it.length }
@@ -42,32 +42,26 @@ class SecretScrubber(
     /**
      * [text] with every known secret and credential-looking token replaced. One split by characters a person can't
      * see (`sk-ab<U+200B>cd…`) is replaced too ([SplitSecrets], #836), and nothing else in the text changes; text without
-     * such a character goes the way it always has. In that text only the patterns [ScrubGuard] can't rule out run (#906);
+     * such a character goes the way it always has. A known secret is found with JSON's escapes in it as well. In that text only the patterns [ScrubGuard] can't rule out run (#906);
      * it looks again each time the text changes, so a pattern is always judged on the text it would read.
      */
     fun scrub(text: String): String {
         // Split ones first: the exact pass would otherwise replace the part before the invisible character and leave
         // the rest, which no pattern sees as a secret any more. Without such a character both return the text as it is.
         val split = secretsHide || SplitSecrets.hasInvisible(text)
-        var out = if (split) SplitSecrets.values(text, secrets, vaultLabel, MIN_VALUE) else text
+        var out = if (split || '\\' in text) SplitSecrets.values(text, secrets, vaultLabel, MIN_VALUE) else text
         for (s in secrets) if (out.contains(s)) out = out.replace(s, vaultLabel)
         // A split match's words aren't in the text as written, so nothing is ruled out there.
         var may = if (split) -1 else ScrubGuard.mayMatch(out)
         patterns.forEachIndexed { i, rule ->
             if (may and (1 shl i) == 0) return@forEachIndexed
-            if (split) out = SplitSecrets.pattern(out, rule.regex, rule.keep, rule.rest)
-            val next = rule.regex.replace(out, rule.replacement)
+            if (split) out = rule.replaceSplit(out)
+            val next = rule.replace(out)
             if (!split && next != out) may = ScrubGuard.mayMatch(next)
             out = next
         }
         return out
     }
-
-    /**
-     * A credential pattern and its [replacement] (a regex template); for a split match, the groups up to [keep] stay
-     * and [rest] replaces what follows them, which is what [replacement] does.
-     */
-    internal class Rule(val regex: Regex, val replacement: String, val keep: Int, val rest: String)
 
     /**
      * [element] with attachment payloads replaced by labels and every string [scrub]bed. Object keys
@@ -124,7 +118,7 @@ class SecretScrubber(
          * can't start inside a value's run, so `secretAccessKey=` repeated is read once, not once per label (#685).
          */
         internal val AWS_LABELLED = Regex(
-            """(?i)(?<![A-Za-z0-9+/=])\b((?:aws_)?secret_?access_?key|(?:aws_)?session_?token|x-amz-security-token)""" +
+            """(?i)(?<![A-Za-z0-9+/=])$AWS_NAME""" +
                 """(["']?\s{0,8}+[:=]\s{0,8}+["']?)(?=[A-Za-z+/=]*+\d)[A-Za-z0-9+/=]{16,}+$AWS_VALUE_END""",
         )
 
@@ -136,6 +130,8 @@ class SecretScrubber(
             """(?i)\b((?:aws_)?secret_?access_?key)(["']?\s{0,8}+[:=]\s{0,8}+["']?)[A-Za-z0-9+/]{40}$AWS_VALUE_END""",
         )
 
+        internal const val AWS_NAME = """\b((?:aws_)?secret_?access_?key|(?:aws_)?session_?token|x-amz-security-token)"""
+
         /** Where an AWS value ends: not inside a longer run, a name (`_`, `-`), a call (`(`) or a dotted name. */
         private const val AWS_VALUE_END = """(?![A-Za-z0-9+/=_(\-]|\.\w)"""
 
@@ -144,12 +140,12 @@ class SecretScrubber(
          * `--`), then the word. It starts where a name does, so a run of names is tried once per name. Session and
          * security tokens are left to [AWS_LABELLED], which asks their values for a digit.
          */
-        private const val CREDENTIAL_NAME = """(?<![A-Za-z0-9_.\-])([A-Za-z0-9_.\-]{0,60}?""" +
+        internal const val CREDENTIAL_NAME = """(?<![A-Za-z0-9_.\-])([A-Za-z0-9_.\-]{0,60}?""" +
             """(?:api[_-]?key|authorization|passw(?:or)?d|secret(?:[_-]?key)?|private[_-]?key(?:[_-]?id)?""" +
             """|(?<!session|session_|session-|security-)token))"""
 
         /** Between the name and the value (group 2): `=`, `:` or `:=`, spaces and quotes; never a comparison (`==`). */
-        private const val ASSIGN = """(["'`]?\s{0,8}+(?::=|[:=](?!=))\s{0,8}+["'`]?)"""
+        internal const val ASSIGN = """(["'`]?\s{0,8}+(?::=|[:=](?!=))\s{0,8}+["'`]?)"""
 
         /**
          * A placeholder, not a password: `${…}`, `$NAME` (capitals, digits and `_`) or a template's `$name`/`$dbPass`
@@ -223,24 +219,30 @@ class SecretScrubber(
             """(?=[A-Za-z]++[ \t]*+(?:\#|\r?+(?:\n|\z)))"""
 
         /**
-         * A credential's value: quoted, right after `=`/`:` (`DB_PASSWORD=hunter2…`, `--password=…`), or after a
+         * Where a credential's value starts: quoted, right after `=`/`:` (`DB_PASSWORD=hunter2…`, `--password=…`), or after a
          * space when it isn't a plain word (`password: s3cr3t-value`) or is the only word of an INI line
-         * (`password = correcthorse`). Six characters at least, read once (possessive). A value that starts like a
-         * placeholder but isn't one (`$Up3rS3cret!`, `%Tg7&kq2Z`) may hold `&`.
+         * (`password = correcthorse`).
          */
-        private const val CREDENTIAL_VALUE = NOT_A_VALUE +
-            """(?:(?<=["'`])|(?<=:)$NOT_CODE|(?<==)$NOT_CODE_AFTER_EQUALS|(?<=\s)$NOT_CODE(?:$NOT_A_WORD|$YAML_WORD|$INI_WORD))""" +
-            """(?:(?=[\x24<{%])[^\s"'`,;]{6,}+|[^\s"'`,;&]{6,}+)"""
+        private const val VALUE_START = NOT_A_VALUE +
+            """(?:(?<=["'`])|(?<=:)$NOT_CODE|(?<==)$NOT_CODE_AFTER_EQUALS|(?<=\s)$NOT_CODE(?:$NOT_A_WORD|$YAML_WORD|$INI_WORD))"""
 
-        /** `Bearer …` and `Basic …`: the credential after the scheme. */
-        internal val BEARER = Regex("""(?i)\b(bearer|basic)\s++[A-Za-z0-9._~+/=\-]{8,}+""")
+        private val SCHEME_VALUE = NamedValue("""\b(bearer|basic)\s++""", least = 8) { times -> """[A-Za-z0-9._~+/=\-]$times""" }
+
+        /** `Bearer …` and `Basic …`: the credential after the scheme. Ordinary words there stay ([SchemeWords]). */
+        internal val BEARER = SCHEME_VALUE.regex
+
+        private val CREDENTIAL_VALUE = NamedValue(CREDENTIAL_NAME + ASSIGN + VALUE_START, least = 6) { times ->
+            """(?:(?=[\x24<{%])[^\s"'`,;]$times|[^\s"'`,;&]$times)"""
+        }
 
         /**
          * A value under a credential's name: `password=…`, `DB_PASSWORD=…`, `x-api-key: …`, `"client_secret": "…"`,
          * `"private_key_id": "…"`, `token: …` (#684). Names in prose and code (`max_tokens: 4096`, `val token: String`,
-         * `Set GITHUB_TOKEN in CI`) are left alone; see [CREDENTIAL_VALUE].
+         * `Set GITHUB_TOKEN in CI`) are left alone; see [VALUE_START]. A
+         * value has six characters at least and is read once (possessive). One that starts like a placeholder but isn't
+         * one (`$Up3rS3cret!`, `%Tg7&kq2Z`) may hold `&`.
          */
-        internal val CREDENTIAL = Regex("(?i)$CREDENTIAL_NAME$ASSIGN$CREDENTIAL_VALUE")
+        internal val CREDENTIAL = CREDENTIAL_VALUE.regex
 
         // Named so the deploy guard (integrations/SiteSafety.kt) can treat them specially in whole files.
         internal val SK_KEY = Regex("""\bsk-[A-Za-z0-9_\-]{16,}+""")
@@ -272,7 +274,7 @@ class SecretScrubber(
         internal val BEDROCK_API_KEY = Regex("""(?<![A-Za-z0-9+/])(?:ABSK|bedrock-api-key-)[A-Za-z0-9+/]{60,}+={0,2}""")
 
         /** A private key block's BEGIN line, its kind (`RSA `, `ENCRYPTED `, `OPENSSH `) bounded. */
-        private const val PEM_BEGIN = """-----BEGIN [A-Z ]{0,40}?PRIVATE KEY-----"""
+        internal const val PEM_BEGIN = """-----BEGIN [A-Z ]{0,40}?PRIVATE KEY-----"""
 
         /**
          * A whole private key block, BEGIN to END, headers (`Proc-Type:`, `DEK-Info:`) and all. Its body runs to the
@@ -323,15 +325,12 @@ class SecretScrubber(
         internal val RULES: List<Regex> get() = patternsFor(SECRET).map { it.regex }
 
         /** Credentials found by the words around them, then the shapes; each match becomes [label]. */
-        private fun patternsFor(label: String): List<Rule> {
-            val l = Regex.escapeReplacement(label)
-            return listOf(
-                Rule(BEARER, "$1 $l", 1, " $label"),
-                Rule(CREDENTIAL, "$1$2$l", 2, label),
-                Rule(AWS_LABELLED, "$1$2$l", 2, label),
-                Rule(AWS_SECRET_KEY, "$1$2$l", 2, label),
-            ) + TOKEN_SHAPES.map { Rule(it, l, 0, label) }
-        }
+        private fun patternsFor(label: String): List<ScrubRule> = listOf(
+            NamedValueRule(SCHEME_VALUE, 1, " $label", SchemeWords::ordinary, NamedValueRule.CREDENTIALS + BEARER),
+            NamedValueRule(CREDENTIAL_VALUE, 2, label),
+            ScrubRule(AWS_LABELLED, 2, label),
+            ScrubRule(AWS_SECRET_KEY, 2, label),
+        ) + TOKEN_SHAPES.map { ScrubRule(it, 0, label) }
 
         /**
          * What to look for in the transcript for one vault value: the value itself and, for structured

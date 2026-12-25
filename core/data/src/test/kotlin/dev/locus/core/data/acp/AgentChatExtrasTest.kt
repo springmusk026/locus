@@ -303,11 +303,11 @@ class AgentChatExtrasTest {
 
     @Test
     fun `how the agent ended a turn is its receipt's outcome`() {
-        assertEquals(TaskOutcome.DONE, ExternalAgentSession.outcomeOf(AcpStopReason.END_TURN))
-        assertEquals(TaskOutcome.STOPPED, ExternalAgentSession.outcomeOf(AcpStopReason.CANCELLED))
-        assertEquals(TaskOutcome.REFUSED, ExternalAgentSession.outcomeOf(AcpStopReason.REFUSAL))
-        assertEquals(TaskOutcome.STEP_LIMIT, ExternalAgentSession.outcomeOf(AcpStopReason.MAX_TOKENS))
-        assertEquals(TaskOutcome.STEP_LIMIT, ExternalAgentSession.outcomeOf(AcpStopReason.MAX_TURN_REQUESTS))
+        assertEquals(TaskOutcome.DONE, ExternalTurnLog.outcomeOf(AcpStopReason.END_TURN))
+        assertEquals(TaskOutcome.STOPPED, ExternalTurnLog.outcomeOf(AcpStopReason.CANCELLED))
+        assertEquals(TaskOutcome.REFUSED, ExternalTurnLog.outcomeOf(AcpStopReason.REFUSAL))
+        assertEquals(TaskOutcome.STEP_LIMIT, ExternalTurnLog.outcomeOf(AcpStopReason.MAX_TOKENS))
+        assertEquals(TaskOutcome.STEP_LIMIT, ExternalTurnLog.outcomeOf(AcpStopReason.MAX_TURN_REQUESTS))
     }
 
     @Test
