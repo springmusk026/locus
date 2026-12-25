@@ -52,4 +52,12 @@ class PdfLayoutTest {
         assertEquals(2, pages.size)
         assertEquals(PdfStyle.Speaker, pages[1].first().style)
     }
+
+    @Test
+    fun `the line on what an AI wrote is small print under the title, like the date`() {
+        val blocks = PdfLayout.blocks("# T\n\n_Today_\n\n_AI wrote the parts marked Locus._\n\n**You:**\n\n_mine_\n")
+        val title = PdfBlock("T", PdfStyle.Title)
+        val meta = listOf("Today", "AI wrote the parts marked Locus.").map { PdfBlock(it, PdfStyle.Meta) }
+        assertEquals(listOf(title) + meta + PdfBlock("You:", PdfStyle.Speaker) + PdfBlock("_mine_", PdfStyle.Body), blocks)
+    }
 }

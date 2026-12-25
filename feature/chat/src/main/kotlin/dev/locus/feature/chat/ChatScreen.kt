@@ -262,7 +262,9 @@ fun ChatRoute(
     val artifactHost = remember(viewModel, feedbackState, publishing, pageLabels) {
         dev.locus.core.markdown.artifact.ArtifactHost(
             saveToWorkspace = viewModel::saveArtifact,
-            shareImage = { name, png -> shareArtifactImage(artifactContext, name, png, feedbackState, conversationId) },
+            shareImage = { artifact, name, png ->
+                shareArtifactImage(artifactContext, name, png, feedbackState, conversationId, ai = replyOf(artifact, viewModel.uiState.value.items) != null)
+            },
             publish = { artifact -> publishing.open(PublishSource.Page(conversationId, artifact, replyOf(artifact, viewModel.uiState.value.items)), pageLabels) },
         )
     }

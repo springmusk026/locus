@@ -1136,7 +1136,7 @@
     <string name="chat_share_reply_too_long">回复太长，无法生成图片。请改为以 Markdown 分享。</string>
     <string name="chat_share_reply_failed">无法生成图片。</string>
     <string name="chat_share_reply_failed_note">无法生成图片。请改为以 Markdown 分享。</string>
-    <string name="chat_share_reply_footer">分享自 Locus</string>
+    <string name="chat_share_reply_footer">由 AI 撰写，分享自 Locus</string>
     <string name="chat_share_reply_image_skipped">图片未包含</string>
     <string name="chat_share_reply_image_skipped_alt">图片未包含：%1$s</string>
     <string name="chat_side_title">插问</string>
