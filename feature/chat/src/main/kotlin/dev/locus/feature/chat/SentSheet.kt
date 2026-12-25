@@ -128,7 +128,7 @@ private fun SentContent(view: SentView, onDismiss: () -> Unit) {
                     Modifier.cardSegment(i, request.size).padding(horizontal = Spacing.lg, vertical = Spacing.xs),
                     mono = true,
                     dense = true,
-                    valueMaxLines = 4,
+                    valueMaxLines = 8,
                 )
             }
 
