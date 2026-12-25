@@ -99,7 +99,7 @@ class AcpPiecesTest {
         val script = AgentCatalog.builtIn.first { it.id == "github-copilot-cli" }.installScript()!!
         // The single executable unpacks the package on its first run; then `copilot` becomes the launcher script.
         assertTrue(script.indexOf("copilot --version") < script.indexOf("cat > /usr/local/bin/copilot"))
-        assertTrue("exec /usr/bin/node \"\${d}index.js\" \"\$@\"" in script)
+        assertTrue("exec /usr/bin/node \"\$f\" \"\$@\"" in script)
         // npm's own `copilot` link goes first, then the pinned package goes in (it was `npm install -g @github/copilot`).
         assertTrue(script.indexOf("rm -f /usr/local/bin/copilot") < script.indexOf("npm install -g"))
         assertTrue("/usr/local/lib/node_modules/@github/copilot/npm-loader.js" in script)
