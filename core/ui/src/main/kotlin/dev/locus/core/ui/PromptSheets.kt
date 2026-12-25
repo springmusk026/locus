@@ -9,7 +9,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -249,7 +248,7 @@ fun PromptFormSheet(
             fields.forEach { f -> add(WorkflowParam(f.key, f.label, default = f.default, required = f.required)) }
         }
     }
-    val values = remember(params) { mutableStateMapOf(*params.map { it.name to it.default.orEmpty() }.toTypedArray()) }
+    val values = rememberSaveable(params, saver = ValuesSaver) { startValues(params).toStateMap() }
     LocusSheet(
         title = name,
         subtitle = stringResource(R.string.ui_prompt_form_subtitle),

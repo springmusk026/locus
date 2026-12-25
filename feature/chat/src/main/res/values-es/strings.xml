@@ -816,6 +816,7 @@
     <string name="chat_composer_send_aside">Hacer pregunta aparte: se responde por separado, sin añadirse al chat</string>
     <string name="chat_composer_send_tell">Avisar a Locus: lo lee tras el paso actual, sin detener la tarea</string>
     <string name="chat_composer_send">Enviar</string>
+    <string name="chat_composer_send_waits">Enviar: espera a que se adjunten los archivos</string>
     <string name="chat_composer_options">Opciones</string>
     <string name="chat_composer_voice_mode_hint">Habla con Locus sin manos; lee las respuestas en voz alta. También: mantén pulsado el micrófono.</string>
     <string name="chat_composer_photos">Fotos</string>
@@ -1990,6 +1991,7 @@
     <string name="chat_publish_this_page">Esta página</string>
     <string name="chat_publish_update">Actualizar %1$s</string>
     <string name="chat_publish_update_note">Misma dirección, contenido nuevo.</string>
+    <string name="chat_publish_update_unfinished_note">Termina la publicación que no acabó.</string>
     <string name="chat_publish_new">Publicar una página nueva</string>
     <string name="chat_publish_new_note">Una dirección nueva. La página anterior sigue en línea hasta que la despubliques.</string>
     <string name="chat_publish_contents">Qué va en la página</string>
@@ -2031,6 +2033,8 @@
     <string name="chat_publish_failed_generic">%1$s no aceptó la página. Comprueba la conexión e inténtalo de nuevo.</string>
     <string name="chat_publish_pages">Páginas publicadas</string>
     <string name="chat_publish_page_meta">%1$s · %2$s</string>
+    <string name="chat_publish_page_meta_unfinished">%1$s · %2$s · sin terminar</string>
+    <string name="chat_publish_unfinished_note">Esta publicación no terminó, así que la página puede estar en línea o no. Vuelve a publicar lo mismo para terminarla o despublícala.</string>
     <string name="chat_publish_unpublish">Despublicar</string>
     <string name="chat_publish_unpublish_title">¿Despublicar esta página?</string>
     <string name="chat_publish_unpublish_netlify">Locus borra el sitio de Netlify que creó para esta página. %1$s dejará de funcionar.</string>
@@ -2054,6 +2058,7 @@
     <string name="chat_publish_page_sent">Envió %1$s</string>
     <string name="chat_publish_page_result">Resultado</string>
     <string name="chat_publish_page_memory">La memoria no se publica.</string>
+    <string name="chat_publish_page_memory_step">Usó la memoria</string>
     <string name="chat_publish_page_plan">Propuso un plan: %1$s</string>
     <string name="chat_publish_page_changed">Cambió %1$s</string>
     <string name="chat_publish_page_ai">La IA escribió las partes marcadas como %1$s.</string>
@@ -2428,6 +2433,7 @@
     <string name="external_notice_new_session">Reconectado en una sesión nueva: el agente no recuerda los mensajes de arriba</string>
     <string name="external_notice_ended">El agente se detuvo</string>
     <string name="external_notice_ended_detail">El agente se detuvo (%1$s)</string>
+    <string name="external_switch_failed">No se pudo iniciar un chat con ese agente. Inténtalo de nuevo.</string>
     <string name="external_notice_failed">El mensaje falló</string>
     <string name="external_notice_failed_detail">El mensaje falló: %1$s</string>
     <string name="external_permission_title">%1$s pregunta</string>

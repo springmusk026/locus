@@ -1,4 +1,4 @@
-package dev.locus.feature.chat.agents
+package dev.locus.core.data.acp
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest

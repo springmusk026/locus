@@ -345,4 +345,23 @@ class PendingIntentsTest {
         assertEquals(AnalyticsRoute, backStack.last())
         job.cancel()
     }
+
+    @Test
+    fun `a long shared text waiting for setup survives the process dying whole, styled or not`() = runTest {
+        val dir = java.nio.file.Files.createTempDirectory("waiting-shares").toFile()
+        try {
+            val text = "line of the article \uD83C\uDF31\n".repeat(5_000)
+            val state = SavedStateHandle()
+            PendingIntents(state, WaitingShareFiles(dir)).offer(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, android.text.SpannableString(text) as CharSequence))
+            assertTrue(savedBytes(state) < 300_000, "saved intents take ${savedBytes(state)} bytes")
+            val handled = mutableListOf<Intent>()
+            val job = launch { PendingIntents(afterProcessDeath(state), WaitingShareFiles(dir)).handleEach { handled += it } }
+            runCurrent()
+            assertEquals(text, WaitingShareFiles.text(handled.single(), Intent.EXTRA_TEXT))
+            assertTrue(dir.listFiles().orEmpty().isEmpty(), "a handled share's file is deleted")
+            job.cancel()
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

@@ -6,10 +6,13 @@ import dev.locus.core.agent.integrations.PublishHost
 import dev.locus.core.agent.integrations.PublishedSite
 import dev.locus.core.agent.integrations.SitePublisher
 import dev.locus.core.agent.home.SecretResolver
+import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.datastore.SecretStore
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,7 +32,8 @@ import javax.inject.Singleton
 /**
  * One page the user published (docs/design/publish.md). [source] says what it was made from
  * (`chat:<id>` or `artifact:<chat id>:<content key>`), so publishing the same thing again offers to
- * update it. [host] is a [PublishHost.id]; [site] what an update or unpublish names.
+ * update it. [host] is a [PublishHost.id]; [site] what an update or unpublish names. [unfinished]: the site is made but
+ * the publish didn't end (yet, or it failed or Locus was stopped), so the page may or may not be online.
  */
 @Serializable
 data class PublishedPage(
@@ -42,6 +46,7 @@ data class PublishedPage(
     val source: String,
     val publishedAt: Long,
     val updatedAt: Long = publishedAt,
+    val unfinished: Boolean = false,
 ) {
     @Serializable
     enum class Kind { CHAT, ARTIFACT }
@@ -61,11 +66,18 @@ class PublishedPagesFile(private val file: File, private val clock: () -> Long =
 
     val pages: StateFlow<List<PublishedPage>> = state.asStateFlow()
 
+    /** Adds [site], just made for a page whose publish goes on, as [PublishedPage.unfinished]; [record] with it finishes it. */
+    suspend fun start(site: PublishedSite, title: String, kind: PublishedPage.Kind, source: String): PublishedPage = mutex.withLock {
+        val page = PublishedPage(UUID.randomUUID().toString(), site.host.id, site.site, site.url, title.take(MAX_TITLE), kind, source, clock(), unfinished = true)
+        write(listOf(page) + state.value)
+        page
+    }
+
     /** Adds [site] as a new page, or (with [existing]) records the update of that page. */
     suspend fun record(site: PublishedSite, title: String, kind: PublishedPage.Kind, source: String, existing: PublishedPage? = null): PublishedPage =
         mutex.withLock {
             val now = clock()
-            val page = existing?.copy(url = site.url ?: existing.url, title = title, updatedAt = now)
+            val page = existing?.copy(url = site.url ?: existing.url, title = title.take(MAX_TITLE), updatedAt = now, unfinished = false)
                 ?: PublishedPage(UUID.randomUUID().toString(), site.host.id, site.site, site.url, title.take(MAX_TITLE), kind, source, now)
             write(listOf(page) + state.value.filterNot { it.id == page.id })
             page
@@ -107,6 +119,8 @@ class PublishService(
     private val workRoot: File,
     private val keyNames: Flow<Set<String>>,
     private val vault: suspend () -> Collection<String>,
+    /** Where a deploy runs, so one that started ends and is recorded whatever happens to the screen. */
+    private val scope: CoroutineScope,
 ) {
     @Inject constructor(
         @ApplicationContext context: Context,
@@ -114,12 +128,14 @@ class PublishService(
         resolver: SecretResolver,
         secrets: SecretStore,
         settings: SettingsRepository,
+        @ApplicationScope scope: CoroutineScope,
     ) : this(
         SitePublisher(http, resolver),
         PublishedPagesFile(File(context.filesDir, "published-pages.json")),
         File(context.cacheDir, "publish"),
         settings.integrationKeys,
         { runCatching { secrets.valuesForScrubbing() }.getOrDefault(emptyList()) },
+        scope,
     )
 
     /** The deploy integrations with a key saved, in a fixed order. */
@@ -139,14 +155,20 @@ class PublishService(
     /**
      * Deploys [folder] to [host] (a new site named from [title]) or, with [existing], to that page's site,
      * and records it. Throws [dev.locus.core.agent.ToolException] with a message for the user.
+     *
+     * It runs to its end when the caller is cancelled. A new site is in [pages] from the moment it's made, as
+     * [PublishedPage.unfinished] until the publish is done, so whatever comes between, the user can finish or unpublish it.
      */
-    suspend fun publish(host: PublishHost, folder: File, title: String, kind: PublishedPage.Kind, source: String, existing: PublishedPage?): PublishedPage {
-        val target = existing?.takeIf { it.host == host.id }
-        val site = withContext(Dispatchers.IO) {
-            publisher.publish(host, folder, target?.site ?: SitePublisher.newSiteName(title), update = target != null, vault = vault())
-        }
-        return store.record(site, title, kind, source, target)
-    }
+    suspend fun publish(host: PublishHost, folder: File, title: String, kind: PublishedPage.Kind, source: String, existing: PublishedPage?): PublishedPage =
+        scope.async {
+            var page = existing?.takeIf { it.host == host.id }
+            val site = withContext(Dispatchers.IO) {
+                publisher.publish(host, folder, page?.site ?: SitePublisher.newSiteName(title), update = page != null, vault = vault()) { made ->
+                    if (page == null) page = store.start(made, title, kind, source)
+                }
+            }
+            store.record(site, title, kind, source, page)
+        }.await()
 
     /** Removes the page from its host, then from the list. */
     suspend fun unpublish(page: PublishedPage) {

@@ -157,4 +157,39 @@ class SitePublisherTest {
         assertTrue(name.startsWith("locus-n-code-script-a-very-long"), name)
         assertTrue(Regex("^locus-[a-z0-9]{6}$").matches(SitePublisher.newSiteName("日本語")))
     }
+
+    @Test
+    fun `a new netlify site is told before its deploy, and a deploy netlify gives up on fails with its reason`() = runBlocking<Unit> {
+        val publisher = publisher(mapOf("integration-netlify" to "ntok")) { req ->
+            when {
+                req.url.encodedPath == "/api/v1/sites" && req.method == HttpMethod.Get -> json("[]")
+                req.url.encodedPath == "/api/v1/sites" -> json("""{"id":"$siteId","name":"locus-x","ssl_url":"https://locus-x.netlify.app"}""")
+                req.url.encodedPath == "/api/v1/sites/$siteId/deploys" -> json("""{"id":"d1","state":"error","error_message":"Out of credits","required":[]}""")
+                else -> error("unexpected ${req.method} ${req.url}")
+            }
+        }
+        val made = mutableListOf<Pair<PublishedSite, Int>>()
+        val e = assertFailsWith<ToolException> { publisher.publish(PublishHost.NETLIFY, folder(), "locus-x-abc234", update = false) { made += it to seen.size } }
+        assertEquals("Netlify couldn't put the page online: Out of credits", e.message)
+        // After the lookup and the site, before the deploy.
+        assertEquals(listOf(PublishedSite(PublishHost.NETLIFY, siteId, "https://locus-x.netlify.app") to 2), made)
+    }
+
+    @Test
+    fun `a vercel project is told once its deployment is taken, not when it's refused`() = runBlocking<Unit> {
+        var taken = false
+        val publisher = publisher(mapOf("integration-vercel" to "vtok")) { req ->
+            when {
+                req.url.encodedPath != "/v13/deployments" -> json("""{"domains":[{"name":"locus-a-abc234.vercel.app","verified":true}],"pagination":{}}""")
+                taken -> json("""{"id":"dpl_1","url":"locus-a-abc234-me.vercel.app","readyState":"QUEUED"}""")
+                else -> json("""{"error":{"code":"forbidden","message":"Not allowed"}}""", HttpStatusCode.Forbidden)
+            }
+        }
+        val made = mutableListOf<PublishedSite>()
+        assertFailsWith<ToolException> { publisher.publish(PublishHost.VERCEL, folder(), "locus-a-abc234", update = false) { made += it } }
+        assertTrue(made.isEmpty())
+        taken = true
+        publisher.publish(PublishHost.VERCEL, folder(), "locus-a-abc234", update = false) { made += it }
+        assertEquals(listOf("locus-a-abc234"), made.map { it.site })
+    }
 }

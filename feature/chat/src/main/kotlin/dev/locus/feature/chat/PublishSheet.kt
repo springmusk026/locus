@@ -123,6 +123,8 @@ internal fun PublishSheet(ui: PublishUi, pages: List<PublishedPage>, actions: Pu
         action = action.takeIf { ui.step != PublishStep.Destination || !ui.hosts.isNullOrEmpty() },
         actionEnabled = actionEnabled,
         onAction = onAction,
+        // While it uploads the sheet stays, so what came of it is seen.
+        dismissible = ui.step != PublishStep.Publishing,
     ) {
         when (ui.step) {
             PublishStep.Destination -> Destination(ui, source, pages, actions, onManage = { managing = it })
@@ -170,7 +172,7 @@ private fun Destination(ui: PublishUi, source: PublishSource, pages: List<Publis
                 CardGroup {
                     ListRow(
                         title = stringResource(R.string.chat_publish_update, earlier.url ?: earlier.site),
-                        subtitle = stringResource(R.string.chat_publish_update_note),
+                        subtitle = stringResource(earlier.updateNote),
                         subtitleMaxLines = 2,
                         titleMaxLines = 2,
                         onClick = { actions.setUpdate(earlier) },
@@ -216,11 +218,14 @@ private fun Destination(ui: PublishUi, source: PublishSource, pages: List<Publis
     }
 }
 
+/** What updating this earlier page does. */
+private val PublishedPage.updateNote: Int get() = if (unfinished) R.string.chat_publish_update_unfinished_note else R.string.chat_publish_update_note
+
 @Composable
 private fun pageMeta(page: PublishedPage): String {
     val host = page.publishHost?.integration?.name ?: page.host
     val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(page.updatedAt))
-    return stringResource(R.string.chat_publish_page_meta, host, date)
+    return stringResource(if (page.unfinished) R.string.chat_publish_page_meta_unfinished else R.string.chat_publish_page_meta, host, date)
 }
 
 @Composable
@@ -381,6 +386,7 @@ private fun PublishedPageSheet(page: PublishedPage, actions: PublishActions, onD
     var failure by remember { mutableStateOf<String?>(null) }
     LocusSheet(title = page.title, subtitle = pageMeta(page), onDismiss = onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            if (page.unfinished) Banner(stringResource(R.string.chat_publish_unfinished_note), Tone.Caution)
             page.url?.let { url ->
                 CardGroup { KeyValueRow(stringResource(R.string.chat_publish_confirm_address), url, mono = true) }
                 LinkActions(context, url, page.title, feedback)

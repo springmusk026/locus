@@ -783,6 +783,7 @@
     <string name="chat_composer_send_aside">Ask side question: answered apart, not added to the chat</string>
     <string name="chat_composer_send_tell">Tell Locus: read after the current step, without stopping the task</string>
     <string name="chat_composer_send">Send</string>
+    <string name="chat_composer_send_waits">Send: waits until the files are attached</string>
     <string name="chat_composer_options">Options</string>
     <string name="chat_composer_voice_mode_hint">Talk with Locus hands-free; it reads replies aloud. Also: hold the mic.</string>
     <string name="chat_composer_photos">Photos</string>
@@ -1924,6 +1925,7 @@
     <string name="chat_publish_this_page">This page</string>
     <string name="chat_publish_update">Update %1$s</string>
     <string name="chat_publish_update_note">Same address, new content.</string>
+    <string name="chat_publish_update_unfinished_note">Finishes the publish that didn\'t end.</string>
     <string name="chat_publish_new">Publish a new page</string>
     <string name="chat_publish_new_note">A new address. The earlier page stays online until you unpublish it.</string>
     <string name="chat_publish_contents">What goes on the page</string>
@@ -1965,6 +1967,8 @@
     <string name="chat_publish_failed_generic">%1$s didn\'t take the page. Check the connection and try again.</string>
     <string name="chat_publish_pages">Published pages</string>
     <string name="chat_publish_page_meta">%1$s · %2$s</string>
+    <string name="chat_publish_page_meta_unfinished">%1$s · %2$s · not finished</string>
+    <string name="chat_publish_unfinished_note">This publish didn\'t finish, so the page may or may not be online. Publish the same thing again to finish it, or unpublish it.</string>
     <string name="chat_publish_unpublish">Unpublish</string>
     <string name="chat_publish_unpublish_title">Unpublish this page?</string>
     <string name="chat_publish_unpublish_netlify">Locus deletes the Netlify site it made for this page. %1$s stops working.</string>
@@ -1988,6 +1992,7 @@
     <string name="chat_publish_page_sent">Sent %1$s</string>
     <string name="chat_publish_page_result">Result</string>
     <string name="chat_publish_page_memory">Memory isn\'t published.</string>
+    <string name="chat_publish_page_memory_step">Used memory</string>
     <string name="chat_publish_page_plan">Proposed a plan: %1$s</string>
     <string name="chat_publish_page_changed">Changed %1$s</string>
     <string name="chat_publish_page_ai">AI wrote the parts marked %1$s.</string>
@@ -2375,6 +2380,7 @@
     <string name="external_notice_new_session">Reconnected in a new session: the agent doesn\'t remember the messages above</string>
     <string name="external_notice_ended">The agent stopped</string>
     <string name="external_notice_ended_detail">The agent stopped (%1$s)</string>
+    <string name="external_switch_failed">Couldn\'t start a chat with that agent. Try again.</string>
     <string name="external_notice_failed">The message failed</string>
     <string name="external_notice_failed_detail">The message failed: %1$s</string>
     <string name="external_permission_title">%1$s asks</string>

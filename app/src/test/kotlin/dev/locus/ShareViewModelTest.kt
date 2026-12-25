@@ -26,6 +26,7 @@ import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -47,11 +48,12 @@ class ShareViewModelTest {
     private fun TestScope.fixture(
         shares: dev.locus.core.data.repository.SharedDrafts? = null,
         results: IntentResults = intentResults(context),
+        drafts: dev.locus.core.data.repository.ChatDrafts? = null,
     ): Fixture {
         val g = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
         val lock = AppLock.forTest(g.settingsRepository, device = { false }, scope = backgroundScope)
         val shortcuts = ChatShortcuts(context, g.conversations, backgroundScope, lock)
-        return Fixture(g, host.add(ShareViewModel(context, g.conversations, g.settingsRepository, g.workspaceRepository, shortcuts, results, shares)))
+        return Fixture(g, host.add(ShareViewModel(context, g.conversations, g.settingsRepository, g.workspaceRepository, shortcuts, results, shares, drafts)))
     }
 
     /** Hands [intent] to the view model and waits for the chat it opens. */
@@ -299,6 +301,51 @@ class ShareViewModelTest {
             val fromShortcut = assertNotNull(f.vm.newChat(key = null))
             assertEquals(setOf(id, fromShortcut), f.graph.conversations.all.first().map { it.id }.toSet())
             assertEquals(2, f.graph.conversations.all.first().size)
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
+    fun `a Direct Share goes after what the chat's box already holds`() = runTest {
+        try {
+            val drafts = dev.locus.core.data.repository.ChatDrafts(dir = null)
+            val f = fixture(drafts = drafts)
+            val target = f.graph.conversations.create(null).id
+            drafts.set(target, "Half a question\n")
+            val intoChat = { text: String -> send(text = text).putExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID, ChatShortcutPlan.idOf(target)) }
+            assertEquals(target to "Half a question\n\nhttps://example.org/a", f.vm.share(intoChat("https://example.org/a")))
+            // Two shares before the chat shows: neither replaces the other.
+            assertEquals(target to "Half a question\n\nhttps://example.org/a\n\nhttps://example.org/b", f.vm.share(intoChat("https://example.org/b")))
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
+    fun `styled text from another app is read like plain text`() = runTest {
+        try {
+            val f = fixture()
+            val styled = android.text.SpannableString("Bold words").apply { setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, 4, 0) }
+            val (_, draft) = f.vm.share(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, styled as CharSequence))
+            assertEquals("Bold words", draft)
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
+    fun `a share that holds nothing, or can't be opened, says so until dismissed`() = runTest {
+        try {
+            val f = fixture()
+            assertNull(f.vm.notOpened.why.value)
+            assertNull(f.vm.handle(send(text = "  ")))
+            assertEquals(dev.locus.core.designsystem.UiText.Res(R.string.app_share_nothing), f.vm.notOpened.why.value)
+            f.vm.notOpened.dismiss()
+            assertNull(f.vm.notOpened.why.value)
+            f.graph.database.failChatUpsert = java.io.IOException("disk full")
+            assertNull(f.vm.handle(send(text = "hello")))
+            assertEquals(dev.locus.core.designsystem.UiText.Res(R.string.app_chat_not_opened), f.vm.notOpened.why.value)
         } finally {
             host.clear()
         }

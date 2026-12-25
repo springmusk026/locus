@@ -42,6 +42,7 @@ class PublishFlowTest {
                 File(dir, "work"),
                 keys,
                 { vault },
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default),
             ),
             dev.locus.core.data.repository.AttachmentFiles(dev.locus.core.agent.tools.Workspace(File(dir, "files/workspace"), File(dir, "trash"))),
         ),

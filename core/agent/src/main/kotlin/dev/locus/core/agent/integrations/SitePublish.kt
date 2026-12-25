@@ -30,6 +30,9 @@ enum class PublishHost(val id: String, val integration: Integration, val canUnpu
 /** Where a published page lives: [site] is what an update or unpublish names (a site ID, Worker or project name). */
 data class PublishedSite(val host: PublishHost, val site: String, val url: String?)
 
+/** The most of a host's own reason a failed publish shows, in characters. */
+private const val MAX_REASON = 300
+
 /**
  * Publishes a folder the app built (a chat or an artifact as a static page) through the same deploy code
  * the agent's tools use (`netlifyDeployFolder`, `CloudflareDeployStatic.deploy`, `vercelDeployFolder`), so
@@ -51,21 +54,37 @@ class SitePublisher(http: HttpClient, private val secrets: SecretResolver) {
     suspend fun configured(): List<PublishHost> =
         PublishHost.entries.filter { !secrets.resolve(it.integration.secret).isNullOrBlank() }
 
+    /** [publish] on Netlify; a deploy it gave up on throws with its reason, cut to [MAX_REASON]. */
+    private suspend fun toNetlify(files: SiteFolder, site: String, update: Boolean, onSite: suspend (PublishedSite) -> Unit): PublishedSite {
+        val d = netlifyDeployFolder(netlify, files, site, production = true, createSite = !update, title = "Published from Locus") { id, url ->
+            onSite(PublishedSite(PublishHost.NETLIFY, id, url))
+        }
+        if (d.failed) throw ToolException("Netlify couldn't put the page online" + (d.reason?.let { ": ${it.take(MAX_REASON)}" } ?: "."))
+        return PublishedSite(PublishHost.NETLIFY, d.siteId, d.url)
+    }
+
     /**
      * Deploys every file under [folder] to [site] on [host]: a new site when [update] is false (its name is
      * [site]), or the existing one it names. Throws [ToolException] with a message for the user, also when a
      * file holds a key shape or one of the [vault]'s values ([SiteSafety], the deploy tools' guard).
+     *
+     * [onSite] gets the site as soon as there is, or is about to be, one on the host: what comes after may still
+     * fail or be cut short, and the caller then knows what to update or remove.
      */
-    suspend fun publish(host: PublishHost, folder: File, site: String, update: Boolean, vault: Collection<String> = emptyList()): PublishedSite {
+    suspend fun publish(
+        host: PublishHost,
+        folder: File,
+        site: String,
+        update: Boolean,
+        vault: Collection<String> = emptyList(),
+        onSite: suspend (PublishedSite) -> Unit = {},
+    ): PublishedSite {
         val files = collect(folder, vault)
         return when (host) {
-            PublishHost.NETLIFY -> {
-                val d = netlifyDeployFolder(netlify, files, site, production = true, createSite = !update, title = "Published from Locus")
-                PublishedSite(host, d.siteId, d.url)
-            }
+            PublishHost.NETLIFY -> toNetlify(files, site, update, onSite)
             PublishHost.CLOUDFLARE -> {
                 if (!CloudflareDeployStatic.WORKER_NAME.matches(site)) throw ToolException("Not a valid Worker name: $site")
-                val d = CloudflareDeployStatic.deploy(cloudflare, site, spa = false, folder = files)
+                val d = CloudflareDeployStatic.deploy(cloudflare, site, spa = false, folder = files) { onSite(PublishedSite(host, site, null)) }
                 d.url ?: throw ToolException(
                     "Cloudflare took the page, but the account has no workers.dev subdomain yet, so it has no public address. " +
                         "Open Workers & Pages in the Cloudflare dashboard once (it sets one up), then publish again.",
@@ -73,7 +92,7 @@ class SitePublisher(http: HttpClient, private val secrets: SecretResolver) {
                 PublishedSite(host, site, d.url)
             }
             PublishHost.VERCEL -> {
-                vercelDeployFolder(vercel, site, production = true, redeploy = null, folder = files, framework = "static")
+                vercelDeployFolder(vercel, site, production = true, redeploy = null, folder = files, framework = "static") { onSite(PublishedSite(host, site, null)) }
                 PublishedSite(host, site, vercelProductionUrl(site))
             }
         }

@@ -33,7 +33,7 @@ class DeleteFailedMessageTest {
         val failures = Channel<Unit>(Channel.CONFLATED)
         host.show {
             val feedback = rememberLocusFeedbackState()
-            ProvideLocusFeedback(feedback) { DeleteFailedMessage(failures.receiveAsFlow()) }
+            ProvideLocusFeedback(feedback) { FailedMessage(failures.receiveAsFlow()) }
             LocusFeedbackHost(feedback)
         }
         compose.onNodeWithText(SAID).assertDoesNotExist()

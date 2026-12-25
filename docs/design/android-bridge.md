@@ -7,7 +7,7 @@ Code:
 - Widget: `app/.../widget/LocusWidget.kt` (Glance UI and receiver), `LocusWidgetUpdater.kt`, `res/xml/locus_widget_info.xml`; `core/data/.../widget/WidgetFeed.kt` (state mapping and cleaning, tested in `WidgetFeedTest`).
 - Default assistant: the `AssistLocus` alias in the app manifest, `LaunchActions.resolve`; `DefaultAssistant` in `feature/settings/.../AutomationSettings.kt`.
 - Intent API: `app/.../AutomationActivity.kt`; `core/data/.../automation/` (`AutomationContract`, `AutomationRequest`, `AutomationAccess`, `AutomationBridge`); `ModeNote.external` (core/model); `Taint.sourcesIn` and `trustedUserMessages` (core/agent).
-- Phone integrations: `core/data/.../device/DeviceIntegrationTools.kt`, `AndroidPhone.kt`, `PhoneRequests.kt`; `PhoneRequestHost` in `MainActivity.kt`.
+- Phone integrations: `core/data/.../device/DeviceIntegrationTools.kt`, `AndroidPhone.kt`, `PhoneRequests.kt`; `PhoneRequestHost.kt` (app).
 - Composer: `feature/chat/.../LocusComposer.kt` (Photos, Camera, Files in the + sheet).
 
 The hard rule stays: **no AccessibilityService**, no reading or driving other apps' screens. Everything here uses permissioned platform APIs, system pickers that share only what the user picks, and intents that start Locus.
@@ -95,7 +95,7 @@ Locus: an exported `AssistLocus` alias of MainActivity with the `ACTION_ASSIST` 
 | Static shortcut **Workspace** | The workspace browser. | `LaunchActions.WORKSPACE` |
 | Dynamic shortcuts | Pinned chats, then recent ones (helpers, hidden chats and scheduled runs never), at most four, ranked; tap opens the chat. | `ChatShortcutPlan`, `ChatShortcuts` |
 | Add to home screen | A chat's menu (long-press or ⋮ on home and All chats; a coding agent's chat's top-bar ⋮) asks the launcher to pin that chat's shortcut; the launcher's own dialog confirms. Tap opens the chat. | `HomeShortcut.kt` (feature/chat), `ChatShortcuts.requestPin`, `PinnedChatSync` |
-| Direct Share | Each chat shortcut is a sharing shortcut (`dev.locus.category.SHARE_TO_CHAT`): sharing to it puts the text and files in that chat's composer. A chat that's gone, or one the share sheet doesn't offer now, falls back to a new chat. | `ShareViewModel`, `ChatShortcutPlan.shareTarget` |
+| Direct Share | Each chat shortcut is a sharing shortcut (`dev.locus.category.SHARE_TO_CHAT`): sharing to it puts the text and files in that chat's composer, after what's already typed there. A chat that's gone, or one the share sheet doesn't offer now, falls back to a new chat. | `ShareViewModel`, `ChatShortcutPlan.shareTarget` |
 | Quick settings tile **Ask Locus** | Home with the ask bar focused and the keyboard up. | `AskTileService`, `LaunchActions.ASK` |
 | Quick settings tile **Talk to Locus** | A new chat with voice mode open, as the Voice shortcut. Subtitle "Needs microphone" until the microphone is allowed. | `VoiceTileService`, `LaunchActions.VOICE` through `VoiceEntry` |
 | Text selection **Locus** | A sheet: Rewrite, Fix grammar, Shorter, Translate (result replaced, copied or shared), or Ask in a new chat (the selection as a new chat's draft). | `ProcessTextActivity`, `ShareViewModel` |
@@ -277,7 +277,7 @@ Tests: `DeviceIntegrationToolsTest` (core/data) with a fake phone: formatting an
 
 ## Composer
 
-The + sheet now offers **Photos** (the Photo Picker, up to 10), **Camera** (`TakePicture` into a file in `cache/camera/` shared through the existing FileProvider, then attached, which copies it into `inbox/` downscaled like any picked photo) and **Files** (`OpenMultipleDocuments`, as before). Old camera files are cleared after a day.
+The + sheet now offers **Photos** (the Photo Picker, up to 10), **Camera** (`TakePicture` into a file in `cache/camera/` shared through the existing FileProvider, then attached, which copies it into `inbox/` downscaled like any picked photo) and **Files** (`OpenMultipleDocuments`, as before). The camera's file goes once its copy is in `inbox/`, or at once when the camera was cancelled; one whose copy failed, or that a stopped process left, is cleared after a day (also at app start). While files are being copied in, Send is off and says that it waits for them (`ComposerImports`, which outlives a rotation); a message to a running task, which takes no files, goes right away.
 
 ### Pasting pictures
 

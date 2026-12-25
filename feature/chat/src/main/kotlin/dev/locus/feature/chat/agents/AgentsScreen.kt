@@ -80,7 +80,7 @@ fun AgentsRoute(
         }
     }
     OpenRefusedMessage(viewModel.refused, viewModel::refusedShown)
-    DeleteFailedMessage(viewModel.deleteFailed)
+    FailedMessage(viewModel.deleteFailed)
     AgentsScreen(
         state = state,
         install = install,

@@ -80,14 +80,14 @@ internal fun ExternalComposer(
 ) {
     val enabled = state.typeable
     // While the agent works a message still goes: it waits in the queue for the turn to end.
-    val canSend = enabled && (text.isNotBlank() || offer.attachments.isNotEmpty() || !offer.quotes?.quotes.isNullOrEmpty())
+    val attach = rememberComposerAttach(offer.onAttach ?: { CompletableDeferred(0) })
     val context = LocalContext.current
     val canListen = remember { android.speech.SpeechRecognizer.isRecognitionAvailable(context) }
-    // Not "running" for the box: its placeholder would say Locus takes messages mid-task, which an external agent doesn't.
-    val flags = ComposerFlags(enabled, running = false, answering = false, aside = false, asking = false, canSend = canSend, canListen = canListen, imeSend = false)
+    val flags = dev.locus.feature.chat.agentComposerFlags(
+        enabled, state.busy, filled = text.isNotBlank() || offer.attachments.isNotEmpty() || !offer.quotes?.quotes.isNullOrEmpty(), attach.importing > 0, canListen,
+    )
     val focus = remember { FocusRequester() }
     val box = rememberComposerTextState(text, onTextChange)
-    val attach = rememberComposerAttach(offer.onAttach ?: { CompletableDeferred(0) })
     val acceptPictures: (List<Uri>) -> Unit = if (offer.onAttach != null) attach else { _ -> }
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result -> dictatedText(result, text)?.let(onTextChange) }
     var more by rememberSaveable { mutableStateOf(false) }

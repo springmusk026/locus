@@ -218,13 +218,17 @@ internal fun LocusComposer(
     // attached like any picked file (copied into inbox/). No CAMERA permission: Locus doesn't declare it.
     val context = LocalContext.current
     val shot = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved -> attachShot(saved, shot, attach) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved -> attachShot(context, saved, shot, attach) }
     // Voice input through Android's own speech recognizer; the words land in the box for review.
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result -> dictatedText(result, text)?.let(onTextChange) }
     val canListen = remember { android.speech.SpeechRecognizer.isRecognitionAvailable(context) }
     val asking = composerAsking(text, aside, hasAside = onAsideChange != null)
     // While the chat is being turned into an agent's, Send waits: nothing goes to Locus meanwhile.
-    val flags = ComposerFlags(enabled, running, answering, aside, asking, composerCanSend(text, enabled && settings.agents?.adopting != true, running, asking, hasExtras = attachments.isNotEmpty() || picked != null || !quotes?.quotes.isNullOrEmpty()), canListen, imeSend)
+    // Files don't go with a message to a running task or a side question, so those needn't wait for them.
+    val waitsForFiles = attach.importing > 0 && !running && !asking
+    val hasExtras = attachments.isNotEmpty() || picked != null || !quotes?.quotes.isNullOrEmpty()
+    val canSend = composerCanSend(text, enabled && settings.agents?.adopting != true, running, asking, hasExtras, waitsForFiles)
+    val flags = ComposerFlags(enabled, running, answering, aside, asking, canSend, canListen, imeSend, waitsForFiles)
     val (send, stop) = rememberSendStopHaptics(onSend, onStop)
 
     val agentPicking = rememberAgentPicking(text, enabled, settings, actions, prompts, onTextChange, onSheet)
@@ -962,13 +966,35 @@ const val COMPOSER_TAG = "composer"
 /** Most photos picked at once from the + sheet. */
 private const val MAX_PHOTOS = 10
 
-/** Where the camera app saves a photo before it is attached: cache/camera/, offered through the exports FileProvider. */
-internal object CameraCapture {
-    fun newPhotoUri(context: android.content.Context): Uri {
-        val dir = java.io.File(context.cacheDir, "camera").apply { mkdirs() }
-        // Old shots were copied into inbox/ when attached; clear them so the cache doesn't grow.
-        dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86_400_000L }?.forEach { it.delete() }
+/**
+ * Where the camera app saves a photo before it is attached: cache/camera/, offered through the exports FileProvider.
+ * A photo's file goes once it's copied into inbox/ ([discard]); one left by a stopped process or a failed copy goes
+ * after a day ([sweep]).
+ */
+object CameraCapture {
+    private const val DIR = "camera"
+    private const val MAX_AGE_MS = 86_400_000L
+
+    internal fun newPhotoUri(context: android.content.Context): Uri {
+        sweep(context)
+        val dir = java.io.File(context.cacheDir, DIR).apply { mkdirs() }
         val file = java.io.File(dir, "photo-${System.currentTimeMillis()}.jpg")
-        return androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.exports", file)
+        return androidx.core.content.FileProvider.getUriForFile(context, authority(context), file)
     }
+
+    /** Deletes the photos over a day old: a younger one may be what the camera app is about to hand back. Reads the disk. */
+    fun sweep(context: android.content.Context) {
+        val old = System.currentTimeMillis() - MAX_AGE_MS
+        java.io.File(context.cacheDir, DIR).listFiles()?.filter { it.lastModified() < old }?.forEach { it.delete() }
+    }
+
+    /** Deletes the camera's own files among [uris]; any other address is left alone. */
+    internal fun discard(context: android.content.Context, uris: List<Uri>) {
+        uris.filter { it.authority == authority(context) }.mapNotNull { it.lastPathSegment }.filter { PHOTO.matches(it) }
+            .forEach { java.io.File(java.io.File(context.cacheDir, DIR), it).delete() }
+    }
+
+    private val PHOTO = Regex("photo-[0-9]+\\.jpg")
+
+    private fun authority(context: android.content.Context) = "${context.packageName}.exports"
 }

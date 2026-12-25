@@ -130,7 +130,7 @@ fun WorkflowEditorSheet(
 
             Header(stringResource(R.string.ui_workflow_inputs))
             params.forEachIndexed { i, p -> ParamEditor(p, onChange = { params[i] = it }, onRemove = { params.removeAt(i) }) }
-            TextButton(onClick = { params.add(WorkflowParam(name = "input_${params.size + 1}")) }, enabled = params.size < Workflow.MAX_PARAMS) {
+            TextButton(onClick = { params.add(WorkflowParam(name = freeInputName(params))) }, enabled = params.size < Workflow.MAX_PARAMS) {
                 Text(stringResource(R.string.ui_workflow_add_input))
             }
 
@@ -256,8 +256,11 @@ private fun ParamEditor(p: WorkflowParam, onChange: (WorkflowParam) -> Unit, onR
         }
         OutlinedTextField(p.default.orEmpty(), { onChange(p.copy(default = it.ifEmpty { null })) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ui_workflow_default)) }, singleLine = true)
         if (p.type == WorkflowParamType.CHOICE) {
+            // As typed ("red," on the way to "red, blue"), while it still says this input's options.
+            var typed by rememberSaveable { mutableStateOf("") }
             OutlinedTextField(
-                p.options.joinToString(", "), { onChange(p.copy(options = it.split(',').map(String::trim).filter(String::isNotEmpty))) },
+                typed.takeIf { optionsIn(it) == p.options } ?: p.options.joinToString(", "),
+                { typed = it; onChange(p.copy(options = optionsIn(it))) },
                 Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ui_workflow_options)) }, singleLine = true,
             )
         }
@@ -302,14 +305,14 @@ fun WorkflowRunSheet(
     /** What the workflow asks about and does on its own; off when [extra] says it in its own words. */
     showLimits: Boolean = true,
 ) {
-    val own = remember(workflow) { mutableStateMapOf(*workflow.parameters.map { it.name to it.default.orEmpty() }.toTypedArray()) }
+    val own = rememberSaveable(workflow, saver = ValuesSaver) { startValues(workflow.parameters).toStateMap() }
     val inputs = values ?: own
     LocusSheet(
         title = workflow.name,
         subtitle = workflow.description.ifBlank { null },
         onDismiss = onDismiss,
         action = actionLabel,
-        actionEnabled = unavailable == null,
+        actionEnabled = unavailable == null && workflow.parameters.none { it.missingIn(inputs) },
         onAction = { onRun(inputs.toMap()) },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -359,7 +362,7 @@ fun WorkflowInputFields(
             }
             WorkflowParamType.CHOICE -> if (p.options.isNotEmpty()) {
                 Text(p.title, style = LocusType.rowSupporting)
-                if (p.options.size <= 3) {
+                if (p.options.size <= SHORT_CHOICE) {
                     Segmented(p.options.map { optionLabel(p, it) }, selected = p.options.indexOf(values[p.name]).coerceAtLeast(0), onSelect = { values[p.name] = p.options[it] }, modifier = Modifier.fillMaxWidth())
                 } else {
                     var open by remember { mutableStateOf(false) }

@@ -60,13 +60,12 @@ class ExternalChatViewModelTest {
     private fun TestScope.graph() = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
 
     /** The screen's model for chat [id] (made with [agentId] when null) in [projectId]'s folder. */
-    private suspend fun TestScope.chat(g: TestGraph = graph(), id: String? = null, agentId: String = "claude-acp", projectId: String? = null): Chat {
+    private suspend fun TestScope.chat(g: TestGraph = graph(), id: String? = null, agentId: String = "claude-acp", projectId: String? = null, attachments: AgentAttachments = AgentAttachments(g.workspace, { _, _ -> "" }, { emptyList() })): Chat {
         val drafts = ChatDrafts(dir = null)
         val lock = AppLock.forTest(g.settingsRepository, DeviceSecurity { true }, backgroundScope)
         val deleter = ChatDeleter(g.conversations, g.runner, g.browser, drafts, g.externalAgents, lock, io = g.io)
         val deletes = StagedChatDeletes(backgroundScope, g.conversations, g.runner, deleter, drafts, g.externalAgents)
         val chatId = id ?: g.externalAgents.create(agentId, projectId, hostId = null)
-        val attachments = AgentAttachments(g.workspace, { _, _ -> "" }, { emptyList() })
         val vm = host.add(ExternalChatViewModel(chatId, g.externalAgents, g.changes, g.workspaceRepository, g.conversations, drafts, g.workspace, g.projects, attachments, deletes))
         return Chat(g, drafts, chatId, vm)
     }
@@ -219,6 +218,14 @@ class ExternalChatViewModelTest {
         advanceUntilIdle()
         assertFalse(unknown)
         assertTrue(c.vm.refused.value)
+        // So does one whose chat couldn't be made; the text stays in the box.
+        g.database.failChatUpsert = java.io.IOException("disk full")
+        c.vm.setDraft("Now the docs")
+        c.vm.switchTo("codex-acp", "Now the docs") { _, _ -> unknown = true }
+        c.vm.switchFailed.first()
+        assertFalse(unknown)
+        advanceUntilIdle()
+        assertEquals("Now the docs", c.drafts.get(c.id))
     }
 
     @Test
@@ -283,5 +290,25 @@ class ExternalChatViewModelTest {
         advanceUntilIdle()
         assertNull(g.conversations.get(locus.id)?.agentType)
         assertEquals("Plan the garden", c.drafts.get(locus.id))
+    }
+
+    @Test
+    fun `a message whose files are still uploading is sent though the chat was left, and names what couldn't go when it's back`() = runTest {
+        val g = graph()
+        g.settingsRepository.saveSshHost(mac, password = null, privateKey = null, passphrase = null)
+        val uploading = CompletableDeferred<Unit>()
+        val uploads = AgentAttachments(g.workspace, { _, _ -> uploading.await(); error("the connection dropped") }, { emptyList() })
+        val notes = dev.locus.core.model.Part.Attachment("notes.pdf", "application/pdf", g.workspace.resolve("inbox/notes.pdf").apply { parentFile!!.mkdirs(); writeText("notes") }.path, "inbox/notes.pdf", 5)
+        val id = g.externalAgents.startWith("claude-acp", "Read this", listOf(notes), dev.locus.core.data.acp.AgentPlace("h1", "/Users/sam/app"))
+        val c = chat(g, id = id, attachments = uploads)
+        val session = g.externalAgents.open(id)!!
+        while (!session.sends.busy) kotlinx.coroutines.delay(10)
+        host.clear()
+        uploading.complete(Unit)
+        assertEquals("Read this", session.state.first { it.unsent != null }.unsent?.text)
+        // The chat opened again says which file stayed behind, once.
+        val back = chat(g, id = c.id, attachments = uploads)
+        assertEquals(listOf("notes.pdf"), assertNotNull(back.vm.attachNotice.first { it != null }).files.map { it.first })
+        session.sends.leftOut.first { it.isEmpty() }
     }
 }

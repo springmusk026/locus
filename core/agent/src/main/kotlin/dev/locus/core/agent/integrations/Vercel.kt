@@ -22,7 +22,9 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.http.isSuccess
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -301,6 +303,7 @@ internal suspend fun vercelDeployFolder(
     redeploy: String?,
     folder: SiteFolder?,
     framework: String?,
+    onProject: suspend () -> Unit = {},
 ): Pair<JsonObject, Int> {
     fun body() = buildJsonObject {
         put("name", project)
@@ -324,7 +327,10 @@ internal suspend fun vercelDeployFolder(
             api.call(HttpMethod.Post, "/v2/files", bytes = file.bytes(), headers = mapOf("x-vercel-digest" to file.sha1))
             uploaded++
         }
+        onProject()
         reply = api.send(HttpMethod.Post, "/v13/deployments", params, body())
+    } else if (HttpStatusCode.fromValue(reply.status).isSuccess()) {
+        onProject()
     }
     val created = api.check(reply).asObj() ?: throw ToolException("Unexpected response from Vercel.")
     return created to uploaded

@@ -181,6 +181,9 @@ class ExternalAgentSession(
         relaunch = { turn -> connectJob.let { before -> connectJob = scope.launch { before?.cancelAndJoin(); reconnect.run(turn) } } }, saved = { outbox.save(); scope.launch { persistNow() } },
     )
 
+    /** The user's sends, in order, each with its files copied or uploaded first; they end with the session, not the screen. */
+    val sends = SendGate(scope)
+
     /** The reply and thought being streamed, joined before they reach [_state] ([ExternalChunks]). */
     private val chunks = ExternalChunks(_state, scope)
     private val saver = ExternalSaver(scope, persistDelayMs, kept, _state, chunks)
@@ -291,9 +294,7 @@ class ExternalAgentSession(
      * Changes queued message [id] to [text] before it goes; one that already went (or that the agent has, steered)
      * can't change any more, so [text] goes as a new message, as the normal chat does.
      */
-    fun editQueued(id: String, text: String) {
-        if (!outbox.edit(id, text)) send(text)
-    }
+    fun editQueued(id: String, text: String): Unit = if (outbox.edit(id, text)) Unit else send(text)
 
     /** Takes queued message [id] back, while it's still Locus's (not steered to the agent). */
     fun removeQueued(id: String) = outbox.change { it.removed(id) }

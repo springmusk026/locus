@@ -145,10 +145,13 @@
 
     <!-- Activity narrowed to a task that has no label -->
     <string name="app_activity_this_task">This task</string>
-    <string name="app_fix_failed">Couldn\'t start a chat to fix this: %1$s</string>
+    <string name="app_fix_failed">Couldn\'t start a chat to fix this. Try again.</string>
     <string name="app_fix_agent_unavailable">%1$s couldn\'t take this chat, so it\'s with Locus. Pick an agent in the model sheet to switch.</string>
     <!-- A shared file that wasn't imported: %1$s its name, %2$s why. -->
     <string name="app_share_failure_line">%1$s: %2$s</string>
+    <string name="app_chat_not_opened_title">Couldn\'t open a chat</string>
+    <string name="app_share_nothing">It held no text or file that Locus can use.</string>
+    <string name="app_chat_not_opened">Something went wrong, so nothing was opened. Try again.</string>
     <string name="app_share_a_file">A file</string>
     <string name="app_share_unreadable">it couldn\'t be read</string>
     <!-- Put before the paths of shared files in the new chat's draft (the user's own message). -->

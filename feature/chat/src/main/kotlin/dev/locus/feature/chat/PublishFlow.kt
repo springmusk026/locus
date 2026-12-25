@@ -117,6 +117,7 @@ class PublishViewModel @Inject constructor(
         _ui.value = PublishUi(source = source, hosts = list, host = host, update = earlier?.takeIf { it.publishHost == host })
     }
 
+    /** Closes the sheet; a publish that started still ends, and its page is in [pages]. */
     fun close() {
         job?.cancel()
         _ui.value = PublishUi(hosts = hosts.value)
@@ -176,7 +177,9 @@ class PublishViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _ui.update { it.copy(step = PublishStep.Failed, error = (e as? ToolException)?.message, failedAt = PublishStep.Confirm) }
+                // Trying again goes on with the site this one already made, rather than leaving it behind.
+                val made = service.pages.value.firstOrNull { it.unfinished && it.source == source.source && it.host == host.id }
+                _ui.update { it.copy(step = PublishStep.Failed, update = it.update ?: made, error = (e as? ToolException)?.message, failedAt = PublishStep.Confirm) }
             }
         }
     }

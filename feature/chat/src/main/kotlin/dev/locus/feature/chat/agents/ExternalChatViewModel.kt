@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What the chat's header and empty state say about the agent: its name, logo and where it runs ([projectId]'s folder). */
 data class ExternalChatHeader(
@@ -233,12 +234,15 @@ class ExternalChatViewModel @AssistedInject constructor(
     /** Writes an export of this chat to the workspace (Share's "Save to workspace"); returns its workspace path. */
     suspend fun saveExport(name: String, source: java.io.File): String = dev.locus.feature.chat.saveChatExport(exportFiles, name, source)
 
-    /** Sends in order: each one's files go before its prompt, and a second Send never overtakes or vanishes. */
-    private val sends = SendGate(viewModelScope)
+    /**
+     * Runs [work] in order with [s]'s sends: each one's files go before its prompt, and a second Send never overtakes
+     * or vanishes. It ends whether or not the chat is still on screen ([dev.locus.core.data.acp.SendGate]).
+     */
+    private fun inOrder(s: ExternalAgentSession, work: suspend () -> Unit) = s.sends.offer { withContext(Dispatchers.Main.immediate) { work() } }
 
     /**
      * Sends [text] and the files waiting; while the agent works it waits in the queue for the turn to end. The files
-     * are copied or uploaded now, in order with the sends before. False only when the chat has no session yet (the
+     * are copied or uploaded now, in order with the sends before; one that can't go is left out and named. False only when the chat has no session yet (the
      * text stays in the box).
      */
     fun send(text: String): Boolean {
@@ -248,17 +252,20 @@ class ExternalChatViewModel @AssistedInject constructor(
         // Plain Markdown with the quotes; only the user's own words (comments and the box) are searched for `@` files.
         val message = dev.locus.core.agent.QuoteWords.markdown(quotes, text)
         val words = dev.locus.core.agent.QuoteWords.userWords(quotes, text)
-        sends.offer {
+        inOrder(s) {
             val where = s.where
             // The agent's capabilities as they are when this send's turn comes (it may have started meanwhile).
             val agent = s.state.value.agent
-            val mentioned = if (where is ExternalWhere.Phone) external.mentionBlocks(where, mentionedPaths(words), embed = agent?.promptEmbedded == true) else emptyList()
+            val mentioned = orElse(emptyList()) {
+                if (where is ExternalWhere.Phone) external.mentionBlocks(where, mentionedPaths(words), embed = agent?.promptEmbedded == true) else emptyList()
+            }
             val pending = files.map { dev.locus.core.data.acp.AgentAttachments.Pending(it.name, it.path, it.mimeType, it.sizeBytes) }
-            val results = attachFiles.blocks(where, dev.locus.core.data.acp.AttachCaps.of(agent), pending)
+            val refused = pending.map { dev.locus.core.data.acp.AttachResult.Failed(it.name, dev.locus.core.data.acp.AttachRefusal.NO_ROUTE) }
+            val results = orElse(refused) { attachFiles.blocks(where, dev.locus.core.data.acp.AttachCaps.of(agent), pending) }
             val attached = results.filterIsInstance<dev.locus.core.data.acp.AttachResult.Sent>().map { it.block to it.shown }
-            noticeOf(results.filterIsInstance<dev.locus.core.data.acp.AttachResult.Failed>().map { it.name to it.why })
+            s.sends.leftOut.update { it + results.filterIsInstance<dev.locus.core.data.acp.AttachResult.Failed>() }
             val sent = mentioned + attached
-            if (message.isBlank() && sent.isEmpty()) return@offer
+            if (message.isBlank() && sent.isEmpty()) return@inOrder
             s.send(message, sent.map { it.first }, sent.map { it.second }, takePreface())
         }
         draft.replace("")
@@ -273,6 +280,14 @@ class ExternalChatViewModel @AssistedInject constructor(
     }.also { it.onDisk(true) }
 
     init {
+        // Files a send left out, also one that ended after this chat's screen was closed before.
+        viewModelScope.launch {
+            session.flatMapLatest { it?.sends?.leftOut ?: emptyFlow() }.collect { failed ->
+                if (failed.isEmpty()) return@collect
+                noticeOf(failed.map { it.name to it.why })
+                session.value?.sends?.leftOut?.update { it - failed.toSet() }
+            }
+        }
         // Home's message with files for a machine: sent as from this chat's box, so what can't go is said here.
         viewModelScope.launch {
             session.first { it != null }
@@ -296,14 +311,14 @@ class ExternalChatViewModel @AssistedInject constructor(
     fun sendSpoken(text: String) {
         val s = session.value ?: return
         if (text.isBlank()) return
-        sends.offer { s.send(text, emptyList(), emptyList(), takePreface()) }
+        inOrder(s) { s.send(text, emptyList(), emptyList(), takePreface()) }
     }
 
     /** Changes queued message [id] to [text]; one that went meanwhile goes as a new message, after the sends before. */
     fun editQueued(id: String, text: String) {
         val s = session.value ?: return
         draft.replace("")
-        sends.offer { s.editQueued(id, text) }
+        inOrder(s) { s.editQueued(id, text) }
     }
 
     /** Takes queued message [id] back. */
@@ -564,6 +579,11 @@ class ExternalChatViewModel @AssistedInject constructor(
     /** A [delete] that failed: the chat is still there, and the screen says so as the chat list does. */
     val deleteFailed: kotlinx.coroutines.flow.Flow<Unit> = _deleteFailed.receiveAsFlow()
 
+    private val _switchFailed = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+
+    /** A [switchTo] that made no chat; kept until the screen reads it, like [deleteFailed]. */
+    val switchFailed: kotlinx.coroutines.flow.Flow<Unit> = _switchFailed.receiveAsFlow()
+
     /** The changes card's checks and Undo, for the agent's writes. */
     val changeActions = ChangeActions(
         check = { changes.check(it) },
@@ -599,14 +619,20 @@ class ExternalChatViewModel @AssistedInject constructor(
     /**
      * A new chat with [agentId] in this chat's project, where this one runs (the same computer, or the phone), with
      * [draft] in its box; [onOpen] opens it. This chat stays as it is. An agent or a computer removed
-     * meanwhile opens nothing, keeps the draft here and [refused] says so.
+     * meanwhile, or any other failure, opens nothing, keeps the draft here and [refused] or [switchFailed] says so.
      */
     fun switchTo(agentId: String, draft: String, onOpen: (String, String?) -> Unit) {
         val s = session.value ?: return
         viewModelScope.launch {
-            val projectId = conversations.get(chatId)?.projectId
             val on = s.where as? ExternalWhere.Ssh
-            val id = runCatching { createdOrNull({ _refused.value = true }) { external.create(agentId, projectId, on?.hostId, folder = on?.cwd) } }.getOrNull() ?: return@launch
+            var refused = false
+            val id = orElse(null) {
+                createdOrNull({ refused = true }) { external.create(agentId, conversations.get(chatId)?.projectId, on?.hostId, folder = on?.cwd) }
+            }
+            if (id == null) {
+                if (refused) _refused.value = true else _switchFailed.trySend(Unit)
+                return@launch
+            }
             this@ExternalChatViewModel.draft.replace("")
             // The quotes go with the draft.
             quoting.moveTo(id)
@@ -625,6 +651,15 @@ class ExternalChatViewModel @AssistedInject constructor(
     interface Factory {
         fun create(chatId: String): ExternalChatViewModel
     }
+}
+
+/** What [work] gives, or [other] when it fails: a file that can't be read never holds back the message it's with. */
+private suspend fun <T> orElse(other: T, work: suspend () -> T): T = try {
+    work()
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+} catch (_: Exception) {
+    other
 }
 
 /** Every file in [state]'s transcript the chat shows a card for, by [fileKey]: the ones the agent sent, and the local files its replies name. */

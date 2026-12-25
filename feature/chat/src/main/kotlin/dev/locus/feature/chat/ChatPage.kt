@@ -28,6 +28,8 @@ internal data class PageLabels(
     val sent: String = "Sent %1\$s",
     val result: String = "Result",
     val memoryHidden: String = "Memory isn't published.",
+    /** The step line of any memory tool: never its topic or what was searched for. */
+    val memoryStep: String = "Used memory",
     /** "Proposed a plan: %1$s". */
     val plan: String = "Proposed a plan: %1\$s",
     /** "Changed %1$s". */
@@ -43,7 +45,7 @@ internal data class BuiltPage(val html: String, val removed: Int, val images: In
  * A chat as one static web page (docs/design/publish.md), built from the rows the chat shows: the
  * active branch, the user's and Locus's words, and each run of steps as a short list. Never in it:
  * reasoning, the system prompt, memory, helper transcripts, and (unless [includeToolResults]) any tool
- * output. Memory tools' results stay out even then.
+ * output. A memory tool's step says only that memory was used; its topic, search and result stay out even then.
  *
  * Safety, in order: every piece of text goes through [PublishPage.Scrubber] first; plain text is then
  * escaped ([PublishPage.escape]); Markdown is rendered with raw HTML escaped (it shows as text, as in the
@@ -134,7 +136,7 @@ internal object ChatPage {
                 }
                 is ChatItem.ToolCall -> {
                     open(labels.locus, "locus")
-                    val label = plain(ChatExport.stepLabel(item))
+                    val label = if (isMemoryTool(item.name)) PublishPage.escape(labels.memoryStep) else plain(ChatExport.stepLabel(item))
                     val result = item.result
                     if (!includeToolResults || result == null) {
                         step(label)

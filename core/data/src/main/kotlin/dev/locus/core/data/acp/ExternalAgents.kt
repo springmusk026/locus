@@ -644,8 +644,7 @@ class ExternalAgents @Inject constructor(
      * agent stops and its row goes. False when it can't ([dev.locus.core.data.repository.ConversationRepository.unadoptAgent]).
      */
     suspend fun unadopt(chatId: String): Boolean {
-        // A message on its way (queued for a sign-in, or being sent) counts as written.
-        val given = sessions[chatId]?.state?.value?.sentSomething != true && chatRepository.unadoptAgent(chatId)
+        val given = sessions[chatId]?.written != true && chatRepository.unadoptAgent(chatId)
         if (given) {
             sessions.remove(chatId)?.dispose()
             leaving.remove(chatId)?.cancel()
@@ -744,7 +743,7 @@ class ExternalAgents @Inject constructor(
         leaving[chatId]?.cancel()
         leaving[chatId] = scope.launch {
             // Reconnecting with nothing to pick up or send stops now; with a cut turn it goes on, and closes once that's saved.
-            session.leaving()
+            session.leaveOnceSent()
             // A message waiting for a sign-in doesn't keep the agent: it starts again after the sign-in.
             session.state.first { !it.working && it.permissions.isEmpty() && it.questions.none { q -> q.waiting } && (it.queued == null || it.phase is ExternalPhase.SignIn) && !it.connecting }
             session.close()
@@ -986,4 +985,4 @@ private fun dev.locus.core.database.ExternalAgentChatEntity.where(hosts: List<de
     hostId?.let { id -> ExternalWhere.Ssh(id, hosts.firstOrNull { it.id == id }?.alias.orEmpty(), cwd) } ?: ExternalWhere.Phone(cwd.removePrefix(ProjectFiles.GUEST_ROOT).trim('/'))
 
 /** The user wrote to the agent, or a message is queued or being sent. */
-private val ExternalChatState.sentSomething: Boolean get() = queued != null || working || transcript.items.any { it is ExternalItem.User }
+internal val ExternalChatState.sentSomething: Boolean get() = queued != null || working || transcript.items.any { it is ExternalItem.User }

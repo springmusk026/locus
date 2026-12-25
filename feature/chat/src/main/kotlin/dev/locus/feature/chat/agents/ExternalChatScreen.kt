@@ -109,7 +109,7 @@ fun ExternalChatRoute(
     val voice = rememberAgentVoice(startVoice)
     val voiceSettings by voiceSettingsViewModel.voice.collectAsStateWithLifecycle()
     val actions = remember(viewModel) { externalActions(viewModel, onBack, onOpenTerminal, onOpenLinux, onOpenWorkspaceFile, onOpenChat, onSwitchChat) }
-    AgentReplyReports(chatId, deleteFailed = viewModel.deleteFailed, refused = viewModel.refused, onRefusedDismiss = viewModel::refusedShown) {
+    AgentReplyReports(chatId, deleteFailed = viewModel.deleteFailed, switchFailed = viewModel.switchFailed, refused = viewModel.refused, onRefusedDismiss = viewModel::refusedShown) {
     CompositionLocalProvider(LocalOpenWorkspaceFile provides { path -> onOpenWorkspaceFile(path, null) }) {
     AgentVoiceOver(voice, state, header?.spec?.name, actions, voiceSettings, onSend = viewModel::sendSpoken) {
         ExternalChatScreen(
@@ -146,14 +146,21 @@ fun ExternalChatRoute(
 }
 
 
-/** The chat list's message when the chat couldn't be deleted ([ExternalChatViewModel.deleteFailed], [AgentsViewModel.deleteFailed]). */
+/**
+ * Says [message] for each of [failures], also one from while the screen was away: the chat list's when a chat couldn't be
+ * deleted ([ExternalChatViewModel.deleteFailed], [AgentsViewModel.deleteFailed]), unless given another.
+ */
 @Composable
-internal fun DeleteFailedMessage(failures: kotlinx.coroutines.flow.Flow<Unit>) {
+internal fun FailedMessage(
+    failures: kotlinx.coroutines.flow.Flow<Unit>,
+    message: (android.content.res.Resources) -> String = { it.getQuantityString(R.plurals.chat_select_delete_failed, 1, 1) },
+) {
+    val say by rememberUpdatedState(message)
     val feedback by rememberUpdatedState(dev.locus.core.designsystem.Locus.feedback)
     val resources by rememberUpdatedState(LocalResources.current)
     LaunchedEffect(failures) {
         failures.collect {
-            feedback.show(resources.getQuantityString(R.plurals.chat_select_delete_failed, 1, 1), Tone.Critical)
+            feedback.show(say(resources), Tone.Critical)
         }
     }
 }
@@ -167,13 +174,16 @@ private fun AgentReplyReports(
     chatId: String,
     /** A delete from this screen that failed ([ExternalChatViewModel.deleteFailed]), said here too. */
     deleteFailed: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow(),
+    /** A switch to another agent that made no chat ([ExternalChatViewModel.switchFailed]). */
+    switchFailed: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow(),
     /** An earlier session refused ([ExternalChatViewModel.refused]), said once; [onRefusedDismiss] clears it. */
     refused: kotlinx.coroutines.flow.StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false),
     onRefusedDismiss: () -> Unit = {},
     reports: dev.locus.feature.chat.ReplyReportViewModel = hiltViewModel(key = "reports:$chatId"),
     content: @Composable () -> Unit,
 ) {
-    DeleteFailedMessage(deleteFailed)
+    FailedMessage(deleteFailed)
+    FailedMessage(switchFailed) { it.getString(R.string.external_switch_failed) }
     OpenRefusedMessage(refused, onRefusedDismiss)
     val hiddenReplies by reports.hidden.collectAsStateWithLifecycle()
     val reportSheet by reports.sheet.collectAsStateWithLifecycle()

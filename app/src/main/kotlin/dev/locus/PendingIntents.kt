@@ -24,8 +24,8 @@ import javax.inject.Inject
  * share, a launch action (the voice tile, a widget, a shortcut). One waits here while setup runs ([AppIntents.handle]
  * waits for it). The intents themselves are kept while the process lives (this lives in an activity-scoped
  * ViewModel, so a rotation or a dark-mode switch keeps them); [state] keeps a bounded copy of each ([savedCopy]) for
- * after the process died while the user was away (#678). A share with more files than that copy holds keeps its whole
- * file list in [files] too, named in its copy, so none of its files is lost (#696). Each is dropped once handled, so
+ * after the process died while the user was away (#678). A share with more files or text than that copy holds keeps its
+ * whole file list and text in [files] too, named in its copy, so none of it is lost (#696). Each is dropped once handled, so
  * none is handled twice. Handled means its chat is on screen, so one Android stops while its files are still being
  * copied is replayed; each has a key, kept in its copy, under which [results] keeps what it did so far, so the replay
  * opens the same chat (#715).
@@ -120,14 +120,15 @@ internal class PendingIntents(
         return listName(intent, copy)?.let { copy.putExtra(WaitingShareFiles.EXTRA_LIST, it) } ?: copy
     }
 
-    /** The name of share [intent]'s whole file list in [files], written once, when [copy] holds fewer files; else null. */
+    /** The name of share [intent]'s whole file list and text in [files], written once, when [copy] holds less; else null. */
     private fun listName(intent: Intent, copy: Intent): String? {
         // Only a share's files are read (as [savedCopy] does): another intent's extras are never unparcelled here.
         if (files == null || intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return null
         val streams = WaitingShareFiles.streams(intent)
         val clip = WaitingShareFiles.clipUris(intent)
-        val whole = streams.size == WaitingShareFiles.streams(copy).size && clip.size == WaitingShareFiles.clipUris(copy).size
-        return if (whole) null else listed[intent] ?: files.write(streams, clip)?.also { listed[intent] = it }
+        val text = WaitingShareFiles.text(intent, Intent.EXTRA_TEXT)?.takeIf { it.length > MAX_TEXT_CHARS }
+        val whole = text == null && streams.size == WaitingShareFiles.streams(copy).size && clip.size == WaitingShareFiles.clipUris(copy).size
+        return if (whole) null else listed[intent] ?: files.write(streams, clip, text)?.also { listed[intent] = it }
     }
 
     /**
@@ -145,7 +146,7 @@ internal class PendingIntents(
             val copy = savedCopy(old)
             old.getStringExtra(EXTRA_KEY)?.takeIf { WaitingShareFiles.NAME.matches(it) }?.let { keys[copy] = it }
             old.getStringExtra(WaitingShareFiles.EXTRA_LIST)?.takeIf { WaitingShareFiles.NAME.matches(it) }?.let { name ->
-                files?.read(name)?.let { (streams, clip) -> listed[WaitingShareFiles.restore(copy, streams, clip)] = name }
+                files?.read(name)?.let { kept -> listed[WaitingShareFiles.restore(copy, kept)] = name }
             }
             copy
         }
@@ -202,8 +203,8 @@ internal class PendingIntents(
         }
 
         private fun copyShare(intent: Intent, copy: Intent) {
-            intent.getStringExtra(Intent.EXTRA_SUBJECT)?.let { copy.putExtra(Intent.EXTRA_SUBJECT, it.take(MAX_SUBJECT_CHARS)) }
-            intent.getStringExtra(Intent.EXTRA_TEXT)?.let { copy.putExtra(Intent.EXTRA_TEXT, it.take(MAX_TEXT_CHARS)) }
+            WaitingShareFiles.text(intent, Intent.EXTRA_SUBJECT)?.let { copy.putExtra(Intent.EXTRA_SUBJECT, it.take(MAX_SUBJECT_CHARS)) }
+            WaitingShareFiles.text(intent, Intent.EXTRA_TEXT)?.let { copy.putExtra(Intent.EXTRA_TEXT, it.take(MAX_TEXT_CHARS)) }
             intent.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID)?.takeIf { it.length <= MAX_NAME_CHARS }?.let {
                 copy.putExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID, it)
             }

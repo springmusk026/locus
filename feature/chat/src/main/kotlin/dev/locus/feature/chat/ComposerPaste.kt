@@ -10,21 +10,27 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.model.ForeignContent
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * Keeps the box's [TextFieldState] and the caller's text in step. The box reports each change ([typed]);
@@ -159,7 +165,7 @@ internal fun rememberComposerPaste(onAttach: (List<Uri>) -> Unit, canAttach: Boo
  * in (a spinner chip each, above the box), and a file that couldn't be read is reported once it's known.
  */
 @Stable
-internal class ComposerAttach(private val launch: (List<Uri>) -> Unit, importingState: MutableIntState) : (List<Uri>) -> Unit {
+internal class ComposerAttach(private val launch: (List<Uri>) -> Unit, importingState: State<Int>) : (List<Uri>) -> Unit {
     val importing: Int by importingState
 
     override fun invoke(uris: List<Uri>) {
@@ -167,29 +173,54 @@ internal class ComposerAttach(private val launch: (List<Uri>) -> Unit, importing
     }
 }
 
+/**
+ * The files a screen's composer is having copied in, and how many of them failed and weren't reported yet. Kept
+ * with the screen's other view models, since the copying goes on there through a rotation.
+ */
+internal class ComposerImports : ViewModel() {
+    private val _importing = MutableStateFlow(0)
+    val importing: StateFlow<Int> = _importing.asStateFlow()
+
+    private val _failed = MutableStateFlow(0)
+    val failed: StateFlow<Int> = _failed.asStateFlow()
+
+    /** [copying] brings in [count] files and answers how many failed; [onAttached] runs when all are in. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun track(count: Int, copying: Deferred<Int>, onAttached: () -> Unit) {
+        _importing.update { it + count }
+        copying.invokeOnCompletion { stopped ->
+            val failed = if (stopped == null) copying.getCompleted() else null
+            if (failed == 0) onAttached()
+            _failed.update { it + (failed ?: 0) }
+            _importing.update { it - count }
+        }
+    }
+
+    fun failedShown() {
+        _failed.value = 0
+    }
+}
+
 /** [ComposerAttach] over [onAttach], which copies the files in and answers how many failed. */
 @Composable
 internal fun rememberComposerAttach(onAttach: (List<Uri>) -> Deferred<Int>): ComposerAttach {
-    val scope = rememberCoroutineScope()
+    val context = LocalContext.current.applicationContext
     val resources = LocalResources.current
     val feedback = Locus.feedback
     val attach by rememberUpdatedState(onAttach)
-    val importing = remember { mutableIntStateOf(0) }
-    return remember(scope, resources, feedback) {
-        ComposerAttach(
-            launch = { uris ->
-                scope.launch {
-                    importing.intValue += uris.size
-                    val failed = try {
-                        attach(uris).await()
-                    } finally {
-                        importing.intValue -= uris.size
-                    }
-                    if (failed > 0) feedback.show(resources.getQuantityString(R.plurals.chat_composer_attach_failed, failed, failed), Tone.Critical)
-                }
-            },
-            importingState = importing,
-        )
+    // Previews have no screen to keep it with.
+    val imports = if (LocalViewModelStoreOwner.current != null) viewModel { ComposerImports() } else remember { ComposerImports() }
+    val failed by imports.failed.collectAsState()
+    LaunchedEffect(failed) {
+        if (failed > 0) {
+            imports.failedShown()
+            feedback.show(resources.getQuantityString(R.plurals.chat_composer_attach_failed, failed, failed), Tone.Critical)
+        }
+    }
+    val importing = imports.importing.collectAsState()
+    return remember(imports, context) {
+        // The camera's own file has served its turn once its copy is in the workspace.
+        ComposerAttach({ uris -> imports.track(uris.size, attach(uris)) { CameraCapture.discard(context, uris) } }, importing)
     }
 }
 

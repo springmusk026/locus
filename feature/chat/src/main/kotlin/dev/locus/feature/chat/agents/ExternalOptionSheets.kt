@@ -74,7 +74,7 @@ internal fun ExternalMoreSheet(
     val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { onDismiss(); onAttach(it) }
     val context = LocalContext.current
     val shot = rememberSaveable { mutableStateOf<String?>(null) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved -> onDismiss(); attachShot(saved, shot, onAttach) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved -> onDismiss(); attachShot(context, saved, shot, onAttach) }
     LocusSheet(title = stringResource(R.string.chat_composer_options), onDismiss = onDismiss) {
         if (onVoiceMode != null) {
             CardGroup {

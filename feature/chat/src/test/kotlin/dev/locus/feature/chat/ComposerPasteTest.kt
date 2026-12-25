@@ -12,8 +12,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -57,25 +61,31 @@ class ComposerPasteTest {
         scenario?.close()
     }
 
-    private class Box {
+    private class Box(val copying: CompletableDeferred<Int>) {
+        val sent = mutableListOf<String>()
         val attached = mutableListOf<List<Uri>>()
         var text by mutableStateOf("")
     }
 
-    private fun show(running: Boolean = false): Box {
-        val box = Box()
-        val actions = ComposerActions(onAttach = { uris -> box.attached += uris; CompletableDeferred(0) })
-        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
+    private fun show(running: Boolean = false, copying: CompletableDeferred<Int> = CompletableDeferred(0)): Box {
+        val box = Box(copying)
+        scenario = ActivityScenario.launch(ComponentActivity::class.java)
+        show(box, running)
+        return box
+    }
+
+    private fun show(box: Box, running: Boolean = false) {
+        val actions = ComposerActions(onAttach = { uris -> box.attached += uris; box.copying })
+        scenario!!.onActivity {
             it.setContent {
                 LocusTheme(darkTheme = false) {
                     LocusComposer(
                         text = box.text, onTextChange = { t -> box.text = t }, settings = ComposerSettings(), actions = actions,
-                        sheet = null, onSheet = {}, onSend = {}, running = running,
+                        sheet = null, onSheet = {}, onSend = { box.sent += box.text }, running = running,
                     )
                 }
             }
         }
-        return box
     }
 
     private fun clip(vararg types: String, item: ClipData.Item) {
@@ -200,5 +210,95 @@ class ComposerPasteTest {
 
     private companion object {
         const val OWN = "dev.locus"
+    }
+
+    @Test
+    fun `Send waits for a file that is still copied in, also after the phone turns`() {
+        val box = show(copying = CompletableDeferred())
+        clip("image/png", item = ClipData.Item(picture))
+        paste()
+        box.text = "What is this?"
+        compose.waitForIdle()
+        val waiting = context.getString(R.string.chat_composer_send_waits)
+        compose.onNodeWithContentDescription(waiting).assertIsNotEnabled()
+        scenario!!.recreate()
+        show(box)
+        compose.onNodeWithContentDescription(waiting).assertIsNotEnabled()
+
+        box.copying.complete(0)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription(context.getString(R.string.chat_composer_send)).assertIsEnabled().performClick()
+        assertEquals(listOf("What is this?"), box.sent)
+    }
+
+    @Test
+    fun `a message to a running task doesn't wait for files, which never go with it`() {
+        val box = show(running = true, copying = CompletableDeferred())
+        clip("image/png", item = ClipData.Item(picture))
+        paste()
+        box.text = "Use the other branch"
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription(context.getString(R.string.chat_composer_send_waits)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the count of files being copied outlives the screen that asked, and a failure is told once`() {
+        val imports = ComposerImports()
+        val copying = CompletableDeferred<Int>()
+        var attached = 0
+        imports.track(3, copying) { attached++ }
+        assertEquals(3, imports.importing.value)
+        copying.complete(1)
+        assertEquals(0, imports.importing.value)
+        assertEquals(1, imports.failed.value)
+        assertEquals(0, attached)
+        imports.failedShown()
+        imports.track(1, CompletableDeferred(0)) { attached++ }
+        assertEquals(0 to 1, imports.failed.value to attached)
+    }
+
+    @Test
+    fun `a camera photo's file goes when it was cancelled or copied in, and stays when the copy failed`() {
+        val shot = mutableStateOf<String?>(null)
+        fun take(): java.io.File {
+            val uri = CameraCapture.newPhotoUri(context)
+            shot.value = uri.toString()
+            return java.io.File(context.cacheDir, "camera/" + uri.lastPathSegment).apply { writeText("jpeg") }
+        }
+        val cancelled = take()
+        attachShot(context, false, shot) { error("nothing to attach") }
+        assertFalse(cancelled.exists())
+
+        val kept = take()
+        var given = emptyList<Uri>()
+        attachShot(context, true, shot) { given = it }
+        assertTrue(kept.exists())
+        val imports = ComposerImports()
+        imports.track(1, CompletableDeferred(1)) { CameraCapture.discard(context, given) }
+        assertTrue(kept.exists())
+        imports.track(1, CompletableDeferred(0)) { CameraCapture.discard(context, given) }
+        assertFalse(kept.exists())
+        // Someone else's file is never touched.
+        CameraCapture.discard(context, listOf(picture))
+    }
+
+    @Test
+    fun `a day-old camera photo is swept, a new one is not`() {
+        val dir = java.io.File(context.cacheDir, "camera").apply { mkdirs() }
+        val old = java.io.File(dir, "photo-1.jpg").apply { writeText("a"); setLastModified(System.currentTimeMillis() - 2 * 86_400_000L) }
+        val fresh = java.io.File(dir, "photo-2.jpg").apply { writeText("b") }
+        CameraCapture.sweep(context)
+        assertFalse(old.exists())
+        assertTrue(fresh.exists())
+    }
+
+    @Test
+    fun `a coding agent's Send waits for files, but Stop keeps its place while the box is empty`() {
+        val busy = agentComposerFlags(enabled = true, busy = true, filled = false, importing = true, canListen = true)
+        assertFalse(busy.waitsForFiles || busy.canSend)
+        val typed = agentComposerFlags(enabled = true, busy = true, filled = true, importing = true, canListen = true)
+        assertTrue(typed.waitsForFiles && !typed.canSend)
+        assertTrue(agentComposerFlags(enabled = true, busy = false, filled = false, importing = true, canListen = true).waitsForFiles)
+        assertTrue(agentComposerFlags(enabled = true, busy = true, filled = true, importing = false, canListen = true).canSend)
     }
 }
