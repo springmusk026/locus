@@ -22,6 +22,9 @@ internal object CommandSteps {
     /** git commands that leave the working tree as it is. */
     private val GIT_KEEPS_FILES = setOf("add", "commit", "push", "status", "log", "diff", "show", "fetch", "tag", "remote", "rev-parse", "ls-files", "blame", "describe")
 
+    /** Those that can write what they show to a file (`--output`), also with the option made by braces. */
+    private val GIT_SHOWS = setOf("log", "diff", "show")
+
     /** A flag that makes a check rewrite files: `--fix`, `--write`, `--fix-type=…`. */
     private val FIXING = Regex("(?<!\\S)--(?:fix|write)(?:[=-]\\S*)?(?!\\S)")
 
@@ -104,9 +107,14 @@ internal object CommandSteps {
         val words = step.text.replace(LEADING_ENV, "").split(WHITESPACE).filter { it.isNotEmpty() }
         val program = words.firstOrNull()?.substringAfterLast('/')
         return (program in HARMLESS && !WRITES.containsMatchIn(step.text)) ||
-            (program == "git" && words.getOrNull(1) in GIT_KEEPS_FILES && step.written.split(WHITESPACE).none { ReadArguments.gitOutput(it.trim('"', '\'')) }) ||
+            (program == "git" && gitKeepsFiles(words.getOrNull(1), step.written)) ||
             ReadCommands.isReadOnly(step.written)
     }
+
+    /** git's [verb] leaves the files as they are, and the step as [written] doesn't send what it shows to one. */
+    private fun gitKeepsFiles(verb: String?, written: String): Boolean =
+        verb in GIT_KEEPS_FILES && written.split(WHITESPACE).none { ReadArguments.gitOutput(it.trim('"', '\'')) } &&
+            (verb !in GIT_SHOWS || ShellLexer(written).commands().orEmpty().none { it.braces })
 
     /** A Linux path as a workspace-relative one ("" for the root); null outside the workspace. */
     private fun relative(path: String): String? = when {

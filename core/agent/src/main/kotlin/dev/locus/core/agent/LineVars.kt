@@ -97,7 +97,7 @@ private class LineSettings(commands: List<SimpleCommand>) {
             val words = c.words.dropWhile { it in LEADING || ASSIGNMENT.matches(it) }
             // `for PORT in 3000 3001`: each word is a value.
             if (words.firstOrNull() in LOOPS && words.getOrNull(2) == "in") {
-                if (unwritten(words[1])) anything = true else words.drop(LOOP_WORDS).forEach { assign(words[1], it) }
+                if (unwritten(words[1])) anything = true else words.drop(LOOP_WORDS).flatMap(::numbers).forEach { assign(words[1], it) }
             } else {
                 setters(words)
             }
@@ -105,6 +105,16 @@ private class LineSettings(commands: List<SimpleCommand>) {
         assigned = found
         sockets = buildMap {
             found.forEach { (name, values) -> (values.firstNotNullOfOrNull(LineVars::socketIn) ?: LineVars.socketIn(values.joinToString("")))?.let { put(name, it) } }
+        }
+    }
+
+    /** The numbers that braces in a `for` list stand for (`{3000,3001}`, or `{3000..3003}` by its two ends); any other [word] as it is. */
+    private fun numbers(word: String): List<String> {
+        val range = NUMBER_RANGE.matchEntire(word)?.groupValues
+        return when {
+            range != null -> listOf(range[1], range[2])
+            NUMBER_LIST.matches(word) -> word.trim('{', '}').split(',')
+            else -> listOf(word)
         }
     }
 
@@ -136,6 +146,8 @@ private class LineSettings(commands: List<SimpleCommand>) {
 
         /** `${NAME:=value}` and `${NAME=value}`. */
         val DEFAULTED = Regex("\\$\\{([A-Za-z_][A-Za-z0-9_]*)(?:\\[[^\\]}]*\\])?:?=([^}]*)")
+        val NUMBER_RANGE = Regex("\\{([0-9]+)\\.\\.([0-9]+)(?:\\.\\.-?[0-9]+)?\\}")
+        val NUMBER_LIST = Regex("\\{[0-9]+(?:,[0-9]+)+\\}")
         val NAME = Regex("[A-Za-z_][A-Za-z0-9_]*")
 
         /** Words before the builtin that runs. */

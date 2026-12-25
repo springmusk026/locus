@@ -345,10 +345,17 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
         save(review.bundle, review.bundle.name)
     }
 
-    /** Saves the reviewed import under [name]; check it with [SkillImportStatus.Review.renameProblem] first. */
+    /**
+     * Saves the reviewed import under [name]; check it with [SkillImportStatus.Review.renameProblem] first. The name is
+     * looked up again here: when a chat has drafted a skill under it since, nothing is saved and the review says it's taken.
+     */
     fun renameImport(name: String) {
         val review = _import.value as? SkillImportStatus.Review ?: return
-        if (review.renameProblem(name.trim()) == null) save(review.bundle, name.trim())
+        val chosen = name.trim()
+        if (importJob?.isActive == true || review.renameProblem(chosen) != null) return
+        importJob = viewModelScope.launch {
+            if (repository.skillClash(chosen) == SkillClash.None) saveNow(review.bundle, chosen) else _import.value = review.copy(taken = review.taken + chosen)
+        }
     }
 
     fun cancelImport() {

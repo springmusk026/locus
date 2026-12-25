@@ -12,7 +12,8 @@ internal object ReadArguments {
         // `env` prints the environment; with a word after it, it runs a program.
         put("env") { args -> args.all { it == "-0" || it == "--null" } }
         put("sort") { args -> args.none { short(it, "o") || long(it, "--o", "--co") } }
-        put("uniq") { args -> "--" !in args && operands(args, setOf("-f", "-s", "-w")) <= 1 }
+        // A second file is written to, and a pattern can name two.
+        put("uniq") { args -> "--" !in args && args.none { a -> a.any { it in "*?[" } } && operands(args, setOf("-f", "-s", "-w")) <= 1 }
         // `-R` writes a 00Tree.html in each folder.
         put("tree") { args -> args.none { short(it, "oR") || long(it, "--o") } }
         put("hostname") { args -> args.all { it in HOSTNAME_SHOWS } }
@@ -61,11 +62,14 @@ internal object ReadArguments {
     private fun awk(args: List<String>): Boolean =
         InlineCode.reach("awk", args) == null && args.none { '>' in it || "inplace" in it || "/inet" in it }
 
-    /** Scripts given inline that run and write nothing, with no in-place editing and no script from a file. */
+    /**
+     * Scripts given inline that run and write nothing, with no in-place editing (`-i`, BSD's `-I`) and no script from
+     * a file. `-l` takes a number in GNU sed and nothing in BSD's, so which word is the script can't be told.
+     */
     private fun sed(args: List<String>): Boolean = InlineCode.reach("sed", args) == null && args.all { a ->
         when {
             a.startsWith("--") -> a.substringBefore('=') in SED_LONG
-            a.startsWith("-") -> a.takeWhile { it != 'e' }.none { it == 'i' || it == 'f' }
+            a.startsWith("-") -> a.takeWhile { it != 'e' }.none { it in "iIfl" }
             else -> true
         }
     }
@@ -74,7 +78,8 @@ internal object ReadArguments {
     private fun ip(args: List<String>): Boolean {
         val rest = args.dropWhile { it in IP_OPTIONS }
         val verb = rest.getOrNull(1)
-        return rest.firstOrNull() in IP_OBJECTS && (verb == null || verb in IP_SHOWS)
+        // `ip link s` is `set`; for the others `s` is `show`.
+        return rest.firstOrNull() in IP_OBJECTS && (verb == null || verb in IP_SHOWS || verb == "s" && rest[0] !in IP_LINK)
     }
 
     private fun git(args: List<String>): Boolean {
@@ -95,13 +100,14 @@ internal object ReadArguments {
     private val DATE_SHOWS = Regex("\\+.*|-[uR]+|-I[a-z]*|--(?:utc|universal|rfc-email|(?:iso-8601|rfc-3339|date|reference)(?:=.*)?)", RegexOption.DOT_MATCHES_ALL)
     private val FIND_ACTS = listOf("-delete", "-exec", "-ok", "-fprint", "-fls")
     private val SED_LONG = setOf(
-        "--expression", "--quiet", "--silent", "--regexp-extended", "--null-data", "--zero-terminated", "--separate", "--unbuffered", "--line-length", "--posix", "--debug", "--sandbox",
+        "--expression", "--quiet", "--silent", "--regexp-extended", "--null-data", "--zero-terminated", "--separate", "--unbuffered", "--posix", "--debug", "--sandbox",
     )
     private val IP_OPTIONS = setOf(
         "-br", "-brief", "-4", "-6", "-o", "-oneline", "-s", "-stats", "-statistics", "-d", "-details", "-j", "-json", "-p", "-pretty", "-c", "-color",
     )
     private val IP_OBJECTS = setOf("a", "addr", "address", "r", "route", "l", "link", "n", "neigh")
-    private val IP_SHOWS = setOf("show", "list", "ls", "lst", "sh", "get")
+    private val IP_SHOWS = setOf("show", "sho", "sh", "list", "lis", "lst", "ls", "get")
+    private val IP_LINK = setOf("l", "link")
     private val GIT_READS = setOf("status", "log", "diff", "show", "rev-parse", "describe", "ls-files", "blame")
     private val BRANCH_PICKS = setOf("--list", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at")
     private val BRANCH_LISTS = BRANCH_PICKS + setOf("-l", "--all", "--remotes", "--verbose", "--show-current", "--no-color", "--ignore-case", "--no-column")

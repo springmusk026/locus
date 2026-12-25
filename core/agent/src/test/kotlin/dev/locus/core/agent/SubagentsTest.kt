@@ -148,6 +148,9 @@ class SubagentsTest {
             "git log --oneline -5", "git diff HEAD~1 -- a.kt", "sed -n '1,20p' f", "sed -n -e '/start/,/end/p' f", "sed 's/a/b/g' f", "find . -name '*.log' -mtime +3",
             "cat /etc/hosts; df -h", "/usr/bin/df -h", "wc -l < f", "grep -n 'a;b' f", "docker ps -a", "kubectl get pods", "journalctl --since today -n 50", "du -sh \$HOME",
             "lsof -i :80", "less f", "file a.bin", "top -bn1 | head",
+            "ip a s", "ip a s eth0", "ip r s", "ip n s", "ip l sho", "ip a lis", "docker ps --format '{{.Names}},{{.Image}}'", "docker inspect -f \"{{.Id}},{{.Name}}\" x",
+            "awk '{a=1; print \$1,\$2}' f", "sed -n '/x/{s/a,b/c/;p}' f", "sed -E 's/a{1,2}/b/' f", "find . -name '*.{a,b}'", "find . -name {}", "git show stash@{0}", "git log stash@{0} 'a',b}",
+            "git diff stash@{0}..stash@{1}", "sort \${F}", "sort \${F:-a,b}", "ls src/{a,b}", "cat f{1..3}", "sort {a\\,b}", "sort {a','b}",
         ).forEach { assertTrue(ReadCommands.isReadOnly(it), it) }
     }
 
@@ -161,7 +164,10 @@ class SubagentsTest {
             "git remote -v update", "git diff --output=f", "git log --outp f", "git diff --ext-diff", "find . -fprint0 f", "find . '-delete'", "find . -exec rm {} +",
             "find . {-delete,-ls}", "find . -\$X", "sed 'w f' a", "sed '1e x' a", "sed 's/a/b/w f' a", "sed -ni p f", "sed -f x.sed a", "sed --expr='1e x' a", "sed --in-place p f",
             "./ls", "/tmp/df", "ls > f", "ls 2>f", "ls &>f", "echo \"\$(reboot)\"", "echo `reboot`", "ls & reboot", "cat <(reboot)", "less +x f", "less -o f a", "file -C -m f",
-            "journalctl --vacuum-size=1M", "X=1 ls", "f() { ls; }", "nginx -s stop", "echo 'unclosed", "", "# only a comment",
+            "journalctl --vacuum-size=1M", "X=1 ls", "f() { ls; }",
+            "find . -{print,delete}", "find . -{print,exec} rm {} +", "git diff --{stat,output=f}", "journalctl --{flush,rotate}", "uniq {a,b}", "uniq f{1..2}", "uniq *",
+            "sort -{n..o} f g", "sort -{n,{r,o}} f", "sort {-n,\"-o\"} f", "sort \\\${-n,-o} f", "sort \$''{-n,-o} f", "sort {-n,-o\${X}} f", "ip link s eth0 down", "ip l s eth0 down",
+            "sed -nl 5 '1e x' f", "sed --line-length 5 'w out' f", "sed --line-length=5 p f", "sed -l 5 'w out' f", "sed -l 'w out' f", "sed -I '' s/a/b/ f", "sed -nI .bak s/a/b/ f", "nginx -s stop", "echo 'unclosed", "", "# only a comment",
         ).forEach { assertFalse(ReadCommands.isReadOnly(it), it) }
     }
 
