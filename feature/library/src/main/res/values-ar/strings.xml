@@ -689,6 +689,7 @@
     <string name="library_suggest_new_title">ملاحظة جديدة «%1$s»</string>
     <string name="library_memory_saved_from_import">اقتُرحت من محادثة مستوردة؛ وقبلتها أنت</string>
     <string name="library_memory_taint_imported_chat">محادثة مستوردة</string>
+    <string name="library_memory_taint_earlier_chat">محادثة سابقة</string>
     <string name="library_memory_taint_memory_note">ملاحظة في الذاكرة من محتوى خارجي</string>
     <plurals name="library_suggest_subtitle">
         <item quantity="zero">يقرأ النموذج المساعد %1$s محادثة مستوردة لديك ويقترح ملاحظات. لا يُحفظ شيء حتى تقبل.</item>

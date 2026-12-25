@@ -55,6 +55,9 @@ internal class StoppedRuns(private val test: TestScope, private val steps: Steps
     val now: TestProcess get() = processes.last()
     val runner: AgentRunner get() = now.graph.runner
 
+    /** What the app does beside the runner as a process starts, on its application scope. */
+    var atStart: suspend (TestProcess) -> Unit = {}
+
     init {
         start(TestDisk(folders.first(), SETTINGS), steps)
     }
@@ -79,6 +82,7 @@ internal class StoppedRuns(private val test: TestScope, private val steps: Steps
         val disk = now.end().also { folders += it.root }
         start(disk, steps)
         steps.arm()
+        now.scope.launch { atStart(now) }
         settle()
         delay(SWEEP_DELAY_MS)
         // Not waited for: the process may die in it.

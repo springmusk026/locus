@@ -195,9 +195,7 @@ class ConnectorImagesTest {
     fun `an agent's chat takes its pictures with it`() = runBlocking {
         val id = g.externalAgents.create("claude-acp", projectId = null, hostId = null)
         val file = assertNotNull(g.connectorImages.save(id, picture(16)))
-        val deleter = dev.locus.core.data.repository.ChatDeleter(
-            g.conversations, g.runner, browser = null, drafts = null, external = g.externalAgents, appLock = null, connectorImages = g.connectorImages,
-        )
+        val deleter = dev.locus.core.data.repository.ChatDeleter(g.conversations, g.runner, browser = null, drafts = null, external = g.externalAgents, appLock = null)
         deleter.delete(id, external = true)
         g.connectorImages.awaitSweeps()
         assertFalse(file.exists())

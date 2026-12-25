@@ -281,4 +281,16 @@ class LocalMcpServersTest {
         assertEquals(1, tries)
         assertIs<LocalMcpHealth.Failed>(local.health("files"))
     }
+
+    @Test
+    fun `a definition Locus wouldn't save doesn't start, and none of its secrets are read`() = runBlocking<Unit> {
+        val read = mutableListOf<String>()
+        val vault = SecretResolver { read += it; "value" }
+        fun server(vararg env: Connector.EnvVar) = Connector(id = "files", kind = "mcp", name = "Files", description = "d", local = Connector.Local("server", env = env.toList()))
+        for (bad in listOf(server(Connector.EnvVar("KEY", "files-key"), Connector.EnvVar("OTHER", "integration-github")), server(Connector.EnvVar("PATH", "files-key")))) {
+            assertFailsWith<ToolException> { LocalLaunch.build(bad, vault) }
+        }
+        assertTrue(read.isEmpty())
+        assertEquals(mapOf("KEY" to "value"), LocalLaunch.build(server(Connector.EnvVar("KEY", "files-key")), vault).env)
+    }
 }

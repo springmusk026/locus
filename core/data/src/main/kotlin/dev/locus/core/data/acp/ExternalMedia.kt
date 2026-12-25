@@ -5,6 +5,7 @@ import dev.locus.core.data.acp.AcpConnection.Companion.long
 import dev.locus.core.data.acp.AcpConnection.Companion.obj
 import dev.locus.core.data.acp.AcpConnection.Companion.str
 import dev.locus.core.model.BoundedRead
+import dev.locus.core.model.FileTrees
 import dev.locus.core.model.NoFollowDelete
 import dev.locus.core.model.NoFollowFiles
 import kotlinx.serialization.Serializable
@@ -350,10 +351,12 @@ class AgentFileResolver(private val workspace: Workspace, private val paths: Lin
      * Removes the copies of Linux files made for chat [chatId] ([copied]), when the chat is deleted; what its agent
      * sent and anything else in its folder stay. Linux can write the workspace while this runs, so it's deleted
      * relative to open folders from `files/` down, never through a link, even one swapped in meanwhile
-     * ([NoFollowDelete]). False when it couldn't be deleted that way; [sweep] tries again at a later start.
+     * ([NoFollowDelete]). True when there are none; false when they couldn't be deleted that way; [sweep] tries again at a later start.
      */
     fun forget(chatId: String): Boolean {
-        val parts = WorkspaceMediaSink.linuxCopies(chatId).split('/')
+        val copies = WorkspaceMediaSink.linuxCopies(chatId)
+        if (!FileTrees.exists(File(workspace.base, copies))) return true
+        val parts = copies.split('/')
         val anchor = workspace.base.parentFile
         return parts.none { it.isEmpty() } && anchor != null && NoFollowDelete.deleteBelow(anchor, listOf(workspace.base.name) + parts)
     }

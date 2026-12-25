@@ -100,4 +100,18 @@ class SkillNameTraversalTest {
         assertTrue(File(dir, "memory/MEMORY.md").isFile)
         assertTrue(home.hasSkill("weekly-report"))
     }
+
+    @Test
+    fun `a draft's own SKILL_md and Locus's files stay as Locus wrote them, however a file's path is written`() {
+        val before = home.skillDrafts()
+        for (path in listOf("SKILL.md", "skill.md", "./SKILL.md", "a/../SKILL.md", ".locus-source.json", "./.locus-inferred", "a/../.locus-source.json", "../x.md", ".")) {
+            assertFailsWith<IllegalArgumentException>(path) { home.draftSkill("weekly-report", "Builds the report.", "1. Collect", mapOf(path to "other")) }
+        }
+        assertEquals(before, home.skillDrafts())
+        home.draftSkill("weekly-report", "Builds the report.", "1. Collect", mapOf("./docs/SKILL.md" to "nested", "b.md" to "b"))
+        val draft = home.skillDrafts().single()
+        assertEquals("1. Collect", draft.body)
+        assertEquals(listOf("b.md", "docs/SKILL.md"), draft.files)
+        assertTrue(draft.manifestInferred)
+    }
 }

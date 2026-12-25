@@ -76,9 +76,8 @@ internal class HelperReportFiles(
                 ?.takeIf { it.agentId == file.name.removeSuffix(SUFFIX) }
         }
 
-    fun delete(agentId: String) {
-        fileOf(agentId)?.delete()
-    }
+    /** False when the report is still there. */
+    fun delete(agentId: String): Boolean = fileOf(agentId)?.let { it.delete() || !it.exists() } != false
 
     private fun fileOf(agentId: String): File? = if (SAFE_ID.matches(agentId)) File(dir, agentId + SUFFIX) else null
 

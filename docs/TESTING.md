@@ -215,8 +215,8 @@ rule on each (#876):
 
 | Test | Rule |
 |---|---|
-| `SecretScrubberSeededTest` (`:core:data`) | a planted fake secret never comes out of the scrubber, whole or split by invisible characters, in text or JSON; text without one stays the same |
-| `HiddenTextSeededTest` (`:core:data`) | hidden characters go in one pass, a second changes nothing, and nothing a person sees is lost |
+| `SecretScrubberSeededTest` (`:core:data`) | a planted fake secret never comes out of the scrubber, whole or split by invisible characters, in text or JSON, or under a name inside another name; a planted vault value doesn't come out of raw JSON with its escapes either; text without one stays the same |
+| `HiddenTextSeededTest` (`:core:data`) | hidden characters go in one pass, halves of a character that come together included, a second changes nothing, and nothing a person sees is lost |
 | `TaskTimingSeededTest` (`:core:data`) | the next run is ahead, on its day, at its time and never twice, across time zones, clock changes, clock jumps, late runs and edits |
 | `VoiceApprovalsSeededTest` (`:feature:chat`) | an answer with a word for no, without one for yes, or longer than six words never approves, and a yes alone never confirms, in all four languages |
 | `MarkdownSeededTest` (`:feature:chat`) | formulas are taken out of a reply without losing text, twice is the same as once, and any reply can be read aloud |
@@ -270,13 +270,14 @@ that pick one moment by hand miss the others, so these stop the work at every on
 |---|---|
 | `RunStoppedAtEveryStepTest` (`:core:data`) | an agent run with three tool calls, and the repair at the next start |
 | `QueuedMessageStoppedAtEveryStepTest` (`:core:data`) | a message sent while the run works, and while its last reply comes in |
-| `DeleteStoppedAtEveryStepTest` (`:core:data`) | the delete of a chat with a helper, tracked changes, approvals and a waiting message, idle and running |
+| `DeleteStoppedAtEveryStepTest` (`:core:data`) | the delete of a chat with a helper and something of every kind kept beside it, idle and running; of a temporary chat; of a coding agent's chat; and the clean-up at the next start |
 | `StagedDeleteStoppedAtEveryStepTest` (`:feature:chat`) | a delete from the chat list with its undo window, with and without Undo |
 | `BackupStoppedAtEveryStepTest` (`:core:data`) | a manual backup over an earlier one and into a new file, and an automatic one (#874) |
 | `RestoreStoppedAtEveryStepTest` (`:core:data`) | a restore while it is checked and confirmed, and while it is swapped in at the next start (#874) |
 
 After every stop the first four check that no tool call ran twice, no message is lost or doubled, each call has one
-true answer, the chat isn't shown running, nothing is half deleted, and Continue finishes the task.
+true answer, the chat isn't shown running, nothing is half deleted, and Continue finishes the task. After a delete
+and a restart no setting or file names the deleted chat, and another chat has all it had.
 
 Two things are allowed, because nothing could keep them: a message is lost when the process dies before it
 was first written, and a task's record stays open when writing its end fails, until the next start closes it.

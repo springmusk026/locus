@@ -292,6 +292,13 @@ name GitHub's key or sign-in, show "Signed in" in Library, and receive the token
   the key or sign-in already saved for that host and which connectors share it, or that the saved one is
   for another address and won't be sent.
 
+**Ids and definitions.** A connector's id is its file's name (`Connector.isId`: lowercase letters, digits and
+single hyphens, at most 48). `AgentHome` takes only such ids, for files directly in the connectors folder
+that name the same id. A local server's definition passes `Connector.validate()` again each time it starts,
+before any secret is read (`LocalLaunch.build`). `mcp_list_tools` and `mcp_call` may start a local server the user
+approved, in a read-only chat too: the command is the approved one, never part of the call.
+Tests: `ConnectorIdTest`, `LocalMcpToolsTest`, `LocalMcpServersTest`.
+
 **Migration.** Keys saved before this have no origin. The first time Locus needs one (a call, Library,
 or an approval, always before the approval), it ties each key to the origin of the approved connectors
 using it, when there's exactly one. A key shared by connectors at different addresses, or named like a
@@ -306,6 +313,8 @@ Three limits on what an HTTP connector's service can do to a call (issues #358, 
 - **Redirects are followed by hand.** The app's `HttpClient` is OkHttp, which follows redirects itself and, on a change of host, drops only `Authorization`: an `X-Api-Key` header went to whatever address a service (an open redirect, or a path the model was steered to) named. `connector_call` now uses a client whose OkHttp has `followRedirects(false)` and `followSslRedirects(false)` (`ToolCatalog.connectorClient`, the same as the provider clients) and follows 301, 302, 303, 307 and 308 itself, at most 5. Each hop must stay on the connector's own host, may not go from https to http, and, for a connector with a key, must land on an origin the key was saved for (`ConnectorKeys.origin` against `KeyOrigins`), so another port or scheme is refused too. A refused hop ends the call with a "Blocked: …" message and nothing is sent. The key is added to every request again, never carried over from the last one (a query key replaces a parameter of the same name in the redirect's address). 301, 302 and 303 turn a write into a GET without its body, as browsers do; 307 and 308 keep both.
 - **A reply is read up to 2 MB.** `bodyAsText()` read the whole body before the 30,000-character cut, so a service that sent hundreds of MB could end the run with an out-of-memory error. The body is now read with `readRemaining(2 MB + 1)`, as `fetch_url` does. When it was longer, the status line says "HTTP 200 · stopped reading at 2 MB" (outside the untrusted block, it is Locus's own text). A connector's `response()` script gets the first 2 MB.
 - **A `response()` script never sees the key.** The reply is scrubbed of the key (as typed, %-encoded, base64 for basic auth) before the script gets it, as well as after: the script is model-drafted code and could re-encode an echoed key (hex, reversed) into a form the final scrub doesn't know. Neither hook sees credentials now.
+
+- **A path parameter fills one part of the path.** It's percent-encoded (`Living Room` is `Living%20Room`, a slash is `%2F`), and `.` and `..` are refused.
 
 Prompt caches are untouched: no tool description, list or history changes. No database change.
 

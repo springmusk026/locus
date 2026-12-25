@@ -3336,6 +3336,7 @@
     <string name="chat_quote_show_less">عرض أقل</string>
     <string name="chat_home_draft_quote">اقتباس</string>
     <string name="chat_receipt_source_quoted_replies">ردود مقتبسة</string>
+    <string name="chat_receipt_source_earlier_chats">محادثات سابقة</string>
     <string name="chat_tool_picture_only_you">أنت وحدك من يمكنه رؤية هذه الصورة. لم تُرسَل إلى النموذج.</string>
     <string name="chat_tool_pictures_only_you">أنت وحدك من يمكنه رؤية هذه الصور. لم تُرسَل إلى النموذج.</string>
     <plurals name="chat_tool_pictures_too_large">

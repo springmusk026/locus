@@ -2873,6 +2873,7 @@
     <string name="chat_quote_show_less">Show less</string>
     <string name="chat_home_draft_quote">Quote</string>
     <string name="chat_receipt_source_quoted_replies">quoted replies</string>
+    <string name="chat_receipt_source_earlier_chats">earlier chats</string>
     <string name="chat_tool_picture_only_you">Only you can see this picture. It wasn\'t sent to the model.</string>
     <string name="chat_tool_pictures_only_you">Only you can see these pictures. They weren\'t sent to the model.</string>
     <plurals name="chat_tool_pictures_too_large">
