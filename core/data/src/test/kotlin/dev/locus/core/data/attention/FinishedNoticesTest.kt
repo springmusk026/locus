@@ -103,8 +103,60 @@ class FinishedNoticesTest {
         assertEquals(listOf("Done\nAll 12 tests pass, see Main.kt.", "Ship it"), messages(posted("c1")).map { it.text.toString() })
         assertNull(posted("c1").actions)
 
+        FinishedNotices.chat(context, "c1", done, open)
         FinishedNotices.notSent(context, "c1", open)
-        assertTrue(messages(posted("c1")).isEmpty())
-        assertTrue("Your reply wasn't sent" in words(posted("c1")))
+        val kept = messages(posted("c1"))
+        assertEquals(listOf("Claude", "Locus"), kept.map { it.person?.name.toString() })
+        assertEquals("Done\nAll 12 tests pass, see Main.kt.", kept.first().text.toString())
+        assertEquals("Your reply wasn't sent\nOpen the chat to send it.", kept.last().text.toString())
+    }
+
+    @Test
+    fun `a locked chat's reply that wasn't sent says only that`() {
+        for (lock in listOf(AskLock.of(AppLockSettings(lockedChats = setOf("c1"))), AskLock.of(null))) {
+            FinishedNotices.chat(context, "c1", done.copy(chat = "Move to Postgres"), open)
+            FinishedNotices.notSent(context, "c1", lock)
+            val n = posted("c1")
+            assertTrue("Your reply wasn't sent" in words(n), words(n))
+            assertFalse("tests" in words(n) || "Claude" in words(n), words(n))
+            assertNull(NotificationCompat.getSubText(n))
+        }
+    }
+
+    @Test
+    fun `a reply to a chat that was deleted says so and points to no chat`() {
+        FinishedNotices.chat(context, "c1", done, open)
+        FinishedNotices.notSent(context, "c1", open, deleted = true)
+        val n = posted("c1")
+        assertTrue("Your reply wasn't sent" in words(n) && "This chat was deleted" in words(n), words(n))
+        assertFalse("Open the chat" in words(n) || "tests" in words(n), words(n))
+        assertNull(n.actions)
+    }
+
+    @Test
+    fun `a chat's title shows beside the app's name unless the chat is locked or Lock Locus is on`() {
+        val named = done.copy(chat = "Move to Postgres")
+        fun title() = NotificationCompat.getSubText(posted("c1"))?.toString()
+        FinishedNotices.chat(context, "c1", named, open)
+        assertEquals("Move to Postgres", title())
+        FinishedNotices.replied(context, "c1", "Ship it", open)
+        assertEquals("Move to Postgres", title())
+        FinishedNotices.notSent(context, "c1", open)
+        assertEquals("Move to Postgres", title())
+        for (lock in listOf(AppLockSettings(lockedChats = setOf("c1")), AppLockSettings(enabled = true), null)) {
+            FinishedNotices.chat(context, "c1", named, AskLock.of(lock))
+            assertNull(title(), "$lock")
+        }
+        assertEquals("Move to Postgres", chatNamed(" Move to Postgres ", "Claude"))
+        assertEquals("Water the garden", chatNamed("Scheduled: Water the garden"))
+        listOf(null, " ", "New chat", "Untitled chat", "Claude").forEach { assertNull(chatNamed(it, "Claude"), "$it") }
+    }
+
+    @Test
+    fun `locking a chat takes down only its finished notice`() {
+        listOf("c1", "c2").forEach { FinishedNotices.chat(context, it, done, open) }
+        ChatNotices.of(context).clearFinished("c1")
+        assertNull(shadowOf(context.getSystemService(NotificationManager::class.java)).getNotification(FinishedNotices.finishedId("c1")))
+        posted("c2")
     }
 }

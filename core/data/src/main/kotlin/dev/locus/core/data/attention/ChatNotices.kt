@@ -11,12 +11,18 @@ import androidx.core.app.NotificationManagerCompat
 fun interface ChatNotices {
     fun clear(chatIds: Collection<String>)
 
+    /** Takes down only what [chatId]'s last run said: the chat was just locked, and its notice shows its words. */
+    fun clearFinished(chatId: String) = clear(listOf(chatId))
+
     companion object {
         /** On the phone: cancels each chat's notices; never throws, a notification can't fail a delete. */
-        fun of(context: Context): ChatNotices = ChatNotices { ids ->
-            runCatching {
-                val manager = NotificationManagerCompat.from(context)
-                ids.forEach { id -> noticeIds(id).forEach(manager::cancel) }
+        fun of(context: Context): ChatNotices = object : ChatNotices {
+            override fun clear(chatIds: Collection<String>) = cancel(chatIds.flatMap(::noticeIds))
+
+            override fun clearFinished(chatId: String) = cancel(listOf(FinishedNotices.finishedId(chatId)))
+
+            private fun cancel(ids: List<Int>) {
+                runCatching { NotificationManagerCompat.from(context).let { manager -> ids.forEach(manager::cancel) } }
             }
         }
 

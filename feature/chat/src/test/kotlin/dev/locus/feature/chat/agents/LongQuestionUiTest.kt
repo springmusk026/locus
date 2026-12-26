@@ -74,11 +74,13 @@ class LongQuestionUiTest {
 
     /** As the dock shows its cards: in a column that scrolls. */
     private fun show(content: @Composable () -> Unit) {
-        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
-            it.setContent { LocusTheme(darkTheme = false) { Column(Modifier.height(480.dp).verticalScroll(rememberScrollState())) { content() } } }
-        }
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity { it.host(content) }
         compose.waitForIdle()
     }
+
+    /** One place in the code for both, as in the app: what's saved is found by where it was. */
+    private fun ComponentActivity.host(content: @Composable () -> Unit) =
+        setContent { LocusTheme(darkTheme = false) { Column(Modifier.height(480.dp).verticalScroll(rememberScrollState())) { content() } } }
 
     private fun layoutOf(text: String): TextLayoutResult {
         val layouts = mutableListOf<TextLayoutResult>()
@@ -163,5 +165,42 @@ class LongQuestionUiTest {
         compose.onNodeWithText("Send").performScrollTo().performClick()
         val content = (sent.single() as AcpElicitAnswer.Accept).content
         assertEquals(mapOf("db" to AcpElicitValue.Text("sqlite"), "why" to AcpElicitValue.Text("small")), content)
+    }
+
+    /** The phone is turned: the activity, and what's remembered in it, is made again. */
+    private fun turn(content: @Composable () -> Unit) {
+        scenario!!.recreate().onActivity { it.host(content) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `ticks on Locus's question stay when the phone is turned`() {
+        val answers = mutableListOf<QuestionAnswer>()
+        val card = @Composable { QuestionCard(UserQuestion("c", "q", "What?", options = listOf("Tests", "Docs"), multi = true), onAnswer = { _, a -> answers += a }) }
+        show(card)
+        compose.onNodeWithText("Docs").performScrollTo().performClick()
+        turn(card)
+        compose.onNodeWithText("Send").performScrollTo().performClick()
+        assertEquals(listOf("Docs"), answers.single().chosen)
+    }
+
+    @Test
+    fun `an agent's form stays filled in when the phone is turned, and voice's answer doesn't undo a change`() {
+        val choice = AcpElicitField.Choice("db", "Database", options = listOf(AcpElicitOption("pg", "PostgreSQL"), AcpElicitOption("sqlite", "SQLite")))
+        val question = ExternalQuestion(1, AcpElicitation(AcpElicitation.Mode.FORM, "Which?", sessionId = "s1", fields = listOf(choice, AcpElicitField.Text("why", "Why"))))
+        val sent = mutableListOf<AcpElicitAnswer>()
+        val forms = QuestionForms()
+        val spoken = VoiceSuggestion(1, VoiceFill(mapOf("db" to AcpElicitValue.Text("pg")), said = "PostgreSQL"))
+        val card = @Composable { ExternalQuestionCard(question, "Claude", ExternalQuestionActions(onAnswer = { _, a -> sent += a }, forms = forms), suggested = spoken) }
+        show(card)
+        compose.onNodeWithText("SQLite", substring = true).performScrollTo().performClick()
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextInput("small")
+        turn(card)
+        compose.onNodeWithText("Send").performScrollTo().performClick()
+        assertEquals(mapOf("db" to AcpElicitValue.Text("sqlite"), "why" to AcpElicitValue.Text("small")), (sent.single() as AcpElicitAnswer.Accept).content)
+        // Answered: nothing of it is kept.
+        val before = forms.of(question, null)
+        forms.keep(emptySet())
+        assertTrue(before !== forms.of(question, null))
     }
 }

@@ -1053,7 +1053,7 @@ class ChatViewModel @AssistedInject constructor(
      * move is this chat's to undo at once (a send meanwhile forgets it); the message follows once the name is read.
      */
     private fun offerUndo(arrival: dev.locus.core.data.repository.DraftArrival) {
-        val move = drafts?.moves?.undoRecord(conversationId)?.takeIf { arrival.undone == null } ?: return
+        val move = drafts?.moves?.undoRecord(conversationId)?.takeIf { arrival.moved && arrival.undone == null } ?: return
         offeredMove = move
         viewModelScope.launch {
             // Named only when this session may show it: a locked chat's title stays hidden, as on home. One not

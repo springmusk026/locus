@@ -193,6 +193,8 @@ internal class ExternalQuestionActions(
     val onAnswer: (id: Long, answer: AcpElicitAnswer) -> Unit = { _, _ -> },
     /** An opened link's Done: the card goes. */
     val onDone: (id: Long) -> Unit = {},
+    /** What's filled into each question, outliving the screen; null keeps it on the card only (previews, tests). */
+    val forms: QuestionForms? = null,
 )
 
 /**

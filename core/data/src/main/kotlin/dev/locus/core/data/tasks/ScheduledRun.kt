@@ -463,7 +463,7 @@ class ScheduledRun @Inject constructor(
         if (!shouldNotify(mode, outcome, noNews, proposed)) return
         // The outcome is recorded and final: a failure here is logged and changes nothing (#640); a stop still goes through.
         try {
-            if (!takenOver || !onScreen()) notify(titleText(taskTitle, outcome), withReceipt(plain(summary), conversationId), conversationId)
+            if (!takenOver || !onScreen()) notify(titleText(taskTitle, outcome), withReceipt(summary, conversationId), conversationId)
             // Also to the user's reach-me channels (ntfy, Telegram, Gotify, a webhook) when any is set up, so the answer reaches their other devices.
             // A channel that fails is queued in the outbox and retried (docs/design/reach-me-channels.md, "Outbox"). Not for a run the user took over: they were there.
             // Its links follow the run's address rules there, as a notify_me's would (AgentRunner.forChannels); the chat keeps the reply as it is.
@@ -544,7 +544,7 @@ class ScheduledRun @Inject constructor(
         /** A marker older than this was left by a run that died: no worker lives past ten minutes. */
         val MARKER_STALE: Duration = 15.minutes
 
-        /** Notifications show plain text, so drop Markdown emphasis, code and link syntax. */
+        /** What an event's history shows: without Markdown emphasis, code and link syntax. A notification has its own ([TaskWorker]). */
         internal fun plain(markdown: String) = markdown
             .replace(Regex("\\[([^\\]]+)]\\([^)]+\\)"), "$1")
             .replace(Regex("[*_`#>]+"), "")
