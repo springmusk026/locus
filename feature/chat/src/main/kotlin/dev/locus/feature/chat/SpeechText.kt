@@ -1,6 +1,7 @@
 package dev.locus.feature.chat
 
 import android.content.res.Resources
+import dev.locus.core.model.PlainMarkdown
 
 /**
  * The words [SpeechText] puts in place of what can't be read aloud, in the app's language
@@ -45,14 +46,14 @@ internal object SpeechText {
     const val SECRET = "a secret"
 
     fun prepare(markdown: String, words: SpeechWords = SpeechWords()): String {
-        val text = markdown.replace(THINK, " ")
+        val text = markdown.replace(PlainMarkdown.THINK, " ")
         val out = mutableListOf<String>()
         val lines = text.lines()
         var i = 0
         while (i < lines.size) {
             val line = lines[i]
             val trimmed = line.trim()
-            val fence = FENCE.matchEntire(trimmed)
+            val fence = PlainMarkdown.FENCE.matchEntire(trimmed)
             when {
                 fence != null -> {
                     // Skip to the closing fence of the same kind (or the end: an unclosed block is still code).
@@ -61,12 +62,12 @@ internal object SpeechText {
                     while (i < lines.size && !lines[i].trim().startsWith(marker)) i++
                     out += words.code
                 }
-                trimmed.startsWith("|") || (trimmed.contains('|') && i + 1 < lines.size && TABLE_RULE.matches(lines[i + 1].trim())) -> {
+                trimmed.startsWith("|") || (trimmed.contains('|') && i + 1 < lines.size && PlainMarkdown.TABLE_RULE.matches(lines[i + 1].trim())) -> {
                     while (i + 1 < lines.size && lines[i + 1].trim().let { it.startsWith("|") || (it.contains('|') && it.isNotBlank()) }) i++
                     out += words.table
                 }
-                RULE.matches(trimmed) || trimmed.isEmpty() -> out += ""
-                else -> inline(blockPrefix(trimmed), words.link).takeIf { it.isNotBlank() }?.let { out += sentence(it) }
+                PlainMarkdown.RULE.matches(trimmed) || trimmed.isEmpty() -> out += ""
+                else -> inline(PlainMarkdown.linePrefix(trimmed), words.link).takeIf { it.isNotBlank() }?.let { out += sentence(it) }
             }
             i++
         }
@@ -143,51 +144,15 @@ internal object SpeechText {
         return result
     }
 
-    /** Drops heading, quote and list markers from the start of a line. */
-    private fun blockPrefix(line: String): String =
-        line.replace(HEADING, "").replace(QUOTE, "").replace(TASK, "").replace(BULLET, "").replace(NUMBERED, "$1. ")
-
-    private fun inline(text: String, link: String): String = text
-        .replace(IMAGE) { m -> m.groupValues[1] }
-        .replace(LINK_MD) { m -> m.groupValues[1] }
-        .replace(AUTOLINK, Regex.escapeReplacement(link))
-        .replace(BARE_URL, Regex.escapeReplacement(link))
-        .replace(HTML_TAG, "")
-        .replace(INLINE_CODE) { m -> m.groupValues[2] }
-        .replace(BOLD_STARS) { m -> m.groupValues[1] }
-        .replace(BOLD_UNDERSCORES) { m -> m.groupValues[1] }
-        .replace(STRIKE) { m -> m.groupValues[1] }
-        .replace(ITALIC_STAR) { m -> m.groupValues[1] }
-        .replace(ITALIC_UNDERSCORE) { m -> m.groupValues[1] }
-        .replace(ESCAPE) { m -> m.groupValues[1] }
-        .replace(SPACES, " ")
-        .trim()
+    /** The words of a line, with [link] said for each bare address. */
+    private fun inline(text: String, link: String): String =
+        PlainMarkdown.marks(text.replace(LINK_MD) { m -> m.groupValues[1] }.replace(PlainMarkdown.AUTOLINK, Regex.escapeReplacement(link)).replace(BARE_URL, Regex.escapeReplacement(link))).trim()
 
     /** Ends a line with punctuation, so the voice pauses between headings and list items. */
     private fun sentence(text: String): String = if (text.last() in ".!?:;…") text else "$text."
 
-    private val THINK = Regex("(?s)<(think|thinking|reasoning)>.*?(</\\1>|$)")
-    private val FENCE = Regex("^(`{3,}|~{3,}).*$")
-    private val TABLE_RULE = Regex("^\\|?\\s*:?-{2,}:?\\s*(\\|\\s*:?-{2,}:?\\s*)*\\|?$")
-    private val RULE = Regex("^([-*_])(\\s*\\1){2,}$")
-    private val HEADING = Regex("^#{1,6}\\s+")
-    private val QUOTE = Regex("^(>\\s?)+")
-    private val TASK = Regex("^[-*+]\\s+\\[[ xX]]\\s+")
-    private val BULLET = Regex("^[-*+]\\s+")
-    private val NUMBERED = Regex("^(\\d+)[.)]\\s+")
-    private val IMAGE = Regex("!\\[([^\\]]*)]\\([^)]*\\)")
-    private val LINK_MD = Regex("\\[([^\\]]+)]\\([^)]*\\)")
-    private val AUTOLINK = Regex("<(https?://|mailto:)[^>\\s]+>")
+    private val LINK_MD = Regex("!?\\[([^\\]]*)]\\([^)]*\\)")
     private val BARE_URL = Regex("\\bhttps?://[^\\s)]+")
-    private val HTML_TAG = Regex("</?[a-zA-Z][^>]*>")
-    private val INLINE_CODE = Regex("(`+)(.+?)\\1")
-    private val BOLD_STARS = Regex("\\*\\*(.+?)\\*\\*")
-    private val BOLD_UNDERSCORES = Regex("(?<![\\w])__(.+?)__(?![\\w])")
-    private val STRIKE = Regex("~~(.+?)~~")
-    private val ITALIC_STAR = Regex("(?<![\\w*])\\*(?!\\s)(.+?)(?<!\\s)\\*(?![\\w*])")
-    private val ITALIC_UNDERSCORE = Regex("(?<![\\w])_(?!\\s)(.+?)(?<!\\s)_(?![\\w])")
-    private val ESCAPE = Regex("\\\\([\\\\`*_{}\\[\\]()#+\\-.!|>~])")
-    private val SPACES = Regex("[ \\t]+")
     private val BLANKS = Regex("\\n{3,}")
     private val PARAGRAPH = Regex("\\n+")
     private val SENTENCE_END = Regex("(?<=[.!?…])\\s+|(?<=[。！？])")

@@ -206,6 +206,8 @@ fun SupportingText(
     softWrap: Boolean = true,
     /** Where a line that doesn't fit is cut: at its end, or in the middle for a path whose file name matters. */
     overflow: TextOverflow = TextOverflow.Ellipsis,
+    /** Told how the text was laid out, for a caller that offers the rest when [maxLines] cut it. */
+    onTextLayout: ((androidx.compose.ui.text.TextLayoutResult) -> Unit)? = null,
 ) {
     Text(
         text,
@@ -216,6 +218,7 @@ fun SupportingText(
         overflow = overflow,
         textAlign = textAlign,
         softWrap = softWrap,
+        onTextLayout = onTextLayout,
     )
 }
 

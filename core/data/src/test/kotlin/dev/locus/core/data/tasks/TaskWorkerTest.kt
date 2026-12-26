@@ -86,7 +86,7 @@ class TaskWorkerTest {
     fun `a run that succeeds notifies its answer and schedules the next day`() = runTest {
         val f = TaskWorkerFixture(this, context)
         f.task()
-        f.graph.script(ScriptedProvider.text("Plan: buy milk."))
+        f.graph.script(ScriptedProvider.text("**Plan:** buy `milk`."))
         val due = System.currentTimeMillis() - 60_000
 
         val result = f.worker(f.daily(due)).doWork()

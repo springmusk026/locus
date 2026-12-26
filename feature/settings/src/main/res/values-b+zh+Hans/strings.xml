@@ -231,6 +231,8 @@
     <string name="settings_privacy_agents_custom">你自己的：%1$s</string>
     <string name="settings_privacy_voice_title">语音转文字</string>
     <string name="settings_privacy_voice_body">语音模式在手机有设备端识别器时使用它；否则会要求手机的语音服务离线工作，但该服务仍可能把音频发送给其提供商。在消息框中听写会打开手机自带的语音应用，它可能会把音频发送给其提供商。朗读使用手机的文字转语音引擎。</string>
+    <string name="settings_privacy_notices_title">手表或眼镜上的通知</string>
+    <string name="settings_privacy_notices_body">完成通知包含回复的开头部分。连接到此手机的手表或眼镜可能会显示或朗读它。Google 的音频眼镜使用 Gemini Live 朗读通知。已锁定对话的通知不包含这些内容。</string>
     <string name="settings_privacy_locus_section">Locus 本身</string>
     <string name="settings_privacy_updates_daily">已开启：约每天一次，向 %1$s 请求最新版本，不包含任何与你有关的信息。</string>
     <string name="settings_privacy_updates_manual">只在你点按“立即检查”时：向 %1$s 发送一次请求。</string>
