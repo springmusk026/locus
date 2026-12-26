@@ -14,7 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
+import dev.locus.core.designsystem.CodeFont
 import dev.locus.core.data.repository.CostEstimate
 import dev.locus.core.data.usage.BalanceView
 import dev.locus.core.data.usage.LimitHit
@@ -51,7 +51,7 @@ internal fun ProviderLimitsCard(row: ProviderLimitsRow, pricesOn: Boolean, now: 
             title = name,
             subtitle = if (stacked) "$spend · ${usageLine(row)}" else usageLine(row),
             leading = { ProviderBadge(name, row.baseUrl, onDevice = false) },
-            trailing = if (stacked) null else ({ Text(spend, style = LocusType.rowTitle.copy(fontFamily = FontFamily.Monospace), maxLines = 1, softWrap = false) }),
+            trailing = if (stacked) null else ({ Text(spend, style = LocusType.rowTitle.copy(fontFamily = CodeFont.family), maxLines = 1, softWrap = false) }),
             subtitleMaxLines = Int.MAX_VALUE,
             titleMaxLines = 2,
         )

@@ -41,7 +41,7 @@ import kotlin.coroutines.startCoroutine
 @Composable
 private fun chatTypography(): MarkdownTypography {
     // The library's own quote, table and alert-title styles, kept as they are at the default size.
-    val library = markdownTypography()
+    val library = markdownTypography() // design-exception: its code styles are not used
     return markdownTypography(
         h1 = LocusType.screenTitle.inTranscript(),
         h2 = LocusType.stateTitle.inTranscript(),

@@ -1,7 +1,6 @@
 package dev.locus.core.markdown
 
 import android.graphics.Paint
-import android.graphics.Typeface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.CornerRadius
@@ -25,6 +24,7 @@ import com.mikepenz.markdown.compose.extendedspans.ExtendedSpans
 import com.mikepenz.markdown.compose.extendedspans.SpanDrawInstructions
 import com.mikepenz.markdown.model.MarkdownExtendedSpans
 import com.mikepenz.markdown.model.markdownExtendedSpans
+import dev.locus.core.designsystem.CodeFont
 import dev.locus.core.designsystem.InlineCodeChip
 
 /**
@@ -138,7 +138,7 @@ internal class InlineCodeChipPainter(private val padH: Float, private val padV: 
     /** The monospace font's ascent (negative, above the baseline) and descent at [px]. */
     private fun monoMetrics(px: Float): Pair<Float, Float> {
         val paint = Paint().apply {
-            typeface = Typeface.MONOSPACE
+            typeface = CodeFont.typeface
             textSize = px
         }
         return paint.fontMetrics.let { it.ascent to it.descent }

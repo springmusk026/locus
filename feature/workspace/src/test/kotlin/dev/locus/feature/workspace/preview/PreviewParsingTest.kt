@@ -3,8 +3,8 @@ package dev.locus.feature.workspace.preview
 import android.content.Context
 import android.content.res.Resources
 import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.markdown.code.CodeLanguage
 import dev.locus.core.markdown.files.PreviewKind
-import dev.snipme.highlights.model.SyntaxLanguage
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -39,13 +39,16 @@ class PreviewParsingTest {
 
     @Test
     fun `syntax by name and extension`() {
-        assertEquals(SyntaxLanguage.PYTHON, syntaxFor("x/y/script.py"))
-        assertEquals(SyntaxLanguage.SHELL, syntaxFor("Dockerfile"))
-        assertEquals(SyntaxLanguage.JAVASCRIPT, syntaxFor("a.json"))
-        assertEquals(SyntaxLanguage.DEFAULT, syntaxFor("config.yaml"))
+        assertEquals(CodeLanguage.PYTHON, syntaxFor("x/y/script.py"))
+        assertEquals(CodeLanguage.DOCKERFILE, syntaxFor("Dockerfile"))
+        assertEquals(CodeLanguage.JSON, syntaxFor("a.json"))
+        assertEquals(CodeLanguage.YAML, syntaxFor("config.yaml"))
         assertNull(syntaxFor("notes.txt"))
         assertEquals("Python", languageLabel("main.py").asString(res))
         assertEquals("JSON", languageLabel("a.json").asString(res))
+        assertEquals("Gradle", languageLabel("build.gradle").asString(res))
+        assertEquals("YAML", languageLabel("a.yml").asString(res))
+        assertEquals("SVG", languageLabel("a.svg").asString(res))
         assertEquals("Text", languageLabel("notes.txt").asString(res))
         assertEquals("Text", languageLabel("notes").asString(res))
     }
