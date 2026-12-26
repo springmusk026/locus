@@ -218,7 +218,7 @@ rule on each (#876):
 | `SecretScrubberSeededTest` (`:core:data`) | a planted fake secret never comes out of the scrubber, whole or split by invisible characters, in text or JSON, or under a name inside another name; a planted vault value doesn't come out of raw JSON with its escapes either; text without one stays the same |
 | `HiddenTextSeededTest` (`:core:data`) | hidden characters go in one pass, halves of a character that come together included, a second changes nothing, and nothing a person sees is lost |
 | `TaskTimingSeededTest` (`:core:data`) | the next run is ahead, on its day, at its time and never twice, across time zones, clock changes, clock jumps, late runs and edits |
-| `VoiceApprovalsSeededTest` (`:feature:chat`) | an answer with a word for no, without one for yes, or longer than six words never approves, and a yes alone never confirms, in all four languages |
+| `VoiceApprovalsSeededTest` (`:feature:chat`) | an answer with a word for no, without one for yes, or longer than six words never approves, and a yes alone never confirms, in every language |
 | `MarkdownSeededTest` (`:feature:chat`) | formulas are taken out of a reply without losing text, twice is the same as once, and any reply can be read aloud |
 | `OutboundLinkPropertyTest` (`:core:data`) | no address is left in text sent to a chat app (it came first and has settings of its own) |
 

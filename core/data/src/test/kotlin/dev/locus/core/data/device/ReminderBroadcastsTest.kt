@@ -33,7 +33,7 @@ class ReminderBroadcastsTest {
         assertTrue("\"Snooze 10 min\"" !in source && "\"Done\"" !in source)
         val english = value("values", "data_reminder_snooze")
         assertEquals("Snooze 10 min", english)
-        for (folder in listOf("values-es", "values-pt", "values-b+zh+Hans")) {
+        for (folder in listOf("values-es", "values-pt", "values-b+zh+Hans", "values-ar")) {
             for (name in listOf("data_reminder_snooze", "data_reminder_done")) {
                 assertNotEquals(value("values", name), value(folder, name), "$name in $folder")
             }

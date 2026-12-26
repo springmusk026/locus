@@ -1,5 +1,6 @@
 package dev.locus.core.designsystem
 
+import dev.locus.core.model.startsRightToLeft
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
@@ -34,7 +35,6 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 
 // Rows that pair a label with a control or a value, and the link that sends the user somewhere.
@@ -167,7 +167,7 @@ fun KeyValueRow(
     }
     val valueColor = tone?.onContainer() ?: if (dense) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
     val baseValueStyle = if (dense) LocusType.supporting else LocusType.rowSupporting
-    val valueStyle = if (mono) LocusType.mono else baseValueStyle
+    val valueStyle = (if (mono) LocusType.mono else baseValueStyle).directedBy(value)
     val chevron: @Composable () -> Unit = {
         if (onClick != null) {
             Icon(
@@ -188,13 +188,13 @@ fun KeyValueRow(
         .alpha(if (enabled) 1f else Emphasis.disabled)
     if (!dense) {
         Row(outer, verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.rowTitle().padding(end = Spacing.md), style = LocusType.rowTitle, maxLines = rowTitleLines(2), overflow = TextOverflow.Ellipsis)
+            Text(label, Modifier.rowTitle().padding(end = Spacing.md), style = LocusType.rowTitle.directedBy(label), maxLines = rowTitleLines(2), overflow = TextOverflow.Ellipsis)
             Text(
                 value,
                 Modifier.weight(1f),
                 style = valueStyle,
                 color = valueColor,
-                textAlign = TextAlign.End,
+                textAlign = layoutEnd(),
                 maxLines = valueMaxLines,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -275,9 +275,16 @@ fun DestinationLink(
     }
 }
 
-/** "Settings", "Models" → "Settings → Models", the way every destination is written. */
-fun destinationPath(vararg parts: String): String = parts.joinToString(" → ")
+/**
+ * "Settings", "Models" → "Settings → Models", the way every destination is written. The arrow points the way the words
+ * read ("الإعدادات ← النماذج"): an arrow character, unlike a bracket, isn't turned around by itself.
+ */
+fun destinationPath(vararg parts: String): String =
+    parts.joinToString(if (parts.firstOrNull()?.startsRightToLeft() == true) ARROW_LEFT else ARROW_RIGHT)
+
+private const val ARROW_RIGHT = " → "
+private const val ARROW_LEFT = " ← "
 
 /** What TalkBack reads for a destination: the path without arrows, "Settings, Models". */
 fun destinationSpeech(destination: String): String =
-    destination.split('→', '>').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
+    destination.split('→', '←', '>').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")

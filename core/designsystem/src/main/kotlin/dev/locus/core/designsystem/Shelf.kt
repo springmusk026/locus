@@ -115,7 +115,7 @@ fun ShelfCard(
         // Text starts Spacing.lg in, where a SectionLabel's and every other card's does.
         contentPadding = CardPadding,
     ) {
-        Text(title, style = LocusType.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, style = LocusType.cardTitle.directedBy(title), maxLines = 1, overflow = TextOverflow.Ellipsis)
         // The second line may wrap once at a large font rather than lose its end ("Needs approv…").
         when {
             // A live status on a shelf card is work in progress ("Working"): the working line, not a dot.

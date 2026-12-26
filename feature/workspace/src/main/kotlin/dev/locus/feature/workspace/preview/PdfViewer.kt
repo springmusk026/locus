@@ -1,5 +1,6 @@
 package dev.locus.feature.workspace.preview
 
+import dev.locus.core.designsystem.LeftToRight
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.graphics.pdf.LoadParams
@@ -236,7 +237,8 @@ internal fun PdfViewer(
         is PdfState.Ready -> if (s.doc.pageCount == 0) {
             EmptyState(stringResource(R.string.workspace_preview_pdf_empty_title), stringResource(R.string.workspace_preview_pdf_empty_body), modifier, icon = LocusIcons.File)
         } else {
-            PdfPages(s.doc, modifier)
+            // Zooming and panning measure from the page's left edge, in every language.
+            LeftToRight { PdfPages(s.doc, modifier) }
         }
     }
 }

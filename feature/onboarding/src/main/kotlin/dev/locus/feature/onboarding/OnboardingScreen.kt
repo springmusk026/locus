@@ -1,5 +1,6 @@
 package dev.locus.feature.onboarding
 
+import androidx.compose.ui.platform.LocalLayoutDirection
 import dev.locus.core.ui.providerName
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.CodeSurface
@@ -103,9 +104,10 @@ fun OnboardingRoute(
         },
         bottomBar = { BottomAction(step, state, viewModel, onFinish) },
     ) { padding ->
+        val layout = LocalLayoutDirection.current
         rememberTransition(transition, label = "step").AnimatedContent(
             Modifier.padding(padding),
-            transitionSpec = { if (targetState.ordinal < initialState.ordinal) PageMotion.back() else PageMotion.forward() },
+            transitionSpec = { PageMotion.byDepth(initialState.ordinal, targetState.ordinal, layout) },
         ) { current ->
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.lg, vertical = Spacing.md),

@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="linux_fix_repair">إصلاح</string>
+    <string name="linux_fix_reinstall">إعادة التثبيت</string>
+    <string name="linux_fix_clean_caches">مسح ملفات التخزين المؤقت</string>
+    <string name="linux_fix_phantom_help">طريقة الإصلاح</string>
+    <string name="linux_fix_restart">إعادة التشغيل</string>
+    <string name="linux_fix_start">تشغيل</string>
+    <string name="linux_fix_reset_dns">إعادة ضبط DNS</string>
+    <string name="linux_fix_open_terminal">فتح الطرفية</string>
+
+    <string name="linux_health_headline_ok">نظام Linux يعمل</string>
+    <plurals name="linux_health_headline_more_problems">
+        <item quantity="zero">%1$s، و%2$d مشكلة أخرى</item>
+        <item quantity="one">%1$s، ومشكلة أخرى (%2$d)</item>
+        <item quantity="two">%1$s، ومشكلتان أخريان (%2$d)</item>
+        <item quantity="few">%1$s، و%2$d مشكلات أخرى</item>
+        <item quantity="many">%1$s، و%2$d مشكلة أخرى</item>
+        <item quantity="other">%1$s، و%2$d مشكلة أخرى</item>
+    </plurals>
+    <plurals name="linux_health_headline_more_warnings">
+        <item quantity="zero">%1$s، و%2$d تحذير آخر</item>
+        <item quantity="one">%1$s، وتحذير آخر (%2$d)</item>
+        <item quantity="two">%1$s، وتحذيران آخران (%2$d)</item>
+        <item quantity="few">%1$s، و%2$d تحذيرات أخرى</item>
+        <item quantity="many">%1$s، و%2$d تحذيرًا آخر</item>
+        <item quantity="other">%1$s، و%2$d تحذير آخر</item>
+    </plurals>
+    <string name="linux_health_two_sentences">%1$s %2$s</string>
+    <string name="linux_health_runtime_title">بيئة تشغيل Linux غير موجودة</string>
+    <string name="linux_health_runtime_missing_proot">لا تستطيع هذه النسخة من Locus تشغيل بيئة Linux الخاصة بها (ملف proot غير موجود). أعد تثبيت Locus من المصدر نفسه.</string>
+    <string name="linux_health_runtime_missing_loader">لا تستطيع هذه النسخة من Locus تشغيل بيئة Linux الخاصة بها (أداة التحميل الخاصة بأداة proot غير موجودة). أعد تثبيت Locus من المصدر نفسه.</string>
+    <string name="linux_health_runtime_not_executable">لا تستطيع هذه النسخة من Locus تشغيل بيئة Linux الخاصة بها (يتعذّر تنفيذ proot). أعد تثبيت Locus من المصدر نفسه.</string>
+    <string name="linux_health_roundtrip_timeout_title">نظام Linux لا يستجيب</string>
+    <string name="linux_health_roundtrip_timeout_detail">لم ينتهِ أمر تجريبي خلال %1$d ث. يعيد الإصلاح كتابة إعدادات Linux من دون المساس بحزمك.</string>
+    <string name="linux_health_roundtrip_failed_title">يتعذّر على Linux تشغيل الأوامر</string>
+    <string name="linux_health_roundtrip_failed_detail">فشل أمر تجريبي. يعيد الإصلاح كتابة إعدادات Linux من دون المساس بحزمك.</string>
+    <string name="linux_health_roundtrip_failed_detail_output">فشل أمر تجريبي: %1$s. يعيد الإصلاح كتابة إعدادات Linux من دون المساس بحزمك.</string>
+    <string name="linux_health_roundtrip_slow_title">الأوامر بطيئة في البدء</string>
+    <string name="linux_health_roundtrip_slow_detail">استغرق أمر تجريبي %1$.1f ث. قد يكون الهاتف مشغولًا أو ساخنًا أو في وضع توفير شحن البطارية.</string>
+    <string name="linux_health_roundtrip_ok_title">تشغيل الأوامر يعمل</string>
+    <string name="linux_health_roundtrip_ok_detail">استغرق أمر تجريبي %1$d ملي ثانية.</string>
+    <string name="linux_health_files_damaged_title">ملفات نظام Linux تالفة</string>
+    <string name="linux_health_files_damaged_missing">ينقص نظام Linux ما يلي: %1$s. لا تعود هذه الملفات إلا بإعادة التثبيت، وتبقى ملفات مساحة العمل.</string>
+    <string name="linux_health_files_damaged_missing_and_db">ينقص نظام Linux ما يلي: %1$s، وتتعذّر قراءة قاعدة بيانات الحزم. لا يعود كل ذلك إلا بإعادة التثبيت، وتبقى ملفات مساحة العمل.</string>
+    <string name="linux_health_files_damaged_db">تتعذّر قراءة قاعدة بيانات حزم Linux. لا تعود إلا بإعادة التثبيت، وتبقى ملفات مساحة العمل.</string>
+    <plurals name="linux_health_files_more">
+        <item quantity="zero">%1$s و%2$d غيرها</item>
+        <item quantity="one">%1$s و%2$d غيرها</item>
+        <item quantity="two">%1$s و%2$d غيرها</item>
+        <item quantity="few">%1$s و%2$d غيرها</item>
+        <item quantity="many">%1$s و%2$d غيرها</item>
+        <item quantity="other">%1$s و%2$d غيرها</item>
+    </plurals>
+    <string name="linux_health_files_ok_title">ملفات النظام سليمة</string>
+    <string name="linux_health_files_ok_detail">الملفات الأساسية وقاعدة بيانات الحزم في مكانها.</string>
+    <string name="linux_health_storage_full_title">مساحة تخزين الهاتف ممتلئة تقريبًا</string>
+    <string name="linux_health_storage_full_detail">المساحة المتاحة %1$s. سيفشل تثبيت الحزم.</string>
+    <string name="linux_health_storage_full_detail_caches">المساحة المتاحة %1$s. سيفشل تثبيت الحزم. تشغل ملفات التخزين المؤقت في Linux مساحة %2$s.</string>
+    <string name="linux_health_storage_low_title">مساحة تخزين الهاتف منخفضة</string>
+    <string name="linux_health_storage_low_detail">المساحة المتاحة %1$s. قد لا تتسع للحزم الكبيرة (المترجمات البرمجية وJava وNode).</string>
+    <string name="linux_health_storage_low_detail_caches">المساحة المتاحة %1$s. قد لا تتسع للحزم الكبيرة (المترجمات البرمجية وJava وNode). تشغل ملفات التخزين المؤقت في Linux مساحة %2$s.</string>
+    <string name="linux_health_caches_title">ملفات التخزين المؤقت تشغل %1$s</string>
+    <string name="linux_health_caches_detail">يمكن حذف ملفات التخزين المؤقت للحزم والتنزيلات، ويُعاد تنزيلها عند الحاجة.</string>
+    <string name="linux_health_storage_ok_title">مساحة التخزين كافية</string>
+    <string name="linux_health_storage_ok_detail">يشغل Linux مساحة %1$s، والمساحة المتاحة على الهاتف %2$s.</string>
+    <string name="linux_health_memory_low_title">ذاكرة الهاتف (RAM) منخفضة</string>
+    <string name="linux_health_memory_low_detail">المتاح %1$s. قد يوقف Android برامج Linux، خصوصًا عندما يكون Locus في الخلفية.</string>
+    <string name="linux_health_memory_ok_title">ذاكرة الهاتف (RAM) كافية</string>
+    <string name="linux_health_memory_ok_detail">المتاح %1$s من %2$s، وتستخدم برامج Linux مقدار %3$s.</string>
+    <string name="linux_health_phantom_off_title">حدّ العمليات في الخلفية متوقف</string>
+    <string name="linux_health_phantom_off_detail">القيود المفروضة على العمليات الفرعية متوقفة، لذلك لن يوقف Android نظام Linux لهذا السبب.</string>
+    <string name="linux_health_phantom_warning_title">قد يوقف Android نظام Linux في الخلفية</string>
+    <plurals name="linux_health_phantom_warning_detail">
+        <item quantity="zero">يوقف Android 12 والإصدارات الأحدث العمليات الإضافية للتطبيقات (عدد عمليات Locus الجارية الآن: %1$d). يمكنك إيقاف هذا القيد.</item>
+        <item quantity="one">يوقف Android 12 والإصدارات الأحدث العمليات الإضافية للتطبيقات (عدد عمليات Locus الجارية الآن: %1$d). يمكنك إيقاف هذا القيد.</item>
+        <item quantity="two">يوقف Android 12 والإصدارات الأحدث العمليات الإضافية للتطبيقات (عدد عمليات Locus الجارية الآن: %1$d). يمكنك إيقاف هذا القيد.</item>
+        <item quantity="few">يوقف Android 12 والإصدارات الأحدث العمليات الإضافية للتطبيقات (عدد عمليات Locus الجارية الآن: %1$d). يمكنك إيقاف هذا القيد.</item>
+        <item quantity="many">يوقف Android 12 والإصدارات الأحدث العمليات الإضافية للتطبيقات (عدد عمليات Locus الجارية الآن: %1$d). يمكنك إيقاف هذا القيد.</item>
+        <item quantity="other">يوقف Android 12 والإصدارات الأحدث العمليات الإضافية للتطبيقات (عدد عمليات Locus الجارية الآن: %1$d). يمكنك إيقاف هذا القيد.</item>
+    </plurals>
+    <string name="linux_health_phantom_killed_command">أوقف Android أحد الأوامر بينما كان Locus في الخلفية.</string>
+    <string name="linux_health_phantom_killed_service">أوقف Android الخدمة %1$s بينما كان Locus في الخلفية.</string>
+    <string name="linux_health_phantom_killed_terminal">أوقف Android إحدى الطرفيات بينما كان Locus في الخلفية.</string>
+    <string name="linux_health_phantom_killed_other">أوقف Android العملية %1$s بينما كان Locus في الخلفية.</string>
+    <string name="linux_health_phantom_on_title">حدّ العمليات في الخلفية مفعّل</string>
+    <string name="linux_health_phantom_on_detail">قد يوقف Android 12 والإصدارات الأحدث برامج Linux عندما يكون Locus في الخلفية.</string>
+    <string name="linux_health_phantom_on_detail_unknown">قد يوقف Android 12 والإصدارات الأحدث برامج Linux عندما يكون Locus في الخلفية (لا يسمح هذا الهاتف لتطبيق Locus بالتحقق من هذا الإعداد).</string>
+    <string name="linux_health_dns_config_title">لم يتم ضبط خادم DNS</string>
+    <string name="linux_health_dns_config_detail">لا يحدّد ملف \u2066/etc/resolv.conf\u2069 في Linux أي خادم أسماء، لذلك لا يستطيع Linux الوصول إلى الإنترنت.</string>
+    <string name="linux_health_network_dns_title">يتعذّر على Linux البحث عن أسماء المواقع</string>
+    <string name="linux_health_network_dns_detail">فشل DNS داخل Linux. إذا كان الهاتف متصلًا بالإنترنت، أعد ضبط خوادم DNS الخاصة بنظام Linux.</string>
+    <string name="linux_health_network_https_title">يتعذّر الوصول إلى خادم Alpine</string>
+    <string name="linux_health_network_https_detail">يعمل البحث عن الأسماء، لكن dl-cdn.alpinelinux.org لم يستجب عبر HTTPS. قد تحظره شبكة VPN أو بوابة تسجيل دخول الشبكة أو جدار حماية.</string>
+    <string name="linux_health_network_ok_title">الإنترنت يعمل</string>
+    <string name="linux_health_network_ok_detail">اتصال DNS وHTTPS بخادم Alpine خلال %1$d ملي ثانية.</string>
+    <string name="linux_health_upgrades_none_title">الحزم محدّثة</string>
+    <string name="linux_health_upgrades_none_detail">لا توجد إصدارات أحدث في مستودعات Alpine %1$s.</string>
+    <plurals name="linux_health_upgrades_title">
+        <item quantity="zero">%1$d تحديث متاح</item>
+        <item quantity="one">تحديث واحد متاح</item>
+        <item quantity="two">تحديثان متاحان (%1$d)</item>
+        <item quantity="few">%1$d تحديثات متاحة</item>
+        <item quantity="many">%1$d تحديثًا متاحًا</item>
+        <item quantity="other">%1$d تحديث متاح</item>
+    </plurals>
+    <string name="linux_health_upgrades_detail">شغّل `apk upgrade` في الطرفية لتثبيتها.</string>
+    <string name="linux_health_service_crashed_title">تعطّلت الخدمة «%1$s»</string>
+    <string name="linux_health_service_crashed_detail">انتهت مع %1$s. قد يوضّح سجلها السبب؛ اطلب من الوكيل فحصه.</string>
+    <string name="linux_health_service_killed_title">أوقف Android الخدمة «%1$s»</string>
+    <string name="linux_health_service_killed_detail">أُوقفت بينما كان Locus في الخلفية (حدّ العمليات الفرعية في Android).</string>
+    <string name="linux_health_service_not_running_title">الخدمة «%1$s» لا تعمل</string>
+    <string name="linux_health_service_not_running_detail">هي مضبوطة على البدء عند فتح Locus، لكنها لا تعمل. شغّلها، أو أوقف «البدء عند فتح Locus» ضمن «الخدمات».</string>
+
+    <string name="linux_exit_error">خطأ</string>
+    <string name="linux_exit_signal">الإشارة %1$d</string>
+    <string name="linux_exit_signal_named">الإشارة %1$d (%2$s)</string>
+    <string name="linux_exit_code">الرمز %1$d</string>
+
+    <string name="linux_status_downloading">جارٍ تنزيل Alpine Linux %1$s</string>
+    <string name="linux_status_unpacking">جارٍ فك الضغط</string>
+    <string name="linux_status_no_runtime">لا تتضمن هذه النسخة بيئة تشغيل Linux لمعالج %1$s.</string>
+
+    <string name="linux_kill_reason">يوقف Android عمليات Linux الخاصة بالتطبيقات في الخلفية عندما يزيد عددها كثيرًا أو تستهلك قدرًا كبيرًا من المعالج.</string>
+    <string name="linux_kill_fix_lead">لمنع ذلك، فعّل الإعدادات ← النظام ← خيارات المطوّرين ← «إيقاف القيود المفروضة على العمليات الفرعية» (Android 14 والإصدارات الأحدث). على Android 12L و13، شغّل هذا من حاسوب:</string>
+    <string name="linux_kill_fix">لمنع ذلك، فعّل الإعدادات ← النظام ← خيارات المطوّرين ← «إيقاف القيود المفروضة على العمليات الفرعية» (Android 14 والإصدارات الأحدث)، أو شغّل `%1$s` من حاسوب على Android 12L و13.</string>
+    <string name="linux_kill_what_command">أمر</string>
+    <string name="linux_kill_what_service">الخدمة %1$s</string>
+    <string name="linux_kill_what_terminal">طرفية</string>
+
+    <!-- Errors Linux throws that screens show (EngineTextError); the exception keeps the English for the model and logs -->
+    <string name="linux_error_not_installed">نظام Linux الخاص بتطبيق Locus غير مثبّت. ثبّته من الرئيسية ← مساحة العمل ← Linux.</string>
+    <string name="linux_error_not_installed_short">نظام Linux غير مثبّت.</string>
+    <string name="linux_error_still_installing">لا يزال تثبيت Linux جاريًا.</string>
+    <string name="linux_error_unsupported_cpu">معالج غير متوافق: %1$s</string>
+    <string name="linux_error_damaged">ملفات Linux نفسها تالفة أو ناقصة. أعد تثبيته لحل المشكلة.</string>
+    <string name="linux_error_update_unfinished">توقف آخر تحديث لنظام Linux قبل أن يكتمل. أعد المحاولة لإكماله؛ مجلد home محفوظ.</string>
+    <string name="linux_error_repair_timed_out">لا يزال Linux لا يبدأ (انتهت المهلة). أعد تثبيته لحل المشكلة.</string>
+    <string name="linux_error_repair_exit">لا يزال Linux لا يبدأ (رمز الخروج %1$s). أعد تثبيته لحل المشكلة.</string>
+    <string name="linux_error_checksum">لم تجتز صورة Linux التي تم تنزيلها فحص المجموع الاختباري (القيمة الناتجة %1$s).</string>
+    <string name="linux_error_archive_damaged">تعذّر فك ضغط Linux: الأرشيف الذي تم تنزيله تالف أو غير مكتمل. ثبّته مرة أخرى لتنزيله من جديد.</string>
+
+    <!-- The packages screen's errors (LinuxProbe); apk's own words stay as they are -->
+    <string name="linux_packages_not_a_name">«%1$s» ليس اسم حزمة.</string>
+    <string name="linux_packages_base_system">الحزمة %1$s جزء من نظام Alpine نفسه ولا يمكن إزالتها هنا.</string>
+    <string name="linux_packages_remove_timed_out">استغرقت إزالة %1$s أكثر من دقيقتين.</string>
+    <string name="linux_packages_updates_timed_out">استغرق البحث عن تحديثات أكثر من دقيقتين.</string>
+    <string name="linux_packages_index_failed">تعذّر تحديث فهرس الحزم: %1$s</string>
+    <string name="linux_packages_index_failed_plain">تعذّر تحديث فهرس الحزم:</string>
+
+    <!-- Where Linux is installed (LINUX_INSTALL_PATH, the English the agent quotes), in the app's own labels -->
+    <string name="linux_install_path">الرئيسية ← مساحة العمل ← Linux</string>
+</resources>

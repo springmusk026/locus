@@ -44,7 +44,7 @@ fun ToolLabelText.asString(resources: Resources): String = when (this) {
     is ToolLabelText.Verbatim -> text
     is ToolLabelText.Phrase -> {
         val id = if (done) phrase.pastRes() else phrase.presentRes()
-        val values = args.toTypedArray()
+        val values = args.map { if (it is String) resources.isolated(directionShown(it)) else it }.toTypedArray()
         when {
             phrase.plural -> resources.getQuantityString(id, count ?: 0, *values)
             values.isEmpty() -> resources.getString(id)

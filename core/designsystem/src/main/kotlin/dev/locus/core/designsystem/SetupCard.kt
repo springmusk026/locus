@@ -43,7 +43,7 @@ fun SetupCard(
             IconTile(icon, size = IconSize.tile, tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f).padding(start = Spacing.md)) {
                 if (eyebrow != null) SupportingText(eyebrow, style = LocusType.chip)
-                Text(title, style = LocusType.cardTitle)
+                Text(title, style = LocusType.cardTitle.directedBy(title))
             }
             if (onDismiss != null) {
                 IconButton(onClick = onDismiss) {

@@ -170,7 +170,7 @@ fun FileChip(name: String, detail: String?, modifier: Modifier = Modifier) {
     ) {
         FileTypeIcon(name, isDirectory = false, size = IconSize.tileSmall)
         Column(Modifier.widthIn(max = FileChipNameWidth)) {
-            Text(name, style = LocusType.chip, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            Text(name, style = LocusType.chip.directedBy(name), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             if (detail != null) SupportingText(detail, style = LocusType.mono, maxLines = 1)
         }
     }

@@ -1,5 +1,9 @@
 package dev.locus.feature.workspace.preview
 
+import dev.locus.core.designsystem.LeftToRight
+import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.InLayout
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
@@ -37,7 +41,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
-import dev.locus.core.designsystem.CodeTextStyle
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.Spacing
@@ -103,7 +106,7 @@ internal fun TableViewer(text: String, separator: Char, modifier: Modifier = Mod
         CodeViewer(text, null, modifier, notices + stringResource(R.string.workspace_preview_table_empty))
         return
     }
-    val style = CodeTextStyle
+    val style = LocusType.source
     val measurer = rememberTextMeasurer()
     val charWidth = remember(style) { measurer.measure(AnnotatedString("M".repeat(64)), style).size.width / 64f }
     val density = LocalDensity.current
@@ -154,12 +157,16 @@ internal fun TableViewer(text: String, separator: Char, modifier: Modifier = Mod
         HorizontalDivider(color = hairline)
     }
 
-    LazyColumn(
-        modifier.fillMaxSize().onSizeChanged { viewport = it.width }.scrollable(hState, Orientation.Horizontal),
-        contentPadding = PaddingValues(bottom = Spacing.xxl),
-    ) {
-        item(key = "notice") { NoticeBanner(allNotices) }
-        stickyHeader(key = "header") { TableRow(t.rows[0], header = true) }
-        items(t.rows.size - 1, key = { it }) { i -> TableRow(t.rows[i + 1], header = false) }
+    val layout = LocalLayoutDirection.current
+    // Columns in the file's order from the left, in every language; each cell reads by its own text.
+    LeftToRight {
+        LazyColumn(
+            modifier.fillMaxSize().onSizeChanged { viewport = it.width }.scrollable(hState, Orientation.Horizontal),
+            contentPadding = PaddingValues(bottom = Spacing.xxl),
+        ) {
+            item(key = "notice") { InLayout(layout) { NoticeBanner(allNotices) } }
+            stickyHeader(key = "header") { TableRow(t.rows[0], header = true) }
+            items(t.rows.size - 1, key = { it }) { i -> TableRow(t.rows[i + 1], header = false) }
+        }
     }
 }

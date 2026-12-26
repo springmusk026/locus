@@ -139,7 +139,7 @@ internal fun ComposerFieldRow(
                     if (state.text.isEmpty()) {
                         SupportingText(
                             composerPlaceholder(LocalResources.current, flags.asking, flags.answering, flags.running, placeholder.planMode, idle = placeholder.idle),
-                            style = LocusType.body,
+                            style = LocusType.rowTitle,
                         )
                     }
                     inner()

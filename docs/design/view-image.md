@@ -54,7 +54,7 @@ The shapes follow the providers' docs as checked for this change (the pages link
 
 ## UI
 
-The step row ("Looked at shots/home.png") shows the images under its label as a compact `ImageGrid` (`ImageGridCompactSize`, 120dp), decoded from Locus's copy, so it shows what the model saw. A tap opens the in-chat `ImageGallery` (swipe, pinch to zoom). TalkBack reads "Image 1 of 2, home.png, 800×600" (`designsystem_image_named*`, in all four languages). A copy that's gone shows the image icon.
+The step row ("Looked at shots/home.png") shows the images under its label as a compact `ImageGrid` (`ImageGridCompactSize`, 120dp), decoded from Locus's copy, so it shows what the model saw. A tap opens the in-chat `ImageGallery` (swipe, pinch to zoom). TalkBack reads "Image 1 of 2, home.png, 800×600" (`designsystem_image_named*`, in every language). A copy that's gone shows the image icon.
 
 ## Not done, and unverified
 

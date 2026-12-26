@@ -1,0 +1,15 @@
+<resources>
+  <string name="paste_text">لصق</string>
+  <string name="copy_text">نسخ</string>
+  <string name="text_selection_more">المزيد…</string>
+    <plurals name="terminal_too_many_tabs">
+        <item quantity="zero">يمكن فتح %1$d طرفية كحد أقصى. أغلق واحدة أولًا.</item>
+        <item quantity="one">يمكن فتح طرفية واحدة كحد أقصى. أغلق واحدة أولًا.</item>
+        <item quantity="two">يمكن فتح طرفيتين (%1$d) كحد أقصى. أغلق واحدة أولًا.</item>
+        <item quantity="few">يمكن فتح %1$d طرفيات كحد أقصى. أغلق واحدة أولًا.</item>
+        <item quantity="many">يمكن فتح %1$d طرفية كحد أقصى. أغلق واحدة أولًا.</item>
+        <item quantity="other">يمكن فتح %1$d طرفية كحد أقصى. أغلق واحدة أولًا.</item>
+    </plurals>
+    <string name="terminal_clipboard_ignored">حاول برنامج في الطرفية تغيير محتوى الحافظة، وتجاهله Locus: حدّد النص وانقر على «نسخ» بدلًا من ذلك.</string>
+    <string name="terminal_copy_too_big">هذا التحديد أكبر من أن يُنسخ. حدّد نصًا أقل.</string>
+</resources>

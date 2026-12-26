@@ -29,6 +29,7 @@ LANGS = {
     "es": ("values-es", {"one", "many", "other"}),
     "pt": ("values-pt", {"one", "many", "other"}),
     "zh": ("values-b+zh+Hans", {"other"}),
+    "ar": ("values-ar", {"zero", "one", "two", "few", "many", "other"}),
 }
 EN_CATEGORIES = {"one", "other"}
 PLACEHOLDER = re.compile(r"%(?:\d+\$)?[-#+ 0,(]*\d*(?:\.\d+)?[a-zA-Z%]|\\n|\\t")

@@ -1,5 +1,6 @@
 package dev.locus.core.designsystem
 
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.SeekableTransitionState
@@ -95,9 +96,10 @@ fun <T : Any, S : Any> PredictivePages(
 ) {
     val kept = remember(snapshots) { PageSnapshots<T, S>(snapshots) }
     SideEffect { kept.record(current, live) }
+    val layout = LocalLayoutDirection.current
     rememberTransition(pages, label = label).AnimatedContent(
         modifier,
-        transitionSpec = { PageMotion.byDepth(depth(initialState), depth(targetState)) },
+        transitionSpec = { PageMotion.byDepth(depth(initialState), depth(targetState), layout) },
     ) { page ->
         content(page, kept.shown(page, current, live, previous, under))
     }

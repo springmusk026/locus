@@ -214,7 +214,9 @@ class LinuxEngineTextTest {
                     if (integrity.missing.isNotEmpty()) add("missing ${integrity.missing.take(4).joinToString(", ")}${if (integrity.missing.size > 4) " and ${integrity.missing.size - 4} more" else ""}")
                     if (!integrity.apkDbReadable) add("the package database can't be read")
                 }.joinToString("; ")
-                out += Check("files", "Linux's system files are damaged", HealthLevel.Problem, "Linux is $what. Only a reinstall puts them back; your workspace files stay.", "Reinstall")
+                // With only the database unreadable the sentence used to be "Linux is the package database can't be read".
+                val start = if (integrity.missing.isEmpty()) "Linux's package database can't be read" else "Linux is $what"
+                out += Check("files", "Linux's system files are damaged", HealthLevel.Problem, "$start. Only a reinstall puts them back; your workspace files stay.", "Reinstall")
             } else {
                 out += Check("files", "System files intact", HealthLevel.Ok, "Key files and the package database are in place.")
             }

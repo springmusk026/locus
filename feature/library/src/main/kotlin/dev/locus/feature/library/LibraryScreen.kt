@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.wordList
 import dev.locus.core.ui.McpSignInSheet
 import dev.locus.core.designsystem.shownChatTitle
 import dev.locus.core.designsystem.rememberTypedSecret
@@ -170,7 +171,7 @@ internal fun pendingReviewLine(skills: Int, connectors: Int, helpers: Int): Stri
         connectors.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.library_review_connectors, it, it) },
         helpers.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.library_review_helpers, it, it) },
     )
-    return if (parts.isEmpty()) null else stringResource(R.string.library_review_line, parts.joinToString(", "))
+    return if (parts.isEmpty()) null else stringResource(R.string.library_review_line, LocalResources.current.wordList(parts))
 }
 
 /** A Library action that failed: what and why, with Try again when it can be retried. */
@@ -297,7 +298,7 @@ private fun MemoryTab(
             onAction = { viewModel.saveMemory(topic.name, summary, content, target.project?.projectId); editingKey = null },
         ) {
             OutlinedTextField(summary, { summary = it }, label = { Text(stringResource(R.string.library_memory_summary_label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(content, { content = it }, label = { Text(stringResource(R.string.library_memory_note_label)) }, minLines = 5, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(content, { content = it }, label = { Text(stringResource(R.string.library_memory_note_label)) }, minLines = 5, modifier = Modifier.fillMaxWidth(), textStyle = LocusType.body)
         }
     }
     forgetting?.let { target ->

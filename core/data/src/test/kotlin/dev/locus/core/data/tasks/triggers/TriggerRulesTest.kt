@@ -125,6 +125,7 @@ class TriggerRulesTest {
         assertNull(TaskTrigger.fromJson(null))
         assertNull(TaskTrigger.fromJson("{\"source\":\"SATELLITE\"}"))
         assertEquals(listOf("a.b", "c.d"), TaskTrigger.parseApps("a.b, c.d  a.b"))
+        assertEquals(listOf("a.b", "c.d"), TaskTrigger.parseApps("a.b، c.d")) // the Arabic keyboard's comma
         assertEquals("30 min before a calendar entry with “standup” in Work", t.summary)
     }
 

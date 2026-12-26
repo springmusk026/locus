@@ -1,5 +1,7 @@
 package dev.locus.feature.workspace.preview
 
+import dev.locus.core.markdown.directed
+import dev.locus.core.designsystem.LeftToRight
 import android.annotation.SuppressLint
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -61,7 +63,7 @@ internal fun MarkdownViewer(text: String, modifier: Modifier = Modifier, notices
     val math = rememberMathText(text, LocusType.body, MaterialTheme.colorScheme.onBackground)
     val state = rememberMarkdownState(math.markdown, retainState = true)
     val components = remember {
-        markdownComponents(
+        directed(markdownComponents(
             codeFence = { m ->
                 val paragraph = m.typography.paragraph
                 MarkdownCodeFence(m.content, m.node, m.typography.code) { code, language, style ->
@@ -77,7 +79,7 @@ internal fun MarkdownViewer(text: String, modifier: Modifier = Modifier, notices
             codeBlock = { m -> MarkdownCodeBlock(m.content, m.node, m.typography.code) { code, language, style -> FenceCard(code, language, style) } },
             checkbox = { MarkdownCheckBox(it.content, it.node, it.typography.text) },
             table = { LocusTable(it) },
-        )
+        ))
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         if (notices.isNotEmpty()) NoticeBanner(notices)
@@ -107,13 +109,15 @@ private fun FenceCard(code: String, language: String?, style: TextStyle) {
             if (!language.isNullOrBlank()) {
                 SupportingText(language.trim(), style = LocusType.mono, modifier = Modifier.padding(start = Spacing.md, top = Spacing.sm))
             }
-            Text(
-                highlighted,
-                style = style,
-                color = MaterialTheme.colorScheme.onSurface,
-                softWrap = false,
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(Spacing.md),
-            )
+            LeftToRight {
+                Text(
+                    highlighted,
+                    style = style,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    softWrap = false,
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(Spacing.md),
+                )
+            }
         }
     }
 }

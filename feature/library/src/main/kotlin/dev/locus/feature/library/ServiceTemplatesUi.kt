@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.model.withAsciiNumber
 import dev.locus.core.data.connectors.errorText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -392,7 +393,7 @@ internal class RulesForm(initial: Connector.HomeAssistantRules) {
         val lo = decimal(min)
         val hi = decimal(max)
         if (lo == null || hi == null) return null to UiText.Res(R.string.library_rules_range_not_numbers)
-        val entries = extra.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val entries = extra.split(',', '،', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         val rules = Connector.HomeAssistantRules(entries, lo, hi)
         val problem = runCatching { rules.validate() }.exceptionOrNull()?.let { e -> e.message?.let(UiText::Plain) ?: UiText.Res(R.string.library_rules_check_fields) }
         return (if (problem == null) rules else null) to problem
@@ -407,7 +408,7 @@ internal class RulesForm(initial: Connector.HomeAssistantRules) {
     companion object {
         private fun number(d: Double) = if (d % 1.0 == 0.0) d.toLong().toString() else d.toString()
 
-        private fun decimal(s: String) = s.trim().replace(',', '.').toDoubleOrNull()
+        private fun decimal(s: String) = s.trim().withAsciiNumber().replace(',', '.').toDoubleOrNull()
 
         val Saver = androidx.compose.runtime.saveable.listSaver<RulesForm, String>(
             save = { listOf(it.extra, it.min, it.max) },

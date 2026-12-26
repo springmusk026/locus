@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.model.startsRightToLeft
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -26,8 +27,11 @@ internal enum class PdfStyle(val size: Float, val mono: Boolean, val bold: Boole
 /** One paragraph of the export, before wrapping. */
 internal data class PdfBlock(val text: String, val style: PdfStyle, val indent: Float = 0f)
 
-/** A wrapped line placed on a page; [y] is its baseline from the top of the content area. */
-internal data class PdfLine(val text: String, val style: PdfStyle, val x: Float, val y: Float)
+/**
+ * A wrapped line placed on a page; [y] is its baseline from the top of the content area, [x] its distance from the side its
+ * paragraph starts at: the right when it's [rtl].
+ */
+internal data class PdfLine(val text: String, val style: PdfStyle, val x: Float, val y: Float, val rtl: Boolean = false)
 
 /**
  * Lays the chat's Markdown export out as PDF pages: pure, so the wrapping and page breaks are unit
@@ -120,6 +124,8 @@ internal object PdfLayout {
             y = 0f
         }
         blocks.forEachIndexed { index, block ->
+            // By the whole paragraph's first letter, so a line that starts with a Latin word stays with the others.
+            val rtl = block.style != PdfStyle.Code && block.text.startsRightToLeft() == true
             val lines = wrap(block.text, width - block.indent, block.style.mono) { measure(it, block.style) }
             val gap = if (y == 0f) 0f else block.style.spaceBefore
             val keepWith = if (block.style == PdfStyle.Speaker || block.style == PdfStyle.Heading) {
@@ -129,7 +135,7 @@ internal object PdfLayout {
             lines.forEach { line ->
                 if (y + block.style.lineHeight > height && y > 0f) newPage()
                 y += block.style.lineHeight
-                pages.last() += PdfLine(line, block.style, block.indent, y - block.style.lineHeight * 0.28f)
+                pages.last() += PdfLine(line, block.style, block.indent, y - block.style.lineHeight * 0.28f, rtl)
             }
         }
         return pages.filter { it.isNotEmpty() }.ifEmpty { listOf(emptyList()) }
@@ -166,6 +172,10 @@ internal object ChatPdf {
     private const val MARGIN = 48f
     private const val FOOTER = 24f
     private const val WIDTH = PAGE_WIDTH - 2 * MARGIN
+
+    /** Invisible letters of each direction (LRM, RLM). */
+    private const val LEFT_TO_RIGHT = "\u200E"
+    private const val RIGHT_TO_LEFT = "\u200F"
 
     /** Writes [markdown] to [out]; with [ai] (a model wrote part of it) the file says so to machines too ([AiXmp]). */
     fun write(markdown: String, out: OutputStream, ai: Boolean) {
@@ -208,7 +218,10 @@ internal object ChatPdf {
                 val top = y - line.style.lineHeight * 0.72f
                 canvas.drawRect(MARGIN - 4f, top, MARGIN + WIDTH + 4f, top + line.style.lineHeight, codeBackground)
             }
-            canvas.drawText(line.text, x, y, paints.getValue(line.style))
+            val paint = paints.getValue(line.style)
+            // The canvas orders a line by its first letter; the mark in front makes that the paragraph's.
+            val text = (if (line.rtl) RIGHT_TO_LEFT else LEFT_TO_RIGHT) + line.text
+            canvas.drawText(text, if (line.rtl) PAGE_WIDTH - x - paint.measureText(line.text) else x, y, paint)
         }
         canvas.drawText(label, PAGE_WIDTH - MARGIN - footer.measureText(label), PAGE_HEIGHT - MARGIN, footer)
     }

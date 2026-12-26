@@ -186,7 +186,7 @@ private fun PromptLibraryRow(prompt: SavedPrompt, first: Boolean, last: Boolean,
         iconDescription = stringResource(R.string.library_prompts_icon),
     ) {
         CodeSurface(Modifier.fillMaxWidth().padding(top = Spacing.xs)) {
-            Text(prompt.text, Modifier.padding(Spacing.md), style = LocusType.code)
+            Text(prompt.text, Modifier.padding(Spacing.md), style = LocusType.source)
         }
         if (!template.isPlain) SupportingText(promptUses(template), Modifier.padding(top = Spacing.xs))
         ActionRow(contentPadding = androidx.compose.foundation.layout.PaddingValues()) {
