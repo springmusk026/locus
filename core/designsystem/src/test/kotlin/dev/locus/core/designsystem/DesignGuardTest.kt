@@ -2,6 +2,7 @@ package dev.locus.core.designsystem
 
 import java.io.File
 import org.junit.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -49,6 +50,21 @@ class DesignGuardTest {
                     "\nSee docs/design/design-system.md, \"Rules\".",
             )
         }
+    }
+
+    /** The terminal's view takes the system's monospace by itself when it's given no font, which no line of Kotlin shows. */
+    @Test
+    fun terminalsUseTheCodeFont() {
+        val without = DesignGuard.sources(root).filter { file ->
+            val code = DesignGuard.codeLines(file.readText())
+            code.any { TERMINAL.containsMatchIn(it) } && code.none { "setTypeface(CodeFont.typeface)" in it }
+        }
+        assertEquals(emptyList(), without.map { it.name }, "TerminalView without setTypeface(CodeFont.typeface)")
+        assertTrue(DesignGuard.sources(root).any { file -> TERMINAL.containsMatchIn(file.readText()) }, "found no TerminalView")
+    }
+
+    private companion object {
+        val TERMINAL = Regex("""(?<![\w.])TerminalView\(""")
     }
 
     private fun writeReport(counts: Map<Pair<String, String>, Int>, baseline: Map<Pair<String, String>, Int>) {
@@ -139,6 +155,12 @@ internal object DesignGuard {
             Regex("""\bFontFamily\.Monospace\b|\bTypeface\.MONOSPACE\b"""),
             "use LocusType.code, mono, path or figure, or CodeFont.family (CodeFont.typeface for a Paint or a View)",
         ),
+        Rule(
+            "markdown-default-type",
+            // The Markdown library's own styles ask for the system's monospace inside the library, where no other rule sees it.
+            Regex("""\bmarkdownTypography\(\s*\)"""),
+            "use documentTypography(), or give markdownTypography its code and inlineCode from LocusType",
+        ),
         // Structure (docs/design/design-system.md, "Review gate"): one screen frame, one section, theme-role text.
         Rule(
             "screen-scaffold",
@@ -197,9 +219,10 @@ internal object DesignGuard {
 
     /**
      * The design system defines the palette, so most rules don't apply inside it; named colours do, so
-     * `Color.White` and `Color.Black` can't hide in a component either.
+     * `Color.White` and `Color.Black` can't hide in a component either, and so does the system's monospace: on a JVM it
+     * is what `CodeFont` falls back to, so no test of the type roles could tell the two apart.
      */
-    val designSystemRules = setOf("named-colour")
+    val designSystemRules = setOf("named-colour", "system-monospace")
 
     private const val DESIGN_SYSTEM = "core/designsystem/"
 

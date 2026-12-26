@@ -49,6 +49,7 @@ The design guard (`DesignGuardTest`, see [Guardrail](#guardrail)) enforces these
 | `state-colour-text` | `Text(…, color = Locus.colors.critical)` (or `caution`, `live`, `info`) | the on-container shade, `Locus.colors.onCriticalContainer` or `tone.onContainer()`: the raw state colours are under 4.5:1 as text in the light theme |
 | `muted-text` | `color = …onSurfaceVariant` on a `Text`, `onSurfaceVariant.copy(alpha…)` | `SupportingText`; `Emphasis.muted` on `onSurface` for a faded icon |
 | `system-monospace` | `FontFamily.Monospace`, `Typeface.MONOSPACE` | a mono `LocusType` role, or `CodeFont` ([Code](#code-codefont-codecolors)) |
+| `markdown-default-type` | `markdownTypography()` with nothing given: its code is the system's monospace | `documentTypography()`, or `code` and `inlineCode` from `LocusType` |
 | `fixed-format` (feature modules and core/ui) | `ofPattern(…)`, `SimpleDateFormat("…")`, `"$%.2f"` | `formatDateTime` with a `DateSkeleton`; `usdText`, `usdEstimate`, `usdAmount` (docs/design/localization.md, "Formats") |
 
 A line that really needs the literal says why, on the line or the comment line above it:

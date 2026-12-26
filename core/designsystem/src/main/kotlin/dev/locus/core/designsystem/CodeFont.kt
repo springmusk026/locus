@@ -29,10 +29,12 @@ object CodeFont {
     val family: FontFamily by lazy { familyOf(file) }
 
     /** For a `Paint` or a `View`. */
-    val typeface: Typeface by lazy { typefaceOf(file) ?: Typeface.MONOSPACE }
+    val typeface: Typeface by lazy { typefaceOf(file) ?: Typeface.MONOSPACE } // design-exception: what is left without the file
 
-    internal fun familyOf(file: File): FontFamily =
-        if (typefaceOf(file) == null) FontFamily.Monospace else runCatching { FontFamily(Font(file, variationSettings = FontVariation.Settings())) }.getOrDefault(FontFamily.Monospace)
+    internal fun familyOf(file: File): FontFamily {
+        val own = if (typefaceOf(file) == null) null else runCatching { FontFamily(Font(file, variationSettings = FontVariation.Settings())) }.getOrNull()
+        return own ?: FontFamily.Monospace // design-exception: what is left without the file
+    }
 
     /** The font in [file], or null when it's missing, can't be read, isn't a font or isn't fixed-width. */
     internal fun typefaceOf(file: File): Typeface? =

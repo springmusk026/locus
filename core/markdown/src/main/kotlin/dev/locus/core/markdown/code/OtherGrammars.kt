@@ -8,14 +8,14 @@ private const val COMMON_WORDS = "abstract and as assert async await bool break 
     "repeat require return self static struct super switch then this throw trait true try type typeof union unless until use using val var virtual void when " +
     "where while with yield"
 
-private fun common(extra: String, comments: List<Comment>, quotes: List<Quote>, ignoreCase: Boolean = false, characters: Boolean = false, wordPart: String = "", escapes: Boolean = false) =
+private fun common(extra: String, comments: List<Comment>, quotes: List<Quote>, ignoreCase: Boolean = false, characters: Boolean = false, sigils: Boolean = false, wordPart: String = "", escapes: Boolean = false) =
     Grammar(
         keywords = words(COMMON_WORDS, extra),
         ignoreCase = ignoreCase,
         comments = comments,
         quotes = quotes,
-        specials = if (characters) listOf(characters(lifetimes = false)) else emptyList(),
-        specialAt = if (characters) "'" else "",
+        specials = listOfNotNull(characters(lifetimes = false).takeIf { characters }, ElixirSigil.takeIf { sigils }),
+        specialAt = (if (characters) "'" else "") + (if (sigils) "~" else ""),
         escapes = escapes,
         wordPart = wordPart,
     )
@@ -57,7 +57,7 @@ internal val OtherGrammars: Map<CodeLanguage, Lazy<Grammar>> = mapOf(
         val hole = listOf(Hole("#{", "}"))
         common(
             "alias after cond defmodule defp defmacro defstruct defimpl defprotocol fn quote receive rescue unquote", listOf(Hash),
-            listOf(Quote("\"\"\"", lines = true, holes = hole), TripleSingleQuote, Quote("\"", lines = true, holes = hole), SingleQuote), wordPart = "?!",
+            listOf(Quote("\"\"\"", lines = true, holes = hole), TripleSingleQuote, Quote("\"", lines = true, holes = hole), SingleQuote), sigils = true, wordPart = "?!",
         )
     },
     // A quote mark in Clojure keeps a form from being run; it opens no string.

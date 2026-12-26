@@ -22,7 +22,6 @@
     <ID>CyclomaticComplexMethod:ChangesCard.kt:@Composable private fun DiffSheet</ID>
     <ID>CyclomaticComplexMethod:ChangesCard.kt:internal fun changeSummary: String</ID>
     <ID>CyclomaticComplexMethod:ChatCode.kt:internal fun languageDisplayName: String</ID>
-    <ID>CyclomaticComplexMethod:ChatCode.kt:internal fun syntaxLanguageFor: SyntaxLanguage?</ID>
     <ID>CyclomaticComplexMethod:ChatExport.kt:ChatExport$fun markdown: String</ID>
     <ID>CyclomaticComplexMethod:ChatExport.kt:ChatExport$internal fun changeSummaryEnglish: String</ID>
     <ID>CyclomaticComplexMethod:ChatPage.kt:ChatPage$fun build: BuiltPage</ID>

@@ -231,7 +231,154 @@ class CodeScannerTest {
         "+++ b/x", "ccccccc", "@@ -1 +1 @@", "bbbbbbbbbbb", "-it's", "ppppp", "+its", "ssss", " same", ".....",
     )
 
+    /** [lines], and then a line that must have the colours it has alone: nothing before it is still open. */
+    private fun checkThenAfter(language: CodeLanguage, after: String, vararg lines: String) =
+        check(language, *lines, after, roles(after, language))
+
+    /** After each of [codes], [after] has the colours it has alone. */
+    private fun checkAfter(language: CodeLanguage, after: String, vararg codes: String) {
+        val alone = roles(after, language)
+        codes.forEach { code -> assertEquals(alone, roles("$code\n$after", language).takeLast(after.length), "$language after $code") }
+    }
+
+    @Test
+    fun `comments among a tag's attributes are comments`() {
+        checkThenAfter(
+            CodeLanguage.TSX, SCRIPT,
+            "const a = <p>",
+            "kkkkk...b.btb",
+            "<Input // don't, or a > b",
+            "bttttt.cccccccccccccccccc",
+            "  a={b} /* it's; <b> */ c",
+            "..abb.b.ccccccccccccccc.a",
+            "/> don't</p>",
+            "bb......bbtb",
+        )
+        checkAfter(CodeLanguage.JAVASCRIPT, SCRIPT, "<button\n  // save, then close\n  onClick={go}\n>Save</button>", "<a b=\"//\" c='/*'>x</a>")
+    }
+
+    @Test
+    fun `a style in Android's resources is no stylesheet, one in an SVG is`() {
+        check(
+            CodeLanguage.XML,
+            "<?xml version='1.0'?>",
+            "mmmmmmmmmmmmmmmmmmmmm",
+            "<resources><style name=\"A\">",
+            "btttttttttbbttttt.aaaabsssb",
+            "<!-- Don't dim -->",
+            "cccccccccccccccccc",
+            "<item name=\"b\">@color/bg</item></style></resources>",
+            "btttt.aaaabsssb.........bbttttbbbtttttbbbtttttttttb",
+        )
+        check(CodeLanguage.XML, "<svg><style>b { color: #fff }</style></svg>", "btttbbtttttb..b.aaaaap.llll.bbbtttttbbbtttb")
+    }
+
+    @Test
+    fun `a type parameter of any length is no tag, and an element whose text starts with a bracket is one`() {
+        checkThenAfter(CodeLanguage.TSX, SCRIPT, "type Setter = <TValue>(value: TValue) => void", "kkkk........b.b......bb.....p.......b.bb.kkkk")
+        checkAfter(
+            CodeLanguage.TSX, SCRIPT,
+            "interface Api {\n  <TData>(url: string): TData\n  <TData>(): TData;\n  <TData>({ url }: Options): TData\n}",
+            "type F = <TValue>(\n  value: TValue,\n) => void",
+            "type F = { on: <TEvent>(event?: TEvent, ...rest: TEvent[]) => void }",
+            "type F = <TValue = unknown>(value: TValue) => void",
+            "const f = <const T,>(x: T) => x",
+            "const a = <Label>(note: optional)</Label>",
+            "const a = <Label>(not needed)</Label>",
+            "const a = <Label>({count})</Label>",
+        )
+        assertEquals(CodeRole.Tag, roleOf("Label", "const a = <Label>(note: optional)</Label>", CodeLanguage.TSX))
+        assertEquals(CodeRole.Tag, roleOf("Label", "const a = <Label>({count})</Label>", CodeLanguage.TSX))
+    }
+
+    @Test
+    fun `less than right after a name that is also a keyword starts no tag`() {
+        checkThenAfter(CodeLanguage.TSX, SCRIPT, "await get<User>('/api')", "kkkkk.kkkb....bbssssssb")
+        checkAfter(CodeLanguage.TSX, SCRIPT, "class A { set<User>(x: User) {} }", "export default function<T>(x: T) {}", "if (from<to) {}", "new Map<string, type<User>>()")
+        assertEquals(CodeRole.Tag, roleOf("div", "return<div>it's</div>", CodeLanguage.JAVASCRIPT))
+    }
+
+    @Test
+    fun `a tag's type arguments belong to the tag`() {
+        checkThenAfter(
+            CodeLanguage.TSX, SCRIPT,
+            "const a = <div>",
+            "kkkkk...b.btttb",
+            "<Table<User> rows={rows} render={r => 'x'} />",
+            "btttttb....b.aaaabb....b.aaaaaabb..bb.sssb.bb",
+            "<p>don't</p></div>",
+            "btb.....bbtbbbtttb",
+        )
+        checkAfter(CodeLanguage.TSX, SCRIPT, "a = <Pick<Map<string, { a: '>' }>, (x: A) => B> b='c'>it's</Pick>", "a = <Pick<\n  User\n>>it's</Pick>")
+    }
+
+    @Test
+    fun `Svelte's blocks end, whatever follows on their line`() {
+        check(
+            CodeLanguage.SVELTE,
+            "<p>{#if user}<b>Hi</b>{:else}don't{/if}</p>",
+            "btbbkkk.....bbtb..bbtbbkkkkkb.....bkkkbbbtb",
+            "<ul>{#each items as i}<li>{i}</li>{/each}</ul><b class=\"x\">{@html a}</b>",
+            "bttbbkkkkk.......kk..bbttbb.bbbttbbkkkkkbbbttbbt.aaaaabsssbbkkkkk..bbbtb",
+        )
+    }
+
+    @Test
+    fun `Perl's documentation starts in the first column`() = check(
+        CodeLanguage.PERL,
+        "my \$total",
+        "kk.......",
+        "    = \$a + 1;",
+        "....b....b.lp",
+        "=pod",
+        "cccc",
+        "it's",
+        "cccc",
+        "=cut",
+        "cccc",
+        "my \$b",
+        "kk...",
+    )
+
+    @Test
+    fun `an apostrophe in a quoted parameter is text, and a case's bracket doesn't end its command`() {
+        checkThenAfter(CodeLanguage.SHELL, "name=\"x\" # it's", "echo \"\${1:-can't}\"", "kkkk.sbblpb.....bs")
+        checkAfter(
+            CodeLanguage.SHELL, "name=\"x\" # it's",
+            "a=\"\${v%'}\"",
+            "a=\"\${v:-\"it's\"}\"",
+            "a=\"\${v:-\$(cut -d '}' \"b\")}\"",
+            "a=\"\$(case \$1 in\n  a) echo \"it's\";;\n  (b) echo 'c';;\nesac)\"",
+            "a=\"\$(echo case)\"",
+            "a=\${v:-'}'}",
+        )
+    }
+
+    @Test
+    fun `a comma in YAML comes before a string only in brackets`() {
+        val after = "key: 'value' # it's"
+        checkThenAfter(CodeLanguage.YAML, after, "- name: Say, 'tis fine", "b.aaaap....p..........")
+        checkAfter(CodeLanguage.YAML, after, "note: Say yes, \"no", "a: >\n  Well, 'tis", "a: really? 'tis - 'twas", "a: b [ c, 'tis", "a: [b, 'c']\nd: e, 'tis")
+        check(CodeLanguage.YAML, "a: [", "ap.b", "  b, 'c', {d: 1, \"e\": 2}]", "...p.sssp.b.p.lp.sssp.lbb")
+    }
+
+    @Test
+    fun `a regex may be an argument without brackets`() {
+        check(CodeLanguage.PERL, "split /\"/, \$line; \$a /2; # '", "......sssp......p.....lp.ccc")
+        checkAfter(CodeLanguage.RUBY, "a = \"b\" # it's", "line.gsub /\"/, ''", "expect(x).to match /it's/", "a / b / 'c'.size", "~/'/", "@a /2")
+        checkAfter(CodeLanguage.COFFEESCRIPT, "a = \"b\" # it's", "s.replace /\"/g, ''")
+        checkAfter(CodeLanguage.ELIXIR, "a = \"b\" # it's", "~r/\"/", "~r{\"}i", "~s(it's \")", "~H\"\"\"\n<a b=\"c\">it's</a>\n\"\"\"", "~D[2026-12-26]", "~w(a ' b)a")
+    }
+
+    @Test
+    fun `MySQL's hash starts a comment`() {
+        check(CodeLanguage.SQL, "# don't run this", "cccccccccccccccc", "#don't", "cccccc", "select a # it's", "kkkkkk...cccccc", "from #temp", "kkkk......")
+    }
+
     private companion object {
+        /** A line whose colours turn around when anything before it is still open. */
+        const val SCRIPT = "const a = 'x' // it's"
+
         /** By [CodeRole]'s order. */
         const val LETTERS = "kslcmpbta"
     }

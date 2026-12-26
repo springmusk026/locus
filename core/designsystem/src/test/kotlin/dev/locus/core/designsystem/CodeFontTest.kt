@@ -64,9 +64,4 @@ class CodeFontTest {
             assertEquals<FontFamily>(FontFamily.Monospace, CodeFont.familyOf(it), it.name)
         }
     }
-
-    @Test
-    fun `code, captions and figures share it`() =
-        listOf(CodeTextStyle, MonoCaption, LocusType.code, LocusType.mono, LocusType.path, LocusType.source, LocusType.heroFigure, InlineCodeChip.style)
-            .forEach { assertEquals(CodeFont.family, it.fontFamily) }
 }

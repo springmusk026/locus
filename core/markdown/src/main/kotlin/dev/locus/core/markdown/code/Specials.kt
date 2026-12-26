@@ -3,10 +3,23 @@ package dev.locus.core.markdown.code
 // The rules a table can't hold ([Special], [WordRule]): regexes, characters and what starts with `#`.
 
 /** `/ab+c/gi` where a value can't stand before it, closed on its line; anything else is a division. */
-internal val RegexLiteral = Special { scanner, frame ->
+internal val RegexLiteral = regex { _, frame -> !frame.afterValue }
+
+/** Also `split /,/, line`, for languages whose calls need no brackets: with a space before the slash and none after it. */
+internal val RegexArgument = regex { scanner, frame -> !frame.afterValue || followsName(scanner) }
+
+private fun followsName(scanner: CodeScanner): Boolean {
+    var start = scanner.at - 1
+    if (scanner.charAt(start) != ' ' || scanner.charAt(scanner.at + 1) in " =") return false
+    val end = start
+    while (start > 0 && scanner.code[start - 1].let { it.isLetterOrDigit() || it in "_?!" }) start--
+    return start < end && scanner.code[start].isLetter() && scanner.charAt(start - 1) !in "$@%"
+}
+
+private fun regex(starts: (CodeScanner, CodeFrame) -> Boolean) = Special { scanner, frame ->
     val at = scanner.at
     val next = scanner.charAt(at + 1)
-    val possible = scanner.code[at] == '/' && !frame.afterValue && at >= scanner.noRegexBefore && next != '/' && next != '*'
+    val possible = scanner.code[at] == '/' && at >= scanner.noRegexBefore && next != '/' && next != '*' && starts(scanner, frame)
     val end = if (possible) regexEnd(scanner) else -1
     if (possible && end < 0) scanner.noRegexBefore = scanner.lineEnd()
     if (end > 0) {

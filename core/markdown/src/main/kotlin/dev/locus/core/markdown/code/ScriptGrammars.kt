@@ -69,7 +69,7 @@ internal val CoffeeScriptGrammar by lazy {
             Quote("\"\"\"", lines = true, holes = HashHole), TripleSingleQuote, Quote("///", lines = true, holes = HashHole),
             Quote("\"", lines = true, holes = HashHole), Quote("'", lines = true), Quote("`", lines = true),
         ),
-        specials = listOf(RegexLiteral),
+        specials = listOf(RegexArgument),
         specialAt = "/",
         wordStart = "$",
         wordPart = "$",
@@ -83,10 +83,10 @@ internal val PerlGrammar by lazy {
                 "not or our package print redo ref require return say sub undef unless until use while xor",
         ),
         // Not `$#list`, a list's last index.
-        comments = listOf(Comment("=", "\n=cut", place = Place.LineStart, unless = '='), Comment("#", place = Place.WordStart)),
+        comments = listOf(Comment("#", place = Place.WordStart)),
         quotes = listOf(Quote("\"", lines = true), Quote("'", lines = true), Quote("`", lines = true)),
-        specials = listOf(heredoc(strict = true), PerlVariable, RegexLiteral),
-        specialAt = "<$/",
+        specials = listOf(PerlPod, heredoc(strict = true), PerlVariable, RegexArgument),
+        specialAt = "=<$/",
         wordRule = PerlQuote,
         wordStart = "$",
     )
@@ -132,9 +132,9 @@ internal val RubyGrammar by lazy {
                 "elsif end ensure extend false for if in include module next nil not or private protected public raise redo require require_relative rescue " +
                 "retry return self super then true undef unless until when while yield",
         ),
-        comments = listOf(Comment("=begin", "\n=end", place = Place.LineStart), Comment("#")),
+        comments = listOf(Comment("=begin", "\n=end", place = Place.FirstColumn), Comment("#")),
         quotes = listOf(Quote("\"", lines = true, holes = HashHole), Quote("'", lines = true), Quote("`", lines = true, holes = HashHole)),
-        specials = listOf(heredoc(strict = true), RegexLiteral, RubyPercent),
+        specials = listOf(heredoc(strict = true), RegexArgument, RubyPercent),
         specialAt = "</%",
         wordPart = "?!",
     )
@@ -144,7 +144,39 @@ private const val SHELL_WORDS = "alias bg bind break builtin caller case cd comm
     "else enable esac eval exec exit export false fc fg fi for function getopts hash help history if in jobs kill let local logout popd printf pushd pwd " +
     "read readonly return select set shift shopt source sudo suspend test then time trap true type ulimit umask unalias unset until wait while"
 
-private val ShellHoles = listOf(Hole("$(", ")"), Hole("\${", "}"))
+private val ShellHoles: List<Hole> = listOf(Hole("$(", ")"), Hole("\${", "}", { ShellParameterGrammar }))
+
+/** `${name:-default}` in double quotes: an apostrophe there is text. */
+private val ShellParameterGrammar: Grammar by lazy {
+    Grammar(
+        quotes = listOf(Quote("\"", lines = true, holes = ShellHoles)),
+        specials = listOf(ShellCommand),
+        specialAt = "$",
+        annotations = false,
+        escapes = true,
+    )
+}
+
+/** `$(…)` in a parameter's default: commands again. */
+private val ShellCommand = Special { scanner, _ ->
+    val command = scanner.sees("$(")
+    if (command) {
+        scanner.take(scanner.at + 2, CodeRole.Mark)
+        scanner.open(CodeFrame(ShellGrammar, ")"))
+    }
+    command
+}
+
+/** In `$(case $x in a) … esac)`, the bracket after the pattern doesn't end the command. */
+private val ShellCase = WordRule { scanner, frame, end ->
+    when (scanner.code.substring(scanner.at, minOf(end, scanner.at + LONGEST_CASE))) {
+        "case" -> if (frame.close == ")" && scanner.before(scanner.at) in "\n;(|&") frame.nesting++
+        "esac" -> if (frame.nesting > 0) frame.nesting--
+    }
+    false
+}
+
+private const val LONGEST_CASE = 5
 
 private fun shell(lines: Boolean) = Grammar(
     keywords = words(SHELL_WORDS),
@@ -152,6 +184,7 @@ private fun shell(lines: Boolean) = Grammar(
     quotes = listOf(Quote("$'", "'", lines = lines), Quote("\"", lines = lines, holes = ShellHoles), Quote("'", lines = lines, escape = Escape.None)),
     specials = listOf(heredoc()),
     specialAt = "<",
+    wordRule = ShellCase,
     annotations = false,
     escapes = true,
     // `--set-default` and `do-release` aren't the shell's words.

@@ -1,6 +1,6 @@
 package dev.locus.core.markdown.code
 
-// Perl's and Ruby's quotes, with a delimiter of the writer's choice.
+// Perl's, Ruby's and Elixir's quotes, with a delimiter of the writer's choice.
 
 /** Perl's own quotes: `qw(a b)`, `m{…}x`, `s/a/b/g`, `tr/a-z/A-Z/`. */
 internal val PerlQuote = WordRule { scanner, frame, end ->
@@ -16,6 +16,13 @@ internal val PerlQuote = WordRule { scanner, frame, end ->
 }
 
 private val PERL_QUOTES = mapOf("q" to 1, "qq" to 1, "qw" to 1, "qr" to 1, "m" to 1, "s" to 2, "tr" to 2, "y" to 2)
+
+/** Perl's documentation, from `=pod` or `=head1` in the first column to `=cut`. */
+internal val PerlPod = Special { scanner, _ ->
+    val pod = scanner.code[scanner.at] == '=' && scanner.allows(Place.FirstColumn) && scanner.charAt(scanner.at + 1).isLetter()
+    if (pod) scanner.take(blockEnd(scanner, scanner.at + 1, "=", "\n=cut", nested = false), CodeRole.Comment)
+    pod
+}
 
 /** Perl's `$"`, `$'` and `$/`: variables, whose quote opens nothing. */
 internal val PerlVariable = Special { scanner, frame ->
@@ -39,6 +46,21 @@ internal val RubyPercent = Special { scanner, frame ->
         scanner.take(end, CodeRole.Text)
     }
     end > 0
+}
+
+/** Elixir's `~r/…/i`, `~w(a b)a` and `~H"""`. */
+internal val ElixirSigil = Special { scanner, frame ->
+    val at = scanner.at
+    val open = scanner.past(at + 1) { scanner.code[it].isLetter() }
+    val named = scanner.code[at] == '~' && open > at + 1
+    val lines = if (named) listOf("\"\"\"", "'''").firstOrNull { scanner.sees(it, open) } else null
+    val end = if (named && lines == null && scanner.charAt(open) in "/|\"'([{<") delimitedEnd(scanner, open, parts = 1, lines = false) else -1
+    if (lines != null) frame.open(scanner, Quote(scanner.code.substring(at, open) + lines, lines, lines = true))
+    if (end > 0) {
+        frame.afterValue = true
+        scanner.take(end, CodeRole.Text)
+    }
+    lines != null || end > 0
 }
 
 /**

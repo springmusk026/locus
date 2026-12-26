@@ -13,9 +13,9 @@ internal object Grammars {
 
     private val pages: Map<CodeLanguage, Lazy<Markup>> = mapOf(
         CodeLanguage.HTML to lazy { Html },
-        CodeLanguage.XML to lazy { Markup(embedded = pageCode { JavaScriptGrammar }) },
+        CodeLanguage.XML to lazy { Markup(embedded = pageCode { JavaScriptGrammar }, embeddedIn = setOf("svg", "html")) },
         CodeLanguage.VUE to lazy { Markup(braces = { TypeScriptGrammar }, embedded = pageCode { TypeScriptGrammar }) },
-        CodeLanguage.SVELTE to lazy { Markup(braces = { TypeScriptGrammar }, embedded = pageCode { TypeScriptGrammar }) },
+        CodeLanguage.SVELTE to lazy { Markup(braces = { TypeScriptGrammar }, embedded = pageCode { TypeScriptGrammar }, blocks = true) },
         CodeLanguage.PHP to lazy { Markup(templates = listOf("<?php", "<?=", "<?").map { Hole(it, "?>", { PhpGrammar }) }, embedded = pageCode { JavaScriptGrammar }) },
         CodeLanguage.ERB to lazy { Markup(templates = listOf("<%=", "<%-", "<%").map { Hole(it, "%>", { RubyGrammar }) }, embedded = pageCode { JavaScriptGrammar }) },
     )

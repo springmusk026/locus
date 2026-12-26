@@ -123,17 +123,29 @@ class PreviewStatesUiTest {
         assertSpinner()
     }
 
+    /** The one colour of [part] in the shown [line]. */
+    private fun colour(line: String, part: String) = compose.onNodeWithText(line).fetchSemanticsNode().config[SemanticsProperties.Text].single().let { text ->
+        val at = text.text.indexOf(part)
+        (at until at + part.length).map { i -> text.spanStyles.lastOrNull { i in it.start until it.end }?.item?.color }.toSet().single()
+    }
+
     /** App.jsx as it was seen on a phone: the `#` of a link made the rest of its line a comment, and every line after it wrong. */
     @Test
     fun `a link's hash doesn't end its string`() {
         val lines = listOf("  { label: 'Features', href: '#features' },", "  { label: 'Pricing', href: '#pricing' },", "<a href=\"#top\" className=\"flex items-center gap-2\">")
         show(Dispatchers.Unconfined, compute = Dispatchers.Unconfined) { CodeViewer(lines.joinToString("\n"), syntaxFor("App.jsx")) }
-        fun colour(line: String, part: String) = compose.onNodeWithText(line).fetchSemanticsNode().config[SemanticsProperties.Text].single().let { text ->
-            val at = text.text.indexOf(part)
-            (at until at + part.length).map { i -> text.spanStyles.lastOrNull { i in it.start until it.end }?.item?.color }.toSet().single()
-        }
         val string = colour(lines[0], "'Features'")
         assertEquals(listOf(string, string, string, string), listOf(colour(lines[0], "'#features'"), colour(lines[1], "'Pricing'"), colour(lines[2], "\"#top\""), colour(lines[2], "\"flex")))
+    }
+
+    /** An image inside a page: the shown line is cut before its string ends, but the string ends all the same. */
+    @Test
+    fun `a line cut for display leaves the colours after it alone`() {
+        val after = "<p class=\"note\">Hello</p>"
+        val image = "<img src=\"data:image/png;base64," + "A".repeat(3_000) + "\">"
+        show(Dispatchers.Unconfined, compute = Dispatchers.Unconfined) { CodeViewer("$after \n$image\n$after", syntaxFor("a.html")) }
+        compose.onNodeWithText(image.take(2_000) + " …").assertExists()
+        for (part in listOf("class", "\"note\"", "Hello")) assertEquals(colour("$after ", part), colour(after, part), part)
     }
 
     @Test

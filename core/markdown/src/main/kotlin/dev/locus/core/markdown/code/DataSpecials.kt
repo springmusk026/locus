@@ -26,6 +26,26 @@ private fun startsLine(scanner: CodeScanner, lists: Boolean): Boolean {
 
 private fun indents(c: Char, lists: Boolean): Boolean = c == ' ' || c == '\t' || lists && c in "-?"
 
+/** A quote after one of [marks], or at the line's start. */
+internal fun after(marks: String): (CodeScanner, CodeFrame) -> Boolean = { scanner, _ -> scanner.before(scanner.at).let { it == '\n' || it in marks } }
+
+/** Whether a YAML value may start at the scanner's position; in `Say, 'tis fine` and `really? 'tis` none does. */
+internal fun startsYamlValue(scanner: CodeScanner, frame: CodeFrame): Boolean {
+    val before = scanner.before(scanner.at)
+    return before == ':' || frame.nesting > 0 && before in "[{," || startsLine(scanner, lists = true)
+}
+
+/** YAML's `[a, b]` and `{a: b}`, which may span lines. A bracket in the middle of a text opens nothing. */
+internal val YamlBracket = Special { scanner, frame ->
+    val c = scanner.code[scanner.at]
+    val opens = c == '[' || c == '{'
+    val closes = c == ']' || c == '}'
+    if (opens && (frame.nesting > 0 || startsYamlValue(scanner, frame))) frame.nesting++
+    if (closes && frame.nesting > 0) frame.nesting--
+    if (opens || closes) scanner.take(scanner.at + 1, CodeRole.Mark)
+    opens || closes
+}
+
 /** TOML's and an INI file's `[section]`, which start their line. */
 internal val Section = Special { scanner, _ ->
     val at = scanner.at

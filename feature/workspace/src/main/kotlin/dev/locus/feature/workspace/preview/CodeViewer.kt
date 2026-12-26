@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -62,10 +63,22 @@ private const val MAX_LINE_CHARS = 2_000
  */
 private const val MAX_HIGHLIGHT_CHARS = 2_000_000
 
-/** The text as displayed: tabs expanded, overlong lines cut, and where each line starts. */
+/**
+ * The text with its tabs expanded, and where the shown part of each line starts and ends. An overlong line is cut only
+ * where it's shown: its colours come from the whole text, where a string that starts in it still has its end.
+ */
 private class CodeModel(val text: String, val lineStarts: IntArray, val lineEnds: IntArray, val widestColumns: Int, val cutLines: Int) {
     val lineCount get() = lineStarts.size
+
+    private fun isCut(line: Int) = lineEnds[line] < text.length && text[lineEnds[line]] != '\n'
+
+    fun line(i: Int, spans: CodeSpans?, styles: List<SpanStyle>): AnnotatedString {
+        val shown = spans?.styled(text, lineStarts[i], lineEnds[i], styles) ?: AnnotatedString(text.substring(lineStarts[i], lineEnds[i]))
+        return if (isCut(i)) shown + AnnotatedString(CUT_MARK) else shown
+    }
 }
+
+private const val CUT_MARK = " …"
 
 private fun prepare(source: String): CodeModel {
     val out = StringBuilder(source.length + 64)
@@ -74,18 +87,16 @@ private fun prepare(source: String): CodeModel {
     var widest = 0
     var cut = 0
     source.removePrefix("\uFEFF").lineSequence().forEach { raw ->
-        var line = raw.removeSuffix("\r").replace("\t", "    ")
-        if (line.length > MAX_LINE_CHARS) {
-            line = line.substring(0, MAX_LINE_CHARS) + " …"
-            cut++
-        }
+        val line = raw.removeSuffix("\r").replace("\t", "    ")
+        val shown = minOf(line.length, MAX_LINE_CHARS)
+        if (shown < line.length) cut++
         if (starts.isNotEmpty()) out.append('\n')
         starts += out.length
         out.append(line)
-        ends += out.length
+        ends += starts.last() + shown
         // Wide (CJK, emoji) characters take about two monospace cells.
-        var columns = 0
-        for (c in line) columns += if (c.code >= 0x2E80) 2 else 1
+        var columns = if (shown < line.length) CUT_MARK.length else 0
+        for (i in 0 until shown) columns += if (line[i].code >= 0x2E80) 2 else 1
         if (columns > widest) widest = columns
     }
     // A trailing newline is not an extra empty line worth numbering.
@@ -160,9 +171,7 @@ internal fun CodeViewer(text: String, syntax: CodeLanguage?, modifier: Modifier 
         ) {
             if (allNotices.isNotEmpty()) item(key = "notice") { InLayout(layout) { NoticeBanner(allNotices) } }
             items(m.lineCount, key = { it }) { i ->
-                val start = m.lineStarts[i]
-                val end = m.lineEnds[i]
-                val line = remember(m, spans, styles) { spans?.styled(m.text, start, end, styles) ?: AnnotatedString(m.text.substring(start, end)) }
+                val line = remember(m, spans, styles) { m.line(i, spans, styles) }
                 Row(Modifier.fillMaxWidth().marked(markLine == i + 1, markColor)) {
                     Text(
                         (i + 1).toString(),

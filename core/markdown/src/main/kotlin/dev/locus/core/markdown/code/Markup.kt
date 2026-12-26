@@ -3,13 +3,16 @@ package dev.locus.core.markdown.code
 /**
  * How tags work in a language. [braces] opens code of that grammar in the text and among a tag's attributes (JSX,
  * Svelte, Vue's `{{ }}`). [templates] is code of another language, anywhere (`<?php … ?>`). [embedded] are the tags whose
- * content is code.
+ * content is code; with [embeddedIn], only in a page whose first tag is one of these (`<style>` in Android's resources is
+ * no stylesheet). [blocks]: Svelte's `{#if …}` and `{/if}`.
  */
 internal class Markup(
     val jsx: Boolean = false,
     val braces: (() -> Grammar)? = null,
     val templates: List<Hole> = emptyList(),
     val embedded: Map<String, () -> Grammar> = emptyMap(),
+    val embeddedIn: Set<String>? = null,
+    val blocks: Boolean = false,
 ) {
     /** An attribute's value: no escapes, and it may span lines. */
     val values: List<Quote> = listOf("\"", "'").map { Quote(it, lines = true, escape = Escape.None, holes = templates) }
@@ -22,11 +25,14 @@ internal class Markup(
 internal class TextFrame(val markup: Markup, private val grammar: Grammar) : Frame() {
     private var depth = 0
 
+    /** The first tag's name. */
+    private var root: String? = null
+
     override fun step(scanner: CodeScanner) {
         val c = scanner.code[scanner.at]
         when {
             c == '<' -> if (!template(scanner) && !declaration(scanner) && !tag(scanner)) scanner.at++
-            c == '{' && markup.braces != null -> openBraces(scanner, markup.braces)
+            c == '{' && markup.braces != null -> openBraces(scanner, markup.braces, markup.blocks)
             c == '&' -> entity(scanner)
             else -> while (scanner.at < scanner.limit && scanner.code[scanner.at] !in "<{&") scanner.at++
         }
@@ -64,9 +70,10 @@ internal class TextFrame(val markup: Markup, private val grammar: Grammar) : Fra
         if (!named) return false
         scanner.take(name, CodeRole.Mark)
         val end = nameEnd(scanner, name)
-        val word = scanner.code.substring(name, end)
+        val word = scanner.code.substring(name, end).lowercase()
+        if (root == null) root = word
         scanner.take(end, CodeRole.Tag)
-        scanner.open(TagFrame(this, grammar, word.lowercase(), closing))
+        scanner.open(TagFrame(this, grammar, word, closing, nameEnd = end))
         return true
     }
 
@@ -83,7 +90,7 @@ internal class TextFrame(val markup: Markup, private val grammar: Grammar) : Fra
             if (closing) depth-- else if (!empty) depth++
             if (depth <= 0) scanner.close()
         } else if (!closing && !empty) {
-            markup.embedded[name]?.let { scanner.embed(closingTag(scanner, name), it()) }
+            markup.embedded[name]?.takeIf { markup.embeddedIn == null || root in markup.embeddedIn }?.let { scanner.embed(closingTag(scanner, name), it()) }
         }
     }
 
@@ -97,8 +104,10 @@ internal class TextFrame(val markup: Markup, private val grammar: Grammar) : Fra
     }
 }
 
-private fun openBraces(scanner: CodeScanner, grammar: () -> Grammar) {
+private fun openBraces(scanner: CodeScanner, grammar: () -> Grammar, blocks: Boolean) {
     scanner.take(scanner.at + 1, CodeRole.Mark)
+    // The block's word too: the slash of `{/if}` is no regex's.
+    if (blocks && scanner.charAt(scanner.at) in "#/:@") scanner.take(scanner.past(scanner.at + 1) { scanner.code[it].isLetter() }, CodeRole.Keyword)
     scanner.open(CodeFrame(grammar(), "}"))
 }
 
@@ -116,8 +125,14 @@ private fun nameEnd(scanner: CodeScanner, from: Int): Int {
     return i
 }
 
-/** Inside `<a href="#top" …>`, after its name. */
-internal class TagFrame(private val text: TextFrame, private val grammar: Grammar, private val name: String, private val closing: Boolean) : Frame() {
+/** Inside `<a href="#top" …>`, after its name, which ends at [nameEnd]. */
+internal class TagFrame(
+    private val text: TextFrame,
+    private val grammar: Grammar,
+    private val name: String,
+    private val closing: Boolean,
+    private val nameEnd: Int,
+) : Frame() {
     /** After an attribute's `=`. */
     private var value = false
 
@@ -127,9 +142,9 @@ internal class TagFrame(private val text: TextFrame, private val grammar: Gramma
         when {
             c <= ' ' -> scanner.at++
             c == '>' -> finish(scanner, empty = false)
-            c == '/' && scanner.charAt(scanner.at + 1) == '>' -> finish(scanner, empty = true)
+            c == '/' -> slash(scanner)
             c == '"' || c == '\'' -> quoted(scanner, markup.values.first { it.open[0] == c })
-            c == '{' && markup.braces != null -> openBraces(scanner, markup.braces)
+            c == '{' && markup.braces != null -> openBraces(scanner, markup.braces, markup.blocks)
             c == '<' -> lessThan(scanner)
             markup.jsx && c in ";(),&|" -> abandon(scanner)
             else -> attribute(scanner, c)
@@ -148,9 +163,29 @@ internal class TagFrame(private val text: TextFrame, private val grammar: Gramma
         scanner.take(scanner.at + 1, quote.role)
     }
 
-    /** A template's code in the tag (`<a <?= $b ?>>`), or the next tag. */
+    /** The end of an empty tag, or a comment: JSX has those of its code among a tag's attributes. */
+    private fun slash(scanner: CodeScanner) {
+        val comment = if (text.markup.jsx) SlashComments.firstOrNull { scanner.sees(it.open) } else null
+        when {
+            scanner.sees("/>") -> finish(scanner, empty = true)
+            comment == null || !scanner.comment(comment, close = null) -> attribute(scanner, '/')
+        }
+    }
+
+    /**
+     * JSX: the types of `<Table<User> rows={…}>`, up to the bracket that closes them. Elsewhere a template's code in the
+     * tag (`<a <?= $b ?>>`). Or the next tag.
+     */
     private fun lessThan(scanner: CodeScanner) {
-        if (!text.markup.jsx && text.markup.templates.any { scanner.sees(it.open) }) text.step(scanner) else abandon(scanner)
+        val jsx = text.markup.jsx
+        when {
+            jsx && !closing && scanner.at == nameEnd -> {
+                scanner.take(scanner.at + 1, CodeRole.Mark)
+                scanner.open(CodeFrame(grammar, ">"))
+            }
+            !jsx && text.markup.templates.any { scanner.sees(it.open) } -> text.step(scanner)
+            else -> abandon(scanner)
+        }
     }
 
     /** What can't stand in a tag: this one was never closed, or was a type in angle brackets. */
@@ -171,6 +206,7 @@ internal class TagFrame(private val text: TextFrame, private val grammar: Gramma
 /** JSX: a tag where a value could start. The element is a value too, once closed. */
 internal fun jsx(markup: () -> Markup, generics: Boolean) = Special { scanner, frame ->
     val next = scanner.charAt(scanner.at + 1)
+    if (scanner.code[scanner.at] == '<' && !frame.afterValue && namedAsKeyword(scanner, frame.grammar)) frame.afterValue = true
     val element = scanner.code[scanner.at] == '<' && !frame.afterValue && (next.isLetter() || next == '>') && !(generics && generic(scanner))
     if (element) {
         frame.afterValue = true
@@ -179,11 +215,34 @@ internal fun jsx(markup: () -> Markup, generics: Boolean) = Special { scanner, f
     element
 }
 
-/** TypeScript's `<T,>(x: T) => x`, `<T extends Key>(…)` and `<T>(…)`: a function's type parameters, not an element. */
-private fun generic(scanner: CodeScanner): Boolean {
-    val end = nameEnd(scanner, scanner.at + 1)
-    return scanner.charAt(end) == ',' || scanner.sees(" extends ", end) || scanner.sees(">(", end) && end - scanner.at <= LONGEST_PARAMETER && scanner.code[scanner.at + 1].isUpperCase()
+/** In `get<User>(…)` and `from<to`, a keyword right before the bracket is a name, unless a value can follow it (`return<b>`). */
+private fun namedAsKeyword(scanner: CodeScanner, grammar: Grammar): Boolean {
+    var start = scanner.at
+    while (start > 0 && grammar.inWord(scanner.code[start - 1])) start--
+    return start < scanner.at && scanner.code.substring(start, scanner.at) !in BEFORE_VALUE
 }
 
-/** `<T1`: a longer name before `>(` is an element's. */
-private const val LONGEST_PARAMETER = 3
+private val BEFORE_VALUE = words("return yield await default case do else in of typeof void throw delete")
+
+/** TypeScript's `<T,>(x: T) => x`, `<T extends Key>(…)`, `<T = Key>(…)` and `<T>(…)`: a function's type parameters, not an element. */
+private fun generic(scanner: CodeScanner): Boolean {
+    val name = scanner.at + 1
+    val end = nameEnd(scanner, name)
+    return scanner.charAt(end) == ',' || scanner.sees(" extends ", end) || scanner.sees(" = ", end) || scanner.sees("const ", name) ||
+        scanner.sees(">(", end) && scanner.code[name].isUpperCase() && (end == name + 1 || startsParameters(scanner, end + 2)) && !closesOnLine(scanner, name, end)
+}
+
+/** Whether what stands from [from] on, after a bracket, looks like a function's parameters: `x: T`, `x?: T`, `...rest`, `{ url }`, none, or a line break. */
+private fun startsParameters(scanner: CodeScanner, from: Int): Boolean {
+    val end = scanner.past(from) { scanner.code[it].isLetterOrDigit() || scanner.code[it] in "_$" }
+    val next = scanner.charAt(end)
+    return if (end == from) next in ")\r\n.{[" else next == ':' || next == '?' && scanner.charAt(end + 1) == ':'
+}
+
+/** Whether the element whose name stands from [name] until [end] is closed soon and on its line: then it's an element, whatever its text looks like. */
+private fun closesOnLine(scanner: CodeScanner, name: Int, end: Int): Boolean {
+    val until = minOf(end + CLOSED_WITHIN, scanner.lineEnd(), scanner.limit)
+    return scanner.find("</" + scanner.code.substring(name, end) + ">", end, until) < until
+}
+
+private const val CLOSED_WITHIN = 200

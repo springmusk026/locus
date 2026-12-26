@@ -9,6 +9,9 @@ internal enum class Place {
 
     /** With only spaces before it on its line. */
     LineStart,
+
+    /** With nothing before it on its line. */
+    FirstColumn,
 }
 
 /** A comment from [open] to [close], or to the end of the line when that is null. [unless]: a character after [open] that makes it something else. */
@@ -82,8 +85,8 @@ internal class Grammar(
     val quotes: List<Quote> = emptyList(),
     /** Strings that a word before the quote makes special: Python's `f"…"`. */
     val prefixed: Map<String, List<Quote>> = emptyMap(),
-    /** Quotes open a string only after one of these (or at the line's start), for text that is mostly prose: YAML. */
-    val quoteAfter: String? = null,
+    /** Whether a quote at the scanner's position opens a string, for text that is mostly prose: YAML. Null for always. */
+    val quoteStarts: ((CodeScanner, CodeFrame) -> Boolean)? = null,
     /** Tried in order before comments and quotes, at the characters in [specialAt]. */
     val specials: List<Special> = emptyList(),
     specialAt: String = "",

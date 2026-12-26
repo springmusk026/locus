@@ -34,7 +34,9 @@ internal val YamlGrammar by lazy {
         keywords = words("true false null yes no on off True False Null Yes No On Off TRUE FALSE NULL"),
         comments = listOf(Comment("#", place = Place.WordStart)),
         quotes = listOf(Quote("\"", lines = true), Quote("'", lines = true, escape = Escape.Doubled)),
-        quoteAfter = ":-[{,?",
+        quoteStarts = ::startsYamlValue,
+        specials = listOf(YamlBracket),
+        specialAt = "[]{}",
         wordRule = keys(":", spaced = true, lists = true),
         annotations = false,
         wordPart = "-",
@@ -67,7 +69,7 @@ internal val IniGrammar by lazy {
         ignoreCase = true,
         comments = listOf(Comment("#", place = Place.WordStart), Comment(";", place = Place.WordStart), Comment("!", place = Place.LineStart)),
         quotes = SettingsQuotes,
-        quoteAfter = "=:,",
+        quoteStarts = after("=:,"),
         specials = listOf(Section),
         specialAt = "[",
         wordRule = keys("=:"),
@@ -83,7 +85,7 @@ internal val EnvGrammar by lazy {
         keywords = words("export true false"),
         comments = listOf(Comment("#", place = Place.WordStart)),
         quotes = listOf(Quote("\"", holes = DollarHole), Quote("'", escape = Escape.None)),
-        quoteAfter = "=",
+        quoteStarts = after("="),
         wordRule = keys("="),
         annotations = false,
         punctuation = "",
@@ -103,7 +105,7 @@ internal val HclGrammar by lazy {
     )
 }
 
-/** SQL's `--`; a string holds a quote by doubling it. `$$` bodies are read as the SQL they hold. */
+/** SQL's `--`, and MySQL's `#`, told from a name (`#temp`) and an operator (`#>`) by where it stands; a string holds a quote by doubling it. `$$` bodies are read as the SQL they hold. */
 internal val SqlGrammar by lazy {
     Grammar(
         keywords = words(
@@ -116,7 +118,7 @@ internal val SqlGrammar by lazy {
                 "varchar view when where while window with without",
         ),
         ignoreCase = true,
-        comments = listOf(Comment("--"), Comment("/*", "*/", nested = true)),
+        comments = listOf(Comment("--"), Comment("/*", "*/", nested = true), Comment("#", place = Place.FirstColumn), Comment("# ", place = Place.WordStart)),
         quotes = listOf("'", "\"", "`").map { Quote(it, lines = it == "'", escape = Escape.Sql) },
         wordPart = "$",
     )

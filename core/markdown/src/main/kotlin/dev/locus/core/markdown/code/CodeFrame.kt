@@ -1,13 +1,13 @@
 package dev.locus.core.markdown.code
 
 /**
- * Code in [grammar]: a whole file, or a part that ends at [close] (`}` for the code in a template literal, `?>` for PHP
- * in a page).
+ * Code in [grammar]: a whole file, or a part that ends at [close] (`}` for the code in a template literal, `>` for a tag's
+ * type arguments, `?>` for PHP in a page).
  */
 internal class CodeFrame(val grammar: Grammar, val close: String? = null) : Frame() {
     /** What [close]'s bracket pairs with, so that `${ {a: 1} }` ends at the right one. A file counts its braces. */
-    private val opener: Char = if (close == ")") '(' else '{'
-    private val closer: Char = if (close == ")") ')' else '}'
+    private val opener: Char = if (close == ")") '(' else if (close == ">") '<' else '{'
+    private val closer: Char = if (close == ")" || close == ">") close[0] else '}'
 
     /** The brackets open at this point. */
     var depth = 0
@@ -19,6 +19,9 @@ internal class CodeFrame(val grammar: Grammar, val close: String? = null) : Fram
     /** After a `:` and before the `;` or brace that ends it: a CSS value. */
     var afterColon = false
         private set
+
+    /** What a language's own rules have open here and [depth] doesn't count: YAML's brackets, a shell's `case`. */
+    var nesting = 0
 
     /** Bodies of the heredocs opened on this line, by their closing words. They start on the next. */
     val heredocs = ArrayDeque<String>()
@@ -44,20 +47,21 @@ internal class CodeFrame(val grammar: Grammar, val close: String? = null) : Fram
     /** At this code's own end: takes it. */
     private fun closes(scanner: CodeScanner, c: Char): Boolean {
         // A bracket ends it only once those opened in it are closed; `?>` always does.
-        val end = close?.takeIf { depth == 0 || it.length > 1 }
+        val end = close?.takeIf { depth == 0 && nesting == 0 && !isArrow(scanner, c) || it.length > 1 }
         if (end == null || c != end[0] || !scanner.sees(end)) return false
         scanner.take(scanner.at + end.length, if (end.length == 1) CodeRole.Mark else CodeRole.Metadata)
         return true
     }
 
+    /** The `>` of `=>`. */
+    private fun isArrow(scanner: CodeScanner, c: Char): Boolean = c == '>' && scanner.charAt(scanner.at - 1) == '='
+
     private fun opens(scanner: CodeScanner): Boolean =
-        grammar.specials.any { it.tries(scanner, this) } || grammar.comments.any { scanner.comment(this, it) } || quoted(scanner, grammar.quotes)
+        grammar.specials.any { it.tries(scanner, this) } || grammar.comments.any { scanner.comment(it, close) } || quoted(scanner, grammar.quotes)
 
     /** Opens the first of [quotes] that starts here. */
     private fun quoted(scanner: CodeScanner, quotes: List<Quote>): Boolean {
-        val after = grammar.quoteAfter
-        val quote = quotes.firstOrNull { scanner.sees(it.open) }
-            ?.takeIf { after == null || scanner.before(scanner.at).let { before -> before == '\n' || before in after } }
+        val quote = quotes.firstOrNull { scanner.sees(it.open) }?.takeIf { grammar.quoteStarts?.invoke(scanner, this) != false }
         if (quote != null) open(scanner, quote)
         return quote != null
     }
@@ -103,7 +107,7 @@ internal class CodeFrame(val grammar: Grammar, val close: String? = null) : Fram
     private fun mark(scanner: CodeScanner, c: Char) {
         when (c) {
             opener -> depth++
-            closer -> if (depth > 0) depth--
+            closer -> if (depth > 0 && !isArrow(scanner, c)) depth--
         }
         afterColon = if (c == ':') true else afterColon && c != ';' && c != '{' && c != '}'
         afterValue = c == ')' || c == ']' || c == '}' || c > '~'
@@ -137,12 +141,13 @@ internal inline fun CodeScanner.past(from: Int, test: (Int) -> Boolean): Int {
     return i
 }
 
-private fun CodeScanner.comment(frame: CodeFrame, rule: Comment): Boolean {
+/** Takes the comment [rule] describes, if it starts here, in code that ends at [close]. */
+internal fun CodeScanner.comment(rule: Comment, close: String?): Boolean {
     val body = at + rule.open.length
     // A line comment in a string's code would take the string's end with it; there `#` is a format (f"{n:#x}").
     val starts = sees(rule.open, ignoreCase = rule.ignoreCase) && (rule.unless == null || charAt(body) != rule.unless) &&
         allows(rule.place) && (rule.close != null || !inLine)
-    if (starts) take(if (rule.close == null) lineCommentEnd(frame.close) else blockEnd(this, body, rule.open, rule.close, rule.nested), CodeRole.Comment)
+    if (starts) take(if (rule.close == null) lineCommentEnd(close) else blockEnd(this, body, rule.open, rule.close, rule.nested), CodeRole.Comment)
     return starts
 }
 
@@ -176,6 +181,7 @@ internal fun CodeScanner.allows(place: Place): Boolean = when (place) {
     Place.Anywhere -> true
     Place.WordStart -> at == 0 || code[at - 1].let { it <= ' ' || it in ";|&()" }
     Place.LineStart -> before(at) == '\n'
+    Place.FirstColumn -> at == 0 || code[at - 1] == '\n'
 }
 
 /** Where the comment whose text starts at [from] ends, its [close] included; the scanner's limit when it isn't closed. */
