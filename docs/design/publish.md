@@ -26,7 +26,7 @@ The sheet then walks through:
 3. **Confirm**: "Public page: anyone with the link can see it", the host, the address (new or the one being updated), what is published, and the size. **Publish**. In a locked chat Android's own prompt asks first, every time.
 4. **Publishing** (a spinner), then **Done**: the address, **Copy link**, **Share**, **Open**, and "a new address can take a minute to start answering". Or **Couldn't publish**: the host's message (with "Open Integrations" when it names that page) or a generic one, and **Try again** back to Confirm. While it publishes the sheet stays open, and the deploy runs in the app, not the sheet: it ends and is recorded even when the screen goes.
 
-A published page opens a small sheet: its address, Copy, Share, Open, **Unpublish** (asks first, critical) and **Remove from list** (only forgets it here). A page is listed from the moment its site is made; until its publish ends it reads "not finished" and its sheet says that it may or may not be online. Try again, or publishing the same thing again, finishes it on the same site instead of making another. If unpublishing fails, the sheet says how to remove it on the provider's site.
+A published page opens a small sheet: its address, Copy, Share, Open, **Unpublish** (asks first, critical) and **Remove from list** (only forgets it here). A page is listed from the moment its site is made; until its publish ends (also while it still runs, or when Locus was closed during it) it reads "not finished" and its sheet says that it may or may not be online. Try again, or publishing the same thing again, finishes it on the same site instead of making another. If unpublishing fails, the sheet says how to remove it on the provider's site.
 
 ## Decisions
 

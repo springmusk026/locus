@@ -124,6 +124,18 @@ class AgentChatReleaseTest {
         assertEquals(0, testScheduler.currentTime / START_LIMIT_MS)
     }
 
+    @Test
+    fun `a session with files to name that couldn't go stays until the chat has said so`() = runTest {
+        val g = graph()
+        val session = g.answered()
+        val refused = AttachResult.Failed("notes.pdf", AttachRefusal.NO_ROUTE)
+        session.sends.leftOut.value = listOf(refused)
+        g.externalAgents.left(session.chatId)
+        wait(ExternalAgents.RELEASE_AFTER * 2)
+        assertSame(session, g.externalAgents.open(session.chatId))
+        assertEquals(listOf(refused), session.sends.leftOut.value)
+    }
+
     private companion object {
         const val START_LIMIT_MS = 180_000L
     }

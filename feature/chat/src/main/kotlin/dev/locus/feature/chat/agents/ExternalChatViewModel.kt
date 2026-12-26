@@ -261,7 +261,7 @@ class ExternalChatViewModel @AssistedInject constructor(
      * Runs [work] in order with [s]'s sends: each one's files go before its prompt, and a second Send never overtakes
      * or vanishes. It ends whether or not the chat is still on screen ([dev.locus.core.data.acp.SendGate]).
      */
-    private fun inOrder(s: ExternalAgentSession, work: suspend () -> Unit) = s.sends.offer { withContext(Dispatchers.Main.immediate) { work() } }
+    private fun inOrder(s: ExternalAgentSession, files: Boolean = false, work: suspend () -> Unit) = s.sends.offer(files) { withContext(Dispatchers.Main.immediate) { work() } }
 
     /**
      * Sends [text] and the files waiting; while the agent works it waits in the queue for the turn to end. The files
@@ -275,7 +275,7 @@ class ExternalChatViewModel @AssistedInject constructor(
         // Plain Markdown with the quotes; only the user's own words (comments and the box) are searched for `@` files.
         val message = dev.locus.core.agent.QuoteWords.markdown(quotes, text)
         val words = dev.locus.core.agent.QuoteWords.userWords(quotes, text)
-        inOrder(s) {
+        inOrder(s, files = files.isNotEmpty()) {
             val where = s.where
             // The agent's capabilities as they are when this send's turn comes (it may have started meanwhile).
             val agent = s.state.value.agent

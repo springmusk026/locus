@@ -307,6 +307,26 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun `words given back to a chat offer no Undo of the move before them`() = runTest {
+        val f = moveFixture()
+        val drafts = f.drafts
+        val here = f.graph.conversations.create(quiet.defaultProviderId).id
+        val there = f.graph.conversations.create(quiet.defaultProviderId).id
+        drafts.set(here, "moved")
+        val source = f.vm(here)
+        val target = f.vm(there)
+        source.moveDraft("moved", there)
+        target.draftUndoShown(target.draftUndo.first { it != null }!!)
+        target.draftEventDone(target.draftEvent.first { it != null }!!)
+        assertNotNull(drafts.moves.undoRecord(there))
+        // A reply from the chat's notification that wasn't sent.
+        drafts.add(there, "Ship it")
+        assertEquals(DraftEvent.Arrived("Ship it"), target.draftEvent.first { it != null })
+        runCurrent()
+        assertNull(target.draftUndo.value)
+    }
+
+    @Test
     fun `effort, plan mode and switched-off tools are saved on the chat`() = runTest {
         val f = fixture()
         f.vm.setEffort(Effort.LOW)

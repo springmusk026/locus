@@ -1781,7 +1781,7 @@
     <string name="chat_publish_this_page">此网页</string>
     <string name="chat_publish_update">更新 %1$s</string>
     <string name="chat_publish_update_note">地址不变，内容更新。</string>
-    <string name="chat_publish_update_unfinished_note">完成上次未结束的发布。</string>
+    <string name="chat_publish_update_unfinished_note">完成尚未结束的发布。</string>
     <string name="chat_publish_new">发布为新网页</string>
     <string name="chat_publish_new_note">使用新地址。之前的网页会一直在线，直到你取消发布。</string>
     <string name="chat_publish_contents">网页内容</string>
@@ -1824,7 +1824,7 @@
     <string name="chat_publish_pages">已发布的网页</string>
     <string name="chat_publish_page_meta">%1$s · %2$s</string>
     <string name="chat_publish_page_meta_unfinished">%1$s · %2$s · 未完成</string>
-    <string name="chat_publish_unfinished_note">这次发布没有完成，网页可能在线，也可能不在线。再次发布同一内容即可完成，或者取消发布。</string>
+    <string name="chat_publish_unfinished_note">这次发布尚未完成，网页可能在线，也可能不在线。再次发布同一内容即可完成，或者取消发布。</string>
     <string name="chat_publish_unpublish">取消发布</string>
     <string name="chat_publish_unpublish_title">取消发布此网页？</string>
     <string name="chat_publish_unpublish_netlify">Locus 会删除为此网页创建的 Netlify 站点。%1$s 将无法访问。</string>
@@ -2213,7 +2213,7 @@
     <string name="external_notice_new_session">已在新会话中重新连接：智能体不记得上面的消息</string>
     <string name="external_notice_ended">智能体已停止</string>
     <string name="external_notice_ended_detail">智能体已停止（%1$s）</string>
-    <string name="external_switch_failed">无法与该代理开始对话。请重试。</string>
+    <string name="external_switch_failed">无法与该智能体开始对话。请重试。</string>
     <string name="external_notice_failed">消息发送失败</string>
     <string name="external_notice_failed_detail">消息发送失败：%1$s</string>
     <string name="external_permission_title">%1$s 请求</string>

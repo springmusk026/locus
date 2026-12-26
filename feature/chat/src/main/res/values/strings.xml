@@ -1941,7 +1941,7 @@
     <string name="chat_publish_this_page">This page</string>
     <string name="chat_publish_update">Update %1$s</string>
     <string name="chat_publish_update_note">Same address, new content.</string>
-    <string name="chat_publish_update_unfinished_note">Finishes the publish that didn\'t end.</string>
+    <string name="chat_publish_update_unfinished_note">Finishes the publish that hasn\'t ended.</string>
     <string name="chat_publish_new">Publish a new page</string>
     <string name="chat_publish_new_note">A new address. The earlier page stays online until you unpublish it.</string>
     <string name="chat_publish_contents">What goes on the page</string>
@@ -1984,7 +1984,7 @@
     <string name="chat_publish_pages">Published pages</string>
     <string name="chat_publish_page_meta">%1$s · %2$s</string>
     <string name="chat_publish_page_meta_unfinished">%1$s · %2$s · not finished</string>
-    <string name="chat_publish_unfinished_note">This publish didn\'t finish, so the page may or may not be online. Publish the same thing again to finish it, or unpublish it.</string>
+    <string name="chat_publish_unfinished_note">This publish hasn\'t finished, so the page may or may not be online. Publish the same thing again to finish it, or unpublish it.</string>
     <string name="chat_publish_unpublish">Unpublish</string>
     <string name="chat_publish_unpublish_title">Unpublish this page?</string>
     <string name="chat_publish_unpublish_netlify">Locus deletes the Netlify site it made for this page. %1$s stops working.</string>

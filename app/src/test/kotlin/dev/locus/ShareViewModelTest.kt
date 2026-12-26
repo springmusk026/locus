@@ -350,4 +350,16 @@ class ShareViewModelTest {
             host.clear()
         }
     }
+
+    @Test
+    fun `a share handled again because Locus was stopped before it was marked as done is in the box once`() {
+        val drafts = dev.locus.core.data.repository.ChatDrafts(dir = null)
+        drafts.set("c", "Half a thought ")
+        assertEquals("Half a thought\n\na link", drafts.append("c", "a link"))
+        assertEquals("Half a thought\n\na link", drafts.append("c", "a link"))
+        assertEquals("Half a thought\n\na link\n\nanother", drafts.append("c", "another"))
+        assertEquals("a link", drafts.append("empty", "a link"))
+        assertEquals("a link", drafts.append("empty", "a link"))
+        assertEquals("a link", drafts.get("empty"))
+    }
 }

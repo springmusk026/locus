@@ -38,4 +38,42 @@ class SendGateTest {
         assertFalse(gate.busy)
         assertEquals(listOf("next"), sent)
     }
+
+    @Test
+    fun `Locus is held from Send until the agent is done with a message with files, once each`() = runTest {
+        val held = mutableListOf<Boolean>()
+        val done = CompletableDeferred<Unit>()
+        val gate = SendGate(backgroundScope, { held += it }) { done.await() }
+        gate.offer { }
+        testScheduler.runCurrent()
+        assertEquals(emptyList(), held, "nothing to copy")
+        val upload = CompletableDeferred<Unit>()
+        gate.offer(files = true) { upload.await() }
+        assertEquals(listOf(true), held)
+        upload.complete(Unit)
+        testScheduler.runCurrent()
+        assertFalse(gate.busy)
+        assertEquals(listOf(true), held, "the turn it started still runs")
+        done.complete(Unit)
+        testScheduler.runCurrent()
+        assertEquals(listOf(true, false), held)
+    }
+
+    @Test
+    fun `stopped, nothing goes any more and nothing is held`() = runTest {
+        val held = mutableListOf<Boolean>()
+        val gate = SendGate(backgroundScope, { held += it })
+        val upload = CompletableDeferred<Unit>()
+        val sent = mutableListOf<String>()
+        gate.offer(files = true) { upload.await(); sent += "first" }
+        gate.offer { sent += "second" }
+        testScheduler.runCurrent()
+        gate.stop()
+        upload.complete(Unit)
+        gate.offer { sent += "third" }
+        testScheduler.runCurrent()
+        assertEquals(emptyList(), sent)
+        assertFalse(gate.busy)
+        assertEquals(listOf(true, false), held)
+    }
 }

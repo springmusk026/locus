@@ -64,5 +64,41 @@ class PlainMarkdownTest {
     @Test
     fun `a reply of only a picture has no words`() {
         assertEquals("", plain("![](chart.png)"))
+        assertEquals("", plain("![](data:image/png;base64,${"iVBOR".repeat(20_000)})"))
+        // Without an end, as in a reply cut short.
+        assertEquals("", plain("![](data:image/png;base64,${"iVBOR".repeat(20_000)}"))
+    }
+
+    @Test
+    fun `a picture inside the reply is its description, and what follows it stays`() {
+        val picture = "![The chart](data:image/png;base64,${"iVBOR".repeat(20_000)}"
+        assertEquals("The chart shows May.", plain("$picture) shows May."))
+        assertEquals("The chart…", plain(picture))
+    }
+
+    @Test
+    fun `text of exactly the limit says when more was left out`() {
+        assertEquals("one two", plain("one two\n\n", max = 7))
+        assertEquals("one tw…", plain("one two\n\nthree", max = 7))
+    }
+
+    @Test
+    fun `tags go in capitals too, and types in capitals stay`() {
+        assertEquals("one two", plain("one<BR/> <STRONG CLASS=\"x\">two</STRONG>"))
+        assertEquals("Box<A>, List<Table>", plain("Box<A>, List<Table><details open><video controls=\"1\" src=a.mp4>"))
+    }
+
+    @Test
+    fun `a very long line of marks neither overflows nor takes long`() {
+        val many = 200_000
+        val lines = listOf(
+            "[".repeat(many), "`".repeat(many) + "a", "* ".repeat(many), "- ".repeat(many) + "x", "|-".repeat(many), "|-".repeat(many) + "x",
+            "> ".repeat(many) + "x", "<a" + " b=c".repeat(many) + ">", "<a" + " b=c".repeat(many), "*a ".repeat(many), "![".repeat(many), "[a](".repeat(many),
+        )
+        val took = kotlin.time.measureTime { lines.forEach { plain(it) } }
+        assertTrue(took.inWholeSeconds < 20, "$took")
+        // The rules shared with read aloud get whole lines.
+        assertTrue(PlainMarkdown.TABLE_RULE.matches("|-".repeat(many) + "|") && PlainMarkdown.RULE.matches("- ".repeat(many).trim()))
+        assertEquals("x", PlainMarkdown.linePrefix("> ".repeat(many) + "x"))
     }
 }

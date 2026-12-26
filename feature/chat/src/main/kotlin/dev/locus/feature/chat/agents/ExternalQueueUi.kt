@@ -62,10 +62,14 @@ internal class QueueEdit(editing: MutableState<String?>, stashed: MutableState<S
     /** The message went meanwhile: the typed text stays (to send as a new one), the set-aside text after it. */
     fun drop(box: String, setText: (String) -> Unit) {
         val kept = stashed?.takeIf { it.isNotBlank() && it != box }
-        if (kept != null) setText(if (box.isBlank()) kept else "$box\n\n$kept")
+        // Over before the box is set: what's in it is the draft again ([draft]).
         editing = null
         stashed = null
+        setText(if (kept == null) box else if (box.isBlank()) kept else "$box\n\n$kept")
     }
+
+    /** The chat's draft while the box holds [box]: the text set aside during an edit, as the edit's words belong to the queued message. */
+    fun draft(box: String): String = if (editing != null) stashed.orEmpty() else box
 }
 
 @Composable

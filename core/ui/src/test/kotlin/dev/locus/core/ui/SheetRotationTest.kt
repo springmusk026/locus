@@ -108,4 +108,9 @@ class SheetRotationTest {
         val added = screenAfter(listOf(Step.Tap("Add an input"), Step.Tap("Add an input")), sheet)
         assertTrue(added.shows("input_1") && added.shows("input_3"), added.texts.toString())
     }
+
+    @Test
+    fun `a choice's options are told apart by an Arabic comma too`() {
+        assertEquals(listOf("أحمر", "أزرق", "red"), optionsIn("أحمر، أزرق،, red ,"))
+    }
 }

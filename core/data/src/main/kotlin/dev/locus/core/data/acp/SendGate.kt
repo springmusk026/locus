@@ -2,7 +2,10 @@ package dev.locus.core.data.acp
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -11,8 +14,12 @@ import kotlinx.coroutines.launch
  * takes [work] at once and runs it after the sends before it, so a second Send while the first still uploads goes
  * second, never first, and is never dropped. A send that fails doesn't hold the ones after it. It belongs to the chat's
  * session, not its screen: leaving the chat while a file uploads neither drops the message nor lets a later one overtake it.
+ * While files go, and until the agent is done with their message ([settled]), [hold] keeps Locus in the foreground: the box
+ * is empty by then, so a process Android ended would take the message with it.
  */
-class SendGate(private val scope: CoroutineScope) {
+class SendGate(parent: CoroutineScope, private val hold: (Boolean) -> Unit = {}, private val settled: suspend () -> Unit = {}) {
+    private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
+
     @Volatile private var last: Job? = null
 
     /** Files a send had to leave out, until the chat's screen has taken them to say so (it may have been closed meanwhile). */
@@ -26,13 +33,31 @@ class SendGate(private val scope: CoroutineScope) {
         while (true) last?.takeIf { it.isActive }?.join() ?: return
     }
 
-    /** Runs [work] after the sends taken before it. */
-    fun offer(work: suspend () -> Unit) {
+    /** The chat goes: nothing more is sent, neither the send that runs nor the ones after it. */
+    fun stop() = scope.cancel()
+
+    /** Runs [work] after the sends taken before it; [files]: it has some to copy or upload first. */
+    fun offer(files: Boolean = false, work: suspend () -> Unit) {
         val before = last
-        last = scope.launch {
+        val send = scope.launch {
             before?.join()
             // A failed upload ends that send (the dock's notice says why); the next one goes either way.
             runCatching { work() }.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        }
+        last = send
+        if (files) holdFor(send)
+    }
+
+    private fun holdFor(send: Job) {
+        hold(true)
+        // ATOMIC: let go also when the session ends right now.
+        scope.launch(start = CoroutineStart.ATOMIC) {
+            try {
+                send.join()
+                settled()
+            } finally {
+                hold(false)
+            }
         }
     }
 }

@@ -2009,7 +2009,7 @@
     <string name="chat_publish_this_page">Esta página</string>
     <string name="chat_publish_update">Atualizar %1$s</string>
     <string name="chat_publish_update_note">Mesmo endereço, conteúdo novo.</string>
-    <string name="chat_publish_update_unfinished_note">Conclui a publicação que não terminou.</string>
+    <string name="chat_publish_update_unfinished_note">Conclui a publicação que ainda não terminou.</string>
     <string name="chat_publish_new">Publicar uma nova página</string>
     <string name="chat_publish_new_note">Um endereço novo. A página anterior continua no ar até você despublicá-la.</string>
     <string name="chat_publish_contents">O que vai na página</string>
@@ -2052,7 +2052,7 @@
     <string name="chat_publish_pages">Páginas publicadas</string>
     <string name="chat_publish_page_meta">%1$s · %2$s</string>
     <string name="chat_publish_page_meta_unfinished">%1$s · %2$s · não concluída</string>
-    <string name="chat_publish_unfinished_note">Esta publicação não foi concluída, então a página pode estar no ar ou não. Publique a mesma coisa de novo para concluí-la ou despublique-a.</string>
+    <string name="chat_publish_unfinished_note">Esta publicação ainda não foi concluída, então a página pode estar no ar ou não. Publique a mesma coisa de novo para concluí-la ou despublique-a.</string>
     <string name="chat_publish_unpublish">Despublicar</string>
     <string name="chat_publish_unpublish_title">Despublicar esta página?</string>
     <string name="chat_publish_unpublish_netlify">O Locus exclui o site da Netlify que criou para esta página. %1$s deixa de funcionar.</string>

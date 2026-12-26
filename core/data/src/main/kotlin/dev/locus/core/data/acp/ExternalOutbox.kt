@@ -21,7 +21,7 @@ internal class ExternalOutbox(
     private val clock: () -> Long,
     /** Saves the transcript now: queued messages that became bubbles are saved there before the queue drops them. */
     private val persistTranscript: suspend () -> Unit = {},
-    undoNotes: UndoNotes = UndoNotes(),
+    private val undoNotes: UndoNotes = UndoNotes(),
 ) {
     val steerer = ExternalSteerer(scope, state, clock, onChange = { save(transcript = true) }, tell = { reached, send -> undoNotes.telling(chatId, reached, send) })
 
@@ -56,6 +56,22 @@ internal class ExternalOutbox(
         save()
     }
 
+    /** [change] that may drop queued messages the agent never read: what it was to be told with them ([ExternalQueued.preface]) goes with the next. */
+    fun drop(change: (ExternalChatState) -> ExternalChatState) {
+        var gone = emptyList<ExternalQueued>()
+        state.update { s -> change(s).also { after -> gone = s.queue.filter { q -> after.queue.none { it.id == q.id } } } }
+        gone.forEach { q -> q.preface?.let { undoNotes.giveBack(chatId, it) } }
+        save()
+    }
+
+    /** Drops the message that wasn't sent, its bubble too; returns its text. */
+    fun discardUnsent(): String? {
+        val unsent = state.value.unsent ?: return null
+        state.update { s -> s.copy(unsent = null, transcript = s.transcript.copy(items = s.transcript.items.filterNot { it.key in unsent.keys })) }
+        unsent.preface?.let { undoNotes.giveBack(chatId, it) }
+        return unsent.text
+    }
+
     /**
      * Queues [text] (with its files) behind the turn that runs or the message that waits for the agent;
      * false when there's neither, so it goes now. Checked in the same change that queues it: a turn that ends just then
@@ -75,8 +91,7 @@ internal class ExternalOutbox(
     fun edit(id: String, text: String): Boolean {
         // Checked in the same change that makes it, so an edit never lands on a message the turn's end just sent.
         var changed = false
-        state.update { s -> s.edited(id, text.trim()).also { changed = it != null } ?: s }
-        if (changed) save()
+        drop { s -> s.edited(id, text.trim()).also { changed = it != null } ?: s }
         return changed
     }
 

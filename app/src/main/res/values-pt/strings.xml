@@ -145,7 +145,7 @@
     <string name="app_fix_agent_unavailable">%1$s não pôde assumir este chat, então ele está com o Locus. Escolha um agente na folha de modelos para trocar.</string>
     <string name="app_share_failure_line">%1$s: %2$s</string>
     <string name="app_chat_not_opened_title">Não foi possível abrir um chat</string>
-    <string name="app_share_nothing">Não havia nenhum texto nem arquivo que o Locus possa usar.</string>
+    <string name="app_share_nothing">O que foi compartilhado não tinha nenhum texto nem arquivo que o Locus possa usar.</string>
     <string name="app_chat_not_opened">Algo deu errado e nada foi aberto. Tente de novo.</string>
     <string name="app_share_a_file">Um arquivo</string>
     <string name="app_share_unreadable">não foi possível lê-lo</string>

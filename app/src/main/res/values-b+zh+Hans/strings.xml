@@ -127,7 +127,7 @@
     <string name="app_fix_agent_unavailable">%1$s 无法接手这个对话，所以由 Locus 处理。可在模型面板中选择代理来切换。</string>
     <string name="app_share_failure_line">%1$s：%2$s</string>
     <string name="app_chat_not_opened_title">无法打开对话</string>
-    <string name="app_share_nothing">其中没有 Locus 可以使用的文字或文件。</string>
+    <string name="app_share_nothing">分享的内容中没有 Locus 可以使用的文字或文件。</string>
     <string name="app_chat_not_opened">出了点问题，没有打开任何内容。请重试。</string>
     <string name="app_share_a_file">一个文件</string>
     <string name="app_share_unreadable">无法读取</string>

@@ -151,7 +151,7 @@
     <!-- A shared file that wasn't imported: %1$s its name, %2$s why. -->
     <string name="app_share_failure_line">%1$s: %2$s</string>
     <string name="app_chat_not_opened_title">Couldn\'t open a chat</string>
-    <string name="app_share_nothing">It held no text or file that Locus can use.</string>
+    <string name="app_share_nothing">What was shared held no text or file that Locus can use.</string>
     <string name="app_chat_not_opened">Something went wrong, so nothing was opened. Try again.</string>
     <string name="app_share_a_file">A file</string>
     <string name="app_share_unreadable">it couldn\'t be read</string>

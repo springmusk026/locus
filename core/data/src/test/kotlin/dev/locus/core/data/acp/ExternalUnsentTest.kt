@@ -6,9 +6,12 @@ import dev.locus.core.data.agent.UndoNote
 import dev.locus.core.data.agent.UndoNotes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -17,6 +20,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 
 /**
  * A message typed before the agent was ready that never reached it (the start failed, or Stop while starting)
@@ -34,6 +38,7 @@ class ExternalUnsentTest {
     private fun TestScope.session(
         agents: MutableList<FakeAcpAgent>,
         initial: ExternalTranscript = ExternalTranscript(),
+        onSave: suspend () -> Unit = {},
         configure: (Int, FakeAcpAgent) -> Unit = { _, _ -> },
     ): ExternalAgentSession = ExternalAgentSession(
         chatId = "c1",
@@ -45,6 +50,7 @@ class ExternalUnsentTest {
         store = object : ExternalChatStore {
             override suspend fun saveTranscript(chatId: String, transcript: ExternalTranscript) {
                 saved = transcript
+                onSave()
             }
             override suspend fun saveSession(chatId: String, sessionId: String?) = Unit
         },
@@ -174,6 +180,93 @@ class ExternalUnsentTest {
         val texts = agents.flatMap { it.sent("session/prompt") }.map { p -> ((p.params()["prompt"] as JsonArray)[0] as JsonObject)["text"].let { (it as JsonPrimitive).content } }
         assertEquals(listOf("$UNDID\n\nFirst", "$UNDID\n\nSecond", "Third"), texts)
     }
+
+    @Test
+    fun `the note isn't told again when the turn failed after the agent started on it`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        var fail = true
+        val s = session(agents) { _: Int, a: FakeAcpAgent ->
+            val answer = a.on.getValue("session/prompt")
+            a.on["session/prompt"] = { p ->
+                if (fail) {
+                    update(FakeAcpAgent.text("Looking"))
+                    null.also { error(received.last { "prompt" in it.toString() }.idValue, -32000, "overloaded") }
+                } else {
+                    answer(p)
+                }
+            }
+        }
+        notes.add("c1", UndoNote(listOf("a.md")))
+        s.send("First")
+        s.state.first { it.failed != null }
+        fail = false
+        s.send("Second")
+        s.state.first { it.phase == ExternalPhase.Ready && it.transcript.items.count { i -> i is ExternalItem.Agent } == 2 }
+        assertEquals(listOf("$UNDID\n\nFirst", "Second"), agents.flatMap { it.sent("session/prompt") }.map { it.words() })
+    }
+
+    @Test
+    fun `the session's own news isn't the agent starting on a message`() = runTest {
+        val s = session(mutableListOf()) { _: Int, a: FakeAcpAgent ->
+            a.on["session/prompt"] = {
+                update(Json.parseToJsonElement("""{"sessionUpdate":"available_commands_update","availableCommands":[]}""") as JsonObject)
+                null.also { error(received.last { "prompt" in it.toString() }.idValue, -32000, "overloaded") }
+            }
+        }
+        notes.add("c1", UndoNote(listOf("a.md")))
+        s.send("First")
+        s.state.first { it.failed != null }
+        assertEquals(listOf("a.md"), notes.take("c1")?.undone)
+    }
+
+    @Test
+    fun `an agent that works on without the connection has the note, and one that's gone hasn't`() = runTest {
+        for (parked in listOf(true, false)) {
+            val agents = mutableListOf<FakeAcpAgent>()
+            val asked = CompletableDeferred<Unit>()
+            val s = session(agents) { _: Int, a: FakeAcpAgent -> a.on["session/prompt"] = { asked.complete(Unit); null } }
+            notes.add("c1", UndoNote(listOf("a.md")))
+            s.send("First")
+            asked.await()
+            agents.single().kept = if (parked) Parked else null
+            agents.single().exit(1)
+            s.state.first { it.phase is ExternalPhase.Offline }
+            testScheduler.runCurrent()
+            assertEquals(if (parked) null else listOf("a.md"), notes.take("c1")?.undone, "parked: $parked")
+        }
+    }
+
+    @Test
+    fun `a chat being deleted drops the message whose files are still going, and starts no agent for it`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        val upload = CompletableDeferred<Unit>()
+        var deleting = false
+        // The last file arrives while the chat is being closed.
+        val s = session(agents, onSave = { if (deleting) upload.complete(Unit).also { delay(1_000) } })
+        s.send("Hi")
+        s.state.first { it.phase == ExternalPhase.Ready && it.transcript.items.any { i -> i is ExternalItem.Agent } }
+        s.sends.offer(files = true) { upload.await(); s.send("Read this") }
+        testScheduler.runCurrent()
+        deleting = true
+        s.dispose()
+        assertTrue(upload.isCompleted)
+        assertEquals(1, agents.size)
+        assertEquals(1, s.state.value.transcript.items.count { it is ExternalItem.User })
+    }
+
+    /** A run the machine goes on with, which Locus stopped trying to reach. */
+    private object Parked : KeptLink {
+        override val away = MutableStateFlow(false)
+        override val parked = ExternalProblem.SshDropped
+        override val stopped: KeptStop? = null
+        override val limit = 1.hours
+        override var save: suspend () -> Unit = {}
+        override fun tryNow() = Unit
+        override suspend fun <T> still(take: () -> T): KeptMoment<T> = KeptMoment(take(), null, running = true)
+        override fun greeted(info: String) = Unit
+    }
+
+    private fun JsonObject.words(): String = ((params()["prompt"] as JsonArray)[0] as JsonObject)["text"].let { (it as JsonPrimitive).content }
 
     private companion object {
         const val UNDID = "[Locus: the user undid your changes to a.md. Read those files again before you change them.]"

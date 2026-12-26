@@ -166,9 +166,12 @@
 
     <!-- Activity narrowed to a task that has no label -->
     <string name="app_activity_this_task">هذه المهمة</string>
-    <string name="app_fix_failed">تعذّر بدء محادثة لإصلاح هذا: %1$s</string>
+    <string name="app_fix_failed">تعذّر بدء محادثة لإصلاح هذا. أعد المحاولة.</string>
     <string name="app_fix_agent_unavailable">تعذّر على %1$s تولّي هذه المحادثة، لذلك هي الآن مع Locus. اختر وكيلًا من قائمة النماذج للتبديل.</string>
     <string name="app_share_failure_line">%1$s: %2$s</string>
+    <string name="app_chat_not_opened_title">تعذّر فتح محادثة</string>
+    <string name="app_share_nothing">لا يوجد فيما تمت مشاركته نص أو ملف يمكن لتطبيق Locus استخدامه.</string>
+    <string name="app_chat_not_opened">حدث خطأ ما، لذلك لم يُفتح أي شيء. أعد المحاولة.</string>
     <string name="app_share_a_file">ملف</string>
     <string name="app_share_unreadable">تعذّرت قراءته</string>
     <string name="app_share_draft_files">الملفات التي تمت مشاركتها (في مساحة العمل): %1$s</string>

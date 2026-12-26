@@ -109,10 +109,7 @@ fun ExternalChatRoute(
     val voice = rememberAgentVoice(startVoice)
     val voiceSettings by voiceSettingsViewModel.voice.collectAsStateWithLifecycle()
     val actions = remember(viewModel) { externalActions(viewModel, onBack, onOpenTerminal, onOpenLinux, onOpenWorkspaceFile, onOpenChat, onSwitchChat) }
-    AgentReplyReports(
-        chatId, deleteFailed = viewModel.deleteFailed, switchFailed = viewModel.switchFailed, undoProblems = viewModel.undoProblems,
-        refused = viewModel.refused, onRefusedDismiss = viewModel::refusedShown,
-    ) {
+    AgentReplyReports(chatId, remember(viewModel) { viewModel.let(::ExternalFailures) }) {
     CompositionLocalProvider(LocalOpenWorkspaceFile provides { path -> onOpenWorkspaceFile(path, null) }) {
     AgentVoiceOver(voice, state, header?.spec?.name, actions, voiceSettings, onSend = viewModel::sendSpoken) {
         ExternalChatScreen(
@@ -169,32 +166,40 @@ internal fun FailedMessage(
 }
 
 /**
- * Report and Hide for the agent's replies (docs/design/report-reply.md), as in a Locus chat, a failed delete's message,
- * and an earlier session that couldn't be opened.
+ * Report and Hide for the agent's replies (docs/design/report-reply.md), as in a Locus chat, and what the chat couldn't
+ * do ([failures]).
  */
 @Composable
 private fun AgentReplyReports(
     chatId: String,
-    /** A delete from this screen that failed ([ExternalChatViewModel.deleteFailed]), said here too. */
-    deleteFailed: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow(),
-    /** A switch to another agent that made no chat ([ExternalChatViewModel.switchFailed]). */
-    switchFailed: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow(),
-    /** Undos that couldn't put everything back ([ExternalChatViewModel.undoProblems]). */
-    undoProblems: kotlinx.coroutines.flow.Flow<dev.locus.core.data.repository.UndoOutcome> = kotlinx.coroutines.flow.emptyFlow(),
-    /** An earlier session refused ([ExternalChatViewModel.refused]), said once; [onRefusedDismiss] clears it. */
-    refused: kotlinx.coroutines.flow.StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false),
-    onRefusedDismiss: () -> Unit = {},
+    failures: ExternalFailures,
     reports: dev.locus.feature.chat.ReplyReportViewModel = hiltViewModel(key = "reports:$chatId"),
     content: @Composable () -> Unit,
 ) {
-    FailedMessage(deleteFailed)
-    FailedMessage(switchFailed) { it.getString(R.string.external_switch_failed) }
-    dev.locus.feature.chat.UndoProblems(undoProblems, dev.locus.core.designsystem.Locus.feedback)
-    OpenRefusedMessage(refused, onRefusedDismiss)
+    FailedMessage(failures.delete)
+    FailedMessage(failures.switchAgent) { it.getString(R.string.external_switch_failed) }
+    dev.locus.feature.chat.UndoProblems(failures.undo, dev.locus.core.designsystem.Locus.feedback)
+    OpenRefusedMessage(failures.refused, failures.onRefusedDismiss)
     val hiddenReplies by reports.hidden.collectAsStateWithLifecycle()
     val reportSheet by reports.sheet.collectAsStateWithLifecycle()
     val reporting = remember(reports, hiddenReplies, chatId) { reports.reporting(chatId, hiddenReplies) }
     dev.locus.feature.chat.ReplyReportHost(reporting, reportSheet, reports.actions, content)
+}
+
+/** What the chat was asked and couldn't do, each said on its screen, also when it was away meanwhile. */
+private class ExternalFailures(viewModel: ExternalChatViewModel) {
+    /** A delete from this screen. */
+    val delete = viewModel.deleteFailed
+
+    /** A switch to another agent that made no chat. */
+    val switchAgent = viewModel.switchFailed
+
+    /** Undos that couldn't put everything back. */
+    val undo = viewModel.undoProblems
+
+    /** An earlier session refused, said once; [onRefusedDismiss] clears it. */
+    val refused = viewModel.refused
+    val onRefusedDismiss: () -> Unit = viewModel::refusedShown
 }
 
 /** What the chat's controls do, wired to [viewModel] and the app's navigation. */
@@ -322,9 +327,9 @@ internal fun ExternalChatScreen(
     // What the rows and the dock draw: the same from one streamed chunk to the next (a full state from a test is trimmed here).
     val shown = remember(state) { state.forScreen() }
     var text by rememberSaveable { mutableStateOf(initialText) }
-    val setText = { t: String -> text = t; actions.onDraftChange(t) }
+    val edit = rememberQueueEdit()
+    val setText = rememberDraftBox(draft, edit, text, actions.onDraftChange) { text = it }
     val ui = rememberExternalUi(shown, header, signInSheet, initialOutput, initialUsage, chrome.focusMessageId)
-    val edit = rememberQueueEdit().also { DraftEffects(draft, it, text, setText) }
     val plan = header?.let { h -> quotaView(h.spec, (h.where as? ExternalWhere.Ssh)?.hostLabel, quota) }
     val rows = remember(shown.transcript, shown.phase, shown.unsent, shown.queue, shown.queueHeld, shown.steering, shown.permissions, shown.questions, changed, receipts) {
         externalRows(shown, changed, receipts)
