@@ -380,7 +380,7 @@ Code: `EarlierChats` (core/agent), `ChatHistoryTools.kt` (core/data), `Taint.isL
 
 One of the user's own chats counts for what it had read itself, by the rule for quoted replies (`QuotedReplies.originOf`):
 
-- It had read outside content: `chat_history_read` returns its title and text inside `<untrusted_web_content>`, and `chat_history_search` lists it inside the markers when it shows words from a message. The source is "an earlier chat" (`Taint.sourceName`); receipts say "earlier chats" and Library "an earlier chat".
+- It had read outside content: `chat_history_read` returns its title and text inside `<untrusted_web_content>`, and `chat_history_search` lists it inside the markers when it shows words from a message. A chat the search can't read (a damaged message) is listed there too: it may have read some. The source is "an earlier chat" (`Taint.sourceName`); receipts say "earlier chats" and Library "an earlier chat".
 - It had read only the workspace's own output, or it's shown with `include_tool_results`: marked too, with a note that says so, and like that output it doesn't count for remembered approvals or for commands that reach the network (`Taint.isLocalResult`).
 - It had read nothing: unmarked. So are a list of recent chats and a chat found by its title alone, as in a new chat's `<recent_chats>`.
 

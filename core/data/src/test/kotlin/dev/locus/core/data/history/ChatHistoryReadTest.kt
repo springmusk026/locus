@@ -3,6 +3,7 @@ package dev.locus.core.data.history
 import dev.locus.core.agent.SecretScrubber
 import dev.locus.core.agent.Taint
 import dev.locus.core.agent.UntrustedContent
+import dev.locus.core.database.MessageEntity
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.Role
@@ -145,5 +146,21 @@ class ChatHistoryReadTest {
         val start = tool.execute(buildJsonObject { put("id", chat); put("offset", 0); put("max_chars", 1_000) }).content
         val end = tool.execute(buildJsonObject { put("id", chat); put("max_chars", 1_000) }).content
         for (text in listOf(start, end)) assertFalse("correct" in text || "staple" in text, text)
+    }
+
+    @Test
+    fun `a chat with a damaged message doesn't fail the search, and counts as outside content`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val clean = g.conversations.create(null).id
+        g.conversations.appendUserMessage(clean, "my kayak plans")
+        for ((role, parts) in listOf("USER" to "not json", "NOBODY" to "[]")) {
+            val bad = g.conversations.create(null).id
+            g.database.messageDao.insert(
+                MessageEntity(id = "bad-$role", conversationId = bad, role = role, partsJson = parts, createdAt = clock++, format = null, rawPayload = null, searchText = "a kayak"),
+            )
+            val found = chatHistoryTools(g.conversations).first().execute(buildJsonObject { put("query", "kayak") }).content
+            assertTrue(clean in found.substringBefore(UntrustedContent.OPEN), found)
+            assertTrue(bad in found.substringAfter(UntrustedContent.OPEN).substringBefore(UntrustedContent.CLOSE), found)
+        }
     }
 }

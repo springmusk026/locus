@@ -24,6 +24,7 @@ import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
 import dev.locus.core.model.toolLabel
 import dev.locus.core.model.importedFrom
+import dev.locus.core.model.runCatchingCancellable
 import kotlinx.serialization.json.JsonObject
 import java.text.DateFormat
 import java.util.Date
@@ -73,11 +74,15 @@ private class ChatHistorySearch(private val conversations: ConversationRepositor
 
     /**
      * What each of the user's own chats among [hits] had read, for those that show words from a message ([EarlierChats]).
-     * One found by its title alone shows no more than a new chat's list of recent chats does.
+     * One found by its title alone shows no more than a new chat's list of recent chats does. A chat that can't be read
+     * (a damaged message) counts as having read outside content, since it may have, and the others are still found.
      */
     private suspend fun origins(hits: List<ChatSearchHit>): Map<String, QuoteOrigin> =
         hits.filter { it.message != null && it.conversation.importedFrom == null }
-            .associate { it.conversation.id to QuotedReplies.originOf(conversations.allMessages(it.conversation.id)) }
+            .associate { hit ->
+                val id = hit.conversation.id
+                id to runCatchingCancellable { QuotedReplies.originOf(conversations.allMessages(id)) }.getOrDefault(QuoteOrigin.OUTSIDE)
+            }
 
     /**
      * The lines for Locus's own chats as they are, then those of chats that had read something ([origins]), marked for
