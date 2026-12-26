@@ -10,6 +10,7 @@ import dev.locus.core.data.repository.ChangeRepository
 import dev.locus.core.data.repository.RewindFile
 import dev.locus.core.data.repository.TrackedChange
 import dev.locus.core.data.repository.UndoBlock
+import dev.locus.core.data.repository.UndoCheck
 import dev.locus.core.data.repository.UndoOutcome
 import dev.locus.core.database.ConversationEntity
 import dev.locus.core.model.AppSettings
@@ -99,13 +100,15 @@ class ConnectedFolderRepositoryTest {
     }
 
     /** Undo and a rewind of new.md, made by the agent, both leave it and say so. */
-    private suspend fun assertNewStays() {
+    private suspend fun assertNewStays(why: UndoCheck = UndoCheck(false, UndoBlock.UNREADABLE), state: RewindFile.State = RewindFile.State.BLOCKED) {
         val path = "folders/vault/new.md"
         val row = changes.observe("c").first().single()
-        assertEquals(UndoBlock.UNREADABLE, changes.check(row.id).blocked)
+        assertEquals(why, changes.check(row.id))
+        assertEquals(why, changes.checkTurn("c", "t1"))
+        assertEquals(state, changes.rewindPlan("c", listOf("t1")).single().state)
         assertEquals(UndoOutcome(failed = listOf(path)), changes.undoTurn("c", "t1"))
         val rewound = changes.rewind("c", listOf("t1"))
-        assertEquals(listOf(path to RewindFile.State.BLOCKED), rewound.skipped.map { it.path to it.state })
+        assertEquals(listOf(path to state), rewound.skipped.map { it.path to it.state })
         assertTrue(rewound.restored.isEmpty())
         assertFalse(changes.observe("c").first().single().undone)
     }
@@ -127,7 +130,7 @@ class ConnectedFolderRepositoryTest {
         assertTrue(away.renameTo(vault))
 
         folders.remove(id)
-        assertNewStays()
+        assertNewStays(UndoCheck(false, UndoBlock.FOLDER_GONE, "vault"), RewindFile.State.FOLDER_GONE)
         assertEquals("fresh\n", File(vault, "new.md").readText())
 
         connect()
@@ -140,8 +143,50 @@ class ConnectedFolderRepositoryTest {
         editedDaily()
         folders.remove(folders.folders().single().id)
         connect("other")
-        assertEquals(UndoBlock.UNREADABLE, changes.check(changes.observe("c").first().single().id).blocked)
+        assertEquals(UndoCheck(false, UndoBlock.FOLDER_GONE, "vault"), changes.check(changes.observe("c").first().single().id))
         assertEquals(UndoOutcome(failed = listOf("folders/vault/daily.md")), changes.undoTurn("c", "t1"))
+    }
+
+    @Test
+    fun `an edit can be undone again once its folder is connected again under its name`() = runTest {
+        editedDaily()
+        folders.remove(folders.folders().single().id)
+        val gone = UndoCheck(false, UndoBlock.FOLDER_GONE, "vault")
+        assertEquals(gone, changes.checkTurn("c", "t1"))
+        assertEquals(RewindFile.State.FOLDER_GONE, changes.rewindPlan("c", listOf("t1")).single().state)
+
+        connect()
+        assertEquals(UndoCheck(false), changes.checkTurn("c", "t1"))
+        assertEquals(listOf("folders/vault/daily.md"), changes.undoTurn("c", "t1").restored)
+        assertEquals("one\n", File(vault, "daily.md").readText())
+    }
+
+    @Test
+    fun `an edit isn't undone in another folder that has its folder's name now`() = runTest {
+        editedDaily()
+        folders.remove(folders.folders().single().id)
+        val other = File(base, "phone/Documents/Other").apply { mkdirs() }
+        File(other, "daily.md").writeText("two\n")
+        folders.connect(grants.uriOf(other), "vault", readOnly = false, source = "Other")
+        assertEquals(UndoCheck(false, UndoBlock.FOLDER_TAKEN, "vault"), changes.checkTurn("c", "t1"))
+        assertEquals(RewindFile.State.FOLDER_GONE, changes.rewindPlan("c", listOf("t1")).single().state)
+        assertEquals(UndoOutcome(failed = listOf("folders/vault/daily.md")), changes.undoTurn("c", "t1"))
+        assertEquals("two\n", File(other, "daily.md").readText())
+    }
+
+    @Test
+    fun `a turn that can't be undone names the folder to connect again before a version that's gone`() = runTest {
+        ws.resolve("a.txt").writeText("a\n")
+        editedDaily()
+        call("read_file", "path" to "a.txt")
+        call("edit_file", "path" to "a.txt", "old_text" to "a", "new_text" to "b")
+        ws.trashEntries().filter { it.originalPath == "a.txt" }.forEach { ws.purgeTrash(it.id) }
+        folders.remove(folders.folders().single().id)
+        assertEquals(UndoCheck(false, UndoBlock.FOLDER_GONE, "vault"), changes.checkTurn("c", "t1"))
+        assertEquals(
+            mapOf("a.txt" to RewindFile.State.GONE, "folders/vault/daily.md" to RewindFile.State.FOLDER_GONE),
+            changes.rewindPlan("c", listOf("t1")).associate { it.path to it.state },
+        )
     }
 
     @Test

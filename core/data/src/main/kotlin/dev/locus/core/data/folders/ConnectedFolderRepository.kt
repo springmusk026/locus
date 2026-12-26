@@ -110,7 +110,7 @@ class ConnectedFolderRepository(
         }
         val writable = grants.take(uri)
         val folder = ConnectedFolder(
-            id = UUID.randomUUID().toString(),
+            id = idOf(name, uri),
             name = name,
             treeUri = uri,
             source = source,
@@ -120,6 +120,12 @@ class ConnectedFolderRepository(
         update { s -> s.copy(connectedFolders = s.connectedFolders + folder) }
         folder
     }
+
+    /**
+     * The same for the same folder under the same name: after a disconnect, connecting it again makes its undo records
+     * and trash copies count again, which another folder under that name never does.
+     */
+    private fun idOf(name: String, uri: String): String = UUID.nameUUIDFromBytes("$name\n$uri".toByteArray()).toString()
 
     /** Saves [folder]'s switches and project links (its name and grant stay). */
     suspend fun save(folder: ConnectedFolder) = update { s ->

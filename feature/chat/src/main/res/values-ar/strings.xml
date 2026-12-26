@@ -3594,8 +3594,11 @@
     <string name="chat_changes_cannot_undo_untracked">لم يعد Locus يتتبّع هذا التغيير، لذا لا يمكن التراجع عنه.</string>
     <string name="chat_changes_cannot_undo_nothing_left">لم يبقَ هنا ما يمكن التراجع عنه.</string>
     <string name="chat_changes_cannot_undo_unreadable">تتعذّر الآن قراءة الموجود في هذا المسار، أو أصبح المسار رابطًا. يتركه Locus كما هو.</string>
+    <string name="chat_changes_cannot_undo_folder_gone">كان هذا في المجلد المرتبط «%1$s»، وهو غير مرتبط الآن. اربط المجلد نفسه مرة أخرى في مساحة العمل بالاسم نفسه، ثم تراجع.</string>
+    <string name="chat_changes_cannot_undo_folder_taken">كان هذا في مجلد مرتبط اسمه «%1$s». قد يكون المجلد الذي يحمل هذا الاسم الآن مجلدًا آخر، لذا لا يمكن التراجع عن هذا.</string>
     <string name="chat_changes_undo_failed">لم يُنفَّذ التراجع، لذا لم يُستعَد أي شيء. أعد المحاولة.</string>
     <string name="chat_rewind_file_blocked">تتعذّر قراءته، أو أصبح رابطًا: يُترك كما هو</string>
+    <string name="chat_rewind_file_folder_gone">مجلده غير مرتبط الآن: يُترك كما هو</string>
     <plurals name="chat_changes_undo_left">
         <item quantity="zero">تعذّر التراجع عن %1$d تغيير، ولا يزال قائمًا.</item>
         <item quantity="one">تعذّر التراجع عن تغيير واحد، ولا يزال قائمًا.</item>

@@ -333,6 +333,8 @@
     <string name="chat_changes_cannot_undo_untracked">O Locus não rastreia mais esta alteração, então não dá para desfazê-la.</string>
     <string name="chat_changes_cannot_undo_nothing_left">Não há mais nada para desfazer aqui.</string>
     <string name="chat_changes_cannot_undo_unreadable">O que está neste caminho agora não pode ser lido, ou o caminho agora é um link. O Locus deixa como está.</string>
+    <string name="chat_changes_cannot_undo_folder_gone">Isto estava na pasta conectada “%1$s”, que não está conectada agora. Conecte a mesma pasta de novo em Espaço de trabalho, com o mesmo nome, e depois desfaça.</string>
+    <string name="chat_changes_cannot_undo_folder_taken">Isto estava em uma pasta conectada chamada “%1$s”. A pasta que tem esse nome agora pode ser outra, então não dá para desfazer.</string>
     <string name="chat_changes_undo_failed">Não foi possível desfazer e nada foi restaurado. Tente de novo.</string>
     <plurals name="chat_changes_undo_left">
         <item quantity="one">%1$d alteração não pôde ser desfeita e continua valendo.</item>
@@ -1702,6 +1704,7 @@
     <string name="chat_rewind_file_changed_since">Alterado desde então: fica como está</string>
     <string name="chat_rewind_file_gone">A versão anterior não está mais na lixeira</string>
     <string name="chat_rewind_file_blocked">Não pode ser lido ou agora é um link: fica como está</string>
+    <string name="chat_rewind_file_folder_gone">A pasta dele não está conectada agora: fica como está</string>
     <string name="chat_rewind_trash_note">O que está lá agora vai primeiro para a lixeira do espaço de trabalho, então nada se perde.</string>
     <string name="chat_rewind_changed_since_title">Alterado fora do Locus desde então</string>
     <string name="chat_rewind_gone_title">Não dá para restaurar</string>

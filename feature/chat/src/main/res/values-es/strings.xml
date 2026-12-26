@@ -333,6 +333,8 @@
     <string name="chat_changes_cannot_undo_untracked">Locus ya no hace seguimiento de este cambio, así que no se puede deshacer.</string>
     <string name="chat_changes_cannot_undo_nothing_left">Aquí ya no queda nada que deshacer.</string>
     <string name="chat_changes_cannot_undo_unreadable">Lo que hay ahora en esta ruta no se puede leer, o la ruta ahora es un enlace. Locus lo deja como está.</string>
+    <string name="chat_changes_cannot_undo_folder_gone">Esto estaba en la carpeta conectada “%1$s”, que ahora no está conectada. Vuelve a conectar la misma carpeta en Espacio de trabajo, con el mismo nombre, y luego deshaz.</string>
+    <string name="chat_changes_cannot_undo_folder_taken">Esto estaba en una carpeta conectada llamada “%1$s”. La carpeta que ahora tiene ese nombre puede ser otra, así que no se puede deshacer.</string>
     <string name="chat_changes_undo_failed">No se pudo deshacer y no se restauró nada. Inténtalo de nuevo.</string>
     <plurals name="chat_changes_undo_left">
         <item quantity="one">%1$d cambio no se pudo deshacer y sigue en pie.</item>
@@ -1702,6 +1704,7 @@
     <string name="chat_rewind_file_changed_since">Cambiado desde entonces: se deja como está</string>
     <string name="chat_rewind_file_gone">La versión anterior ya no está en la papelera</string>
     <string name="chat_rewind_file_blocked">No se puede leer o ahora es un enlace: se deja como está</string>
+    <string name="chat_rewind_file_folder_gone">Su carpeta no está conectada ahora: se deja como está</string>
     <string name="chat_rewind_trash_note">Lo que hay ahora va primero a la papelera del espacio de trabajo, así que no se pierde nada.</string>
     <string name="chat_rewind_changed_since_title">Cambiado fuera de Locus desde entonces</string>
     <string name="chat_rewind_gone_title">No se puede restaurar</string>

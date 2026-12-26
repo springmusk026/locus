@@ -299,6 +299,17 @@ class TranscriptScreenshots : ScreenshotTest() {
         OnScreen { ChangesCard(three, ChangeActions(check = { UndoCheck(false, dev.locus.core.data.repository.UndoBlock.UNREADABLE) })) }
     }
 
+    /** The file was in a connected folder that isn't connected now: the sheet names the folder. */
+    @Test
+    fun undoFolderGone() = snapAfter("sheet-undo-folder-gone", listOf(Step.Tap("payment.ts"), Step.Tap("Undo")), heightDp = 900) {
+        OnScreen { ChangesCard(three, ChangeActions(check = { UndoCheck(false, dev.locus.core.data.repository.UndoBlock.FOLDER_GONE, "obsidian-vault") })) }
+    }
+
+    @Test
+    fun undoFolderTaken() = snapAfter("sheet-undo-folder-taken", listOf(Step.Tap("Undo all")), heightDp = 900) {
+        OnScreen { ChangesCard(three, ChangeActions(checkTurn = { UndoCheck(false, dev.locus.core.data.repository.UndoBlock.FOLDER_TAKEN, "obsidian-vault") })) }
+    }
+
     // ---- Check rows (run dots) and the runs sheet
 
     private val checkMessages = listOf(

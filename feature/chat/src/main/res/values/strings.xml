@@ -310,6 +310,8 @@
     <string name="chat_changes_cannot_undo_untracked">Locus no longer tracks this change, so it can\'t be undone.</string>
     <string name="chat_changes_cannot_undo_nothing_left">There\'s nothing left to undo here.</string>
     <string name="chat_changes_cannot_undo_unreadable">What\'s at this path now can\'t be read, or the path is a link now. Locus leaves it as it is.</string>
+    <string name="chat_changes_cannot_undo_folder_gone">This was in the connected folder “%1$s”, which isn\'t connected now. Connect the same folder in Workspace again, under the same name, then undo.</string>
+    <string name="chat_changes_cannot_undo_folder_taken">This was in a connected folder called “%1$s”. The folder under that name now may be a different one, so this can\'t be undone.</string>
     <string name="chat_changes_undo_failed">The undo didn\'t run, so nothing was put back. Try again.</string>
     <plurals name="chat_changes_undo_left">
         <item quantity="one">%1$d change couldn\'t be undone and still stands.</item>
@@ -1645,6 +1647,7 @@
     <string name="chat_rewind_file_changed_since">Changed since: left as it is</string>
     <string name="chat_rewind_file_gone">Earlier version no longer in the trash</string>
     <string name="chat_rewind_file_blocked">Can\'t be read, or is a link now: left as it is</string>
+    <string name="chat_rewind_file_folder_gone">Its folder isn\'t connected now: left as it is</string>
     <string name="chat_rewind_trash_note">What\'s there now moves to the workspace trash first, so nothing is lost.</string>
     <string name="chat_rewind_changed_since_title">Changed outside Locus since</string>
     <string name="chat_rewind_gone_title">Can\'t be put back</string>

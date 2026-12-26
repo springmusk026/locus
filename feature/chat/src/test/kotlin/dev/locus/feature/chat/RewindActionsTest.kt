@@ -87,6 +87,7 @@ class RewindActionsTest {
     fun `the rewind sheet words files and what stays`() {
         assertEquals("Changed after this point: goes back", rewindFileLine(english, RewindFile("a.kt", TrackedChange.Kind.MODIFIED, RewindFile.State.RESTORE)))
         assertEquals("Made after this point: moves to the trash", rewindFileLine(english, RewindFile("b.kt", TrackedChange.Kind.CREATED, RewindFile.State.RESTORE)))
+        assertEquals("Its folder isn't connected now: left as it is", rewindFileLine(english, RewindFile("folders/vault/d.md", TrackedChange.Kind.MODIFIED, RewindFile.State.FOLDER_GONE)))
         assertEquals("Changed since: left as it is", rewindFileLine(english, RewindFile("c.kt", TrackedChange.Kind.MODIFIED, RewindFile.State.CHANGED_SINCE)))
         val effects = listOf(
             Rewind.Effect(Rewind.EffectKind.COMMAND, "run_command", "npm install"),

@@ -285,6 +285,8 @@
     <string name="chat_changes_cannot_undo_untracked">Locus 已不再跟踪此更改，因此无法撤销。</string>
     <string name="chat_changes_cannot_undo_nothing_left">这里已没有可撤销的内容。</string>
     <string name="chat_changes_cannot_undo_unreadable">此路径现在的内容无法读取，或该路径现在是一个链接。Locus 会让它保持原样。</string>
+    <string name="chat_changes_cannot_undo_folder_gone">此更改位于已连接的文件夹“%1$s”中，而该文件夹现在未连接。请在“工作区”中以相同的名称重新连接同一文件夹，然后再撤销。</string>
+    <string name="chat_changes_cannot_undo_folder_taken">此更改位于名为“%1$s”的已连接文件夹中。现在使用该名称的文件夹可能是另一个，因此无法撤销。</string>
     <string name="chat_changes_undo_failed">撤销未执行，没有恢复任何内容。请重试。</string>
     <plurals name="chat_changes_undo_left">
         <item quantity="other">%1$d 项更改无法撤销，仍然保留。</item>
@@ -1516,6 +1518,7 @@
     <string name="chat_rewind_file_changed_since">之后又有改动：保持现状</string>
     <string name="chat_rewind_file_gone">回收站中已没有之前的版本</string>
     <string name="chat_rewind_file_blocked">无法读取或现在是链接：保持原样</string>
+    <string name="chat_rewind_file_folder_gone">所在文件夹现在未连接：保持原样</string>
     <string name="chat_rewind_trash_note">当前的内容会先移到工作区回收站，不会丢失任何东西。</string>
     <string name="chat_rewind_changed_since_title">之后在 Locus 之外被修改过</string>
     <string name="chat_rewind_gone_title">无法恢复</string>

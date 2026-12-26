@@ -575,7 +575,7 @@ private fun UndoSheet(confirm: Confirm, onDismiss: () -> Unit, onConfirm: () -> 
     ) {
         if (blocked != null) {
             // Why, then what still works: the diff shows every line that changed.
-            Text(undoBlockText(blocked).asString(), style = LocusType.rowSupporting)
+            Text(undoBlockText(blocked, confirm.check.folder).asString(), style = LocusType.rowSupporting)
             SupportingText(undoBlockedNextStep(single).asString(), style = LocusType.rowSupporting)
             return@LocusSheet
         }

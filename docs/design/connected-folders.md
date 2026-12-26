@@ -13,6 +13,7 @@ A connected folder appears to the agent as `folders/<name>/…`, at the top of t
 - **The prefix is virtual.** `folders/<name>` maps to a connected folder only when `<name>` is a connected folder's name. Any other `folders/…` path is an ordinary workspace path.
   - If the workspace also has a real `folders/<name>`, the connected folder shadows it for the file tools. Linux still sees the real one.
   - Names are `[A-Za-z0-9][A-Za-z0-9._-]{0,39}` and unique ignoring case. They are chosen when connecting and fixed after that, so change records and trash entries stay valid. To rename, disconnect and connect again.
+  - A folder's id is made from its name and address (`ConnectedFolderRepository.connect`), so the same folder connected again under the same name after a disconnect gets its undo records and trash copies back. Another folder under that name doesn't. A folder connected before 2026-12-26 has a random id: connected again, its earlier edits can't be undone and its trash copies can't be restored in place.
 - **No escape.** The file layer (`ConnectedFiles`) is the only place these paths are parsed:
   - Any `..` segment is refused, and so are backslashes and NULs.
   - `Workspace.resolve` refuses any path whose canonical form is a connected folder's path. `folders/../folders/vault` can't sneak past the check through the workspace.

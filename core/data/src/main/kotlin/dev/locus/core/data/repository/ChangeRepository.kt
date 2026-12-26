@@ -3,6 +3,7 @@ package dev.locus.core.data.repository
 import dev.locus.core.agent.tools.ChangeRecorder
 import dev.locus.core.agent.tools.FileChange
 import dev.locus.core.agent.tools.FileReads
+import dev.locus.core.agent.tools.FolderNotConnectedException
 import dev.locus.core.agent.tools.LeftState
 import dev.locus.core.agent.tools.LineDiff
 import dev.locus.core.agent.tools.RestoreIncompleteException
@@ -74,6 +75,8 @@ data class UndoCheck(
     val changedSince: Boolean,
     /** Why it can't be undone, or null when it can. */
     val blocked: UndoBlock? = null,
+    /** The connected folder's name, for [UndoBlock.FOLDER_GONE] and [UndoBlock.FOLDER_TAKEN]. */
+    val folder: String? = null,
 )
 
 /** Why a change can't be undone; the screens say it in the user's language. */
@@ -92,6 +95,12 @@ enum class UndoBlock {
 
     /** What's at the path now can't be read, or the path goes through a link: left as it is. */
     UNREADABLE,
+
+    /** It was in a connected folder ([UndoCheck.folder]) that isn't connected now: connecting it again brings undo back. */
+    FOLDER_GONE,
+
+    /** The same, but the folder connected under that name now isn't known to be the one the change was made in. */
+    FOLDER_TAKEN,
 }
 
 /**
@@ -143,6 +152,9 @@ data class RewindFile(
 
         /** What's there can't be read or replaced ([UndoBlock.UNREADABLE]): left as it is. */
         BLOCKED,
+
+        /** Its connected folder isn't connected now ([UndoBlock.FOLDER_GONE], [UndoBlock.FOLDER_TAKEN]): left as it is. */
+        FOLDER_GONE,
     }
 }
 
@@ -365,12 +377,16 @@ class ChangeRepository @Inject constructor(
         check(row)
     }
 
-    /** [check] for every change of a turn that still stands: changed since if any file changed. */
+    /**
+     * [check] for every change of a turn that still stands: changed since if any file changed. When none can be undone,
+     * a folder to connect again is the reason given, as the user can do something about that one; else the first.
+     */
     suspend fun checkTurn(conversationId: String, turnId: String): UndoCheck = withContext(io) {
         val rows = dao.turn(conversationId, turnId).filter { it.undoneAt == null }
         if (rows.isEmpty()) return@withContext UndoCheck(false, UndoBlock.NOTHING_LEFT)
         val checks = rows.map { check(it) }
-        UndoCheck(checks.any { it.changedSince }, checks.firstNotNullOfOrNull { it.blocked }.takeIf { checks.all { c -> c.blocked != null } })
+        val why = (checks.firstOrNull { it.blocked == UndoBlock.FOLDER_GONE } ?: checks.first()).takeIf { checks.all { c -> c.blocked != null } }
+        UndoCheck(checks.any { it.changedSince }, why?.blocked, why?.folder)
     }
 
     /** Never throws: a file that can't be looked at is a reason not to touch it ([UndoBlock.UNREADABLE]). */
@@ -383,7 +399,9 @@ class ChangeRepository @Inject constructor(
             else -> null
         }
         UndoCheck(blocked == null && changedSince(row), blocked)
-    }.getOrElse { UndoCheck(false, UndoBlock.UNREADABLE) }
+    }.getOrElse { e ->
+        if (e is FolderNotConnectedException) UndoCheck(false, if (e.taken) UndoBlock.FOLDER_TAKEN else UndoBlock.FOLDER_GONE, e.folder) else UndoCheck(false, UndoBlock.UNREADABLE)
+    }
 
     /**
      * Undoes the changes [ids]: each path goes back to how it was before its turn changed it. What's
@@ -474,6 +492,14 @@ class ChangeRepository @Inject constructor(
         }
     }
 
+    /** Why a path whose changes are [blocked] stays, or null when none is. An earlier version that's gone counts before a folder to connect again. */
+    private fun blockedState(blocked: List<UndoBlock>): RewindFile.State? = when {
+        blocked.isEmpty() -> null
+        UndoBlock.UNREADABLE in blocked -> RewindFile.State.BLOCKED
+        blocked.all { it == UndoBlock.FOLDER_GONE || it == UndoBlock.FOLDER_TAKEN } -> RewindFile.State.FOLDER_GONE
+        else -> RewindFile.State.GONE
+    }
+
     private suspend fun rewindGroups(conversationId: String, turnIds: List<String>): List<Pair<RewindFile, List<FileChangeEntity>>> {
         val rows = turnIds.distinct().flatMap { dao.turn(conversationId, it) }.filter { it.undoneAt == null }
         val byCommandIn = rows.map { it.turnId }.distinct().associateWith { turn ->
@@ -485,12 +511,7 @@ class ChangeRepository @Inject constructor(
             val oldest = newestFirst.last()
             val checks = newestFirst.map { check(it) }
             val blocked = checks.mapNotNull { it.blocked }
-            val state = when {
-                UndoBlock.UNREADABLE in blocked -> RewindFile.State.BLOCKED
-                blocked.isNotEmpty() -> RewindFile.State.GONE
-                checks.first().changedSince -> RewindFile.State.CHANGED_SINCE
-                else -> RewindFile.State.RESTORE
-            }
+            val state = blockedState(blocked) ?: if (checks.first().changedSince) RewindFile.State.CHANGED_SINCE else RewindFile.State.RESTORE
             val kind = when {
                 !oldest.existedBefore -> TrackedChange.Kind.CREATED
                 !newest.afterExists -> TrackedChange.Kind.DELETED

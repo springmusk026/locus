@@ -26,6 +26,13 @@ data class TrashEntry(
 }
 
 /**
+ * An undo of [path], a change made in the connected folder [folder] (its name), which isn't connected now. [taken]:
+ * that name is another connected folder's now, or the folder's own since it was connected afresh.
+ */
+class FolderNotConnectedException(path: String, val folder: String, val taken: Boolean) :
+    ToolException("'$path' was in a folder that isn't connected under that name now.")
+
+/**
  * The agent's folder. Every path the model supplies is resolved inside [root]; anything that
  * escapes it (via `..` or symlinks) is rejected. Destructive changes are made recoverable: deleted
  * files and the previous contents of overwritten files go to [trashDir] and can be restored.
@@ -350,8 +357,8 @@ class Workspace(
 
     /**
      * [storedItem] for undoing a change whose earlier version is [before] (its trash entry's id or snapshot reference;
-     * null: the change created the path). Throws when what's there can't be known: the storage didn't answer, or the
-     * record is of a connected folder that isn't connected (under that name) now. "Couldn't look" is never "nothing there".
+     * null: the change created the path). Throws when what's there can't be known: the storage didn't answer, or
+     * ([FolderNotConnectedException]) the record is of a connected folder that isn't connected (under that name) now. "Couldn't look" is never "nothing there".
      */
     fun itemToUndo(path: String, before: String?): StoredItem {
         val item = storedItem(path)
@@ -364,7 +371,11 @@ class Workspace(
             // Nothing says where a created path was: without such a folder in the workspace, it was in a connected one.
             else -> folder == null && connected != null && !item.exists && ConnectedFiles.topOf(path)?.let { !File(canonicalBase, it).isDirectory } == true
         }
-        if (moved) throw ToolException("'$path' was in a folder that isn't connected under that name now.")
+        if (moved) {
+            // The workspace's own folder of that name, hidden by a connected one: nothing to connect again.
+            if (entry != null && entry.folderId == null) throw ToolException("'$path' was in the workspace, where a connected folder has its place now.")
+            throw FolderNotConnectedException(path, ConnectedFiles.topOf(path).orEmpty().substringAfter('/'), taken = folder != null)
+        }
         item.requireSeen()
         return item
     }
