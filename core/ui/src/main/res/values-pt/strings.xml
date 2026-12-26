@@ -73,6 +73,9 @@
     <string name="ui_question_other">Outra…</string>
     <string name="ui_question_answer_hint">Sua resposta</string>
     <string name="ui_question_type_below_or">Ou digite sua resposta abaixo</string>
+    <string name="ui_question_show_less">Mostrar menos</string>
+    <string name="ui_question_collapse">Recolher pergunta</string>
+    <string name="ui_question_expand">Expandir pergunta</string>
     <string name="ui_question_type_below">Digite sua resposta abaixo</string>
     <string name="ui_question_send">Enviar</string>
     <string name="ui_ssh_auth_key">Chave privada</string>
@@ -996,7 +999,9 @@
     <string name="ui_speech_network">Não foi possível acessar o serviço de voz.</string>
     <string name="ui_speech_timeout">O serviço de voz demorou demais.</string>
     <string name="ui_speech_not_audio">O serviço de voz não respondeu com um áudio que este celular possa reproduzir.</string>
+    <string name="ui_speech_retired">O provedor desativou este modelo de voz.</string>
     <string name="ui_speech_refused">O serviço de voz recusou a solicitação. Confira o endereço, o modelo e o nome da voz.</string>
     <string name="ui_usage_title">Uso e limites</string>
     <string name="ui_usage_hint">Saldos, limites de taxa e planos dos agentes de código</string>
+    <string name="ui_cleartext_note">Conexão sem criptografia para um endereço público: qualquer pessoa no caminho poderia ler ou alterar o que é enviado, incluindo chaves. Use https://.</string>
 </resources>

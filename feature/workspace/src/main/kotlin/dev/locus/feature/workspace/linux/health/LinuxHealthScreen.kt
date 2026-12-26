@@ -4,6 +4,7 @@ import androidx.compose.ui.platform.LocalResources
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
 import androidx.compose.runtime.remember
+import dev.locus.core.designsystem.wordList
 import dev.locus.core.linux.EngineText
 import dev.locus.feature.workspace.linux.asString
 import dev.locus.feature.workspace.linux.toUiText
@@ -383,7 +384,7 @@ private fun Checks(state: LinuxHealthUiState, report: LinuxReport, fixes: FixAct
             ListRow(
                 title = pluralStringResource(R.plurals.workspace_health_checks_passed, passed.size, passed.size),
                 titleMaxLines = 2,
-                subtitle = passed.map { it.title.asString() }.joinToString(", "),
+                subtitle = LocalResources.current.wordList(passed.map { it.title.asString() }),
                 leading = { Icon(LocusIcons.Check, contentDescription = null, tint = Tone.Live.color(), modifier = Modifier.size(IconSize.medium)) },
                 onClick = { showPassed = !showPassed },
                 trailing = { Text(stringResource(if (showPassed) R.string.workspace_health_hide else R.string.workspace_health_show), style = LocusType.label, color = MaterialTheme.colorScheme.primary) },

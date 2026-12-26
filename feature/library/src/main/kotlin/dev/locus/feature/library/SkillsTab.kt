@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.directedBy
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.LocusChip
@@ -44,7 +45,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mikepenz.markdown.m3.Markdown
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.home.SkillImport
 import dev.locus.core.agent.home.SkillManifestDiff
@@ -183,7 +183,7 @@ private fun SkillRow(skill: AgentHome.Skill, replacesActive: Boolean, update: Sk
     if (confirmGrown && update != null) {
         LocusSheet(
             title = stringResource(R.string.library_skills_grown_title),
-            subtitle = stringResource(R.string.library_skills_grown_body, skill.name, update.lines().filter { it.startsWith("New") }.joinToString("\n") { "• $it" }),
+            subtitle = stringResource(R.string.library_skills_grown_body, skill.name, update.added().map { changeText(LocalResources.current, it) }.joinToString("\n") { "• $it" }),
             onDismiss = { confirmGrown = false },
             action = stringResource(R.string.library_action_approve),
             actionTone = Tone.Caution,
@@ -248,15 +248,12 @@ private fun SkillRow(skill: AgentHome.Skill, replacesActive: Boolean, update: Sk
                 color = Locus.colors.onCautionContainer,
             )
         }
-        if (source != null && skill.raw.isNotEmpty()) {
-            // Imported text is shown as written, so nothing (like an HTML comment) is hidden by rendering.
+        if ((source != null || skill.draft) && skill.raw.isNotEmpty()) {
+            // An import or a draft is shown as written, so nothing (like an HTML comment) is hidden by rendering.
             Text("SKILL.md", style = LocusType.label)
             CodeBox(skill.raw, maxHeight = 360)
         } else {
-            Markdown(
-                content = skill.body,
-                modifier = Modifier.fillMaxWidth().codeWell(),
-            )
+            SourceMarkdown(skill.body, Modifier.fillMaxWidth().codeWell())
         }
         if (skill.files.isNotEmpty()) {
             val scripts = skill.files.count(::isScript)
@@ -274,7 +271,7 @@ private fun SkillRow(skill: AgentHome.Skill, replacesActive: Boolean, update: Sk
                         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     ) {
                         FileTypeIcon(path, isDirectory = false, size = IconSize.tileSmall)
-                        Text(path, Modifier.weight(1f), style = LocusType.code)
+                        Text(path, Modifier.weight(1f), style = LocusType.code.directedBy(path))
                         if (isScript(path)) LocusChip(stringResource(R.string.library_skills_script_chip), tone = Tone.Caution)
                         RowChevron()
                     }
@@ -320,14 +317,14 @@ private val SCRIPT_EXTENSIONS = setOf("sh", "bash", "zsh", "py", "js", "mjs", "c
 private fun isScript(path: String) = path.startsWith("scripts/") || path.substringAfterLast('.', "").lowercase() in SCRIPT_EXTENSIONS
 
 @Composable
-private fun CodeBox(text: String, maxHeight: Int) {
+internal fun CodeBox(text: String, maxHeight: Int) {
     Box(
         Modifier.fillMaxWidth().heightIn(max = maxHeight.dp)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)
             .verticalScroll(rememberScrollState())
             .padding(Spacing.md),
     ) {
-        SelectionContainer { Text(text, style = LocusType.code) }
+        SelectionContainer { Text(text, style = LocusType.source) }
     }
 }
 
@@ -389,9 +386,9 @@ private fun ImportReviewSheet(status: SkillImportStatus.Review, viewModel: Libra
     val clash = status.clash
     val diff = review.diff
     // Kept through a rotation, a fold or a window resize: the review is the view model's.
-    var name by rememberSaveable(original) { mutableStateOf(suggestName(original, viewModel)) }
+    var name by rememberSaveable(original) { mutableStateOf(suggestName(original, status)) }
     var accepted by rememberSaveable(original) { mutableStateOf(false) }
-    val problem = viewModel.renameProblem(name)
+    val problem = status.renameProblem(name)
     LocusSheet(
         title = stringResource(if (clash == SkillClash.None) R.string.library_skills_review_title else R.string.library_skills_review_exists_title, status.bundle.declaredName ?: original),
         subtitle = stringResource(
@@ -520,5 +517,5 @@ private fun manifestLine(skill: AgentHome.Skill): String {
 }
 
 /** "pdf-tools" → the first free of "pdf-tools-2", "pdf-tools-3", … */
-private fun suggestName(name: String, viewModel: LibraryViewModel): String =
-    (2..99).map { "${name.take(60)}-$it" }.firstOrNull { viewModel.renameProblem(it) == null } ?: name
+private fun suggestName(name: String, status: SkillImportStatus.Review): String =
+    (2..99).map { "${name.take(60)}-$it" }.firstOrNull { status.renameProblem(it) == null } ?: name

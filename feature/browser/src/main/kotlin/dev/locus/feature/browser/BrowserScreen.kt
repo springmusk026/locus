@@ -388,7 +388,7 @@ internal fun waitingAnnouncement(resources: Resources, approvalSummary: String?,
     return resources.getString(R.string.browser_dock_announce_queue, ended, queueText(resources, total))
 }
 
-private val SENTENCE_ENDS = listOf('.', '?', '!', '。', '？', '！')
+private val SENTENCE_ENDS = listOf('.', '?', '!', '。', '？', '！', '؟')
 
 /**
  * The overflow menu: what the page is (its title and full address, which the bar no longer shows),
@@ -432,7 +432,7 @@ internal fun ColumnScope.BrowserMenuItems(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
             ) {
                 Text(state.title.ifBlank { displayHost(state.url) }, style = LocusType.cardTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                SupportingText(displayAddress(state.url), style = LocusType.mono, maxLines = 2)
+                SupportingText(displayAddress(state.url), style = LocusType.path, maxLines = 2)
             }
             HorizontalDivider(color = Locus.colors.hairline, thickness = Stroke.hairline)
         }

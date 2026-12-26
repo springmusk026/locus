@@ -537,6 +537,7 @@
     <string name="common_cancel">取消</string>
     <string name="common_ok">确定</string>
     <string name="common_retry">重试</string>
+    <string name="common_install_linux">安装 Linux</string>
     <string name="common_sentence_join">%1$s%2$s</string>
     <string name="common_try_again">重试</string>
     <string name="common_back">返回</string>
@@ -642,9 +643,9 @@
     <string name="designsystem_settings_open">打开%1$s</string>
 
     <string name="designsystem_chat_mode_read_only">只读</string>
-    <string name="designsystem_chat_mode_read_only_description">只读取和查看：文件、网页、邮件和历史记录。不更改也不发送任何内容。</string>
+    <string name="designsystem_chat_mode_read_only_description">只读取和查看：文件、网页、邮件和历史记录。会更改或发送内容的工具已关闭。</string>
     <string name="designsystem_chat_mode_workspace">工作区</string>
-    <string name="designsystem_chat_mode_workspace_description">可更改工作区中的文件并运行 Linux，但不发送、不发布、不部署任何内容。</string>
+    <string name="designsystem_chat_mode_workspace_description">可更改工作区中的文件并运行 Linux。发送、发布和部署的工具已关闭，但 Linux 命令仍可使用网络。</string>
     <string name="designsystem_chat_mode_full">完全</string>
     <string name="designsystem_chat_mode_full_description">工具权限允许的一切。</string>
 
@@ -766,6 +767,7 @@
     <string name="designsystem_approval_reason_taint_unreadable_command">受污染的运行：它读取了外部内容（来自 %1$s），这些内容可能在操纵它。Locus 无法充分读懂此命令，无法判断它是否会访问网络，而访问网络可能把数据带出去。</string>
     <string name="designsystem_approval_reason_network_url">一个 URL</string>
     <string name="designsystem_approval_reason_network_inline">提到网络的 %1$s 内联代码</string>
+    <string name="designsystem_approval_reason_network_server">其他设备可以打开的服务器</string>
     <string name="designsystem_approval_reason_typing_private">此任务读取了你的私人数据（通过 %1$s）。此操作会把它选的文字输入到 %2$s 上的页面，该页面可能会发布或转发这些文字。</string>
     <string name="designsystem_approval_reason_connector_destructive">此操作会删除或不可逆地更改 %1$s 中的数据。</string>
     <string name="designsystem_approval_reason_connector_outward">此操作会从你的 %1$s 账户发布或发送他人可见的内容。</string>
@@ -857,9 +859,13 @@
     <string name="common_retirement_label_off">已停用</string>
     <string name="common_retirement_label_may_be_off">可能已停用</string>
     <string name="common_retirement_label_deprecated">即将停用</string>
-    <string name="common_retirement_ahead">%1$s 将于 %3$s 停用 %2$s。替代模型是 %4$s。</string>
-    <string name="common_retirement_off">%1$s 已于 %3$s 停用 %2$s，发给它的请求会失败。替代模型是 %4$s。</string>
-    <string name="common_retirement_planned_ahead">%1$s 计划在 %3$s底前停用 %2$s。替代模型是 %4$s。</string>
-    <string name="common_retirement_planned_past">%1$s 曾计划在 %3$s底前停用 %2$s，它可能已不再响应。替代模型是 %4$s。</string>
+    <string name="common_retirement_ahead">%1$s 将于 %3$s 停用 %2$s。</string>
+    <string name="common_retirement_off">%1$s 已于 %3$s 停用 %2$s，发给它的请求会失败。</string>
+    <string name="common_retirement_planned_ahead">%1$s 计划在 %3$s底前停用 %2$s。</string>
+    <string name="common_retirement_planned_past">%1$s 曾计划在 %3$s底前停用 %2$s，它可能已不再响应。</string>
+    <string name="common_retirement_planned_day_ahead">%1$s 计划于 %3$s 停用 %2$s。</string>
+    <string name="common_retirement_planned_day_past">%1$s 曾计划于 %3$s 停用 %2$s，它可能已不再响应。</string>
+    <string name="common_retirement_replacement">替代模型是 %1$s。</string>
+    <string name="common_retirement_no_replacement">请选择其他模型。</string>
     <string name="common_retirement_switch">切换到 %1$s</string>
 </resources>

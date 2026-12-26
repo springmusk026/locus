@@ -175,4 +175,31 @@ class ExternalMediaTest {
         assertEquals("app/a.txt", inWorkspace.storedPath)
         assertNotNull(inWorkspace)
     }
+
+    @Test
+    fun `a key or sign-in file is never copied, whatever names it`() {
+        val root = tmp.newFolder("files")
+        val ws = Workspace(File(root, "workspace"), File(root, "trash"))
+        val rootfs = File(root, "linux/alpine")
+        fun file(path: String) = File(rootfs, path.drop(1)).apply { parentFile?.mkdirs(); writeText("fake") }
+        val resolver = AgentFileResolver(ws, LinuxPaths(rootfs, ws.base, File(root, "linux/tmp")))
+        fun view(path: String) = resolver.resolve("c1", path, path.substringAfterLast('/'), null, stored = false, onPhone = true)
+        listOf(
+            "/root/.claude/.credentials.json", "/root/.codex/auth.json", "/root/.local/share/opencode/auth.json", "/root/.gemini/oauth_creds.json",
+            "/root/.gemini/antigravity-cli/antigravity-oauth-token", "/root/.copilot/config.json", "/root/.local/share/kiro-cli/data.sqlite3",
+            "/root/.ssh/config", "/root/x/id_ed25519", "/root/x/.env",
+        ).forEach { path ->
+            file(path)
+            assertIs<ExternalFileView.Missing>(view(path), path)
+        }
+        // Through a link with another name.
+        Files.createSymbolicLink(File(rootfs, "root/notes.txt").toPath(), File(rootfs, "root/.codex/auth.json").toPath())
+        assertIs<ExternalFileView.Missing>(view("/root/notes.txt"))
+        assertTrue(!File(ws.base, "inbox").exists(), "nothing was copied")
+        // Ordinary files still show, an agent's own folder included.
+        listOf("/root/app/config.json", "/root/.codex/chart.png", "/root/.gemini/antigravity-cli/brain/1/p.png").forEach { path ->
+            file(path)
+            assertIs<ExternalFileView.Ready>(view(path), path)
+        }
+    }
 }

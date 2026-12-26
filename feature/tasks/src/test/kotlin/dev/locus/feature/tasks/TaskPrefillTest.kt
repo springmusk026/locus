@@ -123,6 +123,9 @@ class TaskPrefillTest {
             advanceUntilIdle()
             assertEquals(emptyMap<String, TaskDraftMark>(), marks.forChat("c1").first())
             assertEquals(emptyList(), g.tasks.tasks.first())
+            // The sheet stays open and says why.
+            assertEquals(false, vm.saving.value.running)
+            assertEquals(true, vm.saving.value.problem != null)
         } finally {
             host.clear()
         }

@@ -23,6 +23,7 @@ import dev.locus.core.designsystem.diffLineKinds
 import dev.locus.core.designsystem.diffWithoutFileHeaders
 import dev.locus.core.designsystem.DiffLines
 import dev.locus.core.designsystem.diffLines
+import dev.locus.core.designsystem.leftToRight
 import dev.locus.core.designsystem.rememberDiffCode
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.UiText
@@ -133,7 +134,7 @@ internal fun changeSummary(resources: Resources, change: TrackedChange): String 
         } else {
             resources.getString(R.string.chat_changes_summary_deleted)
         }
-    else -> lineCounts(change.added, change.removed) ?: resources.getString(R.string.chat_changes_summary_none)
+    else -> lineCounts(change.added, change.removed)?.let(resources::leftToRight) ?: resources.getString(R.string.chat_changes_summary_none)
 }
 
 /**
@@ -165,7 +166,7 @@ internal fun editLines(resources: Resources, change: TrackedChange): List<String
             val counts = if (edit.binary) {
                 resources.getString(R.string.chat_changes_edit_line_binary)
             } else {
-                lineCounts(edit.added, edit.removed) ?: resources.getString(R.string.chat_changes_edit_line_none)
+                lineCounts(edit.added, edit.removed)?.let(resources::leftToRight) ?: resources.getString(R.string.chat_changes_edit_line_none)
             }
             resources.getString(R.string.chat_changes_edit_line, n, counts)
         }
@@ -362,13 +363,14 @@ private fun ChangesHeader(files: List<TrackedChange>, undoAll: Boolean, onUndoAl
  */
 @Composable
 private fun countsText(added: Int, removed: Int, notes: List<String>): AnnotatedString {
+    val resources = LocalResources.current
     val colors = Locus.diff
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     return buildAnnotatedString {
-        if (added > 0) withStyle(SpanStyle(color = colors.added)) { append("+${formatCount(added)}") }
+        if (added > 0) withStyle(SpanStyle(color = colors.added)) { append(resources.leftToRight("+${formatCount(added)}")) }
         if (removed > 0) {
             if (length > 0) append(" ")
-            withStyle(SpanStyle(color = colors.removed)) { append("−${formatCount(removed)}") }
+            withStyle(SpanStyle(color = colors.removed)) { append(resources.leftToRight("−${formatCount(removed)}")) }
         }
         notes.forEach { note ->
             withStyle(SpanStyle(color = muted)) { append((if (length > 0) " · " else "") + unbreakable(note)) }
@@ -381,16 +383,10 @@ internal fun unbreakable(text: String): String = text.replace(' ', ' ')
 
 
 /**
- * A diff's lines without the `---`/`+++` file header (the sheet's title already names the file), each with its
- * kind. Only the file header goes: a removed `-- comment` (SQL, Lua) starts with `--- ` too, and stays a
- * removed line ([diffLineKinds]).
+ * A diff ready for the sheet, without the `---`/`+++` file header (the sheet's title already names the file): each
+ * line with its kind and its old and new numbers ([diffLines]). Only the file header goes: a removed `-- comment`
+ * (SQL, Lua) starts with `--- ` too, and stays a removed line.
  */
-internal fun diffBody(diff: String?): List<Pair<String, DiffLineKind>> {
-    val body = diffWithoutFileHeaders(diff?.lines()?.dropLastWhile { it.isEmpty() }.orEmpty())
-    return body.zip(diffLineKinds(body))
-}
-
-/** [diffBody] ready for the sheet: each line's kind and its old and new numbers ([diffLines]). */
 internal fun diffSheetLines(diff: String?): DiffLines =
     diffLines(diffWithoutFileHeaders(diff?.lines()?.dropLastWhile { it.isEmpty() }.orEmpty()))
 
@@ -525,8 +521,8 @@ private fun DiffSheet(change: TrackedChange, actions: ChangeActions, onDismiss: 
                                     when {
                                         edit.outside -> stringResource(R.string.chat_changes_edit_outside)
                                         edit.binary -> stringResource(R.string.chat_changes_edit_binary)
-                                        edit.diff == null && (edit.added > 0 || edit.removed > 0) -> stringResource(R.string.chat_changes_edit_too_large, lineCounts(edit.added, edit.removed).orEmpty())
-                                        else -> lineCounts(edit.added, edit.removed) ?: stringResource(R.string.chat_changes_edit_none)
+                                        edit.diff == null && (edit.added > 0 || edit.removed > 0) -> stringResource(R.string.chat_changes_edit_too_large, resources.leftToRight(lineCounts(edit.added, edit.removed).orEmpty()))
+                                        else -> lineCounts(edit.added, edit.removed)?.let(resources::leftToRight) ?: stringResource(R.string.chat_changes_edit_none)
                                     },
                                     style = if (counts) LocusType.mono else LocusType.supporting,
                                 )
@@ -579,7 +575,7 @@ private fun UndoSheet(confirm: Confirm, onDismiss: () -> Unit, onConfirm: () -> 
     ) {
         if (blocked != null) {
             // Why, then what still works: the diff shows every line that changed.
-            Text(blocked, style = LocusType.rowSupporting)
+            Text(undoBlockText(blocked).asString(), style = LocusType.rowSupporting)
             SupportingText(undoBlockedNextStep(single).asString(), style = LocusType.rowSupporting)
             return@LocusSheet
         }

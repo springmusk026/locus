@@ -1,5 +1,6 @@
 package dev.locus.core.data.acp
 
+import dev.locus.core.data.agent.UndoNotes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -20,8 +21,9 @@ internal class ExternalOutbox(
     private val clock: () -> Long,
     /** Saves the transcript now: queued messages that became bubbles are saved there before the queue drops them. */
     private val persistTranscript: suspend () -> Unit = {},
+    undoNotes: UndoNotes = UndoNotes(),
 ) {
-    val steerer = ExternalSteerer(scope, state, clock, onChange = { save(transcript = true) })
+    val steerer = ExternalSteerer(scope, state, clock, onChange = { save(transcript = true) }, tell = { reached, send -> undoNotes.telling(chatId, reached, send) })
 
     /** Stop & send: once the agent ends the turn as cancelled, the queue goes. */
     @Volatile var sendAfterStop = false
@@ -55,15 +57,15 @@ internal class ExternalOutbox(
     }
 
     /**
-     * Queues [text] (with its files and Locus's note) behind the turn that runs or the message that waits for the agent;
+     * Queues [text] (with its files) behind the turn that runs or the message that waits for the agent;
      * false when there's neither, so it goes now. Checked in the same change that queues it: a turn that ends just then
      * would leave it in the queue of an idle agent.
      */
-    fun enqueue(text: String, blocks: List<AcpPromptBlock>, attachments: List<ExternalAttachment>, preface: String?): Boolean {
+    fun enqueue(text: String, blocks: List<AcpPromptBlock>, attachments: List<ExternalAttachment>): Boolean {
         var behind = false
         state.update { s ->
             behind = s.working || s.queued != null
-            if (behind) s.enqueued(ExternalQueued(java.util.UUID.randomUUID().toString(), text, clock(), blocks, attachments, preface)) else s
+            if (behind) s.enqueued(ExternalQueued(java.util.UUID.randomUUID().toString(), text, clock(), blocks, attachments)) else s
         }
         if (behind) save()
         return behind

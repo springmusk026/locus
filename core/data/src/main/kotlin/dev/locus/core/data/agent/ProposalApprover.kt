@@ -146,8 +146,8 @@ internal class ProposalApprover(
         config = AgentConfig(
             restrict = { tool, args ->
                 val c = conversations.get(p.conversationId)
-                ChatPolicy.denial(tool, args, planMode = c?.planMode == true, disabled = c?.disabledTools.orEmpty(), temporary = c?.temporary == true)
-                    ?: ChatPolicy.projectDenial(tool, args, c?.projectId?.let { settings.current().projectPolicies[it] })
+                ChatPolicy.projectDenial(tool, args, c?.projectId?.let { settings.current().projectPolicies[it] })
+                    ?: ChatPolicy.denial(tool, args, planMode = c?.planMode == true, disabled = c?.disabledTools.orEmpty(), temporary = c?.temporary == true)
             },
             // Always asks, so the user's Approve is what lets it run (recorded as approved by the user), and a
             // workflow's own approval points still apply.

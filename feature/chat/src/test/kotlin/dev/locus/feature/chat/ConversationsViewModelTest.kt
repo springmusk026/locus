@@ -134,6 +134,34 @@ class ConversationsViewModelTest {
     }
 
     @Test
+    fun `Locus's own hits show while coding agents' chats are read, and a re-run keeps the whole result`() = runTest {
+        val f = fixture()
+        val own = f.graph.chatWith("flights to lisbon")
+        val agent = f.graph.externalAgents.create("codex-acp", projectId = null, hostId = null)
+        val transcript = dev.locus.core.data.acp.ExternalTranscript().user("a map of Lisbon", 1).encode()
+        f.graph.database.externalAgentChatDao.setTranscript(agent, transcript, 5)
+        f.vm.ready { it.rows.size == 2 }
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        f.graph.database.beforeTranscriptSearch = { gate.await() }
+
+        f.vm.search("lisbon")
+        assertEquals(listOf(own), f.vm.ready { it.query == "lisbon" && !it.searchPending }.rows.map { it.conversation.id })
+        gate.complete(Unit)
+        f.vm.ready { it.rows.size == 2 }
+
+        // Another chat comes: until the search has run again, both stay.
+        val held = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val reached = kotlinx.coroutines.CompletableDeferred<Unit>()
+        f.graph.database.beforeTranscriptSearch = { reached.complete(Unit); held.await() }
+        val third = f.graph.chatWith("lisbon again")
+        reached.await()
+        runCurrent()
+        assertEquals(setOf(own, agent), f.vm.ready().rows.map { it.conversation.id }.toSet())
+        held.complete(Unit)
+        assertEquals(setOf(own, agent, third), f.vm.ready { it.rows.size == 3 }.rows.map { it.conversation.id }.toSet())
+    }
+
+    @Test
     fun `starting from the composer applies its choices to the new chat, then resets`() = runTest {
         val f = fixture()
         f.graph.script(ScriptedProvider.text("Sure."))

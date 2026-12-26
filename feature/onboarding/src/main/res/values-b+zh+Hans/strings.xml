@@ -91,6 +91,7 @@
     <string name="onboarding_provider_device_model_size">%1$s · %2$.1f GB</string>
     <string name="onboarding_provider_device_download">下载</string>
     <string name="onboarding_provider_device_downloaded">已下载</string>
+    <string name="onboarding_provider_device_download_progress">下载进度</string>
     <string name="onboarding_provider_device_progress">%1$d / %2$d MB</string>
     <string name="onboarding_provider_device_pause">暂停</string>
     <string name="onboarding_provider_device_wifi_only">仅限 Wi-Fi：使用移动数据时会等待。</string>
@@ -219,6 +220,7 @@
     <string name="onboarding_connectors_mcp_add">添加服务器</string>
     <string name="onboarding_connectors_mcp_sign_in">正在连接。如果打开了登录页面，请在页面中完成登录。</string>
     <string name="onboarding_connectors_key_save">保存</string>
+    <string name="onboarding_connectors_key_save_failed">无法保存密钥。请重试。</string>
     <string name="onboarding_connectors_key_label_saved">%1$s（已保存，输入可替换）</string>
     <string name="onboarding_connectors_key_remove">移除密钥</string>
     <string name="onboarding_connectors_key_remove_title">移除 %1$s 的密钥？</string>

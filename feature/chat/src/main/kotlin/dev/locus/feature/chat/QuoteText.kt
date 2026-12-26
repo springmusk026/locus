@@ -83,8 +83,8 @@ internal object QuoteText {
     /** A list marker on its own: "•", "◦", "-", "1.", "2)". */
     private val LIST_MARKER = Regex("[•◦▪▫‣\\-*+]|\\d{1,9}[.)]")
 
-    /** Zero-width characters and the replacement characters inline content leaves in a text. */
-    private val LEFTOVERS = Regex("[\u200B-\u200D\u2060\uFEFF\uFFFC\uFFFD]")
+    /** Zero-width characters, the marks that keep code apart in right-to-left text, and what inline content leaves in a text. */
+    private val LEFTOVERS = Regex("[\u200B-\u200D\u2060\u2066-\u2069\uFEFF\uFFFC\uFFFD]")
 
     private val BLANK_RUNS = Regex("\n[ \t]*\n(?:[ \t]*\n)+")
 }

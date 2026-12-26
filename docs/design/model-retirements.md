@@ -7,11 +7,12 @@ so before the day and after it, and offers the replacement. Only a tap changes a
 ## The table (core/model `ModelRetirements`)
 
 Looked up by (API format, address, model id) and a clock passed in. Each row has the day (a UTC calendar day), the
-replacement, and whether the maker gave a firm day or only a plan. Checked on the makers' pages on 2026-12-22.
+replacement, and whether the maker gave a firm day or only a plan. Checked on the makers' pages on 2026-12-22; OpenAI's speech models and Alibaba Cloud on 2026-12-25 (#973).
 
 | Maker, host | Day | Models | Replacement |
 |---|---|---|---|
 | OpenAI, `api.openai.com` ([deprecations](https://developers.openai.com/api/docs/deprecations)) | 2027-01-14, firm | `gpt-4o`, `gpt-4o-2024-08-06`, `gpt-4o-2024-11-20`, `gpt-4o-mini`, `gpt-4o-mini-2024-07-18`, `gpt-4.1`, `gpt-4.1-2025-04-14`, `gpt-4.1-mini`, `gpt-4.1-mini-2025-04-14` | `gpt-6-luna` |
+| | 2027-01-06, firm | `tts-1`, `tts-1-hd`, `gpt-4o-mini-tts`, `gpt-4o-mini-tts-2025-03-20`, `gpt-4o-mini-tts-2025-12-15` | none that works in Locus |
 | | 2027-04-01, firm | `gpt-5.4-nano`, `gpt-5.4-nano-2026-03-17` | `gpt-6-luna` |
 | | 2027-04-01, firm | `gpt-5.1`, `gpt-5.1-2025-11-13`, `gpt-5.3-codex` | `gpt-6.2-sol` |
 | | 2026-12-11, firm (already off) | `gpt-5`, `gpt-5-2025-08-07`, `gpt-5-pro`, `gpt-5-pro-2025-10-06`, `o3`, `o3-2025-04-16`, `o3-pro`, `o3-pro-2025-06-10` | `gpt-6.2-sol` |
@@ -20,17 +21,28 @@ replacement, and whether the maker gave a firm day or only a plan. Checked on th
 | Anthropic, `api.anthropic.com` ([model deprecations](https://platform.claude.com/docs/en/about-claude/model-deprecations)) | 2027-01-22, firm | `claude-opus-4-5`, `claude-opus-4-5-20251101` | `claude-opus-5-6` |
 | | 2026-11-30, firm (already off) | `claude-sonnet-4-5`, `claude-sonnet-4-5-20250929` | `claude-sonnet-5-6` |
 | Moonshot AI, `api.moonshot.ai` and `api.moonshot.cn` ([pricing](https://platform.kimi.ai/docs/pricing/chat), [models](https://platform.kimi.ai/docs/models)) | by the end of 2026-12, planned | `kimi-k2.6`, `kimi-k2.7-code`, `kimi-k2.7-code-highspeed` | `kimi-k3.1-pro` |
+| Alibaba Cloud Model Studio, pay-as-you-go [addresses](https://www.alibabacloud.com/help/en/model-studio/base-url) ([offline page](https://www.alibabacloud.com/help/en/model-studio/model-depreciation)) | 2027-01-19, a day that may change | `qwen3.5-plus`, `qwen3.5-plus-2026-02-15`, `qwen3.5-plus-2026-04-20`, `qwen3.5-397b-a17b` | none named |
+| | 2027-03-01, a day that may change | the 32 chat models of the page's long list, among them `qwen-plus`, `qwen-max`, `qwen-flash`, `glm-5`, `kimi-k2.5` (all in `ModelRetirements`) | none named |
 
 - **Firm and planned.** A firm model is "after" from 00:00 UTC on its day. Moonshot wrote "We plan to retire all K2
   series models by the end of December 2026", so its rows are a plan for 2026-12-31: "after" starts at 00:00 UTC on
   2027-01-01, and nothing says they are certainly off. Before, they say Moonshot AI *plans to* retire them; after,
   that it *planned to*, so the model may no longer answer.
+- **A planned day.** Alibaba Cloud gives days "subject to the actual change time" (`PLANNED_DAY`): the texts name the day
+  but say it *plans to*, and from 00:00 UTC on that day that the model may no longer answer.
+- **No replacement.** `replacement` is null when the maker names none, or none that does the same job here: OpenAI points
+  its speech models to `gpt-realtime-2.1-mini`, which its page says "can't run on `/v1/audio/speech`". The texts then say
+  to choose another model, and nothing offers a switch.
+- **Alibaba Cloud's addresses** are the four shared DashScope hosts and `<workspace>.<region>.maas.aliyuncs.com`, the trial
+  one included. The Coding Plan and Token Plan addresses aren't: the page says a retirement covers those only where its
+  announcement says so. The images, video, speech and embedding models on its list can't be chosen in Locus, so they
+  have no rows; neither has `qwen3.6-flash`, which goes only in the US deployment mode.
 - **Anthropic's page names Claude Opus 5.6 or Opus 5.5 for Opus 4.5.** It says to move to 5.6, or to 5.5
   without 30-day data retention, which 5.6 needs. Locus offers 5.6; a refusal for that says so and names 5.5.
 - **Ids match exactly**, with or without the date suffix the maker lists, in any case. Never by prefix:
-  `gpt-4o-mini-tts`, `gpt-4o-audio-preview` and `gpt-4.1-nano` are not on the list.
+  `gpt-4o-audio-preview`, `tts-1-1106` and `gpt-4.1-nano` are not on the list.
 - **Only the maker's own API.** Azure, Bedrock, Vertex, OpenRouter and other resellers set their own dates, local
-  servers have none, and the ChatGPT plan sign-in isn't the API, so none of them gets a row.
+  servers have none (one that serves its own `tts-1` is never warned about), and the ChatGPT plan sign-in isn't the API, so none of them gets a row.
 - **No Gemini rows.** Google routes retired ids to their replacements, and calls the Gemini 3.1 Flash-Lite date the
   earliest possible one.
 
@@ -72,6 +84,11 @@ Nothing switches on its own. Every "Switch to" goes through the path the user wo
    do when the helper model can't serve, and a helper's start and report say why ("OpenAI switched off GPT-5 on 11
    December 2026. … This helper ran on the chat's own model (…) instead."). A planned retirement keeps the model; if it
    fails, the failure says so as above.
+7. **The user's own voice.** Settings → Voice warns under the voice choice when the speech model is on the list, with **Use
+   the phone's voice** and the other providers right below. See [voice mode](voice-mode.md#when-the-speech-model-is-switched-off).
+
+Without a replacement, the chat's banner has **Switch model**, which opens the model sheet; Settings has the text only,
+under the setting it is about; a task's row and editor say where to change the model.
 
 ## Tests
 

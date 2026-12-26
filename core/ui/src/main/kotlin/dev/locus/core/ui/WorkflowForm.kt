@@ -9,8 +9,8 @@ import dev.locus.core.model.WorkflowParamType
 internal fun freeInputName(params: List<WorkflowParam>): String =
     generateSequence(1) { it + 1 }.map { "input_$it" }.first { name -> params.none { it.name == name } }
 
-/** A choice input's options from what's typed: separated by commas, without blanks. */
-internal fun optionsIn(text: String): List<String> = text.split(',').map(String::trim).filter(String::isNotEmpty)
+/** A choice input's options from what's typed: separated by commas (an Arabic keyboard's too), without blanks. */
+internal fun optionsIn(text: String): List<String> = text.split(',', '،').map(String::trim).filter(String::isNotEmpty)
 
 /**
  * What the boxes for [parameters] start with, by name: the default, or [initial]'s value. A switch and a short choice

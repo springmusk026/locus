@@ -156,4 +156,10 @@ class RewindTest {
         assertTrue("run_command: npm install" in note, note)
         assertTrue(ModeNote.isRewound(Message("m", "c", Role.USER, listOf(Part.Text(ModeNote.wrap(note))), 0)))
     }
+
+    @Test
+    fun `the agent's note about a file that didn't go back whole asks it to look again`() {
+        val note = ModeNote.incompleteUndo(listOf("a.txt", "b.txt"))
+        assertTrue("put back a.txt, b.txt" in note && "Look at it again" in note && "trash" in note, note)
+    }
 }

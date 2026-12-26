@@ -1,5 +1,6 @@
 package dev.locus.feature.settings.ondevice
 
+import dev.locus.core.model.withAsciiNumber
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
@@ -49,10 +50,11 @@ class BackgroundMemoryNoteTest {
                 "so Android may stop screen-off and scheduled runs that use it. A smaller model or quantisation is safer.",
             english,
         )
-        listOf("es", "pt", "zh-Hans").forEach { tag ->
+        listOf("es", "pt", "zh-Hans", "ar").forEach { tag ->
             val text = w.text(resources(Locale.forLanguageTag(tag)))
             assertNotEquals(english, text, tag)
-            assertTrue("2.6" in text && "1.75" in text, text)
+            val digits = text.withAsciiNumber()
+            assertTrue("2.6" in digits && "1.75" in digits, text)
         }
     }
 

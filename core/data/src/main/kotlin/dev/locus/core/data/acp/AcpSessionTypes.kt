@@ -169,8 +169,8 @@ data class AcpUsage(val used: Long, val size: Long, val cost: Double? = null, va
     }
 }
 
-/** SessionInfo from `session/list`: one of the agent's earlier sessions. */
-data class AcpSessionInfo(val sessionId: String, val cwd: String, val title: String?, val updatedAt: String?) {
+/** SessionInfo from `session/list`: one of the agent's earlier sessions. [locked]: its chat is locked, so the title is left out. */
+data class AcpSessionInfo(val sessionId: String, val cwd: String, val title: String?, val updatedAt: String?, val locked: Boolean = false) {
     companion object {
         fun parseAll(element: JsonElement?): List<AcpSessionInfo> = element.arr().mapNotNull { e ->
             val o = e.obj() ?: return@mapNotNull null

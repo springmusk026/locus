@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.SeekableTransitionState
@@ -64,6 +65,9 @@ fun SettingsRoute(
             feedback.show(check.message(resources, name), check.tone)
         }
     }
+    androidx.compose.runtime.LaunchedEffect(viewModel) {
+        viewModel.failedRemovals.collect { feedback.show(it.asString(resources), dev.locus.core.designsystem.Tone.Critical) }
+    }
     val requestedDraft by viewModel.requestedDraft.collectAsStateWithLifecycle()
     val pickerModels by viewModel.pickerModels.collectAsStateWithLifecycle()
     val connectionTests by connectionTestModel.state.collectAsStateWithLifecycle()
@@ -75,7 +79,7 @@ fun SettingsRoute(
         connectionTestActions = connectionTestModel.actions,
         openDraft = requestedDraft,
         onDraftOpened = viewModel::draftOpened,
-        onApproveDraft = { viewModel.approveDraft(it) },
+        onApproveDraft = { approval, done -> viewModel.approveDraft(approval, done) },
         onDiscardDraft = { viewModel.discardDraft(it) },
         initialPage = initialPage,
         onBack = onBack,
@@ -90,7 +94,7 @@ fun SettingsRoute(
         onOpenAgents = onOpenAgents,
         onSuggestMemories = onSuggestMemories,
         // Saved, then checked with no paid request; how it went shows once the provider answers (#553).
-        onSaveProvider = { config, key, network, backups -> viewModel.saveProvider(config, key, network, backups, check = true) },
+        onSaveProvider = { config, key, network, backups, done -> viewModel.saveProvider(config, key, network, backups, check = true, onDone = done) },
         onSetFallbacks = { viewModel.setFallbackModels(it) },
         onSwitchRetiring = { viewModel.switchRetiredModel(it) },
         onDeleteProvider = viewModel::deleteProvider,
@@ -198,7 +202,7 @@ internal fun SettingsScreen(
     onUseMcpTemplate: (String) -> Unit = {},
     onSetUseMcp: (String, Boolean) -> Unit = { _, _ -> },
     onCheckMcp: () -> Unit = {},
-    onSaveProvider: (ProviderConfig, String?, NetworkSecretEdits, String?) -> Unit,
+    onSaveProvider: (ProviderConfig, String?, NetworkSecretEdits, String?, SaveResult) -> Unit,
     onSetFallbacks: (List<dev.locus.core.model.ModelRef>) -> Unit = {},
     /** A retirement warning's Switch, on Models, Helper model & extras and Permissions (docs/design/model-retirements.md). */
     onSwitchRetiring: (RetiringModel) -> Unit = {},
@@ -227,10 +231,10 @@ internal fun SettingsScreen(
     onRevokeRemembered: (String) -> Unit = {},
     onRestoreRemembered: (dev.locus.core.model.RememberedApproval) -> Unit = {},
     onProbe: (String, Int, (Result<String>) -> Unit) -> Unit,
-    onSaveSsh: (SshHost, String?, String?, String?) -> Unit,
+    onSaveSsh: (SshHost, String?, String?, String?, SaveResult) -> Unit,
     onDeleteSsh: (String) -> Unit,
     onModelAction: (String, String) -> Unit,
-    onSetIntegrationKey: (Integration, String?) -> Unit,
+    onSetIntegrationKey: (Integration, String?, SaveResult) -> Unit,
     onListModels: (ProviderConfig, String?, (Result<List<dev.locus.core.llm.RemoteModel>>) -> Unit) -> Unit = { _, _, _ -> },
     onOpenAgentSetup: () -> Unit = {},
     onRunSetup: () -> Unit = {},
@@ -245,7 +249,7 @@ internal fun SettingsScreen(
     onOpenOnDeviceModels: () -> Unit = {},
     openDraft: String? = null,
     onDraftOpened: () -> Unit = {},
-    onApproveDraft: (DraftApproval) -> Unit = {},
+    onApproveDraft: (DraftApproval, SaveResult) -> Unit = { _, _ -> },
     onDiscardDraft: (String) -> Unit = {},
     pickerModels: PickerModelsState = PickerModelsState(),
     pickerActions: PickerModelsActions = PickerModelsActions.None,
@@ -289,8 +293,9 @@ internal fun SettingsScreen(
         }
     }
 
+    val layout = LocalLayoutDirection.current
     rememberTransition(transition, label = "settings-page").AnimatedContent(
-        transitionSpec = { if (popping) PageMotion.back() else PageMotion.forward() },
+        transitionSpec = { if (popping) PageMotion.back(layout) else PageMotion.forward(layout) },
     ) { current ->
         when (current) {
             SettingsPage.Hub -> SettingsHub(state, onBack = onBack, onOpen = open)

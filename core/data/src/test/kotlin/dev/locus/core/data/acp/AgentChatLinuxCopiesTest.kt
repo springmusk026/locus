@@ -57,6 +57,7 @@ class AgentChatLinuxCopiesTest {
             val goneCopy = file("inbox/agents/$gone/linux/1a2b/p.jpg")
             val goneSent = file("inbox/agents/$gone/chart.png")
             val aliveCopy = file("inbox/agents/$alive/linux/1a2b/p.jpg")
+            val aliveSignIn = file("inbox/agents/$alive/linux/3c4d/auth.json")
             // Not a chat's folder, whatever is in it.
             val other = file("inbox/agents/notes/linux/keep.txt")
             // A gone chat's folder that Linux replaced with a link to somewhere else holding a linux/ folder.
@@ -71,6 +72,7 @@ class AgentChatLinuxCopiesTest {
             assertEquals(!secure, File(ws.base, "inbox/agents/$gone/linux").exists())
             assertTrue(goneSent.isFile, "what the agent sent stays")
             assertTrue(aliveCopy.isFile, "a chat that exists keeps its copies")
+            assertEquals(!secure, aliveSignIn.exists(), "except of a sign-in file")
             assertTrue(other.isFile, "a folder that isn't named by a chat id is never touched")
             assertTrue(outside.isFile, "a linked folder is never followed")
             assertEquals(setOf(gone, alive, linked), asked.toSet())

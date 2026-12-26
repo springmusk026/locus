@@ -77,11 +77,15 @@ class SettingsRepository @Inject constructor(
      * proxy's credentials. Headers no longer listed, and credentials for a proxy that no longer takes
      * them, are removed from the vault. [backupKeys] is what the user typed in the backup-keys field
      * (keys separated by commas or new lines): null leaves the saved ones, empty removes them.
+     *
+     * Throws [dev.locus.core.datastore.VaultUnavailableException] with nothing saved when there is a secret to write and
+     * the vault is closed; so do the other saves and removals here that write settings and secrets.
      */
     suspend fun saveProvider(provider: ProviderConfig, apiKey: String?, network: NetworkSecretEdits = NetworkSecretEdits(), backupKeys: String? = null) {
         val previous = store.data.first().providers.firstOrNull { it.id == provider.id }
         // Saved from the editor, where the user sees the address: that confirms it.
         val cleaned = provider.copy(network = NetworkSecretEdits.sanitize(provider.network), addressUnconfirmed = false)
+        if (apiKey != null || backupKeys != null || network.writesSecrets(previous?.network, cleaned.network)) secrets.requireOpen()
         store.updateData { s ->
             val providers = if (s.providers.any { it.id == provider.id }) {
                 s.providers.map { if (it.id == provider.id) cleaned else it }
@@ -104,6 +108,7 @@ class SettingsRepository @Inject constructor(
     }
 
     suspend fun deleteProvider(id: String) {
+        secrets.requireOpen()
         store.updateData { s ->
             val remaining = s.providers.filterNot { it.id == id }
             s.copy(
@@ -171,6 +176,9 @@ class SettingsRepository @Inject constructor(
         fieldValues: Map<String, String> = emptyMap(),
     ): Boolean {
         val cleaned = provider.copy(network = NetworkSecretEdits.sanitize(provider.network), addressUnconfirmed = false)
+        val network = NetworkSecretEdits(headerValues = headerValues, fieldValues = fieldValues)
+        // Before the draft goes: with the vault closed it stays, to approve again.
+        if (!apiKey.isNullOrBlank() || network.writesSecrets(null, cleaned.network)) secrets.requireOpen()
         var found = false
         store.updateData { s ->
             found = s.providerDrafts.any { it.id == draftId }
@@ -184,7 +192,7 @@ class SettingsRepository @Inject constructor(
         }
         if (!found) return false
         if (!apiKey.isNullOrBlank()) secrets.put(SecretStore.providerKey(cleaned.id), apiKey.trim())
-        NetworkSecretEdits(headerValues = headerValues, fieldValues = fieldValues).apply(secrets, cleaned.id, null, cleaned.network)
+        network.apply(secrets, cleaned.id, null, cleaned.network)
         return true
     }
 
@@ -567,6 +575,7 @@ class SettingsRepository @Inject constructor(
      * (in any case) is refused with [EngineInputException], and nothing is saved.
      */
     suspend fun saveSshHost(host: SshHost, password: String?, privateKey: String?, passphrase: String?) {
+        if (password != null || privateKey != null || passphrase != null) secrets.requireOpen()
         store.updateData { s ->
             if (SshHost.aliasTaken(s.sshHosts, host.alias, host.id)) {
                 throw EngineInputException(EngineText.Res(R.string.data_ssh_alias_taken, host.alias.trim()), "Another SSH machine is already called ${host.alias.trim()}.")
@@ -579,6 +588,7 @@ class SettingsRepository @Inject constructor(
     }
 
     suspend fun deleteSshHost(id: String) {
+        secrets.requireOpen()
         store.updateData { s -> s.copy(sshHosts = s.sshHosts.filterNot { it.id == id }) }
         listOf(SecretStore.sshPassword(id), SecretStore.sshPrivateKey(id), SecretStore.sshPassphrase(id)).forEach { secrets.put(it, null) }
     }

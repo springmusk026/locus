@@ -7,6 +7,7 @@ import dev.locus.core.data.usage.Money
 import dev.locus.core.designsystem.DateSkeleton
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.formatDateTime
+import dev.locus.core.designsystem.moneyAmount
 import dev.locus.feature.analytics.R
 
 /**
@@ -82,9 +83,7 @@ object LimitWords {
 
     /** "$12.40", "¥110.00", in the app's language. */
     fun money(context: Context, m: Money): String = runCatching {
-        android.icu.text.NumberFormat.getCurrencyInstance(context.resources.configuration.locales[0]).apply {
-            currency = android.icu.util.Currency.getInstance(m.currency)
-        }.format(m.amount)
+        moneyAmount(context.resources.configuration.locales[0], m.amount, m.currency)
     }.getOrDefault("${m.amount} ${m.currency}")
 
     /**

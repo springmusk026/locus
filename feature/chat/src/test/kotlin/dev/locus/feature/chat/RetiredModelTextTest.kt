@@ -9,6 +9,7 @@ import dev.locus.core.designsystem.retirementLabelText
 import dev.locus.core.designsystem.retirementNoticeText
 import dev.locus.core.llm.LlmException
 import dev.locus.core.llm.RetiredModelErrors
+import dev.locus.core.llm.SpeechProblem
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ModelRetirements
 import org.junit.Test
@@ -79,6 +80,38 @@ class RetiredModelTextTest {
         val shown = runErrorInWords(british, e.message.orEmpty(), failure)
         assertTrue(shown.startsWith("Moonshot AI planned to switch off Kimi K2.6 by the end of December 2026"), shown)
         assertTrue("switched off Kimi" !in shown)
+    }
+
+    @Test
+    fun `a planned day without a replacement says to choose another model`() {
+        val base = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+        val e = assertNotNull(RetiredModelErrors.explain(gone, ApiFormat.OPENAI_CHAT, base, "qwen-plus", Instant.parse("2027-03-01T00:00:00Z")))
+        val failure = RunFailure.of(e, e.message.orEmpty(), "Qwen", "qwen-plus", 0, null, "m1", e.rawBody)
+        assertEquals(e.message, runErrorInWords(british, e.message.orEmpty(), failure))
+        assertTrue(failure.suggestSwitchModel)
+        val inSpanish = runErrorInWords(spanish, e.message.orEmpty(), failure)
+        assertTrue(inSpanish.endsWith("Elige otro modelo."), inSpanish)
+
+        fun at(now: String) = ModelRetirements.status(ApiFormat.OPENAI_CHAT, base, "qwen-plus", Instant.parse(now))!!
+        assertEquals("Retiring 1 Mar 2027", retirementLabelText(british, RetirementLabel.of(at("2027-02-28T23:59:59Z"))!!))
+        assertEquals("May be switched off", retirementLabelText(british, RetirementLabel.of(at("2027-03-01T00:00:00Z"))!!))
+        assertEquals("Alibaba Cloud plans to retire Qwen Plus on 1 March 2027. Choose another model.", retirementNoticeText(british, at("2027-01-01T00:00:00Z"), "Qwen Plus", null))
+        assertEquals(
+            "Alibaba Cloud planned to retire Qwen Plus on 1 March 2027, so it may no longer answer. Choose another model.",
+            retirementNoticeText(british, at("2027-03-01T00:00:00Z"), "Qwen Plus", null),
+        )
+    }
+
+    @Test
+    fun `a switched-off voice is said once, any other failure on every screen`() {
+        var told = false
+        val once = { !told.also { told = true } }
+        assertEquals(
+            "The provider switched off your voice's speech model. Using the phone's voice. You can change this in Settings → Voice.",
+            ownVoiceFailedText(british, SpeechProblem.RETIRED, once),
+        )
+        assertEquals(null, ownVoiceFailedText(british, SpeechProblem.RETIRED, once))
+        repeat(2) { assertEquals("Couldn't reach the speech service. Using the phone's voice.", ownVoiceFailedText(british, SpeechProblem.NETWORK, once)) }
     }
 
     @Test

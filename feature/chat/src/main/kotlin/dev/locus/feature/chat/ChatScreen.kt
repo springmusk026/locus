@@ -1,10 +1,12 @@
 package dev.locus.feature.chat
 
+import androidx.compose.ui.text.style.TextDirection
 import dev.locus.core.designsystem.shownChatTitle
 import dev.locus.core.designsystem.joinSentences
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.ui.asString
+import dev.locus.core.data.repository.addedToDraft
 import dev.locus.core.ui.QuestionCard
 import dev.locus.core.ui.UsageAction
 import dev.locus.core.ui.UsageTarget
@@ -301,6 +303,7 @@ fun ChatRoute(
     // Coding agents in the model sheet and `/` words (docs/design/unified-agent-chats.md, "Picking an agent").
     val agentPicker by viewModel.agentPicker.collectAsStateWithLifecycle()
     AgentNotice(viewModel, feedbackState)
+    UndoProblems(viewModel.undoProblems, feedbackState)
     val agentActions = remember(viewModel, agentLinks) {
         { draft: () -> String, clear: () -> Unit -> viewModel.agentActions(onOpenChat, draft, clear, agentLinks) }
     }
@@ -783,7 +786,7 @@ internal fun ChatScreen(
     HeldSendSheets(ui, sendWarning, warningActions, heatHold, heatActions, compareConfirm, planRunConfirm, controls)
     val composerDraft = ui.composerDraft
     LaunchedEffect(composerDraft) { onDraftChange(composerDraft) }
-    DraftEffects(ui, draftEvent, onDraftEvent, draftUndo, feedbackState)
+    DraftEffects(ui, savedDraft, draftEvent, onDraftEvent, draftUndo, feedbackState)
     // Back leaves an edit (restoring the draft) or the Aside switch before it leaves the chat (#319).
     androidx.activity.compose.BackHandler(enabled = ui.editingAny || ui.asideOn) {
         if (ui.editingAny) ui.endEdit() else ui.asideOn = false
@@ -829,8 +832,10 @@ internal fun ChatScreen(
 
 /** A moved draft's events applied to the box, and Undo for one moved here as the chat's message (docs/design/move-draft.md). */
 @Composable
-private fun DraftEffects(ui: ChatScreenState, event: DraftEvent?, onDone: (DraftEvent) -> Unit, undo: DraftUndoActions?, feedback: LocusFeedbackState) {
+private fun DraftEffects(ui: ChatScreenState, saved: String, event: DraftEvent?, onDone: (DraftEvent) -> Unit, undo: DraftUndoActions?, feedback: LocusFeedbackState) {
     val done by androidx.compose.runtime.rememberUpdatedState(onDone)
+    // Text added to the draft while this screen was closed isn't in the box Android restored; what's handed over is an event.
+    LaunchedEffect(Unit) { if (event == null) ui.reopen(saved) }
     LaunchedEffect(event) { event?.let { ui.apply(it); done(it) } }
     undo?.let { DraftUndoMessage(it, feedback) { ui.composerDraft } }
 }
@@ -900,6 +905,11 @@ private data class ChatScreenState(
             }
             is DraftEvent.Replaced -> if (editingAny) stashed = event.text else text = event.text
         }
+    }
+
+    /** The box as it opens again, with what was added to its [saved] draft meanwhile. */
+    fun reopen(saved: String) {
+        addedToDraft(composerDraft, saved)?.let { apply(DraftEvent.Arrived(it)) }
     }
 
     fun beginEdit(edited: String) {
@@ -1932,7 +1942,7 @@ private fun RunBanners(state: ChatUiState, ui: ChatScreenState, dock: DockAction
     val noReply = rememberNoReply(state)
     if (noReply) NoReplyBanner(dock.onResume, bannerModifier)
     // A retiring model, last: never in place of an error, a notice, unsent messages or "no reply" (one banner at a time).
-    RetirementBannerUnlessRunBanner(state, noReply, dock.retirement, bannerModifier)
+    RetirementBannerUnlessRunBanner(state, noReply, dock.retirement, bannerModifier, onChooseModel = { ui.sheet = ControlSheet.Model })
 }
 
 /**
@@ -2418,7 +2428,7 @@ internal fun UserBubble(
                             .wrapContentHeight()
                             .padding(horizontal = Spacing.lg, vertical = if (midTask) Spacing.sm else Spacing.md),
                         // The transcript's text size (Settings → Appearance), as the replies are.
-                        style = (if (midTask) LocusType.rowSupporting else LocusType.rowTitle).inTranscript(),
+                        style = (if (midTask) LocusType.rowSupporting.copy(textDirection = TextDirection.Content) else LocusType.body).inTranscript(),
                     )
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         UserMessageMenuItems(
@@ -2829,7 +2839,7 @@ private fun LiveTurn(state: ChatUiState, shown: ShownStream) {
         val hasText by remember { derivedStateOf { replyShows(streamed()) } }
         liveStatus(state, thinking, hasText, LocalResources.current)?.let { (text, tone) ->
             // Live is Locus at work: the moving mark and the light across the line; anything else waits on the user.
-            if (tone == Tone.Live) WorkingStatusLine(text.asString()) else StatusLine(text.asString(), tone)
+            if (tone == Tone.Live) WorkingStatusLine(text.asString(), maxLines = if (largeFont()) 2 else 1) else StatusLine(text.asString(), tone)
         }
     }
 }
@@ -3174,7 +3184,7 @@ private fun LivePanel(
                 }
                 Text(title, style = LocusType.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (kind == LivePanelKind.Browser && state.browserHasPage && url.isNotEmpty()) {
-                    SupportingText(url, style = LocusType.mono, maxLines = 1)
+                    SupportingText(url, style = LocusType.path, maxLines = 1)
                 }
             }
             if (kind == LivePanelKind.Browser) {

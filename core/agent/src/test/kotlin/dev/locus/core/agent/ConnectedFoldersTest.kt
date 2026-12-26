@@ -62,6 +62,9 @@ class ConnectedFoldersTest {
         var granted = true
         var writable = true
 
+        /** What a delete does before it reports an error; null: it works. */
+        var deleting: ((File) -> Unit)? = null
+
         private fun at(path: List<String>): File {
             if (!granted) throw DocTreeException(Problem.PERMISSION_LOST, "revoked")
             if (!root.isDirectory) throw DocTreeException(Problem.GONE, "gone")
@@ -81,7 +84,7 @@ class ConnectedFoldersTest {
         override fun write(path: List<String>, bytes: ByteArray) { mutable(); at(path).writeBytes(bytes) }
         override fun createFile(parent: List<String>, name: String): String { mutable(); File(at(parent), name).createNewFile(); return name }
         override fun createDirectory(parent: List<String>, name: String): String { mutable(); File(at(parent), name).mkdir(); return name }
-        override fun delete(path: List<String>) { mutable(); at(path).deleteRecursively() }
+        override fun delete(path: List<String>) { mutable(); val f = at(path); deleting?.let { it(f); throw DocTreeException(Problem.FAILED, "the app stopped") }; f.deleteRecursively() }
         override fun rename(path: List<String>, newName: String): String { mutable(); val f = at(path); f.renameTo(File(f.parentFile, newName)); return newName }
     }
 
@@ -378,6 +381,36 @@ class ConnectedFoldersTest {
         assertTrue(gate.asked.isEmpty())
         assertEquals(ApprovalDecision.INVALID_INPUT, store.audit.single().decision)
         assertFalse(vault("a.md").exists())
+    }
+
+    @Test
+    fun `a delete that fails keeps the copy unless everything is still there`() = runTest {
+        fun box() { vault("box").mkdirs(); vault("box/a.md").writeText("a"); vault("box/b.md").writeText("b") }
+        box()
+        tree.deleting = {}
+        assertTrue("the app stopped" in run("delete_path", "path" to "folders/vault/box").content)
+        assertTrue(ws.trashEntries().isEmpty())
+
+        tree.deleting = { File(it, "a.md").delete() }
+        val partly = run("delete_path", "path" to "folders/vault/box")
+        assertTrue(partly.isError && "is in the workspace trash" in partly.content, partly.content)
+        val kept = ws.trashPayload(ws.trashEntries().single().id)!!
+        assertEquals(listOf("a", "b"), listOf("a.md", "b.md").map { File(kept, it).readText() })
+
+        // Access lost on the way: nobody can say what is left.
+        ws.emptyTrash()
+        box()
+        tree.deleting = { it.deleteRecursively(); tree.granted = false }
+        assertTrue(run("delete_path", "path" to "folders/vault/box").isError)
+        assertEquals(1, ws.trashEntries().size)
+        tree.granted = true
+
+        // All of it is gone: deleted, whatever the storage app says.
+        ws.emptyTrash()
+        vault("c.md").writeText("c")
+        tree.deleting = { it.delete() }
+        assertFalse(run("delete_path", "path" to "folders/vault/c.md").isError)
+        assertEquals("c", ws.trashPayload(ws.trashEntries().single().id)!!.readText())
     }
 
     // ---- move_path and copy_path with a connected folder at either end: the whole result, the changes recorded and the trash

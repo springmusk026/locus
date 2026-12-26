@@ -109,7 +109,10 @@ fun ExternalChatRoute(
     val voice = rememberAgentVoice(startVoice)
     val voiceSettings by voiceSettingsViewModel.voice.collectAsStateWithLifecycle()
     val actions = remember(viewModel) { externalActions(viewModel, onBack, onOpenTerminal, onOpenLinux, onOpenWorkspaceFile, onOpenChat, onSwitchChat) }
-    AgentReplyReports(chatId, deleteFailed = viewModel.deleteFailed, switchFailed = viewModel.switchFailed, refused = viewModel.refused, onRefusedDismiss = viewModel::refusedShown) {
+    AgentReplyReports(
+        chatId, deleteFailed = viewModel.deleteFailed, switchFailed = viewModel.switchFailed, undoProblems = viewModel.undoProblems,
+        refused = viewModel.refused, onRefusedDismiss = viewModel::refusedShown,
+    ) {
     CompositionLocalProvider(LocalOpenWorkspaceFile provides { path -> onOpenWorkspaceFile(path, null) }) {
     AgentVoiceOver(voice, state, header?.spec?.name, actions, voiceSettings, onSend = viewModel::sendSpoken) {
         ExternalChatScreen(
@@ -122,7 +125,7 @@ fun ExternalChatRoute(
             signIn = signIn,
             // Any file goes: a picture as a picture when the agent takes those, else a copy in its folder it reads.
             actions = actions,
-            initialText = remember(viewModel) { viewModel.savedDraft ?: draft.orEmpty() },
+            initialText = remember(viewModel) { viewModel.savedDraft ?: draft.orEmpty() }, draft = rememberAgentDraft(viewModel),
             others = others,
             attachNotice = attachNotice,
             files = files, fullTexts = viewModel.fullTexts.collectAsStateWithLifecycle().value,
@@ -176,6 +179,8 @@ private fun AgentReplyReports(
     deleteFailed: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow(),
     /** A switch to another agent that made no chat ([ExternalChatViewModel.switchFailed]). */
     switchFailed: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow(),
+    /** Undos that couldn't put everything back ([ExternalChatViewModel.undoProblems]). */
+    undoProblems: kotlinx.coroutines.flow.Flow<dev.locus.core.data.repository.UndoOutcome> = kotlinx.coroutines.flow.emptyFlow(),
     /** An earlier session refused ([ExternalChatViewModel.refused]), said once; [onRefusedDismiss] clears it. */
     refused: kotlinx.coroutines.flow.StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false),
     onRefusedDismiss: () -> Unit = {},
@@ -184,6 +189,7 @@ private fun AgentReplyReports(
 ) {
     FailedMessage(deleteFailed)
     FailedMessage(switchFailed) { it.getString(R.string.external_switch_failed) }
+    dev.locus.feature.chat.UndoProblems(undoProblems, dev.locus.core.designsystem.Locus.feedback)
     OpenRefusedMessage(refused, onRefusedDismiss)
     val hiddenReplies by reports.hidden.collectAsStateWithLifecycle()
     val reportSheet by reports.sheet.collectAsStateWithLifecycle()
@@ -244,7 +250,7 @@ private fun externalActions(
     onDraftChange = viewModel::setDraft,
     onUnadopt = viewModel::unadopt,
     onSwitch = { id, draft -> viewModel.switchTo(id, draft, onSwitchChat) },
-    questions = ExternalQuestionActions(onAnswer = viewModel::answerQuestion, onDone = viewModel::dismissQuestion),
+    questions = ExternalQuestionActions(onAnswer = viewModel::answerQuestion, onDone = viewModel::dismissQuestion, forms = viewModel.forms),
     unsent = UnsentActions(onResend = { viewModel.resend() }, onDiscard = viewModel::discardUnsent),
     queue = ExternalQueueActions(
         edit = viewModel::editQueued,
@@ -277,6 +283,8 @@ internal fun ExternalChatScreen(
     /** The full text of items shortened for storage, by item key, while it's on the phone. */
     fullTexts: Map<String, java.io.File> = emptyMap(),
     attachments: List<Part.Attachment> = emptyList(),
+    /** What was added to the box from outside this screen. */
+    draft: AgentDraft = AgentDraft(),
     mentions: ComposerMentions? = null,
     /** The earlier sessions sheet; null while closed. */
     sessions: SessionsUi? = null,
@@ -316,7 +324,7 @@ internal fun ExternalChatScreen(
     var text by rememberSaveable { mutableStateOf(initialText) }
     val setText = { t: String -> text = t; actions.onDraftChange(t) }
     val ui = rememberExternalUi(shown, header, signInSheet, initialOutput, initialUsage, chrome.focusMessageId)
-    val edit = rememberQueueEdit()
+    val edit = rememberQueueEdit().also { DraftEffects(draft, it, text, setText) }
     val plan = header?.let { h -> quotaView(h.spec, (h.where as? ExternalWhere.Ssh)?.hostLabel, quota) }
     val rows = remember(shown.transcript, shown.phase, shown.unsent, shown.queue, shown.queueHeld, shown.steering, shown.permissions, shown.questions, changed, receipts) {
         externalRows(shown, changed, receipts)

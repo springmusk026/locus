@@ -685,7 +685,7 @@ internal fun rememberVoiceWords(): VoiceWords {
 }
 
 /** Where a question already ends a sentence, so "You can say…" needs no full stop before it. */
-private val SENTENCE_ENDS = setOf('.', '?', '!', '。', '？', '！')
+private val SENTENCE_ENDS = setOf('.', '?', '!', '。', '？', '！', '؟')
 
 /** The most of the screen's height a coding agent's card takes before it scrolls. */
 private const val CARD_MAX_SHARE = 0.5f

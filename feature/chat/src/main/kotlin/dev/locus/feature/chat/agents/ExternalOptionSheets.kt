@@ -45,6 +45,7 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.compactCount
+import dev.locus.core.designsystem.moneyAmount
 import dev.locus.feature.chat.EffortRow
 import dev.locus.core.ui.UsageLink
 import dev.locus.core.ui.UsageTarget
@@ -256,7 +257,7 @@ private fun ContextUsage(usage: ExternalUsage) {
 internal val ExternalUsage.fraction: Float? get() = if (size > 0) (used.toFloat() / size).coerceIn(0f, 1f) else null
 
 internal fun formatCost(amount: Double, currency: String?): String = runCatching {
-    java.text.NumberFormat.getCurrencyInstance().apply { this.currency = java.util.Currency.getInstance(currency ?: "USD") }.format(amount)
+    moneyAmount(java.util.Locale.getDefault(), amount, currency ?: "USD")
 }.getOrDefault(String.format(java.util.Locale.ROOT, "%.4f %s", amount, currency.orEmpty()).trim())
 
 private const val NEARLY_FULL = 0.8f

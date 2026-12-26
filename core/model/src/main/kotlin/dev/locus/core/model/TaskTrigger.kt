@@ -1,5 +1,6 @@
 package dev.locus.core.model
 
+import java.util.Locale
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -36,14 +37,14 @@ data class QuietHours(val startMinute: Int = 22 * 60, val endMinute: Int = 7 * 6
     val label: String get() = "${clock(startMinute)}–${clock(endMinute)}"
 
     companion object {
-        fun clock(minute: Int): String = "%02d:%02d".format(minute / 60 % 24, minute % 60)
+        fun clock(minute: Int): String = "%02d:%02d".format(Locale.ROOT, minute / 60 % 24, minute % 60)
 
         /** "7", "07", "7:30", "07:30" or "0730". */
         private val TIME = Regex("^(\\d{1,2})(?::?(\\d{2}))?$")
 
-        /** "7:30", "07:30" or "730" as minutes after midnight; null when it isn't a time. */
+        /** "7:30", "07:30" or "730" (or in Arabic digits, "٧:٣٠") as minutes after midnight; null when it isn't a time. */
         fun parse(text: String): Int? {
-            val m = TIME.matchEntire(text.trim()) ?: return null
+            val m = TIME.matchEntire(text.trim().withAsciiDigits()) ?: return null
             val h = m.groupValues[1].toInt()
             val min = m.groupValues[2].ifEmpty { "0" }.toInt()
             return if (h in 0..23 && min in 0..59) h * 60 + min else null
@@ -95,6 +96,13 @@ data class TaskTrigger(
     /** Whether the ntfy topic is a plain `http://` address Locus doesn't use ([ServiceAddress.refusesHttp]). */
     val needsHttps: Boolean get() = source == TriggerSource.NTFY && ServiceAddress.refusesHttp(topicUrl)
 
+    /**
+     * Whether an access token saved for [other] may be used with this trigger: both are ntfy topics on the same server
+     * (scheme, host and port), so the token goes only to the server it was saved for.
+     */
+    fun sameServer(other: TaskTrigger?): Boolean = source == TriggerSource.NTFY && other?.source == TriggerSource.NTFY &&
+        (topicUrl == other.topicUrl || SiteOrigin.of(topicUrl).let { it != null && it == SiteOrigin.of(other.topicUrl) })
+
     /** Why this trigger can't be saved, or null when it can. */
     val problem: String?
         get() = when {
@@ -132,7 +140,7 @@ data class TaskTrigger(
         fun fromJson(value: String?): TaskTrigger? = value?.takeIf { it.isNotBlank() }?.let { runCatching { json.decodeFromString(serializer(), it) }.getOrNull() }
 
         /** "a,b c" as package names, in order, without duplicates. */
-        fun parseApps(text: String): List<String> = text.split(',', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        fun parseApps(text: String): List<String> = text.split(',', '،', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
     }
 }
 

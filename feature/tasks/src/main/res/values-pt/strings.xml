@@ -425,5 +425,7 @@
     <string name="tasks_row_retirement">%1$s: %2$s</string>
     <string name="tasks_retirement_default">Esta tarefa usa o modelo padrão de %1$s. Ao mudar, você altera esse padrão, então os chats novos também usarão %2$s.</string>
     <string name="tasks_retirement_project">Esta tarefa é executada no projeto %1$s e usa o modelo dele. Ao mudar, você altera o modelo do projeto, então os chats novos dele também usarão %2$s.</string>
+    <string name="tasks_retirement_choose_default">Esta tarefa usa o modelo padrão de %1$s. Você pode mudá-lo em Configurações → Modelos.</string>
+    <string name="tasks_retirement_choose_project">Esta tarefa é executada no projeto %1$s e usa o modelo dele. Você pode mudá-lo editando o projeto.</string>
     <string name="tasks_failure_switch_model">Não foi possível mudar o modelo.</string>
 </resources>

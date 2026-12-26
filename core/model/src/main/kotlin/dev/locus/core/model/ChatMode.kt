@@ -11,8 +11,8 @@ package dev.locus.core.model
  * the [ToolGroup] keys, so no schema change was needed. [FULL] stores nothing.
  */
 enum class ChatMode(val label: String, val description: String) {
-    READ_ONLY("Read-only", "Only reads and looks: files, the web, mail and history. Nothing is changed or sent."),
-    WORKSPACE("Workspace", "Changes files in the workspace and runs Linux, but sends, posts and deploys nothing."),
+    READ_ONLY("Read-only", "Only reads and looks: files, the web, mail and history. Tools that change or send something are off."),
+    WORKSPACE("Workspace", "Changes files in the workspace and runs Linux. Tools that send, post or deploy are off, but Linux commands can still use the network."),
     FULL("Full", "Everything your tool permissions allow."),
     ;
 

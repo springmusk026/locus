@@ -1,5 +1,6 @@
 package dev.locus.core.llm
 
+import kotlinx.coroutines.flow.StateFlow
 import dev.locus.core.model.RequestFieldValues
 import kotlinx.serialization.json.JsonObject
 
@@ -29,4 +30,5 @@ fun ChatModel.wireBody(request: ChatRequest): JsonObject? = when (this) {
  */
 interface WrappingChatModel : ChatModel {
     val inner: ChatModel
+    override val online: StateFlow<Boolean>? get() = inner.online
 }

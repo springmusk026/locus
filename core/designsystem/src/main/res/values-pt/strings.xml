@@ -565,6 +565,7 @@
     <string name="common_cancel">Cancelar</string>
     <string name="common_ok">OK</string>
     <string name="common_retry">Tentar de novo</string>
+    <string name="common_install_linux">Instalar o Linux</string>
     <string name="common_sentence_join">%1$s %2$s</string>
     <string name="common_try_again">Tentar de novo</string>
     <string name="common_back">Voltar</string>
@@ -674,9 +675,9 @@
     <string name="designsystem_settings_open">Abrir %1$s</string>
 
     <string name="designsystem_chat_mode_read_only">Somente leitura</string>
-    <string name="designsystem_chat_mode_read_only_description">Só lê e olha: arquivos, a web, o e-mail e o histórico. Nada é alterado nem enviado.</string>
+    <string name="designsystem_chat_mode_read_only_description">Só lê e olha: arquivos, a web, o e-mail e o histórico. As ferramentas que alteram ou enviam algo ficam desativadas.</string>
     <string name="designsystem_chat_mode_workspace">Espaço de trabalho</string>
-    <string name="designsystem_chat_mode_workspace_description">Altera arquivos no espaço de trabalho e executa o Linux, mas não envia, publica nem implanta nada.</string>
+    <string name="designsystem_chat_mode_workspace_description">Altera arquivos no espaço de trabalho e executa o Linux. As ferramentas que enviam, publicam ou implantam ficam desativadas, mas os comandos do Linux ainda podem usar a rede.</string>
     <string name="designsystem_chat_mode_full">Completo</string>
     <string name="designsystem_chat_mode_full_description">Tudo o que suas permissões de ferramentas permitem.</string>
 
@@ -802,6 +803,7 @@
     <string name="designsystem_approval_reason_taint_unreadable_command">Execução contaminada: ela leu conteúdo externo (de %1$s), que pode estar conduzindo-a. O Locus não consegue ler este comando bem o bastante para saber se ele acessa a rede, o que pode levar dados para fora.</string>
     <string name="designsystem_approval_reason_network_url">uma URL</string>
     <string name="designsystem_approval_reason_network_inline">código %1$s embutido que menciona a rede</string>
+    <string name="designsystem_approval_reason_network_server">um servidor que outros dispositivos podem abrir</string>
     <string name="designsystem_approval_reason_typing_private">Esta tarefa leu seus dados privados (com %1$s). Isto digita um texto que ela escolheu em uma página de %2$s, que pode publicá-lo ou enviá-lo adiante.</string>
     <string name="designsystem_approval_reason_connector_destructive">Isto exclui ou altera de forma irreversível dados em %1$s.</string>
     <string name="designsystem_approval_reason_connector_outward">Isto publica ou envia algo da sua conta de %1$s que outras pessoas podem ver.</string>
@@ -893,9 +895,13 @@
     <string name="common_retirement_label_off">Desativado</string>
     <string name="common_retirement_label_may_be_off">Pode estar desativado</string>
     <string name="common_retirement_label_deprecated">Sendo desativado</string>
-    <string name="common_retirement_ahead">A %1$s vai desativar o %2$s em %3$s. O substituto é o %4$s.</string>
-    <string name="common_retirement_off">A %1$s desativou o %2$s em %3$s, então os pedidos a ele falham. O substituto é o %4$s.</string>
-    <string name="common_retirement_planned_ahead">A %1$s planeja desativar o %2$s até o fim de %3$s. O substituto é o %4$s.</string>
-    <string name="common_retirement_planned_past">A %1$s planejava desativar o %2$s até o fim de %3$s, então ele pode não responder mais. O substituto é o %4$s.</string>
+    <string name="common_retirement_ahead">A %1$s vai desativar o %2$s em %3$s.</string>
+    <string name="common_retirement_off">A %1$s desativou o %2$s em %3$s, então os pedidos a ele falham.</string>
+    <string name="common_retirement_planned_ahead">A %1$s planeja desativar o %2$s até o fim de %3$s.</string>
+    <string name="common_retirement_planned_past">A %1$s planejava desativar o %2$s até o fim de %3$s, então ele pode não responder mais.</string>
+    <string name="common_retirement_planned_day_ahead">A %1$s planeja desativar o %2$s em %3$s.</string>
+    <string name="common_retirement_planned_day_past">A %1$s planejava desativar o %2$s em %3$s, então ele pode não responder mais.</string>
+    <string name="common_retirement_replacement">O substituto é o %1$s.</string>
+    <string name="common_retirement_no_replacement">Escolha outro modelo.</string>
     <string name="common_retirement_switch">Mudar para %1$s</string>
 </resources>

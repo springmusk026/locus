@@ -136,7 +136,7 @@ class AfterTurnJobsTest {
         // notification (a cut-off reply used to end Completed: titled, and announced as finished).
         val f = fixture(settings.copy(autoTitle = true))
         val notified = CompletableDeferred<String>()
-        f.runner.onRunFinished = { _, title, _, _ -> notified.complete(dev.locus.core.data.EnglishResources.render(title)) }
+        f.runner.onRunFinished = { _, end, _ -> notified.complete(dev.locus.core.data.EnglishResources.render(end.title)) }
         f.graph.replies(cutOff("Part one"), cutOff("part two"), cutOff("part three"), ScriptedProvider.text("Long report"))
         f.turn("Write the long report")
         runCurrent()
@@ -289,5 +289,17 @@ class AfterTurnJobsTest {
 
         assertEquals(7, f.requests)
         assertTrue(f.graph.home.memoryTopics().isEmpty())
+    }
+
+    @Test
+    fun `the finished notice names the chat by the title it was given`() = runTest {
+        val f = fixture(settings)
+        val notified = CompletableDeferred<String?>()
+        f.runner.onRunFinished = { _, end, _ -> notified.complete(end.chat) }
+        f.graph.conversations.rename(f.chat, "Long report")
+        f.graph.replies(ScriptedProvider.text("Done."))
+        f.turn("Write the long report")
+        runCurrent()
+        assertEquals("Long report", notified.await())
     }
 }

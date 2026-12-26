@@ -331,6 +331,7 @@ private fun LocusNavigation(pending: PendingIntents, appLock: AppLock, fixWithAg
     // Never empty the back stack (NavDisplay requires an entry); leaving home closes the app.
     val pop: () -> Unit = { AppNavigation.back(backStack) { activity?.finish() } }
 
+    val layout = androidx.compose.ui.platform.LocalLayoutDirection.current
     WithWaitingBanner(backStack.lastOrNull(), onOpen = { id -> AppNavigation.openChat(backStack, id) }) {
         NavDisplay(
             modifier = Modifier.fillMaxSize(),
@@ -339,13 +340,10 @@ private fun LocusNavigation(pending: PendingIntents, appLock: AppLock, fixWithAg
             sceneStrategies = scenes.strategies,
             // The app's screens move as the pages inside them do (docs/design/design-system.md, "Page motion"),
             // and the back gesture peeks at the screen underneath before it commits. A change of layout alone doesn't move.
-            transitionSpec = { pageMotionUnlessRelayout(initialState, targetState) { PageMotion.forward() } },
-            popTransitionSpec = { pageMotionUnlessRelayout(initialState, targetState) { PageMotion.back() } },
-            predictivePopTransitionSpec = { pageMotionUnlessRelayout(initialState, targetState) { PageMotion.back() } },
-            entryDecorators = listOf(
-                rememberSaveableStateHolderNavEntryDecorator(),
-                rememberViewModelStoreNavEntryDecorator(),
-            ),
+            transitionSpec = { pageMotionUnlessRelayout(initialState, targetState) { PageMotion.forward(layout) } },
+            popTransitionSpec = { pageMotionUnlessRelayout(initialState, targetState) { PageMotion.back(layout) } },
+            predictivePopTransitionSpec = { pageMotionUnlessRelayout(initialState, targetState) { PageMotion.back(layout) } },
+            entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
             entryProvider = entryProvider {
                 homeEntry(backStack, askFocus = { askFocus }, scenes = scenes)
                 projectEntries(backStack, pop)

@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 
 /**
@@ -32,9 +31,9 @@ fun AmountRow(label: String, amount: String, modifier: Modifier = Modifier, mono
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        SupportingText(label, Modifier.weight(1f), style = if (monoLabel) LocusType.mono else LocusType.supporting)
+        SupportingText(label, Modifier.weight(1f), style = if (monoLabel) LocusType.path else LocusType.supporting)
         // The amount wraps past its share rather than squeeze the label to a stub.
-        Text(amount, Modifier.atMostShare(AMOUNT_SHARE), style = LocusType.mono, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End)
+        Text(amount, Modifier.atMostShare(AMOUNT_SHARE), style = LocusType.mono, color = MaterialTheme.colorScheme.onSurface, textAlign = layoutEnd())
     }
 }
 

@@ -68,6 +68,7 @@ import android.content.res.Resources
 import androidx.compose.ui.platform.LocalResources
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
+import dev.locus.core.ui.failureOf
 
 data class NetworkUiState(
     val defaults: NetworkDefaults = NetworkDefaults(),
@@ -86,8 +87,10 @@ class NetworkViewModel @Inject constructor(private val network: NetworkSettingsR
         NetworkUiState(d, s, used, m)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NetworkUiState())
 
-    /** [credentials]: null keeps the saved ones. */
-    fun setDefaultProxy(proxy: ProxyConfig?, credentials: Pair<String, String>?) = viewModelScope.launch { network.setDefaultProxy(proxy, credentials) }
+    /** [credentials]: null keeps the saved ones. [onDone] gets null once it's saved, or why it wasn't. */
+    fun setDefaultProxy(proxy: ProxyConfig?, credentials: Pair<String, String>?, onDone: (UiText?) -> Unit) = viewModelScope.launch {
+        onDone(failureOf(UiText.Res(R.string.settings_save_failed)) { network.setDefaultProxy(proxy, credentials) })
+    }
 
     fun import(uri: Uri?) {
         if (uri == null) return
@@ -137,7 +140,7 @@ internal fun NetworkSettings(
     onBack: () -> Unit,
     onImport: () -> Unit,
     onDismissMessage: () -> Unit,
-    onSetProxy: (ProxyConfig?, Pair<String, String>?) -> Unit,
+    onSetProxy: (ProxyConfig?, Pair<String, String>?, SaveResult) -> Unit,
     onSetTrustedByAll: (String, Boolean) -> Unit,
     onRemove: (String) -> Unit,
 ) {
@@ -215,9 +218,8 @@ internal fun NetworkSettings(
     }
 
     if (editingProxy) {
-        DefaultProxySheet(proxy, credentialsSaved = SavedNetworkSecrets.DEFAULT_SCOPE in state.saved.proxyScopes, onSave = { p, c ->
-            onSetProxy(p, c)
-            editingProxy = false
+        DefaultProxySheet(proxy, credentialsSaved = SavedNetworkSecrets.DEFAULT_SCOPE in state.saved.proxyScopes, onSave = { p, c, done ->
+            onSetProxy(p, c) { problem -> if (problem == null) editingProxy = false else done(problem) }
         }, onDismiss = { editingProxy = false })
     }
 
@@ -243,7 +245,7 @@ internal fun certificateUse(res: Resources, cert: TrustedCertificate, users: Lis
 }
 
 @Composable
-private fun DefaultProxySheet(proxy: ProxyConfig?, credentialsSaved: Boolean, onSave: (ProxyConfig?, Pair<String, String>?) -> Unit, onDismiss: () -> Unit) {
+private fun DefaultProxySheet(proxy: ProxyConfig?, credentialsSaved: Boolean, onSave: (ProxyConfig?, Pair<String, String>?, SaveResult) -> Unit, onDismiss: () -> Unit) {
     var enabled by rememberSaveable { mutableStateOf(proxy != null) }
     var type by rememberSaveable { mutableStateOf(proxy?.type ?: ProxyType.HTTP) }
     var host by rememberSaveable { mutableStateOf(proxy?.host.orEmpty()) }
@@ -251,6 +253,7 @@ private fun DefaultProxySheet(proxy: ProxyConfig?, credentialsSaved: Boolean, on
     var auth by rememberSaveable { mutableStateOf(proxy?.hasCredentials == true) }
     var user by rememberSaveable { mutableStateOf("") }
     var password by rememberTypedSecret("default-proxy-password")
+    var saveError by remember { mutableStateOf<UiText?>(null) }
     val config = ProxyConfig(type, host.trim(), port.toIntOrNull() ?: 0, hasCredentials = auth).takeIf { it.isValid }
     val needsCredentials = auth && !credentialsSaved && user.isEmpty() && password.isEmpty()
     LocusSheet(
@@ -259,8 +262,10 @@ private fun DefaultProxySheet(proxy: ProxyConfig?, credentialsSaved: Boolean, on
         onDismiss = onDismiss,
         action = stringResource(R.string.settings_network_save),
         actionEnabled = !enabled || (config != null && !needsCredentials),
+        problem = saveError?.asString(),
         onAction = {
-            onSave(if (enabled) config else null, if (enabled && auth && (user.isNotEmpty() || password.isNotEmpty())) user to password else null)
+            saveError = null
+            onSave(if (enabled) config else null, if (enabled && auth && (user.isNotEmpty() || password.isNotEmpty())) user to password else null) { saveError = it }
         },
     ) {
         Segmented(listOf(stringResource(R.string.settings_network_no_proxy), stringResource(R.string.settings_network_use_proxy)), selected = if (enabled) 1 else 0, onSelect = { enabled = it == 1 }, modifier = Modifier.fillMaxWidth())

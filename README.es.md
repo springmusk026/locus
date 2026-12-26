@@ -60,7 +60,7 @@ Locus le da a un modelo capaz manos en tu teléfono: una shell de Linux, un nave
 - **Tu modelo, tus claves, sin intermediarios.** Anthropic, OpenAI, un plan de ChatGPT, cualquier servidor compatible con OpenAI o un modelo que se ejecuta en el teléfono. No hay cuenta ni servidor de Locus, ni analítica ni telemetría.
 - **Un agente de verdad, no una caja de chat.** Una shell de Linux con Python, Node y git, un navegador que maneja mientras lo observas, SSH a tus máquinas, servidores MCP y conectores, ayudantes que trabajan en paralelo y un recibo de cada tarea.
 - **Tú tienes el control.** Cada herramienta está en Permitir, Preguntar o Rechazar. Cuando una ejecución ha leído contenido externo, todo lo que pueda enviar datos fuera pregunta primero, y los secretos nunca llegan al modelo.
-- **Hecho para un teléfono.** Modo de voz, widgets en la pantalla de inicio, un mosaico de ajustes rápidos, Direct Share, aprobaciones por Telegram, tareas en segundo plano que respetan el calor y la batería, y calendario, recordatorios y traspasos a tus otras apps. En inglés, español, portugués (Brasil) o chino simplificado.
+- **Hecho para un teléfono.** Modo de voz, widgets en la pantalla de inicio, un mosaico de ajustes rápidos, Direct Share, aprobaciones por Telegram, tareas en segundo plano que respetan el calor y la batería, y calendario, recordatorios y traspasos a tus otras apps. En inglés, español, portugués (Brasil), chino simplificado o árabe.
 
 ## Funciones
 
@@ -113,7 +113,7 @@ Locus le da a un modelo capaz manos en tu teléfono: una shell de Linux, un nave
 - **Modo de voz:** una conversación manos libres con las mismas herramientas y aprobaciones, que usa los servicios de voz de Android y no guarda audio ([modo de voz](docs/design/voice-mode.md)).
 - **Formas de entrar:** accesos directos del lanzador y de Direct Share, un mosaico de ajustes rápidos, "Preguntar a Locus" sobre texto seleccionado, el rol de asistente predeterminado e intents de automatización opcionales para Tasker y Automate ([puente con Android](docs/design/android-bridge.md)).
 - **Widgets en la pantalla de inicio:** un widget de estado con lo que está haciendo Locus y el último resultado de una tarea programada (también la siguiente ejecución, ajustado a su tamaño), y un widget de uso con el gasto o los tokens de hoy y los últimos siete días ([widgets](docs/design/android-bridge.md#the-widget)).
-- **Tu idioma:** las pantallas de Locus están en inglés, español, portugués (Brasil) y chino simplificado. Ajustes → Idioma elige uno solo para Locus (Android 13 y posteriores; los teléfonos más antiguos siguen el idioma del teléfono). Lo que lee el modelo sigue en inglés, y el modelo responde en el idioma en que le escribas ([localización](docs/design/localization.md)).
+- **Tu idioma:** las pantallas de Locus están en inglés, español, portugués (Brasil), chino simplificado y árabe (de derecha a izquierda). Ajustes → Idioma elige uno solo para Locus (Android 13 y posteriores; los teléfonos más antiguos siguen el idioma del teléfono). Lo que lee el modelo sigue en inglés, y el modelo responde en el idioma en que le escribas ([localización](docs/design/localization.md)).
 - **Calendario, recordatorios y traspasos:** crea, edita y elimina eventos en un calendario que eliges; recordatorios con posponer que sobreviven a un reinicio; contactos nuevos, Guardar como y portapapeles entregados al sistema contigo al tanto ([integraciones del teléfono](docs/design/phone-integrations.md)).
 - **Control remoto por Telegram:** aprueba una solicitud en segundo plano desde el chat de tu bot, o inicia tareas escribiéndole. Desactivado de forma predeterminada ([Telegram](docs/design/telegram-remote.md)).
 
@@ -287,7 +287,7 @@ Es un sistema de archivos raíz de Alpine Linux que se ejecuta con proot y que s
 <details>
 <summary><strong>¿En qué idiomas está?</strong></summary>
 
-La app está en inglés, español, portugués (Brasil) y chino simplificado; elige uno en Ajustes → Idioma en Android 13 y posteriores. Las traducciones se hicieron con ayuda de IA y se revisaron en cuanto a sentido y coherencia, pero todavía no las ha revisado ningún hablante nativo, así que las correcciones son bienvenidas ([CONTRIBUTING.md](CONTRIBUTING.md#translations)). El modelo responde en el idioma en que le escribas.
+La app está en inglés, español, portugués (Brasil), chino simplificado y árabe (de derecha a izquierda); elige uno en Ajustes → Idioma en Android 13 y posteriores. Las traducciones se hicieron con ayuda de IA y se revisaron en cuanto a sentido y coherencia, pero todavía no las ha revisado ningún hablante nativo, así que las correcciones son bienvenidas ([CONTRIBUTING.md](CONTRIBUTING.md#translations)). El modelo responde en el idioma en que le escribas.
 </details>
 
 <details>

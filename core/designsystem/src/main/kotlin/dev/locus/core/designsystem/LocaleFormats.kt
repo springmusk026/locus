@@ -1,5 +1,7 @@
 package dev.locus.core.designsystem
 
+import android.view.View
+import android.text.TextUtils
 import android.content.Context
 import android.content.res.Resources
 import android.text.format.DateFormat
@@ -87,12 +89,22 @@ fun formatDateTime(millis: Long, skeleton: String, zone: ZoneId = ZoneId.systemD
  * An amount in US dollars as [locale] writes money: "$1.24", "1,24 US$", "US$ 1,24", "US$1.24", with
  * exactly [fractionDigits] decimals. Prices are in dollars (models.dev), so the currency stays USD.
  */
-fun usdAmount(locale: Locale, amount: Double, fractionDigits: Int = 2): String {
-    val format = android.icu.text.NumberFormat.getCurrencyInstance(locale)
-    format.currency = android.icu.util.Currency.getInstance("USD")
-    format.minimumFractionDigits = fractionDigits
-    format.maximumFractionDigits = fractionDigits
-    return format.format(amount)
+fun usdAmount(locale: Locale, amount: Double, fractionDigits: Int = 2): String = moneyAmount(locale, amount, "USD", fractionDigits)
+
+/**
+ * [amount] of [currency] as [locale] writes money, with the currency's own decimals unless [fractionDigits] says. In a
+ * right-to-left language it is "$0.25", kept left to right: Android's "0.25 US$" comes out as "$US 0.25" inside a
+ * sentence, and is too long for Insights' tiles.
+ */
+fun moneyAmount(locale: Locale, amount: Double, currency: String, fractionDigits: Int? = null): String {
+    val unit = android.icu.util.Currency.getInstance(currency)
+    val rtl = TextUtils.getLayoutDirectionFromLocale(locale) == View.LAYOUT_DIRECTION_RTL
+    val format = if (rtl) android.icu.text.NumberFormat.getNumberInstance(locale) else android.icu.text.NumberFormat.getCurrencyInstance(locale)
+    if (!rtl) format.currency = unit
+    val digits = fractionDigits ?: unit.defaultFractionDigits
+    format.minimumFractionDigits = digits
+    format.maximumFractionDigits = digits
+    return if (rtl) "\u2066" + unit.getSymbol(Locale.US) + format.format(amount) + "\u2069" else format.format(amount)
 }
 
 /** The language [resources] are in: what money and dates follow. */

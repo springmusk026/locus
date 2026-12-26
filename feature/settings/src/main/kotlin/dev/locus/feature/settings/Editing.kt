@@ -2,6 +2,9 @@ package dev.locus.feature.settings
 
 import dev.locus.core.model.ProviderConfig
 
+/** Hears how a save went: null once it's saved, else why not, for the editor to show and stay open. */
+internal typealias SaveResult = (dev.locus.core.designsystem.UiText?) -> Unit
+
 /** The sheet open in Settings → Models. */
 internal sealed interface Editing {
     data object PickPreset : Editing

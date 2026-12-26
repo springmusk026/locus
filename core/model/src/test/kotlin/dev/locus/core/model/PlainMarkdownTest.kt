@@ -1,0 +1,68 @@
+package dev.locus.core.model
+
+import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** A reply's Markdown as a notification shows it (#975). */
+class PlainMarkdownTest {
+    private fun plain(markdown: String, max: Int = 600) = PlainMarkdown.of(markdown, max)
+
+    @Test
+    fun `marks go and words stay`() {
+        assertEquals("Result\nThis is bold, italic, gone and x.", plain("## Result\n\nThis is **bold**, *italic*, ~~gone~~ and `x`."))
+        assertEquals("• first\n• done\n1. one\nquoted", plain("- first\n- [x] done\n1) one\n> quoted\n\n---"))
+        assertEquals("See the docs or https://example.org/x_y_z and https://x.y.", plain("See [the docs](https://example.com/a) or https://example.org/x_y_z and <https://x.y>."))
+    }
+
+    @Test
+    fun `code is kept exactly as written, inside marks too`() {
+        assertEquals("Changed __init__.py and List<String> in a*b*c", plain("Changed **`__init__.py`** and `List<String>` in `a*b*c`"))
+        assertEquals("Run this:\nnpm install **\n# not a heading\nDone.", plain("Run this:\n\n```sh\nnpm install **\n# not a heading\n```\n\nDone."))
+        assertEquals("val a = 1", plain("```\nval a = 1"))
+        assertEquals("Use read_file here, 2 * 3 * 4.", plain("<think>a plan</think>Use read_file here, 2 * 3 * 4."))
+    }
+
+    @Test
+    fun `a table is its cells`() {
+        assertEquals("Plan · Cost\nPro · 20", plain("| **Plan** | Cost |\n|---|:-:|\n| Pro | 20 |"))
+    }
+
+    @Test
+    fun `long text is cut at a word, and an emoji never in half`() {
+        assertEquals("one two…", plain("one two three", max = 11))
+        val emoji = plain("\uD83D\uDE00".repeat(20), max = 10)
+        assertTrue(emoji.length <= 10 && emoji.dropLast(1).length % 2 == 0, emoji)
+        assertEquals("", plain("***\n\n"))
+    }
+
+    @Test
+    fun `long thinking before the answer doesn't use up what's read`() {
+        assertEquals("All tests pass.", plain("<think>" + "Let me see. ".repeat(500) + "</think>\n\nAll tests pass."))
+    }
+
+    @Test
+    fun `code between three backticks within a line is no code block`() {
+        assertEquals("npm test passes now.\nNext step.", plain("```npm test``` passes now.\nNext step."))
+    }
+
+    @Test
+    fun `type parameters and comparisons are text, HTML tags go`() {
+        assertEquals("Changed Map<String, Int> to List<Foo>. If a <b and c> d.", plain("Changed Map<String, Int> to List<Foo>. If a <b and c> d."))
+        assertEquals("Title and bold, a break", plain("<h2 align=\"center\">Title</h2> and <b>bold</b>, <br/>a break"))
+    }
+
+    @Test
+    fun `long addresses don't end the text early or show half a link, and what's left out is marked`() {
+        val links = (1..12).joinToString(" ") { "[w$it](https://example.com/${"x".repeat(300)})" }
+        assertEquals((1..12).joinToString(" ") { "w$it" }, plain(links))
+        val endless = plain((1..60).joinToString(" ") { "[w$it](https://example.com/${"x".repeat(300)})" })
+        assertTrue(endless.startsWith("w1 w2") && endless.endsWith("…") && "](" !in endless && "[" !in endless, endless)
+        assertTrue(plain((1..500).joinToString("\n\n") { "Line $it" }).endsWith("…"))
+    }
+
+    @Test
+    fun `a reply of only a picture has no words`() {
+        assertEquals("", plain("![](chart.png)"))
+    }
+}

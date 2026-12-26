@@ -259,6 +259,7 @@
     <string name="data_notif_status_approval">Waiting for your approval</string>
     <string name="data_notif_status_answer">Waiting for your answer</string>
     <string name="data_notif_status_paused">Paused at the task budget</string>
+    <string name="data_notif_status_network">Waiting for a connection</string>
     <string name="data_notif_status_working">Working</string>
     <string name="data_notif_status_working_alone">Working…</string>
     <plurals name="data_notif_status_helpers">
@@ -305,6 +306,9 @@
     <string name="data_notif_agent_failed">%1$s stopped with an error</string>
     <string name="data_notif_agent_dropped">The connection dropped during this turn. Open the chat to check it.</string>
     <string name="data_notif_agent_not_sent">Your message to %1$s wasn\'t sent</string>
+    <string name="data_notif_you">You</string>
+    <string name="data_notif_reply_not_sent">Your reply wasn\'t sent</string>
+    <string name="data_notif_reply_not_sent_text">Open the chat to send it.</string>
     <string name="data_notif_install_done">%1$s is installed</string>
     <string name="data_notif_install_failed">%1$s didn\'t install</string>
     <string name="data_notif_linux_done">Linux is ready</string>

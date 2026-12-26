@@ -1,5 +1,6 @@
 package dev.locus.core.data.tasks.triggers
 
+import java.util.Locale
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.home.SecretResolver
 import dev.locus.core.agent.integrations.Integrations
@@ -119,7 +120,7 @@ class CalendarEvents(private val reader: CalendarReader) : EventSource {
     }
 
     private fun event(i: CalendarInstance, now: Long): IncomingEvent {
-        val time = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+        val time = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.ENGLISH)
         val minutes = (i.begin - now) / MINUTE
         val details = buildString {
             appendLine("Source: calendar entry${i.calendar?.let { " in “$it”" }.orEmpty()}")
@@ -231,7 +232,7 @@ class NtfyEvents(
                 text = listOfNotNull(title, message, tags.joinToString(" ")).joinToString("\n"),
                 details = buildString {
                     appendLine("Source: ntfy message${topic?.let { " on topic “$it”" }.orEmpty()}")
-                    if (time > 0) appendLine("Sent: ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(time))}")
+                    if (time > 0) appendLine("Sent: ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.ENGLISH).format(Date(time))}")
                     title?.takeIf { it.isNotBlank() }?.let { appendLine("Title: $it") }
                     appendLine("Priority: $priority")
                     if (tags.isNotEmpty()) appendLine("Tags: ${tags.joinToString(", ")}")
@@ -281,7 +282,7 @@ class MailEvents(
                     appendLine("Source: new mail in the agent's mailbox")
                     appendLine("Id: ${m.id} (email_read opens it)")
                     appendLine("From: ${m.from.take(200)}")
-                    m.date?.let { appendLine("Received: ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))}") }
+                    m.date?.let { appendLine("Received: ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.ENGLISH).format(Date(it))}") }
                     appendLine("Subject: ${m.subject.ifBlank { "(no subject)" }}")
                 }.trim(),
                 from = m.from,

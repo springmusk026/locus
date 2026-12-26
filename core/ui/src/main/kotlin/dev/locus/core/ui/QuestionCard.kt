@@ -46,7 +46,8 @@ import dev.locus.core.model.AgentControlTools
 /**
  * A question the agent is waiting on (`ask_user`), above the composer like the approval card. One
  * choice: a tap on a chip answers. Several: checkboxes and Send. "Other…" opens a text field; typing
- * a normal message in the composer answers too.
+ * a normal message in the composer answers too. A long question opens whole ([QuestionText]), and the card closes to
+ * its first line ([QuestionToggle]).
  */
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -57,9 +58,10 @@ fun QuestionCard(
     /** False where there is no composer below (the full-screen browser): the card takes a typed answer itself. */
     composerBelow: Boolean = true,
 ) {
-    var selected by remember(question.callId) { mutableStateOf(listOf<String>()) }
+    var selected by rememberSaveable(question.callId) { mutableStateOf(listOf<String>()) }
     var other by rememberSaveable(question.callId) { mutableStateOf(false) }
     var otherText by rememberSaveable(question.callId) { mutableStateOf("") }
+    var collapsed by rememberSaveable(question.callId) { mutableStateOf(false) }
     val brand = MaterialTheme.colorScheme.primary
     val hasOptions = question.options.isNotEmpty()
     // With no composer below, an open question gets its own answer field from the start.
@@ -77,17 +79,22 @@ fun QuestionCard(
     LaunchedEffect(question.callId) { answers.bringIntoView() }
     LocusCard(modifier, glow = brand, outline = brand.copy(alpha = Emphasis.toneOutline)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // At a large font the question gets the tile's width.
+            // At a large font the title gets the tile's width.
             if (!large) {
                 val (accent, icon) = accentFor(AgentControlTools.ASK_USER)
                 AccentTile(accent, icon, size = IconSize.tileSmall)
             }
-            Column(Modifier.weight(1f).then(if (large) Modifier else Modifier.padding(start = Spacing.md))) {
-                // A helper's question says which helper is asking.
-                Text(question.origin?.let { stringResource(R.string.ui_question_origin_asks, it.label) } ?: stringResource(R.string.ui_question_title), style = LocusType.cardTitle)
-                SupportingText(question.question, style = LocusType.rowSupporting, maxLines = 6)
-            }
+            // A helper's question says which helper is asking.
+            Text(
+                question.origin?.let { stringResource(R.string.ui_question_origin_asks, it.label) } ?: stringResource(R.string.ui_question_title),
+                Modifier.weight(1f).then(if (large) Modifier else Modifier.padding(start = Spacing.md)),
+                style = LocusType.cardTitle,
+            )
+            QuestionToggle(collapsed, onToggle = { collapsed = !collapsed })
         }
+        QuestionText(question.question, lines = 6, collapsed = collapsed)
+        // What was picked or typed is kept above, so it's there when the card opens again.
+        if (collapsed) return@LocusCard
         when {
             !hasOptions -> Unit
             !question.multi -> FlowRow(
@@ -96,7 +103,7 @@ fun QuestionCard(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
                 question.options.forEach { option ->
-                    LocusChip(option, tone = Tone.Brand, onClick = { haptics.confirm(); onAnswer(question.key, QuestionAnswer(chosen = listOf(option))) })
+                    LocusChip(option, tone = Tone.Brand, maxLines = Int.MAX_VALUE, onClick = { haptics.confirm(); onAnswer(question.key, QuestionAnswer(chosen = listOf(option))) })
                 }
                 if (question.allowOther) LocusChip(stringResource(R.string.ui_question_other), variant = ChipVariant.Filter, selected = other, onClick = { other = !other })
             }
@@ -114,6 +121,7 @@ fun QuestionCard(
                 modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
                 placeholder = { Text(stringResource(R.string.ui_question_answer_hint)) },
                 maxLines = 4,
+                textStyle = LocusType.body,
             )
         }
         Row(Modifier.fillMaxWidth().padding(top = Spacing.sm).bringIntoViewRequester(answers), verticalAlignment = Alignment.CenterVertically) {

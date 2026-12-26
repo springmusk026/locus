@@ -32,6 +32,7 @@ internal val AppLanguages = listOf(
     // values-pt holds Brazilian Portuguese.
     AppLanguage("pt", "Português (Brasil)"),
     AppLanguage("zh-Hans", "简体中文"),
+    AppLanguage("ar", "العربية"),
 )
 
 /**
@@ -47,6 +48,7 @@ internal fun appLanguageFor(tags: String): AppLanguage? {
         "en" -> "en-US"
         "es" -> "es"
         "pt" -> "pt"
+        "ar" -> "ar"
         "zh" -> "zh-Hans".takeUnless { locale.script == "Hant" || (locale.script.isEmpty() && locale.country in TRADITIONAL_REGIONS) }
         else -> null
     }

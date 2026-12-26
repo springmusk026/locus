@@ -63,6 +63,19 @@ class OnDeviceScreensViewModelTest {
     }
 
     @Test
+    fun theDefaultFollowsAChangeMadeOnAnotherScreen() = runTest {
+        val (_, a) = actions()
+        val seen = mutableListOf<String?>()
+        backgroundScope.launch { a.defaultModel.collect { seen += it } }
+        runCurrent()
+        a.setDefault("gguf:qwen")
+        runCurrent()
+        a.setDefault("gguf:gemma")
+        runCurrent()
+        assertEquals("gguf:gemma", seen.last())
+    }
+
+    @Test
     fun searchOfflineSaysSo() = runTest {
         val (_, a) = actions()
         val vm = host.add(OnDeviceSearchViewModel(a))
@@ -167,7 +180,7 @@ class OnDeviceScreensViewModelTest {
         val provider = s.providers.single { it.format == ApiFormat.ON_DEVICE }
         assertEquals("gguf:qwen", provider.model)
         assertEquals(provider.id, s.defaultProviderId)
-        assertEquals("gguf:qwen", a.defaultModel())
+        assertEquals("gguf:qwen", a.defaultModel.first())
         val chat = a.newChat("gguf:qwen")
         assertEquals("gguf:qwen", g.conversations.get(chat)?.modelOverride)
     }

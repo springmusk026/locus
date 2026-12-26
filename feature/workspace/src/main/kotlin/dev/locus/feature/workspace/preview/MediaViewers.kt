@@ -96,6 +96,25 @@ internal fun share(context: Context, file: OpenFile, feedback: LocusFeedback) {
     }
 }
 
+/** The most text Copy text puts on the clipboard: Android passes it between apps in a buffer of about 1 MB, two bytes a character. */
+internal const val MAX_COPY_CHARS = 200_000
+
+/** Copies the open file's text, all of it or nothing: a file only partly loaded, or too big for the clipboard, offers Share instead. */
+internal fun copyText(context: Context, file: OpenFile, feedback: LocusFeedback) {
+    val text = file.text ?: return
+    val copied = !file.truncated && text.length <= MAX_COPY_CHARS &&
+        runCatching { context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(file.name, text)) }.isSuccess
+    if (!copied) {
+        feedback.show(
+            UiText.Res(R.string.workspace_files_copy_too_big, file.name).asString(context), Tone.Caution,
+            action = context.getString(R.string.workspace_files_share), onAction = { share(context, file, feedback) },
+        )
+    } else if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+        // Android 13 and later confirm a copy themselves.
+        feedback.show(context.getString(R.string.workspace_files_copied))
+    }
+}
+
 internal fun sizeAndDate(context: Context, file: OpenFile): String =
     UiText.Res(
         R.string.workspace_preview_size_and_date,

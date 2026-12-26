@@ -126,31 +126,40 @@ internal object InlineCode {
     /** Stands for a script read from a file in [sedScripts]. */
     private const val SCRIPT_FILE = "\u0000file"
 
-
     /** The script sed option [a] (followed by [next]) gives, if any, and how many words it takes. */
     private fun sedOption(a: String, next: String?): Pair<String?, Int> = when {
-        a == "--expression" || a == "-e" -> next to 2
-        a.startsWith("--expression=") -> a.substringAfter('=') to 1
-        a == "--file" -> SCRIPT_FILE to 2
-        a.startsWith("--file=") -> SCRIPT_FILE to 1
-        a == "-l" -> null to 2
-        a.startsWith("-") && !a.startsWith("--") -> sedBundle(a, next)
+        a.startsWith("--") -> sedLong(a, next)
+        a.startsWith("-") -> sedBundle(a, next)
         else -> null to 1
     }
 
+    /** A long option, which may be shortened (`--expr=x`, `--line 5`); its value is after `=` or the next word. */
+    private fun sedLong(a: String, next: String?): Pair<String?, Int> {
+        val option = SED_VALUED.firstOrNull { (name, shortest) -> a.substringBefore('=').let { name.startsWith(it) && it.length >= shortest } }?.first
+        val used = if (option == null || '=' in a) 1 else 2
+        return when (option) {
+            "--expression" -> (if ('=' in a) a.substringAfter('=') else next) to used
+            "--file" -> SCRIPT_FILE to used
+            else -> null to used
+        }
+    }
+
+    /** sed's long options with a value, each with the length of its shortest form that is no other option's. */
+    private val SED_VALUED = listOf("--expression" to "--e".length, "--file" to "--fi".length, "--line-length" to "--l".length)
+
     /**
-     * `-ne x`, `-nex`, `-nf x.sed`: an `e` or `f` in a bundle takes the rest of the word or the next one; after
-     * `i` the rest is in-place's suffix, so an `e` or `f` there isn't an option.
+     * `-ne x`, `-nex`, `-nf x.sed`, `-nl 5`: an `e`, `f` or `l` in a bundle takes the rest of the word or the next
+     * one; after `i` the rest is in-place's suffix, so a letter there isn't an option.
      */
     private fun sedBundle(a: String, next: String?): Pair<String?, Int> {
         val letters = a.drop(1).takeWhile { it != 'i' }
-        val at = letters.indexOfFirst { it == 'e' || it == 'f' }
+        val at = letters.indexOfFirst { it in "efl" }
         val attached = a.drop(at + 2)
         val used = if (at >= 0 && attached.isEmpty()) 2 else 1
-        return when {
-            at < 0 -> null to 1
-            letters[at] == 'f' -> SCRIPT_FILE to used
-            else -> (attached.ifEmpty { next }) to used
+        return when (letters.getOrNull(at)) {
+            'e' -> (attached.ifEmpty { next }) to used
+            'f' -> SCRIPT_FILE to used
+            else -> null to used
         }
     }
 

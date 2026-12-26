@@ -114,4 +114,33 @@ public class RectangularAreasTest extends TerminalTestCase {
 		assertEffectAttributesSet(effectLine(b, u, 0), effectLine(bu, bu, 0), effectLine(0, 0, 0));
 	}
 
+	/** In origin mode the coordinates start at the margins, and the area ends at them. */
+	public void testChangeAttributesInOriginMode() {
+		final int b = TextStyle.CHARACTER_ATTRIBUTE_BOLD;
+		for (char change : new char[]{'r', 't'}) {
+			// Rows 2 to 3 and columns 2 to 3 of a 4x4 screen, rectangle mode.
+			String margins = "\033[2*x\033[2;3r\033[?69h\033[2;3s\033[?6h";
+			withTerminalSized(4, 4).enterString(margins + "\033[1;1;1;1;1$" + change);
+			assertEffectAttributesSet(effectLine(0, 0, 0, 0), effectLine(0, b, 0, 0), effectLine(0, 0, 0, 0), effectLine(0, 0, 0, 0));
+			for (String area : new String[]{"1;1;2;2", "1;1;4;4", "1;1;100;100", ";;;"}) {
+				withTerminalSized(4, 4).enterString(margins + "\033[" + area + ";1$" + change);
+				assertEffectAttributesSet(effectLine(0, 0, 0, 0), effectLine(0, b, b, 0), effectLine(0, b, b, 0), effectLine(0, 0, 0, 0));
+			}
+			withTerminalSized(4, 4).enterString(margins + "\033[100;100;100;100;1$" + change);
+			assertEffectAttributesSet(effectLine(0, 0, 0, 0), effectLine(0, 0, 0, 0), effectLine(0, 0, 0, 0), effectLine(0, 0, 0, 0));
+			// Margins at the screen's far corner.
+			withTerminalSized(4, 4).enterString("\033[2*x\033[3;4r\033[?69h\033[3;4s\033[?6h\033[1;1;4;4;1$" + change);
+			assertEffectAttributesSet(effectLine(0, 0, 0, 0), effectLine(0, 0, 0, 0), effectLine(0, 0, b, b), effectLine(0, 0, b, b));
+		}
+	}
+
+	/** Without margins the area is the rows and columns named, the last ones included. */
+	public void testChangeAttributesReachesTheEdges() {
+		final int b = TextStyle.CHARACTER_ATTRIBUTE_BOLD;
+		withTerminalSized(3, 3).enterString("\033[2*x\033[2;2;3;3;1$r");
+		assertEffectAttributesSet(effectLine(0, 0, 0), effectLine(0, b, b), effectLine(0, b, b));
+		withTerminalSized(3, 3).enterString("\033[2*x\033[1;1;1;1;1$r");
+		assertEffectAttributesSet(effectLine(b, 0, 0), effectLine(0, 0, 0), effectLine(0, 0, 0));
+	}
+
 }

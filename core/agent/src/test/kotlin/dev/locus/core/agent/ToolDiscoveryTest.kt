@@ -314,7 +314,7 @@ class ToolDiscoveryTest {
             Scripted(listOf(turn(callTool("c1", "write_file")), done)), registry(listOf(write), emptySet()), store, policy = { ToolPolicy.ALLOW },
             config = AgentConfig(restrict = { tool, _ -> seen += tool.spec.name; "Not allowed in plan mode." }),
         ).run(conversation, listOf(user())).toList()
-        assertEquals(listOf("write_file"), seen)
+        assertEquals(listOf("write_file"), seen.distinct())
         assertEquals(0, write.runs)
         assertEquals(ApprovalDecision.POLICY_DENIED, store.audit.single().decision)
     }

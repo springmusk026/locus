@@ -1,5 +1,6 @@
 package dev.locus.feature.workspace.terminal
 
+import dev.locus.core.designsystem.LeftToRight
 import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -120,8 +121,9 @@ fun TerminalRoute(
         message?.let { feedback.show(it.asString(resources)); viewModel.messageShown() }
     }
     // What the sessions report from outside composition (a program's clipboard write), shown here.
+    val latestResources by rememberUpdatedState(resources)
     LaunchedEffect(viewModel) {
-        viewModel.sessions.notices.collect { feedback.show(it, dev.locus.core.designsystem.Tone.Caution) }
+        viewModel.sessions.notices.collect { feedback.show(it.asString(latestResources), dev.locus.core.designsystem.Tone.Caution) }
     }
 
     val client = remember {
@@ -228,15 +230,18 @@ fun TerminalRoute(
                 )
                 else -> {
                     if (tabs.size > 1) TabStrip(tabs, selected, viewModel::select, close)
-                    TerminalPane(
-                        viewModel = viewModel,
-                        sessionId = selected,
-                        fontSp = fontSp,
-                        client = client,
-                        onAsk = ask,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                    )
-                    ExtraKeys(client, onPaste = { selected?.let { viewModel.sessions.session(it) }?.onPasteTextFromClipboard() })
+                    // The screen of a terminal and its keys (← ↓ ↑ →) keep their places in every language.
+                    LeftToRight {
+                        TerminalPane(
+                            viewModel = viewModel,
+                            sessionId = selected,
+                            fontSp = fontSp,
+                            client = client,
+                            onAsk = ask,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                        )
+                        ExtraKeys(client, onPaste = { selected?.let { viewModel.sessions.session(it) }?.onPasteTextFromClipboard() })
+                    }
                 }
             }
         }

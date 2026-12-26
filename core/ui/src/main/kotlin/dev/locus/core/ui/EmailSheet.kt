@@ -1,5 +1,6 @@
 package dev.locus.core.ui
 
+import dev.locus.core.model.withAsciiDigits
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -65,6 +66,7 @@ import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.color
+import dev.locus.core.model.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -74,7 +76,7 @@ class EmailActions(
     val lookUp: (address: String, onResult: (Result<EmailAutoconfig.Found?>) -> Unit) -> Unit,
     val test: (form: EmailForm, onResult: (Result<EmailCheck>) -> Unit) -> Unit,
     val save: (form: EmailForm, onResult: (Result<Unit>) -> Unit) -> Unit,
-    val remove: () -> Unit,
+    val remove: (onResult: (Result<Unit>) -> Unit) -> Unit,
 ) {
     companion object {
         val None = EmailActions({ it(null) }, { _, _ -> }, { _, _ -> }, { _, _ -> }, {})
@@ -85,13 +87,13 @@ class EmailActions(
             lookUp = { address, done -> scope.launch { done(runCatching { setup.lookUp(address) }) } },
             test = { form, done -> scope.launch { done(runCatching { setup.test(form) }) } },
             save = { form, done -> scope.launch { done(runCatching { setup.save(form) }) } },
-            remove = { scope.launch { setup.remove() } },
+            remove = { done -> scope.launch { done(runCatchingCancellable { setup.remove() }) } },
         )
     }
 }
 
 /** The action running in the sheet. */
-enum class EmailRun { LOAD, LOOKUP, TEST, SAVE }
+enum class EmailRun { LOAD, LOOKUP, TEST, SAVE, REMOVE }
 
 /** The sheet's state, hoisted so screenshots can show any moment of it. */
 @Stable
@@ -160,6 +162,7 @@ fun EmailSheet(
         onDismiss = onDismiss,
         action = stringResource(if (state.running == EmailRun.SAVE) DesignR.string.common_saving else DesignR.string.common_save),
         actionEnabled = ready,
+        problem = state.error?.asString(),
         onAction = {
             state.running = EmailRun.SAVE
             state.error = null
@@ -224,7 +227,6 @@ fun EmailSheet(
             if (hasKey) TextButton(onClick = { confirmRemove = true }, enabled = !busy) { Text(stringResource(DesignR.string.common_remove), color = Locus.colors.critical) }
         }
         if (state.running == EmailRun.TEST || state.check != null) TestResults(form, state.check)
-        state.error?.let { Text(it.asString(), style = LocusType.supporting, color = Locus.colors.critical) }
         SupportingText(stringResource(R.string.ui_email_stored_note))
     }
 
@@ -234,7 +236,12 @@ fun EmailSheet(
             message = stringResource(R.string.ui_email_remove_message),
             confirmLabel = stringResource(DesignR.string.common_remove),
             tone = Tone.Critical,
-            onConfirm = { confirmRemove = false; actions.remove(); onDismiss() },
+            onConfirm = {
+                confirmRemove = false
+                state.running = EmailRun.REMOVE
+                state.error = null
+                actions.remove { r -> r.onSuccess { state.running = null; onDismiss() }.onFailure(::failed) }
+            },
             onDismiss = { confirmRemove = false },
         )
     }
@@ -355,7 +362,7 @@ private fun ServerEditor(kind: MailKind, fields: ServerFields, problems: Map<Ema
         }
         val port = @Composable { modifier: Modifier ->
             OutlinedTextField(
-                fields.port, { v -> state.edit { it.withPort(kind, v) } },
+                fields.port, { v -> state.edit { it.withPort(kind, v.withAsciiDigits()) } },
                 label = { Text(stringResource(R.string.ui_email_port)) },
                 singleLine = true,
                 isError = portField in problems,

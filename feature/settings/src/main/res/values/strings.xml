@@ -244,6 +244,8 @@
     <string name="settings_privacy_agents_custom">your own: %1$s</string>
     <string name="settings_privacy_voice_title">Speech to text</string>
     <string name="settings_privacy_voice_body">Voice mode uses the phone\'s on-device recognizer when it has one; otherwise it asks the phone\'s speech service to work offline, and that service may still send the audio to its provider. Dictation in the message box opens the phone\'s own speech app, which may send the audio to its provider. Read aloud uses the phone\'s text-to-speech.</string>
+    <string name="settings_privacy_notices_title">Notifications on a watch or glasses</string>
+    <string name="settings_privacy_notices_body">A finished notification holds the start of the reply. A watch or glasses you connect to this phone may show it or read it out. Google\'s audio glasses read notifications out with Gemini Live. A locked chat\'s notification says none of it.</string>
     <string name="settings_privacy_locus_section">Locus itself</string>
     <string name="settings_privacy_updates_daily">On: about once a day, one request to %1$s for the latest release, with nothing about you.</string>
     <string name="settings_privacy_updates_manual">Only when you tap Check now: one request to %1$s.</string>
@@ -972,9 +974,12 @@
     <string name="settings_models_preset_subtitle">Pick where your model runs. You can add several.</string>
     <string name="settings_models_new_provider">New provider</string>
     <string name="settings_models_save">Save</string>
+    <string name="settings_save_failed">Couldn\'t save. Try again.</string>
+    <string name="settings_remove_failed">Couldn\'t remove it. Try again.</string>
     <string name="settings_models_name">Name</string>
     <string name="settings_models_base_url">Base URL</string>
     <string name="settings_models_address_changed">This address was changed outside Locus. Check it: Locus won\'t send your key until you save.</string>
+    <string name="settings_models_address_changed_no_key">This address was changed outside Locus. Check it: Locus won\'t contact it until you save.</string>
     <string name="settings_models_api_key_saved">API key (saved — type to replace)</string>
     <string name="settings_models_api_key">API key</string>
     <string name="settings_models_backup_keys_saved">Backup keys (saved — type to replace)</string>
@@ -1024,6 +1029,10 @@
     <string name="settings_models_saved_failed">%1$s saved, but the check failed. A chat will say what went wrong.</string>
     <string name="settings_models_remove_confirm">Remove</string>
     <string name="settings_models_load_failed">Couldn\'t load models: %1$s</string>
+    <string name="settings_models_load_failed_unknown">Couldn\'t load models. Check the address and the key.</string>
+    <string name="settings_models_load">Load models</string>
+    <string name="settings_models_load_note">Finish the address first. Locus contacts it, with your key, when you tap Load models or Save.</string>
+    <string name="settings_models_load_note_no_key">Finish the address first. Locus contacts it when you tap Load models or Save.</string>
     <string name="settings_models_model">Model</string>
     <string name="settings_models_loading">Loading models…</string>
     <string name="settings_models_pick">Pick or type a model ID</string>
@@ -1041,6 +1050,7 @@
     <string name="settings_models_pause">Pause</string>
     <string name="settings_models_verifying">Checking the download…</string>
     <string name="settings_models_downloaded">Downloaded</string>
+    <string name="settings_models_download_progress">Download progress</string>
     <string name="settings_models_delete">Delete</string>
     <string name="settings_models_retry">Retry</string>
     <string name="settings_models_delete_title">Delete %1$s?</string>
@@ -1050,7 +1060,6 @@
     <string name="settings_models_progress">%1$d / %2$d MB</string>
     <string name="settings_models_invalid_url">Not a valid URL.</string>
     <string name="settings_models_use_http">Use an http:// or https:// address.</string>
-    <string name="settings_models_unencrypted">Unencrypted connection to a public address. Your prompts and key would be readable in transit.</string>
     <plurals name="settings_models_count">
         <item quantity="one">%1$d model</item>
         <item quantity="other">%1$d models</item>
@@ -1445,9 +1454,14 @@
 
     <!-- Settings: agent cost note, saved logins and self-test messages -->
     <string name="settings_agent_cost_note">Cost needs model prices: turn on model details (models.dev) in Settings → Models.</string>
-    <string name="settings_logins_problem">Saved logins can\'t be opened right now: %1$s.</string>
-    <string name="settings_logins_problem_locked">the vault is locked</string>
+    <string name="settings_logins_problem">Saved logins can\'t be opened right now. %1$s</string>
+    <string name="settings_logins_problem_locked">The vault is locked.</string>
     <string name="settings_logins_save_failed">Couldn\'t save the login.</string>
+    <string name="settings_logins_delete_failed">Couldn\'t delete the login. Try again.</string>
+    <string name="settings_logins_replaces">“%1$s” is already saved for this site. Locus keeps one login per site, so saving this one replaces it.</string>
+    <string name="settings_logins_replace_title">Replace “%1$s”?</string>
+    <string name="settings_logins_replace_message">Its username, password and authenticator key are deleted from this phone. This can\'t be undone.</string>
+    <string name="settings_logins_replace_confirm">Replace</string>
 
     <!-- Settings → Models → On-device models: fit, states, problems and file kinds -->
     <string name="settings_ondevice_fitchip_fits">Fits this phone</string>
@@ -1860,6 +1874,8 @@
     <string name="settings_voice_phone_subtitle">The voice and engine set above.</string>
     <string name="settings_voice_own_title">Your own voice</string>
     <string name="settings_voice_own_subtitle">An AI-generated voice from a provider you added, with your key. Replies read aloud are sent to that provider, and it may charge you for them.</string>
+    <string name="settings_voice_own_retirement_instead">Use the phone\'s voice, or choose a voice from another provider below.</string>
+    <string name="settings_voice_own_use_phone">Use the phone\'s voice</string>
     <string name="settings_voice_own_provider">Provider</string>
     <string name="settings_voice_own_add">Add a provider or speech server</string>
     <string name="settings_voice_own_provider_note">Any service or server of your own that offers speech in OpenAI\'s format (/audio/speech). Not every provider does.</string>

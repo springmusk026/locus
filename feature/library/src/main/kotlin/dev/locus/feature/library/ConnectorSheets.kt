@@ -2,7 +2,6 @@ package dev.locus.feature.library
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,8 +15,8 @@ import dev.locus.core.data.mcp.SavedKeys
 import dev.locus.core.data.repository.ConnectorEntry
 import dev.locus.core.data.repository.Library
 import dev.locus.core.designsystem.LocalNetworkNote
+import dev.locus.core.ui.CleartextNote
 import dev.locus.core.designsystem.LocusSheet
-import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.designsystem.Segmented
 import dev.locus.core.ui.displayName
@@ -178,9 +177,7 @@ internal fun CustomMcpSheet(
 private fun ColumnScope.RemoteMcpFields(custom: CustomMcpForm, localNetwork: dev.locus.core.designsystem.LocalNetworkGate) {
     OutlinedTextField(custom.url, { custom.url = it.trim() }, label = { Text(stringResource(R.string.library_connectors_custom_url)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     // Plain http:// is meant for servers on this phone or the home network; say so for anything else.
-    if (dev.locus.core.model.LocalNetwork.cleartextWarning(custom.url) != null) {
-        Text(stringResource(R.string.library_connectors_custom_cleartext), style = LocusType.supporting, color = MaterialTheme.colorScheme.error)
-    }
+    CleartextNote(custom.url)
     LocalNetworkNote(custom.url, localNetwork)
     PasswordField(
         custom.token, { custom.token = it.trim() }, label = stringResource(R.string.library_connectors_custom_token), supportingText = stringResource(R.string.library_connectors_custom_token_hint),

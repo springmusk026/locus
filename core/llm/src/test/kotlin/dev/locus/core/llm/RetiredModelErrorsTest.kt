@@ -99,6 +99,15 @@ class RetiredModelErrorsTest {
     }
 
     @Test
+    fun `a planned day without a replacement says so, and to choose another model`() = runTest {
+        val base = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+        assertSame(openAiGone, failure(openAiGone, ApiFormat.OPENAI_CHAT, base, "qwen3.5-plus", "2027-01-18T23:59:59Z"))
+        val e = failure(openAiGone, ApiFormat.OPENAI_CHAT, base, "qwen3.5-plus", "2027-01-19T00:00:00Z") as LlmException
+        assertEquals(LlmErrorText.Kind.MODEL_PLANNED_OFF_DAY, e.text?.kind)
+        assertEquals("Alibaba Cloud planned to switch off Qwen3.5 Plus on 19 January 2027, and it now says the model can't be found. Choose another model.", e.message)
+    }
+
+    @Test
     fun `the wording without a day still names the replacement`() {
         assertEquals("OpenAI switched off GPT-5. Its replacement is GPT-6.2 Sol.", LlmErrorText(LlmErrorText.Kind.MODEL_SWITCHED_OFF, listOf("OpenAI", "GPT-5", "GPT-6.2 Sol")).english)
         assertNull(RetiredModelErrors.explain(IllegalStateException("x"), ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", "gpt-5", Instant.parse("2027-01-01T00:00:00Z")))

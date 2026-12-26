@@ -318,6 +318,17 @@ class ComponentScreenshots : ScreenshotTest() {
     }
 
     @Test
+    fun sheetProblem() = snap("sheet-problem", heightDp = 520) {
+        LocusSheet(
+            "Add a machine", onDismiss = {}, subtitle = "Locus connects over SSH", action = "Save", onAction = {},
+            problem = "Locus can't open your saved keys right now. Try again in a moment; details are in Settings → About & privacy → Diagnostics.",
+        ) {
+            KeyValueRow("Host", "build.example.com", mono = true)
+            SupportingText("Locus keeps the key on this phone, encrypted.")
+        }
+    }
+
+    @Test
     fun confirmSheet() = snap("confirm-sheet", heightDp = 360) {
         ConfirmSheet("Delete this chat?", "Delete", onConfirm = {}, onDismiss = {}, message = "Its files stay in Workspace.", tone = Tone.Critical)
     }

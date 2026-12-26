@@ -57,6 +57,14 @@ class SentencesTest {
         assertEquals("Only.", english.joinSentences(listOf("Only.")))
         assertEquals("", english.joinSentences(emptyList()))
         assertEquals("Paró. Nada.", resources(Locale.forLanguageTag("es")).joinSentences(listOf("Paró.", "Nada.")))
+        assertEquals("تم. لا شيء.", resources(Locale.forLanguageTag("ar")).joinSentences(listOf("تم.", "لا شيء.")))
         assertEquals("已切换。未确认。", resources(Locale.forLanguageTag("zh-Hans")).joinSentences(listOf("已切换。", "未确认。")))
+    }
+
+    @Test
+    fun `a list of words has the comma of the language`() {
+        assertEquals("Mon, Fri", resources(Locale.ENGLISH).wordList(listOf("Mon", "Fri")))
+        assertEquals("الاثنين، الجمعة", resources(Locale.forLanguageTag("ar")).wordList(listOf("الاثنين", "الجمعة")))
+        assertEquals("周一、周五", resources(Locale.forLanguageTag("zh-Hans")).wordList(listOf("周一", "周五")))
     }
 }

@@ -1,5 +1,6 @@
 package dev.locus.core.markdown
 
+import dev.locus.core.designsystem.LeftToRight
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -51,9 +52,9 @@ class MathText(
 fun rememberMathText(text: String, style: TextStyle, color: Color): MathText {
     // From the cache: a reply scrolled back into view isn't prepared again.
     val prepared = remember(text) { PreparedMath[text] }
-    // Most replies have no maths: no measurer, no fonts loaded, the stock annotator.
+    // Most replies have no maths: no measurer, no fonts loaded.
     if (prepared.formulas.isEmpty()) {
-        return remember(prepared) { MathText(prepared.markdown, markdownAnnotator(), DefaultMarkdownInlineContent(emptyMap())) }
+        return remember(prepared) { MathText(prepared.markdown, isolatingCode(), DefaultMarkdownInlineContent(emptyMap())) }
     }
     val config = remember(style.fontSize, color) { latexConfig(style.fontSize, color) }
     val measurer = rememberLatexMeasurer(config)
@@ -66,7 +67,7 @@ fun rememberMathText(text: String, style: TextStyle, color: Color): MathText {
         }
     }
     val inlineContent = remember(contents) { DefaultMarkdownInlineContent(contents) }
-    val annotator = remember(prepared, contents) { mathAnnotator(prepared, contents.keys) }
+    val annotator = remember(prepared, contents) { isolatingCode(mathAnnotator(prepared, contents.keys)) }
     return remember(prepared, annotator, inlineContent) { MathText(prepared.markdown, annotator, inlineContent) }
 }
 
@@ -117,11 +118,14 @@ fun MathBlock(latex: String, style: TextStyle, color: Color, fallback: @Composab
     }
     val size = if (style.fontSize.isSpecified) style.fontSize * 1.1f else LocusType.body.fontSize * 1.1f
     val config = remember(size, color) { latexConfig(size, color) }
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = Spacing.sm)) {
-        val width = maxWidth
-        Box(Modifier.horizontalScroll(rememberScrollState())) {
-            Box(Modifier.widthIn(min = width), contentAlignment = Alignment.Center) {
-                Latex(latex = remember(latex) { mathMinus(latex) }, config = config, isDarkTheme = color.luminance() > 0.5f)
+    // Maths reads left to right, also in an Arabic text: a wide formula scrolls from its left end.
+    LeftToRight {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = Spacing.sm)) {
+            val width = maxWidth
+            Box(Modifier.horizontalScroll(rememberScrollState())) {
+                Box(Modifier.widthIn(min = width), contentAlignment = Alignment.Center) {
+                    Latex(latex = remember(latex) { mathMinus(latex) }, config = config, isDarkTheme = color.luminance() > 0.5f)
+                }
             }
         }
     }

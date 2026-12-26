@@ -46,6 +46,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
@@ -102,13 +103,13 @@ class SubagentsTest {
     }
 
     @Test
-    fun `prefix patterns, writer and browser flags`() {
+    fun `prefix patterns, and who may write`() {
         assertTrue(AgentProfile.CODER.allows("linux_service_start"))
         assertTrue(AgentProfile.CODER.writes)
         assertTrue(AgentProfile.OPS.writes)
         assertFalse(AgentProfile.RESEARCHER.writes)
         assertFalse(AgentProfile.EXPLORER.writes)
-        assertTrue(AgentProfile.BROWSER.usesBrowser && AgentProfile.BROWSER.allows("browser_click"))
+        assertTrue(AgentProfile.BROWSER.allows("browser_click"))
         assertTrue(AgentProfile.RESEARCHER.looksOnly && AgentProfile.EXPLORER.looksOnly)
         assertFalse(AgentProfile.CODER.looksOnly)
     }
@@ -136,6 +137,46 @@ class SubagentsTest {
         assertNotNull(reason("sudo ls"))
         assertFalse(ReadCommands.isReadOnly("ls; reboot"))
         assertNull(AgentProfile.RESEARCHER.confirmReason("ssh_exec", buildJsonObject { put("command", "reboot") }))
+    }
+
+    @Test
+    fun `everyday read commands run without a question`() {
+        listOf(
+            "ls -la /var/log", "ps aux | grep nginx | awk '{print \$2}'", "awk -F: '\$3 == 0 {print \$1}' /etc/passwd", "sort -k2 -n f | uniq -c | sort -rn",
+            "uniq -f 1 a", "date", "date -u +%FT%TZ", "date -d '1 day ago' '+%Y-%m-%d'", "hostname", "hostname -I", "env | sort", "dmesg -T | tail -n 50",
+            "dmesg --color=never", "ss -tlnp", "ip a", "ip -br a", "ip addr show eth0", "ip route", "ip route get 1.1.1.1", "ip link show", "tree -L 2 src",
+            "git branch", "git branch -a", "git branch -vv", "git branch --list 'feat/*'", "git branch --contains abc123", "git remote -v", "git remote show origin",
+            "git log --oneline -5", "git diff HEAD~1 -- a.kt", "sed -n '1,20p' f", "sed -n -e '/start/,/end/p' f", "sed 's/a/b/g' f", "find . -name '*.log' -mtime +3",
+            "cat /etc/hosts; df -h", "/usr/bin/df -h", "wc -l < f", "grep -n 'a;b' f", "docker ps -a", "kubectl get pods", "journalctl --since today -n 50", "du -sh \$HOME",
+            "lsof -i :80", "less f", "file a.bin", "top -bn1 | head",
+            "ip a s", "ip a s eth0", "ip r s", "ip n s", "ip l sho", "ip a lis", "docker ps --format '{{.Names}},{{.Image}}'", "docker inspect -f \"{{.Id}},{{.Name}}\" x",
+            "awk '{a=1; print \$1,\$2}' f", "sed -n '/x/{s/a,b/c/;p}' f", "sed -E 's/a{1,2}/b/' f", "find . -name '*.{a,b}'", "find . -name {}", "git show stash@{0}", "git log stash@{0} 'a',b}",
+            "git diff stash@{0}..stash@{1}", "sort \${F}", "sort \${F:-a,b}", "ls src/{a,b}", "cat f{1..3}", "sort {a\\,b}", "sort {a','b}",
+            "find \$DIR -name x", "find \"\$HOME/my-logs\" -name '*.log'", "sort \"\$HOME/f\"", "git diff \$BASE..HEAD", "dmesg --ctime", "dmesg --ctim | tail",
+            "journalctl --system --since today", "journalctl --user-unit x --utc",
+        ).forEach { assertTrue(ReadCommands.isReadOnly(it), it) }
+    }
+
+    @Test
+    fun `a command whose arguments change something, or can't be told, asks`() {
+        listOf(
+            "env rm -rf x", "env A=b sh", "awk 'BEGIN{system(\"x\")}'", "awk '{print > \"f\"}' a", "awk '{print | \"sh\"}' a", "awk -f x.awk a", "gawk -i inplace '{print}' f",
+            "sort -o f f", "sort -ro f f", "sort --output=f f", "sort --compress-program=x f", "uniq a b", "uniq a -", "tree -o f", "tree -R -L 1", "hostname box", "hostname -F f",
+            "date -s 12:00", "date 010100002030", "date --set=x", "dmesg -c", "dmesg -C", "dmesg --clear", "ss -K dst 1.2.3.4", "ss --kill", "ip link set eth0 down",
+            "ip route del default", "ip addr flush dev eth0", "ip -batch f", "git branch -D main", "git branch new", "git branch -m a b", "git remote remove origin",
+            "git remote -v update", "git diff --output=f", "git log --outp f", "git diff --ext-diff", "find . -fprint0 f", "find . '-delete'", "find . -exec rm {} +",
+            "find . {-delete,-ls}", "find . -\$X", "sed 'w f' a", "sed '1e x' a", "sed 's/a/b/w f' a", "sed -ni p f", "sed -f x.sed a", "sed --expr='1e x' a", "sed --in-place p f",
+            "./ls", "/tmp/df", "ls > f", "ls 2>f", "ls &>f", "echo \"\$(reboot)\"", "echo `reboot`", "ls & reboot", "cat <(reboot)", "less +x f", "less -o f a", "file -C -m f",
+            "journalctl --vacuum-size=1M", "X=1 ls", "f() { ls; }",
+            "find . -{print,delete}", "find . -{print,exec} rm {} +", "git diff --{stat,output=f}", "journalctl --{flush,rotate}", "uniq {a,b}", "uniq f{1..2}", "uniq *",
+            "sort -{n..o} f g", "sort -{n,{r,o}} f", "sort {-n,\"-o\"} f", "sort \\\${-n,-o} f", "sort \$''{-n,-o} f", "sort {-n,-o\${X}} f", "ip link s eth0 down", "ip l s eth0 down",
+            "sed -nl 5 '1e x' f", "sed --line-length 5 'w out' f", "sed --line-length=5 p f", "sed -l 5 'w out' f", "sed -l 'w out' f", "sed -I '' s/a/b/ f", "sed -nI .bak s/a/b/ f", "nginx -s stop", "echo 'unclosed", "", "# only a comment",
+            "find . \$X-delete", "find . \${X}-delete", "find . \"\$X\"-delete", "find . \$@-delete", "find . \$X\$Y-delete", "find . \${X:--delete}", "find . \${X--delete}", "find . \${X:+-delete}",
+            "find . \${X:-\${Y}-delete}", "find . \${X/a/-delete}", "find . \$'\\x2ddelete'", "find . \$X\$'\\x2ddelete'", "find . \$\"-delete\"", "find .\${IFS}-delete", "find .\$IFS\$X",
+            "sort \$X-o out f", "sort \$'\\x2do' out f", "tree \$X-o f", "git diff \$X--output=f", "git diff \$'\\x2d-output=f'", "uniq a\${IFS}b", "uniq \$X", "less \$X+x f",
+            "echo \${X:=-delete}; find . \$X", "ls \${X=-o}; sort \$X f g", "wc -l < \${X:=-o}; sort \$X f g",
+            "dmesg --cle", "dmesg --console-off", "dmesg --read-clear", "journalctl --up", "journalctl --se", "journalctl --sm", "journalctl --update-catalog",
+        ).forEach { assertFalse(ReadCommands.isReadOnly(it), it) }
     }
 
     @Test
@@ -467,6 +508,42 @@ class SubagentsTest {
         assertEquals(SubagentStatus.COMPLETED, engine.states.value.values.single().status)
         assertEquals(SubagentStatus.COMPLETED, backend.finished.single().first.status)
         assertTrue(backend.late.isEmpty())
+    }
+
+    /** Can't connect until [network] is back. */
+    private class Offline(val network: kotlinx.coroutines.flow.MutableStateFlow<Boolean>) : ChatModel {
+        override val format = ApiFormat.OPENAI_CHAT
+        override val online = network
+        override fun stream(request: ChatRequest): Flow<ChatEvent> = flow {
+            if (!network.value) throw java.io.IOException("Unable to resolve host")
+            emit(ChatEvent.Completed(AssistantTurn("Three flights.", emptyList(), StopReason.END_TURN, ApiFormat.OPENAI_CHAT, null)))
+        }
+    }
+
+    @Test
+    fun `waiting for the network shows on the helper and doesn't use up its time limit`() = runTest {
+        val network = kotlinx.coroutines.flow.MutableStateFlow(false)
+        val engine = engine(work(), Backend({ Offline(network) }, timeout = 60_000)) { testScheduler.currentTime }
+        val result = async { engine.spawn(ctx, "researcher", task) }
+        testScheduler.advanceTimeBy(4 * 60_000L)
+        assertTrue(engine.states.value.values.single().waitingNetwork)
+        network.value = true
+        assertTrue("status=\"completed\"" in result.await().content)
+        assertFalse(engine.states.value.values.single().waitingNetwork)
+    }
+
+    @Test
+    fun `a helper stopped while it waits for the network ends at once`() = runTest {
+        val engine = engine(work(), Backend({ Offline(kotlinx.coroutines.flow.MutableStateFlow(false)) }, timeout = 60_000)) { testScheduler.currentTime }
+        val result = async { engine.spawn(ctx, "researcher", task) }
+        // Past its time limit, which waits for the network to be back.
+        testScheduler.advanceTimeBy(90_000)
+        engine.stop(engine.states.value.keys.single())
+        result.await()
+        assertEquals(90_000, testScheduler.currentTime)
+        val state = engine.states.value.values.single()
+        assertEquals(SubagentStatus.CANCELLED, state.status)
+        assertFalse(state.waitingNetwork)
     }
 
     @Test

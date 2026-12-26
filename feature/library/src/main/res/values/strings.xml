@@ -676,7 +676,6 @@
     <string name="library_localmcp_example_memory">Memory</string>
     <string name="library_localmcp_example_fetch">Fetch</string>
     <string name="library_localmcp_example_git_needs">uv and git: apk add uv git</string>
-    <string name="library_connectors_custom_cleartext">Unencrypted connection to a public address: anyone on the way could read or change what is sent, including keys. Use https://.</string>
     <!-- The skill review (SkillsTab): what a skill may do. Each says exactly what SkillScope.describe says in English. -->
     <string name="library_skill_can_files_read">Can read files in your workspace</string>
     <string name="library_skill_can_files_write">Can create, change and delete files in your workspace</string>

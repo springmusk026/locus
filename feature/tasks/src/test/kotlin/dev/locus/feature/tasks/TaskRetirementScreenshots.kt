@@ -36,10 +36,10 @@ class TaskRetirementScreenshots : ScreenshotTest() {
     private val openAi = ProviderConfig("openai", "OpenAI", ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", "gpt-4o")
 
     /** A view model over one task on OpenAI's gpt-4o, its clock at [at], once its row has the warning. */
-    private fun vm(at: String): Pair<TasksViewModel, TaskItem> {
+    private fun vm(at: String, provider: ProviderConfig = openAi): Pair<TasksViewModel, TaskItem> {
         val g = TestGraph(scope)
         runBlocking {
-            g.settingsRepository.saveProvider(openAi, apiKey = null)
+            g.settingsRepository.saveProvider(provider, apiKey = null)
             g.tasks.create("Morning weather", "Every morning, check the weather in Kathmandu and tell me if I need an umbrella.", 1_440)
         }
         val vm = main.own(
@@ -66,6 +66,13 @@ class TaskRetirementScreenshots : ScreenshotTest() {
     fun rowAfter() {
         val (vm, _) = vm("2027-01-14T00:00:00Z")
         snapAfter("tasks-retirement-row-off", listOf(Step.Tap("Morning weather")), heightDp = 1200) { TasksRoute(onBack = {}, onOpenChat = {}, viewModel = vm) }
+    }
+
+    /** No replacement named: where to change the model, and no Switch. */
+    @Test
+    fun rowNoReplacement() {
+        val (vm, _) = vm("2026-12-25T00:00:00Z", ProviderConfig("q", "Qwen", ApiFormat.OPENAI_CHAT, "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "qwen3.5-plus"))
+        snapAfter("tasks-retirement-row-no-replacement", listOf(Step.Tap("Morning weather")), heightDp = 1200) { TasksRoute(onBack = {}, onOpenChat = {}, viewModel = vm) }
     }
 
     /** The editor of that task: the warning sits at the top of the sheet. */

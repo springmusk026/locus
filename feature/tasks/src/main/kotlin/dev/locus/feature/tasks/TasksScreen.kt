@@ -180,6 +180,7 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
     TakeChatPrefill(defaults = viewModel::loadedDefaultConditions) { p, conditions ->
         sheet = SheetTarget.New(TaskDraft.prefilled(p, conditions))
         origin = p.origin
+        viewModel.clearSaveProblem()
     }
     LaunchedEffect(viewModel) {
         viewModel.eventFlow.collect { event ->
@@ -191,6 +192,7 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
                 }
                 is TaskEvent.TestSent -> testSentMessage(event).let { (text, tone) -> feedback.show(text.asString(resources), tone) }
                 is TaskEvent.DeliveryRetried -> deliveryRetryMessage(event).let { (text, tone) -> feedback.show(text.asString(resources), tone) }
+                TaskEvent.Saved -> { sheet = null; origin = null }
                 is TaskEvent.Failed -> feedback.show(event.message.asString(resources), Tone.Critical)
                 is TaskEvent.ReminderSkipped -> feedback.show(reminderSkippedMessage(resources, event.next, java.time.ZoneId.systemDefault()), Tone.Neutral)
                 is TaskEvent.ReminderCancelled -> feedback.show(
@@ -315,8 +317,8 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
                 initial = target.draft ?: TaskDraft(conditions = defaults),
                 editing = null,
                 viewModel = viewModel,
-                onDismiss = { sheet = null; origin = null },
-                onSave = { viewModel.create(it, origin); sheet = null; origin = null },
+                onDismiss = { sheet = null; origin = null; viewModel.clearSaveProblem() },
+                onSave = { viewModel.create(it, origin) },
                 fromChat = origin,
             )
         }
@@ -324,8 +326,8 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
             initial = target.draft,
             editing = target.title,
             viewModel = viewModel,
-            onDismiss = { sheet = null },
-            onSave = { viewModel.update(target.taskId, it); sheet = null },
+            onDismiss = { sheet = null; viewModel.clearSaveProblem() },
+            onSave = { viewModel.update(target.taskId, it) },
         )
         is SheetTarget.Test -> taskOf(target.taskId)?.let { task ->
             TestEventSheet(
@@ -593,6 +595,7 @@ internal fun TaskSheet(
     var pickingStart by rememberSaveable { mutableStateOf(false) }
     val setup by viewModel.setup.collectAsStateWithLifecycle()
     val editedTask by viewModel.editingTask.collectAsStateWithLifecycle()
+    val saving by viewModel.saving.collectAsStateWithLifecycle()
     val calendar = rememberCalendarAccess(viewModel)
     LaunchedEffect(Unit) { viewModel.refreshSetup() }
     // A template with a start time (the digests); a task from a chat may have a time too, but it's the user's own.
@@ -604,7 +607,10 @@ internal fun TaskSheet(
         // A changed prompt or schedule isn't lost to a stray tap outside (#554).
         unsavedChanges = draft != initial,
         action = stringResource(if (editing != null) R.string.tasks_sheet_save else R.string.tasks_sheet_create),
-        actionEnabled = draft.valid && (editing == null || draft != initial),
+        // Open until it's saved, with what was typed; then it closes ([TaskEvent.Saved]).
+        actionEnabled = draft.valid && !saving.running && (editing == null || draft != initial),
+        dismissible = !saving.running,
+        problem = saving.problem?.asString(),
         onAction = { onSave(draft) },
     ) {
         fromChat?.let { FromChatNote(it) }

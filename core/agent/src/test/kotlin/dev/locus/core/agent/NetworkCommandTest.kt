@@ -261,6 +261,12 @@ class NetworkCommandTest {
         local("sed -i 's/a/b/' f")
         local("sed -e 's/x/y/g;s/a/b/' -e '/^#/d' f")
         unreadable("sed 's/a/b/e' f")
+        listOf("-nl 5", "-l 5", "-l5", "--line-length 5", "--line-length=5", "--line 5").forEach {
+            unreadable("sed $it '1e x' f")
+            local("sed $it p f")
+        }
+        unreadable("sed --expr='1e x' f")
+        unreadable("sed --expr '1e x' f")
         unreadable("sed '1e curl x' f")  // A client named as data, not in command position, no longer taints (decision L).
         unreadable("sed -n '/x/e curl x' f")  // A client named as data, not in command position, no longer taints (decision L).
         unreadable("sed 's/a/b/w out' f")
@@ -484,7 +490,6 @@ class NetworkCommandTest {
 
     @Test
     fun `python's local web server is local`() {
-        localRow("python3 -m http.server 8000")
         localRow("python3 -m http.server --bind 127.0.0.1 8000")
         reaches("python3 -m smtpd")
     }
@@ -1154,5 +1159,48 @@ EOF
             "node -e 'require(\"child_process\").exec(\"x\")'", "node -e 'const {exec} = require(\"child_process\"); exec(\"x\")'", "ruby -e 'Kernel.exec(\"x\")'",
             "perl -pe 's|a|b|; system(\"x\")' f", "perl -pe 's|a|http://evil|e' f", "python3 -c 'import urllib3'", "python3 -c 'import urllib2'",
         ).forEach(::reaches)
+    }
+
+    @Test
+    fun `a port variable is loopback only when the line can set it to nothing but numbers`() {
+        listOf(
+            "PORT=8080; PORT=9090; curl localhost:\$PORT", "export PORT=8080; curl localhost:\$PORT", "PORT=8080; export PORT; curl localhost:\$PORT",
+            "for PORT in 3000 3001; do curl localhost:\$PORT; done", "for i in 1 2 3; do curl -s localhost:\$PORT && break; sleep 1; done",
+            "for i in \$(seq 5); do curl localhost:\$PORT/\$i; done", "while read -r line; do echo \$line; done < f; curl localhost:\$PORT",
+            ": \${PORT:=8080}; curl localhost:\$PORT", "export PATH=\$PATH:/x; curl localhost:\$PORT", "PORT=8080 npm start & sleep 2; curl localhost:\$PORT",
+            "for p in {3000..3003}; do curl localhost:\$p; done", "for p in {3000..3010..5} 8080; do curl localhost:\$p; done", "for p in {3000,8080}; do curl localhost:\$p; done",
+            "PORT=8080; sh -c 'curl localhost:\$PORT'", "unset PORT; curl localhost:\$PORT", "printf 'x\\n'; curl localhost:\$PORT",
+            "set -- a b; for x do echo \$x; done; curl localhost:\$PORT", "echo for x do",
+        ).forEach(::localRow)
+        listOf(
+            "P=1@h.example; curl localhost:\$P; P=8080", "P=8080; curl localhost:\$P; P=1@h.example", "P=80; P+=@h.example; curl localhost:\$P", "P=80; P=\$Q; curl localhost:\$P",
+            "P[0]=1@h.example; curl localhost:\$P", ": \${P:=1@h.example}; curl localhost:\$P", "if true; then P=1@h.example; fi; curl localhost:\$P",
+            "for P in 80 1@h.example; do curl localhost:\$P; done", "for P in \$(cat f); do curl localhost:\$P; done", "for P; do curl localhost:\$P; done",
+            "set -- 1@h.example; for P do curl localhost:\$P; done", "set -- a; for x do curl h.example; done", "if true; then for x do curl h.example; done; fi",
+            "for P in {1..99999}; do curl localhost:\$P; done", "for P in {1..2}@h.example; do curl localhost:\$P; done", "for P in {80,1@h.example}; do curl localhost:\$P; done",
+            "for P in {a..c}; do curl localhost:\$P; done", "select P in 1@h.example; do curl localhost:\$P; done", "read P < f; curl localhost:\$P", "read -r P <<< x; nc localhost \$P", "while read -r P; do curl localhost:\$P; done < f",
+            "mapfile -t P < f; curl localhost:\$P", "printf -v P %s x; curl localhost:\$P", "printf -vP %s x; curl localhost:\$P", "getopts a P; curl localhost:\$P",
+            "declare -n R=P; R=1@h.example; curl localhost:\$P", "export \$(cat .env); curl localhost:\$P", "read \$N < f; curl localhost:\$P", "export {P,Q}=1@h.example; curl localhost:\$P",
+            "source .env; curl localhost:\$P", ". ./env.sh && curl localhost:\$P", "P=1@h.example sh -c 'curl localhost:\$P'", "env P=1@h.example sh -c 'curl localhost:\$P'",
+            "export P=1@h.example; sh -c 'P=80; curl localhost:\$P'", ": 1@h.example; curl localhost:\$_", "read < f; curl localhost:\$REPLY",
+        ).forEach(::reaches)
+        assertEquals("/dev/tcp", NetworkCommand.reach("D=/dev/; D+=tcp; cat x\$D/h/80; D=y")?.english)
+        assertEquals("/dev/tcp", NetworkCommand.reach("D=/dev/tcp; cat x\$D/h/80; D=y")?.english)
+    }
+
+    @Test
+    fun `Python's web server is local only when it listens on this phone`() {
+        listOf("--bind 127.0.0.1", "8000 --bind localhost", "-b 127.0.0.1 8000", "-b127.0.0.1", "--bind=127.0.0.1 -d site", "--bind ::1", "\$PORT --bind 127.0.0.1")
+            .forEach { localRow("python3 -m http.server $it") }
+        listOf("", "8000", "-d site 8000", "--bind 0.0.0.0", "--bind ::", "--bind 192.168.1.5", "--bind", "--bind \$HOST", "--bind 127.0.0.1 --bind 0.0.0.0", "--bind 127.0.0.1 --bin=0.0.0.0")
+            .forEach { assertEquals(ApprovalLineText(ApprovalPhrase.REASON_NETWORK_SERVER), NetworkCommand.reach("python3 -m http.server $it")?.label, it) }
+    }
+
+    @Test
+    fun `a long line of variables is read fast`() {
+        fast("P=80; " + "curl localhost:\$P; ".repeat(3_000))
+        fast("read " + "-a ".repeat(15_000) + "; " + "curl localhost:\$P; ".repeat(900))
+        fast("P=1 ".repeat(15_000) + "; curl localhost:\$P")
+        fast("x " + "\${".repeat(20_000))
     }
 }

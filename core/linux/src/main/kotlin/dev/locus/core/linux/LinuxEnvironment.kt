@@ -1,5 +1,6 @@
 package dev.locus.core.linux
 
+import java.util.Locale
 import dev.locus.core.agent.ChatScope
 import dev.locus.core.model.FileTrees
 import dev.locus.core.model.LINUX_INSTALL_PATH
@@ -828,15 +829,8 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
      * The phone's current UTC offset as a POSIX TZ string (e.g. Kathmandu → "<+0545>-05:45"). The
      * minimal Alpine image has no zoneinfo database, so named zones would silently fall back to UTC.
      */
-    private fun posixTimeZone(): String {
-        val offsetMinutes = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000
-        val sign = if (offsetMinutes >= 0) "+" else "-"
-        val abs = kotlin.math.abs(offsetMinutes)
-        val name = "%s%02d%02d".format(sign, abs / 60, abs % 60)
-        // POSIX offsets are west-positive, the opposite of the usual notation.
-        val posix = "%s%02d:%02d".format(if (offsetMinutes >= 0) "-" else "+", abs / 60, abs % 60)
-        return "<$name>$posix"
-    }
+    private fun posixTimeZone(): String =
+        posixTimeZone(java.util.concurrent.TimeUnit.MILLISECONDS.toMinutes(java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()).toLong()).toInt())
 
     /** proot ignores SIGTERM/SIGINT; SIGQUIT makes it clean up its children. */
     private suspend fun stop(process: java.lang.Process) {
@@ -941,4 +935,14 @@ class LinuxEnvironment @Inject constructor(@param:ApplicationContext private val
         private val FAKE_PROC = listOf("stat", "loadavg", "uptime", "vmstat")
 
     }
+}
+
+/** [offsetMinutes] east of UTC as a POSIX TZ string, in 0-9 whatever digits the app's language writes. */
+internal fun posixTimeZone(offsetMinutes: Int): String {
+    val sign = if (offsetMinutes >= 0) "+" else "-"
+    val abs = kotlin.math.abs(offsetMinutes)
+    val name = "%s%02d%02d".format(Locale.ROOT, sign, abs / 60, abs % 60)
+    // POSIX offsets are west-positive, the opposite of the usual notation.
+    val posix = "%s%02d:%02d".format(Locale.ROOT, if (offsetMinutes >= 0) "-" else "+", abs / 60, abs % 60)
+    return "<$name>$posix"
 }

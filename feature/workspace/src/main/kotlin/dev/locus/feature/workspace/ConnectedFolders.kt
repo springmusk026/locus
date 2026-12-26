@@ -167,7 +167,7 @@ internal fun FolderSheet(
         )
     }
     LocusSheet(title = folder.name, subtitle = folder.source.ifEmpty { null }, onDismiss = onDismiss) {
-        SupportingText("folders/${folder.name}", style = LocusType.mono, maxLines = 1)
+        SupportingText("folders/${folder.name}", style = LocusType.path, maxLines = 1)
         when (row.status) {
             FolderStatus.PERMISSION_LOST, FolderStatus.GONE -> Banner(
                 if (row.status == FolderStatus.GONE) {
@@ -226,5 +226,5 @@ internal fun FolderSheet(
 /** The line under a connected folder's top bar: the path the agent uses for it. */
 @Composable
 internal fun ConnectedFolderStatus(path: String) {
-    SupportingText(path, style = LocusType.mono, maxLines = 1)
+    SupportingText(path, style = LocusType.path, maxLines = 1)
 }

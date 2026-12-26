@@ -74,6 +74,10 @@ class ListedChatsSqlTest {
         external("moved", """{"items":[{"type":"handoff","key":"m0","chatId":"said","from":true,"note":"x"}],"next":1}""")
         external("replayed", """{"items":[{"type":"agent","key":"a0","text":"hi"},{"type":"user","key":"u1","text":"go on","at":0}],"next":2}""")
         assertEquals(listOf("items", "none"), db.rows("$EXTERNAL_EMPTY_IDS ORDER BY conversationId;"))
+        // One that isn't JSON counts as written, and the others are still answered.
+        chat("damaged", hidden = 1, updatedAt = 2, type = "external-agent")
+        external("damaged", """{"items":[{"type":"us""")
+        assertEquals(listOf("items", "none"), db.rows("$EXTERNAL_EMPTY_IDS ORDER BY conversationId;"))
     }
 
     @Test
@@ -82,8 +86,12 @@ class ListedChatsSqlTest {
         external("a", """{"items":[{"type":"user","key":"u0","text":"Flaky Gradle cache","at":1}]}""", updatedAt = 1)
         external("b", """{"items":[{"type":"agent","key":"a0","text":"The gradle daemon died"}]}""", updatedAt = 3)
         external("c", """{"items":[{"type":"user","key":"u0","text":"Lisbon trip","at":1}]}""", updatedAt = 2)
-        val sql = EXTERNAL_SEARCH_TEXT.replace(":lowered", literal("gradle")).replace(":limit", "10")
-        assertEquals(listOf("b", "a"), db.rows(sql.replace("SELECT *", "SELECT conversationId") + ";"))
-        assertEquals(listOf("b"), db.rows(EXTERNAL_SEARCH_TEXT.replace(":lowered", literal("gradle")).replace(":limit", "1").replace("SELECT *", "SELECT conversationId") + ";"))
+        fun search(folded: String) = db.rows(EXTERNAL_SEARCH_TEXT.replace(":folded", literal(folded)) + ";")
+        assertEquals(listOf("b", "a"), search("gradle"))
+        // SQLite can't fold accents or other alphabets, so a transcript with any passes for the caller to match.
+        chat("d", hidden = 1, updatedAt = 2, type = "external-agent")
+        external("d", """{"items":[{"type":"user","key":"u0","text":"Über café","at":1}]}""", updatedAt = 4)
+        assertEquals(listOf("d"), search("cafe"))
+        assertEquals(listOf("d", "c"), search("lisbon"))
     }
 }

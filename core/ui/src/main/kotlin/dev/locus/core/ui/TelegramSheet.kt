@@ -1,5 +1,6 @@
 package dev.locus.core.ui
 
+import dev.locus.core.model.withAsciiDigits
 import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import dev.locus.core.designsystem.R as DesignR
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
 import dev.locus.core.model.TelegramRemoteSettings
+import dev.locus.core.model.runCatchingCancellable
 import kotlinx.coroutines.flow.Flow
 import java.util.Date
 import androidx.compose.material3.OutlinedButton
@@ -71,7 +73,7 @@ class TelegramActions(
     val findChats: (token: String, onResult: (Result<Telegram.Discovery>) -> Unit) -> Unit,
     val test: (token: String, chatId: Long, onResult: (Result<Unit>) -> Unit) -> Unit,
     val save: (token: String, chatId: Long, onResult: (Result<Unit>) -> Unit) -> Unit,
-    val remove: () -> Unit,
+    val remove: (onResult: (Result<Unit>) -> Unit) -> Unit,
     /** The remote channel's settings (docs/design/telegram-remote.md); null hides the Remote section. */
     val remote: Flow<TelegramRemoteSettings>? = null,
     val setApprovals: (Boolean) -> Unit = {},
@@ -87,7 +89,7 @@ class TelegramActions(
             findChats = { token, done -> scope.launch { done(runCatching { setup.findChats(token) }) } },
             test = { token, chatId, done -> scope.launch { done(runCatching { setup.sendTest(token, chatId) }) } },
             save = { token, chatId, done -> scope.launch { done(runCatching { setup.save(token, chatId) }) } },
-            remove = { scope.launch { setup.remove() } },
+            remove = { done -> scope.launch { done(runCatchingCancellable { setup.remove() }) } },
             remote = setup.remote,
             setApprovals = { on -> scope.launch { setup.setRemoteApprovals(on) } },
             setRemoteMode = { on, ms -> scope.launch { setup.setRemoteMode(on, ms) } },
@@ -106,7 +108,7 @@ fun TelegramSheet(integration: Integration, hasKey: Boolean, actions: TelegramAc
     var token by rememberTypedSecret("telegram-token:${integration.id}")
     var chatText by rememberSaveable { mutableStateOf("") }
     var found by remember { mutableStateOf<Telegram.Discovery?>(null) }
-    /** The action running now ("find", "test" or "save"), or null. */
+    /** The action running now ("find", "test", "save" or "remove"), or null. */
     var running by remember { mutableStateOf<String?>(null) }
     val busy = running != null
     var confirmRemove by remember { mutableStateOf(false) }
@@ -125,8 +127,9 @@ fun TelegramSheet(integration: Integration, hasKey: Boolean, actions: TelegramAc
         onDismiss = onDismiss,
         action = stringResource(DesignR.string.common_save),
         actionEnabled = !busy && tokenOk && chatId != null,
+        problem = error?.asString(),
         onAction = {
-            running = "save"
+            running = "save"; error = null; note = null
             actions.save(token, chatId!!) { r -> r.onSuccess { running = null; onDismiss() }.onFailure(::failed) }
         },
     ) {
@@ -177,7 +180,7 @@ fun TelegramSheet(integration: Integration, hasKey: Boolean, actions: TelegramAc
             }
         }
         OutlinedTextField(
-            chatText, { chatText = it.trim(); error = null }, label = { Text(stringResource(R.string.ui_telegram_chat_id)) }, singleLine = true,
+            chatText, { chatText = it.trim().withAsciiDigits(); error = null }, label = { Text(stringResource(R.string.ui_telegram_chat_id)) }, singleLine = true,
             isError = chatText.isNotBlank() && chatId == null,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
         )
@@ -201,7 +204,6 @@ fun TelegramSheet(integration: Integration, hasKey: Boolean, actions: TelegramAc
             if (hasKey) TextButton(onClick = { confirmRemove = true }, enabled = !busy) { Text(stringResource(DesignR.string.common_remove), color = Locus.colors.critical) }
         }
         note?.let { SupportingText(it.asString()) }
-        error?.let { Text(it.asString(), style = LocusType.supporting, color = Locus.colors.critical) }
         SupportingText(stringResource(R.string.ui_telegram_token_note))
         val remoteFlow = actions.remote
         if (hasKey && remoteFlow != null) TelegramRemoteSection(remoteFlow, chatId, actions)
@@ -213,7 +215,11 @@ fun TelegramSheet(integration: Integration, hasKey: Boolean, actions: TelegramAc
             message = stringResource(R.string.ui_telegram_remove_message),
             confirmLabel = stringResource(DesignR.string.common_remove),
             tone = Tone.Critical,
-            onConfirm = { confirmRemove = false; actions.remove(); onDismiss() },
+            onConfirm = {
+                confirmRemove = false
+                running = "remove"; error = null; note = null
+                actions.remove { r -> r.onSuccess { running = null; onDismiss() }.onFailure(::failed) }
+            },
             onDismiss = { confirmRemove = false },
         )
     }

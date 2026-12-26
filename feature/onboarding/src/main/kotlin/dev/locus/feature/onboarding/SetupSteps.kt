@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,7 +62,9 @@ import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.IntegrationIcon
 import dev.locus.core.designsystem.LocalNetworkNote
+import dev.locus.core.ui.CleartextNote
 import dev.locus.core.designsystem.ListRow
+import dev.locus.core.designsystem.R as DesignR
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
@@ -78,7 +81,6 @@ import dev.locus.core.data.linux.PackageState
 import dev.locus.core.designsystem.Meter
 import dev.locus.core.linux.LinuxStatus
 import dev.locus.core.model.ApiFormat
-import dev.locus.core.model.LINUX_INSTALL_ACTION
 import dev.locus.core.ui.summaryText
 import dev.locus.core.ui.toUiText
 import dev.locus.core.designsystem.checkChoice
@@ -102,7 +104,7 @@ internal fun ColumnScope.LinuxStep(state: OnboardingUiState, viewModel: Onboardi
                     is LinuxStatus.Installing -> StatusLine(linux.stepText.asString(), Tone.Live)
                     LinuxStatus.Ready -> Hint(stringResource(R.string.onboarding_linux_installed_note))
                     is LinuxStatus.Unavailable -> Text(linux.reasonText.asString(), style = LocusType.rowSupporting, color = Locus.colors.onCautionContainer)
-                    is LinuxStatus.Failed -> Text(linux.message, style = LocusType.rowSupporting, color = Locus.colors.critical)
+                    is LinuxStatus.Failed -> Text(linux.text.asString(), style = LocusType.rowSupporting, color = Locus.colors.critical)
                 }
             }
             when (linux) {
@@ -162,7 +164,7 @@ internal fun ColumnScope.LinuxStep(state: OnboardingUiState, viewModel: Onboardi
                 DestinationLink(
                     destinationPath(stringResource(R.string.onboarding_linux_workspace_link)),
                     onNavigate = onOpenWorkspace,
-                    hint = stringResource(R.string.onboarding_linux_later_hint, LINUX_INSTALL_ACTION),
+                    hint = stringResource(R.string.onboarding_linux_later_hint, stringResource(DesignR.string.common_install_linux)),
                 )
             }
         }
@@ -175,8 +177,8 @@ internal fun ColumnScope.LinuxStep(state: OnboardingUiState, viewModel: Onboardi
         Text(
             when {
                 busy -> stringResource(R.string.onboarding_linux_install_busy)
-                needsLinux && toInstall.isNotEmpty() -> pluralStringResource(R.plurals.onboarding_linux_install_with_tools, toInstall.size, LINUX_INSTALL_ACTION, toInstall.size)
-                needsLinux -> if (linux is LinuxStatus.Failed) stringResource(R.string.onboarding_linux_retry_download) else LINUX_INSTALL_ACTION
+                needsLinux && toInstall.isNotEmpty() -> pluralStringResource(R.plurals.onboarding_linux_install_with_tools, toInstall.size, stringResource(DesignR.string.common_install_linux), toInstall.size)
+                needsLinux -> if (linux is LinuxStatus.Failed) stringResource(R.string.onboarding_linux_retry_download) else stringResource(DesignR.string.common_install_linux)
                 toInstall.isNotEmpty() -> stringResource(R.string.onboarding_linux_install_selected, toInstall.size)
                 else -> stringResource(R.string.onboarding_linux_all_installed)
             },
@@ -291,7 +293,7 @@ internal fun ColumnScope.ConnectorsStep(state: OnboardingUiState, viewModel: Onb
             // An address and a secret with a test: the same sheet as in Settings.
             dev.locus.core.ui.ReachMeSheet(integration, hasKey, viewModel.reachMe, onDismiss = { keyFor = null }, localNetwork = localNetwork)
         } else {
-            IntegrationKeySheet(integration, hasKey, onSave = { viewModel.setIntegrationKey(integration, it); keyFor = null }, onDismiss = { keyFor = null })
+            IntegrationKeySheet(integration, hasKey, onSave = { key, failed -> viewModel.setIntegrationKey(integration, key) { problem -> if (problem == null) keyFor = null else failed(problem) } }, onDismiss = { keyFor = null })
         }
     }
 
@@ -306,6 +308,7 @@ internal fun ColumnScope.ConnectorsStep(state: OnboardingUiState, viewModel: Onb
                 url, { url = it.trim() }, label = { Text(stringResource(R.string.onboarding_connectors_mcp_url)) }, placeholder = { Text(stringResource(R.string.onboarding_connectors_mcp_url_placeholder)) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth(),
             )
+            CleartextNote(url)
             LocalNetworkNote(url, localNetwork)
             PasswordField(
                 token, { token = it.trim() },
@@ -315,7 +318,7 @@ internal fun ColumnScope.ConnectorsStep(state: OnboardingUiState, viewModel: Onb
             val adding = viewModel.mcpAdd.running
             Button(
                 onClick = { localNetwork.run(url) { viewModel.addMcp(name, url, token) } },
-                enabled = name.isNotBlank() && url.startsWith("http") && !adding,
+                enabled = name.isNotBlank() && hasWebScheme(url) && !adding,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(if (adding) stringResource(R.string.onboarding_connectors_mcp_connecting) else stringResource(R.string.onboarding_connectors_mcp_add)) }
             if (adding) {
@@ -335,11 +338,14 @@ internal fun ColumnScope.ConnectorsStep(state: OnboardingUiState, viewModel: Onb
     }
 }
 
+private fun hasWebScheme(url: String): Boolean = url.startsWith("https://") || url.startsWith("http://")
+
 @Composable
-private fun IntegrationKeySheet(integration: Integration, hasKey: Boolean, onSave: (String?) -> Unit, onDismiss: () -> Unit) {
+private fun IntegrationKeySheet(integration: Integration, hasKey: Boolean, onSave: (key: String?, onFailed: (UiText) -> Unit) -> Unit, onDismiss: () -> Unit) {
     var key by rememberTypedSecret("integration-key:${integration.id}")
     // Removing a saved key can't be undone (it isn't kept anywhere), so it asks first, as Settings does.
     var confirmRemove by rememberSaveable { mutableStateOf(false) }
+    var error by remember { mutableStateOf<UiText?>(null) }
     val problem = keyProblem(integration, key)
     val uri = LocalUriHandler.current
     val res = LocalResources.current
@@ -349,7 +355,7 @@ private fun IntegrationKeySheet(integration: Integration, hasKey: Boolean, onSav
         onDismiss = onDismiss,
         action = stringResource(R.string.onboarding_connectors_key_save),
         actionEnabled = key.isNotBlank() && problem == null,
-        onAction = { onSave(key) },
+        onAction = { error = null; onSave(key) { error = it } },
     ) {
         PasswordField(
             key,
@@ -368,6 +374,7 @@ private fun IntegrationKeySheet(integration: Integration, hasKey: Boolean, onSav
             TextButton(onClick = { uri.openUri(integration.signupUrl) }) { Text(integration.linkLabelText(res)) }
             if (hasKey) TextButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.onboarding_connectors_key_remove), color = Locus.colors.critical) }
         }
+        error?.let { Text(it.asString(), color = Locus.colors.onCriticalContainer, style = LocusType.supporting) }
     }
     if (confirmRemove) {
         val name = integration.displayName(res)
@@ -376,7 +383,7 @@ private fun IntegrationKeySheet(integration: Integration, hasKey: Boolean, onSav
             message = stringResource(R.string.onboarding_connectors_key_remove_message, name),
             confirmLabel = stringResource(R.string.onboarding_connectors_key_remove),
             tone = Tone.Critical,
-            onConfirm = { confirmRemove = false; onSave(null) },
+            onConfirm = { confirmRemove = false; error = null; onSave(null) { error = it } },
             onDismiss = { confirmRemove = false },
         )
     }

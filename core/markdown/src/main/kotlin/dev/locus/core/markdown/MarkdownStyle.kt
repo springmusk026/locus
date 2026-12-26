@@ -12,6 +12,8 @@ import dev.locus.core.designsystem.LocusType
  * card that wants smaller text). Chat messages and Workspace's Markdown previews share it, so a
  * heading is the same size wherever it's read.
  *
+ * Each paragraph and heading reads in the direction of its own text ([byContent]).
+ *
  * [compact] is for Markdown inside a card (a helper's answer, a note), where `#` can't be bigger than
  * the card's own title: every heading is a card title or a label.
  */
@@ -27,4 +29,4 @@ fun documentTypography(body: TextStyle = LocusType.body, compact: Boolean = fals
     paragraph = body,
     code = LocusType.code,
     inlineCode = LocusType.code,
-)
+).byContent()

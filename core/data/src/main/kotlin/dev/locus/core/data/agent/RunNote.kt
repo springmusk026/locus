@@ -44,6 +44,11 @@ sealed interface RunNote {
         override val english get() = "${if (dropped) "Connection dropped" else "Provider busy"}, retrying${waitSeconds?.let { " in $it s" }.orEmpty()} ($attempt)…"
     }
 
+    /** "Waiting for a connection…": the phone has no network, and the request goes again when it's back. */
+    data object WaitingForNetwork : RunNote {
+        override val english get() = "Waiting for a connection…"
+    }
+
     /** The step moved to a backup model; [skipped] and [unconfirmed] are core/agent's own words. */
     data class FellBack(val from: String, val to: String, val skipped: List<String>, val unconfirmed: String?) : RunNote {
         override val english get() = buildString {
@@ -152,12 +157,14 @@ sealed interface RunNote {
         override val english get() = "Summary saved. The model reads it from its next reply."
     }
 
-    /** "Rewound. 3 files put back. 1 file left as it was." ([restored] and [skipped] files). */
-    data class Rewound(val restored: Int, val skipped: Int) : RunNote {
+    /** "Rewound. 3 files put back. 1 file left as it was." ([restored] and [skipped] files, and [incomplete] ones that changed without going back whole). */
+    data class Rewound(val restored: Int, val skipped: Int, val incomplete: Int = 0) : RunNote {
         override val english get() = buildString {
             append("Rewound.")
             if (restored > 0) append(" ").append(restored).append(if (restored == 1) " file put back." else " files put back.")
             if (skipped > 0) append(" ").append(skipped).append(if (skipped == 1) " file left as it was." else " files left as they were.")
+            if (incomplete == 1) append(" 1 file didn't go back whole and may be missing or cut short. Look for its versions in the workspace trash.")
+            if (incomplete > 1) append(" $incomplete files didn't go back whole and may be missing or cut short. Look for their versions in the workspace trash.")
         }
     }
 

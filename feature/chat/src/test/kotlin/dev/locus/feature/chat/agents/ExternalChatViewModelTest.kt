@@ -311,4 +311,47 @@ class ExternalChatViewModelTest {
         assertEquals(listOf("notes.pdf"), assertNotNull(back.vm.attachNotice.first { it != null }).files.map { it.first })
         session.sends.leftOut.first { it.isEmpty() }
     }
+
+    @Test
+    fun `an undo is told to the agent and to the user after the chat was left and opened again`() = runTest {
+        val g = graph()
+        val left = chat(g)
+        left.offline()
+        val owner = dev.locus.core.agent.tools.ChangeOwner(left.id, "t1")
+        for (path in listOf("a.md", "b.md")) {
+            g.workspace.resolve(path).writeText("new")
+            g.changes.record(dev.locus.core.agent.tools.FileChange(owner, "call", "write_file", path, existedBefore = false, beforeTrashId = null))
+        }
+        // b.md is a link now, so it stays.
+        val link = g.workspace.resolve("b.md").toPath()
+        java.nio.file.Files.delete(link)
+        java.nio.file.Files.createSymbolicLink(link, java.nio.file.Path.of("nowhere"))
+        left.vm.changeActions.undoTurn("t1")
+        g.changes.observe(left.id).first { list -> list.any { it.undone } }
+        advanceUntilIdle()
+        host.clear()
+
+        val back = chat(g, id = left.id)
+        back.offline()
+        assertEquals(dev.locus.core.data.repository.UndoOutcome(restored = listOf("a.md"), failed = listOf("b.md")), back.vm.undoProblems.first())
+        assertTrue(back.vm.send("Go on"))
+        back.vm.state.first { it.unsent != null }
+        // It never reached the agent, so the note waits for the message that does (ExternalUnsentTest).
+        assertEquals(listOf("a.md"), g.changes.undoNotes.take(left.id)?.undone)
+    }
+
+    @Test
+    fun `words given back while the chat is open go to its box once, and what was typed is kept`() = runTest {
+        val c = chat()
+        c.offline()
+        c.vm.setDraft("Half a thought")
+        c.drafts.add(c.id, "Ship it")
+        c.drafts.add(c.id, "And tag it")
+        advanceUntilIdle()
+        assertEquals("Ship it\n\nAnd tag it", c.vm.returned.value)
+        assertEquals("Half a thought\n\nShip it\n\nAnd tag it", c.drafts.get(c.id))
+        c.vm.returnedDone("Ship it\n\nAnd tag it")
+        assertNull(c.vm.returned.value)
+        assertNull(c.drafts.take(c.id))
+    }
 }

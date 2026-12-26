@@ -54,6 +54,7 @@ import dev.locus.core.ui.ntfyProblem
 import dev.locus.core.ui.sshEditorSave
 import dev.locus.core.ui.sshSecretReady
 import dev.locus.core.ui.toUiText
+import dev.locus.core.ui.failureOf
 import dev.locus.core.ondevice.ModelState
 import dev.locus.core.ondevice.OnDeviceEngines
 import dev.locus.core.ondevice.OnDeviceModel
@@ -715,7 +716,10 @@ class OnboardingViewModel @Inject constructor(
     val mcpConsent = McpSignInConsent()
     private var mcpRun: kotlinx.coroutines.Job? = null
 
-    fun setIntegrationKey(integration: Integration, key: String?) = viewModelScope.launch { settings.setIntegrationKey(integration.secret, key) }
+    /** Saves [key] (null removes it); [onDone] gets null, or why it wasn't saved. */
+    fun setIntegrationKey(integration: Integration, key: String?, onDone: (UiText?) -> Unit = {}) = viewModelScope.launch {
+        onDone(failureOf(UiText.Res(R.string.onboarding_connectors_key_save_failed)) { settings.setIntegrationKey(integration.secret, key) })
+    }
 
     /** Without a token, a server that needs sign-in opens the browser to sign in. */
     fun addMcp(name: String, url: String, token: String) {

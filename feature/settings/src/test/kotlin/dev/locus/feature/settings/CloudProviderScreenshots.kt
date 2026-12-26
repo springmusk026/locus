@@ -24,8 +24,8 @@ class CloudProviderScreenshots : ScreenshotTest() {
         SettingsScreen(
             state = SettingsUiState(providers = if (saved) listOf(ProviderRow(vertex, hasKey = true, isDefault = true)) else emptyList(), loading = false),
             onBack = {}, initialPage = SettingsDestination.Models, onOpenConnectors = {},
-            onSaveProvider = { _, _, _, _ -> }, onDeleteProvider = {}, onSetDefault = {}, onSetPolicy = { _, _ -> }, onSaveInstructions = {},
-            onProbe = { _, _, _ -> }, onSaveSsh = { _, _, _, _ -> }, onDeleteSsh = {}, onModelAction = { _, _ -> }, onSetIntegrationKey = { _, _ -> },
+            onSaveProvider = { _, _, _, _, _ -> }, onDeleteProvider = {}, onSetDefault = {}, onSetPolicy = { _, _ -> }, onSaveInstructions = {},
+            onProbe = { _, _, _ -> }, onSaveSsh = { _, _, _, _, _ -> }, onDeleteSsh = {}, onModelAction = { _, _ -> }, onSetIntegrationKey = { _, _, _ -> },
         )
     }
 

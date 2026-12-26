@@ -25,6 +25,7 @@ import javax.inject.Inject
 class ChatLockViewModel @Inject constructor(
     val appLock: AppLock,
     private val conversations: dev.locus.core.data.repository.ConversationRepository,
+    private val notices: dev.locus.core.data.attention.ChatNotices,
 ) : ViewModel() {
     val status = appLock.status
 
@@ -32,7 +33,11 @@ class ChatLockViewModel @Inject constructor(
     fun setLocked(conversationId: String, locked: Boolean) {
         viewModelScope.launch {
             appLock.setChatLocked(conversationId, locked)
-            if (locked) conversations.detachRun(conversationId)
+            if (locked) {
+                // Its last run's notice shows its words.
+                notices.clearFinished(conversationId)
+                conversations.detachRun(conversationId)
+            }
         }
     }
 }

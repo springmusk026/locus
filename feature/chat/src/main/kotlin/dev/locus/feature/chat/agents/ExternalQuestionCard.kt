@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -35,13 +36,16 @@ import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.accentFor
 import dev.locus.core.model.AgentControlTools
+import dev.locus.core.ui.QuestionText
+import dev.locus.core.ui.QuestionToggle
 import dev.locus.core.ui.largeFont
 import dev.locus.feature.chat.R
 
 /**
  * The agent asks the user something (ACP `elicitation/create`, docs/design/external-agents.md, "Questions"): a form
  * of text, choice, yes/no and number fields, or a link to open. Send answers it, Decline says no, Not now leaves it
- * unanswered (cancel). Nothing is sent that the form's schema refuses; the field says why.
+ * unanswered (cancel). Nothing is sent that the form's schema refuses; the field says why. A long message opens whole
+ * ([QuestionText]), and the card closes to its first line ([QuestionToggle]).
  */
 @Composable
 internal fun ExternalQuestionCard(
@@ -58,49 +62,86 @@ internal fun ExternalQuestionCard(
         outline = brand.copy(alpha = Emphasis.toneOutline),
     ) {
         val request = question.request
+        var collapsed by rememberSaveable(question.id) { mutableStateOf(false) }
+        // Kept outside the card: a collapsed card, or a turned phone, keeps what was filled in.
+        val form = rememberForm(question, suggested, actions.forms)
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!largeFont()) {
                 val (accent, icon) = accentFor(AgentControlTools.ASK_USER)
                 AccentTile(accent, icon, size = IconSize.tileSmall, modifier = Modifier.padding(end = Spacing.md))
             }
-            Column(Modifier.weight(1f)) {
-                val title = if (request.mode == AcpElicitation.Mode.URL) R.string.external_link_title else R.string.external_question_title
-                Text(stringResource(title, agentName), style = LocusType.cardTitle)
-                val message = request.message.ifBlank { request.title.orEmpty() }
-                if (message.isNotBlank()) SupportingText(message, style = LocusType.rowSupporting, maxLines = 8)
-                request.description?.takeIf { it.isNotBlank() && it != message }?.let { SupportingText(it, maxLines = 4) }
-            }
+            val title = if (request.mode == AcpElicitation.Mode.URL) R.string.external_link_title else R.string.external_question_title
+            Text(stringResource(title, agentName), Modifier.weight(1f), style = LocusType.cardTitle)
+            QuestionToggle(collapsed, onToggle = { collapsed = !collapsed })
         }
+        val message = request.message.ifBlank { request.title.orEmpty() }
+        if (message.isNotBlank()) QuestionText(message, lines = 8, collapsed = collapsed)
+        request.description?.takeIf { !collapsed && it.isNotBlank() && it != message }?.let { QuestionText(it, lines = 4, collapsed = false, style = LocusType.supporting) }
         when {
+            collapsed -> Unit
             request.mode == AcpElicitation.Mode.URL -> LinkBody(question, agentName, actions)
             !request.answerable -> Unsupported(question, agentName, actions)
-            else -> FormBody(question, actions, suggested)
+            else -> FormBody(question, actions, form)
         }
     }
 }
 
+/**
+ * What was filled into the chat's open questions, kept by its view model, so turning the phone loses none of it. In memory
+ * only, never in a saved state, which Android writes to disk: a form may ask for a password.
+ */
+internal class QuestionForms {
+    private val byId = mutableMapOf<Long, FormState>()
+
+    fun of(question: ExternalQuestion, suggested: VoiceSuggestion?): FormState = byId.getOrPut(question.id) { FormState(question.request, suggested) }
+
+    /** Forgets the forms of questions not in [open] any more. */
+    fun keep(open: Set<Long>) {
+        byId.keys.retainAll(open)
+    }
+}
+
+/** What the user (or voice) filled into a form so far. */
+internal class FormState(request: AcpElicitation, suggested: VoiceSuggestion?) {
+    private var filled: VoiceSuggestion? = suggested
+    var values by mutableStateOf(startValues(request).let { v -> suggested?.applyTo(v) ?: v })
+
+    /** What's typed in number fields, as typed: "1." is on the way to a number, not one yet. */
+    var typed by mutableStateOf(request.fields.filterIsInstance<AcpElicitField.Number>().associate { f -> f.name to values[f.name].shown() })
+    var tried by mutableStateOf(false)
+
+    /** Puts voice's answer in, each one once: a card shown again keeps what the user changed since. */
+    fun fill(suggested: VoiceSuggestion) {
+        if (suggested !== filled) values = suggested.applyTo(values)
+        filled = suggested
+    }
+}
+
 @Composable
-private fun FormBody(question: ExternalQuestion, actions: ExternalQuestionActions, suggested: VoiceSuggestion?) = Column(Modifier.fillMaxWidth()) {
-    val request = question.request
-    var values by remember(question.id) { mutableStateOf(startValues(request).let { v -> suggested?.applyTo(v) ?: v }) }
+private fun rememberForm(question: ExternalQuestion, suggested: VoiceSuggestion?, forms: QuestionForms?): FormState {
+    val form = remember(question.id, forms) { forms?.of(question, suggested) ?: FormState(question.request, suggested) }
     // A new spoken answer goes into the fields; what the user changed since stays where voice didn't fill.
     // Each fill counts ([VoiceSuggestion.seq]): the same answer said again after a change on the card still goes in.
-    androidx.compose.runtime.LaunchedEffect(question.id, suggested?.seq) { suggested?.let { values = it.applyTo(values) } }
-    // What's typed in number fields, as typed: "1." is on the way to a number, not one yet.
-    var typed by remember(question.id) { mutableStateOf(request.fields.filterIsInstance<AcpElicitField.Number>().associate { f -> f.name to values[f.name].shown() }) }
-    var tried by remember(question.id) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(question.id, suggested?.seq) { suggested?.let(form::fill) }
+    return form
+}
+
+@Composable
+private fun FormBody(question: ExternalQuestion, actions: ExternalQuestionActions, form: FormState) = Column(Modifier.fillMaxWidth()) {
+    val request = question.request
+    val values = form.values
     // Checked when the values change, not on every frame: an agent's pattern runs here (AcpPattern bounds it).
     val problems = remember(values) { request.problems(values) }
     Column(Modifier.fillMaxWidth().padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         request.fields.forEach { field ->
-            val problem = problems[field.name]?.takeIf { tried }
-            val set = { v: AcpElicitValue? -> values = if (v == null) values - field.name else values + (field.name to v) }
+            val problem = problems[field.name]?.takeIf { form.tried }
+            val set = { v: AcpElicitValue? -> form.values = form.values.let { if (v == null) it - field.name else it + (field.name to v) } }
             when (field) {
                 is AcpElicitField.Text -> TextInput(field, (values[field.name] as? AcpElicitValue.Text)?.value.orEmpty(), problem, request.masks(field)) { set(AcpElicitValue.Text(it)) }
                 is AcpElicitField.Choice -> ChoiceInput(field, (values[field.name] as? AcpElicitValue.Text)?.value, problem) { set(it?.let(AcpElicitValue::Text)) }
                 is AcpElicitField.Multi -> MultiInput(field, (values[field.name] as? AcpElicitValue.Many)?.values.orEmpty(), problem) { set(AcpElicitValue.Many(it)) }
-                is AcpElicitField.Number -> NumberInput(field, typed[field.name].orEmpty(), problem) { text ->
-                    typed = typed + (field.name to text)
+                is AcpElicitField.Number -> NumberInput(field, form.typed[field.name].orEmpty(), problem) { text ->
+                    form.typed = form.typed + (field.name to text)
                     set(numberValue(field, text))
                 }
                 is AcpElicitField.Bool -> BoolInput(field, (values[field.name] as? AcpElicitValue.Bool)?.value == true, problem) { set(AcpElicitValue.Bool(it)) }
@@ -113,13 +154,13 @@ private fun FormBody(question: ExternalQuestion, actions: ExternalQuestionAction
             if (problems.isEmpty()) {
                 actions.onAnswer(question.id, AcpElicitAnswer.Accept(values.filterValues { !it.empty }))
             } else {
-                tried = true
+                form.tried = true
             }
         },
         onDecline = { actions.onAnswer(question.id, AcpElicitAnswer.Decline) },
         onNotNow = { actions.onAnswer(question.id, AcpElicitAnswer.Cancel) },
     )
-    if (tried && problems.isNotEmpty()) WrappingStatusLine(stringResource(R.string.external_question_fix), Tone.Critical, Modifier.padding(top = Spacing.xs), maxLines = 4)
+    if (form.tried && problems.isNotEmpty()) WrappingStatusLine(stringResource(R.string.external_question_fix), Tone.Critical, Modifier.padding(top = Spacing.xs), maxLines = 4)
 }
 
 /** A form with a required field Locus can't show: it can only be declined (the spec forbids guessing a control). */

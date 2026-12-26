@@ -61,14 +61,13 @@ data class LibraryUiState(
 class OnDeviceLibraryViewModel @Inject constructor(private val actions: OnDeviceActions) : ViewModel() {
     private val filters = MutableStateFlow(DiscoverFilters())
     private val check = MutableStateFlow<OfferCheck>(OfferCheck.Idle)
-    private val defaultModel = MutableStateFlow<String?>(null)
     private var checkJob: Job? = null
 
     private val local = combine(actions.liteRt.states, actions.engines.status, actions.gguf.models, actions.gguf.import, actions.downloads.downloads) { s, e, g, i, d ->
         Local(s, e, g, i, d)
     }
 
-    val uiState: StateFlow<LibraryUiState> = combine(local, filters, check, defaultModel) { l, f, c, def ->
+    val uiState: StateFlow<LibraryUiState> = combine(local, filters, check, actions.defaultModel) { l, f, c, def ->
         val memory = actions.liteRt.deviceMemory()
         val partial = actions.liteRt.catalog.associate { it.id to actions.liteRt.partialBytes(it.id) }
         library(actions.liteRt.catalog, l.states, partial, l.engine, l.gguf, l.downloads, memory, f, def).copy(import = l.import, check = c)
@@ -88,7 +87,6 @@ class OnDeviceLibraryViewModel @Inject constructor(private val actions: OnDevice
     val finished: kotlinx.coroutines.flow.Flow<Finished> = _finished.receiveAsFlow()
 
     init {
-        refreshDefault()
         viewModelScope.launch {
             actions.downloads.downloads.collect { list ->
                 list.filter { it.state is GgufDownloadState.Installed }.forEach { d ->
@@ -99,8 +97,6 @@ class OnDeviceLibraryViewModel @Inject constructor(private val actions: OnDevice
             }
         }
     }
-
-    private fun refreshDefault() = viewModelScope.launch { defaultModel.value = actions.defaultModel() }
 
     fun setFilters(value: DiscoverFilters) {
         filters.value = value

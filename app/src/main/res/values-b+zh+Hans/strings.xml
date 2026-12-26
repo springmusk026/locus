@@ -113,6 +113,7 @@
     <string name="app_automation_from">来自 %1$s</string>
     <string name="app_automation_run_once">仅运行一次</string>
     <string name="app_automation_asked">%1$s 请求 Locus %2$s。</string>
+    <string name="app_automation_show_all">显示全部（%1$d 个字符）</string>
     <string name="app_automation_note">它会在新对话中按你一贯的批准规则运行。Locus 会将该应用发送的内容视为不可信，因此任何会向手机之外发送或更改内容的操作都会先询问你。</string>
     <string name="app_automation_answer_note">完成后，回答会发送给提出请求的应用。</string>
     <string name="app_automation_deny">不允许</string>

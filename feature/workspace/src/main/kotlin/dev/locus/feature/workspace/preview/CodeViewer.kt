@@ -1,5 +1,8 @@
 package dev.locus.feature.workspace.preview
 
+import dev.locus.core.designsystem.LeftToRight
+import dev.locus.core.designsystem.InLayout
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
@@ -143,42 +146,45 @@ internal fun CodeViewer(text: String, syntax: SyntaxLanguage?, modifier: Modifie
     val gutterColor = MaterialTheme.colorScheme.onSurfaceVariant
     val gutterBg = MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill)
 
+    val layout = LocalLayoutDirection.current
     val list = rememberLineScroll(m, markLine, itemsBefore = if (allNotices.isNotEmpty()) 1 else 0)
     val markColor = MaterialTheme.colorScheme.primary.copy(alpha = Emphasis.subtleFill)
-    LazyColumn(
-        modifier
-            .fillMaxSize()
-            .onSizeChanged { viewport = it.width - with(density) { gutterWidth.roundToPx() } }
-            .scrollable(hState, Orientation.Horizontal),
-        state = list,
-        contentPadding = PaddingValues(bottom = Spacing.xxl),
-    ) {
-        if (allNotices.isNotEmpty()) item(key = "notice") { NoticeBanner(allNotices) }
-        items(m.lineCount, key = { it }) { i ->
-            val start = m.lineStarts[i]
-            val end = m.lineEnds[i]
-            val line = highlighted?.takeIf { it.length == m.text.length }?.subSequence(start, end) ?: AnnotatedString(m.text.substring(start, end))
-            Row(Modifier.fillMaxWidth().marked(markLine == i + 1, markColor)) {
-                Text(
-                    (i + 1).toString(),
-                    style = style,
-                    color = gutterColor,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    modifier = Modifier.width(gutterWidth).background(gutterBg).padding(horizontal = Spacing.md),
-                )
-                Box(Modifier.weight(1f).clipToBounds()) {
+    LeftToRight {
+        LazyColumn(
+            modifier
+                .fillMaxSize()
+                .onSizeChanged { viewport = it.width - with(density) { gutterWidth.roundToPx() } }
+                .scrollable(hState, Orientation.Horizontal),
+            state = list,
+            contentPadding = PaddingValues(bottom = Spacing.xxl),
+        ) {
+            if (allNotices.isNotEmpty()) item(key = "notice") { InLayout(layout) { NoticeBanner(allNotices) } }
+            items(m.lineCount, key = { it }) { i ->
+                val start = m.lineStarts[i]
+                val end = m.lineEnds[i]
+                val line = highlighted?.takeIf { it.length == m.text.length }?.subSequence(start, end) ?: AnnotatedString(m.text.substring(start, end))
+                Row(Modifier.fillMaxWidth().marked(markLine == i + 1, markColor)) {
                     Text(
-                        line,
+                        (i + 1).toString(),
                         style = style,
-                        color = codeColor,
-                        softWrap = false,
+                        color = gutterColor,
+                        textAlign = TextAlign.End,
                         maxLines = 1,
-                        modifier = Modifier
-                            .wrapContentWidth(Alignment.Start, unbounded = true)
-                            .offset { IntOffset(-hOffset.toInt(), 0) }
-                            .padding(horizontal = Spacing.md),
+                        modifier = Modifier.width(gutterWidth).background(gutterBg).padding(horizontal = Spacing.md),
                     )
+                    Box(Modifier.weight(1f).clipToBounds()) {
+                        Text(
+                            line,
+                            style = style,
+                            color = codeColor,
+                            softWrap = false,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .wrapContentWidth(Alignment.Start, unbounded = true)
+                                .offset { IntOffset(-hOffset.toInt(), 0) }
+                                .padding(horizontal = Spacing.md),
+                        )
+                    }
                 }
             }
         }

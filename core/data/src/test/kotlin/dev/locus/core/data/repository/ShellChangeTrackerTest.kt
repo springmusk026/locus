@@ -26,7 +26,6 @@ import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -119,7 +118,7 @@ class ShellChangeTrackerTest {
             Files.setPosixFilePermissions(file("script.sh").toPath(), PosixFilePermissions.fromString("rwxr-xr-x"))
         }
         reads.record("c", file("main.py"))
-        val undone = repo.undoTurn("c", "t1")
+        val undone = repo.undoTurn("c", "t1").restored
         assertEquals(4, undone.size)
         assertEquals("print('one')\n", file("main.py").readText())
         assertEquals("remove me\n", file("old.txt").readText())
@@ -239,9 +238,8 @@ class ShellChangeTrackerTest {
         val row = changes().single()
         assertFalse(row.canUndo)
         assertTrue(row.beforeInSnapshot)
-        val blocked = assertNotNull(repo.check(row.id).blocked)
-        assertTrue("command snapshot" in blocked, blocked)
-        assertEquals(emptyList(), repo.undo(listOf(row.id)))
+        assertEquals(UndoBlock.SNAPSHOT_GONE, repo.check(row.id).blocked)
+        assertEquals(UndoOutcome(failed = listOf(row.path)), repo.undo(listOf(row.id)))
         assertEquals("after\n", file("a.txt").readText())
     }
 

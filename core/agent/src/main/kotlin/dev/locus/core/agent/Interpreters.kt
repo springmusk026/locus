@@ -6,7 +6,7 @@ import dev.locus.core.model.ApprovalPhrase
 /**
  * Interpreters for [NetworkCommand]: inline code (`python3 -c`, `node -e`, `perl -ne`) that mentions
  * sockets, HTTP or running another program reaches the network ([InlineMarkers]); a module run with `-m`
- * is read as a command (`python3 -m pip install`; `python3 -m http.server` is a local server); and an
+ * is read as a command (`python3 -m pip install`; `python3 -m http.server --bind 127.0.0.1` is a local server); and an
  * interpreter with no script and no inline code reads its program from its input: a here-document
  * (`python3 - <<'EOF'`) is read as inline code, anything else (`echo '…' | python3`, `python3 < x.py`)
  * can't be read. A script run from a file isn't read. Versioned names (`python3.12`, `lua5.4`, `php83`)

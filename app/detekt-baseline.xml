@@ -5,8 +5,6 @@
     <ID>CyclomaticComplexMethod:MainActivity.kt:@Composable private fun PhoneRequestHost</ID>
     <ID>CyclomaticComplexMethod:ShareViewModel.kt:ShareViewModel$fun handle</ID>
     <ID>LoopWithTooManyJumpStatements:ChatUi.kt:for</ID>
-    <ID>MagicNumber:AutomationActivity.kt:AutomationActivity$200</ID>
-    <ID>MagicNumber:AutomationActivity.kt:AutomationActivity$600</ID>
     <ID>MagicNumber:LocusApplication.kt:LocusApplication$37</ID>
     <ID>MagicNumber:MainActivity.kt:33</ID>
     <ID>MagicNumber:MainActivity.kt:MainActivity$33</ID>

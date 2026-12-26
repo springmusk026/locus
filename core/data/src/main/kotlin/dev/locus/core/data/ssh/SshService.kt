@@ -1,5 +1,6 @@
 package dev.locus.core.data.ssh
 
+import java.util.Locale
 import dev.locus.core.agent.ApprovalPreview
 import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.Tool
@@ -58,6 +59,8 @@ class SshService @Inject constructor(private val settings: SettingsRepository) {
         when (val result = client.connect()) {
             is ConnectResult.TransportError -> throw ToolException("Can't reach $host:$port (${result.cause.message}).")
             is ConnectResult.AlgorithmMismatch -> throw ToolException("No common SSH algorithms: ${result.message}")
+            // What the connection ended with instead of a key, unless it ended because the key was read.
+            is ConnectResult.ProtocolError -> if (seen == null) throw ToolException("SSH error: ${result.message}")
             else -> Unit
         }
         runCatching { client.disconnect() }
@@ -316,12 +319,12 @@ internal object SftpLimits {
     const val PARALLEL_FILES = 4
 
     fun size(bytes: Long): String = when {
-        bytes >= 1024 * 1024 -> "%.1f MB".format(bytes / (1024.0 * 1024))
-        bytes >= 1024 -> "%.1f KB".format(bytes / 1024.0)
+        bytes >= 1024 * 1024 -> "%.1f MB".format(Locale.ROOT, bytes / (1024.0 * 1024))
+        bytes >= 1024 -> "%.1f KB".format(Locale.ROOT, bytes / 1024.0)
         else -> "$bytes bytes"
     }
 
-    fun took(startedAt: Long): String = "%.1f s".format((System.currentTimeMillis() - startedAt) / 1000.0)
+    fun took(startedAt: Long): String = "%.1f s".format(Locale.ROOT, (System.currentTimeMillis() - startedAt) / 1000.0)
 }
 
 private class SftpDownload(private val ssh: SshService, private val workspace: Workspace) : Tool {

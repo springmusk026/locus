@@ -188,6 +188,8 @@ class ExternalAgents @Inject constructor(
     /** The work around each chat's turns: title, receipt, project recency. */
     private val extras = AgentChatExtras(titles, turnLog, projects, conversations, scope)
 
+    private val undoNotes = changes.undoNotes
+
     private val kept = KeptChats(keptRuns, transcripts)
 
     /** Starts agents' programs; a fake in tests. */
@@ -468,11 +470,9 @@ class ExternalAgents @Inject constructor(
      * Whether [spec] is signed in where [where] runs it: in Locus's Linux, or on the machine (asked over
      * SSH only after the agent stopped answering, to tell a missing sign-in from a broken agent).
      */
-    private suspend fun signedIn(spec: ExternalAgentSpec, where: ExternalWhere): Boolean? {
-        return when (where) {
-            is ExternalWhere.Phone -> signIns.signedIn(spec)
-            is ExternalWhere.Ssh -> spec.machineCheck?.let { ssh.signedIn(where, it) }
-        }
+    private suspend fun signedIn(spec: ExternalAgentSpec, where: ExternalWhere): Boolean? = when (where) {
+        is ExternalWhere.Phone -> signIns.signedIn(spec)
+        is ExternalWhere.Ssh -> spec.machineCheck?.let { ssh.signedIn(where, it) }
     }
 
     /**
@@ -693,6 +693,7 @@ class ExternalAgents @Inject constructor(
             events = extras,
             networkSwitches = networkSwitches.generation,
             savedRun = kept.of(chatId, initial),
+            undoNotes = undoNotes,
         )
         extras.watch(session)
         sessions[chatId] = session
@@ -720,13 +721,22 @@ class ExternalAgents @Inject constructor(
     /** The chat screen closed: the agent stops now if it's idle, or when its turn ends; the session goes a while later ([release]). */
     fun left(chatId: String) {
         screens.computeIfPresent(chatId) { _, n -> (n - 1).takeIf { it > 0 } }
-        val session = sessions[chatId] ?: return
+        sessions[chatId]?.let { closeWhenIdle(chatId, it) }
+    }
+
+    /** Sends [text] from [chatId]'s notification, open or not; false when the chat is gone. With no screen on it, it closes as if one had just left. */
+    suspend fun reply(chatId: String, text: String): Boolean {
+        val session = runs.holding(chatId, scope) { open(chatId)?.also { it.send(text) } }
+        if (session != null && !screens.containsKey(chatId)) closeWhenIdle(chatId, session)
+        return session != null
+    }
+
+    private fun closeWhenIdle(chatId: String, session: ExternalAgentSession) {
         leaving[chatId]?.cancel()
         leaving[chatId] = scope.launch {
             // Reconnecting with nothing to pick up or send stops now; with a cut turn it goes on, and closes once that's saved.
             session.leaveOnceSent()
-            // A message waiting for a sign-in doesn't keep the agent: it starts again after the sign-in.
-            session.state.first { !it.working && it.permissions.isEmpty() && it.questions.none { q -> q.waiting } && (it.queued == null || it.phase is ExternalPhase.SignIn) && !it.connecting }
+            session.state.first { it.idle }
             session.close()
             delay(RELEASE_AFTER)
             release(chatId, session)
@@ -786,10 +796,12 @@ class ExternalAgents @Inject constructor(
      * agent, place and folder as [fromChatId]: opening it loads the session and its replay becomes the
      * transcript. Returns the new chat's id; an existing chat with that session is returned instead.
      */
-    suspend fun openSession(fromChatId: String, sessionId: String, title: String?): String? {
-        val from = dao.head(fromChatId) ?: return null
-        return openSession(from.agentId, conversations.get(fromChatId)?.projectId, from.hostId, sessionId, title, from.cwd.takeIf { from.hostId != null })
+    suspend fun openSession(fromChatId: String, sessionId: String, title: String?): String? = dao.head(fromChatId)?.let { from ->
+        openSession(from.agentId, conversations.get(fromChatId)?.projectId, from.hostId, sessionId, title, from.cwd.takeIf { from.hostId != null })
     }
+
+    /** The chat that goes on with [agentId]'s session [sessionId] on [hostId] (null: the phone), if there is one. */
+    suspend fun chatOfSession(agentId: String, hostId: String?, sessionId: String): String? = dao.findBySession(agentId, hostId, sessionId)
 
     /** A chat that goes on with [agentId]'s earlier session [sessionId] in [projectId]'s folder ([hostId] null: the phone), or in [folder] on a machine. */
     suspend fun openSession(agentId: String, projectId: String?, hostId: String?, sessionId: String, title: String?, folder: String? = null): String =

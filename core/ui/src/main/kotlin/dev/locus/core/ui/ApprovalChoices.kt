@@ -1,6 +1,8 @@
 package dev.locus.core.ui
 
+import android.content.res.Resources
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
@@ -9,6 +11,8 @@ import dev.locus.core.agent.ApprovalAnswer
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.ApprovalScope
 import dev.locus.core.designsystem.InlineCode
+import dev.locus.core.designsystem.directionShown
+import dev.locus.core.designsystem.leftToRight
 import dev.locus.core.model.ApprovalScopeKind
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -42,6 +46,10 @@ internal fun approvalCommand(argumentsJson: String): String? {
     return command?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
 }
 
+/** [summaryWithoutCommand] with the command as the line has it: its direction characters shown, and isolated in a right-to-left language. */
+internal fun summaryWithoutCommand(resources: Resources, summary: String, command: String): String =
+    summaryWithoutCommand(summary, resources.leftToRight(directionShown(command))).takeIf { it != summary } ?: summaryWithoutCommand(summary, directionShown(command))
+
 /**
  * [summary] without [command] where the tool's line ends with it ("Run: npm test" becomes "Run:"), since the card
  * shows the command on its own just under it; the lines after it (why it asks) stay. The command must be in the
@@ -68,7 +76,7 @@ internal fun allowChoiceLabel(choice: ApprovalAnswer, request: ApprovalRequest):
     return when {
         choice == ApprovalAnswer.ALLOW_FOR_CHAT && scope != null -> scopeText(R.string.ui_approval_allow_in_chat, scope)
         choice == ApprovalAnswer.ALLOW_ALWAYS && scope != null -> scopeText(R.string.ui_approval_always_allow, scope)
-        choice == ApprovalAnswer.ALLOW_SITE_FOR_TASK -> AnnotatedString(stringResource(R.string.ui_approval_site_for_task, request.siteForTask.orEmpty()))
+        choice == ApprovalAnswer.ALLOW_SITE_FOR_TASK -> AnnotatedString(stringResource(R.string.ui_approval_site_for_task, LocalResources.current.leftToRight(directionShown(request.siteForTask.orEmpty()))))
         else -> AnnotatedString(stringResource(R.string.ui_approval_allow))
     }
 }
@@ -78,6 +86,7 @@ internal fun allowChoiceLabel(choice: ApprovalAnswer, request: ApprovalRequest):
 private fun scopeText(res: Int, scope: ApprovalScope): AnnotatedString {
     // One string with the scope as its argument, so a translation can move it; the marker shows where it landed.
     val text = stringResource(res, SCOPE_MARKER)
+    val label = LocalResources.current.leftToRight(directionShown(scope.label))
     val at = text.indexOf(SCOPE_MARKER)
     return buildAnnotatedString {
         if (at < 0) {
@@ -85,7 +94,7 @@ private fun scopeText(res: Int, scope: ApprovalScope): AnnotatedString {
             return@buildAnnotatedString
         }
         append(text.substring(0, at))
-        if (scope.kind == ApprovalScopeKind.COMMAND) withStyle(InlineCode) { append(scope.label) } else append(scope.label)
+        if (scope.kind == ApprovalScopeKind.COMMAND) withStyle(InlineCode) { append(label) } else append(label)
         append(text.substring(at + SCOPE_MARKER.length))
     }
 }

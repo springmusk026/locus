@@ -1,5 +1,6 @@
 package dev.locus.core.agent.integrations
 
+import java.util.Locale
 import dev.locus.core.agent.AgentErrorPhrase
 import dev.locus.core.agent.AgentErrorText
 import dev.locus.core.agent.AgentTextError
@@ -223,7 +224,7 @@ object EmailFormat {
     const val MAX_SEND_CHARS = 100_000
     const val MAX_RECIPIENTS = 20
 
-    private val dateFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+    private val dateFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT)
 
     fun date(d: Date?): String = d?.toInstant()?.atZone(ZoneId.systemDefault())?.format(dateFormat) ?: "no date"
 

@@ -9,26 +9,11 @@ import kotlin.test.assertTrue
  * as onRemoteCopyToClipboard, which Locus ignores, never as onCopyTextToClipboard.
  */
 class RemoteClipboardTest {
-    private class Recording : TerminalSessionClient {
+    private class Recording : QuietClient() {
         val copied = mutableListOf<String?>()
         val remote = mutableListOf<String?>()
-        override fun onTextChanged(changedSession: TerminalSession) = Unit
-        override fun onTitleChanged(changedSession: TerminalSession) = Unit
-        override fun onSessionFinished(finishedSession: TerminalSession) = Unit
         override fun onCopyTextToClipboard(session: TerminalSession, text: String?) { copied += text }
         override fun onRemoteCopyToClipboard(session: TerminalSession, text: String?) { remote += text }
-        override fun onPasteTextFromClipboard(session: TerminalSession?) = Unit
-        override fun onBell(session: TerminalSession) = Unit
-        override fun onColorsChanged(session: TerminalSession) = Unit
-        override fun onTerminalCursorStateChange(state: Boolean) = Unit
-        override fun getTerminalCursorStyle(): Int? = null
-        override fun logError(tag: String?, message: String?) = Unit
-        override fun logWarn(tag: String?, message: String?) = Unit
-        override fun logInfo(tag: String?, message: String?) = Unit
-        override fun logDebug(tag: String?, message: String?) = Unit
-        override fun logVerbose(tag: String?, message: String?) = Unit
-        override fun logStackTraceWithMessage(tag: String?, message: String?, e: Exception?) = Unit
-        override fun logStackTrace(tag: String?, e: Exception?) = Unit
     }
 
     @Test
@@ -61,4 +46,25 @@ class RemoteClipboardTest {
         emulator.append(osc52, osc52.size)
         assertTrue(!copied)
     }
+}
+
+/** A session client that does nothing, for tests of the session itself. */
+internal open class QuietClient : TerminalSessionClient {
+    override fun onTextChanged(changedSession: TerminalSession) = Unit
+    override fun onTitleChanged(changedSession: TerminalSession) = Unit
+    override fun onSessionFinished(finishedSession: TerminalSession) = Unit
+    override fun onCopyTextToClipboard(session: TerminalSession, text: String?) = Unit
+    override fun onRemoteCopyToClipboard(session: TerminalSession, text: String?) = Unit
+    override fun onPasteTextFromClipboard(session: TerminalSession?) = Unit
+    override fun onBell(session: TerminalSession) = Unit
+    override fun onColorsChanged(session: TerminalSession) = Unit
+    override fun onTerminalCursorStateChange(state: Boolean) = Unit
+    override fun getTerminalCursorStyle(): Int? = null
+    override fun logError(tag: String?, message: String?) = Unit
+    override fun logWarn(tag: String?, message: String?) = Unit
+    override fun logInfo(tag: String?, message: String?) = Unit
+    override fun logDebug(tag: String?, message: String?) = Unit
+    override fun logVerbose(tag: String?, message: String?) = Unit
+    override fun logStackTraceWithMessage(tag: String?, message: String?, e: Exception?) = Unit
+    override fun logStackTrace(tag: String?, e: Exception?) = Unit
 }

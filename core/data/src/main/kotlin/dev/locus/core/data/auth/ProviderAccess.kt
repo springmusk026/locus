@@ -12,6 +12,7 @@ import dev.locus.core.data.R
 import dev.locus.core.data.updates.UpdateBuild
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.datastore.VaultState
+import dev.locus.core.datastore.VaultUnavailableException
 import dev.locus.core.datastore.userMessage
 import dev.locus.core.linux.EngineText
 import dev.locus.core.llm.AttachmentReader
@@ -29,12 +30,14 @@ import dev.locus.core.llm.RemoteModel
 import dev.locus.core.model.AnthropicCloud
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.ProviderDraft
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -126,7 +129,8 @@ class ProviderAccess @Inject constructor(
         val scrubbed = if (secretValues.isEmpty()) model else ScrubbingChatModel(model, secretValues)
         // A model its maker switched off says so, with its replacement (docs/design/model-retirements.md).
         val retirement = dev.locus.core.llm.RetirementAwareChatModel(scrubbed, provider.baseUrl, provider.model)
-        return InterruptOnNetworkSwitch(errors.watch(retirement, provider.name, provider.model), switches)
+        val watched = errors.watch(retirement, provider.name, provider.model)
+        return InterruptOnNetworkSwitch(watched, switches, needsNetwork = !ProviderDraft.isLocalAddress(provider.baseUrl))
     }
 
     /** The provider's models; [typedKey] is a key typed in the editor but not saved yet. */
@@ -171,6 +175,8 @@ class ProviderAccess @Inject constructor(
         try {
             chatGpt.accessToken(providerId)
         } catch (e: ChatGptAuthException) {
+            // The connection, not the sign-in: the run retries it or waits for the network, as for the request itself.
+            if (e.cause is IOException) throw IOException(e.message, e)
             throw LlmException(e.message ?: "The ChatGPT sign-in failed.", httpStatus = 401, cause = e)
         }
     }
@@ -198,11 +204,19 @@ data class ProviderProblem(val english: String, val text: EngineText) {
 
 /** The saved-keys messages ([dev.locus.core.datastore.userMessage]) in the app's language; any other as it is. */
 object VaultTexts {
-    fun text(english: String): EngineText = when (english) {
-        VaultState.Locked.userMessage() -> EngineText.Res(R.string.data_selftest_vault_locked)
-        VaultState.NeedsReset("", permanent = false).userMessage() -> EngineText.Res(R.string.data_vault_needs_reset)
-        VaultState.NotOpened.userMessage() -> EngineText.Res(R.string.data_vault_unavailable)
-        else -> EngineText.Plain(english)
+    /** What [e] says when it is a closed vault's, in the app's language; null for any other error. */
+    fun of(e: Throwable): EngineText? = (e as? VaultUnavailableException)?.message?.let(::text)
+
+    /** The string for [of], for a module that doesn't use [EngineText]; null for any other error. */
+    fun resourceOf(e: Throwable): Int? = (e as? VaultUnavailableException)?.let { it.message?.let(::resource) ?: R.string.data_vault_unavailable }
+
+    fun text(english: String): EngineText = resource(english)?.let { EngineText.Res(it) } ?: EngineText.Plain(english)
+
+    private fun resource(english: String): Int? = when (english) {
+        VaultState.Locked.userMessage() -> R.string.data_selftest_vault_locked
+        VaultState.NeedsReset("", permanent = false).userMessage() -> R.string.data_vault_needs_reset
+        VaultState.NotOpened.userMessage() -> R.string.data_vault_unavailable
+        else -> null
     }
 }
 
