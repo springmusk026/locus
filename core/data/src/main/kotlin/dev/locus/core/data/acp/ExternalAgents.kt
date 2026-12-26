@@ -700,7 +700,8 @@ class ExternalAgents @Inject constructor(
         sessions[chatId] = session
         opened.value = sessions.toMap()
         if (where is ExternalWhere.Phone) watch(spec.id, session)
-        if (where is ExternalWhere.Ssh) session.launchWhileOpen { session.state.map { it.phase to it.agent?.version }.distinctUntilChanged().collect { (phase, version) -> machines.saw(spec, where.hostId, phase, version) } }
+        if (where is ExternalWhere.Ssh) session.launchWhileOpen { session.state.map { it.phase }.distinctUntilChanged().collect { machines.saw(spec, where.hostId, it) } }
+        session.onVersion { if (where is ExternalWhere.Ssh) machines.heard(spec.id, where.hostId, it) else versions.heard(spec.id, it) }
         session
     }
 
@@ -892,8 +893,6 @@ class ExternalAgents @Inject constructor(
             val others = sessions.values.any { it !== session && it.spec.id == agentId && live(it.state.value.phase) }
             _running.update { set -> if (connected) set + agentId else if (!others) set - agentId else set }
         }
-        // Only when the agent says it anew: a chat still open with the one from before an update mustn't bring its version back.
-        session.launchWhileOpen { session.state.map { it.agent }.distinctUntilChanged().collect { a -> a?.version?.let { versions.heard(agentId, it) } } }
         session.launchWhileOpen {
             session.state.collect { s ->
                 val phase = s.phase
@@ -1008,3 +1007,7 @@ private fun Workspace.smallText(file: java.io.File, max: Long): String? {
     if (file.length() > max) return null
     return runCatching { readBytes(file, max.toInt() + 1) }.getOrNull()?.takeIf { it.size <= max }?.decodeToString()?.takeIf { '\u0000' !in it }
 }
+
+/** Only when the agent says it anew: a chat still open with the one from before an update mustn't bring its version back. */
+private fun ExternalAgentSession.onVersion(heard: (String) -> Unit) =
+    launchWhileOpen { state.map { it.agent }.distinctUntilChanged().collect { a -> a?.version?.let(heard) } }

@@ -2562,8 +2562,8 @@
     <string name="agents_old_line_after">Update needed</string>
     <string name="agents_old_title_before">Update %1$s before %2$s</string>
     <string name="agents_old_title_after">%1$s is too old for auto mode</string>
-    <string name="agents_old_body_before">From %1$s, auto mode needs version %2$s or later. This one is %3$s: its auto mode will stop working then, and some runs may fail without a clear error.</string>
-    <string name="agents_old_body_after">Since %1$s, auto mode needs version %2$s or later. This one is %3$s: its auto mode doesn\'t work any more, and some runs may fail without a clear error.</string>
+    <string name="agents_old_body_before">From %1$s, auto mode needs version %2$s or later. This one is %3$s: its auto mode may stop working then, and some runs may fail without a clear error.</string>
+    <string name="agents_old_body_after">Since %1$s, auto mode needs version %2$s or later. This one is %3$s: its auto mode may no longer work, and some runs may fail without a clear error.</string>
     <string name="agents_old_update_on">Update on %1$s</string>
     <string name="external_brief_title">What %1$s is told</string>
     <string name="external_brief_about">Each time %1$s starts, Locus adds this text to its own instructions, so it knows where it runs. It goes to %1$s\'s vendor, as your messages do.</string>

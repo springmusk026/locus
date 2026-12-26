@@ -2951,9 +2951,9 @@
     <string name="agents_old_line_before">حدّث قبل %1$s</string>
     <string name="agents_old_line_after">يلزم التحديث</string>
     <string name="agents_old_title_before">حدّث %1$s قبل %2$s</string>
-    <string name="agents_old_title_after">إصدار %1$s أقدم من أن يدعم الوضع التلقائي</string>
-    <string name="agents_old_body_before">ابتداءً من %1$s، يحتاج الوضع التلقائي إلى الإصدار %2$s أو أحدث. الإصدار الحالي هو %3$s: سيتوقف وضعه التلقائي عن العمل حينها، وقد تفشل بعض عمليات التشغيل من دون خطأ واضح.</string>
-    <string name="agents_old_body_after">منذ %1$s، يحتاج الوضع التلقائي إلى الإصدار %2$s أو أحدث. الإصدار الحالي هو %3$s: لم يعد وضعه التلقائي يعمل، وقد تفشل بعض عمليات التشغيل من دون خطأ واضح.</string>
+    <string name="agents_old_title_after">إصدار %1$s أقدم مما يتطلبه الوضع التلقائي</string>
+    <string name="agents_old_body_before">ابتداءً من %1$s، يحتاج الوضع التلقائي إلى الإصدار %2$s أو أحدث. الإصدار الحالي هو %3$s: قد يتوقف وضعه التلقائي عن العمل حينها، وقد تفشل بعض عمليات التشغيل من دون خطأ واضح.</string>
+    <string name="agents_old_body_after">منذ %1$s، يحتاج الوضع التلقائي إلى الإصدار %2$s أو أحدث. الإصدار الحالي هو %3$s: ربما لم يعد وضعه التلقائي يعمل، وقد تفشل بعض عمليات التشغيل من دون خطأ واضح.</string>
     <string name="agents_old_update_on">التحديث على %1$s</string>
     <string name="external_brief_title">ما يُقال للوكيل %1$s</string>
     <string name="external_brief_about">في كل مرة يبدأ فيها %1$s، يضيف Locus هذا النص إلى تعليماته الخاصة ليعرف أين يعمل. يذهب النص إلى مزوّد %1$s كما تذهب رسائلك.</string>

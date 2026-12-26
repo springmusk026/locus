@@ -109,9 +109,10 @@ class MachineAgentsTest {
     fun `a chat's agent tells its version, and a missing one has none`() {
         val spec = fake()
         val ready = ExternalPhase.Ready
-        machines.saw(spec, "h1", ready, "1.0.0")
+        machines.heard(spec.id, "h1", "1.0.0")
+        machines.saw(spec, "h1", ready)
         assertEquals("1.0.0", machines.states.value[KEY]?.version)
-        machines.saw(spec, "h1", ready, "1.1.0")
+        machines.heard(spec.id, "h1", "1.1.0")
         assertEquals("1.1.0", machines.states.value[KEY]?.version)
         machines.saw(spec, "h1", ExternalPhase.Offline(ExternalProblem.NotInstalled("")))
         assertNull(machines.states.value[KEY]?.version)

@@ -6,6 +6,7 @@ import dev.locus.core.datastore.VaultAccess
 import dev.locus.core.datastore.VaultState
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.CustomAgent
+import dev.locus.core.model.SshHost
 import dev.locus.core.testing.TestGraph
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -84,8 +85,24 @@ class AgentBriefsTest {
         g.externalAgents.versions.heard(agent.id, "2.0")
         session.send("Hi")
         session.state.first { it.phase == ExternalPhase.Ready && it.transcript.items.isNotEmpty() }
-        testScheduler.advanceUntilIdle()
+        testScheduler.runCurrent()
         assertEquals("2.0", g.externalAgents.versions.states.value[agent.id])
+    }
+
+    @Test
+    fun `a chat on a machine tells its agent's version, and an update's isn't undone by the chat still open`() = runTest {
+        val g = TestGraph(backgroundScope, AppSettings(customAgents = listOf(agent), sshHosts = listOf(SshHost(id = "h1", alias = "studio", host = "10.0.0.2", user = "sam"))))
+        g.externalAgents.launcher = ExternalLauncher { _, _, scope: CoroutineScope -> FakeAcpAgent(scope) }
+        val machines = g.externalAgents.machines
+        val key = MachineAgent(agent.id, "h1")
+        val session = g.ready(g.externalAgents.create(agent.id, projectId = null, hostId = "h1", folder = "/home/sam/app"))
+        testScheduler.runCurrent()
+        assertEquals(MachineAgentState.Status.READY to "1.0", machines.states.value[key]?.let { it.status to it.version })
+        machines.heard(agent.id, "h1", "2.0")
+        session.send("Hi")
+        session.state.first { it.phase == ExternalPhase.Ready && it.transcript.items.isNotEmpty() }
+        testScheduler.runCurrent()
+        assertEquals("2.0", machines.states.value[key]?.version)
     }
 
     @Test

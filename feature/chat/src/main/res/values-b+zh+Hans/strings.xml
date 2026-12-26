@@ -2377,9 +2377,9 @@
     <string name="agents_old_line_before">请在 %1$s前更新</string>
     <string name="agents_old_line_after">需要更新</string>
     <string name="agents_old_title_before">请在 %2$s前更新 %1$s</string>
-    <string name="agents_old_title_after">%1$s 版本过旧，无法使用自动模式</string>
-    <string name="agents_old_body_before">从 %1$s起，自动模式需要 %2$s 或更高版本。当前版本是 %3$s：届时它的自动模式将停止工作，部分运行可能会失败且没有明确的错误提示。</string>
-    <string name="agents_old_body_after">自 %1$s起，自动模式需要 %2$s 或更高版本。当前版本是 %3$s：它的自动模式已无法使用，部分运行可能会失败且没有明确的错误提示。</string>
+    <string name="agents_old_title_after">%1$s 版本过旧，不符合自动模式的要求</string>
+    <string name="agents_old_body_before">从 %1$s起，自动模式需要 %2$s 或更高版本。当前版本是 %3$s：届时它的自动模式可能会停止工作，部分运行可能会失败且没有明确的错误提示。</string>
+    <string name="agents_old_body_after">自 %1$s起，自动模式需要 %2$s 或更高版本。当前版本是 %3$s：它的自动模式可能已无法使用，部分运行可能会失败且没有明确的错误提示。</string>
     <string name="agents_old_update_on">在 %1$s 上更新</string>
     <string name="external_brief_title">告诉 %1$s 的内容</string>
     <string name="external_brief_about">每次 %1$s 启动时，Locus 都会把这段文字加到它自己的指令之后，让它知道自己在哪里运行。这段文字会和你的消息一样发送给 %1$s 的供应商。</string>

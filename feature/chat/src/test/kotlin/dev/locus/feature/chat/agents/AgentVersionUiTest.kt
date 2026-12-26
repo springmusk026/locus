@@ -87,6 +87,8 @@ class AgentVersionUiTest {
         }
         compose.onNodeWithText("Update Claude before February 16, 2027").assertExists()
         compose.onNodeWithText("Update before Feb 16, 2027").assertExists()
+        // The vendor only says it may.
+        compose.onNodeWithText("its auto mode may stop working then", substring = true).assertExists()
         scenario?.close()
         show {
             OldVersionBanner(claude, "0.117.1", oldest, today = before.plusDays(1))
@@ -94,6 +96,7 @@ class AgentVersionUiTest {
         }
         compose.onNodeWithText("Claude is too old for auto mode").assertExists()
         compose.onNodeWithText("Update needed").assertExists()
+        compose.onNodeWithText("its auto mode may no longer work", substring = true).assertExists()
     }
 
     @Test

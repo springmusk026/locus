@@ -2616,8 +2616,8 @@
     <string name="agents_old_line_after">Atualização necessária</string>
     <string name="agents_old_title_before">Atualize o %1$s antes de %2$s</string>
     <string name="agents_old_title_after">O %1$s é antigo demais para o modo automático</string>
-    <string name="agents_old_body_before">A partir de %1$s, o modo automático precisa da versão %2$s ou posterior. Esta é a %3$s: o modo automático dela vai parar de funcionar, e algumas execuções podem falhar sem um erro claro.</string>
-    <string name="agents_old_body_after">Desde %1$s, o modo automático precisa da versão %2$s ou posterior. Esta é a %3$s: o modo automático dela não funciona mais, e algumas execuções podem falhar sem um erro claro.</string>
+    <string name="agents_old_body_before">A partir de %1$s, o modo automático precisa da versão %2$s ou posterior. Esta é a %3$s: o modo automático dela pode parar de funcionar, e algumas execuções podem falhar sem um erro claro.</string>
+    <string name="agents_old_body_after">Desde %1$s, o modo automático precisa da versão %2$s ou posterior. Esta é a %3$s: o modo automático dela pode não funcionar mais, e algumas execuções podem falhar sem um erro claro.</string>
     <string name="agents_old_update_on">Atualizar em %1$s</string>
     <string name="external_brief_title">O que é dito ao %1$s</string>
     <string name="external_brief_about">Sempre que o %1$s inicia, o Locus acrescenta este texto às instruções dele, para que saiba onde está rodando. Ele vai para o fornecedor do %1$s, assim como suas mensagens.</string>

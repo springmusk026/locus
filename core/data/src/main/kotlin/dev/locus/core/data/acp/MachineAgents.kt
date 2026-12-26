@@ -166,26 +166,30 @@ class MachineAgents @Inject constructor(
         done(MachineAgentState.Status.UNREACHABLE, e.message.orEmpty())
     }
 
-    /** What a chat with [spec] on [hostId] just learned: it opened, isn't there, or asked to sign in, and the [version] it says it is. */
-    internal fun saw(spec: ExternalAgentSpec, hostId: String, phase: ExternalPhase, version: String? = null) {
+    /** What a chat with [spec] on [hostId] just learned: it opened, isn't there, or asked to sign in. The version stays as last [heard]. */
+    internal fun saw(spec: ExternalAgentSpec, hostId: String, phase: ExternalPhase) {
         val key = MachineAgent(spec.id, hostId)
-        val before = _states.value[key]
         val problem = (phase as? ExternalPhase.Offline)?.problem
-        val status = when {
-            // One that works without a sign-in opened: that says nothing about the sign-in.
-            phase is ExternalPhase.Ready -> if (spec.signInOptional) optionalReady(_states.value[key]?.status) else MachineAgentState.Status.READY
-            phase is ExternalPhase.SignIn -> MachineAgentState.Status.NEEDS_SIGN_IN
-            problem is ExternalProblem.NotInstalled -> MachineAgentState.Status.NOT_INSTALLED
-            else -> null
+        _states.update { all ->
+            val before = all[key]
+            val status = when {
+                // One that works without a sign-in opened: that says nothing about the sign-in.
+                phase is ExternalPhase.Ready -> if (spec.signInOptional) optionalReady(before?.status) else MachineAgentState.Status.READY
+                phase is ExternalPhase.SignIn -> MachineAgentState.Status.NEEDS_SIGN_IN
+                problem is ExternalProblem.NotInstalled -> MachineAgentState.Status.NOT_INSTALLED
+                else -> null
+            }
+            if (status == null) return
+            val base = before?.takeIf { it.status == status } ?: done(status)
+            all + (key to base.copy(version = before?.version.takeIf { status != MachineAgentState.Status.NOT_INSTALLED }))
         }
-        if (status == null) return
-        val base = before?.takeIf { it.status == status } ?: done(status)
-        val now = base.copy(version = (version ?: before?.version).takeIf { status != MachineAgentState.Status.NOT_INSTALLED })
-        if (now != before) _states.update { it + (key to now) }
     }
 
-    private fun optionalReady(before: MachineAgentState.Status?) =
-        before.takeIf { it == MachineAgentState.Status.READY || it == MachineAgentState.Status.READY_NO_SIGN_IN } ?: MachineAgentState.Status.INSTALLED
+    /** The [version] an agent on [hostId] just said it is. */
+    internal fun heard(agentId: String, hostId: String, version: String) {
+        val key = MachineAgent(agentId, hostId)
+        _states.update { it + (key to (it[key] ?: MachineAgentState()).copy(version = version)) }
+    }
 
     /** Runs [agentId]'s documented install command on [hostId]. Only for a command the user has just been shown and confirmed. */
     fun install(agentId: String, hostId: String, projectId: String? = null) {
@@ -249,6 +253,9 @@ class MachineAgents @Inject constructor(
 
         private fun done(status: MachineAgentState.Status, message: String = "") =
             MachineAgentState(status, checkedAt = System.currentTimeMillis(), message = message)
+
+        private fun optionalReady(before: MachineAgentState.Status?) =
+            before.takeIf { it == MachineAgentState.Status.READY || it == MachineAgentState.Status.READY_NO_SIGN_IN } ?: MachineAgentState.Status.INSTALLED
 
         private const val CHECK_TIMEOUT_MS = 30_000L
         private const val FRESH_MS = 10 * 60_000L
