@@ -290,8 +290,13 @@ class TranscriptScreenshots : ScreenshotTest() {
     @Test
     fun undoBlocked() = snapAfter("sheet-undo-blocked", listOf(Step.Tap("Undo all")), heightDp = 600) {
         OnScreen {
-            ChangesCard(three, ChangeActions(checkTurn = { UndoCheck(false, "The earlier version is no longer in the workspace trash (it was restored or emptied).") }))
+            ChangesCard(three, ChangeActions(checkTurn = { UndoCheck(false, dev.locus.core.data.repository.UndoBlock.TRASH_GONE) }))
         }
+    }
+
+    @Test
+    fun undoUnreadable() = snapAfter("sheet-undo-unreadable", listOf(Step.Tap("payment.ts"), Step.Tap("Undo")), heightDp = 800) {
+        OnScreen { ChangesCard(three, ChangeActions(check = { UndoCheck(false, dev.locus.core.data.repository.UndoBlock.UNREADABLE) })) }
     }
 
     // ---- Check rows (run dots) and the runs sheet

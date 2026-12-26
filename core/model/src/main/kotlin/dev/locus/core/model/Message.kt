@@ -414,6 +414,17 @@ object ModeNote {
             " and don't redo the change unless the user asks."
     }
 
+    /**
+     * Tells the agent that putting [paths] back (Undo, or Rewind here) broke off: what is there now is neither its own
+     * version nor the earlier one. It rides along like [userUndid].
+     */
+    fun incompleteUndo(paths: List<String>): String {
+        val shown = paths.take(MAX_UNDO_PATHS).joinToString(", ")
+        val more = if (paths.size > MAX_UNDO_PATHS) " and ${paths.size - MAX_UNDO_PATHS} more" else ""
+        return "Locus tried to put back $shown$more for the user, but that broke off, so what is there now may be missing or incomplete." +
+            " Look at it again before relying on it or changing it, and tell the user if something is missing: the versions it had are in the workspace trash (Workspace, Trash)."
+    }
+
     /** What a [userUndid] note in [message] names ("a.kt, b.kt"), for showing it in the chat; null when there's none. */
     fun undone(message: Message): String? = message.parts.filterIsInstance<Part.Text>()
         .filter { isNote(it.text) && UNDO_PREFIX in it.text }

@@ -287,6 +287,13 @@ class ChatScreenshots : ScreenshotTest() {
         )
     }
 
+    /** The phone has no network: the reply waits for it (docs/design/stream-timeouts.md). */
+    @Test
+    fun waitingForNetwork() = snap("chat-waiting-network") {
+        val note = dev.locus.core.data.agent.RunNote.WaitingForNetwork
+        Chat(Fx.state(runningItems, run = RunState(running = true, step = 3, progress = note.english, progressNote = note)))
+    }
+
     // ---- Taking over a scheduled run (docs/design/scheduled-runs.md)
 
     /** The user sent a message while a scheduled run worked: it stops at its next step. */

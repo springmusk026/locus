@@ -120,8 +120,9 @@ fun TerminalRoute(
         message?.let { feedback.show(it.asString(resources)); viewModel.messageShown() }
     }
     // What the sessions report from outside composition (a program's clipboard write), shown here.
+    val latestResources by rememberUpdatedState(resources)
     LaunchedEffect(viewModel) {
-        viewModel.sessions.notices.collect { feedback.show(it, dev.locus.core.designsystem.Tone.Caution) }
+        viewModel.sessions.notices.collect { feedback.show(it.asString(latestResources), dev.locus.core.designsystem.Tone.Caution) }
     }
 
     val client = remember {

@@ -95,6 +95,13 @@ data class TaskTrigger(
     /** Whether the ntfy topic is a plain `http://` address Locus doesn't use ([ServiceAddress.refusesHttp]). */
     val needsHttps: Boolean get() = source == TriggerSource.NTFY && ServiceAddress.refusesHttp(topicUrl)
 
+    /**
+     * Whether an access token saved for [other] may be used with this trigger: both are ntfy topics on the same server
+     * (scheme, host and port), so the token goes only to the server it was saved for.
+     */
+    fun sameServer(other: TaskTrigger?): Boolean = source == TriggerSource.NTFY && other?.source == TriggerSource.NTFY &&
+        (topicUrl == other.topicUrl || SiteOrigin.of(topicUrl).let { it != null && it == SiteOrigin.of(other.topicUrl) })
+
     /** Why this trigger can't be saved, or null when it can. */
     val problem: String?
         get() = when {

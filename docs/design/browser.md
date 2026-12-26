@@ -327,7 +327,7 @@ This replaces the old "Credential fill from the vault" entry under Skipped. That
 - **HTTPS only**, except the phone's own loopback (a dev server in Linux).
 - **Scrubbing.** `SecretStore.valuesForScrubbing` (the "What was sent" viewer, `chat_history_read`, spilled output) gets each login's password and TOTP key, not the record. Scrubbing the record would also hide every mention of its origin and username.
 - **"Never for this site"** is `site-login-never:<origin>` in the vault, with no secret in it.
-- **Settings → Saved logins:** list, add, edit, delete. The password and the authenticator key use the design system's `PasswordField`. The whole page sets `View.CONTENT_SENSITIVITY_SENSITIVE` (Android 15+), so screen sharing and recording hide it. Editing leaves the saved password as it is unless something new is typed. Import isn't built.
+- **Settings → Saved logins:** list, add, edit, delete. The password and the authenticator key use the design system's `PasswordField`. The whole page sets `View.CONTENT_SENSITIVITY_SENSITIVE` (Android 15+), so screen sharing and recording hide it. Editing leaves the saved password as it is unless something new is typed. When another login is saved for the site typed, the editor names it, and Save asks before replacing it. With the vault closed the page says why, has Retry, and loads by itself once the vault opens. Import isn't built.
 - **TOTP keys are opt-in per login.** The editor says what it means: this phone then holds both steps of the sign-in. That's the same trade-off as 1Password or Bitwarden storing TOTP.
 - **Backups** include logins only when the user includes saved keys, encrypted like the rest of the vault.
 

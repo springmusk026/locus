@@ -11,6 +11,9 @@ import dev.locus.core.ondevice.gguf.GgufDownloads
 import dev.locus.core.ondevice.gguf.GgufModels
 import dev.locus.core.ondevice.gguf.GgufOffer
 import dev.locus.core.model.isGgufModel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.util.UUID
 import javax.inject.Inject
 
@@ -88,10 +91,9 @@ class OnDeviceActions @Inject constructor(
     }
 
     /** The model the on-device provider uses by default, when it's the default provider. */
-    suspend fun defaultModel(): String? {
-        val s = settings.current()
-        return s.providers.firstOrNull { it.format == ApiFormat.ON_DEVICE && it.id == s.defaultProviderId }?.model
-    }
+    val defaultModel: Flow<String?> = settings.settings
+        .map { s -> s.providers.firstOrNull { it.format == ApiFormat.ON_DEVICE && it.id == s.defaultProviderId }?.model }
+        .distinctUntilChanged()
 
     /** Frees the engine; false while it's replying. */
     suspend fun unload(): Boolean = engines.unload()

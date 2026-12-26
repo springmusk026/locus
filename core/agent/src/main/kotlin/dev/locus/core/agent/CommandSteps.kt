@@ -1,5 +1,6 @@
 package dev.locus.core.agent
 
+import dev.locus.core.agent.tools.ReadArguments
 import dev.locus.core.agent.tools.ReadCommands
 import dev.locus.core.model.ConnectedFolders
 import dev.locus.core.model.Verification
@@ -21,6 +22,9 @@ internal object CommandSteps {
     /** git commands that leave the working tree as it is. */
     private val GIT_KEEPS_FILES = setOf("add", "commit", "push", "status", "log", "diff", "show", "fetch", "tag", "remote", "rev-parse", "ls-files", "blame", "describe")
 
+    /** Those that can write what they show to a file (`--output`), also with the option made by braces. */
+    private val GIT_SHOWS = setOf("log", "diff", "show")
+
     /** A flag that makes a check rewrite files: `--fix`, `--write`, `--fix-type=…`. */
     private val FIXING = Regex("(?<!\\S)--(?:fix|write)(?:[=-]\\S*)?(?!\\S)")
 
@@ -41,15 +45,25 @@ internal object CommandSteps {
     private val WRITES = Regex(">>?\\s*(?!&|/dev/null(?:\\s|$))\\S")
     private val CD = Regex("^cd\\s+(\\S+)$")
 
-    /** The command's steps, split at `&&`, `||`, `;`, `|` and new lines, quoted text left out. */
-    fun steps(command: String): List<String> =
-        command.replace(QUOTED, "''").split(SEPARATOR).map { it.trim() }.filter { it.isNotEmpty() }
+    /** One step: its [text] with quoted text left out, and as [written]. */
+    private class Step(val text: String, val written: String)
+
+    /** The command's steps, split at `&&`, `||`, `;`, `|` and new lines outside quotes. */
+    private fun split(command: String): List<Step> {
+        // Quoted text covered by as many other characters, so the separators found are the shell's own.
+        val covered = command.replace(QUOTED) { "\"".repeat(it.value.length) }
+        val separators = SEPARATOR.findAll(covered).map { it.range }.toList()
+        val starts = listOf(0) + separators.map { it.last + 1 }
+        val ends = separators.map { it.first } + command.length
+        return starts.zip(ends) { from, to -> command.substring(from, to).trim() }.filter { it.isNotEmpty() }
+            .map { Step(it.replace(QUOTED, "''"), it) }
+    }
 
     /** Every step is a build, test or check, or harmless, and nothing asks it to fix files: what it writes is output. */
     fun allChecks(command: String?): Boolean {
-        val steps = command?.let(::steps).orEmpty()
-        return steps.any(::isCheck) && steps.all { isCheck(it) || harmless(it) } && !FIXING.containsMatchIn(command.orEmpty()) &&
-            steps.none { isCheck(it) && fixes(it) }
+        val steps = command?.let(::split).orEmpty()
+        return steps.any { isCheck(it.text) } && steps.all { isCheck(it.text) || harmless(it) } && !FIXING.containsMatchIn(command.orEmpty()) &&
+            steps.none { isCheck(it.text) && fixes(it.text) }
     }
 
     /** A check step that also rewrites files: one of its words after the program is a [FIXING_WORD] (`make fmt test`). */
@@ -61,14 +75,14 @@ internal object CommandSteps {
 
     /** Something other than a check or a harmless step comes after the command's last check (`npm test && sed -i …`). */
     fun editsAfterCheck(command: String?): Boolean {
-        val steps = command?.let(::steps).orEmpty()
-        val last = steps.indexOfLast(::isCheck)
-        return last >= 0 && steps.drop(last + 1).any { !isCheck(it) && !harmless(it) }
+        val steps = command?.let(::split).orEmpty()
+        val last = steps.indexOfLast { isCheck(it.text) }
+        return last >= 0 && steps.drop(last + 1).any { !isCheck(it.text) && !harmless(it) }
     }
 
     /** Whether the command can change files: not only reads, harmless steps and checks. Unknown (null) can. */
     fun changesFiles(command: String?): Boolean =
-        command == null || !allChecks(command) && !steps(command).all(::harmless)
+        command == null || !allChecks(command) && !split(command).all(::harmless)
 
     /**
      * The top-level workspace folder a command ran in, from its `cwd` (a Linux path, `/workspace/app`) and a leading
@@ -89,13 +103,18 @@ internal object CommandSteps {
 
     private fun isCheck(step: String) = Verification.detect(step) != null
 
-    private fun harmless(step: String): Boolean {
-        val words = step.replace(LEADING_ENV, "").split(WHITESPACE).filter { it.isNotEmpty() }
+    private fun harmless(step: Step): Boolean {
+        val words = step.text.replace(LEADING_ENV, "").split(WHITESPACE).filter { it.isNotEmpty() }
         val program = words.firstOrNull()?.substringAfterLast('/')
-        return (program in HARMLESS && !WRITES.containsMatchIn(step)) ||
-            (program == "git" && words.getOrNull(1) in GIT_KEEPS_FILES) ||
-            ReadCommands.isReadOnly(step)
+        return (program in HARMLESS && !WRITES.containsMatchIn(step.text)) ||
+            (program == "git" && gitKeepsFiles(words.getOrNull(1), step.written)) ||
+            ReadCommands.isReadOnly(step.written)
     }
+
+    /** git's [verb] leaves the files as they are, and the step as [written] doesn't send what it shows to one. */
+    private fun gitKeepsFiles(verb: String?, written: String): Boolean =
+        verb in GIT_KEEPS_FILES && written.split(WHITESPACE).none { ReadArguments.gitOutput(it.trim('"', '\'')) } &&
+            (verb !in GIT_SHOWS || ShellLexer(written).commands().orEmpty().none { it.braces })
 
     /** A Linux path as a workspace-relative one ("" for the root); null outside the workspace. */
     private fun relative(path: String): String? = when {

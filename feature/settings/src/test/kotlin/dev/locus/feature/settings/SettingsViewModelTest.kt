@@ -78,6 +78,35 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `a save with the vault closed says why, and saves nothing`() = runTest {
+        val g = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler), vault = dev.locus.core.testing.TestVault())
+        val vm = host.add(SettingsViewModel(g.settingsRepository, g.tools, g.ssh, g.onDeviceModels, g.onDevice, g.ggufModels, g.chatGpt, g.telegram, g.email, g.reachMe, g.mcpPreference, g.io, g.directory, g.conversations, StoreBuild()))
+        val problems = mutableListOf<dev.locus.core.designsystem.UiText?>()
+        vm.saveProvider(anthropic, "KEY-A", check = true) { problems += it }.join()
+        vm.saveSshHost(dev.locus.core.model.SshHost("h", "box", "10.0.0.5", 22, "me", fingerprint = "SHA256:abc"), "pw", null, null) { problems += it }.join()
+        vm.setIntegrationKey(dev.locus.core.agent.integrations.Integrations.brave, "fake-key") { problems += it }.join()
+        vm.approveDraft(DraftApproval("gone", anthropic, "KEY-A", emptyMap())) { problems += it }.join()
+        assertEquals(4, problems.size)
+        assertTrue(problems.all { it is dev.locus.core.designsystem.UiText.Res }, "in the app's language: $problems")
+        assertTrue(g.settingsRepository.current().let { it.providers.isEmpty() && it.sshHosts.isEmpty() })
+        assertTrue(g.requests.isEmpty())
+        // An editor that's closed already: the screen's message says it.
+        vm.deleteProvider("a").join()
+        assertTrue(vm.failedRemovals.first() is dev.locus.core.designsystem.UiText.Res)
+        val removals = listOf<((Result<Unit>) -> Unit) -> Unit>(
+            { vm.telegramActions.remove(it) }, { vm.emailActions.remove(it) },
+            { vm.reachMeActions.remove(dev.locus.core.data.integrations.ReachMeChannel.GOTIFY, it) },
+        )
+        for (remove in removals) {
+            val answer = kotlinx.coroutines.CompletableDeferred<Result<Unit>>().also { d -> remove { d.complete(it) } }.await()
+            assertIs<dev.locus.core.datastore.VaultUnavailableException>(answer.exceptionOrNull())
+        }
+        val network = host.add(NetworkViewModel(dev.locus.core.data.network.NetworkSettingsRepository(g.context, g.settingsStore, g.secrets)))
+        network.setDefaultProxy(dev.locus.core.model.ProxyConfig(dev.locus.core.model.ProxyType.HTTP, "proxy.corp", 3128, hasCredentials = true), "alice" to "fake-pw") { problems += it }.join()
+        assertTrue(problems.size == 5 && problems.last() is dev.locus.core.designsystem.UiText.Res)
+    }
+
+    @Test
     fun `providers show whether their own key is saved and which is the default`() = runTest {
         val f = fixture()
         f.vm.saveProvider(anthropic, "KEY-A")

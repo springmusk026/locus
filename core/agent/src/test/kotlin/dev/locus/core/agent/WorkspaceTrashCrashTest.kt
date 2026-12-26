@@ -1,6 +1,8 @@
 package dev.locus.core.agent
 
+import dev.locus.core.agent.tools.RestoreIncompleteException
 import dev.locus.core.agent.tools.TrashEntry
+import dev.locus.core.agent.tools.TrashStore
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.model.FileTrees
 import java.io.File
@@ -54,6 +56,23 @@ class WorkspaceTrashCrashTest {
         assertFailsWith<IOException> { ws.keep("folders/x/a.md", "f1", TrashEntry.Reason.DELETED, false) { it.writeText("x") } }
         assertEquals("precious", file.readText())
         assertTrue(trashDir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `two items that draw the same name in the trash each keep their own copy`() {
+        val names = ArrayDeque(listOf("1-aa", "1-aa", "1-bb", "1-bb", "1-aa", "1-cc", "1-cc", "1-dd"))
+        ws.newId = { names.removeFirst() }
+        val first = ws.trash(note(), TrashEntry.Reason.DELETED)
+        // In one place, the later item would replace the earlier copy, or fail to move.
+        val folder = File(ws.base, "dir").apply { mkdirs() }.also { File(it, "b.md").writeText("folder") }
+        val second = ws.trash(folder, TrashEntry.Reason.DELETED)
+        val third = ws.backup(note().apply { writeText("newer") }, TrashEntry.Reason.OVERWRITTEN)
+        val fourth = ws.keep("folders/x/a.md", "f1", TrashEntry.Reason.DELETED, false) { it.writeText("connected") }
+        assertEquals(listOf("1-aa", "1-bb", "1-cc", "1-dd"), listOf(first, second, third, fourth).map { it.id })
+        assertEquals("precious", ws.trashPayload(first.id)!!.readText())
+        assertEquals("folder", File(ws.trashPayload(second.id)!!, "b.md").readText())
+        assertEquals("newer", ws.trashPayload(third.id)!!.readText())
+        assertEquals("connected", ws.trashPayload(fourth.id)!!.readText())
     }
 
     @Test
@@ -150,5 +169,30 @@ class WorkspaceTrashCrashTest {
         val restoredTo = ws.restore(entry.id)
         assertEquals("precious", File(ws.base, restoredTo).readText())
         assertTrue(ws.trashEntries().isEmpty())
+    }
+
+    @Test
+    fun `putting a copy back that fails leaves what was there, and nothing in the trash`() {
+        val file = note()
+        assertFailsWith<IOException> { ws.restoreCopy("notes/a.md", File(base, "no-such-copy"), 0b110_100_100) }
+        assertEquals("precious", file.readText())
+        assertTrue(ws.trashEntries().isEmpty())
+    }
+
+    @Test
+    fun `when what was there can't come back either, it stays in the trash and the error says so`() {
+        val file = note()
+        val copy = File(base, "copy").apply { writeText("newer") }
+        val folder = file.parentFile
+        // Its folder can't be written in once the file has moved to the trash.
+        ws.mover = { from, to -> TrashStore.move(from, to); folder.setWritable(false) }
+        val e = try {
+            assertFailsWith<Exception> { ws.restoreCopy("notes/a.md", copy, 0b110_100_100) }
+        } finally {
+            folder.setWritable(true)
+        }
+        assertTrue(e is RestoreIncompleteException && e.kept && "in the workspace trash" in e.message.orEmpty(), e.toString())
+        assertFalse(file.exists())
+        assertEquals("precious", ws.trashPayload(ws.trashEntries().single().id)!!.readText())
     }
 }

@@ -86,7 +86,8 @@ internal class ShellLexer(
             c in SEPARATORS -> ok = separator(c)
             c.isWhitespace() -> { out.endWord(); i++ }
             c == '#' && !out.inWord -> while (i < text.length && text[i] != '\n') i++
-            else -> { out.append(c.toString()); i++ }
+            // The `{` of `${x}` belongs to the variable.
+            else -> { out.bare(c, expansion = c == '{' && i > 0 && text[i - 1] == '$' && out.word.endsWith("${ShellText.VAR}$")); i++ }
         }
         return ok
     }
@@ -187,6 +188,7 @@ internal class ShellLexer(
             out.endWord()
         }
         if (text[i] == '<') out.inputs++
+        if (text[i] == '>' || text.startsWith("<>", i)) out.writes = true
         if (hereDocs && text.startsWith("<<", i) && !text.startsWith("<<<", i)) {
             i += 2
             out.hereTabs = text.getOrNull(i) == '-'

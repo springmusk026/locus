@@ -44,6 +44,7 @@ class AgentsScreenshots : ScreenshotTest() {
         chats = listOf(
             AgentChatRow("c1", "Port the API routes to Hono", "claude-acp", "Claude", null, "garden-app", now - 2 * hour),
             AgentChatRow("c2", "Why is the build slow?", "codex-acp", "Codex", "mac-mini", "garden-app", now - 26 * hour),
+            AgentChatRow("c3", "", "claude-acp", "Claude", null, null, now - 50 * hour, redacted = true),
         ),
         projects = listOf(garden, notes),
         machines = mapOf("p1" to AgentMachine("h1", "mac-mini", "/Users/sam/garden-app")),
@@ -202,6 +203,7 @@ class AgentsScreenshots : ScreenshotTest() {
             listOf(
                 AcpSessionInfo("s1", "/workspace/projects/garden-app", "Port the API routes to Hono", "2026-12-07T14:20:00Z"),
                 AcpSessionInfo("s2", "/workspace/projects/garden-app", null, "2026-12-05T09:02:00Z"),
+                AcpSessionInfo("s3", "/workspace/projects/garden-app", null, "2026-12-04T09:02:00Z", locked = true),
             ),
             next = "c2",
         )

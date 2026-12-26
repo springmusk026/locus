@@ -13,6 +13,8 @@
     <string name="workspace_files_share">分享</string>
     <string name="workspace_files_export">导出</string>
     <string name="workspace_files_copy_text">复制文本</string>
+    <string name="workspace_files_copied">已复制</string>
+    <string name="workspace_files_copy_too_big">%1$s 太大，无法复制。请改用分享或导出。</string>
     <string name="workspace_files_delete">删除</string>
     <string name="workspace_files_terminal">终端</string>
     <string name="workspace_files_browser">浏览器</string>

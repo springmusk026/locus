@@ -29,18 +29,16 @@ internal class ChatRewind(
      * reach it as a note: at the next step boundary while it works, or on the user's next message.
      * Kept in memory: after a restart the agent reads every file again before changing it anyway.
      */
-    private val undoNotes = ConcurrentHashMap<String, List<String>>()
+    private val undoNotes get() = changes.undoNotes
 
-    /** The user undid changes to [paths] in [conversationId]: the agent is told before its next request. */
-    fun noteUndo(conversationId: String, paths: List<String>) {
-        if (paths.isEmpty()) return
-        undoNotes.merge(conversationId, paths) { old, new -> (old + new).distinct() }
-    }
+    /** The user undid changes to [note]'s files in [conversationId]: the agent is told before its next request. */
+    fun noteUndo(conversationId: String, note: UndoNote) = undoNotes.add(conversationId, note)
 
-    /** A rewind the chat's agent hasn't been told about yet: files put back, files left, actions that stay. */
-    private data class RewindNote(val restored: List<String>, val notRestored: List<String>, val effects: List<String>) {
+    /** A rewind the chat's agent hasn't been told about yet: files put back, files left, files not whole, actions that stay. */
+    private data class RewindNote(val restored: List<String>, val notRestored: List<String>, val incomplete: List<String>, val effects: List<String>) {
         operator fun plus(other: RewindNote) = RewindNote(
-            (restored + other.restored).distinct(), (notRestored + other.notRestored).distinct(), (effects + other.effects).distinct(),
+            (restored + other.restored).distinct(), (notRestored + other.notRestored).distinct(),
+            (incomplete + other.incomplete).distinct(), (effects + other.effects).distinct(),
         )
     }
 
@@ -53,15 +51,16 @@ internal class ChatRewind(
      */
     suspend fun takeUndoNote(conversationId: String): String? {
         val rewind = rewindNotes.remove(conversationId)
-        val undo = undoNotes.remove(conversationId)
+        val undo = undoNotes.take(conversationId)
         if (rewind == null && undo == null) return null
         // Undo records paths from the workspace root; a project chat's agent knows them from its folder, which is
         // looked up here (not taken from a run) since the note often goes out before the turn's run starts.
         val prefix = folderOf(conversationId).takeIf { it.isNotEmpty() }?.let { "$it/" }
         fun shown(paths: List<String>) = if (prefix == null) paths else paths.map { it.removePrefix(prefix) }
         val rewound = rewind?.let { ModeNote.rewound(shown(it.restored), shown(it.notRestored), it.effects) }
-        val undone = undo?.let { ModeNote.userUndid(shown(it)) }
-        return listOfNotNull(rewound, undone).joinToString(" ")
+        val undone = undo?.undone?.takeIf { it.isNotEmpty() }?.let { ModeNote.userUndid(shown(it)) }
+        val incomplete = (rewind?.incomplete.orEmpty() + undo?.incomplete.orEmpty()).distinct().takeIf { it.isNotEmpty() }?.let { ModeNote.incompleteUndo(shown(it)) }
+        return listOfNotNull(rewound, undone, incomplete).joinToString(" ")
     }
 
     /** What Rewind here from [messageId] would do (nothing is changed): null when it isn't offered there ([Rewind.plan]). */
@@ -100,13 +99,13 @@ internal class ChatRewind(
         if (recovery.missingResults.isNotEmpty()) {
             conversations.append(Message(UUID.randomUUID().toString(), conversationId, Role.TOOL, recovery.missingResults, System.currentTimeMillis()))
         }
-        val note = RewindNote(outcome.restored.sorted(), outcome.skipped.map { it.path }.sorted(), effects.map { it.note })
+        val note = RewindNote(outcome.restored.sorted(), outcome.skipped.map { it.path }.sorted(), outcome.incomplete.sorted(), effects.map { it.note })
         rewindNotes.merge(conversationId, note) { old, new -> old + new }
         slot.update(conversationId) {
             it.copy(
                 error = null, errorNote = null, failure = null, suggestions = emptyList(), reviewerBlocks = emptyList(),
                 interrupted = recovery.unfinished, summaryDraft = null,
-            ).withNotice(RunNote.Rewound(outcome.restored.size, outcome.skipped.size))
+            ).withNotice(RunNote.Rewound(outcome.restored.size, outcome.skipped.size, outcome.incomplete.size))
         }
         RewindResult(outcome, cut.draft)
     }?.await()

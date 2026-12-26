@@ -138,8 +138,9 @@ class TaskRepository(
     /**
      * Edits [id]'s name, prompt, period, conditions and trigger. A scheduled workflow keeps its plan:
      * [prompt] is the visible text ([WorkflowRender.visible]) and the plan note is carried over. An enabled
-     * task is rescheduled. A changed trigger starts from now; [token] null keeps the saved access token,
-     * empty removes it. False when the task is gone.
+     * task is rescheduled. A changed trigger starts from now; [token] null keeps the saved access token while the
+     * topic stays on the same server ([TaskTrigger.sameServer]), empty removes it. False when the task is gone.
+     * With a token to write or remove and the vault closed, it throws and nothing is changed.
      *
      * [timeOfDay] (minutes after local midnight) is when a scheduled task on whole days runs: a different one
      * than it has (or one for a task on a plain period) moves it there from its next occurrence; null, or the
@@ -162,6 +163,9 @@ class TaskRepository(
         trigger?.problem?.let { throw IllegalArgumentException(it) }
         return locked(id) {
             val old = dao.get(id) ?: return@locked false
+            val newToken = token.takeIf { trigger?.source == TriggerSource.NTFY }
+            val dropToken = leavesTokenServer(old, trigger)
+            if (newToken != null || dropToken) vault.requireOpen()
             val note = WorkflowRender.split(old.prompt).second
             val task = old.copy(
                 title = title.trim(),
@@ -178,11 +182,9 @@ class TaskRepository(
             // A changed trigger starts again from now (a new cursor); an unchanged one keeps where its source stands.
             val json = trigger?.toJson()
             val changed = json != old.triggerJson
-            if (changed) {
-                dao.setTrigger(id, json)
-                trigger?.let { dao.setTriggerState(id, initialState(it)) }
-            }
-            setToken(id, if (trigger?.source == TriggerSource.NTFY) token else "")
+            if (dropToken) setToken(id, "")
+            if (changed) restartTrigger(id, trigger)
+            setToken(id, newToken)
             val newTime = timeOfDay?.takeIf { trigger == null && task.intervalMinutes % TaskTiming.DAY_MINUTES == 0L && it != slots.dailySlot(id)?.minuteOfDay }
             if (task.enabled) {
                 schedule(task.copy(triggerJson = json), checkNow = changed || token != null, timeOfDay = newTime)
@@ -193,6 +195,18 @@ class TaskRepository(
             }
             true
         }
+    }
+
+    /** Saves an edited trigger, which starts from now: a new cursor. */
+    private suspend fun restartTrigger(id: String, trigger: TaskTrigger?) {
+        dao.setTrigger(id, trigger?.toJson())
+        trigger?.let { dao.setTriggerState(id, initialState(it)) }
+    }
+
+    /** Whether [trigger] takes the task off the server its access token was saved for: another one, or no ntfy topic, never gets it. */
+    private fun leavesTokenServer(old: ScheduledTaskEntity, trigger: TaskTrigger?): Boolean {
+        val watched = TaskTrigger.fromJson(old.triggerJson)
+        return watched?.source == TriggerSource.NTFY && !watched.sameServer(trigger)
     }
 
     /** Applies the run settings an edit sets; a null one is left as it is. */

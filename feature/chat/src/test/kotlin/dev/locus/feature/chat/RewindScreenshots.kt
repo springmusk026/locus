@@ -70,6 +70,7 @@ class RewindScreenshots : ScreenshotTest() {
             RewindFile("garden-app/README.md", TrackedChange.Kind.DELETED, RewindFile.State.RESTORE),
             RewindFile("garden-app/package.json", TrackedChange.Kind.MODIFIED, RewindFile.State.CHANGED_SINCE),
             RewindFile("garden-app/assets/logo.png", TrackedChange.Kind.MODIFIED, RewindFile.State.GONE),
+            RewindFile("garden-app/.env.local", TrackedChange.Kind.MODIFIED, RewindFile.State.BLOCKED),
         ),
         effects = listOf(
             Rewind.Effect(Rewind.EffectKind.COMMAND, "run_command", "npm install stripe@18"),
@@ -81,7 +82,7 @@ class RewindScreenshots : ScreenshotTest() {
         draft = "Retry declined cards once before failing",
     )
 
-    /** Files that go back, one changed outside Locus since, one whose earlier version is gone, and what stays done. */
+    /** Files that go back, one changed outside Locus since, one whose earlier version is gone, one that can't be read, and what stays done. */
     @Test
     fun rewindSheet() = snap("sheet-rewind", heightDp = 1700) { RewindSheet(preview, onConfirm = {}, onDismiss = {}) }
 

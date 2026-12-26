@@ -19,6 +19,7 @@ import dev.locus.core.data.repository.ChangeRepository
 import dev.locus.core.data.repository.TrackedChange
 import dev.locus.feature.chat.ChangeActions
 import dev.locus.core.data.acp.AcpSessionInfo
+import dev.locus.core.data.acp.AcpSessionPage
 import dev.locus.core.data.acp.ExternalAttachment
 import dev.locus.core.data.acp.ExternalFile
 import dev.locus.core.data.acp.ExternalFileView
@@ -100,6 +101,8 @@ class ExternalChatViewModel @AssistedInject constructor(
     private val deletes: dev.locus.feature.chat.StagedChatDeletes,
     /** The quotes waiting in the box (docs/design/quote-reply.md), part of the draft; null keeps them in memory (tests). */
     quoteDrafts: dev.locus.core.data.repository.QuoteDrafts? = null,
+    /** Which chats are locked: their sessions are listed without a title. Null in tests without it. */
+    private val appLock: dev.locus.core.data.lock.AppLock? = null,
 ) : ViewModel() {
     private val session = MutableStateFlow<ExternalAgentSession?>(null)
 
@@ -182,9 +185,6 @@ class ExternalChatViewModel @AssistedInject constructor(
     fun refreshQuota() {
         session.value?.takeIf { it.where is ExternalWhere.Phone }?.let { external.refreshQuota(it.spec.id, force = true) }
     }
-
-    /** Files the user undid since the last message: the agent is told before the next one, as Locus's own agent is. */
-    private val undone = linkedSetOf<String>()
 
     init {
         viewModelScope.launch {
@@ -316,11 +316,7 @@ class ExternalChatViewModel @AssistedInject constructor(
     fun discardQueue() = session.value?.discardQueue()
 
     /** Locus's note that the user undid some of the agent's writes, once: it goes before the next message. */
-    private fun takePreface(): String? {
-        val preface = undone.takeIf { it.isNotEmpty() }?.let { "[Locus: the user undid your changes to ${it.joinToString(", ")}. Read those files again before you change them.]" }
-        undone.clear()
-        return preface
-    }
+    private fun takePreface(): String? = changes.undoNotes.take(chatId)?.let(::undoPreface)
 
     /**
      * Copies picked, shot or pasted files in, as a Locus chat does, but within what an agent may get: a credential's
@@ -412,10 +408,17 @@ class ExternalChatViewModel @AssistedInject constructor(
 
     /** The sheet with the last list at once when there is one, while the agent is asked again. */
     fun showSessions() {
-        val s = session.value
-        _sessions.value = SessionsUi.opening(s?.let(external::cachedSessions), s?.sessionIdNow)
-        loadSessions(null)
+        _sessions.value = SessionsUi.Loading
+        viewModelScope.launch {
+            val s = session.value
+            val cached = s?.let(external::cachedSessions)?.let { withoutLockedTitles(it, s) }
+            _sessions.update { now -> if (now == SessionsUi.Loading) SessionsUi.opening(cached, s?.sessionIdNow) else now }
+            loadSessions(null)
+        }
     }
+
+    private suspend fun withoutLockedTitles(page: AcpSessionPage, s: ExternalAgentSession): AcpSessionPage =
+        external.withoutLockedTitles(page, s.spec.id, (s.where as? ExternalWhere.Ssh)?.hostId, appLock)
 
     fun moreSessions() {
         val loaded = _sessions.value as? SessionsUi.Loaded ?: return
@@ -432,7 +435,7 @@ class ExternalChatViewModel @AssistedInject constructor(
         val s = session.value ?: return
         viewModelScope.launch {
             // An agent that can't list says why, with Retry; leaving the chat cancels the ask.
-            val asked = runCatching { external.sessionsOf(s, cursor) }
+            val asked = runCatching { withoutLockedTitles(external.sessionsOf(s, cursor), s) }
             asked.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
             // The chat's own session is open already: it isn't listed.
             _sessions.update { now -> SessionsUi.answered(now, cursor, asked, own = s.sessionIdNow) }
@@ -573,11 +576,13 @@ class ExternalChatViewModel @AssistedInject constructor(
     )
 
     private fun undo(ids: List<Long> = emptyList(), turnId: String? = null) {
-        viewModelScope.launch {
-            val paths = runCatching { if (turnId != null) changes.undoTurn(chatId, turnId) else changes.undo(ids) }.getOrDefault(emptyList())
-            undone += paths
-        }
+        viewModelScope.launch { changeUndo.run(ids, turnId) }
     }
+
+    private val changeUndo = dev.locus.feature.chat.ChangeUndo(changes, chatId) { changes.undoNotes.add(chatId, it) }
+
+    /** Undos that couldn't put everything back, for the screen to say. */
+    val undoProblems: kotlinx.coroutines.flow.Flow<dev.locus.core.data.repository.UndoOutcome> = changeUndo.problems
 
     /**
      * Gives this chat back to Locus (it was a Locus chat, and nothing was sent to the agent): the agent stops, and the
@@ -625,6 +630,14 @@ class ExternalChatViewModel @AssistedInject constructor(
     interface Factory {
         fun create(chatId: String): ExternalChatViewModel
     }
+}
+
+/** What a coding agent is told, before the user's next message, about the files [note] names. */
+internal fun undoPreface(note: dev.locus.core.data.agent.UndoNote): String {
+    val undone = note.undone.takeIf { it.isNotEmpty() }
+        ?.let { "the user undid your changes to ${it.joinToString(", ")}. Read those files again before you change them." }
+    val incomplete = note.incomplete.takeIf { it.isNotEmpty() }?.let { dev.locus.core.model.ModeNote.incompleteUndo(it) }
+    return "[Locus: ${listOfNotNull(undone, incomplete).joinToString(" ")}]"
 }
 
 /** Every file in [state]'s transcript the chat shows a card for, by [fileKey]: the ones the agent sent, and the local files its replies name. */

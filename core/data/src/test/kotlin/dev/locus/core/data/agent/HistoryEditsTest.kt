@@ -169,8 +169,8 @@ class HistoryEditsTest {
         // Looking changed nothing.
         assertEquals(6, f.history().size)
 
-        f.runner.noteUndo(f.chat, listOf("notes.txt"))
-        f.runner.noteUndo(f.chat, listOf("notes.txt", "todo.md"))
+        f.runner.noteUndo(f.chat, UndoNote(listOf("notes.txt")))
+        f.runner.noteUndo(f.chat, UndoNote(listOf("notes.txt", "todo.md")))
         assertEquals("deploy it", assertNotNull(f.runner.rewind(f.chat, ask.id)).draft)
         assertEquals(2, f.history().size)
 

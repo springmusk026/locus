@@ -14,6 +14,8 @@
     <string name="workspace_files_share">Share</string>
     <string name="workspace_files_export">Export</string>
     <string name="workspace_files_copy_text">Copy text</string>
+    <string name="workspace_files_copied">Copied</string>
+    <string name="workspace_files_copy_too_big">%1$s is too big to copy. Share or export it instead.</string>
     <string name="workspace_files_delete">Delete</string>
     <string name="workspace_files_terminal">Terminal</string>
     <string name="workspace_files_browser">Browser</string>

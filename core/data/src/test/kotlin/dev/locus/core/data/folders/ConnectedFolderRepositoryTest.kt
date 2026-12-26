@@ -1,13 +1,17 @@
 package dev.locus.core.data.folders
 
 import dev.locus.core.agent.ToolCallContext
+import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolRegistry
 import dev.locus.core.agent.tools.ChangeOwner
 import dev.locus.core.agent.tools.FileReads
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.agent.tools.workspaceTools
 import dev.locus.core.data.repository.ChangeRepository
+import dev.locus.core.data.repository.RewindFile
 import dev.locus.core.data.repository.TrackedChange
+import dev.locus.core.data.repository.UndoBlock
+import dev.locus.core.data.repository.UndoOutcome
 import dev.locus.core.database.ConversationEntity
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ApprovalScopeKind
@@ -59,6 +63,106 @@ class ConnectedFolderRepositoryTest {
         return folders.connect(uri, name, readOnly = false, source = picked.source).id
     }
 
+    /** daily.md as the user had it ("one"), then as the agent left it ("two"). */
+    private suspend fun editedDaily() {
+        db.conversationDao.upsert(ConversationEntity("c", "Chat", null, "", 0, 0))
+        connect()
+        File(vault, "daily.md").writeText("one\n")
+        call("read_file", "path" to "folders/vault/daily.md")
+        call("edit_file", "path" to "folders/vault/daily.md", "old_text" to "one", "new_text" to "two")
+    }
+
+    @Test
+    fun `an undo whose write fails puts the file back as it was, and it can be undone later`() = runTest {
+        editedDaily()
+        val trashed = ws.trashEntries().size
+        grants.failingWrites = 1
+        assertEquals(UndoOutcome(failed = listOf("folders/vault/daily.md")), changes.undoTurn("c", "t1"))
+        assertEquals("two\n", File(vault, "daily.md").readText())
+        assertEquals(trashed, ws.trashEntries().size)
+
+        assertEquals(listOf("folders/vault/daily.md"), changes.undoTurn("c", "t1").restored)
+        assertEquals("one\n", File(vault, "daily.md").readText())
+    }
+
+    @Test
+    fun `an undo that can't put anything back says the file isn't whole, and both versions are kept`() = runTest {
+        editedDaily()
+        grants.failingWrites = 2
+        assertEquals(UndoOutcome(incomplete = listOf("folders/vault/daily.md")), changes.undoTurn("c", "t1"))
+        val kept = ws.trashEntries().filter { it.originalPath == "folders/vault/daily.md" }.map { ws.trashPayload(it.id)!!.readText() }
+        assertEquals(setOf("one\n", "two\n"), kept.toSet())
+        // The agent must look again before it changes the file, and the change can still be undone.
+        assertFalse(changes.observe("c").first().single().undone)
+        assertFailsWith<ToolException> { call("write_file", "path" to "folders/vault/daily.md", "content" to "three\n") }
+        assertEquals(listOf("folders/vault/daily.md"), changes.undoTurn("c", "t1").restored)
+        assertEquals("one\n", File(vault, "daily.md").readText())
+    }
+
+    /** Undo and a rewind of new.md, made by the agent, both leave it and say so. */
+    private suspend fun assertNewStays() {
+        val path = "folders/vault/new.md"
+        val row = changes.observe("c").first().single()
+        assertEquals(UndoBlock.UNREADABLE, changes.check(row.id).blocked)
+        assertEquals(UndoOutcome(failed = listOf(path)), changes.undoTurn("c", "t1"))
+        val rewound = changes.rewind("c", listOf("t1"))
+        assertEquals(listOf(path to RewindFile.State.BLOCKED), rewound.skipped.map { it.path to it.state })
+        assertTrue(rewound.restored.isEmpty())
+        assertFalse(changes.observe("c").first().single().undone)
+    }
+
+    @Test
+    fun `a file the agent made isn't undone while its folder can't be reached`() = runTest {
+        db.conversationDao.upsert(ConversationEntity("c", "Chat", null, "", 0, 0))
+        val id = connect()
+        call("write_file", "path" to "folders/vault/new.md", "content" to "fresh\n")
+        val uri = grants.uriOf(vault)
+
+        grants.revoke(uri)
+        assertNewStays()
+        grants.take(uri)
+
+        val away = File(base, "card-out")
+        assertTrue(vault.renameTo(away))
+        assertNewStays()
+        assertTrue(away.renameTo(vault))
+
+        folders.remove(id)
+        assertNewStays()
+        assertEquals("fresh\n", File(vault, "new.md").readText())
+
+        connect()
+        assertEquals(listOf("folders/vault/new.md"), changes.undoTurn("c", "t1").restored)
+        assertFalse(File(vault, "new.md").exists())
+    }
+
+    @Test
+    fun `an edit isn't undone while its folder is connected under another name`() = runTest {
+        editedDaily()
+        folders.remove(folders.folders().single().id)
+        connect("other")
+        assertEquals(UndoBlock.UNREADABLE, changes.check(changes.observe("c").first().single().id).blocked)
+        assertEquals(UndoOutcome(failed = listOf("folders/vault/daily.md")), changes.undoTurn("c", "t1"))
+    }
+
+    @Test
+    fun `a file the agent made that is really gone counts as undone`() = runTest {
+        db.conversationDao.upsert(ConversationEntity("c", "Chat", null, "", 0, 0))
+        connect()
+        call("write_file", "path" to "folders/vault/new.md", "content" to "fresh\n")
+        File(vault, "new.md").delete()
+        assertEquals(listOf("folders/vault/new.md"), changes.undoTurn("c", "t1").restored)
+    }
+
+    @Test
+    fun `a rewind names a file that didn't go back whole apart from the ones left`() = runTest {
+        editedDaily()
+        grants.failingWrites = 2
+        val outcome = changes.rewind("c", listOf("t1"))
+        assertEquals(listOf("folders/vault/daily.md"), outcome.incomplete)
+        assertTrue(outcome.restored.isEmpty() && outcome.skipped.isEmpty())
+    }
+
     @Test
     fun `undo puts a connected folder's file back from Locus's trash`() = runTest {
         db.conversationDao.upsert(ConversationEntity("c", "Chat", null, "", 0, 0))
@@ -73,7 +177,7 @@ class ConnectedFolderRepositoryTest {
         assertEquals("--- a/folders/vault/daily.md\n+++ b/folders/vault/daily.md\n@@ -1 +1 @@\n-one\n+two\n", edited.diff)
         assertEquals(TrackedChange.Kind.CREATED, rows.single { it.path == "folders/vault/new.md" }.kind)
 
-        assertEquals(setOf("folders/vault/daily.md", "folders/vault/new.md"), changes.undoTurn("c", "t1").toSet())
+        assertEquals(setOf("folders/vault/daily.md", "folders/vault/new.md"), changes.undoTurn("c", "t1").restored.toSet())
         assertEquals("one\n", File(vault, "daily.md").readText())
         assertFalse(File(vault, "new.md").exists())
         // The chat read the file before the undo, so it must read it again.

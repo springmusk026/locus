@@ -110,7 +110,7 @@ class KeepsFilesTest {
             throw DocTreeException(Problem.REJECTED, "it didn't delete it")
         }
         val result = run("delete_path", "path" to "folders/vault/box")
-        assertTrue(result.isError && "may be deleted already" in result.content && "trash" in result.content, result.content)
+        assertTrue(result.isError && "may be gone already" in result.content && "trash" in result.content, result.content)
         val kept = ws.trashEntries().single()
         storage.onDelete = null
         ws.restore(kept.id)
@@ -122,7 +122,7 @@ class KeepsFilesTest {
         box()
         storage.onDelete = { throw DocTreeException(Problem.REJECTED, "it didn't delete it") }
         val result = run("delete_path", "path" to "folders/vault/box")
-        assertTrue(result.isError && "may be deleted" !in result.content, result.content)
+        assertTrue(result.isError && "may be gone" !in result.content, result.content)
         assertTrue(ws.trashEntries().isEmpty())
         // The same from a storage app that reports no sizes.
         storage.sizes = false

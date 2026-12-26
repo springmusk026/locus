@@ -544,7 +544,8 @@ class ChatViewModel @AssistedInject constructor(
     fun switchRetiredModel(notice: ChatRetirementNotice) = viewModelScope.launch {
         val chat = conversations.get(conversationId)
         val provider = settings.current().provider(chat?.providerId)
-        if (provider?.id == notice.providerId && provider.effectiveModel(chat?.modelOverride) == notice.model) setModel(notice.providerId, notice.replacement)
+        val replacement = notice.replacement ?: return@launch
+        if (provider?.id == notice.providerId && provider.effectiveModel(chat?.modelOverride) == notice.model) setModel(notice.providerId, replacement)
     }
 
     /** Dismiss on the banner: gone for this chat until the model reaches its next phase (switched off) or changes. */
@@ -1246,11 +1247,13 @@ class ChatViewModel @AssistedInject constructor(
      * agent is told before its next request, and must read those files again before changing them.
      */
     fun undo(ids: List<Long> = emptyList(), turnId: String? = null) {
-        viewModelScope.launch {
-            val paths = runCatching { if (turnId != null) changes.undoTurn(conversationId, turnId) else changes.undo(ids) }.getOrDefault(emptyList())
-            runner.noteUndo(conversationId, paths)
-        }
+        viewModelScope.launch { changeUndo.run(ids, turnId) }
     }
+
+    private val changeUndo = ChangeUndo(changes, conversationId) { runner.noteUndo(conversationId, it) }
+
+    /** Undos that couldn't put everything back, for the screen to say. */
+    val undoProblems: Flow<dev.locus.core.data.repository.UndoOutcome> = changeUndo.problems
 
     val uiState: StateFlow<ChatUiState> = combine(
         conversations.observe(conversationId),

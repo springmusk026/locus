@@ -6,4 +6,6 @@
         <item quantity="one">At most %1$d terminal can be open. Close one first.</item>
         <item quantity="other">At most %1$d terminals can be open. Close one first.</item>
     </plurals>
+    <string name="terminal_clipboard_ignored">A program in the terminal tried to set the clipboard. Locus ignored it: select the text and tap Copy instead.</string>
+    <string name="terminal_copy_too_big">This selection is too big to copy. Select less text.</string>
 </resources>

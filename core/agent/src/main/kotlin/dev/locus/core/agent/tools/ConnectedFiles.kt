@@ -47,6 +47,30 @@ class DocTreeException(val problem: Problem, message: String) : IOException(mess
 }
 
 /**
+ * Something couldn't be put back at [path], and neither could what was there before ([kept]: it is in the trash): the
+ * path may be missing or incomplete now. Any other failure of a restore leaves the path as it was.
+ */
+open class RestoreIncompleteException(
+    val path: String,
+    val kept: Boolean,
+    cause: Throwable,
+    message: String = "'$path' couldn't be put back (${cause.message ?: "the write failed"}) and may be missing or incomplete now." +
+        if (kept) " What was there is in the workspace trash." else "",
+) : ToolException(message) {
+    init {
+        initCause(cause)
+    }
+}
+
+/** Deleting [path] failed, and some or all of it may be gone already: the copy in the workspace trash is kept. */
+class PartlyDeletedException(path: String, cause: Throwable) : RestoreIncompleteException(
+    path,
+    kept = true,
+    cause,
+    "'$path' couldn't be deleted (${cause.message ?: "the storage app failed"}), and some of it may be gone already. A copy of all of it is in the workspace trash.",
+)
+
+/**
  * One connected folder's document tree, by path segments below its top ([] is the top). The Android
  * implementation (core/data's SafDocTree) speaks `DocumentsContract`; tests use a plain folder. It
  * never reaches outside the granted tree: every document is found by listing its parent's children.
@@ -87,12 +111,18 @@ interface ConnectedFolderSource {
     fun tree(folder: ConnectedFolder): DocTree
 }
 
-/** What is at a stored path now, for change tracking ([Workspace.storedItem]). */
+/**
+ * What is at a stored path now, for change tracking ([Workspace.storedItem]). When the storage doesn't answer, it looks
+ * like nothing is there; [requireSeen] tells the two apart.
+ */
 interface StoredItem {
     val exists: Boolean
     val isDirectory: Boolean
     val isFile: Boolean get() = exists && !isDirectory
     val length: Long
+
+    /** Throws when the storage couldn't be asked what is there. */
+    fun requireSeen() = Unit
 
     fun open(): InputStream
 
@@ -397,8 +427,7 @@ class ConnectedFiles internal constructor(
 
     /**
      * Copies what's at [t] into the trash and deletes it. A folder is refused when it's too large to keep. When the
-     * delete fails, the copy goes again only if everything is still there: a provider deletes a folder file by file
-     * (AOSP's `FileSystemProvider.deleteDocument` empties it first), so a failed delete may have removed part of it.
+     * delete fails, the copy goes again only if everything is still in place; else it stays ([PartlyDeletedException]).
      */
     fun trash(t: Target, reason: TrashEntry.Reason): TrashEntry {
         if (t.segments.isEmpty()) throw ToolException("A connected folder itself can't be deleted from Locus; the user can disconnect it in Workspace → Connected folders.")
@@ -409,13 +438,8 @@ class ConnectedFiles internal constructor(
         val entry = keep(t, e, reason)
         try {
             provider(t) { tree(t).delete(t.segments) }
-        } catch (@Suppress("TooGenericExceptionCaught", "SwallowedException") ex: Exception) {
-            forget(t)
-            if (runCatching { isWhole(t, ws.trashPayload(entry.id)!!) }.getOrDefault(false)) {
-                ws.purgeTrash(entry.id)
-                throw ex
-            }
-            throw ToolException("${ex.message ?: "The delete failed."} Part of '${t.path}' may be deleted already. A copy of all of it is in the workspace trash, where the user can restore it.")
+        } catch (ex: Exception) {
+            afterFailedDelete(t, entry, ex)
         } finally {
             forget(t.parent!!)
             forget(t)
@@ -423,14 +447,26 @@ class ConnectedFiles internal constructor(
         return entry
     }
 
-    /** Whether everything in [kept] (a copy just made of [t]) is still at [t], by name, kind and size. */
-    private fun isWhole(t: Target, kept: File): Boolean {
-        val e = stat(t, fresh = true)
-        return when {
-            e == null || e.isDirectory != kept.isDirectory -> false
-            // Not every provider reports a size; the bytes decide then.
-            !e.isDirectory -> e.size == kept.length() || (e.size == 0L && FailedWrites.same(open(t), kept.inputStream()))
-            else -> kept.listFiles().orEmpty().all { isWhole(t.child(it.name), it) }
+    /** Some storage apps report an error though they deleted all or part of [t]: what is there now decides, not the error. */
+    private fun afterFailedDelete(t: Target, entry: TrashEntry, error: Exception) {
+        forget(t.parent!!)
+        forget(t)
+        val now = runCatching { stat(t, fresh = true) }
+        // It's gone, as asked.
+        if (now.isSuccess && now.getOrNull() == null) return
+        if (!runCatching { isWhole(t, now.getOrThrow()!!, ws.trashPayload(entry.id)!!) }.getOrDefault(false)) throw PartlyDeletedException(t.path, error)
+        ws.purgeTrash(entry.id)
+        throw error
+    }
+
+    /** Whether [e] at [t] still holds everything its [kept] copy does, by name and size. */
+    private fun isWhole(t: Target, e: DocEntry, kept: File): Boolean = when {
+        e.isDirectory != kept.isDirectory -> false
+        // Not every provider reports a size; the bytes decide then.
+        !e.isDirectory -> e.size == kept.length() || (e.size == 0L && FailedWrites.same(open(t), kept.inputStream()))
+        else -> {
+            val there = list(t, fresh = true).associateBy { it.name }
+            kept.listFiles().orEmpty().all { child -> there[child.name]?.let { isWhole(t.child(child.name), it, child) } == true }
         }
     }
 
@@ -529,14 +565,27 @@ class ConnectedFiles internal constructor(
         return parent.child(got)
     }
 
-    /** Puts trash entry [entry] (kept by [keep]) back from [payload]; what is there now goes to the trash first. */
+    /**
+     * Puts trash entry [entry] (kept by [keep]) back from [payload]; what is there now goes to the trash first. If that
+     * fails, what was there comes back; if it can't, it stays in the trash and this throws [RestoreIncompleteException].
+     */
     internal fun restore(entry: TrashEntry, payload: File) {
         val folder = all().firstOrNull { it.id == entry.folderId }
             ?: throw ToolException("${entry.originalPath} was in a folder that is no longer connected. Connect it again to restore this.")
         val p = parts(entry.originalPath)
         if (p.size < 3 || p[1] != folder.name) throw ToolException("${entry.originalPath} was in a folder that is now connected under another name.")
-        val t = Target(folder, checkSegments(entry.originalPath, p.drop(2)))
-        if (stat(t, fresh = true) != null) trash(t, TrashEntry.Reason.MOVED_OVER)
+        replace(Target(folder, checkSegments(entry.originalPath, p.drop(2))), payload)
+    }
+
+    private fun replace(t: Target, payload: File) {
+        val displaced = if (stat(t, fresh = true) != null) trash(t, TrashEntry.Reason.MOVED_OVER) else null
+        runCatching { place(payload, t) }.recoverCatching { e ->
+            throw if (runCatching { bringBack(t, displaced) }.isSuccess) e else RestoreIncompleteException(t.path, displaced != null, e)
+        }.getOrThrow()
+    }
+
+    /** Writes a kept copy to [t], where nothing is. */
+    private fun place(payload: File, t: Target) {
         if (payload.isDirectory) {
             mkdirs(t)
             payload.listFiles().orEmpty().forEach { copyIn(it, t.child(it.name)) }
@@ -545,12 +594,32 @@ class ConnectedFiles internal constructor(
         }
     }
 
+    /** Clears what a failed [place] left at [t] and puts [displaced] there again, or throws. */
+    private fun bringBack(t: Target, displaced: TrashEntry?) {
+        if (stat(t, fresh = true) != null) {
+            try {
+                provider(t) { tree(t).delete(t.segments) }
+            } finally {
+                forget(t.parent!!)
+                forget(t)
+            }
+        }
+        if (displaced != null) {
+            place(ws.trashPayload(displaced.id) ?: throw ToolException("Its copy is gone."), t)
+            ws.purgeTrash(displaced.id)
+        }
+    }
+
     /** [StoredItem] for [t], for change tracking. */
     fun item(t: Target): StoredItem = object : StoredItem {
-        private val e by lazy { runCatching { stat(t, fresh = true) }.getOrNull() }
+        private val seen by lazy { runCatching { stat(t, fresh = true) } }
+        private val e get() = seen.getOrNull()
         override val exists get() = e != null
         override val isDirectory get() = e?.isDirectory == true
         override val length get() = e?.size ?: 0
+        override fun requireSeen() {
+            seen.getOrThrow()
+        }
         override fun open(): InputStream = this@ConnectedFiles.open(t)
         override fun trash(reason: TrashEntry.Reason) = this@ConnectedFiles.trash(t, reason)
         override fun invalidate(reads: FileReads) = reads.invalidate(t.readKey)
@@ -602,6 +671,10 @@ class ConnectedFiles internal constructor(
         /** What a deleted folder's trash copy (and a copy between places) may hold. */
         const val MAX_KEPT_FILES = 2_000
         const val MAX_KEPT_BYTES = 200L * 1024 * 1024
+
+        /** `folders/<name>` when [path] is that or in it, whether or not such a folder is connected; else null. */
+        fun topOf(path: String): String? =
+            path.trim().split('/').filter { it.isNotEmpty() && it != "." }.takeIf { it.size >= 2 && it[0] == ConnectedFolders.PREFIX }?.take(2)?.joinToString("/")
 
         private val FAT_FORBIDDEN = "\"*/:<>?\\|"
 

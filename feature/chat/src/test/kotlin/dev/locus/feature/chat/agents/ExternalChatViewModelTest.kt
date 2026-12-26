@@ -284,4 +284,40 @@ class ExternalChatViewModelTest {
         assertNull(g.conversations.get(locus.id)?.agentType)
         assertEquals("Plan the garden", c.drafts.get(locus.id))
     }
+
+    @Test
+    fun `an undo is told to the agent and to the user after the chat was left and opened again`() = runTest {
+        val g = graph()
+        val left = chat(g)
+        left.offline()
+        val owner = dev.locus.core.agent.tools.ChangeOwner(left.id, "t1")
+        for (path in listOf("a.md", "b.md")) {
+            g.workspace.resolve(path).writeText("new")
+            g.changes.record(dev.locus.core.agent.tools.FileChange(owner, "call", "write_file", path, existedBefore = false, beforeTrashId = null))
+        }
+        // b.md is a link now, so it stays.
+        val link = g.workspace.resolve("b.md").toPath()
+        java.nio.file.Files.delete(link)
+        java.nio.file.Files.createSymbolicLink(link, java.nio.file.Path.of("nowhere"))
+        left.vm.changeActions.undoTurn("t1")
+        g.changes.observe(left.id).first { list -> list.any { it.undone } }
+        advanceUntilIdle()
+        host.clear()
+
+        val back = chat(g, id = left.id)
+        back.offline()
+        assertEquals(dev.locus.core.data.repository.UndoOutcome(restored = listOf("a.md"), failed = listOf("b.md")), back.vm.undoProblems.first())
+        assertTrue(back.vm.send("Go on"))
+        val preface = back.vm.state.first { it.unsent != null }.unsent?.preface
+        assertEquals("[Locus: the user undid your changes to a.md. Read those files again before you change them.]", preface)
+        // Once is enough.
+        assertNull(g.changes.undoNotes.take(left.id))
+    }
+
+    @Test
+    fun `the agent is told apart which files didn't go back whole`() {
+        val note = undoPreface(dev.locus.core.data.agent.UndoNote(listOf("a.md"), listOf("b.md")))
+        assertTrue("undid your changes to a.md." in note && "tried to put back b.md" in note, note)
+        assertFalse("undid" in undoPreface(dev.locus.core.data.agent.UndoNote(emptyList(), listOf("b.md"))))
+    }
 }

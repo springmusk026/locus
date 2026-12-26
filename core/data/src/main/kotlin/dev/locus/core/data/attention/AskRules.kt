@@ -22,6 +22,8 @@ internal enum class AskButton(
     LOCUS_ANSWER(false),
     /** A choice or Reply for a coding agent's question. */
     AGENT_ANSWER(true),
+    /** A message typed into a finished notification: it starts a run, so it isn't sent from a lock screen. */
+    CHAT_REPLY(true),
     ;
 
     /** Whether the button asks for the unlock first (`setAuthenticationRequired`). */

@@ -4,6 +4,7 @@ import dev.locus.core.browser.LoginOffer
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.model.SiteLogin
 import dev.locus.core.testing.TestGraph
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -32,6 +33,39 @@ class SiteLoginStoreTest {
         assertEquals(listOf("bob"), store.all().map { it.username })
         // In the vault, under its own name; nothing in the settings or the database.
         assertTrue(g.secrets.entries(SecretStore.SITE_LOGIN_PREFIX).keys.single() == SecretStore.siteLogin("b"))
+    }
+
+    @Test
+    fun `replacing a site's login never leaves the site without one`() = runTest {
+        val backing = dev.locus.core.testing.InMemoryDataStore(emptyMap<String, String>())
+        var writes = Int.MAX_VALUE
+        val failing = object : androidx.datastore.core.DataStore<Map<String, String>> {
+            override val data = backing.data
+            override suspend fun updateData(transform: suspend (Map<String, String>) -> Map<String, String>): Map<String, String> {
+                if (writes-- <= 0) throw java.io.IOException("disk full")
+                return backing.updateData(transform)
+            }
+        }
+        val store = SiteLoginStore(SecretStore(failing))
+        store.upsert(SiteLogin("a", "https://accounts.example.com", "alice", password))
+        for (allowed in 0..1) {
+            writes = allowed
+            assertFailsWith<java.io.IOException> { store.upsert(SiteLogin("b", "https://accounts.example.com", "bob", "other-pass-Q2")) }
+            assertTrue(store.all().isNotEmpty())
+        }
+    }
+
+    @Test
+    fun `changes says when the vault opens`() = runTest {
+        val vault = dev.locus.core.testing.TestVault()
+        val g = TestGraph(backgroundScope, vault = vault)
+        var emitted = 0
+        backgroundScope.launch { g.siteLogins.changes.collect { emitted++ } }
+        testScheduler.runCurrent()
+        assertEquals(1, emitted)
+        vault.setOpen(true)
+        testScheduler.runCurrent()
+        assertEquals(2, emitted)
     }
 
     @Test

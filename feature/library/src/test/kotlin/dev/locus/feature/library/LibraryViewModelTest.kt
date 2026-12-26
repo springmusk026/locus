@@ -5,6 +5,7 @@ import dev.locus.core.designsystem.UiText
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.TestGraph
 import dev.locus.core.testing.ViewModelHost
+import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -100,6 +101,44 @@ class LibraryViewModelTest {
             val approved = vm.uiState.first { (it as? LibraryUiState.Ready)?.library?.agents?.singleOrNull()?.draft == false } as LibraryUiState.Ready
             assertEquals(emptyList(), approved.library.agents.single().taintSources)
             assertNull(vm.error.value)
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
+    fun `an imported skill's new name is looked up again when it's saved`() = runTest {
+        try {
+            val g = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
+            val md = "---\nname: pdf-tools\ndescription: Splits PDFs.\n---\nImported."
+            g.http = { request ->
+                when {
+                    request.url.encodedPath.endsWith("/contents/SKILL.md") -> respond(md)
+                    "/contents" in request.url.encodedPath ->
+                        respond("""[{"name":"SKILL.md","path":"SKILL.md","type":"file","size":${md.length},"download_url":"https://github.com/x"}]""")
+                    else -> respond("[]")
+                }
+            }
+            g.home.draftSkill("pdf-tools", "Mine", "Mine.", emptyMap())
+            val vm = host.add(LibraryViewModel(g.library))
+            vm.importSkillFromGitHub("https://github.com/owner/skills")
+            val review = assertIs<SkillImportStatus.Review>(vm.importStatus.first { it is SkillImportStatus.Review || it is SkillImportStatus.Failed })
+            assertNull(review.renameProblem("pdf-tools-2"))
+
+            // A chat drafts a skill under that name while the review is open.
+            g.home.draftSkill("pdf-tools-2", "The chat's", "From the chat.", emptyMap())
+            vm.renameImport("pdf-tools-2")
+            val refused = assertIs<SkillImportStatus.Review>(vm.importStatus.first { it !== review })
+            assertEquals(UiText.Res(R.string.library_skills_rename_taken), refused.renameProblem("pdf-tools-2"))
+            assertEquals("The chat's", g.home.skillDrafts().single { it.name == "pdf-tools-2" }.description)
+
+            // A free name saves it, once however often Save is tapped.
+            vm.renameImport("pdf-tools-3")
+            vm.renameImport("pdf-tools-3")
+            assertEquals(SkillImportStatus.Imported("pdf-tools-3"), vm.importStatus.first { it !== refused })
+            testScheduler.advanceUntilIdle()
+            assertEquals(SkillImportStatus.Imported("pdf-tools-3"), vm.importStatus.value)
+            assertEquals(setOf("pdf-tools", "pdf-tools-2", "pdf-tools-3"), g.library.skillNames())
         } finally {
             host.clear()
         }

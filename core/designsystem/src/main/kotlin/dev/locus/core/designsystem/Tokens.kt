@@ -206,6 +206,8 @@ fun SupportingText(
     softWrap: Boolean = true,
     /** Where a line that doesn't fit is cut: at its end, or in the middle for a path whose file name matters. */
     overflow: TextOverflow = TextOverflow.Ellipsis,
+    /** Told how the text was laid out, for a caller that offers the rest when [maxLines] cut it. */
+    onTextLayout: ((androidx.compose.ui.text.TextLayoutResult) -> Unit)? = null,
 ) {
     Text(
         text,
@@ -216,6 +218,7 @@ fun SupportingText(
         overflow = overflow,
         textAlign = textAlign,
         softWrap = softWrap,
+        onTextLayout = onTextLayout,
     )
 }
 
@@ -319,6 +322,9 @@ object Sizes {
      * the rest of the sheet off the screen.
      */
     val inlineScroll = 240.dp
+
+    /** The most a sheet's problem line takes before it scrolls: about seven lines (it grows with the font), so the form stays in view. */
+    val sheetProblem = 120.dp
 
     /**
      * The tallest the report sheet's preview of what's sent gets before it scrolls on its own. Taller than

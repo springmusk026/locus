@@ -109,6 +109,23 @@ class SettingsRetirementsTest {
     }
 
     @Test
+    fun `without a replacement every choice is warned about and none is changed`() = runTest {
+        val qwen = ProviderConfig("q", "Qwen", ApiFormat.OPENAI_CHAT, "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus", contextWindow = 128_000)
+        val settings = AppSettings(providers = listOf(qwen), defaultProviderId = "q", helperProviderId = "q", helperModel = "qwen-flash", fallbackModels = listOf(ModelRef("q", "glm-5")))
+        val f = fixture(settings, after)
+        val all = f.state().retirements.let { it.defaults + listOfNotNull(it.helper) + it.backups }
+        assertEquals(listOf("qwen-plus", "qwen-flash", "glm-5"), all.map { it.model })
+        for (notice in all) {
+            assertNull(notice.replacement)
+            f.vm.switchRetiredModel(notice).join()
+        }
+        val stored = f.stored()
+        assertEquals(listOf(qwen), stored.providers)
+        assertEquals("qwen-flash", stored.helperModel)
+        assertEquals(settings.fallbackModels, stored.fallbackModels)
+    }
+
+    @Test
     fun `a helper on the provider's own retiring default is warned about too, and an automatic one isn't`() = runTest {
         val chosen = fixture(AppSettings(providers = listOf(openAi), helperProviderId = "o"), before).state().retirements
         assertEquals("gpt-4o", assertNotNull(chosen.helper).model)

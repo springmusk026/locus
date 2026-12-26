@@ -26,6 +26,7 @@ import dev.locus.core.testing.TestGraph
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Rule
@@ -137,6 +138,25 @@ class HelperScreenshots : ScreenshotTest() {
                     )
                 }
             }
+        }
+    }
+
+    /** A helper whose request waits for the phone's network, from the running engine. */
+    @Test
+    fun waitingForNetwork() {
+        App.runner = graph.subagents
+        graph.http = { throw java.net.UnknownHostException("llm.test") }
+        graph.networkSwitches.unavailable()
+        runBlocking {
+            graph.secrets.put(dev.locus.core.datastore.SecretStore.providerKey("a"), "test")
+            val parent = graph.conversations.create("a").id
+            val ctx = dev.locus.core.agent.ToolCallContext(parent, "s1", depth = 0, reviewer = null)
+            val started = graph.subagents.engine.spawn(ctx, "researcher", docsTask, background = true)
+            check(!started.isError) { started.content }
+            kotlinx.coroutines.withTimeout(30_000) { graph.subagents.engine.states.first { all -> all.values.any { it.waitingNetwork } } }
+        }
+        snapAfter("helper-waiting-network", emptyList(), heightDp = 260) {
+            OnScreen { LocusCard(contentPadding = PaddingValues(0.dp)) { SubagentRow(spawn("s1", docsTask, null)) } }
         }
     }
 

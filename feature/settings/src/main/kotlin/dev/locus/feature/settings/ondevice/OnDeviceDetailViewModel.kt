@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -247,7 +248,7 @@ class OnDeviceDetailViewModel @Inject constructor(private val actions: OnDeviceA
     // The default is read first and then merged in: copying extra.value before the suspending read wrote back a
     // stale snapshot, undoing a notice (Deleted, Unloaded) set while it was being read.
     private fun refreshDefault() = viewModelScope.launch {
-        val defaultModel = actions.defaultModel()
+        val defaultModel = actions.defaultModel.first()
         extra.update { it.copy(defaultModel = defaultModel) }
     }
 

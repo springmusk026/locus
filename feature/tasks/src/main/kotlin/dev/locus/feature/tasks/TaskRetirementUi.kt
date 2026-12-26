@@ -38,12 +38,16 @@ internal fun TaskRetirementLabel(retirement: TaskRetirement, modifier: Modifier 
 @Composable
 internal fun TaskRetirementWarning(retirement: TaskRetirement, onSwitch: () -> Unit, modifier: Modifier = Modifier) {
     val resources = LocalResources.current
-    val replacement = ModelNames.display(retirement.status.retirement.replacement)
+    val replacement = retirement.status.retirement.replacement?.let(ModelNames::display)
     val notice = retirementNoticeText(resources, retirement.status, ModelNames.display(retirement.model), replacement)
     // Only the makers' own providers have retirements, so the name is the one the user saved (no preset's to translate).
-    val text = if (retirement.canSwitch) joinSentences(listOf(notice, inheritedText(resources, retirement, retirement.providerName, replacement))) else notice
-    val switchLabel = stringResource(dev.locus.core.designsystem.R.string.common_retirement_switch, replacement)
-    if (retirement.canSwitch) {
+    val text = when {
+        replacement == null -> joinSentences(listOf(notice, whereToChangeText(resources, retirement, retirement.providerName)))
+        retirement.canSwitch -> joinSentences(listOf(notice, inheritedText(resources, retirement, retirement.providerName, replacement)))
+        else -> notice
+    }
+    if (retirement.canSwitch && replacement != null) {
+        val switchLabel = stringResource(dev.locus.core.designsystem.R.string.common_retirement_switch, replacement)
         Banner(text, Tone.Caution, modifier.fillMaxWidth(), actionsBelow = true) { TextButton(onClick = onSwitch) { Text(switchLabel) } }
     } else {
         Banner(text, Tone.Caution, modifier.fillMaxWidth())
@@ -54,3 +58,8 @@ internal fun TaskRetirementWarning(retirement: TaskRetirement, onSwitch: () -> U
 internal fun inheritedText(resources: Resources, retirement: TaskRetirement, provider: String, replacement: String): String =
     retirement.projectName?.let { resources.getString(R.string.tasks_retirement_project, it, replacement) }
         ?: resources.getString(R.string.tasks_retirement_default, provider, replacement)
+
+/** Whose model the task uses and where to change it, when there is no replacement to switch to from here. */
+internal fun whereToChangeText(resources: Resources, retirement: TaskRetirement, provider: String): String =
+    retirement.projectName?.let { resources.getString(R.string.tasks_retirement_choose_project, it) }
+        ?: resources.getString(R.string.tasks_retirement_choose_default, provider)

@@ -202,8 +202,8 @@ private class ServiceStart(private val linux: LinuxEnvironment, private val ws: 
     override val risk = ToolRisk.EXECUTE
     override val spec = ToolSpec(
         "linux_service_start",
-        "Start a long-running command in Linux in the background, e.g. a web server (`npx serve -l 3000`, `python3 -m http.server 8000`, `npm run dev`). " +
-            "It keeps running until stopped or until Locus closes. Servers listen on the phone itself, so open them with browser_open at http://localhost:PORT to check them and let the user see them. " +
+        "Start a long-running command in Linux in the background, e.g. a web server (`npx serve -l tcp://127.0.0.1:3000`, `python3 -m http.server 8000 --bind 127.0.0.1`, `npm run dev`). " +
+            "It keeps running until stopped or until Locus closes. Bind servers to 127.0.0.1, so other devices on the network can't open them, and open them with browser_open at http://localhost:PORT to check them and let the user see them. " +
             "Starting a service with an existing name restarts it. Returns the first output after a few seconds.",
         ObjectSchema()
             .string("name", "Short name, e.g. \"web\".")

@@ -19,4 +19,9 @@ Termux terminal-emulator and terminal-view
            TerminalEmulator.java, TerminalOutput.java, TerminalSession.java, TerminalSessionClient.java:
            a program's OSC 52 clipboard write goes to a separate onRemoteCopyToClipboard callback
            (ignored by default), never to the user's onCopyTextToClipboard.
+           PendingInput.java (new), TerminalSession.java: what goes to the shell is queued without making
+           the main thread wait, with a limit on the emulator's own replies; a finished session's
+           closed descriptor isn't used again.
+           TerminalEmulator.java: a colour reset skips entries that name no colour; DECCARA and DECRARA
+           follow origin mode and the margins; two log lines leave out the terminal's text.
            Everything else is unchanged; the build flags live in build.gradle.kts.

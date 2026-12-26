@@ -72,6 +72,25 @@ class TypedSecretsTest {
     }
 
     @Test
+    fun `a draft with secrets survives recreation, and is forgotten when its form closes`() {
+        class Draft { var proxyPassword = "" }
+        val shown = mutableStateOf(true)
+        var draft: Draft? = null
+        val content: (ComponentActivity) -> Unit = { it.setContent { draft = if (shown.value) rememberTypedDraft("provider-network:p") { Draft() } else null } }
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity(content)
+        compose.waitForIdle()
+        scenario!!.onActivity { draft!!.proxyPassword = "typed" }
+        scenario!!.recreate().onActivity(content)
+        compose.waitForIdle()
+        assertEquals("typed", draft!!.proxyPassword)
+        scenario!!.onActivity { shown.value = false }
+        compose.waitForIdle()
+        scenario!!.onActivity { shown.value = true }
+        compose.waitForIdle()
+        assertEquals("", draft!!.proxyPassword)
+    }
+
+    @Test
     fun `a secret whose form closed is forgotten`() {
         val shown = mutableStateOf(true)
         val locked = mutableStateOf(false)

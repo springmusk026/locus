@@ -26,10 +26,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -556,15 +556,33 @@ class ConversationsViewModel @Inject constructor(
 
     private val query = MutableStateFlow<String?>(null)
 
+    /** The query whose whole result [matches] gave last; null after a first part, or none. */
+    private var wholeFor: String? = null
+
     /**
      * Chats matching the query (title or message text), from the full-text index. Debounced while typing;
      * the index itself is only written when messages are, so it re-runs only when a chat's title or last
-     * activity changes, or chats come and go ([searchInputs]).
+     * activity changes, or chats come and go ([searchInputs]). A new query shows Locus's own hits while coding agents'
+     * transcripts are read; a re-run keeps the whole result up until its own is whole.
      */
     @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
     private val matches = combine(query, searchInputs(chats)) { q, _ -> q } // re-run as new messages arrive
         .debounce { if (it.isNullOrBlank()) 0L else 200L }
-        .mapLatest { q -> q?.takeIf { it.isNotBlank() }?.let { q to conversations.searchListed(it) } }
+        .transformLatest { q ->
+            if (q.isNullOrBlank()) {
+                wholeFor = null
+                emit(null)
+            } else {
+                val hits = conversations.searchListed(q) { ready ->
+                    if (wholeFor != q) {
+                        wholeFor = null
+                        emit(q to ready)
+                    }
+                }
+                wholeFor = q
+                emit(q to hits)
+            }
+        }
 
     /**
      * The default model's name for the ready line, in its own flow: the model lists and catalogue change on

@@ -88,7 +88,10 @@ fun LocusChip(
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     contentDescription: String? = null,
+    /** More than one for a chip that is an answer to read whole (an agent's option): it wraps, with card corners. */
+    maxLines: Int = 1,
 ) {
+    val shape = if (maxLines == 1) Radius.pill else MaterialTheme.shapes.large
     val filter = variant == ChipVariant.Filter
     // As tall as a filter chip and padded like one; filled like a status chip.
     val tall = filter || variant == ChipVariant.Suggestion
@@ -106,9 +109,9 @@ fun LocusChip(
     }
     val interaction = when {
         onClick == null -> Modifier.semantics(mergeDescendants = true) { if (!enabled) disabled() }
-        filter -> Modifier.minimumInteractiveComponentSize().clip(Radius.pill)
+        filter -> Modifier.minimumInteractiveComponentSize().clip(shape)
             .toggleable(value = selected, enabled = enabled, role = Role.Checkbox, onValueChange = { onClick() })
-        else -> Modifier.minimumInteractiveComponentSize().clip(Radius.pill)
+        else -> Modifier.minimumInteractiveComponentSize().clip(shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
     }
     // Replaces the visible text for TalkBack ("3" → "3 tabs"); the click, toggle and disabled state
@@ -125,9 +128,10 @@ fun LocusChip(
             .alpha(if (enabled) 1f else Emphasis.disabled)
             .heightIn(min = if (tall) FilterChipHeight else ChipHeight)
             .defaultMinSize(minWidth = if (variant == ChipVariant.Count) ChipHeight else 0.dp)
-            .background(fill, Radius.pill)
-            .then(if (filter && !selected) Modifier.border(Stroke.hairline, MaterialTheme.colorScheme.outline, Radius.pill) else Modifier)
-            .padding(horizontal = if (variant == ChipVariant.Count) Spacing.xs + Spacing.xxs else if (tall) Spacing.md else Spacing.sm),
+            .background(fill, shape)
+            .then(if (filter && !selected) Modifier.border(Stroke.hairline, MaterialTheme.colorScheme.outline, shape) else Modifier)
+            .padding(horizontal = if (variant == ChipVariant.Count) Spacing.xs + Spacing.xxs else if (tall) Spacing.md else Spacing.sm)
+            .padding(vertical = if (maxLines == 1) 0.dp else Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.CenterHorizontally),
     ) {
@@ -138,7 +142,7 @@ fun LocusChip(
             text,
             style = if (variant == ChipVariant.Count) LocusType.mono else LocusType.chip,
             color = content,
-            maxLines = 1,
+            maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
         )
     }

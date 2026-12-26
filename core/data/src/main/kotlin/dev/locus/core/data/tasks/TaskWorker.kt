@@ -22,6 +22,7 @@ import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.lock.LockedNotifications
 import dev.locus.core.data.lock.LockedNotifications.privateWhenLocked
 import dev.locus.core.model.AppLockSettings
+import dev.locus.core.model.PlainMarkdown
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
@@ -159,7 +160,7 @@ class TaskWorker @AssistedInject constructor(
             PendingIntent.getActivity(applicationContext, link.requestCode, it, link.flags)
         }
         // A locked run's answer stays in its chat; the task's own title isn't the chat's content.
-        val shown = if (conversationId in lock.lockedChats) LockedNotifications.lockedChatText(applicationContext) else text
+        val shown = if (conversationId in lock.lockedChats) LockedNotifications.lockedChatText(applicationContext) else PlainMarkdown.of(text, RESULT_CHARS)
         @Suppress("MissingPermission")
         manager.notify(
             link.notificationId,
@@ -167,7 +168,7 @@ class TaskWorker @AssistedInject constructor(
                 .setSmallIcon(R.drawable.ic_stat_agent)
                 .setContentTitle(title.asString(applicationContext.resources))
                 .setContentText(shown.lineSequence().firstOrNull { it.isNotBlank() }?.take(120))
-                .setStyle(NotificationCompat.BigTextStyle().bigText(shown.take(1500)))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(shown))
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .privateWhenLocked(applicationContext, lock, CHANNEL)
@@ -195,6 +196,7 @@ class TaskWorker @AssistedInject constructor(
         /** The worker's output: the [ScheduledRun.Result] name, with the run's [RunReport] when it recorded one. */
         const val KEY_RESULT = "result"
         private const val CHANNEL = "task_results"
+        private const val RESULT_CHARS = 1500
     }
 }
 

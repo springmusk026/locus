@@ -82,6 +82,25 @@ class TaskRetirementTest {
     }
 
     @Test
+    fun `without a replacement the row warns and can't switch`() = runTest {
+        try {
+            val g = graph()
+            val qwen = ProviderConfig("q", "Qwen", ApiFormat.OPENAI_CHAT, "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen3.5-plus")
+            g.settingsRepository.saveProvider(qwen, apiKey = null)
+            g.tasks.create("Weather", "Will it rain?", 60)
+            val vm = vm(g, "2027-01-10T00:00:00Z")
+            vm.uiState.launchIn(backgroundScope)
+            val item = ready(vm).tasks.single()
+            assertFalse(assertNotNull(item.retirement).canSwitch)
+            vm.switchRetiredModel(item.task.id).join()
+            advanceUntilIdle()
+            assertEquals("qwen3.5-plus", g.settingsRepository.current().provider("q")?.model)
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
     fun `from the day on, the row says it was switched off`() = runTest {
         try {
             val g = graph()

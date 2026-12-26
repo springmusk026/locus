@@ -13,6 +13,8 @@
     <string name="workspace_files_share">Compartir</string>
     <string name="workspace_files_export">Exportar</string>
     <string name="workspace_files_copy_text">Copiar texto</string>
+    <string name="workspace_files_copied">Copiado</string>
+    <string name="workspace_files_copy_too_big">%1$s es demasiado grande para copiarlo. Compártelo o expórtalo.</string>
     <string name="workspace_files_delete">Eliminar</string>
     <string name="workspace_files_terminal">Terminal</string>
     <string name="workspace_files_browser">Navegador</string>

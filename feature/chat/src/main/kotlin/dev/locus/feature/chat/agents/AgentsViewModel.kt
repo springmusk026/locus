@@ -15,6 +15,7 @@ import dev.locus.core.data.acp.MachineAgent
 import dev.locus.core.data.acp.MachineAgents
 import dev.locus.core.data.repository.ProjectRepository
 import dev.locus.core.data.repository.SettingsRepository
+import dev.locus.core.model.AppLockStatus
 import dev.locus.core.model.CustomAgent
 import dev.locus.core.model.Project
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +57,8 @@ data class AgentChatRow(
     val machine: String?,
     val projectName: String?,
     val updatedAt: Long,
+    /** A locked chat this session hasn't unlocked: [title] is blank. */
+    val redacted: Boolean = false,
 )
 
 data class AgentsUiState(
@@ -88,14 +91,16 @@ class AgentsViewModel @Inject constructor(
     private val settings: SettingsRepository,
     /** Deletes a chat as the chat list does, with everything kept beside it, also when this screen closes meanwhile. */
     private val deletes: dev.locus.feature.chat.StagedChatDeletes,
+    /** Which chats are locked: their titles are left out (docs/design/app-lock.md, "Inside Locus"). Null in tests without it. */
+    private val appLock: dev.locus.core.data.lock.AppLock? = null,
 ) : ViewModel() {
     val state: StateFlow<AgentsUiState> = combine(
         combine(external.agents, external.statuses, combine(external.quotas.states, external.machines.states, ::Pair), ::Triple),
-        external.chats,
+        combine(external.chats, appLock?.status ?: kotlinx.coroutines.flow.flowOf(AppLockStatus()), ::Pair),
         projects.all,
         settings.settings,
         external.signedInAgents,
-    ) { (agents, statuses, known), chats, projectList, s, signedIn ->
+    ) { (agents, statuses, known), (chats, lock), projectList, s, signedIn ->
         val (quotas, machineStates) = known
         val scopes = listOf<String?>(null) + projectList.map { it.id }
         // Chats with an agent no longer listed (Gemini CLI) keep its name.
@@ -108,7 +113,9 @@ class AgentsViewModel @Inject constructor(
                 AgentRow(a, status, signedIn = status == AgentPhoneStatus.READY || (status == AgentPhoneStatus.RUNNING && a.id in signedIn))
             },
             chats = chats.map { c ->
-                AgentChatRow(c.id, c.title, c.agentId, names[c.agentId] ?: c.agentId, c.hostId?.let { hosts[it]?.alias.orEmpty() }, c.projectId?.let(projectNames::get), c.updatedAt)
+                // Until the lock's settings are read, every title stays out.
+                val redacted = lock?.redactInApp(c.id) != false
+                AgentChatRow(c.id, if (redacted) "" else c.title, c.agentId, names[c.agentId] ?: c.agentId, c.hostId?.let { hosts[it]?.alias.orEmpty() }, c.projectId?.let(projectNames::get), c.updatedAt, redacted)
             },
             projects = projectList,
             machines = s.projectRemotes.mapNotNull { (projectId, remote) ->
@@ -242,7 +249,7 @@ class AgentsViewModel @Inject constructor(
     fun showSessions(agentId: String, projectId: String?) {
         _sessions.value = Sessions(agentId, projectId, SessionsUi.Loading)
         viewModelScope.launch {
-            val cached = external.cachedSessions(agentId, projectId)
+            val cached = external.cachedSessions(agentId, projectId)?.let { external.withoutLockedTitles(it, agentId, null, appLock) }
             _sessions.update { now -> if (now?.agentId == agentId && now.projectId == projectId && now.ui == SessionsUi.Loading) now.copy(ui = SessionsUi.opening(cached)) else now }
             loadSessions(null)
         }
@@ -263,7 +270,7 @@ class AgentsViewModel @Inject constructor(
     private fun loadSessions(cursor: String?) {
         val asked = _sessions.value ?: return
         viewModelScope.launch {
-            val result = runCatching { external.previousSessions(asked.agentId, asked.projectId, cursor) }
+            val result = runCatching { external.withoutLockedTitles(external.previousSessions(asked.agentId, asked.projectId, cursor), asked.agentId, null, appLock) }
             result.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
             // An agent that won't start or can't list says why, with Retry; a list from last time stays, saying it's not new.
             // Closed, or opened again for another agent meanwhile: the answer is dropped.

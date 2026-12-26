@@ -22,7 +22,7 @@ class IntegrationKeyRemoveTest {
     fun `remove key asks first and removes only when confirmed`() {
         val saved = mutableListOf<String?>()
         val sheet = @androidx.compose.runtime.Composable {
-            PrivateComposable("dev.locus.feature.onboarding.SetupStepsKt", "IntegrationKeySheet", Integrations.ntfy, true, { key: String? -> saved += key }, {})
+            PrivateComposable("dev.locus.feature.onboarding.SetupStepsKt", "IntegrationKeySheet", Integrations.ntfy, true, { key: String?, _: (dev.locus.core.designsystem.UiText?) -> Unit -> saved += key }, {})
         }
         val asking = screenAfter(listOf(Step.Tap("Remove key"))) { sheet() }
         assertTrue(asking.shows("Remove the ntfy key?"), asking.texts.toString())

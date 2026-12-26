@@ -201,8 +201,8 @@ class Workspace(
      * it was, and the error is rethrown. A link ([entry]) is moved as a link.
      */
     fun trash(file: File, reason: TrashEntry.Reason): TrashEntry {
-        val id = newId()
-        val entryDir = File(trashDir, id).apply { mkdirs() }
+        val entryDir = newEntryDir()
+        val id = entryDir.name
         val entry = TrashEntry(id, storedEntry(file), reason, clock(), !FileTrees.isLink(file) && file.isDirectory)
         writeEntry(entryDir, entry)
         try {
@@ -214,7 +214,21 @@ class Workspace(
         return entry
     }
 
-    private fun newId() = TrashStore.newId(clock())
+    /** Names a new trash entry; a seam so tests can make two names equal. */
+    internal var newId: () -> String = { TrashStore.newId(clock()) }
+
+    /**
+     * Makes the folder of a new trash entry. Two items trashed in the same millisecond can draw the same name, so a
+     * name that is taken is left alone and another is drawn: an entry never lands in, or on, an earlier one.
+     */
+    private fun newEntryDir(): File {
+        trashDir.mkdirs()
+        while (true) {
+            val dir = File(trashDir, newId())
+            if (dir.mkdir()) return dir
+            if (!FileTrees.exists(dir)) throw java.io.IOException("Couldn't make a folder in the workspace trash.")
+        }
+    }
 
     /** Writes [entry] as [entryDir]'s `entry.json`; if that fails the whole entry folder goes and the error is rethrown. */
     private fun writeEntry(entryDir: File, entry: TrashEntry) {
@@ -233,8 +247,8 @@ class Workspace(
      * get that private file copied into the trash, where Restore puts it back in the workspace.
      */
     fun backup(file: File, reason: TrashEntry.Reason): TrashEntry {
-        val id = newId()
-        val entryDir = File(trashDir, id).apply { mkdirs() }
+        val entryDir = newEntryDir()
+        val id = entryDir.name
         val entry = TrashEntry(id, stored(file), reason, clock(), file.isDirectory)
         val payload = File(entryDir, PAYLOAD)
         runCatching { copyForBackup(file, payload) }.onFailure { FileTrees.delete(entryDir) }.getOrThrow()
@@ -309,8 +323,8 @@ class Workspace(
      * agent's [originalPath]) in the trash: [fill] writes it to the file it's given.
      */
     fun keep(originalPath: String, folderId: String, reason: TrashEntry.Reason, isDirectory: Boolean, fill: (File) -> Unit): TrashEntry {
-        val id = newId()
-        val entryDir = File(trashDir, id).apply { mkdirs() }
+        val entryDir = newEntryDir()
+        val id = entryDir.name
         try {
             fill(File(entryDir, PAYLOAD))
         } catch (e: Exception) {
@@ -332,6 +346,34 @@ class Workspace(
     }
 
     /**
+     * [storedItem] for undoing a change whose earlier version is [before] (its trash entry's id or snapshot reference;
+     * null: the change created the path). Throws when what's there can't be known: the storage didn't answer, or the
+     * record is of a connected folder that isn't connected (under that name) now. "Couldn't look" is never "nothing there".
+     */
+    fun itemToUndo(path: String, before: String?): StoredItem {
+        val item = storedItem(path)
+        val folder = connected?.storedTarget(path)?.folder?.id
+        val entry = before?.takeIf(SAFE_ID::matches)?.let { TrashStore.read(File(trashDir, it)) }
+        val moved = when {
+            entry != null -> entry.folderId != folder
+            // A command's snapshot is of the workspace.
+            before != null -> false
+            // Nothing says where a created path was: without such a folder in the workspace, it was in a connected one.
+            else -> folder == null && connected != null && !item.exists && ConnectedFiles.topOf(path)?.let { !File(canonicalBase, it).isDirectory } == true
+        }
+        if (moved) throw ToolException("'$path' was in a folder that isn't connected under that name now.")
+        item.requireSeen()
+        return item
+    }
+
+    /**
+     * Whether [path], as change records store it, now goes through a link in the workspace. Records name real files,
+     * so a link on the way was put there since, and what it leads to isn't the file the record is about.
+     */
+    fun leadsElsewhere(path: String): Boolean =
+        connected?.storedTarget(path) == null && stored(resolveStored(path)) != path.trim().removePrefix("/")
+
+    /**
      * Puts a trashed item back. If something now occupies its path, that is trashed first. An entry rebuilt
      * from a kept payload ([trashEntries]) goes back to `recovered/<id>`; [allowRecovered] false (undo, which
      * must put the file back where it was) refuses one instead.
@@ -345,13 +387,41 @@ class Workspace(
             FileTrees.delete(entryDir)
             return entry.originalPath
         }
-        val target = resolveStored(entry.originalPath)
-        if (target.exists()) trash(target, TrashEntry.Reason.MOVED_OVER)
-        target.parentFile?.mkdirs()
         val payload = File(entryDir, PAYLOAD)
-        if (!payload.renameTo(target)) FileTrees.copy(payload, target, overwrite = true)
+        replacing(entry.originalPath) { target ->
+            target.parentFile?.mkdirs()
+            if (!payload.renameTo(target)) FileTrees.copy(payload, target, overwrite = true)
+        }
         FileTrees.delete(entryDir)
         return entry.originalPath
+    }
+
+    /**
+     * Runs [place], which puts something at [storedPath]. What is there now goes to the trash first; if [place]
+     * fails it comes back from there, so a restore that fails leaves the path as it was. If that fails too, it stays
+     * in the trash and this throws [RestoreIncompleteException].
+     */
+    private fun replacing(storedPath: String, place: (File) -> Unit) {
+        val target = resolveStored(storedPath)
+        val displaced = if (FileTrees.exists(target)) trash(target, TrashEntry.Reason.MOVED_OVER) else null
+        try {
+            place(target)
+        } catch (e: Exception) {
+            throw if (runCatching { cameBack(storedPath, target, displaced) }.getOrDefault(false)) e else RestoreIncompleteException(storedPath, displaced != null, e)
+        }
+    }
+
+    /** Clears what a failed [replacing] left at [target] and brings [displaced] back; false when it couldn't. */
+    private fun cameBack(storedPath: String, target: File, displaced: TrashEntry?): Boolean {
+        // Only while the path still leads where it did: never through a link put there meanwhile.
+        if (runCatching { resolveStored(storedPath) }.getOrNull() != target) return displaced == null
+        FileTrees.delete(target)
+        if (displaced != null) {
+            val kept = File(trashDir, displaced.id)
+            TrashStore.move(File(kept, PAYLOAD), target)
+            FileTrees.delete(kept)
+        }
+        return FileTrees.exists(target) == (displaced != null)
     }
 
     private fun restorable(entryDir: File, allowRecovered: Boolean): TrashEntry {
@@ -369,10 +439,10 @@ class Workspace(
      * following a link ([NoFollowFiles]).
      */
     fun restoreCopy(originalPath: String, payload: File, mode: Int) {
-        val target = resolveStored(originalPath)
-        if (FileTrees.exists(target)) trash(target, TrashEntry.Reason.MOVED_OVER)
-        write(target) { out -> java.nio.file.Files.newInputStream(payload.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS).use { it.copyTo(out) } }
-        ShellSnapshots.setMode(target.toPath(), mode)
+        replacing(originalPath) { target ->
+            write(target) { out -> java.nio.file.Files.newInputStream(payload.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS).use { it.copyTo(out) } }
+            ShellSnapshots.setMode(target.toPath(), mode)
+        }
     }
 
     /**

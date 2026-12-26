@@ -9,6 +9,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -20,6 +21,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import dev.locus.core.data.acp.AcpElicitField
+import dev.locus.core.data.acp.AcpElicitOption
 import dev.locus.core.data.acp.AcpElicitProblem
 import dev.locus.core.designsystem.ChipFlow
 import dev.locus.core.designsystem.ChipVariant
@@ -31,6 +33,8 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.WrappingStatusLine
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.checkChoice
+import dev.locus.core.designsystem.radioChoice
 import dev.locus.feature.chat.R
 
 /* The question card's fields, one per kind (docs/design/external-agents.md, "Questions"). */
@@ -43,7 +47,7 @@ internal fun fieldLabel(field: AcpElicitField): String = if (field.required) fie
 private fun FieldLabel(field: AcpElicitField, onField: Boolean = false) {
     // A text field says the label itself ([TextInput]); the title above it is then not a stop of its own.
     Text(fieldLabel(field), if (onField) Modifier.clearAndSetSemantics {} else Modifier, style = LocusType.rowTitle)
-    field.description?.takeIf { it.isNotBlank() }?.let { SupportingText(it, maxLines = 4) }
+    field.description?.takeIf { it.isNotBlank() }?.let { SupportingText(it) }
 }
 
 @Composable
@@ -100,7 +104,7 @@ internal fun NumberInput(field: AcpElicitField.Number, value: String, problem: A
 @Composable
 private fun SecretInput(field: AcpElicitField.Text, value: String, problem: AcpElicitProblem?, onChange: (String) -> Unit) {
     Column {
-        field.description?.takeIf { it.isNotBlank() }?.let { SupportingText(it, maxLines = 4) }
+        field.description?.takeIf { it.isNotBlank() }?.let { SupportingText(it) }
         WrappingStatusLine(stringResource(R.string.external_question_secret), Tone.Caution, Modifier.padding(vertical = Spacing.xxs), maxLines = 4)
         PasswordField(
             value = value,
@@ -112,18 +116,35 @@ private fun SecretInput(field: AcpElicitField.Text, value: String, problem: AcpE
     }
 }
 
-/** One choice: chips, the picked one checked. Tapping it again clears an optional choice. */
+/**
+ * One choice: chips, the picked one checked; rows when the agent describes its options, so each can be read before
+ * picking. Tapping the picked one again clears an optional choice.
+ */
 @Composable
 internal fun ChoiceInput(field: AcpElicitField.Choice, value: String?, problem: AcpElicitProblem?, onChange: (String?) -> Unit) {
+    val pick = { o: AcpElicitOption -> onChange(if (o.value == value && !field.required) null else o.value) }
     Column {
         FieldLabel(field)
-        ChipFlow {
-            field.options.forEach { o ->
-                LocusChip(o.title, variant = ChipVariant.Filter, selected = o.value == value, onClick = { onChange(if (o.value == value && !field.required) null else o.value) })
+        if (field.options.any { !it.description.isNullOrBlank() }) {
+            field.options.forEach { o -> OptionRow(o, { RadioButton(selected = o.value == value, onClick = null) }, Modifier.radioChoice(o.value == value) { pick(o) }) }
+        } else {
+            ChipFlow {
+                field.options.forEach { o -> LocusChip(o.title, variant = ChipVariant.Filter, selected = o.value == value, maxLines = Int.MAX_VALUE, onClick = { pick(o) }) }
             }
         }
-        field.options.firstOrNull { it.value == value }?.description?.let { SupportingText(it, Modifier.padding(top = Spacing.xxs), maxLines = 3) }
         problem?.let { WrappingStatusLine(problemText(it, field), Tone.Critical, Modifier.padding(top = Spacing.xxs), maxLines = 3) }
+    }
+}
+
+/** An option as a row: its [control], its title and all of its description. [modifier] makes the whole row the control. */
+@Composable
+private fun OptionRow(option: AcpElicitOption, control: @Composable () -> Unit, modifier: Modifier = Modifier) {
+    Row(Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget).then(modifier).padding(vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+        control()
+        Column(Modifier.padding(start = Spacing.sm)) {
+            Text(option.title, style = LocusType.rowSupporting)
+            option.description?.takeIf { it.isNotBlank() }?.let { SupportingText(it) }
+        }
     }
 }
 
@@ -150,17 +171,7 @@ internal fun MultiInput(field: AcpElicitField.Multi, picked: List<String>, probl
     Column {
         FieldLabel(field)
         field.options.forEach { o ->
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)
-                    .toggleable(value = o.value in picked, role = Role.Checkbox) { on -> onChange(if (on) picked + o.value else picked - o.value) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(checked = o.value in picked, onCheckedChange = null)
-                Column(Modifier.padding(start = Spacing.sm)) {
-                    Text(o.title, style = LocusType.rowSupporting)
-                    o.description?.let { SupportingText(it, maxLines = 2) }
-                }
-            }
+            OptionRow(o, { Checkbox(checked = o.value in picked, onCheckedChange = null) }, Modifier.checkChoice(o.value in picked) { on -> onChange(if (on) picked + o.value else picked - o.value) })
         }
         problem?.let { WrappingStatusLine(problemText(it, field), Tone.Critical, maxLines = 3) }
     }

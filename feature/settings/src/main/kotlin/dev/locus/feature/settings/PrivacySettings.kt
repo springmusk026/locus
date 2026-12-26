@@ -220,6 +220,11 @@ private fun LazyListScope.agentsSection(map: PrivacyMap, nav: PrivacyNavigation)
             PrivacyRow(stringResource(R.string.settings_privacy_voice_title), stringResource(R.string.settings_privacy_voice_body), LocusIcons.Mic) {
                 nav.page(SettingsPage.Voice)
             }
+            GroupDivider(inset = Insets.iconRow)
+            // Lock Locus is there: with it on, a lock screen shows none of a notification.
+            PrivacyRow(stringResource(R.string.settings_privacy_notices_title), stringResource(R.string.settings_privacy_notices_body), LocusIcons.Chats) {
+                nav.page(SettingsPage.About)
+            }
             map.voice?.let { p ->
                 GroupDivider(inset = Insets.iconRow)
                 PrivacyRow(stringResource(R.string.settings_privacy_own_voice_title), stringResource(R.string.settings_privacy_own_voice_body, p.name, providerHost(p).orEmpty()), LocusIcons.Speaker) {

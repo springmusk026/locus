@@ -142,6 +142,27 @@ class ChangesFlowTest {
     }
 
     @Test
+    fun `an undo that can't put every file back says so, and tells the agent which went back`() = runTest {
+        val f = fixture()
+        val ws = f.graph.workspace
+        ws.resolve("notes.md").writeText("shopping:\nbuy milk\n")
+        f.graph.replies(*editingTurn(), Reply(ScriptedProvider.text("Okay.")))
+        f.vm.send("tidy my notes")
+        val s = f.vm.state { !it.run.running && it.items.filterIsInstance<ChatItem.Changes>().singleOrNull()?.files?.size == 2 && it.items.any { i -> i is ChatItem.Assistant } }
+        val link = ws.resolve("notes.md").toPath()
+        java.nio.file.Files.delete(link)
+        java.nio.file.Files.createSymbolicLink(link, java.nio.file.Path.of("nowhere"))
+
+        f.vm.undo(turnId = s.items.filterIsInstance<ChatItem.Changes>().single().turnId)
+        val problem = f.vm.undoProblems.first()
+        assertEquals(dev.locus.core.data.repository.UndoOutcome(restored = listOf("todo.md"), failed = listOf("notes.md")), problem)
+
+        f.vm.send("thanks")
+        f.vm.state { !it.run.running && it.items.count { i -> i is ChatItem.User } == 2 }
+        assertEquals("todo.md", ModeNote.undone(f.graph.conversations.history(f.chat).last { it.role == Role.USER }))
+    }
+
+    @Test
     fun `undo says when the file changed since, and still keeps the newer version in the trash`() = runTest {
         val f = fixture()
         val ws = f.graph.workspace

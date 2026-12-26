@@ -435,5 +435,7 @@
     <string name="tasks_retirement_default">This task uses the default model of %1$s. Switching changes that default, so new chats use %2$s too.</string>
     <!-- The same for a workflow task in a project that sets its own model; %1$s is the project's name, %2$s the replacement model. -->
     <string name="tasks_retirement_project">This task runs in the project %1$s and uses its model. Switching changes the project\'s model, so its new chats use %2$s too.</string>
+    <string name="tasks_retirement_choose_default">This task uses the default model of %1$s. You can change it in Settings → Models.</string>
+    <string name="tasks_retirement_choose_project">This task runs in the project %1$s and uses its model. You can change it by editing the project.</string>
     <string name="tasks_failure_switch_model">Couldn\'t switch the model.</string>
 </resources>

@@ -274,11 +274,16 @@ class LibraryRepository @Inject constructor(
         input.use { SkillImport.readZip(it, name.take(200)) }
     }
 
-    fun skillClash(name: String): SkillClash = when {
-        home.hasSkill(name) -> SkillClash.Active
-        home.hasSkillDraft(name) -> SkillClash.Draft
-        else -> SkillClash.None
+    suspend fun skillClash(name: String): SkillClash = withContext(ioDispatcher) {
+        when {
+            home.hasSkill(name) -> SkillClash.Active
+            home.hasSkillDraft(name) -> SkillClash.Draft
+            else -> SkillClash.None
+        }
     }
+
+    /** The names that are taken: every active skill and draft. */
+    suspend fun skillNames(): Set<String> = withContext(ioDispatcher) { (home.skills() + home.skillDrafts()).mapTo(HashSet()) { it.name } }
 
     /** Saves a checked import as a draft named [name]. It stays inactive until the user approves it. */
     suspend fun saveImportedSkill(bundle: SkillBundle, name: String) = io { home.draftImportedSkill(bundle, name) }

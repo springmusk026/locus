@@ -11,7 +11,7 @@ data class LlmErrorText(
     val kind: Kind,
     val values: List<String> = emptyList(),
     val resetsAt: Long? = null,
-    /** For [Kind.MODEL_SWITCHED_OFF] and [Kind.MODEL_PLANNED_OFF]: the retirement day (ISO `2027-01-14`), which screens write in the user's format. */
+    /** For [Kind.MODEL_SWITCHED_OFF], [Kind.MODEL_PLANNED_OFF_DAY] and [Kind.MODEL_PLANNED_OFF]: the retirement day (ISO `2027-01-14`), which screens write in the user's format. */
     val day: String? = null,
 ) {
 
@@ -119,10 +119,13 @@ data class LlmErrorText(
         /** The model's label: its reply reached the output limit before any answer. */
         OUTPUT_LIMIT_NO_ANSWER,
 
-        /** Maker, model, replacement, with [day]: the maker switched the model off on that day, and the request found no model (#781). */
+        /** Maker, model, replacement (left out when there is none), with [day]: the maker switched the model off on that day, and the request found no model (#781). */
         MODEL_SWITCHED_OFF,
 
-        /** Maker, model, replacement, with [day]: the maker planned to switch it off by the end of that month, and the request found no model. */
+        /** The same for a maker that planned to switch it off on that day, but said the day may change (#973). */
+        MODEL_PLANNED_OFF_DAY,
+
+        /** The same for a maker that planned to switch it off by the end of that month, and the request found no model. */
         MODEL_PLANNED_OFF,
 
         /** The model id: its tool call never fit the tool's strict schema (`schema_enforcement_failed`), also when asked again. */
@@ -219,7 +222,7 @@ data class LlmErrorText(
         Kind.REASONING_ONLY -> "${v[0]} returned only its reasoning, no answer. Locus asked once more and got the same. Try again, or pick another model."
         Kind.EMPTY_REPLY -> "${v[0]} returned an empty reply. Locus asked once more and got the same. Try again, or pick another model."
         Kind.OUTPUT_LIMIT_NO_ANSWER -> "${v[0]} reached its output limit before it gave an answer, most likely while reasoning. Lower the reasoning effort, or pick another model."
-        Kind.MODEL_SWITCHED_OFF, Kind.MODEL_PLANNED_OFF -> retired(kind, v, day)
+        Kind.MODEL_SWITCHED_OFF, Kind.MODEL_PLANNED_OFF_DAY, Kind.MODEL_PLANNED_OFF -> retired(kind, v, day)
         Kind.SCHEMA_FAILED, Kind.UNKNOWN_STOP, Kind.DATA_RETENTION, Kind.BEDROCK_PROFILE_NEEDED, Kind.BEDROCK_DATA_RETENTION, Kind.VERTEX_DATA_SHARING -> anthropic(kind, v)
         Kind.FIELD_REFUSED, Kind.FIELD_NO_VALUE, Kind.FIELD_OWNED -> addedField(kind, v)
         Kind.IMPORTED_MODEL_DELETED, Kind.MODEL_BEING_DELETED, Kind.MODEL_TOO_LARGE -> onDevice(kind, v)
@@ -284,15 +287,18 @@ data class LlmErrorText(
             runCatching { java.time.LocalDate.parse(d).format(java.time.format.DateTimeFormatter.ofPattern(pattern, java.util.Locale.ENGLISH)) }.getOrNull()
         }
 
-        fun retired(kind: Kind, v: List<String>, day: String?) =
-            if (kind == Kind.MODEL_PLANNED_OFF) plannedOff(v[0], v[1], v[2], day) else switchedOff(v[0], v[1], v[2], day)
+        fun retired(kind: Kind, v: List<String>, day: String?): String {
+            val what = when (kind) {
+                Kind.MODEL_PLANNED_OFF -> "${v[0]} planned to switch off ${v[1]}${englishDay(day, "MMMM yyyy")?.let { " by the end of $it" }.orEmpty()}, $NOT_FOUND_NOW"
+                Kind.MODEL_PLANNED_OFF_DAY -> "${v[0]} planned to switch off ${v[1]}${onDay(day)}, $NOT_FOUND_NOW"
+                else -> "${v[0]} switched off ${v[1]}${onDay(day)}."
+            }
+            return what + (v.getOrNull(2)?.let { " Its replacement is $it." } ?: " Choose another model.")
+        }
 
-        fun switchedOff(maker: String, model: String, replacement: String, day: String?) =
-            "$maker switched off $model${englishDay(day, "d MMMM yyyy")?.let { " on $it" }.orEmpty()}. Its replacement is $replacement."
+        private const val NOT_FOUND_NOW = "and it now says the model can't be found."
 
-        fun plannedOff(maker: String, model: String, replacement: String, day: String?) =
-            "$maker planned to switch off $model${englishDay(day, "MMMM yyyy")?.let { " by the end of $it" }.orEmpty()}, " +
-                "and it now says the model can't be found. Its replacement is $replacement."
+        private fun onDay(day: String?): String = englishDay(day, "d MMMM yyyy")?.let { " on $it" }.orEmpty()
 
         fun unsupported(param: String?, message: String?) =
             "ChatGPT's plan doesn't support part of this request${param?.let { " ($it)" }.orEmpty()}: ${message.orEmpty()}".trimEnd(':', ' ')

@@ -54,7 +54,7 @@ class SyncRules(ignoreFile: String? = null) {
         private val SECRET_NAMES = setOf(
             ".netrc", "_netrc", ".npmrc", ".pypirc", ".git-credentials", ".pgpass", ".htpasswd",
             "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "id_ecdsa_sk", "id_ed25519_sk",
-            "credentials", "credentials.json", "secrets.json", "secrets.yaml", "secrets.yml", "secrets.toml",
+            "credentials", "credentials.json", ".credentials.json", "oauth_creds.json", "secrets.json", "secrets.yaml", "secrets.yml", "secrets.toml",
             "local.properties", "keystore.properties", "service-account.json",
         )
         private val SECRET_EXTENSIONS = setOf("pem", "key", "p12", "pfx", "jks", "keystore", "kdbx", "tfvars", "ovpn", "asc")

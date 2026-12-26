@@ -89,7 +89,7 @@ class LoadingStatesTest {
     @Test
     fun `saved logins shows a spinner while the vault is read, then the list`() {
         var state by mutableStateOf(SavedLoginsState())
-        show { SavedLoginsSettings(state, onBack = {}, onSave = { _, _ -> }, onDelete = {}) }
+        show { SavedLoginsSettings(state, onBack = {}, onSave = { _, _ -> }, onDelete = { _, _ -> }) }
         waitPastDelay()
         assertEquals(1, spinnerCount(), compose.onRoot().printToString())
         compose.onAllNodesWithText(context.getString(R.string.settings_logins_section)).assertCountEquals(0)
@@ -119,7 +119,7 @@ class LoadingStatesTest {
         var state by mutableStateOf(SettingsUiState())
         show {
             ModelsSettings(
-                state, onBack = {}, onSaveProvider = { _, _, _, _ -> }, onDeleteProvider = {}, onSetDefault = {},
+                state, onBack = {}, onSaveProvider = { _, _, _, _, _ -> }, onDeleteProvider = {}, onSetDefault = {},
                 onModelAction = { _, _ -> }, onListModels = { _, _, _ -> },
             )
         }

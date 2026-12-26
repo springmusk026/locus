@@ -126,7 +126,6 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/automation_label"
-            android:noHistory="true"
             android:taskAffinity=""
             android:theme="@style/Theme.Locus.Translucent">
             <intent-filter>

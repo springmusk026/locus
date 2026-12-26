@@ -169,6 +169,7 @@ internal fun rewindFileLine(resources: Resources, file: RewindFile): String = re
     when (file.state) {
         RewindFile.State.CHANGED_SINCE -> R.string.chat_rewind_file_changed_since
         RewindFile.State.GONE -> R.string.chat_rewind_file_gone
+        RewindFile.State.BLOCKED -> R.string.chat_rewind_file_blocked
         RewindFile.State.RESTORE -> when (file.kind) {
             TrackedChange.Kind.CREATED -> R.string.chat_rewind_file_created
             TrackedChange.Kind.DELETED -> R.string.chat_rewind_file_deleted
@@ -208,7 +209,7 @@ internal fun RewindSheet(preview: RewindPreview, onConfirm: () -> Unit, onDismis
     val resources = LocalResources.current
     val restore = preview.files.filter { it.state == RewindFile.State.RESTORE }
     val changedSince = preview.files.filter { it.state == RewindFile.State.CHANGED_SINCE }
-    val gone = preview.files.filter { it.state == RewindFile.State.GONE }
+    val gone = preview.files.filter { it.state == RewindFile.State.GONE || it.state == RewindFile.State.BLOCKED }
     LocusSheet(
         title = stringResource(R.string.chat_rewind_title),
         action = stringResource(R.string.chat_rewind_action),

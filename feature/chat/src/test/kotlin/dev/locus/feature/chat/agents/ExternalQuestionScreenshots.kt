@@ -28,6 +28,7 @@ import dev.locus.core.data.acp.ExternalWhere
 import dev.locus.core.data.agent.WaitingKind
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.screenshot.ScreenshotTest
+import dev.locus.core.screenshot.Step
 import dev.locus.feature.chat.WaitingBannerState
 import dev.locus.feature.chat.WaitingEntry
 import androidx.test.core.app.ApplicationProvider
@@ -66,6 +67,36 @@ class ExternalQuestionScreenshots : ScreenshotTest() {
                 ),
                 AcpElicitField.Text("question_0_custom", "Something else", maxLength = 200),
             ),
+        )
+    }
+
+    /** Fifteen lines (#976): short with Show all, whole and scrolling, and the card closed to its first line. */
+    @Test
+    fun long() = snap("external-question-long", heightDp = 1500) { LongCards() }
+
+    @Test
+    fun longShown() = snapAfter("external-question-long-shown", listOf(Step.Tap("Show all", 0), Step.Tap("Show all", 0)), heightDp = 1500) { LongCards() }
+
+    @Test
+    fun collapsed() = snapAfter("external-question-collapsed", listOf(Step.Tap("Collapse question", 0), Step.Tap("Collapse question", 0)), heightDp = 600) { LongCards() }
+
+    @Composable
+    private fun LongCards() = OnBackground {
+        val plan = "Before I change the schema, please check this plan:\n" + (1..14).joinToString("\n") { "$it. Move table $it of the garden app and check its rows" }
+        dev.locus.core.ui.QuestionCard(
+            dev.locus.core.agent.tools.UserQuestion("c", "q", plan, options = listOf("Go on", "Keep the old tables until every end-to-end test passes on the new ones, then drop them")),
+            onAnswer = { _, _ -> },
+            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+        )
+        ExternalQuestionCard(
+            form(
+                plan,
+                AcpElicitField.Choice(
+                    "db", "Database",
+                    options = listOf(AcpElicitOption("pg", "PostgreSQL", "Relational, runs as a server beside the app, and needs a backup of its own"), AcpElicitOption("sqlite", "SQLite", "One file in the project"), AcpElicitOption("none", "Keep the JSON files")),
+                ),
+            ),
+            claude.name, ExternalQuestionActions(),
         )
     }
 

@@ -167,6 +167,7 @@ private val APPROVAL_RES: Map<ApprovalPhrase, Int> = mapOf(
     ApprovalPhrase.REASON_TAINT_UNREADABLE_COMMAND to R.string.designsystem_approval_reason_taint_unreadable_command,
     ApprovalPhrase.REASON_NETWORK_URL to R.string.designsystem_approval_reason_network_url,
     ApprovalPhrase.REASON_NETWORK_INLINE to R.string.designsystem_approval_reason_network_inline,
+    ApprovalPhrase.REASON_NETWORK_SERVER to R.string.designsystem_approval_reason_network_server,
     ApprovalPhrase.REASON_TYPING_PRIVATE to R.string.designsystem_approval_reason_typing_private,
     ApprovalPhrase.REASON_CONNECTOR_DESTRUCTIVE to R.string.designsystem_approval_reason_connector_destructive,
     ApprovalPhrase.REASON_CONNECTOR_OUTWARD to R.string.designsystem_approval_reason_connector_outward,

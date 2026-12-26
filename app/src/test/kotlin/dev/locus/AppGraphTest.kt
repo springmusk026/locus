@@ -110,6 +110,72 @@ class AppGraphTest {
         }
     }
 
+    /** The status and error of each result sent for [request], a START_CHAT from an app Android doesn't name. */
+    private fun automationResults(request: (org.robolectric.android.controller.ActivityController<AutomationActivity>) -> Unit): List<Pair<String?, String?>> {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val seen = mutableListOf<Pair<String?, String?>>()
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context, intent: Intent) {
+                seen += intent.getStringExtra(AutomationContract.EXTRA_STATUS) to intent.getStringExtra(AutomationContract.EXTRA_REQUEST_ID)
+            }
+        }
+        androidx.core.content.ContextCompat.registerReceiver(app, receiver, android.content.IntentFilter("test.RESULT"), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+        val result = android.app.PendingIntent.getBroadcast(app, 0, Intent("test.RESULT").setPackage(app.packageName), android.app.PendingIntent.FLAG_MUTABLE)
+        val intent = Intent(AutomationContract.ACTION_START_CHAT).putExtra(AutomationContract.EXTRA_PROMPT, "Hello")
+            .putExtra(AutomationContract.EXTRA_REQUEST_ID, "r1").putExtra(AutomationContract.EXTRA_RESULT_INTENT, result)
+        try {
+            request(Robolectric.buildActivity(AutomationActivity::class.java, intent))
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        } finally {
+            app.unregisterReceiver(receiver)
+        }
+        return seen
+    }
+
+    /** Waits (in real time: the settings are read on another thread) until [ok]. */
+    private fun until(ok: () -> Boolean) {
+        val end = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(20)
+        while (!ok() && System.nanoTime() < end) org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(10))
+        assertTrue(ok())
+    }
+
+    private fun AutomationActivity.shown() = androidx.lifecycle.ViewModelProvider(this)[AutomationViewModel::class.java].prompt
+
+    @Test
+    fun `an automation request's sheet stays through a rotation, and leaving it answers refused once`() {
+        val results = automationResults { controller ->
+            controller.setup()
+            until { controller.get().shown() != null }
+            controller.recreate()
+            assertFalse(controller.get().isFinishing)
+            assertEquals("Hello", (controller.get().shown()?.request as dev.locus.core.data.automation.AutomationRequest.StartChat).prompt)
+            controller.pause().stop()
+            assertTrue(controller.get().isFinishing, "Home ends the request")
+            controller.destroy()
+        }
+        assertEquals(listOf<Pair<String?, String?>>("refused" to "r1"), results)
+    }
+
+    @Test
+    fun `a refused automation request is answered once`() {
+        val results = automationResults { controller ->
+            controller.setup()
+            until { controller.get().shown() != null }
+            androidx.lifecycle.ViewModelProvider(controller.get())[AutomationViewModel::class.java].decline()
+            until { controller.get().isFinishing }
+            controller.pause().stop().destroy()
+        }
+        assertEquals(listOf<Pair<String?, String?>>("refused" to "r1"), results)
+    }
+
+    @Test
+    fun `everything another app sent is on the automation sheet`() {
+        val long = "x".repeat(4_000)
+        val workflow = dev.locus.core.data.automation.AutomationRequest.RunWorkflow("w", mapOf("a" to long, "b" to "short"), null)
+        assertEquals(listOf<Pair<String?, String>>("a" to long, "b" to "short"), requestTexts(workflow))
+        assertEquals(listOf<Pair<String?, String>>(null to long), requestTexts(dev.locus.core.data.automation.AutomationRequest.Event("e", long, null)))
+    }
+
     @Test
     fun `only the Play build has store updates`() {
         // Unit tests run the GitHub build's graph: no :store:play module, so nothing binds StoreUpdates

@@ -167,6 +167,7 @@ internal fun SubagentRow(item: ChatItem.ToolCall) {
             if (partial) append(" · " + partialReason(stop).asString())
             when {
                 running && helper.waitingApproval -> append(" · " + stringResource(R.string.chat_helper_waiting_approval))
+                running && helper.waitingNetwork -> append(" · " + stringResource(R.string.chat_helper_waiting_network))
                 running && helper.currentTool != null -> append(" · ${localizedToolActivity(helper.currentTool.orEmpty()).lowercase()}")
                 running && helper.background -> append(" · " + stringResource(R.string.chat_helper_background))
             }

@@ -437,14 +437,18 @@ internal class KeptWire(
         if (read >= size) how.complete(end)
     }
 
-    /** The script's own lines on stderr; everything else there is the agent's. */
+    /** The script's own lines on stderr; everything else there is the agent's, also what stands before one when the agent ended no line. */
     private suspend fun control(stderr: ReceiveChannel<ByteArray>) {
         val own = KeptScripts.SAYS + ledger.run + " "
         val assembler = LineAssembler()
         val said = ArrayList<String>()
         for (chunk in stderr) {
             assembler.feed(chunk) { said += it }
-            for (line in said) if (line.startsWith(own)) heard(line.removePrefix(own).trim().split(' ')) else tail.append(line + "\n")
+            for (line in said) {
+                val at = line.indexOf(own)
+                if (at != 0) tail.append((if (at < 0) line else line.substring(0, at)) + "\n")
+                if (at >= 0) heard(line.substring(at + own.length).trim().split(' '))
+            }
             said.clear()
         }
         assembler.finish { tail.append(it) }

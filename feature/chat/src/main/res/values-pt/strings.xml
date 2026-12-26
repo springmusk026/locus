@@ -53,10 +53,11 @@
     <string name="chat_error_reasoning_only">%1$s retornou só o raciocínio, sem resposta. O Locus pediu mais uma vez e recebeu o mesmo. Tente de novo ou escolha outro modelo.</string>
     <string name="chat_error_empty_reply">%1$s retornou uma resposta vazia. O Locus pediu mais uma vez e recebeu o mesmo. Tente de novo ou escolha outro modelo.</string>
     <string name="chat_error_output_limit_no_answer">%1$s atingiu o limite de saída antes de dar uma resposta, provavelmente enquanto raciocinava. Reduza o esforço de raciocínio ou escolha outro modelo.</string>
-    <string name="chat_error_model_switched_off">A %1$s desativou o %2$s em %3$s. O substituto é o %4$s.</string>
-    <string name="chat_error_model_switched_off_no_day">A %1$s desativou o %2$s. O substituto é o %3$s.</string>
-    <string name="chat_error_model_planned_off">A %1$s planejava desativar o %2$s até o fim de %3$s, e agora diz que o modelo não foi encontrado. O substituto é o %4$s.</string>
-    <string name="chat_error_model_planned_off_no_day">A %1$s planejava desativar o %2$s, e agora diz que o modelo não foi encontrado. O substituto é o %3$s.</string>
+    <string name="chat_error_model_switched_off">A %1$s desativou o %2$s em %3$s.</string>
+    <string name="chat_error_model_switched_off_no_day">A %1$s desativou o %2$s.</string>
+    <string name="chat_error_model_planned_off">A %1$s planejava desativar o %2$s até o fim de %3$s, e agora diz que o modelo não foi encontrado.</string>
+    <string name="chat_error_model_planned_off_day">A %1$s planejava desativar o %2$s em %3$s, e agora diz que o modelo não foi encontrado.</string>
+    <string name="chat_error_model_planned_off_no_day">A %1$s planejava desativar o %2$s, e agora diz que o modelo não foi encontrado.</string>
     <string name="chat_error_schema_failed">%1$s não conseguiu escrever uma chamada de ferramenta que siga o formato da ferramenta, e tentar de novo não adiantou. Nada dessa resposta foi executado. Tente de novo, reformule o pedido ou escolha outro modelo.</string>
     <string name="chat_error_unknown_stop">%1$s terminou a resposta de um jeito que o Locus não conhece (%2$s), então as chamadas de ferramenta dela não foram executadas. Tente de novo ou escolha outro modelo.</string>
     <string name="chat_error_data_retention">%1$s só funciona com a retenção de dados de 30 dias, e ela está desativada na organização ou no workspace desta chave de API. Ative-a no Claude Console, em Data retention, use uma chave de um workspace que a tenha ou mude para o Claude Opus 5.5, que não precisa dela.</string>
@@ -89,6 +90,7 @@
     <string name="chat_run_compact_now_failed">Não foi possível resumir o chat: %1$s</string>
     <string name="chat_run_retrying_busy">Provedor ocupado, tentando de novo (%1$d)…</string>
     <string name="chat_run_retrying_dropped">A conexão caiu, tentando de novo (%1$d)…</string>
+    <string name="chat_run_waiting_network">Aguardando conexão…</string>
     <string name="chat_run_retrying_busy_wait">Provedor ocupado, tentando de novo em %1$d s (%2$d)…</string>
     <string name="chat_run_retrying_dropped_wait">A conexão caiu, tentando de novo em %1$d s (%2$d)…</string>
     <string name="chat_run_fell_back">%1$s não conseguiu responder, mudando para %2$s…</string>
@@ -325,6 +327,20 @@
     <string name="chat_changes_you_undid">Você desfez esta alteração.</string>
     <string name="chat_changes_cannot_undo">A versão anterior não está mais na lixeira do espaço de trabalho, então não dá para desfazer.</string>
     <string name="chat_changes_cannot_undo_snapshot">A versão anterior estava em um snapshot de comando que não é mais mantido, então não dá para desfazer.</string>
+    <string name="chat_changes_cannot_undo_untracked">O Locus não rastreia mais esta alteração, então não dá para desfazê-la.</string>
+    <string name="chat_changes_cannot_undo_nothing_left">Não há mais nada para desfazer aqui.</string>
+    <string name="chat_changes_cannot_undo_unreadable">O que está neste caminho agora não pode ser lido, ou o caminho agora é um link. O Locus deixa como está.</string>
+    <string name="chat_changes_undo_failed">Não foi possível desfazer e nada foi restaurado. Tente de novo.</string>
+    <plurals name="chat_changes_undo_left">
+        <item quantity="one">%1$d alteração não pôde ser desfeita e continua valendo.</item>
+        <item quantity="many">%1$d alterações não puderam ser desfeitas e continuam valendo.</item>
+        <item quantity="other">%1$d alterações não puderam ser desfeitas e continuam valendo.</item>
+    </plurals>
+    <plurals name="chat_changes_undo_incomplete">
+        <item quantity="one">%1$d arquivo não foi restaurado por inteiro e pode estar faltando ou cortado. Procure as versões dele na lixeira do espaço de trabalho.</item>
+        <item quantity="many">%1$d arquivos não foram restaurados por inteiro e podem estar faltando ou cortados. Procure as versões deles na lixeira do espaço de trabalho.</item>
+        <item quantity="other">%1$d arquivos não foram restaurados por inteiro e podem estar faltando ou cortados. Procure as versões deles na lixeira do espaço de trabalho.</item>
+    </plurals>
     <string name="chat_changes_by_command">Por um comando</string>
     <string name="chat_changes_edit_label_command">Alterado por um comando</string>
     <string name="chat_changes_untracked_title">Alterações de comandos não rastreadas</string>
@@ -1312,6 +1328,7 @@
     <string name="chat_helper_tokens">%1$s tokens</string>
     <string name="chat_helper_note_queued">sua nota está na fila: enviada quando o passo atual terminar</string>
     <string name="chat_helper_waiting_approval">aguardando sua aprovação</string>
+    <string name="chat_helper_waiting_network">aguardando conexão</string>
     <string name="chat_helper_background">em segundo plano</string>
     <string name="chat_helper_reason_timeout">tempo esgotado</string>
     <string name="chat_helper_reason_cancelled">parado</string>
@@ -1677,6 +1694,7 @@
     <string name="chat_rewind_file_deleted">Excluído depois deste ponto: volta</string>
     <string name="chat_rewind_file_changed_since">Alterado desde então: fica como está</string>
     <string name="chat_rewind_file_gone">A versão anterior não está mais na lixeira</string>
+    <string name="chat_rewind_file_blocked">Não pode ser lido ou agora é um link: fica como está</string>
     <string name="chat_rewind_trash_note">O que está lá agora vai primeiro para a lixeira do espaço de trabalho, então nada se perde.</string>
     <string name="chat_rewind_changed_since_title">Alterado fora do Locus desde então</string>
     <string name="chat_rewind_gone_title">Não dá para restaurar</string>
@@ -3046,6 +3064,7 @@
     <string name="external_notice_kept_disk">O agente foi parado: a saída dele ocupou espaço demais no computador</string>
     <string name="agent_voice_ssh_away">Não foi possível acessar o computador de %1$s. Ele pode ainda estar trabalhando lá. Reconecte para tentar de novo.</string>
     <string name="chat_own_voice_failed">%1$s Usando a voz do celular.</string>
+    <string name="chat_own_voice_retired">O provedor desativou o modelo de voz que você usava. Usando a voz do celular. Você pode mudar isso em Configurações → Voz.</string>
     <string name="continue_on_title">Continuar em…</string>
     <string name="continue_on_next">Avançar</string>
     <string name="continue_on_here">O chat está aqui agora. Escolha outro lugar.</string>
