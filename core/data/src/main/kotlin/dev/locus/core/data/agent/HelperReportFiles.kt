@@ -1,10 +1,12 @@
 package dev.locus.core.data.agent
 
+import dev.locus.core.data.repository.deleteSaved
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import kotlin.time.Duration.Companion.days
 
 /**
  * A finished background helper's report nobody has collected yet, as saved (#857): whose it is ([agentId], [chatId],
@@ -27,7 +29,8 @@ internal data class SavedHelperReport(
 /**
  * One small JSON file per helper in no-backup storage (`helper-reports/<agentId>.json`), written atomically as
  * [ParkedRuns] writes parked approvals: a temp file, synced, renamed over the old one. No database change, and never
- * in a backup. A file whose content makes no sense is set aside as `.corrupt`, never deleted.
+ * in a backup. A file whose content makes no sense is set aside as `.corrupt`; it can't say whose it is, so it goes with
+ * its helper's report when that is deleted, or a week later ([sweep]).
  */
 internal class HelperReportFiles(
     private val dir: File,
@@ -40,6 +43,7 @@ internal class HelperReportFiles(
     @Volatile private var failing = false
 
     /** Saves [record], replacing its helper's earlier one; false when it couldn't be (reported once per streak). */
+    @Synchronized
     fun write(record: SavedHelperReport): Boolean {
         val file = fileOf(record.agentId) ?: return false
         return try {
@@ -76,19 +80,30 @@ internal class HelperReportFiles(
                 ?.takeIf { it.agentId == file.name.removeSuffix(SUFFIX) }
         }
 
-    /** False when the report is still there. */
-    fun delete(agentId: String): Boolean = fileOf(agentId)?.let { it.delete() || !it.exists() } != false
+    /** Deletes the report with the temporary or set-aside copy beside it; false when one is still there. */
+    @Synchronized
+    fun delete(agentId: String): Boolean = !SAFE_ID.matches(agentId) || dir.deleteSaved(agentId, SUFFIX)
+
+    /** At start-up: deletes what no report leads to any more, set-aside files and those of a write that was cut off, once older than [KEEP_LEFT_MS]. */
+    @Synchronized
+    fun sweep(now: Long = System.currentTimeMillis()) {
+        dir.listFiles { f -> f.isFile && LEFT_OVER.any(f.name::endsWith) && now - f.lastModified() > KEEP_LEFT_MS }.orEmpty().forEach { it.delete() }
+    }
 
     private fun fileOf(agentId: String): File? = if (SAFE_ID.matches(agentId)) File(dir, agentId + SUFFIX) else null
 
     private fun setAside(file: File, cause: Throwable) {
         val kept = File(file.parentFile, file.name + ".corrupt")
         val moved = runCatching { file.renameTo(kept) }.getOrDefault(false)
+        // Its week starts now, not when the report was written.
+        if (moved) kept.setLastModified(System.currentTimeMillis())
         report("A helper's report couldn't be read", "${file.name} ${if (moved) "kept as ${kept.name}" else "left in place"}: ${cause.javaClass.simpleName}: ${cause.message}")
     }
 
     private companion object {
         const val SUFFIX = ".json"
+        val LEFT_OVER = listOf("$SUFFIX.tmp", "$SUFFIX.corrupt")
+        val KEEP_LEFT_MS = 7.days.inWholeMilliseconds
         val SAFE_ID = Regex("[A-Za-z0-9_-]{1,100}")
     }
 }

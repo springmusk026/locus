@@ -3,6 +3,8 @@ package dev.locus.core.data.agent
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.Role
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import org.junit.After
 import org.junit.Test
 import java.io.File
@@ -47,5 +49,48 @@ class HelperReportsTest {
         val r = reports()
         r.storedIn(result("s9", report))
         assertFalse(File(dir, "agent-1.json").exists())
+    }
+
+    private fun left(name: String, age: Duration = Duration.ZERO) = File(dir, name).apply {
+        writeText("{")
+        setLastModified(System.currentTimeMillis() - age.inWholeMilliseconds)
+    }
+
+    @Test
+    fun `a deleted chat's report takes its temporary and set-aside copies with it`() {
+        reports()
+        left("agent-1.json.tmp")
+        left("agent-1.json.corrupt")
+        val other = left("agent-2.json.corrupt")
+
+        // A new process, which hasn't read the reports back yet.
+        assertTrue(HelperReports(HelperReportFiles(dir)).forget(listOf("chat")))
+        assertEquals(listOf(other), dir.listFiles().orEmpty().toList())
+    }
+
+    @Test
+    fun `a copy that can't be deleted is said`() {
+        val r = reports()
+        // A folder with something in it, which File.delete refuses.
+        File(dir, "agent-1.json.tmp/x").mkdirs()
+        assertFalse(r.forget(listOf("chat")))
+        assertFalse(File(dir, "agent-1.json").exists())
+    }
+
+    @Test
+    fun `at start, copies no report leads to go once a week old, and a report set aside now keeps its week`() {
+        reports()
+        left("agent-2.json.tmp", 8.days)
+        left("agent-3.json.corrupt", 8.days)
+        left("agent-4.json.tmp", 6.days)
+        left("agent-5.json.corrupt", 6.days)
+        // Written long ago, and found broken by this start.
+        left("agent-6.json", 30.days)
+
+        val started = HelperReports(HelperReportFiles(dir))
+        assertEquals(listOf("agent-1"), started.load().map { it.agentId })
+        started.load()
+        val kept = setOf("agent-1.json", "agent-4.json.tmp", "agent-5.json.corrupt", "agent-6.json.corrupt")
+        assertEquals(kept, dir.list().orEmpty().toSet())
     }
 }
