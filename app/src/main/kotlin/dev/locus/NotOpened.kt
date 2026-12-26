@@ -2,7 +2,6 @@ package dev.locus
 
 import androidx.annotation.StringRes
 import dev.locus.core.data.repository.ChatDrafts
-import dev.locus.core.data.repository.joinedDraft
 import dev.locus.core.designsystem.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,14 +34,12 @@ class NotOpened {
 }
 
 /**
- * Puts [draft] in [chatId]'s box after what the user left there unsent, and gives the whole text. It's saved at once, so
- * another share handled before the chat shows goes after this one. A box that ends with it already gets nothing more: Locus was
- * stopped after saving it, before the share was marked as done, and the share is handled again.
+ * Puts [draft] in [chatId]'s box after what the user left there unsent, whether that chat is open or not ([ChatDrafts.add]).
+ * It's saved at once, so another share handled before the chat shows goes after this one. A box that ends with it already
+ * gets nothing more: Locus was stopped after saving it, before the share was marked as done, and the share is handled again.
  */
-internal fun ChatDrafts.append(chatId: String, draft: String): String {
+internal fun ChatDrafts.addOnce(chatId: String, draft: String) {
     val waiting = get(chatId)?.trimEnd()
     val again = waiting != null && (waiting == draft.trimEnd() || waiting.endsWith("\n\n" + draft.trimEnd()))
-    val all = if (again) waiting else joinedDraft(waiting, draft)
-    set(chatId, all)
-    return all
+    if (!again) add(chatId, draft)
 }

@@ -277,6 +277,7 @@ internal fun rememberComposerPrompts(viewModel: ComposerPromptsViewModel): Compo
             onStarters = viewModel::openStarters,
         )
         is PromptSheet.Form -> PromptFormSheet(
+            id = s.prompt.id,
             name = s.prompt.name,
             fields = s.fields,
             askClipboard = s.askClipboard,

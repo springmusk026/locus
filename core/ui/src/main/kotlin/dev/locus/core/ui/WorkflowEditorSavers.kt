@@ -1,6 +1,9 @@
 package dev.locus.core.ui
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.toMutableStateList
@@ -39,6 +42,14 @@ internal val ValuesSaver: Saver<SnapshotStateMap<String, String>, String> = Save
 )
 
 internal fun Map<String, String>.toStateMap(): SnapshotStateMap<String, String> = toList().toMutableStateMap()
+
+/**
+ * The values of the form [form] (its workflow's or prompt's id), which asks for [inputs]. The id is part of where they're
+ * saved: after Android closed Locus, another form opened at the same place starts with its own values, not the ones left there.
+ */
+@Composable
+internal fun rememberFormValues(form: String, inputs: List<WorkflowParam>, initial: Map<String, String> = emptyMap()): SnapshotStateMap<String, String> =
+    key(form, inputs.map { it.name }) { rememberSaveable(inputs, saver = ValuesSaver) { startValues(inputs, initial).toStateMap() } }
 
 /** A budget the user picked, or null for the depth's own. */
 internal val BudgetSaver: Saver<TaskBudget?, String> = Saver(

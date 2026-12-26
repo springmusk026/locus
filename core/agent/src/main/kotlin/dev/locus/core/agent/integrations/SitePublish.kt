@@ -5,7 +5,10 @@ import dev.locus.core.agent.home.SecretResolver
 import dev.locus.core.agent.tools.Workspace
 import io.ktor.client.HttpClient
 import io.ktor.http.HttpMethod
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import java.io.File
@@ -27,8 +30,15 @@ enum class PublishHost(val id: String, val integration: Integration, val canUnpu
     }
 }
 
-/** Where a published page lives: [site] is what an update or unpublish names (a site ID, Worker or project name). */
-data class PublishedSite(val host: PublishHost, val site: String, val url: String?)
+/**
+ * Where a published page lives: [site] is what an update or unpublish names (a site ID, Worker or project name).
+ * [pending]: the deploy the host has taken and is still processing, so the page (or its update) isn't online yet
+ * ([SitePublisher.pendingDeploy]); null when it is.
+ */
+data class PublishedSite(val host: PublishHost, val site: String, val url: String?, val pending: String? = null)
+
+/** What became of a deploy that was still being processed. */
+enum class PendingDeploy { PROCESSING, ONLINE, FAILED }
 
 /** The most of a host's own reason a failed publish shows, in characters. */
 private const val MAX_REASON = 300
@@ -45,7 +55,12 @@ private const val MAX_REASON = 300
  *   production domain (`/v9/projects/{name}/domains?production=true`), which Vercel's default Standard
  *   Protection leaves public. A generated deployment URL would ask visitors to sign in to Vercel.
  */
-class SitePublisher(http: HttpClient, private val secrets: SecretResolver) {
+class SitePublisher(
+    http: HttpClient,
+    private val secrets: SecretResolver,
+    /** Between two looks at a deploy Netlify is still processing. */
+    private val pause: suspend () -> Unit = { delay(LOOK_EVERY_MS) },
+) {
     private val netlify = NetlifyApi(http, secrets)
     private val cloudflare = CloudflareApi(http, secrets)
     private val vercel = VercelApi(http, secrets)
@@ -54,13 +69,48 @@ class SitePublisher(http: HttpClient, private val secrets: SecretResolver) {
     suspend fun configured(): List<PublishHost> =
         PublishHost.entries.filter { !secrets.resolve(it.integration.secret).isNullOrBlank() }
 
-    /** [publish] on Netlify; a deploy it gave up on throws with its reason, cut to [MAX_REASON]. */
-    private suspend fun toNetlify(files: SiteFolder, site: String, update: Boolean, onSite: suspend (PublishedSite) -> Unit): PublishedSite {
+    /**
+     * [publish] on Netlify; a deploy it gave up on throws with its reason, cut to [MAX_REASON]. One it's still processing
+     * after [LOOKS] looks is [PublishedSite.pending].
+     */
+    private suspend fun toNetlify(files: SiteFolder, site: String, update: Boolean, onSite: suspend (PublishedSite, Boolean) -> Unit): PublishedSite {
         val d = netlifyDeployFolder(netlify, files, site, production = true, createSite = !update, title = "Published from Locus") { id, url ->
-            onSite(PublishedSite(PublishHost.NETLIFY, id, url))
+            onSite(PublishedSite(PublishHost.NETLIFY, id, url), true)
         }
-        if (d.failed) throw ToolException("Netlify couldn't put the page online" + (d.reason?.let { ": ${it.take(MAX_REASON)}" } ?: "."))
-        return PublishedSite(PublishHost.NETLIFY, d.siteId, d.url)
+        var state = d.state
+        var reason = d.reason
+        var looks = 0
+        while (pendingOf(state) == PendingDeploy.PROCESSING && looks++ < LOOKS) {
+            pause()
+            // Everything is uploaded: a look that fails says nothing about the page.
+            val now = lookedAt(d.deployId) ?: continue
+            state = now.field("state")
+            reason = now.field("error_message")
+        }
+        if (pendingOf(state) == PendingDeploy.FAILED) {
+            throw ToolException("Netlify couldn't put the page online" + (reason?.trim()?.takeIf { it.isNotEmpty() }?.let { ": ${it.take(MAX_REASON)}" } ?: "."))
+        }
+        return PublishedSite(PublishHost.NETLIFY, d.siteId, d.url, pending = d.deployId.takeIf { pendingOf(state) != PendingDeploy.ONLINE })
+    }
+
+    private suspend fun lookedAt(deploy: String): JsonObject? = try {
+        netlify.call(HttpMethod.Get, "/deploys/$deploy").asObj()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (@Suppress("TooGenericExceptionCaught") _: Exception) {
+        null
+    }
+
+    private fun pendingOf(state: String?): PendingDeploy = when (state) {
+        "ready" -> PendingDeploy.ONLINE
+        "error" -> PendingDeploy.FAILED
+        else -> PendingDeploy.PROCESSING
+    }
+
+    /** What became of [site]'s [PublishedSite.pending] deploy; still processing when the host can't be asked now. */
+    suspend fun pendingDeploy(site: PublishedSite): PendingDeploy {
+        val deploy = site.pending?.takeIf { site.host == PublishHost.NETLIFY && NetlifyApi.DEPLOY_ID.matches(it) } ?: return PendingDeploy.PROCESSING
+        return pendingOf(lookedAt(deploy)?.field("state"))
     }
 
     /**
@@ -69,7 +119,8 @@ class SitePublisher(http: HttpClient, private val secrets: SecretResolver) {
      * file holds a key shape or one of the [vault]'s values ([SiteSafety], the deploy tools' guard).
      *
      * [onSite] gets the site as soon as there is, or is about to be, one on the host: what comes after may still
-     * fail or be cut short, and the caller then knows what to update or remove.
+     * fail or be cut short, and the caller then knows what to update or remove. It gets it again with `there` false
+     * when the host refused to make it.
      */
     suspend fun publish(
         host: PublishHost,
@@ -77,14 +128,14 @@ class SitePublisher(http: HttpClient, private val secrets: SecretResolver) {
         site: String,
         update: Boolean,
         vault: Collection<String> = emptyList(),
-        onSite: suspend (PublishedSite) -> Unit = {},
+        onSite: suspend (site: PublishedSite, there: Boolean) -> Unit = { _, _ -> },
     ): PublishedSite {
         val files = collect(folder, vault)
         return when (host) {
             PublishHost.NETLIFY -> toNetlify(files, site, update, onSite)
             PublishHost.CLOUDFLARE -> {
                 if (!CloudflareDeployStatic.WORKER_NAME.matches(site)) throw ToolException("Not a valid Worker name: $site")
-                val d = CloudflareDeployStatic.deploy(cloudflare, site, spa = false, folder = files) { onSite(PublishedSite(host, site, null)) }
+                val d = CloudflareDeployStatic.deploy(cloudflare, site, spa = false, folder = files) { onSite(PublishedSite(host, site, null), true) }
                 d.url ?: throw ToolException(
                     "Cloudflare took the page, but the account has no workers.dev subdomain yet, so it has no public address. " +
                         "Open Workers & Pages in the Cloudflare dashboard once (it sets one up), then publish again.",
@@ -92,7 +143,7 @@ class SitePublisher(http: HttpClient, private val secrets: SecretResolver) {
                 PublishedSite(host, site, d.url)
             }
             PublishHost.VERCEL -> {
-                vercelDeployFolder(vercel, site, production = true, redeploy = null, folder = files, framework = "static") { onSite(PublishedSite(host, site, null)) }
+                vercelDeployFolder(vercel, site, production = true, redeploy = null, folder = files, framework = "static") { there -> onSite(PublishedSite(host, site, null), there) }
                 PublishedSite(host, site, vercelProductionUrl(site))
             }
         }
@@ -144,6 +195,10 @@ class SitePublisher(http: HttpClient, private val secrets: SecretResolver) {
     }
 
     companion object {
+        /** Netlify has a page this small online within seconds; past half a minute it's left as not finished. */
+        private const val LOOK_EVERY_MS = 2_000L
+        internal const val LOOKS = 15
+
         private val VERCEL_PROJECT = Regex("^[a-z0-9][a-z0-9-]{0,99}$")
         private val random = SecureRandom()
 

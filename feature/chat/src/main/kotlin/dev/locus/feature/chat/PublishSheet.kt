@@ -105,7 +105,7 @@ internal fun PublishSheet(ui: PublishUi, pages: List<PublishedPage>, actions: Pu
         PublishStep.Preview -> stringResource(R.string.chat_publish_preview_title) to stringResource(R.string.chat_publish_preview_subtitle)
         PublishStep.Confirm -> stringResource(R.string.chat_publish_confirm_title) to null
         PublishStep.Publishing -> stringResource(R.string.chat_publish_publishing, hostName) to null
-        PublishStep.Done -> stringResource(R.string.chat_publish_done_title) to null
+        PublishStep.Done -> (if (ui.result?.unfinished == true) stringResource(R.string.chat_publish_processing_title) else stringResource(R.string.chat_publish_done_title)) to null
         PublishStep.Failed -> stringResource(R.string.chat_publish_failed_title) to null
     }
     val (action, onAction, actionEnabled) = when (ui.step) {
@@ -221,9 +221,11 @@ private fun Destination(ui: PublishUi, source: PublishSource, pages: List<Publis
 /** What updating this earlier page does. */
 private val PublishedPage.updateNote: Int get() = if (unfinished) R.string.chat_publish_update_unfinished_note else R.string.chat_publish_update_note
 
+private fun pageHost(page: PublishedPage): String = page.publishHost?.integration?.name ?: page.host
+
 @Composable
 private fun pageMeta(page: PublishedPage): String {
-    val host = page.publishHost?.integration?.name ?: page.host
+    val host = pageHost(page)
     val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(page.updatedAt))
     return stringResource(if (page.unfinished) R.string.chat_publish_page_meta_unfinished else R.string.chat_publish_page_meta, host, date)
 }
@@ -330,7 +332,7 @@ private fun Done(ui: PublishUi) {
     val page = ui.result ?: return
     val context = LocalContext.current
     val feedback = Locus.feedback
-    val host = page.publishHost?.integration?.name ?: page.host
+    val host = pageHost(page)
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         val url = page.url
         if (url == null) {
@@ -339,7 +341,11 @@ private fun Done(ui: PublishUi) {
             CardGroup {
                 KeyValueRow(stringResource(R.string.chat_publish_confirm_address), url, mono = true)
             }
-            SupportingText(stringResource(R.string.chat_publish_done_note), Modifier.padding(horizontal = Spacing.lg))
+            if (page.unfinished) {
+                Banner(stringResource(R.string.chat_publish_processing_note, host), Tone.Caution)
+            } else {
+                SupportingText(stringResource(R.string.chat_publish_done_note), Modifier.padding(horizontal = Spacing.lg))
+            }
             LinkActions(context, url, page.title, feedback)
         }
     }
@@ -374,6 +380,14 @@ private fun Failed(ui: PublishUi, hostName: String) {
     Banner(message, Tone.Critical, actionsBelow = hasSettingsAction(ui.error), actions = if (ui.error != null) ({ SettingsActionFor(ui.error) }) else null)
 }
 
+/** Why [page] isn't finished: its host is still processing it, or its publish didn't end. Nothing when it is. */
+@Composable
+private fun NotFinishedBanner(page: PublishedPage) = when {
+    page.pending != null -> Banner(stringResource(R.string.chat_publish_processing_note, pageHost(page)), Tone.Caution)
+    page.unfinished -> Banner(stringResource(R.string.chat_publish_unfinished_note), Tone.Caution)
+    else -> Unit
+}
+
 /** One earlier page: its address, Copy, Share and Open, and Unpublish (or, failing that, how to remove it by hand). */
 @Composable
 private fun PublishedPageSheet(page: PublishedPage, actions: PublishActions, onDismiss: () -> Unit) {
@@ -386,7 +400,7 @@ private fun PublishedPageSheet(page: PublishedPage, actions: PublishActions, onD
     var failure by remember { mutableStateOf<String?>(null) }
     LocusSheet(title = page.title, subtitle = pageMeta(page), onDismiss = onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            if (page.unfinished) Banner(stringResource(R.string.chat_publish_unfinished_note), Tone.Caution)
+            NotFinishedBanner(page)
             page.url?.let { url ->
                 CardGroup { KeyValueRow(stringResource(R.string.chat_publish_confirm_address), url, mono = true) }
                 LinkActions(context, url, page.title, feedback)

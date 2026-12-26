@@ -46,19 +46,20 @@ import dev.locus.core.model.ChatMode
 import dev.locus.core.model.Part
 
 /**
- * What waits to go with the message, above the text box: the element picked in the browser, the
- * attachments, then a spinner chip for each file still being copied in ([importing]).
+ * What waits to go with the message, above the text box: a spinner chip for the files still being copied in
+ * ([importing]), which [onCancelImport] drops, the element picked in the browser, then the attachments.
  */
 @Composable
-internal fun ComposerPending(attachments: List<Part.Attachment>, picked: String?, actions: ComposerActions, importing: Int = 0) {
+internal fun ComposerPending(attachments: List<Part.Attachment>, picked: String?, actions: ComposerActions, importing: Int = 0, onCancelImport: () -> Unit = {}) {
     if (attachments.isNotEmpty() || picked != null || importing > 0) {
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(start = Spacing.md, end = Spacing.md, top = Spacing.md),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
+            // First, so its cancel is in view however many files wait after it.
+            if (importing > 0) ComposerImporting(importing, onCancelImport)
             picked?.let { ComposerPick(it, onRemove = actions.onRemovePick) }
             attachments.forEach { a -> ComposerAttachment(a, onRemove = { actions.onRemoveAttachment(a) }) }
-            if (importing > 0) ComposerImporting(importing)
         }
     }
 }

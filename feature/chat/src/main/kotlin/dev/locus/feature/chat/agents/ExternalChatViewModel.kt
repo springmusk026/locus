@@ -361,7 +361,7 @@ class ExternalChatViewModel @AssistedInject constructor(
     fun attach(uris: List<android.net.Uri>): Deferred<Int> = viewModelScope.async {
         val limit = dev.locus.core.data.repository.ImportLimit(dev.locus.core.data.acp.AgentAttachments.MAX_BYTES, dev.locus.core.data.remote.SyncRules::isSecretName)
         val refused = mutableListOf<Pair<String, dev.locus.core.data.acp.AttachRefusal>>()
-        val (added, failed) = importEach(uris) { uri ->
+        val (added, failed) = importEach(uris, { a -> a?.let { workspace.discardImported(it) } }) { uri ->
             try {
                 workspace.importAttachment(uri, limit = limit)
             } catch (e: dev.locus.core.data.repository.AttachmentRefusedException) {
@@ -369,11 +369,17 @@ class ExternalChatViewModel @AssistedInject constructor(
                 null
             }
         }
-        val kept = added.filterNotNull().filter { a ->
-            val why = attachFiles.check(java.io.File(a.path), a.name) ?: return@filter true
-            runCatching { java.io.File(a.path).delete() }
-            refused += a.name to why
-            false
+        val files = added.filterNotNull()
+        val kept = try {
+            files.filter { a ->
+                val why = attachFiles.check(java.io.File(a.path), a.name) ?: return@filter true
+                workspace.discardImported(a)
+                refused += a.name to why
+                false
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            files.forEach { workspace.discardImported(it) }
+            throw e
         }
         _attachments.update { it + kept }
         noticeOf(refused)

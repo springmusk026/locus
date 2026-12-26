@@ -21,6 +21,7 @@ internal class SessionMove(
     private val chunks: ExternalChunks,
     private val reconnect: ExternalReconnect,
     private val kept: ExternalKept,
+    private val sends: SendGate,
     private val grace: Duration,
     private val pressStop: () -> Unit,
     private val program: () -> RemoteProgram?,
@@ -30,12 +31,22 @@ internal class SessionMove(
     @Volatile var active = false
         private set
 
+    /** [message] isn't sent, and says so, when the chat goes on elsewhere now, or did since the message was made. */
+    fun keeps(message: ExternalUnsent): Boolean {
+        if (!active && !sends.late) return false
+        state.update { it.notSent(message) }
+        saver.soon()
+        return true
+    }
+
     /**
      * Stops the agent: a running turn as Stop does, then its program. True once nothing of it runs any more, false when
-     * some of it still does; throws when the machine can't say. Until [ended] nothing starts it.
+     * some of it still does; throws when the machine can't say, or a message is still going ([SendsGoing]): its files
+     * upload to the old place, and the note doesn't have it. Until [ended] nothing starts the agent.
      */
     suspend fun stop(): Boolean {
         active = true
+        if (sends.busy) throw SendsGoing()
         if (state.value.working) {
             pressStop()
             withTimeoutOrNull(grace * 2) { state.first { !it.working } }
@@ -60,6 +71,7 @@ internal class SessionMove(
                     val item = { t: ExternalTranscript -> t.add({ other.copy(key = it) }, "m") }
                     save(item(chunks.flushed()).copy(kept = 0))
                     state.update { it.copy(transcript = item(it.transcript)) }
+                    sends.wentOn()
                 }
             }
         } finally {
@@ -67,3 +79,6 @@ internal class SessionMove(
         }
     }
 }
+
+/** A message of the chat is still on its way to the agent, its files being copied or uploaded: the chat can't go on elsewhere now. */
+internal class SendsGoing : Exception()

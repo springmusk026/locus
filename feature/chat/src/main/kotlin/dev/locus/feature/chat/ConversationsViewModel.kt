@@ -510,7 +510,7 @@ class ConversationsViewModel @Inject constructor(
 
     /** Copies [uris] in as attachments (picked, shot or pasted); completes with how many couldn't be read. */
     fun attach(uris: List<android.net.Uri>): kotlinx.coroutines.Deferred<Int> = viewModelScope.async {
-        val (added, failed) = importEach(uris) { workspace.importAttachment(it) }
+        val (added, failed) = importEach(uris, workspace::discardImported) { workspace.importAttachment(it) }
         draft.value = draft.value.copy(attachments = draft.value.attachments + added)
         failed
     }

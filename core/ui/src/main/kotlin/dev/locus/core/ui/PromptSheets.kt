@@ -230,6 +230,8 @@ const val PROMPT_SELECTION_KEY = "{selection}"
  */
 @Composable
 fun PromptFormSheet(
+    /** The prompt's id: what's filled in is kept for it alone. */
+    id: String,
     name: String,
     fields: List<PromptField>,
     askClipboard: Boolean,
@@ -248,7 +250,7 @@ fun PromptFormSheet(
             fields.forEach { f -> add(WorkflowParam(f.key, f.label, default = f.default, required = f.required)) }
         }
     }
-    val values = rememberSaveable(params, saver = ValuesSaver) { startValues(params).toStateMap() }
+    val values = rememberFormValues(id, params)
     LocusSheet(
         title = name,
         subtitle = stringResource(R.string.ui_prompt_form_subtitle),

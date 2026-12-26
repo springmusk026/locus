@@ -221,7 +221,7 @@ class ExternalAgentSession(
     fun connect() = connect(onOpen = false)
 
     private fun connect(onOpen: Boolean) {
-        if (move.active) return
+        if (move.active) return _state.update { it.queuedUnsent() }
         reconnect.waiting()
         if (client?.connection?.isOpen == true || connectJob?.isActive == true) return
         quiet = onOpen
@@ -316,6 +316,7 @@ class ExternalAgentSession(
 
     /** Sends [message] now when the session is open, else once the agent has started. */
     private fun go(message: ExternalUnsent) {
+        if (move.keeps(message)) return
         outgoing = message
         if (_state.value.phase == ExternalPhase.Ready) {
             runPrompt(message.wire, message.blocks)
@@ -479,12 +480,12 @@ class ExternalAgentSession(
     }
 
     /** "Continue on…": stops this chat's agent and keeps it stopped until the move is over. */
-    internal val move = SessionMove(chatId, where, launcher, _state, saver, chunks, reconnect, kept, stopGrace, ::stop, program = { client?.transport?.program }) {
+    internal val move = SessionMove(chatId, where, launcher, _state, saver, chunks, reconnect, kept, sends, stopGrace, ::stop, program = { client?.transport?.program }) {
         val starting = connectJob
         close()
         starting?.cancelAndJoin()
-        // Cut off as it started: there's no client whose end says so.
-        _state.update { if (it.connecting) it.copy(phase = ExternalPhase.Offline()).queuedUnsent().holdQueue() else it }
+        // Cut off as it started, or while it waited for a sign-in: there's no client whose end says so.
+        _state.update { (if (it.connecting) it.copy(phase = ExternalPhase.Offline()) else it).queuedUnsent().holdQueue() }
     }
 
     /** [close], then ends everything this session runs. */

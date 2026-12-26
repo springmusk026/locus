@@ -47,6 +47,17 @@ class PublishScreenshots : ScreenshotTest() {
         PublishSheet(PublishUi(source = PublishSource.Chat("c2", "Another chat", null, emptyList()), hosts = hosts, host = PublishHost.NETLIFY), listOf(unfinished, chart), PublishActions())
     }
 
+    /** Netlify took the page and is still processing it: right after publishing, and later from the list. */
+    @Test
+    fun processing() = snap("sheet-publish-processing", heightDp = 900) {
+        PublishSheet(PublishUi(source = chat, step = PublishStep.Done, hosts = hosts, host = PublishHost.NETLIFY, result = unfinished.copy(pending = "d1")), emptyList(), PublishActions())
+    }
+
+    @Test
+    fun pageProcessing() = snapAfter("sheet-publish-page-processing", listOf(Step.Tap("Fix checkout tests")), heightDp = 1500) {
+        PublishSheet(PublishUi(source = PublishSource.Chat("c2", "Another chat", null, emptyList()), hosts = hosts, host = PublishHost.NETLIFY), listOf(unfinished.copy(pending = "d1"), chart), PublishActions())
+    }
+
     @Test
     fun sendWaits() = snap("composer-send-waits", heightDp = 120) {
         androidx.compose.foundation.layout.Row {

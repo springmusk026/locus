@@ -1813,6 +1813,8 @@
     <string name="chat_publish_done_title">已发布</string>
     <string name="chat_publish_done_note">新地址可能需要一分钟左右才能访问。</string>
     <string name="chat_publish_done_no_url">%1$s 已接收网页，但还没有分配地址。请在你的 %1$s 控制台中查看。</string>
+    <string name="chat_publish_processing_title">即将完成</string>
+    <string name="chat_publish_processing_note">%1$s 已收到网页，仍在处理中。上线之前，它在“已发布的网页”中显示为“未完成”。</string>
     <string name="chat_publish_copy">复制链接</string>
     <string name="chat_publish_copied">链接已复制</string>
     <string name="chat_publish_share">分享</string>
@@ -2815,6 +2817,7 @@
     <string name="continue_on_problem_folder">那里没有文件夹 %1$s。请返回并选择其他文件夹。</string>
     <string name="continue_on_problem_away">无法连接 %2$s，%1$s 可能仍在那里工作。如果继续，可能会有两个副本同时工作。下次有编程智能体聊天使用那台电脑时，Locus 会尝试停止旧的副本。</string>
     <string name="continue_on_problem_still">%2$s 上的 %1$s 没有停止。请在那里停止它，然后重试。</string>
+    <string name="continue_on_problem_sending">你的上一条消息和文件仍在发送。发送完成后再试一次。</string>
     <string name="continue_on_problem_conflicts">这些文件两边都改过，因此没有覆盖任何内容：%1$s</string>
     <string name="continue_on_problem_conflicts_down">这些文件两边都改过。电脑上的版本现已在手机上，手机上的版本在工作区回收站：%1$s</string>
     <string name="continue_on_problem_left">这些文件无法复制：%1$s</string>

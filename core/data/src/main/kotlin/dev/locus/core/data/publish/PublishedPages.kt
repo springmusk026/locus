@@ -2,6 +2,7 @@ package dev.locus.core.data.publish
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.locus.core.agent.integrations.PendingDeploy
 import dev.locus.core.agent.integrations.PublishHost
 import dev.locus.core.agent.integrations.PublishedSite
 import dev.locus.core.agent.integrations.SitePublisher
@@ -47,6 +48,8 @@ data class PublishedPage(
     val publishedAt: Long,
     val updatedAt: Long = publishedAt,
     val unfinished: Boolean = false,
+    /** The deploy its host was still processing when Locus last looked ([PublishedSite.pending]); null when there's none. */
+    val pending: String? = null,
 ) {
     @Serializable
     enum class Kind { CHAT, ARTIFACT }
@@ -77,11 +80,19 @@ class PublishedPagesFile(private val file: File, private val clock: () -> Long =
     suspend fun record(site: PublishedSite, title: String, kind: PublishedPage.Kind, source: String, existing: PublishedPage? = null): PublishedPage =
         mutex.withLock {
             val now = clock()
-            val page = existing?.copy(url = site.url ?: existing.url, title = title.take(MAX_TITLE), updatedAt = now, unfinished = false)
-                ?: PublishedPage(UUID.randomUUID().toString(), site.host.id, site.site, site.url, title.take(MAX_TITLE), kind, source, now)
+            val page = existing?.copy(url = site.url ?: existing.url, title = title.take(MAX_TITLE), updatedAt = now, unfinished = site.pending != null, pending = site.pending)
+                ?: PublishedPage(
+                    UUID.randomUUID().toString(), site.host.id, site.site, site.url, title.take(MAX_TITLE), kind, source, now,
+                    unfinished = site.pending != null, pending = site.pending,
+                )
             write(listOf(page) + state.value.filterNot { it.id == page.id })
             page
         }
+
+    /** [page]'s pending deploy ended: it's [online], or its publish is left unfinished. Nothing when it was published again meanwhile. */
+    suspend fun ended(page: PublishedPage, online: Boolean) = mutex.withLock {
+        write(state.value.map { if (it.id == page.id && it.pending == page.pending) it.copy(unfinished = !online, pending = null) else it })
+    }
 
     suspend fun remove(id: String) = mutex.withLock { write(state.value.filterNot { it.id == id }) }
 
@@ -119,7 +130,7 @@ class PublishService(
     private val workRoot: File,
     private val keyNames: Flow<Set<String>>,
     private val vault: suspend () -> Collection<String>,
-    /** Where a deploy runs, so one that started ends and is recorded whatever happens to the screen. */
+    /** Where a deploy runs, so one that started ends and is recorded when the user leaves Locus. */
     private val scope: CoroutineScope,
 ) {
     @Inject constructor(
@@ -158,17 +169,31 @@ class PublishService(
      *
      * It runs to its end when the caller is cancelled. A new site is in [pages] from the moment it's made, as
      * [PublishedPage.unfinished] until the publish is done, so whatever comes between, the user can finish or unpublish it.
+     * One its host is still processing is given back unfinished too, until [checkPending] finds it online.
      */
     suspend fun publish(host: PublishHost, folder: File, title: String, kind: PublishedPage.Kind, source: String, existing: PublishedPage?): PublishedPage =
         scope.async {
-            var page = existing?.takeIf { it.host == host.id }
+            val before = existing?.takeIf { it.host == host.id }
+            var page = before
             val site = withContext(Dispatchers.IO) {
-                publisher.publish(host, folder, page?.site ?: SitePublisher.newSiteName(title), update = page != null, vault = vault()) { made ->
-                    if (page == null) page = store.start(made, title, kind, source)
+                publisher.publish(host, folder, page?.site ?: SitePublisher.newSiteName(title), update = page != null, vault = vault()) { made, there ->
+                    val listed = page
+                    when {
+                        there && listed == null -> page = store.start(made, title, kind, source)
+                        // Refused: there's nothing on the host to finish or remove.
+                        !there && listed != null && before == null -> store.remove(listed.id)
+                    }
                 }
             }
             store.record(site, title, kind, source, page)
         }.await()
+
+    /** Looks again at the pages whose host was still processing them: one that's online is finished. */
+    suspend fun checkPending() = store.pages.value.filter { it.pending != null }.forEach { page ->
+        val host = page.publishHost ?: return@forEach
+        val now = withContext(Dispatchers.IO) { publisher.pendingDeploy(PublishedSite(host, page.site, page.url, page.pending)) }
+        if (now != PendingDeploy.PROCESSING) store.ended(page, online = now == PendingDeploy.ONLINE)
+    }
 
     /** Removes the page from its host, then from the list. */
     suspend fun unpublish(page: PublishedPage) {

@@ -2362,6 +2362,8 @@
     <string name="chat_publish_done_title">تم النشر</string>
     <string name="chat_publish_done_note">قد يستغرق العنوان الجديد دقيقة قبل أن يبدأ بالاستجابة.</string>
     <string name="chat_publish_done_no_url">استلم %1$s الصفحة لكنه لم يمنحها عنوانًا بعد. ابحث عنها في لوحة التحكم على %1$s.</string>
+    <string name="chat_publish_processing_title">على وشك الانتهاء</string>
+    <string name="chat_publish_processing_note">استلم %1$s الصفحة وما زال يعالجها. ستظهر ضمن «الصفحات المنشورة» بعبارة «لم يكتمل» إلى أن تصبح على الإنترنت.</string>
     <string name="chat_publish_copy">نسخ الرابط</string>
     <string name="chat_publish_copied">تم نسخ الرابط</string>
     <string name="chat_publish_share">مشاركة</string>
@@ -3535,6 +3537,7 @@
     <string name="continue_on_problem_folder">المجلد %1$s غير موجود. ارجع واختر مجلدًا آخر.</string>
     <string name="continue_on_problem_away">يتعذّر الوصول إلى %2$s، لذلك قد لا يزال %1$s يعمل هناك. إذا تابعت، فقد تعمل نسختان في الوقت نفسه. يحاول Locus إيقاف النسخة القديمة في المرة القادمة التي تستخدم فيها محادثة مع وكيل برمجة ذلك الحاسوب.</string>
     <string name="continue_on_problem_still">لا يتوقف %1$s على %2$s. أوقفه هناك، ثم أعد المحاولة.</string>
+    <string name="continue_on_problem_sending">ما زالت رسالتك الأخيرة تُرسَل مع ملفاتها. أعد المحاولة بعد إرسالها.</string>
     <string name="continue_on_problem_conflicts">تغيّرت هذه الملفات في المكانين، لذلك لم يُستبدل أي شيء: %1$s</string>
     <string name="continue_on_problem_conflicts_down">تغيّرت هذه الملفات في المكانين. نسخ الحاسوب موجودة الآن على الهاتف، ونسخ الهاتف في سلة مهملات مساحة العمل: %1$s</string>
     <string name="continue_on_problem_left">تعذّر نسخ هذه الملفات: %1$s</string>

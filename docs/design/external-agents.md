@@ -447,8 +447,8 @@ Built 2026-12-24 (#920, section 2: the note and the files). Code: `AgentMoves` (
 
 **The steps** (`AgentMoves`), only from the user's tap, one at a time for a chat, and going on when the screen closes:
 
-1. *Checking.* The agent is installed and signed in there (asked now, not from the last look) and the folder exists; the machine the chat is on can be reached. Nothing has changed until here.
-2. *Stopping.* A running turn is stopped as Stop does (its questions are cancelled, never answered; its queue is held), then the agent's program. Over SSH the machine is then asked, over a connection of its own, whether anything of this chat's agent is left: every kept run of the chat (`KeptScripts.stopAll`, "Keeping the turn alive") and the program last started. Until the move ends nothing starts the agent here again.
+1. *Checking.* No message of the chat is still on its way with its files (they'd go to the old place, and the note doesn't have it). The agent is installed and signed in there (asked now, not from the last look) and the folder exists; the machine the chat is on can be reached. Nothing has changed until here.
+2. *Stopping.* A running turn is stopped as Stop does (its questions are cancelled, never answered; its queue is held), then the agent's program. Over SSH the machine is then asked, over a connection of its own, whether anything of this chat's agent is left: every kept run of the chat (`KeptScripts.stopAll`, "Keeping the turn alive") and the program last started. Until the move ends nothing starts the agent here again: a message sent meanwhile stays in the chat as "Not sent", also when its files are ready only after the chat has gone on.
 3. *Files.* In a project's chat that goes from the phone to the project's linked folder, or back, one sync of the project runs (`RemoteExecution.syncOnce`), by the rules in [remote-execution.md](remote-execution.md). Anywhere else nothing is copied, and the review says so and names the files the agent changed.
 4. *Switching.* One database transaction (`ExternalAgentChatDao.continueIn`) stores the new chat, its note, and the old chat's mark. No schema change, and no journal: this is the only change to the chats, so if Android ends Locus at any point there are either both or neither.
 
@@ -457,6 +457,7 @@ Built 2026-12-24 (#920, section 2: the note and the files). Code: `AgentMoves` (
 | What | What happens |
 |---|---|
 | Not installed, not signed in, unreachable, folder gone | Install, Sign in or Try again in the review, which then goes on |
+| A message is still being sent with its files | The review says so and nothing moves; Continue there again once it has gone |
 | The old computer can't be reached | "It may still be working there." Going on is a separate button; both chats then keep saying so, and Locus stops a kept run at the next contact |
 | The old computer answers that the agent still runs | The move ends; there's no way past it |
 | Files changed in both places, or couldn't be copied | Named; going on is a separate button. Towards the computer nothing is overwritten; coming back, the computer's version is on the phone and the phone's in the workspace trash, as after every sync |
@@ -464,7 +465,7 @@ Built 2026-12-24 (#920, section 2: the note and the files). Code: `AgentMoves` (
 
 **The note.** Made on the phone from Locus's copy of the chat: the first request, the last three exchanges, the plan, the names of changed files, and both folders; at most 16,000 characters. Only the user's and the agent's words and file names: no tool output, input or title, no thoughts. Each text is scrubbed of vault values and credential-looking tokens before it is cut, and the user's edited text again before it's stored. It says it is background and that the user's messages say what to do.
 
-**In the chats.** `ExternalItem.Handoff` is in both transcripts, each opening the other chat. The new chat's holds the note; it goes in front of the user's first message, so nothing runs and no turn is spent before they write. `told` records the agent's session that was given it once a turn is answered, so a turn that failed, or a session that had to be replaced, gets it again. While the mark is the last thing in the old chat, opening that chat doesn't start its agent; writing there does, and the mark says so.
+**In the chats.** `ExternalItem.Handoff` is in both transcripts, each opening the other chat. The new chat's holds the note; it goes in front of the user's first message, so nothing runs and no turn is spent before they write. `told` records the agent's session that was given it once a turn is answered, so a turn that failed, or a session that had to be replaced, gets it again. While the mark is the last thing in the old chat but messages that weren't sent, opening that chat doesn't start its agent; writing there does, and the mark says so.
 
 **What doesn't travel.** Sign-ins, permission choices, the mode and options, queued messages, git history, and what sync leaves out.
 

@@ -1,5 +1,7 @@
 package dev.locus.core.ui
 
+import androidx.activity.compose.LocalActivity
+import androidx.compose.runtime.Composable
 import dev.locus.core.agent.prompt.PromptField
 import dev.locus.core.agent.workflow.ResearchWorkflow
 import dev.locus.core.model.SavedPrompt
@@ -7,6 +9,7 @@ import dev.locus.core.model.SavedWorkflow
 import dev.locus.core.model.Workflow
 import dev.locus.core.model.WorkflowParam
 import dev.locus.core.model.WorkflowParamType
+import dev.locus.core.screenshot.ScreenText
 import dev.locus.core.screenshot.Step
 import dev.locus.core.screenshot.recreateAfter
 import dev.locus.core.screenshot.screenAfter
@@ -82,9 +85,34 @@ class SheetRotationTest {
         val (_, research) = recreateAfter(listOf(Step.Type(question, 0))) { RunWorkflowSheet(SavedWorkflow(ResearchWorkflow.workflow, builtIn = true), error = null, lacksTools = false, onRun = { _, _ -> }, onDismiss = {}) }
         assertTrue(research.shows(question), research.texts.toString())
         val (_, prompt) = recreateAfter(listOf(Step.Type("Aunt Mia", 0))) {
-            PromptFormSheet("Letter", listOf(PromptField("Who", null)), askClipboard = false, askSelection = false, onInsert = {}, onDismiss = {})
+            PromptFormSheet("letter", "Letter", listOf(PromptField("Who", null)), askClipboard = false, askSelection = false, onInsert = {}, onDismiss = {})
         }
         assertTrue(prompt.shows("Aunt Mia"), prompt.texts.toString())
+    }
+
+    /** [first] until the activity is made again, then [second] in its place: another form opened after Android closed Locus. */
+    private fun replacedAfter(typed: String, first: @Composable () -> Unit, second: @Composable () -> Unit): Pair<ScreenText, ScreenText> {
+        var before: Any? = null
+        return recreateAfter(listOf(Step.Type(typed, 0))) {
+            val here = LocalActivity.current
+            if (before == null) before = here
+            (if (here === before) first else second)()
+        }
+    }
+
+    @Test
+    fun `another workflow's or prompt's form doesn't take what was filled in in the one before`() {
+        val form: (Workflow) -> (@Composable () -> Unit) = { w -> { RunWorkflowSheet(SavedWorkflow(w), error = null, lacksTools = false, onRun = { _, _ -> }, onDismiss = {}) } }
+        val (before, after) = replacedAfter("Water use in the garden", form(report), form(report.copy(id = "minutes", name = "Minutes")))
+        assertTrue(before.shows("Water use in the garden"), before.texts.toString())
+        assertTrue(after.shows("Minutes") && !after.shows("Water use in the garden"), after.texts.toString())
+
+        val prompt: (String, String) -> (@Composable () -> Unit) = { id, name ->
+            { PromptFormSheet(id, name, listOf(PromptField("Who", null)), askClipboard = false, askSelection = false, onInsert = {}, onDismiss = {}) }
+        }
+        val (letter, card) = replacedAfter("Aunt Mia", prompt("letter", "Letter"), prompt("card", "Birthday card"))
+        assertTrue(letter.shows("Aunt Mia"), letter.texts.toString())
+        assertTrue(card.shows("Birthday card") && !card.shows("Aunt Mia"), card.texts.toString())
     }
 
     @Test

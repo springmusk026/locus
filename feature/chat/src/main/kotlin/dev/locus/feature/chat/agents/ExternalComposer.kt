@@ -95,7 +95,7 @@ internal fun ExternalComposer(
     val mention = rememberMention(TextFieldValue(box.text.toString(), box.selection), offer.mentions, offered = enabled && slash == null)
     Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm).floatingSurface()) {
         PlanStrip(state)
-        ComposerPending(offer.attachments, picked = null, ComposerActions(onRemoveAttachment = offer.onRemoveAttachment), importing = attach.importing)
+        ComposerPending(offer.attachments, picked = null, ComposerActions(onRemoveAttachment = offer.onRemoveAttachment), importing = attach.importing, onCancelImport = attach.cancel)
         dev.locus.feature.chat.ComposerQuoteCards(offer.quotes, focus)
         val switch = offer.switchTo?.takeIf { enabled }
         val acpFree = state.commands.none { it.word.equals(dev.locus.feature.chat.AgentShortcuts.ACP, ignoreCase = true) }

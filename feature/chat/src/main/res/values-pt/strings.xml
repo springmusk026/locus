@@ -2041,6 +2041,8 @@
     <string name="chat_publish_done_title">Publicada</string>
     <string name="chat_publish_done_note">Um endereço novo pode levar um minuto para começar a responder.</string>
     <string name="chat_publish_done_no_url">A %1$s recebeu a página, mas ainda não deu um endereço a ela. Procure-a no seu painel da %1$s.</string>
+    <string name="chat_publish_processing_title">Quase pronto</string>
+    <string name="chat_publish_processing_note">A %1$s já tem a página e ainda a está processando. Em Páginas publicadas, ela aparece como “não concluída” até ficar no ar.</string>
     <string name="chat_publish_copy">Copiar link</string>
     <string name="chat_publish_copied">Link copiado</string>
     <string name="chat_publish_share">Compartilhar</string>
@@ -3111,6 +3113,7 @@
     <string name="continue_on_problem_folder">A pasta %1$s não está lá. Volte e escolha outra.</string>
     <string name="continue_on_problem_away">Não é possível contatar %2$s, então %1$s ainda pode estar trabalhando lá. Se continuar, duas cópias podem trabalhar ao mesmo tempo. O Locus tenta parar a antiga na próxima vez que um chat de agente de código usar esse computador.</string>
     <string name="continue_on_problem_still">%1$s não para em %2$s. Pare-o lá e tente de novo.</string>
+    <string name="continue_on_problem_sending">Sua última mensagem ainda está sendo enviada com os arquivos. Tente de novo quando ela tiver sido enviada.</string>
     <string name="continue_on_problem_conflicts">Estes mudaram nos dois lugares, então nada foi sobrescrito: %1$s</string>
     <string name="continue_on_problem_conflicts_down">Estes mudaram nos dois lugares. As versões do computador estão agora no telefone, e as do telefone, na lixeira do espaço de trabalho: %1$s</string>
     <string name="continue_on_problem_left">Estes não puderam ser copiados: %1$s</string>

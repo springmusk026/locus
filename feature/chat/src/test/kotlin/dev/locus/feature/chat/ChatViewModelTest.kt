@@ -327,6 +327,21 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun `a share into a chat open further back joins its box, and leaving it writes no older draft over it`() = runTest {
+        val f = moveFixture()
+        val chat = f.graph.conversations.create(quiet.defaultProviderId).id
+        val open = f.vm(chat)
+        runCurrent()
+        open.setDraft("Half a question")
+        // What a share into the chat does.
+        f.drafts.add(chat, "https://example.org/a")
+        assertEquals(DraftEvent.Arrived("https://example.org/a"), open.draftEvent.first { it != null })
+        host.clear()
+        runCurrent()
+        assertEquals("Half a question\n\nhttps://example.org/a", f.drafts.get(chat))
+    }
+
+    @Test
     fun `effort, plan mode and switched-off tools are saved on the chat`() = runTest {
         val f = fixture()
         f.vm.setEffort(Effort.LOW)

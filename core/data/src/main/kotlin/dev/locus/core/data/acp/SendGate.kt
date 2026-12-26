@@ -22,6 +22,18 @@ class SendGate(parent: CoroutineScope, private val hold: (Boolean) -> Unit = {},
 
     @Volatile private var last: Job? = null
 
+    /** How often the chat went on in another one ([wentOn]), and how often it had when the send running now was made. */
+    @Volatile private var moves = 0
+    @Volatile private var madeAt: Int? = null
+
+    /** The chat went on in another one: a send made before that and still uploading isn't for the agent here any more ([late]). */
+    fun wentOn() {
+        moves++
+    }
+
+    /** The send running now was made before the chat went on elsewhere. */
+    val late: Boolean get() = madeAt?.let { it != moves } == true
+
     /** Files a send had to leave out, until the chat's screen has taken them to say so (it may have been closed meanwhile). */
     val leftOut = MutableStateFlow<List<AttachResult.Failed>>(emptyList())
 
@@ -39,10 +51,12 @@ class SendGate(parent: CoroutineScope, private val hold: (Boolean) -> Unit = {},
     /** Runs [work] after the sends taken before it; [files]: it has some to copy or upload first. */
     fun offer(files: Boolean = false, work: suspend () -> Unit) {
         val before = last
+        val made = moves
         val send = scope.launch {
             before?.join()
+            madeAt = made
             // A failed upload ends that send (the dock's notice says why); the next one goes either way.
-            runCatching { work() }.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            runCatching { work() }.also { madeAt = null }.exceptionOrNull()?.let { if (it is CancellationException) throw it }
         }
         last = send
         if (files) holdFor(send)

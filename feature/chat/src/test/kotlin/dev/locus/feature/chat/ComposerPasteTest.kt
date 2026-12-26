@@ -23,6 +23,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.designsystem.LocusTheme
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -61,13 +63,13 @@ class ComposerPasteTest {
         scenario?.close()
     }
 
-    private class Box(val copying: CompletableDeferred<Int>) {
+    private class Box(val copying: Deferred<Int>) {
         val sent = mutableListOf<String>()
         val attached = mutableListOf<List<Uri>>()
         var text by mutableStateOf("")
     }
 
-    private fun show(running: Boolean = false, copying: CompletableDeferred<Int> = CompletableDeferred(0)): Box {
+    private fun show(running: Boolean = false, copying: Deferred<Int> = CompletableDeferred(0)): Box {
         val box = Box(copying)
         scenario = ActivityScenario.launch(ComponentActivity::class.java)
         show(box, running)
@@ -203,9 +205,12 @@ class ComposerPasteTest {
         val (done, failed) = importEach(uris) { u -> if (u.lastPathSegment == "2") throw SecurityException("revoked") else u.lastPathSegment }
         assertEquals(listOf("1", "3"), done)
         assertEquals(1, failed)
+        // Cancelled at the third: the ones already in go.
+        val dropped = mutableListOf<String?>()
         assertFailsWith<kotlinx.coroutines.CancellationException> {
-            importEach(uris) { throw kotlinx.coroutines.CancellationException("left") }
+            importEach(uris, { dropped += it }) { u -> if (u.lastPathSegment == "3") throw kotlinx.coroutines.CancellationException("left") else u.lastPathSegment }
         }
+        assertEquals(listOf<String?>("1", "2"), dropped)
     }
 
     private companion object {
@@ -225,10 +230,34 @@ class ComposerPasteTest {
         show(box)
         compose.onNodeWithContentDescription(waiting).assertIsNotEnabled()
 
-        box.copying.complete(0)
+        (box.copying as CompletableDeferred).complete(0)
         compose.waitForIdle()
         compose.onNodeWithContentDescription(context.getString(R.string.chat_composer_send)).assertIsEnabled().performClick()
         assertEquals(listOf("What is this?"), box.sent)
+    }
+
+    @Test
+    fun `cancelling a file that never comes lets Send go on without it, while its read still hangs`() {
+        // Cancelled, but not ended: a blocking read can't be.
+        val hanging = CompletableDeferred<Int>()
+        val stuck = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).async {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { hanging.await() }
+        }
+        val box = show(copying = stuck)
+        clip("image/png", item = ClipData.Item(picture))
+        paste()
+        box.text = "What is this?"
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription(context.getString(R.string.chat_composer_send_waits)).assertIsNotEnabled()
+        compose.onNodeWithContentDescription(context.getString(R.string.chat_screen_cancel)).performClick()
+        compose.waitForIdle()
+        assertTrue(stuck.isCancelled && !stuck.isCompleted)
+        compose.onNodeWithContentDescription(context.getString(R.string.chat_composer_send)).assertIsEnabled().performClick()
+        assertEquals(listOf("What is this?"), box.sent)
+        // It ends after all: nothing is counted twice.
+        hanging.complete(0)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription(context.getString(R.string.chat_screen_cancel)).assertDoesNotExist()
     }
 
     @Test

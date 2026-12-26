@@ -164,10 +164,10 @@ internal fun rememberComposerPaste(onAttach: (List<Uri>) -> Unit, canAttach: Boo
 
 /**
  * Attaching files from the + sheet, the camera or a paste: [importing] counts the ones still being copied
- * in (a spinner chip each, above the box), and a file that couldn't be read is reported once it's known.
+ * in (one spinner chip, above the box), and a file that couldn't be read is reported once it's known. [cancel] drops them.
  */
 @Stable
-internal class ComposerAttach(private val launch: (List<Uri>) -> Unit, importingState: State<Int>) : (List<Uri>) -> Unit {
+internal class ComposerAttach(private val launch: (List<Uri>) -> Unit, importingState: State<Int>, val cancel: () -> Unit) : (List<Uri>) -> Unit {
     val importing: Int by importingState
 
     override fun invoke(uris: List<Uri>) {
@@ -186,16 +186,30 @@ internal class ComposerImports : ViewModel() {
     private val _failed = MutableStateFlow(0)
     val failed: StateFlow<Int> = _failed.asStateFlow()
 
-    /** [copying] brings in [count] files and answers how many failed; [onAttached] runs when all are in. */
+    private class Batch(val count: Int, val copying: Deferred<Int>, val onDone: () -> Unit)
+
+    private val batches: MutableSet<Batch> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** [copying] brings in [count] files and answers how many failed; [onDone] runs when all are in, or once it's cancelled. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun track(count: Int, copying: Deferred<Int>, onAttached: () -> Unit) {
+    fun track(count: Int, copying: Deferred<Int>, onDone: () -> Unit) {
+        val batch = Batch(count, copying, onDone)
+        batches += batch
         _importing.update { it + count }
         copying.invokeOnCompletion { stopped ->
+            if (!batches.remove(batch)) return@invokeOnCompletion
             val failed = if (stopped == null) copying.getCompleted() else null
-            if (failed == 0) onAttached()
+            if (failed == 0) onDone()
             _failed.update { it + (failed ?: 0) }
             _importing.update { it - count }
         }
+    }
+
+    /** Drops the files still being copied in. Not waited for: a read of a file in the cloud may never return. */
+    fun cancel() = batches.toList().filter { batches.remove(it) }.forEach { batch ->
+        _importing.update { it - batch.count }
+        batch.copying.cancel()
+        batch.onDone()
     }
 
     fun failedShown() {
@@ -222,24 +236,26 @@ internal fun rememberComposerAttach(onAttach: (List<Uri>) -> Deferred<Int>): Com
     val importing = imports.importing.collectAsState()
     return remember(imports, context) {
         // The camera's own file has served its turn once its copy is in the workspace.
-        ComposerAttach({ uris -> imports.track(uris.size, attach(uris)) { CameraCapture.discard(context, uris) } }, importing)
+        ComposerAttach({ uris -> imports.track(uris.size, attach(uris)) { CameraCapture.discard(context, uris) } }, importing, cancel = imports::cancel)
     }
 }
 
 /**
  * Copies each of [uris] in with [import], skipping the ones that fail; answers what was attached and how
- * many failed (a file that can't be read, a picture whose permission the keyboard took back).
+ * many failed (a file that can't be read, a picture whose permission the keyboard took back). Cancelled, the ones already in
+ * are given to [discard]: they were picked together, and the user never got any.
  */
-internal suspend fun <T> importEach(uris: List<Uri>, import: suspend (Uri) -> T): Pair<List<T>, Int> {
+internal suspend fun <T> importEach(uris: List<Uri>, discard: suspend (T) -> Unit = {}, import: suspend (Uri) -> T): Pair<List<T>, Int> {
     var failed = 0
-    val done = uris.mapNotNull { uri ->
+    val done = mutableListOf<T>()
+    for (uri in uris) {
         try {
-            import(uri)
+            done += import(uri)
         } catch (e: kotlinx.coroutines.CancellationException) {
+            done.forEach { discard(it) }
             throw e
         } catch (_: Exception) {
             failed++
-            null
         }
     }
     return done to failed

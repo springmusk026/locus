@@ -305,7 +305,7 @@ fun WorkflowRunSheet(
     /** What the workflow asks about and does on its own; off when [extra] says it in its own words. */
     showLimits: Boolean = true,
 ) {
-    val own = rememberSaveable(workflow, saver = ValuesSaver) { startValues(workflow.parameters).toStateMap() }
+    val own = rememberFormValues(workflow.id, workflow.parameters)
     val inputs = values ?: own
     LocusSheet(
         title = workflow.name,

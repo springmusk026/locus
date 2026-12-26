@@ -115,10 +115,13 @@ class ShareViewModelTest {
     @Test
     fun `a Direct Share lands in that chat, and only while it's a share target`() = runTest {
         try {
-            val f = fixture()
+            val drafts = dev.locus.core.data.repository.ChatDrafts(dir = null)
+            val f = fixture(drafts = drafts)
             val target = f.graph.conversations.create(null).id
             val intoChat = send(text = "for this chat").putExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID, ChatShortcutPlan.idOf(target))
-            assertEquals(target to "for this chat", f.vm.share(intoChat))
+            // Its box has the text; the chat opens without another copy of it.
+            assertEquals(IntentResults.Opened(target, draft = null, shared = true), f.vm.handle(intoChat))
+            assertEquals("for this chat", drafts.get(target))
 
             // Any app can name a shortcut: one that isn't a chat's opens a new chat instead.
             val (other, _) = f.vm.share(send(text = "elsewhere").putExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID, "workspace"))
@@ -314,9 +317,11 @@ class ShareViewModelTest {
             val target = f.graph.conversations.create(null).id
             drafts.set(target, "Half a question\n")
             val intoChat = { text: String -> send(text = text).putExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID, ChatShortcutPlan.idOf(target)) }
-            assertEquals(target to "Half a question\n\nhttps://example.org/a", f.vm.share(intoChat("https://example.org/a")))
+            f.vm.handle(intoChat("https://example.org/a"))
+            assertEquals("Half a question\n\nhttps://example.org/a", drafts.get(target))
             // Two shares before the chat shows: neither replaces the other.
-            assertEquals(target to "Half a question\n\nhttps://example.org/a\n\nhttps://example.org/b", f.vm.share(intoChat("https://example.org/b")))
+            f.vm.handle(intoChat("https://example.org/b"))
+            assertEquals("Half a question\n\nhttps://example.org/a\n\nhttps://example.org/b", drafts.get(target))
         } finally {
             host.clear()
         }
@@ -355,11 +360,11 @@ class ShareViewModelTest {
     fun `a share handled again because Locus was stopped before it was marked as done is in the box once`() {
         val drafts = dev.locus.core.data.repository.ChatDrafts(dir = null)
         drafts.set("c", "Half a thought ")
-        assertEquals("Half a thought\n\na link", drafts.append("c", "a link"))
-        assertEquals("Half a thought\n\na link", drafts.append("c", "a link"))
-        assertEquals("Half a thought\n\na link\n\nanother", drafts.append("c", "another"))
-        assertEquals("a link", drafts.append("empty", "a link"))
-        assertEquals("a link", drafts.append("empty", "a link"))
-        assertEquals("a link", drafts.get("empty"))
+        fun after(chat: String, text: String) = drafts.addOnce(chat, text).let { drafts.get(chat) }
+        assertEquals("Half a thought\n\na link", after("c", "a link"))
+        assertEquals("Half a thought\n\na link", after("c", "a link"))
+        assertEquals("Half a thought\n\na link\n\nanother", after("c", "another"))
+        assertEquals("a link", after("empty", "a link"))
+        assertEquals("a link", after("empty", "a link"))
     }
 }

@@ -270,7 +270,7 @@ internal fun LocusComposer(
             dock()
             dev.locus.core.designsystem.GroupDivider(inset = Spacing.lg)
         }
-        ComposerPending(attachments, picked, actions, importing = attach.importing)
+        ComposerPending(attachments, picked, actions, importing = attach.importing, onCancelImport = attach.cancel)
         ComposerQuoteCards(quotes, focus)
         // `/btw` is a chat's command: shown where side questions are, so it's found the same way.
         ComposerSlash(slash, prompts, text, onTextChange, showBtw = onAsideChange != null, commands = commands, onCommand = onCommand, agents = agentPicking.slash)
@@ -945,18 +945,23 @@ internal fun ComposerPick(label: String, onRemove: () -> Unit) {
     }
 }
 
-/** Files still being copied in ([ComposerAttach.importing]): a spinner and how many, until their chips take its place. */
+/** Files still being copied in ([ComposerAttach.importing]): a spinner and how many, until their chips take its place, and ✕ to go on without them. */
 @Composable
-internal fun ComposerImporting(count: Int) {
+internal fun ComposerImporting(count: Int, onCancel: () -> Unit) {
     val label = androidx.compose.ui.res.pluralStringResource(R.plurals.chat_composer_attaching, count, count)
     Row(
         Modifier.height(Sizes.touchTarget).background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)
-            .padding(horizontal = Spacing.md)
-            .semantics(mergeDescendants = true) { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+            .padding(start = Spacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        dev.locus.core.designsystem.InlineSpinner(size = IconSize.small, color = MaterialTheme.colorScheme.outline)
-        dev.locus.core.designsystem.SupportingText(label, Modifier.padding(start = Spacing.sm), style = LocusType.chip, maxLines = 1)
+        Row(
+            Modifier.semantics(mergeDescendants = true) { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            dev.locus.core.designsystem.InlineSpinner(size = IconSize.small, color = MaterialTheme.colorScheme.outline)
+            dev.locus.core.designsystem.SupportingText(label, Modifier.padding(start = Spacing.sm), style = LocusType.chip, maxLines = 1)
+        }
+        BarButton(LocusIcons.Close, stringResource(R.string.chat_screen_cancel), onClick = onCancel)
     }
 }
 

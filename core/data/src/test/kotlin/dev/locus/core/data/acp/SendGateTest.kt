@@ -60,6 +60,21 @@ class SendGateTest {
     }
 
     @Test
+    fun `a send made before the chat went on elsewhere is late, one made after isn't`() = runTest {
+        val gate = SendGate(backgroundScope)
+        val upload = CompletableDeferred<Unit>()
+        val late = mutableListOf<Boolean>()
+        gate.offer { upload.await(); late += gate.late }
+        gate.offer { late += gate.late }
+        testScheduler.runCurrent()
+        gate.wentOn()
+        gate.offer { late += gate.late }
+        upload.complete(Unit)
+        testScheduler.runCurrent()
+        assertEquals(listOf(true, true, false), late)
+    }
+
+    @Test
     fun `stopped, nothing goes any more and nothing is held`() = runTest {
         val held = mutableListOf<Boolean>()
         val gate = SendGate(backgroundScope, { held += it })

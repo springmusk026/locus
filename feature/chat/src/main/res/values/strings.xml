@@ -1973,6 +1973,8 @@
     <string name="chat_publish_done_title">Published</string>
     <string name="chat_publish_done_note">A new address can take a minute to start answering.</string>
     <string name="chat_publish_done_no_url">%1$s took the page but hasn\'t given it an address yet. Look for it in your %1$s dashboard.</string>
+    <string name="chat_publish_processing_title">Almost there</string>
+    <string name="chat_publish_processing_note">%1$s has the page and is still processing it. It reads \"not finished\" under Published pages until it\'s online.</string>
     <string name="chat_publish_copy">Copy link</string>
     <string name="chat_publish_copied">Link copied</string>
     <string name="chat_publish_share">Share</string>
@@ -3033,6 +3035,7 @@
     <string name="continue_on_problem_folder">The folder %1$s isn\'t there. Go back and pick another.</string>
     <string name="continue_on_problem_away">%2$s can\'t be reached, so %1$s may still be working there. If you go on, two copies may work at once. Locus tries to stop the old one the next time a coding agent\'s chat uses that computer.</string>
     <string name="continue_on_problem_still">%1$s doesn\'t stop on %2$s. Stop it there, then try again.</string>
+    <string name="continue_on_problem_sending">Your last message is still being sent with its files. Try again once it has gone.</string>
     <string name="continue_on_problem_conflicts">These changed in both places, so nothing was overwritten: %1$s</string>
     <string name="continue_on_problem_conflicts_down">These changed in both places. The computer\'s versions are on the phone now, and the phone\'s are in the workspace trash: %1$s</string>
     <string name="continue_on_problem_left">These couldn\'t be copied: %1$s</string>

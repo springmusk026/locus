@@ -79,8 +79,14 @@ class PublishedPagesTest {
         assertEquals(listOf("Again"), store().pages.value.map { it.title })
     }
 
-    /** A Netlify that makes site s1, waits for [deploying] before it takes a deploy, and gives up on it when [fails]. */
-    private fun service(pages: PublishedPagesFile, scope: CoroutineScope, deploying: CompletableDeferred<Unit>, fails: () -> Boolean = { false }) = PublishService(
+    /** A Netlify that makes site s1, waits for [deploying] before it takes a deploy, and gives up on it when [fails]; [state] is a deploy's else. */
+    private fun service(
+        pages: PublishedPagesFile,
+        scope: CoroutineScope,
+        deploying: CompletableDeferred<Unit>,
+        state: () -> String = { "ready" },
+        fails: () -> Boolean = { false },
+    ) = PublishService(
         SitePublisher(
             HttpClient(
                 MockEngine { req ->
@@ -89,13 +95,14 @@ class PublishedPagesTest {
                     if (path.endsWith("/deploys")) deploying.await()
                     val body = when {
                         path == "/api/v1/sites" && req.method == HttpMethod.Get -> "[]"
-                        path.endsWith("/deploys") -> """{"id":"d1","state":"${if (fails()) "error" else "ready"}","ssl_url":"https://s1.netlify.app","required":[]}"""
+                        "/deploys" in path -> """{"id":"d1","state":"${if (fails()) "error" else state()}","ssl_url":"https://s1.netlify.app","required":[]}"""
                         else -> """{"id":"$site","name":"locus-x","ssl_url":"https://s1.netlify.app"}"""
                     }
                     respond(body, HttpStatusCode.OK, headersOf("Content-Type", "application/json"))
                 },
             ),
             SecretResolver { "ntok" },
+            pause = {},
         ),
         pages, File(dir, "work"), flowOf(setOf("integration-netlify")), { emptyList() }, scope,
     )
@@ -130,7 +137,7 @@ class PublishedPagesTest {
         val pages = store()
         var fails = true
         val app = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val service = service(pages, app, CompletableDeferred(Unit)) { fails }
+        val service = service(pages, app, CompletableDeferred(Unit), fails = { fails })
         assertFailsWith<ToolException> { service.go() }
         val left = pages.pages.value.single()
         assertTrue(left.unfinished)
@@ -140,6 +147,62 @@ class PublishedPagesTest {
         assertFalse(done.unfinished)
         assertEquals(listOf(done), pages.pages.value)
         assertEquals(1, sitesMade)
+        app.cancel()
+    }
+
+    @Test
+    fun `a page its host is still processing is unfinished until it's found online`() = runBlocking<Unit> {
+        val pages = store()
+        var state = "processing"
+        val app = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val service = service(pages, app, CompletableDeferred(Unit), state = { state })
+        val page = service.go()
+        assertTrue(page.unfinished)
+        service.checkPending()
+        // Also after Locus was closed: the list keeps which deploy it is.
+        assertEquals(listOf(page), store().pages.value)
+        state = "ready"
+        service.checkPending()
+        assertEquals(listOf(page.copy(unfinished = false, pending = null)), store().pages.value)
+
+        // An update still being processed is unfinished too; one the host gives up on stays so, with nothing left to look at.
+        state = "processing"
+        assertTrue(service.go(existing = pages.pages.value.single()).unfinished)
+        state = "error"
+        service.checkPending()
+        assertEquals(true to null, pages.pages.value.single().let { it.unfinished to it.pending })
+        app.cancel()
+    }
+
+    @Test
+    fun `a Vercel page is listed before the request that may make its project, and goes when Vercel refuses`() = runBlocking<Unit> {
+        val pages = store()
+        var status = HttpStatusCode.Forbidden
+        val listed = mutableListOf<Int>()
+        val app = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val vercel = HttpClient(
+            MockEngine { req ->
+                if (req.method == HttpMethod.Post) listed += pages.pages.value.size
+                if (status == HttpStatusCode.BadGateway) throw java.io.IOException("connection lost")
+                respond("""{"error":{"code":"forbidden","message":"no"}}""", status, headersOf("Content-Type", "application/json"))
+            },
+        )
+        val service = PublishService(SitePublisher(vercel, SecretResolver { "vtok" }), pages, File(dir, "work"), flowOf(setOf("integration-vercel")), { emptyList() }, app)
+        suspend fun go(existing: PublishedPage? = null) {
+            val folder = service.newSiteFolder().apply { File(this, "index.html").writeText("<p>hi</p>") }
+            service.publish(PublishHost.VERCEL, folder, "Fix tests", PublishedPage.Kind.CHAT, "chat:c1", existing)
+        }
+        assertFailsWith<ToolException> { go() }
+        assertTrue(pages.pages.value.isEmpty())
+        // No answer: Vercel may have made it, so it stays to finish or remove, also when finishing it is refused.
+        status = HttpStatusCode.BadGateway
+        assertFailsWith<Exception> { go() }
+        val left = pages.pages.value.single()
+        assertTrue(left.unfinished)
+        status = HttpStatusCode.Forbidden
+        assertFailsWith<ToolException> { go(existing = left) }
+        assertEquals(listOf(left), pages.pages.value)
+        assertEquals(listOf(1, 1, 1), listed)
         app.cancel()
     }
 }

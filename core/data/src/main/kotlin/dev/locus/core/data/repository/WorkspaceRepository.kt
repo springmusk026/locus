@@ -138,8 +138,16 @@ class WorkspaceRepository @Inject constructor(
      * before anything is read, a file the provider says is too big before it's opened, and the copy stops at the cap
      * whatever the provider said: [AttachmentRefusedException], with nothing left in the inbox. A photo is still
      * downscaled, so its copy is small whatever the original's size.
+     *
+     * Cancelled, nothing of it stays in the inbox, also while the read hangs ([CancellableCopy]).
      */
-    suspend fun importAttachment(uri: Uri, scope: ChatScopeSpec? = null, limit: ImportLimit? = null): Part.Attachment = withContext(io) {
+    suspend fun importAttachment(uri: Uri, scope: ChatScopeSpec? = null, limit: ImportLimit? = null): Part.Attachment =
+        droppedIfCancelled(io) { copy -> withContext(io) { attachmentFrom(uri, scope, limit, copy) } }
+
+    /** Deletes the copy an attachment was imported into: it was cancelled before the user had it. */
+    suspend fun discardImported(a: Part.Attachment) = withContext(kotlinx.coroutines.NonCancellable + io) { FileTrees.delete(File(a.path)) }
+
+    private suspend fun attachmentFrom(uri: Uri, scope: ChatScopeSpec?, limit: ImportLimit?, copy: CancellableCopy): Part.Attachment {
         val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
         limit?.let { refuseByName(uri, it) }
         if (mime.startsWith("image/") && mime != "image/gif") {
@@ -148,14 +156,17 @@ class WorkspaceRepository @Inject constructor(
                 val scale = minOf(1f, PHOTO_EDGE.toFloat() / maxOf(bitmap.width, bitmap.height))
                 val scaled = if (scale < 1f) bitmap.scale((bitmap.width * scale).toInt(), (bitmap.height * scale).toInt()) else bitmap
                 val name = (displayName(uri) ?: "photo").substringBeforeLast('.') + ".jpg"
-                return@withContext saveAttachment(name, "image/jpeg", scope) { scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+                return saveAttachment(name, "image/jpeg", scope, copy) { scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
             }
         }
         val name = displayName(uri) ?: "imported-${System.currentTimeMillis()}"
-        if (limit != null) return@withContext importLimited(uri, name, mime, scope, limit)
+        return if (limit != null) importLimited(uri, name, mime, scope, limit, copy) else importWhole(uri, name, mime, scope, copy)
+    }
+
+    private suspend fun importWhole(uri: Uri, name: String, mime: String, scope: ChatScopeSpec?, copy: CancellableCopy): Part.Attachment {
         val input = context.contentResolver.openInputStream(uri) ?: throw EngineStateException(EngineText.Res(R.string.data_workspace_read_failed), "Could not read the selected file.")
         val finalMime = if (name.endsWith(".jpg") && mime.startsWith("image/")) "image/jpeg" else mime
-        input.use { source -> saveAttachment(name, finalMime, scope) { source.copyTo(it) } }
+        return input.use { source -> saveAttachment(name, finalMime, scope, copy) { source.copyTo(it) } }
     }
 
     /**
@@ -169,13 +180,14 @@ class WorkspaceRepository @Inject constructor(
         declaredSize: Long?,
         scope: ChatScopeSpec? = null,
         limit: ImportLimit,
+        copy: CancellableCopy? = null,
         open: () -> java.io.InputStream,
     ): Part.Attachment = withContext(io) {
         if (limit.refuseName(name)) throw AttachmentRefusedException(name, tooBig = false)
         if (declaredSize != null && declaredSize > limit.maxBytes) throw AttachmentRefusedException(name, tooBig = true)
         withContext(ChatScope.element(scope)) {
             // A read that fails half-way: createNew removes the part copied, so the name stays free.
-            val (target, copied) = open().use { source -> createNew(workspace.resolve(INBOX), name) { out -> copyCapped(source, out, limit.maxBytes) } }
+            val (target, copied) = open().use { source -> createNew(workspace.resolve(INBOX), name, copy) { out -> copyCapped(source, out, limit.maxBytes) } }
             if (copied == null) {
                 // More than the provider said, or it didn't say: what was copied goes.
                 FileTrees.delete(target)
@@ -191,8 +203,8 @@ class WorkspaceRepository @Inject constructor(
         if (limit.refuseName(name)) throw AttachmentRefusedException(name, tooBig = false)
     }
 
-    private suspend fun importLimited(uri: Uri, name: String, mime: String, scope: ChatScopeSpec?, limit: ImportLimit) =
-        importStream(name, mime, declaredSize(uri), scope, limit) {
+    private suspend fun importLimited(uri: Uri, name: String, mime: String, scope: ChatScopeSpec?, limit: ImportLimit, copy: CancellableCopy) =
+        importStream(name, mime, declaredSize(uri), scope, limit, copy) {
             context.contentResolver.openInputStream(uri) ?: throw EngineStateException(EngineText.Res(R.string.data_workspace_read_failed), "Could not read the selected file.")
         }
 
@@ -214,11 +226,11 @@ class WorkspaceRepository @Inject constructor(
     /**
      * Writes a new attachment named [name] into `inbox/` of [scope]'s root (see [importAttachment]),
      * under a free name, never through a link (Workspace.write). When [write] throws, the partial file
-     * is removed.
+     * is removed; [copy] drops it when the import is cancelled.
      */
-    internal suspend fun saveAttachment(name: String, mime: String, scope: ChatScopeSpec?, write: (java.io.OutputStream) -> Unit): Part.Attachment =
+    internal suspend fun saveAttachment(name: String, mime: String, scope: ChatScopeSpec?, copy: CancellableCopy? = null, write: (java.io.OutputStream) -> Unit): Part.Attachment =
         withContext(io + ChatScope.element(scope)) {
-            val (target, _) = createNew(workspace.resolve(INBOX), name, write)
+            val (target, _) = createNew(workspace.resolve(INBOX), name, copy, write)
             attachment(target, mime)
         }
 
@@ -333,9 +345,9 @@ class WorkspaceRepository @Inject constructor(
      * Writes a new file into [dir] with [block], named [name] or the next free "name (n)", never through a link
      * (Workspace.write). It's created exclusively (`O_EXCL`): a name something else takes between the choice and the
      * create is skipped for the next one, so [block] only ever writes into a file this call made. When [block]
-     * throws, that file is removed; nothing else is.
+     * throws, that file is removed; nothing else is. With [copy] it's that one's to remove.
      */
-    private fun <T> createNew(dir: File, name: String, block: (java.io.OutputStream) -> T): Pair<File, T> {
+    private fun <T> createNew(dir: File, name: String, copy: CancellableCopy? = null, block: (java.io.OutputStream) -> T): Pair<File, T> {
         var attempts = 0
         while (true) {
             val target = uniqueFile(dir, name)
@@ -343,11 +355,11 @@ class WorkspaceRepository @Inject constructor(
             try {
                 val result = workspace.write(target, createNew = true) { out ->
                     created = true
-                    block(out)
+                    block(copy?.into(target, out) ?: out)
                 }
                 return target to result
             } catch (e: Exception) {
-                if (created) FileTrees.delete(target)
+                if (created) copy?.drop() ?: FileTrees.delete(target)
                 if (created || e !is java.nio.file.FileAlreadyExistsException || ++attempts >= MAX_NAME_TRIES) throw e
             }
         }

@@ -157,6 +157,13 @@ class ContinueOnUiTest {
     }
 
     @Test
+    fun `a message still going says so, and there's no way past it`() {
+        sheet(review(run = MoveRun(request, MoveRun.Step.CHECKING, MoveProblem.Sending)))
+        compose.onNodeWithText(text(R.string.continue_on_problem_sending)).assertExists()
+        compose.onNodeWithText(text(R.string.continue_on_anyway)).assertDoesNotExist()
+    }
+
+    @Test
     fun `an agent that won't stop has no way past it`() {
         sheet(review(run = MoveRun(request, MoveRun.Step.STOPPING, MoveProblem.StillThere)))
         compose.onNodeWithText(text(R.string.continue_on_anyway)).assertDoesNotExist()

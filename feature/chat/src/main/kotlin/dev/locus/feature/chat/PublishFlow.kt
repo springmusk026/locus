@@ -115,9 +115,11 @@ class PublishViewModel @Inject constructor(
         val list = hosts.value
         val host = earlier?.publishHost?.takeIf { list != null && it in list } ?: list?.firstOrNull()
         _ui.value = PublishUi(source = source, hosts = list, host = host, update = earlier?.takeIf { it.publishHost == host })
+        // The list may hold a page its host hadn't finished with last time.
+        viewModelScope.launch { service.checkPending() }
     }
 
-    /** Closes the sheet; a publish that started still ends, and its page is in [pages]. */
+    /** Closes the sheet. It stays open while it publishes. */
     fun close() {
         job?.cancel()
         _ui.value = PublishUi(hosts = hosts.value)

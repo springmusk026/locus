@@ -133,7 +133,7 @@ fun ResearchRunSheet(
     initialEditing: Boolean = false,
 ) {
     val shown = shownResearch()
-    val values = rememberSaveable(saver = ValuesSaver) { startValues(ResearchWorkflow.workflow.parameters, initial).toStateMap() }
+    val values = rememberFormValues(ResearchWorkflow.ID, ResearchWorkflow.workflow.parameters, initial)
     val depth = Depth.of(values[ResearchWorkflow.DEPTH])
     // Null follows the depth's default until the user picks a budget of their own.
     var chosen by rememberSaveable(stateSaver = BudgetSaver) { mutableStateOf<TaskBudget?>(null) }

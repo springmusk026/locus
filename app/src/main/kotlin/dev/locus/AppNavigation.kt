@@ -72,7 +72,7 @@ internal object AppNavigation {
     }
 
     /**
-     * The chat a draft was moved to (docs/design/move-draft.md): back to it when it's already open further down,
+     * The chat a draft was moved to (docs/design/move-draft.md) or something was shared into: back to it when it's already open further down,
      * so one screen of it shows the moved draft (two would share one view model and composer draft), else on top.
      */
     fun returnToChat(backStack: MutableList<NavKey>, conversationId: String) {
