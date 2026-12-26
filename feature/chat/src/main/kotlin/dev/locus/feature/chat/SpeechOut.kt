@@ -14,16 +14,15 @@ internal object SpeechOut {
      * that a chunk boundary would cut in two, or a password whose name ends one chunk, is gone before the cut. Then
      * it is cut into chunks the engine takes ([SpeechText.chunks]) and queued as `"$prefix-0"`, `"$prefix-1"`, …, the
      * first replacing whatever was being said. Nothing to say is a pause (" "), so its end still comes. [beforeQueue] gets
-     * the last chunk's id before anything is queued, so that end can't come first; the id is also returned.
+     * the last chunk's id before anything is queued, so that end can't come first. False when the engine didn't take a
+     * chunk, as when its process has ended: it calls no listener then, and has to be made anew.
      */
-    fun say(engine: TextToSpeech, text: String, secret: String, prefix: String, beforeQueue: (String) -> Unit = {}): String {
+    fun say(engine: TextToSpeech, text: String, secret: String, prefix: String, beforeQueue: (String) -> Unit = {}): Boolean {
         val clean = SpeechSecrets.clean(text, secret)
         val chunks = SpeechText.chunks(clean, TextToSpeech.getMaxSpeechInputLength() - 1).ifEmpty { listOf(" ") }
-        val last = "$prefix-${chunks.lastIndex}"
-        beforeQueue(last)
-        chunks.forEachIndexed { i, chunk ->
-            engine.speak(chunk, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "$prefix-$i")
+        beforeQueue("$prefix-${chunks.lastIndex}")
+        return chunks.withIndex().all { (i, chunk) ->
+            engine.speak(chunk, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "$prefix-$i") == TextToSpeech.SUCCESS
         }
-        return last
     }
 }

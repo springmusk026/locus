@@ -54,6 +54,8 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.UiText
+import dev.locus.core.ui.userText
 import dev.locus.core.designsystem.IconTile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -63,8 +65,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** A line being added ([old] null) or edited, and why the last save was refused. */
-data class LineEdit(val old: String?, val refusal: LineRefusal? = null)
+/** A line being added ([old] null) or edited, and why the last save was refused, or that it [failed]. */
+data class LineEdit(val old: String?, val refusal: LineRefusal? = null, val failed: Boolean = false)
 
 /**
  * Library → Memory → About you (docs/design/learning.md): the profile Locus keeps of the user, pausing learning,
@@ -78,6 +80,13 @@ class AboutYouViewModel @Inject constructor(private val learning: LearningReposi
     private val _editing = MutableStateFlow<LineEdit?>(null)
     val editing: StateFlow<LineEdit?> = _editing.asStateFlow()
 
+    private val _error = MutableStateFlow<LibraryError?>(null)
+
+    /** The last change that failed, with a retry, until it's dismissed. */
+    val error: StateFlow<LibraryError?> = _error.asStateFlow()
+
+    fun dismissError() { _error.value = null }
+
     fun add() { _editing.value = LineEdit(null) }
 
     fun edit(line: String) { _editing.value = LineEdit(line) }
@@ -88,34 +97,50 @@ class AboutYouViewModel @Inject constructor(private val learning: LearningReposi
     fun save(text: String) {
         val edit = _editing.value ?: return
         viewModelScope.launch {
-            val refusal = if (edit.old == null) learning.add(text) else learning.edit(edit.old, text)
-            _editing.value = if (refusal == null) null else edit.copy(refusal = refusal)
+            // The sheet stays open over a failure, with what was typed.
+            _editing.value = orElse({ edit.copy(refusal = null, failed = true) }) {
+                val refusal = if (edit.old == null) learning.add(text) else learning.edit(edit.old, text)
+                if (refusal == null) null else edit.copy(refusal = refusal, failed = false)
+            }
         }
     }
 
     /** A line written outside Locus: the user read it and keeps it as theirs. */
     fun keep(line: String) {
-        viewModelScope.launch { learning.edit(line, line) }
+        change(_error) { learning.edit(line, line) }
     }
 
     fun forget(line: String) {
-        viewModelScope.launch { learning.forget(line) }
+        change(_error) { learning.forget(line) }
     }
 
     fun forgetAll() {
-        viewModelScope.launch { learning.forgetAll() }
+        change(_error) { learning.forgetAll() }
     }
 
     fun setLearning(on: Boolean) {
-        viewModelScope.launch { learning.setPaused(!on) }
+        change(_error) { learning.setPaused(!on) }
     }
 
     fun keepLesson(id: String) {
-        viewModelScope.launch { learning.keepLesson(id) }
+        change(_error) { learning.keepLesson(id) }
     }
 
     fun dismissLesson(id: String) {
-        viewModelScope.launch { learning.dismissLesson(id) }
+        change(_error) { learning.dismissLesson(id) }
+    }
+}
+
+/** Makes a change; a failure (a full disk) is shown as [error], with a retry, instead of crashing the app. */
+private fun ViewModel.change(error: MutableStateFlow<LibraryError?>, change: suspend () -> Unit) {
+    viewModelScope.launch {
+        orElse({ e ->
+            error.value = LibraryError(
+                UiText.Res(R.string.library_error_save_change),
+                e.userText(UiText.Res(dev.locus.core.designsystem.R.string.common_error_generic)),
+                retry = { error.value = null; change(error, change) },
+            )
+        }) { change() }
     }
 }
 
@@ -316,7 +341,7 @@ private fun LessonsToReview(lessons: List<LessonEntry>, actions: AboutYouActions
 @Composable
 internal fun LineEditSheet(edit: LineEdit, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     var text by rememberSaveable(edit.old) { mutableStateOf(edit.old.orEmpty()) }
-    val refusal = edit.refusal?.let { lineRefusalText(it) }
+    val refusal = if (edit.failed) stringResource(R.string.library_error_save_change) else edit.refusal?.let { lineRefusalText(it) }
     LocusSheet(
         title = stringResource(if (edit.old == null) R.string.library_about_add_title else R.string.library_about_edit_title),
         subtitle = stringResource(R.string.library_about_edit_subtitle),

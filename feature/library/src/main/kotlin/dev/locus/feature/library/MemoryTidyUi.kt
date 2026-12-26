@@ -1,13 +1,10 @@
 package dev.locus.feature.library
 
-import dev.locus.core.ui.NoteText
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -17,7 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,6 +32,8 @@ import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.ListRow
+import dev.locus.core.designsystem.RowCheckbox
+import dev.locus.core.designsystem.checkChoice
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
@@ -47,6 +45,8 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.model.SettingsDestination
+import dev.locus.core.ui.NoteText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -64,7 +64,9 @@ sealed interface TidyUiState {
 
     /**
      * The proposals to review, none accepted until the user ticks them. [read] notes were sent, [leftOut]
-     * weren't (too much at once), and [dropped] items of the answer matched no note. [applying] while saving.
+     * weren't (too much at once), and [dropped] items of the answer matched no note. [applying] while saving;
+     * [saveFailed] when that failed, maybe part way: what is left stays ticked for another try, and what was
+     * [earlier] applied or skipped is counted with it.
      */
     data class Review(
         val proposals: List<MemoryTidy.Proposal>,
@@ -73,14 +75,45 @@ sealed interface TidyUiState {
         val leftOut: Int = 0,
         val dropped: Int = 0,
         val applying: Boolean = false,
+        val saveFailed: Boolean = false,
+        val earlier: MemoryTidy.Applied = MemoryTidy.Applied(0, emptyList()),
     ) : TidyUiState
 
     data class Failed(val reason: TidyFailure) : TidyUiState
 }
 
+/** [block]'s result, or [failed]'s for any exception but a cancellation: a full disk is not a crash. */
+@Suppress("TooGenericExceptionCaught") // Any failure is said on screen, whatever it was.
+internal suspend fun <T> orElse(failed: (Exception) -> T, block: suspend () -> T): T = try {
+    block()
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    failed(e)
+}
+
+/** The review after saving failed with [error], for another try: what was done before that is no longer in it. */
+internal fun TidyUiState.Review.failedToSave(error: Exception?): TidyUiState.Review {
+    val stopped = error as? MemoryTidy.Interrupted
+    val done = stopped?.done.orEmpty()
+    return copy(
+        proposals = proposals.filter { it.id !in done },
+        accepted = accepted - done,
+        applying = false,
+        saveFailed = true,
+        earlier = if (stopped == null) earlier else earlier + stopped.soFar,
+    )
+}
+
+/** Why the sheet's action didn't work, for [LocusSheet]'s problem line. */
+@Composable
+internal fun TidyUiState.Review.problem(): String? =
+    if (saveFailed) "${stringResource(R.string.library_tidy_save_failed_title)}\n${stringResource(R.string.library_tidy_save_failed_body)}" else null
+
 /**
  * Library → Memory → Tidy up. Runs only when the user taps it; closing the sheet cancels a request still
- * running and applies nothing. Only the proposals the user accepted are applied.
+ * running and applies nothing. Only the proposals the user accepted are applied; once they are being applied,
+ * closing the sheet only closes it.
  */
 @HiltViewModel
 class MemoryTidyViewModel @Inject constructor(private val tidy: MemoryTidyRepository) : ViewModel() {
@@ -97,6 +130,7 @@ class MemoryTidyViewModel @Inject constructor(private val tidy: MemoryTidyReposi
     /** The last apply's result, until the screen has said so ([consumeApplied]). */
     val applied: StateFlow<MemoryTidy.Applied?> = _applied.asStateFlow()
 
+    /** A request to the helper model. Applying is never cancelled: its writes would go on without a word. */
     private var job: Job? = null
 
     /** Checks whether the helper model can be used (the settings may have changed since). */
@@ -109,7 +143,7 @@ class MemoryTidyViewModel @Inject constructor(private val tidy: MemoryTidyReposi
         job?.cancel()
         _state.value = TidyUiState.Working
         job = viewModelScope.launch {
-            _state.value = when (val outcome = tidy.propose()) {
+            _state.value = when (val outcome = orElse({ TidyOutcome.Failed(TidyFailure.ERROR) }) { tidy.propose() }) {
                 is TidyOutcome.Failed -> TidyUiState.Failed(outcome.reason)
                 is TidyOutcome.Proposals -> TidyUiState.Review(outcome.proposals, read = outcome.snapshot.entries.size, leftOut = outcome.snapshot.leftOut, dropped = outcome.dropped)
             }
@@ -122,7 +156,10 @@ class MemoryTidyViewModel @Inject constructor(private val tidy: MemoryTidyReposi
         _state.value = review.copy(accepted = if (id in review.accepted) review.accepted - id else review.accepted + id)
     }
 
-    /** Closes the sheet: a request still running is cancelled, and nothing is applied. */
+    /**
+     * Closes the sheet: a request still running is cancelled, and nothing is applied. While the accepted ones are being
+     * applied it only closes, and the result is still said.
+     */
     fun cancel() {
         job?.cancel()
         job = null
@@ -134,10 +171,19 @@ class MemoryTidyViewModel @Inject constructor(private val tidy: MemoryTidyReposi
         val review = _state.value as? TidyUiState.Review ?: return
         val accepted = review.proposals.filter { it.id in review.accepted }
         if (accepted.isEmpty() || review.applying) return
-        _state.value = review.copy(applying = true)
-        job = viewModelScope.launch {
-            _applied.value = tidy.apply(accepted)
-            _state.value = TidyUiState.Closed
+        val applying = review.copy(applying = true, saveFailed = false)
+        _state.value = applying
+        viewModelScope.launch {
+            var failure: Exception? = null
+            val result = orElse({ failure = it; null }) { applying.earlier + tidy.apply(accepted) }
+            _applied.value = result
+            // The sheet may have been closed meanwhile, and another run begun: that one stays. A failure is shown again.
+            val shown = _state.value
+            _state.value = when {
+                result == null && (shown == applying || shown == TidyUiState.Closed) -> applying.failedToSave(failure)
+                shown == applying -> TidyUiState.Closed
+                else -> shown
+            }
         }
     }
 
@@ -146,14 +192,19 @@ class MemoryTidyViewModel @Inject constructor(private val tidy: MemoryTidyReposi
     }
 }
 
-/** The Tidy up row at the top of Library → Memory, the sheet it opens, and what applying said. */
+/** The Tidy up row at the top of Library → Memory. */
 @Composable
 internal fun MemoryTidyEntry(viewModel: MemoryTidyViewModel = hiltViewModel()) {
     val availability by viewModel.availability.collectAsStateWithLifecycle()
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    val applied by viewModel.applied.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.checkAvailability() }
     MemoryTidyRow(availability, onStart = viewModel::start)
+}
+
+/** The sheet [MemoryTidyEntry] opens, and what applying said. Outside the list: applying may forget the last note, and the row goes with it. */
+@Composable
+internal fun MemoryTidyResults(viewModel: MemoryTidyViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val applied by viewModel.applied.collectAsStateWithLifecycle()
     if (state != TidyUiState.Closed) {
         MemoryTidySheet(state, onToggle = viewModel::toggle, onApply = viewModel::apply, onRetry = viewModel::start, onDismiss = viewModel::cancel)
     }
@@ -203,6 +254,14 @@ internal fun MemoryTidyRow(availability: TidyAvailability?, onStart: () -> Unit)
     }
 }
 
+private fun failureText(reason: TidyFailure): Int = when (reason) {
+    TidyFailure.UNAVAILABLE -> R.string.library_tidy_failed_unavailable
+    TidyFailure.NO_ANSWER -> R.string.library_tidy_failed_no_answer
+    TidyFailure.MALFORMED -> R.string.library_tidy_failed_malformed
+    TidyFailure.NOTHING -> R.string.library_tidy_failed_nothing
+    TidyFailure.ERROR -> R.string.library_tidy_failed_error
+}
+
 /** The review: each proposal with its reason and, for a merge, the note it would save; Apply makes only the ticked ones. */
 @Composable
 internal fun MemoryTidySheet(
@@ -223,6 +282,7 @@ internal fun MemoryTidySheet(
         },
         actionEnabled = count > 0 && review?.applying != true,
         onAction = onApply,
+        problem = review?.problem(),
     ) {
         when (state) {
             TidyUiState.Closed -> Unit
@@ -231,14 +291,7 @@ internal fun MemoryTidySheet(
                 SupportingText(stringResource(R.string.library_tidy_working), modifier = Modifier.padding(start = Spacing.md))
             }
             is TidyUiState.Failed -> Banner(
-                stringResource(
-                    when (state.reason) {
-                        TidyFailure.UNAVAILABLE -> R.string.library_tidy_failed_unavailable
-                        TidyFailure.NO_ANSWER -> R.string.library_tidy_failed_no_answer
-                        TidyFailure.MALFORMED -> R.string.library_tidy_failed_malformed
-                        TidyFailure.NOTHING -> R.string.library_tidy_failed_nothing
-                    },
-                ),
+                stringResource(failureText(state.reason)),
                 Tone.Critical,
                 title = stringResource(R.string.library_tidy_failed_title),
             ) {
@@ -292,10 +345,10 @@ private fun TidyProposalRow(p: MemoryTidy.Proposal, checked: Boolean, enabled: B
     }
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Checkbox, onClick = onToggle).padding(start = Spacing.sm, end = Spacing.lg),
+            Modifier.fillMaxWidth().checkChoice(checked, enabled) { onToggle() }.padding(start = Spacing.sm, end = Spacing.lg),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Checkbox(checked = checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.padding(Spacing.md))
+            RowCheckbox(checked, enabled = enabled)
             Column(Modifier.weight(1f).padding(vertical = Spacing.sm)) {
                 Text(title, style = LocusType.rowTitle)
                 if (p.reason.isNotBlank()) SupportingText(p.reason, style = LocusType.rowSupporting)

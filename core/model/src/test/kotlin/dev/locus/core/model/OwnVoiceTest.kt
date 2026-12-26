@@ -18,7 +18,9 @@ class OwnVoiceTest {
     }
 
     @Test
-    fun `it's off by default, and in settings saved before it existed`() {
-        assertFalse(Json.decodeFromString<VoiceSettings>("""{"speechRate":1.25}""").own.on)
+    fun `it's off by default, as is listening in Locus's language, and in settings saved before they existed`() {
+        val old = Json.decodeFromString<VoiceSettings>("""{"speechRate":1.25}""")
+        assertFalse(old.own.on)
+        assertFalse(old.listenInAppLanguage)
     }
 }

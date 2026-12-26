@@ -163,7 +163,7 @@ private class CellMeasure(
         // A formula stands in the source as one character ([placeholderFor]), whatever its width.
         val maths = source.filter { it.code >= PLACEHOLDER_BASE }
         if (maths.isEmpty() && atMost(source.length) <= soFar.line && atMost(longestRun(source)) <= soFar.word) return soFar
-        val formulas = maths.mapNotNull { contents[inlineTag(it.code - PLACEHOLDER_BASE)]?.widthIn(density) }
+        val formulas = maths.mapNotNull { contents[inlineTag(it)]?.widthIn(density) }
         val cellStyle = if (header) style.copy(fontWeight = FontWeight.Bold) else style
         val text = buildAnnotatedString {
             pushStyle(cellStyle.toSpanStyle())

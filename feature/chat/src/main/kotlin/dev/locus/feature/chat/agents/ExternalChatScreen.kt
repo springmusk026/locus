@@ -356,14 +356,14 @@ internal fun ExternalChatScreen(
         dock = {
             if (header != null) {
                 val offer = ComposerOffer(
-                    attachments = attachments,
-                    onAttach = actions.onAttach,
+                    attachments = attachments, onAttach = actions.onAttach,
                     onRemoveAttachment = actions.onRemoveAttachment,
                     mentions = mentions, quotes = quoting,
                     onOption = { o -> ui.sheet = if (o == null) MODE_SHEET else OPTION_SHEET + o.id },
                     onToggle = { o, on -> actions.onOption(o.id, on.toString()) },
                     switchTo = rememberAgentSwitch(header, shown, others, setText, actions.onSwitch),
-                    onVoiceMode = voice?.opener, usage = rememberUsageCommand(header, shown.commands),
+                    listenInAppLanguage = voiceSettings.listenInAppLanguage, onVoiceMode = voice?.opener,
+                    usage = rememberUsageCommand(header, shown.commands),
                     // The agent's own `/context` wins: it can say more about its context than Locus can.
                     onContext = { ui.sheet = CONTEXT_SHEET }.takeIf { shown.commands.none { it.word.equals(CONTEXT_SHEET, ignoreCase = true) } },
                 )

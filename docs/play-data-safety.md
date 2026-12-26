@@ -44,7 +44,7 @@ Every row below is: **collected** Yes, **shared** No, **processed ephemerally** 
 
 | Type | Why |
 |---|---|
-| Voice or sound recordings | Locus never receives audio. Voice mode and dictation use Android's `SpeechRecognizer` or the phone's speech app (`feature/chat/.../voice/AndroidVoice.kt`, `ComposerInput.kt`); only the transcript text reaches the model, as a chat message. Whether the phone's speech service sends audio to its own provider is the phone's service, and the privacy map says so. Audio attachments only go to external coding agents that accept them (`AttachPlanner`), which talk to their own vendor, not to the user's model provider. |
+| Voice or sound recordings | Locus never receives audio. Voice mode and dictation use Android's `SpeechRecognizer` or the phone's speech app (`feature/chat/.../voice/AndroidVoice.kt`, `ComposerDictation.kt`); only the transcript text reaches the model, as a chat message. Whether the phone's speech service sends audio to its own provider is the phone's service, and the privacy map says so. Audio attachments only go to external coding agents that accept them (`AttachPlanner`), which talk to their own vendor, not to the user's model provider. |
 | Location, SMS, call log, installed apps | Not read: no permission declared; no tool returns them (`device_open_app` matches an app by name and returns only that app's label). |
 | Analytics, crash logs, diagnostics, device or other IDs | None. Diagnostics is a local log that leaves only if the user taps Share. |
 | Financial, health, personal info (name, email address, user IDs) | No Locus account. |

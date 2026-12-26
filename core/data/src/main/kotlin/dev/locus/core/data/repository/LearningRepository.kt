@@ -100,9 +100,11 @@ class LearningRepository @Inject constructor(
      * chats treat it as outside content (docs/design/taint.md). False when it was already gone.
      */
     suspend fun keepLesson(id: String): Boolean = write {
-        val p = home.lessonProposals.take(id) ?: return@write false
+        val p = home.lessonProposals.all().firstOrNull { it.id == id } ?: return@write false
         val store = p.projectId?.let { runCatching { home.projectMemory(it) }.getOrNull() } ?: home.globalMemory
         store.saveMemory(p.topic, p.summary, p.content, by = MemoryAuthor.REFLECTION, chatId = p.chatId, taintedBy = p.taintedBy)
+        // Off the queue only once it's saved, so one that couldn't be can be kept again.
+        home.lessonProposals.take(id)
         true
     }
 
@@ -124,5 +126,10 @@ class LearningRepository @Inject constructor(
         }.also { library.refresh() }
     }
 
-    private suspend fun <T> write(block: () -> T): T = withContext(io) { block() }.also { library.refresh() }
+    /** Library reads the files again after [block], also when it failed part way. */
+    private suspend fun <T> write(block: () -> T): T = try {
+        withContext(io) { block() }
+    } finally {
+        library.refresh()
+    }
 }

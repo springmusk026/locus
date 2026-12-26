@@ -1,11 +1,8 @@
 package dev.locus.feature.chat
 
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
-import android.speech.RecognizerIntent
 import androidx.activity.compose.ManagedActivityResultLauncher
-import androidx.activity.result.ActivityResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,6 +10,7 @@ import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -62,16 +60,6 @@ internal fun composerAsking(text: String, aside: Boolean, hasAside: Boolean): Bo
 internal fun composerCanSend(text: String, enabled: Boolean, running: Boolean, asking: Boolean, hasExtras: Boolean, waitsForFiles: Boolean = false): Boolean =
     enabled && !waitsForFiles && if (running || asking) text.isNotBlank() else text.isNotBlank() || hasExtras
 
-/** The box's text after dictation: the words heard, after what's typed; null when nothing was heard. */
-internal fun dictatedText(result: ActivityResult, text: String): String? =
-    result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { spoken ->
-        if (text.isBlank()) spoken else "$text $spoken"
-    }
-
-/** Voice input through Android's own speech recognizer, free-form. */
-internal fun speechIntent(): Intent =
-    Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-
 /** Opens the camera app on a new file ([CameraCapture]), kept in [shot] until it returns; nothing when it can't. */
 internal fun takePhoto(context: Context, shot: MutableState<String?>, camera: ManagedActivityResultLauncher<Uri, Boolean>) {
     runCatching {
@@ -114,11 +102,12 @@ internal fun FocusOnKey(focusKey: Int, keys: ComposerKeys, focus: FocusRequester
 
 /** Each new [listenKey] above 0 starts dictation into the box (the Voice shortcut). */
 @Composable
-internal fun ListenOnKey(listenKey: Int, keys: ComposerKeys, canListen: Boolean, speech: ManagedActivityResultLauncher<Intent, ActivityResult>) {
+internal fun ListenOnKey(listenKey: Int, keys: ComposerKeys, canListen: Boolean, onListen: () -> Unit) {
+    val listen by rememberUpdatedState(onListen)
     LaunchedEffect(listenKey) {
         if (listenKey > keys.listened && canListen) {
             keys.listened = listenKey
-            runCatching { speech.launch(speechIntent()) }
+            listen()
         }
     }
 }

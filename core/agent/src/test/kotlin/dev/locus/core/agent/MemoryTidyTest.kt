@@ -6,6 +6,7 @@ import dev.locus.core.agent.home.MemoryTidy
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -16,7 +17,8 @@ import kotlin.test.assertTrue
 class MemoryTidyTest {
     private val projectId = "0f8fad5b-d9cb-469f-a165-70867728950e"
     private var now = 1_790_000_000_000L
-    private val home = AgentHome(Files.createTempDirectory("home").toFile(), clock = { now })
+    private var failing: () -> Boolean = { false }
+    private val home = AgentHome(Files.createTempDirectory("home").toFile(), clock = { if (failing()) throw java.io.IOException("No space left on device") else now })
 
     private fun seeded(): MemoryTidy.Snapshot {
         home.saveMemory("coffee", "Flat white", "Flat white with oat milk.", by = MemoryAuthor.AGENT, chatId = "chat-a")
@@ -149,6 +151,81 @@ class MemoryTidyTest {
         assertEquals("Two raised beds by the fence.\n", home.projectMemory(projectId).readMemory("beds"))
         // The replaced and forgotten versions went to history.
         assertTrue(java.io.File(home.dir, "history").walkTopDown().any { it.isFile && it.name.contains("trip") })
+    }
+
+    private val memory get() = home.globalMemory.dir
+
+    private fun merge(s: MemoryTidy.Snapshot, topic: String) = assertIs<MemoryTidy.Parsed.Proposals>(
+        MemoryTidy.parse(
+            """{"changes":[{"action":"merge","ids":["${s.id("coffee")}","${s.id("coffee-prefs")}"],"topic":"$topic","summary":"Oat milk, no sugar","content":"Flat white with oat milk, no sugar."}]}""", s,
+        ),
+    ).proposals
+
+    @Test
+    fun `a merge that failed after its note was written is finished by applying it again`() {
+        for (topic in listOf("coffee", "drinks")) {
+            for (indexed in listOf(false, true)) {
+                home.memoryTopics().forEach { home.forgetMemory(it.name) }
+                val s = seeded()
+                val proposals = merge(s, topic)
+                if (indexed) {
+                    // The time for the record is asked for once the note and the index are written.
+                    failing = { "Oat milk, no sugar" in home.globalMemory.memoryIndex() }
+                    val stopped = assertFailsWith<MemoryTidy.Interrupted> { MemoryTidy.apply(proposals, ::store) }
+                    assertEquals(MemoryTidy.Applied(0, emptyList()), stopped.soFar)
+                    failing = { false }
+                } else {
+                    java.io.File(memory, "$topic.md").writeText("Flat white with oat milk, no sugar.\n")
+                }
+                assertEquals(MemoryTidy.Applied(1, emptyList()), MemoryTidy.apply(proposals, ::store), "$topic, $indexed")
+                assertEquals(setOf(topic, "trip"), home.memoryTopics().map { it.name }.toSet())
+                val merged = assertNotNull(home.globalMemory.memoryTopic(topic))
+                assertEquals("Oat milk, no sugar", merged.summary)
+                assertEquals(listOf("web_read"), merged.provenance?.taintedBy)
+                assertEquals(listOf("coffee", "coffee-prefs"), merged.provenance?.mergedFrom)
+                assertEquals(2, home.globalMemory.memoryIndex().lines().size)
+            }
+        }
+    }
+
+    @Test
+    fun `a merge saved whole whose sources weren't forgotten goes on with them, but not over an edit`() {
+        val s = seeded()
+        val proposals = merge(s, "drinks")
+        // As a failure right after the first source was forgotten leaves it.
+        home.globalMemory.saveMemory("drinks", "Oat milk, no sugar", "Flat white with oat milk, no sugar.", by = MemoryAuthor.TIDY, taintedBy = listOf("web_read"), mergedFrom = listOf("coffee", "coffee-prefs"))
+        home.forgetMemory("coffee")
+        assertEquals(MemoryTidy.Applied(1, emptyList()), MemoryTidy.apply(proposals, ::store))
+        assertEquals(setOf("drinks", "trip"), home.memoryTopics().map { it.name }.toSet())
+
+        home.saveMemory("coffee-prefs", "Two sugars", "Two sugars now.", by = MemoryAuthor.USER)
+        assertEquals(MemoryTidy.Applied(1, emptyList()), MemoryTidy.apply(proposals, ::store))
+        assertEquals("Two sugars now.\n", home.globalMemory.readMemory("coffee-prefs"))
+    }
+
+    @Test
+    fun `a merge that says what one of its notes says already is skipped when the other changed`() {
+        home.saveMemory("coffee", "Flat white", "Flat white.", by = MemoryAuthor.USER)
+        home.saveMemory("coffee prefs", "Flat white", "A flat white.", by = MemoryAuthor.USER)
+        val s = MemoryTidy.snapshot(groups())
+        val same = MemoryTidy.Proposal.Merge("p1", listOf("coffee", "coffee-prefs").map { n -> s.entries.single { it.topic.name == n } }, "coffee", "Flat white", "Flat white.", "")
+        home.saveMemory("coffee prefs", "Tea", "Tea instead.", by = MemoryAuthor.USER)
+        assertEquals(MemoryTidy.Applied(0, listOf("coffee")), MemoryTidy.apply(listOf(same), ::store))
+        assertEquals(MemoryAuthor.USER, home.globalMemory.memoryTopic("coffee")?.provenance?.by)
+    }
+
+    @Test
+    fun `a forget that failed after the note was gone is finished, one the user made is skipped`() {
+        val s = seeded()
+        val proposals = assertIs<MemoryTidy.Parsed.Proposals>(
+            MemoryTidy.parse("""{"changes":[{"action":"delete","id":"${s.id("coffee")}"},{"action":"delete","id":"${s.id("trip")}"}]}""", s),
+        ).proposals
+        // The note's file is deleted first; then the index couldn't be written.
+        assertTrue(java.io.File(memory, "trip.md").delete())
+        assertTrue("trip" in home.globalMemory.memoryIndex())
+        home.forgetMemory("coffee")
+        assertEquals(MemoryTidy.Applied(1, listOf("coffee")), MemoryTidy.apply(proposals, ::store))
+        assertFalse("trip" in home.globalMemory.memoryIndex())
     }
 
     @Test

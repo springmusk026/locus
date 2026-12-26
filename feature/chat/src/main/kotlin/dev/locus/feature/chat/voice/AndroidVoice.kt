@@ -28,14 +28,15 @@ internal data class VoiceEngine(val label: String, val onDevice: Boolean, val no
 /**
  * Android's [SpeechRecognizer] as [VoiceEars]. The on-device recognizer (API 31+) when the phone has
  * one; otherwise the system recognizer, asked to stay offline ([RecognizerIntent.EXTRA_PREFER_OFFLINE])
- * and, if it can't, allowed to use its service. Must be used on the main thread, as SpeechRecognizer
- * requires. No audio is kept: the recognizer gets the microphone, Locus gets only text.
+ * and, if it can't, allowed to use its service; in [language], when one of them has it ([EarsRoute]). Must be used
+ * on the main thread, as SpeechRecognizer requires. No audio is kept: the recognizer gets the microphone, Locus gets
+ * only text.
  */
 internal class SystemEars(private val context: Context, private val words: VoiceWords, private val session: () -> VoiceSession?) : VoiceEars {
 
     private var recognizer: SpeechRecognizer? = null
     private var onDevice = false
-    private var preferOffline = true
+    private val route = EarsRoute(::onDeviceAvailable, systemAvailable = { SpeechRecognizer.isRecognitionAvailable(context) })
     private var active = false
 
     /** This session is asked to sit through pauses ([VoiceEars.listen]). */
@@ -45,11 +46,17 @@ internal class SystemEars(private val context: Context, private val words: Voice
     private var startedAt = 0L
     private var ready = false
 
-    /** The on-device recognizer said it can't do this language: use the system one from now on. */
-    private var fellBack = false
-
     private val _engine = MutableStateFlow(describe())
     val engine: StateFlow<VoiceEngine> = _engine
+
+    /** The language to listen in, as a BCP 47 tag, from the next session on; null leaves it to the recognizer. */
+    var language: String? = null
+        set(value) {
+            field = value
+            // The next session may be another recognizer's; one that is listening now goes on.
+            if (!route.ask(value)) return
+            if (active) _engine.value = describe() else reroute()
+        }
 
     override fun listen() = listen(patient = false)
 
@@ -59,6 +66,7 @@ internal class SystemEars(private val context: Context, private val words: Voice
     }
 
     private fun start() {
+        if (recognizer != null && onDevice != route.onDevice) destroy()
         val r = recognizer ?: create() ?: run {
             session()?.hearFailed(HearError.Failed(words.noRecognizer, VoiceFix.SPEECH_SETTINGS))
             return
@@ -74,7 +82,8 @@ internal class SystemEars(private val context: Context, private val words: Voice
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
         if (patient) intent.sitThroughPauses()
-        if (!onDevice && preferOffline) intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        route.language?.let { intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, it) }
+        if (!onDevice && route.preferOffline) intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         runCatching { r.startListening(intent) }.onFailure {
             active = false
             session()?.hearFailed(HearError.Failed(words.couldNotStart))
@@ -97,7 +106,7 @@ internal class SystemEars(private val context: Context, private val words: Voice
     }
 
     private fun create(): SpeechRecognizer? {
-        val useOnDevice = onDeviceAvailable() && !fellBack
+        val useOnDevice = route.onDevice
         val r = runCatching {
             if (useOnDevice && Build.VERSION.SDK_INT >= 31) SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
             else if (SpeechRecognizer.isRecognitionAvailable(context)) SpeechRecognizer.createSpeechRecognizer(context)
@@ -113,10 +122,19 @@ internal class SystemEars(private val context: Context, private val words: Voice
     private fun onDeviceAvailable(): Boolean =
         Build.VERSION.SDK_INT >= 31 && runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
 
-    private fun describe(): VoiceEngine = when {
-        onDeviceAvailable() && !fellBack -> VoiceEngine(words.onDevice, true, words.onDeviceNote)
-        preferOffline -> VoiceEngine(systemRecognizerName() ?: words.systemRecognizer, false, words.preferOfflineNote)
-        else -> VoiceEngine(systemRecognizerName() ?: words.systemRecognizer, false, words.onlineNote)
+    private fun describe(): VoiceEngine {
+        val engine = when {
+            route.onDevice -> VoiceEngine(words.onDevice, true, words.onDeviceNote)
+            route.preferOffline -> VoiceEngine(systemRecognizerName() ?: words.systemRecognizer, false, words.preferOfflineNote)
+            else -> VoiceEngine(systemRecognizerName() ?: words.systemRecognizer, false, words.onlineNote)
+        }
+        return if (route.languageRefused) engine.copy(note = "${engine.note} ${words.otherLanguageNote}") else engine
+    }
+
+    /** The recognizer [route] names now, from the next [start] on. */
+    private fun reroute() {
+        if (recognizer != null && onDevice != route.onDevice) destroy()
+        _engine.value = describe()
     }
 
     /** The default recognition service's app name, when Android says which it is. */
@@ -172,18 +190,9 @@ internal class SystemEars(private val context: Context, private val words: Voice
         override fun onError(error: Int) {
             if (!active) return
             active = false
-            // Not available offline, or the on-device model lacks the language: fall back once, and say so.
-            val language = error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
-            if (onDevice && language) {
-                fellBack = true
-                destroy()
-                _engine.value = describe()
-                start()
-                return
-            }
-            if (!onDevice && preferOffline && (language || error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT)) {
-                preferOffline = false
-                _engine.value = describe()
+            // Not available offline, or the language isn't there: the next one that may do it, and the screen says so.
+            if (route.next(error, onDevice, ready)) {
+                reroute()
                 start()
                 return
             }
@@ -200,9 +209,9 @@ internal class SystemEars(private val context: Context, private val words: Voice
     private companion object {
         const val STALE_MS = 300L
     }
-
-    private fun first(bundle: Bundle?): String? = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
 }
+
+private fun first(bundle: Bundle?): String? = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
 
 /** The recognizer's own ways to wait; "depending on the recognizer implementation, these values may have no effect". */
 private fun Intent.sitThroughPauses() {
@@ -230,6 +239,9 @@ internal class SystemMouth(
     private var tts: TextToSpeech? = null
     private var ready = false
     private var pending: Pair<String, Int>? = null
+
+    /** The utterance an engine that stopped working was replaced for: once each. */
+    private var replacedFor: Int? = null
     var rate: Float = 1f
 
     /** The last chunk of each utterance, by the id voice mode gave it. */
@@ -262,10 +274,13 @@ internal class SystemMouth(
         created = TextToSpeech(context.applicationContext) { status ->
             main.post {
                 val engine = created ?: return@post
+                // Voice mode closed, or another engine took over, before this one answered.
+                if (tts !== engine) return@post
                 if (status != TextToSpeech.SUCCESS || engine.engines.isEmpty()) {
                     val waiting = pending
-                    pending = null
-                    if (waiting != null) session()?.speakFailed(waiting.second, words.noEngine)
+                    // It never becomes ready: the next text gets a new one, which finds an engine installed meanwhile.
+                    shutdown()
+                    if (waiting != null) session()?.speakFailed(waiting.second, words.noEngine, VoiceFix.TTS_SETTINGS)
                     return@post
                 }
                 engine.setAudioAttributes(
@@ -290,7 +305,20 @@ internal class SystemMouth(
         engine.setSpeechRate(rate)
         lastChunk.clear()
         // The only way to the engine: cleaned whole, then cut and queued (SpeechOut).
-        SpeechOut.say(engine, text, words.speech.secret, "voice-$id") { last -> lastChunk[last] = id }
+        val taken = SpeechOut.say(engine, text, words.speech.secret, "voice-$id") { last -> lastChunk[last] = id }
+        if (!taken) replace(text, id)
+    }
+
+    /** The engine's process ended or was updated, and it says nothing more: a new one says [text], once. */
+    private fun replace(text: String, id: Int) {
+        shutdown()
+        if (replacedFor == id) {
+            session()?.speakFailed(id, words.couldNotSpeak)
+            return
+        }
+        replacedFor = id
+        pending = text to id
+        create()
     }
 
     private val progress = object : UtteranceProgressListener() {
@@ -320,7 +348,13 @@ internal class SystemMouth(
  * while Locus listens and talks. A call takes focus away; voice mode pauses and goes on when it ends.
  * Android 15+ grants focus only to the top app or one with a foreground service, which voice mode is.
  */
-internal class VoiceFocus(context: Context, private val gained: () -> Unit = {}, private val lost: (transient: Boolean) -> Unit) {
+internal class VoiceFocus(
+    context: Context,
+    private val gained: () -> Unit = {},
+    /** Focus is locked now (a call): [gained] comes when it ends. */
+    private val delayed: (() -> Unit)? = null,
+    private val lost: (transient: Boolean) -> Unit,
+) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
@@ -342,12 +376,19 @@ internal class VoiceFocus(context: Context, private val gained: () -> Unit = {},
     /** Asks for focus; a call in progress pauses voice mode until it ends. */
     fun request() {
         when (audio?.requestAudioFocus(request)) {
-            AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> lost(true)
+            AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> delayed?.invoke() ?: lost(true)
             else -> Unit
         }
     }
 
     fun abandon() {
         audio?.abandonAudioFocusRequest(request)
+    }
+
+    companion object {
+        /** The focus of voice mode's [session]. */
+        fun of(context: Context, session: () -> VoiceSession?) = VoiceFocus(
+            context, gained = { session()?.focusGained() }, delayed = { session()?.focusDelayed() },
+        ) { transient -> session()?.focusLost(transient) }
     }
 }

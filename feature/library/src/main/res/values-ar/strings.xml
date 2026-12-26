@@ -584,6 +584,10 @@
     <string name="library_tidy_failed_malformed">تعذّرت قراءة رد النموذج المساعد. لم يتغير شيء؛ أعد المحاولة، أو اختر نموذجًا مساعدًا آخر.</string>
     <string name="library_tidy_failed_nothing">لا توجد ملاحظات لترتيبها.</string>
     <string name="library_tidy_none_title">لا شيء بحاجة إلى ترتيب</string>
+    <string name="library_error_save_change">تعذّر حفظ التغيير</string>
+    <string name="library_tidy_save_failed_title">تعذّر حفظ كل شيء</string>
+    <string name="library_tidy_save_failed_body">ربما نُفّذ بعض التغييرات المحددة بالفعل. وعند إعادة المحاولة يجري تخطّيها.</string>
+    <string name="library_tidy_failed_error">حدث خطأ ما. لم يتغير شيء.</string>
     <string name="library_tidy_review_note">حدّد التغييرات المطلوب إجراؤها. يُحتفظ بالملاحظات المستبدلة والمنسية في السجل، وتحتفظ الملاحظة المدموجة بمصادر ملاحظاتها.</string>
     <string name="library_tidy_merge_title">دمج %1$s في «%2$s»</string>
     <string name="library_tidy_delete_title">نسيان %1$s</string>

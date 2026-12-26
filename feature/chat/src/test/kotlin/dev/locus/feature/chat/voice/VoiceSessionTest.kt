@@ -337,6 +337,12 @@ class VoiceSessionTest {
         s.start()
         val listens = ears.listens
         s.hearFailed(HearError.Busy)
+        s.tick()
+        assertEquals(listens, ears.listens, "not at once: it would only be busy again")
+        assertIs<VoicePhase.Listening>(s.phase.value)
+        clock += VoiceSession.TICK_MS
+        s.tick()
+        s.tick()
         assertEquals(listens + 1, ears.listens)
         s.hearFailed(HearError.Busy)
         assertIs<VoicePhase.Failed>(s.phase.value)
@@ -509,6 +515,72 @@ class VoiceSessionTest {
         s.backgrounded()
         s.inFront(true)
         assertEquals(VoicePhase.Paused(VoiceWords().pausedBackground), s.phase.value)
+    }
+
+    /** Voice mode opened during a call, and Locus left before the call ends. */
+    private fun leftDuringACall(): VoiceSession {
+        val s = session()
+        s.start()
+        s.focusDelayed()
+        s.inFront(false)
+        s.backgrounded()
+        clock += 3_600_000
+        s.focusGained()
+        assertEquals(VoicePhase.Paused(VoiceWords().pausedBehind), s.phase.value)
+        return s
+    }
+
+    @Test
+    fun `left during a call, it goes on only when Locus is back soon after the call`() {
+        // The call's own screen covered Locus and closes with the call.
+        leftDuringACall().let { s ->
+            clock += 2_000
+            s.inFront(true)
+            assertIs<VoicePhase.Listening>(s.phase.value)
+        }
+        leftDuringACall().let { s ->
+            val listens = ears.listens
+            clock += 3_600_000
+            s.inFront(true)
+            assertEquals(VoicePhase.Paused(VoiceWords().pausedBackground), s.phase.value)
+            assertEquals(listens, ears.listens)
+            s.tap()
+            assertIs<VoicePhase.Listening>(s.phase.value)
+        }
+    }
+
+    @Test
+    fun `back on screen during the call, it goes on when the call ends however long that takes`() {
+        val s = session()
+        s.start()
+        s.focusDelayed()
+        s.inFront(false)
+        s.backgrounded()
+        s.inFront(true)
+        assertEquals(VoicePhase.Paused(VoiceWords().pausedTransient), s.phase.value)
+        clock += 3_600_000
+        s.focusGained()
+        assertIs<VoicePhase.Listening>(s.phase.value)
+    }
+
+    @Test
+    fun `an open question cut off by a call is asked again after it`() {
+        val s = session()
+        s.onAgent(VoiceAgentView(running = true, questionId = "q1", question = "Which one?"))
+        s.start()
+        assertEquals("Which one?", mouth.lastText)
+        val said = mouth.lastId
+        s.focusDelayed()
+        s.focusGained()
+        assertEquals(VoicePhase.Speaking("Which one?", SpeechKind.PROMPT), s.phase.value)
+        assertTrue(mouth.lastId != said)
+        s.done()
+        assertIs<VoicePhase.Listening>(s.phase.value)
+        // Asked, and the call comes before the answer.
+        clock += 10_000
+        s.focusLost(transient = true)
+        s.focusGained()
+        assertEquals(VoicePhase.Speaking("Which one?", SpeechKind.PROMPT), s.phase.value)
     }
 
     @Test

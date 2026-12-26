@@ -1,8 +1,6 @@
 package dev.locus.feature.chat.agents
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,11 +54,10 @@ import dev.locus.feature.chat.R
 import dev.locus.feature.chat.SlashCommand
 import dev.locus.feature.chat.description
 import dev.locus.feature.chat.icon
-import dev.locus.feature.chat.dictatedText
 import dev.locus.feature.chat.rememberComposerAttach
 import dev.locus.feature.chat.rememberComposerTextState
+import dev.locus.feature.chat.rememberDictation
 import dev.locus.feature.chat.rememberMention
-import dev.locus.feature.chat.speechIntent
 import kotlinx.coroutines.CompletableDeferred
 
 /**
@@ -89,7 +86,7 @@ internal fun ExternalComposer(
     val focus = remember { FocusRequester() }
     val box = rememberComposerTextState(text, onTextChange)
     val acceptPictures: (List<Uri>) -> Unit = if (offer.onAttach != null) attach else { _ -> }
-    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result -> dictatedText(result, text)?.let(onTextChange) }
+    val dictate = rememberDictation(text, offer.listenInAppLanguage, onTextChange)
     var more by rememberSaveable { mutableStateOf(false) }
     val slash = if (enabled) SlashQuery.of(text) else null
     val mention = rememberMention(TextFieldValue(box.text.toString(), box.selection), offer.mentions, offered = enabled && slash == null)
@@ -114,7 +111,7 @@ internal fun ExternalComposer(
             ComposerPlaceholder(stringResource(state.placeholder, header.spec.name), planMode = false),
             onSend, focus, panels = emptyList(), state = box, attach = acceptPictures,
         )
-        val send = ComposerSendActions(onSend = onSend, onStop = onStop, onListen = { runCatching { speech.launch(speechIntent()) } }, onVoiceMode = offer.onVoiceMode)
+        val send = ComposerSendActions(onSend = onSend, onStop = onStop, onListen = dictate, onVoiceMode = offer.onVoiceMode)
         ComposerButtons(state, header, offer, enabled, onMore = { more = true }) {
             // Stop while the box is empty; with text, Send (it queues while the agent works).
             ComposerSendAction(sendFlags(flags, state), send)
