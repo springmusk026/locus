@@ -280,11 +280,12 @@ class ScheduledRunBranchesTest {
     }
 
     @Test
-    fun `news mode with an answer that has no marker notifies with the plain text and reaches other devices`() = runTest {
+    fun `news mode with an answer that has no marker notifies and reaches other devices`() = runTest {
         val f = fixture(TaskNotify.NEWS, ScriptedProvider.text("**Rain** at 3 pm."))
         f.go()
         assertEquals(1, f.notified.size)
-        assertTrue(f.notified.single().second.startsWith("Rain at 3 pm."), f.notified.single().second)
+        // As written: the worker makes it plain once (TaskWorkerNotificationTest).
+        assertTrue(f.notified.single().second.startsWith("**Rain** at 3 pm."), f.notified.single().second)
         assertTrue(f.reachedOtherDevices())
         assertFalse(f.task().lastNoNews)
     }

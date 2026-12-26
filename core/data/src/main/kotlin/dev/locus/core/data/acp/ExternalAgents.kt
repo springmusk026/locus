@@ -188,6 +188,8 @@ class ExternalAgents @Inject constructor(
     /** The work around each chat's turns: title, receipt, project recency. */
     private val extras = AgentChatExtras(titles, turnLog, projects, conversations, scope)
 
+    private val undoNotes = changes.undoNotes
+
     private val kept = KeptChats(keptRuns, transcripts)
 
     /** Starts agents' programs; a fake in tests. */
@@ -692,6 +694,7 @@ class ExternalAgents @Inject constructor(
             events = extras,
             networkSwitches = networkSwitches.generation,
             savedRun = kept.of(chatId, initial),
+            undoNotes = undoNotes,
         )
         extras.watch(session)
         sessions[chatId] = session

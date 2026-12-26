@@ -63,8 +63,8 @@ internal fun ExternalQuestionCard(
     ) {
         val request = question.request
         var collapsed by rememberSaveable(question.id) { mutableStateOf(false) }
-        // Kept here, not in the form: a collapsed card keeps what was filled in.
-        val form = rememberForm(question, suggested)
+        // Kept outside the card: a collapsed card, or a turned phone, keeps what was filled in.
+        val form = rememberForm(question, suggested, actions.forms)
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!largeFont()) {
                 val (accent, icon) = accentFor(AgentControlTools.ASK_USER)
@@ -86,21 +86,43 @@ internal fun ExternalQuestionCard(
     }
 }
 
+/**
+ * What was filled into the chat's open questions, kept by its view model, so turning the phone loses none of it. In memory
+ * only, never in a saved state, which Android writes to disk: a form may ask for a password.
+ */
+internal class QuestionForms {
+    private val byId = mutableMapOf<Long, FormState>()
+
+    fun of(question: ExternalQuestion, suggested: VoiceSuggestion?): FormState = byId.getOrPut(question.id) { FormState(question.request, suggested) }
+
+    /** Forgets the forms of questions not in [open] any more. */
+    fun keep(open: Set<Long>) {
+        byId.keys.retainAll(open)
+    }
+}
+
 /** What the user (or voice) filled into a form so far. */
-private class FormState(request: AcpElicitation, suggested: VoiceSuggestion?) {
+internal class FormState(request: AcpElicitation, suggested: VoiceSuggestion?) {
+    private var filled: VoiceSuggestion? = suggested
     var values by mutableStateOf(startValues(request).let { v -> suggested?.applyTo(v) ?: v })
 
     /** What's typed in number fields, as typed: "1." is on the way to a number, not one yet. */
     var typed by mutableStateOf(request.fields.filterIsInstance<AcpElicitField.Number>().associate { f -> f.name to values[f.name].shown() })
     var tried by mutableStateOf(false)
+
+    /** Puts voice's answer in, each one once: a card shown again keeps what the user changed since. */
+    fun fill(suggested: VoiceSuggestion) {
+        if (suggested !== filled) values = suggested.applyTo(values)
+        filled = suggested
+    }
 }
 
 @Composable
-private fun rememberForm(question: ExternalQuestion, suggested: VoiceSuggestion?): FormState {
-    val form = remember(question.id) { FormState(question.request, suggested) }
+private fun rememberForm(question: ExternalQuestion, suggested: VoiceSuggestion?, forms: QuestionForms?): FormState {
+    val form = remember(question.id, forms) { forms?.of(question, suggested) ?: FormState(question.request, suggested) }
     // A new spoken answer goes into the fields; what the user changed since stays where voice didn't fill.
     // Each fill counts ([VoiceSuggestion.seq]): the same answer said again after a change on the card still goes in.
-    androidx.compose.runtime.LaunchedEffect(question.id, suggested?.seq) { suggested?.let { form.values = it.applyTo(form.values) } }
+    androidx.compose.runtime.LaunchedEffect(question.id, suggested?.seq) { suggested?.let(form::fill) }
     return form
 }
 

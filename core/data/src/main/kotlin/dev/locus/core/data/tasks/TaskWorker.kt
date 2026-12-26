@@ -160,7 +160,7 @@ class TaskWorker @AssistedInject constructor(
             PendingIntent.getActivity(applicationContext, link.requestCode, it, link.flags)
         }
         // A locked run's answer stays in its chat; the task's own title isn't the chat's content.
-        val shown = if (conversationId in lock.lockedChats) LockedNotifications.lockedChatText(applicationContext) else PlainMarkdown.of(text, RESULT_CHARS)
+        val shown = if (conversationId in lock.lockedChats) LockedNotifications.lockedChatText(applicationContext) else resultText(applicationContext, text)
         @Suppress("MissingPermission")
         manager.notify(
             link.notificationId,
@@ -177,6 +177,10 @@ class TaskWorker @AssistedInject constructor(
     }
 
     companion object {
+        /** A result's [text] as its notification shows it: plain, or "tap to see it" when it has no words (only a picture). */
+        internal fun resultText(context: Context, text: String): String =
+            PlainMarkdown.of(text, RESULT_CHARS).ifEmpty { context.getString(R.string.data_notif_finished_open) }
+
         const val KEY_TASK_ID = "task_id"
 
         /** Set on the one-time run of a task at a time of day: minutes after local midnight, and the instant it was due. */

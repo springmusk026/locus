@@ -65,6 +65,8 @@ internal fun rememberComposerTextState(text: String, onTextChange: (String) -> U
     val caller by rememberUpdatedState(text)
     val change by rememberUpdatedState(onTextChange)
     LaunchedEffect(state) {
+        // A box Android restored as it was, while its caller has more by now (words added to the draft): the caller's counts.
+        if (state.text.toString() != caller) state.setTextAndPlaceCursorAtEnd(caller)
         snapshotFlow { state.text.toString() }.collect { now -> if (sync.typed(now, caller)) change(now) }
     }
     LaunchedEffect(text) {

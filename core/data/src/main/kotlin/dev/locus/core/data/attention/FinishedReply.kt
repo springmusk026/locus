@@ -11,6 +11,7 @@ import dev.locus.core.data.agent.AgentService
 import dev.locus.core.data.agent.NotificationIntents
 import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.data.lock.AppLock
+import dev.locus.core.data.repository.ChatDrafts
 import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.model.ImportedChats
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +43,7 @@ class ChatReplies @Inject constructor(
     private val runner: AgentRunner,
     private val agents: ExternalAgents,
     private val conversations: ConversationRepository,
+    private val drafts: ChatDrafts,
 ) {
     /** False when the chat is gone or takes no messages; nothing was sent then. */
     suspend fun send(chatId: String, text: String): Boolean {
@@ -55,6 +57,34 @@ class ChatReplies @Inject constructor(
             }
         }
     }
+
+    /**
+     * Keeps [text], which didn't go, in [chatId]'s box, after what's typed there already and also when the chat is open;
+     * false when the chat is gone. A temporary chat's draft is never written to disk.
+     */
+    suspend fun keep(chatId: String, text: String): Boolean {
+        val temporary = try {
+            (conversations.get(chatId) ?: return false).temporary
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The chat can't be read: whether it's temporary isn't known, so the words stay in memory.
+            true
+        }
+        drafts.add(chatId, text, inMemory = temporary)
+        return true
+    }
+}
+
+/** How a reply from a notification ended. */
+internal enum class ReplyEnd {
+    SENT,
+
+    /** Not sent: it waits in the chat's box ([ChatReplies.keep]). */
+    KEPT,
+
+    /** Not sent: the chat is gone. */
+    GONE,
 }
 
 /**
@@ -71,15 +101,16 @@ internal suspend fun answerAllowed(button: AskButton, chatId: String, read: () -
 }
 
 /**
- * Carries out Reply: [send]s [text] to [chatId] when [allowed], and says how it went. A send that throws counts as not
- * sent: the user is told rather than left with a spinner.
+ * Carries out Reply: [send]s [text] to [chatId] when [allowed], else [keep]s it, and says how it went. A send that throws
+ * counts as not sent: the user is told rather than left with a spinner.
  */
 internal suspend fun replyFromNotification(
     chatId: String,
     text: String,
     allowed: suspend () -> Boolean,
     send: suspend (String, String) -> Boolean,
-    done: (sent: Boolean) -> Unit,
+    keep: suspend (String, String) -> Boolean,
+    done: (ReplyEnd) -> Unit,
 ) {
     val sent = try {
         allowed() && send(chatId, text)
@@ -88,7 +119,7 @@ internal suspend fun replyFromNotification(
     } catch (_: Exception) {
         false
     }
-    done(sent)
+    done(if (sent) ReplyEnd.SENT else if (keep(chatId, text)) ReplyEnd.KEPT else ReplyEnd.GONE)
 }
 
 /** Reply typed (or spoken, on a watch or glasses) into a finished notification (docs/design/needs-you.md, "Finished"). */
@@ -117,9 +148,14 @@ class FinishedReplyReceiver : BroadcastReceiver() {
                         answerAllowed(AskButton.CHAT_REPLY, chatId) { UnlockState.read(app, appLock) }
                     },
                     send = replies::send,
-                    done = { sent ->
+                    keep = replies::keep,
+                    done = { end ->
                         val lock = AskLock.of(appLock.status.value?.settings)
-                        if (sent) FinishedNotices.replied(app, chatId, text, lock) else FinishedNotices.notSent(app, chatId, lock)
+                        when (end) {
+                            ReplyEnd.SENT -> FinishedNotices.replied(app, chatId, text, lock)
+                            ReplyEnd.KEPT -> FinishedNotices.notSent(app, chatId, lock)
+                            ReplyEnd.GONE -> FinishedNotices.notSent(app, chatId, lock, deleted = true)
+                        }
                     },
                 )
             } finally {

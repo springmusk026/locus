@@ -1,6 +1,9 @@
 package dev.locus.core.data.acp
 
+import dev.locus.core.data.acp.FakeAcpAgent.Companion.idValue
 import dev.locus.core.data.acp.FakeAcpAgent.Companion.params
+import dev.locus.core.data.agent.UndoNote
+import dev.locus.core.data.agent.UndoNotes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
@@ -25,6 +28,9 @@ class ExternalUnsentTest {
     /** The transcript as last saved: what a new session after process death starts from. */
     private var saved: ExternalTranscript? = null
 
+    /** What the user undid, not told yet. */
+    private val notes = UndoNotes()
+
     private fun TestScope.session(
         agents: MutableList<FakeAcpAgent>,
         initial: ExternalTranscript = ExternalTranscript(),
@@ -46,6 +52,7 @@ class ExternalUnsentTest {
         parent = backgroundScope,
         persistDelayMs = 10,
         signedIn = { true },
+        undoNotes = notes,
     )
 
     private fun FakeAcpAgent.hangOnNewSession() {
@@ -117,7 +124,8 @@ class ExternalUnsentTest {
         val agents = mutableListOf<FakeAcpAgent>()
         // Neither of the first two starts opens a session; the third works.
         val s = session(agents) { n: Int, a: FakeAcpAgent -> if (n < 2) a.hangOnNewSession() }
-        s.send("First", preface = "[Locus: note]")
+        notes.add("c1", UndoNote(listOf("a.md")))
+        s.send("First")
         s.state.first { it.unsent != null }
         s.send("Second")
         val twice = s.state.first { it.unsent?.keys?.size == 2 }
@@ -126,7 +134,8 @@ class ExternalUnsentTest {
         assertEquals("First\n\nSecond", twice.unsent?.text, "the user's words, without Locus's note")
         s.resend()
         s.state.first { it.phase == ExternalPhase.Ready && it.transcript.items.any { i -> i is ExternalItem.Agent } }
-        assertEquals("[Locus: note]\n\nFirst\n\nSecond", agents.last().promptText())
+        assertEquals("$UNDID\n\nFirst\n\nSecond", agents.last().promptText())
+        assertNull(notes.take("c1"))
     }
 
     @Test
@@ -142,5 +151,31 @@ class ExternalUnsentTest {
         val again = session(mutableListOf(), initial = assertNotNull(saved))
         assertEquals(kept.unsent?.keys, again.state.value.unsent?.keys)
         assertEquals("Kept for later", again.state.value.unsent?.text)
+    }
+
+    @Test
+    fun `the note of what was undone goes with the next message, and again when the agent refused it`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        var refuse = true
+        val s = session(agents) { _: Int, a: FakeAcpAgent ->
+            val answer = a.on.getValue("session/prompt")
+            a.on["session/prompt"] = { p ->
+                if (refuse) null.also { error(received.last { "prompt" in it.toString() }.idValue, -32000, "overloaded") } else answer(p)
+            }
+        }
+        notes.add("c1", UndoNote(listOf("a.md")))
+        s.send("First")
+        s.state.first { it.phase == ExternalPhase.Ready && it.transcript.items.size > 1 }
+        refuse = false
+        s.send("Second")
+        s.state.first { it.phase == ExternalPhase.Ready && it.transcript.items.any { i -> i is ExternalItem.Agent } }
+        s.send("Third")
+        s.state.first { it.phase == ExternalPhase.Ready && it.transcript.items.count { i -> i is ExternalItem.Agent } == 2 }
+        val texts = agents.flatMap { it.sent("session/prompt") }.map { p -> ((p.params()["prompt"] as JsonArray)[0] as JsonObject)["text"].let { (it as JsonPrimitive).content } }
+        assertEquals(listOf("$UNDID\n\nFirst", "$UNDID\n\nSecond", "Third"), texts)
+    }
+
+    private companion object {
+        const val UNDID = "[Locus: the user undid your changes to a.md. Read those files again before you change them.]"
     }
 }

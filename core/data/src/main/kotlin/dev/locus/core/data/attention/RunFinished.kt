@@ -221,6 +221,7 @@ class RunFinishedWatch @Inject constructor(
     private val models: OnDeviceModels,
     private val gguf: GgufDownloads,
     private val appLock: dev.locus.core.data.lock.AppLock,
+    private val conversations: dev.locus.core.data.repository.ConversationRepository,
     @param:ApplicationScope private val scope: CoroutineScope,
 ) {
     private val started = AtomicBoolean(false)
@@ -258,7 +259,13 @@ class RunFinishedWatch @Inject constructor(
                     else -> R.string.data_notif_failed_open
                 },
             )
-        FinishedNotices.chat(context, chatId, EndNotice(title, text, from = EngineText.Plain(agent).takeIf { end == RunEnd.DONE && words != null }), AskLock.of(appLock.status.value?.settings))
+        val notice = EndNotice(title, text, from = EngineText.Plain(agent).takeIf { end == RunEnd.DONE && words != null })
+        // Apart, so reading the title never holds up the turns that end meanwhile.
+        scope.launch {
+            val named = notice.copy(chat = chatNamed(runCatching { conversations.get(chatId)?.title }.getOrNull(), agent))
+            // Opened while its title was read: nothing to say any more.
+            if (!ChatPresence.onScreen(chatId)) FinishedNotices.chat(context, chatId, named, AskLock.of(appLock.status.value?.settings))
+        }
     }
 
     private fun install(after: AgentInstall, end: RunEnd) {
