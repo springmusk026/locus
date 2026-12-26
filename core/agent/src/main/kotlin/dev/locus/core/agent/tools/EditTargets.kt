@@ -67,7 +67,7 @@ internal class ConnectedEdit(private val c: ConnectedFiles, private val reads: F
     }
 
     override fun putBack(kept: File): Boolean {
-        if (!holds(kept) && kept.length() <= ConnectedFiles.MAX_FILE_BYTES) c.writeFile(target, kept.readBytes())
+        if (!holds(kept)) c.write(target) { kept.inputStream() }
         return holds(kept)
     }
 

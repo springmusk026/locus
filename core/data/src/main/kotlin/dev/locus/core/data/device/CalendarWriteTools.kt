@@ -504,6 +504,7 @@ internal fun formatWhen(start: Long, end: Long, allDay: Boolean, zone: ZoneId): 
     }
     val s = Instant.ofEpochMilli(start).atZone(zone)
     val e = Instant.ofEpochMilli(end).atZone(zone)
+    if (end == start) return "${s.format(DAY)}, ${s.format(TIME)} (${zone.id})"
     val endText = if (e.toLocalDate() == s.toLocalDate()) e.format(TIME) else "${e.format(DAY)} ${e.format(TIME)}"
     return "${s.format(DAY)}, ${s.format(TIME)}–$endText (${zone.id})"
 }
@@ -520,18 +521,19 @@ internal fun formatWhen(start: Long, end: Long, allDay: Boolean, zone: ZoneId): 
 internal fun parseTimes(start: String?, end: String?, durationMinutes: Int?, allDay: Boolean, zone: ZoneId, now: Long, keepMillis: Long? = null): EventTimes {
     val startText = start?.trim()?.takeIf { it.isNotEmpty() } ?: throw ToolException("Give a start, like 2026-11-10T15:30.")
     if (durationMinutes != null && durationMinutes !in 1..MAX_MINUTES) throw ToolException("duration_minutes must be 1–$MAX_MINUTES.")
-    val kept = keepMillis?.takeIf { it > 0 && end.isNullOrBlank() && durationMinutes == null }
+    val kept = keepMillis?.takeIf { it >= 0 && end.isNullOrBlank() && durationMinutes == null }
     val times = if (allDay) {
         val first = date(startText, "start")
         val last = end?.trim()?.takeIf { it.isNotEmpty() }?.let { date(it, "end") }
-            ?: (kept ?: durationMinutes?.let { it * MINUTE_MILLIS })?.let { first.plusDays((it + DAY_MILLIS - 1) / DAY_MILLIS - 1) } ?: first
+            ?: (kept ?: durationMinutes?.let { it * MINUTE_MILLIS })?.let { first.plusDays(((it + DAY_MILLIS - 1) / DAY_MILLIS - 1).coerceAtLeast(0)) } ?: first
         if (last.isBefore(first)) throw ToolException("The end date is before the start date.")
         if (kept == null && last.toEpochDay() - first.toEpochDay() > MAX_DAYS) throw ToolException("An all-day event can last at most $MAX_DAYS days.")
         EventTimes(first.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(), last.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(), true, "UTC")
     } else {
         val s = instant(startText, zone, "start")
         val e = end?.trim()?.takeIf { it.isNotEmpty() }?.let { instant(it, zone, "end") } ?: (s + (kept ?: ((durationMinutes ?: 60) * MINUTE_MILLIS)))
-        if (e <= s) throw ToolException("The end must be after the start.")
+        // Only an event that had no length may keep none.
+        if (e <= s && kept != 0L) throw ToolException("The end must be after the start.")
         if (kept == null && e - s > MAX_DAYS * DAY_MILLIS) throw ToolException("An event can last at most $MAX_DAYS days.")
         EventTimes(s, e, false, zone.id)
     }
@@ -614,4 +616,4 @@ internal fun describeRule(rule: String): String {
 
 /** RFC 2445 duration for a recurring event (DURATION instead of DTEND): days for all-day, else seconds. */
 internal fun rfcDuration(start: Long, end: Long, allDay: Boolean): String =
-    if (allDay) "P${((end - start) / 86_400_000L).coerceAtLeast(1)}D" else "P${((end - start) / 1000).coerceAtLeast(60)}S"
+    if (allDay) "P${((end - start) / 86_400_000L).coerceAtLeast(1)}D" else "P${((end - start) / 1000).coerceAtLeast(0)}S"

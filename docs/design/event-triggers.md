@@ -143,7 +143,7 @@ This source is instant, because the app sends it. Tasker and Automate can turn a
 `TriggerRules.decide`, in order:
 
 1. **A test always runs.**
-2. **Paused** starts nothing. What arrives meanwhile doesn't start anything later either: turning the task on again starts its source over from that moment (`TriggerState.restarted`), as a restore does.
+2. **Paused** starts nothing. What arrives meanwhile doesn't start anything later either: turning the task on again starts its source over from that moment (`TriggerState.restarted`), as a restore does. For mail, that moment is the first check after it's turned on: a message that arrives between the two starts nothing.
 3. **Quiet hours** start nothing.
 4. **Rate-limited**: within `minGapMinutes` of the last run a real event started (tests don't count).
 5. Otherwise the event **fires**.

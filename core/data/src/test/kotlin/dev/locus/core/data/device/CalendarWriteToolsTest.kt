@@ -283,6 +283,24 @@ class CalendarWriteToolsTest {
     }
 
     @Test
+    fun `an event with no length keeps none when it is moved`() = runTest {
+        val moved = moved(at(10, 9), at(10, 9), false, "start" to "2026-11-20T09:00")
+        assertEquals(at(20, 9) to at(20, 9), moved.start to moved.end)
+        assertEquals("P0S", rfcDuration(moved.start, moved.end, allDay = false))
+        assertFalse("–" in formatWhen(moved.start, moved.end, false, java.time.ZoneOffset.UTC))
+        assertEquals(0L, AndroidCalendar.parseDuration("P0S"))
+        assertNull(AndroidCalendar.parseDuration("P"))
+        // All day, it takes that day.
+        val whole = moved(at(10, 9), at(10, 9), false, "start" to "2026-11-20", "all_day" to true)
+        assertEquals(midnight(20) to midnight(21), whole.start to whole.end)
+        // An end given in the call still has to be after the start.
+        val s = setup(picked = personal)
+        s.data.events[7] = StoredEvent(7, personal.id, "Trip", at(10, 9), at(10, 9), false)
+        val refused = s.tools.getValue(DeviceIntegrations.CALENDAR_UPDATE).precheck(args("event_id" to 7, "start" to "2026-11-20T09:00", "end" to "2026-11-20T09:00"))
+        assertTrue("must be after the start" in refused.orEmpty(), refused)
+    }
+
+    @Test
     fun `the picked calendar is found by name and account when its id is another one's on this phone`() = runTest {
         // A backup from a phone where Personal was 1; here 1 is a shared calendar.
         val here = listOf(WritableCalendar(1, "Family", "home@example.com", primary = true), WritableCalendar(6, personal.name, personal.account))

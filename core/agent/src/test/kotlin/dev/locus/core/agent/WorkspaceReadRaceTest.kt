@@ -202,7 +202,7 @@ class WorkspaceReadRaceTest {
         override fun root() = entry(dir)
         override fun list(path: List<String>) = at(path).listFiles().orEmpty().map(::entry)
         override fun open(path: List<String>) = at(path).inputStream()
-        override fun write(path: List<String>, bytes: ByteArray) = at(path).writeBytes(bytes)
+        override fun write(path: List<String>, content: java.io.InputStream) = at(path).writeBytes(content.readBytes())
         override fun createFile(parent: List<String>, name: String) = name.also { File(at(parent), it).createNewFile() }
         override fun createDirectory(parent: List<String>, name: String) = name.also { File(at(parent), it).mkdir() }
         override fun delete(path: List<String>) { at(path).deleteRecursively() }
@@ -231,6 +231,15 @@ class WorkspaceReadRaceTest {
         ToolRegistry(workspaceTools(ws))["copy_path"]!!.execute(JsonObject(mapOf("from" to JsonPrimitive("folders/vault/box"), "to" to JsonPrimitive("box"))))
         assertEquals(listOf("notes.md"), opened)
         assertEquals("vault", File(ws.base, "box/notes.md").readText())
+    }
+
+    @Test
+    fun `a folder copied within the workspace is read with the same checks, and a failed copy leaves nothing`() = runTest {
+        race(src)
+        assertNothingLeaked(run("copy_path", "from" to "src", "to" to "copy"))
+        assertFalse(FileTrees.exists(File(ws.base, "copy")))
+        assertFalse(run("copy_path", "from" to "src", "to" to "copy").isError)
+        assertEquals("plain notes\n", File(ws.base, "copy/notes.md").readText())
     }
 
     private companion object {

@@ -55,7 +55,7 @@ class SafDocTree(
         resolver.openInputStream(docUri(idOf(path))) ?: throw DocTreeException(Problem.FAILED, "the storage app returned nothing")
     }
 
-    override fun write(path: List<String>, bytes: ByteArray) = guard {
+    override fun write(path: List<String>, content: InputStream): Unit = guard {
         val uri = docUri(idOf(path))
         // "wt" truncates; some providers only know "w" (which, for a few, doesn't truncate: the file is
         // rewritten from the start and the old tail is cut by writing the whole length).
@@ -68,7 +68,7 @@ class SafDocTree(
         }
         val out = truncating ?: resolver.openOutputStream(uri, "w")
             ?: throw DocTreeException(Problem.FAILED, "the storage app wouldn't open the file for writing")
-        out.use { it.write(bytes) }
+        out.use { content.copyTo(it) }
     }
 
     override fun createFile(parent: List<String>, name: String): String = guard {

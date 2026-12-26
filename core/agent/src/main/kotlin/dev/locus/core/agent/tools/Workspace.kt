@@ -194,6 +194,9 @@ class Workspace(
     /** How [trash] moves a file into its entry; a seam so tests can make the move fail. */
     internal var mover: (File, File) -> Unit = TrashStore::move
 
+    /** How a move renames; a seam so tests can make it need a copy. */
+    internal var renamer: (File, File) -> Boolean = File::renameTo
+
     /**
      * Moves [file] into the trash and returns its entry. The entry (`entry.json`, written atomically) is
      * written first and the file moved after, so an interruption never leaves a file that is gone from the
@@ -402,7 +405,7 @@ class Workspace(
      * in the trash and this throws [RestoreIncompleteException].
      */
     private fun replacing(storedPath: String, place: (File) -> Unit) {
-        val target = resolveStored(storedPath)
+        val target = named(storedPath)
         val displaced = if (FileTrees.exists(target)) trash(target, TrashEntry.Reason.MOVED_OVER) else null
         try {
             place(target)
@@ -414,7 +417,7 @@ class Workspace(
     /** Clears what a failed [replacing] left at [target] and brings [displaced] back; false when it couldn't. */
     private fun cameBack(storedPath: String, target: File, displaced: TrashEntry?): Boolean {
         // Only while the path still leads where it did: never through a link put there meanwhile.
-        if (runCatching { resolveStored(storedPath) }.getOrNull() != target) return displaced == null
+        if (runCatching { named(storedPath) }.getOrNull() != target) return displaced == null
         FileTrees.delete(target)
         if (displaced != null) {
             val kept = File(trashDir, displaced.id)
@@ -422,6 +425,22 @@ class Workspace(
             FileTrees.delete(kept)
         }
         return FileTrees.exists(target) == (displaced != null)
+    }
+
+    /** The entry at [storedPath] itself: a link that is there now is what [restore] replaces, never what it leads to. */
+    private fun named(storedPath: String): File {
+        val cleaned = storedPath.trim('/')
+        // Refused with the reason, as any other path in a connected folder is.
+        if (connected?.claims(cleaned) == true) return resolveStored(storedPath)
+        return File(resolveStored(cleaned.substringBeforeLast('/', "")), cleaned.substringAfterLast('/'))
+    }
+
+    /** Puts [displaced], which made way for something at [file], there again; throws, and leaves it in the trash, when something is there. */
+    internal fun bringBack(file: File, displaced: TrashEntry) {
+        if (FileTrees.exists(file)) throw java.nio.file.FileAlreadyExistsException(file.name)
+        val kept = File(trashDir, displaced.id)
+        TrashStore.move(File(kept, PAYLOAD), file)
+        FileTrees.delete(kept)
     }
 
     private fun restorable(entryDir: File, allowRecovered: Boolean): TrashEntry {

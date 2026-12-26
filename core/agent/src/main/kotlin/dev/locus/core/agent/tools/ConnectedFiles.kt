@@ -84,8 +84,8 @@ interface DocTree {
 
     fun open(path: List<String>): InputStream
 
-    /** Replaces the contents of the existing file at [path]. */
-    fun write(path: List<String>, bytes: ByteArray)
+    /** Replaces the contents of the existing file at [path] with everything [content] streams; the caller closes it. */
+    fun write(path: List<String>, content: InputStream)
 
     /** Makes an empty file [name] in [parent] and returns the name the provider gave it (it may add " (1)"). */
     fun createFile(parent: List<String>, name: String): String
@@ -365,8 +365,8 @@ class ConnectedFiles internal constructor(
 
     // ---- Changing
 
-    /** Makes folder [t] and any missing parents. */
-    fun mkdirs(t: Target) {
+    /** Makes folder [t] and any missing parents, each added to [made]. */
+    internal fun mkdirs(t: Target, made: Made = Made()) {
         var at = Target(t.folder, emptyList())
         for (segment in t.segments) {
             val next = at.child(segment)
@@ -374,13 +374,14 @@ class ConnectedFiles internal constructor(
             val e = siblings.firstOrNull { it.name == segment }
             when {
                 e == null -> {
-                    checkName(next)
+                    if (!made.keptNames) checkName(next)
                     val got = provider(next) { tree(next).createDirectory(at.segments, segment) }
                     forget(at)
                     if (got != segment) {
                         dropMisnamed(at, got, siblings)
                         throw ToolException("The storage app wouldn't make the folder '${next.path}' (it answered with '$got' instead, so a name that differs only in case may exist). Pick another name.")
                     }
+                    made += TransferEnd(next, null)
                 }
                 !e.isDirectory -> throw ToolException("'${next.path}' is a file, not a folder.")
             }
@@ -389,32 +390,58 @@ class ConnectedFiles internal constructor(
     }
 
     /** Writes [bytes] to file [t], making it and its folders if missing. Returns whether it existed. */
-    fun writeFile(t: Target, bytes: ByteArray): Boolean {
+    fun writeFile(t: Target, bytes: ByteArray): Boolean = write(t) { bytes.inputStream() }
+
+    /**
+     * Streams [content] into file [t], making it and its folders if missing; what it makes is added to [made]. With
+     * [createNew], a file that is there already is refused and left alone. Returns whether it existed.
+     */
+    internal fun write(t: Target, made: Made = Made(), createNew: Boolean = false, content: () -> InputStream): Boolean {
         val parent = t.parent ?: throw ToolException("'${t.path}' is the connected folder itself.")
-        mkdirs(parent)
+        mkdirs(parent, made)
         val siblings = list(parent, fresh = true)
         val e = siblings.firstOrNull { it.name == t.name }
-        if (e?.isDirectory == true) throw ToolException("'${t.path}' is a folder.")
-        if (e == null) {
-            checkName(t)
-            val got = provider(t) { tree(t).createFile(parent.segments, t.name) }
-            if (got != t.name) {
-                dropMisnamed(parent, got, siblings)
-                forget(parent)
-                throw ToolException(
-                    "The storage app wouldn't create '${t.path}' under that name (it answered with '$got'), so a file whose name differs only in case " +
-                        "probably exists. Read the folder with list_files and use that file's exact name.",
-                )
-            }
-        } else if (!e.canWrite) {
-            throw ToolException("The storage app that holds ${ConnectedFolders.pathOf(t.folder)} doesn't let apps change '${t.path}'.")
+        val problem = when {
+            e == null -> null
+            e.isDirectory -> "'${t.path}' is a folder."
+            createNew -> "'${t.path}' was made by something else meanwhile, so it was left alone."
+            !e.canWrite -> "The storage app that holds ${ConnectedFolders.pathOf(t.folder)} doesn't let apps change '${t.path}'."
+            else -> null
         }
+        if (problem != null) throw ToolException(problem)
+        if (e == null) createFile(t, parent, siblings, made)
         try {
-            provider(t) { tree(t).write(t.segments, bytes) }
+            content().use { provider(t) { tree(t).write(t.segments, it) } }
         } finally {
             forget(parent)
         }
         return e != null
+    }
+
+    private fun createFile(t: Target, parent: Target, siblings: List<DocEntry>, made: Made) {
+        if (!made.keptNames) checkName(t)
+        val got = provider(t) { tree(t).createFile(parent.segments, t.name) }
+        if (got != t.name) {
+            dropMisnamed(parent, got, siblings)
+            forget(parent)
+            throw ToolException(
+                "The storage app wouldn't create '${t.path}' under that name (it answered with '$got'), so a file whose name differs only in case " +
+                    "probably exists. Read the folder with list_files and use that file's exact name.",
+            )
+        }
+        made += TransferEnd(t, null)
+    }
+
+    /** Removes [t], which a copy that failed made: a folder only while nothing is in it. */
+    internal fun dropMade(t: Target) {
+        forget(t.parent!!)
+        try {
+            val e = stat(t, fresh = true)
+            if (e != null && (!e.isDirectory || list(t, fresh = true).isEmpty())) provider(t) { tree(t).delete(t.segments) }
+        } finally {
+            forget(t.parent!!)
+            forget(t)
+        }
     }
 
     /**
@@ -473,77 +500,42 @@ class ConnectedFiles internal constructor(
     /** Keeps a copy of file [t] before it is overwritten. */
     fun backup(t: Target, reason: TrashEntry.Reason): TrashEntry = keep(t, existing(t), reason)
 
-    private fun keep(t: Target, e: DocEntry, reason: TrashEntry.Reason): TrashEntry =
-        ws.keep(t.path, t.folder.id, reason, e.isDirectory) { payload ->
-            if (e.isDirectory) {
-                val budget = longArrayOf(MAX_KEPT_FILES.toLong(), MAX_KEPT_BYTES)
-                copyOut(t, payload, budget)
-            } else {
-                payload.parentFile?.mkdirs()
-                open(t).use { input -> payload.outputStream().use { input.copyTo(it) } }
-            }
-        }
-
-    /**
-     * Copies [t] (a file or folder) to [dest] on disk. [budget] is files then bytes left; past it the
-     * copy stops with an error, so a huge folder is never copied by accident.
-     */
-    fun copyOut(t: Target, dest: File, budget: LongArray = longArrayOf(MAX_KEPT_FILES.toLong(), MAX_KEPT_BYTES)) {
-        val e = existing(t)
-        if (e.isDirectory) {
-            ws.makeFolder(dest)
-            for (child in list(t)) copyOut(t.child(child.name), File(dest, child.name), budget)
-        } else {
-            budget[0]--
-            budget[1] -= e.size
-            if (budget[0] < 0 || budget[1] < 0) {
-                throw ToolException("'${t.path}' is too large to copy (over $MAX_KEPT_FILES files or ${MAX_KEPT_BYTES / 1024 / 1024} MB). Ask the user to do this in their Files app.")
-            }
-            // Checked like every write in the workspace; a copy for the trash is outside it.
-            open(t).use { input ->
-                if (ws.contains(dest)) {
-                    ws.write(dest) { input.copyTo(it) }
-                } else {
-                    dest.parentFile?.mkdirs()
-                    dest.outputStream().use { input.copyTo(it) }
-                }
-            }
+    private fun keep(t: Target, e: DocEntry, reason: TrashEntry.Reason): TrashEntry {
+        if (e.isDirectory) requirePlainNames(t)
+        return ws.keep(t.path, t.folder.id, reason, e.isDirectory) { payload ->
+            Copying(ws, this, CopyLimits().takeIf { e.isDirectory }).copy(TransferEnd(t, null), TransferEnd(null, payload))
         }
     }
 
     /**
-     * Copies [src] (a workspace file or folder, or a copy from the trash) to [t], which must not exist yet. Links aren't
-     * followed or copied (a document tree has none): returns how many were left out.
+     * Refuses folder [t] when it, or a folder in it, lists a name that can't be a file's, or one name twice: items are
+     * found by name, so a copy would miss one of them. Run before anything in it is copied or deleted.
      */
-    fun copyIn(src: File, t: Target, budget: LongArray = longArrayOf(MAX_KEPT_FILES.toLong(), MAX_KEPT_BYTES)): Int {
-        if (FileTrees.isLink(src)) return 1
-        if (src.isDirectory) mkdirs(t) else copyFileIn(src, t, budget)
-        // Nothing to list for a file.
-        return src.listFiles().orEmpty().sortedBy { it.name }.sumOf { child -> copyIn(child, t.child(child.name), budget) }
+    internal fun requirePlainNames(t: Target) {
+        val queue = ArrayDeque(listOf(t))
+        var seen = 0
+        while (queue.isNotEmpty()) {
+            val dir = queue.removeFirst()
+            val entries = plainList(dir)
+            seen += entries.count { !it.isDirectory }
+            if (seen > MAX_KEPT_FILES) throw ToolException(CopyLimits.tooLarge(t.path))
+            entries.filter { it.isDirectory }.forEach { queue += dir.child(it.name) }
+        }
     }
 
-    private fun copyFileIn(src: File, t: Target, budget: LongArray) {
-        budget[0]--
-        budget[1] -= src.length()
-        if (budget[0] < 0 || budget[1] < 0) {
-            throw ToolException("'${src.name}' is too large to copy into a connected folder (over $MAX_KEPT_FILES files or ${MAX_KEPT_BYTES / 1024 / 1024} MB).")
+    /** [list], refused when an item in it couldn't be told apart or named; see [requirePlainNames]. */
+    internal fun plainList(dir: Target): List<DocEntry> {
+        val names = HashSet<String>()
+        val entries = list(dir)
+        for (e in entries) {
+            val why = when {
+                e.name in UNUSABLE_NAMES || '/' in e.name || '\u0000' in e.name -> "lists an item with a name Locus can't use"
+                !names.add(e.name) -> "lists '${e.name}' twice"
+                else -> continue
+            }
+            throw ToolException("The storage app $why in '${dir.path}', so Locus can't be sure to keep all of it. Nothing was changed. Ask the user to do this in their Files app.")
         }
-        if (src.length() > MAX_FILE_BYTES) throw ToolException("'${src.name}' is over ${MAX_FILE_BYTES / 1024 / 1024} MB, too large to copy into a connected folder.")
-        writeFile(t, if (ws.contains(src)) ws.readBytes(src) else src.readBytes())
-    }
-
-    /** Copies within connected folders: [from] to [to], which must not exist. */
-    fun copyWithin(from: Target, to: Target, budget: LongArray = longArrayOf(MAX_KEPT_FILES.toLong(), MAX_KEPT_BYTES)) {
-        val e = existing(from)
-        if (e.isDirectory) {
-            mkdirs(to)
-            for (child in list(from)) copyWithin(from.child(child.name), to.child(child.name), budget)
-        } else {
-            budget[0]--
-            budget[1] -= e.size
-            if (budget[0] < 0 || budget[1] < 0) throw ToolException("'${from.path}' is too large to copy (over $MAX_KEPT_FILES files or ${MAX_KEPT_BYTES / 1024 / 1024} MB).")
-            writeFile(to, readBytes(from))
-        }
+        return entries
     }
 
     /**
@@ -579,35 +571,22 @@ class ConnectedFiles internal constructor(
 
     private fun replace(t: Target, payload: File) {
         val displaced = if (stat(t, fresh = true) != null) trash(t, TrashEntry.Reason.MOVED_OVER) else null
-        runCatching { place(payload, t) }.recoverCatching { e ->
+        val placing = Copying(ws, this, limits = null, Made(keptNames = true))
+        runCatching { placing.copy(TransferEnd(null, payload), TransferEnd(t, null)) }.recoverCatching { e ->
+            placing.clear()
             throw if (runCatching { bringBack(t, displaced) }.isSuccess) e else RestoreIncompleteException(t.path, displaced != null, e)
         }.getOrThrow()
     }
 
-    /** Writes a kept copy to [t], where nothing is. */
-    private fun place(payload: File, t: Target) {
-        if (payload.isDirectory) {
-            mkdirs(t)
-            payload.listFiles().orEmpty().forEach { copyIn(it, t.child(it.name)) }
-        } else {
-            writeFile(t, payload.readBytes())
-        }
-    }
-
-    /** Clears what a failed [place] left at [t] and puts [displaced] there again, or throws. */
-    private fun bringBack(t: Target, displaced: TrashEntry?) {
-        if (stat(t, fresh = true) != null) {
-            try {
-                provider(t) { tree(t).delete(t.segments) }
-            } finally {
-                forget(t.parent!!)
-                forget(t)
-            }
-        }
-        if (displaced != null) {
-            place(ws.trashPayload(displaced.id) ?: throw ToolException("Its copy is gone."), t)
-            ws.purgeTrash(displaced.id)
-        }
+    /** Puts [displaced], which made way for something at [t], there again; throws, and leaves its copy in the trash, when it can't. */
+    internal fun bringBack(t: Target, displaced: TrashEntry?) {
+        forget(t.parent!!)
+        if (stat(t, fresh = true) != null) throw ToolException("Something is at '${t.path}'.")
+        if (displaced == null) return
+        val payload = ws.trashPayload(displaced.id) ?: throw ToolException("Its copy is gone.")
+        val placing = Copying(ws, this, limits = null, Made(keptNames = true))
+        runCatching { placing.copy(TransferEnd(null, payload), TransferEnd(t, null)) }.onFailure { placing.clear() }.getOrThrow()
+        ws.purgeTrash(displaced.id)
     }
 
     /** [StoredItem] for [t], for change tracking. */
@@ -675,6 +654,9 @@ class ConnectedFiles internal constructor(
         /** `folders/<name>` when [path] is that or in it, whether or not such a folder is connected; else null. */
         fun topOf(path: String): String? =
             path.trim().split('/').filter { it.isNotEmpty() && it != "." }.takeIf { it.size >= 2 && it[0] == ConnectedFolders.PREFIX }?.take(2)?.joinToString("/")
+
+        /** Names a listing can't hold for real; [requirePlainNames]. */
+        private val UNUSABLE_NAMES = setOf("", ".", "..")
 
         private val FAT_FORBIDDEN = "\"*/:<>?\\|"
 

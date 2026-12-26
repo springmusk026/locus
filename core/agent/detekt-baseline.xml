@@ -741,7 +741,6 @@
     <ID>ThrowsCount:Cloudflare.kt:CloudflarePagesDeploy$override suspend fun execute: ToolResult</ID>
     <ID>ThrowsCount:CloudflareStatic.kt:CloudflareDeployStatic.Companion$internal suspend fun deploy: Deployed</ID>
     <ID>ThrowsCount:ConnectedFiles.kt:ConnectedFiles$fun trash: TrashEntry</ID>
-    <ID>ThrowsCount:ConnectedFiles.kt:ConnectedFiles$fun writeFile: Boolean</ID>
     <ID>ThrowsCount:ConnectedFoldersTest.kt:ConnectedFoldersTest.FakeTree$private fun at: File</ID>
     <ID>ThrowsCount:ConnectorKeys.kt:ConnectorKeys$suspend fun resolve: String</ID>
     <ID>ThrowsCount:Email.kt:EmailConfig$private fun account: EmailAccount</ID>
@@ -787,9 +786,7 @@
     <ID>ThrowsCount:WebTools.kt:FetchUrl$override suspend fun execute: ToolResult</ID>
     <ID>ThrowsCount:WebTools.kt:FetchUrl$private suspend fun fetch: Fetched</ID>
     <ID>ThrowsCount:Workspace.kt:Workspace$private fun resolveIn: File</ID>
-    <ID>ThrowsCount:WorkspaceTools.kt:CopyPath$private fun copyConnected: ToolResult</ID>
     <ID>ThrowsCount:WorkspaceTools.kt:FindFiles$override fun run: ToolResult</ID>
-    <ID>ThrowsCount:WorkspaceTools.kt:MovePath$override fun run: ToolResult</ID>
     <ID>ThrowsCount:WorkspaceTools.kt:MultiEdit$override fun run: ToolResult</ID>
     <ID>ThrowsCount:WorkspaceTools.kt:WriteFile$private fun writeConnected: ToolResult</ID>
     <ID>ThrowsCount:WorkspaceTools.kt:private fun editable: EditTarget</ID>
