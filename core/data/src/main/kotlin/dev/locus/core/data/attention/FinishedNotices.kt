@@ -156,9 +156,15 @@ object FinishedNotices {
  */
 internal data class EndNotice(val title: EngineText, val text: EngineText, val from: EngineText? = null, val chat: String? = null)
 
-/** A chat's [title] for its notice; null when it says nothing of the chat: none given yet, or only the [agent]'s name. */
+/**
+ * A chat's [title] for its notice, without the English a task's chat is stored with ("Scheduled: "); null when it says
+ * nothing of the chat: none given yet, or only the [agent]'s name.
+ */
 internal fun chatNamed(title: String?, agent: String? = null): String? =
-    title?.trim()?.takeIf { it.isNotEmpty() && it != AgentTitles.NEW_CHAT && it != agent }?.take(CHAT_CHARS)
+    title?.trim()?.removePrefix("Scheduled: ")?.removePrefix("Event: ")?.takeIf { it.isNotEmpty() && it !in UNNAMED && it != agent }?.take(CHAT_CHARS)
+
+/** Stored titles that are no title (docs/design/localization.md, "Stored chat titles"). */
+private val UNNAMED = setOf(AgentTitles.NEW_CHAT, "Untitled chat")
 
 /** A longer title is cut by Android anyway. */
 private const val CHAT_CHARS = 80

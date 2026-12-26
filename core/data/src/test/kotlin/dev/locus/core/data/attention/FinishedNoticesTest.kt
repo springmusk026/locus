@@ -148,7 +148,8 @@ class FinishedNoticesTest {
             assertNull(title(), "$lock")
         }
         assertEquals("Move to Postgres", chatNamed(" Move to Postgres ", "Claude"))
-        listOf(null, " ", "New chat", "Claude").forEach { assertNull(chatNamed(it, "Claude"), "$it") }
+        assertEquals("Water the garden", chatNamed("Scheduled: Water the garden"))
+        listOf(null, " ", "New chat", "Untitled chat", "Claude").forEach { assertNull(chatNamed(it, "Claude"), "$it") }
     }
 
     @Test
