@@ -4,12 +4,12 @@ import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.tools.ChangeOwner
 import dev.locus.core.agent.tools.ChangeRecorder
 import dev.locus.core.agent.tools.FileChange
-import dev.locus.core.agent.tools.LeftState
-import dev.locus.core.agent.tools.TrashEntry
+import dev.locus.core.agent.tools.WholeFileWrite
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.model.BoundedRead
 import dev.locus.core.model.NoFollowFiles
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -50,17 +50,22 @@ class ProjectFiles(
         if (content.length > MAX_WRITE) throw AcpException(AcpException.INVALID_PARAMS, "That's over ${MAX_WRITE / BYTES_PER_MB} MB.")
         val file = resolve(cwd, path, write = true)
         if (file.isDirectory) throw AcpException(AcpException.INVALID_PARAMS, "$path is a folder.")
-        val existed = file.exists()
-        val before = if (existed) workspace.backup(file, TrashEntry.Reason.OVERWRITTEN) else null
-        try {
-            workspace.writeText(file, content)
+        val written = try {
+            WholeFileWrite.write(workspace, file, content)
         } catch (e: ToolException) {
-            throw AcpException(AcpException.INTERNAL_ERROR, e.message.orEmpty()).apply { initCause(e) }
+            throw failed(e)
+        } catch (e: java.io.IOException) {
+            throw failed(e)
         }
-        // What it wrote, not the file read back later: another app may save it in between.
-        val left = LeftState.of(content)
-        recorder.record(FileChange(ChangeOwner(chatId, turnKey), callId, TOOL_NAME, workspace.stored(file), existedBefore = existed, beforeTrashId = before?.id, left = left))
+        // A write that failed for good is recorded too, so the user can undo it.
+        val c = written.change
+        // Also when the agent was stopped meanwhile: the file has changed.
+        if (c != null) withContext(NonCancellable) { recorder.record(FileChange(ChangeOwner(chatId, turnKey), callId, TOOL_NAME, c.path, c.existedBefore, c.beforeTrashId, left = c.left)) }
+        written.failure?.let { throw failed(it) }
+        Unit
     }
+
+    private fun failed(e: Exception) = AcpException(AcpException.INTERNAL_ERROR, e.message ?: "The write failed.").apply { initCause(e) }
 
     override fun asksFirst(cwd: String, path: String): Boolean {
         val rel = relative(cwd, path) ?: return false

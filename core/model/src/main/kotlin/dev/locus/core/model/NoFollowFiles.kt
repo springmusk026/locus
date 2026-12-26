@@ -128,6 +128,9 @@ object NoFollowFiles {
     /** The platform's opener; the app installs the `android.system.Os` one at startup. */
     @Volatile var opener: NoFollowOpener = JvmNoFollowOpener
 
+    /** Makes one folder; a seam so tests can make it fail. */
+    @Volatile internal var makeDirectory: (Path) -> Unit = { Files.createDirectory(it) }
+
     /** Thrown when a link stands where Locus would write, or the file moved while it was opened. */
     class LinkException(message: String) : IOException(message)
 
@@ -149,6 +152,12 @@ object NoFollowFiles {
      */
     inline fun <T> writeStream(root: File, file: File, opener: NoFollowOpener = this.opener, createNew: Boolean = false, block: (OutputStream) -> T): T =
         openChecked(root, file, opener, createNew).use { opened -> opened.stream().use(block) }
+
+    /** Makes folder [dir] below [root], and missing folders on the way, as [write] makes them: never through a link. */
+    fun makeFolder(root: File, dir: File) {
+        val base = root.absoluteFile.toPath().normalize()
+        folders(base, dir.absoluteFile.toPath().normalize(), create = true)
+    }
 
     /** Opens [file] below [root] for [write] and [writeStream], checked as they describe; nothing is truncated yet. */
     @PublishedApi
@@ -286,14 +295,21 @@ object NoFollowFiles {
                 Files.isSymbolicLink(at) -> throw LinkException("${base.relativize(at)} is a link; Locus won't $through through it.")
                 !Files.exists(at, LinkOption.NOFOLLOW_LINKS) -> {
                     if (!create) throw IOException("${base.relativize(at)} was removed while Locus ${if (reading) "read from" else "wrote into"} it.")
-                    // mkdir(2) fails on an existing name, a link included; it never follows one.
-                    runCatching { Files.createDirectory(at) }
-                    if (Files.isSymbolicLink(at) || !Files.isDirectory(at, LinkOption.NOFOLLOW_LINKS)) {
-                        throw LinkException("${base.relativize(at)} is a link; Locus won't write through it.")
-                    }
+                    makeMissing(base, at)
                 }
                 !Files.isDirectory(at, LinkOption.NOFOLLOW_LINKS) -> throw IOException("${base.relativize(at)} isn't a folder.")
             }
         }
+    }
+}
+
+/** Makes the folder [at], below [base], unless something else just did; never follows a link. */
+private fun makeMissing(base: Path, at: Path) {
+    // mkdir(2) fails on an existing name, a link included; it never follows one.
+    val failure = runCatching { NoFollowFiles.makeDirectory(at) }.exceptionOrNull()
+    if (Files.isSymbolicLink(at)) throw NoFollowFiles.LinkException("${base.relativize(at)} is a link; Locus won't write through it.")
+    // One that something else just made is fine; otherwise the error is the storage's (a full disk).
+    if (!Files.isDirectory(at, LinkOption.NOFOLLOW_LINKS)) {
+        throw IOException("Couldn't make the folder ${base.relativize(at)}: ${failure?.message ?: "something else is there"}", failure)
     }
 }

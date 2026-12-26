@@ -1,6 +1,8 @@
 package dev.locus.core.ondevice.gguf
 
 import dev.locus.core.ondevice.DeviceMemory
+import io.ktor.http.Url
+import java.io.ByteArrayInputStream
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -86,6 +88,32 @@ class GgufSourcesTest {
         }
         assertTrue("projector" in e.message.orEmpty())
         assertTrue(GgufSources.kindProblem(HfFileKind.Split(1, 3))!!.contains("split into 3 files"))
+    }
+
+    @Test
+    fun answersAreReadAndParsedOffTheCallersThread() = runTest {
+        val caller = Thread.currentThread()
+        val readers = mutableSetOf<Thread>()
+        val network = object : ModelNetwork {
+            override suspend fun <T> get(url: Url, headers: Map<String, String>, block: suspend (ModelNetwork.Response) -> T): T {
+                val answer = hub(SeenRequest(url, headers))
+                val body = object : ByteArrayInputStream(answer.second) {
+                    override fun read(b: ByteArray, off: Int, len: Int): Int {
+                        readers += Thread.currentThread()
+                        return super.read(b, off, len)
+                    }
+                }
+                return block(object : ModelNetwork.Response {
+                    override val status = answer.first
+                    override val body = body
+                    override fun header(name: String): String? = null
+                })
+            }
+
+            override suspend fun refusal(url: Url): String? = null
+        }
+        assertTrue(GgufSources(ModelHttp(network)).tree("unsloth/Qwen3.5-2B-GGUF", commit).isNotEmpty())
+        assertTrue(readers.isNotEmpty() && caller !in readers)
     }
 
     @Test

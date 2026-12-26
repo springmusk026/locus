@@ -9,16 +9,16 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 data class PhoneSettings(
-    /** `CalendarContract.Calendars._ID` of the calendar Locus may add to and change. */
+    /**
+     * `CalendarContract.Calendars._ID` of the calendar Locus may add to and change. The number is this phone's own, and a
+     * backup can bring it to another: it counts only together with [calendarName] and [calendarAccount].
+     */
     val calendarId: Long? = null,
     /** Its display name when it was picked, for the approval card and Settings without a provider query. */
     val calendarName: String = "",
     /** The account it syncs with ("ana@example.com", "Local"), shown under the name. */
     val calendarAccount: String = "",
-) {
-    /** The value a remembered "this calendar" approval is stored under ([ApprovalScopeKind.CALENDAR]). */
-    val calendarScope: String? get() = calendarId?.let { "$it:$calendarName" }
-}
+)
 
 /**
  * A reminder set with `remind_me`: a Locus notification at [at], with no model run when it fires

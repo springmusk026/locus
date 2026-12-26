@@ -89,7 +89,8 @@ class SearchQuery private constructor(
             return out
         }
 
-        private fun isWordChar(cp: Int): Boolean = when (Character.getType(cp).toByte()) {
+        /** Whether [cp] is part of a word: a letter, a digit or a mark. */
+        internal fun isWordChar(cp: Int): Boolean = when (Character.getType(cp).toByte()) {
             Character.UPPERCASE_LETTER, Character.LOWERCASE_LETTER, Character.TITLECASE_LETTER, Character.MODIFIER_LETTER,
             Character.OTHER_LETTER, Character.DECIMAL_DIGIT_NUMBER, Character.LETTER_NUMBER, Character.OTHER_NUMBER,
             Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK,

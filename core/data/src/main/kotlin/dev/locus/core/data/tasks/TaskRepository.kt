@@ -227,7 +227,14 @@ class TaskRepository(
     }
 
     suspend fun setEnabled(id: String, enabled: Boolean): Unit = locked(id) {
-        val task = dao.get(id)?.copy(enabled = enabled) ?: return@locked
+        val old = dao.get(id) ?: return@locked
+        val task = old.copy(enabled = enabled)
+        // What arrived while it was paused starts nothing: its source is followed from now on, as after a restore.
+        if (enabled && !old.enabled) {
+            TaskTrigger.fromJson(old.triggerJson)?.let { trigger ->
+                dao.setTriggerState(id, TriggerState.fromJson(old.triggerStateJson).restarted(trigger.source, clock()).toJson())
+            }
+        }
         dao.setEnabled(id, enabled)
         if (enabled) {
             schedule(task, checkNow = true)

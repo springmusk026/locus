@@ -246,7 +246,7 @@ class BrowserViewModel @Inject constructor(val browser: AgentBrowser, private va
     fun navigate(action: AgentBrowser.UserNavigation) = viewModelScope.launch { browser.userNavigate(action) }
 
     /** Answers to "Save this login?" ([BrowserUi.loginOffer]; docs/design/browser.md, "Saved logins"). */
-    fun saveLogin(username: String) = viewModelScope.launch { runCatching { browser.saveOffer(username) } }
+    fun saveLogin(username: String, onSaved: () -> Unit) = viewModelScope.launch { if (browser.saveOffer(username)) onSaved() }
 
     fun neverSaveLogin() = viewModelScope.launch { runCatching { browser.neverOfferSite() } }
 

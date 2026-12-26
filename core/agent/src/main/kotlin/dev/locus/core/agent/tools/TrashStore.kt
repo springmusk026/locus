@@ -42,15 +42,23 @@ internal object TrashStore {
     }
 
     /**
-     * Moves [from] to [to]: a rename, else a copy and delete. The copy goes to `<to>.partial` first and is
+     * Moves [from] to [to]: a rename, else a copy and delete. The copy goes to `<to>.partial` first (the next free
+     * name, where a file of the user's has that one) and is
      * renamed to [to] only once complete, so a copy cut off by a crash is never taken for the payload. A failed
      * copy leaves [from] as it was. A source only partly deleted afterwards is not an error: [to] is complete.
      */
-    fun move(from: File, to: File) {
-        if (from.renameTo(to)) return
-        val partial = File(to.path + PARTIAL_SUFFIX)
-        FileTrees.copy(from, partial, overwrite = true)
-        if (!partial.renameTo(to)) throw java.io.IOException("Couldn't finish moving ${from.name} into the trash.")
+    fun move(from: File, to: File, rename: (File, File) -> Boolean = File::renameTo) {
+        if (rename(from, to)) return
+        val partial = generateSequence(0) { it + 1 }.map { File(to.path + PARTIAL_SUFFIX + if (it == 0) "" else "-$it") }.first { !FileTrees.exists(it) }
+        val before = Survey.of(from)
+        try {
+            FileTrees.copy(from, partial)
+            before.requireSame(Survey.of(from), from.name)
+            if (!partial.renameTo(to)) throw java.io.IOException("Couldn't finish moving ${from.name}.")
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            FileTrees.delete(partial)
+            throw e
+        }
         FileTrees.delete(from)
     }
 

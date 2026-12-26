@@ -80,6 +80,7 @@
     <string name="ui_save_login_password_note">تُحفظ كلمة المرور التي كتبتها للتو على هذا الهاتف مشفّرةً. يمكن تعديلها أو حذفها من الإعدادات ← بيانات الدخول المحفوظة.</string>
     <string name="ui_save_login_update">تحديث</string>
     <string name="ui_save_login_never">عدم الحفظ لهذا الموقع أبدًا</string>
+    <string name="ui_save_login_failed">تعذّر حفظ بيانات الدخول. يمكن إعادة المحاولة أو اختيار «ليس الآن».</string>
     <string name="ui_question_title">سؤال من Locus</string>
     <string name="ui_question_origin_asks">سؤال من %1$s</string>
     <string name="ui_question_other">غير ذلك…</string>

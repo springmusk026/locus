@@ -179,13 +179,13 @@ class AndroidCalendar(private val resolver: () -> ContentResolver, private val g
     companion object {
         private val DURATION = Regex("""^[+-]?P(?:(\d+)W)?(?:(\d+)D)?(?:T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$""")
 
-        /** An RFC 2445 DURATION ("P3600S", "PT1H30M", "P1D") in milliseconds; null when it can't be read. */
+        /** An RFC 2445 DURATION ("P3600S", "PT1H30M", "P1D"; "P0S" for no length) in milliseconds; null when it can't be read. */
         fun parseDuration(text: String?): Long? {
             val m = DURATION.matchEntire(text?.trim()?.uppercase() ?: return null) ?: return null
             val (w, d, h, min, s) = m.destructured
             fun n(x: String) = x.toLongOrNull() ?: 0L
             val ms = (((n(w) * 7 + n(d)) * 24 + n(h)) * 60 + n(min)) * 60_000L + n(s) * 1000L
-            return ms.takeIf { it > 0 }
+            return ms.takeIf { m.groupValues.drop(1).any(String::isNotEmpty) }
         }
     }
 }

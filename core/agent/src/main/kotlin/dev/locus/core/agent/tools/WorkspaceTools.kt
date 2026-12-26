@@ -17,6 +17,8 @@ import dev.locus.core.model.FileTrees
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -106,7 +108,22 @@ private abstract class WorkspaceTool(protected val ws: Workspace) : Tool {
     override suspend fun execute(args: JsonObject): ToolResult {
         val ctx = currentCoroutineContext()[ToolCallContext]
         val touched = mutableListOf<Touched>()
-        val result = withContext(Dispatchers.IO) { run(args, ctx?.conversationId, touched) }
+        val result = try {
+            withContext(Dispatchers.IO) {
+                val job = currentCoroutineContext()[Job]
+                StopSignal.during({ job?.isActive != false }) { run(args, ctx?.conversationId, touched) }
+            }
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            // A failed call can still have changed something (a write cut off half-way), and so can one that was stopped:
+            // it runs to its end before the stop is seen. That is recorded too.
+            withContext(NonCancellable) { record(ctx, touched) }
+            throw e
+        }
+        withContext(NonCancellable) { record(ctx, touched) }
+        return result
+    }
+
+    private suspend fun record(ctx: ToolCallContext?, touched: List<Touched>) {
         val owner = ctx?.changeOwner
         val recorder = recorder
         if (owner != null && recorder != null) {
@@ -120,7 +137,6 @@ private abstract class WorkspaceTool(protected val ws: Workspace) : Tool {
                 }
             }
         }
-        return result
     }
 
     /**
@@ -192,7 +208,7 @@ private abstract class ChangingTool(ws: Workspace, protected val reads: FileRead
         val replacements = edited.replacements
         val notes = edited.notes.map { (i, note) -> if (multi) "Edit ${i + 1}: $note" else note }.toMutableList()
         val before = file.backup()
-        file.write(content)
+        FailedWrites.replacing(ws, file, before, changes) { file.write(content) }
         changes += Touched(file.stored, existedBefore = true, beforeTrashId = before.id, left = LeftState.of(content))
         if (chat != null) file.record(chat)
         val what = when {
@@ -510,11 +526,16 @@ private class ReadFile(ws: Workspace, private val reads: FileReads) : WorkspaceT
         if (start > total) throw ToolException("'$display' has $total lines; start_line $start is past the end.")
         seen()
         val note = if (last < total) "\n[lines $start–$last of $total${if (capped) ", output limit reached" else ""}; continue with start_line=${last + 1}]" else ""
-        return ToolResult(out.toString() + note + hiddenNote(hidden))
+        return ToolResult(out.toString() + note + hiddenNote(hidden) + unreadableNote(out))
     }
+
+    private fun unreadableNote(shown: CharSequence) = if ('\uFFFD' in shown) NOT_UTF8 else ""
 
     companion object {
         const val MAX_CHARS = 100_000
+
+        /** The line after text in which some bytes weren't UTF-8. */
+        const val NOT_UTF8 = "\n[Characters shown as \uFFFD may not be UTF-8. The edit tools don't change a file that isn't: convert it with iconv first.]"
 
         /** The line after the file's text when hidden characters were taken out of it. */
         internal fun hiddenNote(removed: Int): String =
@@ -809,15 +830,28 @@ private class WriteFile(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : 
         // Locked from the check to the new stamp: of two runs replacing (or creating) it at once, the second is refused.
         val (existed, length) = reads.locked(file.canonicalPath) {
             val existed = file.exists()
-            if (existed && chat != null) readProblem(chat, FileEdit(ws, reads, file))?.let { throw ToolException(it) }
-            val before = if (existed) ws.backup(file, TrashEntry.Reason.OVERWRITTEN) else null
+            val stored = ws.stored(file)
             // Folders are created and the file opened without following a link (Workspace.writeText).
-            ws.writeText(file, content)
-            changes += Touched(ws.stored(file), existedBefore = existed, beforeTrashId = before?.id, left = LeftState.of(content))
+            val before = put(FileEdit(ws, reads, file).takeIf { existed }, stored, content, chat, changes, { FileTrees.exists(file) }) { ws.writeText(file, content) }
+            changes += Touched(stored, existedBefore = existed, beforeTrashId = before?.id, left = LeftState.of(content))
             if (chat != null) reads.record(chat, file)
             existed to file.length()
         }
         return ToolResult("${if (existed) "Replaced" else "Created"} ${ws.relative(file)} ($length ${if (length == 1L) "byte" else "bytes"}).")
+    }
+
+    /**
+     * Runs [write], which puts [content] at [stored]: over the file [existing] (checked, and kept in the trash: its entry is
+     * returned), or as a new file when null. [left] says whether a failed write left a new file there.
+     */
+    private fun put(existing: EditTarget?, stored: String, content: String, chat: String?, changes: MutableList<Touched>, left: () -> Boolean, write: () -> Unit): TrashEntry? {
+        if (existing == null) {
+            FailedWrites.creating(stored, changes, left, write)
+            return null
+        }
+        if (chat != null) readProblem(chat, existing)?.let { throw ToolException(it) }
+        Utf8Text.requireNoLoss(existing, content)
+        return existing.backup().also { FailedWrites.replacing(ws, existing, it, changes, write) }
     }
 
     override fun diffOf(args: JsonObject, path: String, chat: String?): FileDiff? {
@@ -859,9 +893,7 @@ private class WriteFile(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : 
         val existed = reads.locked(t.readKey) {
             val e = c.stat(t, fresh = true)
             if (e?.isDirectory == true) throw ToolException("'${t.path}' is a folder.")
-            if (e != null && chat != null) readProblem(chat, ConnectedEdit(c, reads, t))?.let { throw ToolException(it) }
-            val before = if (e != null) c.backup(t, TrashEntry.Reason.OVERWRITTEN) else null
-            c.writeFile(t, bytes)
+            val before = put(ConnectedEdit(c, reads, t).takeIf { e != null }, t.path, content, chat, changes, { c.stat(t, fresh = true) != null }) { c.writeFile(t, bytes) }
             changes += Touched(t.path, existedBefore = e != null, beforeTrashId = before?.id, left = LeftState.of(bytes, content))
             if (chat != null) c.recordRead(reads, chat, t, bytes)
             e != null
@@ -1029,84 +1061,8 @@ private class MovePath(ws: Workspace) : WorkspaceTool(ws) {
     }
 
     override fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
-        if (connectedTarget(args, "from") != null || connectedTarget(args, "to") != null) return moveConnected(args, changes)
-        val from = ws.existing(arg(args, "from"))
-        val to = ws.resolve(arg(args, "to"))
-        if (from == ws.resolve(".")) throw ToolException("The workspace root cannot be moved.")
-        if (to.path.startsWith(from.path + File.separator)) throw ToolException("Cannot move a folder into itself.")
-        if (to.exists() && args.bool("overwrite") != true) throw ToolException("'${ws.relative(to)}' already exists. Set overwrite to true to replace it.")
-        // A moved file can be undone: a copy of it stays in the trash (folders aren't tracked; they can be large).
-        val fromPath = ws.stored(from)
-        val kept = if (from.isFile) ws.backup(from, TrashEntry.Reason.MOVED_AWAY) else null
-        val replaced = if (to.exists()) ws.trash(to, TrashEntry.Reason.MOVED_OVER) else null
-        to.parentFile?.mkdirs()
-        if (!from.renameTo(to)) {
-            FileTrees.copy(from, to, overwrite = true)
-            FileTrees.delete(from)
-        }
-        if (kept != null) {
-            // What's at each end is known from the move itself, never read back: the kept copy is the moved file.
-            changes += Touched(fromPath, existedBefore = true, beforeTrashId = kept.id, left = LeftState.Absent)
-            changes += Touched(ws.stored(to), existedBefore = replaced != null, beforeTrashId = replaced?.id, left = LeftState.of(ws.trashPayload(kept.id)))
-        }
-        return ToolResult("Moved ${args.str("from")} → ${ws.relative(to)}.")
-    }
-
-    /** A move with a connected folder at either end: a rename inside one folder, otherwise a copy and a delete. */
-    private fun moveConnected(args: JsonObject, changes: MutableList<Touched>): ToolResult {
-        val c = ws.connected!!
-        val fromT = connectedTarget(args, "from")
-        val toT = connectedTarget(args, "to")
-        requireMovable(c, fromT)
-        requireConnectedDestination(c, toT)
-        val fromFile = if (fromT == null) ws.existing(arg(args, "from")) else null
-        val fromEntry = fromT?.let(c::existing)
-        requireNotRoot(fromFile)
-        val toFile = if (toT == null) ws.resolve(arg(args, "to")) else null
-        if (intoItself(fromT, toT)) throw ToolException("Cannot move a folder into itself.")
-        val to = TransferEnd(toT, toFile)
-        val toExists = exists(c, to)
-        val toShown = toT?.path ?: ws.relative(toFile!!)
-        if (toExists && args.bool("overwrite") != true) throw ToolException("'$toShown' already exists. Set overwrite to true to replace it.")
-        val isFile = fromEntry?.isDirectory == false || fromFile?.isFile == true
-        val fromStored = fromT?.path ?: ws.stored(fromFile!!)
-        val replaced = if (!toExists) null else trashMovedOver(c, to)
-        val kept = move(c, TransferEnd(fromT, fromFile), to, isFile)
-        // A moved file can be undone; folders aren't tracked.
-        if (kept != null) {
-            changes += Touched(fromStored, existedBefore = true, beforeTrashId = kept.id, left = LeftState.Absent)
-            changes += Touched(stored(to), existedBefore = replaced != null, beforeTrashId = replaced?.id, left = LeftState.of(ws.trashPayload(kept.id)))
-        }
-        return ToolResult("Moved ${args.str("from")} → $toShown.")
-    }
-
-    private fun exists(c: ConnectedFiles, end: TransferEnd) = end.t?.let { c.stat(it, fresh = true) != null } ?: FileTrees.exists(end.file!!)
-
-    private fun stored(end: TransferEnd) = end.t?.path ?: ws.stored(end.file!!)
-
-    private fun requireMovable(c: ConnectedFiles, fromT: ConnectedFiles.Target?) {
-        fromT?.let { c.requireWritable(it); if (it.segments.isEmpty()) throw ToolException("A connected folder itself can't be moved.") }
-    }
-
-    private fun requireNotRoot(fromFile: File?) {
-        if (fromFile != null && fromFile == ws.resolve(".")) throw ToolException("The workspace root cannot be moved.")
-    }
-
-    private fun trashMovedOver(c: ConnectedFiles, to: TransferEnd): TrashEntry =
-        to.t?.let { c.trash(it, TrashEntry.Reason.MOVED_OVER) } ?: ws.trash(to.file!!, TrashEntry.Reason.MOVED_OVER)
-
-    /** Moves [from] to [to] and returns what undo puts back for a file (null for a folder). */
-    private fun move(c: ConnectedFiles, from: TransferEnd, to: TransferEnd, isFile: Boolean): TrashEntry? {
-        if (sameFolderAndParent(from.t, to.t)) {
-            // The provider's own rename: nothing is copied. A file keeps an earlier copy for undo.
-            val kept = if (isFile) c.backup(from.t!!, TrashEntry.Reason.MOVED_AWAY) else null
-            c.rename(from.t!!, to.t!!.name)
-            return kept
-        }
-        copyBetween(ws, c, from, to, isFile)
-        // The source goes to the trash: the copy kept there is what undo puts back.
-        val trashed = from.t?.let { c.trash(it, TrashEntry.Reason.MOVED_AWAY) } ?: ws.trash(from.file!!, TrashEntry.Reason.MOVED_AWAY)
-        return trashed.takeIf { isFile }
+        val asked = MoveAsked(arg(args, "from"), arg(args, "to"), connectedTarget(args, "from"), connectedTarget(args, "to"), args.bool("overwrite") == true)
+        return PathMove(ws, ws.connected).run(asked, changes)
     }
 }
 
@@ -1130,67 +1086,31 @@ private class CopyPath(ws: Workspace) : WorkspaceTool(ws) {
     override fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
         val fromT = connectedTarget(args, "from")
         val toT = connectedTarget(args, "to")
-        if (fromT != null || toT != null) return copyConnected(fromT, toT, args, changes)
-        val from = ws.existing(arg(args, "from"))
-        val to = ws.resolve(arg(args, "to"))
-        if (to.exists()) throw ToolException("'${ws.relative(to)}' already exists.")
-        if (to.path.startsWith(from.path + File.separator)) throw ToolException("Cannot copy a folder into itself.")
-        // Links inside the folder are copied as links: a folder Linux made can link to Locus's own files.
-        FileTrees.copy(from, to)
-        // A copied file holds what its source does (folders are read when recorded, as before).
-        changes += Touched(ws.stored(to), existedBefore = false, beforeTrashId = null, isDirectory = to.isDirectory, left = LeftState.of(from))
-        return ToolResult("Copied to ${ws.relative(to)}.")
-    }
-
-    /** A copy into, out of or within connected folders: how files get from a vault into the workspace for Linux, and back. */
-    private fun copyConnected(fromT: ConnectedFiles.Target?, toT: ConnectedFiles.Target?, args: JsonObject, changes: MutableList<Touched>): ToolResult {
-        val c = ws.connected!!
+        val c = ws.connected
         requireConnectedDestination(c, toT)
-        val fromFile = if (fromT == null) ws.existing(arg(args, "from")) else null
-        val fromEntry = fromT?.let(c::existing)
-        val toFile = if (toT == null) ws.resolve(arg(args, "to")) else null
-        if (toT != null && c.stat(toT, fresh = true) != null) throw ToolException("'${toT.path}' already exists.")
-        if (toFile != null && FileTrees.exists(toFile)) throw ToolException("'${ws.relative(toFile)}' already exists.")
-        if (intoItself(fromT, toT)) throw ToolException("Cannot copy a folder into itself.")
-        copyBetween(ws, c, TransferEnd(fromT, fromFile), TransferEnd(toT, toFile), fromIsFile = fromEntry?.isDirectory == false)
-        val isDirectory = fromEntry?.isDirectory ?: fromFile!!.isDirectory
-        val left = if (isDirectory) null else copiedFile(c, fromT, fromFile)
-        changes += Touched(toT?.path ?: ws.stored(toFile!!), existedBefore = false, beforeTrashId = null, isDirectory = isDirectory, left = left)
-        val note = if (toT == null) " Linux sees it at /workspace/${ws.relative(toFile!!)}." else ""
-        return ToolResult("Copied to ${toT?.path ?: ws.relative(toFile!!)}.$note")
+        val from = TransferEnd(fromT, if (fromT == null) ws.existing(arg(args, "from")) else null)
+        val isDirectory = if (fromT != null) c!!.existing(fromT).isDirectory else from.file!!.isDirectory
+        val to = TransferEnd(toT, if (toT == null) ws.resolve(arg(args, "to")) else null)
+        val target = toT?.path ?: ws.relative(to.file!!)
+        val transfers = Transfers(ws, c)
+        requireNoOverlap(c, fromT, toT)
+        if (transfers.exists(to)) throw ToolException("'$target' already exists.")
+        if (intoItself(from, to)) throw ToolException("Cannot copy a folder into itself.")
+        // Links inside a folder are copied as links: a folder Linux made can link to Locus's own files.
+        val copying = transfers.copying(from, to)
+        // A folder that can't be copied whole is refused before anything is made.
+        if (fromT != null) transfers.survey(from)
+        transfers.attempt(to, null, changes, isDirectory, copying) { copying.copy(from, to) }
+        // A copied file holds what its source does, never the destination read back (folders are read when recorded).
+        val left = if (isDirectory) null else copiedFile(c, fromT, from.file)
+        changes += Touched(transfers.stored(to), existedBefore = false, beforeTrashId = null, isDirectory = isDirectory, left = left)
+        val note = if (fromT != null && toT == null) " Linux sees it at /workspace/$target." else ""
+        return ToolResult("Copied to $target.$note${leftOutNote(copying, "still in the original")}")
     }
 
-    /** What a copied file holds: its source's content, never the destination read back. */
-    private fun copiedFile(c: ConnectedFiles, fromT: ConnectedFiles.Target?, fromFile: File?) =
-        if (fromT != null) LeftState.read { c.open(fromT) } else LeftState.of(fromFile)
-}
-
-// ---- move_path and copy_path with a connected folder at either end
-
-/** One end of a move or copy: a path in a connected folder ([t]), or else in the workspace ([file]). */
-private class TransferEnd(val t: ConnectedFiles.Target?, val file: File?)
-
-/** A connected-folder destination must be writable, and inside the folder rather than the folder itself. */
-private fun requireConnectedDestination(c: ConnectedFiles, toT: ConnectedFiles.Target?) {
-    toT?.let { c.requireWritable(it); if (it.segments.isEmpty()) throw ToolException("'${it.path}' is the connected folder itself.") }
-}
-
-/** Whether [toT] is [fromT] or inside it, in the same connected folder. */
-private fun intoItself(fromT: ConnectedFiles.Target?, toT: ConnectedFiles.Target?): Boolean =
-    fromT != null && toT != null && fromT.folder.id == toT.folder.id && toT.segments.take(fromT.segments.size) == fromT.segments
-
-/** Whether [fromT] and [toT] are in the same folder of the same connected folder, so a move is a rename. */
-private fun sameFolderAndParent(fromT: ConnectedFiles.Target?, toT: ConnectedFiles.Target?): Boolean =
-    fromT != null && toT != null && fromT.folder.id == toT.folder.id && fromT.parent == toT.parent
-
-/** Copies [from] to [to], at least one of them in a connected folder; [fromIsFile] says whether a connected source is a file. */
-private fun copyBetween(ws: Workspace, c: ConnectedFiles, from: TransferEnd, to: TransferEnd, fromIsFile: Boolean) {
-    when {
-        from.t != null && to.t != null -> c.copyWithin(from.t, to.t)
-        to.t != null -> c.copyIn(from.file!!, to.t)
-        fromIsFile -> ws.write(to.file!!) { out -> c.open(from.t!!).use { it.copyTo(out) } }
-        else -> c.copyOut(from.t!!, to.file!!)
-    }
+    /** What a copied file holds: its source's content. */
+    private fun copiedFile(c: ConnectedFiles?, fromT: ConnectedFiles.Target?, fromFile: File?) =
+        if (fromT != null) LeftState.read { c!!.open(fromT) } else LeftState.of(fromFile)
 }
 
 private class DeletePath(ws: Workspace) : WorkspaceTool(ws) {
@@ -1219,11 +1139,14 @@ private class DeletePath(ws: Workspace) : WorkspaceTool(ws) {
             changes += Touched(entry.originalPath, existedBefore = true, beforeTrashId = entry.id, isDirectory = entry.isDirectory, left = LeftState.Absent)
             return ToolResult("Deleted ${t.path} from the connected folder; a copy is in Locus's trash.")
         }
-        val file = ws.existing(arg(args, "path"))
+        val file = ws.entry(arg(args, "path"))
         if (file == ws.resolve(".")) throw ToolException("The workspace root cannot be deleted.")
+        val link = FileTrees.isLink(file)
+        val shown = if (link) args.str("path").orEmpty() else ws.relative(file)
         val entry = ws.trash(file, TrashEntry.Reason.DELETED)
-        changes += Touched(entry.originalPath, existedBefore = true, beforeTrashId = entry.id, isDirectory = entry.isDirectory, left = LeftState.Absent)
-        return ToolResult("Moved ${ws.relative(file).ifEmpty { args.str("path").orEmpty() }} to the trash.")
+        // A link has no content of its own for the chat to show; the trash can restore it.
+        if (!link) changes += Touched(entry.originalPath, existedBefore = true, beforeTrashId = entry.id, isDirectory = entry.isDirectory, left = LeftState.Absent)
+        return ToolResult(if (link) "Moved the link $shown to the trash. What it leads to is unchanged." else "Moved $shown to the trash.")
     }
 }
 
