@@ -62,13 +62,13 @@ internal fun UndoProblems(problems: Flow<UndoOutcome>, host: LocusFeedback) {
     }
 }
 
-/** Why a change can't be undone, for the confirm sheet. */
-internal fun undoBlockText(block: UndoBlock): UiText = UiText.Res(
-    when (block) {
-        UndoBlock.NOT_TRACKED -> R.string.chat_changes_cannot_undo_untracked
-        UndoBlock.NOTHING_LEFT -> R.string.chat_changes_cannot_undo_nothing_left
-        UndoBlock.TRASH_GONE -> R.string.chat_changes_cannot_undo
-        UndoBlock.SNAPSHOT_GONE -> R.string.chat_changes_cannot_undo_snapshot
-        UndoBlock.UNREADABLE -> R.string.chat_changes_cannot_undo_unreadable
-    },
-)
+/** Why a change can't be undone, for the confirm sheet; [folder] is the connected folder it was in, when that's the reason. */
+internal fun undoBlockText(block: UndoBlock, folder: String?): UiText = when (block) {
+    UndoBlock.NOT_TRACKED -> UiText.Res(R.string.chat_changes_cannot_undo_untracked)
+    UndoBlock.NOTHING_LEFT -> UiText.Res(R.string.chat_changes_cannot_undo_nothing_left)
+    UndoBlock.TRASH_GONE -> UiText.Res(R.string.chat_changes_cannot_undo)
+    UndoBlock.SNAPSHOT_GONE -> UiText.Res(R.string.chat_changes_cannot_undo_snapshot)
+    UndoBlock.UNREADABLE -> UiText.Res(R.string.chat_changes_cannot_undo_unreadable)
+    UndoBlock.FOLDER_GONE -> UiText.Res(R.string.chat_changes_cannot_undo_folder_gone, folder.orEmpty())
+    UndoBlock.FOLDER_TAKEN -> UiText.Res(R.string.chat_changes_cannot_undo_folder_taken, folder.orEmpty())
+}

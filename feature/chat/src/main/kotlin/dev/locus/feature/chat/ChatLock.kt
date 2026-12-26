@@ -26,6 +26,7 @@ class ChatLockViewModel @Inject constructor(
     val appLock: AppLock,
     private val conversations: dev.locus.core.data.repository.ConversationRepository,
     private val notices: dev.locus.core.data.attention.ChatNotices,
+    private val tasks: dev.locus.core.data.tasks.TaskRepository,
 ) : ViewModel() {
     val status = appLock.status
 
@@ -36,6 +37,8 @@ class ChatLockViewModel @Inject constructor(
             if (locked) {
                 // Its last run's notice shows its words.
                 notices.clearFinished(conversationId)
+                // So does its task's result, when the chat is a task's latest run.
+                tasks.hideResults(conversationId)
                 conversations.detachRun(conversationId)
             }
         }

@@ -516,6 +516,7 @@
     <string name="library_memory_saved_after_task">Saved by Locus after a task</string>
     <string name="library_memory_saved_in_chat">Saved by Locus in a chat</string>
     <string name="library_memory_saved_by_locus">Saved by Locus</string>
+    <string name="library_memory_saved_by_unknown">It\'s not known who saved this</string>
     <string name="library_memory_tainted">Saved while reading outside content (%1$s). It may have put this here: check it before Locus relies on it, then Edit and Save to confirm it.</string>
     <string name="library_memory_taint_search">web search results</string>
     <string name="library_memory_taint_web_page">a web page</string>

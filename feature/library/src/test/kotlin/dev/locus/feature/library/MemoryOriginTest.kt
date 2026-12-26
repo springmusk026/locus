@@ -5,6 +5,7 @@ import android.content.res.Resources
 import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.agent.home.MemoryAuthor
 import dev.locus.core.agent.home.MemoryProvenance
+import dev.locus.core.agent.home.MemoryTrust
 import dev.locus.core.data.repository.MemoryChat
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -81,5 +82,15 @@ class MemoryOriginTest {
     @Test
     fun `an earlier chat and an unknown origin have words of their own`() {
         assertEquals("an earlier chat, outside content", taintSources(res, listOf("an earlier chat", "content of unknown origin")))
+    }
+
+    @Test
+    fun `a note whose record can't be read isn't said to be Locus's, and shows no date`() {
+        val v = view(MemoryProvenance(MemoryTrust.UNKNOWN_ORIGIN, at, taintedBy = listOf(MemoryTrust.UNKNOWN_ORIGIN)))
+        assertEquals("It's not known who saved this", v.line(res))
+        assertFalse(v.chatGone)
+        // The check it asks for stays.
+        assertTrue(v.warning!!.startsWith("Saved while reading outside content (outside content)."), v.warning)
+        assertEquals("Saved by you · 2 Nov 2026, 14:05", view(MemoryProvenance(MemoryAuthor.USER, at)).line(res))
     }
 }

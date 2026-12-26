@@ -113,6 +113,8 @@ class LocusApplication : Application(), Configuration.Provider {
             // A task whose schedule has no work waiting gets it back (docs/design/scheduled-runs.md, "Between the answer
             // and WorkManager's record"). Not after a restore: BackupManager sets every schedule up again then.
             if (!rescheduleTasks) runCatching { tasks.get().repairSchedules() }
+            // Access tokens of tasks deleted while the vault was closed (docs/design/event-triggers.md). Not right after a restore either.
+            if (!rescheduleTasks) runCatching { tasks.get().forgetOrphanTokens() }
         }
     }
 

@@ -71,6 +71,7 @@ class RewindScreenshots : ScreenshotTest() {
             RewindFile("garden-app/package.json", TrackedChange.Kind.MODIFIED, RewindFile.State.CHANGED_SINCE),
             RewindFile("garden-app/assets/logo.png", TrackedChange.Kind.MODIFIED, RewindFile.State.GONE),
             RewindFile("garden-app/.env.local", TrackedChange.Kind.MODIFIED, RewindFile.State.BLOCKED),
+            RewindFile("folders/obsidian-vault/daily.md", TrackedChange.Kind.MODIFIED, RewindFile.State.FOLDER_GONE),
         ),
         effects = listOf(
             Rewind.Effect(Rewind.EffectKind.COMMAND, "run_command", "npm install stripe@18"),
@@ -82,9 +83,14 @@ class RewindScreenshots : ScreenshotTest() {
         draft = "Retry declined cards once before failing",
     )
 
-    /** Files that go back, one changed outside Locus since, one whose earlier version is gone, one that can't be read, and what stays done. */
+    /** Files that go back, one changed outside Locus since, one whose earlier version is gone, one that can't be read, one in a folder that isn't connected, and what stays done. */
     @Test
     fun rewindSheet() = snap("sheet-rewind", heightDp = 1700) { RewindSheet(preview, onConfirm = {}, onDismiss = {}) }
+
+    /** The same in Arabic, right to left. */
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+ar")
+    fun rewindSheetArabic() = snap("sheet-rewind-ar", heightDp = 1700) { RewindSheet(preview, onConfirm = {}, onDismiss = {}) }
 
     /** In a project with command snapshots on: the commands' file changes go back too, and the sheet says only the rest stays. */
     @Test

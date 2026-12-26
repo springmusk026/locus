@@ -163,6 +163,15 @@ data class LlmErrorText(
 
         /** The model's name, the memory it needs and the phone's, in GB: it can't be loaded here. */
         MODEL_TOO_LARGE,
+
+        /** The model's name, its context in K: llama.cpp ran out of memory while loading it (core/ondevice `GgufErrors`). */
+        MODEL_OUT_OF_MEMORY,
+
+        /** The model's name, its architecture: Locus's llama.cpp doesn't know it. */
+        MODEL_ARCH_UNSUPPORTED,
+
+        /** The model's name: llama.cpp couldn't read its file. */
+        MODEL_FILE_DAMAGED,
     }
 
     /** The message in English, exactly as [LlmException.message] has it. */
@@ -225,14 +234,19 @@ data class LlmErrorText(
         Kind.MODEL_SWITCHED_OFF, Kind.MODEL_PLANNED_OFF_DAY, Kind.MODEL_PLANNED_OFF -> retired(kind, v, day)
         Kind.SCHEMA_FAILED, Kind.UNKNOWN_STOP, Kind.DATA_RETENTION, Kind.BEDROCK_PROFILE_NEEDED, Kind.BEDROCK_DATA_RETENTION, Kind.VERTEX_DATA_SHARING -> anthropic(kind, v)
         Kind.FIELD_REFUSED, Kind.FIELD_NO_VALUE, Kind.FIELD_OWNED -> addedField(kind, v)
-        Kind.IMPORTED_MODEL_DELETED, Kind.MODEL_BEING_DELETED, Kind.MODEL_TOO_LARGE -> onDevice(kind, v)
+        Kind.IMPORTED_MODEL_DELETED, Kind.MODEL_BEING_DELETED, Kind.MODEL_TOO_LARGE,
+        Kind.MODEL_OUT_OF_MEMORY, Kind.MODEL_ARCH_UNSUPPORTED, Kind.MODEL_FILE_DAMAGED -> onDevice(kind, v)
     }
 
     private companion object {
-        /** The messages for an on-device model that can't answer in this chat (core/ondevice `OnDeviceRefusals`). */
+        /** The messages for an on-device model that can't answer in this chat (core/ondevice `OnDeviceRefusals`, `GgufErrors`). */
         fun onDevice(kind: Kind, v: List<String>): String = when (kind) {
             Kind.IMPORTED_MODEL_DELETED -> "This imported model was deleted. Pick another model for this chat."
             Kind.MODEL_BEING_DELETED -> "This model is being deleted. Pick another model for this chat."
+            Kind.MODEL_OUT_OF_MEMORY ->
+                "Not enough memory to load ${v[0]} with ${v[1]}K of context. Close other apps, use a smaller quantisation, or pick another model."
+            Kind.MODEL_ARCH_UNSUPPORTED -> "Locus's llama.cpp can't run ${v[0]} (architecture “${v[1]}”). Pick another model for this chat."
+            Kind.MODEL_FILE_DAMAGED -> "${v[0]} looks damaged and couldn't be loaded. Delete it in Settings → Models and import it again."
             else ->
                 "${v[0]} needs about ${v[1]} GB of memory and this phone has ${v[2]} GB. Android would stop Locus while loading it. " +
                     "Pick a smaller model or quantisation."

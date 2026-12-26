@@ -70,6 +70,9 @@
     <string name="chat_error_imported_model_deleted">Este modelo importado foi excluído. Escolha outro modelo para este chat.</string>
     <string name="chat_error_model_being_deleted">Este modelo está sendo excluído. Escolha outro modelo para este chat.</string>
     <string name="chat_error_model_too_large">%1$s precisa de cerca de %2$s GB de memória e este celular tem %3$s GB. O Android fecharia o Locus ao carregá-lo. Escolha um modelo ou uma quantização menores.</string>
+    <string name="chat_error_model_out_of_memory">Não há memória suficiente para carregar %1$s com um contexto de %2$sK. Feche outros apps, use uma quantização menor ou escolha outro modelo.</string>
+    <string name="chat_error_model_arch_unsupported">O llama.cpp do Locus não consegue executar %1$s (arquitetura “%2$s”). Escolha outro modelo para este chat.</string>
+    <string name="chat_error_model_file_damaged">%1$s parece danificado e não pôde ser carregado. Exclua-o em Configurações → Modelos e importe-o de novo.</string>
     <string name="chat_error_overflow">Esta tarefa não cabe mais na janela de contexto de %1$s.</string>
     <string name="chat_error_overflow_after_summary">Esta tarefa não cabe mais na janela de contexto de %1$s, mesmo depois de resumir as mensagens anteriores.</string>
     <string name="chat_error_overflow_next">Comece um novo chat para o restante (o agente de lá pode ler este com chat_history_read) ou mude para um modelo com uma janela maior.</string>
@@ -330,6 +333,8 @@
     <string name="chat_changes_cannot_undo_untracked">O Locus não rastreia mais esta alteração, então não dá para desfazê-la.</string>
     <string name="chat_changes_cannot_undo_nothing_left">Não há mais nada para desfazer aqui.</string>
     <string name="chat_changes_cannot_undo_unreadable">O que está neste caminho agora não pode ser lido, ou o caminho agora é um link. O Locus deixa como está.</string>
+    <string name="chat_changes_cannot_undo_folder_gone">Isto estava na pasta conectada “%1$s”, que não está conectada agora. Conecte a mesma pasta de novo em Espaço de trabalho, com o mesmo nome, e depois desfaça.</string>
+    <string name="chat_changes_cannot_undo_folder_taken">Isto estava em uma pasta conectada chamada “%1$s”. A pasta que tem esse nome agora pode ser outra, então não dá para desfazer.</string>
     <string name="chat_changes_undo_failed">Não foi possível desfazer e nada foi restaurado. Tente de novo.</string>
     <plurals name="chat_changes_undo_left">
         <item quantity="one">%1$d alteração não pôde ser desfeita e continua valendo.</item>
@@ -1699,6 +1704,7 @@
     <string name="chat_rewind_file_changed_since">Alterado desde então: fica como está</string>
     <string name="chat_rewind_file_gone">A versão anterior não está mais na lixeira</string>
     <string name="chat_rewind_file_blocked">Não pode ser lido ou agora é um link: fica como está</string>
+    <string name="chat_rewind_file_folder_gone">A pasta dele não está conectada agora: fica como está</string>
     <string name="chat_rewind_trash_note">O que está lá agora vai primeiro para a lixeira do espaço de trabalho, então nada se perde.</string>
     <string name="chat_rewind_changed_since_title">Alterado fora do Locus desde então</string>
     <string name="chat_rewind_gone_title">Não dá para restaurar</string>

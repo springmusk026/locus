@@ -29,8 +29,11 @@ internal class HelperReports(private val files: HelperReportFiles) {
     /** Saves [record]; false when the disk refused (the report still arrives from memory, as before). */
     fun keep(record: SavedHelperReport): Boolean = files.write(record).also { written -> if (written) saved[record.agentId] = record }
 
-    /** Every saved record, for startup recovery. */
-    fun load(): List<SavedHelperReport> = files.load().onEach { saved[it.agentId] = it }
+    /** Every saved record, for startup recovery; files nothing leads to any more go first ([HelperReportFiles.sweep]). */
+    fun load(): List<SavedHelperReport> {
+        files.sweep()
+        return files.load().onEach { saved[it.agentId] = it }
+    }
 
     /** The note holding [agentIds]' reports will be message [messageId]: a restart that finds it knows they arrived. */
     fun claim(agentIds: Collection<String>, messageId: String) = update(agentIds) { it.copy(messageId = messageId) }
@@ -47,8 +50,9 @@ internal class HelperReports(private val files: HelperReportFiles) {
     /** Chats [chatIds] are deleted: their helpers' records go with them (#852), those saved by an earlier process and not read back yet included. False when one couldn't be deleted. */
     fun forget(chatIds: Collection<String>): Boolean {
         chatIds.forEach(later::remove)
-        drop(saved.values.filter { it.chatId in chatIds }.map { it.agentId })
-        return files.load().filter { it.chatId in chatIds }.map { files.delete(it.agentId) }.all { it }
+        val gone = (saved.values + files.load()).filter { it.chatId in chatIds }.map { it.agentId }.distinct()
+        drop(gone)
+        return gone.map(files::delete).all { it }
     }
 
     /**

@@ -505,6 +505,7 @@
     <string name="library_memory_saved_after_task">Guardado por Locus después de una tarea</string>
     <string name="library_memory_saved_in_chat">Guardado por Locus en un chat</string>
     <string name="library_memory_saved_by_locus">Guardado por Locus</string>
+    <string name="library_memory_saved_by_unknown">No se sabe quién guardó esto</string>
     <string name="library_memory_tainted">Se guardó mientras se leía contenido externo (%1$s). Puede que ese contenido lo haya puesto aquí: revísalo antes de que Locus dependa de él y luego usa Editar y Guardar para confirmarlo.</string>
     <string name="library_memory_taint_search">resultados de búsqueda web</string>
     <string name="library_memory_taint_web_page">una página web</string>

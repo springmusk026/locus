@@ -24,7 +24,9 @@ import dev.locus.core.data.lock.LockedNotifications.privateWhenLocked
 import dev.locus.core.model.AppLockSettings
 import dev.locus.core.model.PlainMarkdown
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -110,14 +112,17 @@ class TaskWorker @AssistedInject constructor(
         // tries again later with WorkManager's backoff, before it sends anything. "Run now" isn't held.
         val runNow = TAG_RUN_NOW in tags
         if (!runNow && conditions.state.value.hot && settings.current().power.deferWhenHot) return Result.retry()
-        // Read once, before the run: the result's notification hides a locked chat's text (docs/design/app-lock.md).
-        // As stored, not as the lock's status last saw it, so a chat locked a moment ago is hidden too.
-        val lock = appLock.storedSettings()
         val startedAt = System.currentTimeMillis()
         // The run's notifications wait until it ends: a run that proposed something is announced by Needs you's one
         // summary instead (its result is listed there too), so it doesn't post two (docs/design/needs-you.md).
         val held = mutableListOf<Triple<EngineText, String, String>>()
-        val postHeld = { held.forEach { (title, text, conversationId) -> notify(taskId, title, text, conversationId, lock) }; held.clear() }
+        val postHeld: suspend () -> Unit = {
+            if (held.isNotEmpty()) {
+                val lock = lockNow(held.map { it.third })
+                held.forEach { (title, text, conversationId) -> notify(taskId, title, text, conversationId, lock) }
+                held.clear()
+            }
+        }
         var report: RunReport? = null
         val result = try {
             scheduled.run(
@@ -145,6 +150,15 @@ class TaskWorker @AssistedInject constructor(
         // says what this run did, which the task row may not (#673). A retry of this work reports what its run recorded.
         val (succeeded, output) = workerOutput(result, report)
         return if (succeeded) Result.success(output) else Result.failure(output)
+    }
+
+    /**
+     * The lock as it is when a result is posted: the result's notification hides a locked chat's text (docs/design/app-lock.md),
+     * also of one locked while its run went on. As stored, not as the lock's status last saw it, so a chat locked a moment ago is
+     * hidden too; settings that can't be read count as locked for [chats]. A stopped worker still posts, so it reads them too.
+     */
+    private suspend fun lockNow(chats: List<String>): AppLockSettings = withContext(NonCancellable) {
+        runCatching { appLock.storedSettings() }.getOrElse { AppLockSettings(enabled = true, lockedChats = chats.toSet()) }
     }
 
     private fun notify(taskId: String, title: EngineText, text: String, conversationId: String, lock: AppLockSettings) {

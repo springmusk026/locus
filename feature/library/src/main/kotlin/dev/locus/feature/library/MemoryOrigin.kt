@@ -20,10 +20,10 @@ import java.util.Locale
 internal data class MemoryOriginView(
     /** A [MemoryAuthor]. */
     val by: String,
-    /** "Saved by you", "Saved by Locus in a chat", "Saved by Locus after a task". */
+    /** "Saved by you", "Saved by Locus in a chat", "Saved by Locus after a task", or that it isn't known. */
     val who: String,
-    /** The date and time, in the user's locale: "2 Nov 2026, 14:05". */
-    val date: String,
+    /** The date and time, in the user's locale: "2 Nov 2026, 14:05"; null when only the file's own time is known, not when it was saved. */
+    val date: String?,
     /** The chat to open; null when it wasn't saved in one or that chat is gone. */
     val chat: MemoryChat?,
     /** Said instead of a link when the chat it was saved in has been deleted. */
@@ -32,7 +32,10 @@ internal data class MemoryOriginView(
     val warning: String?,
     /** A tidy-up merge's sources, by name ("coffee, coffee prefs"); null for any other note. */
     val mergedFrom: String? = null,
-)
+) {
+    /** Who and when on one line: "Saved by you · 2 Nov 2026, 14:05"; who alone without a date. */
+    fun line(resources: Resources): String = date?.let { resources.getString(R.string.library_memory_origin, who, it) } ?: who
+}
 
 internal fun memoryOriginView(
     resources: Resources,
@@ -49,6 +52,8 @@ internal fun memoryOriginView(
             MemoryAuthor.REFLECTION -> R.string.library_memory_saved_after_task
             MemoryAuthor.TIDY -> R.string.library_memory_saved_by_tidy
             MemoryAuthor.IMPORT -> R.string.library_memory_saved_from_import
+            // The record of where it came from couldn't be read (AgentHome.provenance).
+            MemoryTrust.UNKNOWN_ORIGIN -> R.string.library_memory_saved_by_unknown
             else -> if (savedInChat) R.string.library_memory_saved_in_chat else R.string.library_memory_saved_by_locus
         },
     )
@@ -59,7 +64,7 @@ internal fun memoryOriginView(
     return MemoryOriginView(
         by = origin.by,
         who = who,
-        date = date,
+        date = date.takeUnless { origin.by == MemoryTrust.UNKNOWN_ORIGIN },
         chat = chat?.takeIf { savedInChat },
         chatGone = savedInChat && chat == null,
         warning = warning,

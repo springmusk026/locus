@@ -2,14 +2,20 @@ package dev.locus.core.data.tasks
 
 import android.app.PendingIntent
 import androidx.work.WorkInfo
+import dev.locus.core.database.ReachMeOutboxEntity
+import dev.locus.core.datastore.SecretStore
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.TaskConditions
 import dev.locus.core.model.TaskRunOutcome
+import dev.locus.core.model.TaskTrigger
+import dev.locus.core.model.TriggerSource
 import dev.locus.core.testing.FakeTaskWork
 import dev.locus.core.testing.TestGraph
+import dev.locus.core.testing.TestVault
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -266,5 +272,60 @@ class TaskRepositoryTest {
         // Immutable (Android 12+), and the newest run's chat replaces the older one's extras.
         assertEquals(PendingIntent.FLAG_IMMUTABLE, a.flags and PendingIntent.FLAG_IMMUTABLE)
         assertEquals(PendingIntent.FLAG_UPDATE_CURRENT, a.flags and PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    private val ntfy = TaskTrigger(TriggerSource.NTFY, topicUrl = "https://ntfy.example/alerts")
+
+    @Test
+    fun `a task is deleted while the vault is closed, with its waiting results, and its token goes at a later start`() = runTest {
+        val vault = TestVault(open = true)
+        val g = TestGraph(backgroundScope, vault = vault)
+        val alerts = g.tasks.create("Alerts", "What broke?", 60, trigger = ntfy, token = "tk_old")
+        val kept = g.tasks.create("Doorbell", "Who is it?", 60, trigger = ntfy, token = "tk_kept")
+        val plain = g.tasks.create("Weather", "Will it rain?", 60)
+        g.secrets.put("connector:other", "x")
+        g.database.reachMeOutboxDao.insert(
+            listOf(alerts, plain, kept).map { ReachMeOutboxEntity("row-$it", it, "c", "Telegram", "Title", "Text", 1, Long.MAX_VALUE, 1, 1, ReachMeOutboxEntity.QUEUED, null, 1) },
+        )
+
+        vault.setOpen(false)
+        g.tasks.delete(alerts)
+        // One that never had a token.
+        g.tasks.delete(plain)
+        assertEquals(listOf(kept), g.tasks.tasks.first().map { it.id })
+        assertEquals(listOf(kept), g.database.outboxRows.map { it.taskId })
+
+        // The vault still closed at the next start: nothing happens, and it isn't opened for this.
+        g.tasks.forgetOrphanTokens()
+        vault.setOpen(true)
+        assertEquals("tk_old", g.secrets.get(SecretStore.triggerToken(alerts)))
+
+        g.tasks.forgetOrphanTokens()
+        assertEquals(setOf(SecretStore.triggerToken(kept), "connector:other"), g.secrets.names.first())
+        assertEquals("tk_kept", g.secrets.get(SecretStore.triggerToken(kept)))
+    }
+
+    @Test
+    fun `a task being made while orphan tokens are removed keeps its token`() = runTest {
+        val g = TestGraph(backgroundScope)
+        // Its token is saved just before its row, both under its lock.
+        val making = launch { g.tasks.create("Alerts", "What broke?", 60, trigger = ntfy, token = "tk_new") }
+        repeat(20) { g.tasks.forgetOrphanTokens(); yield() }
+        making.join()
+        g.tasks.forgetOrphanTokens()
+        assertTrue(g.tasks.hasToken(g.tasks.tasks.first().single().id))
+    }
+
+    @Test
+    fun `hiding a chat's result takes only its notification down and leaves it unread`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val weather = g.tasks.create("Weather", "Will it rain?", 60)
+        val inbox = g.tasks.create("Inbox", "Anything urgent?", 60)
+        g.tasks.recordRun(weather, "chat-weather", "No rain.")
+        g.tasks.recordRun(inbox, "chat-inbox", "Two new mails.")
+        g.tasks.hideResults("chat-other")
+        g.tasks.hideResults("chat-weather")
+        assertEquals(listOf(weather), g.taskWork.resultsSeen)
+        assertTrue(g.tasks.tasks.first().all { it.resultUnread })
     }
 }

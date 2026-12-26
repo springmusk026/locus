@@ -505,6 +505,7 @@
     <string name="library_memory_saved_after_task">Salvo pelo Locus depois de uma tarefa</string>
     <string name="library_memory_saved_in_chat">Salvo pelo Locus em um chat</string>
     <string name="library_memory_saved_by_locus">Salvo pelo Locus</string>
+    <string name="library_memory_saved_by_unknown">Não se sabe quem salvou isto</string>
     <string name="library_memory_tainted">Salvo enquanto lia conteúdo externo (%1$s). Esse conteúdo pode ter colocado isto aqui: confira antes que o Locus dependa disso e depois use Editar e Salvar para confirmar.</string>
     <string name="library_memory_taint_search">resultados de pesquisa na web</string>
     <string name="library_memory_taint_web_page">uma página da web</string>

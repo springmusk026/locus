@@ -216,7 +216,8 @@ checkpoint, `agent_send` continues from the checkpoint's view and no longer rese
 `chat_history_read` numbers a chat's entries from `#0` and has three optional arguments:
 
 - `offset`: read forward from that entry, with the offset of the next page at the end. Without it the
-  tool shows the end, as before.
+  tool shows the end, as before; when that starts inside an entry, it says which one, from which
+  character on, and the `offset` and `entry_offset` that read its start.
 - `entry_offset`: with `offset`, start that many characters into that entry. An entry longer than
   `max_chars` ends the page, which says how much of it is shown and which `entry_offset` reads on.
 - `include_tool_results`: also show what tools returned, each cut to 4,000 characters.

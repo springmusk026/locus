@@ -106,14 +106,17 @@ internal fun llmErrorInWords(resources: Resources, text: LlmErrorText, withIds: 
         LlmErrorText.Kind.REASONING_ONLY, LlmErrorText.Kind.EMPTY_REPLY, LlmErrorText.Kind.OUTPUT_LIMIT_NO_ANSWER, LlmErrorText.Kind.SCHEMA_FAILED, LlmErrorText.Kind.UNKNOWN_STOP,
         LlmErrorText.Kind.DATA_RETENTION, LlmErrorText.Kind.BEDROCK_PROFILE_NEEDED, LlmErrorText.Kind.BEDROCK_DATA_RETENTION, LlmErrorText.Kind.VERTEX_DATA_SHARING,
         LlmErrorText.Kind.FIELD_REFUSED, LlmErrorText.Kind.FIELD_NO_VALUE, LlmErrorText.Kind.FIELD_OWNED, LlmErrorText.Kind.EMPTY_CONTENT_REFUSED -> replyErrorInWords(resources, text.kind, v)
-        LlmErrorText.Kind.IMPORTED_MODEL_DELETED, LlmErrorText.Kind.MODEL_BEING_DELETED, LlmErrorText.Kind.MODEL_TOO_LARGE -> onDeviceErrorInWords(resources, text.kind, v)
+        LlmErrorText.Kind.IMPORTED_MODEL_DELETED, LlmErrorText.Kind.MODEL_BEING_DELETED, LlmErrorText.Kind.MODEL_TOO_LARGE, LlmErrorText.Kind.MODEL_OUT_OF_MEMORY, LlmErrorText.Kind.MODEL_ARCH_UNSUPPORTED, LlmErrorText.Kind.MODEL_FILE_DAMAGED -> onDeviceErrorInWords(resources, text.kind, v)
     }
 }
 
-/** An on-device model that can't answer in this chat: deleted, being deleted, or too large ([v]: its name, the memory it needs, the phone's). */
+/** An on-device model that can't answer in this chat: deleted, being deleted, too large, or one llama.cpp couldn't load ([v] as its kind lists them, its name first). */
 private fun onDeviceErrorInWords(resources: Resources, kind: LlmErrorText.Kind, v: List<String>): String = when (kind) {
     LlmErrorText.Kind.IMPORTED_MODEL_DELETED -> resources.getString(R.string.chat_error_imported_model_deleted)
     LlmErrorText.Kind.MODEL_BEING_DELETED -> resources.getString(R.string.chat_error_model_being_deleted)
+    LlmErrorText.Kind.MODEL_OUT_OF_MEMORY -> resources.getString(R.string.chat_error_model_out_of_memory, v[0], v[1])
+    LlmErrorText.Kind.MODEL_ARCH_UNSUPPORTED -> resources.getString(R.string.chat_error_model_arch_unsupported, v[0], v[1])
+    LlmErrorText.Kind.MODEL_FILE_DAMAGED -> resources.getString(R.string.chat_error_model_file_damaged, v[0])
     else -> resources.getString(R.string.chat_error_model_too_large, v[0], v[1], v[2])
 }
 

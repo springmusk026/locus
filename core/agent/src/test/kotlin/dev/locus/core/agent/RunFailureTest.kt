@@ -113,8 +113,9 @@ class RunFailureTest {
             assertEquals(names, of(LlmException(text.english, text = text)).suggestSwitchModel, "$kind: ${text.english}")
             names
         }
-        assertEquals(16, said.size)
+        assertEquals(18, said.size)
         assertTrue(said.containsAll(listOf(LlmErrorText.Kind.IMPORTED_MODEL_DELETED, LlmErrorText.Kind.MODEL_BEING_DELETED, LlmErrorText.Kind.MODEL_TOO_LARGE)))
+        assertTrue(said.containsAll(listOf(LlmErrorText.Kind.MODEL_OUT_OF_MEMORY, LlmErrorText.Kind.MODEL_ARCH_UNSUPPORTED)))
     }
 
     @Test
