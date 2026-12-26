@@ -296,7 +296,7 @@ private class VercelDeploy(private val api: VercelApi, private val workspace: Wo
  * The file deploy shared by `vercel_deploy` and Publish (docs/design/publish.md): creates the deployment
  * with each file's SHA-1, uploads what Vercel says is missing and creates it again. Returns the created
  * deployment and how many files were uploaded. [onProject] gets true before the first request, which makes the
- * project when Vercel has the files already, and false when Vercel refused, so no project came of it.
+ * project when Vercel has the files already, and false when Vercel refused or a file didn't go up, so no project came of it.
  */
 internal suspend fun vercelDeployFolder(
     api: VercelApi,
@@ -326,9 +326,14 @@ internal suspend fun vercelDeployFolder(
     if (reply.code == "missing_files" && folder != null) {
         val bySha = folder.files.associateBy { it.sha1 }
         val missing = reply.missing.ifEmpty { bySha.keys.toList() }.mapNotNull { bySha[it] }
-        for (file in missing) {
-            api.call(HttpMethod.Post, "/v2/files", bytes = file.bytes(), headers = mapOf("x-vercel-digest" to file.sha1))
-            uploaded++
+        try {
+            for (file in missing) {
+                api.call(HttpMethod.Post, "/v2/files", bytes = file.bytes(), headers = mapOf("x-vercel-digest" to file.sha1))
+                uploaded++
+            }
+        } finally {
+            // Without its files the first request made nothing.
+            if (uploaded < missing.size) onProject(false)
         }
         reply = api.send(HttpMethod.Post, "/v13/deployments", params, body())
     }

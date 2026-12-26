@@ -15,6 +15,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
@@ -86,6 +87,7 @@ class PublishedPagesTest {
         deploying: CompletableDeferred<Unit>,
         state: () -> String = { "ready" },
         fails: () -> Boolean = { false },
+        looking: suspend () -> Unit = {},
     ) = PublishService(
         SitePublisher(
             HttpClient(
@@ -102,7 +104,7 @@ class PublishedPagesTest {
                 },
             ),
             SecretResolver { "ntok" },
-            pause = {},
+            pause = { looking() },
         ),
         pages, File(dir, "work"), flowOf(setOf("integration-netlify")), { emptyList() }, scope,
     )
@@ -171,6 +173,41 @@ class PublishedPagesTest {
         state = "error"
         service.checkPending()
         assertEquals(true to null, pages.pages.value.single().let { it.unfinished to it.pending })
+        app.cancel()
+    }
+
+    @Test
+    fun `Locus ended while it waits for the host finds the page online the next time`() = runBlocking<Unit> {
+        val app = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val waiting = CompletableDeferred<Unit>()
+        val service = service(store(), app, CompletableDeferred(Unit), state = { "processing" }, looking = { waiting.complete(Unit); awaitCancellation() })
+        val publishing = app.launch { service.go() }
+        waiting.await()
+        // The process goes, and the list is read again.
+        val left = store().pages.value.single()
+        assertEquals(true to "d1", left.unfinished to left.pending)
+        app.cancel()
+        publishing.join()
+
+        val next = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val again = store()
+        service(again, next, CompletableDeferred(Unit)).checkPending()
+        assertEquals(listOf(left.copy(unfinished = false, pending = null)), again.pages.value)
+        next.cancel()
+    }
+
+    @Test
+    fun `an update the host gives up on while Locus waits leaves the page as it was`() = runBlocking<Unit> {
+        val pages = store()
+        var state = "ready"
+        val during = mutableListOf<String?>()
+        val app = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val service = service(pages, app, CompletableDeferred(Unit), state = { state }, looking = { during += pages.pages.value.single().pending; state = "error" })
+        val page = service.go()
+        state = "processing"
+        assertFailsWith<ToolException> { service.go(existing = page) }
+        assertEquals(listOf<String?>("d1"), during)
+        assertEquals(listOf(page), pages.pages.value)
         app.cancel()
     }
 

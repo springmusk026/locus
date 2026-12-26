@@ -394,7 +394,8 @@ class IntentsOpenOnceTest {
         val savedAtStop = afterProcessDeath(state)
         runCurrent()
         job.cancel()
-        assertEquals(listOf(ConversationsRoute, ChatRoute(target)), backStack.toList())
+        // The screen that was above it is behind it now, with what the user wrote there.
+        assertEquals(listOf(ConversationsRoute, WorkspaceRoute(), ChatRoute(target)), backStack.toList())
         assertEquals("Half a question\n\nfor this chat", drafts.get(target))
         // The open composer is handed the shared words, not the whole draft it already shows half of.
         assertEquals("for this chat", drafts.take(target)?.text)

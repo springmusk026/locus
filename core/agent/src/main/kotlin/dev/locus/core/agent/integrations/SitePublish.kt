@@ -7,6 +7,7 @@ import io.ktor.client.HttpClient
 import io.ktor.http.HttpMethod
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -80,6 +81,8 @@ class SitePublisher(
         var state = d.state
         var reason = d.reason
         var looks = 0
+        // Kept before the first look: the app may be ended while it waits.
+        if (pendingOf(state) == PendingDeploy.PROCESSING) onSite(PublishedSite(PublishHost.NETLIFY, d.siteId, d.url, pending = d.deployId), true)
         while (pendingOf(state) == PendingDeploy.PROCESSING && looks++ < LOOKS) {
             pause()
             // Everything is uploaded: a look that fails says nothing about the page.
@@ -93,12 +96,15 @@ class SitePublisher(
         return PublishedSite(PublishHost.NETLIFY, d.siteId, d.url, pending = d.deployId.takeIf { pendingOf(state) != PendingDeploy.ONLINE })
     }
 
-    private suspend fun lookedAt(deploy: String): JsonObject? = try {
-        netlify.call(HttpMethod.Get, "/deploys/$deploy").asObj()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (@Suppress("TooGenericExceptionCaught") _: Exception) {
-        null
+    /** The deploy as Netlify has it now, an `error` one when it's gone (itself, or its site); null when Netlify can't say within [LOOK_MS]. */
+    private suspend fun lookedAt(deploy: String): JsonObject? = withTimeoutOrNull(LOOK_MS) {
+        try {
+            netlify.call(HttpMethod.Get, "/deploys/$deploy").asObj()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            GONE.takeIf { e.isNotFound }
+        }
     }
 
     private fun pendingOf(state: String?): PendingDeploy = when (state) {
@@ -120,7 +126,7 @@ class SitePublisher(
      *
      * [onSite] gets the site as soon as there is, or is about to be, one on the host: what comes after may still
      * fail or be cut short, and the caller then knows what to update or remove. It gets it again with `there` false
-     * when the host refused to make it.
+     * when the host didn't make it, and with [PublishedSite.pending] once a deploy is up but still processing.
      */
     suspend fun publish(
         host: PublishHost,
@@ -190,7 +196,7 @@ class SitePublisher(
         try {
             block()
         } catch (e: ToolException) {
-            if (e.message?.startsWith("Not found") != true) throw e
+            if (!e.isNotFound) throw e
         }
     }
 
@@ -198,6 +204,8 @@ class SitePublisher(
         /** Netlify has a page this small online within seconds; past half a minute it's left as not finished. */
         private const val LOOK_EVERY_MS = 2_000L
         internal const val LOOKS = 15
+        private const val LOOK_MS = 10_000L
+        private val GONE = JsonObject(mapOf("state" to JsonPrimitive("error")))
 
         private val VERCEL_PROJECT = Regex("^[a-z0-9][a-z0-9-]{0,99}$")
         private val random = SecureRandom()
@@ -224,5 +232,8 @@ class SitePublisher(
         }
     }
 }
+
+/** The host's 404, as the deploy tools' clients word it. */
+private val Exception.isNotFound: Boolean get() = this is ToolException && message?.startsWith("Not found") == true
 
 private fun JsonArray?.orEmpty(): List<kotlinx.serialization.json.JsonElement> = this ?: emptyList()

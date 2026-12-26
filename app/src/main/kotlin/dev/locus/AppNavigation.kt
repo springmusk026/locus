@@ -61,18 +61,26 @@ internal object AppNavigation {
      * beside home, another screen opened over it or it closed already, nothing moves, and the app never closes.
      */
     fun closeChat(backStack: MutableList<NavKey>, conversationId: String, finish: () -> Unit) {
-        val top = backStack.lastOrNull()
-        val open = (top as? ChatRoute)?.conversationId ?: (top as? ExternalChatRoute)?.chatId
-        if (open == conversationId) back(backStack, finish)
-    }
-
-    /** A notification's chat, unless that chat is already on screen. */
-    fun openChat(backStack: MutableList<NavKey>, conversationId: String) {
-        if ((backStack.lastOrNull() as? ChatRoute)?.conversationId != conversationId) backStack.add(ChatRoute(conversationId))
+        if (backStack.lastOrNull()?.chatId == conversationId) back(backStack, finish)
     }
 
     /**
-     * The chat a draft was moved to (docs/design/move-draft.md) or something was shared into: back to it when it's already open further down,
+     * A chat asked for from outside the screens (a notification, a share into it): on top. One already open further down
+     * moves up with its screen, so there's one box for it, and the screens above it stay behind it, with what the user
+     * was writing there: Back goes to them.
+     */
+    fun openChat(backStack: MutableList<NavKey>, conversationId: String) {
+        val open = backStack.indexOfLast { it.chatId == conversationId }
+        when {
+            open < 0 -> backStack.add(ChatRoute(conversationId))
+            open < backStack.lastIndex -> backStack.add(backStack.removeAt(open))
+        }
+    }
+
+    private val NavKey.chatId: String? get() = (this as? ChatRoute)?.conversationId ?: (this as? ExternalChatRoute)?.chatId
+
+    /**
+     * The chat a draft was moved to (docs/design/move-draft.md): back to it when it's already open further down,
      * so one screen of it shows the moved draft (two would share one view model and composer draft), else on top.
      */
     fun returnToChat(backStack: MutableList<NavKey>, conversationId: String) {

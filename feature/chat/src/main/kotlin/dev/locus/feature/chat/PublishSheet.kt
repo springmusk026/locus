@@ -98,7 +98,8 @@ internal class PublishActions(
 @Composable
 internal fun PublishSheet(ui: PublishUi, pages: List<PublishedPage>, actions: PublishActions) {
     val source = ui.source ?: return
-    var managing by remember { mutableStateOf<PublishedPage?>(null) }
+    // By id: what its host says while the sheet is open shows too.
+    var managing by remember { mutableStateOf<String?>(null) }
     val hostName = ui.host?.integration?.name.orEmpty()
     val (title, subtitle) = when (ui.step) {
         PublishStep.Destination, PublishStep.Building -> stringResource(R.string.chat_publish_title) to stringResource(R.string.chat_publish_subtitle)
@@ -127,7 +128,7 @@ internal fun PublishSheet(ui: PublishUi, pages: List<PublishedPage>, actions: Pu
         dismissible = ui.step != PublishStep.Publishing,
     ) {
         when (ui.step) {
-            PublishStep.Destination -> Destination(ui, source, pages, actions, onManage = { managing = it })
+            PublishStep.Destination -> Destination(ui, source, pages, actions, onManage = { managing = it.id })
             PublishStep.Building -> Working(stringResource(R.string.chat_publish_building))
             PublishStep.Preview -> Preview(ui)
             PublishStep.Confirm -> Confirm(ui, source)
@@ -139,7 +140,7 @@ internal fun PublishSheet(ui: PublishUi, pages: List<PublishedPage>, actions: Pu
             ActionRow { TextButton(onClick = actions.back) { Text(stringResource(R.string.chat_publish_back)) } }
         }
     }
-    managing?.let { page -> PublishedPageSheet(page, actions, onDismiss = { managing = null }) }
+    pages.firstOrNull { it.id == managing }?.let { page -> PublishedPageSheet(page, actions, onDismiss = { managing = null }) }
 }
 
 @Composable

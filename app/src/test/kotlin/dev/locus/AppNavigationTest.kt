@@ -101,9 +101,24 @@ class AppNavigationTest {
         assertEquals(2, backStack.size)
         AppNavigation.openChat(backStack, "b")
         assertEquals(ChatRoute("b"), backStack.last())
-        // The same chat further down the stack is opened again on top.
+        // The same chat further down the stack comes up, however it was opened: never a second screen of it.
         AppNavigation.openChat(backStack, "a")
-        assertEquals(listOf(ConversationsRoute, ChatRoute("a", draft = "hi"), ChatRoute("b"), ChatRoute("a")), backStack)
+        assertEquals(listOf(ConversationsRoute, ChatRoute("b"), ChatRoute("a", draft = "hi")), backStack)
+        val agents = stack(ConversationsRoute, ExternalChatRoute("x"), WorkspaceRoute())
+        AppNavigation.openChat(agents, "x")
+        assertEquals(listOf(ConversationsRoute, WorkspaceRoute(), ExternalChatRoute("x")), agents)
+    }
+
+    @Test
+    fun `a chat that comes up leaves the screens above it open behind it, for Back`() {
+        val editor = WorkspaceRoute()
+        val backStack = stack(ConversationsRoute, ChatRoute("a"), ProjectRoute("p"), editor)
+        AppNavigation.openChat(backStack, "a")
+        assertEquals(listOf(ConversationsRoute, ProjectRoute("p"), editor, ChatRoute("a")), backStack)
+        AppNavigation.back(backStack) { error("closed the app") }
+        assertEquals(listOf(ConversationsRoute, ProjectRoute("p"), editor), backStack)
+        repeat(2) { AppNavigation.back(backStack) { error("closed the app") } }
+        assertEquals(listOf<NavKey>(ConversationsRoute), backStack)
     }
 
     @Test

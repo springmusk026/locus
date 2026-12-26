@@ -15,7 +15,10 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -204,6 +207,7 @@ class SitePublisherTest {
         return publisher(mapOf("integration-netlify" to "ntok")) { req ->
             val state = if ("/deploys" in req.url.encodedPath) left.removeFirst().also { if (left.isEmpty()) left += it } else ""
             when {
+                state == "gone" -> json("""{"code":404,"message":"Not Found"}""", HttpStatusCode.NotFound)
                 state == "offline" -> json("{}", HttpStatusCode.BadGateway)
                 state.isNotEmpty() -> json("""{"id":"d1","state":"$state","error_message":${if (state == "error") "\"Too big\"" else "null"},"ssl_url":"https://locus-x.netlify.app"}""")
                 else -> json("""{"id":"$siteId","name":"locus-x","ssl_url":"https://locus-x.netlify.app"}""")
@@ -227,12 +231,44 @@ class SitePublisherTest {
     }
 
     @Test
+    fun `a netlify deploy still processing is told before the first look`() = runBlocking<Unit> {
+        val told = mutableListOf<Pair<String?, Int>>()
+        processing("processing", "ready").publish(PublishHost.NETLIFY, folder(), siteId, update = true) { site, _ -> told += site.pending to looks }
+        assertEquals(listOf(null to 0, "d1" to 0), told)
+        // One that's online at once has nothing to come back to.
+        told.clear()
+        processing("ready").publish(PublishHost.NETLIFY, folder(), siteId, update = true) { site, _ -> told += site.pending to looks }
+        assertEquals(listOf<String?>(null), told.map { it.first })
+    }
+
+    @Test
+    fun `a look netlify doesn't answer ends after ten seconds`() = runTest {
+        val hanging = SitePublisher(HttpClient(MockEngine { awaitCancellation() }), SecretResolver { "ntok" })
+        assertEquals(PendingDeploy.PROCESSING, withTimeoutOrNull(60_000) { hanging.pendingDeploy(PublishedSite(PublishHost.NETLIFY, siteId, null, pending = "d1")) })
+        assertEquals(10_000, testScheduler.currentTime)
+    }
+
+    @Test
+    fun `a vercel page whose file can't be uploaded made nothing`() = runBlocking<Unit> {
+        val made = mutableListOf<Boolean>()
+        val publisher = publisher(mapOf("integration-vercel" to "vtok")) { req ->
+            if (req.url.encodedPath == "/v2/files") throw java.io.IOException("connection lost")
+            json("""{"error":{"code":"missing_files","message":"Missing files","missing":[]}}""", HttpStatusCode.BadRequest)
+        }
+        assertFailsWith<Exception> { publisher.publish(PublishHost.VERCEL, folder(), "locus-a-abc234", update = false) { _, there -> made += there } }
+        assertEquals(listOf(true, false), made)
+        assertEquals("/v2/files", seen.last().url.encodedPath)
+    }
+
+    @Test
     fun `a pending netlify deploy is asked about later`() = runBlocking<Unit> {
         val pending = PublishedSite(PublishHost.NETLIFY, siteId, null, pending = "d1")
         assertEquals(PendingDeploy.PROCESSING, processing("processing").pendingDeploy(pending))
         assertEquals(PendingDeploy.PROCESSING, processing("offline").pendingDeploy(pending))
         assertEquals(PendingDeploy.ONLINE, processing("ready").pendingDeploy(pending))
         assertEquals(PendingDeploy.FAILED, processing("error").pendingDeploy(pending))
+        // Its site or itself was deleted: it never comes online.
+        assertEquals(PendingDeploy.FAILED, processing("gone").pendingDeploy(pending))
         // An id that isn't one is never sent anywhere.
         seen.clear()
         assertEquals(PendingDeploy.PROCESSING, processing("ready").pendingDeploy(pending.copy(pending = "../sites")))

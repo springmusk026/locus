@@ -63,8 +63,8 @@ internal object AppIntents {
             val route = ChatRoute(opened.chatId, opened.draft)
             onScreen {
                 when {
-                    // A chat that was there before, its box handed the text: one screen of it, also when it's open further back.
-                    opened.draft == null -> AppNavigation.returnToChat(backStack, opened.chatId)
+                    // A chat that was there before, its box handed the text: one screen of it, also when it was open further back.
+                    opened.draft == null -> AppNavigation.openChat(backStack, opened.chatId)
                     // A replay of a chat that opened before isn't opened again when it's on top.
                     opened.replayed -> AppNavigation.openOnce(backStack, route)
                     else -> backStack.add(route)
