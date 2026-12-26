@@ -134,6 +134,8 @@ data class ExternalAgentSpec(
     val armOnly: Boolean = false,
     /** Its build for the phone is made for Android itself, so what starts it asks for Android's libraries ([inLinux]). */
     val androidBuild: Boolean = false,
+    /** Its vendor said older versions stop working, or part of them; null: nothing known. */
+    val oldest: OldestVersion? = null,
 ) {
     /** Runs [block], which starts this agent's program in Locus's Linux, with what its build needs there ([AndroidPrograms]). */
     internal suspend fun <T> inLinux(block: suspend () -> T): T = withContext(AndroidPrograms.element(androidBuild)) { block() }
@@ -494,6 +496,14 @@ object AgentCatalog {
             keychainOnMac = true,
             prootRisk = true,
             source = "https://github.com/agentclientprotocol/claude-agent-acp",
+            // The vendor asks for Claude Code 2.1.345 or Agent SDK 0.3.345. The agent reports neither, only the adapter's own
+            // version, and each adapter release pins one SDK: 0.117.1 has 0.3.341, 0.118.0 the first new enough, 0.3.347.
+            oldest = OldestVersion(
+                version = "0.118.0",
+                from = java.time.LocalDate.of(2027, java.time.Month.FEBRUARY, 16),
+                why = OldestVersion.Why.AUTO_MODE,
+                source = "https://claude.com/changelog/auto-mode-changes-february-16",
+            ),
         ),
         ExternalAgentSpec(
             id = "codex-acp",

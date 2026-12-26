@@ -240,6 +240,15 @@ class SettingsRepository @Inject constructor(
         it.copy(shellSnapshotProjects = if (enabled) it.shellSnapshotProjects + projectId else it.shellSnapshotProjects - projectId)
     }
 
+    /** Whether coding agent [agentId] is told [projectId]'s instructions ([AppSettings.agentInstructions]). Sealed with the permissions. */
+    suspend fun setAgentInstructions(projectId: String, agentId: String, on: Boolean) = store.updateData {
+        val agents = it.agentInstructions[projectId].orEmpty().let { ids -> if (on) ids + agentId else ids - agentId }
+        it.copy(agentInstructions = if (agents.isEmpty()) it.agentInstructions - projectId else it.agentInstructions + (projectId to agents))
+    }
+
+    /** No agent is told [projectId]'s instructions any more: it's deleted. */
+    suspend fun forgetAgentInstructions(projectId: String) = store.updateData { it.copy(agentInstructions = it.agentInstructions - projectId) }
+
     /** Which backup models [projectId]'s chats may use ([dev.locus.core.model.BackupRules]); the default removes the entry. */
     suspend fun setProjectBackupUse(projectId: String, use: dev.locus.core.model.BackupUse) = store.updateData {
         it.copy(projectBackupUse = dev.locus.core.model.BackupRules.with(it.projectBackupUse, projectId, use))

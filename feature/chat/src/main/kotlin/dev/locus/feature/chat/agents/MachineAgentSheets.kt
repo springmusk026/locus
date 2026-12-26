@@ -79,7 +79,7 @@ internal fun MachinesSection(spec: ExternalAgentSpec, where: AgentWhere, onMachi
                 onClick = { onMachine(m.hostId) },
                 enabled = m.confirmed,
                 leading = { IconTile(LocusIcons.Server) },
-                meta = if (m.confirmed && state?.onFreeModels == true) ({ FreeModelsLine() }) else null,
+                meta = machineMeta(spec, state).takeIf { m.confirmed },
                 trailing = { if (m.confirmed) LocusChip(label, tone = tone) },
             )
             GroupDivider(inset = Insets.iconRow)
@@ -87,6 +87,16 @@ internal fun MachinesSection(spec: ExternalAgentSpec, where: AgentWhere, onMachi
         AddRow(stringResource(R.string.agents_place_add_machine), onClick = { settings?.open(SettingsDestination.Ssh) })
     }
     if (!spec.custom) SupportingText(stringResource(R.string.agents_checked_against, spec.source))
+}
+
+/** Under a machine's name: ready on free models, or a version that stops working. */
+private fun machineMeta(spec: ExternalAgentSpec, state: MachineAgentState?): (@Composable () -> Unit)? {
+    val oldest = spec.outgrown(state?.version)
+    return when {
+        oldest != null -> ({ OldVersionLine(oldest) })
+        state?.onFreeModels == true -> ({ FreeModelsLine() })
+        else -> null
+    }
 }
 
 /** What [MachineAgentSheet] can do. */
@@ -115,7 +125,10 @@ internal fun MachineAgentSheet(spec: ExternalAgentSpec, machine: AgentMachine, s
     ) {
         Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             when {
-                denied -> DeniedBody(spec, machine.alias)
+                denied -> {
+                    spec.outgrown(state?.version)?.let { OldVersionBanner(spec, state?.version.orEmpty(), it) }
+                    DeniedBody(spec, machine.alias)
+                }
                 state?.status == null || state.checking -> WorkingStatusLine(stringResource(R.string.agents_machine_checking, spec.name, machine.alias), maxLines = 2)
                 else -> MachineBody(spec, machine.alias, state, actions)
             }
@@ -132,6 +145,11 @@ private val FAILED = setOf(Status.UNREACHABLE, Status.REFUSED)
 
 @Composable
 internal fun MachineBody(spec: ExternalAgentSpec, alias: String, state: MachineAgentState, actions: MachineAgentActions) {
+    spec.outgrown(state.version)?.let {
+        val command = spec.desktopInstall.takeIf(String::isNotBlank)
+        OldVersionBanner(spec, state.version.orEmpty(), it, machine = alias, onUpdate = actions.onInstall.takeIf { command != null })
+        if (command != null) CommandBlock(command, wrap = true)
+    }
     when (state.status) {
         Status.NOT_INSTALLED -> InstallHere(spec, alias, actions.onInstall)
         Status.NEEDS_SIGN_IN -> SignInHere(spec, alias, actions.onSignIn)

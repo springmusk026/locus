@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import dev.locus.core.data.acp.AgentBrief
 import dev.locus.core.data.acp.AttachRefusal
 import dev.locus.core.data.acp.AgentPlace
 import dev.locus.core.data.acp.ExternalChatState
@@ -142,9 +143,9 @@ internal fun DeleteSheet(agentName: String, onDelete: () -> Unit, onDismiss: () 
     )
 }
 
-/** The agent's option, mode, usage and earlier-sessions sheets; [sheet] names the open one of the first three. */
+/** The agent's option, mode, usage, brief and earlier-sessions sheets; [sheet] names the open one of the first three. */
 @Composable
-internal fun AgentSheets(header: ExternalChatHeader, state: ExternalChatState, actions: ExternalChatActions, sessions: SessionsUi?, sheet: String?, plan: UsagePlan, close: () -> Unit) {
+internal fun AgentSheets(header: ExternalChatHeader, state: ExternalChatState, actions: ExternalChatActions, sessions: SessionsUi?, sheet: String?, plan: UsagePlan, brief: AgentBrief?, close: () -> Unit) {
     val option = sheet?.removePrefix(OPTION_SHEET)?.takeIf { sheet.startsWith(OPTION_SHEET) }?.let { id -> state.options.firstOrNull { it.id == id } }
     val usage = state.transcript.usage
     val modes = state.modePicker
@@ -159,6 +160,7 @@ internal fun AgentSheets(header: ExternalChatHeader, state: ExternalChatState, a
             noSplit = sheet == CONTEXT_SHEET,
             limits = header.usageTarget,
         )
+        sheet == BRIEF_SHEET -> AgentBriefSheet(header.spec.name, brief, state.briefRefused, actions.brief, onDismiss = close)
         sheet == CONTEXT_SHEET -> NoUsageSheet(header.spec.name, onDismiss = close)
         sheet == MODE_SHEET && modes != null -> ExternalModeSheet(modes, onPick = { close(); actions.onMode(it) }, onDismiss = close)
     }

@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.locus.core.data.acp.AgentBrief
 import dev.locus.core.data.acp.AgentInstall
 import dev.locus.core.data.acp.AgentQuotaState
 import dev.locus.core.data.acp.AgentSignIn
@@ -129,7 +130,7 @@ fun ExternalChatRoute(
             attachments = attachments,
             mentions = mentions,
             sessions = sessions,
-            quota = quota,
+            quota = quota, brief = viewModel.brief.state.collectAsStateWithLifecycle().value,
             chatCredits = chatCredits,
             streamingText = remember(streamed) { { streamed.value } },
             terminals = remember(terminals) { { terminals.value } },
@@ -252,6 +253,7 @@ private fun externalActions(
         onDelete = viewModel::deleteSession,
     ),
     onRefreshQuota = viewModel::refreshQuota,
+    brief = viewModel.brief.actions,
     onDraftChange = viewModel::setDraft,
     onUnadopt = viewModel::unadopt,
     onSwitch = { id, draft -> viewModel.switchTo(id, draft, onSwitchChat) },
@@ -295,6 +297,8 @@ internal fun ExternalChatScreen(
     sessions: SessionsUi? = null,
     /** The agent's plan quota as known; null: not read. */
     quota: AgentQuotaState? = null,
+    /** What the agent is told about where it runs, once read for its sheet. */
+    brief: AgentBrief? = null,
     /** Credits this chat's turns used (Kiro). */
     chatCredits: Double? = null,
     /** Opens on the usage sheet (screenshots). */
@@ -386,7 +390,7 @@ internal fun ExternalChatScreen(
         val body = BodyParts(rows, list, extras, live, ui.flashKey, follower, onPick = setText, openFile = rememberFileOpener(header?.where, onOpenWorkspaceFile), queue = queueRowActions(edit, text, setText, actions.queue), quote = quoting?.handler, voiceActive = voice?.open == true, voice = voiceSettings)
         ChatBody(header, found, shown, actions, padding, body)
     }
-    if (header != null) AgentSheets(header, shown, actions, sessions, ui.sheet, UsagePlan(plan, now, chatCredits)) { ui.sheet = null }
+    if (header != null) AgentSheets(header, shown, actions, sessions, ui.sheet, UsagePlan(plan, now, chatCredits), brief) { ui.sheet = null }
     ScreenSheets(header, shown, install, signIn, actions, ui)
 }
 

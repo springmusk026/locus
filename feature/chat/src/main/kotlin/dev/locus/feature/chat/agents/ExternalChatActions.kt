@@ -47,6 +47,8 @@ internal class ExternalChatActions(
     val sessions: SessionsActions = SessionsActions(),
     /** Reads the agent's plan quota now (the usage sheet's Refresh). */
     val onRefreshQuota: () -> Unit = {},
+    /** What the agent is told about where it runs ([AgentBriefSheet]). */
+    val brief: BriefActions = BriefActions(),
     /** The box's text changed (kept as the chat's draft). */
     val onDraftChange: (String) -> Unit = {},
     /** Gives a chat that was Locus's back to Locus while nothing was sent (docs/design/unified-agent-chats.md). */

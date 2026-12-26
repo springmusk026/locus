@@ -173,6 +173,12 @@ data class AppSettings(
      */
     val chatBackupUse: Map<String, BackupUse> = emptyMap(),
     /**
+     * The coding agents (by id) that are told a project's instructions, by project id (docs/design/external-agents.md,
+     * "What an agent is told"). Off by default: they go to that agent's vendor. Sealed with the permissions, as
+     * [projectRemotes] is: it sends something of the project's off the phone.
+     */
+    val agentInstructions: Map<String, Set<String>> = emptyMap(),
+    /**
      * Whether other apps (Tasker, Automate…) may ask Locus to start tasks through its automation
      * intents (docs/design/android-bridge.md). Off by default; sealed with the permissions.
      */

@@ -341,15 +341,17 @@ private fun AgentListRow(row: AgentRow, where: AgentWhere, plan: QuotaView?, now
     val ready = where.machines.filter { where.states[MachineAgent(row.spec.id, it.hostId)]?.status in READY_THERE }.joinToString(", ") { it.alias }
     // The plan's tightest window, under where it runs: "Weekly 12% left · resets Mon".
     val quota = quotaLine(plan, now)
+    val old = row.outgrown != null || where.outgrown(row.spec).isNotEmpty()
     ListRow(
         title = row.spec.name,
         subtitle = if (ready.isEmpty()) whereLine(row) else stringResource(R.string.agents_machine_ready_on, ready),
         subtitleMaxLines = 2,
         onClick = onClick,
         leading = { AgentLogo(row.spec) },
-        meta = if (!free && quota == null) null else {
+        meta = if (!free && !old && quota == null) null else {
             {
                 if (free) FreeModelsLine()
+                OldVersionsOf(row, where)
                 quota?.let { (text, quotaTone) ->
                     Text(
                         text,

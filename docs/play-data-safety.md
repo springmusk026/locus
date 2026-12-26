@@ -66,7 +66,7 @@ Because this is the one developer-side collection, the privacy policy has to say
 
 ## Owner decisions left open
 
-- **Other channels the user sets up.** Telegram remote, SSH hosts, MCP connectors and coding agents receive chat content the user sends through them. These are services the user configured and starts, listed in the privacy map, so the same user-initiated reasoning (collected, not shared) applies; no extra data types beyond the ones above.
+- **Other channels the user sets up.** Telegram remote, SSH hosts, MCP connectors and coding agents receive chat content the user sends through them (a coding agent also a project's instructions, where the user turned that on for it). These are services the user configured and starts, listed in the privacy map, so the same user-initiated reasoning (collected, not shared) applies; no extra data types beyond the ones above.
 
 - **Search queries and place names.** `web_search` sends the query to the search service the user set up (Firecrawl, Tavily, Brave or Exa), and weather and Wikipedia lookups send place names and queries to Open-Meteo and Wikipedia. Play's "App activity → In-app search history" may apply. These go to services the user configured or that the agent uses within the user's approvals, so the same user-initiated reasoning applies. Decide whether to add the row.
 - **Phone speech service.** Treated as the phone's service, not Locus's SDK. Revisit if Play asks.

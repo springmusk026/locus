@@ -53,6 +53,8 @@ data class MachineAgentState(
     val checkedAt: Long = 0,
     /** Why it couldn't be reached, in the connection's own words. */
     val message: String = "",
+    /** The version it said it is, when it was asked ([ExternalAgentSpec.oldest]) or a chat there heard it. */
+    val version: String? = null,
 ) {
     /** Whether it's signed in there; null when that isn't known. */
     val signedIn: Boolean?
@@ -134,15 +136,21 @@ class MachineAgents @Inject constructor(
         // A custom agent's command may start with anything ("FOO=1 agent"): only a plain name or path is looked up.
         if (!PROGRAM.matches(spec.binary)) return done(MachineAgentState.Status.UNKNOWN)
         val check = "command -v ${spec.binary} || exit $MISSING\n( ${spec.machineCheck ?: "exit 2"}\n)"
+        // Its version only where one matters. Asked with the check: another command would cost another round trip.
+        val (code, said) = if (spec.oldest == null) {
+            MachineShell.exitCode(ssh, client, host, check, CHECK_TIMEOUT_MS) to ""
+        } else {
+            MachineShell.exitCodeAnd(ssh, client, host, check, AgentVersion.guarded(spec), CHECK_TIMEOUT_MS)
+        }
         return done(
-            when (MachineShell.exitCode(ssh, client, host, check, CHECK_TIMEOUT_MS)) {
+            when (code) {
                 0 -> MachineAgentState.Status.READY
                 1 -> if (spec.signInOptional) MachineAgentState.Status.READY_NO_SIGN_IN else MachineAgentState.Status.NEEDS_SIGN_IN
                 MISSING -> MachineAgentState.Status.NOT_INSTALLED
                 null -> MachineAgentState.Status.UNKNOWN
                 else -> MachineAgentState.Status.INSTALLED
             },
-        )
+        ).copy(version = AgentVersion.of(said))
     }
 
     /** [block]'s state, or why the machine couldn't be asked. */
@@ -158,9 +166,10 @@ class MachineAgents @Inject constructor(
         done(MachineAgentState.Status.UNREACHABLE, e.message.orEmpty())
     }
 
-    /** What a chat with [spec] on [hostId] just learned: it opened, isn't there, or asked to sign in. */
-    internal fun saw(spec: ExternalAgentSpec, hostId: String, phase: ExternalPhase) {
+    /** What a chat with [spec] on [hostId] just learned: it opened, isn't there, or asked to sign in, and the [version] it says it is. */
+    internal fun saw(spec: ExternalAgentSpec, hostId: String, phase: ExternalPhase, version: String? = null) {
         val key = MachineAgent(spec.id, hostId)
+        val before = _states.value[key]
         val problem = (phase as? ExternalPhase.Offline)?.problem
         val status = when {
             // One that works without a sign-in opened: that says nothing about the sign-in.
@@ -169,7 +178,10 @@ class MachineAgents @Inject constructor(
             problem is ExternalProblem.NotInstalled -> MachineAgentState.Status.NOT_INSTALLED
             else -> null
         }
-        if (status != null && _states.value[key]?.status != status) _states.update { it + (key to done(status)) }
+        if (status == null) return
+        val base = before?.takeIf { it.status == status } ?: done(status)
+        val now = base.copy(version = (version ?: before?.version).takeIf { status != MachineAgentState.Status.NOT_INSTALLED })
+        if (now != before) _states.update { it + (key to now) }
     }
 
     private fun optionalReady(before: MachineAgentState.Status?) =

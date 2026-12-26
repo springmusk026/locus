@@ -86,6 +86,38 @@ class MachineAgentsTest {
     }
 
     @Test
+    fun `the check hears the version where one matters, and a program that says none or hangs leaves it unknown`() = runBlocking {
+        trusted()
+        val oldest = OldestVersion("2.0.0", java.time.LocalDate.of(2027, 2, 16), OldestVersion.Why.AUTO_MODE, "")
+        put(".fake/auth", "x")
+        put(".local/bin/locus-fake-agent", "#!/bin/sh\n[ \"\$1\" = --version ] && echo 1.9.3\n")
+        use(fake().copy(oldest = oldest))
+        checked().let {
+            assertEquals(MachineAgentState.Status.READY, it.status)
+            assertEquals("1.9.3", it.version)
+        }
+        put(".local/bin/locus-fake-agent", "#!/bin/sh\necho 'unknown option' >&2; exit 2\n")
+        machines.check("fake", "h1", force = true)
+        withTimeout(LIMIT) { machines.states.first { it[KEY]?.let { s -> !s.checking && s.version == null } == true } }
+        // Stopped by itself, and the sign-in it found before stands.
+        put(".local/bin/locus-fake-agent", "#!/bin/sh\nexec sleep 300\n")
+        machines.check("fake", "h1", force = true)?.join()
+        assertEquals(MachineAgentState.Status.READY to null, machines.states.value[KEY]?.let { it.status to it.version })
+    }
+
+    @Test
+    fun `a chat's agent tells its version, and a missing one has none`() {
+        val spec = fake()
+        val ready = ExternalPhase.Ready
+        machines.saw(spec, "h1", ready, "1.0.0")
+        assertEquals("1.0.0", machines.states.value[KEY]?.version)
+        machines.saw(spec, "h1", ready, "1.1.0")
+        assertEquals("1.1.0", machines.states.value[KEY]?.version)
+        machines.saw(spec, "h1", ExternalPhase.Offline(ExternalProblem.NotInstalled("")))
+        assertNull(machines.states.value[KEY]?.version)
+    }
+
+    @Test
     fun `an answer is kept for a while, so looking again doesn't connect`() = runBlocking {
         trusted()
         put(".local/bin/locus-fake-agent", "#!/bin/sh\n")

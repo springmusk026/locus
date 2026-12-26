@@ -249,7 +249,7 @@
     <string name="settings_privacy_machines_none_body">Nenhum comando vai para outras máquinas.</string>
     <string name="settings_privacy_agents_section">Agentes de programação e voz</string>
     <string name="settings_privacy_agents_title">Agentes de programação</string>
-    <string name="settings_privacy_agents_body">Claude, Codex, Kiro e os outros rodam no Linux neste telefone ou na sua máquina por SSH. Só quando você inicia um, ele envia seus prompts e os arquivos que lê para o próprio fornecedor, com o próprio login. O Locus não dá a eles nenhuma das suas chaves.</string>
+    <string name="settings_privacy_agents_body">Claude, Codex, Kiro e os outros rodam no Linux neste telefone ou na sua máquina por SSH. Só quando você inicia um, ele envia seus prompts e os arquivos que lê para o próprio fornecedor, com o próprio login. Ele só recebe as instruções do seu projeto se você permitir em uma conversa com ele. O Locus não dá a eles nenhuma das suas chaves.</string>
     <string name="settings_privacy_agents_custom">os seus: %1$s</string>
     <string name="settings_privacy_voice_title">Fala para texto</string>
     <string name="settings_privacy_voice_body">O modo de voz usa o reconhecedor do telefone no dispositivo quando existe; senão, pede ao serviço de fala do telefone que funcione offline, e esse serviço ainda pode enviar o áudio ao provedor dele. Ditar na caixa de mensagem abre o app de fala do próprio telefone, que pode enviar o áudio ao provedor dele. Ler em voz alta usa a conversão de texto em fala do telefone.</string>

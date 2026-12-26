@@ -240,7 +240,7 @@
     <string name="settings_privacy_machines_none_body">No commands go to other machines.</string>
     <string name="settings_privacy_agents_section">Coding agents and voice</string>
     <string name="settings_privacy_agents_title">Coding agents</string>
-    <string name="settings_privacy_agents_body">Claude, Codex, Kiro and the others run in Linux on this phone or on your machine over SSH. Only when you start one, it sends your prompts and the files it reads to its own vendor, under its own sign-in. Locus gives them none of your keys.</string>
+    <string name="settings_privacy_agents_body">Claude, Codex, Kiro and the others run in Linux on this phone or on your machine over SSH. Only when you start one, it sends your prompts and the files it reads to its own vendor, under its own sign-in. It gets your project\'s instructions only if you allow that in a chat with it. Locus gives them none of your keys.</string>
     <string name="settings_privacy_agents_custom">your own: %1$s</string>
     <string name="settings_privacy_voice_title">Speech to text</string>
     <string name="settings_privacy_voice_body">Voice mode uses the phone\'s on-device recognizer when it has one; otherwise it asks the phone\'s speech service to work offline, and that service may still send the audio to its provider. Dictation in the message box opens the phone\'s own speech app, which may send the audio to its provider. Read aloud uses the phone\'s text-to-speech.</string>

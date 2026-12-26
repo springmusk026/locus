@@ -107,6 +107,19 @@ None was held back. Not verified until they're installed on a phone: that Codex 
 
 **Not built (spec status on 2026-12-16, schema 1.39.0):** `session/options` and initial `configOptions` (stable in 1.39.0): Locus opens the session when the chat opens, so the pills are already live before the first message; it pays off for a model remembered from the home composer, which waits for that work. `quota/status` (unstable; Claude and Codex send `quota/status_update`, which Locus still drops: the scraped sources above stay). `token_usage` (unstable; no agent sends it). `session/rewind` (removed from v1 in [PR #3138](https://github.com/agentclientprotocol/agent-client-protocol/pull/3138)). Kiro's V3 `context_usage` (a percentage only, without the token counts the ring shows).
 
+### Versions that stop working
+
+`ExternalAgentSpec.oldest` (`OldestVersion`, optional) says the oldest version of an agent that keeps working, from which day and why (#979). One entry today:
+
+| Agent | At least | From | Why |
+|---|---|---|---|
+| Claude (claude-agent-acp) | 0.118.0 | 16 February 2027 | [auto mode moves to server-side checks](https://claude.com/changelog/auto-mode-changes-february-16) (read 2026-12-26): it needs Claude Code 2.1.345 or Agent SDK 0.3.345; older ones may lose auto mode, and runs may fail without a clear error |
+
+- **Which number.** The version Claude reports, in ACP's `agentInfo.version` and to `--version`, is the adapter's own, not Claude Code's or the SDK's. Each adapter release pins one exact SDK: 0.117.1 has 0.3.341, 0.118.0 has 0.3.347 (its `package.json` at each release tag), so 0.118.0 is the first new enough. An adapter told to run another Claude Code (`CLAUDE_CODE_EXECUTABLE`) isn't described by its own version; Locus can't see that.
+- **How it's known.** From a chat, when the agent says who it is. For an agent with an entry also from `--version`: on the phone after the list's check, until it says it's new enough (`PhoneAgentVersions`), and on a machine with its state check, never on its own. Kept in memory. A version that's missing or can't be read (`Versions.compare`) says nothing.
+- **Where it shows.** A line on the agent's row, naming the machines when it's old there, and on the machine's row; a banner in the agent's sheet, the machine's sheet and its chats while nothing runs. Before the day it says by when, from the day itself that it's too old. In a chat it can be closed until the chat is opened again.
+- **Update** runs only on a tap and through the existing installs: Locus's own steps on the phone (its pinned version), the documented command on a machine, shown beside the button. With commands on machines denied, the command is there to copy.
+
 ## Protocol
 
 ACP v1, written by hand (no SDK: the Kotlin SDK would bring new dependencies). The client sends `protocolVersion: 1`, the integer the [initialization page](https://agentclientprotocol.com/protocol/v1/initialization) defines for v1, and refuses an agent that answers with another version. Checked against `schema/v1/schema.json` and `meta.json` at release [`schema-v1.36.1`](https://github.com/agentclientprotocol/agent-client-protocol/releases) (and the methods added since, against `schema-v1.39.0`), and against what Claude, Codex, Kiro, Copilot and Antigravity answered to `initialize` and `session/new` on the phone (fixtures under `core/data/src/test/resources/acp/`).
@@ -155,6 +168,16 @@ An agent on the phone can ask Locus to run a command (`terminal/create`): `/bin/
 - **Context meter** (`usage_update`): the normal chat's ring in the header, with a sheet of tokens used of the window and the session's cost when the agent sends one. None of the agents sent it in the probe; the ring shows only once one does.
 - **Tool locations:** a location under `/workspace` opens the file in Files at its line (source view, the line highlighted).
 
+### What an agent is told
+
+An agent with [`sessionCapabilities.systemPrompt`](https://agentclientprotocol.com/protocol/v1/session-setup) (read 2026-12-26; Claude and Codex have it, the others not in the probe) gets a short text after its own system prompt (#980): `systemPrompt: {mode: "append", content: [{type: "text", …}]}` on `session/new`, `session/load` and `session/resume`. Never `override`, and nothing for an agent that doesn't advertise it (`AgentBriefs`, `putTold`).
+
+- **Fixed facts, always:** on the phone, that it's Alpine with musl, busybox and apk under proot, that no sandbox can start inside, and that a page served on localhost can be opened in Locus's browser at that address (a tapped link goes to the phone's default browser). On a machine only that Locus started it over SSH and that localhost there isn't the phone's; nothing about its system.
+- **The project's instructions, off until the user turns them on** for that project and agent: they're the ones written in Locus, and with this they go to that agent's vendor. `AppSettings.agentInstructions`, sealed with the permissions; a broken seal turns them off, deleting the project removes them. Every saved key is taken out first (`SecretScrubber`); when the keys can't be read, the instructions are left out and the sheet says so. At most 16,000 characters.
+- **Never** memory, the project's files (the agent reads its own `AGENTS.md` or `CLAUDE.md`) or a machine's name.
+- **What Claude is told**, in the chat's menu, shows the exact text for the next start and has the switch. A change goes along when the agent next starts; the spec lets an agent apply it late in a session that already runs, as Claude does (after its next compaction).
+- An agent that refuses the text (`-32602`, as Codex does for a changed one while it works) opens the same session without it, and the sheet says so. The chat isn't lost over it.
+
 ### Files and pictures from the agent
 
 Advertised capabilities stay as they were; this is about what agents send anyway.
@@ -165,7 +188,7 @@ Advertised capabilities stay as they were; this is about what agents send anyway
 
 ## Security
 
-- **No secrets go to the agent.** The agent runs with Linux's own minimal environment on the phone, or the login shell's on the machine. Nothing from Locus's vault (API keys, tokens, passwords) is put in its environment, its arguments or its prompts.
+- **No secrets go to the agent.** What it's told about where it runs is scrubbed of them ([What an agent is told](#what-an-agent-is-told)). The agent runs with Linux's own minimal environment on the phone, or the login shell's on the machine. Nothing from Locus's vault (API keys, tokens, passwords) is put in its environment, its arguments or its prompts.
 - **Locus runs the vendor's own sign-in and never touches the tokens.** The sign-in sheet runs the agent's own login command, hidden, and shows only the link and code it prints; a pasted code goes to that command's input. Whether the agent is signed in is asked of the shell (`test -s <file>`, or the vendor's `whoami`); Locus never reads, stores or passes on the tokens, which stay in the agent's own files. Signing out runs the vendor's own command where it has one. The terminal and the agent's own ACP sign-in methods stay as the way out.
 - **The agent's own tools are its own.** An external agent runs commands and edits files with its own tools, outside Locus's approvals, AI reviewer, rules and policy. Locus shows the agent's permission questions and records the writes it makes through Locus, but it can't vet the rest. The first external chat says so plainly, once.
 - **On the phone there's no sandbox around an agent.** proot limits which files an agent sees (Locus's Linux and the workspace), but it isn't a security boundary: programs run as Locus's own Android user, and Android's app sandbox is what keeps them from other apps. The network isn't limited. On a computer Codex adds its own sandbox; on the phone it can't ([Codex on the phone](#codex-on-the-phone)). There Codex's questions are the protection: in Host sandbox it asks before file changes and before commands the user hasn't always allowed ([what runs without a question](#codex-on-the-phone)), and an allowed command can do whatever Locus's Linux can, network included. codex-acp's docs say the host must enforce file and network limits in this mode, and the mode tells Codex the network is restricted; Locus doesn't enforce that. In Full access nothing asks.
@@ -296,7 +319,7 @@ It asks only when there is a choice and no answer yet: machines are set up, the 
 
 ### An agent's state on a machine
 
-`MachineAgents` keeps it by agent and machine, in memory. It's looked up when the user opens that agent on that machine, and again there after ten minutes or on Check again, never because a list showed. Everything else shows the last answer, or Not checked. One connection asks, through the login shell, whether the program is there (`command -v`) and then the agent's own sign-in check, in 30 seconds at most. A chat on the machine updates it too.
+`MachineAgents` keeps it by agent and machine, in memory. It's looked up when the user opens that agent on that machine, and again there after ten minutes or on Check again, never because a list showed. Everything else shows the last answer, or Not checked. One connection asks, through the login shell, whether the program is there (`command -v`), then the agent's own sign-in check, and for one whose [version matters](#versions-that-stop-working) its version, in 30 seconds at most. A chat on the machine updates it too.
 
 Claude's check looks for a file, but on a Mac Claude Code keeps its sign-in in the Keychain ([authentication](https://code.claude.com/docs/en/authentication)), so there a missing file means "can't tell", not "signed out".
 

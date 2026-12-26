@@ -105,6 +105,10 @@ object PolicySeal {
                         ),
                     )
                 }
+                // Likewise the agents told a project's instructions (docs/design/external-agents.md, "What an agent is told").
+                if (s.agentInstructions.isNotEmpty()) {
+                    put("agentInstructions", JsonObject(s.agentInstructions.toSortedMap().mapValues { (_, ids) -> JsonArray(ids.sorted().map(::JsonPrimitive)) }))
+                }
                 // The automation intents (docs/design/android-bridge.md): which apps may start tasks.
                 if (s.automationEnabled) put("automationEnabled", JsonPrimitive(true))
                 if (s.automationCallers.isNotEmpty()) put("automationCallers", JsonObject(s.automationCallers.toSortedMap().mapValues { JsonPrimitive(it.value) }))
@@ -220,10 +224,14 @@ object PolicySeal {
      * permissions (even narrowing ones are sealed, so a change to them is noticed).
      */
     fun isDefault(s: AppSettings): Boolean =
-        s.toolPolicies.isEmpty() && s.reviewerMode == ReviewerMode.OFF && !s.reviewerApprovesOutward && s.projectPolicies.values.all { it.isEmpty } &&
-            s.projectRemotes.isEmpty() && !s.automationEnabled && s.automationCallers.isEmpty() && s.telegramRemote.isDefault &&
+        s.toolPolicies.isEmpty() && s.reviewerMode == ReviewerMode.OFF && !s.reviewerApprovesOutward && projectsDefault(s) &&
+            !s.automationEnabled && s.automationCallers.isEmpty() && s.telegramRemote.isDefault &&
             s.rememberedApprovals.isEmpty() && s.mcpToolPins.isEmpty && s.connectedFolders.isEmpty() && s.memoryApproval == MemoryApproval.OUTSIDE_CONTENT &&
-            s.projectRules.values.all { it.isEmpty() } && s.customAgents.isEmpty()
+            s.customAgents.isEmpty()
+
+    /** [isDefault] for what is set per project. */
+    private fun projectsDefault(s: AppSettings): Boolean =
+        s.projectPolicies.values.all { it.isEmpty } && s.projectRemotes.isEmpty() && s.projectRules.values.all { it.isEmpty() } && s.agentInstructions.isEmpty()
 
     fun seal(s: AppSettings, key: IntegrityKey): String = PREFIX + Hex.of(key.mac(payload(s)))
 
@@ -276,6 +284,7 @@ object PolicySeal {
         projectPolicies = s.projectPolicies.mapValues { it.value.restricted() },
         // Back to Linux on the phone: nothing leaves it until the user links a machine again.
         projectRemotes = emptyMap(),
+        agentInstructions = emptyMap(),
         // Other apps can't start tasks again until the user turns it back on; "never" answers stay.
         automationEnabled = false,
         automationCallers = s.automationCallers.filterValues { !it },

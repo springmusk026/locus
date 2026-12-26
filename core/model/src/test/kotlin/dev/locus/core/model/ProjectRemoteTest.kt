@@ -39,6 +39,18 @@ class ProjectRemoteTest {
     }
 
     @Test
+    fun `the agents told a project's instructions are sealed, and a broken seal tells none`() {
+        val key = TestKey()
+        val sealed = PolicySeal.sealed(AppSettings(agentInstructions = mapOf("p1" to setOf("claude-acp"))), key)
+        assertEquals(SealCheck.VALID, PolicySeal.check(sealed, key))
+        val more = sealed.copy(agentInstructions = mapOf("p1" to setOf("claude-acp", "codex-acp")))
+        assertEquals(SealCheck.TAMPERED, PolicySeal.check(more, key))
+        assertTrue(PolicySeal.restricted(more).agentInstructions.isEmpty())
+        // The same without a seal at all isn't taken for the defaults.
+        assertEquals(SealCheck.TAMPERED, PolicySeal.check(more.copy(policySeal = ""), key))
+    }
+
+    @Test
     fun `the verification card reads where a remote command ran`() {
         val result = "Exit code 1 (4.2 s).\n[Ran on build-server in /home/me/locus/app, not on the phone: …]\nFAILED tests/test_a.py::test_one - assert 1 == 2"
         val outcome = Verification.parse(Verification.Command(Verification.Kind.TEST, "pytest"), result, isError = true)
