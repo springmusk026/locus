@@ -195,7 +195,10 @@ internal object KeptScripts {
         exit 0
     """.trimIndent()
 
-    /** `attach FROM` on an SSH channel: one at a time; ends with the channel's input. */
+    /**
+     * `attach FROM` on an SSH channel: one at a time; ends with the channel's input. It copies `err` itself, through one
+     * open file that remembers how far it got, so all the agent wrote there comes before the line that says it ended.
+     */
     private val ATTACH = $$"""
         cd "${0%/*}" || exit 1
         d=$(pwd); run=${d##*/}; from=$1; me=$$
@@ -210,19 +213,22 @@ internal object KeptScripts {
         printf '\n%s\n' "@@locus-attach $run ${v1:-0}"
         exec 4<&0
         tail -c "+$((from + 1))" -f out 4<&- </dev/null & t=$!
-        tail -c 4000 -f err 4<&- </dev/null >&2 & e=$!
+        exec 5<err
+        cat <&5 | tail -c 4000 >&2
         if [ -n "$up" ]; then { echo; exec cat <&4; } >in & c=$!; else cat <&4 >/dev/null & c=$!; fi
         g= told= n=0
         while kill -0 $c 2>/dev/null && kill -0 $t 2>/dev/null; do
           rd got && [ "$v1" != "$g" ] && { g=$v1; echo "@@locus-keep $run got $g" >&2; }
           rd att && [ "$v1" = "$me" ] || break
+          over=; [ -z "$told" ] && rd end && over=1
+          cat <&5 >&2
           if [ -z "$told" ]; then
-            if rd end; then sleep 1; echo "@@locus-keep $run end $v1 $v2 $v3" >&2; told=1
+            if [ -n "$over" ]; then echo "@@locus-keep $run end $v1 $v2 $v3" >&2; told=1
             elif [ $((n % 15)) = 0 ] && ! same "$kp" "$ks"; then [ -f end ] || { echo "@@locus-keep $run end 0 lost $(wc -c <out | tr -d ' ')" >&2; told=1; }; fi
           fi
           n=$((n + 1)); sleep 1
         done
-        kill $c $t $e 2>/dev/null
+        kill $c $t 2>/dev/null
         exit 0
     """.trimIndent()
 

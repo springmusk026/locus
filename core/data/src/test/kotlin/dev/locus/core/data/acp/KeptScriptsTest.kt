@@ -16,6 +16,7 @@ import org.junit.After
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.attribute.PosixFilePermissions
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -131,7 +132,11 @@ class KeptScriptsTest {
         t.writeLine("a")
         t.next()
         assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(machine.folder.toPath())))
-        machine.folder.listFiles()!!.forEach { assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(it.toPath())), it.name) }
+        machine.folder.listFiles()!!.forEach {
+            // A file being written has a short-lived name of its own (`got.tmp`), which may be gone by now.
+            val mode = try { Files.getPosixFilePermissions(it.toPath()) } catch (_: NoSuchFileException) { return@forEach }
+            assertEquals("rw-------", PosixFilePermissions.toString(mode), it.name)
+        }
         val pid = agent()
         val children = ProcessHandle.of(pid).get().descendants().toList()
         assertTrue(children.isNotEmpty())
@@ -240,6 +245,22 @@ class KeptScriptsTest {
         assertEquals(7, assertIs<AcpEnd.Exited>(t.ended()).code)
         assertTrue("why" in t.stderrTail(), t.stderrTail())
         until("its folder went") { !machine.folder.exists() }
+    }
+
+    @Test
+    fun `an agent's last words on stderr come before its end, also on a slow machine and with no line break`() = runBlocking {
+        // A `tail` that takes its time to start, as on a machine with a lot to do.
+        val tail = listOf("/usr/bin/tail", "/bin/tail").first { File(it).canExecute() }
+        File(home, "bin").mkdirs()
+        File(home, "bin/tail").apply { writeText("#!/bin/sh\nsleep 3\nexec $tail \"\$@\"\n"); setExecutable(true) }
+        val t = started("sh -c 'echo early >&2; read -r l; echo \"\$l\"; printf why >&2; exit 7'")
+        machine.path = File(home, "bin").path + ":"
+        t.go()
+        t.writeLine("a")
+        assertEquals("a", t.next())
+        assertNull(t.next())
+        assertEquals(7, assertIs<AcpEnd.Exited>(t.ended()).code)
+        assertEquals(listOf("early", "why"), t.stderrTail().lines().filter { it.isNotBlank() }, "each once")
     }
 
     /** Runs a turn and leaves it with no phone; why the machine stopped the agent. */
