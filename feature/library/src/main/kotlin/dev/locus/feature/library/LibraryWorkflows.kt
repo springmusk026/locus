@@ -3,6 +3,7 @@ package dev.locus.feature.library
 import dev.locus.core.designsystem.joinSentences
 import androidx.compose.runtime.mutableLongStateOf
 import dev.locus.core.designsystem.shortRes
+import dev.locus.core.ui.NoteText
 import dev.locus.core.ui.workflowToolName
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextDirection
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -268,11 +270,12 @@ private fun WorkflowRow(saved: SavedWorkflow, project: String?, viewModel: Libra
             w.updatedAt.takeIf { it > 0 }?.let { relativeTime(it) },
         ).joinToString(" · ").ifEmpty { null },
     ) {
-        if (!saved.builtIn) Text(w.goal, style = LocusType.rowSupporting)
+        if (!saved.builtIn) NoteText(w.goal)
         if (w.parameters.isNotEmpty()) {
             Text(stringResource(R.string.library_workflows_inputs, w.parameters.joinToString { "${it.title} (${it.type.name.lowercase()})" }), style = LocusType.supporting)
         }
-        w.steps.forEachIndexed { i, step -> Text("${i + 1}. $step", style = LocusType.supporting) }
+        // Each step on the side it starts from, as the goal, so its number is at the edge.
+        w.steps.forEachIndexed { i, step -> Text("${i + 1}. $step", Modifier.fillMaxWidth(), style = LocusType.supporting.copy(textDirection = TextDirection.Content)) }
         if (w.approvals.isNotEmpty()) {
             Text(stringResource(R.string.library_workflows_asks_before, w.approvals.map { workflowToolName(it) }.distinct().joinToString()), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
         }

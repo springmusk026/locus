@@ -65,8 +65,8 @@ internal object AppIntents {
                 when {
                     // A chat that was there before, its box handed the text: one screen of it, also when it was open further back.
                     opened.draft == null -> AppNavigation.openChat(backStack, opened.chatId)
-                    // A replay of a chat that opened before isn't opened again when it's on top.
-                    opened.replayed -> AppNavigation.openOnce(backStack, route)
+                    // A replay of a chat that opened before isn't opened again while it's open: its draft was in its box.
+                    opened.replayed -> AppNavigation.openChat(backStack, route)
                     else -> backStack.add(route)
                 }
             }

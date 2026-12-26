@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.ui.largeFont
@@ -110,7 +111,8 @@ internal fun SideQuestionCard(
                         ShimmerText(stringResource(R.string.chat_side_answering), Modifier.padding(start = Spacing.sm), style = LocusType.rowSupporting)
                     }
                     current.done -> SideAnswer(current.answer)
-                    else -> Text(current.answer, style = LocusType.rowSupporting)
+                    // As the finished answer reads: each paragraph by its own first letter, at that side.
+                    else -> Text(current.answer, Modifier.fillMaxWidth(), style = LocusType.rowSupporting.copy(textDirection = TextDirection.Content))
                 }
                 if (current.triedTools) {
                     SupportingText(

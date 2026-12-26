@@ -102,6 +102,23 @@ class ExternalChatViewModelTest {
     }
 
     @Test
+    fun `what the agent is told follows the switch for this project and agent`() = runTest {
+        val g = graph()
+        val garden = assertNotNull(g.projects.create("Garden"))
+        g.projects.setInstructions(garden.id, "Water the plants.")
+        val c = chat(g, projectId = garden.id)
+        c.vm.header.first { it != null }
+        c.vm.brief.actions.onShow()
+        val off = assertNotNull(c.vm.brief.state.first { it != null })
+        assertEquals(dev.locus.core.data.acp.AgentBrief.Instructions.OFF, off.instructions)
+        assertFalse("Water the plants." in off.text)
+        c.vm.brief.actions.onInstructions(true)
+        val on = assertNotNull(c.vm.brief.state.first { it?.instructions == dev.locus.core.data.acp.AgentBrief.Instructions.SENT })
+        assertTrue(on.text.endsWith("Water the plants."))
+        assertEquals(mapOf(garden.id to setOf("claude-acp")), g.settingsRepository.current().agentInstructions)
+    }
+
+    @Test
     fun `a message that can't reach the agent shows, stays unsent and can be taken back for the box`() = runTest {
         val c = chat()
         c.offline()

@@ -34,7 +34,13 @@ import javax.inject.Inject
  * An agent in the lists, with its [status] on the phone. [signedIn]: known to be signed in there, which a running
  * chat ([AgentPhoneStatus.RUNNING]) doesn't change.
  */
-data class AgentRow(val spec: ExternalAgentSpec, val status: AgentPhoneStatus, val signedIn: Boolean = status == AgentPhoneStatus.READY)
+data class AgentRow(
+    val spec: ExternalAgentSpec,
+    val status: AgentPhoneStatus,
+    val signedIn: Boolean = status == AgentPhoneStatus.READY,
+    /** The version the phone's copy says it is; null: not known. */
+    val version: String? = null,
+)
 
 /**
  * The chat [create] made, or null. Null with [onRefused] called when [ExternalAgents] refused it
@@ -95,13 +101,13 @@ class AgentsViewModel @Inject constructor(
     private val appLock: dev.locus.core.data.lock.AppLock? = null,
 ) : ViewModel() {
     val state: StateFlow<AgentsUiState> = combine(
-        combine(external.agents, external.statuses, combine(external.quotas.states, external.machines.states, ::Pair), ::Triple),
+        combine(external.agents, external.statuses, combine(external.quotas.states, external.machines.states, external.versions.states, ::Triple), ::Triple),
         combine(external.chats, appLock?.status ?: kotlinx.coroutines.flow.flowOf(AppLockStatus()), ::Pair),
         projects.all,
         settings.settings,
         external.signedInAgents,
     ) { (agents, statuses, known), (chats, lock), projectList, s, signedIn ->
-        val (quotas, machineStates) = known
+        val (quotas, machineStates, versions) = known
         val scopes = listOf<String?>(null) + projectList.map { it.id }
         // Chats with an agent no longer listed (Gemini CLI) keep its name.
         val names = (AgentCatalog.legacy + agents).associate { it.id to it.name }
@@ -110,7 +116,7 @@ class AgentsViewModel @Inject constructor(
         AgentsUiState(
             agents = agents.map { a ->
                 val status = statuses[a.id] ?: AgentPhoneStatus.CHECKING
-                AgentRow(a, status, signedIn = status == AgentPhoneStatus.READY || (status == AgentPhoneStatus.RUNNING && a.id in signedIn))
+                AgentRow(a, status, signedIn = status == AgentPhoneStatus.READY || (status == AgentPhoneStatus.RUNNING && a.id in signedIn), versions[a.id])
             },
             chats = chats.map { c ->
                 // Until the lock's settings are read, every title stays out.

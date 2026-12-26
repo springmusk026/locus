@@ -131,6 +131,7 @@ fun ProjectEditorRoute(
                 }
             }
             item(key = "instructions-note") { SectionNote(stringResource(R.string.chat_projecteditor_new_chats_note), Modifier.padding(top = Spacing.sm)) }
+            item(key = "instructions-agents-note") { SectionNote(stringResource(R.string.chat_projecteditor_agents_note)) }
             // The folder's own AGENTS.md or CLAUDE.md reaches new chats too (docs/design/projects.md).
             item(key = "repo-note") { SectionNote(stringResource(R.string.chat_projecteditor_repo_note), Modifier.padding(top = Spacing.xs)) }
 

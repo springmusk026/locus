@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.directedBy
 import dev.locus.core.designsystem.shownChatTitle
 import dev.locus.core.designsystem.StoredChatTitles
 import androidx.compose.ui.res.pluralStringResource
@@ -800,7 +801,7 @@ private fun ActiveChatCard(row: ConversationRow, activeTool: (String) -> String?
         Row(verticalAlignment = Alignment.CenterVertically) {
             ChatLeading(row)
             Column(Modifier.weight(1f).padding(start = Spacing.md)) {
-                Text(row.shownTitle(), style = LocusType.cardTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(row.shownTitle(), style = LocusType.cardTitle.directedBy(row.shownTitle()), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (row.needsApproval) {
                     WrappingStatusLine(stringResource(R.string.chat_home_waiting_approval), tone)
                 } else {
@@ -1285,7 +1286,7 @@ private fun TaskResultCard(result: TaskResult, onOpen: () -> Unit, modifier: Mod
             // The time goes under the title when beside it would cut the title short (a large font).
             SideOrBelow(
                 Modifier.weight(1f).padding(start = Spacing.sm),
-                main = { Text(result.title, style = LocusType.cardTitle, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                main = { Text(result.title, style = LocusType.cardTitle.directedBy(result.title), maxLines = 2, overflow = TextOverflow.Ellipsis) },
             ) { SupportingText(relativeTime(result.at)) }
         }
         SupportingText(

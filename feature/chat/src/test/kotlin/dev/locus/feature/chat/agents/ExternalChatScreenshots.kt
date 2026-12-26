@@ -374,4 +374,53 @@ class ExternalChatScreenshots : ScreenshotTest() {
     fun usageSheet() = snap("external-usage", variants = two + Variant.Font200) {
         UsageSheet("Claude Code", usage, onDismiss = {})
     }
+
+    private fun oldAgent(version: String) = ExternalChatState(
+        phase = ExternalPhase.Ready, modes = modes,
+        agent = dev.locus.core.data.acp.AcpAgentInfo(1, "claude", null, version, loadSession = true, promptImage = false, authMethods = emptyList(), systemPrompt = true),
+    )
+
+    @Test
+    fun oldVersion() = snap("external-old-version", variants = two + Variant.Font200) {
+        ExternalChatScreen(phone, true, oldAgent("0.117.1"), emptyMap(), null, ExternalChatActions())
+    }
+
+    @Test
+    fun oldVersionMachine() = snap("external-old-version-machine", variants = two) {
+        ExternalChatScreen(mac.copy(spec = claude), true, oldAgent("0.117.1"), emptyMap(), null, ExternalChatActions())
+    }
+
+    @Test
+    fun oldVersionDenied() = snap("external-old-version-denied", variants = two) {
+        ExternalChatScreen(mac.copy(spec = claude, machineCommands = false), true, oldAgent("0.117.1"), emptyMap(), null, ExternalChatActions())
+    }
+
+    /** Since the day itself, whatever day the test runs. */
+    @Test
+    fun oldVersionSince() = snap("external-old-version-since", heightDp = 400, variants = two) {
+        androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
+            OldVersionBanner(claude, "0.117.1", claude.oldest!!, onUpdate = {}, today = java.time.LocalDate.of(2027, 2, 16))
+        }
+    }
+
+    private val told = dev.locus.core.data.acp.AgentBrief(
+        dev.locus.core.data.acp.AgentBriefs.ON_PHONE + "\n\n" + dev.locus.core.data.acp.AgentBriefs.HEADING + "\n\nUse Hono, not Express. Keep the tests green.",
+        "garden-app", dev.locus.core.data.acp.AgentBrief.Instructions.SENT,
+    )
+
+    @Test
+    fun brief() = snap("external-brief", heightDp = 1100, variants = two + Variant.Font200) { AgentBriefSheet("Claude", told, false, BriefActions()) {} }
+
+    @Test
+    fun briefTrouble() = snap("external-brief-trouble", heightDp = 1100, variants = two) {
+        AgentBriefSheet("Claude", told.copy(text = dev.locus.core.data.acp.AgentBriefs.ON_MACHINE, instructions = dev.locus.core.data.acp.AgentBrief.Instructions.UNCHECKED), true, BriefActions()) {}
+    }
+
+    @Test
+    fun briefEmpty() = snap("external-brief-no-instructions", variants = two) {
+        AgentBriefSheet("Claude", dev.locus.core.data.acp.AgentBrief(dev.locus.core.data.acp.AgentBriefs.ON_PHONE, "garden-app"), false, BriefActions()) {}
+    }
+
+    @Test
+    fun briefReading() = snap("external-brief-reading", heightDp = 500, variants = two) { AgentBriefSheet("Claude", null, false, BriefActions()) {} }
 }

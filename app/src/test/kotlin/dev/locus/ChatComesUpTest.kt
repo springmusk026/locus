@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.mutableStateListOf
@@ -93,6 +94,46 @@ class ChatComesUpTest {
         settleOn("editor")
         assertEquals("not saved yet", text.value)
         assertSame(editorBefore, editor)
+        activity.close()
+        recomposer.cancel()
+    }
+
+    @Test
+    fun `a search result in the chat that is open keeps its screen and tells it the message, each time`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
+        val backStack = mutableStateListOf<NavKey>(ConversationsRoute, ChatRoute("a"))
+        lateinit var text: MutableState<String>
+        val views = mutableSetOf<Kept>()
+        val asked = mutableListOf<Pair<String?, Int>>()
+        CoroutineScope(dispatcher + frames).launch { recomposer.runRecomposeAndApplyChanges() }
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        activity.get().setContent(recomposer) {
+            NavDisplay(
+                backStack,
+                onBack = {},
+                entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
+                entryProvider = entryProvider {
+                    entry<ConversationsRoute> { On("home") }
+                    // Keyed as the app's own entry is (OpenChatEntriesTest).
+                    entry<ChatRoute>(clazzContentKey = { chatContentKey(it.conversationId) }) { key ->
+                        On("chat")
+                        views += viewModel<Kept>()
+                        text = rememberSaveable { mutableStateOf("") }
+                        LaunchedEffect(key) { asked += key.focusMessageId to key.focusAsk }
+                    }
+                },
+            )
+        }
+        settleOn("chat")
+        text.value = "half a question"
+        repeat(2) {
+            AppNavigation.openFromHome(backStack, ChatRoute("a", focusMessageId = "m1"), twoPane = true)
+            settleOn("chat")
+        }
+        assertEquals(listOf(null to 0, "m1" to 1, "m1" to 2), asked)
+        assertEquals("half a question", text.value)
+        assertFalse(views.single().closed)
         activity.close()
         recomposer.cancel()
     }

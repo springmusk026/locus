@@ -127,8 +127,9 @@ class ProviderLimitsTest {
         l.refreshBalances(listOf(moonshot), force = true)
         await { l.balances.value["ms"]?.reading }
         l.seen("ms", 200) { if (it == "x-ratelimit-limit-tokens") "1000" else null }
-        await { file.takeIf { f -> f.isFile && "1000" in f.readText() && "7.5" in f.readText() } }
-        assertTrue("Bearer" !in file.readText())
+        // Saving replaces the file: a read at that moment can miss it.
+        val saved = await { runCatching { file.readText() }.getOrNull()?.takeIf { "1000" in it && "7.5" in it } }
+        assertTrue("Bearer" !in saved)
         val again = limits(LimitsStore(file)) { _, _ -> null }
         assertEquals(listOf(Money(7.5, "USD")), await { again.balances.value["ms"]?.reading }.left)
         assertEquals(1000L, await { again.rateLimits.value["ms"] }.tokens?.limit)

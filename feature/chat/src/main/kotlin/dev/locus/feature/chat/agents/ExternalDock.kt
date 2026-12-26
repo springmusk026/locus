@@ -40,7 +40,10 @@ internal fun PhaseBanner(header: ExternalChatHeader, state: ExternalChatState, a
         ExternalPhase.Ready -> {
             state.failed?.let { FailureBanner(header, it, actions) }
             state.cutOff?.let { CutOffBanner(header, actions) }
-            state.modeTrouble?.takeIf { state.failed == null && state.cutOff == null }?.let { ModeTroubleBanner(header, it, actions) }
+            // One at a time: what just went wrong first, then what keeps commands from running, then a version that stops working.
+            val quiet = state.failed == null && state.cutOff == null
+            state.modeTrouble?.takeIf { quiet }?.let { ModeTroubleBanner(header, it, actions) }
+            state.agent?.version?.takeIf { quiet && state.modeTrouble == null }?.let { ChatOldVersion(header, it, actions) }
         }
         is ExternalPhase.Working -> if (state.away) AwayLine(header, phase.stopping, actions.onReconnect)
     }
@@ -165,7 +168,7 @@ private fun problemStderr(problem: ExternalProblem): String = when (problem) {
 }
 
 /** Whether Locus can install the agent where the chat runs: with its steps on the phone, or its documented command on a machine that isn't closed to commands. */
-private fun installableHere(header: ExternalChatHeader): Boolean = when (header.where) {
+internal fun installableHere(header: ExternalChatHeader): Boolean = when (header.where) {
     is ExternalWhere.Phone -> header.spec.runsOnPhone && !header.spec.phoneWithdrawn && !header.spec.custom
     is ExternalWhere.Ssh -> header.machineCommands && header.spec.desktopInstall.isNotBlank()
 }

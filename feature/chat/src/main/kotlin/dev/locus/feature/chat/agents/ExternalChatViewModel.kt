@@ -108,6 +108,9 @@ class ExternalChatViewModel @AssistedInject constructor(
 ) : ViewModel() {
     private val session = MutableStateFlow<ExternalAgentSession?>(null)
 
+    /** What the agent is told when it next starts, for its sheet. */
+    internal val brief = ChatBrief(chatId, external, conversations, session, viewModelScope)
+
     /** False until the chat is looked up; then [header] null means it's gone (deleted elsewhere). */
     private val _found = MutableStateFlow<Boolean?>(null)
     val found: StateFlow<Boolean?> = _found.asStateFlow()

@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.directedBy
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -290,12 +291,12 @@ internal fun PlanCard(
             }
             if (status != null) SupportingText(status, style = LocusType.chip)
         }
-        Text(item.plan.title, Modifier.padding(top = Spacing.xs), style = LocusType.stateTitle)
+        Text(item.plan.title, Modifier.padding(top = Spacing.xs), style = LocusType.stateTitle.directedBy(item.plan.title))
         Column(Modifier.padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             item.plan.steps.forEachIndexed { i, step ->
                 Row {
                     SupportingText("${i + 1}.", Modifier.widthIn(min = Spacing.xl), style = LocusType.mono.copy(fontSize = LocusType.rowSupporting.fontSize))
-                    Text(step, style = LocusType.rowSupporting)
+                    Text(step, style = LocusType.rowSupporting.directedBy(step))
                 }
             }
         }
@@ -380,7 +381,7 @@ internal fun ChecklistStrip(todos: List<TodoItem>, running: Boolean, modifier: M
 }
 
 @Composable
-private fun TodoRow(item: TodoItem, running: Boolean) {
+internal fun TodoRow(item: TodoItem, running: Boolean) {
     val doneLabel = stringResource(R.string.chat_checklist_done)
     val inProgress = stringResource(R.string.chat_checklist_in_progress)
     val toDo = stringResource(R.string.chat_checklist_to_do)
@@ -402,7 +403,7 @@ private fun TodoRow(item: TodoItem, running: Boolean) {
         Text(
             item.shown,
             Modifier.padding(start = Spacing.sm),
-            style = LocusType.rowSupporting,
+            style = LocusType.rowSupporting.directedBy(item.shown),
             fontWeight = if (item.status == TodoStatus.IN_PROGRESS) FontWeight.Medium else null,
             color = if (item.status == TodoStatus.COMPLETED) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         )

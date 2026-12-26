@@ -179,6 +179,8 @@ data class ExternalChatState(
     val away: Boolean = false,
     /** The agent lacks the mode that works on the phone ([PhoneModes]): its commands fail in every mode but full access. */
     val modeTrouble: ModeTrouble? = null,
+    /** The agent takes text about where it runs, but refused what Locus sent when this session opened ([AgentBriefs]). */
+    val briefRefused: Boolean = false,
 ) {
     val working: Boolean get() = phase is ExternalPhase.Working
 

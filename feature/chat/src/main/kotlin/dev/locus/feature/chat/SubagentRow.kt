@@ -1,5 +1,7 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.ui.NoteText
+import dev.locus.core.designsystem.directedBy
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.designsystem.WorkingMark
@@ -137,7 +139,7 @@ internal fun SubagentRow(item: ChatItem.ToolCall) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ProviderBadge(helper.providerName, helper.providerBaseUrl, onDevice = false, size = IconSize.large, model = helper.model)
             Column(Modifier.weight(1f).padding(start = Spacing.sm)) {
-                Text(helper.label, style = LocusType.rowSupporting, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(helper.label, style = LocusType.rowSupporting.directedBy(helper.label), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (task.isNotBlank()) {
                     SupportingText(task.lineSequence().first().let { if (continuing) stringResource(R.string.chat_helper_continued_task, it) else it }, maxLines = 1)
                 }
@@ -339,7 +341,7 @@ private fun TaskBlock(text: String, title: String) {
             .padding(Spacing.md),
     ) {
         SupportingText(title, style = LocusType.chip)
-        SelectionContainer { Text(text, style = LocusType.rowSupporting, modifier = Modifier.padding(top = Spacing.xs)) }
+        NoteText(text, Modifier.padding(top = Spacing.xs))
     }
 }
 

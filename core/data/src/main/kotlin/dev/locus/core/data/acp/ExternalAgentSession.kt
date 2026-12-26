@@ -169,6 +169,8 @@ class ExternalAgentSession(
     savedRun: KeptRun? = null,
     /** The files the user undid that the agent hasn't been told about: they go with whatever is sent next, from anywhere. */
     private val undoNotes: UndoNotes = UndoNotes(),
+    /** What the agent is told each time a session opens, when it takes such a text ([AgentBriefs]); null: nothing. */
+    private val brief: suspend () -> String? = { null },
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
     private val _state = MutableStateFlow(openedWith(initial, initialQueue, hasSession = sessionId != null))
@@ -662,15 +664,14 @@ class ExternalAgentSession(
      * [announce]: a "Resumed" note marks it (a reconnect), not when the chat was just opened.
      */
     private suspend fun resume(c: AcpClient, info: AcpAgentInfo?, previous: String, announce: Boolean): AcpSessionStart? {
-        val waiting = outgoing?.keys.orEmpty().toSet()
-        val empty = _state.value.transcript.items.all { it.key in waiting }
+        val empty = outgoing?.keys.orEmpty().toSet().let { waiting -> _state.value.transcript.items.all { it.key in waiting } }
         // After a drop that cut a turn, session/load whenever the agent has it: its replay has what was missed.
         val wanted = empty || reconnect.pickUp
         val load = info.loads(wanted)
         replay.start(keep = wanted && load)
         if (empty && load) step(ExternalPhase.Connecting.Step.HISTORY)
         return try {
-            val opened = runCatching { c.reopen(chatId, previous, where.cwd, load, sessionTimeout) }
+            val opened = runCatching { _state.openTold(info, brief) { told -> c.reopen(chatId, previous, where.cwd, load, sessionTimeout, told) } }
             // Not a new session in place of one the agent may still have: what that would lose is the user's.
             opened.exceptionOrNull()?.let { if (it is CancellationException || reconnect.keepsSession(it, empty)) throw it }
             opened.getOrNull()?.also { replay.resumed(empty, load, announce, reconnect) }
@@ -681,7 +682,7 @@ class ExternalAgentSession(
 
     /** session/new; null when the agent needs a sign-in first (shown), including one that timed out while not signed in. */
     private suspend fun newSession(c: AcpClient, info: AcpAgentInfo?, previous: String?): AcpSessionStart? = try {
-        c.newSession(where.cwd, sessionTimeout).also { if (previous != null) add(ExternalItem.Notice.Kind.NEW_SESSION) }
+        _state.openTold(info, brief) { told -> c.newSession(where.cwd, sessionTimeout, told) }.also { if (previous != null) add(ExternalItem.Notice.Kind.NEW_SESSION) }
     } catch (e: AcpException) {
         val noModels = !spec.wantsSignIn(e, signedIn)
         if (noModels && !spec.noFreeModels(e, signedIn)) throw e

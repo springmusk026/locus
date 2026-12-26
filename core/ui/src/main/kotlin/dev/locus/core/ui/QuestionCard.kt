@@ -1,5 +1,6 @@
 package dev.locus.core.ui
 
+import dev.locus.core.designsystem.directedBy
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -147,6 +148,6 @@ private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Uni
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked = checked, onCheckedChange = null)
-        Text(label, Modifier.padding(start = Spacing.sm), style = LocusType.rowSupporting)
+        Text(label, Modifier.padding(start = Spacing.sm), style = LocusType.rowSupporting.directedBy(label))
     }
 }

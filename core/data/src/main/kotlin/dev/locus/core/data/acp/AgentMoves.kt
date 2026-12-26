@@ -123,7 +123,7 @@ class AgentMoves @Inject constructor(
         val s = settings.current()
         val at = targetOf(session, s, place)
         val transcript = session.state.value.transcript
-        val note = HandoffNote.of(session.spec.name, transcript, at.from, at.to, SecretScrubber(vault.valuesForScrubbing()))
+        val note = HandoffNote.of(session.spec.name, transcript, at.from, at.to, vault.scrubber())
         val scan = if (at.files == MoveFiles.SYNC_UP) remote.staysOnPhone(at.phoneFolder.orEmpty()) else null
         return MovePlan(
             note, at.files, scan?.secrets.orEmpty(), scan?.let { it.stays + it.tooLarge }.orEmpty(),
@@ -170,7 +170,7 @@ class AgentMoves @Inject constructor(
     private suspend fun move(chatId: String, request: Request, step: (MoveRun.Step) -> Unit): String {
         val session = external.open(chatId) ?: throw ToolException("The chat is gone.")
         val at = targetOf(session, settings.current(), request.place)
-        val note = HandoffNote.cleaned(request.note, SecretScrubber(vault.valuesForScrubbing()))
+        val note = HandoffNote.cleaned(request.note, vault.scrubber())
         val unready = MoveProblem.Sending.takeIf { session.sends.busy } ?: notReady(session.spec, request.place, at)
         val away = if (unready == null) oldAway(session) else null
         val problem = unready ?: away?.let { MoveProblem.OldAway(it) }?.takeIf { !request.oldMayRun }
@@ -267,6 +267,12 @@ class AgentMoves @Inject constructor(
 private class MoveTarget(val from: HandoffNote.Place, val to: HandoffNote.Place, val projectId: String?, val phoneFolder: String?, val files: MoveFiles)
 
 private class Stopped(val problem: MoveProblem) : Exception()
+
+/** Takes saved keys out of a note. While the vault is closed there are none to look for, so it throws instead. */
+private suspend fun SecretStore.scrubber(): SecretScrubber {
+    requireOpen()
+    return SecretScrubber(valuesForScrubbing())
+}
 
 private fun problemOf(e: Throwable): MoveProblem = when (e) {
     is Stopped -> e.problem

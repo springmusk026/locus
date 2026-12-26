@@ -127,6 +127,19 @@ class TasksScreenshots : ScreenshotTest() {
         snap("tasks-reminders-only") { TasksRoute(onBack = {}, onOpenChat = {}, viewModel = vm) }
     }
 
+    /** A task written and answered in Arabic, opened in an English app (#974). */
+    @Test
+    fun arabicTask() {
+        val g = TestGraph(scope)
+        runBlocking {
+            g.tasks.create("Morning weather", "أخبرني كل صباح بحالة الطقس في لشبونة (Lisbon)، وهل أحتاج إلى مظلة.", 1_440)
+            g.tasks.recordRun(g.tasks.tasks.first().single().id, "run-1", "الطقس اليوم 5 درجات (بارد).\nTake an umbrella.", TaskRunOutcome.DONE)
+        }
+        val vm = main.own(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io))
+        vm.ready { it is TasksUiState.Ready && it.tasks.singleOrNull()?.task?.lastSummary != null }
+        snapAfter("tasks-arabic-task", listOf(Step.Tap("Morning weather")), heightDp = 1000) { TasksRoute(onBack = {}, onOpenChat = {}, viewModel = vm) }
+    }
+
     @Test
     fun allPaused() {
         val g = TestGraph(scope)

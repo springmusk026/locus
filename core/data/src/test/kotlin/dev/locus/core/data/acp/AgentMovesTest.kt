@@ -2,7 +2,10 @@ package dev.locus.core.data.acp
 
 import dev.locus.core.agent.ToolException
 import dev.locus.core.data.remote.RemoteHarness
+import dev.locus.core.datastore.SecretStore
+import dev.locus.core.datastore.VaultUnavailableException
 import dev.locus.core.model.CustomAgent
+import dev.locus.core.testing.TestGraph
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
@@ -17,6 +20,7 @@ import org.junit.Test
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -46,8 +50,11 @@ class AgentMovesTest {
             override suspend fun launch(command: String, where: ExternalWhere, scope: CoroutineScope) = FakeAcpAgent(scope).also { agents += it to where }
             override suspend fun stopAll(chatId: String, program: RemoteProgram?, where: ExternalWhere.Ssh) = gone()
         }
-        moves = AgentMoves(g.externalAgents, g.settingsRepository, g.projects, g.secrets, g.remote, g.ssh, dev.locus.core.data.agent.ExternalRuns(g.context), h.scope)
+        moves = moves(g.secrets)
     }
+
+    private fun moves(secrets: SecretStore) =
+        AgentMoves(g.externalAgents, g.settingsRepository, g.projects, secrets, g.remote, g.ssh, dev.locus.core.data.agent.ExternalRuns(g.context), h.scope)
 
     @After
     fun tearDown() = h.close()
@@ -119,6 +126,16 @@ class AgentMovesTest {
         // What is on the disk, for the next start of Locus.
         val saved = assertNotNull(g.database.externalAgentChatDao.get(s.chatId))
         assertEquals(id, (ExternalTranscript.decode(saved.transcript).items.last() as ExternalItem.Handoff).chatId)
+    }
+
+    @Test
+    fun `with the saved keys unreadable no note is made or sent`() = runBlocking {
+        val s = chat()
+        val items = s.state.value.transcript.items
+        moves = moves(TestGraph(h.scope, vault = ClosedVault).secrets)
+        assertFailsWith<VaultUnavailableException> { moves.plan(s.chatId, there) }
+        assertIs<MoveProblem.Failed>(move(s.chatId, AgentMoves.Request(there, "note")).problem)
+        assertAsBefore(s, items)
     }
 
     @Test

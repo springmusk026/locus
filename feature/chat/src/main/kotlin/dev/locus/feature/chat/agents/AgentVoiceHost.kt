@@ -40,6 +40,7 @@ import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.model.VoiceSettings
+import dev.locus.feature.chat.OnFocusAsked
 import dev.locus.feature.chat.R
 import dev.locus.feature.chat.voice.VoiceAgent
 import dev.locus.feature.chat.voice.VoiceExtras
@@ -64,10 +65,11 @@ internal class AgentVoiceOpen(open: androidx.compose.runtime.MutableState<Boolea
 
 /**
  * Voice mode's open state for a coding agent's chat, as a Locus chat keeps it: only where speech recognition is
- * available, and opened once on arrival when [startVoice] (the Voice shortcut).
+ * available, and opened once on arrival when [startVoice] (the Voice shortcut). It closes when the
+ * open chat is asked for a message ([focusAsk]), which it would cover.
  */
 @Composable
-internal fun rememberAgentVoice(startVoice: Boolean): AgentVoiceOpen {
+internal fun rememberAgentVoice(startVoice: Boolean, focusAsk: Int = 0): AgentVoiceOpen {
     val context = androidx.compose.ui.platform.LocalContext.current
     val available = remember { android.speech.SpeechRecognizer.isRecognitionAvailable(context) }
     val open = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -78,6 +80,7 @@ internal fun rememberAgentVoice(startVoice: Boolean): AgentVoiceOpen {
             open.value = available
         }
     }
+    OnFocusAsked(focusAsk) { open.value = false }
     return remember(open, available) { AgentVoiceOpen(open, available) }
 }
 

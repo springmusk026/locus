@@ -1,0 +1,4 @@
+### Fixed
+- **A chat is open once, however you get to it.** Opening it again from Projects, Library, Tasks, Insights, Activity, Agents or another chat brings up the screen that's already open, with what you typed there. Two screens of one chat could write over each other's unsent text. Back goes to the screens you came from. Not yet tried on a phone.
+- **A search result in the open chat jumps to its message without losing what you typed.** Picking the same result again jumps again. Not yet tried on a phone.
+- **More places show Arabic and other right-to-left text the right way in every app language.** The choices of a question, quoted passages, plans and their steps, task drafts, a side answer while it's written, saved notes, scheduled tasks and their results, and workflows read by their own words, with brackets and full stops where they belong. Not yet tried on a phone. (#974)

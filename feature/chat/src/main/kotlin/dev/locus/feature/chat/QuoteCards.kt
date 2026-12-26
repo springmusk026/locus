@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.directedBy
 import android.content.res.Resources
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.background
@@ -105,11 +106,11 @@ internal fun QuoteCard(passage: QuotedPassage, number: Int?, onOpen: () -> Unit,
         Column(Modifier.weight(1f).padding(start = Spacing.sm, top = Spacing.sm, bottom = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
             Text(
                 number?.let { stringResource(R.string.chat_quote_numbered, it, shown) } ?: shown,
-                style = LocusType.rowSupporting,
+                style = LocusType.rowSupporting.directedBy(shown),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            passage.comment.takeIf { it.isNotBlank() }?.let { Text(it, style = LocusType.supporting, color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            passage.comment.takeIf { it.isNotBlank() }?.let { Text(it, style = LocusType.supporting.directedBy(it), color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             if (passage.omittedChars > 0) SupportingText(stringResource(R.string.chat_quote_shortened), style = LocusType.supporting, maxLines = 1)
         }
         BarButton(LocusIcons.Close, stringResource(R.string.chat_quote_remove, shown.take(REMOVE_NAME_CHARS)), onClick = onRemove)

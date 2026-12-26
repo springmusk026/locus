@@ -79,7 +79,7 @@ agent-home/projects/<id>/AGENTS.md        the project's instructions
 agent-home/projects/<id>/memory/          MEMORY.md index + <topic>.md, same layout as global memory
 ```
 
-They sit outside the workspace on purpose. Like IDENTITY.md and the global AGENTS.md, the agent can't change its own instructions, and Linux can't name the files (docs/design/linux-isolation.md).
+They sit outside the workspace on purpose. Like IDENTITY.md and the global AGENTS.md, the agent can't change its own instructions, and Linux can't name the files (docs/design/linux-isolation.md). A coding agent gets them only where the user turned that on for it in this project ([external agents](external-agents.md#what-an-agent-is-told)).
 
 The migration is an AutoMigration 14 → 15 (v14 is task receipts, #83). `ProjectsMigrationTest` runs it on a database built from the exported v14 schema and compares the result with a fresh v15 database.
 

@@ -81,7 +81,7 @@ internal fun EntryProviderScope<NavKey>.projectEntries(backStack: MutableList<Na
         ProjectScreen(
             projectId = key.projectId,
             onBack = pop,
-            onOpenChat = { backStack.add(ChatRoute(it)) },
+            onOpenChat = { AppNavigation.openChat(backStack, it) },
             onEdit = { backStack.add(ProjectEditRoute(key.projectId)) },
             onOpenAgents = { backStack.add(AgentsRoute(key.projectId)) },
         )
@@ -106,20 +106,26 @@ internal fun EntryProviderScope<NavKey>.projectEntries(backStack: MutableList<Na
 }
 
 /** A chat, and what opens from it or lists chats: the browser, Library, Tasks and Insights. */
-internal fun EntryProviderScope<NavKey>.chatEntries(backStack: MutableList<NavKey>, pop: () -> Unit, appLock: AppLock) {
+internal fun EntryProviderScope<NavKey>.chatEntries(
+    backStack: MutableList<NavKey>,
+    pop: () -> Unit,
+    appLock: AppLock,
+    handDraft: (chatId: String, draft: String) -> Unit,
+) {
     // A locked chat asks for authentication first, however it was opened (docs/design/app-lock.md). Any chat id
     // goes through the gate, which opens Locus's chat or a coding agent's (docs/design/unified-agent-chats.md).
     // Opened from home, it is the detail beside home's list at expanded width (ListDetail).
-    entry<ChatRoute>(metadata = ListDetail.detail) { key ->
+    entry<ChatRoute>(clazzContentKey = { chatContentKey(it.conversationId) }, metadata = ListDetail.detail) { key ->
         ChatOnScreen(key.conversationId)
         // Closed from inside (a delete, a gone chat's Back, a declined unlock): only while it's still on top.
         val close = { AppNavigation.closeChat(backStack, key.conversationId) { pop() } }
         ChatLockGate(appLock, key.conversationId, onBack = close) {
             UnifiedChatRoute(
                 conversationId = key.conversationId,
-                navigation = chatNavigation(backStack, close),
+                navigation = chatNavigation(backStack, close, handDraft),
                 draft = key.draft,
                 focusMessageId = key.focusMessageId,
+                focusAsk = key.focusAsk,
                 startVoice = key.voice,
             )
         }
@@ -134,15 +140,15 @@ internal fun EntryProviderScope<NavKey>.chatEntries(backStack: MutableList<NavKe
     }
     entry<LibraryRoute> { key ->
         LibraryScreen(
-            onBack = pop, initialTab = key.tab, initialTemplate = key.template, onOpenChat = { backStack.add(ChatRoute(it)) },
+            onBack = pop, initialTab = key.tab, initialTemplate = key.template, onOpenChat = { AppNavigation.openChat(backStack, it) },
             suggestMemories = key.suggestMemories, openMemory = key.memory,
         )
     }
-    entry<TasksRoute> { TasksScreen(onBack = pop, onOpenChat = { backStack.add(ChatRoute(it)) }) }
+    entry<TasksRoute> { TasksScreen(onBack = pop, onOpenChat = { AppNavigation.openChat(backStack, it) }) }
     entry<AnalyticsRoute> {
         AnalyticsScreen(
             onBack = pop,
-            onOpenConversation = { backStack.add(ChatRoute(it)) },
+            onOpenConversation = { AppNavigation.openChat(backStack, it) },
             providerName = { r, name -> r.providerName(name) },
             onOpenLimits = { backStack.add(UsageLimitsRoute()) },
         )
@@ -195,7 +201,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: MutableList<N
         if (model == null) {
             LaunchedEffect(key) { pop() }
         } else {
-            OnDeviceModelScreen(model, onBack = pop, onOpenChat = { backStack.add(ChatRoute(it)) }, onSearch = { backStack.add(OnDeviceSearchRoute(it)) })
+            OnDeviceModelScreen(model, onBack = pop, onOpenChat = { AppNavigation.openChat(backStack, it) }, onSearch = { backStack.add(OnDeviceSearchRoute(it)) })
         }
     }
 }
@@ -250,15 +256,16 @@ internal fun EntryProviderScope<NavKey>.workspaceEntries(
     }
 }
 
-/** Where a chat's links lead, for Locus's chats and agents' alike; [close] is its back, which closes only that chat. */
-private fun chatNavigation(backStack: MutableList<NavKey>, close: () -> Unit) = ChatGateNavigation(
+/** Where a chat's links lead, for Locus's chats and agents' alike; [close] is its back, which closes only that chat.
+ * [handDraft]: a draft for a chat that is open already goes to its box ([ShareViewModel.handDraft]). */
+private fun chatNavigation(backStack: MutableList<NavKey>, close: () -> Unit, handDraft: (String, String) -> Unit) = ChatGateNavigation(
     onBack = close,
     onOpenBrowser = { backStack.add(BrowserRoute()) },
     onOpenTerminal = { backStack.add(TerminalRoute) },
     onOpenTerminalCommand = { backStack.add(TerminalCommandRoute(it)) },
     // Linux is installed from Workspace → Linux (LINUX_INSTALL_PATH).
     onOpenLinux = { backStack.add(WorkspaceRoute()) },
-    onOpenChat = { id, draft -> backStack.add(ChatRoute(id, draft)) },
+    onOpenChat = { id, draft -> AppNavigation.openChat(backStack, ChatRoute(id, draft), handDraft) },
     onOpenMovedDraft = { AppNavigation.returnToChat(backStack, it) },
     onOpenProject = { backStack.add(ProjectRoute(it)) },
     onEditProject = { backStack.add(ProjectEditRoute(it)) },
@@ -278,24 +285,29 @@ private fun chatNavigation(backStack: MutableList<NavKey>, close: () -> Unit) = 
 )
 
 /** Coding agents and the chats with them (docs/design/external-agents.md). */
-internal fun EntryProviderScope<NavKey>.agentEntries(backStack: MutableList<NavKey>, pop: () -> Unit, appLock: AppLock) {
+internal fun EntryProviderScope<NavKey>.agentEntries(
+    backStack: MutableList<NavKey>,
+    pop: () -> Unit,
+    appLock: AppLock,
+    handDraft: (chatId: String, draft: String) -> Unit,
+) {
     entry<AgentsRoute> { key ->
         AgentsScreen(
             projectId = key.projectId,
             onBack = pop,
             // An agent chat opens like any chat: through the gate and the lock (docs/design/unified-agent-chats.md).
-            onOpenChat = { backStack.add(ChatRoute(it)) },
+            onOpenChat = { AppNavigation.openChat(backStack, it) },
             onOpenTerminal = { backStack.add(TerminalCommandRoute(it)) },
             // Linux is installed from Workspace → Linux (LINUX_INSTALL_PATH).
             onOpenLinux = { backStack.add(WorkspaceRoute()) },
         )
     }
     // The old route of an agent chat, kept for saved back stacks: the same gate and lock as ChatRoute.
-    entry<ExternalChatRoute> { key ->
+    entry<ExternalChatRoute>(clazzContentKey = { chatContentKey(it.chatId) }) { key ->
         ChatOnScreen(key.chatId)
         val close = { AppNavigation.closeChat(backStack, key.chatId) { pop() } }
         ChatLockGate(appLock, key.chatId, onBack = close) {
-            UnifiedChatRoute(conversationId = key.chatId, navigation = chatNavigation(backStack, close))
+            UnifiedChatRoute(conversationId = key.chatId, navigation = chatNavigation(backStack, close, handDraft))
         }
     }
 }
@@ -330,10 +342,10 @@ internal fun EntryProviderScope<NavKey>.activityEntry(backStack: MutableList<Nav
         val chat = key.conversationId
         if (chat != null) {
             ChatLockGate(appLock, chat, onBack = pop) {
-                ActivityScreen(onBack = pop, onOpenConversation = { backStack.add(ChatRoute(it)) }, conversationId = chat, task = task)
+                ActivityScreen(onBack = pop, onOpenConversation = { AppNavigation.openChat(backStack, it) }, conversationId = chat, task = task)
             }
         } else {
-            ActivityScreen(onBack = pop, onOpenConversation = { backStack.add(ChatRoute(it)) }, conversationId = null, task = task)
+            ActivityScreen(onBack = pop, onOpenConversation = { AppNavigation.openChat(backStack, it) }, conversationId = null, task = task)
         }
     }
 }

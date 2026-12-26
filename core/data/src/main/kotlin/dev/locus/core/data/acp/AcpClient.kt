@@ -150,13 +150,17 @@ class AcpClient(
         connection.request("authenticate", buildJsonObject { put("methodId", methodId) }, timeout)
     }
 
-    /** `session/new` in [cwd] (absolute, as the agent sees it). No MCP servers: Locus's connectors stay in Locus. */
-    suspend fun newSession(cwd: String, timeout: Duration? = null): AcpSessionStart {
+    /**
+     * `session/new` in [cwd] (absolute, as the agent sees it), with [told] added to its system prompt ([putTold]). No MCP
+     * servers: Locus's connectors stay in Locus.
+     */
+    suspend fun newSession(cwd: String, timeout: Duration? = null, told: String? = null): AcpSessionStart {
         val result = connection.request(
             "session/new",
             buildJsonObject {
                 put("cwd", cwd)
                 put("mcpServers", JsonArray(emptyList()))
+                putTold(told)
             },
             timeout,
         )
@@ -166,13 +170,14 @@ class AcpClient(
     }
 
     /** `session/load`: the agent replays the conversation as session/update notifications, then answers. */
-    suspend fun loadSession(sessionId: String, cwd: String, timeout: Duration? = null): AcpSessionStart {
+    suspend fun loadSession(sessionId: String, cwd: String, timeout: Duration? = null, told: String? = null): AcpSessionStart {
         val result = connection.request(
             "session/load",
             buildJsonObject {
                 put("sessionId", sessionId)
                 put("cwd", cwd)
                 put("mcpServers", JsonArray(emptyList()))
+                putTold(told)
             },
             timeout,
         )
