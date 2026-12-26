@@ -154,7 +154,7 @@ class FinishedReplyReceiver : BroadcastReceiver() {
                         when (end) {
                             ReplyEnd.SENT -> FinishedNotices.replied(app, chatId, text, lock)
                             ReplyEnd.KEPT -> FinishedNotices.notSent(app, chatId, lock)
-                            ReplyEnd.GONE -> FinishedNotices.gone(app, chatId, lock)
+                            ReplyEnd.GONE -> FinishedNotices.notSent(app, chatId, lock, deleted = true)
                         }
                     },
                 )

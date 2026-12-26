@@ -80,9 +80,14 @@ object FinishedNotices {
     /**
      * A reply to [chatId] from its notification didn't go, and waits in the chat's box ([ChatReplies.keep]): it says so
      * under the message it answered, which stays. A locked chat's notice says only that, and shows none of the words.
+     * [deleted]: the chat is gone, so it says that instead, and the tap only opens Locus.
      */
-    internal fun notSent(context: Context, chatId: String, lock: AskLock) = quietly {
+    internal fun notSent(context: Context, chatId: String, lock: AskLock, deleted: Boolean = false) = quietly {
         val id = finishedId(chatId)
+        if (deleted) {
+            val gone = EndNotice(EngineText.Res(R.string.data_notif_reply_not_sent), EngineText.Res(R.string.data_shortcut_chat_deleted))
+            return@quietly notify(context, id, builder(context, id, null, gone, lock))
+        }
         val before = posted(context, id)?.takeIf { !lock.locked(chatId) }
         val end = EndNotice(EngineText.Res(R.string.data_notif_reply_not_sent), EngineText.Res(R.string.data_notif_reply_not_sent_text), chat = before?.chat?.takeIf { !lock.privacy.enabled })
         val builder = builder(context, id, chatId, end, lock)
@@ -93,23 +98,6 @@ object FinishedNotices {
         }
         notify(context, id, builder)
     }
-
-    /** A reply to [chatId] didn't go because the chat was deleted meanwhile: it says so, and the tap only opens Locus. */
-    internal fun gone(context: Context, chatId: String, lock: AskLock) = quietly {
-        val end = EndNotice(EngineText.Res(R.string.data_notif_reply_not_sent), EngineText.Res(R.string.data_shortcut_chat_deleted))
-        notify(context, finishedId(chatId), builder(context, finishedId(chatId), null, end, lock))
-    }
-
-    /** What the notice [id] says now: its messages, and the chat it names. */
-    private class Posted(val messages: List<NotificationCompat.MessagingStyle.Message>, val chat: String?)
-
-    private fun posted(context: Context, id: Int): Posted? =
-        NotificationManagerCompat.from(context).activeNotifications.firstOrNull { it.id == id && it.tag == null }?.notification?.let { n ->
-            Posted(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)?.messages.orEmpty(), NotificationCompat.getSubText(n)?.toString())
-        }
-
-    private fun conversation(context: Context, before: Posted? = null): NotificationCompat.MessagingStyle =
-        NotificationCompat.MessagingStyle(Person.Builder().setName(context.getString(R.string.data_notif_you)).build()).also { style -> before?.messages?.forEach(style::addMessage) }
 
     /** A job ended; the tap opens Locus. */
     internal fun job(context: Context, key: String, title: EngineText, text: EngineText, lock: AskLock) = quietly {
@@ -197,3 +185,14 @@ private inline fun quietly(post: () -> Unit) {
 }
 
 private fun sender(chatId: String, name: String): Person = Person.Builder().setName(name).setKey(chatId).setBot(true).build()
+
+/** What the notice [id] says now: its messages, and the chat it names. */
+private class Posted(val messages: List<NotificationCompat.MessagingStyle.Message>, val chat: String?)
+
+private fun posted(context: Context, id: Int): Posted? =
+    NotificationManagerCompat.from(context).activeNotifications.firstOrNull { it.id == id && it.tag == null }?.notification?.let { n ->
+        Posted(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)?.messages.orEmpty(), NotificationCompat.getSubText(n)?.toString())
+    }
+
+private fun conversation(context: Context, before: Posted? = null): NotificationCompat.MessagingStyle =
+    NotificationCompat.MessagingStyle(Person.Builder().setName(context.getString(R.string.data_notif_you)).build()).also { style -> before?.messages?.forEach(style::addMessage) }

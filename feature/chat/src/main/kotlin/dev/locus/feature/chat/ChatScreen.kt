@@ -782,12 +782,10 @@ internal fun ChatScreen(
         // A search result on another branch: switch to it once.
         askedBranchState = rememberSaveable { mutableStateOf(false) },
     )
-    // Text added to the draft while this screen was closed isn't in the box Android restored; what's handed over is an event.
-    LaunchedEffect(Unit) { if (draftEvent == null) ui.reopen(savedDraft) }
     HeldSendSheets(ui, sendWarning, warningActions, heatHold, heatActions, compareConfirm, planRunConfirm, controls)
     val composerDraft = ui.composerDraft
     LaunchedEffect(composerDraft) { onDraftChange(composerDraft) }
-    DraftEffects(ui, draftEvent, onDraftEvent, draftUndo, feedbackState)
+    DraftEffects(ui, savedDraft, draftEvent, onDraftEvent, draftUndo, feedbackState)
     // Back leaves an edit (restoring the draft) or the Aside switch before it leaves the chat (#319).
     androidx.activity.compose.BackHandler(enabled = ui.editingAny || ui.asideOn) {
         if (ui.editingAny) ui.endEdit() else ui.asideOn = false
@@ -833,8 +831,10 @@ internal fun ChatScreen(
 
 /** A moved draft's events applied to the box, and Undo for one moved here as the chat's message (docs/design/move-draft.md). */
 @Composable
-private fun DraftEffects(ui: ChatScreenState, event: DraftEvent?, onDone: (DraftEvent) -> Unit, undo: DraftUndoActions?, feedback: LocusFeedbackState) {
+private fun DraftEffects(ui: ChatScreenState, saved: String, event: DraftEvent?, onDone: (DraftEvent) -> Unit, undo: DraftUndoActions?, feedback: LocusFeedbackState) {
     val done by androidx.compose.runtime.rememberUpdatedState(onDone)
+    // Text added to the draft while this screen was closed isn't in the box Android restored; what's handed over is an event.
+    LaunchedEffect(Unit) { if (event == null) ui.reopen(saved) }
     LaunchedEffect(event) { event?.let { ui.apply(it); done(it) } }
     undo?.let { DraftUndoMessage(it, feedback) { ui.composerDraft } }
 }

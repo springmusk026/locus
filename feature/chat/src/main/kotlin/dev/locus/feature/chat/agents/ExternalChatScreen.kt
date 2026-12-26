@@ -22,8 +22,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.locus.core.data.repository.addedToDraft
-import dev.locus.core.data.repository.joinedDraft
 import dev.locus.core.data.acp.AgentInstall
 import dev.locus.core.data.acp.AgentQuotaState
 import dev.locus.core.data.acp.AgentSignIn
@@ -124,8 +122,7 @@ fun ExternalChatRoute(
             signIn = signIn,
             // Any file goes: a picture as a picture when the agent takes those, else a copy in its folder it reads.
             actions = actions,
-            initialText = remember(viewModel) { viewModel.savedDraft ?: draft.orEmpty() },
-            draft = AgentDraft(remember(viewModel) { viewModel.savedDraft }, viewModel.returned.collectAsStateWithLifecycle().value, viewModel::returnedDone),
+            initialText = remember(viewModel) { viewModel.savedDraft ?: draft.orEmpty() }, draft = rememberAgentDraft(viewModel),
             others = others,
             attachNotice = attachNotice,
             files = files, fullTexts = viewModel.fullTexts.collectAsStateWithLifecycle().value,
@@ -314,8 +311,7 @@ internal fun ExternalChatScreen(
     var text by rememberSaveable { mutableStateOf(initialText) }
     val setText = { t: String -> text = t; actions.onDraftChange(t) }
     val ui = rememberExternalUi(shown, header, signInSheet, initialOutput, initialUsage, chrome.focusMessageId)
-    val edit = rememberQueueEdit()
-    DraftEffects(draft, edit, text, setText)
+    val edit = rememberQueueEdit().also { DraftEffects(draft, it, text, setText) }
     val plan = header?.let { h -> quotaView(h.spec, (h.where as? ExternalWhere.Ssh)?.hostLabel, quota) }
     val rows = remember(shown.transcript, shown.phase, shown.unsent, shown.queue, shown.queueHeld, shown.steering, shown.permissions, shown.questions, changed, receipts) {
         externalRows(shown, changed, receipts)
@@ -374,28 +370,6 @@ internal fun ExternalChatScreen(
     }
     if (header != null) AgentSheets(header, shown, actions, sessions, ui.sheet, UsagePlan(plan, now, chatCredits)) { ui.sheet = null }
     ScreenSheets(header, shown, install, signIn, actions, ui)
-}
-
-/**
- * The chat's draft beside the box: [saved], as it stood when the screen opened, and words [returned] to the box while it's
- * open (a reply from the chat's notification that wasn't sent); [onReturned] once they're in.
- */
-internal class AgentDraft(val saved: String? = null, val returned: String? = null, val onReturned: (String) -> Unit = {})
-
-/** Puts what was added to the draft after what the box holds, or after the text set aside while a queued message is edited. */
-@Composable
-private fun DraftEffects(draft: AgentDraft, edit: QueueEdit, text: String, setText: (String) -> Unit) {
-    val add = { words: String -> if (edit.editing != null) edit.stashed = joinedDraft(edit.stashed, words) else setText(joinedDraft(text, words)) }
-    LaunchedEffect(Unit) {
-        // Added while this screen was closed: the box Android restored doesn't have it.
-        if (draft.returned == null) draft.saved?.let { addedToDraft(text, it) }?.let(add)
-    }
-    LaunchedEffect(draft.returned) {
-        draft.returned?.let { words ->
-            add(words)
-            draft.onReturned(words)
-        }
-    }
 }
 
 /** Opening at a search result: brought into view once its row is there, then washed for a moment. */

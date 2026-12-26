@@ -75,14 +75,14 @@ object PlainMarkdown {
 
     /** Cut at [max] characters (or only marked "…" when it's short of them and [more] was left out), at a space when one is near, never through an emoji's two halves. */
     private fun cut(text: String, max: Int, more: Boolean): String {
-        if (text.length <= max && !more) return text
-        if (text.length < max) return "$text…"
+        if (text.length < max || text.length == max && !more) return if (more) "$text…" else text
         val head = text.take(max - 1).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
         val space = head.indexOfLast { it.isWhitespace() }
         return (if (space > max / 2) head.take(space) else head).trimEnd() + "…"
     }
 
     val THINK = Regex("(?s)<(think|thinking|reasoning)>.*?(</\\1>|$)")
+
     /** A line that opens a code block: after backticks no more of them, else it's code within the line. */
     val FENCE = Regex("^(`{3,}(?=[^`]*$)|~{3,}).*$")
     val TABLE_RULE = Regex("^\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)*\\|?$")

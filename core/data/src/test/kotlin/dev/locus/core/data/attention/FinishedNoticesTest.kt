@@ -126,7 +126,7 @@ class FinishedNoticesTest {
     @Test
     fun `a reply to a chat that was deleted says so and points to no chat`() {
         FinishedNotices.chat(context, "c1", done, open)
-        FinishedNotices.gone(context, "c1", open)
+        FinishedNotices.notSent(context, "c1", open, deleted = true)
         val n = posted("c1")
         assertTrue("Your reply wasn't sent" in words(n) && "This chat was deleted" in words(n), words(n))
         assertFalse("Open the chat" in words(n) || "tests" in words(n), words(n))
