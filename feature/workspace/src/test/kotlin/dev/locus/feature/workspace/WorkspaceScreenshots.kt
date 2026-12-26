@@ -313,6 +313,40 @@ class WorkspaceScreenshots : ScreenshotTest() {
         snap("workspace-preview-image-failed", content = viewer { dev.locus.feature.workspace.preview.ImageViewer(broken) })
     }
 
+    /** Links with a `#`, template literals, text with an apostrophe between tags, a regex, comments. */
+    @Test
+    fun previewCodeJsx() = snap("workspace-preview-code-jsx", content = viewer {
+        val code = """
+            import { useState } from 'react'
+            // The page's sections, in order
+            const NAV_LINKS = [
+              { label: 'Features', href: '#features' },
+              { label: 'Pricing', href: '#pricing' },
+            ]
+
+            /** Don't show drafts. */
+            export default function App({ items = [] }) {
+              const [open, setOpen] = useState(false)
+              const slug = (s) => s.replace(/[^a-z'"]+/gi, '-')
+              const width = items.length / 2 / 3
+              const title = `${'$'}{items.length} item${'$'}{items.length === 1 ? '' : 's'}`
+
+              return (
+                <div className={`page ${'$'}{open ? 'is-open' : ''}`}>
+                  <a href="#top" className="flex items-center gap-2">
+                    Don't miss it &amp; enjoy
+                  </a>
+                  {items.map((it) => <Card key={it.id} {...it} />)}
+                  <button onClick={() => setOpen(!open)} disabled>
+                    {title}
+                  </button>
+                </div>
+              )
+            }
+        """.trimIndent()
+        dev.locus.feature.workspace.preview.CodeViewer(code, dev.locus.feature.workspace.preview.syntaxFor("App.jsx"))
+    })
+
     @Test
     fun previewCodeLoading() = snap("workspace-preview-code-loading", content = viewer(wait = true) {
         dev.locus.feature.workspace.preview.CodeViewer("print('hello')", null)

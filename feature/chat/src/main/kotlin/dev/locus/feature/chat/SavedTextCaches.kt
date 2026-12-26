@@ -6,8 +6,8 @@ import androidx.compose.ui.text.AnnotatedString
 import com.mikepenz.markdown.model.State
 import com.mikepenz.markdown.model.parseMarkdown
 import dev.locus.core.markdown.TextCache
-import dev.snipme.highlights.model.SyntaxLanguage
-import dev.snipme.highlights.model.SyntaxThemes
+import dev.locus.core.markdown.code.CodeLanguage
+import dev.locus.core.markdown.code.highlightCode
 
 /*
  * What a saved message's text becomes on screen, kept across compositions (TextCache): a reply that
@@ -28,9 +28,9 @@ internal val SavedMarkdown = TextCache<String, State>(maxChars = 128 * 1024, cha
 internal fun rememberSavedMarkdown(markdown: String): State = remember(markdown) { SavedMarkdown[markdown] }
 
 /** A finished code block to colour: its text, language and whether the theme is dark. */
-internal data class HighlightKey(val code: String, val language: SyntaxLanguage, val dark: Boolean)
+internal data class HighlightKey(val code: String, val language: CodeLanguage, val dark: Boolean)
 
 /** Highlighted finished code blocks (small enough to colour during composition). */
 internal val SavedHighlights = TextCache<HighlightKey, AnnotatedString>(maxChars = 64 * 1024, chars = { it.code.length }) {
-    highlightCode(it.code, it.language, SyntaxThemes.atom(darkMode = it.dark))
+    highlightCode(it.code, it.language, it.dark)
 }

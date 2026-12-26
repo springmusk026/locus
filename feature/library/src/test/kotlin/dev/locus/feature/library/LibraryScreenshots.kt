@@ -727,6 +727,13 @@ class LibraryScreenshots : ScreenshotTest() {
         snap("library-skills-changed-outside", heightDp = 1200, content = screen(vm, workflows(g), 1))
     }
 
+    /** An active skill's or helper's text, rendered: its code is in Locus's code style. */
+    @Test
+    fun skillText() = snap("library-skill-text", heightDp = 400) {
+        val text = "## Steps\n\n1. Run `pdftotext -layout` on each invoice.\n2. Append one row to `invoices.csv`.\n\n```sh\npdftotext -layout in.pdf\nwc -l invoices.csv\n```\n\nIt's done when every invoice has a row."
+        androidx.compose.material3.Surface { SourceMarkdown(text, androidx.compose.ui.Modifier.codeWell()) }
+    }
+
     // ---- Sheets
 
     @Test

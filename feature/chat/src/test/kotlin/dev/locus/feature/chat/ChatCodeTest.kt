@@ -1,7 +1,8 @@
 package dev.locus.feature.chat
 
-import dev.snipme.highlights.model.SyntaxLanguage
-import dev.snipme.highlights.model.SyntaxThemes
+import androidx.compose.ui.text.AnnotatedString
+import dev.locus.core.markdown.code.CodeLanguage
+import dev.locus.core.markdown.code.highlightCode
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -13,32 +14,39 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ChatCodeTest {
-    @Test fun aliasesMapToHighlighterLanguages() {
+    @Test fun aliasesMapToLanguages() {
         val cases = mapOf(
-            SyntaxLanguage.JAVASCRIPT to listOf("js", "jsx", "mjs", "javascript", "JavaScript"),
-            SyntaxLanguage.TYPESCRIPT to listOf("ts", "tsx", "typescript"),
-            SyntaxLanguage.PYTHON to listOf("py", "python", "Python3"),
-            SyntaxLanguage.SHELL to listOf("sh", "bash", "zsh", "shell", "console"),
-            SyntaxLanguage.KOTLIN to listOf("kt", "kts", "kotlin"),
-            SyntaxLanguage.CPP to listOf("c++", "cc", "hpp", "cpp"),
-            SyntaxLanguage.CSHARP to listOf("cs", "csharp"),
-            SyntaxLanguage.RUBY to listOf("rb", "ruby"),
-            SyntaxLanguage.GO to listOf("golang", "go"),
-            SyntaxLanguage.RUST to listOf("rs", "rust"),
-            SyntaxLanguage.JAVA to listOf("java"),
-            SyntaxLanguage.SWIFT to listOf("swift"),
+            CodeLanguage.JAVASCRIPT to listOf("js", "jsx", "mjs", "javascript", "JavaScript"),
+            CodeLanguage.TYPESCRIPT to listOf("ts", "typescript"),
+            CodeLanguage.TSX to listOf("tsx"),
+            CodeLanguage.PYTHON to listOf("py", "python", "Python3"),
+            CodeLanguage.SHELL to listOf("sh", "bash", "zsh", "shell"),
+            CodeLanguage.CONSOLE to listOf("console", "shellsession"),
+            CodeLanguage.KOTLIN to listOf("kt", "kts", "kotlin"),
+            CodeLanguage.CPP to listOf("c++", "cc", "hpp", "cpp"),
+            CodeLanguage.CSHARP to listOf("cs", "csharp"),
+            CodeLanguage.RUBY to listOf("rb", "ruby"),
+            CodeLanguage.GO to listOf("golang", "go"),
+            CodeLanguage.RUST to listOf("rs", "rust"),
+            CodeLanguage.JAVA to listOf("java"),
+            CodeLanguage.SWIFT to listOf("swift"),
+            CodeLanguage.JSON to listOf("json"),
+            CodeLanguage.YAML to listOf("yaml", "yml"),
+            CodeLanguage.HTML to listOf("html"),
+            CodeLanguage.SQL to listOf("sql"),
+            CodeLanguage.DIFF to listOf("diff", "patch"),
         )
-        cases.forEach { (lang, aliases) -> aliases.forEach { assertEquals(lang, syntaxLanguageFor(it), it) } }
+        cases.forEach { (lang, aliases) -> aliases.forEach { assertEquals(lang, codeLanguageFor(it), it) } }
     }
 
     @Test fun fenceInfoAfterTheLanguageIsIgnored() {
-        assertEquals(SyntaxLanguage.KOTLIN, syntaxLanguageFor("  kotlin title=\"Main.kt\""))
-        assertEquals(SyntaxLanguage.PYTHON, syntaxLanguageFor("py{linenos}"))
+        assertEquals(CodeLanguage.KOTLIN, codeLanguageFor("  kotlin title=\"Main.kt\""))
+        assertEquals(CodeLanguage.PYTHON, codeLanguageFor("py{linenos}"))
     }
 
     @Test fun unsupportedOrMissingLanguagesArePlain() {
-        listOf(null, "", "  ", "json", "yaml", "html", "sql", "diff", "text", "default", "mermaid").forEach {
-            assertNull(syntaxLanguageFor(it), it.toString())
+        listOf(null, "", "  ", "text", "default", "mermaid", "latex", "markdown").forEach {
+            assertNull(codeLanguageFor(it), it.toString())
         }
     }
 
@@ -47,6 +55,11 @@ class ChatCodeTest {
         assertEquals("JavaScript", languageDisplayName(testResources, "js"))
         assertEquals("C++", languageDisplayName(testResources, "cc"))
         assertEquals("bash", languageDisplayName(testResources, "bash"))
+        assertEquals("zsh", languageDisplayName(testResources, "zsh"))
+        assertEquals("Shell", languageDisplayName(testResources, "console"))
+        assertEquals("XML", languageDisplayName(testResources, "xml"))
+        assertEquals("scss", languageDisplayName(testResources, "scss"))
+        assertEquals("Text", languageDisplayName(testResources, "text"))
         assertEquals("JSON", languageDisplayName(testResources, "json"))
         assertEquals("Mermaid", languageDisplayName(testResources, "Mermaid"))
         assertEquals("Mermaid", languageDisplayName(testResources, "mermaid"))
@@ -57,9 +70,36 @@ class ChatCodeTest {
 
     @Test fun highlightingKeepsTheTextAndAddsSpans() {
         val code = "fun main() { val s = \"hi\" } // done"
-        val out = highlightCode(code, SyntaxLanguage.KOTLIN, SyntaxThemes.atom(darkMode = true))
+        val out = highlightCode(code, CodeLanguage.KOTLIN, dark = true)
         assertEquals(code, out.text)
         assertTrue(out.spanStyles.isNotEmpty())
         assertTrue(out.spanStyles.all { it.start in 0..code.length && it.end in 0..code.length })
+    }
+
+    /** The colours of [part] in [code], one for each character that isn't a space. */
+    private fun coloursOf(part: String, code: AnnotatedString): Set<androidx.compose.ui.graphics.Color?> {
+        val at = code.text.indexOf(part).also { check(it >= 0) { part } }
+        return (at until at + part.length).filter { code.text[it] > ' ' }.map { i -> code.spanStyles.lastOrNull { i in it.start until it.end }?.item?.color }.toSet()
+    }
+
+    @Test fun aLinksHashIsPartOfItsString() {
+        val code = """
+            const NAV_LINKS = [
+              { label: 'Features', href: '#features' },
+              { label: 'Pricing', href: '#pricing' },
+            ]
+            <a href="#top" className="flex items-center gap-2">Top</a>
+        """.trimIndent()
+        listOf(true, false).forEach { dark ->
+            val shown = ChatDiffHighlighter.highlight("src/App.jsx", code, dark)!!
+            val string = coloursOf("'Features'", shown).single()
+            listOf("'#features'", "'Pricing'", "'#pricing'", "\"#top\"", "\"flex items-center gap-2\"").forEach { assertEquals(setOf(string), coloursOf(it, shown), it) }
+            assertTrue(string !in coloursOf("label", shown) + coloursOf("className", shown) + coloursOf("const", shown))
+        }
+    }
+
+    @Test fun aTemplateLiteralIsAString() {
+        val shown = ChatDiffHighlighter.highlight("a.js", "f('x', `on this line ${'$'}{n}`)", true)!!
+        assertEquals(coloursOf("'x'", shown), coloursOf("`on this line", shown))
     }
 }

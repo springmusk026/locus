@@ -7,7 +7,6 @@
     <ID>ComplexCondition:WorkspaceScreen.kt:open == null &amp;&amp; state.opening == null &amp;&amp; !state.showTrash &amp;&amp; inConnected != null</ID>
     <ID>CompositionLocalAllowlist:PreviewDispatchers.kt:internal val LocalPreviewDispatchers = staticCompositionLocalOf { PreviewDispatchers(io = Dispatchers.IO, compute = Dispatchers.Default) }</ID>
     <ID>CyclomaticComplexMethod:FileKinds.kt:fun languageLabel: UiText</ID>
-    <ID>CyclomaticComplexMethod:FileKinds.kt:fun syntaxFor: SyntaxLanguage?</ID>
     <ID>CyclomaticComplexMethod:FilePreview.kt:@Composable internal fun FilePreview</ID>
     <ID>CyclomaticComplexMethod:LinuxHealthScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun LinuxHealthRoute</ID>
     <ID>CyclomaticComplexMethod:LinuxPackagesScreen.kt:@Composable fun LinuxPackagesRoute</ID>
@@ -55,7 +54,6 @@
     <ID>ModifierWithoutDefault:TerminalScreen.kt:modifier: Modifier</ID>
     <ID>ModifierWithoutDefault:WorkspaceScreen.kt:modifier: Modifier</ID>
     <ID>MultipleEmitters:TableViewer.kt:@Composable fun TableRow</ID>
-    <ID>ReturnCount:FileKinds.kt:fun syntaxFor: SyntaxLanguage?</ID>
     <ID>ReturnCount:FilePreview.kt:@Composable internal fun textDetail: String?</ID>
     <ID>ReturnCount:ImageViewer.kt:private fun decode: Decoded</ID>
     <ID>ReturnCount:LinuxEngineTextTest.kt:LinuxEngineTextTest.OldEnglish$fun headline: String</ID>

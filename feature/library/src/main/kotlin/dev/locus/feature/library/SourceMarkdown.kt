@@ -10,6 +10,7 @@ import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.MarkdownTypography
 import dev.locus.core.designsystem.InLayout
+import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.contentDirection
 
 /**
@@ -19,9 +20,13 @@ import dev.locus.core.designsystem.contentDirection
 @Composable
 internal fun SourceMarkdown(text: String, modifier: Modifier = Modifier) {
     InLayout(contentDirection(text) ?: LocalLayoutDirection.current) {
-        Markdown(content = text, typography = ByContent(markdownTypography()), modifier = modifier)
+        Markdown(content = text, typography = sourceTypography(), modifier = modifier)
     }
 }
+
+/** The library's own prose styles, with Locus's code: the library's would be the system's monospace. */
+@Composable
+internal fun sourceTypography(): MarkdownTypography = ByContent(markdownTypography(code = LocusType.code, inlineCode = LocusType.code))
 
 private data class ByContent(val base: MarkdownTypography) : MarkdownTypography by base {
     override val text = base.text.prose()

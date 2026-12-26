@@ -23,7 +23,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -192,14 +191,14 @@ object LocusType {
     val heroFigure: TextStyle get() = HeroFigure
 
     /** A figure in a row of figures on a card ("Requests 1.2k"), mono at title size. */
-    val figure: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace, textDirection = TextDirection.ContentOrLtr)
+    val figure: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.titleLarge.copy(fontFamily = CodeFont.family, textDirection = TextDirection.ContentOrLtr)
 }
 
 private val SourceText = CodeTextStyle.copy(textDirection = TextDirection.ContentOrLtr)
 
 private val PathCaption = MonoCaption.copy(textDirection = TextDirection.Ltr)
 
-private val HeroFigure = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 40.sp, lineHeight = 44.sp, textDirection = TextDirection.ContentOrLtr)
+private val HeroFigure = TextStyle(fontFamily = CodeFont.family, fontWeight = FontWeight.SemiBold, fontSize = 40.sp, lineHeight = 44.sp, textDirection = TextDirection.ContentOrLtr)
 
 /**
  * Muted text that supports something else: a note, a caption, a path. Replaces the hand-written pair

@@ -49,9 +49,9 @@ import dev.locus.core.markdown.fenceKind
 import dev.locus.core.markdown.artifact.Artifact
 import dev.locus.core.markdown.artifact.ArtifactCard
 import dev.locus.core.markdown.artifact.parseArtifactFence
+import dev.locus.core.markdown.code.CodeLanguage
+import dev.locus.core.markdown.code.highlightCode
 import dev.locus.core.markdown.isFenceClosed
-import dev.snipme.highlights.model.SyntaxLanguage
-import dev.snipme.highlights.model.SyntaxThemes
 import kotlinx.coroutines.launch
 
 /**
@@ -109,7 +109,7 @@ internal val LocalStillPicture = staticCompositionLocalOf { false }
 @Composable
 internal fun LocusCodeCard(code: String, language: String?, style: TextStyle, streaming: Boolean = false) {
     val isDark = Locus.isDark
-    val syntax = remember(language) { syntaxLanguageFor(language) }
+    val syntax = remember(language) { codeLanguageFor(language) }
     val still = LocalStillPicture.current
     CodeSurface(Modifier.fillMaxWidth().padding(vertical = Spacing.xs)) {
         Column {
@@ -178,29 +178,8 @@ private fun CopyCodeButton(code: String) {
 private fun fenceWord(fence: String?): String? =
     fence?.trim()?.split(' ', '\t', '{', ',')?.firstOrNull()?.lowercase()?.takeIf { it.isNotEmpty() }
 
-/**
- * The highlighter's language for a fence tag, or null to show the code plain: no tag, or a language
- * the highlighter doesn't know (JSON, YAML, HTML, SQL, diff…).
- */
-internal fun syntaxLanguageFor(fence: String?): SyntaxLanguage? {
-    val word = fenceWord(fence) ?: return null
-    return when (word) {
-        "js", "jsx", "mjs", "cjs", "node" -> SyntaxLanguage.JAVASCRIPT
-        "ts", "tsx", "mts" -> SyntaxLanguage.TYPESCRIPT
-        "py", "py3", "python3" -> SyntaxLanguage.PYTHON
-        "sh", "bash", "zsh", "shell", "console", "shellsession" -> SyntaxLanguage.SHELL
-        "kt", "kts" -> SyntaxLanguage.KOTLIN
-        "c++", "cc", "cxx", "hpp", "hh" -> SyntaxLanguage.CPP
-        "h" -> SyntaxLanguage.C
-        "cs", "c#" -> SyntaxLanguage.CSHARP
-        "rb" -> SyntaxLanguage.RUBY
-        "golang" -> SyntaxLanguage.GO
-        "rs" -> SyntaxLanguage.RUST
-        "pl" -> SyntaxLanguage.PERL
-        "coffee" -> SyntaxLanguage.COFFEESCRIPT
-        else -> SyntaxLanguage.getByName(word)?.takeIf { it != SyntaxLanguage.DEFAULT }
-    }
-}
+/** The language a fence's tag means, or null to show the code plain: no tag, or one Locus doesn't colour (`text`). */
+internal fun codeLanguageFor(fence: String?): CodeLanguage? = fenceWord(fence)?.let(CodeLanguage::forTag)
 
 /**
  * What the card's header calls the language: a proper name for known ones (not translated), else the tag
@@ -208,34 +187,14 @@ internal fun syntaxLanguageFor(fence: String?): SyntaxLanguage? {
  */
 internal fun languageDisplayName(resources: Resources, fence: String?): String {
     val word = fenceWord(fence) ?: return resources.getString(R.string.chat_code_language_code)
-    return when (syntaxLanguageFor(word)) {
-        SyntaxLanguage.JAVASCRIPT -> "JavaScript"
-        SyntaxLanguage.TYPESCRIPT -> "TypeScript"
-        SyntaxLanguage.PYTHON -> "Python"
-        SyntaxLanguage.SHELL -> if (word == "zsh" || word == "bash") word else "Shell"
-        SyntaxLanguage.KOTLIN -> "Kotlin"
-        SyntaxLanguage.CPP -> "C++"
-        SyntaxLanguage.C -> "C"
-        SyntaxLanguage.CSHARP -> "C#"
-        SyntaxLanguage.RUBY -> "Ruby"
-        SyntaxLanguage.GO -> "Go"
-        SyntaxLanguage.RUST -> "Rust"
-        SyntaxLanguage.PERL -> "Perl"
-        SyntaxLanguage.COFFEESCRIPT -> "CoffeeScript"
-        SyntaxLanguage.JAVA -> "Java"
-        SyntaxLanguage.DART -> "Dart"
-        SyntaxLanguage.SWIFT -> "Swift"
-        SyntaxLanguage.PHP -> "PHP"
+    val language = CodeLanguage.forTag(word)
+    return when {
+        // A shell's own name says more than "Shell".
+        word == "zsh" || word == "bash" -> word
+        language?.label != null -> language.label!!
         else -> when (word) {
-            "json" -> "JSON"
-            "yaml", "yml" -> "YAML"
-            "html" -> "HTML"
             "xml" -> "XML"
-            "css" -> "CSS"
-            "sql" -> "SQL"
-            "toml" -> "TOML"
             "md", "markdown" -> "Markdown"
-            "diff", "patch" -> "Diff"
             "text", "txt", "plaintext" -> resources.getString(R.string.chat_code_language_text)
             "mermaid" -> "Mermaid"
             "math", "latex", "tex" -> "LaTeX"
@@ -253,16 +212,10 @@ private fun ArtifactFenceCard(code: String, language: String?) {
 }
 
 /**
- * Colours a diff's code ([dev.locus.core.designsystem.DiffHighlighter]) with the code blocks' own
- * highlighter and theme, choosing the language by the file's extension (`.kt`, `.py`, `.ts`); null, so
- * the diff stays plain, for a file whose language it doesn't know.
+ * Colours a diff's code ([dev.locus.core.designsystem.DiffHighlighter]) as the code blocks are, in the language of
+ * the file's name; null, so the diff stays plain, for a file whose language isn't known.
  */
 internal object ChatDiffHighlighter : dev.locus.core.designsystem.DiffHighlighter {
-    private val light by lazy { SyntaxThemes.atom(darkMode = false) }
-    private val dark by lazy { SyntaxThemes.atom(darkMode = true) }
-
     override fun highlight(path: String, code: String, dark: Boolean): AnnotatedString? =
-        path.substringAfterLast('/').substringAfterLast('.', "").takeIf { it.isNotEmpty() }
-            ?.let(::syntaxLanguageFor)
-            ?.let { language -> highlightCode(code, language, if (dark) this.dark else light) }
+        CodeLanguage.forFile(path)?.let { highlightCode(code, it, dark) }
 }

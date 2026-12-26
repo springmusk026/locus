@@ -47,7 +47,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
+import dev.locus.core.designsystem.CodeFont
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -331,7 +331,9 @@ private fun TerminalPane(
             factory = { context ->
                 TerminalView(context, null).apply {
                     setTerminalViewClient(client)
-                    setTextSize(textPx) // monospace by default
+                    setTextSize(textPx)
+                    // After the size, which makes the renderer that keeps it.
+                    setTypeface(CodeFont.typeface)
                     tag = textPx
                     isFocusable = true
                     isFocusableInTouchMode = true
@@ -437,7 +439,7 @@ private fun KeyButton(label: String, description: String, on: Boolean, onClick: 
         ),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Spacing.sm, vertical = 0.dp),
     ) {
-        Text(label, fontFamily = FontFamily.Monospace, fontSize = TerminalSizes.keyText, maxLines = 1)
+        Text(label, fontFamily = CodeFont.family, fontSize = TerminalSizes.keyText, maxLines = 1)
     }
 }
 

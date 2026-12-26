@@ -5,7 +5,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
-import dev.snipme.highlights.model.SyntaxLanguage
+import dev.locus.core.markdown.code.CodeLanguage
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -49,15 +49,15 @@ class ShownCodeTest {
         assertSame(coloured, shownCode(coloured, coloured.text, streaming = false))
     }
 
-    private fun streamed(dark: Boolean = true) = StreamedColours(HighlightKey(coloured.text, SyntaxLanguage.KOTLIN, dark), coloured)
+    private fun streamed(dark: Boolean = true) = StreamedColours(HighlightKey(coloured.text, CodeLanguage.KOTLIN, dark), coloured)
 
     @Test
     fun `a finished block keeps the colours it had while it was written`() {
-        val shown = colouredSoFar(streamed(), grown, SyntaxLanguage.KOTLIN, isDark = true)
+        val shown = colouredSoFar(streamed(), grown, CodeLanguage.KOTLIN, isDark = true)
         assertEquals(grown, shown.text)
         assertEquals(coloured.spanStyles, shown.spanStyles)
         // Without its last line break too.
-        val trimmed = colouredSoFar(streamed(), coloured.text.trimEnd(), SyntaxLanguage.KOTLIN, isDark = true)
+        val trimmed = colouredSoFar(streamed(), coloured.text.trimEnd(), CodeLanguage.KOTLIN, isDark = true)
         assertEquals(coloured.text.trimEnd(), trimmed.text)
         assertEquals(coloured.spanStyles, trimmed.spanStyles)
     }
@@ -65,10 +65,10 @@ class ShownCodeTest {
     @Test
     fun `colours of another block, language or theme are never used`() {
         val none = listOf(
-            colouredSoFar(null, grown, SyntaxLanguage.KOTLIN, isDark = true),
-            colouredSoFar(streamed(dark = false), grown, SyntaxLanguage.KOTLIN, isDark = true),
-            colouredSoFar(streamed(), grown, SyntaxLanguage.JAVA, isDark = true),
-            colouredSoFar(streamed(), "fun main()", SyntaxLanguage.KOTLIN, isDark = true),
+            colouredSoFar(null, grown, CodeLanguage.KOTLIN, isDark = true),
+            colouredSoFar(streamed(dark = false), grown, CodeLanguage.KOTLIN, isDark = true),
+            colouredSoFar(streamed(), grown, CodeLanguage.JAVA, isDark = true),
+            colouredSoFar(streamed(), "fun main()", CodeLanguage.KOTLIN, isDark = true),
         )
         assertEquals(listOf(grown, grown, grown, "fun main()"), none.map { it.text })
         assertEquals(emptyList(), none.flatMap { it.spanStyles })
