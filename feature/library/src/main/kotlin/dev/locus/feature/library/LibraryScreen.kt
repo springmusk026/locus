@@ -380,7 +380,7 @@ private fun MemoryCard(
 @Composable
 private fun MemoryOrigin(origin: MemoryOriginView, onOpenChat: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-        SupportingText(stringResource(R.string.library_memory_origin, origin.who, origin.date))
+        SupportingText(origin.line(LocalResources.current))
         origin.chat?.let { chat ->
             Text(
                 stringResource(R.string.library_memory_from_chat, shownChatTitle(chat.title)),

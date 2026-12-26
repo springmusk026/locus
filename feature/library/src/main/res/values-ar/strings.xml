@@ -562,6 +562,7 @@
     <string name="library_memory_saved_after_task">حفظها Locus بعد مهمة</string>
     <string name="library_memory_saved_in_chat">حفظها Locus في محادثة</string>
     <string name="library_memory_saved_by_locus">حفظها Locus</string>
+    <string name="library_memory_saved_by_unknown">لا يُعرف من حفظها</string>
     <string name="library_memory_tainted">حُفظت أثناء قراءة محتوى خارجي (%1$s). ربما كان هو من وضعها هنا: تحقق منها قبل أن يعتمد عليها Locus، ثم انقر على «تعديل» و«حفظ» لتأكيدها.</string>
     <string name="library_memory_taint_search">نتائج بحث في الويب</string>
     <string name="library_memory_taint_web_page">صفحة ويب</string>

@@ -339,6 +339,16 @@ class LibraryScreenshots : ScreenshotTest() {
         snap("library-memory", heightDp = 1100, content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g), about = about(g)))
     }
 
+    /** The record of where the notes came from can't be read: the open note says it isn't known, without a date, and asks for a check. */
+    @Test
+    fun memoryUnknownOrigin() {
+        val g = populated(withModel)
+        g.home.memoryDir.resolve(".provenance.json").writeText("not json")
+        val vm = main.own(LibraryViewModel(g.library))
+        vm.ready { it.library.memory.size == 4 && it.library.projectMemory.isNotEmpty() }
+        snapAfter("library-memory-unknown-origin", listOf(Step.Tap("coffee order")), heightDp = 2700, content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g), about = about(g)))
+    }
+
     /** No model set up: Tidy up says why it can't run and links to the page that fixes it. */
     /** An edit to a memory note survives a rotation: the sheet stays open with what was typed. */
     // A taller window than Robolectric's default 470dp: About you now sits above the notes, so "coffee order" is

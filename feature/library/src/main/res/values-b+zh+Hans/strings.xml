@@ -467,6 +467,7 @@
     <string name="library_memory_saved_after_task">由 Locus 在任务后保存</string>
     <string name="library_memory_saved_in_chat">由 Locus 在对话中保存</string>
     <string name="library_memory_saved_by_locus">由 Locus 保存</string>
+    <string name="library_memory_saved_by_unknown">不清楚是谁保存的</string>
     <string name="library_memory_tainted">保存时正在读取外部内容（%1$s）。这些内容可能把它放在了这里：在 Locus 依赖它之前请先检查，然后点“编辑”和“保存”确认。</string>
     <string name="library_memory_taint_search">网页搜索结果</string>
     <string name="library_memory_taint_web_page">网页</string>

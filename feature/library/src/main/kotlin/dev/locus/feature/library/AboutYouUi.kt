@@ -254,7 +254,7 @@ private fun ProfileLineRow(entry: ProfileEntry, actions: AboutYouActions, onForg
         expandKey = null,
     ) {
         SelectionContainer { Text(line.text, style = LocusType.rowSupporting) }
-        origin?.let { SupportingText(stringResource(R.string.library_memory_origin, it.who, it.date)) }
+        origin?.let { SupportingText(it.line(resources)) }
         origin?.chat?.let { chat ->
             Text(
                 stringResource(R.string.library_memory_from_chat, shownChatTitle(chat.title)),
