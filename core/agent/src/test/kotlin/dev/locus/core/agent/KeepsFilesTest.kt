@@ -126,7 +126,7 @@ class KeepsFilesTest {
         assertTrue(ws.trashEntries().isEmpty())
         // The same from a storage app that reports no sizes.
         storage.sizes = false
-        assertFalse("may be deleted" in run("delete_path", "path" to "folders/vault/box").content)
+        assertFalse("may be gone" in run("delete_path", "path" to "folders/vault/box").content)
         assertTrue(ws.trashEntries().isEmpty())
     }
 
