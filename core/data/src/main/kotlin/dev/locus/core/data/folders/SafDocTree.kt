@@ -10,6 +10,7 @@ import dev.locus.core.agent.tools.DocEntry
 import dev.locus.core.agent.tools.DocTree
 import dev.locus.core.agent.tools.DocTreeException
 import dev.locus.core.agent.tools.DocTreeException.Problem
+import dev.locus.core.agent.tools.StopSignal
 import java.io.FileNotFoundException
 import java.io.InputStream
 
@@ -24,8 +25,19 @@ class SafDocTree(
     private val resolver: ContentResolver,
     private val treeUri: Uri,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Waits so many milliseconds; false when the call was stopped meanwhile. */
+    private val pause: (Long) -> Boolean = StopSignal::pause,
 ) : DocTree {
     private class Child(val id: String, val entry: DocEntry, val mime: String?)
+
+    /** One listing of a folder; [missing] says why it may not have everything, or is null when it does. */
+    private class Page(val children: List<Child>, val missing: DocTreeException?)
+
+    /** A document found by its path, at [at]. */
+    private class Known(val at: Long, val id: String, val isDirectory: Boolean)
+
+    /** The provider answered while it is still loading: asking again a little later can give the rest. */
+    private class StillLoading : DocTreeException(Problem.FAILED, "the storage app is still loading this folder; try again in a moment")
 
     private val rootId: String by lazy {
         try {
@@ -35,7 +47,11 @@ class SafDocTree(
         }
     }
 
-    private val ids = HashMap<String, Pair<Long, String>>()
+    /** Documents by path, from the listings of the last [ID_TTL_MS]. */
+    private val ids = HashMap<String, Known>()
+
+    /** When a folder was still loading after [LOADING_WAIT_MS]: for a while then, no other one is waited for. */
+    @Volatile private var gaveUpAt: Long? = null
 
     private fun docUri(id: String): Uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
 
@@ -43,10 +59,35 @@ class SafDocTree(
 
     override fun list(path: List<String>): List<DocEntry> = entries(path, all = false)
 
-    override fun listAll(path: List<String>): List<DocEntry> = entries(path, all = true)
+    override fun listAll(path: List<String>): List<DocEntry> {
+        var waited = if (gaveUpAt?.let { clock() - it in 0 until LOADING_AGAIN_MS } == true) LOADING_WAIT_MS else 0
+        while (true) {
+            try {
+                return entries(path, all = true)
+            } catch (e: StillLoading) {
+                // Outside the lock, so that others can list meanwhile.
+                if (waited >= LOADING_WAIT_MS || !pause(LOADING_STEP_MS)) throw e
+                waited += LOADING_STEP_MS
+                if (waited >= LOADING_WAIT_MS) gaveUpAt = clock()
+            }
+        }
+    }
 
-    private fun entries(path: List<String>, all: Boolean): List<DocEntry> =
-        if (path.isEmpty()) top { guard { children(rootId, all).map { it.entry } } } else guard { children(idOf(path, directory = true), all).map { it.entry } }
+    private fun entries(path: List<String>, all: Boolean): List<DocEntry> {
+        if (path.isEmpty()) return top { guard { read(path, all) } }
+        return guard { read(path, all) }
+    }
+
+    private fun read(path: List<String>, all: Boolean): List<DocEntry> {
+        val page = children(path, idOf(path, directory = true))
+        if (all && page.missing != null) throw page.missing
+        return page.children.map { it.entry }
+    }
+
+    override fun forget(path: List<String>): Unit = synchronized(this) {
+        val key = path.joinToString("/")
+        if (key.isEmpty()) ids.clear() else ids.keys.removeAll { it == key || it.startsWith("$key/") }
+    }
 
     /** Document ids are only comparable within one provider; it answers for a document only when that is in the granted tree. */
     override fun mayHold(other: DocTree): Boolean {
@@ -134,40 +175,53 @@ class SafDocTree(
         val now = clock()
         for (i in path.indices) {
             val key = path.subList(0, i + 1).joinToString("/")
-            val cached = ids[key]?.takeIf { now - it.first in 0 until ID_TTL_MS }?.second
-            id = cached ?: run {
-                // Missing only when a whole listing says so.
-                val child = (children(id).firstOrNull { it.entry.name == path[i] } ?: children(id, all = true).firstOrNull { it.entry.name == path[i] })
-                    ?: throw DocTreeException(Problem.NOT_FOUND, "'${path.joinToString("/")}' isn't there")
-                if (i < path.lastIndex && !child.entry.isDirectory) throw DocTreeException(Problem.NOT_FOUND, "'$key' is a file, not a folder")
-                ids[key] = now to child.id
-                child.id
-            }
+            val found = ids[key]?.takeIf { now - it.at in 0 until ID_TTL_MS } ?: find(path.subList(0, i), id, path[i])
+            if (i < path.lastIndex && !found.isDirectory) throw DocTreeException(Problem.NOT_FOUND, "'$key' is a file, not a folder")
+            id = found.id
         }
-        if (ids.size > MAX_IDS) ids.clear()
         if (directory && path.isNotEmpty() && query(docUri(id))?.entry?.isDirectory == false) {
             throw DocTreeException(Problem.NOT_FOUND, "'${path.joinToString("/")}' is a file, not a folder")
         }
         return id
     }
 
-    /** The folder's items; with [all], throws when the provider says that some are missing, or gives one without a name or an id. */
-    private fun children(parentId: String, all: Boolean = false): List<Child> {
+    /** [name] in the folder at [parent], [parentId]; it is only said to be missing when the listing has everything. */
+    private fun find(parent: List<String>, parentId: String, name: String): Known {
+        val page = children(parent, parentId)
+        val child = page.children.firstOrNull { it.entry.name == name }
+            ?: throw page.missing ?: DocTreeException(Problem.NOT_FOUND, "'${(parent + name).joinToString("/")}' isn't there")
+        return Known(clock(), child.id, child.entry.isDirectory)
+    }
+
+    /** The items of the folder at [path], [parentId]; their ids are kept, so that finding each of them doesn't list it again. */
+    private fun children(path: List<String>, parentId: String): Page {
         val uri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
         val cursor = resolver.query(uri, PROJECTION, null, null, null)
             ?: throw DocTreeException(Problem.GONE, "the storage app returned no listing")
         return cursor.use { c ->
             val found = buildList { while (c.moveToNext()) read(c)?.let(::add) }
-            if (all) missing(c, found.size)?.let { throw DocTreeException(Problem.FAILED, it) }
-            found
+            remember(path, found)
+            Page(found, missing(c, found.size))
+        }
+    }
+
+    private fun remember(path: List<String>, found: List<Child>) {
+        if (ids.size + found.size > MAX_IDS) ids.clear()
+        if (found.size > MAX_IDS) return
+        val now = clock()
+        val folder = path.joinToString("") { "$it/" }
+        // Two of one name can't be told apart: neither is kept.
+        found.groupBy { it.entry.name }.forEach { (name, same) ->
+            if (same.size == 1) ids[folder + name] = Known(now, same[0].id, same[0].entry.isDirectory) else ids.remove(folder + name)
         }
     }
 
     /** Why [c], of which [found] items could be read, may not have all of its folder's items; null when it does. */
-    private fun missing(c: Cursor, found: Int): String? = when {
-        c.extras?.getBoolean(DocumentsContract.EXTRA_LOADING) == true -> "the storage app is still loading this folder; try again in a moment"
-        c.extras?.getString(DocumentsContract.EXTRA_ERROR) != null -> "the storage app couldn't list all of this folder (${c.extras.getString(DocumentsContract.EXTRA_ERROR)})"
-        found < c.count -> "the storage app lists an item there without a name"
+    private fun missing(c: Cursor, found: Int): DocTreeException? = when {
+        c.extras?.getBoolean(DocumentsContract.EXTRA_LOADING) == true -> StillLoading()
+        c.extras?.getString(DocumentsContract.EXTRA_ERROR) != null ->
+            DocTreeException(Problem.FAILED, "the storage app couldn't list all of this folder (${c.extras.getString(DocumentsContract.EXTRA_ERROR)})")
+        found < c.count -> DocTreeException(Problem.FAILED, "the storage app lists an item there without a name")
         else -> null
     }
 
@@ -217,7 +271,12 @@ class SafDocTree(
 
     private companion object {
         const val ID_TTL_MS = 3_000L
-        const val MAX_IDS = 2_048
+        const val MAX_IDS = 10_000
+
+        /** How long a folder that is still loading is asked for again before it is refused. */
+        const val LOADING_WAIT_MS = 4_000L
+        const val LOADING_STEP_MS = 250L
+        const val LOADING_AGAIN_MS = 30_000L
         val PROJECTION = arrayOf(
             Document.COLUMN_DOCUMENT_ID,
             Document.COLUMN_DISPLAY_NAME,

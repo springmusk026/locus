@@ -14,7 +14,12 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.DocumentsProvider
 import dev.locus.core.agent.ToolException
+import dev.locus.core.agent.tools.ConnectedFolderSource
+import dev.locus.core.agent.tools.DocTree
 import dev.locus.core.agent.tools.DocTreeException
+import dev.locus.core.agent.tools.TrashEntry
+import dev.locus.core.agent.tools.Workspace
+import dev.locus.core.model.ConnectedFolder
 import java.io.File
 import java.io.InputStream
 import java.nio.file.Files
@@ -38,8 +43,14 @@ class SafDocTreeTest {
     private val disk: File = Files.createTempDirectory("saf").toFile().canonicalFile
     private val provider = Robolectric.buildContentProvider(Front::class.java).create(AUTHORITY).get().storage.also { it.disk = disk }
 
-    private fun tree(id: String) =
-        SafDocTree(RuntimeEnvironment.getApplication().contentResolver, DocumentsContract.buildTreeDocumentUri(AUTHORITY, id))
+    private var now = 1_000_000L
+    private var pauses = 0
+    private var onPause: () -> Boolean = { true }
+
+    private fun tree(id: String) = SafDocTree(
+        RuntimeEnvironment.getApplication().contentResolver, DocumentsContract.buildTreeDocumentUri(AUTHORITY, id), { now },
+        pause = { pauses++; onPause() },
+    )
 
     private val docs = tree("docs")
 
@@ -98,6 +109,65 @@ class SafDocTreeTest {
     }
 
     @Test
+    fun `a folder that is still loading is asked for again, for a few seconds and until a stop`() {
+        val loading = Bundle().apply { putBoolean(DocumentsContract.EXTRA_LOADING, true) }
+        provider.says = loading
+        onPause = {
+            if (pauses == 3) provider.says = Bundle.EMPTY
+            true
+        }
+        assertEquals(2 to 3, docs.listAll(emptyList()).size to pauses)
+
+        provider.says = loading
+        pauses = 0
+        onPause = { false }
+        assertFailsWith<DocTreeException> { docs.listAll(emptyList()) }
+        assertEquals(1, pauses)
+
+        pauses = 0
+        onPause = { true }
+        assertFailsWith<DocTreeException> { docs.listAll(emptyList()) }
+        assertEquals(16, pauses)
+        // Not again right away, for the next folder of the same storage app.
+        assertFailsWith<DocTreeException> { docs.listAll(listOf("sub")) }
+        assertEquals(16, pauses)
+        now += 60_000
+        assertFailsWith<DocTreeException> { docs.listAll(emptyList()) }
+        assertEquals(32, pauses)
+    }
+
+    @Test
+    fun `a folder of many files is deleted with a few listings`() {
+        repeat(200) { File(disk, "docs/sub/$it.md").writeText("$it") }
+        val folder = ConnectedFolder("v1", "vault", "content://tree/docs")
+        val source = object : ConnectedFolderSource {
+            override fun folders() = listOf(folder)
+            override fun tree(folder: ConnectedFolder): DocTree = docs
+        }
+        val ws = Workspace(File(disk, "workspace"), File(disk, "trash"), clock = { now }, connectedFolders = source)
+        val c = ws.connected!!
+        val entry = c.trash(c.target("folders/vault/sub")!!, TrashEntry.Reason.DELETED)
+        assertEquals(200, ws.trashPayload(entry.id)!!.list()!!.size)
+        assertFalse(File(disk, "docs/sub").exists())
+        assertTrue(provider.listings < 20, "${provider.listings} listings")
+    }
+
+    @Test
+    fun `a file is found anew after its folder is forgotten, and one of two of a name isn't kept`() {
+        docs.list(emptyList())
+        val before = provider.listings
+        docs.open(listOf("a.md")).close()
+        assertEquals(before, provider.listings)
+        docs.forget(emptyList())
+        docs.open(listOf("a.md")).close()
+        assertEquals(before + 1, provider.listings)
+        provider.unreadable = arrayOf("docs/a.md", "a.md")
+        docs.list(emptyList())
+        docs.open(listOf("a.md")).close()
+        assertEquals(before + 3, provider.listings)
+    }
+
+    @Test
     fun `a folder inside another connected one is told from its neighbours`() {
         assertTrue(docs.mayHold(tree("docs/sub")) && docs.mayHold(tree("docs")))
         assertFalse(tree("docs/sub").mayHold(docs))
@@ -139,6 +209,8 @@ class SafDocTreeTest {
         lateinit var disk: File
         var says: Bundle = Bundle.EMPTY
 
+        var listings = 0
+
         /** The id and name of a row added to each listing. */
         var unreadable: Array<Any?>? = null
         var answers = true
@@ -150,6 +222,7 @@ class SafDocTreeTest {
 
         override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?, sortOrder: String?): Cursor =
             MatrixCursor(COLUMNS).apply {
+                listings++
                 File(disk, parentDocumentId).list().orEmpty().forEach { add("$parentDocumentId/$it") }
                 unreadable?.let { addRow(arrayOf(*it, "text/plain", 1L, 1L, 0)) }
                 extras = says
@@ -170,6 +243,10 @@ class SafDocTreeTest {
         override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String {
             File(disk, "$parentDocumentId/$displayName").createNewFile()
             return "$parentDocumentId/$displayName"
+        }
+
+        override fun deleteDocument(documentId: String) {
+            File(disk, documentId).deleteRecursively()
         }
 
         override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor =

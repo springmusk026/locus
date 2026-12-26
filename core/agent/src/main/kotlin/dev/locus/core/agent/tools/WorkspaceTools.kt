@@ -17,6 +17,7 @@ import dev.locus.core.model.FileTrees
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
@@ -108,7 +109,10 @@ private abstract class WorkspaceTool(protected val ws: Workspace) : Tool {
         val ctx = currentCoroutineContext()[ToolCallContext]
         val touched = mutableListOf<Touched>()
         val result = try {
-            withContext(Dispatchers.IO) { run(args, ctx?.conversationId, touched) }
+            withContext(Dispatchers.IO) {
+                val job = currentCoroutineContext()[Job]
+                StopSignal.during({ job?.isActive != false }) { run(args, ctx?.conversationId, touched) }
+            }
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
             // A failed call can still have changed something (a write cut off half-way), and so can one that was stopped:
             // it runs to its end before the stop is seen. That is recorded too.

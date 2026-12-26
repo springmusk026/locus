@@ -25,7 +25,7 @@ data class DocEntry(
 )
 
 /** A provider refused or failed: [problem] says how, so the file layer can say what to do. */
-class DocTreeException(val problem: Problem, message: String) : IOException(message) {
+open class DocTreeException(val problem: Problem, message: String) : IOException(message) {
     enum class Problem {
         /** The grant is gone: the user revoked it, cleared Locus's data, or the folder moved. */
         PERMISSION_LOST,
@@ -70,13 +70,8 @@ class PartlyDeletedException(path: String, cause: Throwable) : RestoreIncomplete
     "'$path' couldn't be deleted (${cause.message ?: "the storage app failed"}), and some of it may be gone already. A copy of all of it is in the workspace trash.",
 )
 
-/**
- * One connected folder's document tree, by path segments below its top ([] is the top). The Android
- * implementation (core/data's SafDocTree) speaks `DocumentsContract`; tests use a plain folder. It
- * never reaches outside the granted tree: every document is found by listing its parent's children.
- * Throws [DocTreeException].
- */
-interface DocTree {
+/** The reading half of a [DocTree]. */
+interface DocTreeReader {
     fun root(): DocEntry
 
     /** The children of the folder at [path], as far as the storage app gives them. */
@@ -85,10 +80,21 @@ interface DocTree {
     /** [list], but throws when the storage app says, or shows, that some are missing from it. */
     fun listAll(path: List<String>): List<DocEntry> = list(path)
 
+    fun open(path: List<String>): InputStream
+
+    /** Drops what is remembered of [path] and everything below it, so that it is asked for again. */
+    fun forget(path: List<String>) = Unit
+}
+
+/**
+ * One connected folder's document tree, by path segments below its top ([] is the top). The Android
+ * implementation (core/data's SafDocTree) speaks `DocumentsContract`; tests use a plain folder. It
+ * never reaches outside the granted tree: every document is found by listing its parent's children.
+ * Throws [DocTreeException].
+ */
+interface DocTree : DocTreeReader {
     /** Whether the top of [other] is in this tree, or is its top, so that one document has two paths; true too when that can't be told. */
     fun mayHold(other: DocTree): Boolean = false
-
-    fun open(path: List<String>): InputStream
 
     /** Replaces the contents of the existing file at [path] with everything [content] streams; the caller closes it. */
     fun write(path: List<String>, content: InputStream)
@@ -260,6 +266,8 @@ class ConnectedFiles internal constructor(
 
     private class Listing(val at: Long, val entries: List<DocEntry>, val all: Boolean)
 
+    private val ownWrites = OwnWrites()
+
     private val listings = object : LinkedHashMap<String, Listing>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Listing>) = size > MAX_LISTINGS
     }
@@ -267,9 +275,10 @@ class ConnectedFiles internal constructor(
     private fun key(t: Target) = t.folder.id + "/" + t.segments.joinToString("/")
 
     /** Forgets cached listings of [t] and everything below it (after a change Locus made). */
-    fun forget(t: Target) = synchronized(listings) {
+    fun forget(t: Target) {
         val k = key(t)
-        listings.keys.removeAll { it == k || it.startsWith("$k/") }
+        synchronized(listings) { listings.keys.removeAll { it == k || it.startsWith("$k/") } }
+        tree(t).forget(t.segments)
     }
 
     /**
@@ -403,8 +412,8 @@ class ConnectedFiles internal constructor(
                     val got = creating(next, before) { tree(next).createDirectory(at.segments, segment) }
                     forget(at)
                     if (got != segment) {
-                        dropMisnamed(at, got, before)
-                        throw ToolException("The storage app wouldn't make the folder '${next.path}' (it answered with '$got' instead, so a name that differs only in case may exist). Pick another name.")
+                        val left = dropMisnamed(at, got, before)
+                        throw ToolException("The storage app wouldn't make the folder '${next.path}' (it answered with '$got' instead, so a name that differs only in case may exist). Pick another name.$left")
                     }
                     made += TransferEnd(next, null)
                 }
@@ -435,8 +444,12 @@ class ConnectedFiles internal constructor(
         }
         if (problem != null) throw ToolException(problem)
         if (e == null) createFile(t, parent, before, made)
+        ownWrites.forget(key(t))
         try {
-            content().use { provider(t) { tree(t).write(t.segments, it) } }
+            OwnWrites.Hashed(content()).use {
+                provider(t) { tree(t).write(t.segments, it) }
+                ownWrites.wrote(key(t), it)
+            }
         } finally {
             forget(parent)
             // As this call left it: a file another app changes after that isn't this call's to clear.
@@ -449,11 +462,10 @@ class ConnectedFiles internal constructor(
         if (!made.keptNames) checkName(t)
         val got = creating(t, before) { tree(t).createFile(parent.segments, t.name) }
         if (got != t.name) {
-            dropMisnamed(parent, got, before)
-            forget(parent)
+            val left = dropMisnamed(parent, got, before)
             throw ToolException(
                 "The storage app wouldn't create '${t.path}' under that name (it answered with '$got'), so a file whose name differs only in case " +
-                    "probably exists. Read the folder with list_files and use that file's exact name.",
+                    "probably exists. Read the folder with list_files and use that file's exact name.$left",
             )
         }
         made += TransferEnd(t, null)
@@ -494,21 +506,28 @@ class ConnectedFiles internal constructor(
 
     /**
      * Removes the file or folder a provider just made in [parent] under another name ([got]) than asked. Something
-     * that was there [before] the call is the user's own, whatever the provider answered: it is left alone.
+     * that was there [before] the call is the user's own, whatever the provider answered: it is left alone. Returns what
+     * the error should add about an item that may still be there.
      */
-    private fun dropMisnamed(parent: Target, got: String, before: Listing) {
-        if (before.all && before.entries.none { it.name == got }) runCatching { tree(parent).delete(parent.segments + got) }
+    private fun dropMisnamed(parent: Target, got: String, before: Listing): String {
+        forget(parent)
+        if (before.entries.any { it.name == got }) return ""
+        // Without the whole listing it may have been there all along.
+        if (before.all) runCatching { tree(parent).delete(parent.segments + got) }
+        forget(parent)
+        val gone = runCatching { stat(parent.child(got), fresh = true, all = true) == null }.getOrDefault(false)
+        return if (gone) "" else " '${parent.child(got).path}' may be an empty item it made just now; Locus left it there."
     }
 
     /**
      * Copies what's at [t] into the trash and deletes it. A folder is refused when it's too large to keep. When the
      * delete fails, the copy goes again only if everything is still in place; else it stays ([PartlyDeletedException]).
      */
-    fun trash(t: Target, reason: TrashEntry.Reason): TrashEntry = trash(t, reason, seen = null)
+    fun trash(t: Target, reason: TrashEntry.Reason): TrashEntry = trash(t, reason, copied = null)
 
-    /** [trash], refused when what is at [t] isn't as [seen] any more. */
-    internal fun trash(t: Target, reason: TrashEntry.Reason, seen: Survey?): TrashEntry {
-        val entry = keep(t, deletable(t), reason, seen)
+    /** [trash], refused when what is at [t] isn't as it was when it was [copied]. */
+    internal fun trash(t: Target, reason: TrashEntry.Reason, copied: Copied?): TrashEntry {
+        val entry = keep(t, deletable(t), reason, copied)
         try {
             provider(t) { tree(t).delete(t.segments) }
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
@@ -517,6 +536,7 @@ class ConnectedFiles internal constructor(
             forget(t.parent!!)
             forget(t)
         }
+        ownWrites.forget(key(t))
         return entry
     }
 
@@ -546,10 +566,16 @@ class ConnectedFiles internal constructor(
     }
 
     /** Whether [t] holds everything the copy [kept] on disk does, from a fresh look ([Survey.isIn]). */
-    private fun isWhole(t: Target, kept: File): Boolean {
+    internal fun isWhole(t: Target, kept: File): Boolean {
         val there = survey(t, maxFiles = Int.MAX_VALUE).items
-        val wanted = Survey.of(kept).items.keys
-        return there.keys.containsAll(wanted) && Survey(there.filterKeys { it in wanted }).isIn(kept) { open(below(t, it)) }
+        // Links, sockets and pipes are left out of a connected folder.
+        val wanted = Survey.of(kept).items.keys.filterTo(HashSet()) { path -> File(kept, path).let { !FileTrees.isLink(it) && !isSpecial(it) } }
+        return there.keys.containsAll(wanted) && Survey(there.filterKeys { it in wanted }).isIn(kept, originals(t))
+    }
+
+    private fun originals(t: Target) = object : Survey.Originals {
+        override fun open(path: String) = this@ConnectedFiles.open(below(t, path))
+        override fun wroteLast(path: String, copy: File) = ownWrites.holds(key(below(t, path)), copy)
     }
 
     private fun below(t: Target, path: String) = if (path.isEmpty()) t else Target(t.folder, t.segments + path.split('/'))
@@ -561,17 +587,33 @@ class ConnectedFiles internal constructor(
      * Copies [t] into the trash, and looks at it again afterwards: a copy that isn't whole, or misses what another app
      * changed meanwhile, goes and this throws, so nothing is deleted or overwritten on the strength of it.
      */
-    private fun keep(t: Target, e: DocEntry, reason: TrashEntry.Reason, seen: Survey? = null): TrashEntry {
+    private fun keep(t: Target, e: DocEntry, reason: TrashEntry.Reason, copied: Copied? = null): TrashEntry {
         val before = survey(t)
-        seen?.requireSame(before, t.path)
+        // Some storage apps list "now" as the time of every file, or a size that is late: for a file, the bytes decide.
+        val doubted = copied?.takeIf { it.seen != before }
+        if (doubted != null && !before.isFile) throw ChangedMeanwhileException(t.path)
         return ws.keep(t.path, t.folder.id, reason, e.isDirectory) { payload ->
             Copying(ws, this, CopyLimits().takeIf { e.isDirectory }).copy(TransferEnd(t, null), TransferEnd(null, payload))
-            before.requireSame(survey(t), t.path)
-            if (!before.isIn(payload) { open(below(t, it)) }) {
-                throw ToolException("Locus couldn't read all of '${t.path}' into the trash, so it wasn't changed. Try again, or ask the user to do this in their Files app.")
-            }
+            if (doubted != null && !FailedWrites.same(doubted.open(), payload.inputStream())) throw ChangedMeanwhileException(t.path)
+            requireKept(t, before, payload)
         }
     }
+
+    /** Throws unless [payload] is a whole copy of [t], which was as [before] when the copy began, and still is. */
+    private fun requireKept(t: Target, before: Survey, payload: File) {
+        val now = survey(t)
+        val changed = now != before
+        val whole = (!changed || (before.isFile && now.isFile)) && now.isIn(payload, originals(t), byBytes = changed)
+        if (whole) return
+        throw if (changed) {
+            ChangedMeanwhileException(t.path)
+        } else {
+            ToolException("Locus couldn't read all of '${t.path}' into the trash, so it wasn't changed. Try again, or ask the user to do this in their Files app.")
+        }
+    }
+
+    /** What a move copied: the source as [seen] before, and with [open] the copy of it, when that is a file. */
+    internal class Copied(val seen: Survey, val open: () -> InputStream)
 
     /**
      * What is at [t] and below it now. Refuses a folder with an incomplete listing, or one that lists a name that can't be
@@ -581,14 +623,15 @@ class ConnectedFiles internal constructor(
         val top = stat(t, fresh = true) ?: throw ToolException("'${t.path}' does not exist.")
         val items = LinkedHashMap<String, Survey.Item>().apply { put("", Survey.Item(top)) }
         val queue = ArrayDeque(if (top.isDirectory) listOf(t) else emptyList())
+        var files = 0
         while (queue.isNotEmpty()) {
             val dir = queue.removeFirst()
             for (e in plainList(dir, fresh = true)) {
                 val at = dir.child(e.name)
                 items[at.segments.drop(t.segments.size).joinToString("/")] = Survey.Item(e)
-                if (e.isDirectory) queue += at
+                if (e.isDirectory) queue += at else files++
             }
-            if (items.values.count { !it.isDirectory } > maxFiles) throw ToolException(CopyLimits.tooLarge(t.path))
+            if (files > maxFiles) throw ToolException(CopyLimits.tooLarge(t.path))
         }
         return Survey(items)
     }
@@ -624,6 +667,7 @@ class ConnectedFiles internal constructor(
             forget(parent)
         }
         if (got == t.name) throw ToolException("The storage app kept the name of '${t.path}'.")
+        ownWrites.moved(key(t), key(parent.child(got)))
         return parent.child(got)
     }
 
@@ -646,16 +690,17 @@ class ConnectedFiles internal constructor(
             placing.clear()
             throw if (runCatching { bringBack(t, displaced) }.isSuccess) e else RestoreIncompleteException(t.path, displaced != null, e)
         }
-        requireWhole(t, payload)
+        requireWhole(t, payload, replaced = displaced != null)
     }
 
     /** Throws, so that the copy [kept] stays in the trash, unless [t] is seen to hold all of it: a storage app can fail after it took the last byte. */
-    private fun requireWhole(t: Target, kept: File) {
+    private fun requireWhole(t: Target, kept: File, replaced: Boolean = false) {
         val problem = runCatching { if (isWhole(t, kept)) null else ToolException("the storage app shows something else there than was written") }.getOrElse { it }
         if (problem != null) {
             throw RestoreIncompleteException(
                 t.path, kept = true, problem,
-                "'${t.path}' was put back, but Locus couldn't confirm that all of it is there (${problem.message}). Its copy stays in the workspace trash.",
+                "'${t.path}' was put back, but Locus couldn't confirm that all of it is there (${problem.message}). Its copy stays in the workspace trash." +
+                    if (replaced) " So does what was there before." else "",
             )
         }
     }
