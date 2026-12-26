@@ -7,6 +7,10 @@ import dev.locus.core.data.lock.LockedNotifications
 import dev.locus.core.data.tasks.TaskWorkerFixture.Companion.TASK
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.ScriptedProvider.script
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -91,5 +95,37 @@ class TaskWorkerNotificationTest {
         f.worker(input).doWork()
         val texts = f.results().single().texts()
         assertTrue(texts.any { "Changed __init__.py to List<Foo>." in it }, texts.toString())
+    }
+
+    /** Answers the run's request with [then], once the chat it runs in is locked. */
+    private fun TaskWorkerFixture.lockWhileItRuns(then: suspend () -> Unit = {}) {
+        val answer = graph.http
+        graph.http = { request ->
+            lock.setChatLocked(graph.database.scheduledTaskDao.get(TASK)!!.runConversationId!!, true)
+            then()
+            answer(request)
+        }
+    }
+
+    @Test
+    fun `a chat locked while its run goes on shows the locked text`() = runTest {
+        val f = TaskWorkerFixture(this, context)
+        f.task(interval = 60)
+        f.graph.script(ScriptedProvider.text("Plan: buy milk."))
+        f.lockWhileItRuns()
+        f.worker(input).doWork()
+        assertEquals(listOf(LockedNotifications.lockedChatText(context)), f.results().single().texts().distinct())
+    }
+
+    @Test
+    fun `a stopped run still says so, with the lock as it is then`() = runTest {
+        val f = TaskWorkerFixture(this, context)
+        f.task(interval = 60)
+        val asked = CompletableDeferred<Unit>()
+        f.lockWhileItRuns { asked.complete(Unit); awaitCancellation() }
+        val run = launch { f.worker(input).doWork() }
+        asked.await()
+        run.cancelAndJoin()
+        assertEquals(listOf(LockedNotifications.lockedChatText(context)), f.results().single().texts().distinct())
     }
 }

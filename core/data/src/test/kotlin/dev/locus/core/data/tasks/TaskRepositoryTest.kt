@@ -267,4 +267,17 @@ class TaskRepositoryTest {
         assertEquals(PendingIntent.FLAG_IMMUTABLE, a.flags and PendingIntent.FLAG_IMMUTABLE)
         assertEquals(PendingIntent.FLAG_UPDATE_CURRENT, a.flags and PendingIntent.FLAG_UPDATE_CURRENT)
     }
+
+    @Test
+    fun `hiding a chat's result takes only its notification down and leaves it unread`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val weather = g.tasks.create("Weather", "Will it rain?", 60)
+        val inbox = g.tasks.create("Inbox", "Anything urgent?", 60)
+        g.tasks.recordRun(weather, "chat-weather", "No rain.")
+        g.tasks.recordRun(inbox, "chat-inbox", "Two new mails.")
+        g.tasks.hideResults("chat-other")
+        g.tasks.hideResults("chat-weather")
+        assertEquals(listOf(weather), g.taskWork.resultsSeen)
+        assertTrue(g.tasks.tasks.first().all { it.resultUnread })
+    }
 }

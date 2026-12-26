@@ -349,6 +349,15 @@ class TaskRepository(
         }
     }
 
+    /**
+     * Chat [conversationId] was just locked: if it's a task's latest run, that result's notification goes, since it shows
+     * the chat's words. The result stays unread (docs/design/app-lock.md).
+     */
+    suspend fun hideResults(conversationId: String) {
+        val ids = withContext(io) { dao.observeAll().first() }.filter { it.lastConversationId == conversationId }.map { it.id }
+        if (ids.isNotEmpty()) notices.seen(ids)
+    }
+
     /** Every task's latest result counts as seen ("Mark all read" in Needs you). */
     suspend fun markAllSeen() {
         dao.markAllSeen()
