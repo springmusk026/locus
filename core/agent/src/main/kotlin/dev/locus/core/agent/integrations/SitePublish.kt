@@ -41,6 +41,25 @@ data class PublishedSite(val host: PublishHost, val site: String, val url: Strin
 /** What became of a deploy that was still being processed. */
 enum class PendingDeploy { PROCESSING, ONLINE, FAILED }
 
+/** A deploy as its host has it: how far it is, and the host's own [reason] when it failed. */
+private class Look(val state: PendingDeploy, val reason: String? = null)
+
+private fun netlifyState(state: String?): PendingDeploy = when (state) {
+    "ready" -> PendingDeploy.ONLINE
+    "error" -> PendingDeploy.FAILED
+    else -> PendingDeploy.PROCESSING
+}
+
+/**
+ * A Vercel deployment's state (docs/design/publish.md, "Vercel's states"). `READY` is only built: production serves it once
+ * its substate leaves `STAGED`. A `BLOCKED` one waits for someone's access in Vercel, so it doesn't come online by itself.
+ */
+private fun vercelLook(deployment: JsonObject): Look = when (deployment.field("readyState") ?: deployment.field("status")) {
+    "READY" -> Look(if (deployment.field("readySubstate") == "STAGED") PendingDeploy.PROCESSING else PendingDeploy.ONLINE)
+    "ERROR", "CANCELED", "BLOCKED" -> Look(PendingDeploy.FAILED, deployment.field("errorMessage") ?: deployment.field("readyStateReason"))
+    else -> Look(PendingDeploy.PROCESSING)
+}
+
 /** The most of a host's own reason a failed publish shows, in characters. */
 private const val MAX_REASON = 300
 
@@ -59,7 +78,7 @@ private const val MAX_REASON = 300
 class SitePublisher(
     http: HttpClient,
     private val secrets: SecretResolver,
-    /** Between two looks at a deploy Netlify is still processing. */
+    /** Between two looks at a deploy the host is still processing. */
     private val pause: suspend () -> Unit = { delay(LOOK_EVERY_MS) },
 ) {
     private val netlify = NetlifyApi(http, secrets)
@@ -70,54 +89,73 @@ class SitePublisher(
     suspend fun configured(): List<PublishHost> =
         PublishHost.entries.filter { !secrets.resolve(it.integration.secret).isNullOrBlank() }
 
-    /**
-     * [publish] on Netlify; a deploy it gave up on throws with its reason, cut to [MAX_REASON]. One it's still processing
-     * after [LOOKS] looks is [PublishedSite.pending].
-     */
+    /** [publish] on Netlify; one it's still processing after [watched] is [PublishedSite.pending]. */
     private suspend fun toNetlify(files: SiteFolder, site: String, update: Boolean, onSite: suspend (PublishedSite, Boolean) -> Unit): PublishedSite {
         val d = netlifyDeployFolder(netlify, files, site, production = true, createSite = !update, title = "Published from Locus") { id, url ->
             onSite(PublishedSite(PublishHost.NETLIFY, id, url), true)
         }
-        var state = d.state
-        var reason = d.reason
-        var looks = 0
-        // Kept before the first look: the app may be ended while it waits.
-        if (pendingOf(state) == PendingDeploy.PROCESSING) onSite(PublishedSite(PublishHost.NETLIFY, d.siteId, d.url, pending = d.deployId), true)
-        while (pendingOf(state) == PendingDeploy.PROCESSING && looks++ < LOOKS) {
-            pause()
-            // Everything is uploaded: a look that fails says nothing about the page.
-            val now = lookedAt(d.deployId) ?: continue
-            state = now.field("state")
-            reason = now.field("error_message")
-        }
-        if (pendingOf(state) == PendingDeploy.FAILED) {
-            throw ToolException("Netlify couldn't put the page online" + (reason?.trim()?.takeIf { it.isNotEmpty() }?.let { ": ${it.take(MAX_REASON)}" } ?: "."))
-        }
-        return PublishedSite(PublishHost.NETLIFY, d.siteId, d.url, pending = d.deployId.takeIf { pendingOf(state) != PendingDeploy.ONLINE })
+        val published = PublishedSite(PublishHost.NETLIFY, d.siteId, d.url, pending = d.deployId)
+        val state = watched(published, Look(netlifyState(d.state), d.reason), onSite)
+        return if (state == PendingDeploy.ONLINE) published.copy(pending = null) else published
     }
 
-    /** The deploy as Netlify has it now, an `error` one when it's gone (itself, or its site); null when Netlify can't say within [LOOK_MS]. */
-    private suspend fun lookedAt(deploy: String): JsonObject? = withTimeoutOrNull(LOOK_MS) {
+    /**
+     * [publish] on Vercel, the same way: it makes the deployment at once and builds it afterwards. The address is asked for
+     * last, when Vercel is most likely to have given one, and also for a page that is still pending; it's never guessed.
+     */
+    private suspend fun toVercel(files: SiteFolder, site: String, onSite: suspend (PublishedSite, Boolean) -> Unit): PublishedSite {
+        val (created, _) = vercelDeployFolder(vercel, site, production = true, redeploy = null, folder = files, framework = "static") { there ->
+            onSite(PublishedSite(PublishHost.VERCEL, site, null), there)
+        }
+        val deploy = created.field("id") ?: throw ToolException("Unexpected response from Vercel.")
+        val state = watched(PublishedSite(PublishHost.VERCEL, site, null, pending = deploy), vercelLook(created), onSite)
+        return PublishedSite(PublishHost.VERCEL, site, vercelProductionUrl(site), pending = deploy.takeIf { state != PendingDeploy.ONLINE })
+    }
+
+    /**
+     * Watches [site]'s [PublishedSite.pending] deploy, [first] when it was made, until it ended or for [LOOKS] looks. One
+     * the host gave up on throws with its reason, cut to [MAX_REASON].
+     */
+    private suspend fun watched(site: PublishedSite, first: Look, onSite: suspend (PublishedSite, Boolean) -> Unit): PendingDeploy {
+        var now = first
+        var looks = 0
+        // Kept before the first look: the app may be ended while it waits.
+        if (now.state == PendingDeploy.PROCESSING) onSite(site, true)
+        while (now.state == PendingDeploy.PROCESSING && looks++ < LOOKS) {
+            pause()
+            // Everything is uploaded: a look that fails says nothing about the page.
+            now = lookedAt(site) ?: continue
+        }
+        if (now.state == PendingDeploy.FAILED) {
+            val reason = now.reason?.trim()?.takeIf { it.isNotEmpty() }?.let { ": ${it.take(MAX_REASON)}" } ?: "."
+            throw ToolException("${site.host.integration.name} couldn't put the page online$reason")
+        }
+        return now.state
+    }
+
+    /**
+     * [site]'s [PublishedSite.pending] deploy as its host has it now, a failed one when it's gone (itself, or its site);
+     * null when the host can't say within [LOOK_MS], or the id isn't one of that host's.
+     */
+    private suspend fun lookedAt(site: PublishedSite): Look? = withTimeoutOrNull(LOOK_MS) {
+        val deploy = site.pending.orEmpty()
         try {
-            netlify.call(HttpMethod.Get, "/deploys/$deploy").asObj()
+            when {
+                site.host == PublishHost.NETLIFY && NetlifyApi.DEPLOY_ID.matches(deploy) ->
+                    netlify.call(HttpMethod.Get, "/deploys/$deploy").asObj()?.let { Look(netlifyState(it.field("state")), it.field("error_message")) }
+                site.host == PublishHost.VERCEL && VercelApi.DEPLOYMENT_ID.matches(deploy) ->
+                    vercel.call(HttpMethod.Get, "/v13/deployments/$deploy").asObj()?.let(::vercelLook)
+                else -> null
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-            GONE.takeIf { e.isNotFound }
+            Look(PendingDeploy.FAILED).takeIf { e.isNotFound }
         }
     }
 
-    private fun pendingOf(state: String?): PendingDeploy = when (state) {
-        "ready" -> PendingDeploy.ONLINE
-        "error" -> PendingDeploy.FAILED
-        else -> PendingDeploy.PROCESSING
-    }
-
     /** What became of [site]'s [PublishedSite.pending] deploy; still processing when the host can't be asked now. */
-    suspend fun pendingDeploy(site: PublishedSite): PendingDeploy {
-        val deploy = site.pending?.takeIf { site.host == PublishHost.NETLIFY && NetlifyApi.DEPLOY_ID.matches(it) } ?: return PendingDeploy.PROCESSING
-        return pendingOf(lookedAt(deploy)?.field("state"))
-    }
+    suspend fun pendingDeploy(site: PublishedSite): PendingDeploy = lookedAt(site)?.state ?: PendingDeploy.PROCESSING
 
     /**
      * Deploys every file under [folder] to [site] on [host]: a new site when [update] is false (its name is
@@ -148,10 +186,7 @@ class SitePublisher(
                 )
                 PublishedSite(host, site, d.url)
             }
-            PublishHost.VERCEL -> {
-                vercelDeployFolder(vercel, site, production = true, redeploy = null, folder = files, framework = "static") { there -> onSite(PublishedSite(host, site, null), there) }
-                PublishedSite(host, site, vercelProductionUrl(site))
-            }
+            PublishHost.VERCEL -> toVercel(files, site, onSite)
         }
     }
 
@@ -201,11 +236,10 @@ class SitePublisher(
     }
 
     companion object {
-        /** Netlify has a page this small online within seconds; past half a minute it's left as not finished. */
+        /** Netlify and Vercel have a page this small online within seconds; past half a minute it's left as not finished. */
         private const val LOOK_EVERY_MS = 2_000L
         internal const val LOOKS = 15
         private const val LOOK_MS = 10_000L
-        private val GONE = JsonObject(mapOf("state" to JsonPrimitive("error")))
 
         private val VERCEL_PROJECT = Regex("^[a-z0-9][a-z0-9-]{0,99}$")
         private val random = SecureRandom()

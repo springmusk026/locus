@@ -696,6 +696,24 @@ class ChatScreenshots : ScreenshotTest() {
         Chat(Fx.state(listOf(ChatItem.User("u1", "Resume mis notas")), title = "Notas", run = RunState(error = text.english, failure = failure)))
     }
 
+    /** llama.cpp ran out of memory loading the chat's model: the reason and Switch model the first time. */
+    @Test
+    fun errorModelOutOfMemory() = snap("chat-error-model-out-of-memory") { Chat(modelOutOfMemoryState()) }
+
+    /** The same in Arabic, right to left. */
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+ar")
+    fun errorModelOutOfMemoryArabic() = snap("chat-error-model-out-of-memory-ar") { Chat(modelOutOfMemoryState()) }
+
+    private fun modelOutOfMemoryState(): ChatUiState {
+        val text = dev.locus.core.llm.LlmErrorText(dev.locus.core.llm.LlmErrorText.Kind.MODEL_OUT_OF_MEMORY, listOf("Qwen3.5 4B", "8"))
+        val failure = RunFailure(
+            provider = "On this phone", model = "gguf:qwen", httpStatus = null, errorCode = null, requestId = null, responseId = null,
+            at = Fx.T0, rawBody = "ggml_aligned_malloc: failed to allocate 2048.00 MB", kind = LlmFailure.OTHER, text = text,
+        )
+        return Fx.state(listOf(ChatItem.User("u1", "Summarise my notes")), title = "Notes", run = RunState(error = text.english, failure = failure))
+    }
+
     /** A Qwen-style model answering twice with only its reasoning (#494): both thoughts, the failure, Try again. */
     @Test
     fun errorReasoningOnly() = snap("chat-error-reasoning-only") {

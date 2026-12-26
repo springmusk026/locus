@@ -170,6 +170,7 @@ internal fun rewindFileLine(resources: Resources, file: RewindFile): String = re
         RewindFile.State.CHANGED_SINCE -> R.string.chat_rewind_file_changed_since
         RewindFile.State.GONE -> R.string.chat_rewind_file_gone
         RewindFile.State.BLOCKED -> R.string.chat_rewind_file_blocked
+        RewindFile.State.FOLDER_GONE -> R.string.chat_rewind_file_folder_gone
         RewindFile.State.RESTORE -> when (file.kind) {
             TrackedChange.Kind.CREATED -> R.string.chat_rewind_file_created
             TrackedChange.Kind.DELETED -> R.string.chat_rewind_file_deleted
@@ -197,6 +198,9 @@ internal fun rewindEffectLines(
         resources.getQuantityString(res, of.size, of.size) to of.map { if (it.tool == Rewind.RAN_ANYWAY || it.label != it.tool) it.label else it.tool }.distinct()
     }
 
+/** The states under "Can't be put back". */
+private val CANT_GO_BACK = setOf(RewindFile.State.GONE, RewindFile.State.BLOCKED, RewindFile.State.FOLDER_GONE)
+
 /** Effects listed by name under their line before "and 3 more". */
 private const val EFFECTS_SHOWN = 4
 
@@ -209,7 +213,7 @@ internal fun RewindSheet(preview: RewindPreview, onConfirm: () -> Unit, onDismis
     val resources = LocalResources.current
     val restore = preview.files.filter { it.state == RewindFile.State.RESTORE }
     val changedSince = preview.files.filter { it.state == RewindFile.State.CHANGED_SINCE }
-    val gone = preview.files.filter { it.state == RewindFile.State.GONE || it.state == RewindFile.State.BLOCKED }
+    val gone = preview.files.filter { it.state in CANT_GO_BACK }
     LocusSheet(
         title = stringResource(R.string.chat_rewind_title),
         action = stringResource(R.string.chat_rewind_action),

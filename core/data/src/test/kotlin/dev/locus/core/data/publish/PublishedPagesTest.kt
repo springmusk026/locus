@@ -212,6 +212,29 @@ class PublishedPagesTest {
     }
 
     @Test
+    fun `a Vercel page still building is listed with its address, and finished once it's online`() = runBlocking<Unit> {
+        val pages = store()
+        var state = "BUILDING"
+        val app = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val vercel = HttpClient(
+            MockEngine { req ->
+                val body = if (req.url.encodedPath.endsWith("/domains")) """{"domains":[{"name":"locus-x.vercel.app"}]}""" else """{"id":"dpl_1","readyState":"$state"}"""
+                respond(body, HttpStatusCode.OK, headersOf("Content-Type", "application/json"))
+            },
+        )
+        val service = PublishService(SitePublisher(vercel, SecretResolver { "vtok" }, pause = {}), pages, File(dir, "work"), flowOf(setOf("integration-vercel")), { emptyList() }, app)
+        val folder = service.newSiteFolder().apply { File(this, "index.html").writeText("<p>hi</p>") }
+        val page = service.publish(PublishHost.VERCEL, folder, "Fix tests", PublishedPage.Kind.CHAT, "chat:c1", null)
+        assertEquals(Triple(true, "dpl_1", "https://locus-x.vercel.app"), Triple(page.unfinished, page.pending, page.url))
+        service.checkPending()
+        assertTrue(pages.pages.value.single().unfinished)
+        state = "READY"
+        service.checkPending()
+        assertEquals(page.copy(unfinished = false, pending = null), pages.pages.value.single())
+        app.cancel()
+    }
+
+    @Test
     fun `a Vercel page is listed before the request that may make its project, and goes when Vercel refuses`() = runBlocking<Unit> {
         val pages = store()
         var status = HttpStatusCode.Forbidden

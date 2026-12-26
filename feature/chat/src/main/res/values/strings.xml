@@ -70,6 +70,9 @@
     <string name="chat_error_imported_model_deleted">This imported model was deleted. Pick another model for this chat.</string>
     <string name="chat_error_model_being_deleted">This model is being deleted. Pick another model for this chat.</string>
     <string name="chat_error_model_too_large">%1$s needs about %2$s GB of memory and this phone has %3$s GB. Android would stop Locus while loading it. Pick a smaller model or quantisation.</string>
+    <string name="chat_error_model_out_of_memory">Not enough memory to load %1$s with %2$sK of context. Close other apps, use a smaller quantisation, or pick another model.</string>
+    <string name="chat_error_model_arch_unsupported">Locus\'s llama.cpp can\'t run %1$s (architecture “%2$s”). Pick another model for this chat.</string>
+    <string name="chat_error_model_file_damaged">%1$s looks damaged and couldn\'t be loaded. Delete it in Settings → Models and import it again.</string>
     <string name="chat_error_overflow">This task no longer fits in %1$s\'s context window.</string>
     <string name="chat_error_overflow_after_summary">This task no longer fits in %1$s\'s context window, even after summarising the earlier messages.</string>
     <string name="chat_error_overflow_next">Start a new chat for the rest (the agent there can read this one with chat_history_read), or switch to a model with a larger window.</string>
@@ -307,6 +310,8 @@
     <string name="chat_changes_cannot_undo_untracked">Locus no longer tracks this change, so it can\'t be undone.</string>
     <string name="chat_changes_cannot_undo_nothing_left">There\'s nothing left to undo here.</string>
     <string name="chat_changes_cannot_undo_unreadable">What\'s at this path now can\'t be read, or the path is a link now. Locus leaves it as it is.</string>
+    <string name="chat_changes_cannot_undo_folder_gone">This was in the connected folder “%1$s”, which isn\'t connected now. Connect the same folder in Workspace again, under the same name, then undo.</string>
+    <string name="chat_changes_cannot_undo_folder_taken">This was in a connected folder called “%1$s”. The folder under that name now may be a different one, so this can\'t be undone.</string>
     <string name="chat_changes_undo_failed">The undo didn\'t run, so nothing was put back. Try again.</string>
     <plurals name="chat_changes_undo_left">
         <item quantity="one">%1$d change couldn\'t be undone and still stands.</item>
@@ -1642,6 +1647,7 @@
     <string name="chat_rewind_file_changed_since">Changed since: left as it is</string>
     <string name="chat_rewind_file_gone">Earlier version no longer in the trash</string>
     <string name="chat_rewind_file_blocked">Can\'t be read, or is a link now: left as it is</string>
+    <string name="chat_rewind_file_folder_gone">Its folder isn\'t connected now: left as it is</string>
     <string name="chat_rewind_trash_note">What\'s there now moves to the workspace trash first, so nothing is lost.</string>
     <string name="chat_rewind_changed_since_title">Changed outside Locus since</string>
     <string name="chat_rewind_gone_title">Can\'t be put back</string>
