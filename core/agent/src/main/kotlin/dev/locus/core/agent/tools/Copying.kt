@@ -20,15 +20,21 @@ internal data class TransferEnd(val t: ConnectedFiles.Target?, val file: File?) 
  * [keptNames]: the names come from a kept copy, so the storage had them once: they aren't checked before use.
  */
 internal class Made(val keptNames: Boolean = false) {
-    private val items = LinkedHashSet<TransferEnd>()
+    private val items = LinkedHashMap<TransferEnd, Survey.Item?>()
 
     operator fun plusAssign(end: TransferEnd) {
-        items += end
+        items.getOrPut(end) { null }
     }
 
     operator fun contains(end: TransferEnd) = end in items
 
-    fun newestFirst(): List<TransferEnd> = items.toList().asReversed()
+    /** Notes the file at [end] as the copy left it. */
+    fun left(end: TransferEnd, item: Survey.Item?) {
+        items[end] = item
+    }
+
+    /** Runs [drop] on everything made, newest first, with files as the copy left them (null: not known). */
+    fun undo(drop: (TransferEnd, Survey.Item?) -> Unit) = items.entries.toList().asReversed().forEach { (end, item) -> runCatching { drop(end, item) } }
 }
 
 /** What a copy may still hold: a folder's trash copy, and what the agent copies to or from a connected folder. */
@@ -97,13 +103,9 @@ internal class Copying(private val ws: Workspace, private val c: ConnectedFiles?
     /** Whether this copy made what is at [end]. */
     fun made(end: TransferEnd) = end in made
 
-    /** Removes what this copy made, as far as that works: a folder stays when something else is in it by now. */
-    fun clear() {
-        for (end in made.newestFirst()) {
-            runCatching {
-                if (end.t != null) c!!.dropMade(end.t) else end.file!!.takeIf { ws.isPlain(it.parentFile) }?.delete()
-            }
-        }
+    /** Removes what this copy made, as far as that works: a folder stays when something else is in it by now, a file when something changed it. */
+    fun clear() = made.undo { end, left ->
+        if (end.t != null) c!!.dropMade(end.t, left) else ws.dropFile(end.file!!, left)
     }
 
     private fun kindOf(end: TransferEnd): Kind {
@@ -165,14 +167,19 @@ internal class Copying(private val ws: Workspace, private val c: ConnectedFiles?
             // It can fail between making the file and writing to it: what is there, empty, is this copy's.
             if (ws.isPlain(file) && file.isFile && file.length() == 0L) made += to
             throw e
+        } finally {
+            if (to in made) made.left(to, Survey.item(file))
         }
     }
 
-    private fun opened(end: TransferEnd): InputStream = when {
-        end.t != null -> c!!.open(end.t)
-        ws.contains(end.file!!) -> ws.open(end.file)
-        else -> Files.newInputStream(end.file.toPath(), LinkOption.NOFOLLOW_LINKS)
-    }
+    private fun opened(end: TransferEnd): InputStream = SourceStream(
+        ws.shown(end),
+        when {
+            end.t != null -> c!!.open(end.t)
+            ws.contains(end.file!!) -> ws.open(end.file)
+            else -> Files.newInputStream(end.file.toPath(), LinkOption.NOFOLLOW_LINKS)
+        },
+    )
 
     /** Keeps the executable bit (scripts in a repository); a failure only loses the mode. */
     private fun copyMode(from: File, to: File) {
@@ -191,6 +198,26 @@ internal class Copying(private val ws: Workspace, private val c: ConnectedFiles?
         // Its target as text: nothing it leads to is read.
         Files.createSymbolicLink(to.file.toPath(), Files.readSymbolicLink(link.toPath()))
         made += to
+        made.left(to, Survey.item(to.file))
+    }
+}
+
+/** Deletes [file], which a copy made and left as [left], unless it changed since; a folder only goes when it's empty. */
+private fun Workspace.dropFile(file: File, left: Survey.Item?) {
+    val now = Survey.item(file) ?: return
+    if ((now.isDirectory || now == left) && isPlain(file.parentFile)) file.delete()
+}
+
+/** What is read from the file shown as [name]: its errors name it, or they'd read as the destination's. */
+private class SourceStream(private val name: String, input: InputStream) : FilterInputStream(input) {
+    override fun read(): Int = reading { super.read() }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int = reading { super.read(b, off, len) }
+
+    private inline fun reading(block: () -> Int): Int = try {
+        block()
+    } catch (e: IOException) {
+        throw ToolException("Couldn't read '$name': ${e.message ?: "the read failed"}.").apply { initCause(e) }
     }
 }
 

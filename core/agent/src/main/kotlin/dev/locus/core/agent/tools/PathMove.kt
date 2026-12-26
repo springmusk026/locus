@@ -23,18 +23,26 @@ internal class PathMove(private val ws: Workspace, private val c: ConnectedFiles
         val isFile = if (from.t != null) !c!!.existing(from.t).isDirectory else from.file!!.isFile && !FileTrees.isLink(from.file)
         val to = TransferEnd(asked.toT, if (asked.toT == null) ws.resolve(asked.to) else null)
         requireApart(from, to, asked)
+        requireNoOverlap(c, from.t, to.t)
         val target = to.t?.path ?: ws.relative(to.file!!)
         val occupied = transfers.exists(to)
         if (occupied && !asked.overwrite) throw ToolException("'$target' already exists. Set overwrite to true to replace it.")
         val fromStored = transfers.stored(from)
+        val seen = surveyed(from, to)
         val replaced = if (occupied) transfers.trash(to, TrashEntry.Reason.MOVED_OVER) else null
-        val moved = move(Move(from, to, isFile, replaced, asked.from, target), changes)
+        val moved = move(Move(from, to, isFile, replaced, asked.from, target, seen), changes)
         if (moved.kept != null) changes += touchedBy(moved, moved.kept, fromStored, to, replaced)
         val note = if (moved.renamedFrom(to)) " The storage app gave it that name instead of '${to.t!!.name}'." else moved.leftOut
         return ToolResult("Moved ${asked.from} → ${moved.at?.path ?: target}.$note")
     }
 
-    private class Move(val from: TransferEnd, val to: TransferEnd, val isFile: Boolean, val replaced: TrashEntry?, val fromShown: String, val target: String)
+    /** [from] now, unless a rename will do. Looked at before the destination makes way: a folder that can't be copied whole is refused with nothing touched. */
+    private fun surveyed(from: TransferEnd, to: TransferEnd): Survey? {
+        val onDisk = from.t == null && to.t == null
+        return if (onDisk || sameFolderAndParent(from.t, to.t)) null else transfers.survey(from)
+    }
+
+    private class Move(val from: TransferEnd, val to: TransferEnd, val isFile: Boolean, val replaced: TrashEntry?, val fromShown: String, val target: String, val seen: Survey?)
 
     /** How a move went: the copy undo puts back for a file (null for a folder or a link), where the item is in a connected folder, and what a copy left out. */
     private class Moved(val kept: TrashEntry?, val at: ConnectedFiles.Target?, val leftOut: String = "") {
@@ -56,26 +64,34 @@ internal class PathMove(private val ws: Workspace, private val c: ConnectedFiles
         fromT?.let { c!!.requireWritable(it); if (it.segments.isEmpty()) throw ToolException("A connected folder itself can't be moved.") }
     }
 
+    private fun nested(from: TransferEnd, to: TransferEnd, asked: MoveAsked): String? = when {
+        intoItself(from, to) -> "Cannot move a folder into itself."
+        intoItself(to, from) -> "'${asked.from}' is inside '${asked.to}', so it can't replace it. Move it somewhere else first."
+        else -> null
+    }
+
     private fun requireApart(from: TransferEnd, to: TransferEnd, asked: MoveAsked) {
         val problem = when {
             from.file == null -> null
             from.file == ws.resolve(".") -> "The workspace root cannot be moved."
             to.t != null && FileTrees.isLink(from.file) -> "'${asked.from}' is a link, which a connected folder can't hold. Copy what it leads to with copy_path instead."
+            to.t != null && isSpecial(from.file) -> "'${asked.from}' is a socket or pipe, which a connected folder can't hold."
             to.file != null && runCatching { from.file.canonicalFile == to.file }.getOrDefault(false) -> "'${asked.from}' and '${asked.to}' are the same item."
             else -> null
-        }
+        } ?: nested(from, to, asked)
         if (problem != null) throw ToolException(problem)
-        if (intoItself(from, to)) throw ToolException("Cannot move a folder into itself.")
     }
 
     private fun move(m: Move, changes: MutableList<Touched>): Moved {
         val renamed = transfers.attempt(m.to, m.replaced, changes, isFolder = !m.isFile) { rename(m, changes) }
         if (renamed != null) return renamed
-        val copying = transfers.copying(m.from, m.to)
-        transfers.attempt(m.to, m.replaced, changes, isFolder = !m.isFile, copying) { transfers.copy(copying, m.from, m.to) }
+        val (copying, seen) = transfers.attempt(m.to, m.replaced, changes, isFolder = !m.isFile) {
+            transfers.copying(m.from, m.to) to (m.seen ?: transfers.survey(m.from))
+        }
+        transfers.attempt(m.to, m.replaced, changes, isFolder = !m.isFile, copying) { copying.copy(m.from, m.to) }
         // The source goes to the trash: the copy kept there is what undo puts back.
         val trashed = try {
-            transfers.trash(m.from, TrashEntry.Reason.MOVED_AWAY)
+            transfers.trash(m.from, TrashEntry.Reason.MOVED_AWAY, seen)
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
             changes += Touched(transfers.stored(m.to), existedBefore = m.replaced != null, beforeTrashId = m.replaced?.id, isDirectory = !m.isFile)
             throw ToolException("'${m.fromShown}' was copied to '${m.target}', but the original couldn't be removed: ${e.message ?: "the delete failed"}").apply { initCause(e) }
@@ -106,7 +122,7 @@ internal class PathMove(private val ws: Workspace, private val c: ConnectedFiles
         return try {
             Moved(kept, c!!.rename(from, to.name))
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-            val source = runCatching { c!!.stat(from, fresh = true) }
+            val source = runCatching { c!!.stat(from, fresh = true, all = true) }
             val gone = source.isSuccess && source.getOrNull() == null
             // Some storage apps report an error for a rename they made.
             if (gone && runCatching { c!!.stat(to, fresh = true) }.getOrNull() != null) return Moved(kept, to)
@@ -120,14 +136,22 @@ internal class PathMove(private val ws: Workspace, private val c: ConnectedFiles
 
 /** What moves and copies share: their ends, and putting things right when one fails. */
 internal class Transfers(private val ws: Workspace, private val c: ConnectedFiles?) {
-    fun exists(end: TransferEnd) = end.t?.let { c!!.stat(it, fresh = true) != null } ?: FileTrees.exists(end.file!!)
+    fun exists(end: TransferEnd) = end.t?.let { c!!.stat(it, fresh = true, all = true) != null } ?: FileTrees.exists(end.file!!)
 
     fun stored(end: TransferEnd) = end.t?.path ?: ws.stored(end.file!!)
 
-    fun trash(end: TransferEnd, reason: TrashEntry.Reason): TrashEntry = end.t?.let { c!!.trash(it, reason) } ?: ws.trash(end.file!!, reason)
+    /** Moves [end] to the trash; refused when it isn't as [seen] any more, so a copy made of it would miss something. */
+    fun trash(end: TransferEnd, reason: TrashEntry.Reason, seen: Survey? = null): TrashEntry {
+        if (end.t != null) return c!!.trash(end.t, reason, seen)
+        seen?.requireSame(Survey.of(end.file!!), stored(end))
+        return ws.trash(end.file!!, reason)
+    }
+
+    fun survey(end: TransferEnd): Survey = end.t?.let { c!!.survey(it) } ?: Survey.of(end.file!!)
 
     /** A copy from [from] to [to], with the limits of copies that touch a connected folder. */
     fun copying(from: TransferEnd, to: TransferEnd): Copying {
+        if (from.file != null && isSpecial(from.file)) throw ToolException("'${stored(from)}' is a socket or pipe, which holds nothing to copy.")
         val isFolder = from.t?.let { c!!.existing(it).isDirectory } ?: from.file!!.isDirectory
         val limits = when {
             to.t != null -> CopyLimits(perFile = ConnectedFiles.MAX_FILE_BYTES)
@@ -135,12 +159,6 @@ internal class Transfers(private val ws: Workspace, private val c: ConnectedFile
             else -> null
         }
         return Copying(ws, c, limits)
-    }
-
-    /** Runs [copying], after a connected folder it reads was found to list only names it can tell apart. */
-    fun copy(copying: Copying, from: TransferEnd, to: TransferEnd) {
-        if (from.t != null && c!!.existing(from.t).isDirectory) c.requirePlainNames(from.t)
-        copying.copy(from, to)
     }
 
     /**
@@ -151,9 +169,9 @@ internal class Transfers(private val ws: Workspace, private val c: ConnectedFile
         block()
     } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
         copying?.clear()
-        val empty = runCatching { !exists(to) }.getOrDefault(false)
-        val partly = !empty && copying?.made(to) == true
+        val partly = runCatching { exists(to) }.getOrDefault(true) && copying?.made(to) == true
         val back = replaced == null || runCatching { putBack(replaced, to) }.isSuccess
+        val empty = runCatching { !exists(to) }.getOrDefault(false)
         if (back && !partly) throw e
         changes += Touched(stored(to), replaced != null, replaced?.id, isDirectory = replaced?.isDirectory ?: isFolder, left = LeftState.Absent.takeIf { empty })
         val left = if (partly) " Part of it is at '${stored(to)}' now." else ""
@@ -170,6 +188,19 @@ internal class Transfers(private val ws: Workspace, private val c: ConnectedFile
 internal fun requireConnectedDestination(c: ConnectedFiles?, toT: ConnectedFiles.Target?) {
     toT?.let { c!!.requireWritable(it); if (it.segments.isEmpty()) throw ToolException("'${it.path}' is the connected folder itself.") }
 }
+
+/** Refuses two connected folders where one may be inside the other: the same item then has two paths, which can't be told apart by name. */
+internal fun requireNoOverlap(c: ConnectedFiles?, from: ConnectedFiles.Target?, to: ConnectedFiles.Target?) {
+    if (from != null && to != null && c!!.overlap(from.folder, to.folder)) {
+        throw ToolException(
+            "The connected folders '${from.folder.name}' and '${to.folder.name}' may be one inside the other, so Locus can't tell their items apart. " +
+                "Give both paths in the outer one, or ask the user to do this in their Files app.",
+        )
+    }
+}
+
+/** A socket, a pipe or the like: neither a file, a folder nor a link. */
+internal fun isSpecial(file: File): Boolean = FileTrees.exists(file) && !FileTrees.isLink(file) && !file.isFile && !file.isDirectory
 
 /** Whether [to] is [from] or inside it. */
 internal fun intoItself(from: TransferEnd, to: TransferEnd): Boolean = when {

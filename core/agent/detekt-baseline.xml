@@ -740,7 +740,6 @@
     <ID>ThrowsCount:Cloudflare.kt:CloudflareDnsSet$override suspend fun execute: ToolResult</ID>
     <ID>ThrowsCount:Cloudflare.kt:CloudflarePagesDeploy$override suspend fun execute: ToolResult</ID>
     <ID>ThrowsCount:CloudflareStatic.kt:CloudflareDeployStatic.Companion$internal suspend fun deploy: Deployed</ID>
-    <ID>ThrowsCount:ConnectedFiles.kt:ConnectedFiles$fun trash: TrashEntry</ID>
     <ID>ThrowsCount:ConnectedFoldersTest.kt:ConnectedFoldersTest.FakeTree$private fun at: File</ID>
     <ID>ThrowsCount:ConnectorKeys.kt:ConnectorKeys$suspend fun resolve: String</ID>
     <ID>ThrowsCount:Email.kt:EmailConfig$private fun account: EmailAccount</ID>
@@ -797,7 +796,6 @@
     <ID>TooGenericExceptionCaught:AgentLoop.kt:AgentLoop.RunReview$e: Exception</ID>
     <ID>TooGenericExceptionCaught:AgentLoop.kt:AgentLoop.Serving$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ChatGptOAuth.kt:ChatGptTokens$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:ConnectedFiles.kt:ConnectedFiles$ex: Exception</ID>
     <ID>TooGenericExceptionCaught:EmailSetup.kt:EmailConnectionTest$e: Exception</ID>
     <ID>TooGenericExceptionCaught:HomeTools.kt:ConnectorCall$e: Exception</ID>
     <ID>TooGenericExceptionCaught:HomeTools.kt:ConnectorCreate$e: Exception</ID>

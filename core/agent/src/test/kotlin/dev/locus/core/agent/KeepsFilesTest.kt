@@ -9,7 +9,9 @@ import dev.locus.core.agent.tools.DocTree
 import dev.locus.core.agent.tools.DocTreeException
 import dev.locus.core.agent.tools.DocTreeException.Problem
 import dev.locus.core.agent.tools.FileChange
+import dev.locus.core.agent.tools.RestoreIncompleteException
 import dev.locus.core.agent.tools.TrashEntry
+import dev.locus.core.agent.tools.TrashStore
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.agent.tools.workspaceTools
 import dev.locus.core.model.ConnectedFolder
@@ -17,8 +19,12 @@ import dev.locus.core.model.FileTrees
 import dev.locus.core.model.JvmNoFollowOpener
 import dev.locus.core.model.NoFollowFiles
 import dev.locus.core.model.NoFollowOpener
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
@@ -50,6 +56,15 @@ class KeepsFilesTest {
         /** Changes what a folder lists. */
         var onList: ((File, List<DocEntry>) -> List<DocEntry>)? = null
 
+        /** What reading a file gives. */
+        var onOpen: ((File) -> InputStream)? = null
+
+        /** Why a listing isn't whole, when it isn't. */
+        var incomplete: String? = null
+
+        /** Whether this tree and another may be one inside the other. */
+        var overlaps = false
+
         /** Whether the last write was given as a stream from a file, not as bytes held in memory. */
         var streamed = false
 
@@ -59,7 +74,9 @@ class KeepsFilesTest {
         private fun entry(f: File) = DocEntry(f.name, f.isDirectory, if (f.isFile && sizes) f.length() else 0, f.lastModified())
         override fun root() = entry(vaultDir)
         override fun list(path: List<String>) = at(path).let { d -> d.listFiles().orEmpty().map(::entry).let { onList?.invoke(d, it) ?: it } }
-        override fun open(path: List<String>): InputStream = at(path).inputStream()
+        override fun listAll(path: List<String>) = incomplete?.let { throw DocTreeException(Problem.FAILED, it) } ?: list(path)
+        override fun mayHold(other: DocTree) = overlaps
+        override fun open(path: List<String>): InputStream = at(path).let { f -> onOpen?.invoke(f) ?: f.inputStream() }
         override fun write(path: List<String>, content: InputStream) {
             streamed = content !is java.io.ByteArrayInputStream
             at(path).let { f -> onWrite?.invoke(f, content.readBytes()) ?: f.outputStream().use { content.copyTo(it) } }
@@ -75,8 +92,9 @@ class KeepsFilesTest {
 
     private val storage = Storage()
     private val folder = ConnectedFolder("v1", "vault", "content://tree/vault")
+    private val second = ConnectedFolder("v2", "docs", "content://tree/docs")
     private val source = object : ConnectedFolderSource {
-        override fun folders() = listOf(folder)
+        override fun folders() = listOf(folder, second)
         override fun tree(folder: ConnectedFolder) = storage
     }
     private var now = 1_000_000L
@@ -531,12 +549,275 @@ class KeepsFilesTest {
             now += 60_000
             for (call in listOf("delete_path" to arrayOf("path" to "folders/vault/box"), "copy_path" to arrayOf("from" to "folders/vault/box", "to" to "out"), "move_path" to arrayOf("from" to "folders/vault/box", "to" to "out"))) {
                 val result = run(call.first, *call.second)
-                assertTrue(result.isError && "Nothing was changed" in result.content && "'folders/vault/box/in'" in result.content, result.content)
+                assertTrue(result.isError && "Locus can't be sure" in result.content && "'folders/vault/box/in'" in result.content, result.content)
             }
         }
         assertEquals("a" to "b", vault("box/a.md").readText() to vault("box/in/b.md").readText())
         assertFalse(file("out").exists())
         assertTrue(ws.trashEntries().isEmpty() && recorded.isEmpty())
+    }
+
+    private suspend fun moveOver(from: String, to: String): ToolResult = try {
+        withContext(ToolCallContext("chat", "call", 0, null, changeOwner = ChangeOwner("chat", "turn"))) {
+            tools["move_path"]!!.execute(JsonObject(mapOf("from" to JsonPrimitive(from), "to" to JsonPrimitive(to), "overwrite" to JsonPrimitive(true))))
+        }
+    } catch (e: ToolException) {
+        ToolResult.error(e.message.orEmpty())
+    }
+
+    @Test
+    fun `an item is never moved over a folder it is in`() = runTest {
+        for (root in listOf(vaultDir, ws.base)) File(root, "notes/notes").apply { mkdirs(); File(this, "a.md").writeText("a") }
+        for (path in listOf("folders/vault/notes", "notes")) {
+            for (inner in listOf("$path/notes", "$path/notes/a.md")) {
+                val result = moveOver(inner, path)
+                assertTrue(result.isError && "is inside '$path'" in result.content, result.content)
+                assertTrue("already exists" in run("copy_path", "from" to inner, "to" to path).content)
+            }
+        }
+        assertEquals("a" to "a", vault("notes/notes/a.md").readText() to file("notes/notes/a.md").readText())
+        assertTrue(ws.trashEntries().isEmpty() && recorded.isEmpty())
+    }
+
+    @Test
+    fun `a folder that can't be copied is refused before what it would replace goes`() = runTest {
+        box()
+        vault("out").mkdirs()
+        vault("out/keep.md").writeText("keep")
+        storage.onList = { dir, entries -> if (dir.name == "in") entries.flatMap { listOf(it, it) } else entries }
+        var deletes = 0
+        storage.onDelete = { deletes++ }
+        assertTrue("twice" in moveOver("folders/vault/box/in", "folders/vault/out").content)
+        assertEquals("keep" to 0, vault("out/keep.md").readText() to deletes)
+        assertTrue(ws.trashEntries().isEmpty())
+    }
+
+    @Test
+    fun `what a move replaced comes back when the source can't be read right after`() = runTest {
+        box()
+        vault("out").mkdirs()
+        vault("out/keep.md").writeText("keep")
+        var gone = false
+        storage.onDelete = { f -> f.deleteRecursively(); gone = true; now += 10_000 }
+        storage.onList = { dir, entries -> if (gone && dir.name == "box") { gone = false; throw DocTreeException(Problem.FAILED, "it stopped") } else entries }
+        val result = moveOver("folders/vault/box/in", "folders/vault/out")
+        assertTrue(result.isError && "it stopped" in result.content, result.content)
+        assertEquals("keep" to "b", vault("out/keep.md").readText() to vault("box/in/b.md").readText())
+        assertTrue(recorded.isEmpty() && ws.trashEntries().isEmpty())
+    }
+
+    @Test
+    fun `a pipe is neither copied nor moved by a copy, and what it would replace stays`() = runTest {
+        assertEquals(0, ProcessBuilder("mkfifo", file("pipe").path).start().waitFor())
+        file("old.md").writeText("old")
+        vault("old.md").writeText("old")
+        assertTrue("socket or pipe" in run("copy_path", "from" to "pipe", "to" to "copy").content)
+        assertFalse(FileTrees.exists(file("copy")))
+        ws.renamer = { _, _ -> false }
+        for (to in listOf("old.md", "folders/vault/old.md")) assertTrue("socket or pipe" in moveOver("pipe", to).content)
+        assertEquals("old" to "old", file("old.md").readText() to vault("old.md").readText())
+        assertTrue(FileTrees.exists(file("pipe")) && ws.trashEntries().isEmpty())
+    }
+
+    // ---- Storage apps that lose something without an error
+
+    @Test
+    fun `Restore keeps the copy when what the storage app shows isn't all of it`() = runTest {
+        for (sizes in listOf(true, false)) {
+            box()
+            run("delete_path", "path" to "folders/vault/box")
+            storage.sizes = sizes
+            storage.onWrite = { f, bytes -> f.writeBytes(if (f.name == "b.md") ByteArray(0) else bytes) }
+            val entry = ws.trashEntries().single()
+            val error = assertFailsWith<RestoreIncompleteException> { ws.restore(entry.id) }
+            assertTrue("couldn't confirm" in error.message.orEmpty() && "stays in the workspace trash" in error.message.orEmpty(), error.message)
+            assertEquals("a", vault("box/a.md").readText())
+            assertEquals("b", File(ws.trashPayload(entry.id)!!, "in/b.md").readText())
+            ws.emptyTrash()
+            storage.onWrite = null
+        }
+    }
+
+    @Test
+    fun `what a move put back is kept in the trash too when it isn't whole`() = runTest {
+        box()
+        site()
+        var writes = 0
+        storage.onWrite = { f, bytes ->
+            if (++writes == 1) throw DocTreeException(Problem.FAILED, "it stopped")
+            f.writeBytes(bytes.copyOf(bytes.size - 1))
+        }
+        val error = replaceBox()
+        assertTrue("workspace trash" in error, error)
+        assertEquals("b", File(ws.trashPayload(recorded.single().beforeTrashId!!)!!, "in/b.md").readText())
+    }
+
+    @Test
+    fun `nothing is deleted or overwritten after a read that ended early`() = runTest {
+        vault("a.md").writeText("all of it")
+        run("read_file", "path" to "folders/vault/a.md")
+        for (sizes in listOf(true, false)) {
+            storage.sizes = sizes
+            for (call in listOf(listOf("delete_path"), listOf("write_file"))) {
+                var opened = 0
+                storage.onOpen = { f -> if (++opened == 1) f.readBytes().copyOf(3).inputStream() else f.inputStream() }
+                val result = if (call[0] == "delete_path") run("delete_path", "path" to "folders/vault/a.md") else ws.connected!!.runCatching { backup(target("folders/vault/a.md")!!, TrashEntry.Reason.OVERWRITTEN) }.exceptionOrNull().let { ToolResult.error(it?.message.orEmpty()) }
+                assertTrue(result.isError && "couldn't read all" in result.content, result.content)
+                assertEquals("all of it", vault("a.md").readText())
+                assertTrue(ws.trashEntries().isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun `sizes are compared without reading a file again`() = runTest {
+        vault("film.mp4").writeBytes(large)
+        var opened = 0
+        storage.onOpen = { f -> opened++; f.inputStream() }
+        assertFalse(run("delete_path", "path" to "folders/vault/film.mp4").isError)
+        ws.restore(ws.trashEntries().single().id)
+        assertEquals(1, opened)
+        assertContentEquals(large, vault("film.mp4").readBytes())
+    }
+
+    // ---- Other apps that write meanwhile
+
+    @Test
+    fun `a folder that changes while it is copied isn't deleted`() = runTest {
+        val changes = listOf<() -> Unit>(
+            { vault("box/in/new.md").writeText("new") },
+            { vault("box/a.md").apply { writeText("z"); setLastModified(5_000_000) } },
+            { vault("box/in/sub").mkdirs() },
+        )
+        for (change in changes) {
+            vaultDir.listFiles()!!.forEach { it.deleteRecursively() }
+            box()
+            var changed = false
+            storage.onOpen = { f -> f.readBytes().inputStream().also { if (!changed) { changed = true; change() } } }
+            val result = run("delete_path", "path" to "folders/vault/box")
+            assertTrue(result.isError && "changed while it was copied" in result.content, result.content)
+            assertTrue(vault("box/in/b.md").exists() && ws.trashEntries().isEmpty())
+        }
+    }
+
+    @Test
+    fun `a file added after a move copied the folder keeps the original`() = runTest {
+        box()
+        var opened = 0
+        storage.onOpen = { f -> f.readBytes().inputStream().also { if (++opened == 2) vault("box/late.md").writeText("late") } }
+        val result = run("move_path", "from" to "folders/vault/box", "to" to "box")
+        assertTrue(result.isError && "was copied to 'box'" in result.content && "changed while it was copied" in result.content, result.content)
+        assertEquals("late" to "b", vault("box/late.md").readText() to file("box/in/b.md").readText())
+        assertEquals(listOf("box" to false), recorded.map { it.path to it.existedBefore })
+        assertTrue(ws.trashEntries().isEmpty())
+    }
+
+    @Test
+    fun `clearing a failed copy leaves a file another app changed since`() = runTest {
+        site()
+        var writes = 0
+        storage.onWrite = { f, bytes ->
+            f.writeBytes(bytes)
+            if (++writes == 2) { vault("site/a.md").writeText("edited by them"); throw DocTreeException(Problem.FAILED, "it stopped") }
+        }
+        val result = run("copy_path", "from" to "site", "to" to "folders/vault/site")
+        assertTrue(result.isError && "Part of it is at 'folders/vault/site'" in result.content, result.content)
+        assertEquals("edited by them", vault("site/a.md").readText())
+        assertFalse(vault("site/in").exists())
+    }
+
+    @Test
+    fun `a move stopped half-way through records what it did`() = runBlocking {
+        vault("a.md").writeText("a")
+        val writing = java.util.concurrent.CountDownLatch(1)
+        val stopped = java.util.concurrent.CountDownLatch(1)
+        storage.onOpen = { f -> writing.countDown(); stopped.await(); f.inputStream() }
+        // Like the app's own, this recorder waits for a database.
+        val slow = ToolRegistry(workspaceTools(ws, changes = ChangeRecorder { yield(); recorded += it }))
+        val job = launch(Dispatchers.Default + ToolCallContext("chat", "call", 0, null, changeOwner = ChangeOwner("chat", "turn"))) {
+            slow["move_path"]!!.execute(JsonObject(mapOf("from" to JsonPrimitive("folders/vault/a.md"), "to" to JsonPrimitive("a.md"))))
+        }
+        writing.await()
+        job.cancel()
+        stopped.countDown()
+        job.join()
+        assertEquals("a", file("a.md").readText())
+        assertEquals(listOf("folders/vault/a.md", "a.md"), recorded.map { it.path })
+    }
+
+    // ---- Creates that fail after making the item
+
+    @Test
+    fun `an empty item a failed create left is cleared, and anything else is named`() = runTest {
+        storage.onCreate = { dir, name -> File(dir, name).run { if (extension == "md") createNewFile() else mkdir() }; throw DocTreeException(Problem.FAILED, "it stopped") }
+        assertTrue(run("write_file", "path" to "folders/vault/a.md", "content" to "x").isError)
+        assertTrue(run("make_directory", "path" to "folders/vault/dir").isError)
+        assertEquals(emptyList(), vaultDir.list().orEmpty().toList())
+
+        storage.onCreate = { dir, name -> File(dir, name).writeText("theirs"); throw DocTreeException(Problem.FAILED, "it stopped") }
+        val result = run("write_file", "path" to "folders/vault/a.md", "content" to "x")
+        assertTrue("Something is at 'folders/vault/a.md'" in result.content, result.content)
+        assertEquals("theirs", vault("a.md").readText())
+    }
+
+    @Test
+    fun `a file missing from an incomplete listing isn't taken for one a failed create left`() = runTest {
+        vault("a.md").createNewFile()
+        storage.incomplete = "it is still loading"
+        storage.onList = { _, entries -> entries.filter { it.name != "a.md" } }
+        storage.onCreate = { _, _ ->
+            storage.incomplete = null
+            storage.onList = null
+            throw DocTreeException(Problem.REJECTED, "it exists")
+        }
+        val result = run("write_file", "path" to "folders/vault/a.md", "content" to "x")
+        assertTrue(result.isError && "Something is at 'folders/vault/a.md'" in result.content, result.content)
+        assertTrue(vault("a.md").exists())
+    }
+
+    // ---- Listings that aren't whole, folders in one another, and errors that name the right file
+
+    @Test
+    fun `an incomplete listing can be read, but nothing is deleted, moved or copied from it`() = runTest {
+        box()
+        storage.incomplete = "it is still loading"
+        assertTrue("a.md" in run("list_files", "path" to "folders/vault/box").content)
+        for (call in listOf("delete_path" to arrayOf("path" to "folders/vault/box"), "copy_path" to arrayOf("from" to "folders/vault/box", "to" to "out"), "move_path" to arrayOf("from" to "folders/vault/box", "to" to "out"))) {
+            val result = run(call.first, *call.second)
+            assertTrue(result.isError && "still loading" in result.content, result.content)
+        }
+        assertEquals("b", vault("box/in/b.md").readText())
+        assertTrue(ws.trashEntries().isEmpty() && !file("out").exists())
+    }
+
+    @Test
+    fun `connected folders that may be one inside the other aren't moved or copied between`() = runTest {
+        box()
+        storage.overlaps = true
+        for (result in listOf(moveOver("folders/vault/box/in", "folders/docs/box"), run("copy_path", "from" to "folders/vault/box/in", "to" to "folders/docs/new"))) {
+            assertTrue(result.isError && "one inside the other" in result.content, result.content)
+        }
+        assertEquals("b", vault("box/in/b.md").readText())
+        assertFalse(run("copy_path", "from" to "folders/vault/box/in", "to" to "folders/vault/new").isError)
+    }
+
+    @Test
+    fun `an error reading the source names the source`() = runTest {
+        vault("a.md").writeText("a")
+        storage.onOpen = { object : InputStream() { override fun read() = throw IOException("the card was pulled out") } }
+        for (to in listOf("copy.md", "folders/vault/copy.md")) {
+            val result = run("copy_path", "from" to "folders/vault/a.md", "to" to to)
+            assertTrue("Couldn't read 'folders/vault/a.md': the card was pulled out" in result.content, result.content)
+        }
+    }
+
+    @Test
+    fun `moving by a copy leaves a file named like its temporary one`() {
+        file("a.md").writeText("a")
+        file("b.md.partial").writeText("mine")
+        TrashStore.move(file("a.md"), file("b.md")) { _, _ -> false }
+        assertEquals("a" to "mine", file("b.md").readText() to file("b.md.partial").readText())
+        assertEquals(setOf("b.md", "b.md.partial"), ws.base.list().orEmpty().filter { "b.md" in it }.toSet())
     }
 
     // ---- Listings

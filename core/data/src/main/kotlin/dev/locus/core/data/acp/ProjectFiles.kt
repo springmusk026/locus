@@ -9,6 +9,7 @@ import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.model.BoundedRead
 import dev.locus.core.model.NoFollowFiles
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -58,7 +59,8 @@ class ProjectFiles(
         }
         // A write that failed for good is recorded too, so the user can undo it.
         val c = written.change
-        if (c != null) recorder.record(FileChange(ChangeOwner(chatId, turnKey), callId, TOOL_NAME, c.path, c.existedBefore, c.beforeTrashId, left = c.left))
+        // Also when the agent was stopped meanwhile: the file has changed.
+        if (c != null) withContext(NonCancellable) { recorder.record(FileChange(ChangeOwner(chatId, turnKey), callId, TOOL_NAME, c.path, c.existedBefore, c.beforeTrashId, left = c.left)) }
         written.failure?.let { throw failed(it) }
         Unit
     }

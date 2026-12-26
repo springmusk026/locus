@@ -41,8 +41,28 @@ class SafDocTree(
 
     override fun root(): DocEntry = top { guard { query(docUri(rootId))?.entry ?: throw DocTreeException(Problem.GONE, "the folder is gone") } }
 
-    override fun list(path: List<String>): List<DocEntry> =
-        if (path.isEmpty()) top { guard { children(rootId).map { it.entry } } } else guard { children(idOf(path, directory = true)).map { it.entry } }
+    override fun list(path: List<String>): List<DocEntry> = entries(path, all = false)
+
+    override fun listAll(path: List<String>): List<DocEntry> = entries(path, all = true)
+
+    private fun entries(path: List<String>, all: Boolean): List<DocEntry> =
+        if (path.isEmpty()) top { guard { children(rootId, all).map { it.entry } } } else guard { children(idOf(path, directory = true), all).map { it.entry } }
+
+    /** Document ids are only comparable within one provider; it answers for a document only when that is in the granted tree. */
+    override fun mayHold(other: DocTree): Boolean {
+        if (other !is SafDocTree || other.treeUri.authority != treeUri.authority) return false
+        return try {
+            other.rootId == rootId || resolver.query(docUri(other.rootId), PROJECTION, null, null, null)?.use { it.moveToFirst() } == true
+        } catch (_: SecurityException) {
+            false
+        } catch (_: DocTreeException) {
+            // No such folder any more: the move or copy itself says so.
+            false
+        } catch (@Suppress("TooGenericExceptionCaught", "SwallowedException") e: RuntimeException) {
+            // It didn't answer the question: treated as if one were in the other.
+            true
+        }
+    }
 
     /** At the tree's top, "not found" means the granted folder itself is gone. */
     private inline fun <T> top(block: () -> T): T = try {
@@ -116,7 +136,8 @@ class SafDocTree(
             val key = path.subList(0, i + 1).joinToString("/")
             val cached = ids[key]?.takeIf { now - it.first in 0 until ID_TTL_MS }?.second
             id = cached ?: run {
-                val child = children(id).firstOrNull { it.entry.name == path[i] }
+                // Missing only when a whole listing says so.
+                val child = (children(id).firstOrNull { it.entry.name == path[i] } ?: children(id, all = true).firstOrNull { it.entry.name == path[i] })
                     ?: throw DocTreeException(Problem.NOT_FOUND, "'${path.joinToString("/")}' isn't there")
                 if (i < path.lastIndex && !child.entry.isDirectory) throw DocTreeException(Problem.NOT_FOUND, "'$key' is a file, not a folder")
                 ids[key] = now to child.id
@@ -130,11 +151,24 @@ class SafDocTree(
         return id
     }
 
-    private fun children(parentId: String): List<Child> {
+    /** The folder's items; with [all], throws when the provider says that some are missing, or gives one without a name or an id. */
+    private fun children(parentId: String, all: Boolean = false): List<Child> {
         val uri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
         val cursor = resolver.query(uri, PROJECTION, null, null, null)
             ?: throw DocTreeException(Problem.GONE, "the storage app returned no listing")
-        return cursor.use { c -> buildList { while (c.moveToNext()) read(c)?.let(::add) } }
+        return cursor.use { c ->
+            val found = buildList { while (c.moveToNext()) read(c)?.let(::add) }
+            if (all) missing(c, found.size)?.let { throw DocTreeException(Problem.FAILED, it) }
+            found
+        }
+    }
+
+    /** Why [c], of which [found] items could be read, may not have all of its folder's items; null when it does. */
+    private fun missing(c: Cursor, found: Int): String? = when {
+        c.extras?.getBoolean(DocumentsContract.EXTRA_LOADING) == true -> "the storage app is still loading this folder; try again in a moment"
+        c.extras?.getString(DocumentsContract.EXTRA_ERROR) != null -> "the storage app couldn't list all of this folder (${c.extras.getString(DocumentsContract.EXTRA_ERROR)})"
+        found < c.count -> "the storage app lists an item there without a name"
+        else -> null
     }
 
     private fun query(uri: Uri): Child? =

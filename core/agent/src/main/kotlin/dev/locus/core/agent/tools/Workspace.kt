@@ -192,7 +192,7 @@ class Workspace(
     internal var metaWriter: (File, String) -> Unit = TrashStore::writeMeta
 
     /** How [trash] moves a file into its entry; a seam so tests can make the move fail. */
-    internal var mover: (File, File) -> Unit = TrashStore::move
+    internal var mover: (File, File) -> Unit = { from, to -> TrashStore.move(from, to) }
 
     /** How a move renames; a seam so tests can make it need a copy. */
     internal var renamer: (File, File) -> Boolean = File::renameTo

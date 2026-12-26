@@ -17,6 +17,7 @@ import dev.locus.core.model.FileTrees
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -108,14 +109,13 @@ private abstract class WorkspaceTool(protected val ws: Workspace) : Tool {
         val touched = mutableListOf<Touched>()
         val result = try {
             withContext(Dispatchers.IO) { run(args, ctx?.conversationId, touched) }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-            // A failed call can still have changed something (a write cut off half-way): that is recorded too.
-            record(ctx, touched)
+            // A failed call can still have changed something (a write cut off half-way), and so can one that was stopped:
+            // it runs to its end before the stop is seen. That is recorded too.
+            withContext(NonCancellable) { record(ctx, touched) }
             throw e
         }
-        record(ctx, touched)
+        withContext(NonCancellable) { record(ctx, touched) }
         return result
     }
 
@@ -1089,11 +1089,14 @@ private class CopyPath(ws: Workspace) : WorkspaceTool(ws) {
         val to = TransferEnd(toT, if (toT == null) ws.resolve(arg(args, "to")) else null)
         val target = toT?.path ?: ws.relative(to.file!!)
         val transfers = Transfers(ws, c)
+        requireNoOverlap(c, fromT, toT)
         if (transfers.exists(to)) throw ToolException("'$target' already exists.")
         if (intoItself(from, to)) throw ToolException("Cannot copy a folder into itself.")
         // Links inside a folder are copied as links: a folder Linux made can link to Locus's own files.
         val copying = transfers.copying(from, to)
-        transfers.attempt(to, null, changes, isDirectory, copying) { transfers.copy(copying, from, to) }
+        // A folder that can't be copied whole is refused before anything is made.
+        if (fromT != null) transfers.survey(from)
+        transfers.attempt(to, null, changes, isDirectory, copying) { copying.copy(from, to) }
         // A copied file holds what its source does, never the destination read back (folders are read when recorded).
         val left = if (isDirectory) null else copiedFile(c, fromT, from.file)
         changes += Touched(transfers.stored(to), existedBefore = false, beforeTrashId = null, isDirectory = isDirectory, left = left)
