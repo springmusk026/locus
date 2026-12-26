@@ -229,4 +229,17 @@ class NoFollowFilesTest {
         FileTrees.replaceFile(workspace, "etc/hosts", "127.0.0.1 localhost\n".toByteArray())
         assertTrue(File(workspace, "etc/hosts").readText().startsWith("127.0.0.1"))
     }
+
+    @Test
+    fun `a folder that can't be made is the storage's error, not a link`() {
+        val make = NoFollowFiles.makeDirectory
+        NoFollowFiles.makeDirectory = { throw java.io.IOException("No space left on device") }
+        try {
+            val error = assertFailsWith<java.io.IOException> { NoFollowFiles.write(workspace, File(workspace, "new/x.md"), "hi".toByteArray(), RacingOpener()) }
+            assertFalse(error is NoFollowFiles.LinkException)
+            assertTrue("No space left on device" in error.message.orEmpty(), error.message)
+        } finally {
+            NoFollowFiles.makeDirectory = make
+        }
+    }
 }

@@ -96,7 +96,7 @@ internal class BrowserActions(
     /** The refused-download message was shown. */
     val dismissRefusedDownload: (id: Long) -> Unit = {},
     val clearData: (onDone: (Boolean) -> Unit) -> Unit = {},
-    val saveLogin: (username: String) -> Unit = {},
+    val saveLogin: (username: String, onSaved: () -> Unit) -> Unit = { _, _ -> },
     val neverSaveLogin: () -> Unit = {},
     val dismissLogin: () -> Unit = {},
     /** Settings → Saved logins; null where the app can't open it, and then the menu doesn't offer it. */
@@ -157,7 +157,7 @@ fun BrowserRoute(
                 answerDialog = { accept, text -> viewModel.answerDialog(accept, text) },
                 dismissRefusedDownload = { viewModel.dismissRefusedDownload(it) },
                 clearData = { done -> viewModel.clearData(done) },
-                saveLogin = { viewModel.saveLogin(it) },
+                saveLogin = { user, onSaved -> viewModel.saveLogin(user, onSaved) },
                 neverSaveLogin = { viewModel.neverSaveLogin() },
                 dismissLogin = viewModel::dismissLogin,
                 openSavedLogins = onOpenSavedLogins,

@@ -29,6 +29,14 @@ class TranscriptSnippetTest {
     }
 
     @Test
+    fun `words outside the basic plane and with accents are matched whole`() {
+        // A Gothic letter pair is one word of two code points; the emoji is none.
+        val gothic = "\uD800\uDF30\uD800\uDF31"
+        val m = TranscriptSnippet.find(listOf(ExternalItem.User("u", "see \uD83D\uDE80$gothic, caf\u00e9!", 1)), SearchQuery.parse("$gothic cafe"), 0)!!
+        assertEquals(listOf(gothic, "caf\u00e9"), m.snippet.matches.map { m.snippet.text.substring(it) })
+    }
+
+    @Test
     fun `an older message with more of the terms wins over a newer one with fewer`() {
         val m = TranscriptSnippet.find(items, SearchQuery.parse("daemon died"), updatedAt = 999)!!
         assertEquals("u0", m.id)

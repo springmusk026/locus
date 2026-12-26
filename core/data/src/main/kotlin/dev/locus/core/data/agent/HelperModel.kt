@@ -14,6 +14,7 @@ import dev.locus.core.model.Part
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.Role
 import dev.locus.core.model.UsageSource
+import dev.locus.core.model.takeWhole
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -189,7 +190,7 @@ class HelperModel @Inject constructor(
                 .joinToString("\n\n") { m -> (if (m.role == Role.USER) "User: " else "Assistant: ") + m.userText.trim().take(perMessage) }
 
         /** What a chat is called from its first message until a real title comes (ConversationRepository). */
-        fun fallbackTitle(firstMessage: String): String = firstMessage.lineSequence().first().take(TITLE_MAX)
+        fun fallbackTitle(firstMessage: String): String = firstMessage.lineSequence().first().takeWhole(TITLE_MAX)
 
         /**
          * Whether [text] is only small talk ("hi", "hey there!", "thanks", "good morning"): nothing a
@@ -259,7 +260,7 @@ class HelperModel @Inject constructor(
             val line = jsonItems(lines.joinToString(" ")).ifEmpty { lines }.map(::tidy).firstOrNull { it.any(Char::isLetterOrDigit) } ?: return null
             val title = line.trimEnd('.', '!', '?', ':', ';', ',', '。', ' ')
             // Too long: cut at a word boundary rather than mid-word.
-            val cut = if (title.length <= TITLE_MAX) title else title.take(TITLE_MAX).substringBeforeLast(' ').ifBlank { title.take(TITLE_MAX) }
+            val cut = if (title.length <= TITLE_MAX) title else title.takeWhole(TITLE_MAX).substringBeforeLast(' ').ifBlank { title.takeWhole(TITLE_MAX) }
             return cut.trim().takeIf { it.isNotBlank() }
         }
 

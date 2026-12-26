@@ -1,5 +1,6 @@
 package dev.locus.core.data.agent
 
+import dev.locus.core.agent.QuotedReplies
 import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.repository.LibraryRepository
 import dev.locus.core.data.repository.SettingsRepository
@@ -9,6 +10,7 @@ import dev.locus.core.model.Conversation
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Part
 import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.QuoteOrigin
 import dev.locus.core.model.Role
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -79,9 +81,12 @@ internal class TitleAndSuggestions(
         val userTexts = history.filter { it.role == Role.USER && !ModeNote.isAgentNote(it) && it.parts.none { p -> p is Part.Checkpoint } }
             .map { it.userText.ifBlank { "(attachment)" } }
         val title = conversations.get(conversationId)?.title
+        // A title is shown to later chats as Locus's own words, so one from a chat that read outside content
+        // comes from what the user wrote (docs/design/taint.md, "Chat titles").
+        val titled = if (QuotedReplies.originOf(history) == QuoteOrigin.OUTSIDE) history.filter { it.role == Role.USER } else history
         if (s.autoTitle && s.telegramRemote.chatId != conversationId && HelperModel.shouldTitle(userTexts, title)) {
             helper.complete(
-                provider, HelperModel.titlePrompt(HelperModel.excerpt(history, turns = 4, perMessage = 500), s), maxOutputTokens = 60,
+                provider, HelperModel.titlePrompt(HelperModel.excerpt(titled, turns = 4, perMessage = 500), s), maxOutputTokens = 60,
                 source = dev.locus.core.model.UsageSource.TITLE, conversationId = conversationId, quick = true,
             )
                 ?.let(HelperModel::cleanTitle)

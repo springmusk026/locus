@@ -1,5 +1,6 @@
 package dev.locus.core.data.report
 
+import dev.locus.core.model.takeWhole
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -74,9 +75,9 @@ object ReplyReports {
     fun build(target: ReportTarget, reason: ReportReason, note: String, includePrompt: Boolean, appVersion: String): ReplyReport =
         ReplyReport(
             reason = reason.wire,
-            note = note.trim().take(MAX_NOTE).takeIf { it.isNotEmpty() },
-            reply = target.reply.trim().take(MAX_REPLY),
-            prompt = target.prompt?.trim()?.take(MAX_PROMPT)?.takeIf { includePrompt && it.isNotEmpty() },
+            note = note.trim().takeWhole(MAX_NOTE).takeIf { it.isNotEmpty() },
+            reply = target.reply.trim().takeWhole(MAX_REPLY),
+            prompt = target.prompt?.trim()?.takeWhole(MAX_PROMPT)?.takeIf { includePrompt && it.isNotEmpty() },
             model = target.model.trim().take(MAX_MODEL).ifEmpty { "unknown" },
             appVersion = appVersion.trim().take(MAX_VERSION).ifEmpty { "unknown" },
         )

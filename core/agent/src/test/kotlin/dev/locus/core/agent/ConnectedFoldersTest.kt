@@ -81,7 +81,7 @@ class ConnectedFoldersTest {
         override fun root() = entry(at(emptyList()))
         override fun list(path: List<String>) = at(path).listFiles().orEmpty().map(::entry)
         override fun open(path: List<String>): InputStream = at(path).inputStream()
-        override fun write(path: List<String>, bytes: ByteArray) { mutable(); at(path).writeBytes(bytes) }
+        override fun write(path: List<String>, content: InputStream) { mutable(); at(path).outputStream().use { content.copyTo(it) } }
         override fun createFile(parent: List<String>, name: String): String { mutable(); File(at(parent), name).createNewFile(); return name }
         override fun createDirectory(parent: List<String>, name: String): String { mutable(); File(at(parent), name).mkdir(); return name }
         override fun delete(path: List<String>) { mutable(); val f = at(path); deleting?.let { it(f); throw DocTreeException(Problem.FAILED, "the app stopped") }; f.deleteRecursively() }

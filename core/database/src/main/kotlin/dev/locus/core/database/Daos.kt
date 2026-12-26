@@ -399,6 +399,9 @@ interface MessageDao {
         insertAll(messages)
     }
 
+    /** Stores a new chat that starts with messages (a fork) as [saveImportedChat] does: all of it or nothing. */
+    suspend fun saveNewChat(conversation: ConversationEntity, messages: List<MessageEntity>) = saveImportedChat(conversation, messages, replacing = false)
+
     /**
      * Timing and usage of every message since [since], in order, without content. Read-only, for analytics.
      * Copies made by forking are left out: their requests were counted in the chat they came from.

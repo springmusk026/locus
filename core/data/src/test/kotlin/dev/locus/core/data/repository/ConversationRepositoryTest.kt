@@ -1,5 +1,6 @@
 package dev.locus.core.data.repository
 
+import dev.locus.core.data.agent.StoppedRuns
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.AuditEntry
@@ -8,7 +9,9 @@ import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.Role
 import dev.locus.core.testing.TestGraph
+import dev.locus.core.testing.everyStep
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -147,6 +150,41 @@ class ConversationRepositoryTest {
     }
 
     @Test
+    fun `a fork stopped at any write is there whole or not at all`() {
+        everyStep(expected = setOf("MessageDao.saveNewChat")) { steps ->
+            runTest {
+                StoppedRuns(this, steps).use { app ->
+                    val repo = app.now.graph.conversations
+                    val chat = repo.create(null).id
+                    repo.appendUserMessage(chat, "list the files")
+                    repo.append(assistant(chat, "a1", Part.Text("Looking."), Part.ToolCall("k1", "list_files", "{}")))
+                    repo.append(Message("t1", chat, Role.TOOL, listOf(Part.ToolResult("k1", "list_files", "a.md")), 1))
+                    steps.arm()
+                    app.now.scope.launch { runCatching { repo.fork(chat, "a1", inclusive = true) } }
+                    app.settle()
+                    app.restart()
+                    val after = app.now.graph.conversations
+                    assertEquals(3, after.history(chat).size)
+                    after.allOnce().filter { it.id != chat }.forEach { assertEquals(listOf(Role.USER, Role.ASSISTANT, Role.TOOL), after.history(it.id).map { m -> m.role }) }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a title or a fork's title cut at an emoji keeps no half of it`() = runTest {
+        val repo = graph().conversations
+        val chat = repo.create(null).id
+        repo.appendUserMessage(chat, "x".repeat(59) + "\uD83D\uDE80 and more")
+        assertEquals("x".repeat(59), repo.get(chat)?.title)
+        assertTrue(ConversationRepository.forkTitle("\uD83D\uDE80".repeat(60)).none { it == '\uFFFD' })
+        listOf("a", "ab").forEach { lead ->
+            val title = ConversationRepository.forkTitle(lead + "\uD83D\uDE80".repeat(60))
+            assertEquals(title, title.toByteArray().decodeToString())
+        }
+    }
+
+    @Test
     fun `forking at a message that isn't on the shown branch fails`() = runTest {
         val repo = graph().conversations
         val chat = repo.create(null).id
@@ -206,7 +244,6 @@ class ConversationRepositoryTest {
         assertEquals(setOf(used, empty), repo.all.first().map { it.id }.toSet())
         assertEquals(setOf(empty), repo.emptyIds.first())
         assertEquals(setOf(used, empty, "h"), repo.allWithHelpers.first().map { it.id }.toSet())
-        assertEquals("h", repo.helperByCall("call")?.id)
         assertEquals(1, repo.countHelpers(used, "researcher"))
 
         repo.delete(used)

@@ -460,9 +460,10 @@ private fun SaveLoginOffer(browser: dev.locus.core.browser.AgentBrowser) {
             host = dev.locus.core.model.SiteOrigin.host(offer.origin),
             username = offer.username,
             isUpdate = offer.isUpdate,
-            onSave = { user -> loginScope.launch { runCatching { browser.saveOffer(user) } } },
+            onSave = { user -> loginScope.launch { browser.saveOffer(user) } },
             onNever = { loginScope.launch { runCatching { browser.neverOfferSite() } } },
             onDismiss = browser::dismissOffer,
+            saveFailed = offer.saveFailed,
         )
     }
 }

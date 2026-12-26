@@ -153,22 +153,60 @@ class Workspace(
 
     fun existing(path: String): File = resolve(path).also { if (!it.exists()) throw ToolException("'$path' does not exist.") }
 
+    /**
+     * What [path] names for a delete or a move: the link itself when its last part is one (its target stays where it
+     * is; a link to something that is gone can be removed too), otherwise [existing].
+     */
+    fun entry(path: String): File {
+        val cleaned = path.trim().trim('/')
+        val name = cleaned.substringAfterLast('/')
+        if (name !in setOf("", ".", "..") && connected?.claims(cleaned) != true) {
+            val named = File(resolve(cleaned.substringBeforeLast('/', "")), name)
+            if (FileTrees.isLink(named)) return named
+        }
+        return existing(path)
+    }
+
+    /** Whether [file], as it is named, lies inside the workspace (and not in the trash). */
+    internal fun contains(file: File): Boolean =
+        file.absoluteFile.toPath().normalize().let { it != canonicalBase.toPath() && it.startsWith(canonicalBase.toPath()) }
+
+    /** Makes folder [dir] and its parents: checked for links inside the workspace, plainly outside it (the trash). */
+    internal fun makeFolder(dir: File) {
+        if (!contains(dir)) {
+            dir.mkdirs()
+            return
+        }
+        try {
+            NoFollowFiles.makeFolder(canonicalBase, dir)
+        } catch (e: NoFollowFiles.LinkException) {
+            throw ToolException("${e.message} A program in Linux may have put it there.")
+        }
+    }
+
+    /** [stored], for an [entry]: a link is named by its own path, not by where it leads. */
+    private fun storedEntry(file: File): String =
+        if (FileTrees.isLink(file)) File(file.absoluteFile.parentFile.canonicalFile, file.name).relativeTo(canonicalBase).path else stored(file)
+
     /** How an entry's `entry.json` is written; a seam so tests can simulate a full disk. */
     internal var metaWriter: (File, String) -> Unit = TrashStore::writeMeta
 
     /** How [trash] moves a file into its entry; a seam so tests can make the move fail. */
-    internal var mover: (File, File) -> Unit = TrashStore::move
+    internal var mover: (File, File) -> Unit = { from, to -> TrashStore.move(from, to) }
+
+    /** How a move renames; a seam so tests can make it need a copy. */
+    internal var renamer: (File, File) -> Boolean = File::renameTo
 
     /**
      * Moves [file] into the trash and returns its entry. The entry (`entry.json`, written atomically) is
      * written first and the file moved after, so an interruption never leaves a file that is gone from the
      * workspace without an entry (#742). If either step fails the entry folder is removed, [file] stays where
-     * it was, and the error is rethrown.
+     * it was, and the error is rethrown. A link ([entry]) is moved as a link.
      */
     fun trash(file: File, reason: TrashEntry.Reason): TrashEntry {
         val entryDir = newEntryDir()
         val id = entryDir.name
-        val entry = TrashEntry(id, stored(file), reason, clock(), file.isDirectory)
+        val entry = TrashEntry(id, storedEntry(file), reason, clock(), !FileTrees.isLink(file) && file.isDirectory)
         writeEntry(entryDir, entry)
         try {
             mover(file, File(entryDir, PAYLOAD))
@@ -367,7 +405,7 @@ class Workspace(
      * in the trash and this throws [RestoreIncompleteException].
      */
     private fun replacing(storedPath: String, place: (File) -> Unit) {
-        val target = resolveStored(storedPath)
+        val target = named(storedPath)
         val displaced = if (FileTrees.exists(target)) trash(target, TrashEntry.Reason.MOVED_OVER) else null
         try {
             place(target)
@@ -379,7 +417,7 @@ class Workspace(
     /** Clears what a failed [replacing] left at [target] and brings [displaced] back; false when it couldn't. */
     private fun cameBack(storedPath: String, target: File, displaced: TrashEntry?): Boolean {
         // Only while the path still leads where it did: never through a link put there meanwhile.
-        if (runCatching { resolveStored(storedPath) }.getOrNull() != target) return displaced == null
+        if (runCatching { named(storedPath) }.getOrNull() != target) return displaced == null
         FileTrees.delete(target)
         if (displaced != null) {
             val kept = File(trashDir, displaced.id)
@@ -387,6 +425,22 @@ class Workspace(
             FileTrees.delete(kept)
         }
         return FileTrees.exists(target) == (displaced != null)
+    }
+
+    /** The entry at [storedPath] itself: a link that is there now is what [restore] replaces, never what it leads to. */
+    private fun named(storedPath: String): File {
+        val cleaned = storedPath.trim('/')
+        // Refused with the reason, as any other path in a connected folder is.
+        if (connected?.claims(cleaned) == true) return resolveStored(storedPath)
+        return File(resolveStored(cleaned.substringBeforeLast('/', "")), cleaned.substringAfterLast('/'))
+    }
+
+    /** Puts [displaced], which made way for something at [file], there again; throws, and leaves it in the trash, when something is there. */
+    internal fun bringBack(file: File, displaced: TrashEntry) {
+        if (FileTrees.exists(file)) throw java.nio.file.FileAlreadyExistsException(file.name)
+        val kept = File(trashDir, displaced.id)
+        TrashStore.move(File(kept, PAYLOAD), file)
+        FileTrees.delete(kept)
     }
 
     private fun restorable(entryDir: File, allowRecovered: Boolean): TrashEntry {

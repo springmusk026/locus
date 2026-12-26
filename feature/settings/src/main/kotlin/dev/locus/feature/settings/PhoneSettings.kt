@@ -29,6 +29,7 @@ import dev.locus.core.data.device.CalendarData
 import dev.locus.core.data.device.Reminders
 import dev.locus.core.data.device.TextSelectionMenu
 import dev.locus.core.data.device.WritableCalendar
+import dev.locus.core.data.device.pickedFrom
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ConfirmSheet
@@ -88,7 +89,7 @@ class PhoneViewModel @Inject constructor(
     private val probe = MutableStateFlow(PhoneProbe())
 
     val state: StateFlow<PhoneUiState> = combine(probe, settings.settings) { p, s ->
-        PhoneUiState(p, s.phone.calendarId, s.phone.calendarName, s.reminders.count { it.upcoming })
+        PhoneUiState(p, chosenId(s.phone, p.calendars), s.phone.calendarName, s.reminders.count { it.upcoming })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PhoneUiState())
 
     /** Reads access, calendars and alarm and notification state again; [blocked] after Android declined without a prompt. */
@@ -109,8 +110,20 @@ class PhoneViewModel @Inject constructor(
         }
     }
 
+    /** The picked calendar's id on this phone, as the calendar tools find it; the saved one when it isn't among [calendars]. */
+    private fun chosenId(picked: dev.locus.core.model.PhoneSettings, calendars: List<WritableCalendar>): Long? {
+        val found = picked.pickedFrom(calendars)
+        // Another calendar under the saved id isn't the picked one: nothing shows as chosen.
+        return found?.id ?: picked.calendarId?.let { id -> if (calendars.any { it.id == id }) GONE else id }
+    }
+
     fun pick(c: WritableCalendar) = viewModelScope.launch {
         settings.setPhone { it.copy(calendarId = c.id, calendarName = c.name, calendarAccount = c.account) }
+    }
+
+    private companion object {
+        /** An id no calendar has. */
+        const val GONE = -1L
     }
 }
 

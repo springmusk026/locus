@@ -46,7 +46,7 @@ object TranscriptSnippet {
         var i = 0
         while (i < text.length) {
             val cp = text.codePointAt(i)
-            val word = SearchQuery.words(String(Character.toChars(cp))).isNotEmpty()
+            val word = SearchQuery.isWordChar(cp)
             if (word && start < 0) start = i
             if (!word && start >= 0) {
                 out += Span(start, i)

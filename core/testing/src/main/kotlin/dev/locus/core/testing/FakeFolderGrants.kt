@@ -73,8 +73,9 @@ class DirectoryTree(
     override fun root(): DocEntry = entry(at(emptyList()))
     override fun list(path: List<String>) = at(path).listFiles().orEmpty().map(::entry)
     override fun open(path: List<String>): InputStream = at(path).inputStream()
-    override fun write(path: List<String>, bytes: ByteArray) {
+    override fun write(path: List<String>, content: InputStream) {
         mutable()
+        val bytes = content.readBytes()
         val cut = cutShort()
         at(path).writeBytes(if (cut) bytes.copyOf(bytes.size / 2) else bytes)
         if (cut) throw DocTreeException(Problem.FAILED, "no space left")

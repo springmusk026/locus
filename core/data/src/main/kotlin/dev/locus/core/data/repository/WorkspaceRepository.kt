@@ -274,7 +274,7 @@ class WorkspaceRepository @Inject constructor(
     suspend fun delete(path: String) = withContext(io) {
         val c = workspace.connected
         c?.target(path)?.let { return@withContext c.trash(it, TrashEntry.Reason.DELETED) }
-        workspace.trash(workspace.resolve(path), TrashEntry.Reason.DELETED)
+        workspace.trash(workspace.entry(path), TrashEntry.Reason.DELETED)
     }
 
     /** Whether [path] is in a connected folder rather than the workspace. */
@@ -322,7 +322,14 @@ class WorkspaceRepository @Inject constructor(
 
     suspend fun purge(id: String) = withContext(io) { workspace.purgeTrash(id) }
 
-    private fun File.toEntry() = WorkspaceEntry(workspace.relative(this), name, isDirectory, if (isFile) length() else 0, lastModified())
+    /** A link is listed by its own path, so an action on it is on the link; opening it still leads to its target. */
+    private fun File.pathInWorkspace(): String {
+        if (!FileTrees.isLink(this)) return workspace.relative(this)
+        val folder = workspace.relative(absoluteFile.parentFile)
+        return if (folder == ".") name else "$folder/$name"
+    }
+
+    private fun File.toEntry() = WorkspaceEntry(pathInWorkspace(), name, isDirectory, if (isFile) length() else 0, lastModified())
 
     private fun displayName(uri: Uri): String? =
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->

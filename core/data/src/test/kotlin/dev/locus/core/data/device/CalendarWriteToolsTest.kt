@@ -83,8 +83,13 @@ class CalendarWriteToolsTest {
 
     private class Setup(val data: FakeCalendar, val phone: Phone, val choice: Choice, val tools: Map<String, dev.locus.core.agent.Tool>)
 
-    private fun setup(access: Boolean = true, picked: WritableCalendar? = null, answer: UserPick<Unit> = UserPick.Picked(Unit)): Setup {
-        val data = FakeCalendar(access, listOf(personal, work))
+    private fun setup(
+        access: Boolean = true,
+        picked: WritableCalendar? = null,
+        answer: UserPick<Unit> = UserPick.Picked(Unit),
+        calendars: List<WritableCalendar> = listOf(personal, work),
+    ): Setup {
+        val data = FakeCalendar(access, calendars)
         val phone = Phone(answer) { data.access = true }
         val choice = Choice(picked?.let { PhoneSettings(it.id, it.name, it.account) } ?: PhoneSettings())
         return Setup(data, phone, choice, calendarWriteTools(phone, data, choice, zone = { zone }, now = { now }).associateBy { it.spec.name })
@@ -241,6 +246,78 @@ class CalendarWriteToolsTest {
         assertEquals("1:Personal", tool.rememberScope(call)?.value)
         // Nothing to change.
         assertTrue(tool.precheck(args("event_id" to 7))!!.contains("Nothing to change"))
+    }
+
+    private fun midnight(day: Int, month: Int = 11) = LocalDate.of(2026, month, day).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+
+    /** The new times after calendar_update of an event at [start]..[end] with [fields]. */
+    private suspend fun moved(start: Long, end: Long, allDay: Boolean, vararg fields: Pair<String, Any>): EventTimes {
+        val s = setup(picked = personal)
+        s.data.events[7] = StoredEvent(7, personal.id, "Trip", start, end, allDay)
+        val tool = s.tools.getValue(DeviceIntegrations.CALENDAR_UPDATE)
+        val call = args("event_id" to 7, *fields)
+        assertNull(tool.precheck(call))
+        tool.execute(call)
+        return assertNotNull(s.data.changes.single().second.times)
+    }
+
+    @Test
+    fun `moving an event keeps its length, whatever it is`() = runTest {
+        // Five days, all day, moved by its start alone.
+        val trip = moved(midnight(10), midnight(15), true, "start" to "2026-11-20")
+        assertEquals(midnight(20) to midnight(25), trip.start to trip.end)
+        // A length the call gives counts, in whole days.
+        assertEquals(midnight(22), moved(midnight(10), midnight(15), true, "start" to "2026-11-20", "duration_minutes" to 2 * 1440).end)
+        assertEquals(midnight(21), moved(midnight(10), midnight(15), true, "start" to "2026-11-20", "end" to "2026-11-20").end)
+        // Longer than a new event may be.
+        assertEquals(midnight(30, month = 12), moved(midnight(1), midnight(10, month = 12), true, "start" to "2026-11-21").end)
+        val long = moved(at(1, 9), at(21, 9), false, "start" to "2026-11-02T09:00")
+        assertEquals(20 * 86_400_000L, long.end - long.start)
+        // A timed event made all-day covers every day it needs.
+        val whole = moved(at(10, 9), at(11, 10), false, "start" to "2026-11-20", "all_day" to true)
+        assertEquals(midnight(20) to midnight(22), whole.start to whole.end)
+        // Limits still hold for a length the call gives.
+        val s = setup(picked = personal)
+        s.data.events[7] = StoredEvent(7, personal.id, "Trip", at(10, 9), at(10, 10), false)
+        assertTrue("duration_minutes must be" in s.tools.getValue(DeviceIntegrations.CALENDAR_UPDATE).precheck(args("event_id" to 7, "start" to "2026-11-20T09:00", "duration_minutes" to 30_000))!!)
+    }
+
+    @Test
+    fun `an event with no length keeps none when it is moved`() = runTest {
+        val moved = moved(at(10, 9), at(10, 9), false, "start" to "2026-11-20T09:00")
+        assertEquals(at(20, 9) to at(20, 9), moved.start to moved.end)
+        assertEquals("P0S", rfcDuration(moved.start, moved.end, allDay = false))
+        assertFalse("–" in formatWhen(moved.start, moved.end, false, java.time.ZoneOffset.UTC))
+        assertEquals(0L, AndroidCalendar.parseDuration("P0S"))
+        assertNull(AndroidCalendar.parseDuration("P"))
+        // All day, it takes that day.
+        val whole = moved(at(10, 9), at(10, 9), false, "start" to "2026-11-20", "all_day" to true)
+        assertEquals(midnight(20) to midnight(21), whole.start to whole.end)
+        // An end given in the call still has to be after the start.
+        val s = setup(picked = personal)
+        s.data.events[7] = StoredEvent(7, personal.id, "Trip", at(10, 9), at(10, 9), false)
+        val refused = s.tools.getValue(DeviceIntegrations.CALENDAR_UPDATE).precheck(args("event_id" to 7, "start" to "2026-11-20T09:00", "end" to "2026-11-20T09:00"))
+        assertTrue("must be after the start" in refused.orEmpty(), refused)
+    }
+
+    @Test
+    fun `the picked calendar is found by name and account when its id is another one's on this phone`() = runTest {
+        // A backup from a phone where Personal was 1; here 1 is a shared calendar.
+        val here = listOf(WritableCalendar(1, "Family", "home@example.com", primary = true), WritableCalendar(6, personal.name, personal.account))
+        val s = setup(picked = personal, calendars = here)
+        val tool = s.tools.getValue(create)
+        val call = args("title" to "Dentist", "start" to "2026-11-10T15:30")
+        assertNull(tool.precheck(call))
+        assertEquals("6:Personal", tool.rememberScope(call)?.value)
+        tool.execute(call)
+        assertEquals(6L, s.data.inserted.single().first)
+        assertEquals(6L, s.choice.settings.calendarId)
+        // Not on this phone at all: nothing is written and nothing can be remembered.
+        val gone = setup(picked = personal, calendars = here.take(1))
+        assertTrue("“Personal”" in gone.tools.getValue(create).precheck(call)!!)
+        assertNull(gone.tools.getValue(create).rememberScope(call))
+        assertFailsWith<ToolException> { gone.tools.getValue(create).execute(call) }
+        assertTrue(gone.data.inserted.isEmpty())
     }
 
     @Test
