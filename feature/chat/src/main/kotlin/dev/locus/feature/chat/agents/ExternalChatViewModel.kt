@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -224,6 +225,28 @@ class ExternalChatViewModel @AssistedInject constructor(
     /** The box's text changed: kept in memory now, written once typing pauses, so it survives the app being closed. */
     fun setDraft(text: String) = draft.set(text)
 
+    private val _returned = MutableStateFlow<String?>(null)
+
+    /** Words given back to the box while the chat is open (a reply from its notification that wasn't sent), until [returnedDone]. */
+    val returned: StateFlow<String?> = _returned.asStateFlow()
+
+    fun returnedDone(text: String) {
+        _returned.compareAndSet(text, null)
+    }
+
+    init {
+        // Given back before this screen opened: the saved draft has them already.
+        drafts.take(chatId)
+        viewModelScope.launch {
+            drafts.arrivals(chatId).filterNotNull().collect {
+                val text = drafts.take(chatId)?.text?.takeIf { it.isNotBlank() } ?: return@collect
+                // What the keeper had is older than the draft now saved; the box writes the new one.
+                draft.forget()
+                _returned.update { before -> dev.locus.core.data.repository.joinedDraft(before, text) }
+            }
+        }
+    }
+
     /** Sends the message that didn't reach the agent again ([ExternalChatState.unsent]). */
     fun resend() = session.value?.resend()
 
@@ -259,7 +282,7 @@ class ExternalChatViewModel @AssistedInject constructor(
             noticeOf(results.filterIsInstance<dev.locus.core.data.acp.AttachResult.Failed>().map { it.name to it.why })
             val sent = mentioned + attached
             if (message.isBlank() && sent.isEmpty()) return@offer
-            s.send(message, sent.map { it.first }, sent.map { it.second }, takePreface())
+            s.send(message, sent.map { it.first }, sent.map { it.second })
         }
         draft.replace("")
         _attachments.value = emptyList()
@@ -296,7 +319,7 @@ class ExternalChatViewModel @AssistedInject constructor(
     fun sendSpoken(text: String) {
         val s = session.value ?: return
         if (text.isBlank()) return
-        sends.offer { s.send(text, emptyList(), emptyList(), takePreface()) }
+        sends.offer { s.send(text) }
     }
 
     /** Changes queued message [id] to [text]; one that went meanwhile goes as a new message, after the sends before. */
@@ -314,9 +337,6 @@ class ExternalChatViewModel @AssistedInject constructor(
 
     /** Drops the queued messages that weren't sent (the banner's Discard). */
     fun discardQueue() = session.value?.discardQueue()
-
-    /** Locus's note that the user undid some of the agent's writes, once: it goes before the next message. */
-    private fun takePreface(): String? = changes.undoNotes.take(chatId)?.let(::undoPreface)
 
     /**
      * Copies picked, shot or pasted files in, as a Locus chat does, but within what an agent may get: a credential's
@@ -489,6 +509,13 @@ class ExternalChatViewModel @AssistedInject constructor(
         session.value?.answerQuestion(id, answer)
     }
 
+    /** What's filled into the agent's open questions; it goes with the question. */
+    internal val forms = QuestionForms()
+
+    init {
+        viewModelScope.launch { state.map { s -> s.questions.map { it.id }.toSet() }.distinctUntilChanged().collect(forms::keep) }
+    }
+
     /** An opened link's Done: the card goes; the agent goes on when the page it sent is finished. */
     fun dismissQuestion(id: Long) {
         session.value?.dismissQuestion(id)
@@ -630,14 +657,6 @@ class ExternalChatViewModel @AssistedInject constructor(
     interface Factory {
         fun create(chatId: String): ExternalChatViewModel
     }
-}
-
-/** What a coding agent is told, before the user's next message, about the files [note] names. */
-internal fun undoPreface(note: dev.locus.core.data.agent.UndoNote): String {
-    val undone = note.undone.takeIf { it.isNotEmpty() }
-        ?.let { "the user undid your changes to ${it.joinToString(", ")}. Read those files again before you change them." }
-    val incomplete = note.incomplete.takeIf { it.isNotEmpty() }?.let { dev.locus.core.model.ModeNote.incompleteUndo(it) }
-    return "[Locus: ${listOfNotNull(undone, incomplete).joinToString(" ")}]"
 }
 
 /** Every file in [state]'s transcript the chat shows a card for, by [fileKey]: the ones the agent sent, and the local files its replies name. */

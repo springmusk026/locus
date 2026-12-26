@@ -1311,6 +1311,7 @@ class AgentRunner @Inject constructor(
         val plan = dev.locus.core.agent.workflow.WorkflowRender.active(history)?.takeIf { it.id == dev.locus.core.agent.workflow.ResearchWorkflow.ID }
         val reply = history.lastOrNull { it.role == dev.locus.core.model.Role.ASSISTANT }?.text
         val notice = dev.locus.core.data.attention.runEndNotice(end.outcome, researchGoal = plan?.goal, reply = reply)
+            .copy(chat = dev.locus.core.data.attention.chatNamed(conversations.get(conversationId)?.title))
         // A locked chat's notice names nothing (FinishedNotices.shown); the hook gets what would be posted.
         val lock = dev.locus.core.data.attention.AskLock.of(settings.current().appLock)
         onRunFinished(conversationId, dev.locus.core.data.attention.FinishedNotices.shown(conversationId, notice, lock), lock)

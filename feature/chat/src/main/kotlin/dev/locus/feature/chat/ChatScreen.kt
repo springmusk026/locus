@@ -5,6 +5,7 @@ import dev.locus.core.designsystem.joinSentences
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.ui.asString
+import dev.locus.core.data.repository.addedToDraft
 import dev.locus.core.ui.QuestionCard
 import dev.locus.core.ui.UsageAction
 import dev.locus.core.ui.UsageTarget
@@ -780,6 +781,8 @@ internal fun ChatScreen(
         // A search result on another branch: switch to it once.
         askedBranchState = rememberSaveable { mutableStateOf(false) },
     )
+    // Text added to the draft while this screen was closed isn't in the box Android restored; what's handed over is an event.
+    LaunchedEffect(Unit) { if (draftEvent == null) ui.reopen(savedDraft) }
     HeldSendSheets(ui, sendWarning, warningActions, heatHold, heatActions, compareConfirm, planRunConfirm, controls)
     val composerDraft = ui.composerDraft
     LaunchedEffect(composerDraft) { onDraftChange(composerDraft) }
@@ -900,6 +903,11 @@ private data class ChatScreenState(
             }
             is DraftEvent.Replaced -> if (editingAny) stashed = event.text else text = event.text
         }
+    }
+
+    /** The box as it opens again, with what was added to its [saved] draft meanwhile. */
+    fun reopen(saved: String) {
+        addedToDraft(composerDraft, saved)?.let { apply(DraftEvent.Arrived(it)) }
     }
 
     fun beginEdit(edited: String) {

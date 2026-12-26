@@ -51,6 +51,8 @@ class ExternalQueueTest {
         val prompts = mutableListOf<String>()
     }
 
+    private val notes = dev.locus.core.data.agent.UndoNotes()
+
     private fun TestScope.session(
         agents: MutableList<FakeAcpAgent>,
         turns: Turns,
@@ -84,6 +86,7 @@ class ExternalQueueTest {
         onBusy = { busy += it },
         persistDelayMs = 10,
         initialQueue = initialQueue,
+        undoNotes = notes,
     )
 
     private fun promptText(p: JsonObject): String = (p["prompt"] as JsonArray).joinToString("|") { b ->
@@ -531,5 +534,48 @@ class ExternalQueueTest {
         assertEquals(ExternalSteering.NONE, ExternalSteering.of(AcpAgentInfo.parse(buildJsonObject { put("protocolVersion", 1) }), "gemini"))
         assertEquals(AcpUpdate.Steering(injected = "user_3"), AcpUpdate.parse(kiroInfo("steering_injected") { put("messageId", "user_3"); put("content", JsonPrimitive("x")) }))
         assertEquals(AcpUpdate.Steering(cleared = listOf("a", "b")), AcpUpdate.parse(kiroInfo("steering_cleared") { put("messageIds", buildJsonArray { add("a"); add("b") }) }))
+    }
+
+    @Test
+    fun `what was undone goes with a steered message the agent takes, and waits when it doesn't`() = runTest {
+        val outcomes = ArrayDeque(listOf("failed", "injected"))
+        val agents = mutableListOf<FakeAcpAgent>()
+        val turns = Turns()
+        val s = session(agents, turns, configure = steeringAgent { buildJsonObject { put("outcome", outcomes.removeFirst()) } })
+        s.send("first")
+        s.state.first { it.working && turns.prompts.size == 1 }
+        notes.add("c1", dev.locus.core.data.agent.UndoNote(listOf("a.md")))
+        s.send("second")
+        s.sendNow(s.state.value.queue.single().id)
+        settle()
+        assertEquals(ExternalQueued.Steer.LOCAL, s.state.value.queue.single().steer)
+        s.sendNow(s.state.value.queue.single().id)
+        s.state.first { it.queue.isEmpty() }
+        val steers = agents.single().sent("_session/steering").map { (it.params()["prompt"] as JsonArray)[0].jsonObject["text"]!!.jsonPrimitive.content }
+        assertEquals(2, steers.size)
+        steers.forEach { assertTrue(it.startsWith("[Locus: the user undid your changes to a.md.") && it.endsWith("\n\nsecond"), it) }
+        assertEquals(null, notes.take("c1"))
+        turns.ends.send("end_turn")
+    }
+
+    @Test
+    fun `what was undone goes again with a steer Kiro cleared unread`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        val turns = Turns()
+        val s = session(agents, turns, spec = kiro, configure = { a ->
+            a.on["_session/steer"] = { buildJsonObject { put("queued", true); put("messageId", "user_1") } }
+        })
+        s.send("first")
+        s.state.first { it.working && turns.prompts.size == 1 }
+        notes.add("c1", dev.locus.core.data.agent.UndoNote(listOf("a.md")))
+        s.send("too late")
+        s.sendNow(s.state.value.queue.single().id)
+        s.state.first { it.queue.single().steer == ExternalQueued.Steer.STEERED }
+        agents.single().update(kiroInfo("steering_cleared") { put("messageIds", buildJsonArray { add("user_1") }) })
+        s.state.first { it.queue.single().steer == ExternalQueued.Steer.LOCAL }
+        turns.ends.send("end_turn")
+        s.state.first { turns.prompts.size == 2 }
+        assertTrue(turns.prompts[1].startsWith("[Locus: the user undid your changes to a.md.") && turns.prompts[1].endsWith("too late"), turns.prompts[1])
+        turns.ends.send("end_turn")
     }
 }

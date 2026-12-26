@@ -308,16 +308,23 @@ class ExternalChatViewModelTest {
         back.offline()
         assertEquals(dev.locus.core.data.repository.UndoOutcome(restored = listOf("a.md"), failed = listOf("b.md")), back.vm.undoProblems.first())
         assertTrue(back.vm.send("Go on"))
-        val preface = back.vm.state.first { it.unsent != null }.unsent?.preface
-        assertEquals("[Locus: the user undid your changes to a.md. Read those files again before you change them.]", preface)
-        // Once is enough.
-        assertNull(g.changes.undoNotes.take(left.id))
+        back.vm.state.first { it.unsent != null }
+        // It never reached the agent, so the note waits for the message that does (ExternalUnsentTest).
+        assertEquals(listOf("a.md"), g.changes.undoNotes.take(left.id)?.undone)
     }
 
     @Test
-    fun `the agent is told apart which files didn't go back whole`() {
-        val note = undoPreface(dev.locus.core.data.agent.UndoNote(listOf("a.md"), listOf("b.md")))
-        assertTrue("undid your changes to a.md." in note && "tried to put back b.md" in note, note)
-        assertFalse("undid" in undoPreface(dev.locus.core.data.agent.UndoNote(emptyList(), listOf("b.md"))))
+    fun `words given back while the chat is open go to its box once, and what was typed is kept`() = runTest {
+        val c = chat()
+        c.offline()
+        c.vm.setDraft("Half a thought")
+        c.drafts.add(c.id, "Ship it")
+        c.drafts.add(c.id, "And tag it")
+        advanceUntilIdle()
+        assertEquals("Ship it\n\nAnd tag it", c.vm.returned.value)
+        assertEquals("Half a thought\n\nShip it\n\nAnd tag it", c.drafts.get(c.id))
+        c.vm.returnedDone("Ship it\n\nAnd tag it")
+        assertNull(c.vm.returned.value)
+        assertNull(c.drafts.take(c.id))
     }
 }

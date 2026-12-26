@@ -1,6 +1,7 @@
 package dev.locus.core.data.acp
 
 import dev.locus.core.agent.ToolException
+import dev.locus.core.data.agent.UndoNotes
 import dev.locus.core.data.ssh.SshRefusedException
 import dev.locus.core.linux.LinuxNotInstalledException
 import kotlinx.coroutines.CancellationException
@@ -166,6 +167,8 @@ class ExternalAgentSession(
     private val linkTimings: ExternalLinkTimings = ExternalLinkTimings(),
     /** The run of a turn that was going on when Android ended Locus ([KeptStore]): the first start attaches to it. */
     savedRun: KeptRun? = null,
+    /** The files the user undid that the agent hasn't been told about: they go with whatever is sent next, from anywhere. */
+    private val undoNotes: UndoNotes = UndoNotes(),
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
     private val _state = MutableStateFlow(openedWith(initial, initialQueue, hasSession = sessionId != null))
@@ -173,7 +176,7 @@ class ExternalAgentSession(
     private val kept = ExternalKept(chatId, store, initial.kept, savedRun)
     private val titleNotes = ExternalTitleNotes(_state) { persistSoon() }
     private val switches = ExternalSessionSwitches(scope, _state, spec.phoneModes.takeIf { where is ExternalWhere.Phone })
-    private val outbox = ExternalOutbox(chatId, scope, _state, store, clock, persistTranscript = { persistNow() })
+    private val outbox = ExternalOutbox(chatId, scope, _state, store, clock, persistTranscript = { persistNow() }, undoNotes = undoNotes)
     private val questionDesk = ExternalQuestionDesk { qs -> _state.update { it.copy(questions = qs) } }
     private val reconnect: ExternalReconnect = ExternalReconnect(
         scope, _state, where, launcher, networkSwitches, linkTimings, onBusy,
@@ -263,24 +266,21 @@ class ExternalAgentSession(
         }
     }
 
-    /**
-     * Sends [text] as the next prompt; starts the agent first when it isn't running. [preface] goes to the
-     * agent before it without showing in the transcript (Locus's note that the user undid some of its writes).
-     */
-    fun send(text: String, preface: String? = null) = send(text, emptyList(), emptyList(), preface)
+    /** Sends [text] as the next prompt; starts the agent first when it isn't running. */
+    fun send(text: String) = send(text, emptyList(), emptyList())
 
     /**
      * Sends [text] with [blocks] (files as resource links or their text, pictures) after it; [attachments] is
      * how the user's bubble shows them. A message of pictures or files alone is sent too.
      */
-    fun send(text: String, blocks: List<AcpPromptBlock>, attachments: List<ExternalAttachment>, preface: String? = null) {
+    fun send(text: String, blocks: List<AcpPromptBlock>, attachments: List<ExternalAttachment>) {
         val prompt = text.trim()
         if (prompt.isEmpty() && blocks.isEmpty()) return
         // The agent is busy, or the message before is still waiting for it: this one waits its turn.
-        if (outbox.enqueue(prompt, blocks, attachments, preface)) return
+        if (outbox.enqueue(prompt, blocks, attachments)) return
         // A message that wasn't sent goes first, then the queue held back: every bubble shows, so the agent gets them all.
         var message: ExternalUnsent? = null
-        _state.update { s -> s.sending(prompt, clock(), attachments) { key -> ExternalUnsent(listOfNotNull(key), prompt, preface, blocks) }.let { (after, m) -> message = m; after } }
+        _state.update { s -> s.sending(prompt, clock(), attachments) { key -> ExternalUnsent(listOfNotNull(key), prompt, blocks = blocks) }.let { (after, m) -> message = m; after } }
         persistSoon()
         outbox.save()
         events.sent(this)
@@ -735,8 +735,17 @@ class ExternalAgentSession(
         val id = sessionId ?: return
         _state.update { it.copy(phase = ExternalPhase.Working(clock()), transcript = it.transcript.saysKept(kept.link)) }
         val message = ExternalUnsent(emptyList(), text, blocks = blocks)
-        runTurn(c, message) { c.send(id, message.after(_state.value.transcript.untold(id))) }
+        runTurn(c, message) { prompt(c, id, message) }
     }
+
+    /**
+     * session/prompt with [message], after what the session [id] hasn't been told: the note its chat goes on from and the
+     * files the user undid. Those wait again when it fails, unless the agent works on without the connection.
+     */
+    private suspend fun prompt(c: AcpClient, id: String, message: ExternalUnsent): AcpStopReason =
+        undoNotes.telling(chatId, reached = { it.isSuccess || c.transport.kept?.parked != null }) { undone ->
+            c.send(id, message.after(undone).after(_state.value.transcript.untold(id)))
+        }
 
     /** Runs the turn [answer] waits for, asked by [message], and the queue after it; then [after]. The phase is Working already. */
     private fun runTurn(c: AcpClient, message: ExternalUnsent, after: () -> Unit = {}, answer: suspend () -> AcpStopReason) {
@@ -752,7 +761,7 @@ class ExternalAgentSession(
                 var next: ExternalUnsent? = turn(c, message, drained = false, firstTurn, first, answer)
                 while (next != null) {
                     val queued: ExternalUnsent = next
-                    next = turn(c, queued, drained = true, turnLog.start(_state.value)) { c.send(sessionId.orEmpty(), queued.after(_state.value.transcript.untold(sessionId))) }
+                    next = turn(c, queued, drained = true, turnLog.start(_state.value)) { prompt(c, sessionId.orEmpty(), queued) }
                 }
             } finally {
                 onBusy(false)
@@ -996,7 +1005,7 @@ private fun openedWith(transcript: ExternalTranscript, queue: List<ExternalQueue
     queueHeld = queue.isNotEmpty(),
 )
 
-/** This message after the note its chat goes on from ([untold]), when the session hasn't been given it. */
+/** This message after [note], when there is one the session hasn't been given. */
 private fun ExternalUnsent.after(note: String?): ExternalUnsent = if (note == null) this else copy(preface = listOfNotNull(note, preface).joinToString("\n\n"))
 
 /** session/prompt with [message]. Text first (every agent takes it), then files and pictures. */

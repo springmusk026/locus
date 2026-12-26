@@ -25,6 +25,8 @@ internal class ExternalSteerer(
     private val onChange: () -> Unit,
     /** How long the end of a turn waits for a steer still unanswered before deciding what goes next. */
     private val settleTimeout: Duration = 5.seconds,
+    /** Sends with what the user undid and the agent hasn't been told, as a prompt does ([dev.locus.core.data.agent.UndoNotes.telling]). */
+    private val tell: suspend (reached: (Result<AcpSteerResult>) -> Boolean, send: suspend (String?) -> AcpSteerResult) -> AcpSteerResult = { _, send -> send(null) },
 ) {
     private val running: MutableSet<Job> = ConcurrentHashMap.newKeySet()
 
@@ -34,8 +36,17 @@ internal class ExternalSteerer(
     fun steer(client: AcpClient, sessionId: String, item: ExternalQueued) {
         val kind = state.value.steering
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            val result = client.steer(kind, sessionId, item.wire, item.blocks)
-            state.update { s -> s.answered(item.id, result) }
+            val taken = { r: Result<AcpSteerResult> -> r.getOrNull().let { it is AcpSteerResult.Injected || it is AcpSteerResult.Queued } }
+            var told = item
+            val result = tell(taken) { undone ->
+                told = item.copy(preface = listOfNotNull(undone, item.preface).joinToString("\n\n").ifEmpty { null })
+                client.steer(kind, sessionId, told.wire, item.blocks)
+            }
+            state.update { s ->
+                // Taken but not read yet: Kiro may clear it, and then it goes again as it went, with the note.
+                val kept = if (result is AcpSteerResult.Queued) s.changeQueued(item.id) { q -> q.copy(preface = told.preface) } else s
+                kept.answered(item.id, result)
+            }
             onChange()
         }
         // Known to the end of the turn before it's marked, so the turn's end waits for it rather than sending it too.

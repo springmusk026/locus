@@ -58,7 +58,7 @@ fun QuestionCard(
     /** False where there is no composer below (the full-screen browser): the card takes a typed answer itself. */
     composerBelow: Boolean = true,
 ) {
-    var selected by remember(question.callId) { mutableStateOf(listOf<String>()) }
+    var selected by rememberSaveable(question.callId) { mutableStateOf(listOf<String>()) }
     var other by rememberSaveable(question.callId) { mutableStateOf(false) }
     var otherText by rememberSaveable(question.callId) { mutableStateOf("") }
     var collapsed by rememberSaveable(question.callId) { mutableStateOf(false) }
