@@ -40,7 +40,7 @@ core/terminal        Interactive PTY terminal (Termux emulator and view, vendore
 core/model           Shared data types (pure Kotlin)
 core/designsystem    Theme, components, logos and file icons
 core/ui              Sheets and form parts several features share (Telegram setup, SSH login fields)
-core/markdown        Maths and Mermaid for Markdown in chat and the workspace
+core/markdown        Maths, Mermaid and code colours for chat and the workspace
 core/testing         Test doubles: in-memory DAOs and DataStore, TestGraph, scripted providers (tests only)
 core/screenshot      Screenshot-test harness: Roborazzi renders and the render guard (tests only)
 bench                Agent benchmark: tasks, graders and the trial runner (docs/benchmarks/README.md)
@@ -299,6 +299,11 @@ Chat replies, kept reasoning and the workspace Markdown preview typeset maths an
 - **Mermaid** fences render through `MermaidRenderer`: one offscreen WebView, laid out like the agent browser's, loading the bundled page through `WebViewAssetLoader`. All other requests get an empty 403, navigation is refused, file and content access and storage are off, a CSP allows only same-origin scripts, and there is no JavaScript interface: the app calls `locusRender` and polls `locusTake` with `evaluateJavascript`. Mermaid runs with `securityLevel: strict` and SVG labels (HTML labels would taint the canvas), and the page returns a PNG.
   - One render at a time; a request whose card scrolls away is cancelled while it waits. Pictures are cached by a SHA-256 of renderer version, theme and source (24 MB LRU); failures are remembered for the process. The WebView is destroyed after 45 s idle, on memory pressure, after a 12 s hang or when its renderer dies.
   - The card shows the picture at natural size (sideways scroll, tap to zoom), with View source and copy. Unsupported or broken diagrams show the code card.
+- **Code colours** (`code/`): one scanner of Locus's own for chat's code blocks, Files, Markdown previews and diffs. `scanCode` reads a text once from left to right with a small table per language (`Grammar`: comments, strings, keywords, and special rules for what a table can't say, such as regex literals, JSX and heredocs) and gives the coloured pieces (`CodeSpans`); `highlightCode` turns them into styled text in `CodeColors`.
+  - It keeps a stack of what it is inside of, so a template literal can hold code that holds JSX that holds a string. A string that can't span lines ends with its line, together with everything in it, so a mistake costs one line and not the rest of the file.
+  - It knows enough to colour code, not to check it. A few things need a parser to tell (a regex after `)` in JavaScript, some of Perl) and stay plain or are coloured wrong within their line.
+  - A finished line never changes colour with the lines after it, which matters while a reply is written. `ScanPropertiesTest` checks that, that the text is unchanged, and that each character is read a bounded number of times, on made-up texts in every language.
+  - A new language: an entry in `CodeLanguage` with its extensions and fence words, and a `Grammar`.
 - **Streaming.** `$`-style maths shows as source until the reply is saved, so delimiters arriving mid-stream never flicker. Mermaid and math fences render once their closing fence arrives; the saved reply then reuses the cached picture.
 
 Why these dependencies (checked 2026-10-31):

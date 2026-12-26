@@ -133,6 +133,12 @@ internal object DesignGuard {
             Regex("""\bPasswordVisualTransformation\s*\("""),
             "use PasswordField (compact = true beside another field in a row): show/hide, no keyboard learning or autocorrect, a secure window",
         ),
+        Rule(
+            "system-monospace",
+            // On a Samsung phone with a font of the user's own, the system's monospace may not be fixed-width.
+            Regex("""\bFontFamily\.Monospace\b|\bTypeface\.MONOSPACE\b"""),
+            "use LocusType.code, mono, path or figure, or CodeFont.family (CodeFont.typeface for a Paint or a View)",
+        ),
         // Structure (docs/design/design-system.md, "Review gate"): one screen frame, one section, theme-role text.
         Rule(
             "screen-scaffold",

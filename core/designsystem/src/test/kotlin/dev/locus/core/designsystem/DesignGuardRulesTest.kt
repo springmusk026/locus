@@ -56,6 +56,16 @@ class DesignGuardRulesTest {
     }
 
     @Test
+    fun `the system's monospace is counted, the code font is not`() {
+        val code = """
+            Text(label, fontFamily = FontFamily.Monospace)
+            paint.typeface = Typeface.MONOSPACE
+            Text(label, fontFamily = CodeFont.family)
+        """.trimIndent()
+        assertEquals(2, DesignGuard.countText(code)["system-monospace"])
+    }
+
+    @Test
     fun `alpha literals and named colours are counted`() {
         val code = "color.copy(alpha = 0.6f); tint = Color.White; x.copy(alpha = Emphasis.muted); Color.Transparent"
         val counts = DesignGuard.countText(code)

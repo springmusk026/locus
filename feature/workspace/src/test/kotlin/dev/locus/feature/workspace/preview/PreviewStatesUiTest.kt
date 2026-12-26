@@ -123,6 +123,19 @@ class PreviewStatesUiTest {
         assertSpinner()
     }
 
+    /** App.jsx as it was seen on a phone: the `#` of a link made the rest of its line a comment, and every line after it wrong. */
+    @Test
+    fun `a link's hash doesn't end its string`() {
+        val lines = listOf("  { label: 'Features', href: '#features' },", "  { label: 'Pricing', href: '#pricing' },", "<a href=\"#top\" className=\"flex items-center gap-2\">")
+        show(Dispatchers.Unconfined, compute = Dispatchers.Unconfined) { CodeViewer(lines.joinToString("\n"), syntaxFor("App.jsx")) }
+        fun colour(line: String, part: String) = compose.onNodeWithText(line).fetchSemanticsNode().config[SemanticsProperties.Text].single().let { text ->
+            val at = text.text.indexOf(part)
+            (at until at + part.length).map { i -> text.spanStyles.lastOrNull { i in it.start until it.end }?.item?.color }.toSet().single()
+        }
+        val string = colour(lines[0], "'Features'")
+        assertEquals(listOf(string, string, string, string), listOf(colour(lines[0], "'#features'"), colour(lines[1], "'Pricing'"), colour(lines[2], "\"#top\""), colour(lines[2], "\"flex")))
+    }
+
     @Test
     fun `a table still being parsed shows the loading spinner`() {
         show(Dispatchers.Unconfined, compute = Stalled) { TableViewer("a,b\n1,2", ',') }

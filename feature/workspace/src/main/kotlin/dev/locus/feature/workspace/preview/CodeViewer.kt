@@ -29,39 +29,38 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import dev.locus.core.designsystem.Banner
+import dev.locus.core.designsystem.CodeColors
 import dev.locus.core.designsystem.CodeTextStyle
 import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.markdown.code.CodeLanguage
+import dev.locus.core.markdown.code.CodeSpans
+import dev.locus.core.markdown.code.codeStyles
+import dev.locus.core.markdown.code.scanCode
+import dev.locus.core.markdown.code.styled
 import dev.locus.feature.workspace.R
-import dev.snipme.highlights.Highlights
-import dev.snipme.highlights.model.BoldHighlight
-import dev.snipme.highlights.model.ColorHighlight
-import dev.snipme.highlights.model.SyntaxLanguage
-import dev.snipme.highlights.model.SyntaxTheme
-import dev.snipme.highlights.model.SyntaxThemes
 import kotlinx.coroutines.withContext
 
 /** Lines longer than this are cut for display (minified bundles would otherwise lay out one huge line). */
 private const val MAX_LINE_CHARS = 2_000
 
-/** Above this the regex highlighter is too slow on a phone, so the file shows plain. */
-private const val MAX_HIGHLIGHT_CHARS = 150_000
+/**
+ * Above this the file shows plain. The viewer reads at most [FileLoader.MAX_TEXT_BYTES], so only a file that grows on the
+ * way here (tabs, re-indented JSON) can pass it. Scanning 1,500,000 characters takes about 0.01 to 0.02 s on a desktop JVM.
+ */
+private const val MAX_HIGHLIGHT_CHARS = 2_000_000
 
 /** The text as displayed: tabs expanded, overlong lines cut, and where each line starts. */
 private class CodeModel(val text: String, val lineStarts: IntArray, val lineEnds: IntArray, val widestColumns: Int, val cutLines: Int) {
@@ -99,12 +98,11 @@ private fun prepare(source: String): CodeModel {
 
 /**
  * A read-only code view: line-number gutter that stays put, monospace lines that scroll sideways
- * together, and syntax colours from dev.snipme highlights (via multiplatform-markdown-renderer-code,
- * the same engine and Atom theme as chat code blocks). Lines are lazy, so large files stay smooth;
- * highlighting runs off the main thread and swaps in when ready.
+ * together, and the chat's code colours ([scanCode]). Lines are lazy, and each takes its colours from the scan when it's
+ * shown, so large files stay smooth; the scan runs off the main thread and its colours swap in when ready.
  */
 @Composable
-internal fun CodeViewer(text: String, syntax: SyntaxLanguage?, modifier: Modifier = Modifier, notices: List<String> = emptyList()) {
+internal fun CodeViewer(text: String, syntax: CodeLanguage?, modifier: Modifier = Modifier, notices: List<String> = emptyList()) {
     val markLine = LocalCodeLine.current
     val work = LocalPreviewDispatchers.current
     val model by produceState<CodeModel?>(null, text) { value = withContext(work.compute) { prepare(text) } }
@@ -114,10 +112,12 @@ internal fun CodeViewer(text: String, syntax: SyntaxLanguage?, modifier: Modifie
         return
     }
     val isDark = Locus.isDark
-    val highlighted by produceState<AnnotatedString?>(null, m, syntax, isDark) {
-        value = if (syntax == null || m.text.length > MAX_HIGHLIGHT_CHARS) null
-        else withContext(work.compute) { runCatching { highlightCode(m.text, syntax, SyntaxThemes.atom(darkMode = isDark)) }.getOrNull() }
+    // Kept with the text it was made from: right after another file is opened, the old one's colours may still be here.
+    val scanned by produceState<Pair<CodeModel, CodeSpans>?>(null, m, syntax) {
+        value = if (syntax == null || m.text.length > MAX_HIGHLIGHT_CHARS) null else withContext(work.compute) { m to scanCode(m.text, syntax) }
     }
+    val spans = scanned?.takeIf { it.first === m }?.second
+    val styles = remember(isDark) { codeStyles(CodeColors.of(isDark)) }
 
     val style = CodeTextStyle
     val measurer = rememberTextMeasurer()
@@ -162,7 +162,7 @@ internal fun CodeViewer(text: String, syntax: SyntaxLanguage?, modifier: Modifie
             items(m.lineCount, key = { it }) { i ->
                 val start = m.lineStarts[i]
                 val end = m.lineEnds[i]
-                val line = highlighted?.takeIf { it.length == m.text.length }?.subSequence(start, end) ?: AnnotatedString(m.text.substring(start, end))
+                val line = remember(m, spans, styles) { spans?.styled(m.text, start, end, styles) ?: AnnotatedString(m.text.substring(start, end)) }
                 Row(Modifier.fillMaxWidth().marked(markLine == i + 1, markColor)) {
                     Text(
                         (i + 1).toString(),
@@ -216,26 +216,4 @@ private const val LINE_CONTEXT = 3
 @Composable
 internal fun NoticeBanner(lines: List<String>, modifier: Modifier = Modifier) {
     Banner(lines.joinToString("\n"), tone = Tone.Info, modifier = modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm), actionsBelow = true)
-}
-
-/*
- * Adapted from buildHighlightedAnnotatedString in multiplatform-markdown-renderer-code 0.46.0
- * (MarkdownHighlightedCode.kt, Copyright Mike Penz, Apache License 2.0), as in feature/chat ChatCode.kt.
- * Changed: a fresh Highlights.Builder per call (the builder is mutable); spans outside the text are skipped.
- */
-internal fun highlightCode(code: String, language: SyntaxLanguage, theme: SyntaxTheme): AnnotatedString {
-    val highlights = Highlights.Builder().code(code).language(language).theme(theme).build().getHighlights()
-    return buildAnnotatedString {
-        append(code)
-        highlights.forEach {
-            val start = it.location.start
-            val end = it.location.end
-            if (start < 0 || end > code.length || start >= end) return@forEach
-            val span = when (it) {
-                is ColorHighlight -> SpanStyle(color = Color(it.rgb).copy(alpha = 1f))
-                is BoldHighlight -> SpanStyle(fontWeight = FontWeight.Bold)
-            }
-            addStyle(span, start, end)
-        }
-    }
 }

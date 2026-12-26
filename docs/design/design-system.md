@@ -48,6 +48,7 @@ The design guard (`DesignGuardTest`, see [Guardrail](#guardrail)) enforces these
 | `raw-secret-field` | `PasswordVisualTransformation()` | `PasswordField` (`compact = true` in a row) |
 | `state-colour-text` | `Text(…, color = Locus.colors.critical)` (or `caution`, `live`, `info`) | the on-container shade, `Locus.colors.onCriticalContainer` or `tone.onContainer()`: the raw state colours are under 4.5:1 as text in the light theme |
 | `muted-text` | `color = …onSurfaceVariant` on a `Text`, `onSurfaceVariant.copy(alpha…)` | `SupportingText`; `Emphasis.muted` on `onSurface` for a faded icon |
+| `system-monospace` | `FontFamily.Monospace`, `Typeface.MONOSPACE` | a mono `LocusType` role, or `CodeFont` ([Code](#code-codefont-codecolors)) |
 | `fixed-format` (feature modules and core/ui) | `ofPattern(…)`, `SimpleDateFormat("…")`, `"$%.2f"` | `formatDateTime` with a `DateSkeleton`; `usdText`, `usdEstimate`, `usdAmount` (docs/design/localization.md, "Formats") |
 
 A line that really needs the literal says why, on the line or the comment line above it:
@@ -176,6 +177,11 @@ Text on a tone's container uses `tone.onContainer()`, never `tone.color()`. In t
 `SupportingText(text, style = LocusType.supporting)` is the muted pair, a supporting role in `onSurfaceVariant`. It replaces the 98 hand-written pairs: 42 bodySmall, 21 bodyMedium and 35 MonoCaption, each with onSurfaceVariant.
 
 Which way text reads, and what mirrors in Arabic (`directedBy(text)`, `LeftToRight`, `layoutEnd()`, `disclosureTurn()`): [Right to left and digits](localization.md#right-to-left-and-digits).
+
+### Code (`CodeFont`, `CodeColors`)
+
+- **One fixed-width font, `CodeFont`.** Every mono role uses it, and so do the terminal, its keys and a chat's PDF. It is Android's own font read from its file (`/system/fonts/DroidSansMono.ttf`), not the system's `monospace`: on a Samsung phone whose user picked another font in the phone's settings, code asked for as `monospace` was seen in a proportional font (the phone most likely replaces `monospace` too; not confirmed). On other phones the two are the same font. A missing, damaged or proportional file leaves `monospace`. Letters the font lacks (Arabic, Chinese, emoji) come from the system's fonts, and bold is drawn from the regular weight, both as before. `CodeFont.family` is for Compose, `CodeFont.typeface` for a `Paint` or a `View`. Tests: `CodeFontTest`.
+- **One set of code colours, `CodeColors`.** The Atom One colours, light and dark, with those that were too faint made darker (light) or lighter (dark) in the same hue: in the light theme all of them, comments the most, and in the dark theme keywords, comments and punctuation. Each reaches 4.5:1 on the page, a card, a sheet, a code block and a diff's tints (`ContrastTest`). What each piece of code is comes from core/markdown's scanner ([Architecture](../ARCHITECTURE.md), "Rich replies").
 
 ### Motion (`Motion`)
 

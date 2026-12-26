@@ -1,0 +1,238 @@
+package dev.locus.core.markdown.code
+
+import org.junit.Test
+import kotlin.test.assertEquals
+
+/**
+ * What each part of a line is taken for. A line's roles are written under it, a letter a character: k keyword, s string,
+ * l number or colour, c comment, m annotation and the like, p punctuation, b bracket or mark, t tag, a attribute; `.`
+ * for none.
+ */
+class CodeScannerTest {
+
+    private fun roles(code: String, language: CodeLanguage): String {
+        val marks = CharArray(code.length) { if (code[it] == '\n') '\n' else '.' }
+        val spans = scanCode(code, language)
+        for (i in 0 until spans.size) for (at in spans.start(i) until spans.end(i)) if (marks[at] != '\n') marks[at] = LETTERS[spans.role(i).ordinal]
+        return marks.concatToString()
+    }
+
+    /** [lines] holds a line of code, then its roles, and so on. */
+    private fun check(language: CodeLanguage, vararg lines: String) {
+        val (code, expected) = lines.toList().chunked(2).let { pairs -> pairs.joinToString("\n") { it[0] } to pairs.joinToString("\n") { it[1] } }
+        val found = roles(code, language)
+        fun shown(roles: String) = code.lines().zip(roles.lines()).joinToString("\n") { (a, b) -> "$a\n$b" }
+        assertEquals(shown(expected), shown(found), "$language")
+    }
+
+    /** The roles of the word or text [part] in [code], where it's all one. */
+    private fun roleOf(part: String, code: String, language: CodeLanguage, from: String = part): CodeRole? {
+        val at = code.indexOf(part, code.indexOf(from))
+        val roles = roles(code, language).substring(at, at + part.length).toSet()
+        assertEquals(1, roles.size, "'$part' in $language is $roles")
+        return roles.single().let { if (it == '.') null else CodeRole.entries[LETTERS.indexOf(it)] }
+    }
+
+    @Test
+    fun `a link's hash is part of its string, and the lines after it keep their colours`() = check(
+        CodeLanguage.JAVASCRIPT,
+        """const NAV_LINKS = [""",
+        """kkkkk...........b.b""",
+        """  { label: 'Features', href: '#features' },""",
+        """..b......p.ssssssssssp.....p.sssssssssss.bp""",
+        """]""",
+        """b""",
+        """return <a href="#top" className="flex items-center gap-2">Top</a>""",
+        """kkkkkk.bt.aaaabssssss.aaaaaaaaabsssssssssssssssssssssssssb...bbtb""",
+        """const on = true""",
+        """kkkkk....b.kkkk""",
+    )
+
+    @Test
+    fun `a template literal is a string, and what it holds is code`() = check(
+        CodeLanguage.TYPESCRIPT,
+        """const c = `a ${'$'}{on ? `b ${'$'}{n} '` : 'c'} "d` // e""",
+        """kkkkk...b.sssbb.....sssbb.bsss.p.sssbssss.cccc""",
+        """`two""",
+        """ssss""",
+        """lines` + 1""",
+        """ssssss.b.l""",
+    )
+
+    @Test
+    fun `a slash is a division after a value and a regex before one`() = check(
+        CodeLanguage.JAVASCRIPT,
+        """x = a / b / c; r = /['"/]+\/x/gi.test(s); // it's""",
+        """..b..........p...b.sssssssssssssp....b.bp.ccccccc""",
+        """y = (a + 1) / 2 / 'z'.length""",
+        """..b.b..b.lb...l...sssp......""",
+    )
+
+    @Test
+    fun `text between tags is text, whatever quotes it holds`() {
+        check(
+            CodeLanguage.JAVASCRIPT,
+            """const a = <p title='x'>don't {b && <i>it's</i>} // no</p>; f('y')""",
+            """kkkkk...b.bt.aaaaabsssb......b..bb.btb....bbtbb......bbtbp..bsssb""",
+        )
+        assertEquals(CodeRole.Text, roleOf("'y'", "<p>don't</p>\n<b>it's</b>\n<script>f('y')</script>", CodeLanguage.HTML))
+    }
+
+    @Test
+    fun `less than is a comparison after a value, and a type parameter is no tag`() {
+        check(CodeLanguage.JAVASCRIPT, "if (a <b) f('x')", "kk.b..b.b..bsssb")
+        check(CodeLanguage.TSX, "const f = <T,>(x: T) => 'a'", "kkkkk...b.b.pbb.p..b.bb.sss")
+        check(CodeLanguage.TSX, "const f = <T extends K>(x: T) => 'a'", "kkkkk...b.b..kkkkkkk..bb.p..b.bb.sss")
+    }
+
+    @Test
+    fun `a Rust lifetime is not an open character`() {
+        check(CodeLanguage.RUST, """fn f<'a>(x: &'a str) { '\''; 'b'; '\u{1F600}' } // it's""", """kk..bmmbb.p.bmm....b.b.ssssp.sssp.sssssssssss.b.ccccccc""")
+        check(CodeLanguage.RUST, """r#"a "b" c"# + "d"""", """ssssssssssss.b.sss""")
+    }
+
+    @Test
+    fun `preprocessor lines are not comments`() = check(
+        CodeLanguage.C,
+        "#include <stdio.h> // it's",
+        "kkkkkkkk.sssssssss.ccccccc",
+        "#error don't do this",
+        "kkkkkk..............",
+        "char c = '\"'; int x = 0x1F;",
+        "kkkk...b.sssp.kkk...b.llllp",
+    )
+
+    @Test
+    fun `a CSS colour is a value, an id is not, and an address holds no comment`() = check(
+        CodeLanguage.SCSS,
+        "#add { color: #fff; background: url(http://a.b/c.png); } // it's",
+        ".....b.aaaaap.llllp.aaaaaaaaaap....bssssssssssssssssbp.b.ccccccc",
+    )
+
+    @Test
+    fun `an address in a string holds no comment`() {
+        assertEquals(CodeRole.Text, roleOf("\"http://a.b/#c\"", "f(\"http://a.b/#c\") // d", CodeLanguage.KOTLIN))
+        assertEquals(CodeRole.Comment, roleOf("// d", "f(\"http://a.b/#c\") // d", CodeLanguage.KOTLIN))
+    }
+
+    @Test
+    fun `SQL comments start with two dashes, and a doubled quote stays in its string`() = check(
+        CodeLanguage.SQL,
+        """SELECT a FROM t WHERE b = 'it''s -- x' AND c = 'C:\' AND d = 'it\'s' -- it's""",
+        """kkkkkk...kkkk...kkkkk...b.ssssssssssss.kkk...b.sssss.kkk...b.sssssss.ccccccc""",
+        "/* 'a */ select 1",
+        "cccccccc.kkkkkk.l",
+    )
+
+    @Test
+    fun `settings files know a comment from a value`() {
+        check(
+            CodeLanguage.YAML,
+            "url: http://a.b/c#d # it's",
+            "aaap.....p..........cccccc",
+            "- title: Rock 'n roll, don't",
+            "b.aaaaap.............p......",
+            "  on: ['a # b', 12, true]",
+            "..aap.bsssssssp.llp.kkkkb",
+        )
+        check(CodeLanguage.TOML, "[a.b] # c", "mmmmm.ccc", "x = 'C:\\' # it's", "a.b.sssss.cccccc")
+        check(CodeLanguage.INI, "; it's", "cccccc", "path = a#b # c", "aaaa.b.....ccc", "msg = don't", "aaa.b......")
+    }
+
+    @Test
+    fun `HTML comments, tags, scripts and styles`() = check(
+        CodeLanguage.HTML,
+        "<!-- it's --><a href='#x' hidden>1 < 2 &amp; 3</a>",
+        "cccccccccccccbt.aaaabssss.aaaaaab......lllll..bbtb",
+        "<script>const a = '<b>' // c</script><style>b { color: #fff }</style>",
+        "bttttttbkkkkk...b.sssss.ccccbbttttttbbtttttb..b.aaaaap.llll.bbbtttttb",
+    )
+
+    @Test
+    fun `PHP has both comments, and ends in the middle of one`() = check(
+        CodeLanguage.PHP,
+        "<b class=\"<?= \$x ?>\">it's</b>",
+        "bt.aaaaabsmmm....mmsb....bbtb",
+        "<?php # it's",
+        "mmmmm.cccccc",
+        "// it's ?><i>",
+        "ccccccccmmbtb",
+    )
+
+    @Test
+    fun `PHP without its opening tag is PHP`() = check(CodeLanguage.PHP, "\$a = 'b'; // it's", "...b.sssp.ccccccc")
+
+    @Test
+    fun `Python's prefixes, and a format's hash`() = check(
+        CodeLanguage.PYTHON,
+        """s = f"a {d['b']} {{c}} {n:#x}" + rb'\d' # it's""",
+        """..b.ssssb.bsssbbsssssssb.p..bs.b.ssssss.cccccc""",
+        "@app.route('/')",
+        "mmmmmmmmmmbsssb",
+        "\"\"\"it's",
+        "sssssss",
+        "a 'doc'\"\"\"",
+        "ssssssssss",
+    )
+
+    @Test
+    fun `a shell's hash starts a comment only at a word, and a heredoc's text is text`() = check(
+        CodeLanguage.SHELL,
+        "echo a#b \${#x} \$# don\\'t # it's",
+        "kkkk......b..b...........cccccc",
+        "cat <<'EOF' | sh",
+        "....bbsssss.b...",
+        "don't # x",
+        "sssssssss",
+        "EOF",
+        "sss",
+        "if x; then",
+        "kk..p.kkkk",
+    )
+
+    @Test
+    fun `nested comments nest where the language has them`() {
+        check(CodeLanguage.KOTLIN, "/* /* a */ ' */ val", "ccccccccccccccc.kkk")
+        check(CodeLanguage.JAVA, "/* /* a */ int", "cccccccccc.kkk")
+    }
+
+    @Test
+    fun `strings hold code in every language that allows it`() {
+        check(CodeLanguage.KOTLIN, """"a ${'$'}{b["c"]} d" // '""", """sssbb.bsssbbsss.cccc""")
+        check(CodeLanguage.SWIFT, """"a \(b("c")) d" // '""", """sssbb.bsssbbsss.cccc""")
+        check(CodeLanguage.RUBY, """"a #{b["c"]} d" # '""", """sssbb.bsssbbsss.ccc""")
+        check(CodeLanguage.CSHARP, "\$\"a {b[\"c\"]} {{d}}\" // '", "ssssb.bsssbbsssssss.cccc")
+    }
+
+    @Test
+    fun `a stray quote costs its own line, never the next`() {
+        val after = "if (a) { return 1 } // done"
+        val oneLine = listOf(
+            CodeLanguage.C, CodeLanguage.CPP, CodeLanguage.CSHARP, CodeLanguage.DART, CodeLanguage.GO, CodeLanguage.GROOVY, CodeLanguage.JAVA,
+            CodeLanguage.JAVASCRIPT, CodeLanguage.JSON, CodeLanguage.KOTLIN, CodeLanguage.PYTHON, CodeLanguage.SCALA, CodeLanguage.SWIFT,
+            CodeLanguage.TYPESCRIPT, CodeLanguage.TSX, CodeLanguage.CONSOLE, CodeLanguage.LUA, CodeLanguage.TOML, CodeLanguage.CSS,
+        )
+        val strays = listOf("x = \"", "x = 'a", "x = \"\${b", "x = \"a \${\"b", "x = f\"{", "/ ' [", "x = \"\\(")
+        oneLine.forEach { language ->
+            val alone = roles(after, language)
+            strays.forEach { stray -> assertEquals(alone, roles("$stray\n$after", language).substringAfter('\n'), "$language after $stray") }
+        }
+    }
+
+    @Test
+    fun `a member may be called as a keyword`() {
+        assertEquals(null, roleOf("default", "promise.default()", CodeLanguage.JAVASCRIPT))
+        assertEquals(CodeRole.Keyword, roleOf("class", "Foo.class", CodeLanguage.JAVA))
+    }
+
+    @Test
+    fun `a diff is coloured by its lines`() = check(
+        CodeLanguage.DIFF,
+        "+++ b/x", "ccccccc", "@@ -1 +1 @@", "bbbbbbbbbbb", "-it's", "ppppp", "+its", "ssss", " same", ".....",
+    )
+
+    private companion object {
+        /** By [CodeRole]'s order. */
+        const val LETTERS = "kslcmpbta"
+    }
+}
