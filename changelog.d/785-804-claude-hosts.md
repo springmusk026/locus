@@ -1,6 +1,0 @@
-### Added
-- **Claude Opus 5.6, Sonnet 5.6 and Fable 5.2 on Amazon Bedrock.** A Bedrock provider now lists `global.anthropic.claude-opus-5-6`, `global.anthropic.claude-sonnet-5-6` and `global.anthropic.claude-fable-5-2`, and sends these models (and Mythos 5.2) to AWS's bedrock-runtime endpoint, the only one that serves them. Other models still go where they went, and saved providers need no change. A new Bedrock provider still starts on Claude Opus 5.5. Not yet tried against a live AWS account. (#785)
-
-### Fixed
-- **Plain messages when Bedrock or Vertex needs setting up for a model.** If Bedrock needs `global.` or `us.` in front of a model ID, if a model needs Bedrock's data retention mode set to aws_review (AWS then keeps prompts and replies for up to 30 days), or if Claude Opus 5.6 on Vertex needs data sharing with Anthropic, the chat now says what to change and suggests Claude Opus 5.5 where it works without it. Locus doesn't try other keys or say the key is wrong. (#785)
-- **A chat that used Claude's tool search can carry on on Bedrock, Vertex or a gateway.** Such a chat used to be refused there. Locus now leaves the search steps out of what it sends to those hosts and keeps the tool calls they led to. Your messages stay as they are, and back on Anthropic's API everything is sent as before. Not yet tried against the live services. (#804)

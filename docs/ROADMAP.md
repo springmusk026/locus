@@ -2,9 +2,11 @@
 
 Locus aims to give you what Meta's Muse and OpenAI's Dots offer (an agent that keeps working, acts for you and asks before sensitive actions) without a cloud account in the middle. Each phase ends with a usable app.
 
-This page was updated on 2026-12-23, after release 0.6.0. Earlier plans, the full feature list by phase and the research notes are in [ROADMAP-HISTORY.md](ROADMAP-HISTORY.md). That file is a record, not a plan. What changed in each release is in [CHANGELOG.md](../CHANGELOG.md).
+This page was updated on 2026-12-26, with release 0.6.1. Earlier plans, the full feature list by phase and the research notes are in [ROADMAP-HISTORY.md](ROADMAP-HISTORY.md). That file is a record, not a plan. What changed in each release is in [CHANGELOG.md](../CHANGELOG.md).
 
 ## What shipped
+
+**0.6.1 (2026-12-26).** Moves, deletes, renames and restores in connected folders keep your files. Coding agents run on any of your SSH machines, with or without a project, reconnect by themselves, and can carry on on another device. Read aloud and voice mode can use a speech model of your own, voice mode lets you pause to think, and you choose the language it listens for. Locus speaks Arabic, from right to left. You can reply from a finished notification, add your own fields to a provider's requests, and keep backup models to one provider. Mail, posts, published pages and exports say what an AI wrote. Backups without keys are faster and clean chats too, and scheduled runs are never sent twice. Most of this hasn't been tried on a phone yet.
 
 **0.6.0 (2026-12-23).** Voice mode works in coding-agent chats. You can quote part of a reply and comment on it, and replies that used the web list their sources. Pictures, files and links from MCP connectors show in the chat. Locus warns before a model you use is switched off and names its replacement. Backups, restores and SSH sync keep your data through a crash or a full disk, and Gemma 4 downloads work again. Messages to your channels show unknown web addresses as plain text. Known problem: Codex on the phone can't run commands (#880).
 
@@ -12,59 +14,44 @@ This page was updated on 2026-12-23, after release 0.6.0. Earlier plans, the ful
 
 ## In progress
 
-Merged since 0.6.0, for the next release:
-
-- Coding agents over SSH reconnect by themselves after a dropped connection (#841).
-- Projects and chats can limit backup models or turn them off (#850).
-- A test, build or lint result stops counting as passed once the code changes after it (#849).
-- Backups without keys also leave out the keys Locus recognises in chats and the Activity log (#847), and automatic backups count and delete only this phone's own (#861).
-- Weekly tasks keep their weekday, and task times and quiet hours stay right across clock changes (#854).
-- A finished scheduled run is never sent twice, and daily tasks never lose their next run (#853).
-- Messages keep their order at startup, and helper reports survive a restart (#857, #852).
-- Budgets count failed replies that were billed (#858), and Rewind and Undo leave a file saved by another app alone (#857).
-- The newest Claude models on Bedrock, and plain words when a cloud setup is refused (#785, #804).
-- For releases: one command for every pre-release check, a separate app for tests on a phone (#871), an update test with data, and device tests that really run (#862).
-- A reply starts and ends without the chat jumping, and tests watch a streaming reply frame by frame (#910).
+- Files up to 100 MB in coding-agent chats, as a copy in the session's folder (#970).
+- Voice mode that goes on when the phone's speech engine stops in the middle of a sentence (#984).
+- Tests: HTML previews can't reach the network (#370, #687), and random sequences of actions checked against the rules (#877).
 
 ## Next
 
 Best value first.
 
-1. **A smaller APK** (#894). The arm64 APK is about 28 MiB. Nothing waits for it, but a smaller download helps.
-2. **Developer verification** (#770). The owner registers the GitHub release key for `dev.locus` before the rollout starts in January 2027.
-3. **Codex commands on the phone** (#880). Built: Codex starts in a mode without its own sandbox, which doesn't start in Locus's Linux. Still to do: a check on a phone.
-4. **Backups without keys** (#866, #906). A connector can lose ordinary parts and fail to start after a restore, and with a very large history such a backup is slow.
-5. **Faster cold start** (#557). Startup still reads every chat in full and builds most of the app on the main thread.
-6. **On-device models under the new memory limits** (#772, #658). Test them under Android 18's background limits and Google Play's thresholds from 2027-02-15.
-7. **Model downloads in the background** (#888). A download that restarts while Locus is in the background should carry on instead of failing.
-8. **Quotes after a rewind** (#865). Rewinding can put a comment on the wrong passage, and a held spoken message can take the waiting quotes.
-9. **SSH sync edge cases** (#870, #822). A new phone file can land in a folder whose name differs only in case, and a few narrow cases can still lose or hide an edit.
-10. **Your own request fields and other small wins** (#898, #901). Extra fields in a provider's request body, a longest-reply setting, connector keys in a named header, and saved prompts in coding-agent chats.
-11. **Open security issues** (#376, #370, #687).
-12. **A failed claim release** (#647) must not rewrite a recorded scheduled run as failed.
+1. **Developer verification** (#770). Google is reviewing the GitHub release key for `dev.locus`; the rollout starts in January 2027.
+2. **Phone checks for what 0.6.0 and 0.6.1 shipped**, among them Codex commands on the phone (#880), model downloads in the background (#888) and timers without a tap (#840).
+3. **On-device models under the new memory limits** (#772, #658). Test them under Android 18's background limits and Google Play's thresholds from 2027-02-15.
+4. **Costs that follow the model that really answered**, and peak-hour prices (#981).
+5. **Dictation in the message box that survives pauses** (#977).
+6. **The release build opens every screen**, as a check before each release (#862, #879).
+7. **MCP: the newer Kotlin SDK, for old and new servers** (#978), then skills and events from servers (#775, #776).
+8. **Tall formulas in a sentence** (#896). They wait for Compose 1.13.
+9. **Faster cold start** (#557). Startup still reads every chat in full and builds most of the app on the main thread.
+10. **Open security issues** (#376, #370, #687).
+11. **Small wins** (#901, #984): connector keys in a named header, saved prompts in coding-agent chats, a step limit for scheduled runs.
 
 ## Later
 
 **Tests and quality**
-- More tests for risky code (#721, #872 to #878). They cover interrupted runs, backups and syncs, misbehaving servers, random action sequences, streamed replies and every screen route.
-- A scheduled check that every pinned download address still answers (#801).
-- Split the most complex functions, add per-module coverage floors and a baseline profile (#359, #331), and work through the code review findings (#335).
-- Phone checks for what 0.2.0 to 0.6.0 shipped, most of which is unit-tested only. This includes the Android 17 checks: read aloud with the screen off, and custom CAs under the Certificate Transparency default.
+- More tests for risky code (#721, #877). They cover background runs, approvals and random action sequences.
+- Split the most complex functions, add per-module coverage floors and a baseline profile (#359, #331).
+- Phone checks for what 0.2.0 to 0.6.1 shipped, most of which is unit-tested only. This includes the Android 17 checks: read aloud with the screen off, and custom CAs under the Certificate Transparency default.
 - A full TalkBack walk-through.
 
 **Models and providers**
-- Claude's thinking on older models, on Bedrock and Vertex, and long thinks on 5.6 (#895).
 - Newer llama.cpp, coding agents and on-device model files (#786, #789).
 - More provider routes (#326) and Gemini Nano where the phone supports it.
 - Server-side compaction for OpenAI Responses.
 
 **Chats and voice**
-- Your own voice model, later realtime voice (#897), and pauses in voice mode without being cut off (#838).
+- Cloud listening with your own provider and realtime voice (#897).
 - Read aloud that keeps playing with the phone locked, with pause and skip (#839).
 - On-device speech with sherpa-onnx and Kokoro.
-- A tall formula inside a sentence no longer overlaps nearby lines (#896), and the render guard follow-ups (#734).
-- Timers and alarms set without a confirming tap in the Clock app (#840).
-- More ways in and per-chat polish (#325).
+- The render guard follow-ups (#734).
 
 **Coding**
 - From the agent over ACP: quota and limits, session options before the first message, and notices with a "Context compacted" divider.
@@ -91,9 +78,7 @@ Best value first.
 
 **Platform and distribution**
 - Google Play's April 2027 adaptive checks and foldable screenshots (#662).
-- Machine-readable AI-generated marks on published pages and exports (#663).
 - F-Droid resubmission on or after 2027-04-30, and the growth batch: ACP directory listing, Discussions and a Pages site.
-- Argon2id for backup passwords (#328).
 - MCP: a Client ID Metadata Document (also for Home Assistant's own sign-in), elicitation through questions, and MCP Apps in a sandboxed view.
 - Integrations: Places search (needs a decision), WebDAV and CalDAV for Nextcloud, office files, and Health Connect read-only (needs the owner's yes).
 - Local document search, and a local OpenAI-compatible endpoint with a token from day one.

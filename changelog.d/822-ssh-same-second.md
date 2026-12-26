@@ -1,4 +1,0 @@
-### Fixed
-- **A quick edit on your SSH machine is no longer missed by the project sync.** A file changed there in the same second Locus had written it, without changing its size, looked unchanged: the edit didn't come back, and a later edit on the phone replaced it. Locus now compares the content of such files. (#822)
-- **SSH project sync names more of what it finds.** The result says when a file was deleted on one side and changed on the other (the changed one is kept), and when an old copy from an interrupted sync is still on the machine. (#822)
-- **Edits made while a sync is replacing or deleting that file are kept.** This covers edits on the machine right before a delete, and edits on the phone while its old copy goes to the trash. `sftp_upload` during a sync no longer shares its temporary file. (#822)

@@ -1,4 +1,0 @@
-### Fixed
-- **An on-device model that couldn't be loaded says why in your language.** Not enough memory, a kind of model Locus can't run, or a damaged file. For the first two, **Switch model** shows the first time already. llama.cpp's own words are in Details. Not yet tried on a phone.
-- **Undo says which connected folder to connect again.** When a file was in a folder that isn't connected now, Undo and Rewind here say so instead of calling the file unreadable. Connect the same folder again under the same name, and undo and its copies in Trash work again. For a folder connected before this version that isn't possible: Locus then says that it may be a different one. Not yet tried on a phone.
-- **A page published on Vercel says Published only once Vercel shows it.** Until then it reads "not finished", and when Vercel can't build it, Locus gives Vercel's reason. Not yet tried with a real Vercel account.

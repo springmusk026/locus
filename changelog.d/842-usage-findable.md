@@ -1,2 +1,0 @@
-### Added
-- **Usage & limits is easy to reach.** Type `/usage` (or `/limits`) in a Locus chat to open it with the chat's provider first. Settings → Models has a row for it that shows the limit closest to stopping work. When a provider refuses for a usage, spending or rate limit, the message links there, and so do a paused task budget, a task's details and a connection test that's out of credit. The model picker says when the provider's limit is reached or at least 80% used. Back returns to where you were. (#842)

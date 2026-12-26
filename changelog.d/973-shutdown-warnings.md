@@ -1,3 +1,0 @@
-### Added
-- **Locus warns before OpenAI's speech models are switched off.** If your own voice uses `tts-1`, `tts-1-hd` or `gpt-4o-mini-tts` from OpenAI, Settings → Voice now says that they stop on 6 January 2027, and offers the phone's voice or another provider's. After that day Read aloud and voice mode go on with the phone's voice and say why once. Your own speech server isn't affected, whatever its models are called. (#973)
-- **Warnings for the models Alibaba Cloud plans to switch off.** Chats, Settings and scheduled tasks now say when a model like Qwen3.5 Plus (19 January 2027) or Qwen Plus, Qwen Max and GLM-5 (1 March 2027) is due to go. Alibaba Cloud names no replacement, so Locus asks you to choose another model. (#973)
