@@ -70,6 +70,9 @@
     <string name="chat_error_imported_model_deleted">Este modelo importado foi excluído. Escolha outro modelo para este chat.</string>
     <string name="chat_error_model_being_deleted">Este modelo está sendo excluído. Escolha outro modelo para este chat.</string>
     <string name="chat_error_model_too_large">%1$s precisa de cerca de %2$s GB de memória e este celular tem %3$s GB. O Android fecharia o Locus ao carregá-lo. Escolha um modelo ou uma quantização menores.</string>
+    <string name="chat_error_model_out_of_memory">Não há memória suficiente para carregar %1$s com um contexto de %2$sK. Feche outros apps, use uma quantização menor ou escolha outro modelo.</string>
+    <string name="chat_error_model_arch_unsupported">O llama.cpp do Locus não consegue executar %1$s (arquitetura “%2$s”). Escolha outro modelo para este chat.</string>
+    <string name="chat_error_model_file_damaged">%1$s parece danificado e não pôde ser carregado. Exclua-o em Configurações → Modelos e importe-o de novo.</string>
     <string name="chat_error_overflow">Esta tarefa não cabe mais na janela de contexto de %1$s.</string>
     <string name="chat_error_overflow_after_summary">Esta tarefa não cabe mais na janela de contexto de %1$s, mesmo depois de resumir as mensagens anteriores.</string>
     <string name="chat_error_overflow_next">Comece um novo chat para o restante (o agente de lá pode ler este com chat_history_read) ou mude para um modelo com uma janela maior.</string>

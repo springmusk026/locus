@@ -70,6 +70,9 @@
     <string name="chat_error_imported_model_deleted">This imported model was deleted. Pick another model for this chat.</string>
     <string name="chat_error_model_being_deleted">This model is being deleted. Pick another model for this chat.</string>
     <string name="chat_error_model_too_large">%1$s needs about %2$s GB of memory and this phone has %3$s GB. Android would stop Locus while loading it. Pick a smaller model or quantisation.</string>
+    <string name="chat_error_model_out_of_memory">Not enough memory to load %1$s with %2$sK of context. Close other apps, use a smaller quantisation, or pick another model.</string>
+    <string name="chat_error_model_arch_unsupported">Locus\'s llama.cpp can\'t run %1$s (architecture “%2$s”). Pick another model for this chat.</string>
+    <string name="chat_error_model_file_damaged">%1$s looks damaged and couldn\'t be loaded. Delete it in Settings → Models and import it again.</string>
     <string name="chat_error_overflow">This task no longer fits in %1$s\'s context window.</string>
     <string name="chat_error_overflow_after_summary">This task no longer fits in %1$s\'s context window, even after summarising the earlier messages.</string>
     <string name="chat_error_overflow_next">Start a new chat for the rest (the agent there can read this one with chat_history_read), or switch to a model with a larger window.</string>

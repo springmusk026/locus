@@ -70,6 +70,9 @@
     <string name="chat_error_imported_model_deleted">这个导入的模型已删除。请为此对话选择其他模型。</string>
     <string name="chat_error_model_being_deleted">这个模型正在删除。请为此对话选择其他模型。</string>
     <string name="chat_error_model_too_large">%1$s 需要约 %2$s GB 内存，而这部手机只有 %3$s GB。加载时 Android 会关闭 Locus。请选择更小的模型或量化版本。</string>
+    <string name="chat_error_model_out_of_memory">内存不足，无法以 %2$sK 上下文加载 %1$s。请关闭其他应用、使用更小的量化版本，或选择其他模型。</string>
+    <string name="chat_error_model_arch_unsupported">Locus 的 llama.cpp 无法运行 %1$s（架构“%2$s”）。请为此对话选择其他模型。</string>
+    <string name="chat_error_model_file_damaged">%1$s 似乎已损坏，无法加载。请在“设置 → 模型”中删除它，然后重新导入。</string>
     <string name="chat_error_overflow">此任务已超出 %1$s 的上下文窗口。</string>
     <string name="chat_error_overflow_after_summary">即使总结了之前的消息，此任务仍超出 %1$s 的上下文窗口。</string>
     <string name="chat_error_overflow_next">请开始新对话继续剩下的部分（那里的智能体可以用 chat_history_read 读取此对话），或换用上下文窗口更大的模型。</string>

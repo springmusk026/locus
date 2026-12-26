@@ -70,6 +70,9 @@
     <string name="chat_error_imported_model_deleted">حُذف هذا النموذج المستورد. اختر نموذجًا آخر لهذه المحادثة.</string>
     <string name="chat_error_model_being_deleted">يجري حذف هذا النموذج. اختر نموذجًا آخر لهذه المحادثة.</string>
     <string name="chat_error_model_too_large">يحتاج %1$s إلى نحو %2$s GB من الذاكرة وفي هذا الهاتف %3$s GB. سيوقف Android تطبيق Locus أثناء تحميله. اختر نموذجًا أصغر أو تكميمًا أصغر.</string>
+    <string name="chat_error_model_out_of_memory">لا تكفي الذاكرة لتحميل %1$s بسياق حجمه %2$sK. أغلق التطبيقات الأخرى، أو استخدم تكميمًا أصغر، أو اختر نموذجًا آخر.</string>
+    <string name="chat_error_model_arch_unsupported">لا يستطيع llama.cpp في Locus تشغيل %1$s (البنية «%2$s»). اختر نموذجًا آخر لهذه المحادثة.</string>
+    <string name="chat_error_model_file_damaged">يبدو أن %1$s تالف وتعذّر تحميله. احذفه من الإعدادات ← النماذج ثم استورده مرة أخرى.</string>
     <string name="chat_error_overflow">لم تعد هذه المهمة تتسع في نافذة سياق %1$s.</string>
     <string name="chat_error_overflow_after_summary">لم تعد هذه المهمة تتسع في نافذة سياق %1$s، حتى بعد تلخيص الرسائل السابقة.</string>
     <string name="chat_error_overflow_next">ابدأ محادثة جديدة لما تبقّى (يمكن للوكيل هناك قراءة هذه المحادثة باستخدام chat_history_read)، أو بدّل إلى نموذج بنافذة أكبر.</string>

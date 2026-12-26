@@ -70,9 +70,12 @@ for Diagnostics.
   provider's own error shows.
 - **A message that names another model** ("Try again, or pick another model", a full context window, a Claude model
   that needs data retention or data sharing, backup models limited for the chat or its project, an on-device model that
-  was deleted, is being deleted or is too large for the phone) offers **Switch model** the first time too, also in the
+  was deleted, is being deleted, is too large for the phone, ran out of memory while loading or has an architecture
+  Locus's llama.cpp can't run) offers **Switch model** the first time too, also in the
   banner for unsent messages (`RunFailure.suggestSwitchModel`). `RunFailureTest` checks every `LlmErrorText` kind, the
-  full context window and the backup limit against the button; the on-device ones come from `OnDeviceRefusals`.
+  full context window and the backup limit against the button; the on-device ones come from `OnDeviceRefusals`
+  and, for a load llama.cpp gave up on, `GgufErrors.load`. A damaged model file says to delete and import it again.
+  For these loads llama.cpp's own words are in Details and Diagnostics (`LlmException.rawBody`), not in the banner.
 - **Details** (`FailureDetailsSheet`, built from design-system components) lists:
   - provider and model
   - HTTP status ("None (the stream had started)" for a mid-stream failure)

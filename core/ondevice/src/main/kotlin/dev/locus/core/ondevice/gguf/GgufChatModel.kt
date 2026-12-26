@@ -4,6 +4,7 @@ import dev.locus.core.llm.AssistantTurn
 import dev.locus.core.llm.ChatEvent
 import dev.locus.core.llm.ChatModel
 import dev.locus.core.llm.ChatRequest
+import dev.locus.core.llm.LlmErrorText
 import dev.locus.core.llm.LlmException
 import dev.locus.core.llm.LlmFailure
 import dev.locus.core.model.ApiFormat
@@ -187,18 +188,26 @@ internal class GgufChatModel(private val engines: OnDeviceEngines, private val m
 
 /** What each llama.cpp failure means to the user. */
 internal object GgufErrors {
+    /**
+     * A load that failed for a reason the user can act on carries its words as data, so the chat says it in the user's
+     * language and offers Switch model where that helps; llama.cpp's own words are then its [LlmException.rawBody], for
+     * the details sheet and Diagnostics (docs/design/provider-failures.md).
+     */
     fun load(model: GgufModel, e: LlamaNativeException): LlmException {
-        val detail = e.message?.lineSequence()?.lastOrNull { it.isNotBlank() }?.trim()?.take(200)
-        val message = when (e.kind) {
-            LlamaNativeException.Kind.ARCH -> "Locus's llama.cpp can't run ${model.name} (architecture \"${model.architecture}\")."
-            LlamaNativeException.Kind.CORRUPT -> "${model.name} looks damaged and couldn't be loaded. Delete it in Settings → Models and import it again."
-            LlamaNativeException.Kind.MEMORY ->
-                "Not enough memory to load ${model.name} with a ${model.contextTokens / 1024}K context. Close other apps, or use a smaller quantisation."
-            LlamaNativeException.Kind.TEMPLATE -> "${model.name}'s chat template couldn't be used."
-            else -> "Couldn't load ${model.name}."
+        val text = when (e.kind) {
+            LlamaNativeException.Kind.ARCH -> LlmErrorText(LlmErrorText.Kind.MODEL_ARCH_UNSUPPORTED, listOf(model.name, model.architecture))
+            LlamaNativeException.Kind.CORRUPT -> LlmErrorText(LlmErrorText.Kind.MODEL_FILE_DAMAGED, listOf(model.name))
+            LlamaNativeException.Kind.MEMORY -> LlmErrorText(LlmErrorText.Kind.MODEL_OUT_OF_MEMORY, listOf(model.name, "${model.contextTokens / 1024}"))
+            else -> null
         }
-        return LlmException(if (detail != null && e.kind != LlamaNativeException.Kind.MEMORY) "$message ($detail)" else message, cause = e)
+        if (text != null) return LlmException(text.english, cause = e, rawBody = e.message?.trim()?.take(MAX_NATIVE_CHARS)?.ifEmpty { null }, text = text)
+        val detail = e.message?.lineSequence()?.lastOrNull { it.isNotBlank() }?.trim()?.take(200)
+        val message = if (e.kind == LlamaNativeException.Kind.TEMPLATE) "${model.name}'s chat template couldn't be used." else "Couldn't load ${model.name}."
+        return LlmException(if (detail != null) "$message ($detail)" else message, cause = e)
     }
+
+    /** The most of llama.cpp's log a failure keeps, in characters. */
+    private const val MAX_NATIVE_CHARS = 2_000
 
     fun generation(model: GgufModel, e: LlamaNativeException): LlmException = when (e.kind) {
         LlamaNativeException.Kind.CONTEXT -> LlmException(
