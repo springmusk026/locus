@@ -413,6 +413,7 @@ class ConversationsViewModel @Inject constructor(
         val model = base?.effectiveModel(base.overrideFor(d.model)).orEmpty()
         HomeComposer(
             settings = ComposerSettings(
+                listenInAppLanguage = s.voice.listenInAppLanguage,
                 provider = base?.let(::chatProvider)?.copy(model = model),
                 providers = s.providers.map(::chatProvider),
                 controls = ChatControls(

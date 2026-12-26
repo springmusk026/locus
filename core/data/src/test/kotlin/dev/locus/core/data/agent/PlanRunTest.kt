@@ -58,6 +58,9 @@ class PlanRunTest {
         runner.send(chat, "Tidy my files")
         conversations.observeMessages(chat).first { m -> m.any { it.role == Role.TOOL } }
         idle(chat)
+        // A receipt tells tasks apart by the time they ran: the approved run must not start in the millisecond this one ended.
+        val ended = System.currentTimeMillis()
+        while (System.currentTimeMillis() <= ended) Thread.onSpinWait()
         return chat
     }
 

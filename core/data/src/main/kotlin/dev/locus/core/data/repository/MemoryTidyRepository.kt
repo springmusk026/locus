@@ -43,6 +43,9 @@ enum class TidyFailure {
 
     /** There are no notes to tidy. */
     NOTHING,
+
+    /** The notes, chats or settings couldn't be read. */
+    ERROR,
 }
 
 /**
@@ -97,14 +100,19 @@ class MemoryTidyRepository @Inject constructor(
         }
     }
 
-    /** Applies only [accepted]; a proposal whose notes changed since is skipped. Library shows the result. */
+    /**
+     * Applies only [accepted]; a proposal whose notes changed since is skipped. Library shows the result, also when it
+     * fails part way or the caller is gone: what was written by then stays.
+     */
     suspend fun apply(accepted: List<MemoryTidy.Proposal>): MemoryTidy.Applied {
         if (accepted.isEmpty()) return MemoryTidy.Applied(0, emptyList())
-        val result = withContext(io) {
-            MemoryTidy.apply(accepted) { projectId -> if (projectId == null) home.globalMemory else home.projectMemory(projectId) }
+        return try {
+            withContext(io) {
+                MemoryTidy.apply(accepted) { projectId -> if (projectId == null) home.globalMemory else home.projectMemory(projectId) }
+            }
+        } finally {
+            library.refresh()
         }
-        library.refresh()
-        return result
     }
 
     private companion object {

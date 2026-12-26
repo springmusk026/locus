@@ -384,6 +384,12 @@
     <string name="settings_voice_mode_section">الوضع الصوتي</string>
     <string name="settings_voice_no_recognizer">لا توجد أداة للتعرف على الكلام على هذا الهاتف، لذا لا يمكن للوضع الصوتي الاستماع.</string>
     <string name="settings_voice_speech_settings">إعدادات الكلام</string>
+    <string name="settings_voice_language_title">لغة الاستماع</string>
+    <string name="settings_voice_language_phone_title">لغة الهاتف</string>
+    <string name="settings_voice_language_phone_subtitle">اللغة المضبوطة في أداة التعرف على الكلام في الهاتف.</string>
+    <string name="settings_voice_language_app_title">لغة Locus نفسها</string>
+    <string name="settings_voice_language_app_subtitle">اللغة التي يظهر بها Locus. إذا أفاد الهاتف بأنه لا يستطيع التعرف عليها، يستمع Locus بلغة الهاتف.</string>
+    <string name="settings_voice_language_note">للوضع الصوتي وللميكروفون في مربع الرسالة.</string>
     <string name="settings_voice_pause_title">متى يتم الإرسال</string>
     <string name="settings_voice_pause_quick_title">عند التوقف عن الكلام</string>
     <string name="settings_voice_pause_quick_subtitle">بمجرد أن تلاحظ أداة التعرف على الكلام في الهاتف توقفًا. الأسرع، لكنها قد تقاطعك.</string>

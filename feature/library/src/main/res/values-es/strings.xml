@@ -527,6 +527,10 @@
     <string name="library_tidy_failed_malformed">No se pudo leer la respuesta del modelo auxiliar. No se ha cambiado nada; vuelve a intentarlo o elige otro modelo auxiliar.</string>
     <string name="library_tidy_failed_nothing">No hay notas que ordenar.</string>
     <string name="library_tidy_none_title">Nada que ordenar</string>
+    <string name="library_error_save_change">No se pudo guardar el cambio</string>
+    <string name="library_tidy_save_failed_title">No se pudo guardar todo</string>
+    <string name="library_tidy_save_failed_body">Puede que algunos de los cambios marcados ya se hayan hecho. Al reintentar se omiten.</string>
+    <string name="library_tidy_failed_error">Algo salió mal. No se ha cambiado nada.</string>
     <string name="library_tidy_review_note">Marca los cambios que quieras hacer. Las notas reemplazadas u olvidadas se guardan en el historial, y una nota unida conserva de dónde venían sus notas.</string>
     <string name="library_tidy_merge_title">Unir %1$s en “%2$s”</string>
     <string name="library_tidy_delete_title">Olvidar %1$s</string>

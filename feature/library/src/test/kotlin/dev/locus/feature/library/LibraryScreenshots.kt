@@ -406,6 +406,16 @@ class LibraryScreenshots : ScreenshotTest() {
     }
 
     @Test
+    fun tidySaveFailed() = snap("library-sheet-tidy-save-failed", heightDp = 1700) {
+        MemoryTidySheet(TidyUiState.Review(proposals, accepted = setOf("p1", "p2"), read = 9, saveFailed = true), onToggle = {}, onApply = {}, onRetry = {}, onDismiss = {})
+    }
+
+    @Test
+    fun tidyReadFailed() = snap("library-sheet-tidy-read-error", heightDp = 700) {
+        MemoryTidySheet(TidyUiState.Failed(dev.locus.core.data.repository.TidyFailure.ERROR), onToggle = {}, onApply = {}, onRetry = {}, onDismiss = {})
+    }
+
+    @Test
     fun tidyNothing() = snap("library-sheet-tidy-empty", heightDp = 700) {
         MemoryTidySheet(TidyUiState.Review(emptyList(), read = 6), onToggle = {}, onApply = {}, onRetry = {}, onDismiss = {})
     }
@@ -447,7 +457,7 @@ class LibraryScreenshots : ScreenshotTest() {
         runBlocking { g.importSome() }
         val vm = main.own(LibraryViewModel(g.library))
         vm.ready()
-        snap("library-memory-empty-suggest-no-model", content = screen(vm, workflows(g), 0, suggest = suggest(g), about = about(g)))
+        snap("library-memory-empty-suggest-no-model", content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g), about = about(g)))
     }
 
     private fun suggestChat(n: Int, title: String, source: String = "ChatGPT") =
@@ -578,7 +588,7 @@ class LibraryScreenshots : ScreenshotTest() {
         val g = TestGraph(scope)
         val vm = main.own(LibraryViewModel(g.library))
         vm.ready()
-        snap("library-memory-empty", content = screen(vm, workflows(g), 0, suggest = suggest(g), about = about(g)))
+        snap("library-memory-empty", content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g), about = about(g)))
     }
 
     @Test
@@ -1180,7 +1190,7 @@ class LibraryScreenshots : ScreenshotTest() {
         snapAfter(
             "library-memory-about-you-line", listOf(Step.Tap("Prefers metric units"), Step.Tap("Allergic to peanuts")), heightDp = 1300,
             variants = listOf(dev.locus.core.screenshot.Variant.Light360),
-            content = screen(vm, workflows(g), 0, suggest = suggest(g), about = about(g)),
+            content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g), about = about(g)),
         )
     }
 
@@ -1190,7 +1200,7 @@ class LibraryScreenshots : ScreenshotTest() {
         runBlocking { g.settingsRepository.setLearningPaused(true) }
         val vm = main.own(LibraryViewModel(g.library))
         vm.ready()
-        snap("library-memory-about-you-paused", content = screen(vm, workflows(g), 0, suggest = suggest(g), about = about(g)))
+        snap("library-memory-about-you-paused", content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g), about = about(g)))
     }
 
     /** At the cap: no Add, the meter says it's full. */
@@ -1207,5 +1217,10 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun aboutYouEditRefused() = snap("library-sheet-about-you-edit", heightDp = 700, variants = listOf(dev.locus.core.screenshot.Variant.Light360, dev.locus.core.screenshot.Variant.Font200)) {
         LineEditSheet(LineEdit("Prefers metric units", dev.locus.core.data.repository.LineRefusal.SECRET), onSave = {}, onDismiss = {})
+    }
+
+    @Test
+    fun aboutYouEditFailed() = snap("library-sheet-about-you-edit-failed", heightDp = 700, variants = listOf(dev.locus.core.screenshot.Variant.Light360)) {
+        LineEditSheet(LineEdit("Prefers metric units", failed = true), onSave = {}, onDismiss = {})
     }
 }

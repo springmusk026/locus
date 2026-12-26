@@ -62,7 +62,7 @@ fun rememberMathText(text: String, style: TextStyle, color: Color): MathText {
         buildMap {
             prepared.formulas.forEachIndexed { index, formula ->
                 val content = runCatching { measurer.inlineContent(mathMinus(formula.latex), config) }.getOrNull()
-                if (content != null) put(inlineTag(index), content)
+                if (content != null) put(inlineTag(placeholderFor(index, prepared.base)), content)
             }
         }
     }
@@ -86,7 +86,7 @@ internal fun mathAnnotator(prepared: PreparedMarkdown, typeset: Set<String>): Ma
             if (formula == null) {
                 append(c)
             } else {
-                val tag = inlineTag(c.code - PLACEHOLDER_BASE)
+                val tag = inlineTag(c)
                 if (tag in typeset) appendInlineContent(tag, formula.source) else append(formula.source)
             }
         }
@@ -94,7 +94,8 @@ internal fun mathAnnotator(prepared: PreparedMarkdown, typeset: Set<String>): Ma
     }
 }
 
-internal fun inlineTag(index: Int) = "locus-math-$index"
+/** The inline content that takes the place of [placeholder]. */
+internal fun inlineTag(placeholder: Char) = "locus-math-${placeholder.code}"
 
 /** [prepareMath]'s results for the texts shown lately, kept across compositions ([TextCache]). */
 internal val PreparedMath = TextCache<String, PreparedMarkdown>(maxChars = 256 * 1024, chars = { it.length }, compute = ::prepareMath)

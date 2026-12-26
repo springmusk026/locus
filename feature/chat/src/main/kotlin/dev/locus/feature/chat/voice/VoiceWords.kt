@@ -87,6 +87,7 @@ internal data class VoiceWords(
     val systemRecognizer: String = "System speech recognizer",
     val preferOfflineNote: String = "Asked to stay on the phone; whether it does is up to that app.",
     val onlineNote: String = "This recognizer may send your voice to its own service.",
+    val otherLanguageNote: String = "It doesn't have Locus's language, so it listens in its own.",
     /** What the agent is doing, from the tool it runs ("Searching the web"). */
     val activity: (String) -> String = ::toolActivity,
     /** The answers voice approvals understand ([VoiceApprovals.parse]); always the English ones too. */
@@ -268,5 +269,6 @@ private fun deviceWords(resources: Resources, words: VoiceWords): VoiceWords {
         systemRecognizer = s(R.string.chat_voice_say_system_recognizer),
         preferOfflineNote = s(R.string.chat_voice_say_prefer_offline_note),
         onlineNote = s(R.string.chat_voice_say_online_note),
+        otherLanguageNote = s(R.string.chat_voice_say_other_language_note),
     )
 }

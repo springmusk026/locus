@@ -100,6 +100,8 @@ internal data class ComposerSettings(
     val home: Boolean = false,
     /** The chat's backup models (docs/design/fallbacks.md, "Per project and chat"); null where it uses none or on home. */
     val backups: ChatBackupChoice? = null,
+    /** Dictation listens in Locus's language (Settings → Voice), else in the recognizer's own. */
+    val listenInAppLanguage: Boolean = false,
 )
 
 /** What the composer can change. Shared by a chat (applies to it) and home (applies to the chat it starts). */
@@ -220,7 +222,7 @@ internal fun LocusComposer(
     val shot = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved -> attachShot(context, saved, shot, attach) }
     // Voice input through Android's own speech recognizer; the words land in the box for review.
-    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result -> dictatedText(result, text)?.let(onTextChange) }
+    val dictate = rememberDictation(text, settings.listenInAppLanguage, onTextChange)
     val canListen = remember { android.speech.SpeechRecognizer.isRecognitionAvailable(context) }
     val asking = composerAsking(text, aside, hasAside = onAsideChange != null)
     // While the chat is being turned into an agent's, Send waits: nothing goes to Locus meanwhile.
@@ -260,7 +262,7 @@ internal fun LocusComposer(
     val box = rememberComposerTextState(text, onTextChange)
     val mention = rememberMention(TextFieldValue(box.text.toString(), box.selection), mentions, offered = enabled && slash == null)
     val onCommand = slashCommandHandler(onTextChange, commands) { runCatching { focus.requestFocus() }; keyboard?.show() }
-    ListenOnKey(listenKey, keys, canListen, speech)
+    ListenOnKey(listenKey, keys, canListen, dictate)
 
     Column(
         // A soft shadow lifts it off the content scrolling underneath.
@@ -278,7 +280,7 @@ internal fun LocusComposer(
         ComposerFieldRow(text, flags, ComposerPlaceholder(placeholder, settings.controls.planMode), send, focus, panels, box, attach)
         ComposerControlRow(
             settings, actions, flags, onSheet, onAsideChange,
-            ComposerSendActions(send, stop, onListen = { runCatching { speech.launch(speechIntent()) } }, onVoiceMode = actions.onVoiceMode),
+            ComposerSendActions(send, stop, onListen = dictate, onVoiceMode = actions.onVoiceMode),
         )
     }
 }

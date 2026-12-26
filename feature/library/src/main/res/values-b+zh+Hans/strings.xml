@@ -489,6 +489,10 @@
     <string name="library_tidy_failed_malformed">无法读取辅助模型的回答。没有做任何更改；请重试，或选择其他辅助模型。</string>
     <string name="library_tidy_failed_nothing">没有可整理的笔记。</string>
     <string name="library_tidy_none_title">无需整理</string>
+    <string name="library_error_save_change">无法保存更改</string>
+    <string name="library_tidy_save_failed_title">未能全部保存</string>
+    <string name="library_tidy_save_failed_body">勾选的更改中可能有一部分已经完成。重试时会跳过这些更改。</string>
+    <string name="library_tidy_failed_error">出了点问题。没有做任何更改。</string>
     <string name="library_tidy_review_note">勾选要进行的更改。被替换或忘记的笔记会保留在历史记录中，合并后的笔记会保留其来源。</string>
     <string name="library_tidy_merge_title">将 %1$s 合并为“%2$s”</string>
     <string name="library_tidy_delete_title">忘记 %1$s</string>

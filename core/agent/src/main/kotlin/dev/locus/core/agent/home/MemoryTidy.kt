@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import java.io.IOException
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneOffset
@@ -226,7 +227,12 @@ object MemoryTidy {
     }
 
     /** The outcome of [apply]: how many proposals were applied, and the topics of those skipped because a note changed since. */
-    data class Applied(val applied: Int, val skipped: List<String>)
+    data class Applied(val applied: Int, val skipped: List<String>) {
+        operator fun plus(later: Applied) = Applied(applied + later.applied, skipped + later.skipped)
+    }
+
+    /** [apply] couldn't write: what was applied and skipped before ([soFar], the proposals [done] by id). The rest can be applied again. */
+    class Interrupted(val soFar: Applied, val done: Set<String>, cause: Exception) : IOException(cause)
 
     /**
      * Applies [accepted] through [store] for each memory ([storeFor], by project id; null is general memory),
@@ -234,14 +240,20 @@ object MemoryTidy {
      * skipped whole. A merge is saved as [MemoryAuthor.TIDY] with the provenance its sources had: the newest
      * source's chat, every source's outside content ([MemoryProvenance.taintedBy], so a note saved while reading
      * a web page stays flagged), and their names. Replaced and forgotten versions go to agent-home's history.
+     * When a write fails it throws [Interrupted].
      */
+    @Suppress("TooGenericExceptionCaught") // Whatever stopped it, what was done before is reported.
     fun apply(accepted: List<Proposal>, storeFor: (String?) -> MemoryStore): Applied {
         var applied = 0
         val skipped = mutableListOf<String>()
-        accepted.forEach { p ->
+        accepted.forEachIndexed { i, p ->
             val store = storeFor(if (p is Proposal.New) null else p.sources.first().projectId)
             // The check and the change under the memory's lock: a save from a chat can't land between them (#566).
-            val skip = store.atomically { TidyApply.one(p, store) }
+            val skip = try {
+                store.atomically { TidyApply.one(p, store) }
+            } catch (e: Exception) {
+                throw Interrupted(Applied(applied, skipped), accepted.take(i).map { it.id }.toSet(), e)
+            }
             if (skip == null) applied++ else skipped += skip
         }
         return Applied(applied, skipped)

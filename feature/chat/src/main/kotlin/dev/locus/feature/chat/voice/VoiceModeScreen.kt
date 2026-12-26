@@ -98,6 +98,7 @@ import dev.locus.feature.chat.ChatItem
 import dev.locus.feature.chat.ChatUiState
 import dev.locus.feature.chat.R
 import dev.locus.feature.chat.askedClock
+import dev.locus.feature.chat.listeningLanguage
 import dev.locus.feature.chat.rememberOwnSpeech
 
 /** What voice mode needs from the chat's state, with voice mode's own words from [words]. Pure, so it's tested. */
@@ -231,10 +232,12 @@ private fun VoiceLoop(
 ) {
     val parts = rememberVoiceParts(settings, agent, extras)
     val session = parts.session
+    val listenIn = listeningLanguage(settings.listenInAppLanguage)
     // Settings can change while it's open (they're read live).
-    LaunchedEffect(settings) {
+    LaunchedEffect(settings, listenIn) {
         session.settings = settings
         parts.mouth.rate = settings.rate
+        parts.ears.language = listenIn
     }
     LaunchedEffect(view) { session.onAgent(view) }
     val front = LocalAppInFront.current
@@ -242,6 +245,7 @@ private fun VoiceLoop(
     DisposableEffect(parts) {
         session.onAgent(view)
         parts.mouth.rate = settings.rate
+        parts.ears.language = listenIn
         session.inFront(front.inFront)
         session.start(unsent)
         parts.focus.request()
@@ -313,7 +317,7 @@ private fun rememberVoiceParts(settings: VoiceSettings, agent: VoiceAgent, extra
         var holder: VoiceSession? = null
         val ears = SystemEars(context, words) { holder }
         val mouth = SystemMouth(context, words, language) { holder }
-        val focus = VoiceFocus(context, gained = { holder?.focusGained() }) { transient -> holder?.focusLost(transient) }
+        val focus = VoiceFocus.of(context) { holder }
         val either = OwnMouth(mouth, own, scope, words.speech.secret) { holder?.spoken(it) }
         val session = VoiceSession(ears, either, forwardingAgent { agentNow.value }, System::currentTimeMillis, settings, words, extras.rules)
         holder = session
@@ -519,6 +523,14 @@ private fun FailureActions(fix: VoiceFix, onRetry: () -> Unit, onExit: () -> Uni
                     runCatching { context.startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
                         .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) } }
                 }) { Text(stringResource(R.string.chat_voice_speech_settings)) }
+                TextButton(onClick = onRetry) { Text(stringResource(R.string.chat_voice_try_again)) }
+            }
+            VoiceFix.TTS_SETTINGS -> {
+                Button(onClick = {
+                    // Android's own page for it has no public name (Settings → Voice opens it the same way).
+                    runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
+                        .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+                }) { Text(stringResource(R.string.chat_voice_tts_settings)) }
                 TextButton(onClick = onRetry) { Text(stringResource(R.string.chat_voice_try_again)) }
             }
             VoiceFix.CHAT -> {

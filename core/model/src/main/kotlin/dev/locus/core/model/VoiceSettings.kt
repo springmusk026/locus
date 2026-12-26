@@ -18,6 +18,11 @@ data class VoiceSettings(
     val interruptByVoice: Boolean = true,
     /** In voice mode, when what the user says is sent. */
     val pause: VoicePause = VoicePause.LONGER,
+    /**
+     * Voice mode and dictation ask the phone's recognizer for the language Locus is shown in. Off: the recognizer's own,
+     * since many people read Locus in one language and speak another.
+     */
+    val listenInAppLanguage: Boolean = false,
     /** A voice from one of the user's providers instead of the phone's. */
     val own: OwnVoice = OwnVoice(),
 ) {

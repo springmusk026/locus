@@ -14,21 +14,25 @@ data class MathFormula(val latex: String, val display: Boolean, val source: Stri
  *
  * Code (fenced blocks and backtick spans) is never touched.
  */
-data class PreparedMarkdown(val markdown: String, val formulas: List<MathFormula>) {
+data class PreparedMarkdown(
+    val markdown: String,
+    val formulas: List<MathFormula>,
+    /** The first placeholder's code: past any private-use characters the text has itself. */
+    val base: Int = PLACEHOLDER_BASE,
+) {
     /** The formula a placeholder character stands for, or null for any other character. */
-    fun formulaAt(c: Char): MathFormula? {
-        val index = c.code - PLACEHOLDER_BASE
-        return if (index in formulas.indices) formulas[index] else null
-    }
+    fun formulaAt(c: Char): MathFormula? = formulas.getOrNull(c.code - base)
 }
 
-/** The private-use character that stands for formula [index] in [PreparedMarkdown.markdown]. */
-fun placeholderFor(index: Int): Char = (PLACEHOLDER_BASE + index).toChar()
+/** The private-use character that stands for formula [index] in [PreparedMarkdown.markdown], whose [PreparedMarkdown.base] is [base]. */
+fun placeholderFor(index: Int, base: Int = PLACEHOLDER_BASE): Char = (base + index).toChar()
 
 internal const val PLACEHOLDER_BASE = 0xE000
 
+private const val PLACEHOLDER_LAST = 0xF8FF
+
 /** Private use area U+E000–U+F8FF: at most this many inline formulas per message are typeset. */
-internal const val MAX_INLINE_FORMULAS = 0xF8FF - 0xE000 + 1
+internal const val MAX_INLINE_FORMULAS = PLACEHOLDER_LAST - PLACEHOLDER_BASE + 1
 
 /** Longest inline formula we accept; longer `$` pairs are almost certainly not maths. */
 private const val MAX_INLINE_LENGTH = 1_000
@@ -44,24 +48,39 @@ private const val MAX_DISPLAY_LENGTH = 8_000
  * opening `$` must have a non-space character right after it, the closing `$` a non-space character
  * right before it and no digit right after it. Beyond Pandoc, the opening `$` must not follow a letter
  * or digit ("US$5", "Ca$h"), and the first unescaped `$` after an opener must be its closer; if it
- * can't be, the opener is plain text. So "$5 and $10" and "$5-$10" stay text.
+ * can't be, the opener is plain text. So "$5 and $10" and "$5-$10" stay text. Chinese and Japanese put no
+ * space before a formula, and Arabic joins "and" to it, so their letters may stand before the opener; what
+ * two prices or names enclose there is no formula ([isBetweenDollars]).
  *
- * If the text already contains private-use characters, it is returned unchanged: the placeholders
- * would be ambiguous.
+ * A text may hold private-use characters of its own (icons of a terminal font): the placeholders are taken
+ * from a stretch of the private use area it doesn't use ([freeBase]).
  */
 fun prepareMath(text: String): PreparedMarkdown {
     if (text.none { it == '$' || it == '\\' }) return PreparedMarkdown(text, emptyList())
-    if (text.any { it.code in PLACEHOLDER_BASE..0xF8FF }) return PreparedMarkdown(text, emptyList())
+    val base = freeBase(text) ?: return PreparedMarkdown(text, emptyList())
     val formulas = ArrayList<MathFormula>()
     val out = StringBuilder(text.length)
     var proseStart = 0
     for (region in codeFenceRegions(text)) {
-        rewriteProse(text, proseStart, region.first, out, formulas)
+        rewriteProse(text, proseStart, region.first, out, formulas, base)
         out.append(text, region.first, region.last + 1)
         proseStart = region.last + 1
     }
-    rewriteProse(text, proseStart, text.length, out, formulas)
-    return PreparedMarkdown(out.toString(), formulas)
+    rewriteProse(text, proseStart, text.length, out, formulas, base)
+    return PreparedMarkdown(out.toString(), formulas, base)
+}
+
+/**
+ * Where a run of private-use characters starts that [text] doesn't use, long enough for every formula it can hold
+ * (each takes two delimiters); null when there is none, and its formulas stay text.
+ */
+private fun freeBase(text: String): Int? {
+    val used = text.filter { it.code in PLACEHOLDER_BASE..PLACEHOLDER_LAST }.map { it.code }.distinct().sorted()
+    val needed = minOf(text.count { it == '$' || it == '\\' } / 2 + 1, MAX_INLINE_FORMULAS)
+    // The run before each used character, and the one after the last.
+    val starts = listOf(PLACEHOLDER_BASE) + used.map { it + 1 }
+    val ends = used + (PLACEHOLDER_LAST + 1)
+    return starts.zip(ends).firstOrNull { (start, end) -> end - start >= needed }?.first
 }
 
 /**
@@ -113,7 +132,7 @@ private fun fenceRun(s: String): Pair<Char, Int>? {
     return if (n >= 3) c to n else null
 }
 
-private fun rewriteProse(text: String, from: Int, to: Int, out: StringBuilder, formulas: MutableList<MathFormula>) {
+private fun rewriteProse(text: String, from: Int, to: Int, out: StringBuilder, formulas: MutableList<MathFormula>, base: Int) {
     var i = from
     var copied = from
     fun emitInline(start: Int, end: Int, latex: String, display: Boolean) {
@@ -121,7 +140,7 @@ private fun rewriteProse(text: String, from: Int, to: Int, out: StringBuilder, f
         out.append(text, copied, start)
         val source = text.substring(start, end)
         formulas += MathFormula(latex.trim(), display, source)
-        out.append(placeholderFor(formulas.size - 1))
+        out.append(placeholderFor(formulas.size - 1, base))
         copied = end
     }
     while (i < to) {
@@ -140,7 +159,7 @@ private fun rewriteProse(text: String, from: Int, to: Int, out: StringBuilder, f
                     val closer = if (display) "\\]" else "\\)"
                     val end = findCloser(text, i + 2, to, closer, if (display) MAX_DISPLAY_LENGTH else MAX_INLINE_LENGTH)
                     val latex = if (end >= 0) text.substring(i + 2, end) else ""
-                    if (end >= 0 && latex.isNotBlank()) {
+                    if (end >= 0 && !isEmptyFormula(latex)) {
                         val stop = end + 2
                         if (display && emitDisplayBlock(text, i, stop, latex, from, to, out, copied)) {
                             copied = lineEndAfter(text, stop, to)
@@ -157,7 +176,7 @@ private fun rewriteProse(text: String, from: Int, to: Int, out: StringBuilder, f
             c == '$' && i + 1 < to && text[i + 1] == '$' -> {
                 val end = findCloser(text, i + 2, to, "$$", MAX_DISPLAY_LENGTH)
                 val latex = if (end >= 0) text.substring(i + 2, end) else ""
-                if (end >= 0 && latex.isNotBlank()) {
+                if (end >= 0 && !isEmptyFormula(latex)) {
                     val stop = end + 2
                     if (emitDisplayBlock(text, i, stop, latex, from, to, out, copied)) {
                         copied = lineEndAfter(text, stop, to)
@@ -167,7 +186,8 @@ private fun rewriteProse(text: String, from: Int, to: Int, out: StringBuilder, f
                         i = stop
                     }
                 } else {
-                    i += 2
+                    // An empty block over several lines: its closing line doesn't open the next one.
+                    i = if ('\n' in latex) end + 2 else i + 2
                 }
             }
             c == '$' -> {
@@ -193,7 +213,7 @@ internal fun inlineDollarEnd(text: String, open: Int, to: Int): Int {
     if (open + 1 >= to) return -1
     val after = text[open + 1]
     if (after.isWhitespace() || after == '$') return -1
-    if (open > 0 && text[open - 1].isLetterOrDigit()) return -1
+    if (open > 0 && text[open - 1].isLetterOrDigit() && !isJoiningLetter(text[open - 1])) return -1
     var j = open + 1
     while (j < to && j - open <= MAX_INLINE_LENGTH) {
         val c = text[j]
@@ -203,13 +223,67 @@ internal fun inlineDollarEnd(text: String, open: Int, to: Int): Int {
             c == '$' -> {
                 val before = text[j - 1]
                 val next = if (j + 1 < to) text[j + 1] else ' '
-                return if (!before.isWhitespace() && !next.isDigit() && next != '$') j else -1
+                val closes = !before.isWhitespace() && !next.isDigit() && next != '$'
+                return if (closes && !isBetweenDollars(text, open, j, next)) j else -1
             }
             else -> j++
         }
     }
     return -1
 }
+
+/**
+ * Whether the text between the `$` at [open] and the one at [close] (before [next]) lies between two prices or names in
+ * Chinese, Japanese or Arabic text, rather than being a formula: "$5（原价$", "$PATH和$HOME", "$5,$" while the rest is
+ * still being written. A unit may follow a formula: "$5$cm".
+ */
+private fun isBetweenDollars(text: String, open: Int, close: Int, next: Char): Boolean {
+    val content = text.substring(open + 1, close)
+    val last = content.last()
+    val joined = open > 0 && isJoiningLetter(text[open - 1])
+    val nameNext = next == '_' || next == '{' || (next.isLetter() && !isJoiningLetter(next))
+    return when {
+        // The words between the two, not a formula's end; a formula may be a word itself ("$速度$").
+        isJoiningLetter(last) || last in JOINING_PUNCTUATION -> (joined || nameNext) && !content.all(::isJoiningLetter)
+        !joined -> false
+        last in SEPARATORS || PRICE_RANGE.matches(content) -> true
+        else -> nameNext && !maybeWithUnit(content)
+    }
+}
+
+/** Whether [content], with a letter right after it, may be a formula and its unit ("$5$cm") rather than a name and another ("$HOME$PATH"). */
+private fun maybeWithUnit(content: String): Boolean =
+    !NAME.matches(content) && (content.last().isLetterOrDigit() || content.last() in FORMULA_ENDS)
+
+/** Punctuation of the scripts of [isJoiningLetter]. */
+private const val JOINING_PUNCTUATION = "，。、；：！？（）「」『』《》【】“”…،؛؟"
+
+/** What stands between two prices or names, and doesn't end a formula. */
+private const val SEPARATORS = ",;:/"
+
+/** What ends a formula, besides a letter or a digit. */
+private const val FORMULA_ENDS = ")]}|'!%°"
+
+/** A price and the dash of a range: "$5-$10". */
+private val PRICE_RANGE = Regex("[\\d.,]*\\d\\s*[-–~]")
+
+/** A variable's name in code; one or two letters are more likely a formula. */
+private val NAME = Regex("[A-Za-z_][A-Za-z0-9_]{2,}")
+
+/**
+ * Letters a formula may follow directly: Han and kana, written without spaces ("ー" belongs to both kana), and Arabic,
+ * which writes "and" (و) as part of the next word.
+ */
+private fun isJoiningLetter(c: Char): Boolean = c == 'ー' || c == 'ｰ' || when (Character.UnicodeScript.of(c.code)) {
+    Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA, Character.UnicodeScript.BOPOMOFO -> true
+    // Not Arabic digits: "٥$" is a price.
+    Character.UnicodeScript.ARABIC -> c.isLetter()
+    else -> false
+}
+
+/** Nothing between the delimiters but space and, on the lines after the first, a blockquote's markers. */
+private fun isEmptyFormula(latex: String): Boolean =
+    latex.isBlank() || latex.lineSequence().withIndex().all { (i, line) -> (if (i == 0) line else line.replace(QUOTE_MARKERS, "")).isBlank() }
 
 /** The start of [closer] after [from], not crossing a blank line, within [maxLength]; else -1. */
 private fun findCloser(text: String, from: Int, to: Int, closer: String, maxLength: Int): Int {
@@ -276,9 +350,10 @@ private fun emitDisplayBlock(
     val lineEnd = lineEndAfter(text, stop, to)
     if (text.substring(stop, lineEnd).isNotBlank()) return false
     val indent = fenceIndent(prefix) ?: return false
-    out.append(text, copied, lineStart)
     val body = latex.lines().map { stripQuotePrefix(it, prefix) }.joinToString("\n").trim()
+    // Before anything is written: the caller writes the same text itself when this returns false.
     if (body.isBlank()) return false
+    out.append(text, copied, lineStart)
     val ticks = "`".repeat(maxOf(3, longestBacktickRun(body) + 1))
     out.append(prefix).append(ticks).append("math\n")
     body.lines().forEach { out.append(indent.continuation).append(it).append('\n') }

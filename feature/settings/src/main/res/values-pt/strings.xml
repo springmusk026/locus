@@ -353,6 +353,12 @@
     <string name="settings_voice_mode_section">Modo de voz</string>
     <string name="settings_voice_no_recognizer">Este telefone não tem reconhecedor de fala, então o modo de voz não consegue ouvir.</string>
     <string name="settings_voice_speech_settings">Configurações de fala</string>
+    <string name="settings_voice_language_title">Idioma que o Locus ouve</string>
+    <string name="settings_voice_language_phone_title">O do telefone</string>
+    <string name="settings_voice_language_phone_subtitle">O idioma configurado no reconhecedor de voz do telefone.</string>
+    <string name="settings_voice_language_app_title">O mesmo do Locus</string>
+    <string name="settings_voice_language_app_subtitle">O idioma em que o Locus aparece. Se o telefone indicar que não consegue reconhecê-lo, o Locus ouve no idioma do telefone.</string>
+    <string name="settings_voice_language_note">Para o modo de voz e para o microfone da caixa de mensagem.</string>
     <string name="settings_voice_pause_title">Quando enviar</string>
     <string name="settings_voice_pause_quick_title">Quando faço uma pausa</string>
     <string name="settings_voice_pause_quick_subtitle">Assim que o reconhecedor de voz do celular percebe uma pausa. É o mais rápido, mas pode cortar você.</string>

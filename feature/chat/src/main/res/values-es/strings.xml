@@ -1392,6 +1392,8 @@
     <string name="chat_voice_end">Terminar modo de voz</string>
     <string name="chat_voice_try_again">Reintentar</string>
     <string name="chat_voice_allow_settings">Permitir en ajustes</string>
+    <string name="chat_voice_tts_settings">Ajustes de texto a voz</string>
+    <string name="chat_voice_say_other_language_note">No tiene el idioma de Locus, así que escucha en el suyo.</string>
     <string name="chat_voice_speech_settings">Ajustes de voz</string>
     <string name="chat_voice_back">Volver al chat</string>
     <string name="chat_voice_wants_to">%1$s quiere…</string>
