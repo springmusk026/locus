@@ -27,7 +27,7 @@ class RoutesSavedStateTest {
     fun `every route survives the trip through saved state`() {
         val routes: List<NavKey> = listOf(
             ConversationsRoute,
-            ChatRoute("c1", draft = "shared text\nwith a line break", focusMessageId = "m9", voice = true),
+            ChatRoute("c1", draft = "shared text\nwith a line break", focusMessageId = "m9", voice = true, focusAsk = 2),
             SettingsRoute(),
             SettingsRoute(SettingsDestination.About),
             OnDeviceModelsRoute,

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,6 +45,7 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.model.SettingsDestination
+import dev.locus.core.ui.NoteText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -371,7 +371,7 @@ private fun TidyProposalRow(p: MemoryTidy.Proposal, checked: Boolean, enabled: B
             Column(Modifier.fillMaxWidth().padding(start = Spacing.sm + Sizes.touchTarget, end = Spacing.lg, bottom = Spacing.md)) {
                 KeyValueRow(stringResource(R.string.library_memory_summary_label), saved.first, dense = true, valueMaxLines = Int.MAX_VALUE)
                 CodeSurface(Modifier.fillMaxWidth().padding(top = Spacing.xs)) {
-                    SelectionContainer { Text(saved.second, Modifier.padding(Spacing.sm), style = LocusType.rowSupporting) }
+                    NoteText(saved.second, Modifier.padding(Spacing.sm))
                 }
             }
         }

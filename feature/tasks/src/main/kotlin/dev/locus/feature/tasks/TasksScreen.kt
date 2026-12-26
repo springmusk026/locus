@@ -42,6 +42,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -499,7 +500,7 @@ private fun TaskRow(
                 Modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.sm),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
-                Text(WorkflowRender.visible(task.prompt), style = LocusType.rowSupporting)
+                Text(WorkflowRender.visible(task.prompt), Modifier.fillMaxWidth(), style = LocusType.rowSupporting.copy(textDirection = TextDirection.Content))
                 item.retirement?.let { TaskRetirementWarning(it, onSwitch = { viewModel.switchRetiredModel(task.id) }) }
                 if (trigger != null) {
                     SupportingText(triggerDetails(trigger))
@@ -521,7 +522,10 @@ private fun TaskRow(
                             style = LocusType.chip,
                             color = if (problem != null) Tone.Critical.color() else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Text(summary.trim(), style = LocusType.rowSupporting, maxLines = 8, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            summary.trim(), Modifier.fillMaxWidth(),
+                            style = LocusType.rowSupporting.copy(textDirection = TextDirection.Content), maxLines = 8, overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
                 delivery?.let { DeliveryBlock(it, retryAt) { viewModel.retryDelivery(task.id) } }

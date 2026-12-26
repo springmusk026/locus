@@ -9,8 +9,15 @@ import kotlinx.serialization.Serializable
 
 /** [draft] prefills the composer, e.g. with something shared from another app. */
 /** [focusMessageId]: open the chat at this message (a search result) instead of at the end. */
+/** [focusAsk]: how often this open chat was asked to jump to a message, so the same search result jumps again. */
 /** [voice]: open voice mode over the chat (the Voice launcher shortcut). */
-@Serializable data class ChatRoute(val conversationId: String, val draft: String? = null, val focusMessageId: String? = null, val voice: Boolean = false) : NavKey
+@Serializable data class ChatRoute(
+    val conversationId: String,
+    val draft: String? = null,
+    val focusMessageId: String? = null,
+    val voice: Boolean = false,
+    val focusAsk: Int = 0,
+) : NavKey
 
 /**
  * Settings, on [page] when a link names one ("Settings → Models"); null opens the hub. Back from a

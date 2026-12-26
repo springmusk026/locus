@@ -299,7 +299,9 @@ private fun LocusNavigation(pending: PendingIntents, appLock: AppLock, fixWithAg
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
         return
     }
-    val backStack = rememberNavBackStack(if (needsOnboarding) OnboardingRoute else ConversationsRoute)
+    val saved = rememberNavBackStack(if (needsOnboarding) OnboardingRoute else ConversationsRoute)
+    // Before anything shows it: one saved by an older Locus may hold a chat twice.
+    val backStack = remember(saved) { saved.apply { keepOneScreenPerChat() } }
     val share: ShareViewModel = hiltViewModel()
     // The tile asks home's ask bar to take focus (docs/design/android-bridge.md).
     var askFocus by rememberSaveable { mutableIntStateOf(0) }
@@ -310,7 +312,7 @@ private fun LocusNavigation(pending: PendingIntents, appLock: AppLock, fixWithAg
         SettingsLinks { page -> AppNavigation.openOnce(backStack, AppNavigation.settingsLink(page)) }
     }
     // "Fix with …" opens its new chat, whose draft is already its unsent text (docs/design/fix-with-agent.md).
-    val fixLinks = rememberFixWithAgentLinks(fixWithAgent) { id -> backStack.add(ChatRoute(id)) }
+    val fixLinks = rememberFixWithAgentLinks(fixWithAgent) { id -> AppNavigation.openChat(backStack, id) }
     // Usage & limits from a chat, its messages about limits, and Settings (docs/design/usage-limits.md, "Ways in").
     val usageLinks = rememberUsageLinks { target -> AppNavigation.openOnce(backStack, target.route()) }
     ProvideSettingsLinks(settingsLinks) {
@@ -347,8 +349,8 @@ private fun LocusNavigation(pending: PendingIntents, appLock: AppLock, fixWithAg
             entryProvider = entryProvider {
                 homeEntry(backStack, askFocus = { askFocus }, scenes = scenes)
                 projectEntries(backStack, pop)
-                chatEntries(backStack, pop, appLock)
-                agentEntries(backStack, pop, appLock)
+                chatEntries(backStack, pop, appLock, handDraft = share.handDraft)
+                agentEntries(backStack, pop, appLock, handDraft = share.handDraft)
                 settingsEntries(backStack, pop)
                 workspaceEntries(backStack, pop, newChat = share::newChat)
                 activityEntry(backStack, pop, appLock)

@@ -27,7 +27,7 @@ keeps a draft nobody meant to leave. OpenMinis 1.16 added moving a draft between
 - **Picking a chat** closes the sheet, moves the text and attached files, empties this composer and opens the chat
   it went to, with the draft in its box and the files above it. Back returns to the chat it came from. When that
   chat is already open further back (home → A → B, B's draft moved to A), Locus goes back to it instead of opening
-  it a second time (`AppNavigation.returnToChat`): two screens of one chat share a view model and a draft, and the
+  it a second time (`AppNavigation.returnToChat`), closing the chat the draft left and keeping any other screens between them behind it: two screens of one chat share a view model and a draft, and the
   one behind would write its older text over the moved one.
 - **A chat already open** adds what arrives after what its box holds (`ChatDrafts.hand` → `DraftEvent.Arrived`); a
   chat opened later reads it from its saved draft. Either way the files join its composer.

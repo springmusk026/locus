@@ -87,7 +87,7 @@ internal class TranscriptFollower(val list: LazyListState, private val nearPx: F
         if (following || nearBottom()) resume() else hasUnseen = true
     }
 
-    /** Opened somewhere other than the end: stay put until the user scrolls back down. */
+    /** Opened at, or asked for, somewhere other than the end: stay put until the user scrolls back down. */
     internal fun holdHere() {
         following = false
         landed = true

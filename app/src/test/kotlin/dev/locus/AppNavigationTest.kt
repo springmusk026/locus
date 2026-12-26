@@ -122,12 +122,64 @@ class AppNavigationTest {
     }
 
     @Test
-    fun `a moved draft goes back to its chat when that chat is open further down`() {
-        val backStack = stack(ConversationsRoute, ChatRoute("a"), ProjectRoute("p"), ChatRoute("b"))
+    fun `a moved draft goes back to its chat when that chat is open further down, and what's between stays`() {
+        val editor = WorkspaceRoute()
+        val backStack = stack(ConversationsRoute, ChatRoute("a"), editor, ChatRoute("b"))
         AppNavigation.returnToChat(backStack, "a")
-        assertEquals(listOf(ConversationsRoute, ChatRoute("a")), backStack)
+        assertEquals(listOf(ConversationsRoute, editor, ChatRoute("a")), backStack)
         AppNavigation.returnToChat(backStack, "c")
-        assertEquals(listOf(ConversationsRoute, ChatRoute("a"), ChatRoute("c")), backStack)
+        assertEquals(listOf(ConversationsRoute, editor, ChatRoute("a"), ChatRoute("c")), backStack)
+        // Undo of a move into a new chat, which is then deleted: it isn't left behind the source.
+        AppNavigation.returnToChat(backStack, "a")
+        assertEquals(listOf(ConversationsRoute, editor, ChatRoute("a")), backStack)
+        AppNavigation.returnToChat(backStack, "a")
+        assertEquals(3, backStack.size)
+    }
+
+    @Test
+    fun `a draft for a chat that is open goes to its box, and a new chat opens with it`() {
+        val handed = mutableListOf<Pair<String, String>>()
+        val hand = { id: String, draft: String -> handed += id to draft }
+        val backStack = stack(ConversationsRoute, ChatRoute("a", draft = "first"), ProjectRoute("p"))
+        AppNavigation.openChat(backStack, ChatRoute("a", draft = "more"), hand)
+        assertEquals(listOf(ConversationsRoute, ProjectRoute("p"), ChatRoute("a", draft = "first")), backStack)
+        AppNavigation.openChat(backStack, ChatRoute("a", draft = "again"), hand)
+        assertEquals(listOf("a" to "more", "a" to "again"), handed)
+        AppNavigation.openChat(backStack, ChatRoute("new", draft = "hello"), hand)
+        assertEquals(ChatRoute("new", draft = "hello"), backStack.last())
+        assertEquals(2, handed.size)
+    }
+
+    @Test
+    fun `an open chat asked for a message jumps to it, each time it's asked`() {
+        val backStack = stack(ConversationsRoute, ChatRoute("a", draft = "hi", voice = true), SettingsRoute())
+        repeat(2) { AppNavigation.openChat(backStack, ChatRoute("a", focusMessageId = "m1")) }
+        assertEquals(listOf(ConversationsRoute, SettingsRoute(), ChatRoute("a", draft = "hi", focusMessageId = "m1", voice = true, focusAsk = 2)), backStack)
+        // The old route of an agent's chat holds no message: the chat's own route takes its place.
+        val agent = stack(ConversationsRoute, ExternalChatRoute("x"), TasksRoute)
+        AppNavigation.openChat(agent, ChatRoute("x", focusMessageId = "m1"))
+        assertEquals(listOf(ConversationsRoute, TasksRoute, ChatRoute("x", focusMessageId = "m1", focusAsk = 1)), agent)
+    }
+
+    @Test
+    fun `a project, its chat and the project again leave one project behind the chat`() {
+        val backStack = stack(ConversationsRoute, ProjectRoute("p"), ChatRoute("a"), ProjectRoute("p"))
+        AppNavigation.openChat(backStack, "a")
+        assertEquals(listOf(ConversationsRoute, ProjectRoute("p"), ChatRoute("a")), backStack)
+    }
+
+    @Test
+    fun `a saved back stack with a chat open twice keeps the one nearest the top`() {
+        val twice = stack(ConversationsRoute, ChatRoute("a"), ProjectRoute("p"), ChatRoute("a", draft = "hi"), SettingsRoute())
+        twice.keepOneScreenPerChat()
+        assertEquals(listOf(ConversationsRoute, ProjectRoute("p"), ChatRoute("a", draft = "hi"), SettingsRoute()), twice)
+        // Two chats in turn, by either route.
+        val turns = stack(ConversationsRoute, ChatRoute("b"), ExternalChatRoute("a"), ChatRoute("b"), ChatRoute("a"))
+        turns.keepOneScreenPerChat()
+        assertEquals(listOf(ConversationsRoute, ChatRoute("b"), ChatRoute("a")), turns)
+        val fine = stack(ConversationsRoute, ProjectRoute("p"), ChatRoute("a"), ProjectRoute("p"))
+        fine.keepOneScreenPerChat()
+        assertEquals(4, fine.size)
     }
 
     @Test

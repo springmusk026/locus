@@ -29,19 +29,15 @@ internal object AppNavigation {
     }
 
     /**
-     * A chat picked on home. Beside home's list at expanded width ([twoPane]) it takes the place of the chat open
+     * A chat picked on home. Beside home's list at expanded width ([twoPane]) it takes the place of another chat open
      * there, so picking one chat after another doesn't pile them up behind back; elsewhere it opens on top
-     * (docs/design/adaptive-layout.md).
+     * (docs/design/adaptive-layout.md). A chat already open comes up as from anywhere else ([openChat]).
      */
     fun openFromHome(backStack: MutableList<NavKey>, chat: ChatRoute, twoPane: Boolean) {
-        val open = backStack.lastOrNull() as? ChatRoute
+        val open = backStack.lastOrNull()?.chatId
         val besideHome = open != null && backStack.getOrNull(backStack.lastIndex - 1) == ConversationsRoute
-        // A tap on the chat already open keeps its screen as it is (voice mode on, say); a search hit in it still jumps to its message.
-        val same = open?.conversationId == chat.conversationId && chat.focusMessageId == null
-        when {
-            !twoPane || !besideHome -> backStack.add(chat)
-            open != chat && !same -> backStack[backStack.lastIndex] = chat
-        }
+        if (twoPane && besideHome && open != chat.conversationId) backStack.removeAt(backStack.lastIndex)
+        openChat(backStack, chat)
     }
 
     /**
@@ -65,31 +61,37 @@ internal object AppNavigation {
     }
 
     /**
-     * A chat asked for from outside the screens (a notification, a share into it): on top. One already open further down
-     * moves up with its screen, so there's one box for it, and the screens above it stay behind it, with what the user
-     * was writing there: Back goes to them.
+     * The one way to a chat that may be open already, from inside the app or out: on top. One open further down moves up
+     * with its screen, so there's one box for it, and the screens above it stay behind it, with what the user was
+     * writing there: Back goes to them. An open chat jumps to [chat]'s message when it names one, and [handDraft]
+     * gets [chat]'s draft for its box, to go after what the user has there; it doesn't start voice mode.
      */
-    fun openChat(backStack: MutableList<NavKey>, conversationId: String) {
-        val open = backStack.indexOfLast { it.chatId == conversationId }
-        when {
-            open < 0 -> backStack.add(ChatRoute(conversationId))
-            open < backStack.lastIndex -> backStack.add(backStack.removeAt(open))
+    fun openChat(backStack: MutableList<NavKey>, chat: ChatRoute, handDraft: (chatId: String, draft: String) -> Unit = { _, _ -> }) {
+        val id = chat.conversationId
+        val at = backStack.indexOfLast { it.chatId == id }
+        if (at < 0) {
+            backStack.add(chat)
+            return
+        }
+        chat.draft?.let { handDraft(id, it) }
+        val entry = chat.focusMessageId?.let { backStack[at].focusedOn(id, it) } ?: backStack[at]
+        if (at == backStack.lastIndex) {
+            if (backStack[at] != entry) backStack[at] = entry
+        } else {
+            backStack.takeOut(at)
+            backStack.add(entry)
         }
     }
 
-    private val NavKey.chatId: String? get() = (this as? ChatRoute)?.conversationId ?: (this as? ExternalChatRoute)?.chatId
-
     /**
-     * The chat a draft was moved to (docs/design/move-draft.md): back to it when it's already open further down,
-     * so one screen of it shows the moved draft (two would share one view model and composer draft), else on top.
+     * The chat a draft was moved to, or Undo's way back to the one it came from (docs/design/move-draft.md). When it's
+     * open further down, the chat left for it closes: it handed its draft over, and Undo may delete it. The screens
+     * between them stay ([openChat]).
      */
     fun returnToChat(backStack: MutableList<NavKey>, conversationId: String) {
-        val open = backStack.indexOfLast { it is ChatRoute && it.conversationId == conversationId }
-        if (open < 0) {
-            backStack.add(ChatRoute(conversationId))
-            return
-        }
-        while (backStack.size > open + 1) backStack.removeAt(backStack.lastIndex)
+        val open = backStack.indexOfLast { it.chatId == conversationId }
+        if (open in 0 until backStack.lastIndex && backStack.last().chatId != null) backStack.removeAt(backStack.lastIndex)
+        openChat(backStack, conversationId)
     }
 
     /**
@@ -120,10 +122,10 @@ internal object AppNavigation {
         onScreen: suspend (open: () -> Unit) -> Unit = { it() },
     ) {
         when (action) {
-            // On top once, even when a replay asks again (AppIntents.handle).
-            LaunchActions.NEW_CHAT -> newChat()?.let { id -> onScreen { openOnce(backStack, ChatRoute(id)) } }
+            // One screen of it, even when a replay asks again (AppIntents.handle).
+            LaunchActions.NEW_CHAT -> newChat()?.let { id -> onScreen { openChat(backStack, id) } }
             // Voice mode in a new chat (docs/design/voice-mode.md).
-            LaunchActions.VOICE -> newChat()?.let { id -> onScreen { openOnce(backStack, ChatRoute(id, voice = true)) } }
+            LaunchActions.VOICE -> newChat()?.let { id -> onScreen { openChat(backStack, ChatRoute(id, voice = true)) } }
             LaunchActions.ASK -> {
                 home(backStack, twoPane)
                 focusAsk()

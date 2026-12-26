@@ -536,6 +536,19 @@ class LibraryScreenshots : ScreenshotTest() {
         snap("library-skills", heightDp = 2800, content = screen(vm, workflows(g, listOf(invoiceWorkflow to null, digestWorkflow to null)), 1, prompts = prompts(savedPrompts)))
     }
 
+    /** A workflow written in Arabic, opened in an English app (#974). */
+    @Test
+    fun arabicWorkflow() {
+        val g = TestGraph(scope)
+        val vm = main.own(LibraryViewModel(g.library))
+        vm.ready()
+        val workflow = digestWorkflow.copy(
+            goal = "اقرأ ملفات PDF (كلها) واكتب ملخصا.",
+            steps = listOf("افتح مجلد الفواتير (documents/invoices).", "Write summary.md", "اجمع المبالغ حسب البائع وقارنها بالميزانية، ثم اذكر كل ما تجاوزها."),
+        )
+        snapAfter("library-arabic-workflow", listOf(Step.Tap(workflow.name)), heightDp = 1400, content = screen(vm, workflows(g, listOf(workflow to null)), 1))
+    }
+
     /** Saved prompts with no skills or workflows yet: the tab lists them, the first opened, with Import a skill under Skills. */
     @Test
     fun skillsPromptsOnly() {

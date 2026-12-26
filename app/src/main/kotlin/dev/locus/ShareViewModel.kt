@@ -77,6 +77,9 @@ class ShareViewModel @Inject constructor(
      */
     suspend fun newChat(key: String?): String? = once(key) { record -> record.opened ?: opened(key, createChat(), null) }?.chatId
 
+    /** Puts a draft in the box of a chat that is open already, after what the user has there. */
+    val handDraft: (chatId: String, draft: String) -> Unit = { chatId, draft -> chatDrafts?.addOnce(chatId, draft) }
+
     /** Tells the launcher a static shortcut was used, so it ranks it (ShortcutManagerCompat.reportShortcutUsed). */
     fun reportShortcutUsed(action: String?) {
         val id = when (action) {

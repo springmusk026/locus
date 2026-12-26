@@ -18,7 +18,7 @@ internal object ScreenMoves {
             backStack.add(ConversationsRoute)
             backStack.removeAt(0)
         }
-        chatId?.let { backStack.add(ChatRoute(it)) }
+        chatId?.let { AppNavigation.openChat(backStack, it) }
     }
 
     /** A project was saved from its editor ([editedId] null for a new one): a new project opens on its own page. */

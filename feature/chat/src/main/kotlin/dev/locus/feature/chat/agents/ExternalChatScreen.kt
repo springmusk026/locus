@@ -47,6 +47,7 @@ import dev.locus.feature.chat.ComposerMentionsViewModel
 import dev.locus.feature.chat.FlashEffect
 import dev.locus.feature.chat.LinkContext
 import dev.locus.feature.chat.LocalOpenWorkspaceFile
+import dev.locus.feature.chat.OnFocusAsked
 import dev.locus.feature.chat.R
 import dev.locus.feature.chat.SearchFocusEffect
 import dev.locus.feature.chat.rememberComposerMentions
@@ -72,6 +73,8 @@ fun ExternalChatRoute(
     draft: String? = null,
     /** Open at this transcript item (a search result). */
     focusMessageId: String? = null,
+    /** Goes up each time this open chat is asked for [focusMessageId], so the same item is shown again. */
+    focusAsk: Int = 0,
     /** Open voice mode on arrival, once (the Voice shortcut, or the Talk to Locus tile in a chat given to an agent). */
     startVoice: Boolean = false,
     /** Opens the chat's project (the chip under the title). */
@@ -104,9 +107,9 @@ fun ExternalChatRoute(
     val mentionScope = (where as? ExternalWhere.Phone)?.folder?.takeIf { it.isNotEmpty() }?.let { ChatScopeSpec(header?.projectId ?: it, it, MemoryScope.PROJECT_AND_GLOBAL) }
     val mentions = rememberComposerMentions(mentionsViewModel, mentionScope).takeIf { where is ExternalWhere.Phone }
     val continueOn = rememberContinueOn(chatId, state, onOpenChat, onOpenTerminal, onOpenLinux)
-    val chrome = rememberExternalChrome(chatId, title, viewModel, onOpenChat, onOpenProject, focusMessageId, continueOn)
+    val chrome = rememberExternalChrome(chatId, title, viewModel, onOpenChat, onOpenProject, focusMessageId, focusAsk, continueOn)
     // Voice mode (docs/design/voice-mode.md, "Coding-agent chats"): over the chat, talking to this chat's agent.
-    val voice = rememberAgentVoice(startVoice)
+    val voice = rememberAgentVoice(startVoice, focusAsk)
     val voiceSettings by voiceSettingsViewModel.voice.collectAsStateWithLifecycle()
     val actions = remember(viewModel) { externalActions(viewModel, onBack, onOpenTerminal, onOpenLinux, onOpenWorkspaceFile, onOpenChat, onSwitchChat) }
     AgentReplyReports(chatId, remember(viewModel) { viewModel.let(::ExternalFailures) }) {
@@ -344,7 +347,7 @@ internal fun ExternalChatScreen(
         lastUserKey = rows.lastOrNull { it is ExternalRow.User }?.key,
         holdPosition = ui.focus != null,
     )
-    FocusEffects(ui, rows, list)
+    FocusEffects(ui, chrome, rows, follower)
     val scope = rememberCoroutineScope()
     val quoting = dev.locus.feature.chat.rememberComposerQuotes(actions.quotes, quotes, feedbackState, available = shown.quotable)
     ChatFrame(
@@ -392,9 +395,13 @@ internal fun ExternalChatScreen(
 
 /** Opening at a search result: brought into view once its row is there, then washed for a moment. */
 @Composable
-private fun FocusEffects(ui: ExternalUi, rows: List<ExternalRow>, list: LazyListState) {
+private fun FocusEffects(ui: ExternalUi, chrome: ExternalChrome, rows: List<ExternalRow>, follower: TranscriptFollower) {
+    OnFocusAsked(chrome.focusAsk) {
+        follower.holdHere()
+        ui.focus = chrome.focusMessageId
+    }
     SearchFocusEffect(
-        ui.focus, ready = rows.isNotEmpty(), rowsVersion = rows, list = list,
+        ui.focus, ready = rows.isNotEmpty(), rowsVersion = rows, list = follower.list,
         indexOf = { target -> rows.indexOfFirst { it.shows(target) } },
         onShow = { index -> ui.flashKey = rows[index].key; ui.focus = null },
         onMiss = { ui.focus = null },

@@ -102,6 +102,8 @@ internal class ExternalChrome(
     val fullText: suspend (dev.locus.core.data.acp.ExternalItem) -> java.io.File? = { null },
     /** Open at this transcript item (a search result) rather than at the end. */
     val focusMessageId: String? = null,
+    /** Goes up each time the open chat is asked for that item. */
+    val focusAsk: Int = 0,
     /** The menu's "Add to home screen", given the menu's close; null where it isn't offered. */
     val addToHome: (@androidx.compose.runtime.Composable (close: () -> Unit) -> Unit)? = null,
     /** The menu's "Continue on…" ([rememberContinueOn]); null while there's nothing to go on with. */
@@ -117,6 +119,7 @@ internal fun rememberExternalChrome(
     onOpenChat: (String) -> Unit,
     onOpenProject: (String) -> Unit,
     focusMessageId: String?,
+    focusAsk: Int,
     onContinueOn: (() -> Unit)?,
 ) = ExternalChrome(
     title = title, chatId = chatId,
@@ -125,7 +128,7 @@ internal fun rememberExternalChrome(
     onOpenWaiting = onOpenChat,
     onOpenProject = onOpenProject,
     onSaveExport = viewModel::saveExport, fullText = viewModel::fullTextOf,
-    focusMessageId = focusMessageId, onContinueOn = onContinueOn,
+    focusMessageId = focusMessageId, focusAsk = focusAsk, onContinueOn = onContinueOn,
 )
 
 /** The earlier sessions sheet's actions. */

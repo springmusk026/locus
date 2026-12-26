@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.ui.NoteText
 import dev.locus.core.designsystem.shownChatTitle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -253,7 +253,7 @@ private fun ProfileLineRow(entry: ProfileEntry, actions: AboutYouActions, onForg
         badge = stringResource(R.string.library_memory_needs_look).takeIf { !line.checked },
         expandKey = null,
     ) {
-        SelectionContainer { Text(line.text, style = LocusType.rowSupporting) }
+        NoteText(line.text)
         origin?.let { SupportingText(stringResource(R.string.library_memory_origin, it.who, it.date)) }
         origin?.chat?.let { chat ->
             Text(
@@ -325,7 +325,7 @@ private fun LessonsToReview(lessons: List<LessonEntry>, actions: AboutYouActions
                     )
                 }
                 CodeSurface(Modifier.fillMaxWidth()) {
-                    SelectionContainer { Text(p.content, Modifier.padding(Spacing.sm), style = LocusType.rowSupporting) }
+                    NoteText(p.content, Modifier.padding(Spacing.sm))
                 }
                 @OptIn(ExperimentalLayoutApi::class)
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
