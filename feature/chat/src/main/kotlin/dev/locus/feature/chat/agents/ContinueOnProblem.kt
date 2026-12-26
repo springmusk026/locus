@@ -41,6 +41,7 @@ private fun problemText(review: ContinueReview, problem: MoveProblem): String {
         // The agent's state says what's missing.
         MoveProblem.NotReady -> stringResource(R.string.continue_on_problem_not_ready, name)
         is MoveProblem.Target -> problem.message?.ifBlank { null } ?: stringResource(R.string.continue_on_problem_folder, review.folder)
+        MoveProblem.Sending -> stringResource(R.string.continue_on_problem_sending)
         is MoveProblem.OldAway -> listOf(stringResource(R.string.continue_on_problem_away, name, from), problem.message).filter { it.isNotBlank() }.joinToString("\n")
         MoveProblem.StillThere -> stringResource(R.string.continue_on_problem_still, name, from)
         is MoveProblem.Files -> filesText(problem)

@@ -174,4 +174,17 @@ class FinishedReplyTest {
         assertTrue("the user undid your changes to a.md" in prompt && "Go on" in prompt, prompt)
         assertNull(g.changes.undoNotes.take(chat))
     }
+
+    @Test
+    fun `a temporary chat's reply waits in its box and never on disk`() = runTest {
+        val g = graph(backgroundScope)
+        val dir = java.nio.file.Files.createTempDirectory("drafts").toFile()
+        val kept = ChatDrafts(dir)
+        val chat = g.conversations.create(ScriptedProvider.config.id, temporary = true).id
+        assertTrue(ChatReplies(g.runner, g.externalAgents, g.conversations, kept).keep(chat, "Ship it"))
+        assertEquals("Ship it", kept.get(chat))
+        assertNull(ChatDrafts(dir).get(chat))
+        assertTrue(dir.walk().none { it.isFile })
+        dir.deleteRecursively()
+    }
 }

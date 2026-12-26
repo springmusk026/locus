@@ -78,6 +78,30 @@ class WorkspaceRepositoryTest {
     }
 
     @Test
+    fun `a link is listed by its own path, opens what it leads to, and is what a delete removes`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val repo = g.workspaceRepository
+        g.workspace.resolve("drafts").mkdirs()
+        g.workspace.resolve("drafts/final.md").writeText("final")
+        val sub = g.workspace.resolve("sub").apply { mkdirs() }
+        Files.createSymbolicLink(File(sub, "notes.md").toPath(), g.workspace.resolve("drafts/final.md").toPath())
+        Files.createSymbolicLink(File(g.workspace.base, "latest").toPath(), g.workspace.resolve("drafts").toPath())
+        assertEquals("latest", repo.list(".").single { it.name == "latest" }.path)
+        assertEquals(listOf("final.md"), repo.list("latest").map { it.name })
+        val entry = repo.list("sub").single()
+        assertEquals("sub/notes.md", entry.path)
+        assertEquals("final", repo.preview(entry.path))
+        // Open with and Share name the file to other apps by this path.
+        assertEquals("final", dev.locus.core.data.provider.WorkspaceDocuments(g.workspace).fileFor(entry.path).readText())
+
+        repo.delete(entry.path)
+        repo.delete("latest")
+        assertEquals(emptyList(), repo.list("sub"))
+        assertEquals("final", g.workspace.resolve("drafts/final.md").readText())
+        assertEquals(setOf("sub/notes.md", "latest"), repo.trash().map { it.originalPath }.toSet())
+    }
+
+    @Test
     fun `a whole folder round-trips through the trash`() = runTest {
         val g = TestGraph(backgroundScope)
         g.workspace.resolve("site/css").mkdirs()
@@ -106,7 +130,10 @@ class WorkspaceRepositoryTest {
         val linked = runCatching { Files.createSymbolicLink(link, outside.toPath()) }.isSuccess
         if (linked) {
             assertFailsWith<ToolException> { repo.preview("link/secret.txt") }
-            assertFailsWith<ToolException> { repo.delete("link") }
+            assertFailsWith<ToolException> { repo.delete("link/secret.txt") }
+            // The link itself is in the workspace: only it goes.
+            repo.delete("link")
+            assertFalse(Files.exists(link, java.nio.file.LinkOption.NOFOLLOW_LINKS))
         }
         assertTrue(File(outside, "secret.txt").exists())
         // A leading slash means the workspace root, not the filesystem's.

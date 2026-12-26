@@ -797,6 +797,7 @@
     <string name="chat_composer_send_aside">Ask side question: answered apart, not added to the chat</string>
     <string name="chat_composer_send_tell">Tell Locus: read after the current step, without stopping the task</string>
     <string name="chat_composer_send">Send</string>
+    <string name="chat_composer_send_waits">Send: waits until the files are attached</string>
     <string name="chat_composer_options">Options</string>
     <string name="chat_composer_voice_mode_hint">Talk with Locus hands-free; it reads replies aloud. Also: hold the mic.</string>
     <string name="chat_composer_photos">Photos</string>
@@ -1942,6 +1943,7 @@
     <string name="chat_publish_this_page">This page</string>
     <string name="chat_publish_update">Update %1$s</string>
     <string name="chat_publish_update_note">Same address, new content.</string>
+    <string name="chat_publish_update_unfinished_note">Finishes the publish that hasn\'t ended.</string>
     <string name="chat_publish_new">Publish a new page</string>
     <string name="chat_publish_new_note">A new address. The earlier page stays online until you unpublish it.</string>
     <string name="chat_publish_contents">What goes on the page</string>
@@ -1973,6 +1975,8 @@
     <string name="chat_publish_done_title">Published</string>
     <string name="chat_publish_done_note">A new address can take a minute to start answering.</string>
     <string name="chat_publish_done_no_url">%1$s took the page but hasn\'t given it an address yet. Look for it in your %1$s dashboard.</string>
+    <string name="chat_publish_processing_title">Almost there</string>
+    <string name="chat_publish_processing_note">%1$s has the page and is still processing it. It reads \"not finished\" under Published pages until it\'s online.</string>
     <string name="chat_publish_copy">Copy link</string>
     <string name="chat_publish_copied">Link copied</string>
     <string name="chat_publish_share">Share</string>
@@ -1983,6 +1987,8 @@
     <string name="chat_publish_failed_generic">%1$s didn\'t take the page. Check the connection and try again.</string>
     <string name="chat_publish_pages">Published pages</string>
     <string name="chat_publish_page_meta">%1$s · %2$s</string>
+    <string name="chat_publish_page_meta_unfinished">%1$s · %2$s · not finished</string>
+    <string name="chat_publish_unfinished_note">This publish hasn\'t finished, so the page may or may not be online. Publish the same thing again to finish it, or unpublish it.</string>
     <string name="chat_publish_unpublish">Unpublish</string>
     <string name="chat_publish_unpublish_title">Unpublish this page?</string>
     <string name="chat_publish_unpublish_netlify">Locus deletes the Netlify site it made for this page. %1$s stops working.</string>
@@ -2006,6 +2012,7 @@
     <string name="chat_publish_page_sent">Sent %1$s</string>
     <string name="chat_publish_page_result">Result</string>
     <string name="chat_publish_page_memory">Memory isn\'t published.</string>
+    <string name="chat_publish_page_memory_step">Used memory</string>
     <string name="chat_publish_page_plan">Proposed a plan: %1$s</string>
     <string name="chat_publish_page_changed">Changed %1$s</string>
     <string name="chat_publish_page_ai">AI wrote the parts marked %1$s.</string>
@@ -2393,6 +2400,7 @@
     <string name="external_notice_new_session">Reconnected in a new session: the agent doesn\'t remember the messages above</string>
     <string name="external_notice_ended">The agent stopped</string>
     <string name="external_notice_ended_detail">The agent stopped (%1$s)</string>
+    <string name="external_switch_failed">Couldn\'t start a chat with that agent. Try again.</string>
     <string name="external_notice_failed">The message failed</string>
     <string name="external_notice_failed_detail">The message failed: %1$s</string>
     <string name="external_permission_title">%1$s asks</string>
@@ -3029,6 +3037,7 @@
     <string name="continue_on_problem_folder">The folder %1$s isn\'t there. Go back and pick another.</string>
     <string name="continue_on_problem_away">%2$s can\'t be reached, so %1$s may still be working there. If you go on, two copies may work at once. Locus tries to stop the old one the next time a coding agent\'s chat uses that computer.</string>
     <string name="continue_on_problem_still">%1$s doesn\'t stop on %2$s. Stop it there, then try again.</string>
+    <string name="continue_on_problem_sending">Your last message is still being sent with its files. Try again once it has gone.</string>
     <string name="continue_on_problem_conflicts">These changed in both places, so nothing was overwritten: %1$s</string>
     <string name="continue_on_problem_conflicts_down">These changed in both places. The computer\'s versions are on the phone now, and the phone\'s are in the workspace trash: %1$s</string>
     <string name="continue_on_problem_left">These couldn\'t be copied: %1$s</string>

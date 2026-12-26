@@ -832,6 +832,7 @@
     <string name="chat_composer_send_aside">Fazer pergunta paralela: respondida à parte, sem entrar no chat</string>
     <string name="chat_composer_send_tell">Avisar o Locus: lido após o passo atual, sem interromper a tarefa</string>
     <string name="chat_composer_send">Enviar</string>
+    <string name="chat_composer_send_waits">Enviar: aguarda até os arquivos serem anexados</string>
     <string name="chat_composer_options">Opções</string>
     <string name="chat_composer_voice_mode_hint">Converse com o Locus sem usar as mãos; ele lê as respostas em voz alta. Também: mantenha o microfone pressionado.</string>
     <string name="chat_composer_photos">Fotos</string>
@@ -2010,6 +2011,7 @@
     <string name="chat_publish_this_page">Esta página</string>
     <string name="chat_publish_update">Atualizar %1$s</string>
     <string name="chat_publish_update_note">Mesmo endereço, conteúdo novo.</string>
+    <string name="chat_publish_update_unfinished_note">Conclui a publicação que ainda não terminou.</string>
     <string name="chat_publish_new">Publicar uma nova página</string>
     <string name="chat_publish_new_note">Um endereço novo. A página anterior continua no ar até você despublicá-la.</string>
     <string name="chat_publish_contents">O que vai na página</string>
@@ -2041,6 +2043,8 @@
     <string name="chat_publish_done_title">Publicada</string>
     <string name="chat_publish_done_note">Um endereço novo pode levar um minuto para começar a responder.</string>
     <string name="chat_publish_done_no_url">A %1$s recebeu a página, mas ainda não deu um endereço a ela. Procure-a no seu painel da %1$s.</string>
+    <string name="chat_publish_processing_title">Quase pronto</string>
+    <string name="chat_publish_processing_note">A %1$s já tem a página e ainda a está processando. Em Páginas publicadas, ela aparece como “não concluída” até ficar no ar.</string>
     <string name="chat_publish_copy">Copiar link</string>
     <string name="chat_publish_copied">Link copiado</string>
     <string name="chat_publish_share">Compartilhar</string>
@@ -2051,6 +2055,8 @@
     <string name="chat_publish_failed_generic">A %1$s não aceitou a página. Verifique a conexão e tente de novo.</string>
     <string name="chat_publish_pages">Páginas publicadas</string>
     <string name="chat_publish_page_meta">%1$s · %2$s</string>
+    <string name="chat_publish_page_meta_unfinished">%1$s · %2$s · não concluída</string>
+    <string name="chat_publish_unfinished_note">Esta publicação ainda não foi concluída, então a página pode estar no ar ou não. Publique a mesma coisa de novo para concluí-la ou despublique-a.</string>
     <string name="chat_publish_unpublish">Despublicar</string>
     <string name="chat_publish_unpublish_title">Despublicar esta página?</string>
     <string name="chat_publish_unpublish_netlify">O Locus exclui o site da Netlify que criou para esta página. %1$s deixa de funcionar.</string>
@@ -2074,6 +2080,7 @@
     <string name="chat_publish_page_sent">Enviou %1$s</string>
     <string name="chat_publish_page_result">Resultado</string>
     <string name="chat_publish_page_memory">A memória não é publicada.</string>
+    <string name="chat_publish_page_memory_step">Usou a memória</string>
     <string name="chat_publish_page_plan">Propôs um plano: %1$s</string>
     <string name="chat_publish_page_changed">Alterou %1$s</string>
     <string name="chat_publish_page_ai">A IA escreveu as partes marcadas como %1$s.</string>
@@ -2448,6 +2455,7 @@
     <string name="external_notice_new_session">Reconectado numa sessão nova: o agente não lembra das mensagens acima</string>
     <string name="external_notice_ended">O agente parou</string>
     <string name="external_notice_ended_detail">O agente parou (%1$s)</string>
+    <string name="external_switch_failed">Não foi possível iniciar um chat com esse agente. Tente de novo.</string>
     <string name="external_notice_failed">A mensagem falhou</string>
     <string name="external_notice_failed_detail">A mensagem falhou: %1$s</string>
     <string name="external_permission_title">%1$s pergunta</string>
@@ -3107,6 +3115,7 @@
     <string name="continue_on_problem_folder">A pasta %1$s não está lá. Volte e escolha outra.</string>
     <string name="continue_on_problem_away">Não é possível contatar %2$s, então %1$s ainda pode estar trabalhando lá. Se continuar, duas cópias podem trabalhar ao mesmo tempo. O Locus tenta parar a antiga na próxima vez que um chat de agente de código usar esse computador.</string>
     <string name="continue_on_problem_still">%1$s não para em %2$s. Pare-o lá e tente de novo.</string>
+    <string name="continue_on_problem_sending">Sua última mensagem ainda está sendo enviada com os arquivos. Tente de novo quando ela tiver sido enviada.</string>
     <string name="continue_on_problem_conflicts">Estes mudaram nos dois lugares, então nada foi sobrescrito: %1$s</string>
     <string name="continue_on_problem_conflicts_down">Estes mudaram nos dois lugares. As versões do computador estão agora no telefone, e as do telefone, na lixeira do espaço de trabalho: %1$s</string>
     <string name="continue_on_problem_left">Estes não puderam ser copiados: %1$s</string>

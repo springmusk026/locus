@@ -46,19 +46,20 @@ import dev.locus.core.model.ChatMode
 import dev.locus.core.model.Part
 
 /**
- * What waits to go with the message, above the text box: the element picked in the browser, the
- * attachments, then a spinner chip for each file still being copied in ([importing]).
+ * What waits to go with the message, above the text box: a spinner chip for the files still being copied in
+ * ([importing]), which [onCancelImport] drops, the element picked in the browser, then the attachments.
  */
 @Composable
-internal fun ComposerPending(attachments: List<Part.Attachment>, picked: String?, actions: ComposerActions, importing: Int = 0) {
+internal fun ComposerPending(attachments: List<Part.Attachment>, picked: String?, actions: ComposerActions, importing: Int = 0, onCancelImport: () -> Unit = {}) {
     if (attachments.isNotEmpty() || picked != null || importing > 0) {
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(start = Spacing.md, end = Spacing.md, top = Spacing.md),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
+            // First, so its cancel is in view however many files wait after it.
+            if (importing > 0) ComposerImporting(importing, onCancelImport)
             picked?.let { ComposerPick(it, onRemove = actions.onRemovePick) }
             attachments.forEach { a -> ComposerAttachment(a, onRemove = { actions.onRemoveAttachment(a) }) }
-            if (importing > 0) ComposerImporting(importing)
         }
     }
 }
@@ -342,11 +343,20 @@ private fun ComposerToolsButton(controls: ChatControls, flags: ComposerFlags, on
     )
 }
 
-/** Stop while the task runs and nothing is typed, the mic while the box is empty, else Send (queue, answer or aside). */
+/** Send, off, while files are copied in; Stop while the task runs and nothing is typed, the mic while the box is empty, else Send (queue, answer or aside). */
 @Composable
 internal fun ComposerSendAction(flags: ComposerFlags, send: ComposerSendActions) {
     val canSend = flags.canSend
     when {
+        // Send stays in its place, off, rather than turning into the mic while the files are copied in.
+        flags.waitsForFiles -> RoundAction(
+            LocusIcons.Send,
+            stringResource(R.string.chat_composer_send_waits),
+            MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill),
+            MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.disabled),
+            enabled = false,
+            onClick = {},
+        )
         flags.running && !canSend -> RoundAction(LocusIcons.Stop, stringResource(R.string.chat_composer_stop), MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.surface, onClick = send.onStop)
         !canSend && flags.canListen && flags.enabled -> BarButton(
             LocusIcons.Mic, stringResource(R.string.chat_composer_speak), onLongClick = send.onVoiceMode,

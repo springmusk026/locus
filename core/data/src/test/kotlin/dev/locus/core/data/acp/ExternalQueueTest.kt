@@ -578,4 +578,32 @@ class ExternalQueueTest {
         assertTrue(turns.prompts[1].startsWith("[Locus: the user undid your changes to a.md.") && turns.prompts[1].endsWith("too late"), turns.prompts[1])
         turns.ends.send("end_turn")
     }
+
+    @Test
+    fun `what was undone goes with the next message when a steer Kiro cleared is dropped`() = runTest {
+        val drops = listOf<ExternalAgentSession.() -> Unit>({ removeQueued(state.value.queue.single().id) }, { discardQueue() }, { editQueued(state.value.queue.single().id, "") })
+        for (drop in drops) {
+            val agents = mutableListOf<FakeAcpAgent>()
+            val turns = Turns()
+            val s = session(agents, turns, spec = kiro, configure = { a ->
+                a.on["_session/steer"] = { buildJsonObject { put("queued", true); put("messageId", "user_1") } }
+            })
+            s.send("first")
+            s.state.first { it.working && turns.prompts.size == 1 }
+            notes.add("c1", dev.locus.core.data.agent.UndoNote(listOf("a.md")))
+            s.send("too late")
+            s.sendNow(s.state.value.queue.single().id)
+            s.state.first { it.queue.single().steer == ExternalQueued.Steer.STEERED }
+            agents.single().update(kiroInfo("steering_cleared") { put("messageIds", buildJsonArray { add("user_1") }) })
+            s.state.first { it.queue.single().steer == ExternalQueued.Steer.LOCAL }
+            s.drop()
+            assertTrue(s.state.value.queue.isEmpty())
+            s.send("next")
+            turns.ends.send("end_turn")
+            s.state.first { turns.prompts.size == 2 }
+            assertEquals("[Locus: the user undid your changes to a.md. Read those files again before you change them.]\n\nnext", turns.prompts[1])
+            turns.ends.send("end_turn")
+            s.state.first { !it.working }
+        }
+    }
 }

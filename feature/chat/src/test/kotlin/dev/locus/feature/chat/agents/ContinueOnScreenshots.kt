@@ -76,6 +76,9 @@ class ContinueOnScreenshots : ScreenshotTest() {
     fun stillThere() = snap("continue-on-still-there", heightDp = 1400, variants = all) { Review(from = "Studio", run = MoveRun(request, MoveRun.Step.STOPPING, MoveProblem.StillThere)) }
 
     @Test
+    fun stillSending() = snap("continue-on-still-sending", heightDp = 1400, variants = all) { Review(run = MoveRun(request, MoveRun.Step.CHECKING, MoveProblem.Sending)) }
+
+    @Test
     fun place() = snap("continue-on-place", variants = all) {
         val where = AgentWhere(listOf(AgentMachine("h1", "Mac mini", "/Users/sam/garden-app")))
         PlaceSheet(

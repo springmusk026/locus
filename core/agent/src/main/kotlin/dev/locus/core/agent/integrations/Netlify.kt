@@ -213,6 +213,10 @@ private class NetlifyDeploy(private val api: NetlifyApi, private val workspace: 
         val production = args.bool("production") == true
         val folder = collectSiteFiles(workspace, args.str("path").orEmpty(), vault = vault.get())
         val d = netlifyDeployFolder(api, folder, args.str("site").orEmpty(), production, args.bool("create_site") == true, args.str("title"))
+        if (d.failed) {
+            val why = d.reason?.let { "\n" + untrustedOutput("Netlify deploy", "Error: ${it.take(4_000)}") }.orEmpty()
+            throw ToolException("Netlify couldn't finish deploy ${d.deployId} to ${d.siteName}, so it isn't online.$why")
+        }
         return ToolResult(
             buildString {
                 append(if (production) "Production deploy" else "Draft deploy")
@@ -226,11 +230,16 @@ private class NetlifyDeploy(private val api: NetlifyApi, private val workspace: 
 }
 
 /** What one Netlify deploy made: the site it went to, the deploy, and its URL. */
-internal class NetlifyDeployed(val siteId: String, val siteName: String?, val deployId: String, val state: String?, val url: String?, val uploaded: Int)
+internal class NetlifyDeployed(val siteId: String, val siteName: String?, val deployId: String, val state: String?, val url: String?, val uploaded: Int, private val error: String?) {
+    /** Netlify gave up on the deploy, so nothing of it is online; [reason] is what it said, if anything. */
+    val failed: Boolean get() = state == "error"
+    val reason: String? get() = error?.trim()?.takeIf { it.isNotEmpty() }
+}
 
 /**
  * The file-digest deploy shared by `netlify_deploy` and Publish (docs/design/publish.md): finds (or, with
- * [createSite], creates) the site [ref], posts the digests and uploads the files Netlify asks for.
+ * [createSite], creates) the site [ref], posts the digests and uploads the files Netlify asks for. [onSite] gets the
+ * site's id and address before anything is deployed to it. A deploy Netlify gave up on has [NetlifyDeployed.failed].
  */
 internal suspend fun netlifyDeployFolder(
     api: NetlifyApi,
@@ -239,6 +248,7 @@ internal suspend fun netlifyDeployFolder(
     production: Boolean,
     createSite: Boolean,
     title: String?,
+    onSite: suspend (id: String, url: String?) -> Unit = { _, _ -> },
 ): NetlifyDeployed {
     folder.files.firstOrNull { '#' in it.path || '?' in it.path }?.let {
         throw ToolException("Netlify can't take file names with # or ?: ${it.path}. Rename it first.")
@@ -251,6 +261,7 @@ internal suspend fun netlifyDeployFolder(
         api.site(name)
     }
     val siteId = site.field("id") ?: throw ToolException("Netlify returned a site without an ID.")
+    onSite(siteId, site.field("ssl_url"))
     val body = buildJsonObject {
         putJsonObject("files") { folder.files.forEach { put("/" + it.path, it.sha1) } }
         put("draft", !production)
@@ -267,7 +278,7 @@ internal suspend fun netlifyDeployFolder(
     }
     val final = if (uploads.isEmpty()) deploy else api.call(HttpMethod.Get, "/deploys/$deployId").asObj() ?: deploy
     val url = if (production) final.field("ssl_url") ?: site.field("ssl_url") else final.field("deploy_ssl_url")
-    return NetlifyDeployed(siteId, site.field("name"), deployId, final.field("state"), url, uploads.size)
+    return NetlifyDeployed(siteId, site.field("name"), deployId, final.field("state"), url, uploads.size, final.field("error_message"))
 }
 
 private class NetlifyEnv(private val api: NetlifyApi) : Tool {

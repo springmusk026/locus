@@ -954,6 +954,7 @@
     <string name="chat_composer_send_aside">طرح سؤال جانبي: يُجاب عنه على حدة، ولا يُضاف إلى المحادثة</string>
     <string name="chat_composer_send_tell">إخبار Locus: يقرؤها بعد الخطوة الحالية، دون إيقاف المهمة</string>
     <string name="chat_composer_send">إرسال</string>
+    <string name="chat_composer_send_waits">إرسال: ينتظر حتى يتم إرفاق الملفات</string>
     <string name="chat_composer_options">الخيارات</string>
     <string name="chat_composer_voice_mode_hint">تحدث مع Locus دون استخدام اليدين؛ ويقرأ الردود بصوت عالٍ. يمكن أيضًا الضغط مطولًا على الميكروفون.</string>
     <string name="chat_composer_photos">الصور</string>
@@ -2331,6 +2332,7 @@
     <string name="chat_publish_this_page">هذه الصفحة</string>
     <string name="chat_publish_update">تحديث %1$s</string>
     <string name="chat_publish_update_note">العنوان نفسه، ومحتوى جديد.</string>
+    <string name="chat_publish_update_unfinished_note">يُكمل عملية النشر التي لم تنتهِ بعد.</string>
     <string name="chat_publish_new">نشر صفحة جديدة</string>
     <string name="chat_publish_new_note">عنوان جديد. تبقى الصفحة السابقة على الإنترنت حتى تلغي نشرها.</string>
     <string name="chat_publish_contents">ما يظهر في الصفحة</string>
@@ -2362,6 +2364,8 @@
     <string name="chat_publish_done_title">تم النشر</string>
     <string name="chat_publish_done_note">قد يستغرق العنوان الجديد دقيقة قبل أن يبدأ بالاستجابة.</string>
     <string name="chat_publish_done_no_url">استلم %1$s الصفحة لكنه لم يمنحها عنوانًا بعد. ابحث عنها في لوحة التحكم على %1$s.</string>
+    <string name="chat_publish_processing_title">على وشك الانتهاء</string>
+    <string name="chat_publish_processing_note">استلم %1$s الصفحة وما زال يعالجها. ستظهر ضمن «الصفحات المنشورة» بعبارة «لم يكتمل» إلى أن تصبح على الإنترنت.</string>
     <string name="chat_publish_copy">نسخ الرابط</string>
     <string name="chat_publish_copied">تم نسخ الرابط</string>
     <string name="chat_publish_share">مشاركة</string>
@@ -2372,6 +2376,8 @@
     <string name="chat_publish_failed_generic">لم يستلم %1$s الصفحة. تحقق من الاتصال وأعد المحاولة.</string>
     <string name="chat_publish_pages">الصفحات المنشورة</string>
     <string name="chat_publish_page_meta">%1$s · %2$s</string>
+    <string name="chat_publish_page_meta_unfinished">%1$s · %2$s · لم يكتمل</string>
+    <string name="chat_publish_unfinished_note">لم تكتمل عملية النشر هذه بعد، لذلك قد تكون الصفحة على الإنترنت وقد لا تكون. انشر المحتوى نفسه مرة أخرى لإكمالها، أو ألغِ نشرها.</string>
     <string name="chat_publish_unpublish">إلغاء النشر</string>
     <string name="chat_publish_unpublish_title">هل تريد إلغاء نشر هذه الصفحة؟</string>
     <string name="chat_publish_unpublish_netlify">يحذف Locus موقع Netlify الذي أنشأه لهذه الصفحة. يتوقف %1$s عن العمل.</string>
@@ -2395,6 +2401,7 @@
     <string name="chat_publish_page_sent">تم إرسال %1$s</string>
     <string name="chat_publish_page_result">النتيجة</string>
     <string name="chat_publish_page_memory">لا تُنشر الذاكرة.</string>
+    <string name="chat_publish_page_memory_step">تم استخدام الذاكرة</string>
     <string name="chat_publish_page_plan">اقتُرحت خطة: %1$s</string>
     <string name="chat_publish_page_changed">تم تغيير %1$s</string>
     <string name="chat_publish_page_ai">كتب الذكاء الاصطناعي الأجزاء التي تحمل العلامة %1$s.</string>
@@ -2784,6 +2791,7 @@
     <string name="external_notice_new_session">أُعيد الاتصال في جلسة جديدة: لا يتذكر الوكيل الرسائل أعلاه</string>
     <string name="external_notice_ended">توقف الوكيل</string>
     <string name="external_notice_ended_detail">توقف الوكيل (%1$s)</string>
+    <string name="external_switch_failed">تعذّر بدء محادثة مع هذا الوكيل. أعد المحاولة.</string>
     <string name="external_notice_failed">فشلت الرسالة</string>
     <string name="external_notice_failed_detail">فشلت الرسالة: %1$s</string>
     <string name="external_permission_title">طلب من %1$s</string>
@@ -3531,6 +3539,7 @@
     <string name="continue_on_problem_folder">المجلد %1$s غير موجود. ارجع واختر مجلدًا آخر.</string>
     <string name="continue_on_problem_away">يتعذّر الوصول إلى %2$s، لذلك قد لا يزال %1$s يعمل هناك. إذا تابعت، فقد تعمل نسختان في الوقت نفسه. يحاول Locus إيقاف النسخة القديمة في المرة القادمة التي تستخدم فيها محادثة مع وكيل برمجة ذلك الحاسوب.</string>
     <string name="continue_on_problem_still">لا يتوقف %1$s على %2$s. أوقفه هناك، ثم أعد المحاولة.</string>
+    <string name="continue_on_problem_sending">ما زالت رسالتك الأخيرة تُرسَل مع ملفاتها. أعد المحاولة بعد إرسالها.</string>
     <string name="continue_on_problem_conflicts">تغيّرت هذه الملفات في المكانين، لذلك لم يُستبدل أي شيء: %1$s</string>
     <string name="continue_on_problem_conflicts_down">تغيّرت هذه الملفات في المكانين. نسخ الحاسوب موجودة الآن على الهاتف، ونسخ الهاتف في سلة مهملات مساحة العمل: %1$s</string>
     <string name="continue_on_problem_left">تعذّر نسخ هذه الملفات: %1$s</string>

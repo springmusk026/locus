@@ -264,6 +264,13 @@ data class ExternalFailure(val message: String, val prompt: String, val blocks: 
 internal val AcpUpdate.shown: Boolean
     get() = this !is AcpUpdate.ModeChanged && this !is AcpUpdate.Commands && this !is AcpUpdate.ConfigOptions
 
+/** The agent's own work on a prompt: its words, thoughts, files, steps and plan, not what it says of the session. */
+internal val AcpUpdate.work: Boolean
+    get() = when (this) {
+        is AcpUpdate.AgentText, is AcpUpdate.AgentFile, is AcpUpdate.Thought, is AcpUpdate.ToolCall, is AcpUpdate.ToolCallUpdate, is AcpUpdate.Plan -> true
+        else -> false
+    }
+
 /** The chat after the agent's [update]: its mode, commands or options, or the transcript ([shown]). */
 internal fun ExternalChatState.with(update: AcpUpdate): ExternalChatState = when (update) {
     is AcpUpdate.ModeChanged -> copy(modes = modes?.with(update.modeId))

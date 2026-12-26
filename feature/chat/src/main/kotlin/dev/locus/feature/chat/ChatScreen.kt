@@ -460,9 +460,10 @@ private fun SaveLoginOffer(browser: dev.locus.core.browser.AgentBrowser) {
             host = dev.locus.core.model.SiteOrigin.host(offer.origin),
             username = offer.username,
             isUpdate = offer.isUpdate,
-            onSave = { user -> loginScope.launch { runCatching { browser.saveOffer(user) } } },
+            onSave = { user -> loginScope.launch { browser.saveOffer(user) } },
             onNever = { loginScope.launch { runCatching { browser.neverOfferSite() } } },
             onDismiss = browser::dismissOffer,
+            saveFailed = offer.saveFailed,
         )
     }
 }
@@ -617,6 +618,7 @@ private fun rememberPageLabels(): PageLabels {
             sent = resources.getString(R.string.chat_publish_page_sent),
             result = resources.getString(R.string.chat_publish_page_result),
             memoryHidden = resources.getString(R.string.chat_publish_page_memory),
+            memoryStep = resources.getString(R.string.chat_publish_page_memory_step),
             plan = resources.getString(R.string.chat_publish_page_plan),
             changed = resources.getString(R.string.chat_publish_page_changed),
             ai = resources.getString(R.string.chat_publish_page_ai),

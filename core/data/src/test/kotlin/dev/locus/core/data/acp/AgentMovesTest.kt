@@ -184,6 +184,50 @@ class AgentMovesTest {
     }
 
     @Test
+    fun `a message whose files are still uploading keeps the chat where it is until it has gone`() = runBlocking<Unit> {
+        val s = chat()
+        val uploaded = CompletableDeferred<Unit>()
+        s.sends.offer(files = true) { uploaded.await(); s.send("And the logo") }
+        assertEquals(MoveProblem.Sending, move(s.chatId, AgentMoves.Request(there, "note")).problem)
+        assertFalse(agents.single().first.closed, "the old agent wasn't touched")
+        uploaded.complete(Unit)
+        s.until { it.phase == ExternalPhase.Ready && it.transcript.items.count { i -> i is ExternalItem.Agent } == 2 }
+        withTimeout(LIMIT) { s.sends.idle() }
+        assertNotNull(move(s.chatId, AgentMoves.Request(there, "note")).chatId)
+    }
+
+    @Test
+    fun `a message sent while the chat goes on elsewhere isn't sent, starts no agent and holds nothing`() = runBlocking<Unit> {
+        val s = chat(there)
+        val asked = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        gone = { asked.complete(Unit); answer.await(); true }
+        moves.start(s.chatId, AgentMoves.Request(AgentPlace("h1", File(h.sshHome, "other").apply { mkdirs() }.path), "note"))
+        withTimeout(LIMIT) { asked.await() }
+        s.send("One more thing")
+        val kept = s.until { it.unsent != null }
+        assertEquals("One more thing" to null, kept.unsent?.text to kept.queued)
+        assertTrue(kept.idle, "nothing waits for an agent that doesn't start")
+        // Another one, its file uploaded only once the chat has gone on.
+        val uploaded = CompletableDeferred<Unit>()
+        s.sends.offer(files = true) { uploaded.await(); s.send("With a picture") }
+        val started = agents.size
+        answer.complete(Unit)
+        withTimeout(LIMIT) { moves.runs.first { it[s.chatId]?.running == false } }
+        assertNotNull(moves.runs.value.getValue(s.chatId).chatId)
+        uploaded.complete(Unit)
+        withTimeout(LIMIT) { s.sends.idle() }
+        val after = s.until { "With a picture" in it.unsent?.text.orEmpty() }
+        assertTrue(after.idle)
+        s.connectOnOpen()
+        assertEquals(started, agents.size, "the old agent doesn't start again")
+        // Written here now, the user means this chat: it goes, to its own agent.
+        s.send("Here after all")
+        s.until { it.phase == ExternalPhase.Ready && it.transcript.items.last() is ExternalItem.Agent }
+        assertEquals(started + 1, agents.size)
+    }
+
+    @Test
     fun `the place the chat is at already is refused`() = runBlocking {
         val s = chat(there)
         assertIs<MoveProblem.Target>(move(s.chatId, AgentMoves.Request(there, "note")).problem)

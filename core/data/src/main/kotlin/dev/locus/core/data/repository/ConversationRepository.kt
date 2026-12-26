@@ -28,6 +28,7 @@ import dev.locus.core.model.Conversation
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.Role
+import dev.locus.core.model.takeWhole
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -292,7 +293,7 @@ class ConversationRepository @Inject constructor(
         runCatching {
             val conversation = conversations.get(conversationId)
             if (conversation != null && conversation.title == "New chat") {
-                conversations.rename(conversationId, text.lineSequence().first().take(60).ifBlank { attachments.firstOrNull()?.name ?: "New chat" })
+                conversations.rename(conversationId, text.lineSequence().first().takeWhole(60).ifBlank { attachments.firstOrNull()?.name ?: "New chat" })
             }
             if (!ownRun && conversation?.runOfTaskId != null) conversations.detachRun(conversationId)
         }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
@@ -360,20 +361,23 @@ class ConversationRepository @Inject constructor(
         val now = System.currentTimeMillis()
         val id = UUID.randomUUID().toString()
         val copies = MessageTree.forkCopies(path, upTo, inclusive, id) { UUID.randomUUID().toString() }
-        conversations.upsert(
+        // Forked mid-step: answer calls that have no result yet, as recovery would, so the new chat can continue.
+        val missing = dev.locus.core.agent.recoverTranscript(copies).missingResults
+        val answer = if (missing.isEmpty()) null else Message(UUID.randomUUID().toString(), id, Role.TOOL, missing, now)
+        val rows = copies.mapIndexed { i, copy -> copy.toEntity(parentId = copies.getOrNull(i - 1)?.id, copiedFrom = path[i].id) } +
+            listOfNotNull(answer?.toEntity(parentId = copies.lastOrNull()?.id))
+        // In one transaction: a stop in between leaves no chat without its messages.
+        messages.saveNewChat(
             source.copy(
                 id = id, title = forkTitle(source.title), createdAt = now, updatedAt = now, pinned = false, runOfTaskId = null,
                 // A copy of a temporary chat is temporary too: its prompt has no memory and it says so.
                 parentConversationId = null, parentCallId = null, agentType = null, agentStatus = null, hidden = source.hidden && source.parentConversationId == null,
-                activeLeafId = copies.lastOrNull()?.id,
+                activeLeafId = rows.lastOrNull()?.id,
             ),
+            rows,
         )
-        messages.insertAll(copies.mapIndexed { i, copy -> copy.toEntity(parentId = copies.getOrNull(i - 1)?.id, copiedFrom = path[i].id) })
         // The copy uses the backup models the source may (docs/design/fallbacks.md, "Per project and chat").
         settings.copyChatBackupUse(conversationId, id)
-        // Forked mid-step: answer calls that have no result yet, as recovery would, so the new chat can continue.
-        val missing = dev.locus.core.agent.recoverTranscript(copies).missingResults
-        if (missing.isNotEmpty()) append(Message(UUID.randomUUID().toString(), id, Role.TOOL, missing, now))
         return conversations.get(id)?.toModel()
     }
 
@@ -413,8 +417,6 @@ class ConversationRepository @Inject constructor(
     suspend fun helpers(parentConversationId: String): List<Conversation> = conversations.children(parentConversationId).map { it.toModel() }
 
     fun observeHelperByCall(parentCallId: String): Flow<Conversation?> = conversations.observeByParentCall(parentCallId).map { it?.toModel() }
-
-    suspend fun helperByCall(parentCallId: String): Conversation? = conversations.byParentCall(parentCallId)?.toModel()
 
     suspend fun helpersWithStatus(status: dev.locus.core.model.SubagentStatus): List<Conversation> =
         conversations.helpersWithStatus(status.wire).map { it.toModel() }
@@ -814,7 +816,7 @@ class ConversationRepository @Inject constructor(
         fun forkTitle(title: String): String {
             val base = title.removeSuffix(FORK_SUFFIX).trim()
             if (base.length <= FORK_TITLE_MAX) return base + FORK_SUFFIX
-            val cut = base.take(FORK_TITLE_MAX).substringBeforeLast(' ').ifBlank { base.take(FORK_TITLE_MAX) }
+            val cut = base.takeWhole(FORK_TITLE_MAX).substringBeforeLast(' ').ifBlank { base.takeWhole(FORK_TITLE_MAX) }
             return cut.trimEnd(' ', ',', '.', ';', ':', '-') + "…" + FORK_SUFFIX
         }
 

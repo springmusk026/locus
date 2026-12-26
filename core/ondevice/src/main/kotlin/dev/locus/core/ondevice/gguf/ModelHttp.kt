@@ -4,7 +4,9 @@ import io.ktor.http.URLBuilder
 import io.ktor.http.Url
 import io.ktor.http.takeFrom
 import java.io.InputStream
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 /**
  * The network model downloads use (docs/design/llamacpp.md, "Getting models"). The app's
@@ -110,20 +112,25 @@ class ModelHttp(private val network: ModelNetwork) {
         return try {
             open(url) { r ->
                 if (r.status !in 200..299) throw hubError(r, url)
-                // Never more than the cap in memory, whatever the server sends (readNBytes is API 33).
-                val out = java.io.ByteArrayOutputStream()
-                val buf = ByteArray(64 * 1024)
-                while (true) {
-                    val n = r.body.read(buf)
-                    if (n < 0) break
-                    out.write(buf, 0, n)
-                    if (out.size() > MAX_API_BYTES) throw HfError.Malformed("the answer is too large")
-                }
-                out.toByteArray().decodeToString()
+                // Reading blocks until the server sends more, and the callers are screens.
+                withContext(Dispatchers.IO) { readCapped(r.body) }
             }
         } catch (e: DownloadException) {
             throw if (e.retryable) HfError.Offline(e.message.orEmpty()) else e
         }
+    }
+
+    /** Never more than the cap in memory, whatever the server sends (readNBytes is API 33). */
+    private fun readCapped(body: InputStream): String {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(64 * 1024)
+        while (true) {
+            val n = body.read(buf)
+            if (n < 0) break
+            out.write(buf, 0, n)
+            if (out.size() > MAX_API_BYTES) throw HfError.Malformed("the answer is too large")
+        }
+        return out.toByteArray().decodeToString()
     }
 
     private class Hop(val to: Url)

@@ -59,7 +59,9 @@ class PhoneRequests @Inject constructor() {
     val current: StateFlow<PhoneRequest?> = _current.asStateFlow()
 
     private val hosts = AtomicInteger(0)
-    private val ids = AtomicLong(0)
+
+    /** From the clock, so a screen Android restores in a new process doesn't take a new request for one it showed before. */
+    private val ids = AtomicLong(System.currentTimeMillis())
     private val one = Mutex()
     @Volatile private var waiting: Pair<Long, CompletableDeferred<Any?>>? = null
 

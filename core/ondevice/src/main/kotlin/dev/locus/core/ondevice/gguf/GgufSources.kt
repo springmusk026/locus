@@ -54,17 +54,20 @@ data class GgufShape(
  */
 class GgufSources(private val http: ModelHttp) {
 
-    suspend fun search(query: String, sort: HfHub.Sort): List<HfRepo> = HfHub.parseSearch(http.hubText(HfHub.searchUrl(query, sort)))
+    suspend fun search(query: String, sort: HfHub.Sort): List<HfRepo> = hub(HfHub.searchUrl(query, sort), HfHub::parseSearch)
 
     /** A repo's details and its .gguf files, at the commit its main branch is at now. */
     suspend fun files(repo: String): Pair<HfRepoInfo, List<HfFile>> {
-        val info = HfHub.parseRepo(http.hubText(HfHub.repoUrl(repo)))
-        val sha = info.sha ?: HfHub.parseRevision(http.hubText(HfHub.revisionUrl(repo, "main")))
-        return info.copy(sha = sha) to HfHub.parseTree(http.hubText(HfHub.treeUrl(repo, sha)))
+        val info = hub(HfHub.repoUrl(repo), HfHub::parseRepo)
+        val sha = info.sha ?: hub(HfHub.revisionUrl(repo, "main"), HfHub::parseRevision)
+        return info.copy(sha = sha) to hub(HfHub.treeUrl(repo, sha), HfHub::parseTree)
     }
 
     /** A repo's .gguf files at [commit] (a catalogue entry's pinned revision). */
-    suspend fun tree(repo: String, commit: String): List<HfFile> = HfHub.parseTree(http.hubText(HfHub.treeUrl(repo, commit)))
+    suspend fun tree(repo: String, commit: String): List<HfFile> = hub(HfHub.treeUrl(repo, commit), HfHub::parseTree)
+
+    /** A Hub answer, parsed off the caller's thread: the callers are screens, and a file list can be megabytes. */
+    private suspend fun <T> hub(url: String, parse: (String) -> T): T = http.hubText(url).let { withContext(Dispatchers.Default) { parse(it) } }
 
     fun offer(entry: GgufCatalogEntry, memory: DeviceMemory) = GgufOffer(
         name = entry.name,
@@ -88,11 +91,11 @@ class GgufSources(private val http: ModelHttp) {
      * that commit, licence from the model card, then the header read from the pinned URL.
      */
     suspend fun offer(ref: HfFileRef, memory: DeviceMemory): GgufOffer {
-        val info = HfHub.parseRepo(http.hubText(HfHub.repoUrl(ref.repo)))
+        val info = hub(HfHub.repoUrl(ref.repo), HfHub::parseRepo)
         if (info.gated) throw HfError.Gated(ref.repo)
-        val commit = if (ref.pinned) ref.revision else HfHub.parseRevision(http.hubText(HfHub.revisionUrl(ref.repo, ref.revision)))
+        val commit = if (ref.pinned) ref.revision else hub(HfHub.revisionUrl(ref.repo, ref.revision), HfHub::parseRevision)
         val pinned = ref.copy(revision = commit)
-        val file = HfHub.parseTree(http.hubText(HfHub.treeUrl(ref.repo, commit))).firstOrNull { it.path == ref.path }
+        val file = hub(HfHub.treeUrl(ref.repo, commit), HfHub::parseTree).firstOrNull { it.path == ref.path }
             ?: throw HfError.NotFound("${ref.path} in ${ref.repo}")
         kindProblem(file.kind)?.let { throw DownloadException(it, retryable = false) }
         val sha = file.sha256 ?: throw DownloadException("Hugging Face publishes no checksum for this file, so Locus can't verify it.", retryable = false)

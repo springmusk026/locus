@@ -22,6 +22,7 @@ import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Before
 import org.robolectric.Shadows.shadowOf
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -217,5 +218,30 @@ class AgentChatFrameTest {
         scenario!!.recreate().onActivity { it.setContent(content = content) }
         compose.waitForIdle()
         compose.onNodeWithText("Half a thought\n\nShip it\n\nAnd tag it").assertExists()
+    }
+
+    @Test
+    fun `words given back while a queued message is edited wait with the box's text, once, also on a new screen`() {
+        val queued = dev.locus.core.data.acp.ExternalQueued("q1", "Then the docs", 0)
+        val saved = mutableListOf<String>()
+        val draft = mutableStateOf(AgentDraft())
+        val state = streaming("Porting", before = 1).copy(queue = listOf(queued))
+        val content = @Composable { LocusTheme { ExternalChatScreen(header, true, state, emptyMap(), null, ExternalChatActions(onDraftChange = { saved += it }), initialText = "Half a thought", draft = draft.value) } }
+        setContent(content)
+        compose.onNodeWithText("Edit", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        // The edit's words are the queued message's: the box's own text stays the draft.
+        assertEquals("Half a thought", saved.last())
+        compose.runOnIdle { draft.value = AgentDraft(returned = "Ship it", onReturned = { draft.value = AgentDraft() }) }
+        compose.waitForIdle()
+        assertEquals("Half a thought\n\nShip it", saved.last())
+        repeat(2) {
+            draft.value = AgentDraft(saved = saved.last())
+            scenario!!.recreate().onActivity { it.setContent(content = content) }
+            compose.waitForIdle()
+        }
+        compose.onNodeWithContentDescription("Stop editing").performClick()
+        compose.onNodeWithText("Half a thought\n\nShip it").assertExists()
+        assertEquals("Half a thought\n\nShip it", saved.last())
     }
 }

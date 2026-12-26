@@ -106,6 +106,8 @@ class LocusApplication : Application(), Configuration.Provider {
         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
             kotlinx.coroutines.delay(TEMPORARY_SWEEP_DELAY_MS)
             runCatching { temporaryChats.get().sweep() }
+            // Camera photos a stopped process never attached (docs/design/android-bridge.md, "Composer").
+            runCatching { dev.locus.feature.chat.CameraCapture.sweep(this@LocusApplication) }
             // Each task's old run chats past its "Keep task run chats" go too (docs/design/scheduled-runs.md, "Run chats").
             runCatching { runRetention.get().pruneAll() }
             // A task whose schedule has no work waiting gets it back (docs/design/scheduled-runs.md, "Between the answer

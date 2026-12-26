@@ -50,4 +50,15 @@ class UndoNotesTest {
         assertTrue("undid your changes to a.md." in note && "tried to put back b.md" in note, note)
         assertFalse("undid" in UndoNote(emptyList(), listOf("b.md")).forAgent())
     }
+
+    @Test
+    fun `a note given back goes before a newer one, and waits again when that send fails`() = runTest {
+        notes.giveBack("a", "[older]")
+        notes.giveBack("a", "[older]")
+        notes.add("a", UndoNote(listOf("x")))
+        val both = "[older]\n\n" + UndoNote(listOf("x")).forAgent()
+        assertEquals(both, notes.telling("a", reached = { false }) { it })
+        assertEquals(both, notes.telling("a") { it })
+        assertNull(notes.telling("a") { it })
+    }
 }

@@ -14,8 +14,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -299,8 +301,9 @@ private val INTERVALS = dev.locus.core.model.ScheduleIntervals.all
  * so the sheet says up front which of the workflow's steps can't happen unattended.
  */
 @Composable
-private fun ScheduleSheet(s: LibraryWorkflowSheet.Schedule, viewModel: LibraryWorkflowsViewModel) {
-    var interval by remember { mutableLongStateOf(dev.locus.core.model.ScheduleIntervals.DEFAULT.minutes) }
+internal fun ScheduleSheet(s: LibraryWorkflowSheet.Schedule, viewModel: LibraryWorkflowsViewModel) {
+    // Kept for this workflow only: another one's sheet, after Android closed Locus, starts at the default.
+    var interval by key(s.saved.workflow.id) { rememberSaveable { mutableLongStateOf(dev.locus.core.model.ScheduleIntervals.DEFAULT.minutes) } }
     val feedback = Locus.feedback
     val scheduledMessage = stringResource(R.string.library_workflows_scheduled)
     val limits = remember(s.saved.workflow) { dev.locus.core.agent.workflow.WorkflowScope.unattended(s.saved.workflow) }

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -490,9 +489,17 @@ private fun StoreUpdateHost(canPrompt: Boolean, vm: StoreUpdateNoticeViewModel =
     }
 }
 
-/** Shared files that weren't imported, named with the reason, instead of silently dropped. */
+/** What was shared, or a new chat, that couldn't be opened; shared files that weren't imported, named with the reason. */
 @Composable
 private fun ShareFailures(share: ShareViewModel) {
+    share.notOpened.why.collectAsStateWithLifecycle().value?.let { why ->
+        LocusSheet(
+            title = stringResource(R.string.app_chat_not_opened_title),
+            onDismiss = share.notOpened::dismiss,
+            action = stringResource(DesignR.string.common_ok),
+            onAction = share.notOpened::dismiss,
+        ) { Text(why.asString(), style = LocusType.rowSupporting) }
+    }
     val failures = share.failures.collectAsStateWithLifecycle().value
     if (failures.isEmpty()) return
     val title = pluralStringResource(R.plurals.app_share_failures_title, failures.size, failures.size)
@@ -515,74 +522,6 @@ private fun NotificationPermissionOnFirstChat(inChat: Boolean) {
         if (inChat && !asked) {
             asked = true
             launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-}
-
-/**
- * Shows what the phone integration tools need from the screen (docs/design/android-bridge.md): the
- * calendar permission prompt, the contact picker and the Photo Picker. Requests arrive only while
- * Locus is in front ([dev.locus.core.data.device.PhoneRequests]); each is answered once.
- */
-@Composable
-private fun PhoneRequestHost() {
-    val vm: PhoneRequestsViewModel = hiltViewModel()
-    val requests = vm.requests
-    androidx.compose.runtime.DisposableEffect(requests) {
-        val detach = requests.attach()
-        onDispose { detach() }
-    }
-    val current = requests.current.collectAsStateWithLifecycle().value
-    var asked by rememberSaveable { mutableLongStateOf(-1L) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> requests.answer(asked, granted) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        requests.answer(asked, result.data?.data.takeIf { result.resultCode == android.app.Activity.RESULT_OK })
-    }
-    val one = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> requests.answer(asked, listOfNotNull(uri)) }
-    val max = (current as? dev.locus.core.data.device.PhoneRequest.Photos)?.max?.coerceAtLeast(2) ?: 2
-    val many = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(max)) { uris -> requests.answer(asked, uris) }
-    // Several permissions after Locus's own rationale (the calendar write tools, docs/design/phone-integrations.md).
-    val activity = androidx.activity.compose.LocalActivity.current
-    var rationaleFor by remember { mutableStateOf<dev.locus.core.data.device.PhoneRequest.Permissions?>(null) }
-    var blockedFor by remember { mutableStateOf<dev.locus.core.data.device.PhoneRequest.Permissions?>(null) }
-    val several = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        val request = current as? dev.locus.core.data.device.PhoneRequest.Permissions
-        val granted = result.isNotEmpty() && result.values.all { it }
-        // Denied without Android's prompt showing (denied twice before): say how to turn it on, then answer.
-        val blocked = !granted && request != null && activity != null &&
-            request.permissions.none { androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
-        if (blocked) blockedFor = request else requests.answer(asked, granted)
-    }
-    rationaleFor?.let { request ->
-        dev.locus.feature.settings.CalendarRationaleSheet(
-            title = request.rationale.title,
-            message = request.rationale.message,
-            onContinue = { rationaleFor = null; several.launch(request.permissions.toTypedArray()) },
-            onDismiss = { rationaleFor = null; requests.answer(request.id, false) },
-        )
-    }
-    blockedFor?.let { request ->
-        val context = androidx.compose.ui.platform.LocalContext.current
-        dev.locus.feature.settings.PermissionBlockedSheet(
-            message = request.rationale.blockedHint,
-            onAppInfo = { blockedFor = null; requests.answer(request.id, false); dev.locus.feature.settings.PhoneSystemPages.appInfo(context) },
-            onDismiss = { blockedFor = null; requests.answer(request.id, false) },
-        )
-    }
-    LaunchedEffect(current?.id) {
-        val request = current ?: return@LaunchedEffect
-        if (request.id == asked) return@LaunchedEffect
-        asked = request.id
-        val media = androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
-        try {
-            when (request) {
-                is dev.locus.core.data.device.PhoneRequest.Permission -> permission.launch(request.permission)
-                is dev.locus.core.data.device.PhoneRequest.Pick -> pick.launch(request.intent)
-                is dev.locus.core.data.device.PhoneRequest.Photos -> if (request.max <= 1) one.launch(media) else many.launch(media)
-                is dev.locus.core.data.device.PhoneRequest.Permissions -> rationaleFor = request
-            }
-        } catch (_: android.content.ActivityNotFoundException) {
-            requests.answer(request.id, null)
         }
     }
 }

@@ -18,14 +18,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.R as DesignR
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
+import dev.locus.core.designsystem.Tone
 
 /**
  * "Save this login for github.com?", after the user signed in themselves in Locus's browser
@@ -46,6 +51,8 @@ fun SaveLoginSheet(
     onSave: (username: String) -> Unit,
     onNever: () -> Unit,
     onDismiss: () -> Unit,
+    /** Saving was tried and failed: says so above the answers. */
+    saveFailed: Boolean = false,
 ) {
     var user by rememberSaveable(host) { mutableStateOf(username) }
     LocusSheet(
@@ -61,6 +68,9 @@ fun SaveLoginSheet(
             modifier = Modifier.fillMaxWidth(),
         )
         SupportingText(stringResource(R.string.ui_save_login_password_note))
+        if (saveFailed) {
+            Banner(stringResource(R.string.ui_save_login_failed), Tone.Critical, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        }
         Column(Modifier.fillMaxWidth().padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Button(onClick = { onSave(user) }, modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)) {
                 Text(stringResource(if (isUpdate) R.string.ui_save_login_update else DesignR.string.common_save), style = LocusType.label, textAlign = TextAlign.Center)

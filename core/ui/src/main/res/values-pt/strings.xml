@@ -68,6 +68,7 @@
     <string name="ui_save_login_password_note">A senha que você acabou de digitar fica criptografada neste telefone. Edite ou exclua em Configurações → Logins salvos.</string>
     <string name="ui_save_login_update">Atualizar</string>
     <string name="ui_save_login_never">Nunca para este site</string>
+    <string name="ui_save_login_failed">Não foi possível salvar o login. Tente de novo ou escolha Agora não.</string>
     <string name="ui_question_title">O Locus pergunta</string>
     <string name="ui_question_origin_asks">%1$s pergunta</string>
     <string name="ui_question_other">Outra…</string>

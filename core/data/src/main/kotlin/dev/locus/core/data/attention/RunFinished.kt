@@ -250,7 +250,8 @@ class RunFinishedWatch @Inject constructor(
             RunEnd.FAILED -> EngineText.Res(R.string.data_notif_agent_failed, agent)
             RunEnd.NOT_SENT -> EngineText.Res(R.string.data_notif_agent_not_sent, agent)
         }
-        val words = FinishedNotices.words(detail)
+        // A reply it can't read as plain text still finished.
+        val words = runCatching { FinishedNotices.words(detail) }.getOrNull()
         val text = words
             ?: EngineText.Res(
                 when {

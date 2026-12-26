@@ -289,8 +289,8 @@ internal fun ExternalTranscript.untold(session: String?): String? =
 internal fun ExternalTranscript.told(session: String?): ExternalTranscript =
     if (untold(session) == null) this else copy(items = items.map { if (it is ExternalItem.Handoff && it.from) it.copy(told = session) else it })
 
-/** The chat went on elsewhere and the user hasn't written here since: its agent isn't started by itself. */
-val ExternalTranscript.wentOn: Boolean get() = (items.lastOrNull() as? ExternalItem.Handoff)?.from == false
+/** The chat went on elsewhere and nothing was sent here since (a message that wasn't doesn't count): its agent isn't started by itself. */
+val ExternalTranscript.wentOn: Boolean get() = (items.lastOrNull { (it as? ExternalItem.User)?.notSent != true } as? ExternalItem.Handoff)?.from == false
 
 /** Notes about the session itself, not said twice in a row ([noted]). */
 private val SESSION_NOTES = setOf(ExternalItem.Notice.Kind.RESUMED, ExternalItem.Notice.Kind.NEW_SESSION)

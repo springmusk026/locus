@@ -1,6 +1,7 @@
 package dev.locus.core.agent
 
 import dev.locus.core.agent.home.SecretResolver
+import dev.locus.core.agent.integrations.PendingDeploy
 import dev.locus.core.agent.integrations.PublishHost
 import dev.locus.core.agent.integrations.PublishedSite
 import dev.locus.core.agent.integrations.SitePublisher
@@ -14,7 +15,10 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -30,6 +34,7 @@ import kotlin.test.assertTrue
 class SitePublisherTest {
     private val base = Files.createTempDirectory("publish").toFile()
     private val seen = mutableListOf<HttpRequestData>()
+    private var looks = 0
     private val page = "<!doctype html><title>Fix tests</title><p>hello</p>"
     private val siteId = "11111111-2222-3333-4444-555555555555"
 
@@ -39,7 +44,7 @@ class SitePublisherTest {
     }
 
     private fun publisher(secrets: Map<String, String>, route: MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) =
-        SitePublisher(HttpClient(MockEngine { req -> seen += req; route(req) }), SecretResolver { secrets[it] })
+        SitePublisher(HttpClient(MockEngine { req -> seen += req; route(req) }), SecretResolver { secrets[it] }, pause = { looks++ })
 
     private fun MockRequestHandleScope.json(body: String, status: HttpStatusCode = HttpStatusCode.OK) =
         respond(body, status, headersOf("Content-Type", "application/json"))
@@ -156,5 +161,117 @@ class SitePublisherTest {
         assertTrue(Regex("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$").matches(name), name)
         assertTrue(name.startsWith("locus-n-code-script-a-very-long"), name)
         assertTrue(Regex("^locus-[a-z0-9]{6}$").matches(SitePublisher.newSiteName("日本語")))
+    }
+
+    @Test
+    fun `a new netlify site is told before its deploy, and a deploy netlify gives up on fails with its reason`() = runBlocking<Unit> {
+        val publisher = publisher(mapOf("integration-netlify" to "ntok")) { req ->
+            when {
+                req.url.encodedPath == "/api/v1/sites" && req.method == HttpMethod.Get -> json("[]")
+                req.url.encodedPath == "/api/v1/sites" -> json("""{"id":"$siteId","name":"locus-x","ssl_url":"https://locus-x.netlify.app"}""")
+                req.url.encodedPath == "/api/v1/sites/$siteId/deploys" -> json("""{"id":"d1","state":"error","error_message":"Out of credits","required":[]}""")
+                else -> error("unexpected ${req.method} ${req.url}")
+            }
+        }
+        val made = mutableListOf<Pair<PublishedSite, Int>>()
+        val e = assertFailsWith<ToolException> { publisher.publish(PublishHost.NETLIFY, folder(), "locus-x-abc234", update = false) { site, _ -> made += site to seen.size } }
+        assertEquals("Netlify couldn't put the page online: Out of credits", e.message)
+        // After the lookup and the site, before the deploy.
+        assertEquals(listOf(PublishedSite(PublishHost.NETLIFY, siteId, "https://locus-x.netlify.app") to 2), made)
+    }
+
+    @Test
+    fun `a vercel project is told before the request that may make it, and again when it was refused`() = runBlocking<Unit> {
+        var taken = false
+        val made = mutableListOf<Triple<String, Boolean, Int>>()
+        val told: suspend (PublishedSite, Boolean) -> Unit = { site, there -> made += Triple(site.site, there, seen.size) }
+        val publisher = publisher(mapOf("integration-vercel" to "vtok")) { req ->
+            when {
+                req.url.encodedPath != "/v13/deployments" -> json("""{"domains":[{"name":"locus-a-abc234.vercel.app","verified":true}],"pagination":{}}""")
+                taken -> json("""{"id":"dpl_1","url":"locus-a-abc234-me.vercel.app","readyState":"QUEUED"}""")
+                else -> json("""{"error":{"code":"forbidden","message":"Not allowed"}}""", HttpStatusCode.Forbidden)
+            }
+        }
+        assertFailsWith<ToolException> { publisher.publish(PublishHost.VERCEL, folder(), "locus-a-abc234", update = false, onSite = told) }
+        assertEquals(listOf(Triple("locus-a-abc234", true, 0), Triple("locus-a-abc234", false, 1)), made)
+        taken = true
+        made.clear()
+        seen.clear()
+        publisher.publish(PublishHost.VERCEL, folder(), "locus-a-abc234", update = false, onSite = told)
+        assertEquals(listOf(Triple("locus-a-abc234", true, 0)), made)
+    }
+
+    /** A Netlify that has site [siteId] and gives [states] in turn, the last one from then on: the deploy's answer, then each look. */
+    private fun processing(vararg states: String): SitePublisher {
+        val left = ArrayDeque(states.toList())
+        return publisher(mapOf("integration-netlify" to "ntok")) { req ->
+            val state = if ("/deploys" in req.url.encodedPath) left.removeFirst().also { if (left.isEmpty()) left += it } else ""
+            when {
+                state == "gone" -> json("""{"code":404,"message":"Not Found"}""", HttpStatusCode.NotFound)
+                state == "offline" -> json("{}", HttpStatusCode.BadGateway)
+                state.isNotEmpty() -> json("""{"id":"d1","state":"$state","error_message":${if (state == "error") "\"Too big\"" else "null"},"ssl_url":"https://locus-x.netlify.app"}""")
+                else -> json("""{"id":"$siteId","name":"locus-x","ssl_url":"https://locus-x.netlify.app"}""")
+            }
+        }
+    }
+
+    @Test
+    fun `a netlify page is done once it's online, and pending when netlify takes long`() = runBlocking<Unit> {
+        // A look that fails says nothing about the page.
+        val soon = processing("uploaded", "processing", "offline", "ready").publish(PublishHost.NETLIFY, folder(), siteId, update = true)
+        assertEquals(null to 3, soon.pending to looks)
+
+        looks = 0
+        val long = processing("processing").publish(PublishHost.NETLIFY, folder(), siteId, update = true)
+        assertEquals("d1" to SitePublisher.LOOKS, long.pending to looks)
+        assertEquals("https://locus-x.netlify.app", long.url)
+
+        val e = assertFailsWith<ToolException> { processing("processing", "error").publish(PublishHost.NETLIFY, folder(), siteId, update = true) }
+        assertEquals("Netlify couldn't put the page online: Too big", e.message)
+    }
+
+    @Test
+    fun `a netlify deploy still processing is told before the first look`() = runBlocking<Unit> {
+        val told = mutableListOf<Pair<String?, Int>>()
+        processing("processing", "ready").publish(PublishHost.NETLIFY, folder(), siteId, update = true) { site, _ -> told += site.pending to looks }
+        assertEquals(listOf(null to 0, "d1" to 0), told)
+        // One that's online at once has nothing to come back to.
+        told.clear()
+        processing("ready").publish(PublishHost.NETLIFY, folder(), siteId, update = true) { site, _ -> told += site.pending to looks }
+        assertEquals(listOf<String?>(null), told.map { it.first })
+    }
+
+    @Test
+    fun `a look netlify doesn't answer ends after ten seconds`() = runTest {
+        val hanging = SitePublisher(HttpClient(MockEngine { awaitCancellation() }), SecretResolver { "ntok" })
+        assertEquals(PendingDeploy.PROCESSING, withTimeoutOrNull(60_000) { hanging.pendingDeploy(PublishedSite(PublishHost.NETLIFY, siteId, null, pending = "d1")) })
+        assertEquals(10_000, testScheduler.currentTime)
+    }
+
+    @Test
+    fun `a vercel page whose file can't be uploaded made nothing`() = runBlocking<Unit> {
+        val made = mutableListOf<Boolean>()
+        val publisher = publisher(mapOf("integration-vercel" to "vtok")) { req ->
+            if (req.url.encodedPath == "/v2/files") throw java.io.IOException("connection lost")
+            json("""{"error":{"code":"missing_files","message":"Missing files","missing":[]}}""", HttpStatusCode.BadRequest)
+        }
+        assertFailsWith<Exception> { publisher.publish(PublishHost.VERCEL, folder(), "locus-a-abc234", update = false) { _, there -> made += there } }
+        assertEquals(listOf(true, false), made)
+        assertEquals("/v2/files", seen.last().url.encodedPath)
+    }
+
+    @Test
+    fun `a pending netlify deploy is asked about later`() = runBlocking<Unit> {
+        val pending = PublishedSite(PublishHost.NETLIFY, siteId, null, pending = "d1")
+        assertEquals(PendingDeploy.PROCESSING, processing("processing").pendingDeploy(pending))
+        assertEquals(PendingDeploy.PROCESSING, processing("offline").pendingDeploy(pending))
+        assertEquals(PendingDeploy.ONLINE, processing("ready").pendingDeploy(pending))
+        assertEquals(PendingDeploy.FAILED, processing("error").pendingDeploy(pending))
+        // Its site or itself was deleted: it never comes online.
+        assertEquals(PendingDeploy.FAILED, processing("gone").pendingDeploy(pending))
+        // An id that isn't one is never sent anywhere.
+        seen.clear()
+        assertEquals(PendingDeploy.PROCESSING, processing("ready").pendingDeploy(pending.copy(pending = "../sites")))
+        assertTrue(seen.isEmpty())
     }
 }

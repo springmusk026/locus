@@ -316,6 +316,27 @@ class TriggerRunTest {
     }
 
     @Test
+    fun `a task turned on again follows its source from then on`() = runTest {
+        val f = fixture()
+        val g = f.graph
+        val triggers = listOf(trigger, TaskTrigger(TriggerSource.MAIL, from = "bank.example"), TaskTrigger(TriggerSource.CALENDAR, minutesBefore = 10))
+        val before = TriggerState(cursor = "7:99", handled = listOf("1:2"))
+        val dao = g.database.scheduledTaskDao
+        val ids = triggers.map { t -> g.tasks.create("Watch", "Tell me.", 60, trigger = t).also { dao.setTriggerState(it, before.toJson()) } }
+        suspend fun states() = ids.map { TriggerState.fromJson(dao.get(it)!!.triggerStateJson) }
+
+        // On already: nothing starts over.
+        ids.forEach { g.tasks.setEnabled(it, true) }
+        assertEquals(List(3) { before }, states())
+        ids.forEach { g.tasks.setEnabled(it, false) }
+        assertEquals(List(3) { before }, states())
+        f.now += 5 * 3_600_000
+        g.tasks.clock = { f.now }
+        ids.forEach { g.tasks.setEnabled(it, true) }
+        assertEquals(listOf(before.copy(cursor = (f.now / 1000).toString()), before.copy(cursor = null), before.copy(notBefore = f.now)), states())
+    }
+
+    @Test
     fun `a test event goes through the filter and runs even when paused`() = runTest {
         val f = fixture()
         val g = f.graph

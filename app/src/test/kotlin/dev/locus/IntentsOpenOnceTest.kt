@@ -54,13 +54,14 @@ class IntentsOpenOnceTest {
     private class Process(val share: ShareViewModel, val host: ViewModelHost)
 
     private lateinit var graph: TestGraph
+    private val drafts = dev.locus.core.data.repository.ChatDrafts(dir = null)
 
     private fun TestScope.process(): Process {
         if (!::graph.isInitialized) graph = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
         val lock = AppLock.forTest(graph.settingsRepository, device = { false }, scope = backgroundScope)
         val shortcuts = ChatShortcuts(context, graph.conversations, backgroundScope, lock)
         val host = ViewModelHost()
-        return Process(host.add(ShareViewModel(context, graph.conversations, graph.settingsRepository, graph.workspaceRepository, shortcuts, results)), host)
+        return Process(host.add(ShareViewModel(context, graph.conversations, graph.settingsRepository, graph.workspaceRepository, shortcuts, results, chatDrafts = drafts)), host)
     }
 
     private val hosts = mutableListOf<ViewModelHost>()
@@ -378,27 +379,35 @@ class IntentsOpenOnceTest {
     }
 
     @Test
-    fun `a Direct Share of the same text into the chat on top opens it again, a replay doesn't`() = withProcesses { newProcess ->
+    fun `a Direct Share goes to the chat's one screen, open further back or not, and a replay hands nothing over again`() = withProcesses { newProcess ->
         val share = newProcess()
         val target = graph.conversations.create(null).id
         val intoChat = { Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "for this chat")
             .putExtra(androidx.core.content.pm.ShortcutManagerCompat.EXTRA_SHORTCUT_ID, dev.locus.core.data.shortcuts.ChatShortcutPlan.idOf(target)) }
         val state = SavedStateHandle()
         val pending = PendingIntents(state, results = results)
-        val backStack = stack(ConversationsRoute, ChatRoute(target, "for this chat"))
+        // The chat is open further back, with half a message in its box.
+        drafts.set(target, "Half a question")
+        val backStack = stack(ConversationsRoute, ChatRoute(target), WorkspaceRoute())
         val job = collect(pending, backStack, share)
         pending.offer(intoChat())
         val savedAtStop = afterProcessDeath(state)
         runCurrent()
         job.cancel()
-        // A first open always opens, even when the same draft is on top: the user shared again.
-        assertEquals(listOf(ConversationsRoute, ChatRoute(target, "for this chat"), ChatRoute(target, "for this chat")), backStack.toList())
+        // The screen that was above it is behind it now, with what the user wrote there.
+        assertEquals(listOf(ConversationsRoute, WorkspaceRoute(), ChatRoute(target)), backStack.toList())
+        assertEquals("Half a question\n\nfor this chat", drafts.get(target))
+        // The open composer is handed the shared words, not the whole draft it already shows half of.
+        assertEquals("for this chat", drafts.take(target)?.text)
 
-        // The saved state from before it opened, replayed onto the restored screen where it's on top: nothing more.
+        // Sent; then the saved state from before it opened is replayed onto the restored screen: nothing more.
+        drafts.set(target, "")
         val restored = stack(*backStack.toTypedArray())
         val again = collect(PendingIntents(savedAtStop, results = results), restored, share)
         runCurrent()
         assertEquals(backStack.toList(), restored.toList())
+        assertEquals(null, drafts.get(target))
+        assertEquals(null, drafts.take(target))
         again.cancel()
     }
 

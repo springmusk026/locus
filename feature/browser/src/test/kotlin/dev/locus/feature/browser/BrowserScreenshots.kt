@@ -190,6 +190,10 @@ class BrowserScreenshots : ScreenshotTest() {
     fun saveLogin() = shot("browser-save-login", BrowserUi(signIn, loginOffer = LoginOffer("https://github.com", "alice-dev", isUpdate = false, password = "x-test-only", at = 0)))
 
     @Test
+    fun saveLoginFailed() =
+        shot("browser-save-login-failed", BrowserUi(signIn, loginOffer = LoginOffer("https://github.com", "alice-dev", isUpdate = false, password = "x-test-only", at = 0, saveFailed = true)))
+
+    @Test
     fun updateLogin() = shot("browser-update-login", BrowserUi(signIn, loginOffer = LoginOffer("https://github.com", "alice-dev", isUpdate = true, password = "x-test-only", at = 0)))
 
     // ---- What Locus waits on, shown over the browser (the chat's own approval and question cards) ----

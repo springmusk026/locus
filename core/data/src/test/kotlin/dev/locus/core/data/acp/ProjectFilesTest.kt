@@ -3,6 +3,9 @@ package dev.locus.core.data.acp
 import dev.locus.core.agent.tools.ChangeRecorder
 import dev.locus.core.agent.tools.FileChange
 import dev.locus.core.agent.tools.Workspace
+import dev.locus.core.model.JvmNoFollowOpener
+import dev.locus.core.model.NoFollowFiles
+import dev.locus.core.model.NoFollowOpener
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -72,6 +75,59 @@ class ProjectFilesTest {
         Files.createSymbolicLink(File(base, "projects/app/out").toPath(), tmp.newFolder("elsewhere").toPath())
         assertFailsWith<AcpException> { f.write("c1", cwd, "$cwd/out/x.txt", "x", "u0", "w") }
         assertTrue(recorded.isEmpty())
+    }
+
+    @Test
+    fun `text that isn't UTF-8 isn't written back with its characters lost`() = runTest {
+        val (f, base) = files()
+        val latin = "Caf\u00e9\n".toByteArray(Charsets.ISO_8859_1)
+        val menu = File(base, "projects/app/menu.txt").apply { parentFile.mkdirs(); writeBytes(latin) }
+        val shown = f.read("c1", cwd, "$cwd/menu.txt", null, null)
+        val refused = assertFailsWith<AcpException> { f.write("c1", cwd, "$cwd/menu.txt", shown + "Tea\n", "u0", "w") }
+        assertTrue("isn't UTF-8" in refused.message.orEmpty(), refused.message)
+        assertTrue(latin.contentEquals(menu.readBytes()) && recorded.isEmpty())
+        f.write("c1", cwd, "$cwd/menu.txt", "Tea\n", "u0", "w")
+        assertEquals("Tea\n", menu.readText())
+    }
+
+    @Test
+    fun `a write that fails puts the old version back, or records it`() = runTest {
+        val (f, base) = files()
+        val file = File(base, "projects/app/a.kt").apply { parentFile.mkdirs(); writeText("old version") }
+        val opener = NoFollowFiles.opener
+        try {
+            fullDisk(times = 1)
+            assertFailsWith<AcpException> { f.write("c1", cwd, "$cwd/a.kt", "new", "u0", "w1") }
+            assertEquals("old version", file.readText())
+            assertTrue(recorded.isEmpty())
+            fullDisk(times = 2)
+            val error = assertFailsWith<AcpException> { f.write("c1", cwd, "$cwd/a.kt", "new", "u0", "w2") }
+            assertTrue("workspace trash" in error.message.orEmpty(), error.message)
+        } finally {
+            NoFollowFiles.opener = opener
+        }
+        val change = recorded.single()
+        assertEquals(Triple("projects/app/a.kt", true, "w2"), Triple(change.path, change.existedBefore, change.callId))
+        assertNotNull(change.beforeTrashId)
+    }
+
+    /** The next [times] writes stop half-way, as on a full disk. */
+    private fun fullDisk(times: Int) {
+        var left = times
+        NoFollowFiles.opener = object : NoFollowOpener by JvmNoFollowOpener {
+            override fun open(path: java.nio.file.Path, create: Boolean): NoFollowOpener.Opened {
+                val inner = JvmNoFollowOpener.open(path, create)
+                if (left-- <= 0) return inner
+                return object : NoFollowOpener.Opened by inner {
+                    override fun replaceContent(bytes: ByteArray) {
+                        inner.replaceContent(bytes.copyOf(bytes.size / 2))
+                        throw java.io.IOException("No space left on device")
+                    }
+
+                    override fun stream() = throw java.io.IOException("No space left on device")
+                }
+            }
+        }
     }
 
     @Test

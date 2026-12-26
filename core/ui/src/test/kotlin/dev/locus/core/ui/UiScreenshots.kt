@@ -480,6 +480,7 @@ class UiScreenshots : ScreenshotTest() {
     @Test
     fun promptForm() = snap("prompt-form", heightDp = 1300) {
         PromptFormSheet(
+            id = "reply",
             name = "Reply to an email",
             fields = listOf(PromptField("Who", null), PromptField("Tone", "friendly")),
             askClipboard = true,

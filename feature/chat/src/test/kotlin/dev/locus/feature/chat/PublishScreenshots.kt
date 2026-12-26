@@ -5,6 +5,7 @@ import dev.locus.core.agent.integrations.PublishHost
 import dev.locus.core.data.publish.PublishedPage
 import dev.locus.core.screenshot.PrivateComposable
 import dev.locus.core.screenshot.ScreenshotTest
+import dev.locus.core.screenshot.Step
 import org.junit.Test
 import java.io.File
 
@@ -32,6 +33,38 @@ class PublishScreenshots : ScreenshotTest() {
     @Test
     fun destinationUpdate() = snap("sheet-publish-destination-update", heightDp = 1400) {
         PublishSheet(PublishUi(source = chat, hosts = hosts, host = PublishHost.NETLIFY, update = earlier, includeToolResults = true), listOf(earlier, chart), PublishActions())
+    }
+
+    private val unfinished = earlier.copy(unfinished = true)
+
+    @Test
+    fun destinationUnfinished() = snap("sheet-publish-destination-unfinished", heightDp = 1500) {
+        PublishSheet(PublishUi(source = chat, hosts = hosts, host = PublishHost.NETLIFY, update = unfinished), listOf(unfinished, chart), PublishActions())
+    }
+
+    @Test
+    fun pageUnfinished() = snapAfter("sheet-publish-page-unfinished", listOf(Step.Tap("Fix checkout tests")), heightDp = 1500) {
+        PublishSheet(PublishUi(source = PublishSource.Chat("c2", "Another chat", null, emptyList()), hosts = hosts, host = PublishHost.NETLIFY), listOf(unfinished, chart), PublishActions())
+    }
+
+    /** Netlify took the page and is still processing it: right after publishing, and later from the list. */
+    @Test
+    fun processing() = snap("sheet-publish-processing", heightDp = 900) {
+        PublishSheet(PublishUi(source = chat, step = PublishStep.Done, hosts = hosts, host = PublishHost.NETLIFY, result = unfinished.copy(pending = "d1")), emptyList(), PublishActions())
+    }
+
+    @Test
+    fun pageProcessing() = snapAfter("sheet-publish-page-processing", listOf(Step.Tap("Fix checkout tests")), heightDp = 1500) {
+        PublishSheet(PublishUi(source = PublishSource.Chat("c2", "Another chat", null, emptyList()), hosts = hosts, host = PublishHost.NETLIFY), listOf(unfinished.copy(pending = "d1"), chart), PublishActions())
+    }
+
+    @Test
+    fun sendWaits() = snap("composer-send-waits", heightDp = 120) {
+        androidx.compose.foundation.layout.Row {
+            val flags = ComposerFlags(enabled = true, running = false, answering = false, aside = false, asking = false, canSend = false, canListen = true, imeSend = false, waitsForFiles = true)
+            ComposerSendAction(flags, ComposerSendActions({}, {}, {}, null))
+            ComposerSendAction(flags.copy(canSend = true, waitsForFiles = false), ComposerSendActions({}, {}, {}, null))
+        }
     }
 
     @Test

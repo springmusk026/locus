@@ -1,7 +1,6 @@
 package dev.locus.core.data.folders
 
 import dev.locus.core.agent.ToolCallContext
-import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolRegistry
 import dev.locus.core.agent.tools.ChangeOwner
 import dev.locus.core.agent.tools.FileReads
@@ -92,9 +91,9 @@ class ConnectedFolderRepositoryTest {
         assertEquals(UndoOutcome(incomplete = listOf("folders/vault/daily.md")), changes.undoTurn("c", "t1"))
         val kept = ws.trashEntries().filter { it.originalPath == "folders/vault/daily.md" }.map { ws.trashPayload(it.id)!!.readText() }
         assertEquals(setOf("one\n", "two\n"), kept.toSet())
-        // The agent must look again before it changes the file, and the change can still be undone.
+        // No half-written file is left in its place, and the change can still be undone.
+        assertFalse(File(vault, "daily.md").exists())
         assertFalse(changes.observe("c").first().single().undone)
-        assertFailsWith<ToolException> { call("write_file", "path" to "folders/vault/daily.md", "content" to "three\n") }
         assertEquals(listOf("folders/vault/daily.md"), changes.undoTurn("c", "t1").restored)
         assertEquals("one\n", File(vault, "daily.md").readText())
     }

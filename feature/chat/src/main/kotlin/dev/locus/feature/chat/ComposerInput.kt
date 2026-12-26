@@ -42,10 +42,22 @@ internal data class ComposerFlags(
     val canListen: Boolean,
     /** Send from the keyboard's action key (home). */
     val imeSend: Boolean,
+    /** Send is held until the files being copied in are attached, so they go with the message and not with the next. */
+    val waitsForFiles: Boolean = false,
 ) {
     /** The + sheet, model, thinking, tools and mode controls: off while the agent works. */
     val controlsEnabled: Boolean get() = enabled && !running
 }
+
+/**
+ * A coding agent's composer; [filled]: its box holds something to send. Files being copied in ([importing]) go with this
+ * message, so Send waits for them; with nothing else in the box, Stop keeps its place while the agent is [busy].
+ * Never "running": the box's placeholder would say Locus takes messages mid-task, which an external agent doesn't.
+ */
+internal fun agentComposerFlags(enabled: Boolean, busy: Boolean, filled: Boolean, importing: Boolean, canListen: Boolean) = ComposerFlags(
+    enabled, running = false, answering = false, aside = false, asking = false,
+    canSend = enabled && filled && !importing, canListen = canListen, imeSend = false, waitsForFiles = importing && (filled || !busy),
+)
 
 /** A side question: the Aside switch is on, or the text is the `/btw` command; never where there are none ([hasAside] false). */
 internal fun composerAsking(text: String, aside: Boolean, hasAside: Boolean): Boolean =
@@ -54,9 +66,10 @@ internal fun composerAsking(text: String, aside: Boolean, hasAside: Boolean): Bo
 /**
  * While the agent works, a typed message is queued for its next step (or answers its open question).
  * A side question needs words; attachments ([hasExtras]: files or a picked element) never go with it.
+ * Not while files the message would take are still being copied in ([waitsForFiles]).
  */
-internal fun composerCanSend(text: String, enabled: Boolean, running: Boolean, asking: Boolean, hasExtras: Boolean): Boolean =
-    enabled && if (running || asking) text.isNotBlank() else text.isNotBlank() || hasExtras
+internal fun composerCanSend(text: String, enabled: Boolean, running: Boolean, asking: Boolean, hasExtras: Boolean, waitsForFiles: Boolean = false): Boolean =
+    enabled && !waitsForFiles && if (running || asking) text.isNotBlank() else text.isNotBlank() || hasExtras
 
 /** The box's text after dictation: the words heard, after what's typed; null when nothing was heard. */
 internal fun dictatedText(result: ActivityResult, text: String): String? =
@@ -124,11 +137,15 @@ internal fun takePhoto(context: Context, shot: MutableState<String?>, camera: Ma
     }
 }
 
-/** The camera app returned: attach the photo it [saved], and forget the file either way. */
-internal fun attachShot(saved: Boolean, shot: MutableState<String?>, onAttach: (List<Uri>) -> Unit) {
+/** The camera app returned: attach the photo it [saved] (its file goes once it's copied in, [CameraCapture.discard]), or delete what it left. */
+internal fun attachShot(context: Context, saved: Boolean, shot: MutableState<String?>, onAttach: (List<Uri>) -> Unit) {
     val uri = shot.value?.let(Uri::parse)
     shot.value = null
-    if (saved && uri != null) onAttach(listOf(uri))
+    when {
+        uri == null -> Unit
+        saved -> onAttach(listOf(uri))
+        else -> CameraCapture.discard(context, listOf(uri))
+    }
 }
 
 /** The focus and listen keys last acted on, saved in [LocusComposer]: each key is acted on once. */
