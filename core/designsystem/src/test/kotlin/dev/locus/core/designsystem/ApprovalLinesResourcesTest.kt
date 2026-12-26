@@ -1,5 +1,6 @@
 package dev.locus.core.designsystem
 
+import dev.locus.core.model.withAsciiDigits
 import android.content.res.Configuration
 import android.content.res.Resources
 import androidx.test.core.app.ApplicationProvider
@@ -33,7 +34,7 @@ class ApprovalLinesResourcesTest {
     }
 
     private val english = resources(Locale.US)
-    private val translations = listOf(Locale.forLanguageTag("es"), Locale.forLanguageTag("pt-BR"), Locale.forLanguageTag("zh-Hans-CN")).map(::resources)
+    private val translations = listOf(Locale.forLanguageTag("es"), Locale.forLanguageTag("pt-BR"), Locale.forLanguageTag("zh-Hans-CN"), Locale.forLanguageTag("ar")).map(::resources)
     private val placeholder = Regex("""%(\d+)\$([sd])""")
 
     /** Each phrase with values for its placeholders: words for `%s`, [count] for `%d`. */
@@ -56,7 +57,7 @@ class ApprovalLinesResourcesTest {
         for (r in translations) {
             lines(3).forEach { line ->
                 val said = line.asString(r)
-                line.args.forEach { v -> assertTrue(v.toString() in said, "${line.phrase} lost $v: $said") }
+                line.args.forEach { v -> assertTrue(v.toString() in said.withAsciiDigits(), "${line.phrase} lost $v: $said") }
             }
             assertNotEquals(ApprovalLineText(ApprovalPhrase.DELETE_TO_TRASH, "a.txt").english, ApprovalLineText(ApprovalPhrase.DELETE_TO_TRASH, "a.txt").asString(r))
         }
@@ -86,6 +87,39 @@ class ApprovalLinesResourcesTest {
         assertEquals("Ask Clock for an alarm at 07:00, every week on Mon, Wed", alarm.english)
         assertEquals(alarm.english, alarm.asString(english))
         assertTrue("周一、周三" in alarm.asString(chinese), alarm.asString(chinese))
+    }
+
+    @Test
+    fun inArabicEachValueIsIsolatedLineByLine() {
+        val arabic = resources(Locale.forLanguageTag("ar"))
+        assertEquals("تشغيل: \u2066ls\u2069", ApprovalLineText(ApprovalPhrase.RUN_COMMAND, "ls").asString(arabic))
+        assertEquals("تشغيل: \u2066cd app\u2069\n\u2066ls\u2069", ApprovalLineText(ApprovalPhrase.RUN_COMMAND, "cd app\nls").asString(arabic))
+        assertEquals("\u2066+12\u2069", arabic.leftToRight("+12"))
+        assertEquals("+12", english.leftToRight("+12"))
+    }
+
+    @Test
+    fun inArabicAnAddressMadeOfSeveralValuesStaysWhole() {
+        val arabic = resources(Locale.forLanguageTag("ar"))
+        val publish = ApprovalLineText(ApprovalPhrase.CLOUDFLARE_PUBLISH, "site", "my-page").asString(arabic)
+        assertTrue("\u2066\u2066my-page\u2069.workers.dev\u2069" in publish, publish)
+        val upload = ApprovalLineText(ApprovalPhrase.SFTP_UPLOAD, "a.txt", "prod", "/var/www").asString(arabic)
+        assertTrue("\u2066\u2066prod\u2069:\u2066/var/www\u2069\u2069" in upload, upload)
+        val comment = ApprovalLineText(ApprovalPhrase.GITHUB_COMMENT, "me/repo", "12").asString(arabic)
+        assertTrue("\u2069#\u2068" in comment && comment.count { it == '\u2066' } == 1, comment)
+        // A path that starts with an Arabic name still reads from its start; a title reads by its own first letter.
+        assertTrue("\u2066مشروع/src/a.kt\u2069" in ApprovalLineText(ApprovalPhrase.DELETE_TO_TRASH, "مشروع/src/a.kt").asString(arabic))
+        assertTrue("\u2068قهوة\u2069" in ApprovalLineText(ApprovalPhrase.FORGET, "قهوة").asString(arabic))
+    }
+
+    @Test
+    fun invisibleDirectionCharactersAreWrittenOutInEveryLanguage() {
+        val line = ApprovalLineText(ApprovalPhrase.DELETE_TO_TRASH, "a\u2069\u202Eb.txt")
+        for (tag in listOf("en-US", "es", "pt-BR", "zh-Hans-CN", "ar")) {
+            val said = localizedApprovalSummary(resources(Locale.forLanguageTag(tag)), line.english + "\nwhy \u202Eit", line)
+            assertTrue("a[U+2069][U+202E]b.txt" in said && said.endsWith("why [U+202E]it"), said)
+        }
+        assertEquals("plain", directionShown("plain"))
     }
 
     @Test

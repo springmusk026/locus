@@ -65,7 +65,7 @@ fun durationLabel(resources: Resources, ms: Long, locale: Locale = Locale.getDef
     ms < 0 -> "—"
     ms < 1_000 -> resources.getString(R.string.designsystem_duration_ms, ms.toInt())
     ms < 10_000 -> resources.getString(R.string.designsystem_duration_seconds, String.format(locale, "%.1f", ms / 1_000.0))
-    ms < 60_000 -> resources.getString(R.string.designsystem_duration_seconds, (ms / 1_000).toString())
+    ms < 60_000 -> resources.getString(R.string.designsystem_duration_seconds, String.format(locale, "%d", ms / 1_000))
     else -> resources.getString(R.string.designsystem_duration_minutes_seconds, (ms / 60_000).toInt(), ((ms / 1_000) % 60).toInt())
 }
 

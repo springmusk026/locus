@@ -68,10 +68,10 @@ tools/render-screens.sh build/screens xhdpi    # every screen at 2x, for a perso
 
 ## Translations
 
-Locus's screens are in English, Spanish, Portuguese (Brazil) and Simplified Chinese. The rules, the glossary and the review checklist are in [docs/design/localization.md](docs/design/localization.md); read it before adding or changing text.
+Locus's screens are in English, Spanish, Portuguese (Brazil), Simplified Chinese and Arabic. The rules, the glossary and the review checklist are in [docs/design/localization.md](docs/design/localization.md); read it before adding or changing text.
 
-- **Where strings live:** one `strings.xml` per module, in that module's `src/main/res/values/` (English), with the translations beside it in `values-es/`, `values-pt/` (Brazilian Portuguese) and `values-b+zh+Hans/`. Keys are `<module>_<screen>_<element>`; text several modules share is `common_*` in core/designsystem.
-- **New or changed text** needs all three translations in the same pull request: lint fails on a missing or extra translation. Use the glossary's term for each product word, positional arguments (`%1$s`), real plurals, and `translatable="false"` for names, commands and URLs.
+- **Where strings live:** one `strings.xml` per module, in that module's `src/main/res/values/` (English), with the translations beside it in `values-es/`, `values-pt/` (Brazilian Portuguese), `values-b+zh+Hans/` and `values-ar/`. Keys are `<module>_<screen>_<element>`; text several modules share is `common_*` in core/designsystem.
+- **New or changed text** needs all four translations in the same pull request: lint fails on a missing or extra translation. Use the glossary's term for each product word, positional arguments (`%1$s`), real plurals, and `translatable="false"` for names, commands and URLs.
 - **Text the model reads stays English** (tool descriptions, prompts, tool results, logs), whatever the app's language.
 - **Check** with `python3 tools/i18n_check.py --strict`, which compares every translation with English (keys, placeholders, plural categories, escaping), and look at your screens in each language as the checklist describes.
 - **Corrections from native speakers are welcome.** The translations were made with AI help and haven't had a native review yet. Send a pull request that edits the strings, or open an issue quoting the screen and the wording.

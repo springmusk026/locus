@@ -1,5 +1,6 @@
 package dev.locus.core.agent.workflow
 
+import dev.locus.core.model.withAsciiNumber
 import dev.locus.core.agent.Tool
 import dev.locus.core.model.AgentControlTools
 import dev.locus.core.model.Message
@@ -95,7 +96,8 @@ object WorkflowRender {
 
     /** The values to run with: [values] checked against each parameter's type, defaults where blank. */
     fun inputs(params: List<WorkflowParam>, values: Map<String, String>): Map<String, String> = params.associate { p ->
-        val raw = values[p.name]?.trim().orEmpty().ifEmpty { p.default?.trim().orEmpty() }
+        val typed = values[p.name]?.trim().orEmpty().ifEmpty { p.default?.trim().orEmpty() }
+        val raw = if (p.type == WorkflowParamType.NUMBER) typed.withAsciiNumber() else typed
         if (raw.isEmpty()) {
             if (p.required) throw WorkflowInputException(p.name, "${p.title} is required.")
             return@associate p.name to ""

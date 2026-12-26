@@ -75,6 +75,7 @@ internal fun TextInput(field: AcpElicitField.Text, value: String, problem: AcpEl
             ),
             singleLine = (field.maxLength ?: Int.MAX_VALUE) <= SINGLE_LINE_CHARS || field.format != null,
             maxLines = TEXT_LINES,
+            textStyle = LocusType.body,
         )
     }
 }

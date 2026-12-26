@@ -97,4 +97,4 @@ private const val QUESTION = "question:"
 /** About the longest a permission's title is said; the card shows all of it. */
 private const val MAX_LINE = 140
 private val SPACES = Regex("\\s+")
-private val SENTENCE_ENDS = setOf('.', '?', '!', '…', '。', '？', '！')
+private val SENTENCE_ENDS = setOf('.', '?', '!', '…', '。', '？', '！', '؟')

@@ -11,7 +11,7 @@ class RightToLeftTest {
 
     @Test
     fun `icons that point along the reading direction mirror`() {
-        listOf(LocusIcons.Back, LocusIcons.ChevronRight, LocusIcons.ChevronLeft, LocusIcons.Restore, LocusIcons.Skip).forEach {
+        listOf(LocusIcons.Back, LocusIcons.ChevronRight, LocusIcons.ChevronLeft, LocusIcons.Restore, LocusIcons.Skip, LocusIcons.OpenExternal, LocusIcons.Speaker).forEach {
             assertTrue(it.autoMirror, it.name)
         }
     }

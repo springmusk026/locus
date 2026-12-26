@@ -24,6 +24,7 @@ import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusFeedback
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
+import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.model.SiteOrigin
 import dev.locus.core.ui.ApprovalDetailsSheet
@@ -60,6 +61,7 @@ internal fun HandBackSheet(note: String, onNoteChange: (String) -> Unit, onConfi
                 label = { Text(stringResource(R.string.browser_handback_note)) },
                 placeholder = { Text(stringResource(R.string.browser_handback_note_placeholder)) },
                 maxLines = 4,
+                textStyle = LocusType.body,
             )
         },
     )

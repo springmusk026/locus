@@ -1,6 +1,7 @@
 package dev.locus.core.screenshot
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -127,6 +128,9 @@ abstract class ScreenshotTest {
             Settings.Global.ANIMATOR_DURATION_SCALE,
             0f,
         )
+        // As the app's manifest says (`supportsRtl`), which a library module's test manifest doesn't: without it Android
+        // draws Arabic words in a left-to-right layout.
+        ApplicationProvider.getApplicationContext<Context>().applicationInfo.let { it.flags = it.flags or ApplicationInfo.FLAG_SUPPORTS_RTL }
         val problems = ArrayList<String>()
         for (v in variants) {
             val shot = "${name}_${v.id}"

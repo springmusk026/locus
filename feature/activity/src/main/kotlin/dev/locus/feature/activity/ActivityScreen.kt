@@ -1,5 +1,6 @@
 package dev.locus.feature.activity
 
+import dev.locus.core.designsystem.disclosureTurn
 import android.content.Context
 import android.text.format.DateUtils
 import androidx.annotation.StringRes
@@ -357,7 +358,7 @@ private fun LazyListScope.runItems(
 @Composable
 private fun RunHeader(run: Run, expanded: Boolean, inChat: Boolean, modifier: Modifier, onToggle: () -> Unit) {
     val context = LocalContext.current
-    val turn by animateFloatAsState(if (expanded) 90f else 0f, label = "chevron")
+    val turn by animateFloatAsState(disclosureTurn(expanded), label = "chevron")
     Column(modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = Spacing.lg, vertical = Spacing.md)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val p = run.chat.provider

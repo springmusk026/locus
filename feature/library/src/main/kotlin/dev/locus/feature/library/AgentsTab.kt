@@ -23,7 +23,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.mikepenz.markdown.m3.Markdown
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.tools.AgentProfile
 import dev.locus.core.data.repository.Library
@@ -142,10 +141,7 @@ private fun DefinitionRow(agent: AgentHome.AgentDefinition, viewModel: LibraryVi
             // These become the helper's instructions: shown as written, so rendering hides nothing.
             CodeBox(agent.body, maxHeight = 360)
         } else {
-            Markdown(
-                content = agent.body,
-                modifier = Modifier.fillMaxWidth().codeWell(),
-            )
+            SourceMarkdown(agent.body, Modifier.fillMaxWidth().codeWell())
         }
         // Actions wrap to a second line at a large font instead of running off the card.
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)

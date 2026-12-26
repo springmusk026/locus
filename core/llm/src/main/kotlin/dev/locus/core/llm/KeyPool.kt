@@ -107,4 +107,4 @@ class KeyPoolChatModel(
 }
 
 /** Splits what the user typed into the backup-keys field: one key per line, comma or space. */
-fun parseApiKeys(text: String): List<String> = text.split(',', '\n', ' ', '\t', ';').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+fun parseApiKeys(text: String): List<String> = text.split(',', '،', '\n', ' ', '\t', ';').map { it.trim() }.filter { it.isNotEmpty() }.distinct()

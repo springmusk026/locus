@@ -124,9 +124,9 @@ fun WorkflowEditorSheet(
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             ready.error?.let { Text(it, color = Locus.colors.critical, style = LocusType.supporting) }
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ui_workflow_name)) }, singleLine = true)
-            OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ui_workflow_description)) })
+            OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ui_workflow_description)) }, textStyle = LocusType.body)
             OutlinedTextField(goal, { goal = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ui_workflow_goal)) }, minLines = 2,
-                supportingText = { Text(stringResource(R.string.ui_workflow_goal_hint)) })
+                supportingText = { Text(stringResource(R.string.ui_workflow_goal_hint)) }, textStyle = LocusType.body)
 
             Header(stringResource(R.string.ui_workflow_inputs))
             params.forEachIndexed { i, p -> ParamEditor(p, onChange = { params[i] = it }, onRemove = { params.removeAt(i) }) }
@@ -135,7 +135,7 @@ fun WorkflowEditorSheet(
             }
 
             OutlinedTextField(steps, { steps = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ui_workflow_steps)) }, minLines = 3,
-                supportingText = { Text(stringResource(R.string.ui_workflow_steps_hint)) })
+                supportingText = { Text(stringResource(R.string.ui_workflow_steps_hint)) }, textStyle = LocusType.body)
 
             Header(stringResource(R.string.ui_workflow_tools))
             if (tools.isEmpty()) {
@@ -175,7 +175,7 @@ fun WorkflowEditorSheet(
                 }
             }
             OutlinedTextField(newCheck, { newCheck = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ui_workflow_add_check)) }, singleLine = true)
-            OutlinedTextField(expected, { expected = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ui_workflow_expected)) })
+            OutlinedTextField(expected, { expected = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ui_workflow_expected)) }, textStyle = LocusType.body)
 
             if (projectName != null && ready.replacing == null) {
                 Header(stringResource(R.string.ui_workflow_keep_in))
@@ -257,7 +257,7 @@ private fun ParamEditor(p: WorkflowParam, onChange: (WorkflowParam) -> Unit, onR
         OutlinedTextField(p.default.orEmpty(), { onChange(p.copy(default = it.ifEmpty { null })) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ui_workflow_default)) }, singleLine = true)
         if (p.type == WorkflowParamType.CHOICE) {
             OutlinedTextField(
-                p.options.joinToString(", "), { onChange(p.copy(options = it.split(',').map(String::trim).filter(String::isNotEmpty))) },
+                p.options.joinToString(", "), { onChange(p.copy(options = it.split(',', '،').map(String::trim).filter(String::isNotEmpty))) },
                 Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ui_workflow_options)) }, singleLine = true,
             )
         }
@@ -377,6 +377,7 @@ fun WorkflowInputFields(
                 supportingText = p.description.takeIf { it.isNotBlank() }?.let { d -> { Text(d) } },
                 singleLine = !multiLine,
                 maxLines = if (multiLine) MULTI_LINE_MAX else 1,
+                textStyle = LocusType.body,
             )
         }
     }

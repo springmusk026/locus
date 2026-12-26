@@ -1,5 +1,7 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.markdown.isolatingCode
+import dev.locus.core.markdown.directed
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -265,7 +267,7 @@ internal fun withoutLeadingHeading(markdown: String): String {
 @Composable
 private fun ReleaseNotes(markdown: String) {
     val state = rememberMarkdownState(markdown, retainState = true, immediate = true)
-    Markdown(state, typography = documentTypography(body = LocusType.rowSupporting, compact = true), modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm))
+    Markdown(state, typography = documentTypography(body = LocusType.rowSupporting, compact = true), components = remember { directed() }, annotator = remember { isolatingCode() }, modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm))
 }
 
 @Composable

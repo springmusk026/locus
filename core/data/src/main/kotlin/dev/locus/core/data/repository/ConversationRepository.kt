@@ -236,7 +236,7 @@ class ConversationRepository @Inject constructor(
             .filter { project == null || project.memoryScope != dev.locus.core.model.MemoryScope.PROJECT_ONLY || it.projectId == project.id }
         // A temporary chat doesn't see the user's other chats (docs/design/temporary-chats.md).
         val recent = if (temporary) "" else recentPool.take(8).joinToString("\n") { c ->
-            "- “${c.title}” (id ${c.id}, last active ${java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(c.updatedAt))})"
+            "- “${c.title}” (id ${c.id}, last active ${java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT, java.util.Locale.ENGLISH).format(java.util.Date(c.updatedAt))})"
         }
         // The prompt is sized for the chat's model when it starts: small windows (on-device Gemma) get a compact one.
         val window = promptWindow(chosenProvider, chosenModel ?: model)

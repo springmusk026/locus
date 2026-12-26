@@ -212,7 +212,7 @@ class GitHubSkillFetcher(
         val status = response.status.value
         if (status in 200..299) return
         if ((status == 403 || status == 429) && response.headers["x-ratelimit-remaining"] == "0") {
-            val reset = response.headers["x-ratelimit-reset"]?.toLongOrNull()?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it * 1000)) }
+            val reset = response.headers["x-ratelimit-reset"]?.toLongOrNull()?.let { SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(it * 1000)) }
             throw if (reset == null) SkillImportException(AgentErrorPhrase.GITHUB_RATE_LIMIT) else SkillImportException(AgentErrorPhrase.GITHUB_RATE_LIMIT_RESET, reset)
         }
         if (status == 401) throw SkillImportException(AgentErrorPhrase.GITHUB_TOKEN_REJECTED)

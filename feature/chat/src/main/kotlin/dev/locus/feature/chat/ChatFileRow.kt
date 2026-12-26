@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.directedBy
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
@@ -119,7 +120,7 @@ internal fun FileListRow(
         leading()
         Column(Modifier.weight(1f).padding(start = Spacing.md)) {
             // On one line, cut in the middle, so the extension (what kind of file it is) always shows.
-            Text(name, style = nameStyle, maxLines = lines, overflow = if (lines == 1) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
+            Text(name, style = nameStyle.directedBy(name), maxLines = lines, overflow = if (lines == 1) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
             SupportingText(subtitle, style = LocusType.rowSupporting, maxLines = lines)
         }
         if (items.isNotEmpty()) {

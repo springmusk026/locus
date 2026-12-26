@@ -24,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 
@@ -97,7 +96,7 @@ fun ExpandableRow(
 ) {
     var expanded by rememberSaveable(title, expandKey) { mutableStateOf(startExpanded) }
     val large = isLargeFont()
-    val turn by animateFloatAsState(if (expanded) CHEVRON_OPEN else 0f)
+    val turn by animateFloatAsState(disclosureTurn(expanded))
     val toggleLabel = stringResource(if (expanded) R.string.common_collapse else R.string.common_expand)
     val state = stringResource(if (expanded) R.string.common_expanded else R.string.common_collapsed)
     Column(Modifier.fillMaxWidth()) {
@@ -113,12 +112,12 @@ fun ExpandableRow(
         ) {
             leading()
             Column(Modifier.weight(1f).padding(horizontal = Spacing.md)) {
-                Text(title, Modifier.rowTitle(), style = LocusType.rowTitle, maxLines = if (large) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (expanded) 6 else 1, overflow = TextOverflow.Ellipsis)
+                Text(title, Modifier.rowTitle(), style = LocusType.rowTitle.directedBy(title), maxLines = if (large) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium.directedBy(subtitle), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (expanded) 6 else 1, overflow = TextOverflow.Ellipsis)
                 if (large) {
                     when {
                         badge != null -> Box(Modifier.padding(top = Spacing.xs)) { StatusPill(badge, badgeTone) }
-                        meta != null -> Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        meta != null -> Text(meta, style = MaterialTheme.typography.bodySmall.directedBy(meta), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -129,11 +128,11 @@ fun ExpandableRow(
                 meta != null -> Text(
                     meta,
                     Modifier.atMostShare(TRAILING_SHARE),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.directedBy(meta),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.End,
+                    textAlign = layoutEnd(),
                 )
             }
             Icon(
@@ -155,4 +154,3 @@ fun ExpandableRow(
     }
 }
 
-private const val CHEVRON_OPEN = 90f

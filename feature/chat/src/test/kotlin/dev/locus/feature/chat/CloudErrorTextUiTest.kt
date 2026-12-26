@@ -38,7 +38,7 @@ class CloudErrorTextUiTest {
 
     @Test
     fun eachLanguageKeepsTheModelRegionAndCommand() {
-        for (tag in listOf("es", "pt", "zh-Hans")) {
+        for (tag in listOf("es", "pt", "zh-Hans", "ar")) {
             val r = resources(tag)
             val p = llmErrorInWords(r, profile)
             assertNotEquals(profile.english, p, tag)

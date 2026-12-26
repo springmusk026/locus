@@ -191,6 +191,9 @@ class WorkflowsTest {
         val choice = WorkflowParam("env", type = WorkflowParamType.CHOICE, options = listOf("staging", "prod"))
         assertFailsWith<WorkflowInputException> { WorkflowRender.inputs(listOf(choice), mapOf("env" to "dev")) }
         assertEquals(mapOf("env" to "prod"), WorkflowRender.inputs(listOf(choice), mapOf("env" to "prod")))
+        // An Arabic keyboard's digits reach the steps as 0-9.
+        val number = WorkflowParam("budget", "Budget", WorkflowParamType.NUMBER)
+        assertEquals(mapOf("budget" to "2500.5"), WorkflowRender.inputs(listOf(number), mapOf("budget" to "٢٥٠٠٫٥")))
     }
 
     @Test

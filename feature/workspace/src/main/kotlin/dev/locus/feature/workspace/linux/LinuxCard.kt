@@ -54,6 +54,7 @@ import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ListRow
+import dev.locus.core.designsystem.R as DesignR
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.Locus
@@ -70,7 +71,6 @@ import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.color
 import dev.locus.core.designsystem.relativeTime
 import dev.locus.core.linux.AndroidKill
-import dev.locus.core.model.LINUX_INSTALL_ACTION
 import dev.locus.feature.workspace.R
 
 /**
@@ -169,9 +169,9 @@ private fun NotInstalled(panel: LinuxPanel.NotInstalled, state: LinuxUiState, vi
         Button(onClick = viewModel::install, modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)) {
             Text(
                 if (state.selected.isEmpty()) {
-                    LINUX_INSTALL_ACTION
+                    stringResource(DesignR.string.common_install_linux)
                 } else {
-                    pluralStringResource(R.plurals.workspace_linux_install_and_tools, state.selected.size, LINUX_INSTALL_ACTION, state.selected.size)
+                    pluralStringResource(R.plurals.workspace_linux_install_and_tools, state.selected.size, stringResource(DesignR.string.common_install_linux), state.selected.size)
                 },
             )
         }
@@ -216,7 +216,7 @@ private fun Installed(
         panel.running.forEach { service ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LocusChip(service.id, tone = Tone.Live, dot = true, contentDescription = stringResource(R.string.workspace_linux_service_running, service.id))
-                SupportingText(service.command, Modifier.weight(1f).padding(horizontal = Spacing.sm), style = LocusType.mono, maxLines = 1)
+                SupportingText(service.command, Modifier.weight(1f).padding(horizontal = Spacing.sm), style = LocusType.path, maxLines = 1)
                 IconButton(onClick = { viewModel.stopService(service.id) }) {
                     Icon(LocusIcons.Stop, contentDescription = stringResource(R.string.workspace_linux_service_stop, service.id), modifier = Modifier.size(IconSize.medium))
                 }

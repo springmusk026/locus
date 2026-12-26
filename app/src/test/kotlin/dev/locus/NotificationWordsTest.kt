@@ -79,7 +79,7 @@ class NotificationWordsTest {
 
     @Test
     fun `the Live Update chips fit in every language`() {
-        listOf("en", "es", "pt", "zh-rCN").forEach { language ->
+        listOf("en", "es", "pt", "zh-rCN", "ar").forEach { language ->
             RuntimeEnvironment.setQualifiers(language)
             val chips = listOf(DataR.string.data_notif_chip_asks, DataR.string.data_notif_chip_paused, DataR.string.data_notif_chip_working)
             // Past seven characters the chip is cut off; "Step N" falls back to the Working chip when it would be.

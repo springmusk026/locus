@@ -72,4 +72,16 @@ class SigV4Test {
     fun `credentials never print their secret`() {
         assertEquals(false, keys.toString().contains(keys.secretAccessKey))
     }
+
+    @Test
+    fun `the signature is the same while the app is in Arabic, which writes other digits`() {
+        val before = java.util.Locale.getDefault()
+        val english = sign("POST", host, "")
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("ar-EG"))
+            assertEquals(english, sign("POST", host, ""))
+        } finally {
+            java.util.Locale.setDefault(before)
+        }
+    }
 }

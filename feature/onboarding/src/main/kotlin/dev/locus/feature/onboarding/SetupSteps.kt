@@ -64,6 +64,7 @@ import dev.locus.core.designsystem.IntegrationIcon
 import dev.locus.core.designsystem.LocalNetworkNote
 import dev.locus.core.ui.CleartextNote
 import dev.locus.core.designsystem.ListRow
+import dev.locus.core.designsystem.R as DesignR
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
@@ -80,7 +81,6 @@ import dev.locus.core.data.linux.PackageState
 import dev.locus.core.designsystem.Meter
 import dev.locus.core.linux.LinuxStatus
 import dev.locus.core.model.ApiFormat
-import dev.locus.core.model.LINUX_INSTALL_ACTION
 import dev.locus.core.ui.summaryText
 import dev.locus.core.ui.toUiText
 import dev.locus.core.designsystem.checkChoice
@@ -164,7 +164,7 @@ internal fun ColumnScope.LinuxStep(state: OnboardingUiState, viewModel: Onboardi
                 DestinationLink(
                     destinationPath(stringResource(R.string.onboarding_linux_workspace_link)),
                     onNavigate = onOpenWorkspace,
-                    hint = stringResource(R.string.onboarding_linux_later_hint, LINUX_INSTALL_ACTION),
+                    hint = stringResource(R.string.onboarding_linux_later_hint, stringResource(DesignR.string.common_install_linux)),
                 )
             }
         }
@@ -177,8 +177,8 @@ internal fun ColumnScope.LinuxStep(state: OnboardingUiState, viewModel: Onboardi
         Text(
             when {
                 busy -> stringResource(R.string.onboarding_linux_install_busy)
-                needsLinux && toInstall.isNotEmpty() -> pluralStringResource(R.plurals.onboarding_linux_install_with_tools, toInstall.size, LINUX_INSTALL_ACTION, toInstall.size)
-                needsLinux -> if (linux is LinuxStatus.Failed) stringResource(R.string.onboarding_linux_retry_download) else LINUX_INSTALL_ACTION
+                needsLinux && toInstall.isNotEmpty() -> pluralStringResource(R.plurals.onboarding_linux_install_with_tools, toInstall.size, stringResource(DesignR.string.common_install_linux), toInstall.size)
+                needsLinux -> if (linux is LinuxStatus.Failed) stringResource(R.string.onboarding_linux_retry_download) else stringResource(DesignR.string.common_install_linux)
                 toInstall.isNotEmpty() -> stringResource(R.string.onboarding_linux_install_selected, toInstall.size)
                 else -> stringResource(R.string.onboarding_linux_all_installed)
             },

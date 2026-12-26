@@ -537,6 +537,7 @@
     <string name="common_cancel">取消</string>
     <string name="common_ok">确定</string>
     <string name="common_retry">重试</string>
+    <string name="common_install_linux">安装 Linux</string>
     <string name="common_sentence_join">%1$s%2$s</string>
     <string name="common_try_again">重试</string>
     <string name="common_back">返回</string>
