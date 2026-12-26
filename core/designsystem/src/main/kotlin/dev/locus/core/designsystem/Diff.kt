@@ -148,29 +148,32 @@ fun DiffLine(
 ) {
     val colors = Locus.diff
     val (background, signColor) = colors.tintOf(kind)
-    Row(modifier.fillMaxWidth().background(background).padding(horizontal = Spacing.sm)) {
-        when (kind) {
-            DiffLineKind.Hunk, DiffLineKind.Header -> Text(
-                line,
-                style = CodeTextStyle,
-                color = colors.meta,
-                maxLines = if (wrap) Int.MAX_VALUE else 1,
-                overflow = TextOverflow.Clip,
-                modifier = Modifier.padding(vertical = if (kind == DiffLineKind.Hunk) 2.dp else 0.dp),
-            )
-            else -> {
-                if (digits > 0) DiffGutter(numbers, digits)
-                Text(line.take(1).ifEmpty { " " }, style = CodeTextStyle, color = signColor, modifier = Modifier.width(14.dp))
-                val text = code ?: AnnotatedString(line.drop(1))
-                Text(
-                    text,
-                    // A wrapped line hangs two characters past its own indent, so its continuation never
-                    // reads as the next line of the file.
-                    style = if (wrap) CodeTextStyle.copy(textIndent = hangingIndent(text.text)) else CodeTextStyle,
-                    color = MaterialTheme.colorScheme.onSurface,
+    // The numbers and the sign stay at the left of the code in every language.
+    LeftToRight {
+        Row(modifier.fillMaxWidth().background(background).padding(horizontal = Spacing.sm)) {
+            when (kind) {
+                DiffLineKind.Hunk, DiffLineKind.Header -> Text(
+                    line,
+                    style = CodeTextStyle,
+                    color = colors.meta,
                     maxLines = if (wrap) Int.MAX_VALUE else 1,
                     overflow = TextOverflow.Clip,
+                    modifier = Modifier.padding(vertical = if (kind == DiffLineKind.Hunk) 2.dp else 0.dp),
                 )
+                else -> {
+                    if (digits > 0) DiffGutter(numbers, digits)
+                    Text(line.take(1).ifEmpty { " " }, style = CodeTextStyle, color = signColor, modifier = Modifier.width(14.dp))
+                    val text = code ?: AnnotatedString(line.drop(1))
+                    Text(
+                        text,
+                        // A wrapped line hangs two characters past its own indent, so its continuation never
+                        // reads as the next line of the file.
+                        style = if (wrap) CodeTextStyle.copy(textIndent = hangingIndent(text.text)) else CodeTextStyle,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = if (wrap) Int.MAX_VALUE else 1,
+                        overflow = TextOverflow.Clip,
+                    )
+                }
             }
         }
     }

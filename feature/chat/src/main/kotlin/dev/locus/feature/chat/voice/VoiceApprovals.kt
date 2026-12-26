@@ -106,6 +106,7 @@ internal object VoiceApprovals {
         "i", "it", "that", "this", "please", "and", "just", "now",
         "yo", "lo", "esto", "eso", "por", "favor", "eu", "o", "isso", "isto", "agora", "ahora",
         "我", "请", "吧", "了", "这个", "现在",
+        "انا", "هذا", "هذه", "ذلك", "بذلك", "به", "علي", "عليه", "من", "فضلك", "رجاء", "الان",
     )
 
     /** [word] is one of [set], or, in a language written without spaces, holds one. */

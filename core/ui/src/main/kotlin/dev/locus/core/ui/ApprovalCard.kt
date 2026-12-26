@@ -119,7 +119,7 @@ fun ApprovalCard(
     val large = largeFont()
     // A command is shown on its own in the code font, so the summary's line doesn't say it again ("Run:" above it).
     val command = remember(request.argumentsJson) { approvalCommand(request.argumentsJson) }
-    val summary = localizedApprovalSummary(request.summary, request.summaryText, request.reasonTexts).let { s -> command?.let { summaryWithoutCommand(s, it) } ?: s }
+    val summary = localizedApprovalSummary(request.summary, request.summaryText, request.reasonTexts).let { s -> command?.let { summaryWithoutCommand(LocalResources.current, s, it) } ?: s }
     // One set of handlers for the buttons and TalkBack's actions on the title, so the two can't drift apart.
     val labels = (allowLabel ?: stringResource(R.string.ui_approval_allow)) to (denyLabel ?: stringResource(R.string.ui_approval_deny))
     val answer = { allowed: Boolean -> if (allowed) haptics.confirm() else haptics.reject(); onAnswer(request.key, allowed) }
@@ -334,6 +334,7 @@ fun DenyReasonSheet(request: ApprovalRequest, onDeny: (String) -> Unit, onDismis
             minLines = 2,
             maxLines = 4,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            textStyle = LocusType.body,
         )
     }
 }

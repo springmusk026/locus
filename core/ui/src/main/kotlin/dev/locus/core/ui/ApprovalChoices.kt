@@ -1,5 +1,6 @@
 package dev.locus.core.ui
 
+import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -9,6 +10,7 @@ import dev.locus.core.agent.ApprovalAnswer
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.ApprovalScope
 import dev.locus.core.designsystem.InlineCode
+import dev.locus.core.designsystem.isolated
 import dev.locus.core.model.ApprovalScopeKind
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -41,6 +43,10 @@ internal fun approvalCommand(argumentsJson: String): String? {
     val command = args?.get("command") as? JsonPrimitive
     return command?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
 }
+
+/** [summaryWithoutCommand] also where a right-to-left language's line has the command isolated ([isolated]). */
+internal fun summaryWithoutCommand(resources: Resources, summary: String, command: String): String =
+    summaryWithoutCommand(summary, resources.isolated(command)).takeIf { it != summary } ?: summaryWithoutCommand(summary, command)
 
 /**
  * [summary] without [command] where the tool's line ends with it ("Run: npm test" becomes "Run:"), since the card

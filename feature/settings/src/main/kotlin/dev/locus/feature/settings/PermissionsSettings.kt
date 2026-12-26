@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.designsystem.disclosureTurn
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.designsystem.IconSize
@@ -299,7 +300,7 @@ private fun PermissionGroup(accent: Accent, tools: List<ToolRow>, onSetPolicy: (
                     LocusIcons.Disclosure,
                     contentDescription = stringResource(if (expanded) R.string.settings_permissions_collapse else R.string.settings_permissions_expand),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.rotate(if (expanded) 90f else 0f),
+                    modifier = Modifier.rotate(disclosureTurn(expanded)),
                 )
             },
         )

@@ -1,5 +1,7 @@
 package dev.locus.core.designsystem
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.graphics.drawscope.scale
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
@@ -101,7 +103,7 @@ internal fun rememberWorkingPhase(): (() -> Float)? {
 }
 
 /**
- * Locus's working mark: the app icon's core, in the accent, crossing a thin track left to right.
+ * Locus's working mark: the app icon's core, in the accent, crossing a thin track from start to end.
  * Show it only while the work runs. Decorative: the text beside it, or [modifier]'s semantics, say
  * what is running. [compact] fits a dense row where a state dot was (a checklist item, a tool call).
  */
@@ -116,6 +118,7 @@ internal fun WorkingMark(phase: (() -> Float)?, modifier: Modifier = Modifier, c
     Spacer(
         modifier
             .size(if (compact) CompactMarkSize else MarkSize)
+            .mirroredInRtl()
             .drawWithCache {
                 val r = size.height / 2
                 // Everything the core and its tail cover, so they enter and leave through rounded ends.
@@ -146,9 +149,14 @@ internal fun WorkingMark(phase: (() -> Float)?, modifier: Modifier = Modifier, c
     )
 }
 
+/** Draws what follows mirrored in a right-to-left layout, for a drawing that travels from start to end. */
+private fun Modifier.mirroredInRtl(): Modifier = drawWithContent {
+    scale(if (layoutDirection == LayoutDirection.Rtl) -1f else 1f, 1f) { this@drawWithContent.drawContent() }
+}
+
 /**
  * A label that something is working on ("Thinking…", "Running tests"): muted text with a light passing
- * over it left to right, in step with [WorkingMark]. Still, it is plain muted text. TalkBack reads the
+ * over it from start to end, in step with [WorkingMark]. Still, it is plain muted text. TalkBack reads the
  * text as any [Text]; the light is drawing only.
  */
 @Composable
@@ -178,17 +186,20 @@ internal fun ShimmerText(
             drawContent()
             val band = ShimmerBand.toPx()
             val head = phase() * (size.width + band)
-            drawRect(
-                // A soft tail behind a sharp leading edge, as the mark's core.
-                Brush.horizontalGradient(0f to Color.Transparent, 0.8f to glint, 1f to Color.Transparent, startX = head - band, endX = head),
-                blendMode = BlendMode.SrcAtop,
-            )
+            // Mirrored, the light crosses a right-to-left line the way it is read.
+            scale(if (layoutDirection == LayoutDirection.Rtl) -1f else 1f, 1f) {
+                drawRect(
+                    // A soft tail behind a sharp leading edge, as the mark's core.
+                    Brush.horizontalGradient(0f to Color.Transparent, 0.8f to glint, 1f to Color.Transparent, startX = head - band, endX = head),
+                    blendMode = BlendMode.SrcAtop,
+                )
+            }
         }
     }
     Text(
         text,
         modifier.then(light),
-        style = style,
+        style = style.directedBy(text),
         // The muted text colour reaches 4.5:1 on the background on its own; the light only brightens it.
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = maxLines,

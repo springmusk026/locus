@@ -1,5 +1,6 @@
 package dev.locus.core.llm
 
+import java.util.Locale
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneOffset
@@ -24,7 +25,7 @@ object SigV4 {
     const val DATE_HEADER = "x-amz-date"
     const val TOKEN_HEADER = "x-amz-security-token"
 
-    private val AMZ_DATE = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
+    private val AMZ_DATE = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'", Locale.ROOT).withZone(ZoneOffset.UTC)
 
     /**
      * The headers to add to a request: `x-amz-date`, `x-amz-security-token` when there's a session token, and

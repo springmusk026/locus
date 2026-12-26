@@ -16,6 +16,7 @@ import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SupportingText
+import dev.locus.core.designsystem.moneyAmount
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -35,7 +36,7 @@ internal fun periodStart(period: AnalyticsPeriod, zone: ZoneId = ZoneId.systemDe
 
 /** "$1.24" in [currency] (USD when the agent named none), as the agent's usage sheet shows its cost. */
 internal fun agentCost(amount: Double, currency: String?): String = runCatching {
-    java.text.NumberFormat.getCurrencyInstance().apply { this.currency = java.util.Currency.getInstance(currency ?: "USD") }.format(amount)
+    moneyAmount(java.util.Locale.getDefault(), amount, currency ?: "USD")
 }.getOrDefault(String.format(java.util.Locale.ROOT, "%.2f %s", amount, currency.orEmpty()).trim())
 
 /**

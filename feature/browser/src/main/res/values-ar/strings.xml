@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browser_screen_title_standalone">تصفّحك</string>
+    <string name="browser_screen_title">المتصفح</string>
+    <string name="browser_toolbar_close_standalone">إغلاق المتصفح</string>
+    <string name="browser_toolbar_close_chat">العودة إلى المحادثة</string>
+    <string name="browser_toolbar_more">خيارات إضافية</string>
+    <string name="browser_toolbar_stop">إيقاف التحميل</string>
+    <string name="browser_toolbar_reload">إعادة التحميل</string>
+    <plurals name="browser_toolbar_tabs">
+        <item quantity="zero">%1$d علامة تبويب</item>
+        <item quantity="one">علامة تبويب واحدة</item>
+        <item quantity="two">علامتا تبويب (%1$d)</item>
+        <item quantity="few">%1$d علامات تبويب</item>
+        <item quantity="many">%1$d علامة تبويب</item>
+        <item quantity="other">%1$d علامة تبويب</item>
+    </plurals>
+
+    <string name="browser_feedback_link_copied">تم نسخ الرابط</string>
+    <string name="browser_feedback_login_saved">تم حفظ بيانات الدخول</string>
+    <string name="browser_feedback_login_updated">تم تحديث بيانات الدخول</string>
+    <string name="browser_feedback_no_app">لا يوجد على هذا الهاتف تطبيق يفتح روابط الويب.</string>
+    <string name="browser_feedback_data_cleared">تم محو بيانات التصفح</string>
+
+    <string name="browser_empty_standalone_title">تصفّح بنفسك</string>
+    <string name="browser_empty_standalone_message">اكتب عنوانًا في الأعلى. المواقع التي تسجّل الدخول إليها هنا يبقى الدخول إليها مسجّلًا لمتصفح Locus في كل المحادثات، إلى أن تمحو بيانات التصفح.</string>
+    <string name="browser_empty_title">لا توجد صفحة مفتوحة بعد</string>
+    <string name="browser_empty_message">اكتب عنوانًا في الأعلى، أو اطلب من Locus التصفح. تظهر صفحته هنا مباشرةً، ويمكنك تولّي التحكم متى شئت.</string>
+    <string name="browser_error_title">تعذّر فتح هذه الصفحة</string>
+    <string name="browser_page_placeholder">تظهر الصفحة هنا</string>
+
+    <string name="browser_overlay_waiting">ينتظر Locus إجابتك في الأسفل.</string>
+    <string name="browser_overlay_using">يستخدم Locus هذه الصفحة.</string>
+    <string name="browser_overlay_take_over">تولّي التحكم</string>
+
+    <string name="browser_control_turn_title">دورك الآن</string>
+    <string name="browser_control_turn_done">تم</string>
+    <string name="browser_control_user_title">التحكم معك</string>
+    <string name="browser_control_user_waiting">ينتظرك Locus. لا يرى شيئًا من هذه الصفحة إلى أن تعيد التحكم إليه، ولا يرى أبدًا ما تكتبه.</string>
+    <string name="browser_control_user_paused">توقف Locus مؤقتًا في هذه الصفحة. لا يرى شيئًا منها إلى أن تعيد التحكم إليه، ولا يرى أبدًا ما تكتبه.</string>
+    <string name="browser_control_user_hand_back">إعادة التحكم</string>
+    <string name="browser_control_agent_title">يتصفح Locus الآن</string>
+    <string name="browser_control_agent_message">تولَّ التحكم للتمرير أو الكتابة أو تسجيل الدخول بنفسك. ينتظر Locus إلى أن تعيد التحكم إليه.</string>
+    <string name="browser_control_agent_take_over">تولّي التحكم</string>
+
+    <string name="browser_handback_title">هل تريد إعادة التحكم إلى Locus؟</string>
+    <string name="browser_handback_message">يتابع Locus من هذه الصفحة. ما كتبتَه في الصفحة يبقى مخفيًا عنه.</string>
+    <string name="browser_handback_confirm">إعادة التحكم</string>
+    <string name="browser_handback_note">ملاحظة (اختيارية)</string>
+    <string name="browser_handback_note_placeholder">مثال: تم تسجيل الدخول. احجز قطار 9:40.</string>
+
+    <string name="browser_tabs_title">علامات التبويب</string>
+    <string name="browser_tabs_subtitle">الصفحات المفتوحة في متصفح Locus. يعمل Locus في الصفحة المحددة.</string>
+    <string name="browser_tabs_untitled">بلا عنوان</string>
+    <string name="browser_tabs_current">علامة التبويب الحالية</string>
+    <string name="browser_tabs_close">إغلاق علامة التبويب</string>
+
+    <string name="browser_dialog_title">رسالة من %1$s</string>
+    <string name="browser_dialog_this_page">هذه الصفحة</string>
+    <string name="browser_dialog_title_embedded">رسالة من صفحة مضمّنة على %1$s</string>
+    <string name="browser_dialog_title_embedded_unknown">رسالة من صفحة مضمّنة</string>
+    <string name="browser_download_refused_no_write">لم يُحفظ %1$s. لا يحفظ متصفح المحادثة التنزيلات إلا ما دام وكيلها مسموحًا له بتغيير الملفات. لتنزيله بنفسك، افتح «مساحة العمل» ثم «المتصفح».</string>
+    <string name="browser_download_refused_too_big">لم يُحفظ %1$s. التنزيلات التي يزيد حجمها على %2$s لا تُحفظ.</string>
+    <string name="browser_download_refused_limit">لم يُحفظ %1$s. بدأ هذا المتصفح تنزيلات كثيرة جدًا؛ أعد المحاولة بعد بضع دقائق.</string>
+    <string name="browser_dialog_ok">حسنًا</string>
+    <string name="browser_dialog_answer">الإجابة</string>
+
+    <string name="browser_clear_title">هل تريد محو بيانات التصفح؟</string>
+    <string name="browser_clear_message">يسجّل خروج متصفح Locus من كل المواقع ويحذف ملفات تعريف الارتباط والبيانات المخزّنة والسجل. لا يتأثر متصفحك الخاص.</string>
+    <string name="browser_clear_confirm">محو</string>
+    <string name="browser_clear_failed">تعذّر محو كل بيانات التصفح. أعد المحاولة.</string>
+
+    <string name="browser_dock_approval">ينتظر Locus موافقتك</string>
+    <string name="browser_dock_question">ينتظر Locus إجابتك</string>
+    <string name="browser_dock_queue">1 من %1$d</string>
+    <string name="browser_dock_origin_wants">يريد %1$s: %2$s</string>
+
+    <string name="browser_menu_back">رجوع</string>
+    <string name="browser_menu_forward">تقدّم</string>
+    <string name="browser_menu_copy_link">نسخ الرابط</string>
+    <string name="browser_menu_open_elsewhere">فتح في تطبيق آخر</string>
+    <string name="browser_menu_saved_logins">بيانات الدخول المحفوظة</string>
+    <string name="browser_menu_clear_data">محو بيانات التصفح</string>
+
+    <!-- Browser: what TalkBack hears when something waits -->
+    <string name="browser_dock_announce_approval">يحتاج Locus إلى موافقتك. %1$s</string>
+    <string name="browser_dock_announce_question">يسأل Locus: %1$s</string>
+    <string name="browser_dock_announce_end">.</string>
+    <string name="browser_dock_announce_queue">%1$s %2$s في الانتظار.</string>
+    <string name="browser_menu_pick">اختيار عنصر</string>
+    <string name="browser_pick_title">اختيار عنصر</string>
+    <string name="browser_pick_hint">انقر على الجزء الذي تريد توجيه Locus إليه في الصفحة. اسحب للتمرير.</string>
+    <string name="browser_pick_checking">جارٍ التحقق مما هنا…</string>
+    <string name="browser_pick_selected">%1$s\n%2$s</string>
+    <string name="browser_pick_again">انقر على شيء آخر لاختياره بدلًا منه.</string>
+    <string name="browser_pick_nothing">لا يوجد هنا ما يمكن الإشارة إليه. انقر على زر أو رابط أو صورة أو نص.</string>
+    <string name="browser_pick_whole">هذه هي الصفحة نفسها. انقر على شيء أصغر فيها.</string>
+    <string name="browser_pick_no_answer">لم تستجب الصفحة. انتظر حتى يكتمل تحميلها، ثم انقر مجددًا.</string>
+    <string name="browser_pick_not_now">لا يمكن الاختيار في هذه الصفحة الآن.</string>
+    <string name="browser_pick_attach_failed">تعذّر إرفاق العنصر. أعد المحاولة.</string>
+    <string name="browser_pick_cancel">إلغاء</string>
+    <string name="browser_pick_attach">إرفاق بالرسالة</string>
+    <string name="browser_pick_attached">أُرفق برسالتك التالية</string>
+    <string name="browser_pick_overlay">الصفحة. انقر على عنصر لاختياره.</string>
+    <string name="browser_clip_link">رابط</string>
+    <string name="browser_address_only_web">لا تُفتح هنا إلا عناوين الويب (http أو https).</string>
+</resources>

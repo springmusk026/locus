@@ -1,5 +1,7 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.markdown.isolatingCode
+import dev.locus.core.markdown.byContent
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
@@ -61,7 +63,7 @@ private fun chatTypography(): MarkdownTypography {
         // Inline code is a tight chip ([inlineCodeChips]), mono a little under the prose's size (in em, so it
         // follows the prose's transcript size by itself).
         inlineCode = InlineCodeChip.style,
-    )
+    ).byContent()
 }
 
 /** The renderer's colours with inline code's chip fill ([InlineCodeChip.fill]); [text] for a muted block. */
@@ -148,7 +150,7 @@ internal fun ThoughtMarkdown(text: String) {
                 paragraph = body,
                 code = CodeTextStyle,
                 inlineCode = InlineCodeChip.style,
-            ),
+            ).byContent(),
             components = SavedChatComponents,
             animations = stillText(),
             modifier = Modifier.fillMaxWidth(),
@@ -195,6 +197,7 @@ internal fun StreamingAssistantMarkdown(text: String, quotable: Boolean = false)
                     colors = chatColors(),
                     extendedSpans = inlineCodeChips(),
                     components = StreamingChatComponents,
+                    annotator = remember { isolatingCode() },
                     animations = stillText(),
                     modifier = Modifier.fillMaxWidth(),
                 )

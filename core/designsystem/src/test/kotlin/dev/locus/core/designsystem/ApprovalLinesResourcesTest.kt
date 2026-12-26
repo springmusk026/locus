@@ -1,5 +1,6 @@
 package dev.locus.core.designsystem
 
+import dev.locus.core.model.withAsciiDigits
 import android.content.res.Configuration
 import android.content.res.Resources
 import androidx.test.core.app.ApplicationProvider
@@ -33,7 +34,7 @@ class ApprovalLinesResourcesTest {
     }
 
     private val english = resources(Locale.US)
-    private val translations = listOf(Locale.forLanguageTag("es"), Locale.forLanguageTag("pt-BR"), Locale.forLanguageTag("zh-Hans-CN")).map(::resources)
+    private val translations = listOf(Locale.forLanguageTag("es"), Locale.forLanguageTag("pt-BR"), Locale.forLanguageTag("zh-Hans-CN"), Locale.forLanguageTag("ar")).map(::resources)
     private val placeholder = Regex("""%(\d+)\$([sd])""")
 
     /** Each phrase with values for its placeholders: words for `%s`, [count] for `%d`. */
@@ -56,7 +57,7 @@ class ApprovalLinesResourcesTest {
         for (r in translations) {
             lines(3).forEach { line ->
                 val said = line.asString(r)
-                line.args.forEach { v -> assertTrue(v.toString() in said, "${line.phrase} lost $v: $said") }
+                line.args.forEach { v -> assertTrue(v.toString() in said.withAsciiDigits(), "${line.phrase} lost $v: $said") }
             }
             assertNotEquals(ApprovalLineText(ApprovalPhrase.DELETE_TO_TRASH, "a.txt").english, ApprovalLineText(ApprovalPhrase.DELETE_TO_TRASH, "a.txt").asString(r))
         }
@@ -86,6 +87,15 @@ class ApprovalLinesResourcesTest {
         assertEquals("Ask Clock for an alarm at 07:00, every week on Mon, Wed", alarm.english)
         assertEquals(alarm.english, alarm.asString(english))
         assertTrue("周一、周三" in alarm.asString(chinese), alarm.asString(chinese))
+    }
+
+    @Test
+    fun inArabicEachValueIsIsolatedLineByLine() {
+        val arabic = resources(Locale.forLanguageTag("ar"))
+        assertEquals("تشغيل: \u2068ls\u2069", ApprovalLineText(ApprovalPhrase.RUN_COMMAND, "ls").asString(arabic))
+        assertEquals("تشغيل: \u2068cd app\u2069\n\u2068ls\u2069", ApprovalLineText(ApprovalPhrase.RUN_COMMAND, "cd app\nls").asString(arabic))
+        assertEquals("\u2066+12\u2069", arabic.leftToRight("+12"))
+        assertEquals("+12", english.leftToRight("+12"))
     }
 
     @Test

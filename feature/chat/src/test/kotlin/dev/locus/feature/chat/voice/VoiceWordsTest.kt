@@ -38,6 +38,7 @@ class VoiceWordsTest {
     private val spanish = voiceWords(resources("es"))
     private val portuguese = voiceWords(resources("pt-BR"))
     private val chinese = voiceWords(resources("zh-Hans-CN"))
+    private val arabic = voiceWords(resources("ar"))
 
     @Test
     fun englishStringsSayTheWordsVoiceModeAlwaysSaid() {
@@ -50,7 +51,7 @@ class VoiceWordsTest {
 
     @Test
     fun everyLanguageHasItsOwnWords() {
-        for (words in listOf(spanish, portuguese, chinese)) {
+        for (words in listOf(spanish, portuguese, chinese, arabic)) {
             assertNotEquals(VoiceWords().tapToTalk, words.tapToTalk)
             assertNotEquals(VoiceWords().confirmPrompt, words.confirmPrompt)
             assertNotEquals(VoiceWords().activity("web_search"), words.activity("web_search"))
@@ -88,6 +89,31 @@ class VoiceWordsTest {
     }
 
     @Test
+    fun approvalsAreAnsweredInArabic() {
+        fun said(heard: String, confirming: Boolean = false) = VoiceApprovals.parse(heard, confirming, arabic.answers)
+        // The very words the screen asks for, also without the hamza or with the vowel marks a recognizer may write.
+        for (yes in listOf("سماح", "السماح", "نعم", "موافق", "أوافق", "اوافق", "نَعَم", "نعم، من فضلك", "allow")) assertEquals(VoiceReply.ALLOW, said(yes), yes)
+        for (yes in listOf("تأكيد", "تاكيد", "أؤكد", "confirm")) assertEquals(VoiceReply.CONFIRM, said(yes, confirming = true), yes)
+        for (no in listOf("رفض", "لا", "لا تسمح", "لا أوافق", "لن أوافق", "لست موافق", "غير موافق", "غير مسموح", "عدم السماح", "مش موافق", "مو موافق", "إلغاء")) {
+            assertEquals(VoiceReply.DENY, said(no), no)
+            assertEquals(VoiceReply.DENY, said(no, confirming = true), no)
+        }
+        // A plain yes never confirms, and a word this doesn't know is asked about again.
+        for (unclear in listOf("نعم", "سماح", "موافق")) assertEquals(VoiceReply.UNCLEAR, said(unclear, confirming = true), unclear)
+        for (unclear in listOf("نعم لا", "ما أوافق", "موافق بدون إرسال", "نعم لكن غدًا", "أجل الأمر", "ماذا سيحذف")) assertEquals(VoiceReply.UNCLEAR, said(unclear), unclear)
+        // What the screen says to say is understood.
+        val say = resources("ar").getString(dev.locus.feature.chat.R.string.chat_voice_say)
+        val asked = Regex("«(.+?)»").findAll(say).map { it.groupValues[1] }.toList()
+        assertEquals(listOf(VoiceReply.ALLOW, VoiceReply.CONFIRM, VoiceReply.DENY), asked.mapIndexed { i, word -> said(word, confirming = i == 1) })
+    }
+
+    @Test
+    fun arabicPluralsUseAllTheirForms() {
+        val editing = dev.locus.feature.chat.agents.agentVoiceWords(resources("ar")).editing
+        assertEquals(5, listOf(1, 2, 3, 11, 100).map { n -> editing(n).filterNot { it.isDigit() } }.toSet().size)
+    }
+
+    @Test
     fun anApprovalIsSpokenInTheAppsLanguage() {
         val request = ApprovalRequest(
             "chat", "c1", "run_command", ToolRisk.EXECUTE, "Run: ls -la", "{}", flags = emptySet(),
@@ -113,7 +139,7 @@ class VoiceWordsTest {
         }
         assertEquals("Editing 3 files", en.editing(3))
         assertEquals("It changed a file; it's on the screen.", en.changedFiles(1))
-        for (tag in listOf("es", "pt-BR", "zh-Hans-CN")) {
+        for (tag in listOf("es", "pt-BR", "zh-Hans-CN", "ar")) {
             val words = dev.locus.feature.chat.agents.agentVoiceWords(resources(tag))
             assertNotEquals(defaults.permissionTail, words.permissionTail, tag)
             assertNotEquals(defaults.editing(3), words.editing(3), tag)
@@ -127,7 +153,9 @@ class VoiceWordsTest {
         for (said in listOf("para", "Detente.", "basta", "stop")) kotlin.test.assertTrue(spanish.isStop(said), said)
         for (said in listOf("pare", "Parar!", "cancel")) kotlin.test.assertTrue(portuguese.isStop(said), said)
         for (said in listOf("停止", "停下。", "stop it")) kotlin.test.assertTrue(chinese.isStop(said), said)
+        for (said in listOf("توقف", "أوقف", "اوقف", "إيقاف", "توقف، من فضلك")) kotlin.test.assertTrue(arabic.isStop(said), said)
         // A sentence with a stop word in it isn't one.
+        kotlin.test.assertFalse(arabic.isStop("أوقف الموسيقى"))
         kotlin.test.assertFalse(spanish.isStop("para mañana"))
         kotlin.test.assertFalse(english.isStop("stop the music"))
         assertEquals("Deteniendo", spanish.stopping)
@@ -135,7 +163,7 @@ class VoiceWordsTest {
 
     @Test
     fun thePermissionPromptNeverEndsWithTheWordThatRefusesIt() {
-        for (tag in listOf("en-US", "es", "pt-BR", "zh-Hans-CN")) {
+        for (tag in listOf("en-US", "es", "pt-BR", "zh-Hans-CN", "ar")) {
             val tail = dev.locus.feature.chat.agents.agentVoiceWords(resources(tag)).permissionTail
             val voice = voiceWords(resources(tag))
             val last = tail.split('.', '。').map { it.trim() }.last { it.isNotEmpty() }
@@ -168,6 +196,10 @@ class VoiceWordsTest {
         assertEquals("MongoDB", picked("pt-BR", "três"))
         assertEquals("SQLite", picked("zh-Hans-CN", "第二个"))
         assertEquals("PostgreSQL", picked("zh-Hans-CN", "选第一个"))
+        assertEquals("SQLite", picked("ar", "الثاني"))
+        assertEquals("SQLite", picked("ar", "الخيار الثاني من فضلك"))
+        assertEquals("MongoDB", picked("ar", "ثلاثة"))
+        assertEquals("PostgreSQL", picked("ar", "الأول"))
         // English is understood in every language.
         assertEquals("SQLite", picked("es", "the second one"))
         val later = dev.locus.core.data.acp.AcpElicitOption("later", "Más tarde")

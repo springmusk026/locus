@@ -133,7 +133,7 @@ internal data class VoiceWords(
 
 /**
  * The words that answer an approval by voice, lower case and without accents. [negators] are the ones
- * that, right before an allow or confirm word, turn it into a no ("don't allow", "no permitir", "不允许").
+ * that, right before an allow or confirm word, turn it into a no ("don't allow", "no permitir", "不允许", "غير موافق").
  */
 internal data class VoiceAnswers(
     val yes: Set<String> = setOf("yes", "yeah", "yep", "yup", "allow", "allowed", "approve", "approved", "ok", "okay", "sure", "accept"),
@@ -152,11 +152,19 @@ internal data class VoiceAnswers(
     )
 
     companion object {
-        /** Lower case, without accents ("Sí" → "si", "não" → "nao"), so either spelling is understood. */
+        /**
+         * Lower case, without accents ("Sí" → "si", "não" → "nao"), so either spelling is understood. Arabic loses its
+         * vowel marks, its hamzas ("أوافق" → "اوافق") and the stretch, and the letters people and recognisers write for
+         * one another become one ("موافقة" and "موافقه", "على" and "علي", and the Persian yeh and kaf).
+         */
         fun normalize(text: String): String =
             Normalizer.normalize(text.lowercase(Locale.ROOT).replace('’', '\''), Normalizer.Form.NFD).replace(MARKS, "")
+                .let { if (it.any { c -> c in ARABIC }) it.map { c -> SAME_LETTER[c] ?: c }.joinToString("") else it }
 
-        private val MARKS = Regex("\\p{Mn}+")
+        /** Accents and vowel marks, the Arabic stretch, and invisible direction marks. */
+        private val MARKS = Regex("[\\p{Mn}\u0640\u061C\u200E\u200F\u2066-\u2069]+")
+        private val ARABIC = '\u0600'..'\u06FF'
+        private val SAME_LETTER = mapOf('ة' to 'ه', 'ى' to 'ي', 'ی' to 'ي', 'ک' to 'ك')
     }
 }
 

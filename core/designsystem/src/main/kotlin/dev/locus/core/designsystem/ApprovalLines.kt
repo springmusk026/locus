@@ -27,6 +27,7 @@ fun ApprovalLineText.asString(resources: Resources): String {
         when (it) {
             is ApprovalLineText -> it.asString(resources)
             is ApprovalValue -> it.asString(resources.configuration.locales[0])
+            is String -> resources.isolated(it)
             else -> it
         }
     }.toTypedArray()
@@ -41,7 +42,17 @@ fun ApprovalLineText.asString(resources: Resources): String {
 /** The value as [locale] writes it: "10 minutos", "周一、周三" for days. */
 fun ApprovalValue.asString(locale: Locale): String = when (this) {
     is ApprovalValue.Length -> lengthInWords(seconds, locale)
-    is ApprovalValue.Days -> days.joinToString(if (locale.language == "zh") "、" else ", ") { it.getDisplayName(TextStyle.SHORT, locale) }
+    is ApprovalValue.Days -> days.joinToString(listComma(locale)) { it.getDisplayName(TextStyle.SHORT, locale) }
+}
+
+/** [items] as one line, with the comma of the app's language between them. For words, not for code or package names. */
+fun Resources.wordList(items: List<String>): String = items.joinToString(listComma(configuration.locales[0]))
+
+/** What stands between the items of a list in [locale]. */
+private fun listComma(locale: Locale): String = when (locale.language) {
+    "zh" -> "、"
+    "ar" -> "، "
+    else -> ", "
 }
 
 /** "1 hour, 30 minutes" in [locale]'s own words and plurals. */

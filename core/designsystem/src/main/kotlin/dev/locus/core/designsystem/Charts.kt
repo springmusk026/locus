@@ -1,5 +1,7 @@
 package dev.locus.core.designsystem
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import android.content.res.Configuration
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -54,7 +56,8 @@ enum class ChartSize(val height: Dp) {
 /**
  * Stacked bars, one per bucket (a day or a week), [colors] bottom to top for each bucket's [values].
  * Tap a bar to select it (the caller shows what it holds) and tap it again to clear. An empty bucket
- * keeps a hairline stub so the time axis stays visible. TalkBack reads [description].
+ * keeps a hairline stub so the time axis stays visible. TalkBack reads [description]. The first bucket is
+ * at the start: at the right in a right-to-left layout, as its captions are.
  *
  * Colours come from the theme or a [Tone]; a quieter series in the same hue uses [Emphasis.series].
  */
@@ -72,6 +75,7 @@ fun BarChart(
     val highlight = MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill)
     val max = values.maxOfOrNull { it.sum() }?.takeIf { it > 0f } ?: 1f
     val select by rememberUpdatedState(onSelect)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     // TalkBack can't tap a bar, so it steps through them: Previous starts from the latest bar, Next from
     // the first. The caller shows what the selected bar holds (and announces it).
     val actions = barActions(values.size, selected) { select(it) }
@@ -83,10 +87,11 @@ fun BarChart(
                 if (state != null) stateDescription = state
                 if (actions.isNotEmpty()) customActions = actions
             }
-            .pointerInput(values.size, selected) {
+            .pointerInput(values.size, selected, rtl) {
                 detectTapGestures { offset ->
                     if (values.isEmpty()) return@detectTapGestures
-                    val i = (offset.x / (this.size.width.toFloat() / values.size)).toInt().coerceIn(0, values.lastIndex)
+                    val slot = (offset.x / (this.size.width.toFloat() / values.size)).toInt().coerceIn(0, values.lastIndex)
+                    val i = fromStart(slot, values.lastIndex, rtl)
                     select(if (i == selected) null else i)
                 }
             },
@@ -97,8 +102,9 @@ fun BarChart(
         val barWidth = (slot - gap).coerceAtLeast(1f)
         val radius = CornerRadius((barWidth / 2).coerceAtMost(BarRadius.toPx()))
         values.forEachIndexed { i, stack ->
-            val x = i * slot + gap / 2
-            if (i == selected) drawRoundRect(highlight, Offset(i * slot, 0f), Size(slot, this.size.height), CornerRadius(Spacing.xs.toPx()))
+            val left = fromStart(i, values.lastIndex, rtl) * slot
+            val x = left + gap / 2
+            if (i == selected) drawRoundRect(highlight, Offset(left, 0f), Size(slot, this.size.height), CornerRadius(Spacing.xs.toPx()))
             val total = stack.sum()
             if (total <= 0f) {
                 drawRect(track, Offset(x, this.size.height - Stroke.regular.toPx()), Size(barWidth, Stroke.regular.toPx()))
@@ -122,6 +128,9 @@ fun BarChart(
         }
     }
 }
+
+/** The place of the [i]th bar counted from the left, or the bar at the [i]th place: the first is at the right in a right-to-left layout. */
+private fun fromStart(i: Int, last: Int, rtl: Boolean): Int = if (rtl) last - i else i
 
 /** Previous and next bar for TalkBack, and clearing the selection; none for an empty chart. */
 @Composable

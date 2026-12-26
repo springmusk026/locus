@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="activity_screen_title">النشاط</string>
+    <string name="activity_top_open_chat">فتح المحادثة</string>
+    <plurals name="activity_top_status_chat">
+        <item quantity="zero">%1$d إجراء في هذه المحادثة</item>
+        <item quantity="one">إجراء واحد في هذه المحادثة</item>
+        <item quantity="two">إجراءان (%1$d) في هذه المحادثة</item>
+        <item quantity="few">%1$d إجراءات في هذه المحادثة</item>
+        <item quantity="many">%1$d إجراءً في هذه المحادثة</item>
+        <item quantity="other">%1$d إجراء في هذه المحادثة</item>
+    </plurals>
+    <plurals name="activity_top_status_today">
+        <item quantity="zero">%1$d إجراء اليوم</item>
+        <item quantity="one">إجراء واحد اليوم</item>
+        <item quantity="two">إجراءان (%1$d) اليوم</item>
+        <item quantity="few">%1$d إجراءات اليوم</item>
+        <item quantity="many">%1$d إجراءً اليوم</item>
+        <item quantity="other">%1$d إجراء اليوم</item>
+    </plurals>
+    <plurals name="activity_top_status_today_failed">
+        <item quantity="zero">%1$d إجراء اليوم · فشل %2$d</item>
+        <item quantity="one">إجراء واحد (%1$d) اليوم · فشل %2$d</item>
+        <item quantity="two">إجراءان (%1$d) اليوم · فشل %2$d</item>
+        <item quantity="few">%1$d إجراءات اليوم · فشل %2$d</item>
+        <item quantity="many">%1$d إجراءً اليوم · فشل %2$d</item>
+        <item quantity="other">%1$d إجراء اليوم · فشل %2$d</item>
+    </plurals>
+
+    <string name="activity_empty_nothing_title">لا شيء بعد</string>
+    <string name="activity_empty_chat_title">لا توجد إجراءات في هذه المحادثة</string>
+    <string name="activity_empty_message">تُسجَّل هنا كل أداة يستخدمها الوكيل: ما شغّله، وهل وافقت عليه، وما الذي حدث.</string>
+    <string name="activity_no_results_period_title">لا شيء في هذه الفترة</string>
+    <string name="activity_no_results_filtered_title">لا توجد إجراءات مطابقة</string>
+    <string name="activity_no_results_message">جرّب نطاقًا زمنيًا أوسع أو عوامل تصفية أقل.</string>
+    <string name="activity_no_results_clear">محو عوامل التصفية</string>
+    <string name="activity_list_load_older">تحميل نشاط أقدم</string>
+
+    <string name="activity_filters_search_chat">البحث في إجراءات هذه المحادثة</string>
+    <string name="activity_filters_search_all">البحث في الإجراءات والمحادثات</string>
+    <string name="activity_filters_task">هذه المهمة · %1$s</string>
+    <string name="activity_filters_range_today">اليوم</string>
+    <string name="activity_filters_range_week">7 أيام</string>
+    <string name="activity_filters_range_all">الكل</string>
+    <string name="activity_filters_kind_files">الملفات</string>
+    <string name="activity_filters_kind_web">الويب</string>
+    <string name="activity_filters_kind_linux">Linux وSSH</string>
+    <string name="activity_filters_kind_memory">الذاكرة</string>
+    <string name="activity_filters_kind_phone">الهاتف</string>
+    <string name="activity_filters_kind_connectors">الموصلات</string>
+    <string name="activity_filters_kind_agent">المساعدون الفرعيون والخطط</string>
+    <string name="activity_filters_status_failed">فشل</string>
+    <string name="activity_filters_status_approved">وافقت عليه</string>
+    <string name="activity_filters_status_declined">مرفوض</string>
+    <string name="activity_filters_status_blocked">محظور</string>
+    <string name="activity_filters_status_reviewer">المراجع</string>
+
+    <string name="activity_day_today">اليوم</string>
+    <string name="activity_day_yesterday">أمس</string>
+
+    <plurals name="activity_run_show_earlier">
+        <item quantity="zero">عرض %1$d إجراء سابق</item>
+        <item quantity="one">عرض إجراء سابق واحد</item>
+        <item quantity="two">عرض إجراءين سابقين (%1$d)</item>
+        <item quantity="few">عرض %1$d إجراءات سابقة</item>
+        <item quantity="many">عرض %1$d إجراءً سابقًا</item>
+        <item quantity="other">عرض %1$d إجراء سابق</item>
+    </plurals>
+    <string name="activity_run_view_all">عرض الكل في هذه المحادثة</string>
+    <string name="activity_run_open_chat">فتح المحادثة</string>
+    <string name="activity_run_collapse">طي</string>
+    <string name="activity_run_expand">توسيع</string>
+    <plurals name="activity_run_actions">
+        <item quantity="zero">%1$d إجراء</item>
+        <item quantity="one">إجراء واحد</item>
+        <item quantity="two">إجراءان (%1$d)</item>
+        <item quantity="few">%1$d إجراءات</item>
+        <item quantity="many">%1$d إجراءً</item>
+        <item quantity="other">%1$d إجراء</item>
+    </plurals>
+    <plurals name="activity_run_failed">
+        <item quantity="zero">فشل %1$d</item>
+        <item quantity="one">فشل %1$d</item>
+        <item quantity="two">فشل %1$d</item>
+        <item quantity="few">فشل %1$d</item>
+        <item quantity="many">فشل %1$d</item>
+        <item quantity="other">فشل %1$d</item>
+    </plurals>
+    <plurals name="activity_run_approvals">
+        <item quantity="zero">%1$d موافقة</item>
+        <item quantity="one">موافقة واحدة</item>
+        <item quantity="two">موافقتان (%1$d)</item>
+        <item quantity="few">%1$d موافقات</item>
+        <item quantity="many">%1$d موافقة</item>
+        <item quantity="other">%1$d موافقة</item>
+    </plurals>
+    <string name="activity_run_last">الأخير: %1$s</string>
+
+    <string name="activity_decision_failed">فشل</string>
+    <string name="activity_decision_approved">تمت الموافقة</string>
+    <string name="activity_decision_reviewer_allowed">سمح به المراجع</string>
+    <string name="activity_decision_remembered_allowed">موافقة محفوظة</string>
+    <string name="activity_decision_declined">مرفوض</string>
+    <string name="activity_decision_blocked">محظور</string>
+    <string name="activity_decision_reviewer_blocked">حظره المراجع</string>
+    <string name="activity_decision_invalid">غير صالح</string>
+    <string name="activity_decision_automatic">تم تشغيله تلقائيًا</string>
+
+    <string name="activity_detail_subtitle">%1$s · %2$s</string>
+    <string name="activity_detail_open_chat">فتح المحادثة</string>
+    <string name="activity_detail_in_chat">في «%1$s»</string>
+    <string name="activity_detail_arguments">المعطيات</string>
+    <string name="activity_detail_error">الخطأ</string>
+    <string name="activity_detail_result">النتيجة</string>
+    <string name="activity_detail_empty">(فارغ)</string>
+
+    <!-- Activity: chats a run belongs to -->
+    <string name="activity_deleted_chat">محادثة محذوفة</string>
+    <string name="activity_helper_chat">مساعد فرعي %1$s · %2$s</string>
+    <string name="activity_helper_chat_untyped">مساعد فرعي · %1$s</string>
+    <string name="activity_decision_proposed">مقترح</string>
+</resources>

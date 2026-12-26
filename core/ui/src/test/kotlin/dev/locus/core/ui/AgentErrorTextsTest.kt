@@ -22,6 +22,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import dev.locus.core.model.withAsciiDigits
 
 /**
  * core/agent's errors (skill import, MCP and ChatGPT sign-in, the email setting) say in English exactly what the
@@ -40,7 +41,7 @@ class AgentErrorTextsTest {
 
     private val english = resources(Locale.US)
     private val spanish = resources(Locale.forLanguageTag("es"))
-    private val translations = listOf(spanish, resources(Locale.forLanguageTag("pt-BR")), resources(Locale.forLanguageTag("zh-Hans-CN")))
+    private val translations = listOf(spanish, resources(Locale.forLanguageTag("pt-BR")), resources(Locale.forLanguageTag("zh-Hans-CN")), resources(Locale.forLanguageTag("ar")))
     private val placeholder = Regex("""%(\d+)\$([sd])""")
 
     /** Each phrase with values for its placeholders: words for `%s`, numbers for `%d`. */
@@ -60,7 +61,7 @@ class AgentErrorTextsTest {
         for (r in translations) {
             texts.forEach { text ->
                 val said = text.asString(r)
-                text.args.forEach { v -> assertTrue(v.toString() in said, "${text.phrase} lost $v: $said") }
+                text.args.forEach { v -> assertTrue(v.toString() in said.withAsciiDigits(), "${text.phrase} lost $v: $said") }
                 if (text.args.isNotEmpty() || text.phrase.english.any { it.isLetter() }) assertNotEquals(text.english, said, "${text.phrase} isn't translated")
             }
         }

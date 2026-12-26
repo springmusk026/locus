@@ -46,7 +46,7 @@ core/screenshot      Screenshot-test harness: Roborazzi renders and the render g
 bench                Agent benchmark: tasks, graders and the trial runner (docs/benchmarks/README.md)
 ```
 
-Each module keeps its own UI text in `src/main/res/values/strings.xml`, with Spanish, Portuguese (Brazil) and Simplified Chinese beside it in `values-es`, `values-pt` and `values-b+zh+Hans`; text the model reads (tool specs, prompts, results) stays English in the core modules so the prompt cache doesn't depend on the app's language ([localization](design/localization.md)).
+Each module keeps its own UI text in `src/main/res/values/strings.xml`, with Spanish, Portuguese (Brazil), Simplified Chinese and Arabic beside it in `values-es`, `values-pt`, `values-b+zh+Hans` and `values-ar`; text the model reads (tool specs, prompts, results) stays English in the core modules so the prompt cache doesn't depend on the app's language ([localization](design/localization.md)).
 
 ## The agent loop (`core/agent/AgentLoop.kt`)
 

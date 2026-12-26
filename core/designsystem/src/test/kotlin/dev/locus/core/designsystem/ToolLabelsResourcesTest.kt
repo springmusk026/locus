@@ -8,6 +8,7 @@ import dev.locus.core.model.ToolLabelText
 import dev.locus.core.model.ToolPhrase
 import dev.locus.core.model.toolActivity
 import dev.locus.core.model.toolLabel
+import dev.locus.core.model.withAsciiDigits
 import java.util.Locale
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -72,12 +73,12 @@ class ToolLabelsResourcesTest {
 
     @Test
     fun translatedInEveryLanguage() {
-        for (locale in listOf(Locale.forLanguageTag("es"), Locale.forLanguageTag("pt-BR"), Locale.forLanguageTag("zh-Hans-CN"))) {
+        for (locale in listOf(Locale.forLanguageTag("es"), Locale.forLanguageTag("pt-BR"), Locale.forLanguageTag("zh-Hans-CN"), Locale.forLanguageTag("ar"))) {
             val r = resources(locale)
             assertNotEquals(toolLabel("web_search", """{"query":"kotlin"}"""), localizedToolLabel(r, "web_search", """{"query":"kotlin"}"""), locale.toString())
             assertNotEquals(toolActivity("web_search"), localizedToolActivity(r, "web_search"), locale.toString())
             // Every phrase keeps its values.
-            phrases(3).forEach { p -> p.args.forEach { v -> assert(v.toString() in p.asString(r)) { "${p.phrase} in $locale lost $v" } } }
+            phrases(3).forEach { p -> p.args.forEach { v -> assert(v.toString() in p.asString(r).withAsciiDigits()) { "${p.phrase} in $locale lost $v" } } }
         }
     }
 }

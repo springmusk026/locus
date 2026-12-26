@@ -139,7 +139,7 @@ fun AccentTileStack(tiles: List<Pair<Accent, ImageVector>>, modifier: Modifier =
 fun RunDots(results: List<Tone>, modifier: Modifier = Modifier, max: Int = 8) {
     Row(modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(Spacing.xxs), verticalAlignment = Alignment.CenterVertically) {
         val hidden = results.size - max
-        if (hidden > 0) SupportingText("+$hidden", style = LocusType.mono)
+        if (hidden > 0) SupportingText("+$hidden", style = LocusType.path)
         val shown = results.takeLast(max)
         shown.forEachIndexed { i, tone ->
             val earlier = i < shown.lastIndex

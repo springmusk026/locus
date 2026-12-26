@@ -32,6 +32,7 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.asString
+import dev.locus.core.designsystem.directedBy
 import dev.locus.core.ui.descriptionText
 import dev.locus.core.ui.displayName
 
@@ -183,7 +184,7 @@ private fun ConnectorRow(
     ) {
         if (pending.isNotEmpty()) ToolChangesBanner(pending, onReview = { ui.reviewingTools = c.id })
         partList?.let { PartToolListBanner(it) }
-        Text(c.descriptionText(LocalResources.current), style = LocusType.rowSupporting)
+        c.descriptionText(LocalResources.current).let { Text(it, style = LocusType.rowSupporting.directedBy(it)) }
         SupportingText(stringResource(R.string.library_connectors_only_talks_to, c.host))
         c.operations.forEach { op ->
             Text(
