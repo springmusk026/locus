@@ -103,6 +103,42 @@ class MemoryChangesFailTest {
     }
 
     @Test
+    fun `Tidy up that fails at the second change counts both once it's done`() = hosted {
+        val g = graph()
+        val vm = g.ticked()
+        val second = (vm.state.value as TidyUiState.Review).proposals[1]
+        // Unreadable: a folder where the second note was.
+        val note = File(g.memory(), "${second.sources.single().topic.name}.md")
+        val text = note.readText()
+        assertTrue(note.delete() && File(note, "in-the-way").mkdirs())
+        vm.apply()
+        val failed = vm.state.first { it is TidyUiState.Review && it.saveFailed } as TidyUiState.Review
+        assertEquals(listOf(second), failed.proposals)
+        assertEquals(setOf(second.id), failed.accepted)
+        assertTrue(note.deleteRecursively())
+        note.writeText(text)
+        vm.apply()
+        assertEquals(MemoryTidy.Applied(2, emptyList()), vm.applied.first { it != null })
+        assertTrue(g.home.memoryTopics().isEmpty())
+    }
+
+    @Test
+    fun `Suggest that fails after the note's file was written saves it whole on the next try`() = hosted {
+        val g = graph()
+        val vm = g.suggested()
+        val index = File(g.memory(), "MEMORY.md").also { it.delete() }
+        assertTrue(File(index, "in-the-way").mkdirs())
+        vm.apply()
+        vm.state.first { it is SuggestUiState.Review && it.review.saveFailed }
+        assertTrue(index.deleteRecursively())
+        vm.apply()
+        assertEquals(MemoryTidy.Applied(1, emptyList()), vm.applied.first { it != null })
+        val saved = g.home.memoryTopics().single()
+        assertEquals("Moving to Lisbon", saved.summary)
+        assertTrue(saved.provenance!!.tainted)
+    }
+
+    @Test
     fun `closing Tidy up while it applies still says what was applied`() = hosted {
         val g = graph()
         val vm = g.ticked()

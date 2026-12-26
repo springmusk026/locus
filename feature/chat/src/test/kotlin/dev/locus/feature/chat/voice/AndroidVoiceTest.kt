@@ -23,6 +23,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowSpeechRecognizer
 import org.robolectric.shadows.ShadowTextToSpeech
 import kotlin.test.assertEquals
@@ -130,7 +132,73 @@ class AndroidVoiceTest {
         assertEquals("hello", assertIs<VoicePhase.Listening>(s.phase.value).partial)
     }
 
-    // ---- a voice that failed to start
+    @Test
+    fun `with only an on-device recognizer a language it doesn't have is left out next`() {
+        shadowOf(context.packageManager).removeService(ComponentName(context, "Recognizer"))
+        assertFalse(SpeechRecognizer.isRecognitionAvailable(context))
+        ears.language = "es-ES"
+        val s = session()
+        s.start()
+        idle()
+        assertEquals("es-ES", asked)
+        fail(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+        assertEquals(null, asked)
+        assertIs<VoicePhase.Listening>(s.phase.value)
+        assertTrue(ears.engine.value.onDevice)
+    }
+
+    @Test
+    fun `its own voice written in the other Chinese script isn't the user`() {
+        assertFalse(BargeIn.interruptsUnspaced("這個問題現在已經解決了", "这个问题现在已经解决了"))
+        assertFalse(BargeIn.interruptsUnspaced("这个问题现在已经解决了", "這個問題現在已經解決了"))
+        assertTrue(BargeIn.interruptsUnspaced("請問明天天氣怎麼樣", "这个问题现在已经解决了"))
+    }
+
+    // ---- a voice that failed to start, or stopped working
+
+    /** An engine whose process has ended while [dead]: it takes nothing and calls nobody. */
+    @Implements(TextToSpeech::class)
+    class EndingEngine : ShadowTextToSpeech() {
+        @Implementation
+        override fun speak(text: CharSequence?, queueMode: Int, params: Bundle?, utteranceId: String?): Int =
+            if (dead) TextToSpeech.ERROR else super.speak(text, queueMode, params, utteranceId)
+
+        companion object {
+            var dead = false
+        }
+    }
+
+    @Test
+    @Config(shadows = [EndingEngine::class])
+    fun `an engine whose process ended is replaced once, and the text said again`() {
+        EndingEngine.dead = false
+        anEngine()
+        val s = session(VoiceSettings(interruptByVoice = false))
+        s.onAgent(VoiceAgentView(questionId = "q1", question = "Which one?"))
+        s.start()
+        engineAnswers(TextToSpeech.SUCCESS)
+        val first = ShadowTextToSpeech.getLastTextToSpeechInstance()
+        assertEquals("Which one?", shadowOf(first).lastSpokenText)
+
+        EndingEngine.dead = true
+        s.needsScreen("")
+        s.onAgent(VoiceAgentView(questionId = "q2", question = "And now?"))
+        s.tap()
+        val second = ShadowTextToSpeech.getLastTextToSpeechInstance()
+        assertNotSame(first, second)
+        assertIs<VoicePhase.Speaking>(s.phase.value)
+        EndingEngine.dead = false
+        engineAnswers(TextToSpeech.SUCCESS)
+        assertEquals("And now?", shadowOf(second).lastSpokenText)
+
+        // The new one doesn't take it either: said on screen, not silence.
+        EndingEngine.dead = true
+        s.needsScreen("")
+        s.onAgent(VoiceAgentView(questionId = "q3", question = "Still there?"))
+        s.tap()
+        engineAnswers(TextToSpeech.SUCCESS)
+        assertEquals(VoicePhase.Failed(words.couldNotSpeak), s.phase.value)
+    }
 
     @Test
     fun `a speech engine that failed to start is made again for the next text`() {

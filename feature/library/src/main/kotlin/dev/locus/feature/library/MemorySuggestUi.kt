@@ -135,6 +135,9 @@ class MemorySuggestViewModel @Inject constructor(private val suggest: MemorySugg
         }
     }
 
+    /** The sheet opened by itself in this visit to Library: the tab that opened it forgets that when another one is shown. */
+    internal var openedItself = false
+
     /** Another scope: the estimate is worked out again. */
     fun choose(scope: SuggestScope) {
         val choosing = _state.value as? SuggestUiState.Choosing ?: return
@@ -197,12 +200,13 @@ class MemorySuggestViewModel @Inject constructor(private val suggest: MemorySugg
         val applying = s.copy(review = s.review.copy(applying = true, saveFailed = false))
         _state.value = applying
         viewModelScope.launch {
-            val result = orElse({ null }) { suggest.apply(accepted) }
+            var failure: Exception? = null
+            val result = orElse({ failure = it; null }) { applying.review.earlier + suggest.apply(accepted) }
             _applied.value = result
             // As Tidy up's: a sheet opened meanwhile stays, and a failure is shown again.
             val shown = _state.value
             _state.value = when {
-                result == null && (shown == applying || shown == SuggestUiState.Closed) -> applying.copy(review = applying.review.failedToSave())
+                result == null && (shown == applying || shown == SuggestUiState.Closed) -> applying.copy(review = applying.review.failedToSave(failure))
                 shown == applying -> SuggestUiState.Closed
                 else -> shown
             }
@@ -239,7 +243,8 @@ internal fun MemorySuggestResults(openNow: Boolean = false, viewModel: MemorySug
     LaunchedEffect(openNow, availability, total) {
         if (openNow && !opened && availability == TidyAvailability.READY && total > 0) {
             opened = true
-            viewModel.open()
+            if (!viewModel.openedItself) viewModel.open()
+            viewModel.openedItself = true
         }
     }
     if (state != SuggestUiState.Closed) {
@@ -327,6 +332,7 @@ internal fun MemorySuggestSheet(
         action = action,
         actionEnabled = enabled,
         onAction = onAction,
+        problem = review?.problem(),
     ) {
         when (state) {
             SuggestUiState.Closed -> Unit

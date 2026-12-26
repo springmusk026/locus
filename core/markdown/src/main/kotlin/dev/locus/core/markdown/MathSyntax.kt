@@ -49,7 +49,8 @@ private const val MAX_DISPLAY_LENGTH = 8_000
  * right before it and no digit right after it. Beyond Pandoc, the opening `$` must not follow a letter
  * or digit ("US$5", "Ca$h"), and the first unescaped `$` after an opener must be its closer; if it
  * can't be, the opener is plain text. So "$5 and $10" and "$5-$10" stay text. Chinese and Japanese put no
- * space before a formula, so their letters may stand before the opener ([inlineDollarEnd]).
+ * space before a formula, and Arabic joins "and" to it, so their letters may stand before the opener; what
+ * two prices or names enclose there is no formula ([isBetweenDollars]).
  *
  * A text may hold private-use characters of its own (icons of a terminal font): the placeholders are taken
  * from a stretch of the private use area it doesn't use ([freeBase]).
@@ -212,8 +213,7 @@ internal fun inlineDollarEnd(text: String, open: Int, to: Int): Int {
     if (open + 1 >= to) return -1
     val after = text[open + 1]
     if (after.isWhitespace() || after == '$') return -1
-    val unspaced = open > 0 && isUnspacedLetter(text[open - 1])
-    if (open > 0 && !unspaced && text[open - 1].isLetterOrDigit()) return -1
+    if (open > 0 && text[open - 1].isLetterOrDigit() && !isJoiningLetter(text[open - 1])) return -1
     var j = open + 1
     while (j < to && j - open <= MAX_INLINE_LENGTH) {
         val c = text[j]
@@ -223,10 +223,8 @@ internal fun inlineDollarEnd(text: String, open: Int, to: Int): Int {
             c == '$' -> {
                 val before = text[j - 1]
                 val next = if (j + 1 < to) text[j + 1] else ' '
-                // "变量$PATH和$HOME": two names in unspaced text, not one formula between them.
-                val anotherName = (unspaced || isUnspacedLetter(before)) && next.isLetter() && !isUnspacedLetter(next)
                 val closes = !before.isWhitespace() && !next.isDigit() && next != '$'
-                return if (closes && !anotherName) j else -1
+                return if (closes && !isBetweenDollars(text, open, j, next)) j else -1
             }
             else -> j++
         }
@@ -234,9 +232,52 @@ internal fun inlineDollarEnd(text: String, open: Int, to: Int): Int {
     return -1
 }
 
-/** Han and kana: written without spaces between words, so a formula may follow one directly. "ー" belongs to both kana. */
-private fun isUnspacedLetter(c: Char): Boolean = c == 'ー' || c == 'ｰ' || when (Character.UnicodeScript.of(c.code)) {
+/**
+ * Whether the text between the `$` at [open] and the one at [close] (before [next]) lies between two prices or names in
+ * Chinese, Japanese or Arabic text, rather than being a formula: "$5（原价$", "$PATH和$HOME", "$5,$" while the rest is
+ * still being written. A unit may follow a formula: "$5$cm".
+ */
+private fun isBetweenDollars(text: String, open: Int, close: Int, next: Char): Boolean {
+    val content = text.substring(open + 1, close)
+    val last = content.last()
+    val joined = open > 0 && isJoiningLetter(text[open - 1])
+    val nameNext = next == '_' || next == '{' || (next.isLetter() && !isJoiningLetter(next))
+    return when {
+        // The words between the two, not a formula's end; a formula may be a word itself ("$速度$").
+        isJoiningLetter(last) || last in JOINING_PUNCTUATION -> (joined || nameNext) && !content.all(::isJoiningLetter)
+        !joined -> false
+        last in SEPARATORS || PRICE_RANGE.matches(content) -> true
+        else -> nameNext && !maybeWithUnit(content)
+    }
+}
+
+/** Whether [content], with a letter right after it, may be a formula and its unit ("$5$cm") rather than a name and another ("$HOME$PATH"). */
+private fun maybeWithUnit(content: String): Boolean =
+    !NAME.matches(content) && (content.last().isLetterOrDigit() || content.last() in FORMULA_ENDS)
+
+/** Punctuation of the scripts of [isJoiningLetter]. */
+private const val JOINING_PUNCTUATION = "，。、；：！？（）「」『』《》【】“”…،؛؟"
+
+/** What stands between two prices or names, and doesn't end a formula. */
+private const val SEPARATORS = ",;:/"
+
+/** What ends a formula, besides a letter or a digit. */
+private const val FORMULA_ENDS = ")]}|'!%°"
+
+/** A price and the dash of a range: "$5-$10". */
+private val PRICE_RANGE = Regex("[\\d.,]*\\d\\s*[-–~]")
+
+/** A variable's name in code; one or two letters are more likely a formula. */
+private val NAME = Regex("[A-Za-z_][A-Za-z0-9_]{2,}")
+
+/**
+ * Letters a formula may follow directly: Han and kana, written without spaces ("ー" belongs to both kana), and Arabic,
+ * which writes "and" (و) as part of the next word.
+ */
+private fun isJoiningLetter(c: Char): Boolean = c == 'ー' || c == 'ｰ' || when (Character.UnicodeScript.of(c.code)) {
     Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA, Character.UnicodeScript.BOPOMOFO -> true
+    // Not Arabic digits: "٥$" is a price.
+    Character.UnicodeScript.ARABIC -> c.isLetter()
     else -> false
 }
 

@@ -1409,12 +1409,15 @@ class MemoryStore internal constructor(
     private fun noteFingerprint(summary: String, content: String): String =
         java.security.MessageDigest.getInstance("SHA-256").digest("$summary\n$content".toByteArray()).joinToString("") { "%02x".format(it) }
 
+    /** Removes a topic with its index line and provenance; false when there was nothing of it, not even those after a forget that failed. */
     fun forgetMemory(topic: String): Boolean = atomically {
         val file = memoryFile(topic)
-        if (!file.exists()) return@atomically false
         val key = file.nameWithoutExtension
-        archive(file, archiveKind)
-        file.delete()
+        if (!file.exists() && key !in indexEntries() && key !in provenance()) return@atomically false
+        if (file.exists()) {
+            archive(file, archiveKind)
+            file.delete()
+        }
         writeIndex(indexEntries() - key)
         recordProvenance(key, null)
         searchIndex?.remove(key)

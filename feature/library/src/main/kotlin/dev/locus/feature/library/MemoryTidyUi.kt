@@ -65,7 +65,8 @@ sealed interface TidyUiState {
     /**
      * The proposals to review, none accepted until the user ticks them. [read] notes were sent, [leftOut]
      * weren't (too much at once), and [dropped] items of the answer matched no note. [applying] while saving;
-     * [saveFailed] when that failed, maybe part way: the ticks stay, for another try.
+     * [saveFailed] when that failed, maybe part way: what is left stays ticked for another try, and what was
+     * [earlier] applied or skipped is counted with it.
      */
     data class Review(
         val proposals: List<MemoryTidy.Proposal>,
@@ -75,6 +76,7 @@ sealed interface TidyUiState {
         val dropped: Int = 0,
         val applying: Boolean = false,
         val saveFailed: Boolean = false,
+        val earlier: MemoryTidy.Applied = MemoryTidy.Applied(0, emptyList()),
     ) : TidyUiState
 
     data class Failed(val reason: TidyFailure) : TidyUiState
@@ -90,8 +92,23 @@ internal suspend fun <T> orElse(failed: (Exception) -> T, block: suspend () -> T
     failed(e)
 }
 
-/** The review after saving failed, for another try. */
-internal fun TidyUiState.Review.failedToSave() = copy(applying = false, saveFailed = true)
+/** The review after saving failed with [error], for another try: what was done before that is no longer in it. */
+internal fun TidyUiState.Review.failedToSave(error: Exception?): TidyUiState.Review {
+    val stopped = error as? MemoryTidy.Interrupted
+    val done = stopped?.done.orEmpty()
+    return copy(
+        proposals = proposals.filter { it.id !in done },
+        accepted = accepted - done,
+        applying = false,
+        saveFailed = true,
+        earlier = if (stopped == null) earlier else earlier + stopped.soFar,
+    )
+}
+
+/** Why the sheet's action didn't work, for [LocusSheet]'s problem line. */
+@Composable
+internal fun TidyUiState.Review.problem(): String? =
+    if (saveFailed) "${stringResource(R.string.library_tidy_save_failed_title)}\n${stringResource(R.string.library_tidy_save_failed_body)}" else null
 
 /**
  * Library → Memory → Tidy up. Runs only when the user taps it; closing the sheet cancels a request still
@@ -157,12 +174,13 @@ class MemoryTidyViewModel @Inject constructor(private val tidy: MemoryTidyReposi
         val applying = review.copy(applying = true, saveFailed = false)
         _state.value = applying
         viewModelScope.launch {
-            val result = orElse({ null }) { tidy.apply(accepted) }
+            var failure: Exception? = null
+            val result = orElse({ failure = it; null }) { applying.earlier + tidy.apply(accepted) }
             _applied.value = result
             // The sheet may have been closed meanwhile, and another run begun: that one stays. A failure is shown again.
             val shown = _state.value
             _state.value = when {
-                result == null && (shown == applying || shown == TidyUiState.Closed) -> applying.failedToSave()
+                result == null && (shown == applying || shown == TidyUiState.Closed) -> applying.failedToSave(failure)
                 shown == applying -> TidyUiState.Closed
                 else -> shown
             }
@@ -264,6 +282,7 @@ internal fun MemoryTidySheet(
         },
         actionEnabled = count > 0 && review?.applying != true,
         onAction = onApply,
+        problem = review?.problem(),
     ) {
         when (state) {
             TidyUiState.Closed -> Unit
@@ -301,12 +320,6 @@ internal fun TidyReview(
             SupportingText(emptyBody)
         }
     } else {
-        if (review.saveFailed) {
-            Banner(
-                stringResource(R.string.library_tidy_save_failed_body), Tone.Critical, Modifier.padding(bottom = Spacing.sm),
-                title = stringResource(R.string.library_tidy_save_failed_title),
-            )
-        }
         SectionNote(note)
         // Project names are said only when there is more than one memory (a new note always goes to general memory).
         val memories = review.proposals.map { it.sources.firstOrNull()?.projectId }

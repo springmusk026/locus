@@ -80,6 +80,41 @@ class MathSyntaxTest {
     }
 
     @Test
+    fun `a unit may follow a formula in Chinese`() {
+        assertEquals(listOf("5", "3"), formulas("边长为\$5\$cm，高为\$3\$cm").map { it.latex })
+        assertEquals(listOf("r", "S"), formulas("半径为\$r\$cm，面积为\$S\$").map { it.latex })
+        assertEquals(listOf("x^2", "e^-", "(a+b)"), formulas("设\$x^2\$m，\$e^-\$和\$(a+b)\$kg").map { it.latex })
+        assertEquals(listOf("x=速度"), formulas("设 \$x=速度\$，则").map { it.latex })
+    }
+
+    @Test
+    fun `what stands between two prices or names in unspaced text is no formula`() {
+        for (text in listOf(
+            "PHP中的\$_GET和\$_POST变量", "使用\${name}和\${age}拼接", "用\$(date)和\$(pwd)", "变量 \$_GET和\$_POST",
+            "变量\$PATH：\$HOME", "变量\$PATH,\$HOME", "变量\$PATH.\$HOME", "变量\$HOME\$PATH",
+            "苹果\$5（原价\$）", "苹果\$5(原价\$)", "| 价格\$5 | 价格\$ |", "苹果\$5（原价\$），其中",
+            // A reply that is still being written.
+            "价格是\$5，另一个是\$", "价格\$5和\$", "价格\$5，\$", "价格\$5,\$", "价格\$5/\$", "从\$5-\$", "从\$1,000 - \$",
+        )) {
+            assertEquals(emptyList(), formulas(text), text)
+            assertEquals(text, prepareMath(text).markdown)
+        }
+    }
+
+    @Test
+    fun `a formula may follow an Arabic letter, prices and names stay text`() {
+        assertEquals(listOf("a", "b"), formulas("حيث \$a\$ و\$b\$ عددان").map { it.latex })
+        assertEquals(listOf("x^2"), formulas("قيمة\$x^2\$، ثم").map { it.latex })
+        for (text in listOf(
+            "السعر \$5 و\$10", "بسعر\$5 أو\$6", "بسعر\$5 أو\$", "بسعر\$5، و\$", "بسعر\$5،\$", "المتغير\$PATH و\$HOME", "المتغيرات و\$PATH و\$HOME",
+            "٥\$x\$",
+        )) {
+            assertEquals(emptyList(), formulas(text), text)
+            assertEquals(text, prepareMath(text).markdown)
+        }
+    }
+
+    @Test
     fun `parenthesis delimiters`() {
         val prepared = prepareMath("""where \(a_1 * b_2\) holds""")
         assertEquals(listOf("a_1 * b_2"), prepared.formulas.map { it.latex })

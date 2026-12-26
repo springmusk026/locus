@@ -98,7 +98,11 @@ internal class ReadAloud(
                 return@launch fail(id, context.getString(R.string.chat_readaloud_no_voice, name))
             }
             engine.setSpeechRate(rate)
-            SpeechOut.say(engine, text, words.secret, "locus-$id") { lastUtterance = it }
+            if (!SpeechOut.say(engine, text, words.secret, "locus-$id") { lastUtterance = it }) {
+                // The engine's process ended: the next tap starts a new one.
+                shutdown()
+                report(context.getString(R.string.chat_readaloud_failed))
+            }
         }
     }
 

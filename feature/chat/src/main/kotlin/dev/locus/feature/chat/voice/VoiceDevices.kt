@@ -41,9 +41,12 @@ internal class VoiceDevices(
     var bargeListening = false
     var listenStartedAt = 0L
 
-    /** The recognizer was busy when it was to listen for barge-in: it is asked once more then. */
-    private var bargeRetryAt: Long? = null
+    /** The recognizer was busy: it is asked once more then ([tick]). */
+    private var retryAt: Long? = null
     private var bargeRetried = false
+
+    /** How the microphone was last opened ([VoiceEars.listen]). */
+    private var micPatient = false
 
     /** Whether Locus is the app in front ([VoiceSession.inFront]); before the first call, it is. */
     var front = true
@@ -58,7 +61,7 @@ internal class VoiceDevices(
     fun silence() {
         ears.cancel()
         bargeListening = false
-        bargeRetryAt = null
+        retryAt = null
         if (speaking != null) mouth.stop()
         speaking = null
         afterSpeech = {}
@@ -76,8 +79,11 @@ internal class VoiceDevices(
         reopenMic(patient)
     }
 
-    /** One more recognition session, the phase left as it is. [patient]: [VoiceEars.listen]. */
-    fun reopenMic(patient: Boolean) {
+    /** One more recognition session, the phase left as it is. [patient]: [VoiceEars.listen]. [later]: after a moment, as the recognizer was busy. */
+    fun reopenMic(patient: Boolean = micPatient, later: Boolean = false) {
+        micPatient = patient
+        retryAt = if (later) now() + BUSY_RETRY_MS else null
+        if (later) return
         levelState.value = 0f
         listenStartedAt = now()
         ears.listen(patient)
@@ -111,7 +117,7 @@ internal class VoiceDevices(
 
     /** The recognizer works (it heard something, or silence): a busy one later is tried once again. */
     fun bargeAnswered() {
-        bargeRetryAt = null
+        retryAt = null
         bargeRetried = false
     }
 
@@ -122,21 +128,24 @@ internal class VoiceDevices(
     fun bargeBusy() {
         if (bargeRetried) return
         bargeRetried = true
-        bargeRetryAt = now() + BUSY_RETRY_MS
+        retryAt = now() + BUSY_RETRY_MS
     }
 
     fun tick() {
-        val due = bargeRetryAt?.let { now() >= it } ?: false
+        val due = retryAt?.let { now() >= it } ?: false
         if (!due) return
-        bargeRetryAt = null
-        if (speaking != null && settings().interruptByVoice) listenDuringSpeech()
+        retryAt = null
+        when {
+            phaseNow is VoicePhase.Listening -> reopenMic()
+            speaking != null && settings().interruptByVoice -> listenDuringSpeech()
+        }
     }
 
     /** The voice finished saying utterance [id]. */
     fun spoken(id: Int) {
         if (id != speechId || speaking == null) return
         speaking = null
-        bargeRetryAt = null
+        retryAt = null
         if (bargeListening) {
             bargeListening = false
             ears.cancel()

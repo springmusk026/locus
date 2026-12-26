@@ -36,7 +36,7 @@ internal class SystemEars(private val context: Context, private val words: Voice
 
     private var recognizer: SpeechRecognizer? = null
     private var onDevice = false
-    private val route = EarsRoute(::onDeviceAvailable)
+    private val route = EarsRoute(::onDeviceAvailable, systemAvailable = { SpeechRecognizer.isRecognitionAvailable(context) })
     private var active = false
 
     /** This session is asked to sit through pauses ([VoiceEars.listen]). */
@@ -239,6 +239,9 @@ internal class SystemMouth(
     private var tts: TextToSpeech? = null
     private var ready = false
     private var pending: Pair<String, Int>? = null
+
+    /** The utterance an engine that stopped working was replaced for: once each. */
+    private var replacedFor: Int? = null
     var rate: Float = 1f
 
     /** The last chunk of each utterance, by the id voice mode gave it. */
@@ -302,7 +305,20 @@ internal class SystemMouth(
         engine.setSpeechRate(rate)
         lastChunk.clear()
         // The only way to the engine: cleaned whole, then cut and queued (SpeechOut).
-        SpeechOut.say(engine, text, words.speech.secret, "voice-$id") { last -> lastChunk[last] = id }
+        val taken = SpeechOut.say(engine, text, words.speech.secret, "voice-$id") { last -> lastChunk[last] = id }
+        if (!taken) replace(text, id)
+    }
+
+    /** The engine's process ended or was updated, and it says nothing more: a new one says [text], once. */
+    private fun replace(text: String, id: Int) {
+        shutdown()
+        if (replacedFor == id) {
+            session()?.speakFailed(id, words.couldNotSpeak)
+            return
+        }
+        replacedFor = id
+        pending = text to id
+        create()
     }
 
     private val progress = object : UtteranceProgressListener() {

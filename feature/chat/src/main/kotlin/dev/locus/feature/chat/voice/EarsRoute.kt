@@ -11,7 +11,12 @@ import java.util.Locale
  * them has the language asked for, the same three again with no language, as if none had been asked for. Each step is
  * taken once, so it always ends.
  */
-internal class EarsRoute(private val onDeviceAvailable: () -> Boolean, private val sdk: Int = Build.VERSION.SDK_INT) {
+internal class EarsRoute(
+    private val onDeviceAvailable: () -> Boolean,
+    /** Whether the phone has a recognizer besides the on-device one; without it, its steps are left out. */
+    private val systemAvailable: () -> Boolean = { true },
+    private val sdk: Int = Build.VERSION.SDK_INT,
+) {
     private var asked: String? = null
 
     /** The language tag to ask for; null leaves it to the recognizer. */
@@ -46,7 +51,7 @@ internal class EarsRoute(private val onDeviceAvailable: () -> Boolean, private v
         // The language errors came with Android 12; before that a recognizer can only refuse to start.
         val refused = sdk < Build.VERSION_CODES.S && !ready && error in startErrors
         when {
-            onDevice && noLanguage -> fellBack = true
+            onDevice && noLanguage && systemAvailable() -> fellBack = true
             !onDevice && preferOffline && (noLanguage || error in networkErrors) -> preferOffline = false
             language != null && (noLanguage || refused) -> startOver(null)
             else -> return false

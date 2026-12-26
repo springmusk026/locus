@@ -53,6 +53,16 @@ class EarsRouteTest {
     }
 
     @Test
+    fun `without a system recognizer the on-device one is asked without the language next`() {
+        val route = EarsRoute({ true }, systemAvailable = { false }).apply { ask("es-ES") }
+        assertTrue(route.next(unavailable, onDevice = true, ready = false))
+        assertTrue(route.onDevice)
+        assertNull(route.language)
+        assertTrue(route.languageRefused)
+        assertFalse(route.next(unavailable, onDevice = true, ready = false))
+    }
+
+    @Test
     fun `other errors don't give the language up`() {
         val route = EarsRoute({ false }).apply { ask("es-ES") }
         for (error in listOf(SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_CLIENT, SpeechRecognizer.ERROR_RECOGNIZER_BUSY)) {

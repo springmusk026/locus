@@ -80,6 +80,43 @@ class VoiceUnspacedTest {
     }
 
     @Test
+    fun `a number the recognizer writes another way isn't new`() {
+        for ((saying, echo) in listOf(
+            "会议在3月15日下午2点30分开始。" to "会议在三月十五日下午两点三十分开始",
+            "会议在3月15日14:30开始。" to "会议在三月十五日十四点三十分开始",
+            "今天最高二十度，最低十度。" to "今天最高20度最低10度",
+            "今天最高25度。" to "今天最高二十五度",
+            "完成了百分之三十五，还剩3.5天" to "完成了35%还剩三点五天",
+            "日期是2026-03-15" to "日期是二零二六年三月十五日",
+        )) {
+            assertFalse(BargeIn.interruptsUnspaced(echo, saying), echo)
+            val s = saying(saying)
+            s.heardPartial(echo)
+            assertIs<VoicePhase.Speaking>(s.phase.value, echo)
+        }
+        // Someone else's words with a number in them still count.
+        assertTrue(BargeIn.interruptsUnspaced("改成下周三下午5点吧", "会议在3月15日开始"))
+        assertTrue(BargeIn.interruptsUnspaced("what about 20 people", "今天二十度"))
+        assertTrue(BargeIn.interruptsUnspaced("20 30", "It is sunny today"))
+    }
+
+    @Test
+    fun `over a question both rules must hold, so its own voice isn't the answer`() {
+        val s = session()
+        s.onAgent(VoiceAgentView(running = true, questionId = "q1", question = "您想预订哪一天的会议室？"))
+        s.start()
+        for (heard in listOf("您想预定哪亿天德会易是", "明天下午三点的会议室", "星期五下午可以")) {
+            s.heardPartial(heard)
+            s.heard(heard)
+            assertIs<VoicePhase.Speaking>(s.phase.value, heard)
+        }
+        assertEquals(emptyList(), agent.sent)
+        s.spoken(mouth.last.second)
+        s.heard("星期五下午可以")
+        assertEquals(listOf("星期五下午可以"), agent.sent)
+    }
+
+    @Test
     fun `over an approval's prompt nothing unspaced is taken for an answer`() {
         val s = session()
         s.start()
@@ -89,6 +126,9 @@ class VoiceUnspacedTest {
             s.heard(heard)
             assertIs<VoicePhase.Speaking>(s.phase.value, heard)
         }
+        // A number put into its own words doesn't make them someone else's.
+        val prompt = VoicePhase.Speaking("把第一份报告发给张三。请说允许或拒绝。", SpeechKind.PROMPT)
+        assertFalse(BargeIn.heardOver("请1说2允3许，4或5拒6绝", prompt, stopWords = false, chinese))
         s.spoken(mouth.last.second)
         s.heard("允许")
         assertEquals(chinese.confirmPrompt, mouth.last.first)

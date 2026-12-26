@@ -181,6 +181,20 @@ class MemorySuggestTest {
     }
 
     @Test
+    fun `a suggested note whose saving failed after its file is saved whole by the next try`() {
+        val parsed = MemorySuggest.parse("""[{"chat":"c1","topic":"Home","summary":"Lisbon","content":"The user lives in Lisbon."}]""", listOf(excerpt("c1", 1)), emptySet()) as MemoryTidy.Parsed.Proposals
+        val index = java.io.File(home.globalMemory.dir, "MEMORY.md").also { it.delete() }
+        assertTrue(java.io.File(index, "in-the-way").mkdirs())
+        assertTrue(runCatching { MemoryTidy.apply(parsed.proposals) { home.globalMemory } }.exceptionOrNull() is MemoryTidy.Interrupted)
+        assertTrue(home.globalMemory.hasMemory("home"))
+        assertTrue(index.deleteRecursively())
+        assertEquals(MemoryTidy.Applied(1, emptyList()), MemoryTidy.apply(parsed.proposals) { home.globalMemory })
+        val saved = home.memoryTopics().single()
+        assertEquals("Lisbon", saved.summary)
+        assertEquals(listOf(MemorySuggest.TAINT_SOURCE), saved.provenance?.taintedBy)
+    }
+
+    @Test
     fun `a tidy-up merge keeps a suggested note's outside-content flag`() {
         val batch = listOf(excerpt("c1", 1))
         val parsed = MemorySuggest.parse("""[{"chat":"c1","topic":"Home","content":"The user lives in Lisbon."}]""", batch, emptySet()) as MemoryTidy.Parsed.Proposals
