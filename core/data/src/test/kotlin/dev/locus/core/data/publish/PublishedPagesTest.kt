@@ -14,6 +14,7 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
@@ -181,13 +182,12 @@ class PublishedPagesTest {
         val app = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val waiting = CompletableDeferred<Unit>()
         val service = service(store(), app, CompletableDeferred(Unit), state = { "processing" }, looking = { waiting.complete(Unit); awaitCancellation() })
-        val publishing = app.launch { service.go() }
+        app.launch { service.go() }
         waiting.await()
         // The process goes, and the list is read again.
         val left = store().pages.value.single()
         assertEquals(true to "d1", left.unfinished to left.pending)
-        app.cancel()
-        publishing.join()
+        app.coroutineContext[Job]!!.cancelAndJoin()
 
         val next = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val again = store()

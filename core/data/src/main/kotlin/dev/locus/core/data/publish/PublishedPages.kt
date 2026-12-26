@@ -2,6 +2,7 @@ package dev.locus.core.data.publish
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.integrations.PendingDeploy
 import dev.locus.core.agent.integrations.PublishHost
 import dev.locus.core.agent.integrations.PublishedSite
@@ -182,7 +183,6 @@ class PublishService(
             // As it's listed now: what [checkPending] found since the sheet opened counts.
             val before = existing?.takeIf { it.host == host.id }?.let { old -> store.pages.value.firstOrNull { it.id == old.id } ?: old }
             var page = before
-            var ended = false
             try {
                 val site = withContext(Dispatchers.IO) {
                     publisher.publish(host, folder, page?.site ?: SitePublisher.newSiteName(title), update = page != null, vault = vault()) { made, there ->
@@ -196,11 +196,11 @@ class PublishService(
                         }
                     }
                 }
-                ended = true
                 store.record(site, title, kind, source, page)
-            } finally {
-                // The deploy failed while it was watched: the page is as it was before it.
-                if (!ended) page?.let { store.put(it) }
+            } catch (e: ToolException) {
+                // Also when the host gave up on the deploy while it was watched: the page is as it was before it.
+                page?.let { store.put(it) }
+                throw e
             }
         }.await()
 
