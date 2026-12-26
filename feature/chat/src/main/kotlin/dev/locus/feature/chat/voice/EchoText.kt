@@ -24,7 +24,10 @@ internal object EchoText {
     }
 
     /** [text] in Simplified characters, each number replaced by [NUMBER]. */
-    fun plain(text: String): String = (simplified?.transliterate(text) ?: text).replace(number, NUMBER.toString())
+    fun plain(text: String): String {
+        val oneScript = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) simplified?.transliterate(text) ?: text else text
+        return oneScript.replace(number, NUMBER.toString())
+    }
 
     /** Han and kana. "ー" belongs to both kana, so it has no script of its own. */
     fun unspaced(c: Char): Boolean = c == 'ー' || when (Character.UnicodeScript.of(c.code)) {
