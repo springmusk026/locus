@@ -664,7 +664,7 @@
     <!-- Settings → Network -->
     <string name="settings_network_title">الشبكة</string>
     <string name="settings_network_proxy_section">الخادم الوسيط الافتراضي</string>
-    <string name="settings_network_proxy_address">%1$s %2$s:%3$d</string>
+    <string name="settings_network_proxy_address">%1$s \u2066%2$s:%3$d\u2069</string>
     <string name="settings_network_no_proxy">بدون خادم وسيط</string>
     <string name="settings_network_with_sign_in">مع تسجيل دخول</string>
     <string name="settings_network_no_sign_in">بدون تسجيل دخول</string>
@@ -719,7 +719,7 @@
     <string name="settings_pnet_proxy_default_none">افتراضي (لا يوجد)</string>
     <string name="settings_pnet_proxy_none">بدون خادم وسيط</string>
     <string name="settings_pnet_proxy_custom">مخصّص</string>
-    <string name="settings_pnet_proxy_default_hint">يستخدم الخادم الوسيط الافتراضي، %1$s %2$s:%3$d. يمكن تغييره في</string>
+    <string name="settings_pnet_proxy_default_hint">يستخدم الخادم الوسيط الافتراضي، %1$s \u2066%2$s:%3$d\u2069. يمكن تغييره في</string>
     <string name="settings_pnet_proxy_default_none_hint">لا يوجد خادم وسيط افتراضي، لذا يتصل هذا المزوّد مباشرةً. يمكن ضبطه في</string>
     <string name="settings_pnet_proxy_direct_hint">يتصل مباشرةً، حتى عند ضبط خادم وسيط افتراضي. استخدم هذا للخوادم الموجودة على شبكتك.</string>
     <string name="settings_pnet_certs_section">الشهادات الموثوقة</string>

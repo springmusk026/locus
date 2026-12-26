@@ -6,3 +6,5 @@
 - **Numbers typed in Arabic digits work.** Ports, limits, amounts and times accept ٠١٢ as well as 012. (#974)
 - **Commands, file names and stored times keep 0-9 in every language.** With the phone in Arabic, Linux commands ran in the wrong time zone, because the zone's offset was written in Arabic digits. (#974)
 - **The Install Linux button is in the app's language.** It read "Install Linux" in every language, in setup and in Workspace. (#974)
+- **A question isn't a yes in voice mode.** "Allow this?" asks again instead of allowing, in every language, when the phone's speech recognition writes the question mark. (#974)
+- **Approvals write out invisible characters that change the direction of text**, in every language. (#974)

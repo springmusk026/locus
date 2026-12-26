@@ -71,8 +71,8 @@
     <string name="designsystem_approval_ssh_run">على %1$s: %2$s</string>
     <string name="designsystem_approval_ssh_job_start">بدء مهمة في الخلفية على %1$s: %2$s</string>
     <string name="designsystem_approval_ssh_job_stop">إيقاف المهمة %1$s على %2$s</string>
-    <string name="designsystem_approval_sftp_download">تنزيل %1$s:%2$s إلى %3$s</string>
-    <string name="designsystem_approval_sftp_upload">رفع %1$s إلى %2$s:%3$s</string>
+    <string name="designsystem_approval_sftp_download">تنزيل \u2066%1$s:%2$s\u2069 إلى %3$s</string>
+    <string name="designsystem_approval_sftp_upload">رفع %1$s إلى \u2066%2$s:%3$s\u2069</string>
     <string name="designsystem_approval_browser_open">فتح %1$s</string>
     <string name="designsystem_approval_browser_open_new_tab">فتح %1$s في علامة تبويب جديدة</string>
     <string name="designsystem_approval_browser_click">النقر على %1$s</string>
@@ -99,7 +99,7 @@
     <string name="designsystem_approval_email_reply_subject">رد</string>
     <string name="designsystem_approval_email_invalid_addresses">(قائمة عناوين غير صالحة، ولن تُرسَل)</string>
     <string name="designsystem_approval_github_create_issue">فتح مشكلة «%1$s» في %2$s</string>
-    <string name="designsystem_approval_github_comment">التعليق على %1$s#%2$s</string>
+    <string name="designsystem_approval_github_comment">التعليق على \u2066%1$s#%2$s\u2069</string>
     <string name="designsystem_approval_github_create_pr">فتح طلب سحب «%1$s» في %2$s: من %3$s إلى %4$s</string>
     <string name="designsystem_approval_vercel_deploy_production">نشر %1$s إلى مشروع Vercel %2$s (الإنتاج)</string>
     <string name="designsystem_approval_vercel_deploy_preview">نشر %1$s إلى مشروع Vercel %2$s (معاينة)</string>
@@ -122,8 +122,8 @@
     <string name="designsystem_approval_cloudflare_dns_delete">حذف سجل DNS %1$s من %2$s</string>
     <string name="designsystem_approval_cloudflare_pages_deploy_branch">نشر مشروع Pages %1$s من %2$s</string>
     <string name="designsystem_approval_cloudflare_pages_deploy_production">نشر مشروع Pages %1$s (الإنتاج)</string>
-    <string name="designsystem_approval_cloudflare_publish">نشر %1$s على Cloudflare بالعنوان %2$s.workers.dev</string>
-    <string name="designsystem_approval_cloudflare_publish_spa">نشر %1$s على Cloudflare بالعنوان %2$s.workers.dev (تطبيق من صفحة واحدة)</string>
+    <string name="designsystem_approval_cloudflare_publish">نشر %1$s على Cloudflare بالعنوان \u2066%2$s.workers.dev\u2069</string>
+    <string name="designsystem_approval_cloudflare_publish_spa">نشر %1$s على Cloudflare بالعنوان \u2066%2$s.workers.dev\u2069 (تطبيق من صفحة واحدة)</string>
     <plurals name="designsystem_approval_read_calendar_days">
         <item quantity="zero">قراءة تقويمك للأيام القادمة (%1$d يوم)</item>
         <item quantity="one">قراءة تقويمك ليوم واحد قادم</item>
@@ -381,8 +381,8 @@
     <string name="designsystem_tool_github_pr_present">التحقق من طلب السحب #%1$s في %2$s</string>
     <string name="designsystem_tool_github_create_pr_past">تم فتح طلب سحب «%1$s» في %2$s</string>
     <string name="designsystem_tool_github_create_pr_present">فتح طلب سحب «%1$s» في %2$s</string>
-    <string name="designsystem_tool_github_comment_past">تم التعليق على %1$s#%2$s</string>
-    <string name="designsystem_tool_github_comment_present">التعليق على %1$s#%2$s</string>
+    <string name="designsystem_tool_github_comment_past">تم التعليق على \u2066%1$s#%2$s\u2069</string>
+    <string name="designsystem_tool_github_comment_present">التعليق على \u2066%1$s#%2$s\u2069</string>
     <string name="designsystem_tool_email_reply_past">تم الرد على %1$s</string>
     <string name="designsystem_tool_email_reply_present">الرد على %1$s</string>
     <string name="designsystem_tool_email_send_past">تم إرسال بريد إلى %1$s</string>

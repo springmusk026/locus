@@ -100,6 +100,10 @@ class VoiceWordsTest {
         }
         // A plain yes never confirms, and a word this doesn't know is asked about again.
         for (unclear in listOf("نعم", "سماح", "موافق")) assertEquals(VoiceReply.UNCLEAR, said(unclear, confirming = true), unclear)
+        // Who, a name, or a question: the same letters as a yes, but not one.
+        for (unclear in listOf("من أكد", "من أكد هذا؟", "من أكد ذلك الآن", "من أؤكد", "علي أكد ذلك", "تأكيد؟", "هذا تأكيد؟")) assertEquals(VoiceReply.UNCLEAR, said(unclear, confirming = true), unclear)
+        for (unclear in listOf("من موافق", "من موافق على هذا", "علي موافق", "على موافق", "مسموح؟", "هذا مسموح؟", "أسمح بذلك؟", "allow this?")) assertEquals(VoiceReply.UNCLEAR, said(unclear), unclear)
+        for (yes in listOf("موافق على ذلك", "أوافق على هذا", "موافق عليه", "من فضلك اسمح به")) assertEquals(VoiceReply.ALLOW, said(yes), yes)
         for (unclear in listOf("نعم لا", "ما أوافق", "موافق بدون إرسال", "نعم لكن غدًا", "أجل الأمر", "ماذا سيحذف")) assertEquals(VoiceReply.UNCLEAR, said(unclear), unclear)
         // What the screen says to say is understood.
         val say = resources("ar").getString(dev.locus.feature.chat.R.string.chat_voice_say)

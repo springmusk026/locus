@@ -64,6 +64,7 @@ import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.accentFor
 import dev.locus.core.designsystem.codeSpans
+import dev.locus.core.designsystem.directionShown
 import dev.locus.core.designsystem.localizedApprovalSummary
 
 /**
@@ -238,7 +239,7 @@ private fun ApprovalCommand(command: String, large: Boolean) {
     CodeSurface(Modifier.fillMaxWidth().padding(top = Spacing.xs)) {
         SelectionContainer {
             Text(
-                command.trimEnd(),
+                directionShown(command.trimEnd()),
                 Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
                 style = LocusType.code,
                 maxLines = if (large) Int.MAX_VALUE else COMMAND_LINES,

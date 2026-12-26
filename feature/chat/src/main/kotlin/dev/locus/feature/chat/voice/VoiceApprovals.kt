@@ -64,7 +64,7 @@ internal object VoiceApprovals {
     /**
      * Reads an answer, in English or the app's language ([answers]). While [confirming], only a confirm
      * word ("confirm", "confirmar", "确认") allows; "yes" alone is not enough, so a stray yes can't
-     * approve. Either way nothing else may be said with it ([onlyApproves]). Any negation wins over a yes: "don't allow" denies,
+     * approve. Either way nothing else may be said with it ([onlyApproves]), and a question ("allow this?") approves nothing. Any negation wins over a yes: "don't allow" denies,
      * and "yes no" is unclear rather than either. Chinese has no spaces between words, so there a word counts when it is in
      * what was heard.
      */
@@ -80,7 +80,7 @@ internal object VoiceApprovals {
             // unless it comes with a plain yes word too ("yes no"), which is unclear.
             negated && (yes || confirm) && !negatesAction(words, answers) -> VoiceReply.UNCLEAR
             negated -> VoiceReply.DENY
-            !onlyApproves(joined, answers) -> VoiceReply.UNCLEAR
+            heard.any { it in QUESTION_MARKS } || !onlyApproves(joined, answers) -> VoiceReply.UNCLEAR
             confirming && confirm -> VoiceReply.CONFIRM
             confirming -> VoiceReply.UNCLEAR
             yes || confirm -> VoiceReply.ALLOW
@@ -94,19 +94,25 @@ internal object VoiceApprovals {
      */
     private fun onlyApproves(heard: String, answers: VoiceAnswers): Boolean {
         val known = answers.yes + answers.confirms + ADDS_NOTHING
-        val rest = answers.yesPhrases.fold(" $heard ") { text, phrase -> text.replace(" $phrase ", " ") }
+        val rest = (answers.yesPhrases + PLEASE).fold(" $heard ") { text, phrase -> text.replace(" $phrase ", " ") }
+        val said = rest.split(' ').filter { it.isNotEmpty() }
         // The longest first: a short one may be a part of it.
         val parts = known.filter(::unspaced).sortedByDescending { it.length }
-        return rest.split(' ').filter { it.isNotEmpty() && it !in known }
+        return said.filterIndexed { i, word -> word !in known && !agreesTo(said, i, answers.yes) }
             .all { word -> unspaced(word) && parts.fold(word) { left, part -> left.replace(part, "") }.isEmpty() }
     }
+
+    /** "Please" in Arabic, only as the whole phrase: its first word on its own is "who". */
+    private const val PLEASE = "من فضلك"
+
+    private const val QUESTION_MARKS = "?؟？"
 
     /** What people say around a yes in Locus's languages, as [VoiceAnswers.normalize] writes it. None of these changes an answer. */
     private val ADDS_NOTHING = setOf(
         "i", "it", "that", "this", "please", "and", "just", "now",
         "yo", "lo", "esto", "eso", "por", "favor", "eu", "o", "isso", "isto", "agora", "ahora",
         "我", "请", "吧", "了", "这个", "现在",
-        "انا", "هذا", "هذه", "ذلك", "بذلك", "به", "علي", "عليه", "من", "فضلك", "رجاء", "الان",
+        "انا", "هذا", "هذه", "ذلك", "بذلك", "به", "رجاء", "الان",
     )
 
     /** [word] is one of [set], or, in a language written without spaces, holds one. */
@@ -125,6 +131,15 @@ internal object VoiceApprovals {
 
     private val NOT_LETTERS = Regex("[^\\p{L}']+")
 }
+
+/**
+ * The word at [i] is part of "to that" after a yes ("موافق على ذلك", "موافق عليه"). Elsewhere the same letters are the
+ * name Ali, so they count only there.
+ */
+private fun agreesTo(said: List<String>, i: Int, yes: Set<String>): Boolean =
+    said.getOrNull(i - 1) in yes && (said[i] == "عليه" || said[i] == "علي" && said.getOrNull(i + 1) in THAT)
+
+private val THAT = setOf("ذلك", "هذا", "هذه")
 
 /** Han, kana and Hangul: written without spaces between words. */
 private fun unspaced(word: String): Boolean = word.any { Character.UnicodeScript.of(it.code) in UNSPACED }

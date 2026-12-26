@@ -27,7 +27,7 @@ fun ApprovalLineText.asString(resources: Resources): String {
         when (it) {
             is ApprovalLineText -> it.asString(resources)
             is ApprovalValue -> it.asString(resources.configuration.locales[0])
-            is String -> resources.isolated(it)
+            is String -> directionShown(it).let { v -> if (phrase in CODE_VALUES) resources.leftToRight(v) else resources.isolated(v) }
             else -> it
         }
     }.toTypedArray()
@@ -38,6 +38,17 @@ fun ApprovalLineText.asString(resources: Resources): String {
         else -> resources.getString(id, *values)
     }
 }
+
+/** Lines whose values are paths, commands and addresses: those read left to right, also when they start with an Arabic name. */
+private val CODE_VALUES = setOf(
+    ApprovalPhrase.CREATE_FILE, ApprovalPhrase.OVERWRITE_FILE, ApprovalPhrase.EDIT_FILE, ApprovalPhrase.EDIT_FILE_CHANGES,
+    ApprovalPhrase.MOVE, ApprovalPhrase.COPY, ApprovalPhrase.DELETE_TO_TRASH, ApprovalPhrase.MAKE_FOLDER,
+    ApprovalPhrase.RUN_COMMAND, ApprovalPhrase.START_SERVICE, ApprovalPhrase.GIT_RESTORE_FILE,
+    ApprovalPhrase.SSH_RUN, ApprovalPhrase.SSH_JOB_START, ApprovalPhrase.SFTP_DOWNLOAD, ApprovalPhrase.SFTP_UPLOAD,
+    ApprovalPhrase.BROWSER_OPEN, ApprovalPhrase.BROWSER_OPEN_NEW_TAB, ApprovalPhrase.BROWSER_UPLOAD,
+    ApprovalPhrase.SUPABASE_SQL, ApprovalPhrase.CLOUDFLARE_PUBLISH, ApprovalPhrase.CLOUDFLARE_PUBLISH_SPA,
+    ApprovalPhrase.REASON_CONNECTED_MOVE_OUT, ApprovalPhrase.REASON_CONNECTED_REPLACE, ApprovalPhrase.REASON_CONNECTED_DELETE,
+)
 
 /** The value as [locale] writes it: "10 minutos", "周一、周三" for days. */
 fun ApprovalValue.asString(locale: Locale): String = when (this) {
@@ -72,7 +83,7 @@ private fun lengthInWords(seconds: Int, locale: Locale): String {
 fun localizedApprovalSummary(resources: Resources, summary: String, line: ApprovalLineText?, reasons: List<ApprovalLineText> = emptyList()): String {
     val (head, rest) = if (line != null && summary.startsWith(line.english)) line.asString(resources) to summary.removePrefix(line.english) else null to summary
     // Why it asks: each reason Locus worded as data, where the summary has its English as a line of its own.
-    val lines = rest.split("\n").map { l -> reasons.firstOrNull { it.english == l }?.asString(resources) ?: l }
+    val lines = rest.split("\n").map { l -> reasons.firstOrNull { it.english == l }?.asString(resources) ?: directionShown(l) }
     return (head ?: "") + lines.joinToString("\n")
 }
 
