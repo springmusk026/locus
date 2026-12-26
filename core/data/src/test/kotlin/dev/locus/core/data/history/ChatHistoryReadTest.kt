@@ -2,6 +2,7 @@ package dev.locus.core.data.history
 
 import dev.locus.core.agent.SecretScrubber
 import dev.locus.core.agent.Taint
+import dev.locus.core.agent.Tool
 import dev.locus.core.agent.UntrustedContent
 import dev.locus.core.database.MessageEntity
 import dev.locus.core.model.Message
@@ -161,6 +162,64 @@ class ChatHistoryReadTest {
             val found = chatHistoryTools(g.conversations).first().execute(buildJsonObject { put("query", "kayak") }).content
             assertTrue(clean in found.substringBefore(UntrustedContent.OPEN), found)
             assertTrue(bad in found.substringAfter(UntrustedContent.OPEN).substringBefore(UntrustedContent.CLOSE), found)
+        }
+    }
+
+    /** What the tool shows of chat [id] with [args], after its first line. */
+    private suspend fun Tool.shown(id: String, vararg args: Pair<String, Int>) =
+        execute(buildJsonObject { put("id", id); args.forEach { (name, value) -> put(name, value) } }).content.substringAfter("entries:\n\n")
+
+    @Test
+    fun `the end names the entry it cut, and reading on from there gives the missing text`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val chat = g.conversations.create(null).id
+        val log = (1..300).joinToString(" ") { "line$it" }
+        g.conversations.appendUserMessage(chat, "Look at this")
+        g.conversations.append(Message("a", chat, Role.ASSISTANT, listOf(Part.Text(log)), clock++))
+        g.conversations.append(Message("b", chat, Role.ASSISTANT, listOf(Part.Text("That's all.")), clock++))
+        val tool = ChatHistoryRead(g.conversations) { SecretScrubber() }
+        val entry = "#1 You: $log"
+
+        val end = tool.shown(chat, "max_chars" to 1_000)
+        val note = Regex("^…\\(earlier part cut; read it with offset 0; entry #(\\d+) cut: characters (\\d+) to ${entry.length} of ${entry.length} shown; for the start of it use offset (\\d+) with entry_offset (\\d+)\\)\n").find(end)
+        assertTrue(note != null, end)
+        val (cut, from) = note.groupValues.drop(1).map { it.toInt() }
+        val (offset, entryOffset) = note.groupValues.drop(3).map { it.toInt() }
+        assertEquals(1, cut)
+        val tail = end.removePrefix(note.value)
+        assertEquals(1_000, tail.length)
+        assertEquals(entry.substring(from) + "\n#2 You: That's all.", tail)
+
+        val start = tool.shown(chat, "max_chars" to 60_000, "offset" to offset, "entry_offset" to entryOffset)
+        assertEquals(entry, start.take(from) + tail.substringBefore("\n#2"))
+    }
+
+    @Test
+    fun `the end of a chat whose only entry is cut points at that entry, and one that ends between entries at the start`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val tool = ChatHistoryRead(g.conversations) { SecretScrubber() }
+        val one = g.conversations.create(null).id
+        g.conversations.appendUserMessage(one, "x".repeat(1_500))
+        assertTrue(tool.shown(one, "max_chars" to 1_000).startsWith("…(entry #0 cut: characters 509 to 1509 of 1509 shown; "))
+
+        // "#1 User: " and 991 characters fill the page exactly.
+        val two = g.conversations.create(null).id
+        g.conversations.appendUserMessage(two, "first")
+        g.conversations.appendUserMessage(two, "y".repeat(991))
+        assertEquals("…(earlier part cut; read it with offset 0)\n#1 User: " + "y".repeat(991), tool.shown(two, "max_chars" to 1_000))
+    }
+
+    @Test
+    fun `the end never starts with half an emoji`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val tool = ChatHistoryRead(g.conversations) { SecretScrubber() }
+        // One of the two lengths puts the cut inside an emoji.
+        for (last in listOf("", "z")) {
+            val chat = g.conversations.create(null).id
+            g.conversations.appendUserMessage(chat, "😀".repeat(1_000) + last)
+            val tail = tool.shown(chat, "max_chars" to 1_001).substringAfter("\n")
+            assertFalse(tail.first().isLowSurrogate(), tail.take(4))
+            assertTrue(tail.length in 1_000..1_001 && tail.startsWith("😀"))
         }
     }
 }

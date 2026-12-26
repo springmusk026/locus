@@ -183,20 +183,43 @@ internal class ChatHistoryRead(
         return if (origin == QuoteOrigin.NONE && withResults && history.any { it.role == Role.TOOL }) QuoteOrigin.LOCAL else origin
     }
 
-    /** The end of a chat of [total] entries, as much of it as fits in [max] characters. */
+    /**
+     * The end of a chat of [total] entries, as much of it as fits in [max] characters. When the first entry shown is
+     * itself cut, the note says which one, from which of its characters on it is shown, and how to read its start.
+     */
     private fun end(total: Int, max: Int, shown: (Int) -> String?): String {
         val last = ArrayDeque<String>()
-        var length = 0
+        var room = max
         var i = total - 1
-        while (i >= 0 && length <= max) {
-            shown(i--)?.let { last.addFirst(it); length += it.length + 1 }
+        var cut: String? = null
+        while (i >= 0 && room > 0 && cut == null) {
+            val text = shown(i)
+            val from = tailStart(text.orEmpty(), room)
+            when {
+                text == null -> i--
+                from == 0 -> {
+                    last.addFirst(text)
+                    room -= text.length + 1
+                    i--
+                }
+                // Room for half an emoji only: the entry counts as an earlier one.
+                from == text.length -> room = 0
+                else -> {
+                    last.addFirst(text.substring(from))
+                    cut = "entry #$i cut: characters $from to ${text.length} of ${text.length} shown; for the start of it use offset $i with entry_offset 0"
+                }
+            }
         }
-        val all = last.joinToString("\n")
-        return when {
-            all.isEmpty() -> "(empty)"
-            all.length > max || (0..i).any { shown(it) != null } -> "…(earlier part cut; read it with offset 0)\n" + all.takeLast(max)
-            else -> all
-        }
+        val before = if (cut == null) 0..i else 0 until i
+        val notes = listOfNotNull("earlier part cut; read it with offset 0".takeIf { before.any { shown(it) != null } }, cut)
+        val note = if (notes.isEmpty()) "" else "…(${notes.joinToString("; ")})\n"
+        return (note + last.joinToString("\n")).ifEmpty { "(empty)" }
+    }
+
+    /** Where the last [room] characters of [text] start, never between the two halves of a surrogate pair; 0 when all of it fits. */
+    private fun tailStart(text: String, room: Int): Int {
+        val from = (text.length - room).coerceAtLeast(0)
+        return if (from in 1 until text.length && Character.isSurrogatePair(text[from - 1], text[from])) from + 1 else from
     }
 
     /**
