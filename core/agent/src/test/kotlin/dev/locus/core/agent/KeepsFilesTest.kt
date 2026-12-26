@@ -495,6 +495,7 @@ class KeepsFilesTest {
     @Test
     fun `a workspace move that has to copy and fails puts back what it replaced`() = runTest {
         site()
+        link("site/0-first.md", "a.md")
         file("old").mkdirs()
         file("old/keep.md").writeText("keep")
         ws.renamer = { _, _ -> false }
@@ -510,6 +511,7 @@ class KeepsFilesTest {
         tools["move_path"]!!.execute(JsonObject(args))
         assertEquals("new b", file("old/in/b.md").readText())
         assertTrue(file("old/run.sh").canExecute())
+        assertTrue(FileTrees.isLink(file("old/0-first.md")))
         assertFalse(file("site").exists())
     }
 

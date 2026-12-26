@@ -504,9 +504,12 @@ internal fun formatWhen(start: Long, end: Long, allDay: Boolean, zone: ZoneId): 
     }
     val s = Instant.ofEpochMilli(start).atZone(zone)
     val e = Instant.ofEpochMilli(end).atZone(zone)
-    if (end == start) return "${s.format(DAY)}, ${s.format(TIME)} (${zone.id})"
-    val endText = if (e.toLocalDate() == s.toLocalDate()) e.format(TIME) else "${e.format(DAY)} ${e.format(TIME)}"
-    return "${s.format(DAY)}, ${s.format(TIME)}–$endText (${zone.id})"
+    val endText = when {
+        end == start -> ""
+        e.toLocalDate() == s.toLocalDate() -> "–${e.format(TIME)}"
+        else -> "–${e.format(DAY)} ${e.format(TIME)}"
+    }
+    return "${s.format(DAY)}, ${s.format(TIME)}$endText (${zone.id})"
 }
 
 /**

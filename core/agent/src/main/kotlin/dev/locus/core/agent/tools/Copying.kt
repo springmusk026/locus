@@ -101,7 +101,7 @@ internal class Copying(private val ws: Workspace, private val c: ConnectedFiles?
     fun clear() {
         for (end in made.newestFirst()) {
             runCatching {
-                if (end.t != null) c!!.dropMade(end.t) else end.file!!.takeIf(::isPlain)?.delete()
+                if (end.t != null) c!!.dropMade(end.t) else end.file!!.takeIf { ws.isPlain(it.parentFile) }?.delete()
             }
         }
     }
@@ -120,13 +120,10 @@ internal class Copying(private val ws: Workspace, private val c: ConnectedFiles?
     private fun names(folder: TransferEnd): List<String> {
         if (folder.t != null) return c!!.plainList(folder.t).map { it.name }
         val dir = folder.file!!
-        val names = dir.list() ?: throw IOException("Couldn't list '${shown(folder)}'.")
-        if (!isPlain(dir)) throw ToolException("'${dir.name}' was replaced with a link while it was copied.")
+        val names = dir.list() ?: throw IOException("Couldn't list '${ws.shown(folder)}'.")
+        if (!ws.isPlain(dir)) throw ToolException("'${dir.name}' was replaced with a link while it was copied.")
         return names.sorted()
     }
-
-    /** Whether [file] is reached by its own path, with no link on the way; the trash is out of reach of programs. */
-    private fun isPlain(file: File) = !ws.contains(file) || (!FileTrees.isLink(file) && file.canonicalFile == file.absoluteFile)
 
     private fun makeFolder(end: TransferEnd) {
         if (end.t != null) {
@@ -139,7 +136,7 @@ internal class Copying(private val ws: Workspace, private val c: ConnectedFiles?
     }
 
     private fun copyFile(from: TransferEnd, to: TransferEnd) {
-        val name = shown(from)
+        val name = ws.shown(from)
         limits?.file(name, if (from.t != null) c!!.existing(from.t).size else from.file!!.length())
         val open = { opened(from).let { limits?.counted(name, it) ?: it } }
         if (to.t != null) {
@@ -163,10 +160,10 @@ internal class Copying(private val ws: Workspace, private val c: ConnectedFiles?
                 write(out)
             }
         } catch (_: java.nio.file.FileAlreadyExistsException) {
-            throw ToolException("'${shown(to)}' was made by something else meanwhile, so it was left alone.")
+            throw ToolException("'${ws.shown(to)}' was made by something else meanwhile, so it was left alone.")
         } catch (e: IOException) {
             // It can fail between making the file and writing to it: what is there, empty, is this copy's.
-            if (isPlain(file) && file.isFile && file.length() == 0L) made += to
+            if (ws.isPlain(file) && file.isFile && file.length() == 0L) made += to
             throw e
         }
     }
@@ -180,7 +177,7 @@ internal class Copying(private val ws: Workspace, private val c: ConnectedFiles?
     /** Keeps the executable bit (scripts in a repository); a failure only loses the mode. */
     private fun copyMode(from: File, to: File) {
         runCatching {
-            if (isPlain(to)) Files.setPosixFilePermissions(to.toPath(), Files.getPosixFilePermissions(from.toPath(), LinkOption.NOFOLLOW_LINKS))
+            if (ws.isPlain(to)) Files.setPosixFilePermissions(to.toPath(), Files.getPosixFilePermissions(from.toPath(), LinkOption.NOFOLLOW_LINKS))
         }
     }
 
@@ -190,11 +187,15 @@ internal class Copying(private val ws: Workspace, private val c: ConnectedFiles?
             return
         }
         makeFolder(TransferEnd(null, to.file!!.parentFile))
-        if (!isPlain(to.file.parentFile)) throw ToolException("'${shown(to)}' is no longer in a plain folder.")
+        if (!ws.isPlain(to.file.parentFile)) throw ToolException("'${ws.shown(to)}' is no longer in a plain folder.")
         // Its target as text: nothing it leads to is read.
         Files.createSymbolicLink(to.file.toPath(), Files.readSymbolicLink(link.toPath()))
         made += to
     }
-
-    private fun shown(end: TransferEnd): String = end.t?.path ?: end.file!!.let { if (ws.contains(it)) ws.stored(it) else it.name }
 }
+
+/** Whether [file] is reached by its own path, with no link on the way; the trash is out of reach of programs. */
+private fun Workspace.isPlain(file: File) = !contains(file) || (!FileTrees.isLink(file) && file.canonicalFile == file.absoluteFile)
+
+/** [end] as an error names it. */
+private fun Workspace.shown(end: TransferEnd): String = end.t?.path ?: end.file!!.let { if (contains(it)) stored(it) else it.name }
