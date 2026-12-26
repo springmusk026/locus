@@ -43,11 +43,11 @@ import dev.locus.core.markdown.FenceKind
 import dev.locus.core.markdown.MathBlock
 import dev.locus.core.markdown.artifact.ArtifactSandbox
 import dev.locus.core.markdown.MermaidDiagram
+import dev.locus.core.markdown.code.CodeLanguage
+import dev.locus.core.markdown.code.highlightCode
 import dev.locus.core.markdown.documentTypography
 import dev.locus.core.markdown.fenceKind
 import dev.locus.core.markdown.rememberMathText
-import dev.snipme.highlights.model.SyntaxLanguage
-import dev.snipme.highlights.model.SyntaxThemes
 import java.io.ByteArrayInputStream
 import kotlinx.coroutines.withContext
 
@@ -99,10 +99,10 @@ internal fun MarkdownViewer(text: String, modifier: Modifier = Modifier, notices
 @Composable
 private fun FenceCard(code: String, language: String?, style: TextStyle) {
     val isDark = Locus.isDark
-    val syntax = remember(language) { language?.trim()?.split(' ')?.firstOrNull()?.takeIf { it.isNotEmpty() }?.let { syntaxFor("x.$it") ?: SyntaxLanguage.getByName(it) } }
+    val syntax = remember(language) { language?.trim()?.split(' ')?.firstOrNull()?.takeIf { it.isNotEmpty() }?.let(CodeLanguage::forTag) }
     val work = LocalPreviewDispatchers.current
     val highlighted by produceState(AnnotatedString(code), code, syntax, isDark) {
-        if (syntax != null) value = withContext(work.compute) { runCatching { highlightCode(code, syntax, SyntaxThemes.atom(darkMode = isDark)) }.getOrDefault(AnnotatedString(code)) }
+        if (syntax != null) value = withContext(work.compute) { highlightCode(code, syntax, isDark) }
     }
     CodeSurface(Modifier.fillMaxWidth().padding(vertical = Spacing.xs)) {
         Column {

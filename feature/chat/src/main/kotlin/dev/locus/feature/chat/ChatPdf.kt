@@ -231,7 +231,7 @@ internal object ChatPdf {
             textSize = style.size
             color = if (style == PdfStyle.Meta) Color.DKGRAY else Color.BLACK
             typeface = when {
-                style.mono -> Typeface.MONOSPACE
+                style.mono -> dev.locus.core.designsystem.CodeFont.typeface
                 style.bold -> Typeface.DEFAULT_BOLD
                 else -> Typeface.DEFAULT
             }

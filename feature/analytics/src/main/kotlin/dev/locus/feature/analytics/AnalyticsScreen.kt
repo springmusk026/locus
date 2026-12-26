@@ -33,7 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
+import dev.locus.core.designsystem.CodeFont
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -676,7 +676,7 @@ private fun ShareBar(fraction: Float) {
 
 /** A row's figure on the right: its value at row-title size, in mono so columns of numbers line up. */
 private val RowFigure: TextStyle
-    @Composable get() = LocusType.rowTitle.copy(fontFamily = FontFamily.Monospace)
+    @Composable get() = LocusType.rowTitle.copy(fontFamily = CodeFont.family)
 
 /** How much of the screen the loading and empty states take under the period switch. */
 private const val StateHeight = 0.6f

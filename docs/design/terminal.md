@@ -62,6 +62,7 @@ Locus already uses NDK r29 (`29.0.14206865`) for `tools/build-proot.sh`. proot i
   - While Locus is in the background, Android may freeze or kill its cached processes and their children. Use a Linux service (`linux_service_start`) for long-running jobs.
 - **Keyboard.** The view uses a password-style input type (Termux's "enforce char-based input"), so keyboards don't suggest, autocorrect or learn what's typed. The extra-keys row has Esc, Tab, one-shot Ctrl and Alt, the arrows, `|`, `~`, `/`, `-`, Home, End, PgUp, PgDn and Paste. Keys go through the view, so application cursor mode and Ctrl/Alt apply.
 - **Other controls.**
+  - The font is the app's fixed-width one (`CodeFont`, [design system](design-system.md)), so a font picked in the phone's settings can't break the columns.
   - Pinch, or the menu's Bigger/Smaller text, changes the font size for every tab; it's kept across restarts.
   - Long-press selects text, with Copy, Paste and More….
   - Paste uses bracketed paste when the program asks for it, and strips escape characters.

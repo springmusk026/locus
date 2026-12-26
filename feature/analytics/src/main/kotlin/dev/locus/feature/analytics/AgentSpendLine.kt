@@ -7,7 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.text.font.FontFamily
+import dev.locus.core.designsystem.CodeFont
 import dev.locus.core.data.acp.AgentCatalog
 import dev.locus.core.data.acp.AgentSpend
 import dev.locus.core.data.repository.AnalyticsPeriod
@@ -65,7 +65,7 @@ internal fun AgentSpendCard(lines: List<AgentSpendLine>, modifier: Modifier = Mo
                 title = line.name,
                 trailing = {
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(agentCost(line.cost, line.currency), style = LocusType.rowTitle.copy(fontFamily = FontFamily.Monospace))
+                        Text(agentCost(line.cost, line.currency), style = LocusType.rowTitle.copy(fontFamily = CodeFont.family))
                         SupportingText(pluralStringResource(R.plurals.analytics_agents_turns, line.turns, line.turns), style = LocusType.mono)
                     }
                 },

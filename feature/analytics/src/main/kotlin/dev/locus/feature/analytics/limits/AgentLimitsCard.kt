@@ -10,7 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
+import dev.locus.core.designsystem.CodeFont
 import dev.locus.core.data.acp.AgentQuota
 import dev.locus.core.data.acp.AgentQuotas
 import dev.locus.core.data.acp.QuotaProblem
@@ -46,7 +46,7 @@ internal fun AgentLimitsCard(row: AgentLimitsRow, now: Long, modifier: Modifier 
             subtitle = if (stacked && costs.isNotEmpty()) (costs + count).joinToString(" · ") else count,
             trailing = if (stacked || costs.isEmpty()) null else ({
                 Column(horizontalAlignment = Alignment.End) {
-                    costs.forEach { Text(it, style = LocusType.rowTitle.copy(fontFamily = FontFamily.Monospace), maxLines = 1, softWrap = false) }
+                    costs.forEach { Text(it, style = LocusType.rowTitle.copy(fontFamily = CodeFont.family), maxLines = 1, softWrap = false) }
                 }
             }),
             subtitleMaxLines = Int.MAX_VALUE,

@@ -87,6 +87,35 @@ class ContrastTest {
         assertTrue(failures.isEmpty(), "Below WCAG AA ($AA:1):\n" + failures.joinToString("\n"))
     }
 
+    /** Where code is drawn: Files on the page, chat's and Files' blocks, diffs on cards and in sheets. */
+    @Test
+    fun codeColoursMeetAaWhereverCodeIsDrawn() {
+        val themes = mapOf(
+            "light" to Triple(LocusLightColors, LightStatus, CodeColors.of(dark = false)),
+            "dark" to Triple(LocusDarkColors, DarkStatus, CodeColors.of(dark = true)),
+            "pure black" to Triple(LocusSchemes.colors(dark = true, pureBlack = true, dynamic = null), LocusSchemes.status(dark = true, pureBlack = true), CodeColors.of(dark = true)),
+        )
+        val failures = themes.flatMap { (theme, parts) ->
+            val (scheme, status, code) = parts
+            val under = mapOf(
+                "page" to scheme.background, "card" to status.card.compositeOver(scheme.background), "sheet" to scheme.surfaceContainerLow,
+            )
+            val over = mapOf(
+                "" to Color.Transparent, " in a code block" to scheme.onSurface.copy(alpha = Emphasis.subtleFill),
+                " on an added line" to status.live.copy(alpha = 0.12f), " on a removed line" to status.critical.copy(alpha = 0.12f),
+                " on the marked line" to scheme.primary.copy(alpha = Emphasis.subtleFill),
+            )
+            val roles = mapOf(
+                "keyword" to code.keyword, "string" to code.string, "literal" to code.literal, "comment" to code.comment, "metadata" to code.metadata,
+                "punctuation" to code.punctuation, "mark" to code.mark, "tag" to code.tag, "attribute" to code.attribute,
+            )
+            roles.flatMap { (role, colour) ->
+                under.flatMap { (u, base) -> over.map { (o, tint) -> "$theme: $role on the $u$o" to contrast(colour, tint.compositeOver(base)) } }
+            }
+        }.filter { it.second < AA }
+        assertTrue(failures.isEmpty(), "Below WCAG AA ($AA:1):\n" + failures.joinToString("\n") { "${it.first} is ${"%.2f".format(it.second)}:1" })
+    }
+
     companion object {
         const val AA = 4.5
 
