@@ -15,6 +15,7 @@ import dev.locus.core.database.ScheduledTaskEntity
 import dev.locus.core.database.TriggerEventDao
 import dev.locus.core.database.TriggerEventEntity
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.datastore.VaultState
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.ScheduledTask
 import dev.locus.core.model.TaskConditions
@@ -24,6 +25,7 @@ import dev.locus.core.model.TaskTrigger
 import dev.locus.core.model.TriggerDecision
 import dev.locus.core.model.TriggerEventRecord
 import dev.locus.core.model.TriggerSource
+import dev.locus.core.model.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -251,9 +253,22 @@ class TaskRepository(
         dao.delete(id)
         work.cancel(id, runs = true)
         work.unwatch(id)
-        setToken(id, "")
+        // The task is gone already, so a closed vault can't fail the delete: forgetOrphanTokens takes the token at a later start.
+        runCatchingCancellable { setToken(id, "") }
         // Its results waiting for a reach-me channel go with it.
         outbox?.forget(id)
+    }
+
+    /**
+     * At start-up: removes the access tokens of tasks that are gone (deleted while the vault was closed). Only when the
+     * vault is open already; it isn't opened for this. Each under its task's lock, so one being made keeps its token.
+     */
+    suspend fun forgetOrphanTokens() {
+        if (vault.vaultState.value != VaultState.Ready) return
+        val prefix = SecretStore.triggerToken("")
+        for (id in vault.names.first().filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }) {
+            locked(id) { if (dao.get(id) == null) setToken(id, "") }
+        }
     }
 
     /**
