@@ -1,14 +1,8 @@
 package dev.locus.feature.chat
 
 import android.content.Context
-import android.content.Intent
-import android.content.res.Resources
 import android.net.Uri
-import android.speech.RecognizerIntent
 import androidx.activity.compose.ManagedActivityResultLauncher
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.ActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,15 +10,10 @@ import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import dev.locus.feature.chat.voice.recognizerLanguage
 
 /** What [LocusComposer]'s bar goes by: whether it can be used, the task's state, and what Send does now. */
 @Immutable
@@ -70,63 +59,6 @@ internal fun composerAsking(text: String, aside: Boolean, hasAside: Boolean): Bo
  */
 internal fun composerCanSend(text: String, enabled: Boolean, running: Boolean, asking: Boolean, hasExtras: Boolean, waitsForFiles: Boolean = false): Boolean =
     enabled && !waitsForFiles && if (running || asking) text.isNotBlank() else text.isNotBlank() || hasExtras
-
-/** The box's text after dictation: the words heard, after what's typed; null when nothing was heard. */
-internal fun dictatedText(result: ActivityResult, text: String): String? =
-    result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { spoken ->
-        if (text.isBlank()) spoken else "$text $spoken"
-    }
-
-/** Voice input through Android's own speech recognizer, free-form; in [language] (a BCP 47 tag), or null for the recognizer's own. */
-internal fun speechIntent(language: String? = null): Intent =
-    Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        .apply { if (language != null) putExtra(RecognizerIntent.EXTRA_LANGUAGE, language) }
-
-/** Whether the recognizer failed with [resultCode] after it was asked for a language: worth asking once more without. */
-internal fun dictationRefused(resultCode: Int): Boolean =
-    resultCode == RecognizerIntent.RESULT_CLIENT_ERROR || resultCode == RecognizerIntent.RESULT_SERVER_ERROR
-
-/**
- * Settings → Voice → the language to listen for: Locus's own as recognizers name it when [inAppLanguage], else null,
- * which leaves it to the recognizer.
- */
-@Composable
-internal fun listeningLanguage(inAppLanguage: Boolean): String? {
-    val locales = LocalResources.current.configuration.locales
-    return remember(inAppLanguage, locales) {
-        if (!inAppLanguage) return@remember null
-        val phone = Resources.getSystem().configuration.locales
-        recognizerLanguage(locales[0], List(phone.size()) { phone[it] })
-    }
-}
-
-/**
- * Dictation into the box: the returned call starts it. The words land after [text] for review. A recognizer that fails
- * when asked for Locus's language ([listeningLanguage]) is asked again at once without one, and from then on.
- */
-@Composable
-internal fun rememberDictation(text: String, inAppLanguage: Boolean, onTextChange: (String) -> Unit): () -> Unit {
-    val language = listeningLanguage(inAppLanguage)
-    // Saved: the recognizer's screen covers Locus, which may be recreated meanwhile.
-    var asked by rememberSaveable { mutableStateOf(false) }
-    var refused by rememberSaveable(language) { mutableStateOf(false) }
-    val again = remember { mutableStateOf<() -> Unit>({}) }
-    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (asked && dictationRefused(result.resultCode)) {
-            refused = true
-            again.value()
-        } else {
-            dictatedText(result, text)?.let(onTextChange)
-        }
-    }
-    val launch = { with: String? ->
-        asked = with != null
-        runCatching { speech.launch(speechIntent(with)) }
-        Unit
-    }
-    again.value = { launch(null) }
-    return { launch(language.takeIf { !refused }) }
-}
 
 /** Opens the camera app on a new file ([CameraCapture]), kept in [shot] until it returns; nothing when it can't. */
 internal fun takePhoto(context: Context, shot: MutableState<String?>, camera: ManagedActivityResultLauncher<Uri, Boolean>) {
