@@ -129,6 +129,7 @@ internal class VercelApi(private val http: HttpClient, private val secrets: Secr
     companion object {
         const val BASE = "https://api.vercel.com"
         val TEAM = Regex("^team_[A-Za-z0-9]+$")
+        val DEPLOYMENT_ID = Regex("^dpl_[A-Za-z0-9]{1,64}$")
     }
 }
 

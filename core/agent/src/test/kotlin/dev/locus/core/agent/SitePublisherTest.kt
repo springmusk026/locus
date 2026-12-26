@@ -139,7 +139,7 @@ class SitePublisherTest {
     fun `vercel publishes to production with no framework and reports the production domain`() = runBlocking<Unit> {
         val publisher = publisher(mapOf("integration-vercel" to "vtok")) { req ->
             when (req.url.encodedPath) {
-                "/v13/deployments" -> json("""{"id":"dpl_1","url":"locus-a-abc234-me.vercel.app","readyState":"QUEUED"}""")
+                "/v13/deployments" -> json("""{"id":"dpl_1","url":"locus-a-abc234-me.vercel.app","readyState":"READY"}""")
                 "/v9/projects/locus-a-abc234/domains" -> json("""{"domains":[{"name":"locus-a-abc234.vercel.app","verified":true}],"pagination":{}}""")
                 else -> error("unexpected ${req.method} ${req.url}")
             }
@@ -188,7 +188,7 @@ class SitePublisherTest {
         val publisher = publisher(mapOf("integration-vercel" to "vtok")) { req ->
             when {
                 req.url.encodedPath != "/v13/deployments" -> json("""{"domains":[{"name":"locus-a-abc234.vercel.app","verified":true}],"pagination":{}}""")
-                taken -> json("""{"id":"dpl_1","url":"locus-a-abc234-me.vercel.app","readyState":"QUEUED"}""")
+                taken -> json("""{"id":"dpl_1","url":"locus-a-abc234-me.vercel.app","readyState":"READY"}""")
                 else -> json("""{"error":{"code":"forbidden","message":"Not allowed"}}""", HttpStatusCode.Forbidden)
             }
         }
@@ -258,6 +258,80 @@ class SitePublisherTest {
         assertFailsWith<Exception> { publisher.publish(PublishHost.VERCEL, folder(), "locus-a-abc234", update = false) { _, there -> made += there } }
         assertEquals(listOf(true, false), made)
         assertEquals("/v2/files", seen.last().url.encodedPath)
+    }
+
+    /** A Vercel that gives [states] in turn, the last one from then on: the deployment's answer, then each look. "READY/STAGED" has a substate. */
+    private fun building(vararg states: String, domain: String? = "locus-a-abc234.vercel.app"): SitePublisher {
+        val left = ArrayDeque(states.toList())
+        return publisher(mapOf("integration-vercel" to "vtok")) { req ->
+            if (req.url.encodedPath.endsWith("/domains")) {
+                return@publisher json("""{"domains":[${domain?.let { """{"name":"$it","verified":true}""" }.orEmpty()}],"pagination":{}}""")
+            }
+            assertEquals(if (req.method == HttpMethod.Post) "/v13/deployments" else "/v13/deployments/dpl_1", req.url.encodedPath)
+            val state = left.removeFirst().also { if (left.isEmpty()) left += it }
+            when (state) {
+                "gone" -> json("""{"error":{"code":"not_found","message":"The deployment was not found"}}""", HttpStatusCode.NotFound)
+                "offline" -> json("{}", HttpStatusCode.BadGateway)
+                else -> {
+                    val (ready, sub) = state.split("/").let { it[0] to it.getOrNull(1) }
+                    val failed = if (ready == "ERROR") ""","errorMessage":"${"Too big. ".repeat(60)}"""" else ""
+                    json("""{"id":"dpl_1","url":"x.vercel.app","readyState":"$ready"${sub?.let { ""","readySubstate":"$it"""" }.orEmpty()}$failed}""")
+                }
+            }
+        }
+    }
+
+    private suspend fun SitePublisher.toVercel(onSite: suspend (PublishedSite, Boolean) -> Unit = { _, _ -> }) =
+        publish(PublishHost.VERCEL, folder(), "locus-a-abc234", update = false, onSite = onSite)
+
+    private val vercelUrl = "https://locus-a-abc234.vercel.app"
+
+    @Test
+    fun `a vercel page is done once it's online, and pending with its address when vercel takes long`() = runBlocking<Unit> {
+        assertEquals(PublishedSite(PublishHost.VERCEL, "locus-a-abc234", vercelUrl), building("READY/PROMOTED").toVercel())
+        assertEquals(0, looks)
+        // A look that fails says nothing about the page, and a built one isn't served yet while it's staged.
+        val soon = building("QUEUED", "INITIALIZING", "offline", "BUILDING", "READY/STAGED", "READY/PROMOTED").toVercel()
+        assertEquals(PublishedSite(PublishHost.VERCEL, "locus-a-abc234", vercelUrl) to 5, soon to looks)
+
+        looks = 0
+        val long = building("BUILDING").toVercel()
+        assertEquals(PublishedSite(PublishHost.VERCEL, "locus-a-abc234", vercelUrl, pending = "dpl_1") to SitePublisher.LOOKS, long to looks)
+        // No address yet: none is made up.
+        assertEquals(null, building("BUILDING", domain = null).toVercel().url)
+    }
+
+    @Test
+    fun `a vercel page that doesn't come online fails with vercel's reason`() = runBlocking<Unit> {
+        val e = assertFailsWith<ToolException> { building("BUILDING", "ERROR").toVercel() }
+        assertEquals("Vercel couldn't put the page online: " + "Too big. ".repeat(60).take(300), e.message)
+        for (state in listOf("CANCELED", "BLOCKED", "gone")) {
+            assertEquals("Vercel couldn't put the page online.", assertFailsWith<ToolException>(state) { building("BUILDING", state).toVercel() }.message)
+        }
+    }
+
+    @Test
+    fun `a vercel deployment still building is told before the first look`() = runBlocking<Unit> {
+        val told = mutableListOf<Pair<String?, Int>>()
+        building("QUEUED", "READY").toVercel { site, there -> told += site.pending to looks; assertTrue(there) }
+        assertEquals(listOf(null to 0, "dpl_1" to 0), told)
+    }
+
+    @Test
+    fun `a pending vercel deployment is asked about later`() = runBlocking<Unit> {
+        val pending = PublishedSite(PublishHost.VERCEL, "locus-a-abc234", null, pending = "dpl_1")
+        val found = listOf("BUILDING", "offline", "READY/STAGED", "READY/PROMOTED", "READY", "ERROR", "gone").associateWith { building(it).pendingDeploy(pending) }
+        assertEquals(
+            mapOf(
+                "BUILDING" to PendingDeploy.PROCESSING, "offline" to PendingDeploy.PROCESSING, "READY/STAGED" to PendingDeploy.PROCESSING,
+                "READY/PROMOTED" to PendingDeploy.ONLINE, "READY" to PendingDeploy.ONLINE, "ERROR" to PendingDeploy.FAILED, "gone" to PendingDeploy.FAILED,
+            ),
+            found,
+        )
+        // An id that isn't one of Vercel's is never sent anywhere.
+        seen.clear()
+        for (id in listOf("../projects", "d1", "dpl_1/events")) assertEquals(PendingDeploy.PROCESSING, building("READY").pendingDeploy(pending.copy(pending = id)))
+        assertTrue(seen.isEmpty())
     }
 
     @Test
