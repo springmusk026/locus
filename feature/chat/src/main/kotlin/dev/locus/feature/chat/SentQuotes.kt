@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.directedBy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -76,7 +77,7 @@ private fun SentQuote(passage: QuotedPassage, number: Int?) {
         Text(
             number?.let { stringResource(R.string.chat_quote_numbered, it, shown) } ?: shown,
             Modifier.padding(start = Spacing.sm),
-            style = LocusType.rowSupporting.inTranscript(),
+            style = LocusType.rowSupporting.directedBy(shown).inTranscript(),
             maxLines = if (open || !long) Int.MAX_VALUE else SHORT_LINES,
             overflow = TextOverflow.Ellipsis,
         )

@@ -1,5 +1,6 @@
 package dev.locus.feature.chat.agents
 
+import dev.locus.core.designsystem.directedBy
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,7 +47,8 @@ internal fun fieldLabel(field: AcpElicitField): String = if (field.required) fie
 @Composable
 private fun FieldLabel(field: AcpElicitField, onField: Boolean = false) {
     // A text field says the label itself ([TextInput]); the title above it is then not a stop of its own.
-    Text(fieldLabel(field), if (onField) Modifier.clearAndSetSemantics {} else Modifier, style = LocusType.rowTitle)
+    val label = fieldLabel(field)
+    Text(label, if (onField) Modifier.clearAndSetSemantics {} else Modifier, style = LocusType.rowTitle.directedBy(label))
     field.description?.takeIf { it.isNotBlank() }?.let { SupportingText(it) }
 }
 
@@ -143,7 +145,7 @@ private fun OptionRow(option: AcpElicitOption, control: @Composable () -> Unit, 
     Row(Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget).then(modifier).padding(vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
         control()
         Column(Modifier.padding(start = Spacing.sm)) {
-            Text(option.title, style = LocusType.rowSupporting)
+            Text(option.title, style = LocusType.rowSupporting.directedBy(option.title))
             option.description?.takeIf { it.isNotBlank() }?.let { SupportingText(it) }
         }
     }

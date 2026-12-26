@@ -100,13 +100,16 @@ class ListDetailScenesTest {
         AppNavigation.openFromHome(twoPane, ChatRoute("a"), twoPane = true)
         AppNavigation.openFromHome(twoPane, ChatRoute("b"), twoPane = true)
         AppNavigation.openFromHome(twoPane, ChatRoute("b", focusMessageId = "m1"), twoPane = true)
-        assertEquals(listOf(ConversationsRoute, ChatRoute("b", focusMessageId = "m1")), twoPane)
-        // The chat already open: nothing changes, so its screen keeps its state.
+        assertEquals(listOf(ConversationsRoute, ChatRoute("b", focusMessageId = "m1", focusAsk = 1)), twoPane)
+        // The same search result again, after scrolling away: it jumps again.
         AppNavigation.openFromHome(twoPane, ChatRoute("b", focusMessageId = "m1"), twoPane = true)
-        assertEquals(2, twoPane.size)
+        assertEquals(listOf(ConversationsRoute, ChatRoute("b", focusMessageId = "m1", focusAsk = 2)), twoPane)
 
         // A phone or a foldable: each pick opens on top, as before.
         val onePane = mutableListOf<NavKey>(ConversationsRoute)
+        AppNavigation.openFromHome(onePane, ChatRoute("a"), twoPane = false)
+        assertEquals(listOf(ConversationsRoute, ChatRoute("a")), onePane)
+        // A second tap while the chat opens doesn't open it twice.
         AppNavigation.openFromHome(onePane, ChatRoute("a"), twoPane = false)
         assertEquals(listOf(ConversationsRoute, ChatRoute("a")), onePane)
     }
@@ -118,7 +121,13 @@ class ListDetailScenesTest {
         assertEquals(listOf(ConversationsRoute, ChatRoute("a", voice = true)), backStack)
         // A search hit in that chat still jumps to its message.
         AppNavigation.openFromHome(backStack, ChatRoute("a", focusMessageId = "m2"), twoPane = true)
-        assertEquals(listOf(ConversationsRoute, ChatRoute("a", focusMessageId = "m2")), backStack)
+        assertEquals(listOf(ConversationsRoute, ChatRoute("a", focusMessageId = "m2", voice = true, focusAsk = 1)), backStack)
+        // An agent's chat by its old route is the same chat.
+        val agent = mutableListOf(ConversationsRoute, ExternalChatRoute("x"))
+        AppNavigation.openFromHome(agent, ChatRoute("x"), twoPane = true)
+        assertEquals(listOf(ConversationsRoute, ExternalChatRoute("x")), agent)
+        AppNavigation.openFromHome(agent, ChatRoute("a"), twoPane = true)
+        assertEquals(listOf(ConversationsRoute, ChatRoute("a")), agent)
     }
 
     @Test

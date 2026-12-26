@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.ui.NoteText
 import dev.locus.core.designsystem.wordList
 import dev.locus.core.ui.McpSignInSheet
 import dev.locus.core.designsystem.shownChatTitle
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -353,7 +353,7 @@ private fun MemoryCard(
                 expandKey = null,
             ) {
                 origin?.let { MemoryOrigin(it, onOpenChat) }
-                SelectionContainer { Text(topic.content, style = LocusType.rowSupporting) }
+                NoteText(topic.content)
                 // Actions wrap to a second line at a large font instead of running off the card.
                 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                 androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {

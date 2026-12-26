@@ -173,6 +173,8 @@ fun ChatRoute(
     onOpenMovedDraft: (String) -> Unit = { onOpenChat(it, null) },
     /** Open at this message (a search result), switching to its branch when it isn't shown. */
     focusMessageId: String? = null,
+    /** Goes up each time this open chat is asked for [focusMessageId], so the same message is shown again. */
+    focusAsk: Int = 0,
     /** Opens Activity narrowed to one task's entries (from a task receipt). */
     onOpenActivity: (dev.locus.core.model.TaskActivityFilter) -> Unit = {},
     /** Opens a project's page (from the project chip under the title). */
@@ -281,6 +283,8 @@ fun ChatRoute(
             voiceOpen = canVoice
         }
     }
+    // Voice mode would cover the message.
+    OnFocusAsked(focusAsk) { voiceOpen = false }
     // The steps card's "Memory read" list: Forget a topic in place, and show ones no longer saved.
     val forgottenMemory by viewModel.forgottenMemory.collectAsStateWithLifecycle()
     val memoryReads = remember(viewModel, forgottenMemory) {
@@ -402,6 +406,7 @@ fun ChatRoute(
         savedDraft = remember(viewModel) { viewModel.savedDraft },
         onDraftChange = viewModel::setDraft,
         focusMessageId = focusMessageId,
+        focusAsk = focusAsk,
         onOpenActivity = onOpenActivity,
         sendWarning = sendWarning,
         heatHold = heatHold,
@@ -687,6 +692,8 @@ internal fun ChatScreen(
     /** Copies a chat export into the workspace; returns its workspace path. */
     onSaveExport: suspend (name: String, file: java.io.File) -> String = { name, _ -> name },
     focusMessageId: String? = null,
+    /** Goes up each time this open chat is asked for [focusMessageId], so the same message is shown again. */
+    focusAsk: Int = 0,
     /** This chat's side questions (`/btw`); null before the first. */
     aside: dev.locus.core.data.agent.SideThread? = null,
     asideActions: AsideActions = AsideActions(),
@@ -757,7 +764,8 @@ internal fun ChatScreen(
         flashKeyState = remember { mutableStateOf<String?>(null) },
         panelState = rememberSaveable { mutableStateOf<LivePanelKind?>(null) },
         // Hoisted so the empty-state suggestions can fill the composer.
-        textState = rememberSaveable { mutableStateOf(draft ?: savedDraft) },
+        // The chat's own unsent text first: [draft] is a new chat's.
+        textState = rememberSaveable { mutableStateOf(savedDraft.ifBlank { draft.orEmpty() }) },
         sheetState = rememberSaveable { mutableStateOf<ControlSheet?>(null) },
         // What a temporary chat means, from the Temporary chip under the title.
         temporarySheetState = rememberSaveable { mutableStateOf(false) },
@@ -800,7 +808,7 @@ internal fun ChatScreen(
     val listState = rememberLazyListState()
     val live = rememberLiveTranscript(state, listState, streamingText, reasoningText, holdPosition = ui.focus != null)
     val scope = rememberCoroutineScope()
-    TranscriptEffects(state, state.rows, listState, ui, branches)
+    TranscriptEffects(state, live.follower, ui, branches, focusAsk, focusMessageId)
     val receiptActions = rememberReceiptActions(listState, state.rows, scope, ui, workflows, state.usageTarget(), onOpenActivity)
     // Not in an imported archive, nor while the composer is closed (an approval waiting): there'd be nowhere to quote to.
     val quoting = rememberComposerQuotes(quoteActions?.takeIf { state.importedFrom == null }, quotes, feedbackState, available = state.composerOpen)
@@ -1423,7 +1431,14 @@ private fun rememberLiveTranscript(state: ChatUiState, listState: LazyListState,
  * went, and close a browser panel with nothing left to show.
  */
 @Composable
-private fun TranscriptEffects(state: ChatUiState, rows: List<TranscriptRow>, listState: LazyListState, ui: ChatScreenState, branches: BranchActions) {
+private fun TranscriptEffects(state: ChatUiState, follower: TranscriptFollower, ui: ChatScreenState, branches: BranchActions, focusAsk: Int, focusMessageId: String?) {
+    val rows = state.rows
+    val listState = follower.list
+    OnFocusAsked(focusAsk) {
+        follower.holdHere()
+        ui.focus = focusMessageId
+        ui.askedBranch = false
+    }
     // Bring a search result's message into view: switch to its branch if it's on another one (once),
     // then scroll to its row and wash it briefly so the eye finds it.
     SearchFocusEffect(

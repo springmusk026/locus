@@ -113,7 +113,7 @@ class ChatGateNavigation(
  * Any chat by id (docs/design/unified-agent-chats.md): Locus's chat ([ChatRoute]) or an external agent's
  * ([ExternalChatRoute]), decided from the conversation before either screen's view model is made, with
  * loading and "this chat is gone" states of its own. The app wraps it in the chat lock gate, so a locked
- * agent chat asks to unlock like any other.
+ * agent chat asks to unlock like any other. [focusAsk] goes up each time the open chat is asked for [focusMessageId].
  */
 @Composable
 fun UnifiedChatRoute(
@@ -121,6 +121,7 @@ fun UnifiedChatRoute(
     navigation: ChatGateNavigation,
     draft: String? = null,
     focusMessageId: String? = null,
+    focusAsk: Int = 0,
     startVoice: Boolean = false,
     viewModel: ChatGateViewModel = hiltViewModel<ChatGateViewModel, ChatGateViewModel.Factory>(key = "chat-gate:$conversationId") { it.create(conversationId) },
 ) {
@@ -138,6 +139,7 @@ fun UnifiedChatRoute(
             onOpenProject = navigation.onOpenProject,
             onEditProject = navigation.onEditProject,
             focusMessageId = focusMessageId,
+            focusAsk = focusAsk,
             startVoice = startVoice,
             onOpenWorkspaceFile = { path -> navigation.onOpenWorkspaceFile(path, null) },
             onOpenWorkspaceTrash = navigation.onOpenWorkspaceTrash,
@@ -162,6 +164,7 @@ fun UnifiedChatRoute(
             draft = draft,
             // A search result opens at its message, and the Voice shortcut dictates, as in a Locus chat.
             focusMessageId = focusMessageId,
+            focusAsk = focusAsk,
             startVoice = startVoice,
             onOpenProject = navigation.onOpenProject,
             // A chat turned into an agent's a second time gets a new view model: the first let its agent go.

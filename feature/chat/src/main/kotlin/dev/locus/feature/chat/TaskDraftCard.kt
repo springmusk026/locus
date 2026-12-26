@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.directedBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -133,7 +134,7 @@ internal fun TaskDraftCard(item: ChatItem.TaskDraft, modifier: Modifier = Modifi
             Text(
                 item.proposal.prompt,
                 Modifier.padding(horizontal = Spacing.md).padding(top = Spacing.sm),
-                style = LocusType.rowSupporting,
+                style = LocusType.rowSupporting.directedBy(item.proposal.prompt),
                 maxLines = PROMPT_LINES,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -179,7 +180,7 @@ private fun TaskDraftHeader(proposal: TaskProposal, state: TaskDraftState) {
     Row(Modifier.fillMaxWidth().padding(start = Spacing.md, end = Spacing.md, top = Spacing.md), verticalAlignment = Alignment.CenterVertically) {
         IconTile(LocusIcons.Clock, tint = if (state == TaskDraftState.Waiting) Tone.Caution.onContainer() else MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f).padding(start = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-            Text(proposal.name, style = LocusType.rowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(proposal.name, style = LocusType.rowTitle.directedBy(proposal.name), maxLines = 2, overflow = TextOverflow.Ellipsis)
             SupportingText(stringResource(R.string.chat_taskdraft_kind, scheduleWords(proposal)), maxLines = 2)
             if (large) Box(Modifier.padding(top = Spacing.xxs)) { StatusPill(pill, tone) }
         }

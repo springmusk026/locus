@@ -396,7 +396,7 @@ fun MemoryChangeRows(change: MemoryChange) {
         }
         SupportingText(stringResource(R.string.ui_approval_memory_note), modifier = Modifier.padding(top = Spacing.xs, bottom = Spacing.xxs))
         CodeSurface(Modifier.fillMaxWidth()) {
-            SelectionContainer { Text(change.content, Modifier.padding(Spacing.sm), style = LocusType.rowSupporting) }
+            NoteText(change.content, Modifier.padding(Spacing.sm))
         }
     }
 }

@@ -9,6 +9,21 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import dev.locus.core.agent.MemoryChange
+import dev.locus.core.agent.QuotedReplies
+import dev.locus.core.agent.tools.UserQuestion
+import dev.locus.core.data.acp.AcpElicitField
+import dev.locus.core.data.acp.AcpElicitOption
+import dev.locus.core.data.acp.AcpElicitation
+import dev.locus.core.data.acp.ExternalQuestion
+import dev.locus.core.data.agent.SideExchange
+import dev.locus.core.data.agent.SideThread
+import dev.locus.core.model.ProposedPlan
+import dev.locus.core.model.QuoteOrigin
+import dev.locus.core.ui.MemoryChangeRows
+import dev.locus.core.ui.QuestionCard
+import dev.locus.feature.chat.agents.ExternalQuestionActions
+import dev.locus.feature.chat.agents.ExternalQuestionCard
 import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusType
@@ -68,4 +83,22 @@ class ArabicScreenshots : ScreenshotTest() {
     @Test fun arabicApp() = page("arabic-app", LayoutDirection.Rtl)
 
     @Test fun englishApp() = page("arabic-in-english-app", LayoutDirection.Ltr)
+
+    /** The cards around the messages in an English app: a question, quotes, a plan, a side answer being written, a note, an agent's question. */
+    @Test fun cardsInEnglishApp() = snap("arabic-cards-in-english-app", heightDp = 1900, variants = listOf(Variant.Light360, Variant.Dark411, Variant.Font200)) {
+        val quote = QuotedReplies.passage("احفظ الصفحة 5 دقائق (v2).", QuoteOrigin.NONE)!!.copy(comment = "لماذا 5؟")
+        val field = AcpElicitField.Choice("db", "قاعدة البيانات (v2).", options = listOf(AcpElicitOption("pg", "الأولى (سريعة).", "تعمل كخادم."), AcpElicitOption("s", "SQLite (one file).")))
+        Surface { Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            QuestionCard(
+                UserQuestion("c", "q", "أي قاعدة بيانات نستخدم (v2)؟", options = listOf("الأولى (سريعة).", "PostgreSQL (server)."), multi = true, allowOther = false),
+                onAnswer = { _, _ -> },
+            )
+            QuoteCard(quote, null, onOpen = {}, onRemove = {})
+            SentQuotes(listOf(quote))
+            PlanCard(ChatItem.Plan("p", ProposedPlan("انقل الخادم إلى Hono (v2).", listOf("انسخ الملفات (كلها).", "Remove Express.")), PlanStatus.Waiting), actionable = false, onApprove = {}, onEdit = {}, onCancel = {})
+            SideQuestionCard(SideThread(listOf(SideExchange("s", "كم الحجم؟", "نحو 2 MB (تقريبًا).\n\nAbout 2 MB.")), open = true), running = true, onDismiss = {}, onClear = {})
+            MemoryChangeRows(MemoryChange(MemoryChange.Kind.NEW, "الشاي", summary = "يحب الشاي (الأخضر).", content = "يحب الشاي (الأخضر).\nNo sugar (ever)."))
+            ExternalQuestionCard(ExternalQuestion(1, AcpElicitation(AcpElicitation.Mode.FORM, "اختر واحدة (الآن).", sessionId = "s", fields = listOf(field))), "Claude", ExternalQuestionActions())
+        } }
+    }
 }
