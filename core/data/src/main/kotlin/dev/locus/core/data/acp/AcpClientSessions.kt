@@ -3,20 +3,42 @@ package dev.locus.core.data.acp
 import dev.locus.core.data.acp.AcpConnection.Companion.obj
 import dev.locus.core.data.acp.AcpConnection.Companion.str
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import kotlin.time.Duration
 
 // The session methods beyond v1's core (sessionCapabilities, configOptions), beside [AcpClient]'s own.
 
+/**
+ * `systemPrompt` of session/new, load and resume (sessionCapabilities.systemPrompt, protocol/v1/session-setup): [told] after
+ * the agent's own prompt. Always "append", never "override"; nothing at all for no text, as the spec wants.
+ */
+internal fun JsonObjectBuilder.putTold(told: String?) {
+    if (told.isNullOrBlank()) return
+    putJsonObject("systemPrompt") {
+        put("mode", "append")
+        putJsonArray("content") {
+            addJsonObject {
+                put("type", "text")
+                put("text", told)
+            }
+        }
+    }
+}
+
 /** `session/resume` (sessionCapabilities.resume): the session goes on without the agent replaying it. */
-suspend fun AcpClient.resumeSession(sessionId: String, cwd: String, timeout: Duration? = null): AcpSessionStart {
+suspend fun AcpClient.resumeSession(sessionId: String, cwd: String, timeout: Duration? = null, told: String? = null): AcpSessionStart {
     val result = connection.request(
         "session/resume",
         buildJsonObject {
             put("sessionId", sessionId)
             put("cwd", cwd)
             put("mcpServers", JsonArray(emptyList()))
+            putTold(told)
         },
         timeout,
     )
@@ -110,10 +132,10 @@ suspend fun AcpClient.setConfigOption(sessionId: String, option: AcpConfigOption
 
 /**
  * Picks session [sessionId] up again in [cwd]: session/load when [load] (its replay comes as updates first), else
- * session/resume; timed for chat [chatId]'s timing lines.
+ * session/resume; timed for chat [chatId]'s timing lines. [told]: as for a new session.
  */
-internal suspend fun AcpClient.reopen(chatId: String, sessionId: String, cwd: String, load: Boolean, timeout: Duration?): AcpSessionStart =
-    AcpTimings.time(chatId, if (load) "session/load" else "session/resume") { if (load) loadSession(sessionId, cwd, timeout) else resumeSession(sessionId, cwd, timeout) }
+internal suspend fun AcpClient.reopen(chatId: String, sessionId: String, cwd: String, load: Boolean, timeout: Duration?, told: String? = null): AcpSessionStart =
+    AcpTimings.time(chatId, if (load) "session/load" else "session/resume") { if (load) loadSession(sessionId, cwd, timeout, told) else resumeSession(sessionId, cwd, timeout, told) }
 
 /**
  * Whether picking a session up again uses session/load: when the agent has it, and either the replay is wanted

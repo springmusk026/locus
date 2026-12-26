@@ -120,6 +120,7 @@ private fun PhoneSection(row: AgentRow, onInstall: () -> Unit, onOpenLinux: () -
         }
         else -> SupportingText(stringResource(R.string.agents_installed_body), style = LocusType.rowSupporting)
     }
+    row.outgrown?.let { OldVersionBanner(spec, row.version.orEmpty(), it, onUpdate = onInstall.takeIf { spec.phoneInstall != null }) }
     if (spec.prootRisk && spec.runsOnPhone) {
         Banner(stringResource(R.string.agents_proot_risk), Tone.Caution, title = stringResource(R.string.agents_proot_risk_title))
     }

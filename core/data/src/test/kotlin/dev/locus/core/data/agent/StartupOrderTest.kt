@@ -71,8 +71,17 @@ class StartupOrderTest {
     private suspend fun savedOnDisk(dir: File, chat: String, expected: List<String>): List<String> {
         // A reader that never writes: loading rewrites what it read, which could land over the runner's newer write.
         val read = { MessageQueue(dir, writer = {}).also { it.load() }.get(chat).map { it.text } }
-        withContext(Dispatchers.Default) { withTimeoutOrNull(10_000) { while (read() != expected) delay(10) } }
-        return read()
+        // What was read last, not read once more: the writer may be replacing the file, which can then look gone.
+        var last = read()
+        withContext(Dispatchers.Default) {
+            withTimeoutOrNull(10_000) {
+                while (last != expected) {
+                    delay(10)
+                    last = read()
+                }
+            }
+        }
+        return last
     }
 
     /** The user's words in [chat], in the order they're stored on the branch shown. */

@@ -282,7 +282,7 @@
     <string name="settings_privacy_machines_none_body">لا تُرسَل أوامر إلى حواسيب أخرى.</string>
     <string name="settings_privacy_agents_section">وكلاء البرمجة والصوت</string>
     <string name="settings_privacy_agents_title">وكلاء البرمجة</string>
-    <string name="settings_privacy_agents_body">يعمل Claude وCodex وKiro وغيرها في Linux على هذا الهاتف أو على حاسوبك عبر SSH. وفقط عندما تبدأ أحدها، يرسل موجّهاتك والملفات التي يقرؤها إلى الشركة المطوّرة له، بتسجيل الدخول الخاص به. لا يعطيها Locus أيًا من مفاتيحك.</string>
+    <string name="settings_privacy_agents_body">يعمل Claude وCodex وKiro وغيرها في Linux على هذا الهاتف أو على حاسوبك عبر SSH. وفقط عندما تبدأ أحدها، يرسل موجّهاتك والملفات التي يقرؤها إلى الشركة المطوّرة له، بتسجيل الدخول الخاص به. ولا يتلقى تعليمات مشروعك إلا إذا سمحت بذلك في محادثة معه. لا يعطيها Locus أيًا من مفاتيحك.</string>
     <string name="settings_privacy_agents_custom">وكلاؤك المخصّصون: %1$s</string>
     <string name="settings_privacy_voice_title">تحويل الكلام إلى نص</string>
     <string name="settings_privacy_voice_body">يستخدم الوضع الصوتي أداة التعرف على الكلام الموجودة على الجهاز إن وُجدت؛ وإلا فإنه يطلب من خدمة الكلام في الهاتف العمل بلا اتصال، وقد ترسل تلك الخدمة الصوت إلى مزوّدها رغم ذلك. الإملاء في مربع الرسالة يفتح تطبيق الكلام الخاص بالهاتف، وقد يرسل الصوت إلى مزوّده. تستخدم القراءة بصوت عالٍ ميزة تحويل النص إلى كلام في الهاتف.</string>

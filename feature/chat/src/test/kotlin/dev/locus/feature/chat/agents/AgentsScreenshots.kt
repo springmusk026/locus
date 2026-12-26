@@ -278,4 +278,24 @@ class AgentsScreenshots : ScreenshotTest() {
         val log = "OK: 412 MiB in 96 packages"
         AgentsScreen(state, AgentInstall("opencode", 2, 2, log, AgentInstall.Result.DONE, signedIn = false), null, AgentsActions())
     }
+
+    /** Claude too old on the phone and on a machine. */
+    private val old = state.copy(
+        agents = listOf(AgentRow(spec("claude-acp"), AgentPhoneStatus.READY, version = "0.117.1"), AgentRow(spec("codex-acp"), AgentPhoneStatus.READY)),
+        chats = emptyList(),
+        where = mapOf(null to machines().copy(states = mapOf(MachineAgent("claude-acp", "h1") to MachineAgentState(MachineAgentState.Status.READY, version = "0.117.1")))),
+    )
+
+    @Test
+    fun oldVersion() = snap("agents-list-old-version", heightDp = 600, variants = two + Variant.Font200) { AgentsScreen(old, null, null, AgentsActions()) }
+
+    @Test
+    fun oldVersionSheet() = snap("agents-sheet-old-version", heightDp = 1500, variants = two + Variant.Font200) {
+        AgentsScreen(old, null, null, AgentsActions(), initialSheet = "details:claude-acp")
+    }
+
+    @Test
+    fun oldVersionMachine() = snap("agents-machine-old-version", heightDp = 900, variants = two + Variant.Font200) {
+        AgentsScreen(old, null, null, AgentsActions(), initialSheet = "machine:claude-acp:h1")
+    }
 }

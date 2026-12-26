@@ -46,6 +46,8 @@ data class AcpAgentInfo(
     val deleteSession: Boolean = false,
     /** agentCapabilities.auth.status: `auth/status` says whether a sign-in is needed (protocol/v1/authentication). */
     val authStatus: Boolean = false,
+    /** sessionCapabilities.systemPrompt: opening a session may add text to the agent's own prompt (protocol/v1/session-setup). */
+    val systemPrompt: Boolean = false,
 ) {
     /** The agent's own name for itself, for the chat header when the user started a custom agent. */
     val displayName: String? get() = title?.takeIf { it.isNotBlank() } ?: name?.takeIf { it.isNotBlank() }
@@ -76,6 +78,7 @@ data class AcpAgentInfo(
                 closeSession = sessions?.get("close") is JsonObject,
                 deleteSession = sessions?.get("delete") is JsonObject,
                 authStatus = auth?.get("status") is JsonObject,
+                systemPrompt = sessions?.get("systemPrompt") is JsonObject,
             )
         }
     }

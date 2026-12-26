@@ -45,10 +45,20 @@ internal object MachineShell {
     /** Runs [check] with its output dropped and nothing to read; its exit code, or null when the machine didn't say in time. */
     suspend fun exitCode(ssh: SshService, client: SshClient, host: SshHost, check: String, timeoutMs: Long): Int? {
         val out = ssh.execOn(client, host, run("( $check\n) </dev/null >/dev/null 2>&1\necho \"$EXIT_MARK\$?\""), timeoutMs, MAX_CHARS)
-        return out.substringAfterLast(EXIT_MARK, "").trim().substringBefore('\n').trim().toIntOrNull()
+        return exitIn(out)
     }
 
+    /** [exitCode] of [check], and then the line [ask] prints, over the same connection. */
+    suspend fun exitCodeAnd(ssh: SshService, client: SshClient, host: SshHost, check: String, ask: String, timeoutMs: Long): Pair<Int?, String> {
+        val script = "( $check\n) </dev/null >/dev/null 2>&1\necho \"$EXIT_MARK\$?\"\necho \"$SAID_MARK\$( $ask )\""
+        val out = ssh.execOn(client, host, run(script), timeoutMs, MAX_CHARS)
+        return exitIn(out) to out.substringAfterLast(SAID_MARK, "").substringBefore('\n').trim()
+    }
+
+    private fun exitIn(out: String) = out.substringAfterLast(EXIT_MARK, "").trim().substringBefore('\n').trim().toIntOrNull()
+
     private const val EXIT_MARK = "@@locus-exit "
+    private const val SAID_MARK = "@@locus-said "
     private const val MAX_CHARS = 4_000
 }
 

@@ -51,7 +51,7 @@ internal class ExternalUi(
     var signInOpen by signInOpen
     var outputOpen by outputOpen
     var confirmDelete by confirmDelete
-    /** The agent's own sheets: [MODE_SHEET], [USAGE_SHEET], [CONTEXT_SHEET] or [OPTION_SHEET] and an option's id. */
+    /** The agent's own sheets: [MODE_SHEET], [USAGE_SHEET], [CONTEXT_SHEET], [BRIEF_SHEET] or [OPTION_SHEET] and an option's id. */
     var sheet by sheet
     var focus by focus
     var flashKey by flashKey
@@ -87,6 +87,9 @@ internal const val USAGE_SHEET = "usage"
 /** `/context`: the usage sheet with a word on the missing split by part, or that the agent hasn't reported yet. */
 internal const val CONTEXT_SHEET = "context"
 internal const val OPTION_SHEET = "option:"
+
+/** What the agent is told about where it runs ([AgentBriefSheet]). */
+internal const val BRIEF_SHEET = "brief"
 
 /**
  * The normal chat's header ([ChatHeader]): the title (the chat's own while the agent starts), under it the project
@@ -129,6 +132,7 @@ internal fun ExternalTopBar(
                 ChatMenu(
                     state.connecting, actions.onReconnect, onSessions = actions.sessions.onShow.takeIf { state.agent?.listSessions == true },
                     addToHome = chrome.addToHome, onContinueOn = chrome.onContinueOn,
+                    brief = MenuItem(stringResource(R.string.external_brief_title, header.spec.name)) { ui.sheet = BRIEF_SHEET }.takeIf { state.agent?.systemPrompt == true },
                 ) { ui.confirmDelete = true }
             }
         },
@@ -177,7 +181,10 @@ private fun AgentLine(header: ExternalChatHeader, maxLines: Int, modifier: Modif
     }
 }
 
-/** The top bar's menu: the agent's earlier sessions (when it lists them), Continue on…, Reconnect, Add to home screen and Delete. */
+/** An entry of [ChatMenu] with words of its own. */
+private class MenuItem(val label: String, val onClick: () -> Unit)
+
+/** The top bar's menu: the agent's earlier sessions (when it lists them), Continue on…, what it's told, Reconnect, Add to home screen and Delete. */
 @Composable
 private fun ChatMenu(
     connecting: Boolean,
@@ -187,6 +194,8 @@ private fun ChatMenu(
     addToHome: (@Composable (close: () -> Unit) -> Unit)? = null,
     /** "Continue on…"; null while there's nothing to go on with. */
     onContinueOn: (() -> Unit)? = null,
+    /** What the agent is told; null for one that takes no such text. */
+    brief: MenuItem? = null,
     onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -199,6 +208,7 @@ private fun ChatMenu(
             onContinueOn?.let { go ->
                 DropdownMenuItem(text = { Text(stringResource(R.string.continue_on_title)) }, onClick = { menu = false; go() })
             }
+            brief?.let { item -> DropdownMenuItem(text = { Text(item.label) }, onClick = { menu = false; item.onClick() }) }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.external_reconnect)) },
                 enabled = !connecting,

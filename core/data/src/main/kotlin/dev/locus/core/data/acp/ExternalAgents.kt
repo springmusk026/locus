@@ -178,6 +178,8 @@ class ExternalAgents @Inject constructor(
     private val keptRuns: KeptStore,
     /** Agents on the user's SSH machines: their state there, and setting them up (docs/design/external-agents.md, "Where an agent runs"). */
     val machines: MachineAgents,
+    /** What agents are told about where they run (docs/design/external-agents.md, "What an agent is told"). */
+    val briefs: AgentBriefs,
 ) {
     /** Transcripts stored within their cap, and their full texts. */
     private val transcripts = ExternalTranscriptRows(dao, fullTexts, scope)
@@ -216,13 +218,7 @@ class ExternalAgents @Inject constructor(
                 val file = runCatching { workspace.resolveStored(stored) }.getOrNull()?.takeIf { it.isFile } ?: return@mapNotNull null
                 val guest = "${ProjectFiles.GUEST_ROOT}/${workspace.stored(file)}"
                 val mime = ExternalFile.guessMime(file.name)
-                // Capped as it's read: the file may have grown since its size was looked at (#597).
-                val text = if (embed && file.length() <= MAX_EMBED) {
-                    runCatching { workspace.readBytes(file, MAX_EMBED.toInt() + 1) }.getOrNull()
-                        ?.takeIf { it.size <= MAX_EMBED }?.decodeToString()?.takeIf { '\u0000' !in it }
-                } else {
-                    null
-                }
+                val text = if (embed) workspace.smallText(file, MAX_EMBED) else null
                 val uri = "file://$guest"
                 val block = if (text != null) AcpPromptBlock.Resource(uri, text, mime) else AcpPromptBlock.Link(uri, file.name, mime, file.length())
                 block to ExternalAttachment(file.name, guest, mime, image = false, size = file.length())
@@ -349,6 +345,9 @@ class ExternalAgents @Inject constructor(
         }.mapTo(HashSet()) { it.id }
     }
 
+    /** The version each agent on the phone says it is, where that's known. */
+    val versions = PhoneAgentVersions { AgentVersion.ask(linux, it) }
+
     private val _install = MutableStateFlow<AgentInstall?>(null)
     val install: StateFlow<AgentInstall?> = _install.asStateFlow()
     private var installJob: Job? = null
@@ -382,6 +381,7 @@ class ExternalAgents @Inject constructor(
                 val signed = checkAll(toCheck)
                 // Agents no longer installed (or no longer checked) drop their old answer.
                 signedIn.value = signed
+                versions.look(list.filter { it.binary in present })
                 // Then their plans, one at a time and only as often as each allows: those installed and not known to be signed out.
                 quotas.refreshAll(list.filter { it.binary in present && it.credentialCheck != null && signed[it.id] != false })
             } finally {
@@ -557,7 +557,7 @@ class ExternalAgents @Inject constructor(
 
     private suspend fun runInstall(agentId: String, script: String, total: Int): AgentInstall.Result {
         val code = installs.run(script, total) { change -> _install.update { it?.let(change) } }
-        return if (code == 0) AgentInstall.Result.DONE.also { outcomes.update { o -> o - agentId } } else AgentInstall.Result.FAILED
+        return if (code == 0) AgentInstall.Result.DONE.also { outcomes.update { o -> o - agentId }; versions.forget(agentId) } else AgentInstall.Result.FAILED
     }
 
     /**
@@ -694,12 +694,14 @@ class ExternalAgents @Inject constructor(
             networkSwitches = networkSwitches.generation,
             savedRun = kept.of(chatId, initial),
             undoNotes = undoNotes,
+            brief = { briefs.of(spec.id, where is ExternalWhere.Phone, projectId).text },
         )
         extras.watch(session)
         sessions[chatId] = session
         opened.value = sessions.toMap()
         if (where is ExternalWhere.Phone) watch(spec.id, session)
         if (where is ExternalWhere.Ssh) session.launchWhileOpen { session.state.map { it.phase }.distinctUntilChanged().collect { machines.saw(spec, where.hostId, it) } }
+        session.onVersion { if (where is ExternalWhere.Ssh) machines.heard(spec.id, where.hostId, it) else versions.heard(spec.id, it) }
         session
     }
 
@@ -999,3 +1001,13 @@ private fun dev.locus.core.database.ExternalAgentChatEntity.where(hosts: List<de
 
 /** The user wrote to the agent, or a message is queued or being sent. */
 internal val ExternalChatState.sentSomething: Boolean get() = queued != null || working || transcript.items.any { it is ExternalItem.User }
+
+/** [file]'s text when it's text of [max] bytes at most. Capped as it's read: it may have grown since its size was looked at (#597). */
+private fun Workspace.smallText(file: java.io.File, max: Long): String? {
+    if (file.length() > max) return null
+    return runCatching { readBytes(file, max.toInt() + 1) }.getOrNull()?.takeIf { it.size <= max }?.decodeToString()?.takeIf { '\u0000' !in it }
+}
+
+/** Only when the agent says it anew: a chat still open with the one from before an update mustn't bring its version back. */
+private fun ExternalAgentSession.onVersion(heard: (String) -> Unit) =
+    launchWhileOpen { state.map { it.agent }.distinctUntilChanged().collect { a -> a?.version?.let(heard) } }
