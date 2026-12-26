@@ -28,12 +28,17 @@ internal class ExternalChunks(
     private val held = StringBuilder()
     private var timer: Job? = null
 
+    /** How many updates of the agent's own work came ([AcpUpdate.work]): one during a prompt says the agent has read it. */
+    @Volatile var heard = 0
+        private set
+
     /**
      * True when [update] is more text of the message the transcript ends with: it's held, to be joined. False for
      * anything else, which the caller applies itself, after what was held (put in now).
      */
     @Synchronized
     fun held(update: AcpUpdate): Boolean {
+        if (update.work) heard++
         val text = continuing(update)
         if (text == null) {
             flushHeld()

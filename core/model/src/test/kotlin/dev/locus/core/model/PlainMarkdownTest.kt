@@ -64,5 +64,60 @@ class PlainMarkdownTest {
     @Test
     fun `a reply of only a picture has no words`() {
         assertEquals("", plain("![](chart.png)"))
+        assertEquals("", plain("![](data:image/png;base64,${"iVBOR".repeat(20_000)})"))
+        // Without an end, as in a reply cut short.
+        assertEquals("", plain("![](data:image/png;base64,${"iVBOR".repeat(20_000)}"))
+    }
+
+    @Test
+    fun `a picture inside the reply is its description, and what follows it stays`() {
+        val picture = "![The chart](data:image/png;base64,${"iVBOR".repeat(20_000)}"
+        assertEquals("The chart shows May.", plain("$picture) shows May."))
+        assertEquals("The chart…", plain(picture))
+    }
+
+    @Test
+    fun `code that looks like a picture's address stays as written`() {
+        assertEquals("Use Image(data:bytes) here.", plain("Use Image(data:bytes) here."))
+        assertEquals("Use Image(data:bytes) or ![x](data:abc) here.", plain("Use `Image(data:bytes)` or `![x](data:abc)` here."))
+        assertEquals("val a = \"![x](data:abc)\"\nThe end", plain("```\nval a = \"![x](data:abc)\"\n```\n![The end](DATA:image/png;base64,abc)"))
+        assertEquals("a, b and ![c](data:z).", plain("![a](data:x), [b](data:y) and `![c](data:z)`."))
+        // A long line of code is only cut.
+        assertEquals("a[0](" + "x".repeat(14) + "…", plain("```\na[0](" + "x".repeat(5_000), max = 20))
+    }
+
+    @Test
+    fun `backticks close at as many of them`() {
+        assertEquals("a ` b and c", plain("``a ` b`` and `c`"))
+        assertEquals("`` left open", plain("`` left open"))
+    }
+
+    @Test
+    fun `text of exactly the limit says when more was left out`() {
+        assertEquals("one two", plain("one two\n\n", max = 7))
+        assertEquals("one tw…", plain("one two\n\nthree", max = 7))
+    }
+
+    @Test
+    fun `tags go in capitals too, and types in capitals stay`() {
+        assertEquals("one two", plain("one<BR/> <STRONG CLASS=\"x\">two</STRONG>"))
+        assertEquals("Box<A>, List<Table>", plain("Box<A>, List<Table><details open><video controls=\"1\" src=a.mp4>"))
+    }
+
+    @Test
+    fun `a very long line of marks neither overflows nor takes long`() {
+        val many = 200_000
+        val lines = listOf(
+            "[".repeat(many), "`".repeat(many) + "a", "* ".repeat(many), "- ".repeat(many) + "x", "|-".repeat(many), "|-".repeat(many) + "x",
+            "> ".repeat(many) + "x", "<a" + " b=c".repeat(many) + ">", "<a" + " b=c".repeat(many), "*a ".repeat(many), "![".repeat(many), "[a](".repeat(many),
+            "` ".repeat(many), "`` ` ".repeat(many) + "x", (1..600).joinToString(" ") { "`".repeat(it) }, "](data:".repeat(many), "![](data:x)".repeat(many),
+        )
+        val took = kotlin.time.measureTime { lines.forEach { plain(it) } }
+        assertTrue(took.inWholeSeconds < 20, "$took")
+        // The rules shared with read aloud get whole lines.
+        assertTrue(PlainMarkdown.TABLE_RULE.matches("|-".repeat(many) + "|") && PlainMarkdown.RULE.matches("- ".repeat(many).trim()))
+        val marks = kotlin.time.measureTime { PlainMarkdown.marks("` ``".repeat(5_000)) }
+        assertTrue(marks.inWholeSeconds < 5, "$marks")
+        assertEquals("x", PlainMarkdown.linePrefix("> ".repeat(many) + "x"))
     }
 }

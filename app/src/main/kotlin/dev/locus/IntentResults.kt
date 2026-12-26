@@ -50,7 +50,8 @@ class IntentResults internal constructor(
     private val here: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /**
-     * The chat an intent opens, and the draft it opens with (none for New chat and Voice). [replayed] when it's read
+     * The chat an intent opens, and the draft it opens with (none for New chat and Voice, nor for a share into a chat
+     * that was there before: its box has the text already). [replayed] when it's read
      * from a record: it opened before, so it isn't opened again when it's on top. [shared] when the draft is another
      * app's words (a share's or a selection's, #709): a record written before the mark was kept says so by its draft,
      * since only those intents open a chat with one.

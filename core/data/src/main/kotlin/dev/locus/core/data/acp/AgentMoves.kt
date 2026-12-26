@@ -65,6 +65,9 @@ sealed interface MoveProblem {
     /** The machine or its folder there: [message] in the connection's words, null when the folder is gone. */
     data class Target(val message: String?) : MoveProblem
 
+    /** A message of the chat is still on its way, its files being copied or uploaded to the old place. */
+    data object Sending : MoveProblem
+
     /** The old machine can't be reached, so nobody knows whether the agent still works there. Going on anyway is the user's call. */
     data class OldAway(val message: String) : MoveProblem
 
@@ -168,7 +171,7 @@ class AgentMoves @Inject constructor(
         val session = external.open(chatId) ?: throw ToolException("The chat is gone.")
         val at = targetOf(session, settings.current(), request.place)
         val note = HandoffNote.cleaned(request.note, SecretScrubber(vault.valuesForScrubbing()))
-        val unready = notReady(session.spec, request.place, at)
+        val unready = MoveProblem.Sending.takeIf { session.sends.busy } ?: notReady(session.spec, request.place, at)
         val away = if (unready == null) oldAway(session) else null
         val problem = unready ?: away?.let { MoveProblem.OldAway(it) }?.takeIf { !request.oldMayRun }
         if (problem != null) throw Stopped(problem)
@@ -229,6 +232,7 @@ class AgentMoves @Inject constructor(
         val cannotSay = asked.exceptionOrNull()
         if (cannotSay is CancellationException) throw cannotSay
         val problem = when {
+            cannotSay is SendsGoing -> MoveProblem.Sending
             cannotSay != null -> MoveProblem.OldAway(cannotSay.message.orEmpty()).takeIf { !request.oldMayRun }
             asked.getOrNull() == false -> MoveProblem.StillThere.takeIf { !known }
             else -> null

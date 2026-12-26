@@ -210,4 +210,17 @@ class ChatPageTest {
         val html = build(listOf(ChatItem.User("u", "Only me"))).html
         assertFalse("ld+json" in html || "data-ai" in html || "AI wrote" in html, html)
     }
+
+    @Test
+    fun `a memory step says that memory was used, not what was looked up or saved`() {
+        val steps = listOf(
+            ChatItem.ToolCall("t1", "memory_search", """{"query":"my clinic"}""", Part.ToolResult("t1", "memory_search", "The clinic is on Private Road")),
+            ChatItem.ToolCall("t2", "memory_save", """{"topic":"health","content":"Allergic to nuts"}""", Part.ToolResult("t2", "memory_save", "Saved to health")),
+        )
+        listOf(false, true).forEach { tools ->
+            val html = body(build(listOf(ChatItem.User("u", "go")) + steps + ChatItem.Assistant("a", "Done."), tools = tools).html)
+            assertTrue("Used memory" in html, html)
+            listOf("clinic", "Private Road", "health", "nuts").forEach { assertFalse(it in html, "$it in $html") }
+        }
+    }
 }

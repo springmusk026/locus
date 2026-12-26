@@ -218,13 +218,17 @@ internal fun LocusComposer(
     // attached like any picked file (copied into inbox/). No CAMERA permission: Locus doesn't declare it.
     val context = LocalContext.current
     val shot = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved -> attachShot(saved, shot, attach) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved -> attachShot(context, saved, shot, attach) }
     // Voice input through Android's own speech recognizer; the words land in the box for review.
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result -> dictatedText(result, text)?.let(onTextChange) }
     val canListen = remember { android.speech.SpeechRecognizer.isRecognitionAvailable(context) }
     val asking = composerAsking(text, aside, hasAside = onAsideChange != null)
     // While the chat is being turned into an agent's, Send waits: nothing goes to Locus meanwhile.
-    val flags = ComposerFlags(enabled, running, answering, aside, asking, composerCanSend(text, enabled && settings.agents?.adopting != true, running, asking, hasExtras = attachments.isNotEmpty() || picked != null || !quotes?.quotes.isNullOrEmpty()), canListen, imeSend)
+    // Files don't go with a message to a running task or a side question, so those needn't wait for them.
+    val waitsForFiles = attach.importing > 0 && !running && !asking
+    val hasExtras = attachments.isNotEmpty() || picked != null || !quotes?.quotes.isNullOrEmpty()
+    val canSend = composerCanSend(text, enabled && settings.agents?.adopting != true, running, asking, hasExtras, waitsForFiles)
+    val flags = ComposerFlags(enabled, running, answering, aside, asking, canSend, canListen, imeSend, waitsForFiles)
     val (send, stop) = rememberSendStopHaptics(onSend, onStop)
 
     val agentPicking = rememberAgentPicking(text, enabled, settings, actions, prompts, onTextChange, onSheet)
@@ -266,7 +270,7 @@ internal fun LocusComposer(
             dock()
             dev.locus.core.designsystem.GroupDivider(inset = Spacing.lg)
         }
-        ComposerPending(attachments, picked, actions, importing = attach.importing)
+        ComposerPending(attachments, picked, actions, importing = attach.importing, onCancelImport = attach.cancel)
         ComposerQuoteCards(quotes, focus)
         // `/btw` is a chat's command: shown where side questions are, so it's found the same way.
         ComposerSlash(slash, prompts, text, onTextChange, showBtw = onAsideChange != null, commands = commands, onCommand = onCommand, agents = agentPicking.slash)
@@ -941,18 +945,23 @@ internal fun ComposerPick(label: String, onRemove: () -> Unit) {
     }
 }
 
-/** Files still being copied in ([ComposerAttach.importing]): a spinner and how many, until their chips take its place. */
+/** Files still being copied in ([ComposerAttach.importing]): a spinner and how many, until their chips take its place, and ✕ to go on without them. */
 @Composable
-internal fun ComposerImporting(count: Int) {
+internal fun ComposerImporting(count: Int, onCancel: () -> Unit) {
     val label = androidx.compose.ui.res.pluralStringResource(R.plurals.chat_composer_attaching, count, count)
     Row(
         Modifier.height(Sizes.touchTarget).background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)
-            .padding(horizontal = Spacing.md)
-            .semantics(mergeDescendants = true) { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+            .padding(start = Spacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        dev.locus.core.designsystem.InlineSpinner(size = IconSize.small, color = MaterialTheme.colorScheme.outline)
-        dev.locus.core.designsystem.SupportingText(label, Modifier.padding(start = Spacing.sm), style = LocusType.chip, maxLines = 1)
+        Row(
+            Modifier.semantics(mergeDescendants = true) { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            dev.locus.core.designsystem.InlineSpinner(size = IconSize.small, color = MaterialTheme.colorScheme.outline)
+            dev.locus.core.designsystem.SupportingText(label, Modifier.padding(start = Spacing.sm), style = LocusType.chip, maxLines = 1)
+        }
+        BarButton(LocusIcons.Close, stringResource(R.string.chat_screen_cancel), onClick = onCancel)
     }
 }
 
@@ -962,13 +971,35 @@ const val COMPOSER_TAG = "composer"
 /** Most photos picked at once from the + sheet. */
 private const val MAX_PHOTOS = 10
 
-/** Where the camera app saves a photo before it is attached: cache/camera/, offered through the exports FileProvider. */
-internal object CameraCapture {
-    fun newPhotoUri(context: android.content.Context): Uri {
-        val dir = java.io.File(context.cacheDir, "camera").apply { mkdirs() }
-        // Old shots were copied into inbox/ when attached; clear them so the cache doesn't grow.
-        dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86_400_000L }?.forEach { it.delete() }
+/**
+ * Where the camera app saves a photo before it is attached: cache/camera/, offered through the exports FileProvider.
+ * A photo's file goes once it's copied into inbox/ ([discard]); one left by a stopped process or a failed copy goes
+ * after a day ([sweep]).
+ */
+object CameraCapture {
+    private const val DIR = "camera"
+    private const val MAX_AGE_MS = 86_400_000L
+
+    internal fun newPhotoUri(context: android.content.Context): Uri {
+        sweep(context)
+        val dir = java.io.File(context.cacheDir, DIR).apply { mkdirs() }
         val file = java.io.File(dir, "photo-${System.currentTimeMillis()}.jpg")
-        return androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.exports", file)
+        return androidx.core.content.FileProvider.getUriForFile(context, authority(context), file)
     }
+
+    /** Deletes the photos over a day old: a younger one may be what the camera app is about to hand back. Reads the disk. */
+    fun sweep(context: android.content.Context) {
+        val old = System.currentTimeMillis() - MAX_AGE_MS
+        java.io.File(context.cacheDir, DIR).listFiles()?.filter { it.lastModified() < old }?.forEach { it.delete() }
+    }
+
+    /** Deletes the camera's own files among [uris]; any other address is left alone. */
+    internal fun discard(context: android.content.Context, uris: List<Uri>) {
+        uris.filter { it.authority == authority(context) }.mapNotNull { it.lastPathSegment }.filter { PHOTO.matches(it) }
+            .forEach { java.io.File(java.io.File(context.cacheDir, DIR), it).delete() }
+    }
+
+    private val PHOTO = Regex("photo-[0-9]+\\.jpg")
+
+    private fun authority(context: android.content.Context) = "${context.packageName}.exports"
 }

@@ -14,13 +14,25 @@ import dev.locus.core.data.repository.joinedDraft
  */
 internal class AgentDraft(val saved: String? = null, val returned: String? = null, val onReturned: (String) -> Unit = {})
 
-/** Puts what was added to the draft after what the box holds, or after the text set aside while a queued message is edited. */
+/**
+ * Puts what was added to the draft after what the box holds, or after the text set aside while a queued message is edited
+ * ([QueueEdit.draft]). Gives what sets the box's text ([setBox]), which saves the draft ([onDraftChange]) with it.
+ */
 @Composable
-internal fun DraftEffects(draft: AgentDraft, edit: QueueEdit, text: String, setText: (String) -> Unit) {
-    val add = { words: String -> if (edit.editing != null) edit.stashed = joinedDraft(edit.stashed, words) else setText(joinedDraft(text, words)) }
+internal fun rememberDraftBox(draft: AgentDraft, edit: QueueEdit, text: String, onDraftChange: (String) -> Unit, setBox: (String) -> Unit): (String) -> Unit {
+    val setText = { t: String -> setBox(t); onDraftChange(edit.draft(t)) }
+    val add = { words: String ->
+        val whole = joinedDraft(edit.draft(text), words)
+        if (edit.editing == null) {
+            setText(whole)
+        } else {
+            edit.stashed = whole
+            onDraftChange(whole)
+        }
+    }
     LaunchedEffect(Unit) {
         // Added while this screen was closed: the box Android restored doesn't have it.
-        if (draft.returned == null) draft.saved?.let { addedToDraft(text, it) }?.let(add)
+        if (draft.returned == null) draft.saved?.let { addedToDraft(edit.draft(text), it) }?.let(add)
     }
     LaunchedEffect(draft.returned) {
         draft.returned?.let { words ->
@@ -28,6 +40,7 @@ internal fun DraftEffects(draft: AgentDraft, edit: QueueEdit, text: String, setT
             draft.onReturned(words)
         }
     }
+    return setText
 }
 
 @Composable

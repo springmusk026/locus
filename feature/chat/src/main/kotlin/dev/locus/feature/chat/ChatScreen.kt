@@ -618,6 +618,7 @@ private fun rememberPageLabels(): PageLabels {
             sent = resources.getString(R.string.chat_publish_page_sent),
             result = resources.getString(R.string.chat_publish_page_result),
             memoryHidden = resources.getString(R.string.chat_publish_page_memory),
+            memoryStep = resources.getString(R.string.chat_publish_page_memory_step),
             plan = resources.getString(R.string.chat_publish_page_plan),
             changed = resources.getString(R.string.chat_publish_page_changed),
             ai = resources.getString(R.string.chat_publish_page_ai),

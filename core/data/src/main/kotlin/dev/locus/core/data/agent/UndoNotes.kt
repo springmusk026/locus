@@ -31,6 +31,14 @@ class UndoNotes {
         byChat.merge(conversationId, note) { old, new -> old + new }
     }
 
+    /** Notes already in words that didn't reach the agent after all ([giveBack]). */
+    private val words = ConcurrentHashMap<String, String>()
+
+    /** [note] went into a message for a coding agent that was dropped before the agent read it: it goes with the next one. */
+    fun giveBack(conversationId: String, note: String) {
+        words.merge(conversationId, note) { old, new -> if (new in old) old else old + "\n\n" + new }
+    }
+
     /** The chat's note, once. */
     fun take(conversationId: String): UndoNote? = byChat.remove(conversationId)
 
@@ -40,10 +48,14 @@ class UndoNotes {
      * for the next message, before what was undone meanwhile.
      */
     suspend fun <T> telling(conversationId: String, reached: (Result<T>) -> Boolean = { it.isSuccess }, send: suspend (note: String?) -> T): T {
-        val note = take(conversationId) ?: return send(null)
+        val older = words.remove(conversationId)
+        val note = take(conversationId)
         // A cancelled send too: it's rethrown below, and the note is kept.
-        val result = runCatching { send(note.forAgent()) }
-        if (!reached(result)) byChat.merge(conversationId, note) { later, old -> old + later }
+        val result = runCatching { send(listOfNotNull(older, note?.forAgent()).joinToString("\n\n").ifEmpty { null }) }
+        if (!reached(result)) {
+            note?.let { byChat.merge(conversationId, it) { later, old -> old + later } }
+            older?.let { giveBack(conversationId, it) }
+        }
         return result.getOrThrow()
     }
 }

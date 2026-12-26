@@ -7,9 +7,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -135,12 +133,10 @@ fun ResearchRunSheet(
     initialEditing: Boolean = false,
 ) {
     val shown = shownResearch()
-    val values = remember {
-        mutableStateMapOf(*ResearchWorkflow.workflow.parameters.map { it.name to (initial[it.name] ?: it.default.orEmpty()) }.toTypedArray())
-    }
+    val values = rememberFormValues(ResearchWorkflow.ID, ResearchWorkflow.workflow.parameters, initial)
     val depth = Depth.of(values[ResearchWorkflow.DEPTH])
     // Null follows the depth's default until the user picks a budget of their own.
-    var chosen by remember { mutableStateOf<TaskBudget?>(null) }
+    var chosen by rememberSaveable(stateSaver = BudgetSaver) { mutableStateOf<TaskBudget?>(null) }
     var editing by rememberSaveable { mutableStateOf(initialEditing) }
     val budget = chosen ?: depth.defaultBudget
     val resources = LocalResources.current

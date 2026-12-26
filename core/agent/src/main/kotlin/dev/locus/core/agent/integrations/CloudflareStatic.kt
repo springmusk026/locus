@@ -109,7 +109,7 @@ internal class CloudflareDeployStatic(private val api: CloudflareApi, private va
          * The direct-upload deploy shared by `cloudflare_deploy_static` and Publish (docs/design/publish.md),
          * steps 1 to 4 above.
          */
-        internal suspend fun deploy(api: CloudflareApi, name: String, spa: Boolean, folder: SiteFolder): Deployed {
+        internal suspend fun deploy(api: CloudflareApi, name: String, spa: Boolean, folder: SiteFolder, beforeWorker: suspend () -> Unit = {}): Deployed {
             folder.files.firstOrNull { it.size > MAX_FILE_BYTES }?.let {
                 throw ToolException("${it.path} is ${it.size / 1024 / 1024} MiB; Cloudflare takes files up to 25 MiB. Shrink or remove it first.")
             }
@@ -165,15 +165,19 @@ internal class CloudflareDeployStatic(private val api: CloudflareApi, private va
                     append(STUB_NAME, STUB, filePartHeaders(STUB_NAME, "application/javascript+module"))
                 },
             )
+            beforeWorker()
             api.call(HttpMethod.Put, "/accounts/$account/workers/scripts/$name", form = script)
-    
-            val subdomain = api.find("/accounts/$account/workers/subdomain")?.get("result").asObj()?.field("subdomain")
-                ?: return Deployed(null, assets.size, uploaded)
+            return Deployed(address(api, account, name), assets.size, uploaded)
+        }
+
+        /** Turns on [name]'s workers.dev address and gives it; null when the account has no workers.dev subdomain yet. */
+        private suspend fun address(api: CloudflareApi, account: String, name: String): String? {
+            val subdomain = api.find("/accounts/$account/workers/subdomain")?.get("result").asObj()?.field("subdomain") ?: return null
             api.call(
                 HttpMethod.Post, "/accounts/$account/workers/scripts/$name/subdomain",
                 json = buildJsonObject { put("enabled", true); put("previews_enabled", false) },
             )
-            return Deployed("https://$name.$subdomain.workers.dev", assets.size, uploaded)
+            return "https://$name.$subdomain.workers.dev"
         }
 
         /**

@@ -115,8 +115,11 @@ class PublishViewModel @Inject constructor(
         val list = hosts.value
         val host = earlier?.publishHost?.takeIf { list != null && it in list } ?: list?.firstOrNull()
         _ui.value = PublishUi(source = source, hosts = list, host = host, update = earlier?.takeIf { it.publishHost == host })
+        // The list may hold a page its host hadn't finished with last time.
+        viewModelScope.launch { service.checkPending() }
     }
 
+    /** Closes the sheet. It stays open while it publishes. */
     fun close() {
         job?.cancel()
         _ui.value = PublishUi(hosts = hosts.value)
@@ -176,7 +179,9 @@ class PublishViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _ui.update { it.copy(step = PublishStep.Failed, error = (e as? ToolException)?.message, failedAt = PublishStep.Confirm) }
+                // Trying again goes on with the site this one already made, rather than leaving it behind.
+                val made = service.pages.value.firstOrNull { it.unfinished && it.source == source.source && it.host == host.id }
+                _ui.update { it.copy(step = PublishStep.Failed, update = it.update ?: made, error = (e as? ToolException)?.message, failedAt = PublishStep.Confirm) }
             }
         }
     }

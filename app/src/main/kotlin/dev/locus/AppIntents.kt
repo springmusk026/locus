@@ -61,8 +61,15 @@ internal object AppIntents {
         letOthersGo()
         share.handle(intent, key)?.let { opened ->
             val route = ChatRoute(opened.chatId, opened.draft)
-            // A replay of a chat that opened before isn't opened again when it's on top; a share of the same draft again is.
-            onScreen { if (opened.replayed) AppNavigation.openOnce(backStack, route) else backStack.add(route) }
+            onScreen {
+                when {
+                    // A chat that was there before, its box handed the text: one screen of it, also when it was open further back.
+                    opened.draft == null -> AppNavigation.openChat(backStack, opened.chatId)
+                    // A replay of a chat that opened before isn't opened again when it's on top.
+                    opened.replayed -> AppNavigation.openOnce(backStack, route)
+                    else -> backStack.add(route)
+                }
+            }
         }
         LaunchActions.resolve(intent.action)?.let { action ->
             share.reportShortcutUsed(action)

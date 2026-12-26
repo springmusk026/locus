@@ -1558,7 +1558,7 @@ class ChatViewModel @AssistedInject constructor(
         // Into the folder this chat's tools are rooted at (a project chat's own folder), so the path the
         // model is told resolves with its read_file and Linux (docs/design/projects.md, "Attachments").
         val scope = projectRepository?.scopeOf(conversations.get(conversationId))
-        val (added, failed) = importEach(uris) { workspace.importAttachment(it, scope) }
+        val (added, failed) = importEach(uris, workspace::discardImported) { workspace.importAttachment(it, scope) }
         pending.update { it + added }
         failed
     }

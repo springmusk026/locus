@@ -99,6 +99,9 @@ class FakeAcpAgent(private val scope: CoroutineScope) : AcpTransport {
         return answer.await()
     }
 
+    /** The run that outlives the connection ([AcpTransport.kept]). */
+    @Volatile override var kept: KeptLink? = null
+
     /** The program as an agent over SSH announces it ([AcpTransport.program]). */
     @Volatile override var program: RemoteProgram? = null
 

@@ -9,7 +9,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -231,6 +230,8 @@ const val PROMPT_SELECTION_KEY = "{selection}"
  */
 @Composable
 fun PromptFormSheet(
+    /** The prompt's id: what's filled in is kept for it alone. */
+    id: String,
     name: String,
     fields: List<PromptField>,
     askClipboard: Boolean,
@@ -249,7 +250,7 @@ fun PromptFormSheet(
             fields.forEach { f -> add(WorkflowParam(f.key, f.label, default = f.default, required = f.required)) }
         }
     }
-    val values = remember(params) { mutableStateMapOf(*params.map { it.name to it.default.orEmpty() }.toTypedArray()) }
+    val values = rememberFormValues(id, params)
     LocusSheet(
         title = name,
         subtitle = stringResource(R.string.ui_prompt_form_subtitle),

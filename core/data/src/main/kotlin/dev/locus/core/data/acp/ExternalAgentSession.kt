@@ -184,6 +184,9 @@ class ExternalAgentSession(
         relaunch = { turn -> connectJob.let { before -> connectJob = scope.launch { before?.cancelAndJoin(); reconnect.run(turn) } } }, saved = { outbox.save(); scope.launch { persistNow() } },
     )
 
+    /** The user's sends, in order, each with its files copied or uploaded first; they end with the session, not the screen. */
+    val sends = SendGate(scope, onBusy) { _state.first { it.idle } }
+
     /** The reply and thought being streamed, joined before they reach [_state] ([ExternalChunks]). */
     private val chunks = ExternalChunks(_state, scope)
     private val saver = ExternalSaver(scope, persistDelayMs, kept, _state, chunks)
@@ -218,7 +221,7 @@ class ExternalAgentSession(
     fun connect() = connect(onOpen = false)
 
     private fun connect(onOpen: Boolean) {
-        if (move.active) return
+        if (move.active) return _state.update { it.queuedUnsent() }
         reconnect.waiting()
         if (client?.connection?.isOpen == true || connectJob?.isActive == true) return
         quiet = onOpen
@@ -291,15 +294,13 @@ class ExternalAgentSession(
      * Changes queued message [id] to [text] before it goes; one that already went (or that the agent has, steered)
      * can't change any more, so [text] goes as a new message, as the normal chat does.
      */
-    fun editQueued(id: String, text: String) {
-        if (!outbox.edit(id, text)) send(text)
-    }
+    fun editQueued(id: String, text: String): Unit = if (outbox.edit(id, text)) Unit else send(text)
 
     /** Takes queued message [id] back, while it's still Locus's (not steered to the agent). */
-    fun removeQueued(id: String) = outbox.change { it.removed(id) }
+    fun removeQueued(id: String) = outbox.drop { it.removed(id) }
 
     /** Drops every queued message that's still Locus's (the not-sent banner's Discard). */
-    fun discardQueue() = outbox.change { it.discarded() }
+    fun discardQueue() = outbox.drop { it.discarded() }
 
     /**
      * Queued message [id] now: steered into the running turn when the agent takes that ([ExternalChatState.steers]),
@@ -315,6 +316,7 @@ class ExternalAgentSession(
 
     /** Sends [message] now when the session is open, else once the agent has started. */
     private fun go(message: ExternalUnsent) {
+        if (move.keeps(message)) return
         outgoing = message
         if (_state.value.phase == ExternalPhase.Ready) {
             runPrompt(message.wire, message.blocks)
@@ -336,12 +338,7 @@ class ExternalAgentSession(
     }
 
     /** Drops the message that wasn't sent, its bubble too (the agent never saw it); returns its text, for the box. */
-    fun discardUnsent(): String? {
-        val unsent = _state.value.unsent ?: return null
-        _state.update { s -> s.copy(unsent = null, transcript = s.transcript.copy(items = s.transcript.items.filterNot { it.key in unsent.keys })) }
-        persistSoon()
-        return unsent.text
-    }
+    fun discardUnsent(): String? = outbox.discardUnsent()?.also { persistSoon() }
 
     /**
      * The waiting message didn't go (the start failed, or Stop): kept as [ExternalChatState.unsent], every bubble in it
@@ -483,16 +480,18 @@ class ExternalAgentSession(
     }
 
     /** "Continue on…": stops this chat's agent and keeps it stopped until the move is over. */
-    internal val move = SessionMove(chatId, where, launcher, _state, saver, chunks, reconnect, kept, stopGrace, ::stop, program = { client?.transport?.program }) {
+    internal val move = SessionMove(chatId, where, launcher, _state, saver, chunks, reconnect, kept, sends, stopGrace, ::stop, program = { client?.transport?.program }) {
         val starting = connectJob
         close()
         starting?.cancelAndJoin()
-        // Cut off as it started: there's no client whose end says so.
-        _state.update { if (it.connecting) it.copy(phase = ExternalPhase.Offline()).queuedUnsent().holdQueue() else it }
+        // Cut off as it started, or while it waited for a sign-in: there's no client whose end says so.
+        _state.update { (if (it.connecting) it.copy(phase = ExternalPhase.Offline()) else it).queuedUnsent().holdQueue() }
     }
 
     /** [close], then ends everything this session runs. */
     suspend fun dispose() {
+        // First: a message whose files are still going would start the agent again.
+        sends.stop()
         close()
         // A run left for the next start: there won't be one.
         kept.take()?.let { launcher.stopKept(chatId, it, where) }
@@ -505,7 +504,7 @@ class ExternalAgentSession(
      * stored: opened again, it is as it is now. Nothing is saved, as nothing changed. False when it has to stay.
      */
     internal fun release(): Boolean =
-        (client == null && listOf(connectJob, turnJob).none { it?.isActive == true } && !move.active && !kept.pending && _state.value.stored).also { if (it) scope.cancel() }
+        (client == null && listOf(connectJob, turnJob).none { it?.isActive == true } && !move.active && !kept.pending && _state.value.stored && sends.leftOut.value.isEmpty()).also { if (it) scope.cancel() }
 
     private suspend fun start() = lock.withLock {
         val began = System.nanoTime()
@@ -735,7 +734,7 @@ class ExternalAgentSession(
         val id = sessionId ?: return
         _state.update { it.copy(phase = ExternalPhase.Working(clock()), transcript = it.transcript.saysKept(kept.link)) }
         val message = ExternalUnsent(emptyList(), text, blocks = blocks)
-        runTurn(c, message) { undoNotes.prompt(chatId, c, id, message, _state.value.transcript) }
+        runTurn(c, message) { undoNotes.prompt(chatId, c, id, message, _state.value.transcript, chunks::heard) }
     }
 
     /** Runs the turn [answer] waits for, asked by [message], and the queue after it; then [after]. The phase is Working already. */
@@ -752,7 +751,7 @@ class ExternalAgentSession(
                 var next: ExternalUnsent? = turn(c, message, drained = false, firstTurn, first, answer)
                 while (next != null) {
                     val queued: ExternalUnsent = next
-                    next = turn(c, queued, drained = true, turnLog.start(_state.value)) { undoNotes.prompt(chatId, c, sessionId.orEmpty(), queued, _state.value.transcript) }
+                    next = turn(c, queued, drained = true, turnLog.start(_state.value)) { undoNotes.prompt(chatId, c, sessionId.orEmpty(), queued, _state.value.transcript, chunks::heard) }
                 }
             } finally {
                 onBusy(false)
@@ -998,10 +997,13 @@ private fun openedWith(transcript: ExternalTranscript, queue: List<ExternalQueue
 
 /**
  * session/prompt with [message], after what the session [id] hasn't been told: the note its chat goes on from ([transcript])
- * and the files the user undid. Those wait again when it fails, unless the agent works on without the connection.
+ * and the files the user undid. Those wait again when it fails, unless the agent had started on it ([heard] went up) or
+ * works on without the connection.
  */
-private suspend fun UndoNotes.prompt(chatId: String, c: AcpClient, id: String, message: ExternalUnsent, transcript: ExternalTranscript): AcpStopReason =
-    telling(chatId, reached = { it.isSuccess || c.transport.kept?.parked != null }) { undone -> c.send(id, message.after(undone).after(transcript.untold(id))) }
+private suspend fun UndoNotes.prompt(chatId: String, c: AcpClient, id: String, message: ExternalUnsent, transcript: ExternalTranscript, heard: () -> Int): AcpStopReason {
+    val before = heard()
+    return telling(chatId, reached = { it.isSuccess || heard() != before || c.transport.kept?.parked != null }) { undone -> c.send(id, message.after(undone).after(transcript.untold(id))) }
+}
 
 /** This message after [note], when there is one the session hasn't been given. */
 private fun ExternalUnsent.after(note: String?): ExternalUnsent = if (note == null) this else copy(preface = listOfNotNull(note, preface).joinToString("\n\n"))

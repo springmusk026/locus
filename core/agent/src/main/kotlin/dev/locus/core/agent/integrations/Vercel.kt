@@ -135,6 +135,9 @@ internal class VercelApi(private val http: HttpClient, private val secrets: Secr
 private val PROJECT = Regex("^[A-Za-z0-9._-]{1,100}$")
 private val DEPLOYMENT = Regex("^[A-Za-z0-9._-]{1,200}$")
 private val ENV_KEY = Regex("^[A-Za-z_][A-Za-z0-9_]{0,255}$")
+
+/** The answers that say a request did nothing; after any other failure it may have. */
+private val REFUSED = 400..499
 private val VERCEL_TARGETS = setOf("production", "preview", "development")
 
 private fun projectArg(args: JsonObject, key: String = "project"): String {
@@ -292,7 +295,8 @@ private class VercelDeploy(private val api: VercelApi, private val workspace: Wo
 /**
  * The file deploy shared by `vercel_deploy` and Publish (docs/design/publish.md): creates the deployment
  * with each file's SHA-1, uploads what Vercel says is missing and creates it again. Returns the created
- * deployment and how many files were uploaded.
+ * deployment and how many files were uploaded. [onProject] gets true before the first request, which makes the
+ * project when Vercel has the files already, and false when Vercel refused or a file didn't go up, so no project came of it.
  */
 internal suspend fun vercelDeployFolder(
     api: VercelApi,
@@ -301,6 +305,7 @@ internal suspend fun vercelDeployFolder(
     redeploy: String?,
     folder: SiteFolder?,
     framework: String?,
+    onProject: suspend (there: Boolean) -> Unit = {},
 ): Pair<JsonObject, Int> {
     fun body() = buildJsonObject {
         put("name", project)
@@ -316,16 +321,23 @@ internal suspend fun vercelDeployFolder(
 
     val params = mapOf("skipAutoDetectionConfirmation" to 1)
     var uploaded = 0
+    onProject(true)
     var reply = api.send(HttpMethod.Post, "/v13/deployments", params, body())
     if (reply.code == "missing_files" && folder != null) {
         val bySha = folder.files.associateBy { it.sha1 }
         val missing = reply.missing.ifEmpty { bySha.keys.toList() }.mapNotNull { bySha[it] }
-        for (file in missing) {
-            api.call(HttpMethod.Post, "/v2/files", bytes = file.bytes(), headers = mapOf("x-vercel-digest" to file.sha1))
-            uploaded++
+        try {
+            for (file in missing) {
+                api.call(HttpMethod.Post, "/v2/files", bytes = file.bytes(), headers = mapOf("x-vercel-digest" to file.sha1))
+                uploaded++
+            }
+        } finally {
+            // Without its files the first request made nothing.
+            if (uploaded < missing.size) onProject(false)
         }
         reply = api.send(HttpMethod.Post, "/v13/deployments", params, body())
     }
+    if (reply.status in REFUSED) onProject(false)
     val created = api.check(reply).asObj() ?: throw ToolException("Unexpected response from Vercel.")
     return created to uploaded
 }

@@ -86,6 +86,9 @@ class FakeDatabase : LocusDaos {
     /** When set, [ConversationDao.deleteTemporary] fails with it before writing anything (a transaction that rolled back). */
     @Volatile var failTemporaryDelete: Exception? = null
 
+    /** When set, [ConversationDao.upsert] fails with it: no chat can be made. */
+    @Volatile var failChatUpsert: Exception? = null
+
     /** When set, [ConversationDao.delete] fails with it before writing anything (a delete that rolled back). */
     @Volatile var failChatDelete: Exception? = null
 
@@ -239,7 +242,11 @@ class FakeDatabase : LocusDaos {
         override suspend fun setPinned(id: String, pinned: Boolean) = updateConversation(id) { it.copy(pinned = pinned) }
         override fun observe(id: String) = select { t -> t.conversations[id] }
         override suspend fun get(id: String) = tables.value.conversations[id]
-        override suspend fun upsert(conversation: ConversationEntity) = write { t -> t.copy(conversations = t.conversations + (conversation.id to conversation)) }
+        override suspend fun upsert(conversation: ConversationEntity) {
+            failChatUpsert?.let { throw it }
+            write { t -> t.copy(conversations = t.conversations + (conversation.id to conversation)) }
+        }
+
         override suspend fun touch(id: String, updatedAt: Long) = updateConversation(id) { it.copy(updatedAt = updatedAt) }
         override suspend fun setProvider(id: String, providerId: String) = updateConversation(id) { it.copy(providerId = providerId) }
         override suspend fun setModelOverride(id: String, model: String?) = updateConversation(id) { it.copy(modelOverride = model) }
