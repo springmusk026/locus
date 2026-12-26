@@ -556,6 +556,7 @@
     <string name="common_cancel">Cancel</string>
     <string name="common_ok">OK</string>
     <string name="common_retry">Retry</string>
+    <string name="common_install_linux">Install Linux</string>
     <!-- Two sentences one after the other (joinSentences): %1$s, then %2$s. Chinese sentences end in 。 and take no space. -->
     <string name="common_sentence_join">%1$s %2$s</string>
     <string name="common_try_again">Try again</string>

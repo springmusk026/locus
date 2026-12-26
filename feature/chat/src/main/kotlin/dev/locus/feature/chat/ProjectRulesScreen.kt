@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.model.asciiDigits
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -271,7 +272,7 @@ private fun RuleEditorSheet(
                         style = LocusType.supporting,
                     )
                     OutlinedTextField(
-                        draft.timeout, { v -> onChange { copy(timeout = v.filter(Char::isDigit).take(3)) } }, Modifier.fillMaxWidth(),
+                        draft.timeout, { v -> onChange { copy(timeout = v.asciiDigits(3)) } }, Modifier.fillMaxWidth(),
                         label = { Text(stringResource(R.string.chat_rules_timeout)) },
                         supportingText = { Text(stringResource(R.string.chat_rules_timeout_help, ProjectRule.MIN_TIMEOUT, ProjectRule.MAX_TIMEOUT)) },
                         isError = problem == RuleProblem.TIMEOUT,

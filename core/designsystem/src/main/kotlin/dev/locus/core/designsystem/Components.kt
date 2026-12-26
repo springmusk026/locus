@@ -1,5 +1,6 @@
 package dev.locus.core.designsystem
 
+import java.util.Locale
 import android.content.res.Resources
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
@@ -283,11 +284,11 @@ fun ListRow(
             Box(Modifier.width(Spacing.md))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-            Text(title, Modifier.rowTitle(), style = MaterialTheme.typography.bodyLarge, maxLines = rowTitleLines(titleMaxLines), overflow = TextOverflow.Ellipsis)
+            Text(title, Modifier.rowTitle(), style = MaterialTheme.typography.bodyLarge.directedBy(title), maxLines = rowTitleLines(titleMaxLines), overflow = TextOverflow.Ellipsis)
             if (subtitle != null) {
                 Text(
                     subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.directedBy(subtitle),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = subtitleMaxLines,
                     overflow = TextOverflow.Ellipsis,
@@ -349,7 +350,7 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier, action: String? = 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // A heading, so TalkBack can jump between a long page's sections.
-        Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).semantics { heading() })
+        Text(text, style = MaterialTheme.typography.titleSmall.directedBy(text), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).semantics { heading() })
         if (action != null && onAction != null) {
             Box(
                 Modifier.clip(RoundedCornerShape(Radius.chip)).clickable(onClick = onAction)
@@ -369,7 +370,7 @@ fun SectionNote(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         modifier.padding(start = inset, end = inset, bottom = Spacing.sm),
-        style = MaterialTheme.typography.bodySmall,
+        style = MaterialTheme.typography.bodySmall.directedBy(text),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
@@ -423,7 +424,7 @@ fun StatusLine(text: String, tone: Tone, modifier: Modifier = Modifier) {
         Text(
             text,
             Modifier.padding(start = if (tone == Tone.Live) Spacing.xxs else Spacing.sm),
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelLarge.directedBy(text),
             // Text in a tone takes its on-container shade, which reaches 4.5:1 on the background too.
             color = if (tone == Tone.Neutral) MaterialTheme.colorScheme.onSurfaceVariant else tone.onContainer(),
             maxLines = 1,
@@ -460,10 +461,10 @@ fun Banner(
     LocusCard(modifier, glow = color, outline = color.copy(alpha = Emphasis.toneOutline)) {
         val body = @Composable { textModifier: Modifier ->
             Column(textModifier, verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-                if (title != null) Text(title, style = MaterialTheme.typography.titleSmall)
+                if (title != null) Text(title, style = MaterialTheme.typography.titleSmall.directedBy(title))
                 Text(
                     text,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.directedBy(text),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -835,8 +836,8 @@ private fun SheetHeader(title: String, subtitle: String?, action: @Composable ()
         mainShare = if (isLargeFont() || (subtitle?.length ?: 0) > SHEET_SUBTITLE_BESIDE_CHARS) 1f else 0.6f,
         main = {
             Column {
-                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge.directedBy(title), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium.directedBy(subtitle), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         side = action,
@@ -854,12 +855,12 @@ private fun Modifier.verticalScrollCompat() = this.verticalScroll(androidx.compo
 
 /** 942 → "942", 12_400 → "12.4k", 1_000_000 → "1M", 1_087_500_000 → "1.1B", in the app's language. */
 fun compactCount(resources: Resources, n: Long): String = when {
-    n < 1_000 -> "$n"
-    n < 100_000 -> resources.getString(R.string.designsystem_count_thousands, oneDecimal(n / 1_000.0))
-    n < 1_000_000 -> resources.getString(R.string.designsystem_count_thousands, "${n / 1_000}")
-    n < 100_000_000 -> resources.getString(R.string.designsystem_count_millions, oneDecimal(n / 1_000_000.0))
-    n < 1_000_000_000 -> resources.getString(R.string.designsystem_count_millions, "${n / 1_000_000}")
-    else -> resources.getString(R.string.designsystem_count_billions, oneDecimal(n / 1_000_000_000.0))
+    n < 1_000 -> wholeNumber(resources, n)
+    n < 100_000 -> resources.getString(R.string.designsystem_count_thousands, oneDecimal(resources, n / 1_000.0))
+    n < 1_000_000 -> resources.getString(R.string.designsystem_count_thousands, wholeNumber(resources, n / 1_000))
+    n < 100_000_000 -> resources.getString(R.string.designsystem_count_millions, oneDecimal(resources, n / 1_000_000.0))
+    n < 1_000_000_000 -> resources.getString(R.string.designsystem_count_millions, wholeNumber(resources, n / 1_000_000))
+    else -> resources.getString(R.string.designsystem_count_billions, oneDecimal(resources, n / 1_000_000_000.0))
 }
 
 /**
@@ -868,11 +869,11 @@ fun compactCount(resources: Resources, n: Long): String = when {
  */
 fun compactCountEnglish(n: Long): String = when {
     n < 1_000 -> "$n"
-    n < 100_000 -> "%.1fk".format(n / 1_000.0).replace(".0k", "k")
+    n < 100_000 -> "%.1fk".format(Locale.ROOT, n / 1_000.0).replace(".0k", "k")
     n < 1_000_000 -> "${n / 1_000}k"
-    n < 100_000_000 -> "%.1fM".format(n / 1_000_000.0).replace(".0M", "M")
+    n < 100_000_000 -> "%.1fM".format(Locale.ROOT, n / 1_000_000.0).replace(".0M", "M")
     n < 1_000_000_000 -> "${n / 1_000_000}M"
-    else -> "%.1fB".format(n / 1_000_000_000.0).replace(".0B", "B")
+    else -> "%.1fB".format(Locale.ROOT, n / 1_000_000_000.0).replace(".0B", "B")
 }
 
 /** [compactCount] in the composition's resources. */
@@ -880,8 +881,14 @@ fun compactCountEnglish(n: Long): String = when {
 @ReadOnlyComposable
 fun compactCount(n: Long): String = compactCount(LocalResources.current, n)
 
-/** 12.4 → "12.4", 12.0 → "12", in the default locale ("12,4" in Spanish). */
-private fun oneDecimal(value: Double): String = "%.1f".format(value).let { s -> if (s.length > 2 && s[s.length - 1] == '0' && !s[s.length - 2].isDigit()) s.dropLast(2) else s }
+/** [n] in the digits of the app's language, as `%d` in a resource writes them, so one line never mixes ٣ and 3. */
+internal fun wholeNumber(resources: Resources, n: Long): String = String.format(resources.configuration.locales[0], "%d", n)
+
+/** 12.4 → "12.4", 12.0 → "12", as the app's language writes it ("12,4" in Spanish). */
+private fun oneDecimal(resources: Resources, value: Double): String = when {
+    "%.1f".format(Locale.ROOT, value).endsWith(".0") -> wholeNumber(resources, Math.round(value))
+    else -> "%.1f".format(resources.configuration.locales[0], value)
+}
 
 /** Colour for how full something is: brand, then caution from 80%, critical from 95%. */
 @Composable
@@ -977,8 +984,8 @@ fun SideOrBelow(
             val mains = mainMeasurables.map { it.measure(loose.copy(maxWidth = mainMax)) }
             val h = maxOf(mains.maxOfOrNull { it.height } ?: 0, sides.maxOfOrNull { it.height } ?: 0)
             layout(width, h) {
-                mains.forEach { it.place(0, (h - it.height) / 2) }
-                sides.forEach { it.place(width - it.width, (h - it.height) / 2) }
+                mains.forEach { it.placeRelative(0, (h - it.height) / 2) }
+                sides.forEach { it.placeRelative(width - it.width, (h - it.height) / 2) }
             }
         } else {
             val mains = mainMeasurables.map { it.measure(loose) }
@@ -986,8 +993,8 @@ fun SideOrBelow(
             val mh = mains.maxOfOrNull { it.height } ?: 0
             val sh = sides.maxOfOrNull { it.height } ?: 0
             layout(width, mh + gapPx + sh) {
-                mains.forEach { it.place(0, 0) }
-                sides.forEach { it.place(0, mh + gapPx) }
+                mains.forEach { it.placeRelative(0, 0) }
+                sides.forEach { it.placeRelative(0, mh + gapPx) }
             }
         }
     }

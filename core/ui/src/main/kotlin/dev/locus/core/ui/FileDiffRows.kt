@@ -62,8 +62,8 @@ private fun DiffBody(diff: FileDiff, highlighter: DiffHighlighter?) = Column(ver
         val added = "+" + formatLines(diff.added)
         val removed = "−" + formatLines(diff.removed)
         Row {
-            if (diff.added > 0) Text(added, style = LocusType.mono, color = Locus.diff.added, modifier = Modifier.padding(end = Spacing.sm))
-            if (diff.removed > 0) Text(removed, style = LocusType.mono, color = Locus.diff.removed)
+            if (diff.added > 0) Text(added, style = LocusType.path, color = Locus.diff.added, modifier = Modifier.padding(end = Spacing.sm))
+            if (diff.removed > 0) Text(removed, style = LocusType.path, color = Locus.diff.removed)
         }
     }
     if (diff.loose) Text(stringResource(R.string.ui_approval_diff_loose), style = LocusType.supporting, color = Locus.colors.onCautionContainer)

@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.disclosureTurn
 import dev.locus.core.ui.providerName
 import androidx.compose.animation.AnimatedVisibility
 import android.content.res.Resources
@@ -232,7 +233,7 @@ private fun Chevron(open: Boolean) {
     Icon(
         LocusIcons.Disclosure,
         contentDescription = null,
-        modifier = Modifier.size(IconSize.small).rotate(if (open) 90f else 0f),
+        modifier = Modifier.size(IconSize.small).rotate(disclosureTurn(open)),
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
@@ -241,7 +242,7 @@ private fun Chevron(open: Boolean) {
 private fun Code(text: String, modifier: Modifier = Modifier) {
     SelectionContainer {
         CodeSurface(modifier.fillMaxWidth()) {
-            Text(text, Modifier.padding(Spacing.sm), style = LocusType.code)
+            Text(text, Modifier.padding(Spacing.sm), style = LocusType.source)
         }
     }
 }

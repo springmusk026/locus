@@ -45,6 +45,18 @@ class PublishPageTest {
     }
 
     @Test
+    fun `Arabic blocks read by their own text and code stays left to right, and an English page is as it was`() {
+        val body = "<p>مرحبا</p><ul><li><p>أ</p></li></ul><blockquote><p>x</p></blockquote><pre><code>ls</code></pre>"
+        val inEnglish = PublishPage.chatDocument("Chat", "today", body, lang = "en")
+        assertTrue("<html lang=\"en\">" in inEnglish)
+        // The list decides for what is in it, so its marks and its text are on one side.
+        assertTrue("<p dir=\"auto\">مرحبا</p><ul dir=\"auto\"><li><p>أ</p></li></ul><blockquote dir=\"auto\"><p>x</p></blockquote><pre dir=\"ltr\">" in inEnglish, inEnglish)
+        assertTrue("<html lang=\"ar\" dir=\"rtl\">" in PublishPage.chatDocument("Chat", "today", "<p>Hi</p>", lang = "ar"))
+        assertTrue("<p dir=\"auto\">Hi</p>" in PublishPage.chatDocument("Chat", "today", "<p>Hi</p>", lang = "ar-EG"))
+        assertFalse("dir=" in PublishPage.chatDocument("Chat", "today", "<p>Hi</p>", lang = "es"))
+    }
+
+    @Test
     fun `scrubber counts vault values and key shapes it removed`() {
         val scrubber = PublishPage.Scrubber(listOf("hunter2-vault-value"))
         val out = scrubber.scrub("pw hunter2-vault-value and sk-abcdefghijklmnopqrstuv and eyJhbGciOiJI.eyJzdWIiOiIxMjM0.SflKxwRJSMeKKF2Q, keep [secret] as it was")

@@ -166,7 +166,7 @@ private fun NotKeptPage(page: PageView.NotKept) {
 private fun PageHeading(title: String, url: String, at: String?) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
         if (title.isNotBlank()) Text(title, style = LocusType.cardTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        SupportingText(url, style = LocusType.mono, maxLines = 3)
+        SupportingText(url, style = LocusType.path, maxLines = 3)
         if (at != null) SupportingText(stringResource(R.string.chat_page_when, at), style = LocusType.chip)
     }
 }

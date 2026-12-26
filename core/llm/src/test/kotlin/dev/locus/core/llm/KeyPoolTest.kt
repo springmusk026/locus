@@ -117,5 +117,6 @@ class KeyPoolTest {
     @Test
     fun `backup keys are split on commas, spaces and new lines`() {
         assertEquals(listOf("a", "b", "c"), parseApiKeys(" a, b\nc  a ,"))
+        assertEquals(listOf("a", "b"), parseApiKeys("a، b")) // the Arabic keyboard's comma
     }
 }

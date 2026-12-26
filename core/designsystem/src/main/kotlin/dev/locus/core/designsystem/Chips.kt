@@ -140,7 +140,7 @@ fun LocusChip(
         if (icon != null) Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(IconSize.small))
         Text(
             text,
-            style = if (variant == ChipVariant.Count) LocusType.mono else LocusType.chip,
+            style = (if (variant == ChipVariant.Count) LocusType.mono else LocusType.chip).directedBy(text),
             color = content,
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
@@ -152,9 +152,9 @@ private val DotSize = 6.dp
 
 /** A count for a [ChipVariant.Count] chip: the number, or "99+" past [max]. */
 fun chipCount(resources: Resources, n: Int, max: Int = 99): String = when {
-    n < 0 -> "0"
+    n < 0 -> wholeNumber(resources, 0)
     n > max -> resources.getString(R.string.designsystem_count_over, max)
-    else -> n.toString()
+    else -> wholeNumber(resources, n.toLong())
 }
 
 /** [chipCount] in the composition's resources. */

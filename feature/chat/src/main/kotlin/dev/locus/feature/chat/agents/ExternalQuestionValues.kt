@@ -1,5 +1,6 @@
 package dev.locus.feature.chat.agents
 
+import dev.locus.core.model.withAsciiNumber
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.acp.AcpElicitField
@@ -16,10 +17,10 @@ internal fun startValues(request: AcpElicitation): Map<String, AcpElicitValue> =
 
 /**
  * What a number field holds for [text]: a number, or the text itself, which the field reports as not a number.
- * A decimal comma ("0,7", as Spanish and Portuguese write it and their decimal keyboards type it) reads as a point.
+ * Arabic digits and decimal marks ("٠٫٧") read as 0-9 and a point. A decimal comma ("0,7", as Spanish and Portuguese write it and their decimal keyboards type it) reads as a point.
  */
 internal fun numberValue(field: AcpElicitField.Number, text: String): AcpElicitValue? {
-    val t = text.trim()
+    val t = text.trim().withAsciiNumber()
     if (t.isEmpty()) return null
     return if (field.integer) {
         t.toLongOrNull()?.let(AcpElicitValue::Integer) ?: AcpElicitValue.Text(t)

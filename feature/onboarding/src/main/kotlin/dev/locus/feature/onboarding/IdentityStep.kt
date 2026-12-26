@@ -153,7 +153,7 @@ internal fun ColumnScope.IdentityFields(state: OnboardingUiState, viewModel: Onb
                 subtitle = preview[f].readable().ifBlank { stringResource(R.string.onboarding_identity_nothing_yet) },
                 subtitleMaxLines = 5,
                 onClick = { editing = f.name },
-                trailing = { SupportingText(f.fileName, style = LocusType.mono) },
+                trailing = { SupportingText(f.fileName, style = LocusType.path) },
             )
         }
     }
@@ -342,6 +342,7 @@ private fun Rules(value: String, label: String, placeholder: String, onChange: (
     OutlinedTextField(
         value,
         { onChange(it.take(1_000)) },
+        textStyle = LocusType.body,
         label = { Text(label) },
         placeholder = { Text(placeholder) },
         minLines = 2,

@@ -125,7 +125,7 @@ private fun EqualOrStacked(modifier: Modifier, gap: Dp, content: @Composable () 
         if (fits) {
             val placeables = measurables.map { it.measure(constraints.copy(minWidth = half, maxWidth = half, minHeight = 0)) }
             val h = placeables.maxOf { it.height }
-            layout(width, h) { placeables.forEachIndexed { i, p -> p.place(i * (half + gapPx), (h - p.height) / 2) } }
+            layout(width, h) { placeables.forEachIndexed { i, p -> p.placeRelative(i * (half + gapPx), (h - p.height) / 2) } }
         } else {
             val placeables = measurables.map { it.measure(constraints.copy(minWidth = width, minHeight = 0)) }.reversed()
             val h = placeables.sumOf { it.height } + gapPx * (placeables.size - 1)

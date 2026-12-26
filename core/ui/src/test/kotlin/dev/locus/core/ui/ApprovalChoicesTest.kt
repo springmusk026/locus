@@ -81,6 +81,8 @@ class ApprovalChoicesTest {
         assertEquals("Run:", summaryWithoutCommand("Run: npm test", "npm test"))
         assertEquals("运行：", summaryWithoutCommand("运行：npm test", "npm test"))
         assertEquals("On pi:", summaryWithoutCommand("On pi: uptime", "uptime"))
+        // Isolated in a right-to-left language, as the line has it.
+        assertEquals("تشغيل:", summaryWithoutCommand("تشغيل: \u2068npm test\u2069", "\u2068npm test\u2069"))
         // Why it asks stays, on its own line.
         assertEquals("Run:\nTainted run: it has read outside content.", summaryWithoutCommand("Run: curl x.dev\nTainted run: it has read outside content.", "curl x.dev"))
         // A command of several lines.

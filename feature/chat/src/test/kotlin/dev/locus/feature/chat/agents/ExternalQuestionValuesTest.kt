@@ -15,6 +15,8 @@ class ExternalQuestionValuesTest {
     fun `a decimal comma reads as a number`() {
         assertEquals(AcpElicitValue.Number(0.7), numberValue(decimal, "0,7"))
         assertEquals(AcpElicitValue.Number(12.5), numberValue(decimal, " 12,5 "))
+        assertEquals(AcpElicitValue.Number(1234.5), numberValue(decimal, "١٬٢٣٤٫٥"))
+        assertEquals(AcpElicitValue.Integer(42), numberValue(whole, "٤٢"))
     }
 
     @Test

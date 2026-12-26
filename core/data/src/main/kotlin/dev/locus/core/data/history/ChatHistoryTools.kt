@@ -27,6 +27,7 @@ import dev.locus.core.model.importedFrom
 import kotlinx.serialization.json.JsonObject
 import java.text.DateFormat
 import java.util.Date
+import java.util.Locale
 
 /**
  * Lets the agent look back at the user's earlier chats, the way it would remember them: search by
@@ -37,7 +38,7 @@ fun chatHistoryTools(
     scrubber: suspend () -> SecretScrubber = { SecretScrubber() },
 ): List<Tool> = listOf(ChatHistorySearch(conversations), ChatHistoryRead(conversations, scrubber))
 
-private fun stamp(millis: Long) = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
+private fun stamp(millis: Long) = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.ENGLISH).format(Date(millis))
 
 private class ChatHistorySearch(private val conversations: ConversationRepository) : Tool {
     override val risk = ToolRisk.READ

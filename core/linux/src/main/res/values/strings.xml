@@ -39,7 +39,7 @@
     <string name="linux_health_files_damaged_title">Linux\'s system files are damaged</string>
     <string name="linux_health_files_damaged_missing">Linux is missing %1$s. Only a reinstall puts them back; your workspace files stay.</string>
     <string name="linux_health_files_damaged_missing_and_db">Linux is missing %1$s; the package database can\'t be read. Only a reinstall puts them back; your workspace files stay.</string>
-    <string name="linux_health_files_damaged_db">Linux is the package database can\'t be read. Only a reinstall puts them back; your workspace files stay.</string>
+    <string name="linux_health_files_damaged_db">Linux\'s package database can\'t be read. Only a reinstall puts them back; your workspace files stay.</string>
     <plurals name="linux_health_files_more">
         <item quantity="one">%1$s and %2$d more</item>
         <item quantity="other">%1$s and %2$d more</item>

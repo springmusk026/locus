@@ -1,5 +1,6 @@
 package dev.locus.core.agent.publish
 
+import dev.locus.core.model.hasRightToLeft
 import dev.locus.core.agent.SecretScrubber
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -70,7 +71,8 @@ object PublishPage {
         aiParts: List<AiMarks.AiPart> = emptyList(),
         aiNote: String? = null,
     ): String = buildString {
-        append("<!doctype html>\n<html lang=\"").append(escape(lang)).append("\">\n<head>\n<meta charset=\"utf-8\">\n")
+        val rtlPage = lang.substringBefore('-').lowercase() in RTL_LANGUAGES
+        append("<!doctype html>\n<html lang=\"").append(escape(lang)).append(if (rtlPage) "\" dir=\"rtl" else "").append("\">\n<head>\n<meta charset=\"utf-8\">\n")
         append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
         append("<meta http-equiv=\"Content-Security-Policy\" content=\"").append(CHAT_CSP).append("\">\n")
         append("<meta name=\"referrer\" content=\"no-referrer\">\n")
@@ -79,12 +81,30 @@ object PublishPage {
         append("<title>").append(escape(title)).append("</title>\n<style>").append(CSS).append("</style>\n")
         if (aiParts.isNotEmpty()) append(AiMarks.conversation(aiParts)).append('\n')
         append("</head>\n<body>\n<main>\n")
-        append("<header><h1>").append(escape(title)).append("</h1><p class=\"meta\">").append(escape(subtitle)).append("</p>")
+        append(if (rtlPage || title.hasRightToLeft()) "<header><h1 dir=\"auto\">" else "<header><h1>").append(escape(title)).append("</h1><p class=\"meta\">").append(escape(subtitle)).append("</p>")
         if (aiParts.isNotEmpty() && aiNote != null) append("<p class=\"meta\">").append(escape(aiNote)).append("</p>")
         append("</header>\n")
-        append(body)
+        append(if (rtlPage || body.hasRightToLeft()) directed(body) else body)
         append("\n</main>\n</body>\n</html>\n")
     }
+
+    /**
+     * [body] with each paragraph, list, quote and table in the direction of its own text (`dir="auto"`, by its first
+     * letter), its markers and bar on that side, and code left to right. For a page with right-to-left text only.
+     */
+    private fun directed(body: String): String {
+        val doc = Jsoup.parseBodyFragment(body)
+        doc.outputSettings().prettyPrint(false)
+        doc.select("pre").attr("dir", "ltr")
+        // The outermost block decides; what is inside a list or a quote follows it. In document order, so parents come first.
+        doc.select(DIRECTED).forEach { e -> if (e.parents().none { it.hasAttr("dir") }) e.attr("dir", "auto") }
+        return doc.body().html()
+    }
+
+    private const val DIRECTED = "p,h1,h2,h3,h4,h5,h6,ul,ol,blockquote,table,summary"
+
+    /** Languages written right to left, by their codes (Java still says `iw` for Hebrew). */
+    private val RTL_LANGUAGES = setOf("ar", "fa", "he", "iw", "ur", "ps", "sd", "ug", "yi", "dv", "ckb")
 
     /**
      * An artifact as a page: HTML that is already a document goes as it is; a fragment or an SVG gets the
@@ -132,12 +152,12 @@ object PublishPage {
         ".body>:first-child,.body>.ai:first-child>:first-child{margin-top:0}.body>.ai:last-child>:last-child{margin-bottom:0}.body>:last-child{margin-bottom:0}" +
         "a{color:var(--link)}img{max-width:100%;height:auto;border-radius:8px}" +
         "pre{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:.75rem;overflow-x:auto;font-size:.8125rem;line-height:1.5}" +
-        "code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em}pre code{font-size:inherit}" +
-        "blockquote{margin:0;padding-left:1rem;border-left:3px solid var(--line);color:var(--muted)}" +
+        "code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em;direction:ltr;unicode-bidi:isolate}pre code{font-size:inherit}" +
+        "blockquote{margin:0;padding-inline-start:1rem;border-inline-start:3px solid var(--line);color:var(--muted)}" +
         "table{border-collapse:collapse;display:block;overflow-x:auto}th,td{border:1px solid var(--line);padding:.375rem .625rem}" +
         "details{border:1px solid var(--line);border-radius:8px;padding:.5rem .75rem;margin:.5rem 0;font-size:.875rem}" +
         "summary{cursor:pointer;color:var(--muted)}details pre{margin:.5rem 0 0}" +
-        ".steps{color:var(--muted);font-size:.875rem;margin:.5rem 0;padding-left:1.25rem}" +
+        ".steps{color:var(--muted);font-size:.875rem;margin:.5rem 0;padding-inline-start:1.25rem}" +
         ".files{color:var(--muted);font-size:.875rem}.note{color:var(--muted);font-style:italic}" +
         "footer{margin-top:3rem;color:var(--muted);font-size:.8125rem;border-top:1px solid var(--line);padding-top:1rem}"
 

@@ -177,7 +177,7 @@ object LocusIcons {
         moveTo(8.5f, 11f); lineTo(8.5f, 8f); arcTo(3.5f, 3.5f, 0f, false, true, 15.5f, 8f); lineTo(15.5f, 11f)
     }
     /** A box with an arrow leaving it: open in another app. */
-    val OpenExternal = icon("open-external") {
+    val OpenExternal = icon("open-external", autoMirror = true) {
         moveTo(13f, 4.5f); lineTo(19.5f, 4.5f); lineTo(19.5f, 11f)
         moveTo(19.5f, 4.5f); lineTo(11f, 13f)
         moveTo(17f, 14f); lineTo(17f, 19.5f); lineTo(4.5f, 19.5f); lineTo(4.5f, 7f); lineTo(10f, 7f)
@@ -230,7 +230,7 @@ object LocusIcons {
         moveTo(18f, 16f); arcTo(2.5f, 2.5f, 0f, true, true, 17.99f, 16f); close()
         moveTo(8.2f, 10.8f); lineTo(15.8f, 6.7f); moveTo(8.2f, 13.2f); lineTo(15.8f, 17.3f)
     }
-    val Speaker = icon("speaker") {
+    val Speaker = icon("speaker", autoMirror = true) {
         moveTo(4f, 9.5f); lineTo(7.5f, 9.5f); lineTo(12f, 5.5f); lineTo(12f, 18.5f); lineTo(7.5f, 14.5f); lineTo(4f, 14.5f); close()
         moveTo(15.5f, 9f); arcTo(4f, 4f, 0f, false, true, 15.5f, 15f)
         moveTo(18f, 6.5f); arcTo(7f, 7f, 0f, false, true, 18f, 17.5f)

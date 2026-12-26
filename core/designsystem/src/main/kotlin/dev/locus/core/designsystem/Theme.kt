@@ -1,5 +1,6 @@
 package dev.locus.core.designsystem
 
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
@@ -108,8 +109,8 @@ private val LocusTypography = Typography().let { base ->
     )
 }
 
-/** Monospace for paths, tool arguments and command output. */
-val CodeTextStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp)
+/** Monospace for paths, tool arguments and command output. Left to right in every language. */
+val CodeTextStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp, textDirection = TextDirection.Ltr)
 
 // One radius per role: chips and small controls, tiles and fields, cards, sheets and the composer.
 private val LocusShapes = Shapes(
@@ -312,5 +313,8 @@ object Locus {
         @Composable @ReadOnlyComposable get() = LocalSettingsLinks.current
 }
 
-/** Small mono text for times, sizes, paths and ids, so changing values don't jitter. */
-val MonoCaption = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 16.sp)
+/**
+ * Small mono text for times, sizes and ids, so changing values don't jitter. Left to right ("12k", "v2.1", "3.4s") unless its
+ * first word is Arabic or the like.
+ */
+val MonoCaption = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 16.sp, textDirection = TextDirection.ContentOrLtr)

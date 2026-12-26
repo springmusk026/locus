@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import androidx.compose.ui.text.style.TextDirection
 import dev.locus.core.designsystem.shownChatTitle
 import dev.locus.core.designsystem.joinSentences
 import androidx.compose.ui.res.pluralStringResource
@@ -2426,7 +2427,7 @@ internal fun UserBubble(
                             .wrapContentHeight()
                             .padding(horizontal = Spacing.lg, vertical = if (midTask) Spacing.sm else Spacing.md),
                         // The transcript's text size (Settings → Appearance), as the replies are.
-                        style = (if (midTask) LocusType.rowSupporting else LocusType.rowTitle).inTranscript(),
+                        style = (if (midTask) LocusType.rowSupporting.copy(textDirection = TextDirection.Content) else LocusType.body).inTranscript(),
                     )
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         UserMessageMenuItems(
@@ -3182,7 +3183,7 @@ private fun LivePanel(
                 }
                 Text(title, style = LocusType.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (kind == LivePanelKind.Browser && state.browserHasPage && url.isNotEmpty()) {
-                    SupportingText(url, style = LocusType.mono, maxLines = 1)
+                    SupportingText(url, style = LocusType.path, maxLines = 1)
                 }
             }
             if (kind == LivePanelKind.Browser) {

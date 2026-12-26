@@ -78,13 +78,13 @@ class CalendarRationaleTest {
     fun `the rationale texts are translated, and the read one says where events go`() {
         for (name in NAMES) {
             val english = value("values", name)
-            for (folder in listOf("values-es", "values-pt", "values-b+zh+Hans")) {
+            for (folder in listOf("values-es", "values-pt", "values-b+zh+Hans", "values-ar")) {
                 assertNotEquals(english, value(folder, name), "$name in $folder")
             }
         }
         assertTrue("model provider" in value("values", "data_calendar_rationale_read_message"))
         // The translations keep the disclosure too, not only the English text.
-        mapOf("values-es" to "proveedor", "values-pt" to "provedor", "values-b+zh+Hans" to "提供方").forEach { (folder, word) ->
+        mapOf("values-es" to "proveedor", "values-pt" to "provedor", "values-b+zh+Hans" to "提供方", "values-ar" to "مزوّد").forEach { (folder, word) ->
             assertTrue(word in value(folder, "data_calendar_rationale_read_message"), "provider named in $folder")
         }
         assertTrue("model provider" in value("values", "data_calendar_rationale_write_message"))
@@ -109,6 +109,7 @@ class CalendarRationaleTest {
         val TRIGGERED = mapOf(
             "values" to "task started by a calendar event", "values-es" to "tarea que inicia un evento del calendario",
             "values-pt" to "tarefa iniciada por um evento do calendário", "values-b+zh+Hans" to "由日历日程触发的任务",
+            "values-ar" to "المهمة التي يبدؤها حدث في التقويم",
         )
 
         val NAMES = listOf(

@@ -21,7 +21,7 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class StarterPromptsTest {
-    private val languages = listOf("en", "es", "pt", "zh-Hans")
+    private val languages = listOf("en", "es", "pt", "zh-Hans", "ar")
 
     private fun resources(tag: String) = ApplicationProvider.getApplicationContext<Context>().let { c ->
         c.createConfigurationContext(Configuration(c.resources.configuration).apply { setLocale(Locale.forLanguageTag(tag)) }).resources

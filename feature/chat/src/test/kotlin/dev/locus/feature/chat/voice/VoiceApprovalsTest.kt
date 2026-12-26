@@ -101,6 +101,39 @@ class VoiceApprovalsTest {
         }
     }
 
+    /** The words the Arabic strings give (`chat_voice_answer_*`), as [voiceWords] reads them. */
+    private val arabic = VoiceAnswers() + VoiceAnswers(
+        yes = words("نعم أجل موافق موافقة أوافق اسمح"), yesPhrases = emptySet(), confirms = words("أؤكد تأكيد"),
+        negations = words("لا كلا ارفض أرفض إلغاء غير ليس لن لم"), negators = words("لا غير ليس لن لم"),
+    )
+
+    private fun words(list: String) = list.split(' ').map(VoiceAnswers::normalize).toSet()
+
+    private fun arabic(said: String, confirming: Boolean = false) = VoiceApprovals.parse(said, confirming, arabic)
+
+    @Test
+    fun `an Arabic yes is understood however it is spelled`() {
+        for (yes in listOf("نعم", "نَعَم.", "موافق", "موافقة", "موافقه", "أوافق", "اوافق", "أنا موافق", "نعم، من فضلك", "موافق على ذلك", "نـعـم", "\u200Fنعم")) {
+            assertEquals(VoiceReply.ALLOW, arabic(yes), yes)
+        }
+        for (confirm in listOf("أؤكد", "اؤكد", "نعم، أؤكد", "تأكيد", "تاكيد")) assertEquals(VoiceReply.CONFIRM, arabic(confirm, confirming = true), confirm)
+        assertEquals(VoiceReply.UNCLEAR, arabic("نعم", confirming = true))
+    }
+
+    @Test
+    fun `an Arabic no, or one inside a longer answer, never approves`() {
+        for (no in listOf("لا", "لأ", "كلا", "غير موافق", "أنا غير موافق على ذلك", "لا أوافق", "لا، لا أوافق", "لن أوافق", "لست... لا", "إلغاء", "الغاء")) {
+            assertEquals(VoiceReply.DENY, arabic(no), no)
+        }
+        // Words the lists don't have, or a yes and a no together: asked again.
+        for (unclear in listOf("نعم لا", "موافق؟ لا", "ولا موافق", "لست موافقا", "بدون موافقة", "موافق لو سمحت لي أن أراه", "ربما نعم", "نعم ولكن انتظر")) {
+            for (confirming in listOf(false, true)) {
+                val reply = arabic(unclear, confirming)
+                assertTrue(reply == VoiceReply.UNCLEAR || reply == VoiceReply.DENY, "$unclear: $reply")
+            }
+        }
+    }
+
     @Test
     fun `barge-in needs two words that aren't Locus's own`() {
         assertFalse(BargeIn.interrupts("allow", "Say allow, or deny."))

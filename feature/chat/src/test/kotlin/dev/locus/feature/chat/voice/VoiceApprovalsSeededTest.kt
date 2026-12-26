@@ -87,7 +87,7 @@ class VoiceApprovalsSeededTest {
 
     private companion object {
         const val CASES = 10_000
-        val LANGUAGES = listOf("en-US", "es", "pt-BR", "zh-Hans-CN")
+        val LANGUAGES = listOf("en-US", "es", "pt-BR", "zh-Hans-CN", "ar")
 
         /** What the recognizer may put between two words. */
         val GAPS = listOf(" ", " ", " ", ", ", ". ", "? ", "! ", " - ", "\u2026 ", "\n", "\u3002", "\uFF0C ", " \u00BF")
@@ -96,6 +96,7 @@ class VoiceApprovalsSeededTest {
         val OTHER_WORDS = listOf(
             "banana", "the", "file", "please", "what", "tomorrow", "yesterday", "allowance", "surely", "okra", "acceptable", "maybe", "wait", "I", "it's",
             "archivo", "ma\u00F1ana", "qu\u00E9", "tal vez", "clarinete", "arquivo", "amanh\u00E3", "talvez", "porque", "\u82F9\u679C", "\u4ECA\u5929", "\u6587\u4EF6", "\u4E5F\u8BB8", "7", "\uD83D\uDE00",
+            "\u0645\u0644\u0641", "\u063A\u062F\u0627", "\u0631\u0628\u0645\u0627", "\u062A\u0641\u0627\u062D\u0629",
         )
     }
 }
