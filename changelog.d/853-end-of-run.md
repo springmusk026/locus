@@ -1,4 +1,0 @@
-### Fixed
-- **A finished scheduled run is never sent, or paid for, a second time.** If Android closed Locus in the moment after a run finished, the same run could start again in a new chat and send its prompt again. Locus now remembers that the run was done and reports it instead. This covers Run now, scheduled runs and runs started by an event. Not yet tried on a phone. (#853)
-- **Daily and weekly tasks no longer stop for good.** If Locus was closed just as a run was setting up the next one, the next one never came. The run now finishes that when it is tried again, and Locus checks shortly after it starts that every task that is on has its next run waiting. It puts back only what is missing, and doesn't make up for missed runs. Not yet tried on a phone. (#853)
-- **A new time you save as a run ends is kept.** The run could put the old time back. Not yet tried on a phone. (#853)

@@ -3,8 +3,8 @@
 The version lives in source, in `app/build.gradle.kts`:
 
 ```kotlin
-versionCode = 13
-versionName = "0.6.0"
+versionCode = 14
+versionName = "0.6.1"
 ```
 
 Every build reads it from there: local builds, the GitHub release workflow and F-Droid's build server, which builds from the tagged commit and takes the version from source ([Build Metadata Reference](https://f-droid.org/docs/Build_Metadata_Reference/#UpdateCheckMode), `UpdateCheckMode: Tags`). Nothing overrides it from the environment.
@@ -24,6 +24,7 @@ Every build reads it from there: local builds, the GitHub release workflow and F
 | 0.4.0 | `v0.4.0` | 11 (APKs 113, 114; Play bundle 110) | 0.4.0 |
 | 0.5.0 | `v0.5.0` | 12 (APKs 123, 124; Play bundle 120) | 0.5.0 |
 | 0.6.0 | `v0.6.0` | 13 (APKs 133, 134; Play bundle 130) | 0.6.0 |
+| 0.6.1 | `v0.6.1` | 14 (APKs 143, 144; Play bundle 140) | 0.6.1 |
 
 (0.1.0 and 0.1.1 were stamped by CI from the tag; their tagged source still says `1` / `"0.1.0"`. 0.1.2 is the first release whose tag carries its own version, so it's the first one F-Droid can build.)
 

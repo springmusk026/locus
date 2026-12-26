@@ -1,4 +1,0 @@
-### Fixed
-- **Weekly tasks keep their day when you travel or edit them.** A weekly task edited in another time zone, or set up again while it was running, could move to the next morning and repeat from that day. A task at 22:00 on Sunday could also move to Monday after a trip east. It now stays on the day it was planned for, at its time in the zone you are in. Not yet tried on a phone. (#854)
-- **The times listed under "Starting at" are right across a clock change.** A daily task at 07:30 showed 08:30 (or 06:30) for the day after the clocks changed. The list now shows the times the task will really run. The first run of an hourly task picked on the day the clocks go forward no longer starts an hour late. Not yet tried on a phone. (#854)
-- **Quiet hours end on time on the days the clocks change.** A result held by quiet hours ending at 02:30 could wait until 03:30 the next day after the clocks went forward. Not yet tried on a phone. (#854)

@@ -1,3 +1,0 @@
-### Fixed
-- **A dropped connection is explained in words everywhere.** When a provider closed the connection in the middle of a reply and trying again didn't help, the task's record named an internal error (`ClosedByteChannelException`), and after a timeout it showed the request's address. Both now say what happened. The chat itself already did. Not yet tried on a phone. (#875)
-- **A reply that stops short says just that.** When a provider's reply kept ending too early, the error named parts of the protocol (`[DONE]`, `finish_reason`, `message_stop`). It now says that the reply was cut off before it was complete. (#875)

@@ -1,2 +1,0 @@
-### Added
-- **Home reminds you to back up your chats, once.** With 20 chats, or 5 over two weeks, and no backup yet, one card opens Backup & restore. It goes for good when you dismiss it, save a backup, turn on automatic backups or restore one, and it waits while a chat needs your answer. If you backed up by hand before this version, it can show once, since Locus kept no record of that. In English, Spanish, Portuguese and Chinese. Not yet tried on a phone. (#328)
