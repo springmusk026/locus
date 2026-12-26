@@ -62,6 +62,59 @@ class MathSyntaxTest {
     }
 
     @Test
+    fun `a formula may follow Chinese or Japanese directly`() {
+        assertEquals(listOf("x^2"), formulas("其中\$x^2\$是变量").map { it.latex })
+        assertEquals("其中${placeholderFor(0)}是变量", prepareMath("其中\$x\$是变量").markdown)
+        assertEquals(listOf("a", "b"), formulas("设\$a\$和\$b\$为整数").map { it.latex })
+        assertEquals(listOf("n"), formulas("ここで\$n\$は整数").map { it.latex })
+        assertEquals(listOf("y"), formulas("データ\$y\$の").map { it.latex })
+        assertEquals(listOf("速度"), formulas("其中\$速度\$是").map { it.latex })
+    }
+
+    @Test
+    fun `prices and names in Chinese text, and dollars after other letters, stay text`() {
+        for (text in listOf("价格\$5和\$10", "从\$5涨到\$10。", "售价US\$5，原价US\$6", "变量\$PATH和\$HOME", "变量 \$PATH和\$HOME", "é\$x\$", "я\$x\$", "한\$x\$")) {
+            assertEquals(emptyList(), formulas(text), text)
+            assertEquals(text, prepareMath(text).markdown)
+        }
+    }
+
+    @Test
+    fun `a unit may follow a formula in Chinese`() {
+        assertEquals(listOf("5", "3"), formulas("边长为\$5\$cm，高为\$3\$cm").map { it.latex })
+        assertEquals(listOf("r", "S"), formulas("半径为\$r\$cm，面积为\$S\$").map { it.latex })
+        assertEquals(listOf("x^2", "e^-", "(a+b)"), formulas("设\$x^2\$m，\$e^-\$和\$(a+b)\$kg").map { it.latex })
+        assertEquals(listOf("x=速度"), formulas("设 \$x=速度\$，则").map { it.latex })
+    }
+
+    @Test
+    fun `what stands between two prices or names in unspaced text is no formula`() {
+        for (text in listOf(
+            "PHP中的\$_GET和\$_POST变量", "使用\${name}和\${age}拼接", "用\$(date)和\$(pwd)", "变量 \$_GET和\$_POST",
+            "变量\$PATH：\$HOME", "变量\$PATH,\$HOME", "变量\$PATH.\$HOME", "变量\$HOME\$PATH",
+            "苹果\$5（原价\$）", "苹果\$5(原价\$)", "| 价格\$5 | 价格\$ |", "苹果\$5（原价\$），其中",
+            // A reply that is still being written.
+            "价格是\$5，另一个是\$", "价格\$5和\$", "价格\$5，\$", "价格\$5,\$", "价格\$5/\$", "从\$5-\$", "从\$1,000 - \$",
+        )) {
+            assertEquals(emptyList(), formulas(text), text)
+            assertEquals(text, prepareMath(text).markdown)
+        }
+    }
+
+    @Test
+    fun `a formula may follow an Arabic letter, prices and names stay text`() {
+        assertEquals(listOf("a", "b"), formulas("حيث \$a\$ و\$b\$ عددان").map { it.latex })
+        assertEquals(listOf("x^2"), formulas("قيمة\$x^2\$، ثم").map { it.latex })
+        for (text in listOf(
+            "السعر \$5 و\$10", "بسعر\$5 أو\$6", "بسعر\$5 أو\$", "بسعر\$5، و\$", "بسعر\$5،\$", "المتغير\$PATH و\$HOME", "المتغيرات و\$PATH و\$HOME",
+            "٥\$x\$",
+        )) {
+            assertEquals(emptyList(), formulas(text), text)
+            assertEquals(text, prepareMath(text).markdown)
+        }
+    }
+
+    @Test
     fun `parenthesis delimiters`() {
         val prepared = prepareMath("""where \(a_1 * b_2\) holds""")
         assertEquals(listOf("a_1 * b_2"), prepared.formulas.map { it.latex })
@@ -162,9 +215,38 @@ class MathSyntaxTest {
     }
 
     @Test
-    fun `text with private use characters is left alone`() {
-        val text = "\uE000 and \$x\$"
+    fun `private use characters of the text's own don't stop its maths`() {
+        val glyph = "```\n\uE0A0 main\n```\nso \$x\$ and \$y\$"
+        val prepared = prepareMath(glyph)
+        assertEquals(listOf("x", "y"), prepared.formulas.map { it.latex })
+        assertEquals("```\n\uE0A0 main\n```\nso ${placeholderFor(0, prepared.base)} and ${placeholderFor(1, prepared.base)}", prepared.markdown)
+        assertEquals("y", prepared.formulaAt(placeholderFor(1, prepared.base))?.latex)
+        // The text's own are never taken for a formula, wherever they stand.
+        for (own in listOf("\uE000", "\uE001", "\uE002\uE004", "\uF8FF")) {
+            val found = prepareMath("$own \$x\$ $own \$y\$")
+            assertEquals(2, found.formulas.size, own)
+            own.forEach { assertEquals(null, found.formulaAt(it), own) }
+            assertEquals("$own ${placeholderFor(0, found.base)} $own ${placeholderFor(1, found.base)}", found.markdown)
+        }
+    }
+
+    @Test
+    fun `with no private use characters free the text is left alone`() {
+        val text = (PLACEHOLDER_BASE until PLACEHOLDER_BASE + MAX_INLINE_FORMULAS).joinToString("") { it.toChar().toString() } + " \$x\$"
         assertEquals(text, prepareMath(text).markdown)
+        assertEquals(emptyList(), formulas(text))
+    }
+
+    @Test
+    fun `an empty display block is left as it is, and the text before it stays once`() {
+        for (text in listOf("Intro\n> $$\n> $$", "Intro\n> \\[\n> \\]\nAfter", "Intro\n> $$\n>\n> $$\n> more", "> $$ >\n> $$")) {
+            val prepared = prepareMath(text)
+            val back = prepared.formulas.foldIndexed(prepared.markdown) { i, all, f -> all.replace(placeholderFor(i).toString(), f.source) }
+            assertEquals(text, back)
+        }
+        assertEquals(emptyList(), formulas("Intro\n> $$\n> $$"))
+        // Its closing line doesn't open another block.
+        assertEquals("> $$\n> $$\n> text\n> ```math\n> x\n> ```\n", prepareMath("> $$\n> $$\n> text\n> $$\n> x\n> $$").markdown)
     }
 
     @Test

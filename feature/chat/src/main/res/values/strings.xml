@@ -1348,6 +1348,8 @@
     <string name="chat_voice_end">End voice mode</string>
     <string name="chat_voice_try_again">Try again</string>
     <string name="chat_voice_allow_settings">Allow in settings</string>
+    <string name="chat_voice_tts_settings">Text-to-speech settings</string>
+    <string name="chat_voice_say_other_language_note">It doesn\'t have Locus\'s language, so it listens in its own.</string>
     <string name="chat_voice_speech_settings">Speech settings</string>
     <string name="chat_voice_back">Back to the chat</string>
     <string name="chat_voice_wants_to">%1$s wants to…</string>

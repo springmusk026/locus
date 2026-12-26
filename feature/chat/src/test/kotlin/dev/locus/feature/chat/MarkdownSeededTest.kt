@@ -19,14 +19,15 @@ class MarkdownSeededTest {
 
     private fun Random.piece() = if (nextInt(12) == 0) Character.toString(ANY.random(this)) else PIECES.random(this)
 
-    private fun PreparedMarkdown.withSources() = formulas.foldIndexed(markdown) { i, text, formula -> text.replace(placeholderFor(i).toString(), formula.source) }
+    private fun PreparedMarkdown.withSources() = formulas.foldIndexed(markdown) { i, text, formula -> text.replace(placeholderFor(i, base).toString(), formula.source) }
 
     private fun problem(text: String): String? {
         val once = prepareMath(text)
         val twice = prepareMath(once.markdown)
         return when {
-            twice.markdown != once.markdown || (once.formulas.isEmpty() && twice.formulas.isNotEmpty()) -> "it became ${escaped(once.markdown)}, and then ${escaped(twice.markdown)}"
-            once.formulas.indices.any { placeholderFor(it) !in once.markdown } -> "a formula has no place in ${escaped(once.markdown)}"
+            // A formula's place is a character of the text's own the second time, so what stood around it may read differently.
+            once.formulas.isEmpty() && (twice.markdown != once.markdown || twice.formulas.isNotEmpty()) -> "it became ${escaped(once.markdown)}, and then ${escaped(twice.markdown)}"
+            once.formulas.indices.any { placeholderFor(it, once.base) !in once.markdown } -> "a formula has no place in ${escaped(once.markdown)}"
             // A formula on lines of its own becomes a fence; without one, putting the sources back gives the text again.
             "math\n" !in once.markdown && once.withSources() != text -> "with its formulas put back it is ${escaped(once.withSources())}"
             else -> null
@@ -34,7 +35,7 @@ class MarkdownSeededTest {
     }
 
     @Test
-    fun `preparing a reply twice changes nothing more, and no text is lost`() = rule(40_000, 24).holds { problem(it.joinToString("")) }
+    fun `preparing a reply without formulas changes nothing more, and no text is lost`() = rule(40_000, 24).holds { problem(it.joinToString("")) }
 
     @Test
     fun `a formula after a code block is found, wherever the block stands`() = SeededRule(
@@ -74,7 +75,7 @@ class MarkdownSeededTest {
             "x", "x^2", "a+b", "\\frac{1}{2}", "5", "10", "US", "and", "caf\u00E9", "\u6570\u5B66", "\uD83D\uDE00", "\u200D",
         )
 
-        /** Any character but surrogates and private use, which stands for a formula. */
-        val ANY = (1..Character.MAX_CODE_POINT).filter { Character.isDefined(it) && Character.getType(it).toByte() !in setOf(Character.SURROGATE, Character.PRIVATE_USE) }
+        /** Any character but surrogates; private use ones are in it, which formulas' places must keep clear of. */
+        val ANY = (1..Character.MAX_CODE_POINT).filter { Character.isDefined(it) && Character.getType(it).toByte() != Character.SURROGATE }
     }
 }

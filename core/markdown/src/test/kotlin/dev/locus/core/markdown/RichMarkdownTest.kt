@@ -45,10 +45,10 @@ class RichMarkdownTest {
     @Test
     fun `typeset formulas become inline content whose text is the source`() {
         val prepared = prepareMath("Area \$\\pi r^2\$ and **bold** text")
-        val text = render(prepared, setOf(inlineTag(0)))
+        val text = render(prepared, setOf(inlineTag(placeholderFor(0))))
         assertEquals("Area \$\\pi r^2\$ and bold text", text.text)
         val annotations = text.getStringAnnotations(inlineContentTag, 0, text.length)
-        assertEquals(listOf(inlineTag(0)), annotations.map { it.item })
+        assertEquals(listOf(inlineTag(placeholderFor(0))), annotations.map { it.item })
     }
 
     @Test
@@ -62,9 +62,17 @@ class RichMarkdownTest {
     @Test
     fun `placeholders survive emphasis and links`() {
         val prepared = prepareMath("*see \$x\$* and [\$y\$](https://example.com)")
-        val text = render(prepared, setOf(inlineTag(0), inlineTag(1)))
+        val text = render(prepared, setOf(inlineTag(placeholderFor(0)), inlineTag(placeholderFor(1))))
         assertEquals("see \$x\$ and \$y\$", text.text)
         assertEquals(2, text.getStringAnnotations(inlineContentTag, 0, text.length).size)
+    }
+
+    @Test
+    fun `a private use character of the text's own stays beside a typeset formula`() {
+        val prepared = prepareMath("icon \uE000 and \$x\$")
+        val text = render(prepared, setOf(inlineTag(placeholderFor(0, prepared.base))))
+        assertEquals("icon \uE000 and \$x\$", text.text)
+        assertEquals(1, text.getStringAnnotations(inlineContentTag, 0, text.length).size)
     }
 
     @Test

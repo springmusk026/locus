@@ -238,46 +238,53 @@ private fun MemoryTab(
     val editing = memoryTarget(library, editingKey)
     val forgetting = memoryTarget(library, forgettingKey)
     val moving = memoryTarget(library, movingKey)
-    if (library.memory.isEmpty() && library.projectMemory.isEmpty()) {
-        LazyColumn(modifier.fillMaxSize(), contentPadding = listPadding) {
-            aboutYou?.let { state -> item(key = "about") { AboutYouSection(state, aboutActions) } }
-            item(key = "notes") { SectionLabel(stringResource(R.string.library_memory_notes_label)) }
-            // Shown only with imported chats: a new memory may start from them (docs/design/import-chats.md).
-            item(key = "suggest") { MemorySuggestEntry(openNow = suggestNow) }
-            item(key = "empty") {
-                CardGroup {
-                    ListRow(
-                        stringResource(R.string.library_memory_empty_title),
-                        subtitle = stringResource(R.string.library_memory_empty_body),
-                        subtitleMaxLines = 6,
-                        leading = { dev.locus.core.designsystem.IconTile(LocusIcons.Note) },
-                    )
+    val aboutError by about.error.collectAsStateWithLifecycle()
+    // Above the two lists below: what they save may switch one for the other.
+    MemoryTidyResults()
+    MemorySuggestResults(openNow = suggestNow)
+    Column(modifier.fillMaxSize()) {
+        aboutError?.let { ActionErrorBanner(it, onDismiss = about::dismissError) }
+        if (library.memory.isEmpty() && library.projectMemory.isEmpty()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding) {
+                aboutYou?.let { state -> item(key = "about") { AboutYouSection(state, aboutActions) } }
+                item(key = "notes") { SectionLabel(stringResource(R.string.library_memory_notes_label)) }
+                // Shown only with imported chats: a new memory may start from them (docs/design/import-chats.md).
+                item(key = "suggest") { MemorySuggestEntry() }
+                item(key = "empty") {
+                    CardGroup {
+                        ListRow(
+                            stringResource(R.string.library_memory_empty_title),
+                            subtitle = stringResource(R.string.library_memory_empty_body),
+                            subtitleMaxLines = 6,
+                            leading = { dev.locus.core.designsystem.IconTile(LocusIcons.Note) },
+                        )
+                    }
                 }
             }
-        }
-    } else {
-        LazyColumn(modifier.fillMaxSize(), contentPadding = listPadding) {
-            item { SectionNote(stringResource(R.string.library_memory_intro)) }
-            aboutYou?.let { state -> item(key = "about") { AboutYouSection(state, aboutActions) } }
-            item(key = "notes") { SectionLabel(stringResource(R.string.library_memory_notes_label)) }
-            // Never on its own: one helper-model request when tapped, then a review (docs/design/memory-approval.md).
-            item(key = "tidy") { MemoryTidyEntry() }
-            // Only with imported chats; on tap, a few helper-model requests and the same review (docs/design/import-chats.md).
-            item(key = "suggest") { MemorySuggestEntry(openNow = suggestNow) }
-            if (library.projectMemory.isNotEmpty()) item { SectionLabel(stringResource(R.string.library_memory_general_label)) }
-            item {
-                if (library.memory.isEmpty()) {
-                    SectionNote(stringResource(R.string.library_memory_general_empty))
-                } else {
-                    MemoryCard(library.memory.map { MemoryTarget(it) }, library, onOpenChat, onEdit = { editingKey = it.key }, onForget = { forgettingKey = it.key }, onMove = null)
+        } else {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding) {
+                item { SectionNote(stringResource(R.string.library_memory_intro)) }
+                aboutYou?.let { state -> item(key = "about") { AboutYouSection(state, aboutActions) } }
+                item(key = "notes") { SectionLabel(stringResource(R.string.library_memory_notes_label)) }
+                // Never on its own: one helper-model request when tapped, then a review (docs/design/memory-approval.md).
+                item(key = "tidy") { MemoryTidyEntry() }
+                // Only with imported chats; on tap, a few helper-model requests and the same review (docs/design/import-chats.md).
+                item(key = "suggest") { MemorySuggestEntry() }
+                if (library.projectMemory.isNotEmpty()) item { SectionLabel(stringResource(R.string.library_memory_general_label)) }
+                item {
+                    if (library.memory.isEmpty()) {
+                        SectionNote(stringResource(R.string.library_memory_general_empty))
+                    } else {
+                        MemoryCard(library.memory.map { MemoryTarget(it) }, library, onOpenChat, onEdit = { editingKey = it.key }, onForget = { forgettingKey = it.key }, onMove = null)
+                    }
                 }
-            }
-            library.projectMemory.forEach { project ->
-                item(key = "project-${project.projectId}") {
-                    Column {
-                        SectionLabel(project.projectName)
-                        SectionNote(stringResource(R.string.library_memory_project_note))
-                        MemoryCard(project.topics.map { MemoryTarget(it, project) }, library, onOpenChat, onEdit = { editingKey = it.key }, onForget = { forgettingKey = it.key }, onMove = { movingKey = it.key })
+                library.projectMemory.forEach { project ->
+                    item(key = "project-${project.projectId}") {
+                        Column {
+                            SectionLabel(project.projectName)
+                            SectionNote(stringResource(R.string.library_memory_project_note))
+                            MemoryCard(project.topics.map { MemoryTarget(it, project) }, library, onOpenChat, onEdit = { editingKey = it.key }, onForget = { forgettingKey = it.key }, onMove = { movingKey = it.key })
+                        }
                     }
                 }
             }

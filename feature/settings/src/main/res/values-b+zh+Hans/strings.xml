@@ -331,6 +331,12 @@
     <string name="settings_voice_mode_section">语音模式</string>
     <string name="settings_voice_no_recognizer">这部手机没有语音识别器，因此语音模式无法聆听。</string>
     <string name="settings_voice_speech_settings">语音设置</string>
+    <string name="settings_voice_language_title">聆听的语言</string>
+    <string name="settings_voice_language_phone_title">手机的语言</string>
+    <string name="settings_voice_language_phone_subtitle">手机语音识别器所设的语言。</string>
+    <string name="settings_voice_language_app_title">与 Locus 相同</string>
+    <string name="settings_voice_language_app_subtitle">Locus 界面所用的语言。如果手机表示无法识别该语言，Locus 会使用手机的语言聆听。</string>
+    <string name="settings_voice_language_note">适用于语音模式和消息输入框中的麦克风。</string>
     <string name="settings_voice_pause_title">何时发送</string>
     <string name="settings_voice_pause_quick_title">我停顿时</string>
     <string name="settings_voice_pause_quick_subtitle">手机的语音识别器一听到停顿就发送。最快，但可能会打断你。</string>

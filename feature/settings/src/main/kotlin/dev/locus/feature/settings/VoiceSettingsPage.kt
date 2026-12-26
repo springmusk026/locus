@@ -216,6 +216,7 @@ internal fun VoiceSettingsPage(voice: VoiceSettings, onBack: () -> Unit, onChang
                 )
             }
         }
+        languageSection(voice.listenInAppLanguage, anyRecognizer) { on -> onChange { it.copy(listenInAppLanguage = on) } }
         pauseSection(voice.pause, anyRecognizer) { pause -> onChange { it.copy(pause = pause) } }
         item {
             SectionNote(
@@ -230,6 +231,25 @@ internal fun VoiceSettingsPage(voice: VoiceSettings, onBack: () -> Unit, onChang
             )
         }
     }
+}
+
+/** The language voice mode and dictation listen in: the recognizer's own, or Locus's (docs/design/voice-mode.md, "The language it listens in"). */
+private fun LazyListScope.languageSection(inAppLanguage: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    item { SectionLabel(stringResource(R.string.settings_voice_language_title), SectionPadding) }
+    item {
+        CardGroup {
+            RadioRow(
+                stringResource(R.string.settings_voice_language_phone_title), selected = !inAppLanguage, onSelect = { onChange(false) },
+                subtitle = stringResource(R.string.settings_voice_language_phone_subtitle), subtitleMaxLines = Int.MAX_VALUE, titleMaxLines = 3, enabled = enabled,
+            )
+            GroupDivider()
+            RadioRow(
+                stringResource(R.string.settings_voice_language_app_title), selected = inAppLanguage, onSelect = { onChange(true) },
+                subtitle = stringResource(R.string.settings_voice_language_app_subtitle), subtitleMaxLines = Int.MAX_VALUE, titleMaxLines = 3, enabled = enabled,
+            )
+        }
+    }
+    item { SectionNote(stringResource(R.string.settings_voice_language_note), NotePadding) }
 }
 
 /** When what is said in voice mode goes: at the first pause, after a longer one, or at a tap (docs/design/voice-mode.md, "Pausing to think"). */
