@@ -181,7 +181,7 @@ class AgentBriefsTest {
 
     @Test
     fun `with the keys unreadable the instructions stay here`() = runTest {
-        val closed = TestGraph(backgroundScope, vault = Closed)
+        val closed = TestGraph(backgroundScope, vault = ClosedVault)
         val id = closed.project("Water the plants.")
         closed.externalAgents.briefs.setInstructions(id, "claude-acp", on = true)
         val brief = closed.externalAgents.briefs.of("claude-acp", onPhone = true, projectId = id)
@@ -203,10 +203,11 @@ class AgentBriefsTest {
         override suspend fun readTextFile(sessionId: String, path: String, line: Int?, limit: Int?) = ""
         override suspend fun writeTextFile(sessionId: String, path: String, content: String) = Unit
     }
+}
 
-    private object Closed : VaultAccess {
-        override val state = MutableStateFlow<VaultState>(VaultState.Locked)
-        override fun ensureOpen(): VaultState = VaultState.Locked
-        override fun reset(): VaultState = VaultState.Locked
-    }
+/** Saved keys that can't be read. */
+internal object ClosedVault : VaultAccess {
+    override val state = MutableStateFlow<VaultState>(VaultState.Locked)
+    override fun ensureOpen(): VaultState = VaultState.Locked
+    override fun reset(): VaultState = VaultState.Locked
 }
