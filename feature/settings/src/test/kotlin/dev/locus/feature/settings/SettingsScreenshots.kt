@@ -1206,7 +1206,7 @@ class SettingsScreenshots : ScreenshotTest() {
     @Test
     fun voiceOnDevice() {
         org.robolectric.shadows.ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
-        snap("settings-voice-on-device", heightDp = 1000) { VoiceSettingsPage(VoiceSettings(), onBack = {}, onChange = {}) }
+        snap("settings-voice-on-device", heightDp = 1500) { VoiceSettingsPage(VoiceSettings(listenInAppLanguage = true), onBack = {}, onChange = {}) }
     }
 
     @Test

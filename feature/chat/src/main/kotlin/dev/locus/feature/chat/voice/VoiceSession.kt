@@ -76,6 +76,9 @@ internal enum class VoiceFix {
     /** Install or set up speech recognition (a recognizer, a language) in Android's settings. */
     SPEECH_SETTINGS,
 
+    /** Install or set up a text-to-speech engine in Android's settings. */
+    TTS_SETTINGS,
+
     /** Something on the chat screen needs an answer first: go back to it. */
     CHAT,
 
@@ -291,6 +294,12 @@ internal class VoiceSession(
         pauseForFocus(transient)
     }
 
+    /**
+     * Another app holds audio focus as voice mode opens (a call), and Android gives it back when that ends: a pause
+     * however new the microphone is, since a recognizer's own focus never delays ours.
+     */
+    fun focusDelayed() = pauseForFocus(transient = true)
+
     private fun pauseForFocus(transient: Boolean) =
         pause(if (transient) words.pausedTransient else words.pausedFocus, if (transient) PauseCause.FOCUS_TRANSIENT else PauseCause.FOCUS)
 
@@ -502,6 +511,7 @@ internal class VoiceSession(
     /** Every [TICK_MS]: ends a message after its pause, and lets a finished run whose reply never showed move on. */
     fun tick() {
         if (listeningForMessage) turn.tick()
+        io.tick()
         // A coding agent's long turn: a status that waited for its gap, or "Still working".
         if (rules.stillWorkingMs != null && view.running && phaseNow is VoicePhase.Working) maybeSayStatus(view)
         if (!awaitingReply || view.running || phaseNow !is VoicePhase.Working) return
@@ -535,7 +545,7 @@ internal class VoiceSession(
     fun heardPartial(text: String) {
         val p = phaseNow
         when {
-            p is VoicePhase.Speaking && io.bargeListening -> if (BargeIn.heardOver(text, p, rules.stopWords, words)) bargeIn(p, text)
+            p is VoicePhase.Speaking && io.bargeListening -> if (BargeIn.heardOver(text, p, rules.stopWords, words, answers = purposeAfter(p) != ListenFor.MESSAGE)) bargeIn(p, text)
             p !is VoicePhase.Listening -> Unit
             p.purpose == ListenFor.MESSAGE -> turn.partial(text)
             else -> io.phaseState.value = p.copy(partial = text)
@@ -583,7 +593,8 @@ internal class VoiceSession(
         val p = phaseNow
         if (p is VoicePhase.Speaking && io.bargeListening) {
             io.bargeListening = false
-            if (!BargeIn.heardOver(text, p, rules.stopWords, words)) {
+            io.bargeAnswered()
+            if (!BargeIn.heardOver(text, p, rules.stopWords, words, answers = purposeAfter(p) != ListenFor.MESSAGE)) {
                 // Its own voice, or a word or two: keep talking, and keep an ear open.
                 if (settings.interruptByVoice) io.listenDuringSpeech()
                 return
@@ -612,8 +623,15 @@ internal class VoiceSession(
         val p = phaseNow
         if (p is VoicePhase.Speaking && io.bargeListening) {
             io.bargeListening = false
-            // The barge-in ear timed out or failed: open it again while still talking, unless it can't work.
-            if (settings.interruptByVoice && (error == HearError.NoSpeech || error == HearError.Busy)) io.listenDuringSpeech()
+            // The barge-in ear timed out: open it again while still talking. Busy: once more, in a moment. Else it can't work.
+            when {
+                !settings.interruptByVoice -> Unit
+                error == HearError.NoSpeech -> {
+                    io.bargeAnswered()
+                    io.listenDuringSpeech()
+                }
+                error == HearError.Busy -> io.bargeBusy()
+            }
             return
         }
         if (p !is VoicePhase.Listening) return
@@ -851,7 +869,7 @@ internal class VoiceSession(
     fun spoken(id: Int) = io.spoken(id)
 
     /** The voice couldn't say utterance [id]. */
-    fun speakFailed(id: Int, message: String) = io.speakFailed(id, message)
+    fun speakFailed(id: Int, message: String, fix: VoiceFix = VoiceFix.RETRY) = io.speakFailed(id, message, fix)
 
     // ---------------------------------------------------------------- helpers
 
@@ -913,6 +931,10 @@ internal class VoiceSession(
  * voice coming back through the microphone. It must hold at least [MIN_WORDS] words that aren't in
  * what's being said (Pipecat's MinWords strategy, plus an echo check). So "allow" can never be picked
  * up from the approval prompt that says "allow" itself.
+ *
+ * Chinese and Japanese have no spaces, so over a reply or a status their characters count instead
+ * ([interruptsUnspaced]). Over a prompt that waits for an approval's or a permission's answer both rules must hold:
+ * an answer there is only ever taken from what is plainly someone else's voice.
  */
 internal object BargeIn {
     const val MIN_WORDS = 2
@@ -932,10 +954,54 @@ internal object BargeIn {
         return voice.isStop(heard, polite = true) && !echo
     }
 
-    /** Whether [heard] over [p] is the user: two new words, or with [stopWords] a stop word over status or a reply. */
-    fun heardOver(heard: String, p: VoicePhase.Speaking, stopWords: Boolean, voice: VoiceWords): Boolean {
+    /** New characters that interrupt in a language without spaces, and how many of them must stand together. */
+    private const val MIN_CHARACTERS = 4
+    private const val MIN_TOGETHER = 3
+
+    /** What a new word of a spaced script inside such text counts as ("打开Chrome吧"). */
+    private const val WORD_CHARACTERS = 2
+
+    /**
+     * As [interrupts], for text that may hold Han or kana: at least [MIN_CHARACTERS] characters that aren't in what's
+     * being said, [MIN_TOGETHER] of them in a row. A character isn't new when it stands beside the same neighbour in
+     * [saying]. A recognizer that mishears Locus's own voice gets a character wrong here and there, not several in a row.
+     */
+    fun interruptsUnspaced(heard: String, saying: String): Boolean {
+        val said = words(spacedOnly(saying)).toSet()
+        val newWords = words(spacedOnly(heard)).count { it !in said }
+        val new = newCharacters(heard.filter(::unspaced), saying.filter(::unspaced))
+        val together = new.fold(0 to 0) { (run, best), isNew -> (if (isNew) run + 1 else 0).let { it to maxOf(best, it) } }.second
+        return newWords >= MIN_WORDS || (together >= MIN_TOGETHER && new.count { it } + WORD_CHARACTERS * newWords >= MIN_CHARACTERS)
+    }
+
+    /** For each character of [heard], whether it is new to [saying]. */
+    private fun newCharacters(heard: String, saying: String): List<Boolean> {
+        val pairs = saying.zipWithNext().toSet()
+        return heard.indices.map { i ->
+            val before = i > 0 && (heard[i - 1] to heard[i]) in pairs
+            val after = i < heard.lastIndex && (heard[i] to heard[i + 1]) in pairs
+            !before && !after && (heard.length > 1 || heard[i] !in saying)
+        }
+    }
+
+    private fun spacedOnly(text: String) = text.map { if (unspaced(it)) ' ' else it }.joinToString("")
+
+    /** Han and kana. "ー" belongs to both kana, so it has no script of its own. */
+    private fun unspaced(c: Char): Boolean = c == 'ー' || when (Character.UnicodeScript.of(c.code)) {
+        Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA -> true
+        else -> false
+    }
+
+    /**
+     * Whether [heard] over [p] is the user: two new words (or enough new characters), or with [stopWords] a stop word
+     * over status or a reply. [answers]: what is heard would answer an approval or a permission, so it takes two new
+     * words, and in Chinese or Japanese new characters too: a recognizer that puts commas elsewhere makes "words" of
+     * Locus's own prompt.
+     */
+    fun heardOver(heard: String, p: VoicePhase.Speaking, stopWords: Boolean, voice: VoiceWords, answers: Boolean): Boolean {
         val stoppable = stopWords && (p.kind == SpeechKind.STATUS || p.kind == SpeechKind.REPLY)
-        return interrupts(heard, p.text) || (stoppable && stops(heard, p.text, voice))
+        val interrupts = interruptsUnspaced(heard, p.text) && (!answers || interrupts(heard, p.text))
+        return interrupts || (stoppable && stops(heard, p.text, voice))
     }
 
     private fun words(text: String): List<String> = text.lowercase().split(Regex("[^\\p{L}\\p{N}']+")).filter { it.isNotEmpty() }

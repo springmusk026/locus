@@ -8,10 +8,15 @@ import dev.locus.core.model.UsageSource
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.ScriptedProvider.script
 import dev.locus.core.testing.TestGraph
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.io.File
+import java.io.IOException
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -100,5 +105,22 @@ class MemoryTidyRepositoryTest {
         assertEquals(true, save.asksFirst(kotlinx.serialization.json.buildJsonObject {}))
         g.settingsRepository.setMemoryApproval(MemoryApproval.OUTSIDE_CONTENT)
         assertEquals(false, save.asksFirst(kotlinx.serialization.json.buildJsonObject {}))
+    }
+
+    @Test
+    fun `Library reads the notes again when saving fails`() = runTest {
+        val g = graph()
+        val shown = mutableListOf<List<String>>()
+        backgroundScope.launch { g.library.library.collect { l -> shown += l.memory.map { it.name }.sorted() } }
+        runCurrent()
+        assertEquals(listOf("coffee", "coffee-prefs", "trip"), shown.last())
+        val notes = MemoryTidy.snapshot(listOf(MemoryTidy.Group(null, null, g.home.memoryTopics()))).entries
+        // Written meanwhile without Library hearing of it, and then nothing can be archived.
+        g.home.saveMemory("tea", "Green", "Green tea.", by = MemoryAuthor.AGENT)
+        val history = File(g.home.dir, "history")
+        assertTrue(history.deleteRecursively() && history.createNewFile())
+        assertFailsWith<IOException> { g.memoryTidy.apply(listOf(MemoryTidy.Proposal.Delete("p1", notes.single { it.topic.name == "trip" }, "old"))) }
+        runCurrent()
+        assertEquals(listOf("coffee", "coffee-prefs", "tea", "trip"), shown.last())
     }
 }

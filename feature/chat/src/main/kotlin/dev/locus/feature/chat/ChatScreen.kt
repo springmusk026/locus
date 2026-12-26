@@ -2025,8 +2025,8 @@ private fun ChatComposer(state: ChatUiState, ui: ChatScreenState, index: Transcr
         settings = ComposerSettings(
             state.provider, state.providers, state.controls, state.connectors, state.picker,
             taskMeter = state.run.budget?.takeIf { state.run.running },
-            agents = dock.agents,
-            backups = dock.backups?.choice,
+            agents = dock.agents, backups = dock.backups?.choice,
+            listenInAppLanguage = state.voice.listenInAppLanguage,
         ),
         actions = remember(controls, dock.onAttach, dock.onRemoveAttachment, dock.onRemovePick, dock.onCompact, dock.workflows, dock.onVoiceMode, dock.agentActions, dock.moveDraft, ui.editingAny, dock.backups?.set) {
             ComposerActions(

@@ -41,6 +41,10 @@ internal class VoiceDevices(
     var bargeListening = false
     var listenStartedAt = 0L
 
+    /** The recognizer was busy when it was to listen for barge-in: it is asked once more then. */
+    private var bargeRetryAt: Long? = null
+    private var bargeRetried = false
+
     /** Whether Locus is the app in front ([VoiceSession.inFront]); before the first call, it is. */
     var front = true
 
@@ -54,6 +58,7 @@ internal class VoiceDevices(
     fun silence() {
         ears.cancel()
         bargeListening = false
+        bargeRetryAt = null
         if (speaking != null) mouth.stop()
         speaking = null
         afterSpeech = {}
@@ -90,6 +95,7 @@ internal class VoiceDevices(
         val saying = VoicePhase.Speaking(said, kind)
         speaking = saying
         afterSpeech = then
+        bargeAnswered()
         phaseState.value = saying
         mouth.speak(said, id)
         // Short notices aren't worth an open microphone.
@@ -103,10 +109,34 @@ internal class VoiceDevices(
         ears.listen()
     }
 
+    /** The recognizer works (it heard something, or silence): a busy one later is tried once again. */
+    fun bargeAnswered() {
+        bargeRetryAt = null
+        bargeRetried = false
+    }
+
+    /**
+     * The recognizer was busy during speech. It is tried once more after a moment ([tick]); busy again, and only a tap
+     * interrupts what is being said.
+     */
+    fun bargeBusy() {
+        if (bargeRetried) return
+        bargeRetried = true
+        bargeRetryAt = now() + BUSY_RETRY_MS
+    }
+
+    fun tick() {
+        val due = bargeRetryAt?.let { now() >= it } ?: false
+        if (!due) return
+        bargeRetryAt = null
+        if (speaking != null && settings().interruptByVoice) listenDuringSpeech()
+    }
+
     /** The voice finished saying utterance [id]. */
     fun spoken(id: Int) {
         if (id != speechId || speaking == null) return
         speaking = null
+        bargeRetryAt = null
         if (bargeListening) {
             bargeListening = false
             ears.cancel()
@@ -117,9 +147,14 @@ internal class VoiceDevices(
     }
 
     /** The voice couldn't say utterance [id]. */
-    fun speakFailed(id: Int, message: String) {
+    fun speakFailed(id: Int, message: String, fix: VoiceFix = VoiceFix.RETRY) {
         if (id != speechId || speaking == null) return
         silence()
-        phaseState.value = VoicePhase.Failed(message)
+        phaseState.value = VoicePhase.Failed(message, fix)
+    }
+
+    private companion object {
+        /** Right after a session, recognizers answer "busy". */
+        const val BUSY_RETRY_MS = 250L
     }
 }

@@ -539,6 +539,10 @@
     <string name="library_tidy_failed_malformed">The helper model\'s answer couldn\'t be read. Nothing was changed; try again, or choose another helper model.</string>
     <string name="library_tidy_failed_nothing">There are no notes to tidy.</string>
     <string name="library_tidy_none_title">Nothing to tidy</string>
+    <string name="library_error_save_change">Couldn\'t save the change</string>
+    <string name="library_tidy_save_failed_title">Couldn\'t save everything</string>
+    <string name="library_tidy_save_failed_body">Some of the ticked changes may already be made. Trying again skips those.</string>
+    <string name="library_tidy_failed_error">Something went wrong. Nothing was changed.</string>
     <string name="library_tidy_review_note">Tick the changes to make. Replaced and forgotten notes are kept in history, and a merged note keeps where its notes came from.</string>
     <string name="library_tidy_merge_title">Merge %1$s into “%2$s”</string>
     <string name="library_tidy_delete_title">Forget %1$s</string>

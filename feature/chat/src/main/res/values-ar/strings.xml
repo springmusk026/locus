@@ -1603,6 +1603,8 @@
     <string name="chat_voice_end">إنهاء الوضع الصوتي</string>
     <string name="chat_voice_try_again">إعادة المحاولة</string>
     <string name="chat_voice_allow_settings">السماح من الإعدادات</string>
+    <string name="chat_voice_tts_settings">إعدادات تحويل النص إلى كلام</string>
+    <string name="chat_voice_say_other_language_note">لا تتوفر فيها لغة Locus، لذا تستمع بلغتها الخاصة.</string>
     <string name="chat_voice_speech_settings">إعدادات الكلام</string>
     <string name="chat_voice_back">الرجوع إلى المحادثة</string>
     <string name="chat_voice_wants_to">يريد %1$s…</string>

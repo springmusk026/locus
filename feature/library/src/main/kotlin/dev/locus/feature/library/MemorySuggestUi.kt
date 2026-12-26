@@ -90,7 +90,7 @@ sealed interface SuggestUiState {
 /**
  * Library → Memory → Suggest memories from imported chats. Runs only on the user's tap: open, choose the
  * chats, see the estimate, Suggest. Closing the sheet cancels a request still running and saves nothing;
- * only the proposals the user ticks are saved.
+ * only the proposals the user ticks are saved, and closing the sheet doesn't stop a save under way.
  */
 @HiltViewModel
 class MemorySuggestViewModel @Inject constructor(private val suggest: MemorySuggestRepository) : ViewModel() {
@@ -112,6 +112,7 @@ class MemorySuggestViewModel @Inject constructor(private val suggest: MemorySugg
     /** The last save's result, until the screen has said so ([consumeApplied]). */
     val applied: StateFlow<MemoryTidy.Applied?> = _applied.asStateFlow()
 
+    /** Reading the chats, or a request to the helper model; never the save. */
     private var job: Job? = null
 
     /** Checks the helper model and counts the imported chats (both may have changed since). */
@@ -126,9 +127,11 @@ class MemorySuggestViewModel @Inject constructor(private val suggest: MemorySugg
     fun open() {
         job?.cancel()
         job = viewModelScope.launch {
-            val counts = suggest.importedCounts()
-            _counts.value = counts
-            choose(SuggestScope(), counts)
+            orElse({ readFailed() }) {
+                val counts = suggest.importedCounts()
+                _counts.value = counts
+                choose(SuggestScope(), counts)
+            }
         }
     }
 
@@ -136,7 +139,11 @@ class MemorySuggestViewModel @Inject constructor(private val suggest: MemorySugg
     fun choose(scope: SuggestScope) {
         val choosing = _state.value as? SuggestUiState.Choosing ?: return
         job?.cancel()
-        job = viewModelScope.launch { choose(scope, choosing.counts) }
+        job = viewModelScope.launch { orElse({ readFailed() }) { choose(scope, choosing.counts) } }
+    }
+
+    private fun readFailed() {
+        _state.value = SuggestUiState.Failed(TidyFailure.ERROR)
     }
 
     private suspend fun choose(scope: SuggestScope, counts: Map<ChatImportSource, Int>) {
@@ -152,7 +159,9 @@ class MemorySuggestViewModel @Inject constructor(private val suggest: MemorySugg
         job?.cancel()
         _state.value = SuggestUiState.Working(1, plan.requests)
         job = viewModelScope.launch {
-            val outcome = suggest.propose(plan, onRequest = { i -> _state.value = SuggestUiState.Working(i, plan.requests) })
+            val outcome = orElse({ SuggestOutcome.Failed(TidyFailure.ERROR) }) {
+                suggest.propose(plan, onRequest = { i -> _state.value = SuggestUiState.Working(i, plan.requests) })
+            }
             _state.value = when (outcome) {
                 is SuggestOutcome.Failed -> SuggestUiState.Failed(outcome.reason)
                 is SuggestOutcome.Proposals -> SuggestUiState.Review(TidyUiState.Review(outcome.proposals, read = plan.read), plan, outcome.failedRequests, outcome.dropped)
@@ -173,7 +182,7 @@ class MemorySuggestViewModel @Inject constructor(private val suggest: MemorySugg
         _state.value = s.copy(review = review.copy(accepted = if (id in review.accepted) review.accepted - id else review.accepted + id))
     }
 
-    /** Closes the sheet: a request still running is cancelled, and nothing is saved. */
+    /** Closes the sheet: a request still running is cancelled, and nothing is saved. While saving it only closes, and the result is still said. */
     fun cancel() {
         job?.cancel()
         job = null
@@ -185,10 +194,18 @@ class MemorySuggestViewModel @Inject constructor(private val suggest: MemorySugg
         val s = _state.value as? SuggestUiState.Review ?: return
         val accepted = s.review.proposals.filter { it.id in s.review.accepted }
         if (accepted.isEmpty() || s.review.applying) return
-        _state.value = s.copy(review = s.review.copy(applying = true))
-        job = viewModelScope.launch {
-            _applied.value = suggest.apply(accepted)
-            _state.value = SuggestUiState.Closed
+        val applying = s.copy(review = s.review.copy(applying = true, saveFailed = false))
+        _state.value = applying
+        viewModelScope.launch {
+            val result = orElse({ null }) { suggest.apply(accepted) }
+            _applied.value = result
+            // As Tidy up's: a sheet opened meanwhile stays, and a failure is shown again.
+            val shown = _state.value
+            _state.value = when {
+                result == null && (shown == applying || shown == SuggestUiState.Closed) -> applying.copy(review = applying.review.failedToSave())
+                shown == applying -> SuggestUiState.Closed
+                else -> shown
+            }
         }
     }
 
@@ -197,17 +214,26 @@ class MemorySuggestViewModel @Inject constructor(private val suggest: MemorySugg
     }
 }
 
+/** The entry in Library → Memory, shown only when there are imported chats. */
+@Composable
+internal fun MemorySuggestEntry(modifier: Modifier = Modifier, viewModel: MemorySuggestViewModel = hiltViewModel()) {
+    val availability by viewModel.availability.collectAsStateWithLifecycle()
+    val counts by viewModel.counts.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { viewModel.refresh() }
+    val total = counts?.values?.sum() ?: 0
+    if (total > 0) MemorySuggestRow(total, availability, onStart = viewModel::open, modifier = modifier)
+}
+
 /**
- * The entry in Library → Memory, shown only when there are imported chats, its sheet, and what saving
- * said. [openNow] opens the sheet once (after an import, from its outcome), when the helper model can run.
+ * The sheet [MemorySuggestEntry] opens, and what saving said. Outside the list, which changes when the first note is
+ * saved. [openNow] opens the sheet once (after an import, from its outcome), when the helper model can run.
  */
 @Composable
-internal fun MemorySuggestEntry(openNow: Boolean = false, modifier: Modifier = Modifier, viewModel: MemorySuggestViewModel = hiltViewModel()) {
+internal fun MemorySuggestResults(openNow: Boolean = false, viewModel: MemorySuggestViewModel = hiltViewModel()) {
     val availability by viewModel.availability.collectAsStateWithLifecycle()
     val counts by viewModel.counts.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val applied by viewModel.applied.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { viewModel.refresh() }
     var opened by rememberSaveable { mutableStateOf(false) }
     val total = counts?.values?.sum() ?: 0
     LaunchedEffect(openNow, availability, total) {
@@ -216,7 +242,6 @@ internal fun MemorySuggestEntry(openNow: Boolean = false, modifier: Modifier = M
             viewModel.open()
         }
     }
-    if (total > 0) MemorySuggestRow(total, availability, onStart = viewModel::open, modifier = modifier)
     if (state != SuggestUiState.Closed) {
         MemorySuggestSheet(
             state,
@@ -320,6 +345,7 @@ internal fun MemorySuggestSheet(
                         TidyFailure.NO_ANSWER -> R.string.library_suggest_failed_no_answer
                         TidyFailure.MALFORMED -> R.string.library_suggest_failed_malformed
                         TidyFailure.NOTHING -> R.string.library_suggest_failed_nothing
+                        TidyFailure.ERROR -> R.string.library_tidy_failed_error
                     },
                 ),
                 Tone.Critical,

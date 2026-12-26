@@ -345,6 +345,12 @@
     <string name="settings_voice_mode_section">Voice mode</string>
     <string name="settings_voice_no_recognizer">This phone has no speech recognizer, so voice mode can\'t listen.</string>
     <string name="settings_voice_speech_settings">Speech settings</string>
+    <string name="settings_voice_language_title">Language to listen for</string>
+    <string name="settings_voice_language_phone_title">The phone\'s</string>
+    <string name="settings_voice_language_phone_subtitle">The language the phone\'s speech recognizer is set to.</string>
+    <string name="settings_voice_language_app_title">The same as Locus</string>
+    <string name="settings_voice_language_app_subtitle">The language Locus is shown in. If the phone says it can\'t recognize it, Locus listens in the phone\'s language.</string>
+    <string name="settings_voice_language_note">For voice mode and for the microphone in the message box.</string>
     <string name="settings_voice_pause_title">When to send</string>
     <string name="settings_voice_pause_quick_title">When I pause</string>
     <string name="settings_voice_pause_quick_subtitle">As soon as the phone\'s speech recognizer hears a pause. Quickest, but it can cut you off.</string>

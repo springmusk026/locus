@@ -131,6 +131,8 @@ class VoiceScreenshots : ScreenshotTest() {
         VoicePhase.Failed("This phone has no speech recognizer. Install one (such as Speech Services by Google), then tap to try again.", VoiceFix.SPEECH_SETTINGS),
     )
 
+    @Test fun failedNoVoice() = voice("voice-failed-no-voice", VoicePhase.Failed(VoiceWords().noEngine, VoiceFix.TTS_SETTINGS))
+
     @Test fun failedMic() = voice("voice-failed-mic", afterErrors(9)) // ERROR_INSUFFICIENT_PERMISSIONS
 
     @Test fun failedNetwork() = voice("voice-failed-network", afterErrors(2)) // ERROR_NETWORK

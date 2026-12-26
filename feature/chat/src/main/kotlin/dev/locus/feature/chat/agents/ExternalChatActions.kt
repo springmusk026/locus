@@ -168,6 +168,8 @@ internal class ComposerOffer(
     val usage: UsageCommand? = null,
     /** Passages quoted from the agent's replies, above the box (docs/design/quote-reply.md); null for none. */
     val quotes: dev.locus.feature.chat.ComposerQuotes? = null,
+    /** Dictation listens in Locus's language (Settings → Voice), else in the recognizer's own. */
+    val listenInAppLanguage: Boolean = false,
 )
 
 /** What a tool row can do beyond showing itself: stop a terminal, open a file the call is about. */
