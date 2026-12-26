@@ -201,4 +201,21 @@ class AgentChatFrameTest {
 
     private fun androidx.compose.ui.test.junit4.ComposeTestRule.onAllNodesWithTextCount(text: String) =
         onAllNodes(androidx.compose.ui.test.hasText(text), useUnmergedTree = true).fetchSemanticsNodes().size
+
+    @Test
+    fun `words given back go after what's typed, also when they came while the screen was closed`() {
+        val draft = mutableStateOf(AgentDraft())
+        val content = @Composable { LocusTheme { ExternalChatScreen(header, true, ExternalChatState(phase = ExternalPhase.Ready), emptyMap(), null, ExternalChatActions(), initialText = "Half a thought", draft = draft.value) } }
+        setContent(content)
+        val done = mutableListOf<String>()
+        compose.runOnIdle { draft.value = AgentDraft(returned = "Ship it", onReturned = { done += it; draft.value = AgentDraft() }) }
+        compose.onNodeWithText("Half a thought\n\nShip it").assertExists()
+        assertEquals(listOf("Ship it"), done)
+
+        // Android restores the box as it was; the saved draft has more.
+        draft.value = AgentDraft(saved = "Half a thought\n\nShip it\n\nAnd tag it")
+        scenario!!.recreate().onActivity { it.setContent(content = content) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Half a thought\n\nShip it\n\nAnd tag it").assertExists()
+    }
 }

@@ -4,6 +4,7 @@ import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.repository.ChatDrafts
 import dev.locus.core.data.repository.DraftMoveRecord
 import dev.locus.core.data.repository.QuoteDrafts
+import dev.locus.core.data.repository.joinedDraft
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -66,8 +67,7 @@ internal object DraftMoves {
     }
 
     /** The target's own draft first, then the moved one: nothing the user typed there is lost. */
-    fun merged(existing: String?, moved: String): String =
-        existing?.takeIf { it.isNotBlank() }?.let { "${it.trimEnd()}\n\n$moved" } ?: moved
+    fun merged(existing: String?, moved: String): String = joinedDraft(existing, moved)
 
     /** Two arrivals' texts, one after the other, as [ChatDrafts.hand] joins them; a blank one adds nothing. */
     fun joined(first: String?, then: String): String = listOfNotNull(first?.takeIf { it.isNotBlank() }, then.takeIf { it.isNotBlank() }).joinToString(JOIN)

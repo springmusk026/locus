@@ -76,4 +76,20 @@ class TaskWorkerNotificationTest {
         assertEquals(listOf(LockedNotifications.lockedChatText(context)), texts.distinct())
         assertFalse(texts.any { summary in it })
     }
+
+    @Test
+    fun `a result without words says to tap, not nothing`() {
+        assertEquals("Tap to see the result.", TaskWorker.resultText(context, "![](chart.png)"))
+        assertEquals("Done.", TaskWorker.resultText(context, "**Done.**"))
+    }
+
+    @Test
+    fun `code in a result stays as written`() = runTest {
+        val f = TaskWorkerFixture(this, context)
+        f.task(interval = 60)
+        f.graph.script(ScriptedProvider.text("**Changed** `__init__.py` to List<Foo>."))
+        f.worker(input).doWork()
+        val texts = f.results().single().texts()
+        assertTrue(texts.any { "Changed __init__.py to List<Foo>." in it }, texts.toString())
+    }
 }

@@ -35,4 +35,34 @@ class PlainMarkdownTest {
         assertTrue(emoji.length <= 10 && emoji.dropLast(1).length % 2 == 0, emoji)
         assertEquals("", plain("***\n\n"))
     }
+
+    @Test
+    fun `long thinking before the answer doesn't use up what's read`() {
+        assertEquals("All tests pass.", plain("<think>" + "Let me see. ".repeat(500) + "</think>\n\nAll tests pass."))
+    }
+
+    @Test
+    fun `code between three backticks within a line is no code block`() {
+        assertEquals("npm test passes now.\nNext step.", plain("```npm test``` passes now.\nNext step."))
+    }
+
+    @Test
+    fun `type parameters and comparisons are text, HTML tags go`() {
+        assertEquals("Changed Map<String, Int> to List<Foo>. If a <b and c> d.", plain("Changed Map<String, Int> to List<Foo>. If a <b and c> d."))
+        assertEquals("Title and bold, a break", plain("<h2 align=\"center\">Title</h2> and <b>bold</b>, <br/>a break"))
+    }
+
+    @Test
+    fun `long addresses don't end the text early or show half a link, and what's left out is marked`() {
+        val links = (1..12).joinToString(" ") { "[w$it](https://example.com/${"x".repeat(300)})" }
+        assertEquals((1..12).joinToString(" ") { "w$it" }, plain(links))
+        val endless = plain((1..60).joinToString(" ") { "[w$it](https://example.com/${"x".repeat(300)})" })
+        assertTrue(endless.startsWith("w1 w2") && endless.endsWith("…") && "](" !in endless && "[" !in endless, endless)
+        assertTrue(plain((1..500).joinToString("\n\n") { "Line $it" }).endsWith("…"))
+    }
+
+    @Test
+    fun `a reply of only a picture has no words`() {
+        assertEquals("", plain("![](chart.png)"))
+    }
 }

@@ -4,7 +4,9 @@ package dev.locus.core.data.acp
  * A message the user sent while the agent worked (or while the message before it waited for the agent to start):
  * not in the transcript yet, shown as a pending bubble with Edit, Remove and Send now (docs/design/external-agents.md,
  * "Queued messages"). [blocks] are its files and pictures as they go (copied or uploaded when it was queued), and
- * [attachments] how its bubble shows them; [preface] is Locus's note that goes before it, never shown.
+ * [attachments] how its bubble shows them; [preface] is Locus's note that goes before it, never shown: only when it
+ * went with a steer the agent took and may still clear, or in a queue saved by an earlier version. Otherwise notes go with
+ * the prompt itself ([dev.locus.core.data.agent.UndoNotes.telling]).
  */
 data class ExternalQueued(
     val id: String,

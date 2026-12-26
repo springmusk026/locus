@@ -290,4 +290,16 @@ class AfterTurnJobsTest {
         assertEquals(7, f.requests)
         assertTrue(f.graph.home.memoryTopics().isEmpty())
     }
+
+    @Test
+    fun `the finished notice names the chat by the title it was given`() = runTest {
+        val f = fixture(settings)
+        val notified = CompletableDeferred<String?>()
+        f.runner.onRunFinished = { _, end, _ -> notified.complete(end.chat) }
+        f.graph.conversations.rename(f.chat, "Long report")
+        f.graph.replies(ScriptedProvider.text("Done."))
+        f.turn("Write the long report")
+        runCurrent()
+        assertEquals("Long report", notified.await())
+    }
 }

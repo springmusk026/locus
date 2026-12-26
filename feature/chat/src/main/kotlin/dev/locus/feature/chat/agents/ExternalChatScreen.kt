@@ -122,7 +122,7 @@ fun ExternalChatRoute(
             signIn = signIn,
             // Any file goes: a picture as a picture when the agent takes those, else a copy in its folder it reads.
             actions = actions,
-            initialText = remember(viewModel) { viewModel.savedDraft ?: draft.orEmpty() },
+            initialText = remember(viewModel) { viewModel.savedDraft ?: draft.orEmpty() }, draft = rememberAgentDraft(viewModel),
             others = others,
             attachNotice = attachNotice,
             files = files, fullTexts = viewModel.fullTexts.collectAsStateWithLifecycle().value,
@@ -237,7 +237,7 @@ private fun externalActions(
     onDraftChange = viewModel::setDraft,
     onUnadopt = viewModel::unadopt,
     onSwitch = { id, draft -> viewModel.switchTo(id, draft, onSwitchChat) },
-    questions = ExternalQuestionActions(onAnswer = viewModel::answerQuestion, onDone = viewModel::dismissQuestion),
+    questions = ExternalQuestionActions(onAnswer = viewModel::answerQuestion, onDone = viewModel::dismissQuestion, forms = viewModel.forms),
     unsent = UnsentActions(onResend = { viewModel.resend() }, onDiscard = viewModel::discardUnsent),
     queue = ExternalQueueActions(
         edit = viewModel::editQueued,
@@ -270,6 +270,8 @@ internal fun ExternalChatScreen(
     /** The full text of items shortened for storage, by item key, while it's on the phone. */
     fullTexts: Map<String, java.io.File> = emptyMap(),
     attachments: List<Part.Attachment> = emptyList(),
+    /** What was added to the box from outside this screen. */
+    draft: AgentDraft = AgentDraft(),
     mentions: ComposerMentions? = null,
     /** The earlier sessions sheet; null while closed. */
     sessions: SessionsUi? = null,
@@ -309,7 +311,7 @@ internal fun ExternalChatScreen(
     var text by rememberSaveable { mutableStateOf(initialText) }
     val setText = { t: String -> text = t; actions.onDraftChange(t) }
     val ui = rememberExternalUi(shown, header, signInSheet, initialOutput, initialUsage, chrome.focusMessageId)
-    val edit = rememberQueueEdit()
+    val edit = rememberQueueEdit().also { DraftEffects(draft, it, text, setText) }
     val plan = header?.let { h -> quotaView(h.spec, (h.where as? ExternalWhere.Ssh)?.hostLabel, quota) }
     val rows = remember(shown.transcript, shown.phase, shown.unsent, shown.queue, shown.queueHeld, shown.steering, shown.permissions, shown.questions, changed, receipts) {
         externalRows(shown, changed, receipts)
