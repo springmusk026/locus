@@ -82,6 +82,24 @@ class TaskWorkerNotificationTest {
     }
 
     @Test
+    fun `locking a chat takes its result down when a newer run is the task's latest, and when the task is deleted`() = runTest {
+        val f = TaskWorkerFixture(this, context)
+        val notices = AndroidTaskResultNotices(context)
+        f.task(interval = 60)
+        f.graph.script(ScriptedProvider.text("Plan: buy milk."))
+        f.worker(input).doWork()
+        val chat = f.graph.database.scheduledTaskDao.get(TASK)!!.lastConversationId!!
+        // A later run that posted nothing, then the task itself is gone: its row names another chat, then none.
+        f.tasks.recordRun(TASK, "a-newer-chat", "Nothing new.")
+        f.tasks.delete(TASK)
+
+        notices.chatLocked("another-chat")
+        assertEquals(1, f.results().size, "another chat's lock leaves it")
+        notices.chatLocked(chat)
+        assertTrue(f.results().isEmpty())
+    }
+
+    @Test
     fun `a result without words says to tap, not nothing`() {
         assertEquals("Tap to see the result.", TaskWorker.resultText(context, "![](chart.png)"))
         assertEquals("Done.", TaskWorker.resultText(context, "**Done.**"))

@@ -252,7 +252,7 @@ the rules after every single one (#877):
 | a paused or deleted task isn't scheduled and never starts (but a paused one by Run now), and its run stops | [scheduled-runs.md](design/scheduled-runs.md) |
 | a run that was cut off by a restart doesn't send its prompt again | [scheduled-runs.md](design/scheduled-runs.md) |
 | the clean-up deletes exactly the run chats it should: never one the user wrote in, renamed, pinned, locked or left a draft in, one that waits for them, a task's last result or a running one | [scheduled-runs.md](design/scheduled-runs.md), "Run chats" |
-| nothing posted while a chat is locked has its text | [app-lock.md](design/app-lock.md) |
+| no notification has the text of a locked chat, also one posted before it was locked | [app-lock.md](design/app-lock.md) |
 | Undo brings a chat back as it was; a delete that wasn't undone takes it whole | [chat-selection.md](design/chat-selection.md), "The undo window" |
 
 `RandomModel` works out what must be there from those pages, not from the code; a rule no page states isn't checked. The

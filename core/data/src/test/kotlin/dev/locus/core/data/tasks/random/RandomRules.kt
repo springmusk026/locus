@@ -1,6 +1,5 @@
 package dev.locus.core.data.tasks.random
 
-import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.service.notification.StatusBarNotification
@@ -10,9 +9,6 @@ import kotlinx.coroutines.flow.first
 
 /** The rules that hold after every action (docs/TESTING.md, "Random actions"). Each says what is broken, or null. */
 internal class RandomRules(private val phone: RandomPhone, private val model: RandomModel, private val context: Context) {
-    /** The notifications seen last time, to know what was posted since. */
-    private var seen = emptySet<Notification>()
-
     suspend fun broken(): String? {
         val feed = phone.inApp { needsYou.feed.first() }
         return chats() ?: approvals(feed) ?: results(feed) ?: schedules() ?: notifications() ?: escaped()
@@ -71,13 +67,11 @@ internal class RandomRules(private val phone: RandomPhone, private val model: Ra
         return "scheduled: ${waiting.size} tasks, enabled: ${enabled.size}".takeIf { waiting != enabled }
     }
 
-    /** Nothing posted while a chat is locked holds its words. */
+    /** No notification that is up holds a locked chat's words, whether it came before the lock or after. */
     private fun notifications(): String? {
         val up = context.getSystemService(NotificationManager::class.java).activeNotifications
-        val fresh = up.filter { it.notification !in seen }
-        seen = up.mapTo(HashSet()) { it.notification }
         val hidden = model.chats.values.filter { it.locked }.flatMap { it.words }
-        val shown = fresh.firstOrNull { sbn -> texts(sbn).any { text -> hidden.any { it in text } } }
+        val shown = up.firstOrNull { sbn -> texts(sbn).any { text -> hidden.any { it in text } } }
         return shown?.let { "a notification on ${it.notification.channelId} shows a locked chat's text: ${texts(it)}" }
     }
 

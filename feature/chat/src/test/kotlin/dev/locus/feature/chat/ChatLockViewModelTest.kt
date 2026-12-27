@@ -3,6 +3,8 @@ package dev.locus.feature.chat
 import dev.locus.core.data.attention.ChatNotices
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.lock.DeviceSecurity
+import dev.locus.core.data.needsyou.NeedsYou
+import dev.locus.core.data.needsyou.NeedsYouNotifier
 import dev.locus.core.model.AppSettings
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.TestGraph
@@ -16,6 +18,9 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
 import kotlin.test.assertEquals
+
+private fun TestGraph.needsYou(lock: AppLock, notifier: NeedsYouNotifier? = null) =
+    NeedsYou.forTest(runner, proposals, tasks, conversations, receipts, lock, clock = { proposalClock }, notifier = notifier)
 
 /** Locking a chat (docs/design/app-lock.md). */
 class ChatLockViewModelTest {
@@ -33,7 +38,7 @@ class ChatLockViewModelTest {
             }
         }
         val host = ViewModelHost()
-        val vm = host.add(ChatLockViewModel(lock, g.conversations, notices, g.tasks))
+        val vm = host.add(ChatLockViewModel(lock, g.conversations, notices, g.tasks, g.needsYou(lock)))
         vm.setLocked("c1", true)
         advanceUntilIdle()
         assertEquals(listOf("c1" to true), cleared)
@@ -52,7 +57,7 @@ class ChatLockViewModelTest {
         g.tasks.recordRun(weather, "c1", "No rain.")
         g.tasks.recordRun(inbox, "c2", "Two new mails.")
         val host = ViewModelHost()
-        val vm = host.add(ChatLockViewModel(lock, g.conversations, {}, g.tasks))
+        val vm = host.add(ChatLockViewModel(lock, g.conversations, {}, g.tasks, g.needsYou(lock)))
 
         vm.setLocked("c1", false)
         advanceUntilIdle()

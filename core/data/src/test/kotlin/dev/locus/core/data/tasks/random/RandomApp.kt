@@ -107,6 +107,7 @@ internal class RandomApp(val process: TestProcess, private val context: Context,
     /** What the chat's lock button does (`ChatLockViewModel.setLocked`). */
     suspend fun setLocked(chat: String, locked: Boolean) {
         lock.setChatLocked(chat, locked)
+        needsYou.lockChanged()
         if (!locked) return
         notices.clearFinished(chat)
         tasks.hideResults(chat)

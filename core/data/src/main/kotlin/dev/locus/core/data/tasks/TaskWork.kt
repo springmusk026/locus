@@ -124,6 +124,12 @@ interface TaskWork : ScheduleUpkeep {
 /** Takes down result notifications: [seen] when tasks' latest results were seen (docs/design/needs-you.md, "Finished"). */
 fun interface TaskResultNotices {
     fun seen(taskIds: Collection<String>)
+
+    /**
+     * Chat [conversationId] was locked: every result notification with its words goes, whichever task it is from. The task's
+     * row doesn't know them all: a newer run may be its latest by now, or the task may be deleted.
+     */
+    fun chatLocked(conversationId: String) = Unit
 }
 
 /** [TaskResultNotices] on Android's notifications. */
@@ -131,6 +137,18 @@ internal class AndroidTaskResultNotices(private val context: Context) : TaskResu
     override fun seen(taskIds: Collection<String>) {
         val manager = androidx.core.app.NotificationManagerCompat.from(context)
         taskIds.forEach { manager.cancel(TaskResultLink(it, "").notificationId) }
+    }
+
+    override fun chatLocked(conversationId: String) {
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        runCatching { manager.activeNotifications }.getOrNull().orEmpty()
+            .filter { it.notification.extras.getString(EXTRA_CHAT) == conversationId }
+            .forEach { manager.cancel(it.id) }
+    }
+
+    companion object {
+        /** On a result's notification: the chat its words come from. */
+        const val EXTRA_CHAT = "dev.locus.result.chat"
     }
 }
 

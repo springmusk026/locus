@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.os.bundleOf
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkInfo
@@ -185,6 +186,7 @@ class TaskWorker @AssistedInject constructor(
                 .setStyle(NotificationCompat.BigTextStyle().bigText(shown))
                 .setContentIntent(open)
                 .setAutoCancel(true)
+                .addExtras(bundleOf(AndroidTaskResultNotices.EXTRA_CHAT to conversationId))
                 .privateWhenLocked(applicationContext, lock, CHANNEL)
                 .build(),
         )
