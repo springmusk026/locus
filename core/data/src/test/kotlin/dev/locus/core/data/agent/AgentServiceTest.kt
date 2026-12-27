@@ -1,21 +1,26 @@
 package dev.locus.core.data.agent
 
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.pm.ServiceInfo
 import android.content.res.Resources
 import android.os.Looper
 import dev.locus.core.agent.BudgetReached
+import dev.locus.core.data.R
 import dev.locus.core.data.attention.AttentionList
 import dev.locus.core.data.attention.AttentionNotifier
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.lock.DeviceSecurity
 import dev.locus.core.testing.TestGraph
 import dev.locus.core.data.tasks.MemoryLedger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -34,7 +39,8 @@ import kotlin.test.assertTrue
 
 /**
  * [AgentService]'s foreground life (#534): it goes foreground when created and on every start command, stops with the
- * newest start id once nothing runs, and stops on a foreground-service timeout.
+ * newest start id once nothing runs, and stops on a foreground-service timeout. Its status line says when the day's
+ * wake-lock budget is spent (#721).
  */
 @RunWith(RobolectricTestRunner::class)
 @ConscryptMode(ConscryptMode.Mode.OFF)
@@ -51,6 +57,8 @@ class AgentServiceTest {
     private class Fixture(test: TestScope, context: Application) {
         val graph = TestGraph(test.backgroundScope)
         val external = ExternalRuns(context)
+        val ledger = MemoryLedger()
+        val budget = WakeLockBudget(ledger)
         val lock = AppLock.forTest(graph.settingsRepository, DeviceSecurity { true }, test.backgroundScope)
         val controller: ServiceController<AgentService> = Robolectric.buildService(AgentService::class.java)
         val service: AgentService = controller.get()
@@ -64,7 +72,7 @@ class AgentServiceTest {
             service.appLock = lock
             service.phrases = Phrases
             service.attention = AttentionNotifier(context, AttentionList(flowOf(emptyList()), test.backgroundScope) { 0L }, lock, Phrases, test.backgroundScope)
-            service.wakeBudget = WakeLockBudget(MemoryLedger())
+            service.wakeBudget = budget
         }
     }
 
@@ -127,5 +135,42 @@ class AgentServiceTest {
         f.service.onTimeout(1, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         assertTrue(f.shadow.isStoppedBySelf)
         f.controller.destroy()
+    }
+
+    @Test
+    fun `with the day's wake-lock budget spent, the status line ends with that`() = runTest {
+        val f = Fixture(this, context)
+        f.budget.record(WakeLockBudget.DAILY_BUDGET_MS)
+        f.external.busy("chat-1", on = true)
+        f.controller.create()
+        val line = "Working… · " + context.getString(R.string.data_notif_wake_budget_spent)
+        until { statusLine() == line }
+        assertEquals(line, statusLine())
+        f.controller.destroy()
+    }
+
+    @Test
+    fun `with wake-lock time left, the status line says nothing of the budget`() = runTest {
+        val f = Fixture(this, context)
+        f.budget.record(WakeLockBudget.DAILY_BUDGET_MS / 2)
+        f.external.busy("chat-1", on = true)
+        f.controller.create()
+        until { f.ledger.pending.isNotEmpty() }
+        assertTrue(f.ledger.pending.isNotEmpty(), "the lock is held")
+        assertEquals("Working…", statusLine())
+        f.controller.destroy()
+    }
+
+    /** The status line as posted. */
+    private fun statusLine(): String? = Shadows.shadowOf(context.getSystemService(NotificationManager::class.java))
+        .getNotification(1)?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+
+    /** Runs the main looper until [done], ten seconds at most: the service reads the day's ledger on [Dispatchers.IO], in real time. */
+    private suspend fun until(done: () -> Boolean) {
+        repeat(2_000) {
+            idleMain()
+            if (done()) return
+            withContext(Dispatchers.Default) { delay(5) }
+        }
     }
 }
