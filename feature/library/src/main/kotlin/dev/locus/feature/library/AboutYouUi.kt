@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -350,13 +350,12 @@ internal fun LineEditSheet(edit: LineEdit, onSave: (String) -> Unit, onDismiss: 
         actionEnabled = text.isNotBlank() && text.length <= LearnedProfile.MAX_LINE,
         onAction = { onSave(text) },
     ) {
-        OutlinedTextField(
+        ProseField(
             text, { text = it.replace('\n', ' ') },
-            label = { Text(stringResource(R.string.library_about_line_label)) },
+            label = stringResource(R.string.library_about_line_label),
             singleLine = true,
             isError = refusal != null || text.length > LearnedProfile.MAX_LINE,
-            supportingText = { Text(refusal ?: stringResource(R.string.library_about_line_count, text.length, LearnedProfile.MAX_LINE)) },
-            modifier = Modifier.fillMaxWidth(),
+            supportingText = refusal ?: stringResource(R.string.library_about_line_count, text.length, LearnedProfile.MAX_LINE),
         )
     }
 }

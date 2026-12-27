@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -193,10 +194,10 @@ internal fun TriggerFields(
                 TaskTrigger.LEADS.indexOf(trigger.minutesBefore)) {
                 set(trigger.copy(minutesBefore = TaskTrigger.LEADS[it]))
             }
-            OutlinedTextField(
+            ProseField(
                 trigger.contains, { set(trigger.copy(contains = it)) },
-                label = { Text(stringResource(R.string.tasks_trigger_calendar_mentions)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                supportingText = { Text(stringResource(R.string.tasks_trigger_calendar_mentions_help)) },
+                label = stringResource(R.string.tasks_trigger_calendar_mentions), singleLine = true,
+                supportingText = stringResource(R.string.tasks_trigger_calendar_mentions_help),
             )
             if (setup.calendars.isNotEmpty()) {
                 Text(stringResource(R.string.tasks_trigger_calendar_which), style = LocusType.cardTitle)
@@ -237,10 +238,10 @@ internal fun TriggerFields(
                 priorities.indexOf(trigger.minPriority).coerceAtLeast(0)) {
                 set(trigger.copy(minPriority = priorities[it]))
             }
-            OutlinedTextField(
+            ProseField(
                 trigger.contains, { set(trigger.copy(contains = it)) },
-                label = { Text(stringResource(R.string.tasks_trigger_ntfy_mentions)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                supportingText = { Text(stringResource(R.string.tasks_trigger_ntfy_mentions_help)) },
+                label = stringResource(R.string.tasks_trigger_ntfy_mentions), singleLine = true,
+                supportingText = stringResource(R.string.tasks_trigger_ntfy_mentions_help),
             )
         }
         TriggerSource.MAIL -> {
@@ -250,14 +251,14 @@ internal fun TriggerFields(
                     SettingsLinkIn(message, destination = SettingsDestination.Integrations)
                 }
             }
-            OutlinedTextField(
+            ProseField(
                 trigger.from, { set(trigger.copy(from = it)) },
-                label = { Text(stringResource(R.string.tasks_trigger_mail_from)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                supportingText = { Text(stringResource(R.string.tasks_trigger_mail_from_help)) },
+                label = stringResource(R.string.tasks_trigger_mail_from), singleLine = true,
+                supportingText = stringResource(R.string.tasks_trigger_mail_from_help),
             )
-            OutlinedTextField(
+            ProseField(
                 trigger.contains, { set(trigger.copy(contains = it)) },
-                label = { Text(stringResource(R.string.tasks_trigger_mail_subject)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                label = stringResource(R.string.tasks_trigger_mail_subject), singleLine = true,
             )
         }
         TriggerSource.APP -> {

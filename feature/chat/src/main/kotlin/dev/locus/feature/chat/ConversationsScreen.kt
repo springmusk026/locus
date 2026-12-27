@@ -39,7 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -536,11 +536,10 @@ internal fun ConversationsScreen(
             actionEnabled = title.isNotBlank(),
             onAction = { actions.onRename(row.conversation.id, title); pendingRename = null },
         ) {
-            OutlinedTextField(
+            ProseField(
                 value = title,
                 onValueChange = { title = it },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (title.isNotBlank()) { actions.onRename(row.conversation.id, title); pendingRename = null } }),
             )

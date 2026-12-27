@@ -89,6 +89,14 @@ class TriggerScreenshots : ScreenshotTest() {
         snapAfter("task-sheet-starting-at-picker", listOf(Step.Tap("Starting at")), heightDp = 1600) { TaskSheet(draft, null, vm, onDismiss = {}, onSave = {}) }
     }
 
+    /** A task written in Arabic in an English app, with a paragraph of English. */
+    @Test
+    fun arabicTask() = sheet(
+        "task-sheet-arabic",
+        TaskDraft(title = "أخبار الصباح (باختصار).", prompt = "لخّص أخبار اليوم في 3 نقاط (بالعربية).\nKeep each one short (one line).", intervalMinutes = 1_440),
+        heightDp = 1400,
+    )
+
     /**
      * Editing a daily task: one on a plain period (what it does now, and the offer to set a time), one at 07:00,
      * and the picker, which has no "Right after saving" for a task that exists.

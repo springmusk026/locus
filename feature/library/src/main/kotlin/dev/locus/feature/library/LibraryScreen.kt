@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -304,8 +304,8 @@ private fun MemoryTab(
             actionEnabled = content.isNotBlank(),
             onAction = { viewModel.saveMemory(topic.name, summary, content, target.project?.projectId); editingKey = null },
         ) {
-            OutlinedTextField(summary, { summary = it }, label = { Text(stringResource(R.string.library_memory_summary_label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(content, { content = it }, label = { Text(stringResource(R.string.library_memory_note_label)) }, minLines = 5, modifier = Modifier.fillMaxWidth(), textStyle = LocusType.body)
+            ProseField(summary, { summary = it }, label = stringResource(R.string.library_memory_summary_label), singleLine = true)
+            ProseField(content, { content = it }, label = stringResource(R.string.library_memory_note_label), minLines = 5)
         }
     }
     forgetting?.let { target ->

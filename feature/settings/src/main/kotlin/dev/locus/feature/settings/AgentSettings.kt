@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -174,17 +174,17 @@ private fun DisclosureEditor(disclosure: AiDisclosure, loading: Boolean, onChang
             enabled = !loading,
         )
         if (disclosure.enabled) {
-            OutlinedTextField(
+            ProseField(
                 name,
                 { v ->
                     name = v.replace('\n', ' ').take(AiDisclosure.MAX_NAME)
                     onChange(AiDisclosure(true, name))
                 },
-                label = { Text(stringResource(R.string.settings_agent_disclosure_name)) },
+                label = stringResource(R.string.settings_agent_disclosure_name),
                 singleLine = true,
-                supportingText = { Text(stringResource(R.string.settings_agent_disclosure_name_hint)) },
+                supportingText = stringResource(R.string.settings_agent_disclosure_name_hint),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
-                modifier = Modifier.fillMaxWidth().padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md),
+                modifier = Modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md),
             )
         }
     }

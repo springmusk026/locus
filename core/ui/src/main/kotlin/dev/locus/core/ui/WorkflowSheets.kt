@@ -19,6 +19,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ProseField
+import dev.locus.core.designsystem.directedBy
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -123,10 +126,10 @@ fun WorkflowEditorSheet(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             ready.error?.let { Text(it, color = Locus.colors.critical, style = LocusType.supporting) }
-            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ui_workflow_name)) }, singleLine = true)
-            OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ui_workflow_description)) }, textStyle = LocusType.body)
-            OutlinedTextField(goal, { goal = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ui_workflow_goal)) }, minLines = 2,
-                supportingText = { Text(stringResource(R.string.ui_workflow_goal_hint)) }, textStyle = LocusType.body)
+            ProseField(name, { name = it }, label = stringResource(R.string.ui_workflow_name), singleLine = true)
+            ProseField(description, { description = it }, label = stringResource(R.string.ui_workflow_description))
+            ProseField(goal, { goal = it }, label = stringResource(R.string.ui_workflow_goal), minLines = 2,
+                supportingText = stringResource(R.string.ui_workflow_goal_hint))
 
             Header(stringResource(R.string.ui_workflow_inputs))
             params.forEachIndexed { i, p -> ParamEditor(p, onChange = { params[i] = it }, onRemove = { params.removeAt(i) }) }
@@ -134,8 +137,8 @@ fun WorkflowEditorSheet(
                 Text(stringResource(R.string.ui_workflow_add_input))
             }
 
-            OutlinedTextField(steps, { steps = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ui_workflow_steps)) }, minLines = 3,
-                supportingText = { Text(stringResource(R.string.ui_workflow_steps_hint)) }, textStyle = LocusType.body)
+            ProseField(steps, { steps = it }, label = stringResource(R.string.ui_workflow_steps), minLines = 3,
+                supportingText = stringResource(R.string.ui_workflow_steps_hint))
 
             Header(stringResource(R.string.ui_workflow_tools))
             if (tools.isEmpty()) {
@@ -174,8 +177,8 @@ fun WorkflowEditorSheet(
                     IconButton(onClick = { checks.removeAt(i) }) { Icon(LocusIcons.Close, contentDescription = stringResource(R.string.ui_workflow_remove_check), Modifier.size(IconSize.small)) }
                 }
             }
-            OutlinedTextField(newCheck, { newCheck = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ui_workflow_add_check)) }, singleLine = true)
-            OutlinedTextField(expected, { expected = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ui_workflow_expected)) }, textStyle = LocusType.body)
+            ProseField(newCheck, { newCheck = it }, label = stringResource(R.string.ui_workflow_add_check), singleLine = true)
+            ProseField(expected, { expected = it }, label = stringResource(R.string.ui_workflow_expected))
 
             if (projectName != null && ready.replacing == null) {
                 Header(stringResource(R.string.ui_workflow_keep_in))
@@ -254,14 +257,14 @@ private fun ParamEditor(p: WorkflowParam, onChange: (WorkflowParam) -> Unit, onR
                 required()
             }
         }
-        OutlinedTextField(p.default.orEmpty(), { onChange(p.copy(default = it.ifEmpty { null })) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ui_workflow_default)) }, singleLine = true)
+        InputField(p.type, p.default.orEmpty(), { onChange(p.copy(default = it.ifEmpty { null })) }, label = stringResource(R.string.ui_workflow_default))
         if (p.type == WorkflowParamType.CHOICE) {
             // As typed ("red," on the way to "red, blue"), while it still says this input's options.
             var typed by rememberSaveable { mutableStateOf("") }
-            OutlinedTextField(
+            ProseField(
                 typed.takeIf { optionsIn(it) == p.options } ?: p.options.joinToString(", "),
                 { typed = it; onChange(p.copy(options = optionsIn(it))) },
-                Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ui_workflow_options)) }, singleLine = true,
+                label = stringResource(R.string.ui_workflow_options), singleLine = true,
             )
         }
     }
@@ -374,15 +377,35 @@ fun WorkflowInputFields(
                     }
                 }
             }
-            else -> OutlinedTextField(
-                values[p.name].orEmpty(), { values[p.name] = it }, Modifier.fillMaxWidth(),
-                label = { Text(if (p.required) p.title else stringResource(R.string.ui_workflow_optional, p.title)) },
-                supportingText = p.description.takeIf { it.isNotBlank() }?.let { d -> { Text(d) } },
-                singleLine = !multiLine,
+            else -> InputField(
+                p.type, values[p.name].orEmpty(), { values[p.name] = it },
+                label = if (p.required) p.title else stringResource(R.string.ui_workflow_optional, p.title),
+                supportingText = p.description.ifBlank { null },
                 maxLines = if (multiLine) MULTI_LINE_MAX else 1,
-                textStyle = LocusType.body,
             )
         }
+    }
+}
+
+/** The box for one typed input: words by their own direction, an address, a path or a number left to right. */
+@Composable
+private fun InputField(
+    type: WorkflowParamType,
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    supportingText: String? = null,
+    maxLines: Int = 1,
+) {
+    if (type == WorkflowParamType.TEXT || type == WorkflowParamType.CHOICE) {
+        ProseField(value, onValueChange, label = label, supportingText = supportingText, singleLine = maxLines == 1, maxLines = maxLines)
+    } else {
+        OutlinedTextField(
+            value, onValueChange, Modifier.fillMaxWidth(),
+            label = { Text(label) }, supportingText = supportingText?.let { { Text(it) } },
+            singleLine = maxLines == 1, maxLines = maxLines,
+            textStyle = LocusType.body.copy(textDirection = TextDirection.Ltr).directedBy(value),
+        )
     }
 }
 

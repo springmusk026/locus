@@ -38,6 +38,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -615,7 +616,7 @@ private fun ProviderEditor(
             }
         },
     ) {
-        OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.settings_models_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        ProseField(name, { name = it }, label = stringResource(R.string.settings_models_name), singleLine = true)
         if (onDevice) {
             OnDeviceModelPicker(onDeviceModels, pausedBytes, ramWarnings, selected = model, onSelect = { model = it }, onAction = onModelAction)
             GgufModelChoices(ggufModels, selected = model, onSelect = { model = it })

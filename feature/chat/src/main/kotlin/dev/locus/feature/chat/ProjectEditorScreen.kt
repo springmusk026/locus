@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -99,9 +100,9 @@ fun ProjectEditorRoute(
         ) {
             state.error?.let { error -> item(key = "error") { Banner(error.asString(), Tone.Critical, Modifier.padding(bottom = Spacing.sm)) } }
             item(key = "name") {
-                OutlinedTextField(
-                    state.name, viewModel::setName, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.chat_projecteditor_name)) }, singleLine = true,
-                    supportingText = if (state.name.isBlank()) ({ Text(stringResource(R.string.chat_projecteditor_name_needed)) }) else null,
+                ProseField(
+                    state.name, viewModel::setName, label = stringResource(R.string.chat_projecteditor_name), singleLine = true,
+                    supportingText = if (state.name.isBlank()) stringResource(R.string.chat_projecteditor_name_needed) else null,
                 )
             }
             item(key = "folder") {

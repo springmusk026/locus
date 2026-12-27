@@ -2,9 +2,8 @@ package dev.locus.feature.chat.agents
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -200,7 +199,7 @@ private fun StaysBehind(review: ContinueReview, plan: MovePlan) {
 @Composable
 private fun Note(name: String, note: String, onEdit: (String) -> Unit) {
     SectionLabel(stringResource(R.string.continue_on_note))
-    OutlinedTextField(note, onEdit, Modifier.fillMaxWidth(), textStyle = LocusType.rowSupporting, label = { Text(stringResource(R.string.continue_on_note_for, name)) }, isError = note.isBlank())
+    ProseField(note, onEdit, textStyle = LocusType.rowSupporting, label = stringResource(R.string.continue_on_note_for, name), isError = note.isBlank())
     SupportingText(stringResource(if (note.isBlank()) R.string.continue_on_note_empty else R.string.continue_on_note_hint, name))
 }
 

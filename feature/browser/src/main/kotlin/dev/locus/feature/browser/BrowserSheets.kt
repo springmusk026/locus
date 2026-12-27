@@ -1,14 +1,11 @@
 package dev.locus.feature.browser
 
 import android.text.format.Formatter
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
+import dev.locus.core.designsystem.ProseField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.browser.BrowserState
@@ -24,7 +21,6 @@ import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusFeedback
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
-import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.model.SiteOrigin
 import dev.locus.core.ui.ApprovalDetailsSheet
@@ -56,12 +52,11 @@ internal fun HandBackSheet(note: String, onNoteChange: (String) -> Unit, onConfi
         onConfirm = onConfirm,
         onDismiss = onDismiss,
         content = {
-            OutlinedTextField(
-                note, onNoteChange, Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.browser_handback_note)) },
-                placeholder = { Text(stringResource(R.string.browser_handback_note_placeholder)) },
+            ProseField(
+                note, onNoteChange,
+                label = stringResource(R.string.browser_handback_note),
+                placeholder = stringResource(R.string.browser_handback_note_placeholder),
                 maxLines = 4,
-                textStyle = LocusType.body,
             )
         },
     )
@@ -124,7 +119,7 @@ internal fun PageDialogSheet(dialog: PendingDialog, answer: String, onAnswerChan
         onConfirm = { actions.answerDialog(true, answer) },
         onDismiss = { actions.answerDialog(false, null) },
         content = if (dialog.type == "prompt") {
-            { OutlinedTextField(answer, onAnswerChange, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.browser_dialog_answer)) }) }
+            { ProseField(answer, onAnswerChange, singleLine = true, label = stringResource(R.string.browser_dialog_answer)) }
         } else {
             null
         },
