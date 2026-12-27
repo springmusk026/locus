@@ -1,5 +1,6 @@
 package dev.locus.core.llm
 
+import dev.locus.core.model.AnthropicCloud
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ModelPrice
 import dev.locus.core.model.TokenUsage
@@ -76,5 +77,65 @@ class ModelPriceTest {
         // Written with the current version: the next call within a day uses it without asking again.
         catalog.get()
         assertEquals(1, requests.size)
+    }
+
+    /**
+     * models.dev's Claude input prices on 2026-12-27 for the ids Locus lists: Anthropic's own, and Bedrock's, which it
+     * lists apart (a bare id at the regional price). It has no `anthropic.claude-haiku-4-5`, only the dated id.
+     */
+    private val claude = run {
+        val own = mapOf(
+            "claude-fable-5-2" to 8.0, "claude-fable-5-1" to 10.0, "claude-fable-5" to 10.0, "claude-opus-5-6" to 4.0, "claude-opus-5-5" to 4.0,
+            "claude-opus-5" to 5.0, "claude-opus-4-8" to 5.0, "claude-opus-4-7" to 5.0, "claude-opus-4-6" to 5.0, "claude-sonnet-5-6" to 2.0,
+            "claude-sonnet-5-5" to 2.0, "claude-sonnet-5" to 2.0, "claude-sonnet-4-6" to 3.0, "claude-haiku-5-5" to 0.1, "claude-haiku-4-5" to 1.0,
+        )
+        val onlyGlobal = setOf("claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2")
+        fun entry(price: Double) = CatalogModel(price = ModelPrice(price, price * 5), deprecated = true)
+        val bedrock = (own - "claude-haiku-4-5").map { (id, p) -> if (id in onlyGlobal) "global.anthropic.$id" to entry(p) else "anthropic.$id" to entry(p * 1.1) } +
+            ("anthropic.claude-haiku-4-5-20251001-v1:0" to entry(1.1))
+        ModelCatalogIndex(
+            mapOf(
+                "anthropic" to CatalogProvider(models = own.mapValues { entry(it.value) } + ("claude-opus-4-1" to entry(15.0))),
+                "amazon-bedrock" to CatalogProvider(models = bedrock.toMap()),
+                "google-vertex" to CatalogProvider(models = mapOf("claude-haiku-4-5@20251001" to entry(1.0))),
+            ),
+        ) to own
+    }
+    private val bedrock = AnthropicCloud.Bedrock("us-east-1").baseUrl
+
+    private fun claudeAt(url: String, id: String) = claude.first.lookup(url, ApiFormat.ANTHROPIC_MESSAGES, id)
+
+    @Test
+    fun `every Bedrock and Vertex model Locus lists has its price`() {
+        val own = claude.second
+        for (id in AnthropicCloud.BEDROCK_MODELS) {
+            val factor = if (id.startsWith("global.")) 1.0 else 1.1
+            val price = assertNotNull(claudeAt(bedrock, id)?.price, id)
+            assertEquals(own.getValue(AnthropicCloud.apiModel(id)) * factor, price.input, 1e-9, id)
+            assertEquals(id == "anthropic.claude-haiku-4-5", price.rough, id)
+        }
+        for ((location, factor) in listOf("global" to 1.0, "eu" to 1.1, "us-east5" to 1.1)) {
+            for (id in AnthropicCloud.VERTEX_MODELS) {
+                val price = assertNotNull(claudeAt(AnthropicCloud.Vertex("my-project", location).baseUrl, id)?.price, id)
+                assertEquals(own.getValue(AnthropicCloud.apiModel(id)) * factor, price.input, 1e-9, "$id in $location")
+                assertEquals(location != "global", price.rough, "$id in $location")
+            }
+        }
+    }
+
+    @Test
+    fun `an id the catalogue doesn't list is priced as its Claude model, roughly in a region`() {
+        fun price(id: String, url: String = bedrock) = claudeAt(url, id)?.price?.let { it.input to it.rough }
+        assertEquals(1.0 to false, price("global.anthropic.claude-haiku-4-5"))
+        assertEquals(4.4 to true, price("eu.anthropic.claude-opus-5-6"))
+        assertEquals(4.4 to true, price("arn:aws:bedrock:eu-west-1:123456789012:inference-profile/eu.anthropic.claude-opus-5-6"))
+        assertEquals(4.0 to false, price("claude-opus-5-6@20261201", AnthropicCloud.Vertex("my-project", "global").baseUrl))
+        // From before the regional premium.
+        assertEquals(15.0 to false, price("us.anthropic.claude-opus-4-1"))
+        // An application's profile names no model, and another host's id is not Bedrock's.
+        assertNull(price("arn:aws:bedrock:eu-west-1:123456789012:application-inference-profile/abc123"))
+        assertNull(price("anthropic.claude-haiku-4-5", "https://gateway.test/v1"))
+        // Anthropic retiring a model says nothing about Bedrock.
+        assertNull(claudeAt(bedrock, "global.anthropic.claude-haiku-4-5")?.deprecated)
     }
 }
