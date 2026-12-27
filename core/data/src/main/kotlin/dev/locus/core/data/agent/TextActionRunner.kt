@@ -82,8 +82,9 @@ class TextActionRunner @Inject constructor(
             error != null -> TextActionOutcome.Failed(access.scrubForDisplay(error.message.orEmpty()).takeIf { it.isNotBlank() })
             turn == null -> TextActionOutcome.Failed(null)
             else -> {
-                usage.record(UsageSource.TEXT_ACTION, null, provider.id, provider.model, turn.usage, System.currentTimeMillis() - startedAt)
-                TextActionPrompts.clean(turn.text).takeIf { it.isNotEmpty() }?.let { TextActionOutcome.Done(it, provider.model) }
+                val model = turn.servedModel ?: provider.model
+                usage.record(UsageSource.TEXT_ACTION, null, provider.id, model, turn.usage, System.currentTimeMillis() - startedAt)
+                TextActionPrompts.clean(turn.text).takeIf { it.isNotEmpty() }?.let { TextActionOutcome.Done(it, model) }
                     ?: TextActionOutcome.Failed(null)
             }
         }

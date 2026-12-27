@@ -144,7 +144,7 @@ class SideQuestions @Inject constructor(
                     }
                     is ChatEvent.Completed -> {
                         val turn = event.turn
-                        usage.record(UsageSource.SIDE_QUESTION, conversationId, provider.id, provider.model, turn.usage, System.currentTimeMillis() - startedAt)
+                        usage.record(UsageSource.SIDE_QUESTION, conversationId, provider.id, turn.servedModel ?: provider.model, turn.usage, System.currentTimeMillis() - startedAt)
                         val final = turn.text.ifBlank { text.toString() }.trim()
                         finish(conversationId, id) {
                             it.copy(answer = final, done = true, triedTools = turn.toolCalls.isNotEmpty(), error = if (final.isEmpty() && turn.toolCalls.isEmpty()) "No answer came back." else null)

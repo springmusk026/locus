@@ -79,6 +79,23 @@ class AnsweredCostTest {
     }
 
     @Test
+    fun `without listed prices a budget shows a cost only while all of it was charged`() {
+        val budget = RunBudget(TaskBudget(tokens = 1_000_000, costUsd = 0.1), costKnown = false, costUnavailable = "off")
+        assertNull(budget.meter().costUsd)
+        budget.record(usage.copy(chargedUsd = 0.3), "p", "big")
+        val charged = budget.meter()
+        assertEquals(0.3, charged.costUsd!!, 1e-9)
+        assertEquals(ChargedPart.ALL, charged.costCharged)
+        assertTrue("· $0.30 ·" in BudgetText.used(charged))
+        // The limit still needs a price before the task starts.
+        assertNull(charged.costLimit)
+        assertEquals("off", charged.costUnavailable)
+        assertNull(budget.exceeded())
+        budget.record(usage, "p", "big")
+        assertNull(budget.meter().costUsd)
+    }
+
+    @Test
     fun `a receipt says what was charged, and when only part of it was`() {
         val request = "unlisted" to usage.copy(chargedUsd = 0.3)
         val all = receipt(request, request)

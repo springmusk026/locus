@@ -33,11 +33,20 @@ from Gemini chunks. What Google writes there after it rerouted a request is unpr
 used to try it.
 
 - **Same model or another.** `ServedModel` (core/model) compares the two ids without vendor, `:variant`, snapshot date
-  and release stage (`preview`, `latest`), and in any word order. An id with a version is another model than one with a
+  and release stage (`preview`, `beta`, `latest`), and in any word order. An id with a version is another model than one with a
   different version or size word (`gpt-5.5` and `gpt-5.5-mini`), and two different dates are two models. An id without a version
   (`deepseek-flash`, `mistral-large`) or with `latest` is an alias for whatever version answers; so a reroute of a `-latest`
   alias isn't noticed. `gpt-5.6` is OpenAI's one alias whose target can't be told from the name (`gpt-5.6-sol`,
   [model page](https://developers.openai.com/api/docs/models/gpt-5.6)), so it's listed.
+- **Full ids.** A short id may be answered with the long one: `llama-4-maverick` with `llama-4-maverick-17b-128e-instruct`, `grok-4.20`
+  with `grok-4.20-0309-reasoning` ([its aliases](https://docs.grok.com/docs/models/grok-4.20-0309-reasoning)). So a parameter count the
+  request left out, `instruct` next to one, and `reasoning` next to a date are the same model; the cost is that a reroute from
+  `qwen3-coder` to its 30B sibling isn't noticed. Compared on 2026-12-27 with OpenRouter's public list (496 models, each id with its
+  `canonical_slug`), five pairs still count as different: `qwen3.5-flash-02-23` and `qwen3.5-plus-02-15` (a full id dated a day later),
+  `sakana-namazu`, `glm-4.6v` and `dolphin-mistral-24b-venice-edition` (other names). Which of the two ids a live reply
+  carries wasn't tried.
+- **Presets.** `model@preset/x` is compared without the preset. A bare `@preset/x` names no model, so it's treated like a router
+  ([presets](https://openrouter.ai/docs/guides/features/presets)).
 - **Not compared.** On Azure the request names the user's deployment, and a server on the user's own network names the
   file it loaded. Neither says that another model answered.
 - **What it does.** The reply is stored as the model that answered, with the asked one in `fallbackFrom` as a bare id
@@ -51,7 +60,9 @@ used to try it.
   [`on_demand`](https://console.groq.com/docs/service-tiers)). Locus has no price for any other, so the request is counted at
   the standard price and called rough. `TokenUsage.serviceTier` keeps the name.
 
-`RequestCost.of` (core/model) applies this for budgets, receipts, Insights, helpers and "What was sent" alike. Rough costs
+`RequestCost.of` (core/model) applies this for budgets, receipts, Insights, helpers and "What was sent" alike. Titles, suggestions,
+side questions, text actions and summaries asked for by hand are stored as the model that answered too. A running helper looks up
+the price of a model its provider switched to; its figure has only "≈" for a rough cost. Rough costs
 say so in the budget sheet, the receipt, Insights and the Cost row. Both fields are optional parts of the usage JSON, so the
 database schema is unchanged and older replies read as before. Anthropic's own `usage.service_tier` isn't read yet.
 
@@ -64,7 +75,8 @@ it; no request field asks for it. Both pages were read on 2026-12-27.
 
 - **Kept** in `TokenUsage.chargedUsd`, an optional part of the usage JSON. `RequestCost.of` returns it before any
   estimate, so budgets, receipts, Insights, helpers and "What was sent" all count it, also with models.dev prices off.
-  A cost limit still needs a price for the chat's model before the task starts, as before.
+  A cost limit still needs a price for the chat's model before the task starts, as before. Without that price the budget sheet
+  and the Activity entry show the cost as long as every request was charged, and none once one wasn't.
 - **Only from OpenRouter**: https and the host `openrouter.ai` or a subdomain. A field called `cost` from another gateway can mean
   anything and is ignored.
 - **Not with the user's own provider key** (`is_byok`). OpenRouter then charges only its fee
