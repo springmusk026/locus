@@ -108,6 +108,7 @@ class AutoBackupWorkerTest {
         lateinit var s: Setup
         val writer = BackupWriter { open, _ ->
             open().use { out -> out.write("fake backup".toByteArray()); s.midWrite(); s.writeError?.let { throw it } }
+            true
         }
         val runner = AutoBackupRunner(store, password, writer, { folder }, { s.busy }, AutoBackupNotifier(context), { s.now }, stopSchedule = { s.stopped++ })
         s = Setup(store, folder, password, runner)

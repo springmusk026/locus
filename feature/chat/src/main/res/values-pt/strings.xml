@@ -1295,6 +1295,7 @@
     <string name="chat_share_saved">Salvo no espaço de trabalho como %1$s</string>
     <string name="chat_share_save_failed">Não foi possível salvar no espaço de trabalho.</string>
     <string name="chat_share_subtitle">A ramificação na tela. O raciocínio, os detalhes das ferramentas e as transcrições dos ajudantes ficam de fora, e tudo o que parece uma chave é removido.</string>
+    <string name="chat_share_keys_unread">Não foi possível ler as chaves salvas, então não é verificado se elas aparecem aqui. Mesmo assim, tudo o que parece uma chave é removido.</string>
     <string name="chat_share_share">Compartilhar</string>
     <string name="chat_share_save">Salvar no espaço de trabalho</string>
     <string name="chat_share_no_app">Nenhum app aqui pode receber um arquivo %1$s.</string>
@@ -2059,6 +2060,7 @@
     <string name="chat_publish_no_browser">Nenhum navegador pode abrir o link.</string>
     <string name="chat_publish_failed_title">Não foi possível publicar</string>
     <string name="chat_publish_failed_build">Não foi possível criar a página.</string>
+    <string name="chat_publish_failed_keys">O Locus não conseguiu ler suas chaves salvas para verificar se elas aparecem na página, então nada foi publicado. Veja Configurações → Sobre e privacidade → Diagnóstico.</string>
     <string name="chat_publish_failed_generic">A %1$s não aceitou a página. Verifique a conexão e tente de novo.</string>
     <string name="chat_publish_pages">Páginas publicadas</string>
     <string name="chat_publish_page_meta">%1$s · %2$s</string>
@@ -2489,6 +2491,7 @@
     <string name="external_attach_title">Alguns arquivos não foram anexados</string>
     <string name="external_attach_too_big">%1$s: mais de 25 MB, grande demais para enviar a %2$s.</string>
     <string name="external_attach_secret">%1$s: parece uma chave ou credencial, então o Locus não vai enviar a %2$s.</string>
+    <string name="external_attach_keys_closed">%1$s: não foi enviado a %2$s, porque o Locus não conseguiu ler suas chaves salvas para verificar se elas aparecem nele. Veja Configurações → Sobre e privacidade → Diagnóstico.</string>
     <string name="external_attach_no_route">%1$s: não deu para copiar para a pasta de %2$s, e %2$s só aceita arquivos de texto pequenos numa mensagem.</string>
     <string name="external_mode_description">Modo: %1$s</string>
     <string name="external_mode_change">Mudar modo</string>

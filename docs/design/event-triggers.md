@@ -181,7 +181,7 @@ Event text is written by whoever made the calendar entry, sent the message or ma
   - in the background, read-only run, outward calls, URL observations to hosts the user didn't name, and memory, skill and connector saves are **refused**;
   - if the chat is continued by hand, they **ask**, with the "Tainted run" line;
   - after-task reflection saves nothing.
-- **No secrets.** Before the note is built, every vault value and anything credential-shaped (`Bearer …`, `sk-…`) is replaced (`SecretScrubber` over `SecretStore.valuesForScrubbing`). The ntfy token is in the vault, never in the trigger, the history or the model's context. Error messages never echo it.
+- **No secrets.** Before the note is built, every vault value and anything credential-shaped (`Bearer …`, `sk-…`) is replaced (`SecretScrubber` over `SecretStore.valuesToSend`); when the saved keys can't be read, the run fails with that reason before the model is asked anything. The ntfy token is in the vault, never in the trigger, the history or the model's context. Error messages never echo it.
 - **Bounded.**
   - Event text is cut at 6,000 characters. Locus's line about what the check left out (`EventNote`'s `locusNote`, at most 500 characters, counts only) sits outside the markers and outside that cut. It reaches the run through the event row's detail, which for a row that runs holds only that line.
   - A message's or subject's fields are cut too.

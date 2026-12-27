@@ -1,5 +1,6 @@
 package dev.locus.core.data.tasks
 
+import dev.locus.core.testing.TestVault
 import androidx.datastore.core.DataStore
 import androidx.work.WorkInfo
 import dev.locus.core.data.EnglishResources
@@ -433,6 +434,24 @@ class ScheduledRunBranchesTest {
         assertEquals(listOf(task.lastConversationId), f.chats)
         assertNull(task.runWorkId)
         assertEquals(0, f.requests())
+    }
+
+    @Test
+    fun `an event's run doesn't start while the saved keys can't be read, and says why`() = runTest {
+        val f = fixture(TaskNotify.PROBLEMS, ScriptedProvider.text("ok"), build = { g ->
+            ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, TestGraph(backgroundScope, vault = TestVault(open = false)).secrets)
+        })
+        f.event()
+        assertEquals(ScheduledRun.Result.FAILED, f.go(eventId = "e1"))
+        val task = f.task()
+        assertEquals(TaskRunOutcome.FAILED.name, task.lastOutcome)
+        assertTrue(task.lastSummary!!.startsWith("Failed: Locus couldn't read your saved keys"), task.lastSummary)
+        assertEquals(listOf("Weather: failed"), f.notified.map { it.first })
+        assertNull(task.runWorkId)
+        assertEquals(0, f.requests())
+        // A run without an event has nothing to check.
+        assertEquals(ScheduledRun.Result.DONE, f.go(workId = "w2"))
+        assertEquals(1, f.requests())
     }
 
     // ---- cancellation ----

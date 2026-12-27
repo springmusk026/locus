@@ -1,5 +1,8 @@
 package dev.locus.core.data.acp
 
+import kotlinx.coroutines.test.runTest
+import dev.locus.core.testing.TestVault
+import dev.locus.core.testing.TestGraph
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.data.remote.RemoteEntry
 import dev.locus.core.data.remote.RemoteFs
@@ -249,6 +252,44 @@ class AgentAttachmentsTest {
         val a = AgentAttachments(workspace, remote = { _, _ -> error("no SSH here") }, vaultValues = { throw kotlinx.coroutines.CancellationException("closed") })
         val notes = picked("notes.md", "hello\n".toByteArray(), "text/markdown")
         assertFailsWith<kotlinx.coroutines.CancellationException> { runBlocking { a.check(File(notes.path), notes.name) } }
+    }
+
+    @Test
+    fun `with the saved keys unreadable no file goes, and the reason says so`() = runTest {
+        val g = TestGraph(backgroundScope, vault = TestVault(open = false))
+        val a = AgentAttachments(workspace, g.ssh, g.secrets)
+        val notes = picked("notes.md", "nothing secret\n".toByteArray(), "text/markdown")
+        val shot = picked("a.png", byteArrayOf(1, 2, 3), "image/png")
+        assertEquals(AttachRefusal.KEYS_CLOSED, a.check(File(notes.path), notes.name))
+        // What it can tell without the keys, it still says.
+        assertEquals(AttachRefusal.SECRET, a.check(File(notes.path), "deploy.pem"))
+        val where = ExternalWhere.Phone("projects/garden-app")
+        val results = a.blocks(where, all, listOf(notes, shot, notes.copy(name = "deploy.pem")), day)
+        assertEquals(
+            listOf(
+                AttachResult.Failed("notes.md", AttachRefusal.KEYS_CLOSED), AttachResult.Failed("a.png", AttachRefusal.KEYS_CLOSED),
+                AttachResult.Failed("deploy.pem", AttachRefusal.SECRET),
+            ),
+            results,
+        )
+        assertTrue(!File(workspace.base, "projects/garden-app/attachments").exists())
+        assertTrue(File(notes.path).exists())
+    }
+
+    @Test
+    fun `with the saved keys open and none saved, a file goes as before`() = runTest {
+        val g = TestGraph(backgroundScope, vault = TestVault(open = true))
+        val a = AgentAttachments(workspace, g.ssh, g.secrets)
+        val notes = picked("notes.md", "nothing secret\n".toByteArray(), "text/markdown")
+        assertEquals(null, a.check(File(notes.path), notes.name))
+        assertIs<AttachResult.Sent>(a.blocks(ExternalWhere.Phone("projects/garden-app"), all, listOf(notes), day).single())
+    }
+
+    @Test
+    fun `a send stopped by the chat closing is stopped, not taken for unreadable keys`() {
+        val a = AgentAttachments(workspace, remote = { _, _ -> error("no SSH here") }, vaultValues = { throw kotlinx.coroutines.CancellationException("closed") })
+        val notes = picked("notes.md", "hello\n".toByteArray(), "text/markdown")
+        assertFailsWith<kotlinx.coroutines.CancellationException> { runBlocking { a.blocks(ExternalWhere.Phone("app"), all, listOf(notes), day) } }
     }
 
     @Test

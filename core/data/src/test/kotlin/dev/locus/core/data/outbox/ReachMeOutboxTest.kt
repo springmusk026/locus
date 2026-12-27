@@ -1,5 +1,7 @@
 package dev.locus.core.data.outbox
 
+import dev.locus.core.testing.TestVault
+import dev.locus.core.testing.TestGraph
 import dev.locus.core.agent.home.SecretResolver
 import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.agent.integrations.ReachMe
@@ -414,6 +416,16 @@ class ReachMeOutboxTest {
         assertEquals(1, sentTo(telegram).size)
         assertEquals(emptyList(), rows)
         assertEquals(emptyList(), work.scheduled)
+    }
+
+    @Test
+    fun `while the saved keys are closed, the app's own outbox stores nothing`() = runTest {
+        down += telegram
+        val graph = TestGraph(backgroundScope, vault = TestVault(open = false))
+        val app = ReachMeOutbox(graph.context, db.reachMeOutboxDao, db.scheduledTaskDao, http, SecretResolver { vault[it] }, graph.secrets)
+        app.deliver("t", "c", "Weather", "Rain after 3 pm.")
+        assertEquals(1, sentTo(telegram).size)
+        assertEquals(emptyList(), rows)
     }
 
     @Test

@@ -12,11 +12,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.agent.SecretScrubber
+import dev.locus.core.data.export.ShareScrub
 import dev.locus.core.agent.publish.AiXmp
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.Locus
@@ -86,7 +87,13 @@ internal fun ShareReplyMenuItems(text: String, shareMarkdown: () -> Unit, close:
  * known, for its folder in cache/exports.
  */
 @Composable
-internal fun ShareReplyImageSheet(text: String, onDismiss: () -> Unit, chatId: String? = null) {
+internal fun ShareReplyImageSheet(
+    text: String,
+    onDismiss: () -> Unit,
+    chatId: String? = null,
+    /** What the picture is scrubbed with; tests give their own. */
+    readScrub: suspend (Context) -> ShareScrub = ::exportScrub,
+) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -94,7 +101,7 @@ internal fun ShareReplyImageSheet(text: String, onDismiss: () -> Unit, chatId: S
     val feedback = Locus.feedback
     val layer = rememberGraphicsLayer()
     // The vault's scrubber, read once as the sheet opens; the picture can't be shared until it's here.
-    val scrubber by produceState<SecretScrubber?>(null, context) { value = exportScrubber(context) }
+    val scrub = rememberScrub(readScrub)
     var heightPx by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     // Kept once seen, so the sheet doesn't flip between the card and the note.
@@ -128,7 +135,7 @@ internal fun ShareReplyImageSheet(text: String, onDismiss: () -> Unit, chatId: S
         subtitle = stringResource(R.string.chat_share_reply_image_note),
         onDismiss = onDismiss,
         action = stringResource(if (markdownOnly) R.string.chat_share_reply_markdown else R.string.chat_share_reply_share),
-        actionEnabled = markdownOnly || pictureReady(heightPx, busy, scrubber),
+        actionEnabled = markdownOnly || pictureReady(heightPx, busy, scrub),
         onAction = if (markdownOnly) {
             { scope.launch { shareReplyMarkdown(context, text, feedback); onDismiss() } }
         } else {
@@ -138,9 +145,10 @@ internal fun ShareReplyImageSheet(text: String, onDismiss: () -> Unit, chatId: S
         if (markdownOnly) {
             SupportingText(stringResource(if (failed) R.string.chat_share_reply_failed_note else R.string.chat_share_reply_too_long))
         } else {
+            KeysNotReadNote(scrub)
             ReplyShareCard(
                 text,
-                scrubber = scrubber,
+                scrubber = scrub?.scrubber,
                 modifier = Modifier
                     .onSizeChanged {
                         heightPx = it.height
@@ -156,7 +164,7 @@ internal fun ShareReplyImageSheet(text: String, onDismiss: () -> Unit, chatId: S
 }
 
 /** The picture can be shared: laid out, not being written, and the vault's scrubber is read. */
-private fun pictureReady(heightPx: Int, busy: Boolean, scrubber: SecretScrubber?) = heightPx > 0 && !busy && scrubber != null
+private fun pictureReady(heightPx: Int, busy: Boolean, scrub: ShareScrub?) = heightPx > 0 && !busy && scrub != null
 
 /**
  * The card the picture shows: the reply as the chat draws it, scrubbed with [scrubber] (the vault's, when shared; the

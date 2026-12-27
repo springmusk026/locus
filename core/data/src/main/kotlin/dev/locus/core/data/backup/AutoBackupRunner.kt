@@ -51,9 +51,12 @@ interface NewBackupFile {
 /** Locus has lost its access to the backup folder (the grant was revoked, or the folder is gone). */
 class FolderLostException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
-/** Writes one encrypted backup to the stream [open] gives, and closes it ([BackupManager.backup]). */
+/**
+ * Writes one encrypted backup to the stream [open] gives, and closes it ([BackupManager.backup]). Returns whether the
+ * saved keys could be read to take them out ([BackupManifest.keysRead]).
+ */
 fun interface BackupWriter {
-    suspend fun write(open: () -> OutputStream, password: CharArray)
+    suspend fun write(open: () -> OutputStream, password: CharArray): Boolean
 }
 
 /** Tells the user about a failed automatic backup, and takes the notice back once one works. */
@@ -89,7 +92,7 @@ class AutoBackupRunner(
 ) {
     private val unfinished = UnfinishedBackups(store, check)
 
-    private class Step(val outcome: AutoBackupOutcome, val message: String? = null, val transient: Boolean = false)
+    private class Step(val outcome: AutoBackupOutcome, val message: String? = null, val transient: Boolean = false, val keysRead: Boolean = true)
 
     /** One run at a time in the process: the periodic job and Back up now never write at once. */
     private val lock = Mutex()
@@ -169,13 +172,13 @@ class AutoBackupRunner(
             // Named before the file exists: if the process dies, the next run checks it and deletes it unless it's whole.
             store.update { it.copy(writing = name, writingIn = uri) }
             val created = folder.create(name).also { file = it }
-            writer.write(created::output, password)
+            val keysRead = writer.write(created::output, password)
             file = null
             whole = true
             // Recorded in the same update that clears the note: a kill between the two can't lose it.
             store.update { it.copy(writing = null, writingIn = null, checking = null).withRecorded(uri, listOf(name)) }
             prune(folder, uri, keep, name)
-            Step(AutoBackupOutcome.Success)
+            Step(AutoBackupOutcome.Success, keysRead = keysRead)
         } catch (e: CancellationException) {
             // WorkManager stopped the job (the phone was unplugged or woke up): no half-written file is left.
             withContext(NonCancellable) { file?.let { discard(it) } }
@@ -218,6 +221,8 @@ class AutoBackupRunner(
                 lastRunAt = now,
                 lastOutcome = step.outcome,
                 lastMessage = step.message,
+                // About the last backup made: a run that made none leaves it.
+                lastKeysUnread = if (step.outcome == AutoBackupOutcome.Success) !step.keysRead else it.lastKeysUnread,
                 lastSuccessAt = if (step.outcome == AutoBackupOutcome.Success) now else it.lastSuccessAt,
             )
         }

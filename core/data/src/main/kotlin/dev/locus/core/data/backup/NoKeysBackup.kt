@@ -1,7 +1,8 @@
 package dev.locus.core.data.backup
 
 import dev.locus.core.datastore.SecretStore
-import kotlinx.coroutines.CancellationException
+import dev.locus.core.datastore.valuesOrThrow
+import dev.locus.core.model.runCatchingCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -11,21 +12,19 @@ import java.io.File
  * database snapshot ([SnapshotCleaner]) and the files ([BackupCleaning]). A backup with the keys never comes here.
  */
 internal object NoKeysBackup {
-    /** The cleaned snapshot to back up (the snapshot itself when nothing in it changed), and the cleaning for the files. */
-    suspend fun prepare(snapshot: File, scratch: File, secrets: SecretStore): Pair<File, BackupCleaning> {
-        val values = values(secrets)
+    /**
+     * The [database] to back up (the snapshot itself when nothing in it changed), and the [cleaning] for the files.
+     * [keysRead] false: the saved keys couldn't be read, so only the patterns took keys out.
+     */
+    class Prepared(val database: File, val cleaning: BackupCleaning, val keysRead: Boolean)
+
+    /** Cleans [snapshot]. A vault that can't be read doesn't stop the backup, which may be how its owner saves the rest. */
+    suspend fun prepare(snapshot: File, scratch: File, secrets: SecretStore): Prepared {
+        val read = runCatchingCancellable { secrets.valuesOrThrow() }.getOrNull()
+        val values = read.orEmpty()
         val context = currentCoroutineContext()
         val cleaned = SnapshotCleaner(values, check = { context.ensureActive() }).clean(snapshot).file
-        return cleaned to BackupCleaning.create(values, File(scratch, COPIES)) { context.ensureActive() }
-    }
-
-    /** The vault's values to take out; none when the vault can't be read now, and the patterns still run. */
-    private suspend fun values(secrets: SecretStore): Collection<String> = try {
-        secrets.valuesForScrubbing()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (@Suppress("TooGenericExceptionCaught") _: Exception) {
-        emptyList()
+        return Prepared(cleaned, BackupCleaning.create(values, File(scratch, COPIES)) { context.ensureActive() }, keysRead = read != null)
     }
 
     /** Under the backup's scratch folder: the cleaned copies of files, deleted with it. */

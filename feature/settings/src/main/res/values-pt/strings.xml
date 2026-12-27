@@ -1367,6 +1367,7 @@
     <string name="settings_backup_progress_checking">Verificando o backup</string>
     <string name="settings_backup_saved">Backup salvo: %1$s antes da compactação.</string>
     <string name="settings_backup_saved_with_keys">Backup salvo: %1$s antes da compactação, com chaves.</string>
+    <string name="settings_backup_saved_unchecked">Backup salvo: %1$s antes da compactação. Não foi possível ler as chaves salvas, então não foi verificado se elas aparecem nele. Mesmo assim, tudo o que parecia uma chave foi removido.</string>
     <string name="settings_backup_cancelled">Backup cancelado.</string>
     <string name="settings_backup_error_not_a_backup">Este não é um arquivo de backup do Locus.</string>
     <string name="settings_backup_error_wrong_password">Essa senha não abre este backup.</string>
@@ -1787,6 +1788,7 @@
     <string name="settings_auto_backup_last">Último backup automático</string>
     <string name="settings_auto_backup_never">Ainda não foi feito</string>
     <string name="settings_auto_backup_last_ok">Backup feito em %1$s</string>
+    <string name="settings_auto_backup_keys_unread">Não foi possível ler as chaves salvas, então não foi verificado se elas aparecem no último backup automático. Mesmo assim, tudo o que parecia uma chave foi removido.</string>
     <string name="settings_auto_backup_last_failed">Backup não feito (%1$s)</string>
     <string name="settings_auto_backup_now">Fazer backup agora</string>
     <string name="settings_auto_backup_now_subtitle">Não espera o celular carregar</string>

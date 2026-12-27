@@ -98,7 +98,7 @@ class BackupManager @Inject constructor(
 
     /**
      * Writes an encrypted backup to [target]. [onProgress] gets bytes done and the total, both
-     * before compression. Returns the manifest that was written.
+     * before compression. Returns the manifest that was written ([BackupManifest.keysRead] is for the caller only).
      *
      * The whole backup is written and checked in a temporary file in the cache first; [target] is only opened to
      * copy it in once it is complete, so a backup that fails or is cancelled leaves what [target] held as it was
@@ -165,14 +165,15 @@ class BackupManager @Inject constructor(
             val snapshot = File(scratch, DatabaseBackup.NAME)
             database.snapshotTo(snapshot)
             // Without the keys, the copies of chats, Activity and files lose the keys in them too (#847); with them, nothing changes.
-            val (databaseFile, cleaning) = if (options.includeVault) snapshot to null else NoKeysBackup.prepare(snapshot, scratch, secrets)
+            val cleaned = if (options.includeVault) null else NoKeysBackup.prepare(snapshot, scratch, secrets)
+            val databaseFile = cleaned?.database ?: snapshot
             val sources = BackupSources(
                 databaseSnapshot = databaseFile,
                 settingsFile = settingsFile.takeIf { it.isFile },
                 agentHome = agentHomeDir,
                 workspace = workspaceDir.takeIf { options.includeWorkspace },
                 vault = if (options.includeVault) secrets.exportAll() else null,
-                cleaning = cleaning,
+                cleaning = cleaned?.cleaning,
             )
             val plan = BackupArchive.plan(sources)
             val (versionName, versionCode) = appVersion()
@@ -184,6 +185,7 @@ class BackupManager @Inject constructor(
                 sections = plan.sections,
                 contentVersion = BackupArchive.CONTENT_VERSION,
                 projects = projects.all().size,
+                keysRead = cleaned?.keysRead ?: true,
             )
             val total = plan.totalBytes
             onProgress(0, total)

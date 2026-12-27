@@ -26,6 +26,8 @@ data class AutoBackupUiState(
     val lastRunAt: Long? = null,
     val lastOutcome: AutoBackupOutcome? = null,
     val lastMessage: String? = null,
+    /** The last backup worked, but the saved keys couldn't be read to check it for them. */
+    val lastKeysUnread: Boolean = false,
     val running: Boolean = false,
     /** The folder just picked couldn't be kept (the provider refused a lasting grant). */
     val folderRefused: Boolean = false,
@@ -66,6 +68,7 @@ class AutoBackupViewModel @Inject constructor(private val autoBackups: AutoBacku
             lastRunAt = s.lastRunAt,
             lastOutcome = s.lastOutcome,
             lastMessage = s.lastMessage,
+            lastKeysUnread = s.lastKeysUnread,
             running = running,
             folderRefused = refused,
             saveFailed = failed,

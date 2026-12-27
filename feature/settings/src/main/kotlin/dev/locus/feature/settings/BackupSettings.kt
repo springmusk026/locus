@@ -123,6 +123,12 @@ internal fun BackupRoute(
     )
 }
 
+private fun toneOf(result: BackupResult) = when {
+    result.failed -> Tone.Critical
+    result.caution -> Tone.Caution
+    else -> Tone.Live
+}
+
 @Composable
 internal fun BackupSettings(
     state: BackupUiState,
@@ -204,7 +210,7 @@ internal fun BackupSettings(
                 val failed = result.failed
                 Banner(
                     text = result.text.asString(),
-                    tone = if (failed) Tone.Critical else Tone.Live,
+                    tone = toneOf(result),
                     modifier = NotePadding,
                     actionsBelow = failed,
                     actions = {

@@ -367,7 +367,18 @@ class HomeScreenshots : ScreenshotTest() {
      */
     @Test
     fun selectExportLargeFont() = snap("home-select-export-large", heightDp = 1200, variants = listOf(Variant.Font200)) {
-        ExportChatsSheet(ExportPlan(listOf("c2", "x1"), lockedOut = 1), load = { emptyList() }, allowed = { it.toSet() }, onSave = { _, _ -> "" }, onDone = {}, onDismiss = {})
+        ExportChatsSheet(ExportPlan(listOf("c2", "x1"), lockedOut = 1), load = { emptyList() }, allowed = { it.toSet() }, onSave = { _, _ -> "" }, onDone = {}, onDismiss = {}, readScrub = { read })
+    }
+
+    private val read = dev.locus.core.data.export.ShareScrub(ChatExport.PATTERNS_ONLY, keysRead = true)
+
+    /** The saved keys can't be read: the export still goes, and the sheet says it isn't checked for them. */
+    @Test
+    fun selectExportKeysUnread() = snap("home-select-export-keys-unread", heightDp = 1000) {
+        ExportChatsSheet(
+            ExportPlan(listOf("c2", "x1"), lockedOut = 0), load = { emptyList() }, allowed = { it.toSet() }, onSave = { _, _ -> "" }, onDone = {}, onDismiss = {},
+            readScrub = { dev.locus.core.data.export.ShareScrub(ChatExport.PATTERNS_ONLY, keysRead = false) },
+        )
     }
 
     /** The export sheet with a locked chat in the selection: the caution line and its Unlock button. */

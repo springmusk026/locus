@@ -36,6 +36,8 @@ class TestSshServer(
     private val publicKey: PublicKey? = null,
     port: Int = 0,
     private val halfOpen: Boolean = false,
+    /** Runs as a password is let in, before the client hears of it. */
+    private val onLogin: () -> Unit = {},
 ) : AutoCloseable {
     init {
         // A Robolectric test before this one in the same JVM leaves Conscrypt as the first security provider, unless its
@@ -49,7 +51,7 @@ class TestSshServer(
         host = "127.0.0.1"
         this.port = port
         keyPairProvider = SimpleGeneratorHostKeyProvider(File(keyDir, "hostkey.ser").toPath())
-        passwordAuthenticator = PasswordAuthenticator { user, password, _ -> user == USER && (keyless || password == PASSWORD) }
+        passwordAuthenticator = PasswordAuthenticator { user, password, _ -> (user == USER && (keyless || password == PASSWORD)).also { if (it) onLogin() } }
         publicKey?.let { expected -> publickeyAuthenticator = PublickeyAuthenticator { user, key, _ -> user == USER && key == expected } }
         commandFactory = CommandFactory { _, command ->
             if (refusing) throw java.io.IOException("refused by the test")

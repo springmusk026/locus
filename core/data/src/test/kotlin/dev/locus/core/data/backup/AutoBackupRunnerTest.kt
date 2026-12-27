@@ -1,5 +1,6 @@
 package dev.locus.core.data.backup
 
+import kotlin.test.assertFalse
 import dev.locus.core.datastore.AutoBackupPassword
 import dev.locus.core.datastore.AutoBackupStore
 import dev.locus.core.model.AutoBackupOutcome
@@ -92,6 +93,9 @@ class AutoBackupRunnerTest {
         return BackupSources(databaseSnapshot = db, settingsFile = settings, agentHome = home, workspace = null, vault = null)
     }
 
+    /** Whether [writer]'s backups could be checked for the saved keys. */
+    private var keysRead = true
+
     /** What BackupManager.backup writes, with the test's iteration count. */
     private fun writer(sources: BackupSources, fail: IOException? = null) = BackupWriter { open, password ->
         val plan = BackupArchive.plan(sources)
@@ -102,6 +106,7 @@ class AutoBackupRunnerTest {
                 if (fail != null) throw fail
             }
         }
+        keysRead
     }
 
     private class Setup(val runner: AutoBackupRunner, val store: AutoBackupStore, val folder: DirFolder, val alerts: Alerts, val password: FakePassword) {
@@ -188,6 +193,25 @@ class AutoBackupRunnerTest {
         assertEquals(listOf(AutoBackupOutcome.KeyUnavailable), s.alerts.failures)
         assertEquals(0, s.stopped)
         assertEquals(emptyList(), s.folder.dir.list()!!.toList())
+    }
+
+    @Test fun `a backup made while the saved keys can't be read is kept, and noted until the next one`() = runTest {
+        var keyLost = false
+        val s = setup(password = { if (keyLost) AutoBackupPassword.Loaded.KeyLost else AutoBackupPassword.Loaded.Present(secret.toCharArray()) })
+        keysRead = false
+        assertEquals(AutoBackupRun.Done, s.runner.run())
+        assertEquals(AutoBackupOutcome.Success, s.store.current().lastOutcome)
+        assertTrue(s.store.current().lastKeysUnread)
+        assertEquals(1, s.folder.names().size)
+        // A run that made no backup says nothing about the one there is.
+        keyLost = true
+        s.runner.run()
+        assertEquals(AutoBackupOutcome.KeyLost, s.store.current().lastOutcome)
+        assertTrue(s.store.current().lastKeysUnread)
+        keyLost = false
+        keysRead = true
+        s.runner.run()
+        assertFalse(s.store.current().lastKeysUnread)
     }
 
     @Test fun `the file being written is named in the store first, and a leftover from a dead process is deleted`() = runTest {

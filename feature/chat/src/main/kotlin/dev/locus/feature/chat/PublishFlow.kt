@@ -9,6 +9,7 @@ import dev.locus.core.agent.publish.AiMarks
 import dev.locus.core.agent.publish.PublishPage
 import dev.locus.core.data.publish.PublishService
 import dev.locus.core.data.publish.PublishedPage
+import dev.locus.core.data.repository.KeysClosedException
 import dev.locus.core.markdown.artifact.Artifact
 import dev.locus.core.markdown.artifact.ArtifactKind
 import dev.locus.core.markdown.artifact.findArtifacts
@@ -74,6 +75,8 @@ internal data class PublishUi(
     val result: PublishedPage? = null,
     /** A message for the user from the host (English, as the deploy tools word it), or null for a generic one. */
     val error: String? = null,
+    /** It failed because the saved keys couldn't be read to check the page for them. */
+    val keysClosed: Boolean = false,
     /** The step a failure goes back to. */
     val failedAt: PublishStep? = null,
 ) {
@@ -140,7 +143,7 @@ class PublishViewModel @Inject constructor(
         val ui = _ui.value
         val source = ui.source ?: return
         if (ui.host == null) return
-        _ui.update { it.copy(step = PublishStep.Building, error = null) }
+        _ui.update { it.copy(step = PublishStep.Building, error = null, keysClosed = false) }
         job = viewModelScope.launch {
             try {
                 val built = buildSite(source, ui.includeToolResults)
@@ -148,7 +151,7 @@ class PublishViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _ui.update { it.copy(step = PublishStep.Failed, error = null, failedAt = PublishStep.Destination) }
+                _ui.update { it.copy(step = PublishStep.Failed, error = null, keysClosed = e is KeysClosedException, failedAt = PublishStep.Destination) }
             }
         }
     }
@@ -159,7 +162,7 @@ class PublishViewModel @Inject constructor(
     fun back() = _ui.update { ui ->
         when (ui.step) {
             PublishStep.Confirm -> ui.copy(step = PublishStep.Preview)
-            PublishStep.Preview, PublishStep.Failed -> ui.copy(step = ui.failedAt?.takeIf { ui.step == PublishStep.Failed } ?: PublishStep.Destination, error = null, failedAt = null)
+            PublishStep.Preview, PublishStep.Failed -> ui.copy(step = ui.failedAt?.takeIf { ui.step == PublishStep.Failed } ?: PublishStep.Destination, error = null, keysClosed = false, failedAt = null)
             else -> ui
         }
     }
@@ -181,7 +184,12 @@ class PublishViewModel @Inject constructor(
             } catch (e: Exception) {
                 // Trying again goes on with the site this one already made, rather than leaving it behind.
                 val made = service.pages.value.firstOrNull { it.unfinished && it.source == source.source && it.host == host.id }
-                _ui.update { it.copy(step = PublishStep.Failed, update = it.update ?: made, error = (e as? ToolException)?.message, failedAt = PublishStep.Confirm) }
+                _ui.update {
+                    it.copy(
+                        step = PublishStep.Failed, update = it.update ?: made, error = (e as? ToolException)?.message,
+                        keysClosed = e is KeysClosedException, failedAt = PublishStep.Confirm,
+                    )
+                }
             }
         }
     }
@@ -208,6 +216,7 @@ class PublishViewModel @Inject constructor(
         _ui.update { ui -> if (ui.update?.id == page.id) ui.copy(update = null) else ui }
     }
 
+    /** The page's files, scrubbed and checked for the saved keys; [KeysClosedException] when those can't be read. */
     private suspend fun buildSite(source: PublishSource, includeToolResults: Boolean): BuiltSite = withContext(Dispatchers.IO) {
         val vault = service.vaultValues()
         val scrubber = PublishPage.Scrubber(vault)

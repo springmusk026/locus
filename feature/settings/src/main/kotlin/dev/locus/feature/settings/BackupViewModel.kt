@@ -38,8 +38,11 @@ import java.util.Locale
 /** Long work in progress: what it is, and bytes done of the total (total 0 while unknown). */
 data class BackupProgress(val label: UiText, val done: Long = 0, val total: Long = 0)
 
-/** A backup's outcome: what to say, whether it failed, and the Settings page that helps, if one does. */
-data class BackupResult(val text: UiText, val failed: Boolean, val link: SettingsDestination? = null)
+/**
+ * A backup's outcome: what to say, whether it failed, and the Settings page that helps, if one does. [caution]: it
+ * worked, with something to know about it.
+ */
+data class BackupResult(val text: UiText, val failed: Boolean, val link: SettingsDestination? = null, val caution: Boolean = false)
 
 /** Where a restore is. Each step after [Idle] shows in one sheet. */
 sealed interface RestoreStep {
@@ -216,13 +219,7 @@ class BackupViewModel internal constructor(private val manager: BackupActions) :
                 val manifest = manager.backup(target, password, options) { done, total ->
                     _state.update { it.copy(backupProgress = BackupProgress(UiText.Res(R.string.settings_backup_progress_backing_up), done, total)) }
                 }
-                BackupResult(
-                    UiText.Res(
-                        if (options.includeVault) R.string.settings_backup_saved_with_keys else R.string.settings_backup_saved,
-                        formatBytes(manifest.sections.sumOf { it.bytes }),
-                    ),
-                    failed = false,
-                )
+                savedResult(manifest, options)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -321,6 +318,16 @@ class BackupViewModel internal constructor(private val manager: BackupActions) :
             else -> UiText.Plain(e.message ?: e.javaClass.simpleName)
         }
     }
+}
+
+/** What a finished backup says: its size, and whether it has the keys or couldn't be checked for them. */
+private fun savedResult(manifest: BackupManifest, options: BackupOptions): BackupResult {
+    val text = when {
+        options.includeVault -> R.string.settings_backup_saved_with_keys
+        manifest.keysRead -> R.string.settings_backup_saved
+        else -> R.string.settings_backup_saved_unchecked
+    }
+    return BackupResult(UiText.Res(text, formatBytes(manifest.sections.sumOf { it.bytes })), failed = false, caution = !manifest.keysRead)
 }
 
 /** What the user is told for [error]. */

@@ -377,8 +377,15 @@ private fun LinkActions(context: Context, url: String, title: String, feedback: 
 
 @Composable
 private fun Failed(ui: PublishUi, hostName: String) {
-    val message = ui.error ?: if (ui.failedAt == PublishStep.Destination) stringResource(R.string.chat_publish_failed_build) else stringResource(R.string.chat_publish_failed_generic, hostName)
-    Banner(message, Tone.Critical, actionsBelow = hasSettingsAction(ui.error), actions = if (ui.error != null) ({ SettingsActionFor(ui.error) }) else null)
+    // In the app's language, not the tools' words for it.
+    val error = ui.error.takeUnless { ui.keysClosed }
+    val message = when {
+        ui.keysClosed -> stringResource(R.string.chat_publish_failed_keys)
+        error != null -> error
+        ui.failedAt == PublishStep.Destination -> stringResource(R.string.chat_publish_failed_build)
+        else -> stringResource(R.string.chat_publish_failed_generic, hostName)
+    }
+    Banner(message, Tone.Critical, actionsBelow = hasSettingsAction(error), actions = if (error != null) ({ SettingsActionFor(error) }) else null)
 }
 
 /** Why [page] isn't finished: its host is still processing it, or its publish didn't end. Nothing when it is. */

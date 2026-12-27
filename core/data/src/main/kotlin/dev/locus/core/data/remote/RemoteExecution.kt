@@ -17,10 +17,12 @@ import dev.locus.core.agent.tools.RemoteText
 import dev.locus.core.agent.tools.TrashEntry
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.data.repository.SettingsRepository
+import dev.locus.core.data.repository.valuesToSend
 import dev.locus.core.data.ssh.SshService
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.model.ProjectRemote
 import dev.locus.core.model.SshHost
+import dev.locus.core.model.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -126,14 +128,14 @@ class RemoteExecution @Inject constructor(
 
     /** What linking [projectFolder] to [rawFolder] on [hostId] would copy. Nothing is changed. */
     suspend fun preview(projectFolder: String, hostId: String, rawFolder: String): LinkPreview = withContext(Dispatchers.IO) {
+        val secrets = vault.valuesToSend()
         ssh.withClient(hostId) { client, host ->
             val fs = sftp(client, host)
             val home = homeOf(client, host)
             val folder = ProjectRemote.cleanFolder(rawFolder, home)
                 ?: throw ToolException("Use an absolute folder on ${host.alias}, like ~/locus/app; not / or your home folder itself.")
-            val sync = syncer(fs, projectFolder, folder)
+            val sync = syncer(fs, projectFolder, folder, secrets)
             val local = sync.scanLocal()
-            val secrets = vaultValues()
             val contentSecrets = local.files.filter { (path, _) ->
                 sync.local(path)?.let { f -> java.nio.file.Files.newInputStream(f.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS).use { SyncRules.containsSecret(it, secrets) } } ?: false
             }.keys
@@ -159,11 +161,13 @@ class RemoteExecution @Inject constructor(
     suspend fun link(projectId: String, projectFolder: String, hostId: String, folder: String, onProgress: (Int, Int) -> Unit = { _, _ -> }): SyncReport = withContext(Dispatchers.IO) {
         val target = RemoteTarget(projectId, hostId, aliasOf(hostId), folder, projectFolder)
         val stores = stores(projectId)
+        // Before anything is made on the machine: without them nothing can be checked, so nothing goes.
+        val secrets = vault.valuesToSend()
         val (report, store) = busy(projectId, RemoteActivity.SYNCING) {
             ssh.withClient(hostId) { client, host ->
                 val fs = sftp(client, host)
                 fs.mkdirs(folder)
-                lock(projectId) { linkSync(fs, target, stores, onProgress) }
+                lock(projectId) { linkSync(fs, target, stores, secrets, onProgress) }
             }
         }
         // Saved only once the first copy went through; sealed with the permissions. Only then is its state the project's.
@@ -464,8 +468,9 @@ class RemoteExecution @Inject constructor(
     // ---------------------------------------------------------------------------------------------
 
     private suspend fun syncUp(fs: RemoteFs, target: RemoteTarget): SyncReport {
+        val secrets = vault.valuesToSend()
         val (store, state) = stores(target.projectId).open(target.hostId, target.folder)
-        val (after, report) = syncer(fs, target.localFolder, target.folder, store.journal(state), conflictsOf(target)).up(state)
+        val (after, report) = syncer(fs, target.localFolder, target.folder, secrets, store.journal(state), conflictsOf(target)).up(state)
         store.save(after)
         return report
     }
@@ -483,7 +488,7 @@ class RemoteExecution @Inject constructor(
         from: Pair<SyncStore, SyncState>? = null,
     ): SyncReport {
         val (store, state) = from ?: stores(target.projectId).open(target.hostId, target.folder)
-        val sync = syncer(fs, target.localFolder, target.folder, store.journal(state), conflictsOf(target))
+        val sync = syncer(fs, target.localFolder, target.folder, vaultValues(), store.journal(state), conflictsOf(target))
         val root = localRoot(target.localFolder)
         val touched = mutableListOf<Triple<File, Boolean, String?>>()
         // What each change left there, from what was written (or removed), never read back: another app may save it meanwhile.
@@ -546,16 +551,22 @@ class RemoteExecution @Inject constructor(
     /**
      * A link's first sync both ways (no chat, so nothing is tracked), on the state [ProjectSyncStores.openForLink]
      * gives. What an earlier try copied is settled first; then only files both sides have stay agreed, so a link never
-     * deletes anything on either side. Returns the report and the store it used.
+     * deletes anything on either side. Files holding one of [secrets] stay on the phone. Returns the report and the store it used.
      */
-    private suspend fun linkSync(fs: RemoteFs, target: RemoteTarget, stores: ProjectSyncStores, onProgress: (Int, Int) -> Unit): Pair<SyncReport, SyncStore> {
+    private suspend fun linkSync(
+        fs: RemoteFs,
+        target: RemoteTarget,
+        stores: ProjectSyncStores,
+        secrets: Collection<String>,
+        onProgress: (Int, Int) -> Unit,
+    ): Pair<SyncReport, SyncStore> {
         val (store, loaded) = stores.openForLink(target.hostId, target.folder)
-        val first = syncer(fs, target.localFolder, target.folder, store.journal(loaded), conflictsOf(target))
+        val first = syncer(fs, target.localFolder, target.folder, secrets, store.journal(loaded), conflictsOf(target))
         val settled = first.settle(loaded)
         val local = first.scanLocal()
         val remote = first.scanRemote().files.orEmpty()
         val base = store.save(settled.copy(files = settled.files.filterKeys { it in local.files && it in remote }))
-        val (afterUp, up) = syncer(fs, target.localFolder, target.folder, store.journal(base), conflictsOf(target)).up(base, local, onProgress)
+        val (afterUp, up) = syncer(fs, target.localFolder, target.folder, secrets, store.journal(base), conflictsOf(target)).up(base, local, onProgress)
         val saved = store.save(afterUp)
         val down = syncDown(fs, target, null, "", store to saved)
         return up.copy(pulled = down.pulled, conflicts = down.conflicts, blocked = (up.blocked + down.blocked).distinct()) to store
@@ -565,12 +576,13 @@ class RemoteExecution @Inject constructor(
         fs: RemoteFs,
         projectFolder: String,
         remoteFolder: String,
+        secrets: Collection<String>,
         journal: SyncJournal = SyncJournal.NONE,
         onConflict: (String) -> Unit = {},
     ): RemoteSync {
         val root = localRoot(projectFolder)
         val ignore = File(root, SyncRules.IGNORE_FILE).takeIf { it.isFile }?.readText()
-        return RemoteSync(fs, root, remoteFolder, SyncRules(ignore), vaultValues(), tmpRoot, workspace.base, journal, onConflict)
+        return RemoteSync(fs, root, remoteFolder, SyncRules(ignore), secrets, tmpRoot, workspace.base, journal, onConflict)
     }
 
     /** The project's folder on the phone, which must really be in the workspace: not a link to elsewhere. */
@@ -594,7 +606,8 @@ class RemoteExecution @Inject constructor(
         else -> throw ToolException("${host.alias} doesn't offer SFTP, which Locus needs to copy the project's files ($r).")
     }
 
-    private suspend fun vaultValues(): Collection<String> = runCatching { vault.valuesForScrubbing() }.getOrDefault(emptyList())
+    /** The saved keys to take out of what comes back from the machine; none when they can't be read. What goes there uses [valuesToSend]. */
+    private suspend fun vaultValues(): Collection<String> = runCatchingCancellable { vault.valuesForScrubbing() }.getOrDefault(emptyList())
 
     private suspend fun aliasOf(hostId: String) = settings.current().sshHosts.firstOrNull { it.id == hostId }?.alias ?: hostId
 

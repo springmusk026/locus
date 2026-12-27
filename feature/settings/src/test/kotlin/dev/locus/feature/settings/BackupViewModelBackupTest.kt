@@ -64,6 +64,20 @@ class BackupViewModelBackupTest {
     }
 
     @Test
+    fun `a backup that couldn't be checked for the saved keys says so`() {
+        actions.keysRead = false
+        test { vm ->
+            vm.setBackupPassword("fake pass one")
+            vm.backup(target)
+            runCurrent()
+            val result = vm.state.value.result!!
+            assertEquals(R.string.settings_backup_saved_unchecked, (result.text as dev.locus.core.designsystem.UiText.Res).id)
+            assertTrue(result.caution)
+            assertFalse(result.failed)
+        }
+    }
+
+    @Test
     fun `a backup gets the password and wipes it once saved`() = test { vm ->
         vm.setIncludeWorkspace(true)
         vm.setBackupPassword("fake pass one")

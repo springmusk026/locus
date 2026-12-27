@@ -220,7 +220,7 @@ Down does the same on the way back: when a command renamed a file or folder in c
 - **Secrets, never, either way.**
   - By name: `.env` and `.env.*` (not `.env.example` and other templates), `*.pem`, `*.key`, `*.p12`, `*.jks`, `*.keystore`, `*.tfvars`, `id_rsa` and the other private key names, `.netrc`, `.npmrc`, `.pypirc`, `.git-credentials`, `local.properties`, `credentials.json`, `secrets.*`.
   - Folders: `.ssh`, `.gnupg`, `.aws`, `.kube`, `.docker`, and the like.
-  - **Any file holding a value from Locus's vault** (an API key, a password, a token the user saved). An agent that writes a key into `config.js` can't send it to the machine. Every file is searched as a stream, in constant memory, to its end, binary files included: a vault value in a binary file mustn't leave either.
+  - **Any file holding a value from Locus's vault** (an API key, a password, a token the user saved). An agent that writes a key into `config.js` can't send it to the machine. Every file is searched as a stream, in constant memory, to its end, binary files included: a vault value in a binary file mustn't leave either. When the saved keys can't be read, nothing is copied there and no command or service is started (`SecretStore.valuesToSend`). A login needs the keys too, so this matters when they close after it; a sync back that is under way then still finishes.
 - **Stays where it is:**
   - `.git`, a folder or a worktree's file (git stays on the phone, per [15]; commit with `git_commit` as before);
   - dependency and build folders each side makes for itself (`node_modules`, `.gradle`, `build`, `target`, `.venv`, `__pycache__`, `.next`, …);

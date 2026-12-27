@@ -6,6 +6,7 @@ import dev.locus.core.agent.SecretScrubber
 import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.datastore.valuesOrThrow
 import dev.locus.core.model.AppLockStatus
 import dev.locus.core.model.runCatchingCancellable
 import kotlinx.coroutines.CoroutineDispatcher
@@ -24,8 +25,17 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
+ * What a share is scrubbed with. [keysRead]: the vault's values are in it; without them only the patterns run, and the
+ * share says so ([ShareCopies.forSharing]).
+ */
+class ShareScrub(val scrubber: SecretScrubber, val keysRead: Boolean)
+
+/** A scrubbed copy in cache/exports, and whether the saved keys could be read to look for them ([ShareScrub.keysRead]). */
+class SharedCopy(val file: File, val keysRead: Boolean)
+
+/**
  * What Locus hands to other apps (#683): Share chat's Markdown and PDF, Save to workspace, a shared reply's text and
- * picture, Share full text, an artifact's picture. All of it is scrubbed with [scrubber], the vault's values and
+ * picture, Share full text, an artifact's picture. All of it is scrubbed with [forSharing], the vault's values and
  * every pattern [SecretScrubber] knows, its matches reading `[redacted]`. The copies wait in cache/exports (the
  * exports FileProvider's only folder) for the app that takes them: a chat's in its own subfolder
  * (cache/exports/<chat id>/, see [dir]), the rest in the folder itself. They go like this (#713):
@@ -48,11 +58,15 @@ class ShareCopies internal constructor(
     private val folders = Any()
 
     @Inject constructor(@ApplicationContext context: Context, secrets: dagger.Lazy<SecretStore>, @ApplicationScope scope: CoroutineScope) :
-        this({ context.cacheDir }, { secrets.get().valuesForScrubbing() }, System::currentTimeMillis, later = scope)
+        this({ context.cacheDir }, { secrets.get().valuesOrThrow() }, System::currentTimeMillis, later = scope)
 
-    /** The scrubber for what is shared: the vault's values (none if it can't be read) and the patterns. Main-safe. */
-    suspend fun scrubber(): SecretScrubber = withContext(io) {
-        scrubberFor(runCatchingCancellable { vault() }.getOrDefault(emptyList()))
+    /**
+     * The scrubber for what is shared: the vault's values and the patterns. When the vault can't be read the patterns
+     * still run and [ShareScrub.keysRead] is false: the user can always get their own chats out, and is told. Main-safe.
+     */
+    suspend fun forSharing(): ShareScrub = withContext(io) {
+        val values = runCatchingCancellable { vault() }.getOrNull()
+        ShareScrub(scrubberFor(values.orEmpty()), keysRead = values != null)
     }
 
     /**
@@ -68,9 +82,10 @@ class ShareCopies internal constructor(
     }
 
     /** A scrubbed copy of the text file [source] in cache/exports (in [chatId]'s folder if given), under [name] (Share full text). */
-    suspend fun copyScrubbed(source: File, name: String, chatId: String? = null): File {
-        val scrubber = scrubber()
-        return withContext(io) { File(dir(chatId), name).apply { writeText(scrubber.scrub(source.readText())) } }
+    suspend fun copyScrubbed(source: File, name: String, chatId: String? = null): SharedCopy {
+        val scrub = forSharing()
+        val copy = withContext(io) { File(dir(chatId), name).apply { writeText(scrub.scrubber.scrub(source.readText())) } }
+        return SharedCopy(copy, scrub.keysRead)
     }
 
     /** Empties cache/exports, subfolders included: Locus locked. */

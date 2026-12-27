@@ -1147,6 +1147,7 @@
     <string name="chat_share_saved">已保存到工作区：%1$s</string>
     <string name="chat_share_save_failed">无法保存到工作区。</string>
     <string name="chat_share_subtitle">当前屏幕上显示的分支。思考过程、工具详情和助手的记录不会包含在内，任何看起来像密钥的内容都会被移除。</string>
+    <string name="chat_share_keys_unread">无法读取已保存的密钥，因此不会检查这里是否包含它们。看起来像密钥的内容仍会被移除。</string>
     <string name="chat_share_share">分享</string>
     <string name="chat_share_save">保存到工作区</string>
     <string name="chat_share_no_app">没有应用可以接收 %1$s 文件。</string>
@@ -1831,6 +1832,7 @@
     <string name="chat_publish_no_browser">没有可以打开此链接的浏览器。</string>
     <string name="chat_publish_failed_title">发布失败</string>
     <string name="chat_publish_failed_build">无法生成网页。</string>
+    <string name="chat_publish_failed_keys">Locus 无法读取你已保存的密钥，不能检查网页是否包含它们，因此没有发布任何内容。请查看 设置 → 关于与隐私 → 诊断。</string>
     <string name="chat_publish_failed_generic">%1$s 没有接收网页。请检查网络连接后重试。</string>
     <string name="chat_publish_pages">已发布的网页</string>
     <string name="chat_publish_page_meta">%1$s · %2$s</string>
@@ -2251,6 +2253,7 @@
     <string name="external_attach_title">部分文件未能附加</string>
     <string name="external_attach_too_big">%1$s：超过 25 MB，太大，无法发送给 %2$s。</string>
     <string name="external_attach_secret">%1$s：看起来是密钥或凭据，Locus 不会把它发送给 %2$s。</string>
+    <string name="external_attach_keys_closed">%1$s：未发送给 %2$s，因为 Locus 无法读取你已保存的密钥，不能检查其中是否包含它们。请查看 设置 → 关于与隐私 → 诊断。</string>
     <string name="external_attach_no_route">%1$s：无法复制到 %2$s 的文件夹，而 %2$s 只接受消息中的小型文本文件。</string>
     <string name="external_mode_description">模式：%1$s</string>
     <string name="external_mode_change">更改模式</string>

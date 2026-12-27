@@ -5,7 +5,9 @@ import dev.locus.core.data.remote.RemoteFs
 import dev.locus.core.data.remote.SyncRules
 import dev.locus.core.data.ssh.SshService
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.datastore.valuesOrThrow
 import dev.locus.core.model.FileTrees
+import dev.locus.core.model.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -49,6 +51,9 @@ enum class AttachRefusal {
 
     /** A key, credential or environment file, or a file holding one of the vault's values. */
     SECRET,
+
+    /** The saved keys can't be read now, so the file can't be checked for them. */
+    KEYS_CLOSED,
 
     /** Nowhere to copy it (the computer's folder can't be written) and it isn't small text the agent can take inline. */
     NO_ROUTE,
@@ -105,7 +110,7 @@ class AgentAttachments(
     private val workspace: Workspace,
     /** Runs [block] on SSH host [hostId]'s files (SFTP). */
     private val remote: suspend (hostId: String, block: suspend (RemoteFs) -> String) -> String,
-    /** The vault's values, kept out of anything sent. */
+    /** The vault's values, kept out of anything sent. Throws when they can't be read: then no file goes. */
     private val vaultValues: suspend () -> Collection<String>,
 ) {
     /** Locus's copies, read without following a link Linux put at the name or swapped in on the way (#597). */
@@ -114,23 +119,26 @@ class AgentAttachments(
     @Inject constructor(workspace: Workspace, ssh: SshService, vault: SecretStore) : this(
         workspace,
         remote = { host, block -> ssh.withSftp(host) { block(it) } },
-        vaultValues = { vault.valuesForScrubbing() },
+        vaultValues = { vault.valuesOrThrow() },
     )
 
     /**
      * Whether [file] (Locus's copy, just attached) may go at all: not too big, not a credential's name, and none of the
      * vault's values in it as written. [blocks] checks size and name again, and scans the bytes it sends once more,
      * since the file may have changed in between. The scan catches a value pasted as is, not one shortened, encoded or
-     * compressed: a guard, not a guarantee. A file that can't be read without following a link can't go at all.
+     * compressed: a guard, not a guarantee. A file that can't be read without following a link can't go at all, nor can
+     * any while the saved keys can't be read.
      */
     suspend fun check(file: File, name: String): AttachRefusal? = withContext(Dispatchers.IO) {
-        named(file, name) ?: try {
-            AttachRefusal.SECRET.takeIf { holdsVaultValue(file) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            AttachRefusal.NO_ROUTE
-        }
+        named(file, name) ?: scanned(file, vault())
+    }
+
+    /** Whether [file] holds one of [values] (null: they can't be read), or can't be looked into. */
+    private suspend fun scanned(file: File, values: Collection<String>?): AttachRefusal? = when {
+        values == null -> AttachRefusal.KEYS_CLOSED
+        values.isEmpty() -> null
+        else -> runCatchingCancellable { files.read(file) { SyncRules.containsSecret(it, values) } }
+            .fold({ holds -> AttachRefusal.SECRET.takeIf { holds } }, { AttachRefusal.NO_ROUTE })
     }
 
     /** Too big, or a credential's name: what's checked again as a file goes. */
@@ -160,17 +168,17 @@ class AgentAttachments(
 
     /**
      * [p] checked again and read once, without following a link (#597): the bytes are scanned for the vault's [values],
-     * and the type is probed, the text embedded and the copy made from the same bytes, so what is sent is what was checked.
+     * (null: they can't be read, so nothing goes), and the type is probed, the text embedded and the copy made from the same bytes, so what is sent is what was checked.
      */
-    private suspend fun send(where: ExternalWhere, caps: AttachCaps, p: Pending, day: LocalDate, values: Collection<String>): AttachResult {
+    private suspend fun send(where: ExternalWhere, caps: AttachCaps, p: Pending, day: LocalDate, values: Collection<String>?): AttachResult {
         val source = File(p.path)
-        val refused = named(source, p.name)
+        val refused = named(source, p.name) ?: AttachRefusal.KEYS_CLOSED.takeIf { values == null }
         val bytes = if (refused == null) files.readBytes(source, MAX_BYTES) else null
         return when {
             refused != null -> AttachResult.Failed(p.name, refused)
             // Grew past the cap since it was measured.
             bytes == null -> AttachResult.Failed(p.name, AttachRefusal.TOO_BIG)
-            values.isNotEmpty() && SyncRules.containsSecret(bytes, values) -> AttachResult.Failed(p.name, AttachRefusal.SECRET)
+            !values.isNullOrEmpty() && SyncRules.containsSecret(bytes, values) -> AttachResult.Failed(p.name, AttachRefusal.SECRET)
             else -> route(where, caps, p, Read(source, bytes), day)
         }
     }
@@ -232,19 +240,8 @@ class AgentAttachments(
         } to null
     }
 
-    private suspend fun holdsVaultValue(file: File): Boolean {
-        val values = vault()
-        return values.isNotEmpty() && files.read(file) { SyncRules.containsSecret(it, values) }
-    }
-
-    /** The vault's values; none when they can't be read (a locked vault holds nothing to find). */
-    private suspend fun vault(): Collection<String> = try {
-        vaultValues()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        emptyList()
-    }
+    /** The vault's values; null when they can't be read, which is not the same as none. */
+    private suspend fun vault(): Collection<String>? = runCatchingCancellable { vaultValues() }.getOrNull()
 
     companion object {
         /** The largest file a chat sends to an agent, as the largest it keeps from one. */

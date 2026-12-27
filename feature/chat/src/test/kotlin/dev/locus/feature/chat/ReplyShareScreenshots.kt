@@ -43,4 +43,9 @@ class ReplyShareScreenshots : ScreenshotTest() {
     fun tooLong() = snap("sheet-reply-share-too-long", heightDp = 500) {
         ShareReplyImageSheet("A long paragraph of words. ".repeat(500), onDismiss = {})
     }
+
+    @Test
+    fun keysUnread() = snap("sheet-reply-share-keys-unread", heightDp = 900) {
+        ShareReplyImageSheet(reply, onDismiss = {}, readScrub = { dev.locus.core.data.export.ShareScrub(ChatExport.PATTERNS_ONLY, keysRead = false) })
+    }
 }

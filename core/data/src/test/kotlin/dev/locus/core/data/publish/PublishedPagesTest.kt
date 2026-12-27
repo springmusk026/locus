@@ -1,5 +1,8 @@
 package dev.locus.core.data.publish
 
+import dev.locus.core.testing.TestVault
+import dev.locus.core.testing.TestGraph
+import dev.locus.core.data.repository.KeysClosedException
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.home.SecretResolver
 import dev.locus.core.agent.integrations.PublishHost
@@ -263,6 +266,22 @@ class PublishedPagesTest {
         assertFailsWith<ToolException> { go(existing = left) }
         assertEquals(listOf(left), pages.pages.value)
         assertEquals(listOf(1, 1, 1), listed)
+        app.cancel()
+    }
+
+    @Test
+    fun `with the saved keys unreadable nothing is published and the list stays as it was`() = runBlocking<Unit> {
+        val app = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val vault = TestVault(open = false)
+        val g = TestGraph(app, vault = vault)
+        g.http = { respond("[]", HttpStatusCode.OK, headersOf("Content-Type", "application/json")) }
+        val service = PublishService(g.context, g.httpClient, SecretResolver { "ntok" }, g.secrets, g.settingsRepository, app)
+        assertFailsWith<KeysClosedException> { service.vaultValues() }
+        assertFailsWith<KeysClosedException> { service.go() }
+        assertEquals(emptyList(), g.requests.toList())
+        assertEquals(emptyList(), service.pages.value)
+        vault.setOpen(true)
+        assertEquals(emptyList(), service.vaultValues().toList())
         app.cancel()
     }
 }

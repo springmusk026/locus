@@ -70,6 +70,7 @@ class ToolCatalog @Inject constructor(
         allTools(
             workspace, http, browser, linux, home, secrets, mcp, ssh, settings, context, scripts, conversations, questions.desk, reads, changes,
             knownSecrets = { vault.valuesForScrubbing() },
+            secretsToSend = { vault.valuesToSend() },
             remote = remote,
             commandChanges = shellChanges,
             phone = phone ?: dev.locus.core.data.device.NoPhone,
@@ -232,6 +233,8 @@ class ToolCatalog @Inject constructor(
             changes: dev.locus.core.agent.tools.ChangeRecorder? = null,
             /** The vault's values, which chat_history_read hides from what it shows ([dev.locus.core.agent.SecretScrubber]). */
             knownSecrets: suspend () -> Collection<String> = { emptyList() },
+            /** The same for the tools that hand text on (the deploy tools, clipboard_copy): throws when the values can't be read ([valuesToSend]). */
+            secretsToSend: suspend () -> Collection<String> = knownSecrets,
             remote: dev.locus.core.agent.tools.RemoteBackend? = null,
             phone: dev.locus.core.data.device.PhoneIntegrations = dev.locus.core.data.device.NoPhone,
             calendar: dev.locus.core.data.device.CalendarData = dev.locus.core.data.device.NoCalendar,
@@ -240,10 +243,10 @@ class ToolCatalog @Inject constructor(
             commandChanges: dev.locus.core.agent.tools.CommandChangeTracker? = null,
             subagents: () -> dev.locus.core.agent.tools.SubagentEngine,
         ): List<Tool> =
-            workspaceTools(workspace, dev.locus.core.linux.LinuxSyntaxCheck(linux, workspace, remote), reads, changes) + webTools(http, fetchNetwork(settings, home, http)) + browserTools(browser, workspace) + linuxTools(linux, workspace, remote, commandChanges) + dev.locus.core.linux.codingLinuxTools(linux, workspace, remote, changes) + homeTools(home, http, secrets, scripts, origins = { mcp.origins.allowed(it) }, memoryWrites = memoryWrites(settings, conversations, knownSecrets), connectorHttp = connectorClient(http)) + integrationTools(http, secrets, workspace, dev.locus.core.agent.integrations.VaultValues { knownSecrets() }, disclosure(settings, context)) + emailTools(secrets, disclosure(settings, context)) + openDataTools(http) + mcpTools(mcp) + sshTools(ssh, settings, workspace) + deviceTools(context) + dev.locus.core.data.device.deviceIntegrationTools(phone) +
+            workspaceTools(workspace, dev.locus.core.linux.LinuxSyntaxCheck(linux, workspace, remote), reads, changes) + webTools(http, fetchNetwork(settings, home, http)) + browserTools(browser, workspace) + linuxTools(linux, workspace, remote, commandChanges) + dev.locus.core.linux.codingLinuxTools(linux, workspace, remote, changes) + homeTools(home, http, secrets, scripts, origins = { mcp.origins.allowed(it) }, memoryWrites = memoryWrites(settings, conversations, knownSecrets), connectorHttp = connectorClient(http)) + integrationTools(http, secrets, workspace, dev.locus.core.agent.integrations.VaultValues { secretsToSend() }, disclosure(settings, context)) + emailTools(secrets, disclosure(settings, context)) + openDataTools(http) + mcpTools(mcp) + sshTools(ssh, settings, workspace) + deviceTools(context) + dev.locus.core.data.device.deviceIntegrationTools(phone) +
                 dev.locus.core.data.device.calendarWriteTools(phone, calendar, dev.locus.core.data.device.SettingsCalendarChoice(settings)) +
                 dev.locus.core.data.device.reminderTools(reminders ?: dev.locus.core.data.device.Reminders(settings, dev.locus.core.data.device.NoReminderAlarms, dev.locus.core.data.device.NoReminderNotifier)) +
-                dev.locus.core.data.device.phoneHandoffTools(phone, workspace) { dev.locus.core.agent.SecretScrubber(knownSecrets()) } +
+                dev.locus.core.data.device.phoneHandoffTools(phone, workspace) { dev.locus.core.agent.SecretScrubber(secretsToSend()) } +
                 chatHistoryTools(conversations) { dev.locus.core.agent.SecretScrubber(knownSecrets()) } + dev.locus.core.agent.tools.agentControlTools() + dev.locus.core.agent.tools.AskUser(asker) +
                 dev.locus.core.agent.tools.deliveryTools(workspace) +
                 dev.locus.core.agent.tools.subagentTools(home, subagents) +

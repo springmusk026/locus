@@ -1462,6 +1462,7 @@
     <string name="settings_backup_progress_checking">جارٍ التحقق من النسخة الاحتياطية</string>
     <string name="settings_backup_saved">تم حفظ النسخة الاحتياطية: %1$s قبل الضغط.</string>
     <string name="settings_backup_saved_with_keys">تم حفظ النسخة الاحتياطية: %1$s قبل الضغط، مع المفاتيح.</string>
+    <string name="settings_backup_saved_unchecked">تم حفظ النسخة الاحتياطية: %1$s قبل الضغط. تعذّرت قراءة المفاتيح المحفوظة، لذا لم يجرِ التحقق من وجودها فيها. ومع ذلك أُزيل كل ما يشبه المفتاح.</string>
     <string name="settings_backup_cancelled">أُلغي النسخ الاحتياطي.</string>
     <string name="settings_backup_error_not_a_backup">هذا ليس ملف نسخة احتياطية من Locus.</string>
     <string name="settings_backup_error_wrong_password">كلمة المرور هذه لا تفتح هذه النسخة الاحتياطية.</string>
@@ -1943,6 +1944,7 @@
     <string name="settings_auto_backup_last">آخر نسخ احتياطي تلقائي</string>
     <string name="settings_auto_backup_never">لم يُجرَ بعد</string>
     <string name="settings_auto_backup_last_ok">تم النسخ الاحتياطي في %1$s</string>
+    <string name="settings_auto_backup_keys_unread">تعذّرت قراءة المفاتيح المحفوظة، لذا لم يجرِ التحقق من وجودها في آخر نسخ احتياطي تلقائي. ومع ذلك أُزيل كل ما يشبه المفتاح.</string>
     <string name="settings_auto_backup_last_failed">لم يتم النسخ الاحتياطي (%1$s)</string>
     <string name="settings_auto_backup_now">النسخ الاحتياطي الآن</string>
     <string name="settings_auto_backup_now_subtitle">لا ينتظر شحن الهاتف</string>

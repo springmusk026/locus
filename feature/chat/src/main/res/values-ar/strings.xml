@@ -1493,6 +1493,7 @@
     <string name="chat_share_saved">تم الحفظ في مساحة العمل باسم %1$s</string>
     <string name="chat_share_save_failed">تعذّر الحفظ في مساحة العمل.</string>
     <string name="chat_share_subtitle">الفرع المعروض على الشاشة. لا يشمل الاستدلال وتفاصيل الأدوات ونصوص المساعدين الفرعيين، ويُزال أي شيء يشبه المفتاح.</string>
+    <string name="chat_share_keys_unread">تعذّرت قراءة المفاتيح المحفوظة، لذا لا يجري التحقق من وجودها هنا. ومع ذلك يُزال أي شيء يشبه المفتاح.</string>
     <string name="chat_share_share">مشاركة</string>
     <string name="chat_share_save">حفظ في مساحة العمل</string>
     <string name="chat_share_no_app">لا يوجد هنا تطبيق يمكنه استقبال ملف %1$s.</string>
@@ -2377,6 +2378,7 @@
     <string name="chat_publish_no_browser">لا يوجد هنا متصفح يمكنه فتح الرابط.</string>
     <string name="chat_publish_failed_title">تعذّر النشر</string>
     <string name="chat_publish_failed_build">تعذّر إنشاء الصفحة.</string>
+    <string name="chat_publish_failed_keys">تعذّر على Locus قراءة مفاتيحك المحفوظة للتحقق من وجودها في الصفحة، لذا لم يُنشر أي شيء. راجع الإعدادات ← حول التطبيق والخصوصية ← التشخيص.</string>
     <string name="chat_publish_failed_generic">لم يستلم %1$s الصفحة. تحقق من الاتصال وأعد المحاولة.</string>
     <string name="chat_publish_pages">الصفحات المنشورة</string>
     <string name="chat_publish_page_meta">%1$s · %2$s</string>
@@ -2822,6 +2824,7 @@
     <string name="external_attach_title">لم تُرفق بعض الملفات</string>
     <string name="external_attach_too_big">%1$s: أكبر من 25 MB، وهو أكبر من أن يُرسَل إلى %2$s.</string>
     <string name="external_attach_secret">%1$s: يبدو كمفتاح أو بيانات اعتماد، لذلك لن يرسله Locus إلى %2$s.</string>
+    <string name="external_attach_keys_closed">%1$s: لم يُرسل إلى %2$s، لأن Locus تعذّرت عليه قراءة مفاتيحك المحفوظة للتحقق من وجودها فيه. راجع الإعدادات ← حول التطبيق والخصوصية ← التشخيص.</string>
     <string name="external_attach_no_route">%1$s: تعذّر نسخه إلى مجلد %2$s، ولا يقبل %2$s في الرسالة إلا الملفات النصية الصغيرة.</string>
     <string name="external_mode_description">الوضع: %1$s</string>
     <string name="external_mode_change">تغيير الوضع</string>

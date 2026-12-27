@@ -1,5 +1,7 @@
 package dev.locus.core.data.backup
 
+import kotlinx.serialization.json.Json
+import dev.locus.core.testing.TestVault
 import android.app.Application
 import dev.locus.core.datastore.DataStoreFiles
 import dev.locus.core.data.tasks.triggers.TriggerState
@@ -178,5 +180,20 @@ class BackupRoundTripTest {
     private companion object {
         /** A trigger's state, the last-but-some column of a task's row: a JSON object without nesting, or NULL. */
         val STATE = Regex("""triggerStateJson=(\{[^}]*\}|NULL)""")
+    }
+
+    @Test
+    fun `a backup without keys is made while they can't be read, says so, and keeps that out of the file`(): Unit = runBlocking {
+        val vault = TestVault(open = false)
+        val old = BackupPhone(UsedPhone("Ada").disk(idle), idle, vaultKey = vault).also { phones += it }
+        old.start()
+        val unread = old.backUp(BackupOptions())
+        assertFalse(unread.keysRead)
+        val json = Json.encodeToString(BackupManifest.serializer(), unread)
+        assertFalse("keysRead" in json, json)
+        assertEquals(unread.sections, phone(emptyDisk(), "new phone").also { it.start() }.check(old.picked).sections)
+
+        vault.setOpen(true)
+        assertTrue(old.backUp(BackupOptions()).keysRead)
     }
 }
