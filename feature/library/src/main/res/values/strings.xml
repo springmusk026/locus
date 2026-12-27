@@ -135,6 +135,16 @@
     <string name="library_connectors_custom_url">Server URL</string>
     <string name="library_connectors_custom_token">Bearer token (optional)</string>
     <string name="library_connectors_custom_token_hint">Leave empty to sign in with your account if the server asks for it.</string>
+    <string name="library_connectors_custom_sent">How the key is sent</string>
+    <string name="library_connectors_custom_sent_bearer">Bearer token</string>
+    <string name="library_connectors_custom_sent_header">Header</string>
+    <string name="library_connectors_custom_sent_address">Address</string>
+    <string name="library_connectors_custom_header">Header name</string>
+    <string name="library_connectors_custom_header_hint">The server\'s documentation names it, like X-Api-Key.</string>
+    <string name="library_connectors_custom_parameter">Parameter name</string>
+    <string name="library_connectors_custom_parameter_hint">The server\'s documentation names it, like api_key.</string>
+    <string name="library_connectors_custom_key">Key</string>
+    <string name="library_connectors_custom_address_warning">A key in the address can end up in the logs of the server and of anything in between. Use a header if the server takes one.</string>
     <string name="library_connectors_key_title">Key for %1$s</string>
     <string name="library_connectors_key_subtitle_local">Stored encrypted on this phone and given to the server\'s process when it starts. The AI never sees it.</string>
     <string name="library_connectors_key_subtitle_remote">Stored encrypted on this phone and added to requests to %1$s. The AI never sees it.</string>

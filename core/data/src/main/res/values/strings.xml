@@ -353,6 +353,9 @@
     <!-- Library's setup errors (LibraryRepository, SavedKeys); the exceptions keep the English for logs -->
     <string name="data_library_memory_gone">That note isn\'t in the project\'s memory any more.</string>
     <string name="data_library_needs_https">%1$s needs an https:// address.</string>
+    <string name="data_key_not_a_header">That isn\'t a header name. It looks like X-Api-Key.</string>
+    <string name="data_key_not_a_parameter">That isn\'t a parameter name. It looks like api_key.</string>
+    <string name="data_key_reserved_header">The %1$s header can\'t carry a key.</string>
     <string name="data_library_no_saved_key">%1$s can\'t use a saved key.</string>
     <string name="data_library_saved_key_host">The saved %1$s key only goes to %2$s. Keep that address, or paste a key instead.</string>
     <string name="data_saved_key_none">No key is saved for %1$s. Add it in Settings → Integrations, or paste one here.</string>

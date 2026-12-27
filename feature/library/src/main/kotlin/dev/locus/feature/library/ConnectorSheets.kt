@@ -2,6 +2,7 @@ package dev.locus.feature.library
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
@@ -11,15 +12,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import dev.locus.core.agent.home.Connector
 import dev.locus.core.data.mcp.McpTemplates
 import dev.locus.core.data.mcp.SavedKeys
 import dev.locus.core.data.repository.ConnectorEntry
 import dev.locus.core.data.repository.Library
+import dev.locus.core.data.repository.text
 import dev.locus.core.designsystem.LocalNetworkNote
+import dev.locus.core.designsystem.Locus
+import dev.locus.core.designsystem.LocusType
 import dev.locus.core.ui.CleartextNote
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.designsystem.Segmented
+import dev.locus.core.designsystem.SupportingText
+import dev.locus.core.ui.asString
 import dev.locus.core.ui.displayName
 
 // Library → Connectors: the sheets the tab's buttons open, in the order ConnectorsTab (LibraryScreen.kt)
@@ -123,6 +134,8 @@ internal class CustomMcpForm(
     nameState: androidx.compose.runtime.MutableState<String>,
     urlState: androidx.compose.runtime.MutableState<String>,
     tokenState: androidx.compose.runtime.MutableState<String>,
+    sentState: androidx.compose.runtime.MutableIntState,
+    keyNameState: androidx.compose.runtime.MutableState<String>,
     /** The Local (Linux) server's command, arguments and variables. */
     val local: LocalMcpForm,
 ) {
@@ -131,6 +144,34 @@ internal class CustomMcpForm(
     var name by nameState
     var url by urlState
     var token by tokenState
+
+    /** How the key is sent: [BEARER], [HEADER] or [ADDRESS]. */
+    var sent by sentState
+
+    /** The header's or address parameter's name. */
+    var keyName by keyNameState
+
+    /** [sent] and [keyName] as a connector says them. */
+    val sentAs: Connector.Auth get() = when (sent) {
+        HEADER -> Connector.Auth("header", name = keyName)
+        ADDRESS -> Connector.Auth("query", name = keyName)
+        else -> Connector.Auth("bearer")
+    }
+
+    val touched: Boolean get() = name.isNotBlank() || (url.isNotBlank() && url != "https://") || token.isNotBlank() || keyName.isNotBlank() || local.touched
+
+    /** Whether Add can go on. Only a bearer token can be left out (the server may ask for a sign-in instead). */
+    val isValid: Boolean get() = name.isNotBlank() && if (mode == 0) hasAddress && hasKey else local.isValid
+
+    private val hasAddress: Boolean get() = (url.startsWith("https://") || url.startsWith("http://")) && url.length > SHORTEST_URL
+    private val hasKey: Boolean get() = sent == BEARER || (token.isNotBlank() && Connector.keyNameProblem(sentAs) == null)
+
+    companion object {
+        const val BEARER = 0
+        const val HEADER = 1
+        const val ADDRESS = 2
+        private const val SHORTEST_URL = 10
+    }
 }
 
 /** Add an MCP server's Custom server: a remote one by address, or a local one by command. */
@@ -149,14 +190,15 @@ internal fun CustomMcpSheet(
         subtitle = stringResource(if (custom.mode == 0) R.string.library_connectors_custom_subtitle_remote else R.string.library_connectors_custom_subtitle_local),
         onDismiss = { onAddingMcp(null) },
         // A half-filled server isn't lost to a stray tap outside (#554).
-        unsavedChanges = custom.name.isNotBlank() || (custom.url.isNotBlank() && custom.url != "https://") || custom.token.isNotBlank() || form.touched,
+        unsavedChanges = custom.touched,
         action = stringResource(R.string.library_action_add),
-        actionEnabled = custom.name.isNotBlank() && if (custom.mode == 0) (custom.url.startsWith("https://") || custom.url.startsWith("http://")) && custom.url.length > 10 else form.isValid,
+        actionEnabled = custom.isValid,
         onAction = {
             if (custom.mode == 0) {
                 val (n, u, t) = Triple(custom.name, custom.url, custom.token.ifBlank { null })
                 // Adding connects right away (to ask whether the server needs a sign-in).
-                localNetwork.run(u) { actions.addMcpServer(n, u, t) }
+                val sentAs = custom.sentAs
+                localNetwork.run(u) { actions.addMcpServer(n, u, t, sentAs) }
             } else {
                 actions.addLocalMcpServer(custom.name, form.command, form.argList(), form.envPairs())
             }
@@ -173,15 +215,58 @@ internal fun CustomMcpSheet(
     }
 }
 
-/** A remote custom server's address (with the cleartext and local-network notes) and its token. */
+/** A remote custom server's address (with the cleartext and local-network notes), how its key is sent, and the key. */
 @Composable
 private fun ColumnScope.RemoteMcpFields(custom: CustomMcpForm, localNetwork: dev.locus.core.designsystem.LocalNetworkGate) {
     OutlinedTextField(custom.url, { custom.url = it.trim() }, label = { Text(stringResource(R.string.library_connectors_custom_url)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     // Plain http:// is meant for servers on this phone or the home network; say so for anything else.
     CleartextNote(custom.url)
     LocalNetworkNote(custom.url, localNetwork)
+    SupportingText(stringResource(R.string.library_connectors_custom_sent))
+    Segmented(
+        listOf(
+            stringResource(R.string.library_connectors_custom_sent_bearer),
+            stringResource(R.string.library_connectors_custom_sent_header),
+            stringResource(R.string.library_connectors_custom_sent_address),
+        ),
+        selected = custom.sent,
+        onSelect = { custom.sent = it },
+        modifier = Modifier.fillMaxWidth(),
+        compact = true,
+    )
+    if (custom.sent != CustomMcpForm.BEARER) KeyNameField(custom)
+    if (custom.sent == CustomMcpForm.ADDRESS) {
+        Text(
+            stringResource(R.string.library_connectors_custom_address_warning),
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = LocusType.supporting,
+            color = Locus.colors.onCautionContainer,
+        )
+    }
+    val bearer = custom.sent == CustomMcpForm.BEARER
     PasswordField(
-        custom.token, { custom.token = it.trim() }, label = stringResource(R.string.library_connectors_custom_token), supportingText = stringResource(R.string.library_connectors_custom_token_hint),
+        custom.token, { custom.token = it.trim() },
+        label = stringResource(if (bearer) R.string.library_connectors_custom_token else R.string.library_connectors_custom_key),
+        supportingText = if (bearer) stringResource(R.string.library_connectors_custom_token_hint) else null,
+    )
+}
+
+/** The name of the header or address parameter the key goes in; once something is typed, why it can't be used. */
+@Composable
+private fun KeyNameField(custom: CustomMcpForm) {
+    val header = custom.sent == CustomMcpForm.HEADER
+    val problem = Connector.keyNameProblem(custom.sentAs)?.takeIf { custom.keyName.isNotEmpty() }?.text(custom.keyName)?.asString()
+    val hint = stringResource(if (header) R.string.library_connectors_custom_header_hint else R.string.library_connectors_custom_parameter_hint)
+    // design-exception: a header's or parameter's name, an identifier
+    OutlinedTextField(
+        custom.keyName, { custom.keyName = it.trim() },
+        label = { Text(stringResource(if (header) R.string.library_connectors_custom_header else R.string.library_connectors_custom_parameter)) },
+        supportingText = { Text(problem ?: hint) },
+        isError = problem != null,
+        singleLine = true,
+        textStyle = LocusType.code,
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 

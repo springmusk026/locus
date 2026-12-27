@@ -132,6 +132,16 @@
     <string name="library_connectors_custom_url">URL do servidor</string>
     <string name="library_connectors_custom_token">Token de portador (opcional)</string>
     <string name="library_connectors_custom_token_hint">Deixe vazio para entrar com sua conta se o servidor pedir.</string>
+    <string name="library_connectors_custom_sent">Como a chave é enviada</string>
+    <string name="library_connectors_custom_sent_bearer">Token bearer</string>
+    <string name="library_connectors_custom_sent_header">Cabeçalho</string>
+    <string name="library_connectors_custom_sent_address">Endereço</string>
+    <string name="library_connectors_custom_header">Nome do cabeçalho</string>
+    <string name="library_connectors_custom_header_hint">A documentação do servidor informa, por exemplo X-Api-Key.</string>
+    <string name="library_connectors_custom_parameter">Nome do parâmetro</string>
+    <string name="library_connectors_custom_parameter_hint">A documentação do servidor informa, por exemplo api_key.</string>
+    <string name="library_connectors_custom_key">Chave</string>
+    <string name="library_connectors_custom_address_warning">Uma chave no endereço pode acabar nos registros do servidor e de qualquer intermediário. Use um cabeçalho se o servidor aceitar.</string>
     <string name="library_connectors_key_title">Chave de %1$s</string>
     <string name="library_connectors_key_subtitle_local">Fica criptografada neste telefone e é entregue ao processo do servidor quando ele inicia. A IA nunca a vê.</string>
     <string name="library_connectors_key_subtitle_remote">Fica criptografada neste telefone e é adicionada às requisições a %1$s. A IA nunca a vê.</string>

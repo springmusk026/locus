@@ -352,6 +352,9 @@
     <!-- Library's setup errors (LibraryRepository, SavedKeys); the exceptions keep the English for logs -->
     <string name="data_library_memory_gone">Esa nota ya no está en la memoria del proyecto.</string>
     <string name="data_library_needs_https">%1$s necesita una dirección https://.</string>
+    <string name="data_key_not_a_header">Eso no es un nombre de cabecera. Es algo como X-Api-Key.</string>
+    <string name="data_key_not_a_parameter">Eso no es un nombre de parámetro. Es algo como api_key.</string>
+    <string name="data_key_reserved_header">La cabecera %1$s no puede llevar una clave.</string>
     <string name="data_library_no_saved_key">%1$s no puede usar una clave guardada.</string>
     <string name="data_library_saved_key_host">La clave guardada de %1$s solo se envía a %2$s. Mantén esa dirección o pega una clave.</string>
     <string name="data_saved_key_none">No hay ninguna clave guardada para %1$s. Añádela en Ajustes → Integraciones, o pega una aquí.</string>

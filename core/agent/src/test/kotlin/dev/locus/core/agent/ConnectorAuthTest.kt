@@ -157,6 +157,22 @@ class ConnectorAuthTest {
     }
 
     @Test
+    fun `wire forms add what an address writes, and leave out what ordinary text holds`() {
+        val query = Connector.Auth("query", name = "api_key", secret = "n")
+        assertEquals(setOf("k3y one/2", "k3y+one%2F2", "k3y%20one%2F2"), ConnectorKeys.wireForms(query, "k3y one/2"))
+        assertEquals(emptySet(), ConnectorKeys.wireForms(query, "short"))
+    }
+
+    @Test
+    fun `a key's name is judged by the way it's sent, as validate does`() {
+        fun problem(type: String, name: String) = Connector.keyNameProblem(Connector.Auth(type, name = name, secret = "n"))
+        assertEquals(Connector.KeyNameProblem.NOT_A_HEADER, problem("header", "X Api Key"))
+        assertEquals(Connector.KeyNameProblem.RESERVED_HEADER, problem("header", "Host"))
+        assertEquals(Connector.KeyNameProblem.NOT_A_PARAMETER, problem("query", "a&b"))
+        listOf(problem("header", "X-Api-Key"), problem("query", "api_key"), problem("bearer", ""), problem("none", "")).forEach { assertNull(it) }
+    }
+
+    @Test
     fun `home assistant rules are validated`() {
         val ha = Connector("ha", kind = "mcp", name = "HA", description = "d", baseUrl = "https://ha.test/api/mcp/assist", auth = Connector.Auth("bearer", secret = "ha-token"))
         ha.copy(homeAssistant = Connector.HomeAssistantRules(listOf("vacuum"), 15.0, 25.0)).validate()

@@ -454,6 +454,8 @@ private fun ConnectorsTab(
             urlState = rememberSaveable { mutableStateOf("https://") },
             // A token stays in memory only, never in saved state (#554).
             tokenState = rememberTypedSecret("custom-mcp-token"),
+            sentState = rememberSaveable { mutableIntStateOf(CustomMcpForm.BEARER) },
+            keyNameState = rememberSaveable { mutableStateOf("") },
             // Its variables' values stay in memory too (#595).
             local = rememberLocalMcpForm(),
         )

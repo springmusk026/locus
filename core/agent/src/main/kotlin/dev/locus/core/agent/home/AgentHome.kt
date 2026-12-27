@@ -1087,6 +1087,9 @@ data class Connector(
         val suffix: String = "",
     )
 
+    /** What's wrong with the name of the header or address parameter a key goes in ([keyNameProblem]). */
+    enum class KeyNameProblem { NOT_A_HEADER, NOT_A_PARAMETER, RESERVED_HEADER }
+
     @Serializable
     data class Operation(
         val name: String,
@@ -1136,9 +1139,10 @@ data class Connector(
             "auth.type must be none, bearer, header, query or basic (oauth only for MCP servers the user signs in to)."
         }
         require(auth.type == "none" || auth.secret.isNotBlank()) { "Name the secret the user should store (auth.secret)." }
-        if (auth.type == "header") require(HEADER_NAME.matches(auth.name)) { "auth.name must be a header name, like X-Api-Key." }
-        if (auth.type == "query") require(QUERY_NAME.matches(auth.name)) { "auth.name must be a URL parameter name, like api_key." }
-        if (auth.type == "header") require(auth.name.lowercase() !in FORBIDDEN_HEADERS) { "${auth.name} can't carry a key." }
+        val nameProblem = keyNameProblem(auth)
+        require(nameProblem != KeyNameProblem.NOT_A_HEADER) { "auth.name must be a header name, like X-Api-Key." }
+        require(nameProblem != KeyNameProblem.NOT_A_PARAMETER) { "auth.name must be a URL parameter name, like api_key." }
+        require(nameProblem != KeyNameProblem.RESERVED_HEADER) { "${auth.name} can't carry a key." }
         require(auth.prefix.isEmpty() || auth.type == "header") { "auth.prefix only applies to header auth." }
         require(auth.prefix.length <= 40 && auth.prefix.none { it.isISOControl() }) { "auth.prefix must be short, on one line." }
         require(auth.suffix.isEmpty() || auth.type == "header") { "auth.suffix only applies to header auth." }
@@ -1182,6 +1186,14 @@ data class Connector(
 
         /** The vault name of connector [id]'s OAuth session: the only one it may use. */
         fun oauthSecret(id: String) = "$id-oauth"
+
+        /** Why [auth]'s header or parameter name can't be used; null when it can, or when its type has no name. */
+        fun keyNameProblem(auth: Auth): KeyNameProblem? = when {
+            auth.type == "header" && !HEADER_NAME.matches(auth.name) -> KeyNameProblem.NOT_A_HEADER
+            auth.type == "header" && auth.name.lowercase() in FORBIDDEN_HEADERS -> KeyNameProblem.RESERVED_HEADER
+            auth.type == "query" && !QUERY_NAME.matches(auth.name) -> KeyNameProblem.NOT_A_PARAMETER
+            else -> null
+        }
 
         /** What an operation may do; see [Operation.sideEffect]. */
         val SIDE_EFFECTS = setOf("read", "write", "destructive", "outward")

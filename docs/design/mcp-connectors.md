@@ -243,6 +243,30 @@ join.
    for new users, kept for existing keys). Never remove the workspace deploy tools or the search
    backends; they do things the MCP servers can't from a phone.
 
+## A custom server's key
+
+Add an MCP server → Custom server asks how the key is sent (#901), the three ways a template can say:
+
+| Choice | Connector auth | Sent as |
+|---|---|---|
+| Bearer token (the default) | `bearer` | `Authorization: Bearer <key>`. May be left empty: Locus then asks the server whether it needs a sign-in |
+| Header | `header` and its name | `<name>: <key>` |
+| Address | `query` and the parameter's name | `<address>?<name>=<key>` |
+
+- **Names** follow the rules every connector has (`Connector.keyNameProblem`, also used by `validate()`): a header name is an
+  RFC 9110 token and not one the connection owns (`Host`, `Cookie`…); a parameter name is letters, digits and `_ . [ ] -`. The
+  form says what's wrong as you type, and `LibraryRepository.addMcpServer` checks again before the key is saved.
+- **Header and Address need a name and a key** before Add works.
+- **Address comes with a warning**: servers and proxies often log addresses, so a header is better where the server takes one.
+- **The key stays in the vault**, tied to the server's origin like any other. The connector file and the card hold the name only
+  ("sent to notes.example as the api_key URL parameter").
+- **On the wire** the parameter is added as the request goes out (`KeyInAddress`, under `SameOriginRedirects`): on each hop within
+  the origin, and in place of a parameter of that name already in the address. Replies and
+  errors are scrubbed of a connector's key (`McpClients.scrub`), as `connector_call`'s are.
+- **Replace key** keeps the choice. To change it, remove the server and add it again.
+
+Tests: `CustomServerKeyTest` (each way against a local server), `LibraryScreenshots` (the form).
+
 ## Use my saved key
 
 When the user opens a template for a service whose built-in integration already has a key, the sheet

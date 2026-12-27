@@ -316,6 +316,9 @@
     <!-- Library's setup errors (LibraryRepository, SavedKeys); the exceptions keep the English for logs -->
     <string name="data_library_memory_gone">该笔记已不在项目的记忆中。</string>
     <string name="data_library_needs_https">%1$s 需要 https:// 地址。</string>
+    <string name="data_key_not_a_header">这不是有效的请求头名称，应类似 X-Api-Key。</string>
+    <string name="data_key_not_a_parameter">这不是有效的参数名称，应类似 api_key。</string>
+    <string name="data_key_reserved_header">%1$s 请求头不能用来发送密钥。</string>
     <string name="data_library_no_saved_key">%1$s 无法使用已保存的密钥。</string>
     <string name="data_library_saved_key_host">已保存的 %1$s 密钥只会发送到 %2$s。请保留该地址，或改为粘贴密钥。</string>
     <string name="data_saved_key_none">%1$s 没有已保存的密钥。请在 设置 → 集成 中添加，或在这里粘贴一个。</string>

@@ -144,6 +144,16 @@
     <string name="library_connectors_custom_url">عنوان URL للخادم</string>
     <string name="library_connectors_custom_token">رمز bearer (اختياري)</string>
     <string name="library_connectors_custom_token_hint">اتركه فارغًا لتسجيل الدخول بحسابك إذا طلب الخادم ذلك.</string>
+    <string name="library_connectors_custom_sent">طريقة إرسال المفتاح</string>
+    <string name="library_connectors_custom_sent_bearer">رمز bearer</string>
+    <string name="library_connectors_custom_sent_header">ترويسة</string>
+    <string name="library_connectors_custom_sent_address">العنوان</string>
+    <string name="library_connectors_custom_header">اسم الترويسة</string>
+    <string name="library_connectors_custom_header_hint">تجده في وثائق الخادم، مثل X-Api-Key.</string>
+    <string name="library_connectors_custom_parameter">اسم المعلمة</string>
+    <string name="library_connectors_custom_parameter_hint">تجده في وثائق الخادم، مثل api_key.</string>
+    <string name="library_connectors_custom_key">المفتاح</string>
+    <string name="library_connectors_custom_address_warning">قد يبقى المفتاح الموجود في العنوان في سجلات الخادم وأي جهة وسيطة. استخدم ترويسة إذا كان الخادم يقبلها.</string>
     <string name="library_connectors_key_title">مفتاح %1$s</string>
     <string name="library_connectors_key_subtitle_local">يُخزَّن مشفّرًا على هذا الهاتف ويُعطى لعملية الخادم عند بدئها. لا يراه الذكاء الاصطناعي أبدًا.</string>
     <string name="library_connectors_key_subtitle_remote">يُخزَّن مشفّرًا على هذا الهاتف ويُضاف إلى الطلبات المرسلة إلى %1$s. لا يراه الذكاء الاصطناعي أبدًا.</string>

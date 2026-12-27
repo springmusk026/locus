@@ -57,6 +57,13 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Why [name] can't be the header or address parameter a key goes in, in the app's words. */
+fun Connector.KeyNameProblem.text(name: String): EngineText = when (this) {
+    Connector.KeyNameProblem.NOT_A_HEADER -> EngineText.Res(R.string.data_key_not_a_header)
+    Connector.KeyNameProblem.NOT_A_PARAMETER -> EngineText.Res(R.string.data_key_not_a_parameter)
+    Connector.KeyNameProblem.RESERVED_HEADER -> EngineText.Res(R.string.data_key_reserved_header, name)
+}
+
 /** What an imported skill's name clashes with, if anything. */
 enum class SkillClash { None, Draft, Active }
 
@@ -331,9 +338,18 @@ class LibraryRepository @Inject constructor(
     /**
      * A server the user adds themselves is trusted and active right away. Without a token, Locus
      * asks the server whether it needs OAuth and, if so, starts the browser sign-in ([consent] first, when it's on another site).
+     * [sentAs] is how the token goes: bearer, or a header or address parameter with a name; its secret's name is set here.
      */
-    suspend fun addMcpServer(name: String, url: String, token: String?, consent: SignInConsent = SignInConsent.None) {
+    suspend fun addMcpServer(
+        name: String,
+        url: String,
+        token: String?,
+        consent: SignInConsent = SignInConsent.None,
+        sentAs: Connector.Auth = Connector.Auth("bearer"),
+    ) {
         refuseUserInfo(url)
+        // Before the key is saved: a connector that can't be added leaves nothing in the vault.
+        Connector.keyNameProblem(sentAs)?.let { refuse(it.text(sentAs.name), "$it: ${sentAs.name}") }
         val id = TitleIds.from(name, "server", maxLength = 48)
         // Only the host: an address's user info, path or query can hold a key, and the model reads this.
         val description = ConnectorDescriptions.remote(url.trim())
@@ -342,7 +358,7 @@ class LibraryRepository @Inject constructor(
             saveRemoteMcp(id, name, description, url, Connector.Auth("oauth", secret = "$id-oauth"), null, consent)
             return
         }
-        val auth = if (token.isNullOrBlank()) Connector.Auth() else Connector.Auth("bearer", secret = "$id-token")
+        val auth = if (token.isNullOrBlank()) Connector.Auth() else sentAs.copy(secret = "$id-token")
         saveRemoteMcp(id, name, description, url, auth, token)
     }
 

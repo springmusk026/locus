@@ -187,7 +187,9 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
     fun setSecret(connectorId: String, name: String, value: String) = act(UiText.Res(R.string.library_error_save_key)) { repository.setConnectorSecret(name, value, connectorId) }
     /** The user confirmed where an older saved key goes (it was saved before Locus recorded that). */
     fun confirmKey(id: String) = act(UiText.Res(R.string.library_error_confirm_key)) { repository.confirmConnectorKey(id) }
-    fun addMcpServer(name: String, url: String, token: String?) = signingIn(name) { repository.addMcpServer(name, url, token, consent) }
+    /** [sentAs]: how [token] goes to the server, a bearer token or a named header or address parameter. */
+    fun addMcpServer(name: String, url: String, token: String?, sentAs: Connector.Auth = Connector.Auth("bearer")) =
+        signingIn(name) { repository.addMcpServer(name, url, token, consent, sentAs) }
     /** Adds a server from the catalogue; signing in, when it needs to, shows in the same banner. */
     /** [useSavedKey]: copy the built-in integration's saved key (inside the vault; it never comes here). */
     fun addMcpTemplate(template: McpTemplate, url: String, key: String?, env: List<Pair<String, String>>, useSavedKey: Boolean = false) {

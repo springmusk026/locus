@@ -1003,6 +1003,46 @@ class LibraryScreenshots : ScreenshotTest() {
         snapAfter("library-connectors-custom-remote", listOf(Step.Tap("Add an MCP server"), Step.Tap("Custom server")), heightDp = 1200, content = screen(vm, workflows(g), 2))
     }
 
+    /** The name of the header or parameter appears after the others, so it's the last field a step finds. */
+    private val toCustom = listOf(Step.Tap("Add an MCP server"), Step.Tap("Custom server"))
+
+    @Test
+    fun connectorsCustomHeader() {
+        val g = populated()
+        val vm = main.own(LibraryViewModel(g.library))
+        vm.ready { it.library.connectors.size == 5 }
+        val typed = listOf(Step.Tap("Header"), Step.Type("Team notes", 0), Step.Type("https://notes.okafor.dev/mcp", 1), Step.Type("X-Api-Key", 3), Step.Type("sk-notes-1", 2))
+        snapAfter("library-connectors-custom-header", toCustom + typed, heightDp = 1200, content = screen(vm, workflows(g), 2))
+    }
+
+    /** The key in the address, with its warning, and a name that can't be one. */
+    @Test
+    fun connectorsCustomAddress() {
+        val g = populated()
+        val vm = main.own(LibraryViewModel(g.library))
+        vm.ready { it.library.connectors.size == 5 }
+        val typed = listOf(Step.Tap("Address"), Step.Type("Team notes", 0), Step.Type("https://notes.okafor.dev/mcp", 1), Step.Type("api key", 3))
+        snapAfter("library-connectors-custom-address", toCustom + typed, heightDp = 1300, content = screen(vm, workflows(g), 2))
+    }
+
+    /** How the key is sent and its name come back after a rotation (the key itself: [FormSecretsStateTest]), and Add saves them. */
+    @Test
+    fun customKeyChoiceSurvivesRotationAndIsAdded() {
+        val typed = listOf(Step.Tap("Address"), Step.Type("Team notes", 0), Step.Type("https://notes.okafor.dev/mcp", 1), Step.Type("api_key", 3), Step.Type("sk-notes-1", 2))
+        val rotated = populated()
+        val vm = main.own(LibraryViewModel(rotated.library))
+        vm.ready { it.library.connectors.size == 5 }
+        val (_, after) = dev.locus.core.screenshot.recreateAfter(toCustom + typed, screen(vm, workflows(rotated), 2))
+        listOf("api_key", "Parameter name").forEach { kotlin.test.assertTrue(after.shows(it), "$it: ${after.texts}") }
+
+        val g = populated()
+        val adding = main.own(LibraryViewModel(g.library))
+        adding.ready { it.library.connectors.size == 5 }
+        dev.locus.core.screenshot.recreateAfter(toCustom + typed + Step.Tap("Add"), screen(adding, workflows(g), 2))
+        val added = adding.ready { it.library.connectors.size == 6 }.library.connectors.first { it.connector.id == "team-notes" }
+        kotlin.test.assertEquals(Connector.Auth("query", name = "api_key", secret = "team-notes-token"), added.connector.auth)
+    }
+
     @Test
     fun connectorsCustomLocal() {
         val g = populated()
