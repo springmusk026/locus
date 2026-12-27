@@ -17,6 +17,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.ConscryptMode
 import java.time.Duration
 import kotlin.concurrent.thread
 import kotlin.test.assertEquals
@@ -29,6 +30,7 @@ import kotlin.test.assertTrue
  * a rotation, built with a screen already open, and built off the main thread.
  */
 @RunWith(RobolectricTestRunner::class)
+@ConscryptMode(ConscryptMode.Mode.OFF)
 @Config(sdk = [36], application = Application::class)
 class ScreenVisibilityTest {
     private val app: Application = RuntimeEnvironment.getApplication()

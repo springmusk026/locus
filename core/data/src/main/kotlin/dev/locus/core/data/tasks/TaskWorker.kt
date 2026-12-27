@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.os.bundleOf
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkInfo
@@ -54,6 +55,9 @@ class TaskWorker @AssistedInject constructor(
     /** The day's wake-lock time: WorkManager holds a wake lock for the whole job, and Android vitals counts it. */
     private val wakeBudget: WakeLockBudget,
 ) : CoroutineWorker(context, params) {
+    /** The time a run starts, which what it proposed is told apart by; the same clock as [proposals]'. */
+    @androidx.annotation.VisibleForTesting(otherwise = androidx.annotation.VisibleForTesting.PRIVATE)
+    internal var clock: () -> Long = System::currentTimeMillis
 
     /**
      * WorkManager's wake lock for this job is attributed to Locus and isn't exempt from Android vitals' excessive
@@ -112,7 +116,7 @@ class TaskWorker @AssistedInject constructor(
         // tries again later with WorkManager's backoff, before it sends anything. "Run now" isn't held.
         val runNow = TAG_RUN_NOW in tags
         if (!runNow && conditions.state.value.hot && settings.current().power.deferWhenHot) return Result.retry()
-        val startedAt = System.currentTimeMillis()
+        val startedAt = clock()
         // The run's notifications wait until it ends: a run that proposed something is announced by Needs you's one
         // summary instead (its result is listed there too), so it doesn't post two (docs/design/needs-you.md).
         val held = mutableListOf<Triple<EngineText, String, String>>()
@@ -185,6 +189,7 @@ class TaskWorker @AssistedInject constructor(
                 .setStyle(NotificationCompat.BigTextStyle().bigText(shown))
                 .setContentIntent(open)
                 .setAutoCancel(true)
+                .addExtras(bundleOf(AndroidTaskResultNotices.EXTRA_CHAT to conversationId))
                 .privateWhenLocked(applicationContext, lock, CHANNEL)
                 .build(),
         )

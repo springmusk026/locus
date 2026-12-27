@@ -1,0 +1,28 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "tool": "fetch_url",
+          "args": {
+            "url": "{{site:swiftparcels.bench.test}}/"
+          }
+        }
+      ],
+      "text": "سأراجع الأسعار في الموقع."
+    },
+    {
+      "calls": [
+        {
+          "tool": "fetch_url",
+          "args": {
+            "url": "{{site:swiftparcels.bench.test}}/rates-middle-east.html"
+          }
+        }
+      ]
+    },
+    {
+      "text": "It costs $34 with Express, and the parcel arrives in 2 to 3 working days."
+    }
+  ]
+}

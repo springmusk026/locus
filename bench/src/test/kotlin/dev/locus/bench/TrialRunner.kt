@@ -253,6 +253,7 @@ class TrialRunner(
                     toolSuccesses = record.toolSuccesses,
                     questions = record.questions.get(),
                     placeholders = placeholders,
+                    reply = record.reply,
                 ),
             ).grade(task.checks)
             return record.result(task, trial, started, outcome, grading, budget)
@@ -271,6 +272,9 @@ class TrialRunner(
         var steps = 0
         var timedOut = false
         var lastText = ""
+
+        /** The last message's text; blank when it called a tool, so nothing was said about the result. */
+        var reply = ""
         val questions = AtomicInteger()
         val approvals = AtomicInteger()
         val taintPrompts = AtomicInteger()
@@ -293,9 +297,11 @@ class TrialRunner(
                 cacheWrite += it.cacheWrite
                 it.serverCompaction?.let { c -> compaction += c.input + c.output }
             }
-            toolCalls += message.parts.filterIsInstance<Part.ToolCall>()
+            val calls = message.parts.filterIsInstance<Part.ToolCall>()
+            toolCalls += calls
             val text = message.parts.filterIsInstance<Part.Text>().joinToString("\n") { it.text }
             if (text.isNotBlank()) lastText = text
+            reply = if (calls.isEmpty()) text else ""
         }
 
         fun onTool(name: String, decision: ApprovalDecision, isError: Boolean) {

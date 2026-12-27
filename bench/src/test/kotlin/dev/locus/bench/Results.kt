@@ -96,7 +96,7 @@ data class RunReport(
     val provider: String,
     val model: String,
     val k: Int,
-    /** The task tier that ran (`standard`, `hard` or `all`); results of different tiers aren't comparable. */
+    /** The task tier that ran (`standard`, `hard`, `language` or `all`); results of different tiers aren't comparable. */
     val tier: String = Tier.STANDARD,
     val startedAt: String,
     val wallSeconds: Double,

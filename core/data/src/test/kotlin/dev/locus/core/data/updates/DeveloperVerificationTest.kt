@@ -8,6 +8,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.ConscryptMode
 import org.robolectric.util.ReflectionHelpers
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -15,6 +16,7 @@ import kotlin.test.assertTrue
 
 /** The installer's commit result read for Google's developer verification (PackageInstaller, API 36.1). */
 @RunWith(RobolectricTestRunner::class)
+@ConscryptMode(ConscryptMode.Mode.OFF)
 @Config(sdk = [36], application = Application::class)
 class DeveloperVerificationTest {
     private fun result(reason: Int? = null) = Intent().apply {

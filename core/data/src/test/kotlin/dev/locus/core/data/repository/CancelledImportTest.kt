@@ -13,6 +13,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.ConscryptMode
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.assertEquals
@@ -20,6 +21,7 @@ import kotlin.test.assertTrue
 
 /** An attachment the user cancels while it's copied in ([CancellableCopy]), also when its provider hangs. */
 @RunWith(RobolectricTestRunner::class)
+@ConscryptMode(ConscryptMode.Mode.OFF)
 @Config(sdk = [36])
 class CancelledImportTest {
     /** A read of a file in the cloud: some of it, then nothing until [resume]. */

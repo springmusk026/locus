@@ -51,7 +51,7 @@ internal fun exitCause(reason: Int, status: Int, description: String? = null): E
  * (after swapping its pages to zRAM). From Android 17 QPR2 (API 37.2) the reason is
  * `REASON_MEMORY_LIMITER` (17); on Android 17.0 and QPR1 (API 37.0, 37.1) it is `REASON_OTHER` with
  * "MemoryLimiter:AnonSwap" in the description, whose format Android doesn't promise to keep, so only the
- * "MemoryLimiter" token is matched. `REASON_ANOMALY` (18, also 37.2) isn't documented as memory.
+ * "MemoryLimiter" token is matched. [REASON_ANOMALY] isn't documented as memory.
  * Sources, read 2026-12-20:
  * - https://developer.android.com/reference/android/app/ApplicationExitInfo
  * - https://developer.android.com/about/versions/17/behavior-changes-all ("App memory limits")
@@ -63,6 +63,14 @@ fun isMemoryLimiterExit(reason: Int, description: String?): Boolean =
 
 /** `ApplicationExitInfo.REASON_MEMORY_LIMITER`, added in API 37.2: compileSdk 37 doesn't have the constant yet. */
 const val REASON_MEMORY_LIMITER = 17
+
+/**
+ * `ApplicationExitInfo.REASON_ANOMALY`, added in API 37.2 (compileSdk 37 doesn't have the constant yet): "Application
+ * process violated a system resource anomaly rule and was terminated." Android doesn't say which resources or rules, so
+ * Diagnostics shows it as it is, and [exitCause] doesn't count it as the engine's fault.
+ * https://developer.android.com/reference/android/app/ApplicationExitInfo#REASON_ANOMALY, read 2026-12-27.
+ */
+const val REASON_ANOMALY = 18
 
 private const val MEMORY_LIMITER_TOKEN = "MemoryLimiter"
 

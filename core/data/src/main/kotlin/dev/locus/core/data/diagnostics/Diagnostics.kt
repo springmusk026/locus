@@ -15,6 +15,7 @@ import dev.locus.core.agent.SecretScrubber
 import dev.locus.core.datastore.DiagnosticsLog
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.datastore.VaultState
+import dev.locus.core.ondevice.REASON_ANOMALY
 import dev.locus.core.ondevice.isMemoryLimiterExit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +39,7 @@ data class ExitRecord(val timestamp: Long, val reason: Int, val description: Str
 
 /**
  * The exits worth showing that happened after [since]: ANRs, native crashes, and kills for memory or
- * resource use, Android 17's Memory Limiter included ([isMemoryLimiterExit]). Java crashes aren't
+ * resource use, Android 17's Memory Limiter ([isMemoryLimiterExit]) and anomaly rules ([REASON_ANOMALY]) included. Java crashes aren't
  * repeated (CrashRecorder already wrote them, with the stack), nor are exits the user or Locus asked for.
  */
 internal fun exitsToRecord(all: List<ExitRecord>, since: Long): List<ExitRecord> =
@@ -50,6 +51,7 @@ private val SHOWN_EXITS = setOf(
     ApplicationExitInfo.REASON_LOW_MEMORY,
     ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE,
     ApplicationExitInfo.REASON_INITIALIZATION_FAILURE,
+    REASON_ANOMALY,
 )
 
 /** An exit's title in Diagnostics; [description] is Android's, which names Android 17's Memory Limiter before API 37.2. */
@@ -59,6 +61,8 @@ internal fun exitTitle(reason: Int, description: String? = null): String = when 
     reason == ApplicationExitInfo.REASON_CRASH_NATIVE -> "Native crash"
     reason == ApplicationExitInfo.REASON_LOW_MEMORY -> "Closed by Android: low memory"
     reason == ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "Closed by Android: too much CPU or memory"
+    // Android names no resource, so neither does the title; its description, when it gives one, is in the text.
+    reason == REASON_ANOMALY -> "Closed by Android: unusual resource use"
     reason == ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "Failed to start"
     else -> "Exited (reason $reason)"
 }

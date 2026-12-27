@@ -365,10 +365,12 @@ class TaskRepository(
     }
 
     /**
-     * Chat [conversationId] was just locked: if it's a task's latest run, that result's notification goes, since it shows
-     * the chat's words. The result stays unread (docs/design/app-lock.md).
+     * Chat [conversationId] was just locked: the result notifications of its runs go, since they show the chat's words.
+     * A result stays unread (docs/design/app-lock.md).
      */
     suspend fun hideResults(conversationId: String) {
+        notices.chatLocked(conversationId)
+        // One posted before notifications named their chat.
         val ids = withContext(io) { dao.observeAll().first() }.filter { it.lastConversationId == conversationId }.map { it.id }
         if (ids.isNotEmpty()) notices.seen(ids)
     }

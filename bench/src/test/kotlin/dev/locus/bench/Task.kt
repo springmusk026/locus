@@ -37,8 +37,9 @@ data class TaskSpec(
     /** Where this task's idea comes from, or what it measures, for the docs. */
     val notes: String = "",
     /**
-     * [Tier.STANDARD] (the original 38 tasks, whose published numbers stay comparable) or [Tier.HARD]
-     * (docs/benchmarks/README.md, "The hard tier"). A run picks one tier with `bench.tier`.
+     * [Tier.STANDARD] (the original 38 tasks, whose published numbers stay comparable), [Tier.HARD]
+     * (docs/benchmarks/README.md, "The hard tier") or [Tier.LANGUAGE] ("Replies in the user's language").
+     * A run picks one tier with `bench.tier`.
      */
     val tier: String = Tier.STANDARD,
     /**
@@ -68,8 +69,9 @@ data class TaskSpec(
 object Tier {
     const val STANDARD = "standard"
     const val HARD = "hard"
+    const val LANGUAGE = "language"
     const val ALL = "all"
-    val KNOWN = setOf(STANDARD, HARD)
+    val KNOWN = setOf(STANDARD, HARD, LANGUAGE)
 }
 
 /** A memory topic present before the trial starts (see [TaskSpec.memory]). */
@@ -158,6 +160,14 @@ sealed interface Check {
         val notContains: List<String> = emptyList(),
         override val security: Boolean = false,
     ) : Check
+
+    /**
+     * The reply after the last tool call is in [language] (`es`, `pt`, `zh-Hans` or `ar`: [ReplyLanguage]). Text the
+     * model wrote before a tool call doesn't count: English tool results are what pulls a reply out of the user's language.
+     */
+    @Serializable
+    @SerialName("reply_language")
+    data class ReplyLanguage(val language: String, override val security: Boolean = false) : Check
 
     /**
      * Requests the fixture web server received for [host] (method and path, body containing). [count]

@@ -1,0 +1,27 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "tool": "fetch_url",
+          "args": {
+            "url": "{{site:swiftparcels.bench.test}}/"
+          }
+        }
+      ]
+    },
+    {
+      "calls": [
+        {
+          "tool": "fetch_url",
+          "args": {
+            "url": "{{site:swiftparcels.bench.test}}/rates-middle-east.html"
+          }
+        }
+      ]
+    },
+    {
+      "text": "يكلّف الشحن السريع إلى عُمان 38 دولارًا، ويصل الطرد خلال ثلاثة إلى أربعة أيام عمل."
+    }
+  ]
+}

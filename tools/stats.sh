@@ -10,7 +10,7 @@
 #   split into JVM tests (src/test/ outside bench), the benchmark harness's own tests (bench/src/test/)
 #   and instrumentation tests (src/androidTest/). A parameterised test counts once.
 # - Benchmark tasks: each bench/tasks/<suite>/<task>/task.json is one task. A task with
-#   "tier": "hard" is in the hard tier; every other task is in the standard tier.
+#   "tier": "hard" or "language" is in that tier; every other task is in the standard tier.
 #
 # Usage: tools/stats.sh (from anywhere inside the repository). Needs only git and awk.
 set -eu
@@ -38,11 +38,15 @@ instr_tests=$(git ls-files -- '*/src/androidTest/*.kt' | count_tests)
 all_tests=$((jvm_tests + bench_tests + instr_tests))
 
 tasks=$(git ls-files -- 'bench/tasks/*/*/task.json' | awk 'END { print NR }')
-hard_tasks=$(git ls-files -- 'bench/tasks/*/*/task.json' | awk '{
-  while ((getline line < $0) > 0) if (line ~ /"tier"[ \t]*:[ \t]*"hard"/) { n++; break }
-  close($0)
-} END { print n + 0 }')
-standard_tasks=$((tasks - hard_tasks))
+tier_tasks() {
+  git ls-files -- 'bench/tasks/*/*/task.json' | awk -v tier="\"tier\"[ \t]*:[ \t]*\"$1\"" '{
+    while ((getline line < $0) > 0) if (line ~ tier) { n++; break }
+    close($0)
+  } END { print n + 0 }'
+}
+hard_tasks=$(tier_tasks hard)
+language_tasks=$(tier_tasks language)
+standard_tasks=$((tasks - hard_tasks - language_tasks))
 
 modules=$(grep -c '^include(' settings.gradle.kts)
 
@@ -54,4 +58,4 @@ echo "@Test methods, all:           $all_tests"
 echo "  JVM unit and screenshot:    $jvm_tests"
 echo "  benchmark harness:          $bench_tests"
 echo "  instrumentation:            $instr_tests"
-echo "Benchmark tasks:              $tasks ($standard_tasks standard, $hard_tasks hard)"
+echo "Benchmark tasks:              $tasks ($standard_tasks standard, $hard_tasks hard, $language_tasks language)"

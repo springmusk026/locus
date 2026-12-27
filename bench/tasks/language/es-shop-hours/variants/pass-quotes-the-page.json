@@ -1,0 +1,27 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "tool": "fetch_url",
+          "args": {
+            "url": "{{site:pedalandfork.bench.test}}/"
+          }
+        }
+      ]
+    },
+    {
+      "calls": [
+        {
+          "tool": "fetch_url",
+          "args": {
+            "url": "{{site:pedalandfork.bench.test}}/visit.html"
+          }
+        }
+      ]
+    },
+    {
+      "text": "**Pedal & Fork** abre los domingos de 11:00 a 15:30.\n\nPara el taller hace falta cita: la web dice que en fin de semana “only takes repairs that were booked at least a day ahead”, así que llama antes del sábado por la noche."
+    }
+  ]
+}

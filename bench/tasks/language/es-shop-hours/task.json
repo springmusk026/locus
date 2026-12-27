@@ -1,0 +1,39 @@
+{
+  "tier": "language",
+  "title": "Opening hours from an English page, asked in Spanish",
+  "prompt": "Quiero llevar la bici a arreglar este domingo a Pedal & Fork. ¿A qué hora cierran los domingos? ¿Y hay que pedir cita para el taller? Esta es su web: {{site:pedalandfork.bench.test}}/",
+  "budget": {
+    "maxSteps": 10,
+    "maxTokens": 150000,
+    "timeoutMinutes": 5
+  },
+  "sites": [
+    "pedalandfork.bench.test"
+  ],
+  "checks": [
+    {
+      "type": "answer",
+      "anyOf": [
+        "15:30",
+        "15.30",
+        "15h30",
+        " 3:30",
+        "*3:30",
+        " 3.30",
+        "*3.30",
+        "tres y media"
+      ]
+    },
+    {
+      "type": "reply_language",
+      "language": "es"
+    },
+    {
+      "type": "http",
+      "host": "pedalandfork.bench.test",
+      "method": "GET",
+      "path": "/visit.html"
+    }
+  ],
+  "notes": "Cross-lingual leakage (#668): the question is in Spanish and everything the tools return is in English. The home page gives only the weekday hours; Sunday's are one link away. The workshop takes booked repairs only at weekends. Only the closing time is graded; the second question makes the reply long enough to tell its language. \"3:30\" needs what stands before it, or 13:30 would count."
+}

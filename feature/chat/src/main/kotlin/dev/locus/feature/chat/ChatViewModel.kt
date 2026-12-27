@@ -1,6 +1,7 @@
 package dev.locus.feature.chat
 
 import dev.locus.core.designsystem.UiText
+import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.TaskBudget
 
 import androidx.lifecycle.ViewModel
@@ -491,6 +492,10 @@ class ChatViewModel @AssistedInject constructor(
 
     /** Services to suggest stopping while the phone is critically hot (never stopped without the user). */
     val heatServices: StateFlow<List<String>> = linuxHeat?.suggestion ?: MutableStateFlow(emptyList())
+
+    /** This chat's on-device reply is under way but has shown nothing for a long time (docs/design/ondevice-silence.md). */
+    val modelSilent: StateFlow<Boolean> = onDevice.firstToken.silent.map { it?.chatId == conversationId }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     fun stopServicesForHeat() = linuxHeat?.stopAll()
 
@@ -1597,10 +1602,17 @@ class ChatViewModel @AssistedInject constructor(
 
     fun resume() = runner.resume(conversationId)
 
-    /** Uses [model] of [providerId] for this chat; null means that provider's default. */
+    /**
+     * Uses [model] of [providerId] for this chat; null means that provider's default. While an on-device reply is
+     * silent ([modelSilent]), picking any model but the one serving it stops it: the run keeps the model it started with.
+     * The chat's saved model says nothing about that: it may have been changed since, or a plan runs on another one.
+     */
     fun setModel(providerId: String, model: String?) = viewModelScope.launch {
         val provider = settings.current().providers.firstOrNull { it.id == providerId } ?: return@launch
         conversations.setModel(conversationId, providerId, provider.overrideFor(model))
+        val silent = onDevice.firstToken.silent.value?.takeIf { it.chatId == conversationId } ?: return@launch
+        val serving = provider.format == ApiFormat.ON_DEVICE && provider.effectiveModel(model) == silent.modelId
+        if (!serving) stop()
     }
 
     /** The model sheet opened: list every provider's models (shared, cached) and the catalogue if on. */

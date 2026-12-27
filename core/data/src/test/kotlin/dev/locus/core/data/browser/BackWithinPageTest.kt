@@ -22,6 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.ConscryptMode
 import org.robolectric.annotation.Implements
 import org.robolectric.annotation.RealObject
 import org.robolectric.shadows.ShadowWebView
@@ -36,6 +37,7 @@ import kotlin.test.assertTrue
  * and [AgentBrowser.back] must end with that instead of waiting out its limit. (Core:browser has no Robolectric.)
  */
 @RunWith(RobolectricTestRunner::class)
+@ConscryptMode(ConscryptMode.Mode.OFF)
 @Config(sdk = [36], application = Application::class, shadows = [BackWithinPageTest.WithinPage::class])
 class BackWithinPageTest {
     @get:Rule val tmp = TemporaryFolder()

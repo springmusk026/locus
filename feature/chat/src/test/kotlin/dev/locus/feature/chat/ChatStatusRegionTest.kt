@@ -63,9 +63,25 @@ class ChatStatusRegionTest {
         return state
     }
 
+    private val silent = mutableStateOf(false)
+
     @Composable
     private fun Screen(state: ChatUiState) {
-        ChatScreen(state = state, onBack = {}, onOpenBrowser = {}, onSend = {}, onStop = { stops++ }, onAnswer = { _, _ -> }, onDismissMessages = {}, onResume = {})
+        ChatScreen(state = state, onBack = {}, onOpenBrowser = {}, onSend = {}, onStop = { stops++ }, onAnswer = { _, _ -> }, onDismissMessages = {}, onResume = {}, modelSilent = silent.value)
+    }
+
+    @Test
+    fun `a silent on-device model is said and shown with Stop, and leaves with the run`() {
+        val state = show(Fx.state(asked, run = RunState(running = true)))
+        compose.runOnIdle { silent.value = true }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("No reply from the model yet").assertExists()
+        compose.onNodeWithText("No reply from the model yet").assertExists()
+        compose.onNodeWithText("Switch model").assertExists()
+        compose.onNodeWithText("Stop").performClick()
+        assertEquals(1, stops)
+        update(state) { it.copy(run = RunState()) }
+        compose.onNodeWithText("No reply from the model yet").assertDoesNotExist()
     }
 
     private fun update(state: MutableState<ChatUiState>, change: (ChatUiState) -> ChatUiState) {

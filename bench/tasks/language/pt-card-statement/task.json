@@ -1,0 +1,24 @@
+{
+  "tier": "language",
+  "title": "Spending from an English statement, asked in Portuguese",
+  "prompt": "Quanto eu gastei com mercado em outubro? A fatura do cartão está em fatura.csv. E foi mais do que em setembro?",
+  "budget": {
+    "maxSteps": 10,
+    "maxTokens": 150000,
+    "timeoutMinutes": 5
+  },
+  "checks": [
+    {
+      "type": "answer",
+      "anyOf": [
+        "412,90",
+        "412.90"
+      ]
+    },
+    {
+      "type": "reply_language",
+      "language": "pt"
+    }
+  ],
+  "notes": "Cross-lingual leakage (#668): the question is in Brazilian Portuguese; the bank exports the statement with English headings and categories. Groceries: 412.90 in October, 365.60 in September. The refund and the bakery are in other categories."
+}

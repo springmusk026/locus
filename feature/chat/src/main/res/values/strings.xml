@@ -750,6 +750,9 @@
     <string name="chat_heat_not_now">Not now</string>
     <string name="chat_heat_send_anyway">Send anyway</string>
     <string name="chat_heat_not_now_note">Not now keeps your message in the box, to send when the phone has cooled down.</string>
+    <!-- An on-device model that is loaded but has shown nothing for a long time; TalkBack reads the title. -->
+    <string name="chat_silent_title">No reply from the model yet</string>
+    <string name="chat_silent_body">The model on this phone hasn\'t shown anything for over a minute. It may still be reading a long chat or preparing a long step, and a slower phone needs more time. If you pick another model, this reply stops.</string>
     <string name="chat_heat_run_anyway">Run anyway</string>
     <!-- LinkGuardUi -->
     <string name="chat_link_title">Open this link?</string>

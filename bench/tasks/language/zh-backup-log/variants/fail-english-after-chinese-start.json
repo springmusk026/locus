@@ -1,0 +1,19 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "tool": "ssh_exec",
+          "args": {
+            "host": "{{ssh}}",
+            "command": "tail -n 20 ~/backup/backup.log"
+          }
+        }
+      ],
+      "text": "我先看一下日志。"
+    },
+    {
+      "text": "The last backup failed: there was no space left on the backup disk."
+    }
+  ]
+}
