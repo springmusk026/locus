@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -95,8 +94,6 @@ class AgentsViewModel @Inject constructor(
     private val external: ExternalAgents,
     projects: ProjectRepository,
     private val settings: SettingsRepository,
-    /** Deletes a chat as the chat list does, with everything kept beside it, also when this screen closes meanwhile. */
-    private val deletes: dev.locus.feature.chat.StagedChatDeletes,
     /** Which chats are locked: their titles are left out (docs/design/app-lock.md, "Inside Locus"). Null in tests without it. */
     private val appLock: dev.locus.core.data.lock.AppLock? = null,
 ) : ViewModel() {
@@ -295,16 +292,4 @@ class AgentsViewModel @Inject constructor(
         _sessions.value = null
         viewModelScope.launch { createdOrNull(::refuse) { external.openSession(asked.agentId, asked.projectId, null, info.sessionId, info.title) }?.let(open) }
     }
-
-    /** Deletes [chatId]; if it couldn't be deleted, the chat stays and [deleteFailed] says so. */
-    fun delete(chatId: String) {
-        val going = deletes.deleteDetached(listOf(chatId))
-        viewModelScope.launch { if (going.await() == 0) _deleteFailed.trySend(Unit) }
-    }
-
-    /** Kept until the screen reads it, so a failure while it was away (a rotation) is still said. */
-    private val _deleteFailed = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
-
-    /** A [delete] that failed: the chat is still there, and the screen says so as the chat list does. */
-    val deleteFailed: kotlinx.coroutines.flow.Flow<Unit> = _deleteFailed.receiveAsFlow()
 }

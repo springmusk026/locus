@@ -152,7 +152,7 @@ fun ExternalChatRoute(
 
 /**
  * Says [message] for each of [failures], also one from while the screen was away: the chat list's when a chat couldn't be
- * deleted ([ExternalChatViewModel.deleteFailed], [AgentsViewModel.deleteFailed]), unless given another.
+ * deleted ([ExternalChatViewModel.deleteFailed]), unless given another.
  */
 @Composable
 internal fun FailedMessage(
