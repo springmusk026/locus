@@ -30,9 +30,9 @@ internal data class VoiceEngine(val label: String, val onDevice: Boolean, val no
  * one; otherwise the system recognizer, asked to stay offline ([RecognizerIntent.EXTRA_PREFER_OFFLINE])
  * and, if it can't, allowed to use its service; in [language], when one of them has it ([EarsRoute]). Must be used
  * on the main thread, as SpeechRecognizer requires. No audio is kept: the recognizer gets the microphone, Locus gets
- * only text.
+ * only text, which goes to [listener].
  */
-internal class SystemEars(private val context: Context, private val words: VoiceWords, private val session: () -> VoiceSession?) : VoiceEars {
+internal class SystemEars(private val context: Context, private val words: VoiceWords, private val listener: () -> EarsListener?) : VoiceEars {
 
     private var recognizer: SpeechRecognizer? = null
     private var onDevice = false
@@ -68,7 +68,7 @@ internal class SystemEars(private val context: Context, private val words: Voice
     private fun start() {
         if (recognizer != null && onDevice != route.onDevice) destroy()
         val r = recognizer ?: create() ?: run {
-            session()?.hearFailed(HearError.Failed(words.noRecognizer, VoiceFix.SPEECH_SETTINGS))
+            listener()?.hearFailed(HearError.Failed(words.noRecognizer, VoiceFix.SPEECH_SETTINGS))
             return
         }
         // One session at a time: a new one replaces any still open.
@@ -86,7 +86,7 @@ internal class SystemEars(private val context: Context, private val words: Voice
         if (!onDevice && route.preferOffline) intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         runCatching { r.startListening(intent) }.onFailure {
             active = false
-            session()?.hearFailed(HearError.Failed(words.couldNotStart))
+            listener()?.hearFailed(HearError.Failed(words.couldNotStart))
         }
     }
 
@@ -113,7 +113,7 @@ internal class SystemEars(private val context: Context, private val words: Voice
             else null
         }.getOrNull() ?: return null
         onDevice = useOnDevice
-        r.setRecognitionListener(listener)
+        r.setRecognitionListener(callbacks)
         recognizer = r
         _engine.value = describe()
         return r
@@ -147,13 +147,13 @@ internal class SystemEars(private val context: Context, private val words: Voice
         pkg?.let { pm.getApplicationLabel(pm.getApplicationInfo(it, 0)).toString() }
     }.getOrNull()
 
-    private val listener = object : RecognitionListener {
+    private val callbacks = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {
             ready = true
         }
 
         override fun onBeginningOfSpeech() {
-            if (active) session()?.heardSpeech()
+            if (active) listener()?.heardSpeech()
         }
 
         override fun onBufferReceived(buffer: ByteArray?) = Unit
@@ -162,29 +162,29 @@ internal class SystemEars(private val context: Context, private val words: Voice
 
         override fun onRmsChanged(rmsdB: Float) {
             // Roughly -2 dB (quiet) to 10 dB (speech) on common recognizers; there's no guarantee it's called at all.
-            if (active) session()?.heardLevel(((rmsdB + 2f) / 12f).coerceIn(0f, 1f))
+            if (active) listener()?.heardLevel(((rmsdB + 2f) / 12f).coerceIn(0f, 1f))
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
             if (!active || stale) return
-            first(partialResults)?.let { session()?.heardPartial(it) }
+            first(partialResults)?.let { listener()?.heardPartial(it) }
         }
 
         override fun onResults(results: Bundle?) {
             if (!active || stale) return
             active = false
-            session()?.heard(first(results).orEmpty())
+            listener()?.heard(first(results).orEmpty())
         }
 
         override fun onSegmentResults(segmentResults: Bundle) {
             if (!active || stale) return
-            first(segmentResults)?.let { session()?.heardSegment(it) }
+            first(segmentResults)?.let { listener()?.heardSegment(it) }
         }
 
         override fun onEndOfSegmentedSession() {
             if (!active || stale) return
             active = false
-            session()?.heardEnd()
+            listener()?.heardEnd()
         }
 
         override fun onError(error: Int) {
@@ -196,7 +196,7 @@ internal class SystemEars(private val context: Context, private val words: Voice
                 start()
                 return
             }
-            session()?.hearFailed(hearError(error, words))
+            listener()?.hearFailed(hearError(error, words))
         }
     }
 

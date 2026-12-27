@@ -27,15 +27,20 @@ internal data class ComposerFlags(
     /** Send asks a side question ([composerAsking]). */
     val asking: Boolean,
     val canSend: Boolean,
-    /** Android's speech recognizer is there, for the mic. */
+    /** The phone can turn speech into text, for the mic. */
     val canListen: Boolean,
     /** Send from the keyboard's action key (home). */
     val imeSend: Boolean,
     /** Send is held until the files being copied in are attached, so they go with the message and not with the next. */
     val waitsForFiles: Boolean = false,
+    /** Dictation is on: the mic stops it. */
+    val listening: Boolean = false,
 ) {
     /** The + sheet, model, thinking, tools and mode controls: off while the agent works. */
     val controlsEnabled: Boolean get() = enabled && !running
+
+    /** The box holds something, so Send has the mic's place: the mic stands beside it, to add to what's there. The strip has Stop while it listens. */
+    val micBesideSend: Boolean get() = canSend && canListen && !running && !listening
 }
 
 /**
@@ -43,9 +48,9 @@ internal data class ComposerFlags(
  * message, so Send waits for them; with nothing else in the box, Stop keeps its place while the agent is [busy].
  * Never "running": the box's placeholder would say Locus takes messages mid-task, which an external agent doesn't.
  */
-internal fun agentComposerFlags(enabled: Boolean, busy: Boolean, filled: Boolean, importing: Boolean, canListen: Boolean) = ComposerFlags(
+internal fun agentComposerFlags(enabled: Boolean, busy: Boolean, filled: Boolean, importing: Boolean, canListen: Boolean, listening: Boolean = false) = ComposerFlags(
     enabled, running = false, answering = false, aside = false, asking = false,
-    canSend = enabled && filled && !importing, canListen = canListen, imeSend = false, waitsForFiles = importing && (filled || !busy),
+    canSend = enabled && filled && !importing, canListen = canListen, imeSend = false, waitsForFiles = importing && (filled || !busy), listening = listening,
 )
 
 /** A side question: the Aside switch is on, or the text is the `/btw` command; never where there are none ([hasAside] false). */

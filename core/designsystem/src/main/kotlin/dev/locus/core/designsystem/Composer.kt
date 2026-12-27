@@ -47,6 +47,9 @@ object ComposerSizes {
      */
     val suggestions = 320.dp
 
+    /** The tallest the words being dictated get over the text box: about four lines, then their end stays in view. */
+    val dictation = 96.dp
+
     /** A picked photo's thumbnail in the attachment strip. */
     val thumbnail = 40.dp
 

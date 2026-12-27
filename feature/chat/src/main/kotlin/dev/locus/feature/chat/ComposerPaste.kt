@@ -41,19 +41,32 @@ import kotlinx.coroutines.flow.update
 internal class ComposerTextSync {
     private val echoes = ArrayDeque<String>()
 
+    /** What the box and the caller last agreed on, or the box last reported. */
+    private var last: String? = null
+
     /** The box now holds [now] while the caller has [caller]: true when the caller should be told. */
     fun typed(now: String, caller: String): Boolean {
-        if (now == caller) return false
+        val told = now == caller || (now == last && now in echoes)
+        if (told) last = now else report(now)
+        return !told
+    }
+
+    /** The caller is being told [now], by [typed] or by whoever put it in the box (dictation). */
+    fun report(now: String) {
+        last = now
         echoes.addLast(now)
         while (echoes.size > MAX_ECHOES) echoes.removeFirst()
-        return true
     }
+
+    /** The caller's text is [now], set from outside, and the box hasn't taken it yet. */
+    fun waiting(now: String, box: String): Boolean = last != null && now != last && now != box && now !in echoes
 
     /** The caller's text is [text] while the box holds [box]: true when it was set from outside and the box should take it. */
     fun external(text: String, box: String): Boolean {
         val at = if (text == box) -1 else echoes.indexOf(text)
         // An echo of what was typed: it and everything reported before it are settled.
         if (at >= 0) repeat(at + 1) { echoes.removeFirst() } else echoes.clear()
+        if (at < 0) last = text
         return text != box && at < 0
     }
 
@@ -65,9 +78,8 @@ internal class ComposerTextSync {
 
 /** The composer's text box state, kept in step with [text] both ways ([ComposerTextSync]). */
 @Composable
-internal fun rememberComposerTextState(text: String, onTextChange: (String) -> Unit): TextFieldState {
+internal fun rememberComposerTextState(text: String, sync: ComposerTextSync = remember { ComposerTextSync() }, onTextChange: (String) -> Unit): TextFieldState {
     val state = androidx.compose.foundation.text.input.rememberTextFieldState(text)
-    val sync = remember { ComposerTextSync() }
     val caller by rememberUpdatedState(text)
     val change by rememberUpdatedState(onTextChange)
     LaunchedEffect(state) {

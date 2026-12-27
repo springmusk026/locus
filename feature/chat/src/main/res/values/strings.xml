@@ -801,6 +801,12 @@
     <string name="chat_composer_tools_all">All on</string>
     <string name="chat_composer_stop">Stop</string>
     <string name="chat_composer_speak">Speak</string>
+    <string name="chat_dictation_stop">Stop dictation</string>
+    <string name="chat_dictation_hint">Speak. Your words go in the box, and pauses are fine.</string>
+    <string name="chat_dictation_finishing">Getting your last words…</string>
+    <string name="chat_dictation_interrupted">Dictation stopped because another app needs the sound or the microphone. What you said is kept.</string>
+    <string name="chat_dictation_needs_mic">Dictation needs the microphone. Locus listens only while it shows “Microphone on”, and keeps no audio.</string>
+    <string name="chat_dictation_phone_screen">Use the phone\'s dictation</string>
     <string name="chat_composer_voice_mode">Voice mode</string>
     <string name="chat_composer_send_aside">Ask side question: answered apart, not added to the chat</string>
     <string name="chat_composer_send_tell">Tell Locus: read after the current step, without stopping the task</string>

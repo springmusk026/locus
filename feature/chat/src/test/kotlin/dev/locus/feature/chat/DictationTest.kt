@@ -26,7 +26,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 
-/** The mic in the message box: which language it asks the recognizer for, and a recognizer that fails because of it. */
+/** The phone's own dictation screen: which language it is asked for, and one that fails because of it. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "es")
 class DictationTest {
@@ -67,7 +67,7 @@ class DictationTest {
         var start = {}
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
             it.setContent {
-                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry) { start = rememberDictation("", inAppLanguage, onText) }
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry) { start = rememberSpeechScreen(inAppLanguage, onText) }
             }
         }
         compose.waitForIdle()

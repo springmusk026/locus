@@ -11,6 +11,7 @@ Code:
 - `feature/chat/.../voice/VoiceApprovals.kt` and `VoiceApprovalFlow.kt`: which approvals voice may answer, what is said, and how answers are parsed.
 - `feature/chat/.../voice/AndroidVoice.kt`: the Android adapters `SystemEars` (SpeechRecognizer), `SystemMouth` (TextToSpeech) and `VoiceFocus` (audio focus); `EarsRoute.kt`: which recognizer is asked, for which language, and what is tried next; `EchoText.kt` and `VoiceAway.kt`: comparing with its own voice, and leaving during a call.
 - `feature/chat/.../voice/SpeechWatchdog.kt`: notices a speech engine that died in the middle of a text; also used by `ReadAloud`.
+- `feature/chat/.../Dictation.kt`, `ComposerDictation.kt` and `DictationStrip.kt`: [dictation in the message box](#dictation-in-the-message-box), on the same `SystemEars` (its words go to an `EarsListener`); `voice/MicTurn.kt`: who has the microphone.
 - `feature/chat/.../voice/VoiceModeScreen.kt`: the full-screen UI, the microphone permission, and `voiceView` (chat state to loop input).
 - `SpeechText.forVoice` (feature/chat): the reply as voice mode says it.
 - `ApprovalFlag` and `ApprovalRequest.flags` (core/agent `AgentLoop.kt`): why a call asks, set where approvals are made.
@@ -60,7 +61,7 @@ Locus: TTS and the focus request use `USAGE_ASSISTANT` on every version. On Andr
 - [Foreground service types](https://developer.android.com/develop/background-work/services/fgs/service-types): `microphone` needs `FOREGROUND_SERVICE_MICROPHONE` and the `RECORD_AUDIO` runtime permission. "The RECORD_AUDIO runtime permission is subject to while-in-use restrictions. For this reason, you cannot create a microphone foreground service while your app is in the background".
 - [While-in-use restrictions](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start) (Android 14+): "if your foreground service needs a while-in-use permission, you must call Context.startForegroundService() or Context.bindService() while your app has a visible activity". The exemptions include a service started by "an app which provides the VoiceInteractionService".
 
-Locus: v1 adds **no microphone foreground service**. It listens only while the voice screen is in front. Leaving it (ON_STOP) pauses voice mode and the microphone, and a tap goes on. The agent keeps running in the existing `specialUse` AgentService as usual. `RECORD_AUDIO` is declared in feature/chat's manifest and asked for the first time voice mode opens, with an explanation and an App info link if it was refused. Dictation in the composer still uses the system recognizer's own activity, which needs no permission. Hands-free listening with the screen off would need a `microphone` service started from the visible screen. That waits for the assistant role, whose `VoiceInteractionService` is the documented exemption.
+Locus: v1 adds **no microphone foreground service**. It listens only while the voice screen is in front. Leaving it (ON_STOP) pauses voice mode and the microphone, and a tap goes on. The agent keeps running in the existing `specialUse` AgentService as usual. `RECORD_AUDIO` is declared in feature/chat's manifest and asked for the first time voice mode opens, with an explanation and an App info link if it was refused. Dictation in the message box listens the same way, only while its composer is on screen and Locus is in front ([below](#dictation-in-the-message-box)). Hands-free listening with the screen off would need a `microphone` service started from the visible screen. That waits for the assistant role, whose `VoiceInteractionService` is the documented exemption.
 
 ### Barge-in
 
@@ -86,7 +87,7 @@ Read 2026-12-26: [`RecognizerIntent.EXTRA_LANGUAGE`](https://developer.android.c
 
 By default Locus names no language, and the recognizer listens in its own. Many people read an app in one language and speak another, so taking Locus's language for theirs would break voice for them. Settings → Voice → **Language to listen for** → *The same as Locus* names it, for voice mode and dictation. It is named with a region: the phone's own for that language ("es-MX") or else the likely one (`recognizerLanguage`).
 
-When the language can't be recognized, `EarsRoute` goes on: the on-device recognizer, the system's kept offline, the system's (these two only on a phone that has one), each with the language, then the same three without it, where voice mode is as if no language had been chosen. The engine line then says that it listens in its own language. Before Android 12 there is no language error, so a recognizer that fails before it starts is asked again without the language. A network error doesn't give the language up. Dictation opens the recognizer's own screen, which can only say that it failed: Locus opens it once more without the language and leaves it out until the chat is reopened.
+When the language can't be recognized, `EarsRoute` goes on: the on-device recognizer, the system's kept offline, the system's (these two only on a phone that has one), each with the language, then the same three without it, where voice mode is as if no language had been chosen. The engine line then says that it listens in its own language. Before Android 12 there is no language error, so a recognizer that fails before it starts is asked again without the language. A network error doesn't give the language up. Dictation in the message box goes through the same steps. Where it falls back to the phone's own dictation screen, that can only say that it failed: Locus opens it once more without the language and leaves it out until the chat is reopened.
 
 The recognizer's language changes nothing about what counts as an approval: the answer words, the confirm step and the word rule over prompts stay the same.
 
@@ -124,6 +125,32 @@ So Locus asks for both with a message, because a recognizer that listens keeps t
 ### The screen stays on
 
 Voice mode listens only while it is visible, so the screen going off ended the conversation. `KeepScreenOn` uses Compose's [`Modifier.keepScreenOn`](https://developer.android.com/develop/background-work/background-tasks/awake/screen-on) (read 2026-12-23), which "keeps the screen on only while your app's window is visible" and needs no permission. It is there while voice mode listens or talks, and for up to 10 minutes while the agent only works. It is gone when voice mode waits for a tap, is paused, failed or ended, and the phone's own timeout applies again. In a pocket nothing is said, so the microphone and then the screen go off after 30 s. Reading aloud with the phone locked is #839.
+
+## Dictation in the message box
+
+Status: built 2026-12-27 (#977), tested with Robolectric's recognizer; *not tried on a phone*. The mic in the box of a Locus chat, of home and of a coding agent's chat listens in place. It used to open the phone's own dictation screen (`ACTION_RECOGNIZE_SPEECH`), which ends at the first pause.
+
+### What Android says (read 2026-12-27)
+
+- [`SpeechRecognizer.stopListening`](https://developer.android.com/reference/android/speech/SpeechRecognizer#stopListening()): "Speech captured so far will be recognized as if the user had stopped speaking at this point", and a client must wait for the results or an error before it starts again. So Stop waits for the last words (2 s at most).
+- [`onResults`](https://developer.android.com/reference/android/speech/RecognitionListener#onResults(android.os.Bundle)) has "the results for the full speech since `onReadyForSpeech`"; `onSegmentResults` has one part of a segmented session, "any number of times" until `onEndOfSegmentedSession`. [`EXTRA_SEGMENTED_SESSION`](https://developer.android.com/reference/android/speech/RecognizerIntent#EXTRA_SEGMENTED_SESSION) (Android 13) "may have no effect", so dictation works with or without it, as voice mode does.
+- [Sharing audio input](https://developer.android.com/media/platform/sharing-audio-input): since Android 10 an app that loses the microphone "continues to run, but receives silence", with no error. The app that records can ask whether it is silenced, but here that is the recognizer, not Locus. "Two ordinary apps can never capture audio at the same time", the one "with a UI on top receives audio", and "the call always receives audio" while `AudioManager.getMode()` is `MODE_IN_CALL` or `MODE_IN_COMMUNICATION`.
+- The reference marks `createOnDeviceSpeechRecognizer` and `isOnDeviceRecognitionAvailable` as deprecated in a coming version, in favour of `EXTRA_PREFER_OFFLINE`. They work in every released one. Voice mode uses the same path, so both change together.
+
+### How it works
+
+- **A tap on the mic** listens. A strip over the box shows "Microphone on", Stop and the words being said. The words are not in the box yet, because they can still change, so typing never meets them.
+- **Each final part goes into the box at once, at the cursor**, with the spaces it needs. Nothing selected is replaced. The box saves its draft as with typing, so a closed app loses at most the words still in the strip; leaving the chat puts those in the draft too. A message given back to the box meanwhile stays, and the words go after it.
+- **A pause only ends a part.** `Dictation` starts the next session, or goes on in a segmented one. Words shown and then given up on are kept. A recognizer that repeats its earlier parts adds only what is new: one whose first partial after a part already has all of them. Words the user says twice grow up to that instead, and stay. The result of a whole session (`onResults`) is taken as Android documents it, with everything since the session began.
+- **Stop** waits for the last words; a second tap doesn't. **Send** puts the words being said in the box and sends the message with them. What the recognizer still says after that is dropped.
+- **It stops, with the words kept**, when Locus is left, another app is in front (split screen), another app takes the audio focus, a call goes on, voice mode opens, a reply is read aloud or another text comes into the box (Edit on a message, or the end of an edit; the words go into the text they were said for) (`MicTurn`), after 60 s without a word, and after 30 minutes. When it stops by itself the strip says why and the phone vibrates. A rotation listens on, unless Stop was tapped. It never starts by itself when the user comes back.
+- **Another app that records without audio focus and without coming to the front can't be noticed**: the recognizer hears silence, and the 60 s end it.
+- **The microphone is asked for at the first tap.** Refused, the strip says what it is for, with Allow microphone (Android's question, or Locus's settings once Android asks no more) and the phone's own dictation, which needs no permission.
+- **The phone's own dictation screen** also stays for a phone with no recognizer that works in place: it opens instead, and from then on until the chat is reopened.
+- **With text in the box the mic stands beside Send**, to go on dictating; not while a task runs in a Locus chat, where the row is full.
+- **TalkBack** reads "Stop dictation" and "Microphone on" on the mic. The words being said aren't announced, as the recognizer would hear them.
+
+Left for later: the mic on question cards, and choosing the recognizer (#984).
 
 ## Approvals by voice
 

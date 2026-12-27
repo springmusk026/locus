@@ -956,6 +956,12 @@
     <string name="chat_composer_tools_all">كلها مفعّلة</string>
     <string name="chat_composer_stop">إيقاف</string>
     <string name="chat_composer_speak">التحدث</string>
+    <string name="chat_dictation_stop">إيقاف الإملاء</string>
+    <string name="chat_dictation_hint">يمكنك التحدث الآن. تُكتب كلماتك في المربع، ولا بأس بالتوقف قليلًا.</string>
+    <string name="chat_dictation_finishing">جارٍ التقاط كلماتك الأخيرة…</string>
+    <string name="chat_dictation_interrupted">توقف الإملاء لأن تطبيقًا آخر يحتاج إلى الصوت أو الميكروفون. تم الاحتفاظ بما قلته.</string>
+    <string name="chat_dictation_needs_mic">يحتاج الإملاء إلى الميكروفون. لا يستمع Locus إلا ما دام يعرض «الميكروفون مفعّل»، ولا يحتفظ بأي صوت.</string>
+    <string name="chat_dictation_phone_screen">استخدام الإملاء في الهاتف</string>
     <string name="chat_composer_voice_mode">الوضع الصوتي</string>
     <string name="chat_composer_send_aside">طرح سؤال جانبي: يُجاب عنه على حدة، ولا يُضاف إلى المحادثة</string>
     <string name="chat_composer_send_tell">إخبار Locus: يقرؤها بعد الخطوة الحالية، دون إيقاف المهمة</string>

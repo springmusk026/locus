@@ -8,6 +8,7 @@ import android.view.textclassifier.TextClassificationManager
 import android.view.textclassifier.TextLanguage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +33,7 @@ import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.model.VoiceSettings
+import dev.locus.feature.chat.voice.MicTurn
 import dev.locus.feature.chat.voice.SpeechWatchdog
 import dev.locus.feature.chat.voice.VoiceFocus
 import kotlinx.coroutines.CoroutineScope
@@ -82,6 +84,8 @@ internal class ReadAloud(
 
     fun start(key: String, markdown: String) {
         stop()
+        // Dictation would write down what is read.
+        MicTurn.giveWay()
         val id = ++session
         reading = key
         // From the start, so leaving the screen while the text is prepared stops it too.
@@ -234,6 +238,7 @@ internal fun rememberReadAloud(voice: VoiceSettings): ReadAloud {
     readAloud.rate = voice.rate
     DisposableEffect(readAloud) { onDispose { readAloud.shutdown() } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { readAloud.leftScreen() }
+    LaunchedEffect(readAloud) { MicTurn.dictating.collect { if (it) readAloud.stop() } }
     return readAloud
 }
 

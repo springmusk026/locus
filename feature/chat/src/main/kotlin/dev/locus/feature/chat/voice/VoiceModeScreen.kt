@@ -3,7 +3,6 @@ package dev.locus.feature.chat.voice
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -243,6 +242,8 @@ private fun VoiceLoop(
     val front = LocalAppInFront.current
     val unsent = rememberUnsent(session)
     DisposableEffect(parts) {
+        // Dictation in the box under it lets go of the recognizer first.
+        MicTurn.giveWay()
         session.onAgent(view)
         parts.mouth.rate = settings.rate
         parts.ears.language = listenIn
@@ -519,10 +520,7 @@ private fun FailureActions(fix: VoiceFix, onRetry: () -> Unit, onExit: () -> Uni
                 TextButton(onClick = onRetry) { Text(stringResource(R.string.chat_voice_try_again)) }
             }
             VoiceFix.SPEECH_SETTINGS -> {
-                Button(onClick = {
-                    runCatching { context.startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
-                        .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) } }
-                }) { Text(stringResource(R.string.chat_voice_speech_settings)) }
+                Button(onClick = { openSpeechSettings(context) }) { Text(stringResource(R.string.chat_voice_speech_settings)) }
                 TextButton(onClick = onRetry) { Text(stringResource(R.string.chat_voice_try_again)) }
             }
             VoiceFix.TTS_SETTINGS -> {
@@ -544,10 +542,6 @@ private fun FailureActions(fix: VoiceFix, onRetry: () -> Unit, onExit: () -> Uni
             }
         }
     }
-}
-
-private fun openAppSettings(context: android.content.Context) {
-    runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) }
 }
 
 /** The big circle: grows with the voice while listening, breathes while working or talking. Tap: talk, interrupt or finish. */
