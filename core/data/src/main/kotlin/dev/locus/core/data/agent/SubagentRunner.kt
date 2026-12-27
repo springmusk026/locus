@@ -183,6 +183,7 @@ class SubagentRunner @Inject constructor(
         conversations.append(task)
         val prefix = if (request.fork) forkPrefix(request) else emptyList()
         val price = directory.price(provider)
+        val priceOf = pricesAt(provider)
         return PreparedChild(
             conversation = child,
             history = prefix + task,
@@ -199,6 +200,7 @@ class SubagentRunner @Inject constructor(
             forkPrefix = prefix,
             compaction = compactionSetup(provider, current, price, modelWindow = directory.compactionWindow(provider, current)),
             price = price,
+            priceOf = priceOf,
             spill = tools.outputSpill,
             coldClearing = current.clearColdToolResults,
             note = retired?.let { (model, status) -> retiredHelperNote(model, status, provider.model) },
@@ -252,9 +254,11 @@ class SubagentRunner @Inject constructor(
         val providerBaseUrl: String
         val compaction: dev.locus.core.agent.CompactionSetup?
         val price: dev.locus.core.model.ModelPrice?
+        val priceOf: (String) -> dev.locus.core.model.ModelPrice?
         if (previous != null) {
             compaction = previous.compaction
             price = previous.price
+            priceOf = previous.priceOf
             model = previous.model
             modelName = previous.modelName
             providerName = previous.providerName
@@ -267,6 +271,7 @@ class SubagentRunner @Inject constructor(
             providerName = provider.name
             providerBaseUrl = provider.baseUrl
             price = directory.price(provider)
+            priceOf = pricesAt(provider)
             compaction = compactionSetup(provider, current, price, modelWindow = directory.compactionWindow(provider, current))
         }
         // The follow-up becomes the new leaf of the helper's own chat: its transcript only grows. Marked
@@ -294,9 +299,16 @@ class SubagentRunner @Inject constructor(
             forkPrefix = prefix,
             compaction = compaction,
             price = price,
+            priceOf = priceOf,
             spill = tools.outputSpill,
             coldClearing = current.clearColdToolResults,
         )
+    }
+
+    /** The prices of [provider]'s models, as the catalogue lists them now. */
+    private suspend fun pricesAt(provider: dev.locus.core.model.ProviderConfig): (String) -> dev.locus.core.model.ModelPrice? {
+        val catalog = directory.index()
+        return { model -> catalog?.lookup(provider.baseUrl, provider.format, model)?.price }
     }
 
     /** What a saved helper's requests cost, each at its own model's price (unknown when its provider is gone). */
@@ -304,7 +316,7 @@ class SubagentRunner @Inject constructor(
         val current = settings.current()
         return requests.fold(dev.locus.core.agent.HelperSpend()) { spend, r ->
             val provider = current.provider(r.providerId)?.takeIf { it.id == r.providerId }
-            spend.plus(r.usage, provider?.let { p -> directory.price(p.copy(model = r.model ?: p.model)) })
+            spend.plus(dev.locus.core.model.RequestCost.of(r.usage, r.model) { m -> provider?.let { p -> directory.price(p.copy(model = m ?: p.model)) } })
         }
     }
 

@@ -152,7 +152,8 @@ internal class ChatHistoryRead(
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val id = args.str("id").orEmpty()
-        val chat = conversations.get(id) ?: throw ToolException("No chat with id “$id”. Use chat_history_search to find it.")
+        // A coding agent's chat isn't one of these: its title and text are the agent's (docs/design/taint.md, "Text from coding agents").
+        val chat = conversations.get(id)?.takeUnless { it.external } ?: throw ToolException("No chat with id “$id”. Use chat_history_search to find it.")
         val max = (args.int("max_chars") ?: 12_000).coerceIn(1_000, 60_000)
         val offset = args.int("offset")
         val withResults = args.bool("include_tool_results") == true

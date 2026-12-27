@@ -2,7 +2,6 @@ package dev.locus.core.llm
 
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.Message
-import dev.locus.core.model.ModelRouter
 import dev.locus.core.model.Part
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.RequestFields
@@ -481,11 +480,11 @@ class OpenAiChatModel(
         val finished: Boolean get() = finishReason != null
         private var usage: JsonObject? = null
 
-        /** The model that answered, when the chat asked a router (`openrouter/auto`) to choose one ([ModelRouter]). */
-        private var routedTo: String? = null
+        /** Who answered and on which tier: a router's choice, or another model than the one asked for. */
+        private val billing = ReplyBilling(config)
 
         fun handle(chunk: JsonObject): List<ChatEvent> {
-            ModelRouter.chosen(config.model, chunk.string("model"))?.let { routedTo = it }
+            billing.seen(chunk.string("model"), chunk.string("service_tier"))
             (chunk["usage"] as? JsonObject)?.let { usage = it }
             (chunk["error"] as? JsonObject)?.let { error ->
                 // OpenRouter sends errors that happen after the stream opened as a chunk with the HTTP code
@@ -577,13 +576,13 @@ class OpenAiChatModel(
                 },
                 format = ApiFormat.OPENAI_CHAT,
                 usage = billed(),
-                servedModel = routedTo,
+                servedModel = billing.servedModel,
                 rawPayload = rawPayload(calls.values.mapIndexedNotNull { i, call -> call.extra?.let { toolCalls[i].id to it } }),
             )
         }
 
         /** The last usage chunk's counts. Gemini's compatible endpoint reports no cache writes; Gemini 4's are estimated there (GeminiCacheWrites). */
-        private fun billed(): dev.locus.core.model.TokenUsage? = usage?.let { u -> cacheWrites.forCompatible(tokenUsage(u), u, config.baseUrl, config.model, sentAt) }
+        private fun billed(): dev.locus.core.model.TokenUsage? = usage?.let { u -> billing.mark(cacheWrites.forCompatible(tokenUsage(u), u, config.baseUrl, config.model, sentAt), u) }
 
         /**
          * The request's bill when it fails after a usage chunk came ([reportingBill], #858): an error chunk with or after
@@ -591,7 +590,7 @@ class OpenAiChatModel(
          * chunk" (API reference): without one, nothing is reported and the attempt is estimated. Some servers send running counts on every chunk: one
          * that came before the reply's finish_reason is partial.
          */
-        fun bill(): ChatEvent.UsageSoFar? = billed()?.let { ChatEvent.UsageSoFar(it, final = true, servedModel = routedTo, partial = !finished) }
+        fun bill(): ChatEvent.UsageSoFar? = billed()?.let { ChatEvent.UsageSoFar(it, final = true, servedModel = billing.servedModel, partial = !finished) }
 
         /** What the turn keeps for its next requests: the calls' `extra_content`, and reasoning to send back. Null for neither. */
         private fun rawPayload(extras: List<Pair<String, JsonObject>>): String? {

@@ -162,6 +162,8 @@ data class ExternalTranscript(
      * [ExternalKept.UNSAVED]: one ran that can't be attached to again.
      */
     val kept: Long = 0,
+    /** The mode the chat last showed (the agent's id for it), so a chat opened again doesn't start in a looser one ([ShownMode]). */
+    val mode: String? = null,
 ) {
     private fun key(prefix: String) = "$prefix${next}"
 
@@ -255,6 +257,9 @@ data class ExternalTranscript(
          */
         fun unwritten(text: String): Boolean =
             runCatching { JSON.decodeFromString(serializer(), text) }.map { t -> t.items.none { it is ExternalItem.User } }.getOrDefault(false)
+
+        /** The title notes of stored transcript [text]; null when it can't be read. */
+        fun titles(text: String): ExternalTitles? = runCatching { JSON.decodeFromString(serializer(), text) }.getOrNull()?.titles
     }
 }
 
@@ -270,7 +275,19 @@ data class ExternalTitles(
     val fromAgent: Boolean = false,
     /** The user's title as the agent last stored it (session/set_title), so it's sent once. */
     val sent: String? = null,
-)
+    /** What the user had called the chat, when the agent stored that as something else ([sent]). */
+    val typed: String? = null,
+) {
+    /**
+     * What a chat called [title] is called once it's Locus's again: nothing the agent wrote stays. The user's own spelling
+     * for the one the agent stored, [AgentTitles.NEW_CHAT] for one the agent gave, else [title].
+     */
+    fun givenBack(title: String): String = when {
+        title == sent && typed != null -> typed
+        fromAgent && title == auto -> AgentTitles.NEW_CHAT
+        else -> title
+    }
+}
 
 /** A full tool_call as a patch, so a repeated tool_call for a known id updates it. */
 internal fun AcpToolCall.asPatch() = AcpToolCallPatch(id, title.ifEmpty { null }, kind, status, content, locations, input)

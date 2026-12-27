@@ -8,9 +8,13 @@ package dev.locus.core.model
  *
  * OpenRouter's Jev Router has an id of its own, `typesafe/jev-router`, and "The response `model` field reports the
  * model that served the request" (https://openrouter.ai/docs/guides/routing/routers/jev-router, read 2026-12-25).
+ *
+ * An OpenRouter preset as the model (`@preset/email-copywriter`) names none either: the preset's settings do. After a
+ * model (`openai/gpt-4@preset/email-copywriter`) it only adds settings, and the model is the one before it
+ * (https://openrouter.ai/docs/guides/features/presets, read 2026-12-27).
  */
 object ModelRouter {
-    /** Whether [model] is a router's id alone. A label naming the provider too ("openrouter/auto (OpenRouter)") isn't one. */
+    /** Whether [model] is a router's id (or a bare preset's) alone. A label naming the provider too ("openrouter/auto (OpenRouter)") isn't one. */
     fun isRouter(model: String?): Boolean = model != null && ID.matches(model.trim())
 
     /**
@@ -20,7 +24,10 @@ object ModelRouter {
     fun chosen(requested: String, answered: String?): String? =
         answered?.trim()?.takeIf { isRouter(requested) && it.isNotEmpty() && !isRouter(it) }
 
-    private val ID = Regex("""openrouter/[^\s()]+|typesafe/jev-router""", RegexOption.IGNORE_CASE)
+    /** [model] without the preset named after it; a bare preset stays as it is. */
+    fun withoutPreset(model: String): String = model.substringBefore("@preset/").ifEmpty { model }
+
+    private val ID = Regex("""openrouter/[^\s()]+|@preset/[^\s()]+|typesafe/jev-router""", RegexOption.IGNORE_CASE)
 }
 
 /**
@@ -30,5 +37,11 @@ object ModelRouter {
  */
 val ReplyInfo.router: String? get() = fallbackFrom?.takeIf(ModelRouter::isRouter)
 
-/** The model the chat asked for when that differs only by a router's choice: the router itself, else [ReplyInfo.model]. */
-val ReplyInfo.askedModel: String? get() = router ?: model
+/**
+ * The model asked for when the provider answered with another one by itself. Like a router's, it's stored in
+ * [ReplyInfo.fallbackFrom] as the bare id, while a backup's label names the provider ([FallbackChain.label]).
+ */
+val ReplyInfo.switchedFrom: String? get() = fallbackFrom?.takeIf { !ModelRouter.isRouter(it) && !it.endsWith(")") }
+
+/** The model the chat asked for: a router, or the one the provider switched away from, else [ReplyInfo.model]. */
+val ReplyInfo.askedModel: String? get() = router ?: switchedFrom ?: model

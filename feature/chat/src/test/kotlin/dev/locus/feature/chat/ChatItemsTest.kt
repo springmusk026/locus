@@ -190,6 +190,12 @@ class ChatItemsTest {
         val routed = reply("openrouter/auto")
         assertEquals(dev.locus.core.designsystem.UiText.Res(R.string.chat_router_note, "Claude Sonnet 5.5"), fallbackNote(routed))
         assertEquals("openrouter/auto", replyModel(listOf(routed), "a")?.model)
+        // The provider switched models by itself: nothing says the asked one couldn't answer, except from Anthropic.
+        val switched = reply("anthropic/claude-opus-5.5").copy(format = dev.locus.core.model.ApiFormat.OPENAI_CHAT)
+        assertEquals("Answered by claude-sonnet-5.5 instead of claude-opus-5.5", fallbackNote(switched)?.asString(testResources))
+        assertEquals("anthropic/claude-opus-5.5", replyModel(listOf(switched), "a")?.model)
+        val declined = switched.copy(format = dev.locus.core.model.ApiFormat.ANTHROPIC_MESSAGES)
+        assertEquals(R.string.chat_fallback_note, (fallbackNote(declined) as dev.locus.core.designsystem.UiText.Res).id)
         // The router itself failed and a backup answered: that's still a backup's note.
         assertEquals(R.string.chat_fallback_note, (fallbackNote(reply("openrouter/auto (OpenRouter)")) as dev.locus.core.designsystem.UiText.Res).id)
         assertEquals(null, fallbackNote(reply(null)))

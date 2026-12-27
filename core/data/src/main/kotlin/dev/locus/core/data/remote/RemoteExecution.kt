@@ -98,6 +98,15 @@ class RemoteExecution @Inject constructor(
         return File.createTempFile(id, ".log", logs)
     }
 
+    /**
+     * Marks [tmpRoot] as in use again when it's been [MARK_AGAIN_MS]: clearing caches leaves what was touched in the last
+     * ten minutes, and a command can run for longer.
+     */
+    private fun keepInUse() {
+        val now = System.currentTimeMillis()
+        if (now - tmpRoot.lastModified() >= MARK_AGAIN_MS) tmpRoot.setLastModified(now)
+    }
+
     /** How often a running job is checked. Tests shorten it. */
     internal var pollMs = 1_000L
 
@@ -279,13 +288,11 @@ class RemoteExecution @Inject constructor(
                 else -> null
             }
             val shown = log.shown(scrubber::scrub)
-            val saved = if (shown.cut && saveFullOutputTo != null) {
-                // In /workspace, where Linux can leave a link at the name: replaced, never written through.
-                dev.locus.core.model.FileTrees.writeReplacing(workspace.base, saveFullOutputTo, log.spooled(scrubber::scrub))
-                saveFullOutputTo
-            } else {
-                null
-            }
+            // Null when the spool is gone (the cache was cleared meanwhile): the command still ran, and what's shown is in memory.
+            val whole = if (shown.cut && saveFullOutputTo != null) log.spooled(scrubber::scrub) else null
+            val saved = saveFullOutputTo?.takeIf { whole != null }
+            // In /workspace, where Linux can leave a link at the name: replaced, never written through.
+            if (saved != null && whole != null) dev.locus.core.model.FileTrees.writeReplacing(workspace.base, saved, whole)
             RemoteRun(
                 end.exitCode, shown.text, stillRunning = false, jobId = id, durationMs = duration,
                 syncNote = important(target, upReport, down, "The command ran") + upNote(upReport) + " " +
@@ -392,10 +399,12 @@ class RemoteExecution @Inject constructor(
     private suspend fun follow(target: RemoteTarget, id: String, deadline: Long, log: RemoteJobLog): RemoteJobs.Probe {
         var lastError: Exception? = null
         while (true) {
+            keepInUse()
             try {
                 return ssh.withClient(target.hostId) { client, host ->
                     val fs = sftp(client, host)
                     while (true) {
+                        keepInUse()
                         val p = probe(client, host, id)
                         log.pull(fs, logPath(p.home, id), deadline, ended = !p.running)
                         if (!p.running || System.currentTimeMillis() >= deadline) return@withClient p
@@ -715,6 +724,9 @@ class RemoteExecution @Inject constructor(
 
     companion object {
         private const val SERVICE_SETTLE_MS = 4_000L
+
+        /** How old [tmpRoot]'s time may get while a command is followed: well under what clearing caches takes for unused. */
+        private const val MARK_AGAIN_MS = 60_000L
         private const val LOG_WINDOW = 512 * 1024
         private const val STATE_NAME_CHARS = 24
 

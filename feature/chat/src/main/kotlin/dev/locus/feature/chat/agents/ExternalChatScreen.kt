@@ -128,7 +128,7 @@ fun ExternalChatRoute(
             actions = actions,
             initialText = remember(viewModel) { viewModel.savedDraft ?: draft.orEmpty() }, draft = rememberAgentDraft(viewModel),
             others = others,
-            attachNotice = attachNotice,
+            attachNotice = attachNotice, sendingFile = viewModel.sendingFile.collectAsStateWithLifecycle().value,
             files = files, fullTexts = viewModel.fullTexts.collectAsStateWithLifecycle().value,
             attachments = attachments,
             mentions = mentions,
@@ -152,7 +152,7 @@ fun ExternalChatRoute(
 
 /**
  * Says [message] for each of [failures], also one from while the screen was away: the chat list's when a chat couldn't be
- * deleted ([ExternalChatViewModel.deleteFailed], [AgentsViewModel.deleteFailed]), unless given another.
+ * deleted ([ExternalChatViewModel.deleteFailed]), unless given another.
  */
 @Composable
 internal fun FailedMessage(
@@ -219,6 +219,7 @@ private fun externalActions(
     onBack = onBack,
     onSend = viewModel::send,
     onStop = { viewModel.stop() },
+    onStopSending = { viewModel.stopSending() },
     onAnswer = { id, option -> viewModel.answer(id, option) },
     onMode = { viewModel.setMode(it) },
     onAuthenticate = { viewModel.authenticate(it) },
@@ -311,6 +312,8 @@ internal fun ExternalChatScreen(
     others: List<AgentRow> = emptyList(),
     /** Files that couldn't go to the agent, and why. */
     attachNotice: AttachNotice? = null,
+    /** The file being copied or uploaded for a message on its way, by name. */
+    sendingFile: String? = null,
     /** The reply being written; a lambda so only the live reply reads (and recomposes on) it. By default from [state]. */
     streamingText: () -> String = { state.streamingText },
     /** The terminals' live output; a lambda for the same reason. */
@@ -371,7 +374,7 @@ internal fun ExternalChatScreen(
                     // The agent's own `/context` wins: it can say more about its context than Locus can.
                     onContext = { ui.sheet = CONTEXT_SHEET }.takeIf { shown.commands.none { it.word.equals(CONTEXT_SHEET, ignoreCase = true) } },
                 )
-                val dock = DockParts(DockSheets(onSignIn = { ui.signInOpen = true }, onOutput = { ui.outputOpen = true }), text, setText, offer, attachNotice, edit)
+                val dock = DockParts(DockSheets(onSignIn = { ui.signInOpen = true }, onOutput = { ui.outputOpen = true }), text, setText, offer, attachNotice, edit, sendingFile)
                 ExternalDock(header, shown, actions, dock, follower, onJumpToLatest = { scope.launch { follower.resume() } }) {
                     val editing = edit.editing
                     if (editing != null) {
@@ -534,6 +537,8 @@ internal class DockParts(
     val attachNotice: AttachNotice? = null,
     /** The queued message being changed in the box, if any. */
     val edit: QueueEdit? = null,
+    /** The file on its way to the agent, by name ([SendingFileLine]). */
+    val sendingFile: String? = null,
 )
 
 /** A pending bubble's buttons: Edit takes it into the box; Remove and Send now end an edit of it first. */

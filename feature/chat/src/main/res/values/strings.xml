@@ -374,6 +374,9 @@
     <string name="chat_budget_used">Used %1$s</string>
     <string name="chat_budget_limits">Limits: %1$s</string>
     <string name="chat_budget_writes_estimated">Includes Gemini cache writes that Locus estimates from the prompt size, because Google doesn\'t report them.</string>
+    <string name="chat_budget_cost_rough">The cost is rough: a request ran on another service tier or on a model without a listed price.</string>
+    <string name="chat_budget_cost_charged">The cost is what OpenRouter says it charged.</string>
+    <string name="chat_budget_cost_part_charged">The cost includes what OpenRouter says it charged. The rest is an estimate.</string>
     <string name="chat_budget_tokens_estimated">About %1$s of these tokens are Locus\'s estimate, because the provider didn\'t report usage.</string>
     <string name="chat_budget_next_task">Changes below apply to the next task.</string>
     <string name="chat_budget_use_default">Use the default</string>
@@ -1075,6 +1078,9 @@
     <string name="chat_receipt_cost_unknown">Unknown: models.dev lists no price for these models</string>
     <string name="chat_receipt_cost_estimate">%1$s · estimate from models.dev prices</string>
     <string name="chat_receipt_cost_estimate_gemini">%1$s · estimate from models.dev prices, with Gemini cache writes estimated from the prompt size because Google doesn\'t report them</string>
+    <string name="chat_receipt_cost_rough">%1$s · rough, because a request ran on another service tier or on a model without a listed price</string>
+    <string name="chat_receipt_cost_charged">%1$s · charged by OpenRouter</string>
+    <string name="chat_receipt_cost_part_charged">%1$s · includes what OpenRouter charged</string>
     <string name="chat_receipt_files">Files</string>
     <plurals name="chat_receipt_files_changed">
         <item quantity="one">%1$d changed</item>
@@ -1497,6 +1503,7 @@
     <string name="chat_screen_live_plan">Writing the plan</string>
     <string name="chat_note_ran_anyway">You ran the blocked call anyway: %1$s</string>
     <string name="chat_fallback_note">Answered by %1$s · %2$s couldn\'t answer</string>
+    <string name="chat_served_note">Answered by %1$s instead of %2$s</string>
     <string name="chat_router_note">Answered by %1$s · chosen by OpenRouter</string>
     <string name="chat_fallback_backup_model">a backup model</string>
     <string name="chat_project_already_started">This chat has already started, so it stays where it is. Start a new chat in the project instead.</string>
@@ -2434,10 +2441,13 @@
     <string name="external_link_unreachable">Locus can\'t open %1$s: only files in the workspace open here.</string>
     <string name="external_files_hint">Any file; Locus copies it into this chat\'s folder for the agent to read.</string>
     <string name="external_attach_title">Some files weren\'t attached</string>
-    <string name="external_attach_too_big">%1$s: over 25 MB, too big to send to %2$s.</string>
+    <string name="external_attach_too_big">%1$s: over %3$d MB, too big to send to %2$s.</string>
     <string name="external_attach_secret">%1$s: looks like a key or credential, so Locus won\'t send it to %2$s.</string>
     <string name="external_attach_keys_closed">%1$s: not sent to %2$s, because Locus couldn\'t read your saved keys to check it for them. See Settings → About &amp; privacy → Diagnostics.</string>
+    <string name="external_attach_no_space">%1$s: not sent to %2$s, because the phone doesn\'t have enough free space for the copy it needs. Free some space and attach it again.</string>
     <string name="external_attach_no_route">%1$s: couldn\'t be copied to %2$s\'s folder, and %2$s only takes small text files in a message.</string>
+    <string name="external_sending_file">Sending %1$s…</string>
+    <string name="external_sending_stop">Stop sending %1$s</string>
     <string name="external_mode_description">Mode: %1$s</string>
     <string name="external_mode_change">Change mode</string>
     <string name="external_connecting_start">Starting %1$s…</string>

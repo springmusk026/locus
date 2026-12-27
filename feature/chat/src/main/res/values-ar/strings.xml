@@ -463,6 +463,9 @@
     <string name="chat_budget_used">استُخدم %1$s</string>
     <string name="chat_budget_limits">الحدود: %1$s</string>
     <string name="chat_budget_writes_estimated">يشمل عمليات الكتابة في ذاكرة Gemini المؤقتة التي يقدّرها Locus من حجم الموجّه، لأن Google لا تبلّغ عنها.</string>
+    <string name="chat_budget_cost_rough">التكلفة تقريبية: استخدم أحد الطلبات فئة خدمة أخرى أو نموذجًا بلا سعر معلن.</string>
+    <string name="chat_budget_cost_charged">التكلفة هي ما أبلغ OpenRouter أنه حصّله.</string>
+    <string name="chat_budget_cost_part_charged">تشمل التكلفة ما أبلغ OpenRouter أنه حصّله. والباقي تقدير.</string>
     <string name="chat_budget_tokens_estimated">نحو %1$s من هذه الرموز تقدير من Locus، لأن المزوّد لم يبلّغ عن الاستخدام.</string>
     <string name="chat_budget_next_task">تنطبق التغييرات أدناه على المهمة التالية.</string>
     <string name="chat_budget_use_default">استخدام الإعداد الافتراضي</string>
@@ -1287,6 +1290,9 @@
     <string name="chat_receipt_cost_unknown">غير معروفة: لا يدرج models.dev سعرًا لهذه النماذج</string>
     <string name="chat_receipt_cost_estimate">%1$s · تقدير من أسعار models.dev</string>
     <string name="chat_receipt_cost_estimate_gemini">%1$s · تقدير من أسعار models.dev، مع تقدير عمليات الكتابة في ذاكرة Gemini المؤقتة من حجم الموجّه لأن Google لا تبلّغ عنها</string>
+    <string name="chat_receipt_cost_rough">%1$s · تقريبي، لأن أحد الطلبات استخدم فئة خدمة أخرى أو نموذجًا بلا سعر معلن</string>
+    <string name="chat_receipt_cost_charged">%1$s · المبلغ الذي حصّله OpenRouter</string>
+    <string name="chat_receipt_cost_part_charged">%1$s · يشمل ما حصّله OpenRouter</string>
     <string name="chat_receipt_files">الملفات</string>
     <plurals name="chat_receipt_files_changed">
         <item quantity="zero">تغيّر %1$d</item>
@@ -1786,6 +1792,7 @@
     <string name="chat_screen_live_plan">يكتب الخطة</string>
     <string name="chat_note_ran_anyway">شغّلت الاستدعاء المحظور على أي حال: %1$s</string>
     <string name="chat_fallback_note">أجاب %1$s · تعذّر على %2$s الرد</string>
+    <string name="chat_served_note">أجاب %1$s بدلًا من %2$s</string>
     <string name="chat_router_note">أجاب %1$s · اختاره OpenRouter</string>
     <string name="chat_fallback_backup_model">نموذج بديل</string>
     <string name="chat_project_already_started">بدأت هذه المحادثة بالفعل، لذا تبقى في مكانها. ابدأ محادثة جديدة في المشروع بدلًا من ذلك.</string>
@@ -2822,10 +2829,13 @@
     <string name="external_link_unreachable">يتعذّر على Locus فتح %1$s: لا تُفتح هنا إلا الملفات الموجودة في مساحة العمل.</string>
     <string name="external_files_hint">أي ملف؛ ينسخه Locus إلى مجلد هذه المحادثة ليقرأه الوكيل.</string>
     <string name="external_attach_title">لم تُرفق بعض الملفات</string>
-    <string name="external_attach_too_big">%1$s: أكبر من 25 MB، وهو أكبر من أن يُرسَل إلى %2$s.</string>
+    <string name="external_attach_too_big">%1$s: أكبر من %3$d MB، وهو أكبر من أن يُرسَل إلى %2$s.</string>
     <string name="external_attach_secret">%1$s: يبدو كمفتاح أو بيانات اعتماد، لذلك لن يرسله Locus إلى %2$s.</string>
     <string name="external_attach_keys_closed">%1$s: لم يُرسل إلى %2$s، لأن Locus تعذّرت عليه قراءة مفاتيحك المحفوظة للتحقق من وجودها فيه. راجع الإعدادات ← حول التطبيق والخصوصية ← التشخيص.</string>
+    <string name="external_attach_no_space">%1$s: لم يُرسل إلى %2$s، لأن الهاتف ليس فيه مساحة فارغة كافية للنسخة اللازمة. أفرغ بعض المساحة ثم أرفقه مجددًا.</string>
     <string name="external_attach_no_route">%1$s: تعذّر نسخه إلى مجلد %2$s، ولا يقبل %2$s في الرسالة إلا الملفات النصية الصغيرة.</string>
+    <string name="external_sending_file">جارٍ إرسال %1$s…</string>
+    <string name="external_sending_stop">إيقاف إرسال %1$s</string>
     <string name="external_mode_description">الوضع: %1$s</string>
     <string name="external_mode_change">تغيير الوضع</string>
     <string name="external_connecting_start">جارٍ تشغيل %1$s…</string>

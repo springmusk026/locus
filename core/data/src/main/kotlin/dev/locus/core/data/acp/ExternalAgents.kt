@@ -618,7 +618,7 @@ class ExternalAgents @Inject constructor(
      * agent stops and its row goes. False when it can't ([dev.locus.core.data.repository.ConversationRepository.unadoptAgent]).
      */
     suspend fun unadopt(chatId: String): Boolean {
-        val given = sessions[chatId]?.written != true && chatRepository.unadoptAgent(chatId)
+        val given = sessions[chatId]?.written != true && titles.givingBack(chatId, sessions[chatId]) { chatRepository.unadoptAgent(chatId, it) }
         if (given) {
             sessions.remove(chatId)?.dispose()
             leaving.remove(chatId)?.cancel()

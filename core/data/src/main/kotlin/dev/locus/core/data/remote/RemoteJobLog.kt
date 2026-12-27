@@ -1,6 +1,7 @@
 package dev.locus.core.data.remote
 
 import java.io.File
+import java.io.IOException
 
 /**
  * The log of one followed job (docs/design/remote-execution.md, "Following a job"): its start and end in memory, all of
@@ -79,10 +80,14 @@ internal class RemoteJobLog(private val spool: File, private val clock: () -> Lo
 
     private fun joined(start: String, end: String) = "$start\n…[output truncated]…\n$end"
 
-    /** Everything in [spool], [scrub]bed. */
-    fun spooled(scrub: (String) -> String): String {
-        out.flush()
-        val all = scrub(spool.readText())
+    /** Everything in [spool], [scrub]bed; null when it can't be read, as after the cache was cleared. */
+    fun spooled(scrub: (String) -> String): String? {
+        val all = try {
+            out.flush()
+            scrub(spool.readText())
+        } catch (_: IOException) {
+            return null
+        }
         return if (capped) all.dropLast(MARGIN) else all
     }
 

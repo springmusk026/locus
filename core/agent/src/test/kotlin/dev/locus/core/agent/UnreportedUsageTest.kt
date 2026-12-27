@@ -145,6 +145,17 @@ class UnreportedUsageTest {
     }
 
     @Test
+    fun `a charge is dropped when more streamed than it covers`() {
+        val report = TokenUsage(900, 10, chargedUsd = 0.02)
+        fun streamed(length: Int) = AttemptSpend().apply {
+            seen(ChatEvent.UsageSoFar(report))
+            seen(ChatEvent.TextDelta("x".repeat(length)))
+        }.billed(request).single().usage
+        assertEquals(report, streamed(8))
+        assertEquals(TokenUsage(900, 100), streamed(400))
+    }
+
+    @Test
     fun `a partial final report is raised to what streamed, and the raise is estimated`() {
         // Gemini's first count has only the prompt; 400 characters stream, then the connection drops.
         val first = TokenUsage(900, 0)

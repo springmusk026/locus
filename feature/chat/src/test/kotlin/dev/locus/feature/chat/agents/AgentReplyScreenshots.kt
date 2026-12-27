@@ -180,6 +180,16 @@ class AgentReplyScreenshots : ScreenshotTest() {
         )
     }
 
+    /** A long upload: the file on its way with Stop above the empty box, and a note about ones that couldn't go. */
+    @Test
+    fun sendingFile() = snap("agent-sending-file", variants = listOf(Variant.Light360, Variant.Dark360, Variant.Font200)) {
+        val notice = AttachNotice(listOf("raw-footage.mov" to dev.locus.core.data.acp.AttachRefusal.TOO_BIG, "dataset.csv" to dev.locus.core.data.acp.AttachRefusal.NO_SPACE))
+        ExternalChatScreen(
+            phone, true, ExternalChatState(phase = ExternalPhase.Ready, transcript = ExternalTranscript().user(user, 0)), emptyMap(), null,
+            ExternalChatActions(), attachNotice = notice, sendingFile = "selforder-restaurant-screen-recording-2026-12-26.mp4",
+        )
+    }
+
     /** The + sheet: photos, the camera and any file, for every agent. */
     @Test
     fun attachSheet() = snap("agent-attach-sheet", variants = listOf(Variant.Light360, Variant.Dark360, Variant.Font200)) {

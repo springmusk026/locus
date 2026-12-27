@@ -16,15 +16,18 @@ internal class ExternalTitleNotes(private val state: MutableStateFlow<ExternalCh
 
     /** Back to [before], unless another title than [noted] was noted meanwhile (what the agent stored is kept). */
     fun restore(noted: String, before: ExternalTitles) {
-        state.update { s -> if (s.transcript.titles.auto == noted) s.withTitles(before.copy(sent = s.transcript.titles.sent)) else s }
+        state.update { s -> if (s.transcript.titles.auto == noted) s.withTitles(before.copy(sent = s.transcript.titles.sent, typed = s.transcript.titles.typed)) else s }
         persist()
     }
 
-    /** Has the agent store a title by [setTitle] (session/set_title); returns the title it stored, noted, or null when it refused. */
-    suspend fun push(setTitle: suspend () -> String?): String? {
+    /**
+     * Has the agent store the user's [title] by [setTitle] (session/set_title); returns the title it stored, or null when it
+     * refused. Noted with the user's own spelling when that differs.
+     */
+    suspend fun push(title: String, setTitle: suspend () -> String?): String? {
         // runCatching: an agent refuses a title in its own ways; the chat keeps the user's all the same.
         val stored = runCatching { setTitle() }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return null
-        state.update { s -> s.withTitles(s.transcript.titles.copy(sent = stored)) }
+        state.update { s -> s.withTitles(s.transcript.titles.copy(sent = stored, typed = title.takeIf { it != stored })) }
         persist()
         return stored
     }

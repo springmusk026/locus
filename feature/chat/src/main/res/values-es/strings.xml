@@ -400,6 +400,9 @@
     <string name="chat_budget_used">Usado: %1$s</string>
     <string name="chat_budget_limits">Límites: %1$s</string>
     <string name="chat_budget_writes_estimated">Incluye escrituras en la caché de Gemini que Locus estima por el tamaño del prompt, porque Google no las informa.</string>
+    <string name="chat_budget_cost_rough">El costo es aproximado: una solicitud usó otro nivel de servicio o un modelo sin precio publicado.</string>
+    <string name="chat_budget_cost_charged">El costo es lo que OpenRouter dice que cobró.</string>
+    <string name="chat_budget_cost_part_charged">El costo incluye lo que OpenRouter dice que cobró. El resto es una estimación.</string>
     <string name="chat_budget_tokens_estimated">Unos %1$s de estos tokens son una estimación de Locus, porque el proveedor no informó del uso.</string>
     <string name="chat_budget_next_task">Los cambios de abajo se aplican a la próxima tarea.</string>
     <string name="chat_budget_use_default">Usar el valor predeterminado</string>
@@ -1119,6 +1122,9 @@
     <string name="chat_receipt_cost_unknown">Desconocido: models.dev no indica precio para estos modelos</string>
     <string name="chat_receipt_cost_estimate">%1$s · estimación con precios de models.dev</string>
     <string name="chat_receipt_cost_estimate_gemini">%1$s · estimación con precios de models.dev, con las escrituras en la caché de Gemini estimadas por el tamaño del prompt porque Google no las informa</string>
+    <string name="chat_receipt_cost_rough">%1$s · aproximado, porque una solicitud usó otro nivel de servicio o un modelo sin precio publicado</string>
+    <string name="chat_receipt_cost_charged">%1$s · cobrado por OpenRouter</string>
+    <string name="chat_receipt_cost_part_charged">%1$s · incluye lo que cobró OpenRouter</string>
     <string name="chat_receipt_files">Archivos</string>
     <plurals name="chat_receipt_files_changed">
         <item quantity="one">%1$d cambiado</item>
@@ -1548,6 +1554,7 @@
     <string name="chat_screen_live_plan">Escribiendo el plan</string>
     <string name="chat_note_ran_anyway">Ejecutaste de todos modos la llamada bloqueada: %1$s</string>
     <string name="chat_fallback_note">Respondió %1$s · %2$s no pudo responder</string>
+    <string name="chat_served_note">Respondido por %1$s en lugar de %2$s</string>
     <string name="chat_router_note">Respondió %1$s · lo eligió OpenRouter</string>
     <string name="chat_fallback_backup_model">un modelo de respaldo</string>
     <string name="chat_project_already_started">Este chat ya empezó, así que se queda donde está. Mejor empieza un chat nuevo en el proyecto.</string>
@@ -2489,10 +2496,13 @@
     <string name="external_link_unreachable">Locus no puede abrir %1$s: aquí solo se abren archivos del espacio de trabajo.</string>
     <string name="external_files_hint">Cualquier archivo; Locus lo copia en la carpeta de este chat para que el agente lo lea.</string>
     <string name="external_attach_title">Algunos archivos no se adjuntaron</string>
-    <string name="external_attach_too_big">%1$s: más de 25 MB, demasiado grande para enviarlo a %2$s.</string>
+    <string name="external_attach_too_big">%1$s: más de %3$d MB, demasiado grande para enviarlo a %2$s.</string>
     <string name="external_attach_secret">%1$s: parece una clave o credencial, así que Locus no lo enviará a %2$s.</string>
     <string name="external_attach_keys_closed">%1$s: no se envió a %2$s, porque Locus no pudo leer tus claves guardadas para comprobar si aparecen en él. Consulta Ajustes → Acerca de y privacidad → Diagnóstico.</string>
+    <string name="external_attach_no_space">%1$s: no se envió a %2$s, porque el teléfono no tiene suficiente espacio libre para la copia que necesita. Libera espacio y vuelve a adjuntarlo.</string>
     <string name="external_attach_no_route">%1$s: no se pudo copiar a la carpeta de %2$s, y %2$s solo acepta archivos de texto pequeños en un mensaje.</string>
+    <string name="external_sending_file">Enviando %1$s…</string>
+    <string name="external_sending_stop">Detener el envío de %1$s</string>
     <string name="external_mode_description">Modo: %1$s</string>
     <string name="external_mode_change">Cambiar modo</string>
     <string name="external_connecting_start">Iniciando %1$s…</string>

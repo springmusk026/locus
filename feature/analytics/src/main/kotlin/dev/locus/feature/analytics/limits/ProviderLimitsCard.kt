@@ -80,7 +80,8 @@ private fun spendText(spend: CostEstimate, pricesOn: Boolean): String {
     val res = LocalContext.current.resources
     return when {
         spend.requests == 0 -> if (pricesOn) dev.locus.core.designsystem.usdText(res, 0.0) else "—"
-        spend.unknown || !pricesOn -> stringResource(R.string.limits_spend_unknown)
+        spend.unknown || !pricesOn && spend.charged == 0 -> stringResource(R.string.limits_spend_unknown)
+        spend.allCharged -> dev.locus.core.designsystem.usdText(res, spend.usd)
         else -> usdEstimate(res, spend.usd, spend.partial)
     }
 }

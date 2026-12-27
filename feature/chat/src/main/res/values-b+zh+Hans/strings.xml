@@ -342,6 +342,9 @@
     <string name="chat_budget_used">已用 %1$s</string>
     <string name="chat_budget_limits">限制：%1$s</string>
     <string name="chat_budget_writes_estimated">包含 Locus 根据提示词大小估算的 Gemini 缓存写入，因为 Google 不报告这些写入。</string>
+    <string name="chat_budget_cost_rough">费用仅为粗略值：有请求使用了其他服务等级，或使用了没有标价的模型。</string>
+    <string name="chat_budget_cost_charged">费用是 OpenRouter 报告的收取金额。</string>
+    <string name="chat_budget_cost_part_charged">费用包含 OpenRouter 报告的收取金额，其余为估算。</string>
     <string name="chat_budget_tokens_estimated">其中约 %1$s 令牌是 Locus 的估算，因为提供商没有报告用量。</string>
     <string name="chat_budget_next_task">以下更改将应用于下一个任务。</string>
     <string name="chat_budget_use_default">使用默认值</string>
@@ -991,6 +994,9 @@
     <string name="chat_receipt_cost_unknown">未知：models.dev 没有列出这些模型的价格</string>
     <string name="chat_receipt_cost_estimate">%1$s · 按 models.dev 价格估算</string>
     <string name="chat_receipt_cost_estimate_gemini">%1$s · 按 models.dev 价格估算，其中 Gemini 缓存写入按提示词大小估算，因为 Google 不报告这些写入</string>
+    <string name="chat_receipt_cost_rough">%1$s · 仅为粗略值，因为有请求使用了其他服务等级，或使用了没有标价的模型</string>
+    <string name="chat_receipt_cost_charged">%1$s · OpenRouter 收取的金额</string>
+    <string name="chat_receipt_cost_part_charged">%1$s · 包含 OpenRouter 收取的金额</string>
     <string name="chat_receipt_files">文件</string>
     <plurals name="chat_receipt_files_changed">
         <item quantity="other">已更改 %1$d 个</item>
@@ -1374,6 +1380,7 @@
     <string name="chat_screen_live_plan">正在撰写计划</string>
     <string name="chat_note_ran_anyway">你仍然运行了被拦截的调用：%1$s</string>
     <string name="chat_fallback_note">由 %1$s 回答 · %2$s 无法回答</string>
+    <string name="chat_served_note">由 %1$s 回答，而不是 %2$s</string>
     <string name="chat_router_note">由 %1$s 回答 · 由 OpenRouter 选择</string>
     <string name="chat_fallback_backup_model">备用模型</string>
     <string name="chat_project_already_started">此对话已经开始，因此保持原位。请改为在该项目中新建对话。</string>
@@ -2251,10 +2258,13 @@
     <string name="external_link_unreachable">Locus 无法打开 %1$s：这里只能打开工作区中的文件。</string>
     <string name="external_files_hint">任意文件；Locus 会把它复制到此聊天的文件夹，供智能体读取。</string>
     <string name="external_attach_title">部分文件未能附加</string>
-    <string name="external_attach_too_big">%1$s：超过 25 MB，太大，无法发送给 %2$s。</string>
+    <string name="external_attach_too_big">%1$s：超过 %3$d MB，太大，无法发送给 %2$s。</string>
     <string name="external_attach_secret">%1$s：看起来是密钥或凭据，Locus 不会把它发送给 %2$s。</string>
     <string name="external_attach_keys_closed">%1$s：未发送给 %2$s，因为 Locus 无法读取你已保存的密钥，不能检查其中是否包含它们。请查看 设置 → 关于与隐私 → 诊断。</string>
+    <string name="external_attach_no_space">%1$s：未发送给 %2$s，因为手机没有足够的可用空间来存放所需的副本。请释放一些空间后重新附加。</string>
     <string name="external_attach_no_route">%1$s：无法复制到 %2$s 的文件夹，而 %2$s 只接受消息中的小型文本文件。</string>
+    <string name="external_sending_file">正在发送 %1$s…</string>
+    <string name="external_sending_stop">停止发送 %1$s</string>
     <string name="external_mode_description">模式：%1$s</string>
     <string name="external_mode_change">更改模式</string>
     <string name="external_connecting_start">正在启动 %1$s…</string>

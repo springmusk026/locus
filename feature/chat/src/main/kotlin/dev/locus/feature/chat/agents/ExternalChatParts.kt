@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import dev.locus.core.data.acp.AgentAttachments
 import dev.locus.core.data.acp.AgentBrief
 import dev.locus.core.data.acp.AttachRefusal
 import dev.locus.core.data.acp.AgentPlace
@@ -59,6 +60,8 @@ internal fun ExternalDock(
         // While the agent asks, answering matters more than the transcript: its card gets more of the height.
         waiting = state.permissions.isNotEmpty() || state.questions.isNotEmpty(),
         cards = {
+            // First, so Stop shows without scrolling at a large font too.
+            dock.sendingFile?.let { SendingFileLine(it, actions.onStopSending) }
             UnsentBanner(header, state, actions.unsent, onRestore = { t -> dock.onTextChange(restoredDraft(dock.text, t)) })
             dock.edit?.let { edit ->
                 QueueAnnouncer(state, header.spec.name, edit, dock.text, dock.onTextChange)
@@ -116,9 +119,10 @@ private fun AttachNoticeBanner(agentName: String, notice: AttachNotice, onDismis
     val lines = notice.files.groupBy({ it.second }, { it.first }).map { (why, names) ->
         val list = names.joinToString(", ")
         when (why) {
-            AttachRefusal.TOO_BIG -> stringResource(R.string.external_attach_too_big, list, agentName)
+            AttachRefusal.TOO_BIG -> stringResource(R.string.external_attach_too_big, list, agentName, AgentAttachments.MAX_BYTES / BYTES_PER_MB)
             AttachRefusal.SECRET -> stringResource(R.string.external_attach_secret, list, agentName)
             AttachRefusal.KEYS_CLOSED -> stringResource(R.string.external_attach_keys_closed, list, agentName)
+            AttachRefusal.NO_SPACE -> stringResource(R.string.external_attach_no_space, list, agentName)
             AttachRefusal.NO_ROUTE -> stringResource(R.string.external_attach_no_route, list, agentName)
         }
     }
@@ -130,6 +134,8 @@ private fun AttachNoticeBanner(agentName: String, notice: AttachNotice, onDismis
         onDismiss = onDismiss,
     )
 }
+
+private const val BYTES_PER_MB = 1024 * 1024
 
 /** Deleting the chat: asked first. */
 @Composable

@@ -88,5 +88,5 @@ Receipts live outside the transcript: the table isn't read when a request is bui
 
 - Chats from before this change have no receipts: their outcomes weren't kept.
 - A background helper that keeps working after its task ended counts toward that task only up to the end.
-- Prices are estimates from models.dev, like the budget's; providers' bills can differ (batch, regional or negotiated prices).
+- Prices are estimates from models.dev, like the budget's; providers' bills can differ (batch, regional or negotiated prices). OpenRouter says what it charged, and then that amount counts ([cost.md](cost.md#what-openrouter-charged)).
 - A summary you ask for from the token sheet isn't a task and has no receipt.

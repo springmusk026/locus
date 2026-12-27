@@ -41,7 +41,6 @@ import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.compactCount
-import dev.locus.core.designsystem.usdEstimate
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Sizes
@@ -50,6 +49,7 @@ import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.color
 import dev.locus.core.model.ApprovalDecision
+import dev.locus.core.model.ChargedPart
 import dev.locus.core.model.ReceiptApprovals
 import dev.locus.core.model.TaskActivityFilter
 import dev.locus.core.model.TaskOutcome
@@ -103,9 +103,18 @@ internal fun receiptOutcomeText(resources: Resources, r: TaskReceipt): String {
     }
 }
 
+/** [amount] with where [cost] comes from, and that it's rough when some requests ran at other rates ([dev.locus.core.model.RequestCost.rough]). */
+internal fun costText(resources: Resources, cost: dev.locus.core.model.ReceiptCost?, amount: String): String {
+    var text = resources.getString(costTextRes(cost), amount)
+    if (cost?.charged == ChargedPart.SOME) text = resources.getString(R.string.chat_receipt_cost_part_charged, text)
+    if (cost?.rough == true) text = resources.getString(R.string.chat_receipt_cost_rough, text)
+    return text
+}
+
 /** The wording of a cost: Gemini 4's cache writes are Locus's estimate, since Google doesn't report them (core/llm GeminiCacheWrites). */
-internal fun costTextRes(cost: dev.locus.core.model.ReceiptCost?): Int = when {
+private fun costTextRes(cost: dev.locus.core.model.ReceiptCost?): Int = when {
     cost == null -> R.string.chat_receipt_cost_unknown
+    cost.charged == ChargedPart.ALL -> R.string.chat_receipt_cost_charged
     cost.writesEstimated -> R.string.chat_receipt_cost_estimate_gemini
     else -> R.string.chat_receipt_cost_estimate
 }
@@ -124,9 +133,9 @@ internal fun receiptExportText(resources: Resources, r: TaskReceipt): String = b
     line(R.string.chat_receipt_time, durationInWords(resources, r.durationMs) + if (r.steps > 0) " · " + resources.getQuantityString(R.plurals.chat_receipt_steps, r.steps, r.steps) else "")
     line(R.string.chat_receipt_models, receiptModels(resources, r))
     if (r.tokens.requests > 0) line(R.string.chat_receipt_tokens, receiptTokens(resources, r))
-    line(R.string.chat_receipt_cost, receiptCost(resources, r)?.let { resources.getString(costTextRes(r.cost), it) })
+    line(R.string.chat_receipt_cost, receiptCost(resources, r)?.let { costText(resources, r.cost, it) })
     line(R.string.chat_receipt_plan, receiptPlan(resources, r))
-    line(R.string.chat_receipt_plan_total, receiptPlanTotal(resources, r)?.let { resources.getString(costTextRes(TaskReceipts.withPlanCost(r)), it) })
+    line(R.string.chat_receipt_plan_total, receiptPlanTotal(resources, r)?.let { costText(resources, TaskReceipts.withPlanCost(r), it) })
     if (r.files > 0) line(R.string.chat_receipt_files, resources.getQuantityString(R.plurals.chat_receipt_files_changed, r.files, r.files))
     if (r.checks.isNotEmpty()) line(R.string.chat_receipt_checks, receiptChecksDetail(resources, r))
     // What changed after a passing run, and what Locus can't see, carry on the Checks item.
@@ -192,7 +201,7 @@ internal fun replyFact(resources: Resources, usage: TurnUsage?, speed: dev.locus
     val cost = receipt?.cost?.takeIf { receipt.tokens.requests > 0 }
     val decode = speed?.decodePerSecond
     return when {
-        cost != null -> usdEstimate(resources, cost.usd, cost.partial)
+        cost != null -> costAmount(resources, cost)
         receipt != null -> durationInWords(resources, receipt.durationMs)
         decode != null -> dev.locus.core.ondevice.OnDeviceFormat.rate(decode, estimate = !speed.measured)
         usage != null -> resources.getString(R.string.chat_budget_tokens_count, compactCount(resources, usage.input + usage.output))
@@ -290,11 +299,11 @@ internal fun ReceiptSheet(
                 if (r.tokens.requests > 0) Field(stringResource(R.string.chat_receipt_tokens), receiptTokens(resources, r))
                 reply.forEach { (label, value) -> Field(label, value) }
                 receiptCost(resources, r)?.let { cost ->
-                    Field(stringResource(R.string.chat_receipt_cost), stringResource(costTextRes(r.cost), cost))
+                    Field(stringResource(R.string.chat_receipt_cost), costText(resources, r.cost, cost))
                 }
                 // A task that carried out an approved plan: what planning cost, on its model, and both together (docs/design/plan-run.md).
                 receiptPlan(resources, r)?.let { Field(stringResource(R.string.chat_receipt_plan), it) }
-                receiptPlanTotal(resources, r)?.let { Field(stringResource(R.string.chat_receipt_plan_total), stringResource(costTextRes(TaskReceipts.withPlanCost(r)), it)) }
+                receiptPlanTotal(resources, r)?.let { Field(stringResource(R.string.chat_receipt_plan_total), costText(resources, TaskReceipts.withPlanCost(r), it)) }
                 if (r.files > 0) {
                     Field(stringResource(R.string.chat_receipt_files), pluralStringResource(R.plurals.chat_receipt_files_changed, r.files, r.files), onClick = item.changesKey?.let { key -> { onDismiss(); actions.showCard(key) } })
                 }

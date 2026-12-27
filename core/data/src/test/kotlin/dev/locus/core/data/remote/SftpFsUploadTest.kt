@@ -1,7 +1,10 @@
 package dev.locus.core.data.remote
 
 import dev.locus.core.agent.ToolException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.connectbot.sshlib.SftpAttributes
 import org.connectbot.sshlib.SftpClient
 import org.connectbot.sshlib.SftpDirectoryEntry
@@ -161,6 +164,23 @@ class SftpFsUploadTest {
         runBlocking { SftpFs(sftp) { "own-" }.upload(path, { "newer".byteInputStream() }, false) }
         assertEquals("newer", String(sftp.files.getValue(path)))
         assertEquals(setOf(path), sftp.files.keys)
+    }
+
+    @Test
+    fun `a stopped upload ends though the connection answers nothing any more`() = kotlinx.coroutines.test.runTest {
+        val sftp = server()
+        val silent = object : SftpClient by sftp {
+            override suspend fun write(handle: SftpFileHandle, offset: Long, data: ByteArray): SftpResult<Unit> = kotlinx.coroutines.awaitCancellation()
+            override suspend fun close(handle: SftpFileHandle): SftpResult<Unit> = kotlinx.coroutines.awaitCancellation()
+            override suspend fun remove(path: String): SftpResult<Unit> = kotlinx.coroutines.awaitCancellation()
+        }
+        // A scope of its own: an upload that never ends fails the check below instead of keeping the test from ending.
+        val upload = CoroutineScope(StandardTestDispatcher(testScheduler)).launch { SftpFs(silent) { "own-" }.upload(path, { "new".byteInputStream() }, false) }
+        testScheduler.runCurrent()
+        upload.cancel()
+        testScheduler.advanceTimeBy(3 * SftpFs.RENAME_TIMEOUT_MS)
+        assertTrue(upload.isCompleted)
+        assertEquals("old", String(sftp.files.getValue(path)))
     }
 
     @Test
