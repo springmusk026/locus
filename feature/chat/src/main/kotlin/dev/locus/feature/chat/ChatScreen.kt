@@ -711,7 +711,7 @@ internal fun ChatScreen(
     heatActions: HeatActions = HeatActions(),
     /** Linux services running while the phone is critically hot, to suggest stopping (never stopped on its own). */
     heatServices: List<String> = emptyList(),
-    /** This chat's on-device model is loaded but has written nothing for a long time (docs/design/ondevice-silence.md). */
+    /** This chat's on-device model is loaded but has shown nothing for a long time (docs/design/ondevice-silence.md). */
     modelSilent: Boolean = false,
     /** Files of the chat's linked project that changed on both sides at a sync, until dismissed; null when none did. */
     syncConflict: ChatSyncConflict? = null,

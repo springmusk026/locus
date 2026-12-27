@@ -786,7 +786,7 @@
     <string name="chat_heat_send_anyway">Enviar de todos modos</string>
     <string name="chat_heat_not_now_note">Ahora no deja tu mensaje en el cuadro, para enviarlo cuando el teléfono se haya enfriado.</string>
     <string name="chat_silent_title">El modelo aún no responde</string>
-    <string name="chat_silent_body">El modelo de este teléfono no ha escrito nada en más de un minuto. Con un chat largo o un teléfono más lento puede tardar así. Si eliges otro modelo, esta respuesta se detiene.</string>
+    <string name="chat_silent_body">El modelo de este teléfono no ha mostrado nada en más de un minuto. Puede que siga leyendo un chat largo o preparando un paso largo, y un teléfono más lento necesita más tiempo. Si eliges otro modelo, esta respuesta se detiene.</string>
     <string name="chat_heat_run_anyway">Ejecutar de todos modos</string>
     <string name="chat_link_title">¿Abrir este enlace?</string>
     <string name="chat_link_open">Abrir</string>

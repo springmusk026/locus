@@ -153,7 +153,7 @@ class OnDeviceEngines @Inject constructor(
 
     private val tracker = EngineStatusTracker()
 
-    /** Which chat's reply has been silent since its model was loaded; the chat says so and offers Stop. */
+    /** Which reply has shown nothing since its model was loaded; its chat says so and offers Stop. */
     val firstToken = FirstTokenWatch(background)
 
     /** The agent runs still going that used the loaded model ([ModelRun]): it isn't idle meanwhile ([IdleUnloader]). */
@@ -212,7 +212,7 @@ class OnDeviceEngines @Inject constructor(
     internal suspend fun <T> withLlama(modelId: String, chatId: String?, block: suspend (GgufModel, Long) -> T): T = lock.withLock {
         val model = gguf.model(modelId) ?: throw OnDeviceRefusals.importedModelDeleted()
         val load = suspend { (llama?.takeIf { it.modelId == modelId } ?: loadLlama(model)).also { holdForRun(modelId) } }
-        tracker.reply(firstToken, chatId, load) { current ->
+        tracker.reply(firstToken, chatId?.let { ServedReply(it, modelId) }, load) { current ->
             // A load can find the template takes no tools (GgufModels.confirmTools): this turn already
             // goes out chat only, as the picker and "What was sent" now say.
             block(gguf.model(modelId) ?: model, current.handle)
@@ -302,7 +302,7 @@ class OnDeviceEngines @Inject constructor(
             (loaded?.takeIf { it.modelId == modelId && (it.backend == Accelerator.GPU || it.threads == threads) } ?: load(modelId, threads))
                 .also { holdForRun(modelId) }
         }
-        tracker.reply(firstToken, chatId, load) { current -> block(current.engine, current.backend) }
+        tracker.reply(firstToken, chatId?.let { ServedReply(it, modelId) }, load) { current -> block(current.engine, current.backend) }
     }
 
     internal fun recordTurn(reply: String, speed: TurnSpeed) = tracker.turn(reply, speed)

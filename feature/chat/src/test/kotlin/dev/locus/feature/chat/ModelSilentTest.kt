@@ -1,6 +1,9 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.AppSettings
+import dev.locus.core.model.ProviderConfig
+import dev.locus.core.ondevice.ServedReply
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.TestGraph
@@ -26,8 +29,9 @@ class ModelSilentTest {
     val main = MainDispatcherRule()
 
     private val host = ViewModelHost()
+    private val phone = ProviderConfig("phone", "On this phone", ApiFormat.ON_DEVICE, "", MODEL, requiresKey = false)
     private val settings = AppSettings(
-        providers = listOf(ScriptedProvider.config), defaultProviderId = ScriptedProvider.config.id,
+        providers = listOf(ScriptedProvider.config, phone), defaultProviderId = ScriptedProvider.config.id,
         autoTitle = false, suggestFollowUps = false, reflectAfterTasks = false,
     )
 
@@ -41,7 +45,10 @@ class ModelSilentTest {
         }
     }
 
-    /** A chat whose reply never says anything, and whose engine reports that for [silent] (this chat when null). */
+    /**
+     * A chat whose reply never says anything, and whose engine reports that for [silent] (this chat when null) on [MODEL].
+     * The run itself waits on a pretend server, so the chat's saved model is that one: not the model serving the reply.
+     */
     private suspend fun TestScope.waiting(silent: String? = null): Fixture {
         val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
         val chat = g.conversations.create(settings.defaultProviderId).id
@@ -58,8 +65,8 @@ class ModelSilentTest {
         vm.send("hello")
         asked.await()
         vm.uiState.first { it.run.running }
-        g.onDevice.firstToken.started(silent ?: chat, after = Duration.ZERO)
-        g.onDevice.firstToken.silentChat.first { it != null }
+        g.onDevice.firstToken.started(ServedReply(silent ?: chat, MODEL), after = Duration.ZERO)
+        g.onDevice.firstToken.silent.first { it != null }
         return Fixture(g, chat, vm)
     }
 
@@ -81,15 +88,33 @@ class ModelSilentTest {
     }
 
     @Test
-    fun `picking another model stops the silent reply, picking the same one doesn't`() = runTest {
+    fun `picking another model stops the silent reply, picking the one serving it doesn't`() = runTest {
         val f = waiting()
-        f.vm.setModel(settings.defaultProviderId.orEmpty(), null).join()
+        f.vm.setModel(phone.id, null).join()
         runCurrent()
-        assertTrue(f.vm.uiState.value.run.running, "the same model: it goes on waiting")
+        assertTrue(f.vm.uiState.value.run.running, "the phone's default, which is serving")
+        f.vm.setModel(phone.id, MODEL).join()
+        runCurrent()
+        assertTrue(f.vm.uiState.value.run.running, "the same one by name")
 
-        f.vm.setModel(settings.defaultProviderId.orEmpty(), "other-model").join()
+        f.vm.setModel(phone.id, "other-model").join()
         assertFalse(f.vm.uiState.first { !it.run.running }.run.running)
         assertEquals("other-model", f.graph.conversations.get(f.chat)?.modelOverride)
+    }
+
+    @Test
+    fun `a model picked before the notice, and picked again from it, stops the silent reply`() = runTest {
+        val f = waiting()
+        f.graph.conversations.setModel(f.chat, ScriptedProvider.config.id, "cloud-model")
+        f.vm.setModel(ScriptedProvider.config.id, "cloud-model").join()
+        assertFalse(f.vm.uiState.first { !it.run.running }.run.running)
+    }
+
+    @Test
+    fun `another provider's model of the same name isn't the one serving`() = runTest {
+        val f = waiting()
+        f.vm.setModel(ScriptedProvider.config.id, MODEL).join()
+        assertFalse(f.vm.uiState.first { !it.run.running }.run.running)
     }
 
     @Test
@@ -100,5 +125,10 @@ class ModelSilentTest {
         f.vm.setModel(settings.defaultProviderId.orEmpty(), "other-model").join()
         runCurrent()
         assertTrue(f.vm.uiState.value.run.running, "a model picked for the next message, as before")
+    }
+
+    private companion object {
+        /** The on-device model serving the silent reply. */
+        const val MODEL = "gemma"
     }
 }

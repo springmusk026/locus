@@ -16,7 +16,7 @@ internal data class ChatRunMoment(
     val budgetPaused: Boolean = false,
     /** The run's error as the banner words it; null when there's none. */
     val error: String? = null,
-    /** An on-device model has written nothing for a long time ([dev.locus.core.ondevice.FirstTokenWatch]). */
+    /** An on-device model has shown nothing for a long time ([dev.locus.core.ondevice.FirstTokenWatch]). */
     val modelSilent: Boolean = false,
 )
 

@@ -694,7 +694,7 @@
     <string name="chat_heat_send_anyway">仍然发送</string>
     <string name="chat_heat_not_now_note">选择“暂不”会把你的消息留在输入框中，等手机降温后再发送。</string>
     <string name="chat_silent_title">模型尚未回复</string>
-    <string name="chat_silent_body">这部手机上的模型已有一分多钟没有输出任何内容。对话较长或手机较慢时，可能需要这么久。如果你选择其他模型，这次回复会停止。</string>
+    <string name="chat_silent_body">这部手机上的模型已有一分多钟没有显示任何内容。它可能仍在读取较长的对话，或正在准备较长的步骤，手机较慢时需要更多时间。如果你选择其他模型，这次回复会停止。</string>
     <string name="chat_heat_run_anyway">仍然运行</string>
     <string name="chat_link_title">打开此链接？</string>
     <string name="chat_link_open">打开</string>

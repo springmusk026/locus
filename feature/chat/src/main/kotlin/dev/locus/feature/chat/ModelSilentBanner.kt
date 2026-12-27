@@ -9,8 +9,9 @@ import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.Tone
 
 /**
- * An on-device model that is loaded but has written nothing for a long time (docs/design/ondevice-silence.md). It may
- * still answer, so nothing is stopped: the user waits, stops it, or picks another model, which stops it too.
+ * An on-device model that is loaded but has shown nothing for a long time (docs/design/ondevice-silence.md). It may
+ * be reading the chat or writing a long step, so nothing is stopped: the user waits, stops it, or picks another model,
+ * which stops it too.
  */
 @Composable
 internal fun ModelSilentBanner(onStop: () -> Unit, onSwitchModel: () -> Unit, modifier: Modifier = Modifier) {
