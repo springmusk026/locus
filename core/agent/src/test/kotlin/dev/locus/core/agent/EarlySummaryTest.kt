@@ -306,7 +306,10 @@ class EarlySummaryTest {
         val recorded = mutableListOf<Long>()
         val clock = { testScheduler.currentTime }
         // The summary is told from the run's own replies by the model that answered.
-        val price = { _: String?, model: String?, at: Long -> if (model == "s") asked += at; ModelPrice(1.0, 1.0) }
+        val price = { _: String?, model: String?, at: Long ->
+            asked += listOf(at).filter { model == "s" }
+            ModelPrice(1.0, 1.0)
+        }
         val split = Split(listOf(call("c1", "touch", 720), call("c2", "touch", 760), done), summaries.toList(), summaryDelay = 1)
         val model = object : ChatModel by split {
             override fun stream(request: ChatRequest): Flow<ChatEvent> {
