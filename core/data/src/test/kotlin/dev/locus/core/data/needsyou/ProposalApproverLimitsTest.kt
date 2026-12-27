@@ -1,6 +1,9 @@
 package dev.locus.core.data.needsyou
 
+import dev.locus.core.agent.ApprovalFlag
+import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.ChatPolicy
+import dev.locus.core.agent.workflow.WorkflowRender
 import dev.locus.core.data.agent.ProposalApproval
 import dev.locus.core.data.needsyou.ApproverFixture.Companion.approverFixture
 import dev.locus.core.model.ApprovalDecision
@@ -8,6 +11,8 @@ import dev.locus.core.model.ProjectPolicy
 import dev.locus.core.model.ProjectRule
 import dev.locus.core.model.RuleTrigger
 import dev.locus.core.model.ToolGroup
+import dev.locus.core.model.Workflow
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -17,7 +22,8 @@ import kotlin.test.assertTrue
 
 /**
  * An approved proposal still meets its chat's and project's limits as they are when it runs: plan mode, tools switched
- * off for the chat, a temporary chat, the project's connectors and its block rules. Each is refused, not run.
+ * off for the chat, a temporary chat, the project's connectors and its block rules. Each is refused, not run. A chat's
+ * running workflow refuses nothing, but its own reason to ask is part of what the user approved.
  */
 class ProposalApproverLimitsTest {
     private fun assertBlocked(result: ProposalApproval, startsWith: String) {
@@ -80,5 +86,38 @@ class ProposalApproverLimitsTest {
         f.graph.settingsRepository.setProjectRules(project.id, listOf(rule))
         assertBlocked(f.approver.approve(id, TestSlot(this)), "Not allowed: the project rule “No deletes” blocks this command: Ask me first.")
         assertEquals(ApprovalDecision.POLICY_DENIED.name, f.audits("run_command").single().decision)
+    }
+
+    /** Approves the write proposed in a chat that runs a workflow with [tools] and [approvals]; the request the checks built for it. */
+    private suspend fun TestScope.approvedUnder(tools: List<String>, approvals: List<String> = emptyList()): ApprovalRequest {
+        val f = approverFixture()
+        val chat = f.chat()
+        val workflow = WorkflowRender.render(Workflow(id = "w", name = "Weekly plan", goal = "Plan the week", tools = tools, approvals = approvals), emptyMap())
+        f.graph.conversations.appendUserMessage(chat, workflow.text, extraNotes = listOf(workflow.note))
+        val id = f.propose(chat)
+        val requests = mutableListOf<ApprovalRequest>()
+        f.approver.onRequest = { requests += it }
+        assertEquals(ProposalApproval.Ran, f.approver.approve(id, TestSlot(this)))
+        assertEquals("Buy milk", f.graph.workspace.resolve("notes/plan.md").readText())
+        assertEquals(ApprovalDecision.USER_APPROVED.name, f.audits("write_file").single().decision)
+        return requests.single().also { assertEquals(setOf(ApprovalFlag.ESCALATED), it.flags) }
+    }
+
+    @Test
+    fun `a call outside the tools of the chat's workflow asks with the workflow's reason`() = runTest {
+        val summary = approvedUnder(tools = listOf("web_search")).summary
+        assertTrue(summary.endsWith("\nwrite_file isn't one of the workflow “Weekly plan”'s tools, so it needs your approval."), summary)
+    }
+
+    @Test
+    fun `an approval point of the chat's workflow asks with the workflow's reason, though the tool is on its list`() = runTest {
+        val summary = approvedUnder(tools = listOf("write_file"), approvals = listOf("write_file")).summary
+        assertTrue(summary.endsWith("\nThe workflow “Weekly plan” asks before this step: it needed your approval when the workflow was saved."), summary)
+    }
+
+    @Test
+    fun `a call the chat's workflow allows still asks, as a proposal`() = runTest {
+        val summary = approvedUnder(tools = listOf("write_file")).summary
+        assertTrue(summary.endsWith("\nProposed by a scheduled or triggered run; the user approved it in Needs you."), summary)
     }
 }

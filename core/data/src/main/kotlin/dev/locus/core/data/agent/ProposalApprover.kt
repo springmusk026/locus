@@ -62,6 +62,9 @@ internal class ProposalApprover(
     private val projects: ProjectRepository,
     private val library: LibraryRepository,
 ) {
+    /** Sees each request the checks build for an approved call; tests read why it asked. */
+    internal var onRequest: (ApprovalRequest) -> Unit = {}
+
     /** Approves proposal [id], holding its chat while it runs ([slot]), so it never lands in the middle of a turn. */
     suspend fun approve(id: String, slot: ChatSlot): ProposalApproval {
         val p = proposals.get(id) ?: return ProposalApproval.Gone
@@ -126,7 +129,10 @@ internal class ProposalApprover(
 
     private suspend fun runApproved(p: Proposal, call: ProposedCall, slot: ChatSlot): ProposalApproval {
         val gate = ProposedCallGate(p)
-        val loop = loop(p, call, gate)
+        val loop = loop(p, call) { request ->
+            onRequest(request)
+            gate.request(request)
+        }
         slot.update(p.conversationId) { it.copy(activeTool = p.toolName) }
         val ran = try {
             loop.runApproved(p.conversationId, Part.ToolCall(p.callId, p.toolName, p.argumentsJson), call.history, p.taintSources)
