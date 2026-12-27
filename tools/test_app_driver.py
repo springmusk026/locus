@@ -9,6 +9,8 @@ import os
 import re
 import sys
 import tempfile
+import threading
+import time
 import unittest
 import urllib.request
 from unittest import mock
@@ -77,6 +79,48 @@ class OfflineTest(unittest.TestCase):
     def test_any_other_failure_is_not_tried_again(self):
         self.assertEqual(1, self.tap((1, "error: closed\n"))[0])
         self.assertEqual(1, self.tap((255, ""))[0])
+
+
+class SavedLogTest(unittest.TestCase):
+    def test_it_goes_on_after_the_emulator_dropped_off_adb(self):
+        """The first `adb logcat` ends midway; the second starts at the last time saved, and is stopped at the end."""
+        calls, real = [], app_driver.subprocess.Popen
+        second = threading.Event()
+
+        def logcat(argv, stdout):
+            calls.append(argv[argv.index("threadtime") + 1:])
+            last = len(calls) > 1
+            script = "import sys, time; print(sys.argv[1], flush=True); time.sleep(int(sys.argv[2]))"
+            line = "12-27 10:19:51.000  2  2 E AndroidRuntime: after" if last else "12-27 10:11:26.123  1  1 I Tag: before\n12-27 10:1"
+            process = real([sys.executable, "-I", "-c", script, line, "60" if last else "0"], stdout=stdout)
+            if last:
+                second.set()
+            return process
+
+        with tempfile.TemporaryDirectory() as out, mock.patch.object(app_driver.subprocess, "Popen", side_effect=logcat):
+            path = os.path.join(out, "logcat.txt")
+            with app_driver.saved_log("emulator-5554", path):
+                self.assertTrue(second.wait(20))
+                deadline = time.monotonic() + 20
+                while "after" not in self.text(path) and time.monotonic() < deadline:
+                    time.sleep(0.05)
+            saved = self.text(path)
+        self.assertEqual([[], ["-T", "12-27 10:11:26.123"]], calls)
+        self.assertIn(": before\n", saved)
+        self.assertIn("\n12-27 10:19:51.000  2  2 E AndroidRuntime: after\n", saved)
+
+    @staticmethod
+    def text(path):
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+
+    def test_a_crash_leaves_its_stack_trace(self):
+        trace = "E AndroidRuntime: Process: dev.locus, PID: 1\nE AndroidRuntime: \tat a.b.c(SourceFile:1)\n"
+        with tempfile.TemporaryDirectory() as out:
+            phone = app_driver.Phone("emulator-5554", out)
+            with mock.patch.object(phone, "adb", side_effect=[trace, ""]):
+                self.assertEqual([trace.splitlines()[0]], app_driver.crashes(phone))
+            self.assertEqual(trace, self.text(os.path.join(out, "crashes.txt")))
 
 
 class FakeModelTest(unittest.TestCase):
@@ -210,6 +254,13 @@ class TourTest(unittest.TestCase):
         tour = self.tour(self.Phone(crash_on="b"))
         self.assertEqual(["a", "c"], tour.opened)
         self.assertEqual(["a > b: Locus crashed or froze: Process: dev.locus, PID: 1"], tour.problems)
+
+
+    def test_out_of_time_ends_the_tour(self):
+        phone = self.Phone()
+        phone.wait = lambda *_, **__: app_driver.stopped()  # as SIGTERM does, in the middle of a step
+        with self.assertRaises(app_driver.OutOfTime):
+            self.tour(phone)
 
 
 class ListTest(unittest.TestCase):

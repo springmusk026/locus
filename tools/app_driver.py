@@ -236,6 +236,8 @@ def check_installed(phone, apk):
 def crashes(phone):
     """Locus's crashes (Kotlin and native) and its freezes (ANRs), since the logs were cleared."""
     log = phone.adb("logcat", "-b", "crash", "-d")
+    with open(os.path.join(phone.out, "crashes.txt"), "w", encoding="utf-8") as f:
+        f.write(log)  # the stack traces, whatever logcat.txt missed
     found = [line for line in log.splitlines() if f"Process: {PACKAGE}," in line or f">>> {PACKAGE} <<<" in line]
     return found + [line for line in phone.adb("logcat", "-b", "events", "-d").splitlines() if "am_anr" in line and PACKAGE in line]
 
@@ -281,8 +283,44 @@ def check_serial(parser, serial):
         parser.error("--serial must be an emulator (emulator-NNNN): this test removes Locus and its data first")
 
 
+class OutOfTime(Exception):
+    """Not an AssertionError: the tour notes those and goes on."""
+
+
 def stopped(*_):
-    raise AssertionError("Stopped from outside: out of time")
+    raise OutOfTime("Stopped from outside: out of time")
+
+
+@contextlib.contextmanager
+def saved_log(serial, path):
+    """Saves logcat in [path]. `adb logcat` ends when the emulator drops off adb, so it's started again from the last time saved."""
+    over, started = threading.Event(), []
+
+    def follow():
+        since = []
+        while not over.is_set():
+            with open(path, "ab") as log:
+                started.append(subprocess.Popen(["adb", "-s", serial, "logcat", "-b", "all", "-v", "threadtime", *since], stdout=log))
+                if over.is_set():
+                    started[-1].terminate()
+                started[-1].wait()
+                log.write(b"\n")  # it can end in the middle of a line
+            with open(path, "rb") as log:
+                log.seek(max(0, os.path.getsize(path) - 65536))
+                times = re.findall(rb"^\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}", log.read(), re.M)
+            since = ["-T", times[-1].decode()] if times else since
+            over.wait(1)
+
+    open(path, "wb").close()
+    thread = threading.Thread(target=follow, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        over.set()
+        if started:
+            started[-1].terminate()
+        thread.join()
 
 
 @contextlib.contextmanager
@@ -296,32 +334,28 @@ def on_emulator(parser, serial, out, model):
         parser.error(f"{serial} doesn't say it's an emulator")
     signal.signal(signal.SIGTERM, stopped)  # `timeout` in CI: still write down what was on screen
     phone.adb("logcat", "-b", "all", "-c", check=False)
-    log = open(os.path.join(out, "logcat.txt"), "wb")
-    logcat = subprocess.Popen(["adb", "-s", serial, "logcat", "-b", "all", "-v", "threadtime"], stdout=log)
-    try:
-        phone.adb("uninstall", PACKAGE, check=False)
-        # The emulator's own apps can freeze while it starts, and Android's "isn't responding" would cover Locus.
-        # Locus's own crashes and freezes are read from the log (crashes()), dialog or not.
-        phone.adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
-        # One that's already up stays: close it. Locus isn't installed yet, so it can't be Locus's.
-        while phone.find("isn't responding$"):
-            phone.tap("^Close app$")
-        # The default virtual device is 320 x 640; a phone's size leaves room for the screens' content.
-        phone.adb("shell", "wm", "size", "720x1520")
-        phone.adb("shell", "wm", "density", "280")
-        yield phone
-        if crashes(phone):
-            raise AssertionError("Locus crashed or froze during the run: " + "; ".join(crashes(phone)))
-    except Exception:
-        phone.save_screen("failed")
-        for node in phone.nodes():
-            if node.get("text") or node.get("content-desc"):
-                print("on screen:", repr(node.get("text")), repr(node.get("content-desc")), node.get("bounds"))
-        print("model requests:", len(model.requests))
-        raise
-    finally:
-        phone.adb("shell", "wm", "size", "reset", check=False)
-        phone.adb("shell", "wm", "density", "reset", check=False)
-        logcat.terminate()
-        logcat.wait()
-        log.close()
+    with saved_log(serial, os.path.join(out, "logcat.txt")):
+        try:
+            phone.adb("uninstall", PACKAGE, check=False)
+            # The emulator's own apps can freeze while it starts, and Android's "isn't responding" would cover Locus.
+            # Locus's own crashes and freezes are read from the log (crashes()), dialog or not.
+            phone.adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+            # One that's already up stays: close it. Locus isn't installed yet, so it can't be Locus's.
+            while phone.find("isn't responding$"):
+                phone.tap("^Close app$")
+            # The default virtual device is 320 x 640; a phone's size leaves room for the screens' content.
+            phone.adb("shell", "wm", "size", "720x1520")
+            phone.adb("shell", "wm", "density", "280")
+            yield phone
+            if crashes(phone):
+                raise AssertionError("Locus crashed or froze during the run: " + "; ".join(crashes(phone)))
+        except Exception:
+            phone.save_screen("failed")
+            for node in phone.nodes():
+                if node.get("text") or node.get("content-desc"):
+                    print("on screen:", repr(node.get("text")), repr(node.get("content-desc")), node.get("bounds"))
+            print("model requests:", len(model.requests))
+            raise
+        finally:
+            phone.adb("shell", "wm", "size", "reset", check=False)
+            phone.adb("shell", "wm", "density", "reset", check=False)

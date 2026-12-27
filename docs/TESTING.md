@@ -561,6 +561,9 @@ the screen's name, the tour goes on, and the run fails at the end. It's the pre-
 `release-opens-every-screen`, and runs in the same workflow as the update test, on the same emulator, with the same
 rules: English labels, `emulator-NNNN` only, a key made for the run.
 
+Both save `logcat.txt`, `crashes.txt` (Android's crash log, with the stack traces) and the screens as text; the
+workflow keeps them for 14 days.
+
 It only opens screens, in the light theme and English: it changes nothing on them and opens no web page. These it
 doesn't open; `ScreensOpenTest` opens them in the debug build:
 
