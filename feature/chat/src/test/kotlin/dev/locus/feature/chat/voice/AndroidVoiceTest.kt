@@ -27,10 +27,12 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowSpeechRecognizer
 import org.robolectric.shadows.ShadowTextToSpeech
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotSame
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** Voice mode's Android side against Robolectric's recognizer, voice and audio focus, with the real [VoiceSession]. */
@@ -62,6 +64,7 @@ class AndroidVoiceTest {
 
     @Before
     fun aRecognizer() {
+        SilentEngine.speaking = false
         ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
         val service = ComponentName(context, "Recognizer")
         shadowOf(context.packageManager).run {
@@ -198,6 +201,131 @@ class AndroidVoiceTest {
         s.tap()
         engineAnswers(TextToSpeech.SUCCESS)
         assertEquals(VoicePhase.Failed(words.couldNotSpeak), s.phase.value)
+    }
+
+    /** An engine that takes every text and then calls nobody, as one whose process dies in the middle of a sentence. */
+    @Implements(TextToSpeech::class)
+    class SilentEngine : ShadowTextToSpeech() {
+        val texts = mutableListOf<String>()
+
+        @Implementation
+        override fun speak(text: CharSequence?, queueMode: Int, params: Bundle?, utteranceId: String?): Int {
+            texts += text.toString()
+            return TextToSpeech.SUCCESS
+        }
+
+        @Implementation
+        fun isSpeaking(): Boolean = speaking
+
+        companion object {
+            var speaking = false
+        }
+    }
+
+    private fun silent(engine: TextToSpeech) = shadowOf(engine) as SilentEngine
+
+    private fun passes(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(seconds, TimeUnit.SECONDS)
+
+    /** Voice mode saying "Which one?" on an engine that began and is still speaking. */
+    private fun speaking(): VoiceSession {
+        anEngine()
+        val s = session(VoiceSettings(interruptByVoice = false))
+        s.onAgent(VoiceAgentView(questionId = "q1", question = "Which one?"))
+        s.start()
+        engineAnswers(TextToSpeech.SUCCESS)
+        SilentEngine.speaking = true
+        shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()).utteranceProgressListener.onStart("voice-1-0")
+        passes(60)
+        assertIs<VoicePhase.Speaking>(s.phase.value)
+        return s
+    }
+
+    @Test
+    @Config(shadows = [SilentEngine::class])
+    fun `an engine that dies in the middle of a sentence is replaced once, and its late word ends nothing`() {
+        val s = speaking()
+        val first = ShadowTextToSpeech.getLastTextToSpeechInstance()
+        val old = shadowOf(first).utteranceProgressListener
+        SilentEngine.speaking = false
+        passes(6)
+        val second = ShadowTextToSpeech.getLastTextToSpeechInstance()
+        assertNotSame(first, second)
+        assertTrue(shadowOf(first).isShutdown)
+        engineAnswers(TextToSpeech.SUCCESS)
+        assertEquals(listOf("Which one?"), silent(second).texts)
+
+        // The same utterance id, from the engine that was let go.
+        old.onDone("voice-1-0")
+        old.onError("voice-1-0", TextToSpeech.ERROR)
+        idle()
+        assertIs<VoicePhase.Speaking>(s.phase.value)
+
+        // The new one dies too: said on screen, and no third engine.
+        passes(20)
+        assertEquals(VoicePhase.Failed(words.couldNotSpeak), s.phase.value)
+        assertSame(second, ShadowTextToSpeech.getLastTextToSpeechInstance())
+    }
+
+    @Test
+    @Config(shadows = [SilentEngine::class])
+    fun `the engine that took over ends the sentence as usual`() {
+        val s = speaking()
+        SilentEngine.speaking = false
+        passes(6)
+        engineAnswers(TextToSpeech.SUCCESS)
+        val second = ShadowTextToSpeech.getLastTextToSpeechInstance()
+        shadowOf(second).utteranceProgressListener.run {
+            onStart("voice-1-0")
+            onDone("voice-1-0")
+        }
+        idle()
+        assertIs<VoicePhase.Listening>(s.phase.value)
+        passes(60)
+        assertSame(second, ShadowTextToSpeech.getLastTextToSpeechInstance())
+        assertFalse(shadowOf(second).isShutdown)
+        assertIs<VoicePhase.Listening>(s.phase.value)
+    }
+
+    @Test
+    @Config(shadows = [SilentEngine::class])
+    fun `a sentence that ended isn't said again`() {
+        val s = speaking()
+        val engine = ShadowTextToSpeech.getLastTextToSpeechInstance()
+        SilentEngine.speaking = false
+        shadowOf(engine).utteranceProgressListener.onDone("voice-1-0")
+        assertKept(engine)
+        assertIs<VoicePhase.Listening>(s.phase.value)
+    }
+
+    @Test
+    @Config(shadows = [SilentEngine::class])
+    fun `a sentence that failed isn't said again`() {
+        val s = speaking()
+        val engine = ShadowTextToSpeech.getLastTextToSpeechInstance()
+        SilentEngine.speaking = false
+        shadowOf(engine).utteranceProgressListener.onError("voice-1-0", TextToSpeech.ERROR)
+        assertKept(engine)
+        assertEquals(VoicePhase.Failed(words.couldNotSpeak), s.phase.value)
+    }
+
+    /** A minute later [engine] is still the one in use, with nothing more to say. */
+    private fun assertKept(engine: TextToSpeech) {
+        passes(60)
+        assertSame(engine, ShadowTextToSpeech.getLastTextToSpeechInstance())
+        assertFalse(shadowOf(engine).isShutdown)
+        assertEquals(listOf("Which one?"), silent(engine).texts)
+    }
+
+    @Test
+    @Config(shadows = [SilentEngine::class])
+    fun `a voice paused by a call isn't a dead engine`() {
+        val s = speaking()
+        val engine = ShadowTextToSpeech.getLastTextToSpeechInstance()
+        SilentEngine.speaking = false
+        s.focusLost(transient = true)
+        passes(120)
+        assertEquals(VoicePhase.Paused(words.pausedTransient), s.phase.value)
+        assertSame(engine, ShadowTextToSpeech.getLastTextToSpeechInstance())
     }
 
     @Test

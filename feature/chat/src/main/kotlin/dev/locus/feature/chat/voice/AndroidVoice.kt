@@ -247,6 +247,9 @@ internal class SystemMouth(
     /** The last chunk of each utterance, by the id voice mode gave it. */
     private val lastChunk = HashMap<String, Int>()
 
+    /** For an engine that dies after it took a text: it calls nobody then. */
+    private val watchdog = SpeechWatchdog(main)
+
     override fun speak(text: String, id: Int) {
         val engine = tts ?: create()
         if (!ready) {
@@ -259,6 +262,7 @@ internal class SystemMouth(
     override fun stop() {
         pending = null
         lastChunk.clear()
+        watchdog.stop()
         runCatching { tts?.stop() }
     }
 
@@ -286,7 +290,7 @@ internal class SystemMouth(
                 engine.setAudioAttributes(
                     AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build(),
                 )
-                engine.setOnUtteranceProgressListener(progress)
+                engine.setOnUtteranceProgressListener(Progress(engine))
                 // The engine's default voice otherwise, which follows the phone, not Locus's own language.
                 language?.takeIf { runCatching { engine.isLanguageAvailable(it) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED) >= TextToSpeech.LANG_AVAILABLE }
                     ?.let { runCatching { engine.setLanguage(it) } }
@@ -306,10 +310,10 @@ internal class SystemMouth(
         lastChunk.clear()
         // The only way to the engine: cleaned whole, then cut and queued (SpeechOut).
         val taken = SpeechOut.say(engine, text, words.speech.secret, "voice-$id") { last -> lastChunk[last] = id }
-        if (!taken) replace(text, id)
+        if (taken) watchdog.watch(engine::isSpeaking) { replace(text, id) } else replace(text, id)
     }
 
-    /** The engine's process ended or was updated, and it says nothing more: a new one says [text], once. */
+    /** The engine's process ended or was updated, and it says nothing more: a new one says the whole [text], once. */
     private fun replace(text: String, id: Int) {
         shutdown()
         if (replacedFor == id) {
@@ -321,24 +325,34 @@ internal class SystemMouth(
         create()
     }
 
-    private val progress = object : UtteranceProgressListener() {
-        override fun onStart(utteranceId: String?) = Unit
+    /**
+     * What [engine] says about the utterance being said. Utterance ids repeat when a text is said again by a new engine,
+     * so a late word from the one it replaced is told apart by the engine.
+     */
+    private inner class Progress(private val engine: TextToSpeech) : UtteranceProgressListener() {
+        override fun onStart(utteranceId: String?) = current(utteranceId) { watchdog.heard() }
 
-        override fun onDone(utteranceId: String?) {
-            main.post { lastChunk.remove(utteranceId)?.let { session()?.spoken(it) } }
+        override fun onDone(utteranceId: String?) = current(utteranceId) { id ->
+            if (lastChunk.remove(utteranceId) == null) return@current watchdog.heard()
+            watchdog.stop()
+            session()?.spoken(id)
         }
 
         @Deprecated("Deprecated in Java")
         override fun onError(utteranceId: String?) = onError(utteranceId, TextToSpeech.ERROR)
 
-        override fun onError(utteranceId: String?, errorCode: Int) {
+        override fun onError(utteranceId: String?, errorCode: Int) = current(utteranceId) { id ->
+            watchdog.stop()
+            session()?.speakFailed(
+                id,
+                if (errorCode == TextToSpeech.ERROR_NOT_INSTALLED_YET) words.voiceDownloading else words.couldNotSpeak,
+            )
+        }
+
+        /** Runs [then] on the main thread, with voice mode's id, when [utteranceId] is a chunk of what is being said now. */
+        private fun current(utteranceId: String?, then: (Int) -> Unit) {
             val id = utteranceId?.split('-')?.getOrNull(1)?.toIntOrNull() ?: return
-            main.post {
-                session()?.speakFailed(
-                    id,
-                    if (errorCode == TextToSpeech.ERROR_NOT_INSTALLED_YET) words.voiceDownloading else words.couldNotSpeak,
-                )
-            }
+            main.post { if (tts === engine && lastChunk.containsValue(id)) then(id) }
         }
     }
 }

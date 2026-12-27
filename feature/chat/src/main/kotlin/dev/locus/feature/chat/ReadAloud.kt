@@ -32,6 +32,7 @@ import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.model.VoiceSettings
+import dev.locus.feature.chat.voice.SpeechWatchdog
 import dev.locus.feature.chat.voice.VoiceFocus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +68,9 @@ internal class ReadAloud(
 
     private var tts: TextToSpeech? = null
     private var job: Job? = null
+
+    /** For an engine that dies in the middle of a reply: it calls nobody then. */
+    private val watchdog = SpeechWatchdog()
     @Volatile
     private var session = 0
 
@@ -98,11 +102,12 @@ internal class ReadAloud(
                 return@launch fail(id, context.getString(R.string.chat_readaloud_no_voice, name))
             }
             engine.setSpeechRate(rate)
-            if (!SpeechOut.say(engine, text, words.secret, "locus-$id") { lastUtterance = it }) {
-                // The engine's process ended: the next tap starts a new one.
+            // The engine's process ended: the next tap starts a new one.
+            val ended = {
                 shutdown()
                 report(context.getString(R.string.chat_readaloud_failed))
             }
+            if (SpeechOut.say(engine, text, words.secret, "locus-$id") { lastUtterance = it }) watchdog.watch(engine::isSpeaking, ended) else ended()
         }
     }
 
@@ -136,6 +141,7 @@ internal class ReadAloud(
         job = null
         ownDone()
         lastUtterance = null
+        watchdog.stop()
         tts?.stop()
         reading = null
     }
@@ -174,24 +180,25 @@ internal class ReadAloud(
             return null
         }
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) = Unit
-            override fun onDone(utteranceId: String?) {
-                if (utteranceId != null && utteranceId == lastUtterance) scope.launch { if (utteranceId == lastUtterance) stop() }
-            }
+            override fun onStart(utteranceId: String?) = current(utteranceId) { watchdog.heard() }
+
+            override fun onDone(utteranceId: String?) = current(utteranceId) { if (utteranceId == lastUtterance) stop() else watchdog.heard() }
 
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) = onError(utteranceId, TextToSpeech.ERROR)
 
-            override fun onError(utteranceId: String?, errorCode: Int) {
-                if (utteranceId == null || !utteranceId.startsWith("locus-${session}-")) return
-                scope.launch {
-                    stop()
-                    report(
-                        context.getString(
-                            if (errorCode == TextToSpeech.ERROR_NOT_INSTALLED_YET) R.string.chat_readaloud_downloading else R.string.chat_readaloud_failed,
-                        ),
-                    )
-                }
+            override fun onError(utteranceId: String?, errorCode: Int) = current(utteranceId) {
+                stop()
+                report(
+                    context.getString(
+                        if (errorCode == TextToSpeech.ERROR_NOT_INSTALLED_YET) R.string.chat_readaloud_downloading else R.string.chat_readaloud_failed,
+                    ),
+                )
+            }
+
+            /** Runs [then] where the rest runs, when [utteranceId] is still a chunk of the reply being read. */
+            private fun current(utteranceId: String?, then: () -> Unit) {
+                scope.launch { if (utteranceId?.startsWith("locus-$session-") == true) then() }
             }
         })
         tts = engine
