@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -114,9 +115,9 @@ class SecretStore @Inject constructor(
     }
 
     /**
-     * Every stored value, only so text can be scrubbed of them before it is shown (the "What was sent"
-     * viewer). Never display, log or send what this returns. Empty while the vault is closed: no value
-     * can be read then, so none can leak.
+     * Every stored value, only so text can be scrubbed of them before it is shown on this phone (the "What was sent"
+     * viewer). Never display, log or send what this returns. Empty while the vault is closed, which looks the same as
+     * no saved keys: for text that leaves the phone use [valuesOrThrow].
      */
     suspend fun valuesForScrubbing(): Collection<String> =
         // Cancellation is rethrown: a cancelled caller must not carry on as if the vault were closed.
@@ -306,4 +307,16 @@ object SiteLoginCodec {
     /** The login in [value], or null when it isn't one (a damaged or foreign entry is skipped, never guessed at). */
     fun decode(value: String): dev.locus.core.model.SiteLogin? =
         runCatching { json.decodeFromString(dev.locus.core.model.SiteLogin.serializer(), value) }.getOrNull()
+}
+
+/**
+ * [SecretStore.valuesForScrubbing] for text that leaves the phone: throws [VaultUnavailableException] when the values
+ * can't be read, so "no saved keys" and "can't look" are never taken for each other. Main-safe, but it may wait on the
+ * Keystore.
+ */
+suspend fun SecretStore.valuesOrThrow(): Collection<String> = try {
+    SecretStore.scrubbable(entries(prefix = ""))
+} catch (e: IOException) {
+    throw e as? VaultUnavailableException
+        ?: VaultUnavailableException(VaultState.Unavailable(e.toString()).userMessage().orEmpty()).apply { initCause(e) }
 }

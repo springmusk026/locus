@@ -10,6 +10,7 @@ import dev.locus.core.data.repository.ProjectRepository
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.data.ssh.SshService
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.datastore.valuesOrThrow
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ProjectRemote
 import kotlinx.coroutines.CancellationException
@@ -268,11 +269,8 @@ private class MoveTarget(val from: HandoffNote.Place, val to: HandoffNote.Place,
 
 private class Stopped(val problem: MoveProblem) : Exception()
 
-/** Takes saved keys out of a note. While the vault is closed there are none to look for, so it throws instead. */
-private suspend fun SecretStore.scrubber(): SecretScrubber {
-    requireOpen()
-    return SecretScrubber(valuesForScrubbing())
-}
+/** Takes saved keys out of a note; throws when they can't be read. */
+private suspend fun SecretStore.scrubber(): SecretScrubber = SecretScrubber(valuesOrThrow())
 
 private fun problemOf(e: Throwable): MoveProblem = when (e) {
     is Stopped -> e.problem

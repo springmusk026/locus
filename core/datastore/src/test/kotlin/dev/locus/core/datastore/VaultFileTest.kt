@@ -1,5 +1,6 @@
 package dev.locus.core.datastore
 
+import kotlin.test.assertFailsWith
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.tink.AeadSerializer
 import com.google.crypto.tink.Aead
@@ -86,6 +87,33 @@ class VaultFileTest {
         }
         val store = SecretStore(InMemory(mapOf("provider:a" to "sk-123")), format(aead()), closed)
         assertEquals(VaultCheck(VaultState.Locked), store.selfCheck(File(tmp.root, "secrets.enc")))
+    }
+
+    private fun reading(data: kotlinx.coroutines.flow.Flow<Map<String, String>>) = object : androidx.datastore.core.DataStore<Map<String, String>> {
+        override val data = data
+        override suspend fun updateData(transform: suspend (Map<String, String>) -> Map<String, String>) = error("not written here")
+    }
+
+    @Test
+    fun `values for text that leaves the phone tell no keys from keys that can't be read`() = runTest {
+        val closed = object : VaultAccess {
+            override val state = kotlinx.coroutines.flow.MutableStateFlow<VaultState>(VaultState.Locked)
+            override fun ensureOpen(): VaultState = VaultState.Locked
+            override fun reset(): VaultState = VaultState.Locked
+        }
+        val saved = mapOf("provider:a" to "sk-123")
+        val locked = SecretStore(InMemory(saved), format(aead()), closed)
+        assertEquals(emptyList(), locked.valuesForScrubbing().toList())
+        assertEquals(VaultState.Locked.userMessage(), assertFailsWith<VaultUnavailableException> { locked.valuesOrThrow() }.message)
+
+        assertEquals(listOf("sk-123"), SecretStore(InMemory(saved), format(aead())).valuesOrThrow().toList())
+        assertEquals(emptyList(), SecretStore(InMemory(emptyMap()), format(aead())).valuesOrThrow().toList())
+
+        // The key opens but the file doesn't read: the same exception. A stop stays a stop.
+        val unreadable = SecretStore(reading(kotlinx.coroutines.flow.flow { throw java.io.IOException("read failed") }), format(aead()))
+        assertFailsWith<VaultUnavailableException> { unreadable.valuesOrThrow() }
+        val stopped = SecretStore(reading(kotlinx.coroutines.flow.flow { throw kotlinx.coroutines.CancellationException("stop") }), format(aead()))
+        assertFailsWith<kotlinx.coroutines.CancellationException> { stopped.valuesOrThrow() }
     }
 
     private class InMemory(initial: Map<String, String>) : androidx.datastore.core.DataStore<Map<String, String>> {

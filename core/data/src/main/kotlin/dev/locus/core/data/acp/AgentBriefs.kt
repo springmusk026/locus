@@ -5,6 +5,7 @@ import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.data.repository.ProjectRepository
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.datastore.valuesOrThrow
 import dev.locus.core.model.runCatchingCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -68,9 +69,7 @@ class AgentBriefs @Inject constructor(
 
     /** [text] without any saved key; null when they can't be read, so nothing goes out unchecked. */
     private suspend fun scrubbed(text: String): String? = runCatchingCancellable {
-        // While the vault is closed [SecretStore.valuesForScrubbing] is empty rather than failing.
-        vault.requireOpen()
-        SecretScrubber(vault.valuesForScrubbing()).scrub(text).take(AgentHome.PROJECT_INSTRUCTIONS_MAX)
+        SecretScrubber(vault.valuesOrThrow()).scrub(text).take(AgentHome.PROJECT_INSTRUCTIONS_MAX)
     }.getOrNull()
 
     companion object {

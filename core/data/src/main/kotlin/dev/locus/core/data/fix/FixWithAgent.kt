@@ -13,7 +13,7 @@ import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.data.updates.UpdateBuild
 import dev.locus.core.datastore.SecretStore
-import dev.locus.core.datastore.VaultState
+import dev.locus.core.datastore.valuesOrThrow
 import dev.locus.core.linux.LinuxEnvironment
 import dev.locus.core.model.FixRequest
 import dev.locus.core.model.runCatchingCancellable
@@ -144,11 +144,7 @@ class FixWithAgent internal constructor(
 
         /** The vault's values, or null when it can't be read. */
         private suspend fun readVault(secrets: SecretStore): Collection<String>? =
-            if (runCatchingCancellable { secrets.openVault() }.getOrNull() == VaultState.Ready) {
-                runCatchingCancellable { secrets.valuesForScrubbing() }.getOrNull()
-            } else {
-                null
-            }
+            runCatchingCancellable { secrets.valuesOrThrow() }.getOrNull()
 
         /** Agents that can take a chat on the phone now. */
         private val READY = setOf(AgentPhoneStatus.READY, AgentPhoneStatus.READY_NO_SIGN_IN, AgentPhoneStatus.RUNNING)
