@@ -28,6 +28,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import org.junit.Rule
 import org.junit.Test
+import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -60,8 +61,7 @@ class ExternalChatViewModelTest {
     private fun TestScope.graph() = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
 
     /** The screen's model for chat [id] (made with [agentId] when null) in [projectId]'s folder. */
-    private suspend fun TestScope.chat(g: TestGraph = graph(), id: String? = null, agentId: String = "claude-acp", projectId: String? = null, attachments: AgentAttachments = AgentAttachments(g.workspace, { _, _ -> "" }, { emptyList() })): Chat {
-        val drafts = ChatDrafts(dir = null)
+    private suspend fun TestScope.chat(g: TestGraph = graph(), id: String? = null, agentId: String = "claude-acp", projectId: String? = null, attachments: AgentAttachments = AgentAttachments(g.workspace, { _, _ -> "" }, { emptyList() }, snapshots = File(g.context.cacheDir, "agent-files")), drafts: ChatDrafts = ChatDrafts(dir = null)): Chat {
         val lock = AppLock.forTest(g.settingsRepository, DeviceSecurity { true }, backgroundScope)
         val deleter = ChatDeleter(g.conversations, g.runner, g.browser, drafts, g.externalAgents, lock, io = g.io)
         val deletes = StagedChatDeletes(backgroundScope, g.conversations, g.runner, deleter, drafts, g.externalAgents)
@@ -314,7 +314,7 @@ class ExternalChatViewModelTest {
         val g = graph()
         g.settingsRepository.saveSshHost(mac, password = null, privateKey = null, passphrase = null)
         val uploading = CompletableDeferred<Unit>()
-        val uploads = AgentAttachments(g.workspace, { _, _ -> uploading.await(); error("the connection dropped") }, { emptyList() })
+        val uploads = AgentAttachments(g.workspace, { _, _ -> uploading.await(); error("the connection dropped") }, { emptyList() }, snapshots = File(g.context.cacheDir, "agent-files"))
         val notes = dev.locus.core.model.Part.Attachment("notes.pdf", "application/pdf", g.workspace.resolve("inbox/notes.pdf").apply { parentFile!!.mkdirs(); writeText("notes") }.path, "inbox/notes.pdf", 5)
         val id = g.externalAgents.startWith("claude-acp", "Read this", listOf(notes), dev.locus.core.data.acp.AgentPlace("h1", "/Users/sam/app"))
         val c = chat(g, id = id, attachments = uploads)
@@ -327,6 +327,36 @@ class ExternalChatViewModelTest {
         val back = chat(g, id = c.id, attachments = uploads)
         assertEquals(listOf("notes.pdf"), assertNotNull(back.vm.attachNotice.first { it != null }).files.map { it.first })
         session.sends.leftOut.first { it.isEmpty() }
+    }
+
+    @Test
+    fun `a file on its way is named after a moment, and Stop gives the message and its files back to the box`() = runTest {
+        val g = graph()
+        g.settingsRepository.saveSshHost(mac, password = null, privateKey = null, passphrase = null)
+        val uploads = AgentAttachments(g.workspace, { _, _ -> kotlinx.coroutines.awaitCancellation() }, { emptyList() }, snapshots = File(g.context.cacheDir, "agent-files"))
+        val video = dev.locus.core.model.Part.Attachment("video.mp4", "video/mp4", g.workspace.resolve("inbox/video.mp4").apply { parentFile!!.mkdirs(); writeText("frames") }.path, "inbox/video.mp4", 6)
+        val id = g.externalAgents.startWith("claude-acp", "Watch this", listOf(video), dev.locus.core.data.acp.AgentPlace("h1", "/Users/sam/app"))
+        // The screen that sent it is closed; the one opened after it can stop the upload too.
+        val drafts = ChatDrafts(dir = null)
+        chat(g, id = id, attachments = uploads, drafts = drafts)
+        val session = g.externalAgents.open(id)!!
+        session.sends.file.first { it != null }
+        host.clear()
+        val c = chat(g, id = id, attachments = uploads, drafts = drafts)
+        assertEquals("video.mp4", c.vm.sendingFile.first { it != null })
+        c.vm.setDraft("Also this")
+        c.vm.stopSending()
+        c.vm.sendingFile.first { it == null }
+        assertEquals(listOf(video), c.vm.attachments.first { it.isNotEmpty() })
+        session.sends.idle()
+        assertTrue(File(video.path).exists())
+        assertTrue(session.state.value.transcript.items.none { it is ExternalItem.User } && session.state.value.unsent == null, "nothing was sent")
+        assertNull(c.vm.attachNotice.value, "a stopped file isn't one that couldn't go")
+        assertEquals("Watch this", c.vm.returned.first { it != null })
+        assertEquals("Also this\n\nWatch this", drafts.get(id))
+        // Nothing left to stop: the message isn't given back twice.
+        c.vm.stopSending()
+        assertEquals(1, c.vm.attachments.value.size)
     }
 
     @Test

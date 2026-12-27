@@ -15,6 +15,8 @@ internal class ExternalChatActions(
     /** Sends the box's text; false when it can't go yet (a send is still going out), and the text stays in the box. */
     val onSend: (String) -> Boolean = { true },
     val onStop: () -> Unit = {},
+    /** Stops the files being copied or uploaded for a message, which goes back into the box. */
+    val onStopSending: () -> Unit = {},
     val onAnswer: (Long, String?) -> Unit = { _, _ -> },
     val onMode: (String) -> Unit = {},
     val onAuthenticate: (String) -> Unit = {},

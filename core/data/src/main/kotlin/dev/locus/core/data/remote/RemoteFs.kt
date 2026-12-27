@@ -160,7 +160,8 @@ class SftpFs(
             try {
                 source().use { input -> SftpTransfer.write(sftp, handle, input) { fail(it, tmp) } }
             } finally {
-                withContext(NonCancellable) { sftp.close(handle) }
+                // Every write was answered or given up by now. Bounded for the same reason as the removal below.
+                withContext(NonCancellable) { withTimeoutOrNull(renameTimeoutMs) { sftp.close(handle) } }
             }
             // For the sync, what it placed: a rename keeps size and mtime, and a stat of [path] afterwards could see a
             // file someone put there since, which would then count as agreed and be overwritten later.

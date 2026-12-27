@@ -75,6 +75,48 @@ class SendGateTest {
     }
 
     @Test
+    fun `stopping the files gives the message back, ends that send only, and names no file any more`() = runTest {
+        val held = mutableListOf<Boolean>()
+        val gate = SendGate(backgroundScope, { held += it })
+        val sent = mutableListOf<String>()
+        val back = mutableListOf<String>()
+        gate.stopFiles()
+        gate.offer(files = true) {
+            gate.files(giveBack = { back += "first" }) { onFile -> onFile("a.mp4"); kotlinx.coroutines.awaitCancellation() }
+            sent += "first"
+        }
+        gate.offer { sent += "second" }
+        testScheduler.runCurrent()
+        assertEquals("a.mp4", gate.file.value)
+        gate.stopFiles()
+        assertEquals(listOf("first"), back)
+        assertEquals(null, gate.file.value)
+        gate.stopFiles()
+        testScheduler.runCurrent()
+        assertEquals(listOf("first"), back)
+        assertEquals(listOf("second"), sent)
+        assertEquals(listOf(true, false), held)
+    }
+
+    @Test
+    fun `once the files are there the message goes, and can't be given back too`() = runTest {
+        val gate = SendGate(backgroundScope)
+        val sent = mutableListOf<String>()
+        val rest = CompletableDeferred<Unit>()
+        gate.offer(files = true) {
+            sent += gate.files(giveBack = { sent += "back" }) { onFile -> onFile("a.mp4"); "with a.mp4" }
+            rest.await()
+            sent += "done"
+        }
+        testScheduler.runCurrent()
+        assertEquals(null, gate.file.value)
+        gate.stopFiles()
+        rest.complete(Unit)
+        testScheduler.runCurrent()
+        assertEquals(listOf("with a.mp4", "done"), sent)
+    }
+
+    @Test
     fun `stopped, nothing goes any more and nothing is held`() = runTest {
         val held = mutableListOf<Boolean>()
         val gate = SendGate(backgroundScope, { held += it })
