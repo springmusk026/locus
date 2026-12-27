@@ -92,7 +92,12 @@ def make_backup(phone):
     phone.wait("^Backup password$")
     phone.fill(0, PASSWORD)
     phone.fill(1, PASSWORD)
+    for _ in range(2):
+        phone.tap("^Show password$")
     phone.save_screen("backup-password")
+    typed = [field.get("text") for field in phone.fields()]
+    if typed != [PASSWORD, PASSWORD]:
+        raise AssertionError(f"The test typed the backup password wrong: {typed}")
     phone.tap("^Choose where to save$", scroll=True)
     phone.wait(BACKUP)  # the name Locus suggests
     phone.hide_keyboard()

@@ -184,22 +184,30 @@ class Phone:
         return [n for n in self.nodes() if n.get("class") == "android.widget.EditText"]
 
     def fill(self, index, text):
-        """Types [text] in the [index]th text field on screen."""
+        """Types [text] in the [index]th text field on screen, once the keyboard is up: letters sent while it opens can land in another order."""
         deadline = time.monotonic() + 20
         while len(self.fields()) <= index:
             if time.monotonic() > deadline:
                 raise AssertionError(f"No text field {index} on screen")
         self.tap_node(self.fields()[index])
+        deadline = time.monotonic() + 10
+        while self.keyboard() is not True and time.monotonic() < deadline:
+            time.sleep(0.2)
         self.adb("shell", "input", "text", "'" + text.replace(" ", "%s") + "'")
         self.hide_keyboard()
+
+    def keyboard(self):
+        """Whether the keyboard is up; None when Android doesn't say."""
+        # dumpsys can end with an error although it printed the state, so the line itself is what counts.
+        shown = re.search(r"mInputShown=(true|false)", self.adb("shell", "dumpsys", "input_method", check=False))
+        return shown and shown.group(1) == "true"
 
     def hide_keyboard(self):
         """It covers what's below, and takes a scroll for swipe typing. Back closes it, when it's really up."""
         deadline = time.monotonic() + 10
         while True:
-            # dumpsys can end with an error although it printed the state, so the line itself is what counts.
-            shown = re.search(r"mInputShown=(true|false)", self.adb("shell", "dumpsys", "input_method", check=False))
-            if shown and shown.group(1) == "false":
+            shown = self.keyboard()
+            if shown is False:
                 return
             if time.monotonic() > deadline:
                 raise AssertionError("The keyboard stayed up" if shown else "Android doesn't say whether the keyboard is up")

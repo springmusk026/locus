@@ -81,6 +81,23 @@ class OfflineTest(unittest.TestCase):
         self.assertEqual(1, self.tap((255, ""))[0])
 
 
+class FillTest(unittest.TestCase):
+    def test_typing_waits_for_the_keyboard(self):
+        """It's down, then opening, then up: only then the text goes, and back closes it."""
+        calls, states = [], iter(["mInputShown=false", "", "mInputShown=true", "mInputShown=true", "mInputShown=false"])
+
+        def adb(*args, **_):
+            calls.append(args[1:3])
+            return next(states) if "dumpsys" in args else ""
+
+        phone = app_driver.Phone("emulator-5554", "unused")
+        with mock.patch.object(phone, "adb", side_effect=adb), mock.patch.object(phone, "fields", return_value=[{"bounds": "[0,0][10,10]"}]), \
+                mock.patch.object(app_driver.time, "sleep"):
+            phone.fill(0, "Tide")
+        asked = ("dumpsys", "input_method")
+        self.assertEqual([("input", "tap"), asked, asked, asked, ("input", "text"), asked, ("input", "keyevent"), asked], calls)
+
+
 class SavedLogTest(unittest.TestCase):
     def test_it_goes_on_after_the_emulator_dropped_off_adb(self):
         """The first `adb logcat` ends midway; the second starts at the last time saved, and is stopped at the end."""
