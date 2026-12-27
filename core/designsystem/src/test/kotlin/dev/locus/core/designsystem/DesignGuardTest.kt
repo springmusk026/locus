@@ -150,6 +150,14 @@ internal object DesignGuard {
             "use PasswordField (compact = true beside another field in a row): show/hide, no keyboard learning or autocorrect, a secure window",
         ),
         Rule(
+            "raw-text-field",
+            // On its own, a field reads in the screen's direction: English typed in an Arabic app has its full stop at the
+            // wrong end. The baseline holds the fields that take a key, an address, a path, a model's id or a number.
+            Regex("""(?<![\w.])(Outlined|Basic)?TextField\s*\("""),
+            "use ProseField for words (a name, a prompt, a note), PasswordField for a secret; a field for an address, a path, a command, " +
+                "an id or a number says so: `// design-exception: a server's address`",
+        ),
+        Rule(
             "system-monospace",
             // On a Samsung phone with a font of the user's own, the system's monospace may not be fixed-width.
             Regex("""\bFontFamily\.Monospace\b|\bTypeface\.MONOSPACE\b"""),

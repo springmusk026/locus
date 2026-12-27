@@ -56,6 +56,21 @@ class DesignGuardRulesTest {
     }
 
     @Test
+    fun `a text field of its own is counted, the shared ones and one that says what it takes are not`() {
+        val code = """
+            OutlinedTextField(name, { name = it }, label = { Text(nameLabel) })
+            BasicTextField(value = note, onValueChange = onNote)
+            androidx.compose.material3.TextField(note, onNote)
+            ProseField(name, { name = it }, label = nameLabel)
+            PasswordField(token, { token = it }, label = tokenLabel)
+            SearchField(query, onQuery, hint)
+            // design-exception: a server's address reads left to right
+            OutlinedTextField(url, { url = it.trim() }, label = { Text(urlLabel) })
+        """.trimIndent()
+        assertEquals(2, DesignGuard.countText(code)["raw-text-field"])
+    }
+
+    @Test
     fun `the system's monospace is counted, the code font is not`() {
         val code = """
             Text(label, fontFamily = FontFamily.Monospace)
