@@ -209,6 +209,7 @@ class ArtifactNetworkTest : LocusTest() {
             "image" to { "<img src=\"http://$LOCAL:$it/x\">" },
             "fetch" to { script("fetch('http://$LOCAL:$it/x',{mode:'no-cors'})") },
             "WebSocket" to { script("new WebSocket('ws://$LOCAL:$it/x')") },
+            "preconnect" to { link("preconnect", it) },
             "prefetch" to { link("prefetch", it) },
             "preload" to { link("preload\" as=\"script", it) },
             "modulepreload" to { link("modulepreload", it) },

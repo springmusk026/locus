@@ -221,10 +221,70 @@ class ArtifactSandboxTest {
 
     @Test
     fun `dns prefetching is turned off before the artifact`() {
-        assertEquals("off", ArtifactSandbox.headers(ArtifactSandbox.CONTENT_HEADER_CSP)["X-DNS-Prefetch-Control"])
-        val doc = ArtifactSandbox.contentDocument(Artifact(ArtifactKind.Html, "<link rel=\"dns-prefetch\" href=\"//x.example\">"))
-        val off = doc.indexOf("<meta http-equiv=\"x-dns-prefetch-control\" content=\"off\">")
-        assertTrue(off in 0 until doc.indexOf("dns-prefetch\""))
+        assertEquals("off", ArtifactSandbox.contentHeaders()["X-DNS-Prefetch-Control"])
+        val doc = ArtifactSandbox.contentDocument(Artifact(ArtifactKind.Html, "<p>x</p>"))
+        assertTrue(doc.indexOf("<meta http-equiv=\"x-dns-prefetch-control\" content=\"off\">") in 0 until doc.indexOf("<p>x</p>"))
+    }
+
+    @Test
+    fun `the artifact may connect nowhere, and the host page may load it`() {
+        assertEquals("()", ArtifactSandbox.contentHeaders()["Connection-Allowlist"])
+        assertEquals(ArtifactSandbox.CONTENT_HEADER_CSP, ArtifactSandbox.contentHeaders()["Content-Security-Policy"])
+        assertFalse("Connection-Allowlist" in ArtifactSandbox.headers(ArtifactSandbox.HOST_CSP))
+    }
+
+    /** [html] as an artifact of [kind] is served, without the document around it. */
+    private fun served(html: String, kind: ArtifactKind = ArtifactKind.Html) =
+        ArtifactSandbox.contentDocument(Artifact(kind, "<p>a</p>$html")).substringAfter("<p>a</p>")
+
+    @Test
+    fun `links that only prepare the network become links of no kind`() {
+        mapOf(
+            "<link rel=\"dns-prefetch\" href=\"//x.example\">" to "<link rel=\"none\" href=\"//x.example\">",
+            "<link rel=preconnect href=https://x.example/>" to "<link rel=none href=https://x.example/>",
+            "<LINK\n  crossorigin href='https://x.example' REL = 'Prefetch'\n/>" to "<LINK\n  crossorigin href='https://x.example' REL = 'none'\n/>",
+            "<link/rel=prerender href=//x.example>" to "<link/rel=none href=//x.example>",
+            "<link title=\"a > b\" rel=\"icon preconnect\" href=\"//x.example\">" to "<link title=\"a > b\" rel=\"icon none\" href=\"//x.example\">",
+            "<link title=\" rel=icon \" rel=preconnect href=\"//x.example\">" to "<link title=\" rel=icon \" rel=none href=\"//x.example\">",
+            "<link rel=preconnect rel=icon href=\"//x.example\">" to "<link rel=none rel=icon href=\"//x.example\">",
+            "<link rel=\"pre&#99;onnect\" href=\"//x.example\">" to "<link rel=\"pre&amp;#99;onnect\" href=\"//x.example\">",
+            "<link rel=\"icon&Tab;preconnect\" href=\"//x.example\">" to "<link rel=\"icon&amp;Tab;preconnect\" href=\"//x.example\">",
+            "<link rel=\"prefetch preconnect\" href=\"//x.example\">" to "<link rel=\"none none\" href=\"//x.example\">",
+            "<link title=<link rel=preconnect>" to "<link title=<link rel=none>",
+        ).forEach { (hint, none) ->
+            assertEquals(none, served(hint))
+            assertEquals("$none</body>", served(hint, ArtifactKind.Svg))
+        }
+    }
+
+    @Test
+    fun `a link in pieces or without an end is no way around that`() {
+        assertEquals("<li<link rel=none>nk rel=preconnect href=//x.example>", served("<li<link rel=preconnect>nk rel=preconnect href=//x.example>"))
+        assertEquals("<link rel=none href=//x.example/ </body>", served("<link rel=preconnect href=//x.example/ ", ArtifactKind.Svg))
+        assertEquals("<link rel=none</body>", served("<link rel=preconnect", ArtifactKind.Svg))
+        assertEquals("<link rel=none href=\"", served("<link rel=preconnect href=\""))
+    }
+
+    @Test
+    fun `other links and code are served as they are`() {
+        listOf(
+            "<link rel=\"stylesheet\" href=\"data:text/css,p{}\">",
+            "<link rel=\"preload\" as=\"font\" href=\"data:font/woff2,x\">",
+            "<link rel=icon rel=preconnect href=\"data:,\">",
+            "<link rel=\"icon\" title=\"preconnect\" href=\"data:,\">",
+            "<linkage rel=preconnect>",
+            "<link rel",
+            "<script>if (a<link && b>c) go()</script>",
+            "<script>s = '<link rel=\"' + (a && b) + '\">'</script>",
+        ).forEach { kept -> assertEquals(kept, served(kept)) }
+    }
+
+    @Test
+    fun `a script that writes a link keeps all its code`() {
+        val builder = "<script>let s = '<link rel=\"preconnect\" href=\"' + u + '\"';\nif (cors) s += ' crossorigin';\ns += '>';\n" +
+            "out.textContent = s;\nbtn.onclick = () => copy(s);</script><p>rest</p>"
+        val template = "<script>out.value = `<link rel=\"preconnect\" href=\"\${host}\">`</script>"
+        listOf(builder, template).forEach { script -> assertEquals(script.replace("preconnect", "none"), served(script)) }
     }
 
     @Test

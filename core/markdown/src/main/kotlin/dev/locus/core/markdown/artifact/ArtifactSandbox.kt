@@ -105,10 +105,18 @@ object ArtifactSandbox {
         "X-Content-Type-Options" to "nosniff",
         "Cache-Control" to "no-store",
         "Referrer-Policy" to "no-referrer",
-        // No CSP directive Chromium ships covers <link rel=dns-prefetch>, which could leak data through a
-        // DNS lookup. Asked off here and in a <meta> before the artifact; not yet checked on a device.
+        // No CSP directive Chromium ships covers DNS lookups. Asked off here and in a <meta> before the artifact.
         "X-DNS-Prefetch-Control" to "off",
     )
+
+    /**
+     * The artifact's headers. `Connection-Allowlist: ()` names no address the document may connect to, for requests,
+     * lookups, connections opened ahead and WebRTC alike, and `srcdoc`, `about:` and `data:` frames inherit it; `data:`
+     * and `blob:` URLs aren't affected (wicg.github.io/connection-allowlists). WebView has it from version 152; an older
+     * one ignores it, and there [withoutHints], the policy and the [PRELUDE] stand alone. The host page doesn't
+     * carry it: it loads the artifact's frame.
+     */
+    fun contentHeaders(): Map<String, String> = headers(CONTENT_HEADER_CSP) + ("Connection-Allowlist" to "()")
 
     /**
      * Runs before any of the artifact's own scripts and removes WebRTC, which CSP doesn't cover and which
@@ -323,7 +331,7 @@ object ArtifactSandbox {
     private val CSS_URL = Regex("""url\(\s*([^)]+)\)""", RegexOption.IGNORE_CASE)
 
     /**
-     * The artifact as served: the policy and the prelude first, then the model's document. An HTML
+     * The artifact as served: the policy and the prelude first, then the model's document [withoutHints]. An HTML
      * page gets nothing else: its colours are its own, on the frame [hostDocument] paints for its
      * declared `color-scheme`. An SVG is centred on white paper, since a transparent drawing with
      * dark strokes would vanish on a dark card.
@@ -335,11 +343,11 @@ object ArtifactSandbox {
         append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n")
         append("<script>").append(PRELUDE).append("</script>\n")
         when (artifact.kind) {
-            ArtifactKind.Html -> append(stripPrologue(artifact.content))
+            ArtifactKind.Html -> append(withoutHints(stripPrologue(artifact.content)))
             ArtifactKind.Svg -> {
                 append("<style>:where(:root){color-scheme:light;background:#fff}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center}")
                 append("svg{max-width:100%;height:auto}</style>\n<body>")
-                append(stripPrologue(artifact.content))
+                append(withoutHints(stripPrologue(artifact.content)))
                 append("</body>")
             }
         }
