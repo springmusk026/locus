@@ -58,6 +58,9 @@ internal class Dictation(
     val on: Boolean get() = _state.value is DictationState.Listening
     private val finishing: Boolean get() = (_state.value as? DictationState.Listening)?.finishing == true
 
+    /** It listens and Stop wasn't tapped. */
+    val goesOn: Boolean get() = on && !finishing
+
     private val session = SessionWords()
     private var anyWords = false
     private var startedAt = 0L
@@ -131,14 +134,14 @@ internal class Dictation(
         mic.listen(patient = true)
     }
 
-    /** [text] is final: into the box with it, and on. */
-    private fun part(text: String) {
-        val added = session.final(text)
+    /** [text] is final: into the box with it, and on. [whole]: it is the result of the session, not one part of it. */
+    private fun part(text: String, whole: Boolean = false) {
+        val added = session.final(text, whole)
+        (_state.value as? DictationState.Listening)?.let { _state.value = it.copy(partial = "") }
         if (added.isBlank()) return
         anyWords = true
         failures = 0
         wordsAt = now()
-        (_state.value as? DictationState.Listening)?.let { _state.value = it.copy(partial = "") }
         insert(added)
     }
 
@@ -191,7 +194,7 @@ internal class Dictation(
 
         override fun heard(text: String) {
             if (!on) return
-            part(text)
+            part(text, whole = true)
             if (finishing) finish() else listen()
         }
 
@@ -217,24 +220,53 @@ internal class Dictation(
     }
 }
 
-/** The words of one recognition session: the final ones so far, and what is shown after them ([partial]). */
+/**
+ * The words of one recognition session: the final ones so far, and what is shown after them ([partial]). Android gives
+ * each part once (`onSegmentResults`), but some recognizers repeat the earlier parts in the next one. The user may say the
+ * same thing twice too, so a part that begins as the earlier ones isn't enough to cut them off ([repeats]).
+ */
 internal class SessionWords {
     private var parts = ""
+
+    /**
+     * Whether the recognizer repeats its earlier parts: its first partial after a part has them all at once. Words said
+     * again grow up to them instead, which settles it for the session. Null: not known yet.
+     */
+    private var repeats: Boolean? = null
 
     var partial = ""
         private set
 
     /** The recognizer shows [text]. False: nothing new. */
     fun shows(text: String): Boolean {
-        val added = addedWords(parts, text.trim())
+        val said = text.trim()
+        if (partial.isEmpty() && repeats != false) learn(said)
+        val added = if (repeats == true) addedWords(parts, said) else said
         if (added.isEmpty() || added == partial) return false
         partial = added
         return true
     }
 
-    /** [text] is final: what it adds. Empty, a recognizer that showed words and then gave none: the shown ones count. */
-    fun final(text: String): String {
-        val added = addedWords(parts, text.trim()).ifEmpty { partial }
+    private fun learn(said: String) {
+        val before = letters(parts)
+        val now = letters(said)
+        if (before.isEmpty() || now.isEmpty()) return
+        if (!now.startsWith(before)) repeats = false else if (before.length >= REPEATED) repeats = true
+    }
+
+    /**
+     * [text] is final: what it adds. Empty, a recognizer that showed words and then gave none: the shown ones count.
+     * [whole]: the session's own result, which Android documents as everything since it began (`onResults`).
+     */
+    fun final(text: String, whole: Boolean = false): String {
+        val said = text.trim()
+        // Beginning as what was just shown, it is the last part only.
+        val lastPart = repeats == false && partial.isNotEmpty() && letters(said).startsWith(letters(partial))
+        val added = when {
+            said.isEmpty() -> partial
+            repeats == true || (whole && !lastPart) -> addedWords(parts, said)
+            else -> said
+        }
         parts = Heard.join(parts, added)
         partial = ""
         return added
@@ -243,17 +275,19 @@ internal class SessionWords {
     fun reset() {
         parts = ""
         partial = ""
+        repeats = null
     }
 }
 
-/** So many letters said twice in a row are the recognizer repeating itself, not the user ("no, no"). */
+/** So many letters said twice in a row can be the recognizer repeating itself; fewer are the user ("no, no"). */
 private const val REPEATED = 12
 
 private const val PUNCTUATION = ".,!?;:…。，！？；：、،؛؟"
 
-/** [words] without the session's [earlier] parts, which some recognizers repeat, written their own way ("Call mum." for "call mum"). */
-internal fun addedWords(earlier: String, words: String): String {
-    fun letters(text: String) = text.filter { it.isLetterOrDigit() }.lowercase()
+private fun letters(text: String) = text.filter { it.isLetterOrDigit() }.lowercase()
+
+/** [words] without the session's [earlier] parts, which the recognizer may write its own way ("Call mum." for "call mum"). */
+private fun addedWords(earlier: String, words: String): String {
     val before = letters(earlier)
     if (before.length < REPEATED || !letters(words).startsWith(before)) return words
     var end = 0

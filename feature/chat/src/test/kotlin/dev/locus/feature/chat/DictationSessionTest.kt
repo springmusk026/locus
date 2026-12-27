@@ -101,6 +101,62 @@ class DictationSessionTest {
     }
 
     @Test
+    fun `the user's own repetition stays, in a session that gives its words in parts`() {
+        dictation.start()
+        ears.heardSegment("Thank you very much")
+        ears.heardPartial("thank")
+        ears.heardPartial("thank you very much for")
+        assertEquals("thank you very much for", partial)
+        ears.heardSegment("Thank you very much for coming")
+        assertEquals(listOf("Thank you very much", "Thank you very much for coming"), box)
+        dictation.finish()
+        box.clear()
+
+        dictation.start()
+        ears.heardSegment("Please call me tomorrow")
+        listOf("Please", "Please call me", "Please call me tomorrow").forEach(ears::heardPartial)
+        ears.heardSegment("Please call me tomorrow")
+        // No partial before it: a part is a part.
+        ears.heardSegment("Please call me tomorrow")
+        assertEquals(List(3) { "Please call me tomorrow" }, box)
+        // The last one, after Stop.
+        ears.heardPartial("Please call")
+        dictation.stop()
+        ears.heard("Please call me tomorrow")
+        assertEquals(List(4) { "Please call me tomorrow" }, box)
+        assertOff()
+    }
+
+    @Test
+    fun `a result with the whole session adds only what the parts didn't have`() {
+        dictation.start()
+        ears.heardSegment("Please call my mother.")
+        ears.heardPartial("and ask")
+        ears.heard("Please call my mother, and ask her.")
+        assertEquals(listOf("Please call my mother.", "and ask her."), box)
+        dictation.finish()
+        box.clear()
+
+        dictation.start()
+        ears.heardSegment("Please call my mother.")
+        dictation.stop()
+        ears.heard("Please call my mother.")
+        assertEquals(listOf("Please call my mother."), box)
+        assertOff()
+    }
+
+    @Test
+    fun `a part that turns out to say nothing new clears what was shown`() {
+        dictation.start()
+        ears.heardSegment("Please call my mother.")
+        ears.heardPartial("please call my mother and")
+        assertEquals("and", partial)
+        ears.heardSegment("Please call my mother.")
+        assertEquals("", partial)
+        assertEquals(listOf("Please call my mother."), box)
+    }
+
+    @Test
     fun `words shown and then not matched are kept, and it listens again`() {
         dictation.start()
         ears.heardPartial("water the beds")

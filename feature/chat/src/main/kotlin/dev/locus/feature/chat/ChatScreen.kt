@@ -1,6 +1,7 @@
 package dev.locus.feature.chat
 
 import androidx.compose.ui.text.style.TextDirection
+import dev.locus.feature.chat.voice.MicTurn
 import dev.locus.core.designsystem.shownChatTitle
 import dev.locus.core.designsystem.joinSentences
 import androidx.compose.ui.res.pluralStringResource
@@ -826,6 +827,7 @@ internal fun ChatScreen(
                     workflows = workflows, aside = aside, heatServices = heatServices, retirement = retirement, prompts = prompts, syncConflict = syncConflict, syncConflictActions = syncConflictActions,
                     composerTools = ChatComposerTools(mentions, inProject, changes, history),
                     agents = agents, agentActions = agentActions, moveDraft = moveDraft, onUserStopped = status::userStopped, quotes = quoting, backups = backups,
+                    onDraftChange = onDraftChange,
                 )
                 ChatDock(state, ui, live.follower, live.index, dock, onJumpToLatest = { scope.launch { live.follower.resume() } })
             },
@@ -922,11 +924,14 @@ private data class ChatScreenState(
     }
 
     fun beginEdit(edited: String) {
+        // The words being said were said for the text that's in the box now.
+        MicTurn.giveWay()
         if (editing == null && editingQueued == null) stashed = text
         text = edited
     }
 
     fun endEdit() {
+        MicTurn.giveWay()
         when {
             editingQueued != null -> text = stashed.orEmpty()
             // Closing a message's edit over an empty composer keeps its text, to send as a new message
@@ -1067,6 +1072,8 @@ private data class DockActions(
     val syncConflict: ChatSyncConflict? = null,
     val syncConflictActions: SyncConflictActions = SyncConflictActions(),
     val backups: ChatBackups? = null,
+    /** The composer's unsent text changed ([ChatScreenState.composerDraft]). */
+    val onDraftChange: (String) -> Unit = {},
 )
 
 /** The `@` list for a chat: the project's folder in a project chat, else the workspace, where its file tools look. */
@@ -2038,7 +2045,11 @@ private fun ChatComposer(state: ChatUiState, ui: ChatScreenState, index: Transcr
     val commands = rememberChatCommands(state, dock, ui)
     LocusComposer(
         text = ui.text,
-        onTextChange = { ui.text = it },
+        onTextChange = {
+            ui.text = it
+            // At once: the words being said go in as the chat is left, when no effect runs any more.
+            dock.onDraftChange(ui.composerDraft)
+        },
         settings = ComposerSettings(
             state.provider, state.providers, state.controls, state.connectors, state.picker,
             taskMeter = state.run.budget?.takeIf { state.run.running },

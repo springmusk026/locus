@@ -35,6 +35,7 @@ import dev.locus.feature.chat.QueuedAction
 import dev.locus.feature.chat.QueuedBubble
 import dev.locus.feature.chat.R
 import dev.locus.feature.chat.SentAttachments
+import dev.locus.feature.chat.voice.MicTurn
 
 /**
  * The queued message being changed in the composer ([editing], its id), and the box's text set aside meanwhile
@@ -45,15 +46,18 @@ internal class QueueEdit(editing: MutableState<String?>, stashed: MutableState<S
     var editing by editing
     var stashed by stashed
 
-    /** Puts [item]'s text in the box ([setText]), the box's own text set aside. */
-    fun begin(item: ExternalQueued, box: String, setText: (String) -> Unit) {
-        if (editing == null) stashed = box
+    /** Puts [item]'s text in the box ([setText]), the box's own text ([box], as it is now) set aside. */
+    fun begin(item: ExternalQueued, box: () -> String, setText: (String) -> Unit) {
+        // The words being said were said for the text that's in the box now.
+        MicTurn.giveWay()
+        if (editing == null) stashed = box()
         editing = item.id
         setText(item.text)
     }
 
     /** Stops editing; the text set aside comes back. */
     fun end(setText: (String) -> Unit) {
+        MicTurn.giveWay()
         setText(stashed.orEmpty())
         editing = null
         stashed = null

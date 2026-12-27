@@ -4,8 +4,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Dictation's turn at the microphone, in the whole app: it gives way ([giveWay]) to voice mode, to a reply read aloud and
- * to dictation in another message box, whichever screen they are on. Main thread only.
+ * Dictation's turn at the microphone, in the whole app: it gives way ([giveWay]) to voice mode, to a reply read aloud,
+ * to dictation in another message box and to another text in the same box (an edit), whichever screen they are on.
+ * Main thread only.
  */
 internal object MicTurn {
     private var stop: (() -> Unit)? = null

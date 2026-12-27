@@ -275,7 +275,7 @@ private fun rememberDictation(inAppLanguage: Boolean, insert: (String) -> Unit, 
 
 /**
  * Stops [dictation] when Locus is left or isn't in front any more, its words kept. Setting the returned state starts it, as
- * soon as Locus is in front (the Voice shortcut asks while Locus is still opening). A rotation starts it again.
+ * soon as Locus is in front (the Voice shortcut asks while Locus is still opening). A rotation starts it again, unless Stop was tapped.
  */
 @Composable
 private fun startWhenInFront(dictation: Dictation): MutableState<Boolean> {
@@ -288,7 +288,7 @@ private fun startWhenInFront(dictation: Dictation): MutableState<Boolean> {
     DisposableEffect(lifecycle, dictation) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) {
-                if (activity?.isChangingConfigurations != true) wanted.value = false else if (dictation.on) wanted.value = true
+                if (activity?.isChangingConfigurations != true) wanted.value = false else if (dictation.goesOn) wanted.value = true
                 dictation.finish()
             }
             // Back from Locus's settings, where it may have been allowed.

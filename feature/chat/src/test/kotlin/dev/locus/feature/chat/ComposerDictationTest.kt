@@ -12,6 +12,7 @@ import android.os.Looper
 import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
@@ -26,8 +27,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -41,15 +46,26 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.data.acp.AgentCatalog
 import dev.locus.core.data.acp.ExternalChatState
+import dev.locus.core.data.acp.ExternalItem
 import dev.locus.core.data.acp.ExternalPhase
+import dev.locus.core.data.acp.ExternalQueued
+import dev.locus.core.data.acp.ExternalTranscript
 import dev.locus.core.data.acp.ExternalWhere
+import dev.locus.core.data.agent.QueuedMessage
+import dev.locus.core.data.agent.RunState
 import dev.locus.core.designsystem.AppInFront
 import dev.locus.core.designsystem.LocalAppInFront
 import dev.locus.core.designsystem.LocusTheme
+import dev.locus.core.model.VoiceSettings
 import dev.locus.feature.chat.agents.ComposerOffer
+import dev.locus.feature.chat.agents.ExternalChatActions
 import dev.locus.feature.chat.agents.ExternalChatHeader
+import dev.locus.feature.chat.agents.ExternalChatScreen
 import dev.locus.feature.chat.agents.ExternalComposer
 import dev.locus.feature.chat.voice.MicTurn
+import dev.locus.feature.chat.voice.VoiceAgentView
+import dev.locus.feature.chat.voice.VoiceMode
+import dev.locus.feature.chat.voice.chatVoiceAgent
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -62,6 +78,8 @@ import org.robolectric.shadows.ShadowSpeechRecognizer
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotSame
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** The mic in both message boxes, on Robolectric's recognizer (docs/design/voice-mode.md, "Dictation in the message box"). */
@@ -334,14 +352,130 @@ class ComposerDictationTest {
     }
 
     @Test
-    fun `voice mode and reading aloud take the microphone`() {
+    fun `a rotation right after Stop doesn't turn it on again`() {
         show()
         tapMic()
+        hears("the last words")
+        ready()
+        compose.onNodeWithContentDescription("Stop dictation").performClick()
+        settle()
+        compose.onNodeWithText("Getting your last words…").assertExists()
+        val used = latest
+        scenario.recreate()
+        content(locus)
+        settle()
+        assertEquals("the last words", text)
+        assertOff()
+        assertSame(used, latest)
+    }
+
+    @Test
+    fun `voice mode takes the microphone`() {
+        var voice by mutableStateOf(false)
+        show {
+            locus()
+            if (voice) VoiceMode(VoiceAgentView(), VoiceSettings(), chatVoiceAgent({}, { _, _ -> }), blocked = null, onExit = {})
+        }
+        tapMic()
         shows("wait")
-        onMain { MicTurn.giveWay() }
+        val used = latest
+        onMain { voice = true }
         assertEquals("wait", text)
+        assertFalse(MicTurn.dictating.value)
+        assertTrue(shadowOf(used).isDestroyed)
+        onMain { voice = false }
         assertOff()
     }
+
+    @Test
+    fun `reading aloud takes the microphone, and dictation stops the reading`() {
+        shadowOf(context.packageManager).run {
+            val engine = ComponentName(context, "Engine")
+            addServiceIfNotPresent(engine)
+            addIntentFilterForService(engine, IntentFilter(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE))
+        }
+        lateinit var aloud: ReadAloud
+        show {
+            aloud = rememberReadAloud(VoiceSettings())
+            locus()
+        }
+        tapMic()
+        shows("wait")
+        onMain { aloud.start("r1", "Hello there.") }
+        assertEquals("wait", text)
+        assertOff()
+        // The engine is still starting: the reply counts as being read.
+        assertEquals("r1", aloud.reading)
+        tapMic()
+        assertListening()
+        assertNull(aloud.reading)
+    }
+
+    private val drafts = mutableListOf<String>()
+    private val queued = "Don't touch the admin app"
+
+    private val locusChat: @Composable () -> Unit = {
+        ChatScreen(
+            state = Fx.state(listOf(ChatItem.User("u1", "Fix the checkout tests")), run = RunState(queued = listOf(QueuedMessage("q1", queued, createdAt = Fx.T0)))),
+            onBack = {}, onOpenBrowser = {}, onSend = { sent += it }, onStop = {}, onAnswer = { _, _ -> }, onDismissMessages = {}, onResume = {},
+            onDraftChange = { drafts += it },
+        )
+    }
+
+    private val agentChat: @Composable () -> Unit = {
+        val state = ExternalChatState(
+            phase = ExternalPhase.Ready, queue = listOf(ExternalQueued("q1", queued, 1)), queueHeld = true,
+            transcript = ExternalTranscript(listOf(ExternalItem.User("u0", "Fix the build", 0)), next = 1),
+        )
+        val header = ExternalChatHeader("Fix the build", AgentCatalog.builtIn.first { it.id == "claude-acp" }, ExternalWhere.Phone("app"))
+        ExternalChatScreen(header, true, state, emptyMap(), null, ExternalChatActions(onDraftChange = { drafts += it }))
+    }
+
+    /** Another chat takes this one's place at once, as beside the list on a tablet. */
+    private fun keepsItsDraftWhenLeft(chat: @Composable () -> Unit) {
+        var there by mutableStateOf(true)
+        show { if (there) chat() }
+        tapMic()
+        hears("Book it")
+        ready()
+        shows("and ask Ana about the room")
+        onMain { there = false }
+        assertEquals("Book it and ask Ana about the room", drafts.last())
+    }
+
+    @Test
+    fun `a chat left while words are being said keeps them in its draft`() = keepsItsDraftWhenLeft(locusChat)
+
+    @Test
+    fun `a coding agent's chat left while words are being said keeps them in its draft`() = keepsItsDraftWhenLeft(agentChat)
+
+    /** What is said belongs to the text it was said for: the draft before Edit, the queued message after it. */
+    private fun editEndsDictation(chat: @Composable () -> Unit) {
+        show(chat)
+        tapMic()
+        hears("Ship it")
+        ready()
+        shows("please also run the tests")
+        compose.onAllNodesWithText("Edit", useUnmergedTree = true).onLast().performClick()
+        settle()
+        assertOff()
+        compose.onNode(hasSetTextAction()).assertTextEquals(queued)
+        assertEquals("Ship it please also run the tests", drafts.last())
+        // Said for the queued message, whose edit is then given up.
+        tapMic()
+        shows("nor its tests")
+        compose.onNodeWithContentDescription("Stop editing").performClick()
+        settle()
+        assertOff()
+        compose.onNode(hasSetTextAction()).assertTextEquals("Ship it please also run the tests")
+        assertEquals("Ship it please also run the tests", drafts.last())
+    }
+
+    @Test
+    fun `Edit on a queued message ends dictation, its words in the draft`() = editEndsDictation(locusChat)
+
+    @Test
+    fun `Edit on a queued message in a coding agent's chat ends dictation, its words in the draft`() = editEndsDictation(agentChat)
 
     @Test
     fun `a call stops it and says why`() {
