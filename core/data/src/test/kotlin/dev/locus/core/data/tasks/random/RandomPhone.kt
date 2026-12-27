@@ -36,6 +36,12 @@ internal class Reply(val body: String, val status: HttpStatusCode = HttpStatusCo
 internal class Going(val taskId: String, val workId: UUID, val worker: TaskWorker, val job: Job) {
     var chat: String? = null
     var reply: CompletableDeferred<Reply>? = null
+
+    /** What the model said to it, or will. */
+    var answer: Answer? = null
+
+    /** The user wrote in its chat while it went on. */
+    var takenOver = false
 }
 
 /**

@@ -15,13 +15,16 @@ internal class NeedsYouActions(private val phone: RandomPhone, private val model
         else -> readAll()
     }
 
-    private fun waiting() = model.proposals.values.filter { !it.failed && !it.expired(phone.now) }
+    private fun waiting() = model.proposals.values.filter { it.waits(phone.now) }
 
     private suspend fun approve(p: ModelProposal): String? {
         val may = p in waiting()
         val result = phone.inApp { needsYou.approve(p.id) }
         when (result) {
-            ProposalApproval.Ran -> model.proposals.remove(p.id)
+            ProposalApproval.Ran -> {
+                model.proposals.remove(p.id)
+                model.files += listOfNotNull(p.path)
+            }
             is ProposalApproval.Failed, is ProposalApproval.Blocked -> p.failed = true
             else -> Unit
         }
@@ -39,6 +42,7 @@ internal class NeedsYouActions(private val phone: RandomPhone, private val model
     }
 
     private suspend fun dismiss(p: ModelProposal): String? {
+        if (p.expired(phone.now)) model.reached += Reached.EXPIRED_ONE_DISMISSED
         model.proposals.remove(p.id)
         phone.inApp { needsYou.dismiss(p.id) }
         return null
@@ -101,7 +105,9 @@ internal class ChatActions(private val phone: RandomPhone, private val model: Ra
         phone.settle()
         chat.words += word
         chat.mine = true
+        if (chat.id == model.running) phone.going?.takenOver = true
         if (ask) model.cards[chat.id] = phone.now
+        if (ask && chat.locked) model.reached += Reached.ASKED_IN_LOCKED_CHAT
     }
 
     private suspend fun draft(chat: ModelChat, text: String) {
@@ -119,9 +125,22 @@ internal class ChatActions(private val phone: RandomPhone, private val model: Ra
         when (action.what) {
             What.RENAME -> "Mine ${++said}".let { title -> chat.title = title; phone.inApp { graph.conversations.rename(chat.id, title) } }
             What.PIN -> phone.inApp { graph.conversations.setPinned(chat.id, action.how % 2 == 0) }
-            else -> (action.what == What.LOCK).let { locked -> chat.locked = locked; phone.inApp { setLocked(chat.id, locked) } }
+            else -> lock(chat, action.what == What.LOCK)
         }
         // Taking a lock off doesn't make a chat the user's; it was from when it was locked.
         if (action.what != What.UNLOCK) chat.mine = true
+    }
+
+    private suspend fun lock(chat: ModelChat, locked: Boolean) {
+        model.reached += when {
+            !locked -> setOfNotNull(Reached.UNLOCKED.takeIf { chat.locked })
+            else -> setOfNotNull(
+                Reached.CHAT_WITH_CARD_LOCKED.takeIf { chat.id in model.cards },
+                Reached.CHAT_WITH_RESULT_LOCKED.takeIf { model.tasks.values.any { it.last == chat.id && it.unread } },
+                Reached.CHAT_WITH_PROPOSAL_LOCKED.takeIf { model.proposals.values.any { it.chat == chat.id && it.waits(phone.now) } },
+            )
+        }
+        chat.locked = locked
+        phone.inApp { setLocked(chat.id, locked) }
     }
 }

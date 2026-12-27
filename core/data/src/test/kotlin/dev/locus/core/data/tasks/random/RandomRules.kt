@@ -71,13 +71,21 @@ internal class RandomRules(private val phone: RandomPhone, private val model: Ra
         return "scheduled: ${waiting.size} tasks, enabled: ${enabled.size}".takeIf { waiting != enabled }
     }
 
-    /** Nothing posted while a chat is locked holds its words. */
+    /**
+     * No notification holds a locked chat's words. One about a task's result goes as the chat is locked when it is the task's
+     * latest run (app-lock.md, "Notifications"); any other result only counts when it was posted since the last action.
+     */
     private fun notifications(): String? {
         val up = context.getSystemService(NotificationManager::class.java).activeNotifications
-        val fresh = up.filter { it.notification !in seen }
+        val before = seen
         seen = up.mapTo(HashSet()) { it.notification }
-        val hidden = model.chats.values.filter { it.locked }.flatMap { it.words }
-        val shown = fresh.firstOrNull { sbn -> texts(sbn).any { text -> hidden.any { it in text } } }
+        val latest = model.tasks.values.mapNotNullTo(HashSet()) { it.last }
+        val locked = model.chats.values.filter { it.locked }
+        val shown = up.firstOrNull { sbn ->
+            val older = sbn.notification.channelId == RESULTS && sbn.notification in before
+            val hidden = locked.filter { !older || it.id in latest }.flatMap { it.words }
+            texts(sbn).any { text -> hidden.any { it in text } }
+        }
         return shown?.let { "a notification on ${it.notification.channelId} shows a locked chat's text: ${texts(it)}" }
     }
 
@@ -93,4 +101,8 @@ internal class RandomRules(private val phone: RandomPhone, private val model: Ra
     }
 
     private fun escaped(): String? = phone.app.process.escaped.firstOrNull()?.let { "an error nobody caught: ${it.stackTraceToString().take(1_500)}" }
+
+    private companion object {
+        const val RESULTS = "task_results"
+    }
 }
