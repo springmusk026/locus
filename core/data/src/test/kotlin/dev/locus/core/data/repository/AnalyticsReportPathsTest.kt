@@ -36,7 +36,7 @@ class AnalyticsReportPathsTest {
     )
 
     /** claude-x is priced (at any provider); nothing else is. */
-    private val prices: PriceLookup = { _, model -> if (model == "claude-x") ModelPrice(input = 3.0, output = 15.0) else null }
+    private val prices: PriceLookup = { _, model, _ -> if (model == "claude-x") ModelPrice(input = 3.0, output = 15.0) else null }
 
     private fun chat(id: String, title: String = id, at: Long = today) =
         ConversationEntity(id = id, title = title, providerId = "p", systemPrompt = "", createdAt = at, updatedAt = at)
@@ -173,7 +173,7 @@ class AnalyticsReportPathsTest {
             reply("a", today + 5, usage(50), provider = "d", model = "gemma"),
         )
         val events = listOf(event(UsageSource.OTHER, today + 6, usage(100), provider = null, model = null, chat = null))
-        val r = report(messages = messages, events = events, price = { p, m -> looked += p to m; null })
+        val r = report(messages = messages, events = events, price = { p, m, _ -> looked += p to m; null })
 
         assertEquals(listOf("p" to "claude-x", null to "gpt-z", "gone" to null, "q" to "gpt-y", "d" to "gemma"), looked)
         assertEquals(

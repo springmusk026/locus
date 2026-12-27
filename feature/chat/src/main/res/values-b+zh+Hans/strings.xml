@@ -342,7 +342,7 @@
     <string name="chat_budget_used">已用 %1$s</string>
     <string name="chat_budget_limits">限制：%1$s</string>
     <string name="chat_budget_writes_estimated">包含 Locus 根据提示词大小估算的 Gemini 缓存写入，因为 Google 不报告这些写入。</string>
-    <string name="chat_budget_cost_rough">费用仅为粗略值：有请求使用了其他服务等级，或使用了没有标价的模型。</string>
+    <string name="chat_budget_cost_rough">费用仅为粗略值：有请求的确切价格未知。</string>
     <string name="chat_budget_cost_charged">费用是 OpenRouter 报告的收取金额。</string>
     <string name="chat_budget_cost_part_charged">费用包含 OpenRouter 报告的收取金额，其余为估算。</string>
     <string name="chat_budget_tokens_estimated">其中约 %1$s 令牌是 Locus 的估算，因为提供商没有报告用量。</string>
@@ -994,7 +994,7 @@
     <string name="chat_receipt_cost_unknown">未知：models.dev 没有列出这些模型的价格</string>
     <string name="chat_receipt_cost_estimate">%1$s · 按 models.dev 价格估算</string>
     <string name="chat_receipt_cost_estimate_gemini">%1$s · 按 models.dev 价格估算，其中 Gemini 缓存写入按提示词大小估算，因为 Google 不报告这些写入</string>
-    <string name="chat_receipt_cost_rough">%1$s · 仅为粗略值，因为有请求使用了其他服务等级，或使用了没有标价的模型</string>
+    <string name="chat_receipt_cost_rough">%1$s · 仅为粗略值，因为有请求的确切价格未知</string>
     <string name="chat_receipt_cost_charged">%1$s · OpenRouter 收取的金额</string>
     <string name="chat_receipt_cost_part_charged">%1$s · 包含 OpenRouter 收取的金额</string>
     <string name="chat_receipt_files">文件</string>

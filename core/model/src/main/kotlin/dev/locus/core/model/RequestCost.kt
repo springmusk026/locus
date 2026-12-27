@@ -2,8 +2,8 @@ package dev.locus.core.model
 
 /**
  * What one request cost, as every screen and budget counts it (docs/design/cost.md, "What a request costs").
- * [rough]: priced, but not at the rates the request ran at: another service tier's, or the asked model's because the
- * one that answered has no listed price. [charged]: not an estimate, but what the provider said it charged.
+ * [rough]: priced, but maybe not at the rates the request ran at: another service tier's, the asked model's because the
+ * one that answered has no listed price, or a price that is itself only close ([ModelPrice.rough]). [charged]: not an estimate, but what the provider said it charged.
  */
 data class RequestCost(val usd: Double, val rough: Boolean = false, val charged: Boolean = false) {
     companion object {
@@ -11,8 +11,14 @@ data class RequestCost(val usd: Double, val rough: Boolean = false, val charged:
         inline fun of(usage: TokenUsage, model: String?, price: (model: String?) -> ModelPrice?): RequestCost? {
             usage.chargedUsd?.let { return RequestCost(it, charged = true) }
             val own = price(model)
-            return (own ?: usage.askedModel?.let { price(it) })?.let { RequestCost(it.cost(usage), rough = own == null || usage.serviceTier != null) }
+            return (own ?: usage.askedModel?.let { price(it) })?.let { RequestCost(it.cost(usage), rough = own == null || usage.serviceTier != null || it.rough) }
         }
+
+        /**
+         * When a request stored at [storedAt] was sent, [totalMs] earlier: the time it is priced at, as a price can depend
+         * on it. Without a stored duration (a failed attempt, an old reply) it's when it was stored.
+         */
+        fun sentAt(storedAt: Long, totalMs: Long?): Long = storedAt - (totalMs ?: 0L).coerceAtLeast(0L)
     }
 }
 

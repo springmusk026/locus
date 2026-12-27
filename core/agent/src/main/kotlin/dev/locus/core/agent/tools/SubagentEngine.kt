@@ -25,6 +25,7 @@ import dev.locus.core.model.HelperStop
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Part
+import dev.locus.core.model.RequestCost
 import dev.locus.core.model.Role
 import dev.locus.core.model.SubagentStatus
 import dev.locus.core.model.TaskBudget
@@ -156,10 +157,11 @@ class PreparedChild(
     val compaction: dev.locus.core.agent.CompactionSetup? = null,
     /** Where the helper's long tool results are saved in full (the parent's workspace); null: they're only cut. */
     val spill: dev.locus.core.agent.OutputSpill? = null,
-    /** [modelName]'s models.dev price, for the helper's cost; null when it isn't known (or the catalogue is off). */
-    val price: dev.locus.core.model.ModelPrice? = null,
-    /** Another model's price at the same provider, for a reply the provider answered with one by itself; null when unknown. */
-    val priceOf: (model: String) -> dev.locus.core.model.ModelPrice? = { null },
+    /**
+     * The models.dev price of [modelName], or of another model of its provider that answered by itself, for a request
+     * sent at a time (some prices depend on it); null when it isn't known (or the catalogue is off).
+     */
+    val priceOf: (model: String, at: Long) -> dev.locus.core.model.ModelPrice? = { _, _ -> null },
     /** Clear old tool results past a cold-cache boundary ([dev.locus.core.agent.ColdClearing]), as the parent chat does. */
     val coldClearing: Boolean = false,
     /**
@@ -375,13 +377,13 @@ class SubagentEngine(
         @Volatile var spend = dev.locus.core.agent.HelperSpend()
 
         /**
-         * Adds a request's [usage] to the cost. A model the provider itself answered with is priced as that model; a
+         * Adds a request's [usage] to the cost, at the prices of when it was [sentAt]. A model the provider itself answered with is priced as that model; a
          * backup after a failure may be another provider's and has no price here, so the total becomes a floor.
          */
-        fun spent(usage: dev.locus.core.model.TokenUsage, model: String?) {
+        fun spent(usage: dev.locus.core.model.TokenUsage, model: String?, sentAt: Long) {
             val switched = usage.askedModel == prepared.modelName.trim()
-            val cost = dev.locus.core.model.RequestCost.of(usage, model) { m ->
-                if (m == null || m == prepared.modelName) prepared.price else if (switched) prepared.priceOf(m) else null
+            val cost = RequestCost.of(usage, model) { m ->
+                if (m == null || m == prepared.modelName || switched) prepared.priceOf(m ?: prepared.modelName, sentAt) else null
             }
             spend = spend.plus(cost)
         }
@@ -844,17 +846,17 @@ class SubagentEngine(
             when (event) {
                 is AgentEvent.Compacted -> {
                     // The summary request counts toward the helper's tokens like any other.
-                    event.usage?.let { count(it, model = null) }
+                    event.usage?.let { count(it, model = null, sentAt = RequestCost.sentAt(clock(), event.durationMs)) }
                     backend.compacted(run.state, event)
                 }
                 is AgentEvent.SummaryUnused -> {
                     // Billed though not used: it counts toward the helper's tokens all the same.
-                    event.usage?.let { count(it, model = null) }
+                    event.usage?.let { count(it, model = null, sentAt = RequestCost.sentAt(clock(), event.durationMs)) }
                     backend.summaryUnused(run.state, event)
                 }
                 is AgentEvent.AttemptBilled -> {
                     // A failed attempt the provider billed (#529): it counts too.
-                    count(event.usage, event.model)
+                    count(event.usage, event.model, clock())
                     backend.attemptBilled(run.state, event)
                 }
                 // A reply without usage (#858): counted toward the limits only, from Locus's estimate.
@@ -872,7 +874,7 @@ class SubagentEngine(
                     run.progress.called(c)
                 }
             }
-            m.usage?.let { u -> count(u, m.reply?.model) }
+            m.usage?.let { u -> count(u, m.reply?.model, RequestCost.sentAt(m.createdAt, m.reply?.totalMs)) }
         }
 
         /**
@@ -881,14 +883,14 @@ class SubagentEngine(
          * step rather than at its next counted reply (#529). What Locus estimated of it (a failed attempt's usage) goes
          * with [estimate]'s, so the tokens the row shows are only what the provider reported.
          */
-        private fun count(usage: dev.locus.core.model.TokenUsage, model: String?): Long {
+        private fun count(usage: dev.locus.core.model.TokenUsage, model: String?, sentAt: Long): Long {
             val used = TaskBudget.budgetTokens(usage)
             val estimated = usage.estimated.toLong().coerceIn(0, used)
             val total = run.tokens.addAndGet(used - estimated)
             if (total + run.estimated.addAndGet(estimated) >= limits.tokenBudget) overBudget = true
             turn.tokens.addAndGet(used - estimated)
             turn.estimated.addAndGet(estimated)
-            run.spent(usage, model)
+            run.spent(usage, model, sentAt)
             // Shown as the helper's running total; the budget is per run (a continuation gets a fresh one).
             run.update { it.copy(tokens = run.baseTokens + total, spend = run.baseSpend + run.spend) }
             return total

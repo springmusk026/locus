@@ -67,7 +67,7 @@ data class CatalogProvider(val api: String? = null, val models: Map<String, Cata
  */
 class ModelCatalogIndex(
     val providers: Map<String, CatalogProvider>,
-    /** The time [lookup] prices at: Gemini 4's cache-write price applies from a date on ([GeminiCacheWrites.priced]). */
+    /** The time [lookup] prices at unless it's given another. */
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val byProviderLower: Map<String, Map<String, CatalogModel>> by lazy {
@@ -89,17 +89,17 @@ class ModelCatalogIndex(
      * prefix. Null when the catalogue doesn't know it, and always null for a local server, which serves
      * whatever the user loaded (LM Studio's `openai/gpt-oss-20b` at 8K is not the catalogue's 131K).
      *
-     * The price is the one a request made [now] pays: a Gemini 4 model on the Gemini API gets the cache-write price
-     * models.dev doesn't list from 2027-01-12 on ([GeminiCacheWrites.priced]). A request recorded before then wrote
-     * nothing by Locus's count, so it costs what it did.
+     * The price is the one a request sent [at] pays: a Gemini 4 model on the Gemini API gets the cache-write price
+     * models.dev doesn't list from 2027-01-12 on ([GeminiCacheWrites.priced]), and DeepSeek's own API costs more at
+     * peak hours ([DeepSeekPeak]).
      */
-    fun lookup(baseUrl: String, format: ApiFormat, modelId: String): CatalogModel? {
+    fun lookup(baseUrl: String, format: ApiFormat, modelId: String, at: Long = now()): CatalogModel? {
         if (format == ApiFormat.ON_DEVICE) return null
         val id = modelId.trim().removePrefix("models/").lowercase()
         if (id.isEmpty()) return null
         val listed = providersFor(baseUrl, format).firstNotNullOfOrNull { pid -> byProviderLower[pid]?.get(id) }
             ?: if (hostOf(baseUrl)?.let(::isLocal) == true) null else global[id] ?: id.substringAfterLast('/').takeIf { it != id }?.let { global[it] }
-        return listed?.let { GeminiCacheWrites.priced(it, baseUrl, id, now()) }
+        return listed?.let { DeepSeekPeak.priced(GeminiCacheWrites.priced(it, baseUrl, id, at), baseUrl, at) }
     }
 
     /**

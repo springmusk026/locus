@@ -51,7 +51,7 @@ class PlanRunReceiptTest {
     )
 
     private fun build(messages: List<Message> = path()) =
-        TaskReceipts.build(records, messages, price = { _, model -> prices[model] })
+        TaskReceipts.build(records, messages, price = { _, model, _ -> prices[model] })
 
     @Test
     fun `the run's receipt carries the plan's models and cost, and both together`() {
@@ -78,7 +78,7 @@ class PlanRunReceiptTest {
 
     @Test
     fun `an unknown price on one side makes the total a floor`() {
-        val (_, running) = TaskReceipts.build(records, path(), price = { _, model -> prices[model].takeIf { model == "claude-haiku-5-5" } })
+        val (_, running) = TaskReceipts.build(records, path(), price = { _, model, _ -> prices[model].takeIf { model == "claude-haiku-5-5" } })
         val plan = assertNotNull(running.plan)
         assertNull(plan.cost)
         val total = assertNotNull(TaskReceipts.withPlanCost(running))

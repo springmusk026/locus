@@ -1029,7 +1029,7 @@ class AgentLoop(
         // The provider may have answered with another model (Anthropic's server-side fallback): each
         // attempt is priced as the model that ran it, and the reply records the model that answered.
         val answeredBy = turn.servedModel ?: servedBy.second
-        recordReply(budget, turn, streamed.estimate, servedBy.first, answeredBy)
+        recordReply(budget, turn, streamed.estimate, servedBy.first, answeredBy, timing.totalMs)
 
         val assistant = Message(
             id = ids(),
@@ -1576,7 +1576,7 @@ class AgentLoop(
             return false
         }
         val turn = summary.turn
-        recordReply(budget, turn, summary.estimate, serving.servedBy.first, turn.servedModel ?: serving.servedBy.second)
+        recordReply(budget, turn, summary.estimate, serving.servedBy.first, turn.servedModel ?: serving.servedBy.second, clock() - startedAt)
         Compaction.summaryProblem(turn)?.let { problem ->
             // Billed though it's no summary: the usage records and a helper's limits count it as one not used.
             emit(AgentEvent.SummaryUnused(turn.usage, serving.servedBy.first, turn.servedModel ?: serving.servedBy.second, clock() - startedAt))
@@ -1718,8 +1718,8 @@ class AgentLoop(
         val turn = summary.turn
         val servedBy = taken.started.servedBy
         // One dropped while still out is counted from its estimate, already in its usage (and its usage records).
-        if (taken.cancelled) budget?.record(turn.usage, servedBy.first, servedBy.second, reported = null)
-        else recordReply(budget, turn, summary.estimate, servedBy.first, turn.servedModel ?: servedBy.second)
+        if (taken.cancelled) budget?.record(turn.usage, servedBy.first, servedBy.second, reported = null, durationMs)
+        else recordReply(budget, turn, summary.estimate, servedBy.first, turn.servedModel ?: servedBy.second, durationMs)
         val logged = if (taken.cancelled) turn.usage?.let { Billed(it, reported = null).logged } else turn.usage
         emit(AgentEvent.SummaryUnused(logged, servedBy.first, turn.servedModel ?: servedBy.second, durationMs))
     }
@@ -1775,7 +1775,7 @@ class AgentLoop(
             unused(taken)
             return false
         }
-        recordReply(budget, turn, summary.estimate, servedBy.first, turn.servedModel ?: servedBy.second)
+        recordReply(budget, turn, summary.estimate, servedBy.first, turn.servedModel ?: servedBy.second, durationMs)
         // It covers what it read: the run's taint so far, and whatever the summarised part read.
         val part = Compaction.checkpoint(text, covered, setup.contextWindow, tainted).copy(coversUpTo = last.id)
         val checkpoint = Message(ids(), conversation.id, Role.USER, listOf(part), clock())
@@ -2017,9 +2017,9 @@ class AgentLoop(
      * before it, else Locus's [estimate] when the provider reported none (#858), which a helper's limits take from
      * [AgentEvent.UsageEstimated]. The turn's own usage, for the stored reply and the usage records, stays as reported.
      */
-    private suspend fun FlowCollector<AgentEvent>.recordReply(budget: RunBudget?, turn: AssistantTurn, estimate: TokenUsage?, providerId: String?, model: String?) {
-        if (estimate != null) budget?.record(estimate, providerId, model, reported = null) else budget?.record(turn.usage, providerId, model)
-        turn.declinedAttempts.forEach { budget?.record(it.usage, providerId, it.model) }
+    private suspend fun FlowCollector<AgentEvent>.recordReply(budget: RunBudget?, turn: AssistantTurn, estimate: TokenUsage?, providerId: String?, model: String?, totalMs: Long?) {
+        if (estimate != null) budget?.record(estimate, providerId, model, reported = null, totalMs) else budget?.record(turn.usage, providerId, model, totalMs = totalMs)
+        turn.declinedAttempts.forEach { budget?.record(it.usage, providerId, it.model, totalMs = totalMs) }
         estimate?.let { emit(AgentEvent.UsageEstimated(it, providerId, model)) }
     }
 

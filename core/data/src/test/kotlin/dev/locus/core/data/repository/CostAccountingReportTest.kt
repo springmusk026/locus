@@ -35,7 +35,7 @@ class CostAccountingReportTest {
         val messages = listOf(MessageStatRow("a", "ASSISTANT", today + 1_000, usage, providerId = "p", model = "claude-haiku-5-5"))
         val r = AnalyticsRepository.buildReport(
             AnalyticsPeriod.Week, today - 6 * day, now, messages, emptyList(), listOf(chat), settings, emptyList(), zone,
-            price = { _, _ -> haikuPrice }, pricesOn = true,
+            price = { _, _, _ -> haikuPrice }, pricesOn = true,
         )
         assertEquals(2, r.requests)
         assertEquals(mapOf(UsageSource.CHAT to 21_000L, UsageSource.COMPACTION to 98_000L), r.sources.associate { it.source to it.tokens })

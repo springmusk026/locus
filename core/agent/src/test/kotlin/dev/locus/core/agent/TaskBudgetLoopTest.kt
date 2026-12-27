@@ -65,10 +65,11 @@ class TaskBudgetLoopTest {
     }
 
     private var ids = 0
-    private fun loop(model: ChatModel, tool: Tool, store: TranscriptStore, budget: RunBudget?, gate: BudgetGate? = null) = AgentLoop(
+    private fun loop(model: ChatModel, tool: Tool, store: TranscriptStore, budget: RunBudget?, gate: BudgetGate? = null, clock: () -> Long = System::currentTimeMillis) = AgentLoop(
         model, ToolRegistry(listOf(tool)), { ToolPolicy.ALLOW }, { true }, store,
         AgentConfig(budget = budget, budgetGate = gate, providerId = "p", model = "m"),
         ids = { "id${ids++}" },
+        clock = clock,
     )
 
     private val tenK = TokenUsage(input = 8_000, output = 2_000)
@@ -125,7 +126,7 @@ class TaskBudgetLoopTest {
     @Test
     fun `Continue passes an overshot cost and time limit in one go`() {
         var now = 0L
-        val budget = RunBudget(TaskBudget(costUsd = 0.10, minutes = 10), price = { _, _ -> ModelPrice(input = 1.0, output = 1.0) }, costKnown = true, clock = { now })
+        val budget = RunBudget(TaskBudget(costUsd = 0.10, minutes = 10), price = { _, _, _ -> ModelPrice(input = 1.0, output = 1.0) }, costKnown = true, clock = { now })
         // $0.30 spent: three times the limit.
         budget.record(TokenUsage(input = 300_000, output = 0), "p", "m")
         assertEquals(BudgetLimit.COST, budget.exceeded())
@@ -136,6 +137,20 @@ class TaskBudgetLoopTest {
         budget.extend(BudgetLimit.TIME)
         assertNull(budget.exceeded())
         assertEquals(40 * RunBudget.MINUTE, budget.meter().timeLimitMs)
+    }
+
+    @Test
+    fun `a reply is priced at the time its request was sent`() = runTest {
+        var now = 1_000L
+        val change = 5_000L
+        val budget = RunBudget(
+            TaskBudget(costUsd = 100.0), price = { _, _, at -> ModelPrice(input = if (at < change) 1.0 else 2.0, output = 0.0) }, costKnown = true, clock = { now },
+        )
+        // Three requests of six seconds each: sent at 1, 7 and 13 seconds.
+        val model = Model(turns = 2, usage = TokenUsage(input = 1_000_000, output = 0), onRequest = { now += 6_000 })
+        loop(model, Work(), Store(), budget, clock = { now }).run(conversation, listOf(user)).toList()
+        assertEquals(3, model.requests.size)
+        assertEquals(1.0 + 2.0 + 2.0, budget.meter().costUsd!!, 1e-9)
     }
 
     @Test
@@ -174,7 +189,7 @@ class TaskBudgetLoopTest {
     fun `cost is estimated from prices and its limit applies only when the chat model's prices are known`() = runTest {
         val price = ModelPrice(input = 5.0, output = 25.0)
         // Each request: 8k input ($0.04) + 2k output ($0.05).
-        val known = RunBudget(TaskBudget(costUsd = 0.2), price = { _, _ -> price }, costKnown = true)
+        val known = RunBudget(TaskBudget(costUsd = 0.2), price = { _, _, _ -> price }, costKnown = true)
         var limit: BudgetLimit? = null
         loop(Model(turns = 10, usage = tenK), Work(), Store(), known, BudgetGate { _, l -> limit = l; false }).run(conversation, listOf(user)).toList()
         assertEquals(BudgetLimit.COST, limit)

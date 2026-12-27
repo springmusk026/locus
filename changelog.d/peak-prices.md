@@ -1,0 +1,2 @@
+### Fixed
+- **DeepSeek's peak hours count at the peak price.** DeepSeek's own API charges double on weekdays from 01:00 to 04:00 and 06:00 to 10:00 UTC, but Locus always counted the lower price. Budgets, receipts, Insights and "What was sent" now price each request by when it was sent. On Chinese public holidays the amount is marked as rough. Other providers of DeepSeek's models are unaffected. Not yet tried on a phone. (#981)

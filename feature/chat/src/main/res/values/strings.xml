@@ -374,7 +374,7 @@
     <string name="chat_budget_used">Used %1$s</string>
     <string name="chat_budget_limits">Limits: %1$s</string>
     <string name="chat_budget_writes_estimated">Includes Gemini cache writes that Locus estimates from the prompt size, because Google doesn\'t report them.</string>
-    <string name="chat_budget_cost_rough">The cost is rough: a request ran on another service tier or on a model without a listed price.</string>
+    <string name="chat_budget_cost_rough">The cost is rough: the exact price of a request isn\'t known.</string>
     <string name="chat_budget_cost_charged">The cost is what OpenRouter says it charged.</string>
     <string name="chat_budget_cost_part_charged">The cost includes what OpenRouter says it charged. The rest is an estimate.</string>
     <string name="chat_budget_tokens_estimated">About %1$s of these tokens are Locus\'s estimate, because the provider didn\'t report usage.</string>
@@ -1078,7 +1078,7 @@
     <string name="chat_receipt_cost_unknown">Unknown: models.dev lists no price for these models</string>
     <string name="chat_receipt_cost_estimate">%1$s · estimate from models.dev prices</string>
     <string name="chat_receipt_cost_estimate_gemini">%1$s · estimate from models.dev prices, with Gemini cache writes estimated from the prompt size because Google doesn\'t report them</string>
-    <string name="chat_receipt_cost_rough">%1$s · rough, because a request ran on another service tier or on a model without a listed price</string>
+    <string name="chat_receipt_cost_rough">%1$s · rough, because the exact price of a request isn\'t known</string>
     <string name="chat_receipt_cost_charged">%1$s · charged by OpenRouter</string>
     <string name="chat_receipt_cost_part_charged">%1$s · includes what OpenRouter charged</string>
     <string name="chat_receipt_files">Files</string>

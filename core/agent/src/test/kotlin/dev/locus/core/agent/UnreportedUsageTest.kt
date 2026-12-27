@@ -340,7 +340,7 @@ class UnreportedUsageTest {
     @Test
     fun `an estimate is priced toward the cost limit when the prices are known`() {
         val price = dev.locus.core.model.ModelPrice(input = 1.0, output = 2.0)
-        val budget = RunBudget(TaskBudget(costUsd = 1.0), price = { _, _ -> price }, costKnown = true)
+        val budget = RunBudget(TaskBudget(costUsd = 1.0), price = { _, _, _ -> price }, costKnown = true)
         budget.record(TokenUsage(1_000_000, 0), "p", "m", reported = null)
         assertEquals(BudgetLimit.COST, budget.exceeded())
         assertEquals("~$1.00 / $1.00", BudgetText.chip(budget.meter()))

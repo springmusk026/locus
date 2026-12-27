@@ -157,7 +157,7 @@ class StepLoopTest {
     @Test
     fun `attempts the provider declined are billed at their own model, after the reply's`() = runTest {
         val priced = mutableListOf<String?>()
-        val budget = RunBudget(TaskBudget(tokens = 1_000_000), price = { _, m -> priced += m; null })
+        val budget = RunBudget(TaskBudget(tokens = 1_000_000), price = { _, m, _ -> priced += m; null })
         val turn = done.copy(
             usage = TokenUsage(100, 10),
             servedModel = "fallback",

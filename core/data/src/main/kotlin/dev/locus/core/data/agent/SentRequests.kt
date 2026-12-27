@@ -92,17 +92,17 @@ class SentRequests @Inject constructor(
                 SentView.fromOnDevice(provider.name, provider.model, sent.request.system, sent.request.tools, emptyList(), scrubber)
             } else {
                 SentView.fromBody(provider.format, provider.name, provider.model, provider.baseUrl, body, scrubber, reportedUsage = reported)
-                    .copy(cost = reported?.let { sentCost(settings.current(), directory.index(), provider, reply.reply, it) })
+                    .copy(cost = reported?.let { sentCost(settings.current(), directory.index(), provider, reply.reply, it, RequestCost.sentAt(reply.createdAt, reply.reply?.totalMs)) })
             }
         }
     }
 }
 
-/** [usage] at the price of the model that answered ([reply]; a backup or a router's choice too), else of the one [asked]. */
-internal fun sentCost(settings: AppSettings, catalog: ModelCatalogIndex?, asked: ProviderConfig, reply: ReplyInfo?, usage: TokenUsage): SentView.Cost {
+/** [usage] at the price of the model that answered ([reply]; a backup or a router's choice too), else of the one [asked], for a request sent [at]. */
+internal fun sentCost(settings: AppSettings, catalog: ModelCatalogIndex?, asked: ProviderConfig, reply: ReplyInfo?, usage: TokenUsage, at: Long): SentView.Cost {
     val model = reply?.model?.ifBlank { null } ?: asked.model
     val lookup = priceLookup(settings, catalog)
-    val cost = RequestCost.of(usage, model) { lookup(reply?.providerId ?: asked.id, it) }
+    val cost = RequestCost.of(usage, model) { lookup(reply?.providerId ?: asked.id, it, at) }
     return when {
         // A charge needs no price list.
         cost?.charged == true -> SentView.Cost.Known(cost.usd, charged = true)

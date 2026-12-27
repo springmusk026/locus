@@ -926,11 +926,19 @@ data class TreeRow(@Embedded val message: MessageEntity, val activeLeafId: Strin
 data class TranscriptVersion(val count: Int, val maxSeq: Long, val activeLeafId: String?)
 
 /** [MessageDao.usageRows]; the sqlite3 tests run it for real. */
-const val MESSAGE_USAGE_ROWS = "SELECT seq, role, usageJson, providerId, model FROM messages " +
+const val MESSAGE_USAGE_ROWS = "SELECT seq, role, usageJson, providerId, model, createdAt, totalMs FROM messages " +
     "WHERE conversationId = :conversationId AND seq > :after AND seq <= :upTo ORDER BY seq"
 
-/** A message's role and usage, without its content (see [MessageDao.usageRows]). Read-only projection. */
-data class MessageUsageRow(val seq: Long, val role: String, val usageJson: String?, val providerId: String?, val model: String?)
+/** A message's role, usage and timing, without its content (see [MessageDao.usageRows]). Read-only projection. */
+data class MessageUsageRow(
+    val seq: Long,
+    val role: String,
+    val usageJson: String?,
+    val providerId: String?,
+    val model: String?,
+    val createdAt: Long,
+    val totalMs: Long?,
+)
 
 /** A message as the chat screen shows it (see [MessageDao.viewRows]): [MessageEntity] without `rawPayload`, `searchText` and `copiedFrom`. Read-only projection. */
 data class MessageViewRow(
@@ -1002,6 +1010,7 @@ data class HelperUsageRow(
     val usageJson: String?,
     val providerId: String?,
     val model: String?,
+    val totalMs: Long?,
 )
 
 /**
@@ -1015,6 +1024,7 @@ data class ReplyUsageRow(
     val providerId: String?,
     val model: String?,
     val fallbackFrom: String?,
+    val totalMs: Long?,
 )
 
 /** What a chat's task receipts read besides its messages: helpers' requests, side requests and the audit log. Read-only. */
@@ -1023,7 +1033,7 @@ interface ReceiptDao {
     /** Every assistant turn of the helper chats [parentId] started, with the call that started each. */
     @Query(
         "SELECT m.conversationId AS conversationId, c.parentCallId AS parentCallId, c.agentType AS agentType, m.createdAt AS createdAt, " +
-            "m.usageJson AS usageJson, m.providerId AS providerId, m.model AS model " +
+            "m.usageJson AS usageJson, m.providerId AS providerId, m.model AS model, m.totalMs AS totalMs " +
             "FROM messages AS m JOIN conversations AS c ON c.id = m.conversationId " +
             "WHERE c.parentConversationId = :parentId AND m.role = 'ASSISTANT' ORDER BY m.seq",
     )
@@ -1031,7 +1041,7 @@ interface ReceiptDao {
 
     /** Every assistant turn of [conversationId], on every branch, oldest first; fork copies are left out. */
     @Query(
-        "SELECT id, createdAt, usageJson, providerId, model, fallbackFrom FROM messages " +
+        "SELECT id, createdAt, usageJson, providerId, model, fallbackFrom, totalMs FROM messages " +
             "WHERE conversationId = :conversationId AND role = 'ASSISTANT' AND copiedFrom IS NULL ORDER BY seq",
     )
     fun observeReplyUsage(conversationId: String): Flow<List<ReplyUsageRow>>

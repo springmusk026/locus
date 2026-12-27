@@ -82,10 +82,10 @@ internal class TaskBudgets(
     /** [limits] as [newBudget] makes them, with prices for the models the task may use. */
     private suspend fun priced(conversationId: String, conversation: Conversation, current: AppSettings, limits: TaskBudget, runsOn: ModelRef?): RunBudget {
         val catalog = if (current.modelCatalog) directory.index() else null
-        fun price(providerId: String?, model: String?): dev.locus.core.model.ModelPrice? =
-            current.provider(providerId)?.let { p -> catalog?.lookup(p.baseUrl, p.format, model?.ifBlank { null } ?: p.model)?.price }
+        fun price(providerId: String?, model: String?, at: Long): dev.locus.core.model.ModelPrice? =
+            current.provider(providerId)?.let { p -> catalog?.lookup(p.baseUrl, p.format, model?.ifBlank { null } ?: p.model, at)?.price }
         val chat = taskModel(current, conversation, runsOn)
-        val chatPrice = chat?.let { price(it.id, it.model) }
+        val chatPrice = chat?.let { price(it.id, it.model, System.currentTimeMillis()) }
         val why = costUnavailable(limits, current, chat, chatPrice)
         return RunBudget(
             limits,

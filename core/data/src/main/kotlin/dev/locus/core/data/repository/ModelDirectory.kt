@@ -105,9 +105,9 @@ class ModelDirectory @Inject constructor(
         return known
     }
 
-    /** [provider]'s prices from the catalogue ([index]), or null when it's off or doesn't list them. */
-    suspend fun price(provider: dev.locus.core.model.ProviderConfig): dev.locus.core.model.ModelPrice? =
-        index()?.lookup(provider.baseUrl, provider.format, provider.model)?.price
+    /** [provider]'s prices for a request sent [at], from the catalogue ([index]), or null when it's off or doesn't list them. */
+    suspend fun price(provider: dev.locus.core.model.ProviderConfig, at: Long = System.currentTimeMillis()): dev.locus.core.model.ModelPrice? =
+        index()?.lookup(provider.baseUrl, provider.format, provider.model, at)?.price
 
     /**
      * What [model] of [provider] can do, without waiting on the network: the provider's list as last
