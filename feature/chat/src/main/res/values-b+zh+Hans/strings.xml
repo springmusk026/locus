@@ -2251,6 +2251,7 @@
     <string name="external_attach_title">部分文件未能附加</string>
     <string name="external_attach_too_big">%1$s：超过 25 MB，太大，无法发送给 %2$s。</string>
     <string name="external_attach_secret">%1$s：看起来是密钥或凭据，Locus 不会把它发送给 %2$s。</string>
+    <string name="external_attach_keys_closed">%1$s：未发送给 %2$s，因为 Locus 无法读取你已保存的密钥，不能检查其中是否包含它们。请稍后重试。</string>
     <string name="external_attach_no_route">%1$s：无法复制到 %2$s 的文件夹，而 %2$s 只接受消息中的小型文本文件。</string>
     <string name="external_mode_description">模式：%1$s</string>
     <string name="external_mode_change">更改模式</string>

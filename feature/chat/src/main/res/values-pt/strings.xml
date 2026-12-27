@@ -2489,6 +2489,7 @@
     <string name="external_attach_title">Alguns arquivos não foram anexados</string>
     <string name="external_attach_too_big">%1$s: mais de 25 MB, grande demais para enviar a %2$s.</string>
     <string name="external_attach_secret">%1$s: parece uma chave ou credencial, então o Locus não vai enviar a %2$s.</string>
+    <string name="external_attach_keys_closed">%1$s: não foi enviado a %2$s, porque o Locus não conseguiu ler suas chaves salvas para verificar se elas aparecem nele. Tente de novo daqui a pouco.</string>
     <string name="external_attach_no_route">%1$s: não deu para copiar para a pasta de %2$s, e %2$s só aceita arquivos de texto pequenos numa mensagem.</string>
     <string name="external_mode_description">Modo: %1$s</string>
     <string name="external_mode_change">Mudar modo</string>

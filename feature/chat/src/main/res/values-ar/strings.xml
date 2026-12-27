@@ -2822,6 +2822,7 @@
     <string name="external_attach_title">لم تُرفق بعض الملفات</string>
     <string name="external_attach_too_big">%1$s: أكبر من 25 MB، وهو أكبر من أن يُرسَل إلى %2$s.</string>
     <string name="external_attach_secret">%1$s: يبدو كمفتاح أو بيانات اعتماد، لذلك لن يرسله Locus إلى %2$s.</string>
+    <string name="external_attach_keys_closed">%1$s: لم يُرسل إلى %2$s، لأن Locus تعذّرت عليه قراءة مفاتيحك المحفوظة للتحقق من وجودها فيه. يمكن إعادة المحاولة بعد قليل.</string>
     <string name="external_attach_no_route">%1$s: تعذّر نسخه إلى مجلد %2$s، ولا يقبل %2$s في الرسالة إلا الملفات النصية الصغيرة.</string>
     <string name="external_mode_description">الوضع: %1$s</string>
     <string name="external_mode_change">تغيير الوضع</string>

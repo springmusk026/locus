@@ -118,6 +118,7 @@ private fun AttachNoticeBanner(agentName: String, notice: AttachNotice, onDismis
         when (why) {
             AttachRefusal.TOO_BIG -> stringResource(R.string.external_attach_too_big, list, agentName)
             AttachRefusal.SECRET -> stringResource(R.string.external_attach_secret, list, agentName)
+            AttachRefusal.KEYS_CLOSED -> stringResource(R.string.external_attach_keys_closed, list, agentName)
             AttachRefusal.NO_ROUTE -> stringResource(R.string.external_attach_no_route, list, agentName)
         }
     }
