@@ -1,6 +1,7 @@
 package dev.locus.core.data.backup
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -31,6 +32,11 @@ data class BackupManifest(
     val contentVersion: Int = 1,
     /** How many projects the backup holds, for the restore preview; null in backups made before projects. */
     val projects: Int? = null,
+    /**
+     * Only for whoever just made this backup, never in the file: false when it was made without keys and the saved keys
+     * couldn't be read, so it wasn't checked for them.
+     */
+    @Transient val keysRead: Boolean = true,
 ) {
     fun section(name: String) = sections.firstOrNull { it.name == name }
     val includesWorkspace get() = section(BackupArchive.WORKSPACE) != null

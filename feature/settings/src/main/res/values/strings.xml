@@ -1352,6 +1352,7 @@
     <string name="settings_backup_progress_checking">Checking the backup</string>
     <string name="settings_backup_saved">Backup saved: %1$s before compression.</string>
     <string name="settings_backup_saved_with_keys">Backup saved: %1$s before compression, with keys.</string>
+    <string name="settings_backup_saved_unchecked">Backup saved: %1$s before compression. Saved keys couldn\'t be read, so it wasn\'t checked for them. Anything that looks like a key was still taken out.</string>
     <string name="settings_backup_cancelled">Backup cancelled.</string>
     <string name="settings_backup_error_not_a_backup">This isn\'t a Locus backup file.</string>
     <string name="settings_backup_error_wrong_password">That password doesn\'t open this backup.</string>
@@ -1752,6 +1753,7 @@
     <string name="settings_auto_backup_last">Last automatic backup</string>
     <string name="settings_auto_backup_never">Not run yet</string>
     <string name="settings_auto_backup_last_ok">Backed up %1$s</string>
+    <string name="settings_auto_backup_keys_unread">Saved keys couldn\'t be read, so the last automatic backup wasn\'t checked for them. Anything that looks like a key was still taken out.</string>
     <string name="settings_auto_backup_last_failed">Didn\'t back up (%1$s)</string>
     <string name="settings_auto_backup_now">Back up now</string>
     <string name="settings_auto_backup_now_subtitle">Doesn\'t wait for the phone to charge</string>

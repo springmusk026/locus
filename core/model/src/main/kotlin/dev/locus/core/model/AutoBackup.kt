@@ -46,6 +46,8 @@ data class AutoBackupSettings(
     /** For [AutoBackupOutcome.Failed]: what went wrong. */
     val lastMessage: String? = null,
     val lastSuccessAt: Long? = null,
+    /** The last backup was made while the saved keys couldn't be read, so it wasn't checked for them. */
+    val lastKeysUnread: Boolean = false,
     /**
      * The automatic backup being written, named before the file is made and cleared once it's finished or
      * deleted. Still set at the next run means the process died mid-write: that file is deleted then.

@@ -104,6 +104,7 @@ internal fun backupWriter(sources: BackupSources) = BackupWriter { open, passwor
     open().use { out ->
         BackupCrypto.encrypt(out, password, iterations = BackupCrypto.MIN_ITERATIONS).use { encrypted -> BackupArchive.write(encrypted, plan, manifest) }
     }
+    true
 }
 
 /** A whole automatic backup's bytes, made with [password]. */

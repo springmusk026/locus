@@ -147,7 +147,7 @@ class BackupStoppedAtEveryStepTest {
             override fun clear() = Unit
         },
         // As AutoBackupModule wires it.
-        writer = { open, password -> phone.manager.backup(open, password, BackupOptions()) { _, _ -> phone.steps.moment("automatic backup being written") } },
+        writer = { open, password -> phone.manager.backup(open, password, BackupOptions()) { _, _ -> phone.steps.moment("automatic backup being written") }.keysRead },
         folders = { folder },
         busy = { phone.manager.busy() },
         alerts = object : AutoBackupAlerts {

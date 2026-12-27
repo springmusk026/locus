@@ -37,7 +37,7 @@ internal object AutoBackupModule {
         store = store,
         password = password,
         // The manual backup's own code and format; base data only (no workspace, no saved keys).
-        writer = { open, pw -> manager.get().backup(open, pw, BackupOptions()) { _, _ -> } },
+        writer = { open, pw -> manager.get().backup(open, pw, BackupOptions()) { _, _ -> }.keysRead },
         folders = { uri -> SafBackupFolder(context, Uri.parse(uri)) },
         // A manual backup or a restore; agent runs don't stop it (the snapshot is VACUUM INTO, as for a manual backup).
         busy = { manager.get().busy() },

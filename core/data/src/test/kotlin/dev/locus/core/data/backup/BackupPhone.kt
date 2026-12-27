@@ -30,6 +30,7 @@ import dev.locus.core.datastore.IntegrityAlerts
 import dev.locus.core.datastore.KeystoreHmacKey
 import dev.locus.core.datastore.KeystoreIntegrityKey
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.datastore.VaultAccess
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.AutoBackupSettings
 import dev.locus.core.model.IntegrityKey
@@ -118,6 +119,7 @@ internal class BackupPhone(
     private val idle: TestGraph,
     val steps: Steps = Steps(),
     private val owner: String = "this phone",
+    private val vaultKey: VaultAccess = VaultAccess.AlwaysOpen,
 ) : AutoCloseable {
     val root: File get() = disk.root
 
@@ -174,7 +176,7 @@ internal class BackupPhone(
         val log = DiagnosticsLog.forApp(context)
         settings = stores("settings", context, log, key, endpoints, alerts)
         val format = vaultFormat()
-        vault = SecretStore(stores("secrets", context, format, log), format)
+        vault = SecretStore(stores("secrets", context, format, log), format, vaultKey)
         home = AgentHome(
             File(context.filesDir, PendingRestore.AGENT_HOME_DIR),
             connectorSeal = ConnectorSeal(key) { alerts.report(IntegrityAlert.Connectors(it)) },

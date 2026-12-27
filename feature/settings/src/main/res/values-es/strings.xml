@@ -1367,6 +1367,7 @@
     <string name="settings_backup_progress_checking">Comprobando la copia de seguridad</string>
     <string name="settings_backup_saved">Copia de seguridad guardada: %1$s antes de comprimir.</string>
     <string name="settings_backup_saved_with_keys">Copia de seguridad guardada: %1$s antes de comprimir, con claves.</string>
+    <string name="settings_backup_saved_unchecked">Copia de seguridad guardada: %1$s antes de comprimir. No se pudieron leer las claves guardadas, así que no se comprobó si aparecen en ella. Aun así, se quitó todo lo que parecía una clave.</string>
     <string name="settings_backup_cancelled">Copia de seguridad cancelada.</string>
     <string name="settings_backup_error_not_a_backup">Este no es un archivo de copia de seguridad de Locus.</string>
     <string name="settings_backup_error_wrong_password">Esa contraseña no abre esta copia de seguridad.</string>
@@ -1787,6 +1788,7 @@
     <string name="settings_auto_backup_last">Última copia automática</string>
     <string name="settings_auto_backup_never">Aún no se ha hecho</string>
     <string name="settings_auto_backup_last_ok">Copia hecha el %1$s</string>
+    <string name="settings_auto_backup_keys_unread">No se pudieron leer las claves guardadas, así que no se comprobó si aparecen en la última copia automática. Aun así, se quitó todo lo que parecía una clave.</string>
     <string name="settings_auto_backup_last_failed">No se hizo la copia (%1$s)</string>
     <string name="settings_auto_backup_now">Hacer copia ahora</string>
     <string name="settings_auto_backup_now_subtitle">No espera a que el teléfono se cargue</string>

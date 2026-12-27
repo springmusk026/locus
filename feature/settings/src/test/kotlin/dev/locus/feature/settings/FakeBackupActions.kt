@@ -42,6 +42,9 @@ internal class FakeBackupActions : BackupActions {
 
     var discards = 0
 
+    /** Whether the backup could be checked for the saved keys. */
+    var keysRead = true
+
     /** The kept copies of earlier backups, as the manager lists them. */
     val recovery = MutableStateFlow<List<RecoveryCopy>>(emptyList())
     val recoverySaves = mutableListOf<Pair<String, Uri>>()
@@ -65,7 +68,7 @@ internal class FakeBackupActions : BackupActions {
         backupGate?.await()
         copyGate?.let { gate -> kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { gate.await() } }
         backupFailure?.let { throw it }
-        return MANIFEST
+        return MANIFEST.copy(keysRead = keysRead)
     }
 
     override suspend fun inspect(uri: Uri) {

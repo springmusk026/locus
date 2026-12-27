@@ -607,6 +607,7 @@ class SettingsScreenshots : ScreenshotTest() {
     @Test fun autoBackupFolderLost() = snap("settings-backup-auto-folder-lost", heightDp = 2600, content = autoBackup(autoOn.copy(lastOutcome = dev.locus.core.model.AutoBackupOutcome.FolderLost)))
     @Test fun autoBackupKeyLost() = snap("settings-backup-auto-key-lost", heightDp = 2600, content = autoBackup(autoOn.copy(lastOutcome = dev.locus.core.model.AutoBackupOutcome.KeyLost)))
 
+    @Test fun autoBackupKeysUnread() = snap("settings-backup-auto-keys-unread", heightDp = 2600, content = autoBackup(autoOn.copy(lastKeysUnread = true)))
     @Test fun autoBackupNotificationsOff() = snap("settings-backup-auto-notifications-off", heightDp = 2600, content = autoBackup(autoOn.copy(notificationsOff = true, saveFailed = true)))
     @Test fun autoBackupKeyUnavailable() = snap("settings-backup-auto-key-unavailable", heightDp = 2600, content = autoBackup(autoOn.copy(lastOutcome = dev.locus.core.model.AutoBackupOutcome.KeyUnavailable)))
 
@@ -628,6 +629,12 @@ class SettingsScreenshots : ScreenshotTest() {
     )
 
     @Test fun backupDone() = snap("settings-backup-done", content = backup(BackupUiState(estimate = BackupEstimate(48_300_000, 0), result = BackupResult(UiText.Res(R.string.settings_backup_saved, "46.1 MB"), failed = false))))
+
+    @Test
+    fun backupDoneUnchecked() = snap(
+        "settings-backup-done-unchecked",
+        content = backup(BackupUiState(estimate = BackupEstimate(48_300_000, 0), result = BackupResult(UiText.Res(R.string.settings_backup_saved_unchecked, "46.1 MB"), failed = false, caution = true))),
+    )
 
     @Test
     fun backupFailed() = snap(

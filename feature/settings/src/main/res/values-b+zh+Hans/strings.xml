@@ -1297,6 +1297,7 @@
     <string name="settings_backup_progress_checking">正在检查备份</string>
     <string name="settings_backup_saved">备份已保存：压缩前 %1$s。</string>
     <string name="settings_backup_saved_with_keys">备份已保存：压缩前 %1$s，包含密钥。</string>
+    <string name="settings_backup_saved_unchecked">备份已保存：压缩前 %1$s。无法读取已保存的密钥，因此未检查备份是否包含它们。看起来像密钥的内容仍已移除。</string>
     <string name="settings_backup_cancelled">备份已取消。</string>
     <string name="settings_backup_error_not_a_backup">这不是 Locus 备份文件。</string>
     <string name="settings_backup_error_wrong_password">该密码无法打开此备份。</string>
@@ -1673,6 +1674,7 @@
     <string name="settings_auto_backup_last">上次自动备份</string>
     <string name="settings_auto_backup_never">尚未运行</string>
     <string name="settings_auto_backup_last_ok">已于 %1$s 备份</string>
+    <string name="settings_auto_backup_keys_unread">无法读取已保存的密钥，因此未检查上次自动备份是否包含它们。看起来像密钥的内容仍已移除。</string>
     <string name="settings_auto_backup_last_failed">未能备份（%1$s）</string>
     <string name="settings_auto_backup_now">立即备份</string>
     <string name="settings_auto_backup_now_subtitle">不等待手机充电</string>

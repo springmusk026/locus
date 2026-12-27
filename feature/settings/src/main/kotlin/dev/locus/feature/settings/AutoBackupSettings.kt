@@ -161,6 +161,7 @@ internal fun LazyListScope.autoBackupSection(state: AutoBackupUiState, actions: 
     }
     if (state.enabled) {
         item { AutoBackupProblem(state, actions) }
+        if (state.lastKeysUnread) item { Banner(stringResource(R.string.settings_auto_backup_keys_unread), Tone.Caution, NotePadding) }
         if (state.notificationsOff) {
             item { Banner(text = stringResource(R.string.settings_auto_backup_notifications_off), tone = Tone.Caution, modifier = NotePadding) }
         }
