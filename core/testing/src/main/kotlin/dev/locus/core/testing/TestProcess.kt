@@ -25,12 +25,15 @@ class TestDisk(val root: File, val settings: AppSettings)
  *
  * When [steps] kill it, or [end] does, its disk is copied at that moment ([left]) and none of its coroutines runs again,
  * not even a `finally`: what Android does to a process. The next process starts on the copy.
+ *
+ * With a [clock], the times that order chats and results are the test's ([StampedDaos]) rather than the machine's.
  */
 class TestProcess(
     disk: TestDisk,
     scheduler: TestCoroutineScheduler,
     val steps: Steps = Steps(),
     private val inMemory: FakeDatabase? = null,
+    clock: (() -> Long)? = null,
 ) : AutoCloseable {
     /** Exceptions the application scope caught, which the app writes to Diagnostics. */
     val escaped: MutableList<Throwable> = CopyOnWriteArrayList()
@@ -43,7 +46,10 @@ class TestProcess(
     /** The database without the counting, for a test's own reads. */
     val stored: LocusDaos = room?.daos ?: inMemory!!
 
-    val graph = TestGraph(scope, disk.settings, disk.root, dispatcher, database = inMemory ?: FakeDatabase(), steps = steps, storage = stored)
+    /** What the graph runs on, for the classes a test adds to it: [stored], with the test's times when there is a clock. */
+    val daos: LocusDaos = clock?.let { StampedDaos(stored, it) } ?: stored
+
+    val graph = TestGraph(scope, disk.settings, disk.root, dispatcher, database = inMemory ?: FakeDatabase(), steps = steps, storage = daos)
 
     /** Database writes that went round [Steps]; anything here means a step was missed. */
     val problems: List<String> get() = room?.problems.orEmpty()

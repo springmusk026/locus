@@ -289,7 +289,7 @@ class AgentRunner @Inject constructor(
     /** What scheduled and triggered runs propose instead of doing (docs/design/needs-you.md). */
     private val proposals: dev.locus.core.data.needsyou.ProposalRepository,
 ) {
-    /** The wall clock a parked approval's expiry is checked against; tests move it to stand for a sleeping phone. */
+    /** The wall clock a parked approval's expiry is set and checked by; tests move it to stand for a sleeping phone. */
     @androidx.annotation.VisibleForTesting(otherwise = androidx.annotation.VisibleForTesting.PRIVATE)
     internal var wallClock: () -> Long = System::currentTimeMillis
 
@@ -414,6 +414,7 @@ class AgentRunner @Inject constructor(
     /** Parked approvals, saved per chat (docs/design/approvals-waiting.md, "Parked approvals"). */
     private val parkedRuns = ParkedRuns(
         java.io.File(context.noBackupFilesDir, "parked"),
+        clock = { wallClock() },
         report = { title, details -> dev.locus.core.datastore.DiagnosticsLog.forApp(context).record(dev.locus.core.datastore.DiagnosticsLog.Kind.STORAGE, title, details) },
     )
 
