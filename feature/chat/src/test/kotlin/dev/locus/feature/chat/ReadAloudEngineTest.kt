@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -27,19 +28,33 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Read aloud when the speech engine's process has ended: the engine takes nothing and calls nobody. */
+/** Read aloud when the speech engine's process has ended: the engine calls nobody, whether it still took the text or not. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], shadows = [ReadAloudEngineTest.EndedEngine::class])
 class ReadAloudEngineTest {
     @Implements(TextToSpeech::class)
     class EndedEngine : ShadowTextToSpeech() {
         @Implementation
-        override fun speak(text: CharSequence?, queueMode: Int, params: Bundle?, utteranceId: String?): Int = TextToSpeech.ERROR
+        override fun speak(text: CharSequence?, queueMode: Int, params: Bundle?, utteranceId: String?): Int = answer.also { asked = true }
+
+        companion object {
+            var answer = TextToSpeech.ERROR
+            var asked = false
+        }
     }
 
-    @Test
-    fun `it says so and lets the engine go, so the next tap starts a new one`() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val reports = mutableListOf<String>()
+    private val readAloud = ReadAloud(context, scope) { reports += it }
+
+    @After
+    fun done() = scope.cancel()
+
+    /** Reads a reply on an engine that answers [taken] to it. */
+    private fun read(taken: Int): TextToSpeech {
+        EndedEngine.answer = taken
+        EndedEngine.asked = false
         shadowOf(context.packageManager).addResolveInfoForIntent(
             Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),
             ResolveInfo().apply {
@@ -51,18 +66,38 @@ class ReadAloudEngineTest {
             },
         )
         ShadowTextToSpeech.addLanguageAvailability(Locale.US)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-        val reports = mutableListOf<String>()
-        val readAloud = ReadAloud(context, scope) { reports += it }
         readAloud.start("r1", "Hello there.")
         waitUntil { ShadowTextToSpeech.getLastTextToSpeechInstance() != null }
         val engine = ShadowTextToSpeech.getLastTextToSpeechInstance()
         shadowOf(engine).onInitListener.onInit(TextToSpeech.SUCCESS)
-        waitUntil { reports.isNotEmpty() }
+        waitUntil { EndedEngine.asked }
+        return engine
+    }
+
+    private fun assertLetGo(engine: TextToSpeech) {
         assertEquals(listOf(context.getString(R.string.chat_readaloud_failed)), reports)
         assertNull(readAloud.reading)
         assertTrue(shadowOf(engine).isShutdown)
-        scope.cancel()
+    }
+
+    @Test
+    fun `it says so and lets the engine go, so the next tap starts a new one`() = assertLetGo(read(TextToSpeech.ERROR))
+
+    @Test
+    fun `an engine that dies while it reads doesn't leave Reading there for ever`() {
+        val engine = read(TextToSpeech.SUCCESS)
+        assertEquals("r1", readAloud.reading)
+        shadowOf(engine).utteranceProgressListener.onStart("locus-2-0")
+        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.MINUTES)
+        assertLetGo(engine)
+    }
+
+    @Test
+    fun `stopped by the user, nothing is reported`() {
+        read(TextToSpeech.SUCCESS)
+        readAloud.stop()
+        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.MINUTES)
+        assertEquals(emptyList(), reports)
     }
 
     /** Part of the work is on another thread ([Dispatchers.Default]), which then posts to the main one. */
