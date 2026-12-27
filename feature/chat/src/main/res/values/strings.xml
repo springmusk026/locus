@@ -1992,7 +1992,7 @@
     <string name="chat_publish_no_browser">No browser here can open the link.</string>
     <string name="chat_publish_failed_title">Couldn\'t publish</string>
     <string name="chat_publish_failed_build">Couldn\'t build the page.</string>
-    <string name="chat_publish_failed_keys">Locus couldn\'t read your saved keys to check the page for them, so nothing was published. Try again in a moment.</string>
+    <string name="chat_publish_failed_keys">Locus couldn\'t read your saved keys to check the page for them, so nothing was published. See Settings → About &amp; privacy → Diagnostics.</string>
     <string name="chat_publish_failed_generic">%1$s didn\'t take the page. Check the connection and try again.</string>
     <string name="chat_publish_pages">Published pages</string>
     <string name="chat_publish_page_meta">%1$s · %2$s</string>
@@ -2436,7 +2436,7 @@
     <string name="external_attach_title">Some files weren\'t attached</string>
     <string name="external_attach_too_big">%1$s: over 25 MB, too big to send to %2$s.</string>
     <string name="external_attach_secret">%1$s: looks like a key or credential, so Locus won\'t send it to %2$s.</string>
-    <string name="external_attach_keys_closed">%1$s: not sent to %2$s, because Locus couldn\'t read your saved keys to check it for them. Try again in a moment.</string>
+    <string name="external_attach_keys_closed">%1$s: not sent to %2$s, because Locus couldn\'t read your saved keys to check it for them. See Settings → About &amp; privacy → Diagnostics.</string>
     <string name="external_attach_no_route">%1$s: couldn\'t be copied to %2$s\'s folder, and %2$s only takes small text files in a message.</string>
     <string name="external_mode_description">Mode: %1$s</string>
     <string name="external_mode_change">Change mode</string>
