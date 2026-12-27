@@ -40,6 +40,7 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
@@ -347,6 +348,35 @@ class LibraryScreenshots : ScreenshotTest() {
         val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.memory.size == 4 && it.library.projectMemory.isNotEmpty() }
         snapAfter("library-memory-unknown-origin", listOf(Step.Tap("coffee order")), heightDp = 2700, content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g), about = about(g)))
+    }
+
+    private fun searched(name: String, query: String, steps: List<Step> = emptyList(), heightDp: Int = 1000) {
+        val g = populated(withModel)
+        val vm = main.own(LibraryViewModel(g.library))
+        vm.ready { it.library.memory.size == 4 && it.library.projectMemory.isNotEmpty() }
+        vm.memorySearch.search(query)
+        val found = scope.async(kotlinx.coroutines.Dispatchers.Unconfined) { vm.memorySearch.state.first { it is MemorySearchState.Found } }
+        // Past the pause for typing.
+        main.dispatcher.scheduler.advanceTimeBy(1_000)
+        runBlocking { withTimeout(10_000) { found.await() } }
+        snapAfter(name, steps, heightDp = heightDp, content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g), about = about(g)))
+    }
+
+    /** Notes in general memory and a project match; a flagged one is open, with its origin and warning. */
+    @Test
+    fun memorySearch() = searched("library-memory-search", "20 invoices", listOf(Step.Tap("accountant")), heightDp = 1200)
+
+    @Test
+    fun memorySearchNoMatch() = searched("library-memory-search-none", "bicycle")
+
+    @Test
+    fun memorySearchFailed() = snap("library-memory-search-failed", heightDp = 700) {
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding) {
+            memorySearchResults(
+                MemorySearchState.Failed, dev.locus.core.data.repository.Library(memory = emptyList(), skills = emptyList(), connectors = emptyList()),
+                onOpenChat = {}, MemoryNoteActions({}, {}, {}), onClear = {}, onRetry = {},
+            )
+        }
     }
 
     /** No model set up: Tidy up says why it can't run and links to the page that fixes it. */

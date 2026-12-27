@@ -25,6 +25,8 @@ import dev.locus.core.linux.EngineText
 import dev.locus.core.model.ServiceAddress
 import dev.locus.core.data.mcp.LocalMcpHealth
 import dev.locus.core.agent.home.GitHubSkillFetcher
+import dev.locus.core.agent.home.MemoryHit
+import dev.locus.core.agent.home.MemoryQuery
 import dev.locus.core.agent.home.MemoryRef
 import dev.locus.core.agent.home.NotedSave
 import dev.locus.core.agent.home.UndoOutcome
@@ -127,6 +129,11 @@ data class Library(
     val skillUpdates: Map<String, SkillManifestDiff> = emptyMap(),
 )
 
+/** The notes a search in Library → Memory found: general memory's, then each project's that has any, best match first in each. */
+data class MemoryMatches(val general: List<AgentHome.MemoryTopic>, val projects: List<ProjectMemory>) {
+    val count: Int get() = general.size + projects.sumOf { it.topics.size }
+}
+
 /** What the agent has learned and built, for the Library screen. Drafts are approved here. */
 @Singleton
 class LibraryRepository @Inject constructor(
@@ -198,6 +205,21 @@ class LibraryRepository @Inject constructor(
     /** The agent writes memory and drafts from its own tools; call after a run to pick those up. */
     fun refresh() {
         version.value++
+    }
+
+    /**
+     * The notes of [library] that match [query], by the ranked search `memory_search` uses (docs/design/memory-search.md).
+     * Null when [query] has nothing to search for yet: blank, only punctuation, or one Latin letter.
+     */
+    suspend fun searchMemory(query: String, library: Library): MemoryMatches? = withContext(ioDispatcher) {
+        fun List<AgentHome.MemoryTopic>.matching(hits: List<MemoryHit>) = hits.mapNotNull { hit -> firstOrNull { it.name == hit.topic } }
+        if (MemoryQuery.parse(query).isEmpty) return@withContext null
+        MemoryMatches(
+            general = library.memory.matching(home.searchMemory(query, MAX_MATCHES)),
+            projects = library.projectMemory
+                .map { it.copy(topics = it.topics.matching(home.projectMemory(it.projectId).searchMemory(query, MAX_MATCHES))) }
+                .filter { it.topics.isNotEmpty() },
+        )
     }
 
     /** Saves a topic the user edited: in general memory, or in project [projectId]'s own memory. */
@@ -685,6 +707,9 @@ class LibraryRepository @Inject constructor(
 
     /** The descriptions Locus writes for connectors the user adds; saved in English (the model reads them), worded by Library. */
     companion object {
+        /** The most notes a search shows from one memory; the index ranks no more. */
+        private const val MAX_MATCHES = 50
+
         /** A remote MCP server's, followed by its host. */
         const val REMOTE_DESCRIPTION = ConnectorDescriptions.REMOTE
 

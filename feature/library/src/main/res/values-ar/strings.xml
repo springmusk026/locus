@@ -50,6 +50,20 @@
     <string name="library_memory_empty_body">أثناء عملكما معًا، يحفظ Locus هنا تفضيلاتك والمعلومات التي تشاركها والدروس المستفادة من المهام. تُحفظ محادثات المشروع في ذاكرة ذلك المشروع. يمكنك تعديل أي شيء أو حذفه.</string>
     <string name="library_memory_intro">ما تعلّمه Locus عنك وعن عملك. يقرأ الفهرس في بداية كل محادثة.</string>
     <string name="library_memory_general_label">عام</string>
+    <string name="library_memory_search">البحث في الملاحظات</string>
+    <string name="library_memory_search_none_title">لا توجد ملاحظات مطابقة</string>
+    <string name="library_memory_search_none_body">لا يوجد في ملاحظاتك ما يطابق «%1$s». جرّب كلمة أخرى أو جزءًا منها.</string>
+    <string name="library_memory_search_clear">مسح البحث</string>
+    <string name="library_memory_search_failed_title">تعذّر البحث في ملاحظاتك</string>
+    <string name="library_memory_search_failed_body">لم يتمكن Locus من قراءتها. لم تتغير ملاحظاتك.</string>
+    <plurals name="library_memory_search_count">
+        <item quantity="zero">لم يُعثر على ملاحظات (%1$d)</item>
+        <item quantity="one">عُثر على ملاحظة واحدة</item>
+        <item quantity="two">عُثر على ملاحظتين (%1$d)</item>
+        <item quantity="few">عُثر على %1$d ملاحظات</item>
+        <item quantity="many">عُثر على %1$d ملاحظة</item>
+        <item quantity="other">عُثر على %1$d ملاحظة</item>
+    </plurals>
     <string name="library_memory_general_empty">لا يوجد شيء في الذاكرة العامة بعد. تُحفظ هنا ملاحظات المحادثات خارج المشاريع.</string>
     <string name="library_memory_notes_label">الملاحظات</string>
     <string name="library_about_title">نبذة عنك</string>

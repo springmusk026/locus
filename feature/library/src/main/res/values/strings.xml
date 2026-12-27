@@ -43,6 +43,16 @@
     <string name="library_memory_empty_body">As you work together, Locus saves your preferences, facts you share and lessons from tasks here. Chats in a project save to that project\'s memory. You can edit or delete anything.</string>
     <string name="library_memory_intro">What Locus has learned about you and your work. It reads the index at the start of every chat.</string>
     <string name="library_memory_general_label">General</string>
+    <string name="library_memory_search">Search notes</string>
+    <string name="library_memory_search_none_title">No notes match</string>
+    <string name="library_memory_search_none_body">Nothing in your notes matches “%1$s”. Try another word, or part of one.</string>
+    <string name="library_memory_search_clear">Clear search</string>
+    <string name="library_memory_search_failed_title">Couldn\'t search your notes</string>
+    <string name="library_memory_search_failed_body">Locus couldn\'t read them. Your notes haven\'t changed.</string>
+    <plurals name="library_memory_search_count">
+        <item quantity="one">%1$d note found</item>
+        <item quantity="other">%1$d notes found</item>
+    </plurals>
     <string name="library_memory_general_empty">Nothing in general memory yet. Notes from chats outside projects go here.</string>
     <string name="library_memory_notes_label">Notes</string>
     <string name="library_about_title">About you</string>

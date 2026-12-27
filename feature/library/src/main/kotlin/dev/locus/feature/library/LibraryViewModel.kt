@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
@@ -117,6 +118,9 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
     val uiState: StateFlow<LibraryUiState> = attempt
         .flatMapLatest { n -> repository.library.asUiStates(reloading = n > 0) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUiState.Loading)
+
+    /** The search in Memory. */
+    internal val memorySearch = MemorySearch(repository::searchMemory, uiState.mapNotNull { (it as? LibraryUiState.Ready)?.library }, viewModelScope)
 
     init {
         repository.refresh()
