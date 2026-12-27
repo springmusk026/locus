@@ -43,12 +43,11 @@ class ExternalQuotesTest {
         }
     }
 
-    private fun TestScope.vm(g: TestGraph, chatId: String, quotes: QuoteDrafts): ExternalChatViewModel {
-        val drafts = ChatDrafts(dir = null)
+    private fun TestScope.vm(g: TestGraph, chatId: String, quotes: QuoteDrafts, drafts: ChatDrafts = ChatDrafts(dir = null), upload: suspend () -> String = { "" }): ExternalChatViewModel {
         val lock = AppLock.forTest(g.settingsRepository, DeviceSecurity { true }, backgroundScope)
         val deleter = ChatDeleter(g.conversations, g.runner, g.browser, drafts, g.externalAgents, lock, io = g.io)
         val deletes = StagedChatDeletes(backgroundScope, g.conversations, g.runner, deleter, drafts, g.externalAgents)
-        val attachments = AgentAttachments(g.workspace, { _, _ -> "" }, { emptyList() }, snapshots = File(g.context.cacheDir, "agent-files"))
+        val attachments = AgentAttachments(g.workspace, { _, _ -> upload() }, { emptyList() }, snapshots = File(g.context.cacheDir, "agent-files"))
         return host.add(
             ExternalChatViewModel(chatId, g.externalAgents, g.changes, g.workspaceRepository, g.conversations, drafts, g.workspace, g.projects, attachments, deletes, quotes),
         )
@@ -78,6 +77,30 @@ class ExternalQuotesTest {
         assertEquals(listOf("b.md"), user.attachments.map { it.name })
         assertTrue(quotes.get(chat).isEmpty())
         dir.deleteRecursively()
+    }
+
+    @Test
+    fun `a stopped message gives its quotes back as quotes, and only the user's own text to the box`() = runTest {
+        val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
+        g.settingsRepository.saveSshHost(dev.locus.core.model.SshHost("h1", "mac-mini", "192.0.2.10", user = "sam"), password = null, privateKey = null, passphrase = null)
+        val video = g.workspace.resolve("inbox/video.mp4").apply { parentFile!!.mkdirs(); writeText("frames") }
+        val file = dev.locus.core.model.Part.Attachment("video.mp4", "video/mp4", video.path, "inbox/video.mp4", 6)
+        // Home's message with a file for a machine: quoted before its chat opens, so it goes with the quotes.
+        val chat = g.externalAgents.startWith("claude-acp", "Watch this", listOf(file), dev.locus.core.data.acp.AgentPlace("h1", "/Users/sam/app"))
+        val quotes = QuoteDrafts(null)
+        val drafts = ChatDrafts(dir = null)
+        val passages = (1..dev.locus.core.agent.QuotedReplies.MAX_QUOTES).map { assertNotNull(dev.locus.core.agent.QuotedReplies.passage("I changed `src/$it.kt`", QuoteOrigin.OUTSIDE)) }
+        quotes.set(chat, passages)
+        val vm = vm(g, chat, quotes, drafts) { kotlinx.coroutines.awaitCancellation() }
+        vm.sendingFile.first { it != null }
+        assertTrue(quotes.get(chat).isEmpty())
+        vm.quoteActions().add("quoted since")
+        vm.stopSending()
+        assertEquals(listOf(file), vm.attachments.first { it.isNotEmpty() })
+        assertEquals("Watch this", drafts.get(chat))
+        // None is lost, though one was quoted since.
+        assertEquals(passages.map { it.text } + "quoted since", quotes.get(chat).map { it.text })
+        assertTrue(quotes.get(chat).all { it.origin == QuoteOrigin.OUTSIDE })
     }
 
     @Test

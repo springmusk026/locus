@@ -8,6 +8,8 @@ import dev.locus.core.agent.ChatScope
 import dev.locus.core.agent.tools.TrashEntry
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.data.R
+import dev.locus.core.data.acp.AttachRefusal
+import dev.locus.core.data.backup.isNoSpace
 import dev.locus.core.linux.EngineStateException
 import dev.locus.core.linux.EngineText
 import dev.locus.core.model.ChatScopeSpec
@@ -171,8 +173,8 @@ class WorkspaceRepository @Inject constructor(
 
     /**
      * Copies the stream [open] gives into the inbox as [name], within [limit]: its name and [declaredSize] checked
-     * before [open] is called, then the copy capped at [ImportLimit.maxBytes]. A partial copy is removed, past the cap or when
-     * the read fails.
+     * before [open] is called (the size also against the phone's free space), then the copy capped at [ImportLimit.maxBytes].
+     * A partial copy is removed, past the cap, when the phone is full or when the read fails.
      */
     internal suspend fun importStream(
         name: String,
@@ -183,15 +185,20 @@ class WorkspaceRepository @Inject constructor(
         copy: CancellableCopy? = null,
         open: () -> java.io.InputStream,
     ): Part.Attachment = withContext(io) {
-        if (limit.refuseName(name)) throw AttachmentRefusedException(name, tooBig = false)
-        if (declaredSize != null && declaredSize > limit.maxBytes) throw AttachmentRefusedException(name, tooBig = true)
+        if (limit.refuseName(name)) throw AttachmentRefusedException(name, AttachRefusal.SECRET)
+        if (declaredSize != null && declaredSize > limit.maxBytes) throw AttachmentRefusedException(name, AttachRefusal.TOO_BIG)
+        if (declaredSize != null && declaredSize > limit.freeBytes(workspace.base)) throw AttachmentRefusedException(name, AttachRefusal.NO_SPACE)
         withContext(ChatScope.element(scope)) {
             // A read that fails half-way: createNew removes the part copied, so the name stays free.
-            val (target, copied) = open().use { source -> createNew(workspace.resolve(INBOX), name, copy) { out -> copyCapped(source, out, limit.maxBytes) } }
+            val (target, copied) = try {
+                open().use { source -> createNew(workspace.resolve(INBOX), name, copy) { out -> copyCapped(source, out, limit.maxBytes) } }
+            } catch (e: java.io.IOException) {
+                throw if (e.isNoSpace()) AttachmentRefusedException(name, AttachRefusal.NO_SPACE) else e
+            }
             if (copied == null) {
                 // More than the provider said, or it didn't say: what was copied goes.
                 FileTrees.delete(target)
-                throw AttachmentRefusedException(name, tooBig = true)
+                throw AttachmentRefusedException(name, AttachRefusal.TOO_BIG)
             }
             attachment(target, mime)
         }
@@ -200,7 +207,7 @@ class WorkspaceRepository @Inject constructor(
     /** A credential's name is refused before a byte of it is read, the photo path included. */
     private fun refuseByName(uri: Uri, limit: ImportLimit) {
         val name = displayName(uri) ?: return
-        if (limit.refuseName(name)) throw AttachmentRefusedException(name, tooBig = false)
+        if (limit.refuseName(name)) throw AttachmentRefusedException(name, AttachRefusal.SECRET)
     }
 
     private suspend fun importLimited(uri: Uri, name: String, mime: String, scope: ChatScopeSpec?, limit: ImportLimit, copy: CancellableCopy) =
@@ -396,10 +403,10 @@ internal const val PHOTO_EDGE = 1568
 internal fun photoSampleSize(width: Int, height: Int): Int = sampleSize(width, height, PHOTO_EDGE, SampleRounding.KEEP_DETAIL)
 
 /** What a coding agent's chat lets in ([WorkspaceRepository.importAttachment]): at most [maxBytes], no name [refuseName] refuses. */
-class ImportLimit(val maxBytes: Long, val refuseName: (String) -> Boolean)
+class ImportLimit(val maxBytes: Long, val freeBytes: (File) -> Long = File::getUsableSpace, val refuseName: (String) -> Boolean)
 
-/** A file kept out of the inbox before it was copied: [tooBig], else its name is a credential's. */
-class AttachmentRefusedException(val name: String, val tooBig: Boolean) : java.io.IOException(if (tooBig) "$name is too big" else "$name looks like a credential")
+/** A file kept out of the inbox, and [why]: too big, a credential's name, or no room on the phone for the copy. */
+class AttachmentRefusedException(val name: String, val why: AttachRefusal) : java.io.IOException("$name was refused: $why")
 
 /** Copies [source] to [out] up to [max] bytes; the count, or null when there was more than [max]. */
 internal fun copyCapped(source: java.io.InputStream, out: java.io.OutputStream, max: Long): Long? {

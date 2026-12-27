@@ -94,15 +94,15 @@ internal class PendingQuotes(
     }
 
     /**
-     * Puts a rewound message's [list] back, each with an id of its own: before what waits, since the message's words number
-     * its quotes from 1 (#865). Says how many of the waiting ones no longer fit and were dropped, the newest first.
+     * Puts a rewound or stopped message's [list] back, each with an id of its own: before what waits, since the message's words number
+     * its quotes from 1 (#865). Says how many of the waiting ones no longer fit in [most] and were dropped, the newest first.
      */
-    fun putBack(list: List<QuotedPassage>): Int {
+    fun putBack(list: List<QuotedPassage>, most: Int = QuotedReplies.MAX_QUOTES): Int {
         if (list.isEmpty()) return 0
         var dropped = 0
         store.update(chatId, inMemory) { now ->
             val all = list.map { it.copy(id = UUID.randomUUID().toString()) } + now
-            dropped = (all.size - QuotedReplies.MAX_QUOTES).coerceAtLeast(0)
+            dropped = (all.size - most).coerceAtLeast(0)
             all.dropLast(dropped)
         }
         return dropped

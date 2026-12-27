@@ -289,7 +289,7 @@ class ExternalChatViewModel @AssistedInject constructor(
             }
             val pending = files.map { dev.locus.core.data.acp.AgentAttachments.Pending(it.name, it.path, it.mimeType, it.sizeBytes) }
             val refused = pending.map { dev.locus.core.data.acp.AttachResult.Failed(it.name, dev.locus.core.data.acp.AttachRefusal.NO_ROUTE) }
-            val results = if (pending.isEmpty()) emptyList() else s.sends.files(giveBack = { giveBack(s, message, files) }) { onFile ->
+            val results = if (pending.isEmpty()) emptyList() else s.sends.files(giveBack = { giveBack(s, text, quotes, files) }) { onFile ->
                 orElse(refused) { attachFiles.blocks(where, dev.locus.core.data.acp.AttachCaps.of(agent), pending, onFile = onFile) }
             }
             val attached = results.filterIsInstance<dev.locus.core.data.acp.AttachResult.Sent>().map { it.block to it.shown }
@@ -318,9 +318,14 @@ class ExternalChatViewModel @AssistedInject constructor(
     /** Stops the files going to the agent: their message goes back into the box, with the files. */
     fun stopSending() = session.value?.sends?.stopFiles()
 
-    /** [message] and [files], stopped before they went: the text after what's typed since, the files to the ones waiting. */
-    private fun giveBack(s: ExternalAgentSession, message: String, files: List<Part.Attachment>) {
-        drafts.add(chatId, message)
+    /**
+     * A message stopped before it went: its [text] after what's typed since, its [quotes] and [files] to the ones waiting. The
+     * quotes come back as quotes, so the next send doesn't take their words for the user's.
+     */
+    private fun giveBack(s: ExternalAgentSession, text: String, quotes: List<dev.locus.core.model.QuotedPassage>, files: List<Part.Attachment>) {
+        drafts.add(chatId, text)
+        // All of them, also past the most one can add: none is lost for what was quoted since.
+        quoting.putBack(quotes, most = Int.MAX_VALUE)
         s.sends.returned.update { it + files }
     }
 
@@ -390,17 +395,17 @@ class ExternalChatViewModel @AssistedInject constructor(
 
     /**
      * Copies picked, shot or pasted files in, as a Locus chat does, but within what an agent may get: a credential's
-     * name or a file over the cap is kept out before it's copied, and one holding a vault value is removed once read
+     * name or a file over the cap or too large for the phone's free space is kept out before it's copied, and one holding a vault value is removed once read
      * (the inbox is the agent's to read); the dock says which and why. Completes with how many couldn't be read.
      */
     fun attach(uris: List<android.net.Uri>): Deferred<Int> = viewModelScope.async {
-        val limit = dev.locus.core.data.repository.ImportLimit(dev.locus.core.data.acp.AgentAttachments.MAX_BYTES, dev.locus.core.data.remote.SyncRules::isSecretName)
+        val limit = dev.locus.core.data.repository.ImportLimit(dev.locus.core.data.acp.AgentAttachments.MAX_BYTES, refuseName = dev.locus.core.data.remote.SyncRules::isSecretName)
         val refused = mutableListOf<Pair<String, dev.locus.core.data.acp.AttachRefusal>>()
         val (added, failed) = importEach(uris, { a -> a?.let { workspace.discardImported(it) } }) { uri ->
             try {
                 workspace.importAttachment(uri, limit = limit)
             } catch (e: dev.locus.core.data.repository.AttachmentRefusedException) {
-                refused += e.name to if (e.tooBig) dev.locus.core.data.acp.AttachRefusal.TOO_BIG else dev.locus.core.data.acp.AttachRefusal.SECRET
+                refused += e.name to e.why
                 null
             }
         }

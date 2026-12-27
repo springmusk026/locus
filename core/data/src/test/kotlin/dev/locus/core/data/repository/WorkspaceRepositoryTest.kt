@@ -2,6 +2,7 @@ package dev.locus.core.data.repository
 
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.tools.TrashEntry
+import dev.locus.core.data.acp.AttachRefusal
 import dev.locus.core.testing.TestGraph
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -202,12 +203,12 @@ class WorkspaceRepositoryTest {
         val credential = assertFailsWith<AttachmentRefusedException> {
             g.workspaceRepository.importStream(".env", "text/plain", declaredSize = 10, limit = limit) { opened = true; "KEY=1".byteInputStream() }
         }
-        assertFalse(credential.tooBig)
+        assertEquals(AttachRefusal.SECRET, credential.why)
         assertFalse(opened, "nothing read")
         // Said to be too big: refused before it's opened.
         assertFailsWith<AttachmentRefusedException> {
             g.workspaceRepository.importStream("movie.mp4", "video/mp4", declaredSize = 5_000_000_000, limit = limit) { opened = true; java.io.InputStream.nullInputStream() }
-        }.also { assertTrue(it.tooBig) }
+        }.also { assertEquals(AttachRefusal.TOO_BIG, it.why) }
         assertFalse(opened)
         // Size unknown (or wrong): the copy stops just past the cap, and nothing is left behind.
         var read = 0L
@@ -217,7 +218,7 @@ class WorkspaceRepositoryTest {
         }
         assertFailsWith<AttachmentRefusedException> {
             g.workspaceRepository.importStream("stream.bin", "application/octet-stream", declaredSize = null, limit = limit) { endless }
-        }.also { assertTrue(it.tooBig) }
+        }.also { assertEquals(AttachRefusal.TOO_BIG, it.why) }
         assertTrue(read < 100_000, "read $read bytes")
         assertTrue(g.workspace.resolve("inbox").listFiles().orEmpty().isEmpty(), "the part copied was removed")
         // Within the cap it's copied as before.
@@ -225,12 +226,33 @@ class WorkspaceRepositoryTest {
         assertEquals("hello", File(ok.path).readText())
     }
 
+    @Test
+    fun `a limited import on a full phone says so, before the copy or when the space runs out, and leaves nothing`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val limit = ImportLimit(maxBytes = 1_000_000, freeBytes = { 999 }, refuseName = { false })
+        var opened = false
+        val full = assertFailsWith<AttachmentRefusedException> {
+            g.workspaceRepository.importStream("video.mp4", "video/mp4", declaredSize = 1_000, limit = limit) { opened = true; java.io.InputStream.nullInputStream() }
+        }
+        assertEquals("video.mp4" to AttachRefusal.NO_SPACE, full.name to full.why)
+        assertFalse(opened, "refused before it's opened")
+        g.workspaceRepository.importStream("notes.txt", "text/plain", declaredSize = 999, limit = limit) { "hello".byteInputStream() }
+        // The size isn't known, and the phone fills up half-way, as Android says it.
+        val ranOut = assertFailsWith<AttachmentRefusedException> {
+            g.workspaceRepository.importStream("stream.bin", "application/octet-stream", declaredSize = null, limit = limit) {
+                failingHalfWay(why = "write failed: ENOSPC (No space left on device)")
+            }
+        }
+        assertEquals("stream.bin" to AttachRefusal.NO_SPACE, ranOut.name to ranOut.why)
+        assertEquals(listOf("notes.txt"), g.workspace.resolve("inbox").list()?.toList())
+    }
+
     /** A source that gives [before] bytes, then fails the way a provider that goes away does. */
-    private fun failingHalfWay(before: Int = 4096) = object : java.io.InputStream() {
+    private fun failingHalfWay(before: Int = 4096, why: String = "provider went away") = object : java.io.InputStream() {
         var left = before
-        override fun read(): Int = if (left-- > 0) 1 else throw java.io.IOException("provider went away")
+        override fun read(): Int = if (left-- > 0) 1 else throw java.io.IOException(why)
         override fun read(b: ByteArray, off: Int, len: Int): Int {
-            if (left <= 0) throw java.io.IOException("provider went away")
+            if (left <= 0) throw java.io.IOException(why)
             val n = minOf(len, left)
             java.util.Arrays.fill(b, off, off + n, 1)
             left -= n
