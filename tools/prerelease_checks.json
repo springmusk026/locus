@@ -59,6 +59,22 @@
       "timeout_minutes": 45
     },
     {
+      "id": "random-actions",
+      "title": "Random action sequences against the rules",
+      "where": "ci",
+      "protects": "Tasks, Needs you, run-chat clean-up, locked chats and Undo keep their rules in fifty times the orders of actions a pull request tries.",
+      "run": [
+        ["env", "LOCUS_SEEDED_TIMES=50", "./gradlew", "--no-build-cache", ":core:data:testDebugUnitTest", "--rerun", "--tests", "*RandomActionsTest", ":feature:chat:testDebugUnitTest", "--rerun", "--tests", "*RandomChatDeletesTest"],
+        ["grep", "-rhoE", "Seeded: [A-Za-z]+\\..*: [0-9]+ inputs", "core/data/build/test-results/testDebugUnitTest", "feature/chat/build/test-results/testDebugUnitTest"]
+      ],
+      "expect": [
+        "Seeded: RandomActionsTest\\..*: 1000 inputs",
+        "Seeded: RandomChatDeletesTest\\..*: 5000 inputs"
+      ],
+      "needs": ["java", "robolectric"],
+      "timeout_minutes": 45
+    },
+    {
       "id": "screenshots",
       "title": "Screenshot tests and the render guard",
       "where": "ci",
@@ -227,7 +243,6 @@
     }
   ],
   "planned": [
-    {"id": "random-actions", "title": "Random action sequences against the rules", "issue": 877},
     {"id": "linux-isolation-phone", "title": "Linux isolation on a phone", "issue": 862},
     {"id": "background-doze", "title": "A long task in the background and in Doze", "issue": 862}
   ]

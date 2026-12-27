@@ -236,6 +236,31 @@ An input that throws, or isn't done after a minute, breaks the rule too. `LOCUS_
 inputs; the pre-release check `seeded-random` does that. A bug found this way also gets a named test with its smallest input:
 the seeds give other inputs once a generator changes. On another JDK, new characters or time-zone rules can change them too.
 
+## Random actions
+
+Most bugs around tasks came from two things that each worked alone. These tests do things in random order and check
+the rules after every single one (#877):
+
+| Test | What happens in it |
+|---|---|
+| `RandomActionsTest` (`:core:data`, over a real SQLite file) | tasks are made, edited, paused, resumed and deleted; they run on their schedule and by Run now, with news, no news, an error or a proposal; a run is held while other things happen; proposals are approved, declined and dismissed; chats are written in, renamed, pinned, drafted in, locked and deleted; an approval card waits and is answered; the clock moves up to a month; Locus restarts |
+| `RandomChatDeletesTest` (`:feature:chat`) | chats are deleted from the chat list in ones to threes, with Undo, the message going away, the chat opened or changed meanwhile, time passing and restarts |
+
+| Rule | From |
+|---|---|
+| each approval that waits is in Needs you once, nothing else is, and an unread result is there until it's read | [needs-you.md](design/needs-you.md), [approvals-waiting.md](design/approvals-waiting.md) |
+| a paused or deleted task isn't scheduled and never starts (but a paused one by Run now), and its run stops | [scheduled-runs.md](design/scheduled-runs.md) |
+| a run that was cut off by a restart doesn't send its prompt again | [scheduled-runs.md](design/scheduled-runs.md) |
+| the clean-up deletes exactly the run chats it should: never one the user wrote in, renamed, pinned, locked or left a draft in, one that waits for them, a task's last result or a running one | [scheduled-runs.md](design/scheduled-runs.md), "Run chats" |
+| nothing posted while a chat is locked has its text | [app-lock.md](design/app-lock.md) |
+| Undo brings a chat back as it was; a delete that wasn't undone takes it whole | [chat-selection.md](design/chat-selection.md), "The undo window" |
+
+`RandomModel` works out what must be there from those pages, not from the code; a rule no page states isn't checked. The
+actions come from `SeededRule` (above), so a failure prints the seed and the shortest list of actions that still breaks
+the rule, such as `CREATE(29, 19) PAUSE(43, 16) RUN(57, 57)`: the first number picks the task or chat, the second the kind
+of action. The clock is the test's own. A pull request tries 20 and 100 lists; the pre-release check `random-actions`
+tries fifty times as many.
+
 ## Providers that misbehave
 
 `MisbehavingServerTest` (`:core:data`, on every PR) sends a chat through the app's own OkHttp client, timeouts
