@@ -25,6 +25,7 @@ import dev.locus.core.designsystem.Tone
 import dev.locus.feature.chat.R
 import dev.locus.core.model.runCatchingCancellable
 import dev.locus.feature.chat.shareCopies
+import dev.locus.feature.chat.tellKeysNotRead
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -63,14 +64,15 @@ private suspend fun shareFullText(context: Context, file: File, feedback: LocusF
         feedback.show(context.getString(R.string.external_shortened_share_failed), Tone.Critical)
         return
     }
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.exports", copy)
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.exports", copy.file)
     val send = Intent(Intent.ACTION_SEND).setType("text/plain")
         .putExtra(Intent.EXTRA_STREAM, uri)
         // ClipData carries the read grant through the chooser to the target app.
-        .also { it.clipData = ClipData.newRawUri(copy.name, uri) }
+        .also { it.clipData = ClipData.newRawUri(copy.file.name, uri) }
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     try {
         context.startActivity(Intent.createChooser(send, null))
+        if (!copy.keysRead) tellKeysNotRead(context)
     } catch (_: ActivityNotFoundException) {
         feedback.show(context.getString(R.string.external_shortened_share_failed), Tone.Critical)
     }

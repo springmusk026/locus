@@ -3,7 +3,6 @@ package dev.locus.feature.chat
 import androidx.compose.runtime.CompositionLocalProvider
 import dev.locus.core.agent.integrations.PublishHost
 import dev.locus.core.data.publish.PublishedPage
-import dev.locus.core.screenshot.PrivateComposable
 import dev.locus.core.screenshot.ScreenshotTest
 import dev.locus.core.screenshot.Step
 import org.junit.Test
@@ -116,8 +115,21 @@ class PublishScreenshots : ScreenshotTest() {
     fun shareChatPublish() = snap("sheet-share-chat-publish", heightDp = 800) {
         val save: suspend (String, File) -> String = { name, _ -> "exports/$name" }
         CompositionLocalProvider(LocalChatPublish provides {}) {
-            PrivateComposable("dev.locus.feature.chat.ShareChatKt", "ShareChatSheet", "Fix checkout tests", Fx.T0, Fx.finished, save, null, null, {})
+            ShareChatSheet("Fix checkout tests", Fx.T0, Fx.finished, save, null, null, {}, readScrub = { dev.locus.core.data.export.ShareScrub(ChatExport.PATTERNS_ONLY, keysRead = true) })
         }
+    }
+
+    /** The saved keys can't be read: the chat can still be shared, and the sheet says it isn't checked for them. */
+    @Test
+    fun shareChatKeysUnread() = snap("sheet-share-chat-keys-unread", heightDp = 800) {
+        val save: suspend (String, File) -> String = { name, _ -> "exports/$name" }
+        ShareChatSheet("Fix checkout tests", Fx.T0, Fx.finished, save, null, null, {}, readScrub = { dev.locus.core.data.export.ShareScrub(ChatExport.PATTERNS_ONLY, keysRead = false) })
+    }
+
+    /** The saved keys can't be read to check the page: nothing is published. */
+    @Test
+    fun errorKeysClosed() = snap("sheet-publish-error-keys", heightDp = 600) {
+        PublishSheet(PublishUi(source = chat, step = PublishStep.Failed, hosts = hosts, host = PublishHost.VERCEL, keysClosed = true, failedAt = PublishStep.Destination), emptyList(), PublishActions())
     }
 }
 

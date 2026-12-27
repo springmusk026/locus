@@ -1,5 +1,7 @@
 package dev.locus.core.data.export
 
+import kotlin.test.assertFailsWith
+import dev.locus.core.testing.TestVault
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.repository.ChatDeleter
 import dev.locus.core.testing.TestGraph
@@ -42,7 +44,7 @@ class ShareCopiesTest {
 
     @Test
     fun `the scrubber takes the vault's values and every pattern, as redacted`() = runTest {
-        val out = copies().scrubber().scrub(text)
+        val out = copies().forSharing().also { assertTrue(it.keysRead) }.scrubber.scrub(text)
         for (s in secrets) assertFalse(s in out, "$s left in: $out")
         assertTrue("DB_PASSWORD=[redacted]" in out && "the vault holds [redacted]" in out, out)
         assertFalse("[secret]" in out, out)
@@ -50,14 +52,34 @@ class ShareCopiesTest {
 
     @Test
     fun `a vault that can't be read still leaves the patterns`() = runTest {
-        val out = copies(vault = { error("locked") }).scrubber().scrub(text)
+        val scrub = copies(vault = { error("locked") }).forSharing()
+        val out = scrub.scrubber.scrub(text)
         assertFalse("hunter2hunter2" in out || awsSecret in out, out)
+        assertFalse(scrub.keysRead, "and the share can say so")
+        val source = temp.newFile("item.txt").apply { writeText(text) }
+        val copy = copies(vault = { error("locked") }).copyScrubbed(source, "full-text-c1-item.txt")
+        assertFalse(copy.keysRead || awsSecret in copy.file.readText())
+    }
+
+    @Test
+    fun `the app's own copies tell a closed vault from one without keys`() = runTest {
+        val vault = TestVault(open = false)
+        val g = TestGraph(backgroundScope, vault = vault)
+        val copies = ShareCopies(g.context, { g.secrets }, backgroundScope)
+        assertFalse(copies.forSharing().keysRead)
+        vault.setOpen(true)
+        assertTrue(copies.forSharing().keysRead)
+    }
+
+    @Test
+    fun `a share stopped while the vault is read is stopped`() = runTest {
+        assertFailsWith<kotlinx.coroutines.CancellationException> { copies(vault = { throw kotlinx.coroutines.CancellationException("closed") }).forSharing() }
     }
 
     @Test
     fun `the full-text copy is scrubbed and lands in exports`() = runTest {
         val source = temp.newFile("item.txt").apply { writeText(text) }
-        val copy = copies().copyScrubbed(source, "full-text-c1-item.txt")
+        val copy = copies().copyScrubbed(source, "full-text-c1-item.txt").also { assertTrue(it.keysRead) }.file
         assertEquals(exports(), copy.parentFile)
         val out = copy.readText()
         for (s in secrets) assertFalse(s in out, "$s left in: $out")

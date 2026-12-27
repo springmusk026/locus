@@ -106,17 +106,18 @@ internal object ReplyShare {
 }
 
 /**
- * Offers the reply as Markdown in the system chooser, scrubbed with the vault's values ([exportScrubber]); apps that
+ * Offers the reply as Markdown in the system chooser, scrubbed with the vault's values ([exportScrub]); apps that
  * only take plain text are listed too. Nothing is sent until the user picks an app.
  */
 internal suspend fun shareReplyMarkdown(context: Context, text: String, feedback: LocusFeedback) {
-    val scrubber = exportScrubber(context)
-    val md = withContext(Dispatchers.Default) { ReplyShare.shared(text, context.getString(R.string.chat_share_reply_footer), scrubber) }
+    val scrub = exportScrub(context)
+    val md = withContext(Dispatchers.Default) { ReplyShare.shared(text, context.getString(R.string.chat_share_reply_footer), scrub.scrubber) }
     val primary = Intent(Intent.ACTION_SEND).setType("text/markdown").putExtra(Intent.EXTRA_TEXT, md)
     val plain = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, md)
     val chooser = Intent.createChooser(primary, null).putExtra(Intent.EXTRA_ALTERNATE_INTENTS, arrayOf(plain))
     try {
         context.startActivity(chooser)
+        if (!scrub.keysRead) tellKeysNotRead(context)
     } catch (_: ActivityNotFoundException) {
         feedback.show(context.getString(R.string.chat_share_no_app, "Markdown"), Tone.Critical)
     }

@@ -1147,6 +1147,7 @@
     <string name="chat_share_saved">已保存到工作区：%1$s</string>
     <string name="chat_share_save_failed">无法保存到工作区。</string>
     <string name="chat_share_subtitle">当前屏幕上显示的分支。思考过程、工具详情和助手的记录不会包含在内，任何看起来像密钥的内容都会被移除。</string>
+    <string name="chat_share_keys_unread">无法读取已保存的密钥，因此不会检查这里是否包含它们。看起来像密钥的内容仍会被移除。</string>
     <string name="chat_share_share">分享</string>
     <string name="chat_share_save">保存到工作区</string>
     <string name="chat_share_no_app">没有应用可以接收 %1$s 文件。</string>

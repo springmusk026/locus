@@ -1251,6 +1251,7 @@
     <string name="chat_share_saved">Saved to the workspace as %1$s</string>
     <string name="chat_share_save_failed">Couldn\'t save to the workspace.</string>
     <string name="chat_share_subtitle">The branch on screen. Reasoning, tool details and helper transcripts are left out, and anything that looks like a key is removed.</string>
+    <string name="chat_share_keys_unread">Saved keys couldn\'t be read, so this isn\'t checked for them. Anything that looks like a key is still removed.</string>
     <string name="chat_share_share">Share</string>
     <string name="chat_share_save">Save to workspace</string>
     <string name="chat_share_no_app">No app here can take a %1$s file.</string>

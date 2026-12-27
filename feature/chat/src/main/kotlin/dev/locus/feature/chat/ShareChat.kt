@@ -37,6 +37,7 @@ import dev.locus.core.designsystem.titleRes
 import dev.locus.core.model.SettingsDestination
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.data.export.ShareScrub
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
@@ -91,7 +92,7 @@ internal fun ShareChatButton(
 }
 
 @Composable
-private fun ShareChatSheet(
+internal fun ShareChatSheet(
     title: String,
     startedAt: Long,
     /** Null while they're being read: the buttons wait. */
@@ -100,6 +101,8 @@ private fun ShareChatSheet(
     replier: String?,
     chatId: String?,
     onDismiss: () -> Unit,
+    /** What the export is scrubbed with, read once as the sheet opens; tests give their own. */
+    readScrub: suspend (Context) -> ShareScrub = ::exportScrub,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -107,12 +110,15 @@ private fun ShareChatSheet(
     // The screen's host outlives the sheet, so a message still shows once the sheet has closed.
     val feedback = Locus.feedback
     var busy by remember { mutableStateOf(false) }
-    val ready = !busy && items != null
+    // The buttons wait for it, so what the sheet says about the saved keys is what the file is made with.
+    val scrub = rememberScrub(readScrub)
+    val ready = !busy && items != null && scrub != null
     fun run(format: ExportFormat, save: Boolean) {
         val shared = items ?: return
+        val scrubber = scrub?.scrubber ?: return
         busy = true
         scope.launch {
-            val file = runCatching { exportFile(context, title, startedAt, shared, format, replier, chatId = chatId) }.getOrNull()
+            val file = runCatching { exportFile(context, title, startedAt, shared, format, replier, scrubber = scrubber, chatId = chatId) }.getOrNull()
             when {
                 file == null -> feedback.show(resources.getString(R.string.chat_share_make_failed, format.label), Tone.Critical)
                 save -> runCatching { onSaveToWorkspace(file.name, file) }
@@ -130,6 +136,7 @@ private fun ShareChatSheet(
         subtitle = stringResource(R.string.chat_share_subtitle),
         onDismiss = onDismiss,
     ) {
+        KeysNotReadNote(scrub)
         ExportFormat.entries.forEach { format ->
             Column {
                 Text(format.label, style = LocusType.stateTitle)
@@ -157,7 +164,7 @@ private fun ShareChatSheet(
 /**
  * Writes the export to cache/exports, in [chatId]'s folder there when the chat is known (old exports are cleared after
  * an hour; deleting the chat clears its older ones, #713), scrubbed with the vault's values and the scrubber's
- * patterns ([exportScrubber]). Share and Save to workspace both start here.
+ * patterns ([exportScrub]). Share and Save to workspace both start here.
  */
 internal suspend fun exportFile(
     context: Context,
@@ -168,14 +175,13 @@ internal suspend fun exportFile(
     replier: String? = null,
     /** The file's name; several chats exported together get distinct ones. */
     name: String = ChatExport.fileName(title, startedAt, format.extension),
-    /** Given when several chats are exported together, so the vault is read once; otherwise read here. */
-    scrubber: SecretScrubber? = null,
+    /** What it is scrubbed with: the sheet's [exportScrub], read once also for several chats. */
+    scrubber: SecretScrubber,
     /** The chat's id, for its folder; null puts the file in cache/exports itself. */
     chatId: String? = null,
 ): File {
-    val scrub = scrubber ?: exportScrubber(context)
     return withContext(Dispatchers.IO) {
-        val markdown = ChatExport.markdown(title, startedAt, items, words = exportWords(context, replier), scrubber = scrub)
+        val markdown = ChatExport.markdown(title, startedAt, items, words = exportWords(context, replier), scrubber = scrubber)
         val file = File(exportsDir(context, chatId), name)
         when (format) {
             ExportFormat.Markdown -> file.writeText(markdown)

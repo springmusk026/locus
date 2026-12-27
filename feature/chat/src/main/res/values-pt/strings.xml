@@ -1295,6 +1295,7 @@
     <string name="chat_share_saved">Salvo no espaço de trabalho como %1$s</string>
     <string name="chat_share_save_failed">Não foi possível salvar no espaço de trabalho.</string>
     <string name="chat_share_subtitle">A ramificação na tela. O raciocínio, os detalhes das ferramentas e as transcrições dos ajudantes ficam de fora, e tudo o que parece uma chave é removido.</string>
+    <string name="chat_share_keys_unread">Não foi possível ler as chaves salvas, então não é verificado se elas aparecem aqui. Mesmo assim, tudo o que parece uma chave é removido.</string>
     <string name="chat_share_share">Compartilhar</string>
     <string name="chat_share_save">Salvar no espaço de trabalho</string>
     <string name="chat_share_no_app">Nenhum app aqui pode receber um arquivo %1$s.</string>

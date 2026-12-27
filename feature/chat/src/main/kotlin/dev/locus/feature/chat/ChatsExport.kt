@@ -27,6 +27,8 @@ import dev.locus.core.designsystem.LocusFeedback
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.agent.SecretScrubber
+import dev.locus.core.data.export.ShareScrub
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.WrappingStatusLine
@@ -51,18 +53,23 @@ internal fun ExportChatsSheet(
     onDismiss: () -> Unit,
     /** Asks for the device unlock so the locked chats can be included; null where that isn't possible. */
     onUnlock: (() -> Unit)? = null,
+    /** What the exports are scrubbed with, read once as the sheet opens; tests give their own. */
+    readScrub: suspend (Context) -> ShareScrub = ::exportScrub,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val feedback = Locus.feedback
     var busy by remember { mutableStateOf(false) }
     val count = plan.ids.size
+    val scrub = rememberScrub(readScrub)
+    val ready = !busy && count > 0 && scrub != null
     fun run(format: ExportFormat, save: Boolean) {
+        val scrubber = scrub?.scrubber ?: return
         busy = true
         scope.launch {
             // runCatching: reading a chat fails in many ways (the database, a transcript); each is "couldn't make the export".
             val chats = runCatching { load(plan.ids) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
-            val handed = handOn(context, feedback, chats, allowed, format, onSave.takeIf { save })
+            val handed = handOn(context, feedback, chats, allowed, Export(format, scrubber), onSave.takeIf { save })
             busy = false
             if (handed) onDone()
             onDismiss()
@@ -85,15 +92,16 @@ internal fun ExportChatsSheet(
                 TextButton(onClick = onUnlock, enabled = !busy, modifier = Modifier.offset(x = -Spacing.md)) { Text(stringResource(R.string.chat_select_export_unlock)) }
             }
         }
+        if (count > 0) KeysNotReadNote(scrub)
         ExportFormat.entries.forEach { format ->
             Column {
                 Text(format.label, style = LocusType.stateTitle)
                 SupportingText(stringResource(format.note))
                 // Pulled back by the buttons' own padding, so their labels start on the text's edge.
                 Row(Modifier.offset(x = -Spacing.md), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    TextButton(onClick = { run(format, save = false) }, enabled = !busy && count > 0) { Text(stringResource(R.string.chat_share_share)) }
+                    TextButton(onClick = { run(format, save = false) }, enabled = ready) { Text(stringResource(R.string.chat_share_share)) }
                     if (onSave != null) {
-                        TextButton(onClick = { run(format, save = true) }, enabled = !busy && count > 0) { Text(stringResource(R.string.chat_share_save)) }
+                        TextButton(onClick = { run(format, save = true) }, enabled = ready) { Text(stringResource(R.string.chat_share_save)) }
                     }
                 }
             }
@@ -121,6 +129,9 @@ internal fun ExportSelectedChats(plan: ExportPlan, actions: HomeActions, canUnlo
     )
 }
 
+/** How the files are made: their [format], and what they're scrubbed with. */
+private class Export(val format: ExportFormat, val scrubber: SecretScrubber)
+
 /**
  * Makes the files and shares them, or saves them with [save]; the outcome goes to [feedback]. True once something
  * was handed on. A chat locked while its file was made (Locus locked itself) isn't handed on.
@@ -130,16 +141,16 @@ private suspend fun handOn(
     feedback: LocusFeedback,
     chats: List<ChatToExport>,
     allowed: (Collection<String>) -> Set<String>,
-    format: ExportFormat,
+    export: Export,
     save: (suspend (name: String, file: File) -> String)?,
 ): Boolean {
     val resources = context.resources
-    val made = runCatching { exportAll(context, chats, format) }.getOrNull().orEmpty()
+    val made = runCatching { exportAll(context, chats, export) }.getOrNull().orEmpty()
     val ok = allowed(made.map { it.first })
     val files = made.filter { it.first in ok }.map { it.second }
     when {
         files.isEmpty() -> feedback.show(resources.getString(R.string.chat_select_export_failed), Tone.Critical)
-        save == null -> shareAll(context, files, format, feedback)
+        save == null -> shareAll(context, files, export.format, feedback)
         else -> runCatching { files.forEach { save(it.name, it) } }
             .onSuccess { feedback.show(resources.getQuantityString(R.plurals.chat_select_saved, files.size, files.size), Tone.Live) }
             .onFailure { feedback.show(resources.getString(R.string.chat_share_save_failed), Tone.Critical) }
@@ -148,10 +159,9 @@ private suspend fun handOn(
 }
 
 /** One file per chat in the app's cache, each in its own chat's folder (the root where the id is unknown), under names distinct within this export. */
-private suspend fun exportAll(context: Context, chats: List<ChatToExport>, format: ExportFormat): List<Pair<String, File>> {
-    val names = distinctNames(chats.map { ChatExport.fileName(it.title, it.startedAt, format.extension) })
-    val scrubber = exportScrubber(context)
-    return chats.mapIndexed { i, c -> c.id to exportFile(context, c.title, c.startedAt, c.items, format, c.replier, names[i], scrubber, c.id.ifEmpty { null }) }
+private suspend fun exportAll(context: Context, chats: List<ChatToExport>, export: Export): List<Pair<String, File>> {
+    val names = distinctNames(chats.map { ChatExport.fileName(it.title, it.startedAt, export.format.extension) })
+    return chats.mapIndexed { i, c -> c.id to exportFile(context, c.title, c.startedAt, c.items, export.format, c.replier, names[i], export.scrubber, c.id.ifEmpty { null }) }
 }
 
 /** The files through the share sheet: one as a single file, several together. */

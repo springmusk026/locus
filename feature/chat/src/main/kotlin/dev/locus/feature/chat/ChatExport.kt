@@ -26,7 +26,7 @@ internal object ChatExport {
 
     /**
      * The scrubber's patterns without the vault's values, for tests and previews. What the user shares goes through
-     * the vault's scrubber ([ShareCopies.scrubber], reached with [exportScrubber]).
+     * the vault's scrubber ([ShareCopies.forSharing], reached with [exportScrub]).
      */
     val PATTERNS_ONLY: SecretScrubber = ShareCopies.scrubberFor(emptyList())
 

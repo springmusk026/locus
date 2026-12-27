@@ -1493,6 +1493,7 @@
     <string name="chat_share_saved">تم الحفظ في مساحة العمل باسم %1$s</string>
     <string name="chat_share_save_failed">تعذّر الحفظ في مساحة العمل.</string>
     <string name="chat_share_subtitle">الفرع المعروض على الشاشة. لا يشمل الاستدلال وتفاصيل الأدوات ونصوص المساعدين الفرعيين، ويُزال أي شيء يشبه المفتاح.</string>
+    <string name="chat_share_keys_unread">تعذّرت قراءة المفاتيح المحفوظة، لذا لا يجري التحقق من وجودها هنا. ومع ذلك يُزال أي شيء يشبه المفتاح.</string>
     <string name="chat_share_share">مشاركة</string>
     <string name="chat_share_save">حفظ في مساحة العمل</string>
     <string name="chat_share_no_app">لا يوجد هنا تطبيق يمكنه استقبال ملف %1$s.</string>

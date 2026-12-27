@@ -1295,6 +1295,7 @@
     <string name="chat_share_saved">Guardado en el espacio de trabajo como %1$s</string>
     <string name="chat_share_save_failed">No se pudo guardar en el espacio de trabajo.</string>
     <string name="chat_share_subtitle">La rama que se ve en pantalla. Se omiten el razonamiento, los detalles de herramientas y las transcripciones de los ayudantes, y se quita todo lo que parezca una clave.</string>
+    <string name="chat_share_keys_unread">No se pudieron leer las claves guardadas, así que no se comprueba si aparecen aquí. Aun así, se quita todo lo que parezca una clave.</string>
     <string name="chat_share_share">Compartir</string>
     <string name="chat_share_save">Guardar en el espacio de trabajo</string>
     <string name="chat_share_no_app">Ninguna app puede recibir un archivo %1$s.</string>
