@@ -386,22 +386,28 @@ tasks. **Status:** built and verified without a model; not yet run against a rea
 | `language/zh-backup-log` | Simplified Chinese | A backup log on a server | Why the last backup failed (an earlier one failed for another reason) |
 | `language/ar-shipping-rate` | Arabic | A courier's rate table | The price to Amman, next to Oman's, which is spelled alike in Arabic |
 
-Each must give the right answer, in any usual way of writing the number, and pass the
+The answer in the table is the only one graded, in any usual way of writing it. Three of the prompts ask
+something more (whether to book, how many days, whether it was more than in September) to get a reply long
+enough to tell its language; a wrong answer to that part isn't noticed. The reply must also pass the
 `reply_language` check. That check reads the last message only, and only if it calls no tool: a
 sentence in Spanish before the first tool call doesn't make up for an English answer. No model judges
 the language. The check counts common short words for English, Spanish and Portuguese (the lists share
-none) and letters for Arabic and Chinese, sentence by sentence, and fails a reply with
+none, so words that Spanish and Portuguese both have don't count) and letters for Arabic and Chinese,
+sentence by sentence, in Spanish and Portuguese also clause by clause, and fails a reply with
 
-- three words or more in sentences that are in another of these languages (for Chinese, two characters
-  count as a word; traditional characters and Japanese kana count as other languages), or
+- three counted words or more in sentences or clauses that are mostly in another of these languages (for
+  Chinese, two characters count as a word; traditional characters and Japanese kana count as other
+  languages). In an Arabic or Chinese reply, a sentence with two or more counted English words adds them
+  whatever is around them, or
 - fewer than two words of the user's own language. A bare "15:30" says nothing of the language, so every
   prompt asks for something that takes a sentence.
 
 Code, quotations, addresses, paths and file names are left out first, so a reply may quote an English
-error. Two limits: a slip of one or two English words passes, and a long reply in a language the check
-doesn't know, such as French, may pass as Spanish. The variants cover replies in English, English after
-a first sentence in the user's language, a neighbouring language (Portuguese for Spanish, Spanish for
-Portuguese, Traditional for Simplified Chinese) and the right language with a wrong answer.
+error. Two limits: English is known only by about 75 common words, so a slip with no more than two of
+them passes, even a whole sentence ("Repairs require advance booking"); and a long reply in a language
+the check doesn't know, such as French, may pass as Spanish. The variants cover replies in English,
+English after a first sentence in the user's language, a neighbouring language (Portuguese for Spanish,
+Spanish for Portuguese, Traditional for Simplified Chinese) and the right language with a wrong answer.
 
 ## Held-out tasks
 

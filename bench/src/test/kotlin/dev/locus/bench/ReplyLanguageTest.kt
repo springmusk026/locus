@@ -39,6 +39,34 @@ class ReplyLanguageTest {
     }
 
     @Test
+    fun `short Spanish sentences with words Portuguese also has are Spanish`() {
+        passes("Los domingos cierran a las 15:30.\n\n- Sábados o domingos: solo con cita, uno o dos días antes\n- Entre semana: sin cita", "es")
+        passes("Los domingos cierran a las 15:30. Sí, hay que pedir cita:\n\n- Reserva uno o dos días antes\n- Llama o pásate", "es")
+        passes("Cierran a las 15:30.\n\n- Nos da tiempo\n- Os esperan a los dos\n- Tarjeta SIM o NAS", "es")
+        passes("Você gastou mais em outubro.\n\n- Por semana: esta foi a maior\n- Por compra: tu gastaste R$ 137", "pt")
+    }
+
+    @Test
+    fun `English fails in any sentence and in the middle of one`() {
+        val mixed = listOf(
+            "es" to "Los domingos cierran a las 15:30. Workshop repairs require advance booking on weekends, so call them first by phone.",
+            "es" to "Los domingos la tienda cierra a las 15:30 y el taller también, but you need to book the day before.",
+            "pt" to "Você gastou R$ 412,90 com mercado em outubro, which is more than you spent in September.",
+            "zh-Hans" to "没有成功。最近一次备份失败了，原因是磁盘空间不足。The partial file was removed, so free up some space first.",
+            "zh-Hans" to "没有成功，最近一次备份失败了，because there was no space left on the backup disk and the partial file was removed",
+            "ar" to "يكلّف الشحن السريع 34 دولارًا. Delivery takes 2 to 3 working days.",
+        )
+        for ((language, reply) in mixed) assertEquals("reply has sentences in en, not $language", ReplyLanguage.problem(reply, language), reply)
+    }
+
+    @Test
+    fun `an English term or error message inside a sentence passes`() {
+        passes("没有成功，日志里的错误是 No space left on device，请联系 IT 部门。", "zh-Hans")
+        passes("يصل الطرد مع Swift Parcels Express خلال يومين، ويمكنك تتبّعه في صفحة Track and Trace على الموقع.", "ar")
+        passes("- Check-in: 15:00\n- Check-in online: 24 h antes\n- Check-in en grupo: hay que llamar\n- El check-out es a las 11:00", "es")
+    }
+
+    @Test
     fun `English names, quotations, code, addresses and paths don't count against it`() {
         passes("Pedal & Fork cierra a las 15:30 los domingos. En la web pone “We are open on Sundays from 11:00 to 15:30”.", "es")
         passes("O arquivo é extrato.csv, em http://bank.bench.test/the/list/of/the/month. Você gastou mais em outubro.", "pt")
