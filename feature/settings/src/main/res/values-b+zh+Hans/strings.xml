@@ -230,7 +230,7 @@
     <string name="settings_privacy_agents_body">Claude、Codex、Kiro 等在这部手机的 Linux 中运行，或通过 SSH 在你的主机上运行。只有在你启动时，它才会以自己的登录身份把你的提示和它读取的文件发送给自己的厂商。只有你在与它的对话中允许后，它才会收到你的项目指令。Locus 不会把你的任何密钥交给它们。</string>
     <string name="settings_privacy_agents_custom">你自己的：%1$s</string>
     <string name="settings_privacy_voice_title">语音转文字</string>
-    <string name="settings_privacy_voice_body">语音模式在手机有设备端识别器时使用它；否则会要求手机的语音服务离线工作，但该服务仍可能把音频发送给其提供商。在消息框中听写会打开手机自带的语音应用，它可能会把音频发送给其提供商。朗读使用手机的文字转语音引擎。</string>
+    <string name="settings_privacy_voice_body">语音模式和消息框中的听写在手机有设备端识别器时使用它；否则会要求手机的语音服务离线工作，但该服务仍可能把音频发送给其提供商。如果两者都无法使用，听写会打开手机自带的语音应用，它可能会把音频发送给其提供商。朗读使用手机的文字转语音引擎。</string>
     <string name="settings_privacy_notices_title">手表或眼镜上的通知</string>
     <string name="settings_privacy_notices_body">完成通知包含回复的开头部分。连接到此手机的手表或眼镜可能会显示或朗读它。Google 的音频眼镜使用 Gemini Live 朗读通知。已锁定对话的通知不包含这些内容。</string>
     <string name="settings_privacy_locus_section">Locus 本身</string>
@@ -351,9 +351,9 @@
     <string name="settings_voice_status_subtitle">工具运行时用语音简短播报状态，例如“正在处理。正在运行命令。”</string>
     <string name="settings_voice_interrupt_title">说话即可打断</string>
     <string name="settings_voice_interrupt_subtitle">直接说话即可打断 Locus 并让它听到你。若它总是听到自己从扬声器发出的声音，请关闭此项；点按始终有效。</string>
-    <string name="settings_voice_note_on_device">语音识别：在这部手机上完成（Android 设备端识别器）。不保存任何音频，只有在语音模式显示“麦克风已开启”时麦克风才会工作。只有设为“询问”的操作才能用语音批准；付款、Locus 读取外部内容之后的任何操作，以及安全审查器标记的操作，都需要点按确认。</string>
-    <string name="settings_voice_note_service">语音识别：使用手机自带的语音识别器，并要求其保持离线；无法离线时，它可能会使用自己的服务。不保存任何音频，只有在语音模式显示“麦克风已开启”时麦克风才会工作。只有设为“询问”的操作才能用语音批准；付款、Locus 读取外部内容之后的任何操作，以及安全审查器标记的操作，都需要点按确认。</string>
-    <string name="settings_voice_note_none">不保存任何音频，只有在语音模式显示“麦克风已开启”时麦克风才会工作。只有设为“询问”的操作才能用语音批准；付款、Locus 读取外部内容之后的任何操作，以及安全审查器标记的操作，都需要点按确认。</string>
+    <string name="settings_voice_note_on_device">语音识别：在这部手机上完成（Android 设备端识别器）。不保存任何音频，只有在语音模式或消息输入框显示“麦克风已开启”时麦克风才会工作。只有设为“询问”的操作才能用语音批准；付款、Locus 读取外部内容之后的任何操作，以及安全审查器标记的操作，都需要点按确认。</string>
+    <string name="settings_voice_note_service">语音识别：使用手机自带的语音识别器，并要求其保持离线；无法离线时，它可能会使用自己的服务。不保存任何音频，只有在语音模式或消息输入框显示“麦克风已开启”时麦克风才会工作。只有设为“询问”的操作才能用语音批准；付款、Locus 读取外部内容之后的任何操作，以及安全审查器标记的操作，都需要点按确认。</string>
+    <string name="settings_voice_note_none">不保存任何音频，只有在语音模式或消息输入框显示“麦克风已开启”时麦克风才会工作。只有设为“询问”的操作才能用语音批准；付款、Locus 读取外部内容之后的任何操作，以及安全审查器标记的操作，都需要点按确认。</string>
 
     <!-- Settings → Automation -->
     <string name="settings_automation_title">自动化</string>

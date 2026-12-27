@@ -188,7 +188,7 @@
     </plurals>
     <string name="analytics_cost_note_priced">من الأسعار المعلنة على models.dev؛ قد تختلف فاتورة مزوّدك.</string>
     <string name="analytics_cost_note_gemini_writes">تُسعَّر عمليات الكتابة في ذاكرة Gemini المؤقتة وفق تقدير Locus لها، المحسوب من حجم الموجّه، لأن Google لا تبلّغ عنها.</string>
-    <string name="analytics_cost_note_rough">جزء من الإنفاق تقريبي: استخدمت طلبات فئة خدمة أخرى أو نموذجًا بلا سعر معلن.</string>
+    <string name="analytics_cost_note_rough">جزء من الإنفاق تقريبي: السعر الدقيق لبعض الطلبات غير معروف.</string>
     <string name="analytics_cost_note_charged">هذا ما أبلغ OpenRouter أنه حصّله.</string>
     <string name="analytics_cost_note_part_charged">عندما يبلّغ OpenRouter عمّا حصّله، يُحتسب ذلك المبلغ بدلًا من التقدير.</string>
     <string name="analytics_locked_chat">محادثة مقفلة</string>

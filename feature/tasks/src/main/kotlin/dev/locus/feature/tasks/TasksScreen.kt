@@ -20,7 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -620,8 +620,8 @@ internal fun TaskSheet(
         fromChat?.let { FromChatNote(it) }
         // The model its runs inherit is retiring: say so, and offer the replacement.
         editedTask?.takeIf { editing != null }?.let { item -> item.retirement?.let { TaskRetirementWarning(it, onSwitch = { viewModel.switchRetiredModel(item.task.id) }) } }
-        OutlinedTextField(draft.title, { update(current().copy(title = it)) }, label = { Text(stringResource(R.string.tasks_sheet_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(draft.prompt, { update(current().copy(prompt = it)) }, label = { Text(stringResource(R.string.tasks_sheet_prompt)) }, minLines = 3, maxLines = PROMPT_MAX_LINES, modifier = Modifier.fillMaxWidth())
+        ProseField(draft.title, { update(current().copy(title = it)) }, label = stringResource(R.string.tasks_sheet_name), singleLine = true)
+        ProseField(draft.prompt, { update(current().copy(prompt = it)) }, label = stringResource(R.string.tasks_sheet_prompt), minLines = 3, maxLines = PROMPT_MAX_LINES)
         Text(stringResource(R.string.tasks_sheet_starts), style = LocusType.cardTitle)
         Segmented(
             listOf(stringResource(R.string.tasks_sheet_mode_schedule), stringResource(R.string.tasks_sheet_mode_event)),

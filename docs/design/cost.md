@@ -266,8 +266,8 @@ sent `cacheControl` OFF and it was accepted; else `max(0, prompt - cached - 2,05
   `cacheControl`.
 - No native field name is guessed: if Google adds a write count, it will need its own change.
 
-**The price.** `ModelCatalogIndex.lookup` prices at its clock (`ModelCatalog`'s `now`, the same index instance as
-before). For a Gemini 4 model on host `generativelanguage.googleapis.com` whose listed `cache_write` is null, a write
+**The price.** `ModelCatalogIndex.lookup` prices at the time the request was sent ("Peak hours" below), or at its clock
+(`ModelCatalog`'s `now`, the same index instance as before) when it gets none. For a Gemini 4 model on host `generativelanguage.googleapis.com` whose listed `cache_write` is null, a write
 costs 1.25x input from the date on, at every step (`tiers`, `context_over_200k`), each step's own input. A write price
 models.dev lists is kept, and before the date nothing changes. Budgets (`RunBudget`), receipts, Insights, Compare and
 Run with estimates all take their prices from the lookup, so they follow. A request recorded before the date was
@@ -299,6 +299,33 @@ before it wrote (0.05x), which costs less than sending that prefix again at the 
 size because Google doesn't report it: the cache line in "What was sent" (`about 6K written, estimated`, never a plain
 count, plus a translated row), the chat's context sheet, Insights' token line and spend card, the task budget sheet
 and the receipt's cost. Each row's format, provider and model are already stored, so no schema change was needed.
+
+### Peak hours
+
+DeepSeek's own API costs twice as much at peak hours, and models.dev lists only the off-peak price. From DeepSeek's
+[pricing page](https://api-docs.deepseek.com/quick_start/pricing), read 2026-12-27: "Off-peak rates are half of the peak rates.
+Peak hours are 01:00 - 04:00 and 06:00 - 10:00 UTC, Monday through Friday, excluding Chinese public holidays. All other
+hours are off-peak, including weekends and Chinese public holidays in full." Its table gives both prices for both models
+(`deepseek-flash` and `deepseek-v4-pro`), for input, cache reads and output alike.
+
+- **Where.** `DeepSeekPeak` (core/llm `PeakPrices.kt`) is a `PriceWindow` (hours, days, factor, first day, holidays) for the host
+  `api.deepseek.com` alone, in every format. Resellers and gateways set their own prices, so they keep the listed one.
+- **Since when.** 16:00 UTC on 2026-08-16 ([announcement](https://api-docs.deepseek.com/news/news260813)). Until about 23 August
+  weekends had peak hours too (the page as archived on 2026-08-22 and 2026-08-24); Locus counts that Saturday as off-peak. Other price
+  changes since aren't known to Locus: every old request is counted from today's list.
+- **Which time.** Each request is priced at the time it was sent, not at the time a screen shows it: `RequestCost.sentAt`, when it was
+  stored less how long it took. Budgets, receipts, Insights, helpers and "What was sent" all do this, so a chat over both
+  prices adds up right. The page doesn't say what applies to a request that runs across the boundary; Locus uses its start.
+  After a retry or a wait for the network, that's when the attempt that answered was sent, for replies and context summaries alike.
+  A summary written in the background keeps its own time however much later it's used.
+  A failed attempt or an old reply has no stored duration and counts from when it was recorded. All in UTC, so the
+  phone's time zone doesn't matter.
+- **Holidays.** The days off in the State Council's notices for [2026](https://www.gov.cn/zhengce/content/202511/content_7047090.htm) and
+  [2027](https://www.gov.cn/zhengce/content/202611/content_7085101.htm). DeepSeek doesn't say whether days swapped with a weekend
+  count, so a request in peak hours on any of them is priced off-peak and marked rough. The 2028 list isn't out: from then on every
+  request in peak hours is rough, until the list in `PeakPrices.kt` is extended (each November).
+- **Estimates before a run** (Compare, Run with) and a budget's check for a known price use the price now.
+- Insights looks each model's price up once per hour of use; prices that depend on the time change on the hour.
 
 ### Price steps
 

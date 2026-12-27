@@ -182,7 +182,6 @@ class SubagentRunner @Inject constructor(
         // Only the task is kept in the helper's chat; a fork's copy of the parent transcript lives in memory.
         conversations.append(task)
         val prefix = if (request.fork) forkPrefix(request) else emptyList()
-        val price = directory.price(provider)
         val priceOf = pricesAt(provider)
         return PreparedChild(
             conversation = child,
@@ -198,8 +197,7 @@ class SubagentRunner @Inject constructor(
             userDenial = { tool -> tools.routedDenial(tool, current, parentChat.projectId) },
             store = conversations,
             forkPrefix = prefix,
-            compaction = compactionSetup(provider, current, price, modelWindow = directory.compactionWindow(provider, current)),
-            price = price,
+            compaction = compactionSetup(provider, current, directory.price(provider), modelWindow = directory.compactionWindow(provider, current)),
             priceOf = priceOf,
             spill = tools.outputSpill,
             coldClearing = current.clearColdToolResults,
@@ -239,7 +237,7 @@ class SubagentRunner @Inject constructor(
             fork = history.firstOrNull { it.role == Role.USER }?.parts?.filterIsInstance<Part.Text>()?.firstOrNull()?.text?.startsWith(FORK_INTRO) == true,
             steps = history.count { it.role == Role.ASSISTANT },
             tokens = history.sumOf { m -> m.usage?.let(dev.locus.core.model.TaskBudget::budgetTokens) ?: 0L },
-            spend = spendOf(history.mapNotNull { m -> m.usage?.let { BilledRequest(it, m.reply?.providerId, m.reply?.model) } }),
+            spend = spendOf(history.mapNotNull { m -> m.usage?.let { BilledRequest(it, m.reply?.providerId, m.reply?.model, dev.locus.core.model.RequestCost.sentAt(m.createdAt, m.reply?.totalMs)) } }),
         )
     }
 
@@ -253,11 +251,9 @@ class SubagentRunner @Inject constructor(
         val providerName: String
         val providerBaseUrl: String
         val compaction: dev.locus.core.agent.CompactionSetup?
-        val price: dev.locus.core.model.ModelPrice?
-        val priceOf: (String) -> dev.locus.core.model.ModelPrice?
+        val priceOf: (String, Long) -> dev.locus.core.model.ModelPrice?
         if (previous != null) {
             compaction = previous.compaction
-            price = previous.price
             priceOf = previous.priceOf
             model = previous.model
             modelName = previous.modelName
@@ -270,9 +266,8 @@ class SubagentRunner @Inject constructor(
             modelName = provider.model
             providerName = provider.name
             providerBaseUrl = provider.baseUrl
-            price = directory.price(provider)
             priceOf = pricesAt(provider)
-            compaction = compactionSetup(provider, current, price, modelWindow = directory.compactionWindow(provider, current))
+            compaction = compactionSetup(provider, current, directory.price(provider), modelWindow = directory.compactionWindow(provider, current))
         }
         // The follow-up becomes the new leaf of the helper's own chat: its transcript only grows. Marked
         // running first, so Recovery marks it interrupted if Locus is killed mid-run.
@@ -298,17 +293,16 @@ class SubagentRunner @Inject constructor(
             store = conversations,
             forkPrefix = prefix,
             compaction = compaction,
-            price = price,
             priceOf = priceOf,
             spill = tools.outputSpill,
             coldClearing = current.clearColdToolResults,
         )
     }
 
-    /** The prices of [provider]'s models, as the catalogue lists them now. */
-    private suspend fun pricesAt(provider: dev.locus.core.model.ProviderConfig): (String) -> dev.locus.core.model.ModelPrice? {
+    /** The prices of [provider]'s models by when a request was sent, from the catalogue as it is now. */
+    private suspend fun pricesAt(provider: dev.locus.core.model.ProviderConfig): (String, Long) -> dev.locus.core.model.ModelPrice? {
         val catalog = directory.index()
-        return { model -> catalog?.lookup(provider.baseUrl, provider.format, model)?.price }
+        return { model, at -> catalog?.lookup(provider.baseUrl, provider.format, model, at)?.price }
     }
 
     /** What a saved helper's requests cost, each at its own model's price (unknown when its provider is gone). */
@@ -316,7 +310,7 @@ class SubagentRunner @Inject constructor(
         val current = settings.current()
         return requests.fold(dev.locus.core.agent.HelperSpend()) { spend, r ->
             val provider = current.provider(r.providerId)?.takeIf { it.id == r.providerId }
-            spend.plus(dev.locus.core.model.RequestCost.of(r.usage, r.model) { m -> provider?.let { p -> directory.price(p.copy(model = m ?: p.model)) } })
+            spend.plus(dev.locus.core.model.RequestCost.of(r.usage, r.model) { m -> provider?.let { p -> directory.price(p.copy(model = m ?: p.model), r.sentAt) } })
         }
     }
 

@@ -153,6 +153,8 @@ internal class ComposerActions(
     val moveDraft: DraftMoveActions? = null,
     /** The chat's own backup choice ([ComposerSettings.backups]). */
     val setBackupUse: (dev.locus.core.model.BackupUse) -> Unit = {},
+    /** The box's text as its owner has it now, newer than the composer's until it's drawn again; null: nobody else sets it. */
+    val currentText: (() -> String)? = null,
 )
 
 /** A live panel's toggle at the composer's top right (in a chat): tinted while open, a live dot while its tool runs. */
@@ -221,17 +223,18 @@ internal fun LocusComposer(
     val context = LocalContext.current
     val shot = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved -> attachShot(context, saved, shot, attach) }
-    // Voice input through Android's own speech recognizer; the words land in the box for review.
-    val dictate = rememberDictation(text, settings.listenInAppLanguage, onTextChange)
-    val canListen = remember { android.speech.SpeechRecognizer.isRecognitionAvailable(context) }
+    // The box's text and cursor: `@` at the cursor searches the chat's files, and dictated words land there.
+    val sync = remember { ComposerTextSync() }
+    val box = rememberComposerTextState(text, sync, onTextChange)
+    val dictation = rememberComposerDictation(DictationBox(box, sync, actions.currentText, onTextChange), settings.listenInAppLanguage)
     val asking = composerAsking(text, aside, hasAside = onAsideChange != null)
     // While the chat is being turned into an agent's, Send waits: nothing goes to Locus meanwhile.
     // Files don't go with a message to a running task or a side question, so those needn't wait for them.
     val waitsForFiles = attach.importing > 0 && !running && !asking
     val hasExtras = attachments.isNotEmpty() || picked != null || !quotes?.quotes.isNullOrEmpty()
-    val canSend = composerCanSend(text, enabled && settings.agents?.adopting != true, running, asking, hasExtras, waitsForFiles)
-    val flags = ComposerFlags(enabled, running, answering, aside, asking, canSend, canListen, imeSend, waitsForFiles)
-    val (send, stop) = rememberSendStopHaptics(onSend, onStop)
+    val canSend = composerCanSend(text.ifBlank { dictation.partial }, enabled && settings.agents?.adopting != true, running, asking, hasExtras, waitsForFiles)
+    val flags = ComposerFlags(enabled, running, answering, aside, asking, canSend, dictation.available, imeSend, waitsForFiles, dictation.listening)
+    val (send, stop) = rememberSendStopHaptics(rememberDictatedSend(dictation, onSend), onStop)
 
     val agentPicking = rememberAgentPicking(text, enabled, settings, actions, prompts, onTextChange, onSheet)
     ComposerSheets(
@@ -258,11 +261,9 @@ internal fun LocusComposer(
     InsertPrompt(prompts, onTextChange, focus, keyboard)
     // `/` typed into an empty box: the saved prompts (and, in a chat, `/btw` and the built-in commands) that match what follows it.
     val slash = if (prompts != null && enabled) dev.locus.core.agent.prompt.SlashQuery.of(text) else null
-    // The box's text and cursor: `@` at the cursor searches the chat's files.
-    val box = rememberComposerTextState(text, onTextChange)
     val mention = rememberMention(TextFieldValue(box.text.toString(), box.selection), mentions, offered = enabled && slash == null)
     val onCommand = slashCommandHandler(onTextChange, commands) { runCatching { focus.requestFocus() }; keyboard?.show() }
-    ListenOnKey(listenKey, keys, canListen, dictate)
+    ListenOnKey(listenKey, keys, dictation.available, dictation.start)
 
     Column(
         // A soft shadow lifts it off the content scrolling underneath.
@@ -277,10 +278,11 @@ internal fun LocusComposer(
         // `/btw` is a chat's command: shown where side questions are, so it's found the same way.
         ComposerSlash(slash, prompts, text, onTextChange, showBtw = onAsideChange != null, commands = commands, onCommand = onCommand, agents = agentPicking.slash)
         ComposerMentionList(mention, mentions, text, box, onTextChange)
+        DictationStrip(dictation.state, dictation.actions)
         ComposerFieldRow(text, flags, ComposerPlaceholder(placeholder, settings.controls.planMode), send, focus, panels, box, attach)
         ComposerControlRow(
             settings, actions, flags, onSheet, onAsideChange,
-            ComposerSendActions(send, stop, onListen = dictate, onVoiceMode = actions.onVoiceMode),
+            ComposerSendActions(send, stop, onListen = dictation.start, onVoiceMode = actions.onVoiceMode, onListenStop = dictation.actions.onStop),
         )
     }
 }

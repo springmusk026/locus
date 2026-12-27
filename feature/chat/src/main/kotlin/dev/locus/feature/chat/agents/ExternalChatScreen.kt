@@ -369,7 +369,7 @@ internal fun ExternalChatScreen(
                     onOption = { o -> ui.sheet = if (o == null) MODE_SHEET else OPTION_SHEET + o.id },
                     onToggle = { o, on -> actions.onOption(o.id, on.toString()) },
                     switchTo = rememberAgentSwitch(header, shown, others, setText, actions.onSwitch),
-                    listenInAppLanguage = voiceSettings.listenInAppLanguage, onVoiceMode = voice?.opener,
+                    listenInAppLanguage = voiceSettings.listenInAppLanguage, currentText = { text }, onVoiceMode = voice?.opener,
                     usage = rememberUsageCommand(header, shown.commands),
                     // The agent's own `/context` wins: it can say more about its context than Locus can.
                     onContext = { ui.sheet = CONTEXT_SHEET }.takeIf { shown.commands.none { it.word.equals(CONTEXT_SHEET, ignoreCase = true) } },
@@ -393,7 +393,7 @@ internal fun ExternalChatScreen(
     ) { padding ->
         val extras = TranscriptExtras(files, ExternalToolActions(actions.onStopTerminal, actions.onOpenFile), fullTexts, sandboxNote(header, shown))
         val live = LiveParts(streamingText, terminals, liveSteps, rowProbe)
-        val body = BodyParts(rows, list, extras, live, ui.flashKey, follower, onPick = setText, openFile = rememberFileOpener(header?.where, onOpenWorkspaceFile), queue = queueRowActions(edit, text, setText, actions.queue), quote = quoting?.handler, voiceActive = voice?.open == true, voice = voiceSettings)
+        val body = BodyParts(rows, list, extras, live, ui.flashKey, follower, onPick = setText, openFile = rememberFileOpener(header?.where, onOpenWorkspaceFile), queue = queueRowActions(edit, { text }, setText, actions.queue), quote = quoting?.handler, voiceActive = voice?.open == true, voice = voiceSettings)
         ChatBody(header, found, shown, actions, padding, body)
     }
     if (header != null) AgentSheets(header, shown, actions, sessions, ui.sheet, UsagePlan(plan, now, chatCredits), brief) { ui.sheet = null }
@@ -542,11 +542,11 @@ internal class DockParts(
 )
 
 /** A pending bubble's buttons: Edit takes it into the box; Remove and Send now end an edit of it first. */
-private fun queueRowActions(edit: QueueEdit, text: String, setText: (String) -> Unit, queue: ExternalQueueActions): QueueRowActions {
+private fun queueRowActions(edit: QueueEdit, box: () -> String, setText: (String) -> Unit, queue: ExternalQueueActions): QueueRowActions {
     val leave = { id: String -> if (edit.editing == id) edit.end(setText) }
     return QueueRowActions(
         editing = edit.editing,
-        onEdit = { q -> edit.begin(q, text, setText) },
+        onEdit = { q -> edit.begin(q, box, setText) },
         onRemove = { id -> leave(id); queue.remove(id) },
         onSendNow = { id -> leave(id); queue.sendNow(id) },
     )

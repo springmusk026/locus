@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.focus.FocusRequester
@@ -325,17 +325,16 @@ fun DenyReasonSheet(request: ApprovalRequest, onDeny: (String) -> Unit, onDismis
     ) {
         // What is being denied, as the card says it.
         KeyValueRow(stringResource(R.string.ui_approval_reason_denying), localizedApprovalSummary(request.summary, request.summaryText, request.reasonTexts), dense = true, valueMaxLines = 3)
-        OutlinedTextField(
+        ProseField(
             value = reason,
             onValueChange = { reason = it.take(DenyReason.MAX_CHARS) },
-            modifier = Modifier.fillMaxWidth().focusRequester(focus),
-            label = { Text(stringResource(R.string.ui_approval_reason_label)) },
-            placeholder = { Text(stringResource(R.string.ui_approval_reason_placeholder)) },
-            supportingText = { Text(stringResource(R.string.ui_approval_reason_count, reason.length, DenyReason.MAX_CHARS)) },
+            modifier = Modifier.focusRequester(focus),
+            label = stringResource(R.string.ui_approval_reason_label),
+            placeholder = stringResource(R.string.ui_approval_reason_placeholder),
+            supportingText = stringResource(R.string.ui_approval_reason_count, reason.length, DenyReason.MAX_CHARS),
             minLines = 2,
             maxLines = 4,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            textStyle = LocusType.body,
         )
     }
 }

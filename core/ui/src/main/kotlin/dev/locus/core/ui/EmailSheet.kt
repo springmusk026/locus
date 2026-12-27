@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -199,15 +200,14 @@ fun EmailSheet(
             TextButton(onClick = { uriHandler.openUri(preset.passwordUrl) }) { Text(LocalResources.current.emailPresetText(preset.passwordLabel)) }
         }
 
-        OutlinedTextField(
+        ProseField(
             form.name, { v -> state.edit { it.copy(name = v.replace("\n", " ")) } },
-            label = { Text(stringResource(R.string.ui_email_display_name)) },
-            placeholder = { Text(stringResource(R.string.ui_email_display_name_example)) },
+            label = stringResource(R.string.ui_email_display_name),
+            placeholder = stringResource(R.string.ui_email_display_name_example),
             singleLine = true,
             isError = EmailField.NAME in problems,
-            supportingText = { Text(problems[EmailField.NAME] ?: stringResource(R.string.ui_email_display_name_hint)) },
+            supportingText = problems[EmailField.NAME] ?: stringResource(R.string.ui_email_display_name_hint),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            modifier = Modifier.fillMaxWidth(),
         )
 
         ServerSettings(state, problems, domain, actions)

@@ -52,8 +52,8 @@ data class BudgetMeter(
  */
 class RunBudget(
     val budget: TaskBudget,
-    /** Prices of the model a request went to (provider id, model id), or null when unknown. */
-    private val price: (providerId: String?, model: String?) -> ModelPrice? = { _, _ -> null },
+    /** Prices of the model a request went to (provider id, model id, when it was sent), or null when unknown. */
+    private val price: (providerId: String?, model: String?, at: Long) -> ModelPrice? = { _, _, _ -> null },
     /** Whether the cost limit can apply: the chat model's prices are known. */
     val costKnown: Boolean = false,
     /** Shown when a cost limit is set but [costKnown] is false. */
@@ -91,10 +91,11 @@ class RunBudget(
      * Adds one model request of this task (the chat's own, or a helper's). [reported] is the part of [usage] the
      * provider reported: all of it by default, null when [usage] is wholly Locus's estimate (a reply without usage,
      * #858). The rest counts toward the limits like any other tokens and shows as [BudgetMeter.estimatedTokens].
+     * It's priced at the time it was sent, [totalMs] ago when that's known, as its receipt will be ([RequestCost.sentAt]).
      */
-    fun record(usage: TokenUsage?, providerId: String?, model: String?, reported: TokenUsage? = usage) {
+    fun record(usage: TokenUsage?, providerId: String?, model: String?, reported: TokenUsage? = usage, totalMs: Long? = null) {
         usage ?: return
-        val spent = RequestCost.of(usage, model) { price(providerId, it) }
+        val spent = RequestCost.of(usage, model) { price(providerId, it, RequestCost.sentAt(clock(), totalMs)) }
         val counted = TaskBudget.budgetTokens(usage)
         val estimated = (counted - (reported?.let(TaskBudget::budgetTokens) ?: 0)).coerceAtLeast(0)
         synchronized(lock) {

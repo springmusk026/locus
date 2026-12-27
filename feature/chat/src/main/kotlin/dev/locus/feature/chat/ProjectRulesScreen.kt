@@ -10,6 +10,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -231,10 +232,10 @@ private fun RuleEditorSheet(
             if (draft.suspended) {
                 Banner(stringResource(R.string.chat_rules_suspended_editor), Tone.Caution)
             }
-            OutlinedTextField(
-                draft.name, { v -> onChange { copy(name = v.take(ProjectRule.MAX_NAME)) } }, Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.chat_rules_name)) },
-                placeholder = { Text(stringResource(R.string.chat_rules_name_hint)) },
+            ProseField(
+                draft.name, { v -> onChange { copy(name = v.take(ProjectRule.MAX_NAME)) } },
+                label = stringResource(R.string.chat_rules_name),
+                placeholder = stringResource(R.string.chat_rules_name_hint),
                 singleLine = true,
             )
             SectionLabel(stringResource(R.string.chat_rules_when))

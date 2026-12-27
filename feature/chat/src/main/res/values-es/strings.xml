@@ -400,7 +400,7 @@
     <string name="chat_budget_used">Usado: %1$s</string>
     <string name="chat_budget_limits">Límites: %1$s</string>
     <string name="chat_budget_writes_estimated">Incluye escrituras en la caché de Gemini que Locus estima por el tamaño del prompt, porque Google no las informa.</string>
-    <string name="chat_budget_cost_rough">El costo es aproximado: una solicitud usó otro nivel de servicio o un modelo sin precio publicado.</string>
+    <string name="chat_budget_cost_rough">El costo es aproximado: no se conoce el precio exacto de alguna solicitud.</string>
     <string name="chat_budget_cost_charged">El costo es lo que OpenRouter dice que cobró.</string>
     <string name="chat_budget_cost_part_charged">El costo incluye lo que OpenRouter dice que cobró. El resto es una estimación.</string>
     <string name="chat_budget_tokens_estimated">Unos %1$s de estos tokens son una estimación de Locus, porque el proveedor no informó del uso.</string>
@@ -836,6 +836,12 @@
     <string name="chat_composer_tools_all">Todas activas</string>
     <string name="chat_composer_stop">Detener</string>
     <string name="chat_composer_speak">Hablar</string>
+    <string name="chat_dictation_stop">Detener el dictado</string>
+    <string name="chat_dictation_hint">Habla. Tus palabras van al cuadro, y puedes hacer pausas.</string>
+    <string name="chat_dictation_finishing">Recogiendo tus últimas palabras…</string>
+    <string name="chat_dictation_interrupted">El dictado se detuvo porque otra app necesita el sonido o el micrófono. Lo que dijiste se conserva.</string>
+    <string name="chat_dictation_needs_mic">El dictado necesita el micrófono. Locus escucha solo mientras muestra “Micrófono activado” y no guarda audio.</string>
+    <string name="chat_dictation_phone_screen">Usar el dictado del teléfono</string>
     <string name="chat_composer_voice_mode">Modo de voz</string>
     <string name="chat_composer_send_aside">Hacer pregunta aparte: se responde por separado, sin añadirse al chat</string>
     <string name="chat_composer_send_tell">Avisar a Locus: lo lee tras el paso actual, sin detener la tarea</string>
@@ -1122,7 +1128,7 @@
     <string name="chat_receipt_cost_unknown">Desconocido: models.dev no indica precio para estos modelos</string>
     <string name="chat_receipt_cost_estimate">%1$s · estimación con precios de models.dev</string>
     <string name="chat_receipt_cost_estimate_gemini">%1$s · estimación con precios de models.dev, con las escrituras en la caché de Gemini estimadas por el tamaño del prompt porque Google no las informa</string>
-    <string name="chat_receipt_cost_rough">%1$s · aproximado, porque una solicitud usó otro nivel de servicio o un modelo sin precio publicado</string>
+    <string name="chat_receipt_cost_rough">%1$s · aproximado, porque no se conoce el precio exacto de alguna solicitud</string>
     <string name="chat_receipt_cost_charged">%1$s · cobrado por OpenRouter</string>
     <string name="chat_receipt_cost_part_charged">%1$s · incluye lo que cobró OpenRouter</string>
     <string name="chat_receipt_files">Archivos</string>

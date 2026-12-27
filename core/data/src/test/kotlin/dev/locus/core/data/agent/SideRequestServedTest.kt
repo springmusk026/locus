@@ -53,7 +53,7 @@ class SideRequestServedTest {
         val now = event.createdAt + 1
         val cost = AnalyticsRepository.buildReport(
             AnalyticsPeriod.Week, now - 86_400_000L, now, emptyList(), emptyList(), emptyList(), settings, emptyList(), ZoneOffset.UTC,
-            eventRows = listOf(event), price = { _, model -> prices[model] }, pricesOn = true,
+            eventRows = listOf(event), price = { _, model, _ -> prices[model] }, pricesOn = true,
         ).cost
         assertEquals(CostEstimate(2.0, priced = 1), cost.period)
     }

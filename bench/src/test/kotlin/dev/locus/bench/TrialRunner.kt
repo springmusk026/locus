@@ -155,7 +155,7 @@ class TrialRunner(
             // One budget for the whole trial: every chat of a multi-session task draws on it.
             val budget = RunBudget(
                 TaskBudget(tokens = task.budget.maxTokens),
-                price = { _, _ -> model.price },
+                price = { _, _, _ -> model.price },
                 costKnown = model.price != null,
             )
             val serverCompacts = provider.format == ApiFormat.ANTHROPIC_MESSAGES && AnthropicChatModel.compactsOnServer(provider.model, provider.baseUrl)

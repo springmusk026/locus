@@ -317,6 +317,16 @@ class UiScreenshots : ScreenshotTest() {
     }
 
     @Test
+    fun editorArabic() = snap("workflow-editor-arabic", heightDp = 2600) {
+        val report = Workflow(
+            id = "report", name = "تقرير (أسبوعي).", description = "ملخص قصير لما حدث.", goal = "اكتب تقريرًا عن الأسبوع (صفحة واحدة).",
+            parameters = listOf(WorkflowParam(name = "topic", default = "الأخبار (اليوم)."), WorkflowParam(name = "folder", type = WorkflowParamType.PATH, default = "مشروع/reports")),
+            expectedOutput = "صفحة واحدة.\nOne page (no more).",
+        )
+        WorkflowEditorSheet(WorkflowDraftState.Ready(report, projectId = null), projectName = null, onSave = { _, _, _ -> }, onDismiss = {})
+    }
+
+    @Test
     fun editorError() = snap("workflow-editor-error", heightDp = 2000) {
         WorkflowEditorSheet(
             WorkflowDraftState.Ready(deploy, projectId = "p1", replacing = "deploy-preview", error = "A workflow named “Deploy a preview” already exists in this project."),
@@ -427,6 +437,12 @@ class UiScreenshots : ScreenshotTest() {
     @Test
     fun promptEditor() = snap("prompt-editor", heightDp = 1500) {
         PromptEditorSheet(prompts[0], error = null, onSave = {}, onDismiss = {})
+    }
+
+    /** Words typed in Arabic in an English app, and a paragraph of English among them (docs/design/localization.md). */
+    @Test
+    fun promptEditorArabic() = snap("prompt-editor-arabic", heightDp = 1500) {
+        PromptEditorSheet(SavedPrompt("a", "ملخص (قصير).", "لخّص {{clipboard}} في 3 نقاط (بالعربية).\nKeep the names in English (as written).\nثم اقترح عنوانًا."), error = null, onSave = {}, onDismiss = {})
     }
 
     /** Variables that can't be filled in: the box is red, each problem is named, and Save is off. */

@@ -463,7 +463,7 @@
     <string name="chat_budget_used">استُخدم %1$s</string>
     <string name="chat_budget_limits">الحدود: %1$s</string>
     <string name="chat_budget_writes_estimated">يشمل عمليات الكتابة في ذاكرة Gemini المؤقتة التي يقدّرها Locus من حجم الموجّه، لأن Google لا تبلّغ عنها.</string>
-    <string name="chat_budget_cost_rough">التكلفة تقريبية: استخدم أحد الطلبات فئة خدمة أخرى أو نموذجًا بلا سعر معلن.</string>
+    <string name="chat_budget_cost_rough">التكلفة تقريبية: السعر الدقيق لأحد الطلبات غير معروف.</string>
     <string name="chat_budget_cost_charged">التكلفة هي ما أبلغ OpenRouter أنه حصّله.</string>
     <string name="chat_budget_cost_part_charged">تشمل التكلفة ما أبلغ OpenRouter أنه حصّله. والباقي تقدير.</string>
     <string name="chat_budget_tokens_estimated">نحو %1$s من هذه الرموز تقدير من Locus، لأن المزوّد لم يبلّغ عن الاستخدام.</string>
@@ -956,6 +956,12 @@
     <string name="chat_composer_tools_all">كلها مفعّلة</string>
     <string name="chat_composer_stop">إيقاف</string>
     <string name="chat_composer_speak">التحدث</string>
+    <string name="chat_dictation_stop">إيقاف الإملاء</string>
+    <string name="chat_dictation_hint">يمكنك التحدث الآن. تُكتب كلماتك في المربع، ولا بأس بالتوقف قليلًا.</string>
+    <string name="chat_dictation_finishing">جارٍ التقاط كلماتك الأخيرة…</string>
+    <string name="chat_dictation_interrupted">توقف الإملاء لأن تطبيقًا آخر يحتاج إلى الصوت أو الميكروفون. تم الاحتفاظ بما قلته.</string>
+    <string name="chat_dictation_needs_mic">يحتاج الإملاء إلى الميكروفون. لا يستمع Locus إلا ما دام يعرض «الميكروفون مفعّل»، ولا يحتفظ بأي صوت.</string>
+    <string name="chat_dictation_phone_screen">استخدام الإملاء في الهاتف</string>
     <string name="chat_composer_voice_mode">الوضع الصوتي</string>
     <string name="chat_composer_send_aside">طرح سؤال جانبي: يُجاب عنه على حدة، ولا يُضاف إلى المحادثة</string>
     <string name="chat_composer_send_tell">إخبار Locus: يقرؤها بعد الخطوة الحالية، دون إيقاف المهمة</string>
@@ -1290,7 +1296,7 @@
     <string name="chat_receipt_cost_unknown">غير معروفة: لا يدرج models.dev سعرًا لهذه النماذج</string>
     <string name="chat_receipt_cost_estimate">%1$s · تقدير من أسعار models.dev</string>
     <string name="chat_receipt_cost_estimate_gemini">%1$s · تقدير من أسعار models.dev، مع تقدير عمليات الكتابة في ذاكرة Gemini المؤقتة من حجم الموجّه لأن Google لا تبلّغ عنها</string>
-    <string name="chat_receipt_cost_rough">%1$s · تقريبي، لأن أحد الطلبات استخدم فئة خدمة أخرى أو نموذجًا بلا سعر معلن</string>
+    <string name="chat_receipt_cost_rough">%1$s · تقريبي، لأن السعر الدقيق لأحد الطلبات غير معروف</string>
     <string name="chat_receipt_cost_charged">%1$s · المبلغ الذي حصّله OpenRouter</string>
     <string name="chat_receipt_cost_part_charged">%1$s · يشمل ما حصّله OpenRouter</string>
     <string name="chat_receipt_files">الملفات</string>

@@ -5,14 +5,14 @@ import dev.locus.core.model.VoiceSettings
 import dev.locus.feature.chat.SpeechText
 import kotlinx.coroutines.flow.StateFlow
 
-/** The speech recognizer, as voice mode uses it. Results come back through [VoiceSession]'s `heard…` calls. */
+/** The speech recognizer, as voice mode uses it. Results come back through [EarsListener]. */
 internal interface VoiceEars {
     /** Starts one recognition session (it ends by itself after the speaker pauses). */
     fun listen()
 
     /**
      * As [listen]; [patient] asks the recognizer to sit through pauses and to give what it heard in parts
-     * ([VoiceSession.heardSegment]). Only a hint: many recognizers ignore it, so [VoiceTurn] doesn't depend on it.
+     * ([EarsListener.heardSegment]). Only a hint: many recognizers ignore it, so [VoiceTurn] doesn't depend on it.
      */
     fun listen(patient: Boolean) = listen()
 
@@ -199,7 +199,7 @@ internal class VoiceSession(
     private val words: VoiceWords = VoiceWords(),
     /** How often it speaks while the agent works, and stop words: a Locus chat's by default ([VoiceRules.AGENT]). */
     private val rules: VoiceRules = VoiceRules(),
-) {
+) : EarsListener {
     /** The voice, the microphone and the phase they show. */
     private val io = VoiceDevices(ears, mouth, now, { settings }, words) { text, kind -> pauseBeforeSpeaking(text, kind) }
     val phase: StateFlow<VoicePhase> = io.phase
@@ -561,7 +561,7 @@ internal class VoiceSession(
 
     // ---------------------------------------------------------------- the recognizer
 
-    fun heardPartial(text: String) {
+    override fun heardPartial(text: String) {
         val p = phaseNow
         when {
             p is VoicePhase.Speaking && io.bargeListening -> if (BargeIn.heardOver(text, p, rules.stopWords, words)) bargeIn(p, text)
@@ -588,12 +588,12 @@ internal class VoiceSession(
     }
 
     /** The recognizer noticed someone starting to talk; the words come later, or never (a noise). */
-    fun heardSpeech() {
+    override fun heardSpeech() {
         if (listeningForMessage) turn.mic.speech()
     }
 
     /** A part of what is being said, from a recognizer that goes on listening after it ([VoiceEars.listen] patient). */
-    fun heardSegment(text: String) {
+    override fun heardSegment(text: String) {
         if (!listeningForMessage) return
         if (!turn.hadWords && stopsNow(text)) {
             io.silence()
@@ -604,11 +604,11 @@ internal class VoiceSession(
     }
 
     /** A patient recognition session ended; its words came as [heardSegment]s. */
-    fun heardEnd() {
+    override fun heardEnd() {
         if (listeningForMessage) turn.result("")
     }
 
-    fun heard(text: String) {
+    override fun heard(text: String) {
         val p = phaseNow
         if (p is VoicePhase.Speaking && io.bargeListening) {
             io.bargeListening = false
@@ -638,7 +638,7 @@ internal class VoiceSession(
         handle(text, ListenFor.MESSAGE)
     }
 
-    fun hearFailed(error: HearError) {
+    override fun hearFailed(error: HearError) {
         val p = phaseNow
         if (p is VoicePhase.Speaking && io.bargeListening) {
             io.bargeListening = false
@@ -882,7 +882,7 @@ internal class VoiceSession(
         }
     }
 
-    fun heardLevel(level: Float) = io.heardLevel(level)
+    override fun heardLevel(level: Float) = io.heardLevel(level)
 
     /** The voice finished saying utterance [id]. */
     fun spoken(id: Int) = io.spoken(id)

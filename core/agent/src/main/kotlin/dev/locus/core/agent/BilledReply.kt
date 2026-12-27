@@ -57,8 +57,11 @@ class BilledReply(val turn: AssistantTurn, val estimate: TokenUsage?) {
     }
 }
 
-/** Bills collected on one coroutine and taken, once each, on another (a summary written in the background). */
-internal class BillTray {
+/**
+ * Bills collected on one coroutine and taken, once each, on another (a summary written in the background). [sentAt]:
+ * when the request's last attempt was sent, which is the time its reply is priced at.
+ */
+internal class BillTray(@Volatile var sentAt: Long) {
     private val bills = mutableListOf<Billed>()
 
     fun add(bill: Billed) = synchronized(bills) { bills += bill }

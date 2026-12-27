@@ -2,9 +2,8 @@ package dev.locus.core.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,7 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -76,23 +74,23 @@ fun PromptEditorSheet(prompt: SavedPrompt?, error: String?, onSave: (SavedPrompt
         onAction = { onSave(SavedPrompt(id = prompt?.id.orEmpty(), name = name.trim(), text = body.text, createdAt = prompt?.createdAt ?: 0)) },
     ) {
         error?.let { Text(it, color = Locus.colors.critical, style = LocusType.supporting) }
-        OutlinedTextField(
-            name, { name = it }, Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.ui_prompt_name)) },
+        ProseField(
+            name, { name = it },
+            label = stringResource(R.string.ui_prompt_name),
             singleLine = true,
             isError = nameTooLong,
-            supportingText = if (nameTooLong) ({ Text(pluralStringResource(R.plurals.ui_prompt_name_too_long, SavedPrompt.MAX_NAME, SavedPrompt.MAX_NAME)) }) else null,
+            supportingText = if (nameTooLong) pluralStringResource(R.plurals.ui_prompt_name_too_long, SavedPrompt.MAX_NAME, SavedPrompt.MAX_NAME) else null,
         )
-        OutlinedTextField(
-            body, { body = it }, Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.ui_prompt_text)) },
+        ProseField(
+            body, { body = it },
+            label = stringResource(R.string.ui_prompt_text),
             minLines = 4,
             maxLines = 12,
-            textStyle = LocusType.code,
+            textStyle = LocusType.source,
             isError = !template.isValid || textTooLong,
             supportingText = when {
-                textTooLong -> ({ Text(pluralStringResource(R.plurals.ui_prompt_text_too_long, SavedPrompt.MAX_TEXT, SavedPrompt.MAX_TEXT)) })
-                !template.isValid -> ({ Text(issueCount(template.issues.size)) })
+                textTooLong -> pluralStringResource(R.plurals.ui_prompt_text_too_long, SavedPrompt.MAX_TEXT, SavedPrompt.MAX_TEXT)
+                !template.isValid -> issueCount(template.issues.size)
                 else -> null
             },
         )

@@ -223,7 +223,7 @@
     <ID>ReturnCount:RunTextUi.kt:internal fun receiptCost: String?</ID>
     <ID>ReturnCount:SpeechText.kt:SpeechText$fun forVoice: String</ID>
     <ID>ReturnCount:TranscriptScroll.kt:TranscriptFollower$fun distanceToEnd: Float</ID>
-    <ID>ReturnCount:VoiceSession.kt:VoiceSession$fun heard</ID>
+    <ID>ReturnCount:VoiceSession.kt:VoiceSession$override fun heard</ID>
     <ID>ReturnCount:VoiceSession.kt:VoiceSession$fun onAgent</ID>
     <ID>ReturnCount:VoiceSession.kt:VoiceSession$fun tick</ID>
     <ID>ReturnCount:VoiceSession.kt:VoiceSession$private fun maybeSayStatus: Boolean</ID>
@@ -253,7 +253,7 @@
     <ID>TooManyFunctions:RunTextUi.kt:dev.locus.feature.chat.RunTextUi.kt</ID>
     <ID>TooManyFunctions:SentSheet.kt:dev.locus.feature.chat.SentSheet.kt</ID>
     <ID>TooManyFunctions:VoiceModeScreen.kt:dev.locus.feature.chat.voice.VoiceModeScreen.kt</ID>
-    <ID>TooManyFunctions:VoiceSession.kt:VoiceSession</ID>
+    <ID>TooManyFunctions:VoiceSession.kt:VoiceSession : EarsListener</ID>
     <ID>ViewModelForwarding:ProjectRulesScreen.kt:RulesList(state, onBack, onOpenLinux, viewModel)</ID>
     <ID>ViewModelInjection:ChatScreen.kt:val chatLock: ChatLockViewModel = hiltViewModel()</ID>
     <ID>ViewModelInjection:ChatScreen.kt:val publishing: PublishViewModel = hiltViewModel(key = "publish-$conversationId")</ID>

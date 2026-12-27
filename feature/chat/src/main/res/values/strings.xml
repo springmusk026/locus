@@ -374,7 +374,7 @@
     <string name="chat_budget_used">Used %1$s</string>
     <string name="chat_budget_limits">Limits: %1$s</string>
     <string name="chat_budget_writes_estimated">Includes Gemini cache writes that Locus estimates from the prompt size, because Google doesn\'t report them.</string>
-    <string name="chat_budget_cost_rough">The cost is rough: a request ran on another service tier or on a model without a listed price.</string>
+    <string name="chat_budget_cost_rough">The cost is rough: the exact price of a request isn\'t known.</string>
     <string name="chat_budget_cost_charged">The cost is what OpenRouter says it charged.</string>
     <string name="chat_budget_cost_part_charged">The cost includes what OpenRouter says it charged. The rest is an estimate.</string>
     <string name="chat_budget_tokens_estimated">About %1$s of these tokens are Locus\'s estimate, because the provider didn\'t report usage.</string>
@@ -801,6 +801,12 @@
     <string name="chat_composer_tools_all">All on</string>
     <string name="chat_composer_stop">Stop</string>
     <string name="chat_composer_speak">Speak</string>
+    <string name="chat_dictation_stop">Stop dictation</string>
+    <string name="chat_dictation_hint">Speak. Your words go in the box, and pauses are fine.</string>
+    <string name="chat_dictation_finishing">Getting your last words…</string>
+    <string name="chat_dictation_interrupted">Dictation stopped because another app needs the sound or the microphone. What you said is kept.</string>
+    <string name="chat_dictation_needs_mic">Dictation needs the microphone. Locus listens only while it shows “Microphone on”, and keeps no audio.</string>
+    <string name="chat_dictation_phone_screen">Use the phone\'s dictation</string>
     <string name="chat_composer_voice_mode">Voice mode</string>
     <string name="chat_composer_send_aside">Ask side question: answered apart, not added to the chat</string>
     <string name="chat_composer_send_tell">Tell Locus: read after the current step, without stopping the task</string>
@@ -1078,7 +1084,7 @@
     <string name="chat_receipt_cost_unknown">Unknown: models.dev lists no price for these models</string>
     <string name="chat_receipt_cost_estimate">%1$s · estimate from models.dev prices</string>
     <string name="chat_receipt_cost_estimate_gemini">%1$s · estimate from models.dev prices, with Gemini cache writes estimated from the prompt size because Google doesn\'t report them</string>
-    <string name="chat_receipt_cost_rough">%1$s · rough, because a request ran on another service tier or on a model without a listed price</string>
+    <string name="chat_receipt_cost_rough">%1$s · rough, because the exact price of a request isn\'t known</string>
     <string name="chat_receipt_cost_charged">%1$s · charged by OpenRouter</string>
     <string name="chat_receipt_cost_part_charged">%1$s · includes what OpenRouter charged</string>
     <string name="chat_receipt_files">Files</string>

@@ -213,15 +213,15 @@ data class CostReport(
 }
 
 /**
- * Prices by (provider id, model id), as budgets and receipts look them up: from the models.dev
+ * Prices by (provider id, model id, when the request was sent), as budgets and receipts look them up: from the models.dev
  * catalogue when it's on, none otherwise. A model running on the phone costs nothing.
  */
-internal fun priceLookup(settings: AppSettings, catalog: ModelCatalogIndex?): PriceLookup = { providerId, model ->
+internal fun priceLookup(settings: AppSettings, catalog: ModelCatalogIndex?): PriceLookup = { providerId, model, at ->
     // A removed provider's requests are unpriced, not priced as the default provider's; a request that
     // stored no provider (before v9) is the default one's, as the budget assumes.
     (if (providerId == null) settings.provider(null) else settings.providers.firstOrNull { it.id == providerId })?.let { p ->
         if (p.format == ApiFormat.ON_DEVICE) ModelPrice(input = 0.0, output = 0.0)
-        else catalog?.takeIf { settings.modelCatalog }?.lookup(p.baseUrl, p.format, model?.ifBlank { null } ?: p.model)?.price
+        else catalog?.takeIf { settings.modelCatalog }?.lookup(p.baseUrl, p.format, model?.ifBlank { null } ?: p.model, at)?.price
     }
 }
 
@@ -342,6 +342,7 @@ class AnalyticsRepository @Inject constructor(
     internal companion object {
         private val json = Json { ignoreUnknownKeys = true }
         private const val SCHEDULED_PREFIX = "Scheduled: "
+        private const val HOUR_MS = 60 * 60 * 1000L
         private const val MAX_REPLY_GAP_MS = 15 * 60 * 1000L
 
         /** Insights lists the chats that used most, this many. */
@@ -372,7 +373,7 @@ class AnalyticsRepository @Inject constructor(
             tasks: List<ScheduledTask>,
             zone: ZoneId,
             eventRows: List<UsageEventEntity> = emptyList(),
-            price: PriceLookup = { _, _ -> null },
+            price: PriceLookup = { _, _, _ -> null },
             pricesOn: Boolean = false,
         ): AnalyticsReport {
             val messages = messageRows.filter { it.createdAt >= since }
@@ -458,19 +459,22 @@ class AnalyticsRepository @Inject constructor(
             fun owner(id: String): String = byConversation[id]?.parentConversationId?.takeIf { it in byConversation } ?: id
         }
 
-        // Each request's usage is decoded once and each model's price looked up once: a report reads every
-        // request of the last 30 days, often thousands, and is rebuilt as requests land.
+        // Each request's usage is decoded once and each model's price looked up once an hour of its use: a report reads
+        // every request of the last 30 days, often thousands, and is rebuilt as requests land. Prices that depend on
+        // the time change on the hour (core/llm PeakPrices, GeminiCacheWrites).
         private class Pricing(private val price: PriceLookup) {
             private val usages = java.util.IdentityHashMap<Any, TokenUsage?>()
-            private val prices = HashMap<Pair<String?, String>, ModelPrice?>()
+            private val prices = HashMap<Pair<Pair<String?, String>, Long>, ModelPrice?>()
             private fun usageOf(usageJson: String?) = usageJson?.let { runCatching { json.decodeFromString(TokenUsage.serializer(), it) }.getOrNull() }
             fun usageFor(row: Any, usageJson: String?): TokenUsage? =
                 if (usages.containsKey(row)) usages[row] else usageOf(usageJson).also { usages[row] = it }
-            private fun priceOf(model: Pair<String?, String>): ModelPrice? =
-                if (prices.containsKey(model)) prices[model] else price(model.first, model.second.ifBlank { null }).also { prices[model] = it }
-            /** One request's estimated cost; null when its model has no known price or it has no token counts. */
-            fun costOf(model: Pair<String?, String>, usage: TokenUsage?): RequestCost? =
-                usage?.let { u -> RequestCost.of(u, model.second) { priceOf(model.first to it.orEmpty()) } }
+            private fun priceOf(model: Pair<String?, String>, at: Long): ModelPrice? {
+                val key = model to Math.floorDiv(at, HOUR_MS)
+                return if (prices.containsKey(key)) prices[key] else price(model.first, model.second.ifBlank { null }, at).also { prices[key] = it }
+            }
+            /** The estimated cost of one request sent [at]; null when its model has no known price or it has no token counts. */
+            fun costOf(model: Pair<String?, String>, usage: TokenUsage?, at: Long): RequestCost? =
+                usage?.let { u -> RequestCost.of(u, model.second) { priceOf(model.first to it.orEmpty(), at) } }
         }
 
         /** The period's requests: totals, per bar, chat, model and source, their spend, and reply times. */
@@ -494,14 +498,14 @@ class AnalyticsRepository @Inject constructor(
             val firstTokenTimes = ArrayList<Long>()
 
             /** One billed request: see [count]. */
-            private fun countOne(at: Long, conversationId: String?, model: Pair<String?, String>, source: UsageSource, usage: TokenUsage?) {
+            private fun countOne(at: Long, conversationId: String?, model: Pair<String?, String>, source: UsageSource, usage: TokenUsage?, sentAt: Long) {
                 requests++
                 val b = bars.bucketOf(at)
                 bucketRequests[b]++
                 conversationId?.let { chatRequests.merge(it, 1, Int::plus) }
                 providerRequests.merge(model, 1, Int::plus)
                 sourceRequests.merge(source, 1, Int::plus)
-                val cost = pricing.costOf(model, usage)
+                val cost = pricing.costOf(model, usage, sentAt)
                 periodCost += cost
                 bucketCost[b] = bucketCost[b] + cost
                 modelCost[model] = (modelCost[model] ?: CostEstimate()) + cost
@@ -521,11 +525,12 @@ class AnalyticsRepository @Inject constructor(
             /**
              * Counts one model request everywhere it shows up: totals, its bar, its chat, its model and its source.
              * A summary the provider wrote inside the request ([TokenUsage.serverCompaction]) was billed as one
-             * more request: it's counted on its own, under "compaction".
+             * more request: it's counted on its own, under "compaction". Counted [at] its record, priced when it was sent.
              */
-            private fun count(at: Long, conversationId: String?, model: Pair<String?, String>, source: UsageSource, all: TokenUsage?) {
-                countOne(at, conversationId, model, source, all?.withoutCompaction)
-                all?.serverCompaction?.let { countOne(at, conversationId, model, UsageSource.COMPACTION, it) }
+            private fun count(at: Long, conversationId: String?, model: Pair<String?, String>, source: UsageSource, all: TokenUsage?, totalMs: Long?) {
+                val sentAt = RequestCost.sentAt(at, totalMs)
+                countOne(at, conversationId, model, source, all?.withoutCompaction, sentAt)
+                all?.serverCompaction?.let { countOne(at, conversationId, model, UsageSource.COMPACTION, it, sentAt) }
             }
 
             /** The period's replies, counted and timed. */
@@ -536,7 +541,7 @@ class AnalyticsRepository @Inject constructor(
                     if (row.role != "ASSISTANT") continue
                     val chat = keys.byConversation[row.conversationId]
                     val source = if (chat?.parentConversationId != null) UsageSource.HELPER else UsageSource.CHAT
-                    count(row.createdAt, row.conversationId, keys.modelKey(row.providerId, row.model, chat), source, pricing.usageFor(row, row.usageJson))
+                    count(row.createdAt, row.conversationId, keys.modelKey(row.providerId, row.model, chat), source, pricing.usageFor(row, row.usageJson), row.totalMs)
                     val totalMs = row.totalMs
                     if (totalMs != null) {
                         replyTimes += totalMs
@@ -551,7 +556,7 @@ class AnalyticsRepository @Inject constructor(
             /** The period's side requests. */
             fun countEvents(events: List<UsageEventEntity>) {
                 for (e in events) {
-                    count(e.createdAt, e.conversationId, keys.modelKey(e.providerId, e.model, null), UsageSource.parse(e.source), pricing.usageFor(e, e.usageJson))
+                    count(e.createdAt, e.conversationId, keys.modelKey(e.providerId, e.model, null), UsageSource.parse(e.source), pricing.usageFor(e, e.usageJson), e.totalMs)
                 }
             }
 
@@ -601,18 +606,18 @@ class AnalyticsRepository @Inject constructor(
             var weekCost = CostEstimate()
             var monthCost = CostEstimate()
             var writesEstimated = false
-            private fun window(at: Long, model: Pair<String?, String>, usage: TokenUsage?, pricing: Pricing, keys: ReportKeys) {
+            private fun window(at: Long, model: Pair<String?, String>, usage: TokenUsage?, totalMs: Long?, pricing: Pricing, keys: ReportKeys) {
                 if (at < monthFrom || at > now) return
                 if (keys.writesEstimated(model, usage)) writesEstimated = true
-                val cost = pricing.costOf(model, usage)
+                val cost = pricing.costOf(model, usage, RequestCost.sentAt(at, totalMs))
                 monthCost += cost
                 if (at >= weekFrom) weekCost += cost
                 if (at >= todayFrom) todayCost += cost
             }
 
             fun countAll(messageRows: List<MessageStatRow>, eventRows: List<UsageEventEntity>, keys: ReportKeys, pricing: Pricing) {
-                messageRows.filter { it.role == "ASSISTANT" }.forEach { row -> window(row.createdAt, keys.modelKey(row.providerId, row.model, keys.byConversation[row.conversationId]), pricing.usageFor(row, row.usageJson), pricing, keys) }
-                eventRows.forEach { e -> window(e.createdAt, keys.modelKey(e.providerId, e.model, null), pricing.usageFor(e, e.usageJson), pricing, keys) }
+                messageRows.filter { it.role == "ASSISTANT" }.forEach { row -> window(row.createdAt, keys.modelKey(row.providerId, row.model, keys.byConversation[row.conversationId]), pricing.usageFor(row, row.usageJson), row.totalMs, pricing, keys) }
+                eventRows.forEach { e -> window(e.createdAt, keys.modelKey(e.providerId, e.model, null), pricing.usageFor(e, e.usageJson), e.totalMs, pricing, keys) }
             }
         }
 

@@ -27,14 +27,14 @@ class AnsweredCostTest {
     private val usage = TokenUsage(input = 100_000, output = 10_000)
 
     private fun budget(dollars: Double, vararg requests: Pair<String, TokenUsage>) =
-        RunBudget(TaskBudget(costUsd = dollars), price = { _, m -> prices[m] }, costKnown = true).apply { requests.forEach { (m, u) -> record(u, "p", m) } }
+        RunBudget(TaskBudget(costUsd = dollars), price = { _, m, _ -> prices[m] }, costKnown = true).apply { requests.forEach { (m, u) -> record(u, "p", m) } }
 
     private fun receipt(vararg requests: Pair<String, TokenUsage>): TaskReceipt {
         val replies = requests.mapIndexed { i, (m, u) ->
             Message("a$i", "c", Role.ASSISTANT, listOf(Part.Text("ok")), 10L + i, ApiFormat.OPENAI_CHAT, usage = u, reply = ReplyInfo("p", m, fallbackFrom = u.askedModel))
         }
         val path = listOf(Message("u", "c", Role.USER, listOf(Part.Text("go")), 1)) + replies
-        return TaskReceipts.build(listOf(TaskRecord("t", "c", 1, 100, TaskOutcome.DONE)), path, price = { _, m -> prices[m] }).single()
+        return TaskReceipts.build(listOf(TaskRecord("t", "c", 1, 100, TaskOutcome.DONE)), path, price = { _, m, _ -> prices[m] }).single()
     }
 
     @Test
