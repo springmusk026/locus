@@ -197,8 +197,9 @@ class AgentAttachments(
         val source = File(p.path)
         val refused = named(source, p.name) ?: AttachRefusal.KEYS_CLOSED.takeIf { values == null }
         if (refused != null) return AttachResult.Failed(p.name, refused)
-        // On the phone the copy in the session's folder needs room beside the snapshot.
-        return snapshots.take(source, MAX_BYTES, copies = if (where is ExternalWhere.Phone) 2 else 1) { shot ->
+        // On the phone a copy in the session's folder needs room beside the snapshot; what goes inside the message doesn't.
+        val copied = where is ExternalWhere.Phone && AttachPlanner.plan(AttachFile(p.name, p.mimeType, source.length(), text = false), caps, canCopy = true) == AttachPlan.Link
+        return snapshots.take(source, MAX_BYTES, copies = if (copied) 2 else 1) { shot ->
             when {
                 // Grew past the cap since it was measured.
                 shot == null -> AttachResult.Failed(p.name, AttachRefusal.TOO_BIG)

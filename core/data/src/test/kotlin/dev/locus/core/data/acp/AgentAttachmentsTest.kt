@@ -414,6 +414,14 @@ class AgentAttachmentsTest {
         assertIs<AttachResult.Sent>(attachments(free = { 2_000 }).blocks(where, all, listOf(video), day).single())
         assertEquals(AttachResult.Failed("video.mp4", AttachRefusal.NO_SPACE), attachments(FakeFs(), free = { 999 }).blocks(ssh, all, listOf(video), day).single())
         assertIs<AttachResult.Sent>(attachments(FakeFs(), free = { 1_000 }).blocks(ssh, all, listOf(video), day).single())
+        // One on the phone too for what goes inside the message; two again when the agent doesn't take it there.
+        val voice = big("voice.wav", "audio/wav", 1_000)
+        val shot = big("shot.png", "image/png", 1_000)
+        for (inside in listOf(voice, shot)) {
+            assertIs<AttachResult.Sent>(attachments(free = { 1_000 }).blocks(where, all, listOf(inside), day).single())
+            assertEquals(AttachResult.Failed(inside.name, AttachRefusal.NO_SPACE), attachments(free = { 999 }).blocks(where, all, listOf(inside), day).single())
+            assertEquals(AttachResult.Failed(inside.name, AttachRefusal.NO_SPACE), attachments(free = { 1_999 }).blocks(where, none, listOf(inside), day).single())
+        }
         assertEquals(emptyList(), left())
     }
 
