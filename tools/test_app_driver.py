@@ -54,6 +54,31 @@ class SerialTest(unittest.TestCase):
         self.assertEqual([["shell", "getprop", "ro.boot.qemu"], ["shell", "getprop", "ro.kernel.qemu"]], calls)
 
 
+class OfflineTest(unittest.TestCase):
+    def tap(self, *answers):
+        """How many times a tap was sent, with these (exit code, error) answers."""
+        done = [mock.Mock(returncode=code, stdout="", stderr=error) for code, error in answers]
+        with mock.patch.object(app_driver.subprocess, "run", side_effect=done) as run, mock.patch.object(app_driver.time, "sleep"), \
+                contextlib.redirect_stdout(io.StringIO()):
+            try:
+                app_driver.Phone("emulator-5554", ".").adb("shell", "input", "tap", "1", "1")
+                return run.call_count, "worked"
+            except AssertionError as e:
+                return run.call_count, str(e)
+
+    def test_a_command_refused_while_offline_is_sent_again(self):
+        self.assertEqual((2, "worked"), self.tap((1, "adb: device offline\n"), (0, "")))
+
+    def test_an_emulator_that_stays_offline_fails(self):
+        sent, problem = self.tap(*[(1, "adb: device offline\n")] * 5)
+        self.assertEqual(5, sent)
+        self.assertIn("device offline", problem)
+
+    def test_any_other_failure_is_not_tried_again(self):
+        self.assertEqual(1, self.tap((1, "error: closed\n"))[0])
+        self.assertEqual(1, self.tap((255, ""))[0])
+
+
 class FakeModelTest(unittest.TestCase):
     TOOLS = [{"type": "function", "function": {"name": n}} for n in ("memory_save", "write_file", "read_file")]
 

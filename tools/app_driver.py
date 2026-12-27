@@ -26,6 +26,7 @@ ACTIVITY = f"{PACKAGE}/.MainActivity"
 KEY = "sk-fake-update-test-4821"
 MODEL = "update-test-model"
 HOME = "^Insights: "
+OFFLINE = ("adb: device offline", "error: device offline")
 
 
 def must_fail():
@@ -110,7 +111,14 @@ class Phone:
         self.serial, self.out, self.shots = serial, out, 0
 
     def adb(self, *args, check=True, timeout=180):
-        done = subprocess.run(["adb", "-s", self.serial, *args], capture_output=True, text=True, timeout=timeout)
+        for wait in (2, 5, 10, 20, 0):
+            done = subprocess.run(["adb", "-s", self.serial, *args], capture_output=True, text=True, timeout=timeout)
+            # An emulator on a busy runner drops off adb for a moment. adb then refuses the command before it runs,
+            # so sending it again can't tap or type twice. A connection lost midway says something else, and fails.
+            if done.returncode == 0 or done.stderr.strip() not in OFFLINE or not wait:
+                break
+            print(f"The emulator is offline to adb; trying again in {wait} s.")
+            time.sleep(wait)
         if check and done.returncode != 0:
             raise AssertionError(f"adb {' '.join(args)}: {done.stdout}{done.stderr}")
         return done.stdout
