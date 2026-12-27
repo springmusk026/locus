@@ -14,6 +14,7 @@ import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.AuditEntry
 import dev.locus.core.model.Conversation
 import dev.locus.core.model.Message
+import dev.locus.core.model.ModelPrice
 import dev.locus.core.model.Part
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.Role
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -131,11 +133,12 @@ class EarlySummaryTest {
     private val done = AssistantTurn("All renamed.", emptyList(), StopReason.END_TURN, ApiFormat.OPENAI_CHAT, null, usage = TokenUsage(200, 10))
 
     private var n = 0
-    private fun loop(model: ChatModel, store: Store, background: Boolean = true, budget: RunBudget? = null) = AgentLoop(
+    private fun loop(model: ChatModel, store: Store, background: Boolean = true, budget: RunBudget? = null, clock: () -> Long = System::currentTimeMillis) = AgentLoop(
         model, ToolRegistry(listOf<Tool>(Touch(), Search()) + agentControlTools()), { ToolPolicy.ALLOW }, ApprovalGate { true }, store,
         // A window of 1,000: the summary starts past 700 tokens and is due past 800.
         AgentConfig(compaction = CompactionSetup(1_000, prompt = PROMPT, background = background), budget = budget),
         ids = { "id${n++}" },
+        clock = clock,
     )
 
     private fun checkpointIn(store: Store) = store.messages.single { m -> m.parts.any { it is Part.Checkpoint } }
@@ -292,6 +295,50 @@ class EarlySummaryTest {
         assertEquals(listOf(failed), short.filterIsInstance<AgentEvent.AttemptBilled>().map { it.usage })
         val dropped = short.filterIsInstance<AgentEvent.SummaryUnused>().single().usage!!
         assertEquals(spent(TokenUsage(720, 50), done.usage!!, failed, dropped), unused.meter().tokens)
+    }
+
+    /** What a budget and the usage records take as the time a summary was sent, beside when each attempt went out. */
+    private class Priced(val sent: List<Long>, val budget: List<Long>, val recorded: List<Long>)
+
+    private suspend fun TestScope.priced(background: Boolean, vararg summaries: Any): Priced {
+        val sent = mutableListOf<Long>()
+        val asked = mutableListOf<Long>()
+        val recorded = mutableListOf<Long>()
+        val clock = { testScheduler.currentTime }
+        // The summary is told from the run's own replies by the model that answered.
+        val price = { _: String?, model: String?, at: Long -> if (model == "s") asked += at; ModelPrice(1.0, 1.0) }
+        val split = Split(listOf(call("c1", "touch", 720), call("c2", "touch", 760), done), summaries.toList(), summaryDelay = 1)
+        val model = object : ChatModel by split {
+            override fun stream(request: ChatRequest): Flow<ChatEvent> {
+                if (request.messages.lastOrNull()?.text == PROMPT) sent += clock()
+                return split.stream(request)
+            }
+        }
+        val budget = RunBudget(TaskBudget(costUsd = 100.0), price = price, costKnown = true, clock = clock)
+        loop(model, Store().apply { messages += task }, background, budget, clock).run(conversation, listOf(task)).collect {
+            if (it is AgentEvent.Compacted) recorded += clock() - it.durationMs
+        }
+        return Priced(sent, asked, recorded)
+    }
+
+    @Test
+    fun `a summary that needed a second attempt is priced at the time that one was sent`() = runTest {
+        for (background in listOf(true, false)) {
+            val run = priced(background, LlmException("busy", 529, retryable = true), summary.copy(servedModel = "s"))
+            assertEquals(2, run.sent.size)
+            assertTrue(run.sent[1] > run.sent[0] + 100, "after the backoff: ${run.sent}")
+            assertEquals(listOf(run.sent[1]), run.budget, "background=$background")
+            assertEquals(listOf(run.sent[1]), run.recorded, "background=$background")
+        }
+    }
+
+    @Test
+    fun `a background summary used long after it came back is priced at the time it was sent`() = runTest {
+        // Sent when step 1 ends and back a moment later, used when step 2 ends.
+        val run = priced(background = true, summary.copy(servedModel = "s"))
+        assertEquals(listOf(STEP_MS), run.sent)
+        assertEquals(run.sent, run.budget)
+        assertEquals(run.sent, run.recorded)
     }
 
     @Test

@@ -345,7 +345,8 @@ sealed interface AgentEvent {
 
     /**
      * The summary is stored as [checkpoint] (also sent as [MessageAppended]) and now stands in for the
-     * [replaced] messages before it. [usage] is the summary request's, for usage records.
+     * [replaced] messages before it. [usage] is the summary request's, for usage records, and [durationMs] how long
+     * ago the attempt that answered was sent: its price is that time's ([dev.locus.core.model.RequestCost.sentAt]).
      */
     data class Compacted(
         val checkpoint: Message,
@@ -362,8 +363,8 @@ sealed interface AgentEvent {
     /**
      * A summary came back but wasn't used: one started in the background ([CompactionSetup.background]) when the run
      * ended before it was due or too much came after it, or any that was cut off or otherwise no summary. It was
-     * billed all the same: [usage] is for usage records and
-     * receipts, as [Compacted]'s is. Nothing is stored.
+     * billed all the same: [usage] and [durationMs] are for usage records and
+     * receipts, as [Compacted]'s are. Nothing is stored.
      */
     data class SummaryUnused(
         val usage: dev.locus.core.model.TokenUsage?,
@@ -1547,10 +1548,9 @@ class AgentLoop(
             return false
         }
         emit(AgentEvent.Compacting(overflow))
-        val startedAt = clock()
         var source: List<Message> = transcript.toList()
         var summary: BilledReply? = null
-        val failed = BillTray()
+        val failed = BillTray(clock())
         var failure: Exception? = null
         for (attempt in 1..MAX_COMPACTION_TRIES) {
             val ask = Message(ids(), conversation.id, Role.USER, emptyList(), clock())
@@ -1576,10 +1576,10 @@ class AgentLoop(
             return false
         }
         val turn = summary.turn
-        recordReply(budget, turn, summary.estimate, serving.servedBy.first, turn.servedModel ?: serving.servedBy.second, clock() - startedAt)
+        recordReply(budget, turn, summary.estimate, serving.servedBy.first, turn.servedModel ?: serving.servedBy.second, clock() - failed.sentAt)
         Compaction.summaryProblem(turn)?.let { problem ->
             // Billed though it's no summary: the usage records and a helper's limits count it as one not used.
-            emit(AgentEvent.SummaryUnused(turn.usage, serving.servedBy.first, turn.servedModel ?: serving.servedBy.second, clock() - startedAt))
+            emit(AgentEvent.SummaryUnused(turn.usage, serving.servedBy.first, turn.servedModel ?: serving.servedBy.second, clock() - failed.sentAt))
             emit(AgentEvent.CompactionFailed(problem))
             return false
         }
@@ -1590,7 +1590,7 @@ class AgentLoop(
         emit(AgentEvent.MessageAppended(checkpoint))
         transcript.clear()
         transcript += Compaction.view(checkpoint)
-        emit(AgentEvent.Compacted(checkpoint, replaced, turn.usage, serving.servedBy.first, turn.servedModel ?: serving.servedBy.second, clock() - startedAt))
+        emit(AgentEvent.Compacted(checkpoint, replaced, turn.usage, serving.servedBy.first, turn.servedModel ?: serving.servedBy.second, clock() - failed.sentAt))
         return true
     }
 
@@ -1619,14 +1619,13 @@ class AgentLoop(
          * prompt all the same.
          */
         fun start(request: ChatRequest, serving: Serving, covered: List<Message>, context: Int, estimate: TokenUsage) {
-            val startedAt = clock()
-            val failed = BillTray()
+            val failed = BillTray(clock())
             val model = serving.model
             val outage = serving.outage
             val waiting = MutableStateFlow<Boolean?>(false)
             val job = scope.async {
                 try {
-                    Result.success(summarise(request, model, failed, outage) { waiting.value = it } to clock() - startedAt)
+                    Result.success(summarise(request, model, failed, outage) { waiting.value = it })
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -1634,7 +1633,7 @@ class AgentLoop(
                 }
             }
             job.invokeOnCompletion { waiting.value = null }
-            pending = Started(job, serving.servedBy, covered, context, estimate, startedAt, model.format, failed, waiting)
+            pending = Started(job, serving.servedBy, covered, context, estimate, model.format, failed, waiting)
         }
 
         /** Until it's back (or failed), [tell]s when it begins (true) and stops (false) waiting for the network; a wait already on is told at once. */
@@ -1657,7 +1656,7 @@ class AgentLoop(
             val own = when {
                 !started.job.isCompleted || started.job.isCancelled -> listOf(Billed(started.estimate, reported = null))
                 // One that failed has only its attempts.
-                else -> started.job.getCompleted().getOrNull()?.first?.bills.orEmpty()
+                else -> started.job.getCompleted().getOrNull()?.bills.orEmpty()
             }
             billStopped(started.failed.drain() + own, started.servedBy, config.budget?.takeIf { it.active }, summary = true)
         }
@@ -1681,14 +1680,14 @@ class AgentLoop(
                 started.job.cancel()
                 pending = null
                 val turn = AssistantTurn("", emptyList(), StopReason.OTHER, started.format, null, usage = started.estimate)
-                return Taken(started, Result.success(BilledReply(turn, estimate = null) to clock() - started.startedAt), cancelled = true)
+                return Taken(started, Result.success(BilledReply(turn, estimate = null)), cancelled = true)
             }
             return take()
         }
     }
 
     private class Started(
-        val job: Deferred<Result<Pair<BilledReply, Long>>>,
+        val job: Deferred<Result<BilledReply>>,
         val servedBy: Pair<String?, String?>,
         /** The transcript it summarises: a prefix of the run's. */
         val covered: List<Message>,
@@ -1696,16 +1695,15 @@ class AgentLoop(
         val context: Int,
         /** What it costs if it's cancelled before its usage comes back ([EarlySummary.start]). */
         val estimate: TokenUsage,
-        val startedAt: Long,
         val format: dev.locus.core.model.ApiFormat,
-        /** Its attempts that failed after the provider billed them, until they're counted ([summaryAttempts]). */
+        /** Its attempts that failed after the provider billed them, until they're counted ([summaryAttempts]), and when the last one was sent. */
         val failed: BillTray,
         /** Whether it waits for the network now ([NetworkWait]); null once it's back or failed. */
         val waiting: StateFlow<Boolean?>,
     )
 
     /** [cancelled]: it was still out and was dropped, and its usage is [Started.estimate], Locus's estimate. */
-    private class Taken(val started: Started, val result: Result<Pair<BilledReply, Long>>, val cancelled: Boolean = false)
+    private class Taken(val started: Started, val result: Result<BilledReply>, val cancelled: Boolean = false)
 
     /**
      * Counts a background summary that came back but isn't used: in the run's budget, and as
@@ -1714,7 +1712,8 @@ class AgentLoop(
     private suspend fun FlowCollector<AgentEvent>.unused(taken: Taken?) {
         val budget = config.budget?.takeIf { it.active }
         taken?.let { summaryAttempts(it.started.failed, budget, it.started.servedBy) }
-        val (summary, durationMs) = taken?.result?.getOrNull() ?: return
+        val summary = taken?.result?.getOrNull() ?: return
+        val durationMs = clock() - taken.started.failed.sentAt
         val turn = summary.turn
         val servedBy = taken.started.servedBy
         // One dropped while still out is counted from its estimate, already in its usage (and its usage records).
@@ -1751,7 +1750,9 @@ class AgentLoop(
         }
         val taken = early.take() ?: return false
         summaryAttempts(taken.started.failed, budget, taken.started.servedBy)
-        val (summary, durationMs) = taken.result.getOrNull() ?: return false
+        val summary = taken.result.getOrNull() ?: return false
+        // It may have come back long before it's used here.
+        val durationMs = clock() - taken.started.failed.sentAt
         val turn = summary.turn
         val covered = taken.started.covered
         val servedBy = taken.started.servedBy
@@ -1794,6 +1795,7 @@ class AgentLoop(
      * the provider billed them go to [failed]; the run's own coroutine counts them ([summaryAttempts]). So does one cut
      * short by the run's stop, with [countCancelled]; a background one's is counted from its estimate ([EarlySummary]).
      * Without a network it waits as a step does ([NetworkWait], which [onWait] follows), within the run's [outage].
+     * [BillTray.sentAt] tells when the attempt that answered was sent.
      */
     private suspend fun summarise(
         request: ChatRequest,
@@ -1807,6 +1809,7 @@ class AgentLoop(
         var attempt = 0
         while (true) {
             var billed = false
+            failed.sentAt = clock()
             try {
                 return BilledReply.read(model, request, countCancelled) {
                     billed = true

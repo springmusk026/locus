@@ -316,6 +316,8 @@ hours are off-peak, including weekends and Chinese public holidays in full." Its
 - **Which time.** Each request is priced at the time it was sent, not at the time a screen shows it: `RequestCost.sentAt`, when it was
   stored less how long it took. Budgets, receipts, Insights, helpers and "What was sent" all do this, so a chat over both
   prices adds up right. The page doesn't say what applies to a request that runs across the boundary; Locus uses its start.
+  After a retry or a wait for the network, that's when the attempt that answered was sent, for replies and context summaries alike.
+  A summary written in the background keeps its own time however much later it's used.
   A failed attempt or an old reply has no stored duration and counts from when it was recorded. All in UTC, so the
   phone's time zone doesn't matter.
 - **Holidays.** The days off in the State Council's notices for [2026](https://www.gov.cn/zhengce/content/202511/content_7047090.htm) and
