@@ -177,7 +177,12 @@ internal class ComposerOffer(
     val quotes: dev.locus.feature.chat.ComposerQuotes? = null,
     /** Dictation listens in Locus's language (Settings → Voice), else in the recognizer's own. */
     val listenInAppLanguage: Boolean = false,
-)
+    /** The box's text as the screen has it now, newer than the composer's until it's drawn again; null: nobody else sets it. */
+    val currentText: (() -> String)? = null,
+) {
+    /** The box holds something to send: [text], pictures or quotes. */
+    fun fills(text: String): Boolean = text.isNotBlank() || attachments.isNotEmpty() || !quotes?.quotes.isNullOrEmpty()
+}
 
 /** What a tool row can do beyond showing itself: stop a terminal, open a file the call is about. */
 internal class ExternalToolActions(

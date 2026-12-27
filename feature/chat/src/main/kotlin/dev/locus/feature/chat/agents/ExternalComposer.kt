@@ -2,7 +2,6 @@ package dev.locus.feature.chat.agents
 
 import android.net.Uri
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.locus.core.agent.prompt.SlashQuery
@@ -45,18 +43,23 @@ import dev.locus.feature.chat.ComposerActions
 import dev.locus.feature.chat.ComposerFieldRow
 import dev.locus.feature.chat.ComposerFlags
 import dev.locus.feature.chat.ComposerMentionList
+import dev.locus.feature.chat.ComposerMic
 import dev.locus.feature.chat.ComposerPending
 import dev.locus.feature.chat.ComposerPlaceholder
 import dev.locus.feature.chat.ComposerSendAction
 import dev.locus.feature.chat.ComposerSendActions
 import dev.locus.feature.chat.ComposerSuggestionList
+import dev.locus.feature.chat.ComposerTextSync
+import dev.locus.feature.chat.DictationBox
+import dev.locus.feature.chat.DictationStrip
 import dev.locus.feature.chat.R
 import dev.locus.feature.chat.SlashCommand
 import dev.locus.feature.chat.description
 import dev.locus.feature.chat.icon
 import dev.locus.feature.chat.rememberComposerAttach
+import dev.locus.feature.chat.rememberComposerDictation
 import dev.locus.feature.chat.rememberComposerTextState
-import dev.locus.feature.chat.rememberDictation
+import dev.locus.feature.chat.rememberDictatedSend
 import dev.locus.feature.chat.rememberMention
 import kotlinx.coroutines.CompletableDeferred
 
@@ -78,15 +81,15 @@ internal fun ExternalComposer(
     val enabled = state.typeable
     // While the agent works a message still goes: it waits in the queue for the turn to end.
     val attach = rememberComposerAttach(offer.onAttach ?: { CompletableDeferred(0) })
-    val context = LocalContext.current
-    val canListen = remember { android.speech.SpeechRecognizer.isRecognitionAvailable(context) }
+    val sync = remember { ComposerTextSync() }
+    val box = rememberComposerTextState(text, sync, onTextChange)
+    val dictation = rememberComposerDictation(DictationBox(box, sync, offer.currentText, onTextChange), offer.listenInAppLanguage)
     val flags = dev.locus.feature.chat.agentComposerFlags(
-        enabled, state.busy, filled = text.isNotBlank() || offer.attachments.isNotEmpty() || !offer.quotes?.quotes.isNullOrEmpty(), attach.importing > 0, canListen,
+        enabled, state.busy, filled = offer.fills(text.ifBlank { dictation.partial }), attach.importing > 0, dictation.available, dictation.listening,
     )
     val focus = remember { FocusRequester() }
-    val box = rememberComposerTextState(text, onTextChange)
     val acceptPictures: (List<Uri>) -> Unit = if (offer.onAttach != null) attach else { _ -> }
-    val dictate = rememberDictation(text, offer.listenInAppLanguage, onTextChange)
+    val send = rememberDictatedSend(dictation, onSend)
     var more by rememberSaveable { mutableStateOf(false) }
     val slash = if (enabled) SlashQuery.of(text) else null
     val mention = rememberMention(TextFieldValue(box.text.toString(), box.selection), offer.mentions, offered = enabled && slash == null)
@@ -105,16 +108,18 @@ internal fun ExternalComposer(
         val usage = offer.usage?.let { u -> UsageCommand(u.words) { onTextChange(""); u.open() } }
         AgentCommands(state.commands, slash, switchMatch?.let { m -> switch?.let { m to it } }, context, usage) { c -> onTextChange("/${c.word} ") }
         ComposerMentionList(mention, offer.mentions, text, box, onTextChange)
+        DictationStrip(dictation.state, dictation.actions)
         ComposerFieldRow(
             text, flags,
             // While the agent works the box takes text: say that what's sent now goes when it's done.
             ComposerPlaceholder(stringResource(state.placeholder, header.spec.name), planMode = false),
-            onSend, focus, panels = emptyList(), state = box, attach = acceptPictures,
+            send, focus, panels = emptyList(), state = box, attach = acceptPictures,
         )
-        val send = ComposerSendActions(onSend = onSend, onStop = onStop, onListen = dictate, onVoiceMode = offer.onVoiceMode)
+        val buttons = ComposerSendActions(onSend = send, onStop = onStop, onListen = dictation.start, onVoiceMode = offer.onVoiceMode, onListenStop = dictation.actions.onStop)
         ComposerButtons(state, header, offer, enabled, onMore = { more = true }) {
             // Stop while the box is empty; with text, Send (it queues while the agent works).
-            ComposerSendAction(sendFlags(flags, state), send)
+            if (flags.micBesideSend) ComposerMic(listening = false, buttons)
+            ComposerSendAction(sendFlags(flags, state), buttons)
         }
     }
     if (more) MoreSheet(state, offer, acceptPictures) { more = false }
@@ -170,7 +175,7 @@ private fun ComposerButtons(state: ExternalChatState, header: ExternalChatHeader
             }
             OptionPills(state, header, controls, offer)
         }
-        Box(Modifier.padding(start = Spacing.xs)) { send() }
+        Row(Modifier.padding(start = Spacing.xs)) { send() }
     }
 }
 

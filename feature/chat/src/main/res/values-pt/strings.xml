@@ -836,6 +836,12 @@
     <string name="chat_composer_tools_all">Todas ativas</string>
     <string name="chat_composer_stop">Parar</string>
     <string name="chat_composer_speak">Falar</string>
+    <string name="chat_dictation_stop">Parar o ditado</string>
+    <string name="chat_dictation_hint">Fale. Suas palavras vão para a caixa, e você pode fazer pausas.</string>
+    <string name="chat_dictation_finishing">Captando suas últimas palavras…</string>
+    <string name="chat_dictation_interrupted">O ditado parou porque outro app precisa do som ou do microfone. O que você disse foi mantido.</string>
+    <string name="chat_dictation_needs_mic">O ditado precisa do microfone. O Locus só escuta enquanto mostra “Microfone ativado” e não guarda áudio.</string>
+    <string name="chat_dictation_phone_screen">Usar o ditado do telefone</string>
     <string name="chat_composer_voice_mode">Modo de voz</string>
     <string name="chat_composer_send_aside">Fazer pergunta paralela: respondida à parte, sem entrar no chat</string>
     <string name="chat_composer_send_tell">Avisar o Locus: lido após o passo atual, sem interromper a tarefa</string>

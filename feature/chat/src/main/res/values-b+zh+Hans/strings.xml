@@ -740,6 +740,12 @@
     <string name="chat_composer_tools_all">全部开启</string>
     <string name="chat_composer_stop">停止</string>
     <string name="chat_composer_speak">说话</string>
+    <string name="chat_dictation_stop">停止听写</string>
+    <string name="chat_dictation_hint">请说话。您的话会写入输入框，中间可以停顿。</string>
+    <string name="chat_dictation_finishing">正在获取最后几句话…</string>
+    <string name="chat_dictation_interrupted">听写已停止，因为其他应用需要使用声音或麦克风。您说的内容已保留。</string>
+    <string name="chat_dictation_needs_mic">听写需要使用麦克风。Locus 只在显示“麦克风已开启”时收听，且不保存任何音频。</string>
+    <string name="chat_dictation_phone_screen">使用手机自带的听写</string>
     <string name="chat_composer_voice_mode">语音模式</string>
     <string name="chat_composer_send_aside">插问：单独回答，不加入对话</string>
     <string name="chat_composer_send_tell">告诉 Locus：在当前步骤之后读取，不中断任务</string>

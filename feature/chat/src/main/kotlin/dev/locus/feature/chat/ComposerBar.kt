@@ -164,8 +164,14 @@ internal fun ComposerFieldRow(
 /** What the empty box says when nothing else applies ([composerPlaceholder]): the caller's text, or plan mode's. */
 internal class ComposerPlaceholder(val idle: String, val planMode: Boolean)
 
-/** What the bar's right end does: send, stop the task, or dictate ([onListen]). */
-internal class ComposerSendActions(val onSend: () -> Unit, val onStop: () -> Unit, val onListen: () -> Unit, val onVoiceMode: (() -> Unit)?)
+/** What the bar's right end does: send, stop the task, or dictate ([onListen], and [onListenStop] while it listens). */
+internal class ComposerSendActions(
+    val onSend: () -> Unit,
+    val onStop: () -> Unit,
+    val onListen: () -> Unit,
+    val onVoiceMode: (() -> Unit)?,
+    val onListenStop: () -> Unit = {},
+)
 
 /** The slim row under the text box: `+` and the controls (scrolling sideways), then send, stop or the mic. */
 @Composable
@@ -197,7 +203,8 @@ internal fun ComposerControlRow(
                 ComposerToolsButton(settings.controls, flags, onSheet)
             }
         }
-        Box(Modifier.padding(start = Spacing.xs)) {
+        Row(Modifier.padding(start = Spacing.xs)) {
+            if (flags.micBesideSend) ComposerMic(listening = false, send)
             ComposerSendAction(flags, send)
         }
     }
@@ -343,7 +350,7 @@ private fun ComposerToolsButton(controls: ChatControls, flags: ComposerFlags, on
     )
 }
 
-/** Send, off, while files are copied in; Stop while the task runs and nothing is typed, the mic while the box is empty, else Send (queue, answer or aside). */
+/** Send, off, while files are copied in; Stop while the task runs and nothing is typed, the mic while the box is empty, else Send (queue, answer or aside), the mic beside it to go on dictating. */
 @Composable
 internal fun ComposerSendAction(flags: ComposerFlags, send: ComposerSendActions) {
     val canSend = flags.canSend
@@ -358,10 +365,7 @@ internal fun ComposerSendAction(flags: ComposerFlags, send: ComposerSendActions)
             onClick = {},
         )
         flags.running && !canSend -> RoundAction(LocusIcons.Stop, stringResource(R.string.chat_composer_stop), MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.surface, onClick = send.onStop)
-        !canSend && flags.canListen && flags.enabled -> BarButton(
-            LocusIcons.Mic, stringResource(R.string.chat_composer_speak), onLongClick = send.onVoiceMode,
-            longClickLabel = stringResource(R.string.chat_composer_voice_mode), onClick = send.onListen,
-        )
+        !canSend && flags.canListen && flags.enabled -> ComposerMic(flags.listening, send)
         else -> RoundAction(
             LocusIcons.Send,
             stringResource(

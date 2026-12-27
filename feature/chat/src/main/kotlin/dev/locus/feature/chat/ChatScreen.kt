@@ -2069,7 +2069,7 @@ private fun ChatComposer(state: ChatUiState, ui: ChatScreenState, index: Transcr
                 agents = dock.agentActions?.invoke({ ui.text }, { ui.text = "" }),
                 // Not while a sent message is being edited: the box then holds the edit, not the draft.
                 moveDraft = dock.moveDraft?.takeIf { !ui.editingAny }?.invoke { ui.text },
-                setBackupUse = dock.backups?.set ?: {},
+                setBackupUse = dock.backups?.set ?: {}, currentText = { ui.text },
             )
         },
         sheet = ui.sheet,
