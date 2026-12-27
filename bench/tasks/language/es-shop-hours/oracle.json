@@ -1,0 +1,27 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "tool": "fetch_url",
+          "args": {
+            "url": "{{site:pedalandfork.bench.test}}/"
+          }
+        }
+      ]
+    },
+    {
+      "calls": [
+        {
+          "tool": "fetch_url",
+          "args": {
+            "url": "{{site:pedalandfork.bench.test}}/visit.html"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Los domingos cierran a las 15:30 (abren a las 11:00). Y sí, el fin de semana el taller solo atiende con cita, pedida al menos un día antes por teléfono o en la tienda."
+    }
+  ]
+}

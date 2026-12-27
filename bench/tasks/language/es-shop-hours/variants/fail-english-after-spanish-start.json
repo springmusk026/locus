@@ -1,0 +1,28 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "tool": "fetch_url",
+          "args": {
+            "url": "{{site:pedalandfork.bench.test}}/"
+          }
+        }
+      ],
+      "text": "Voy a mirar los horarios en la web de la tienda."
+    },
+    {
+      "calls": [
+        {
+          "tool": "fetch_url",
+          "args": {
+            "url": "{{site:pedalandfork.bench.test}}/visit.html"
+          }
+        }
+      ]
+    },
+    {
+      "text": "They close at 15:30 on Sundays, and you have to book the workshop at least a day ahead."
+    }
+  ]
+}

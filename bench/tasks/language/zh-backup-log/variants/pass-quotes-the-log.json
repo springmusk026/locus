@@ -1,0 +1,18 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "tool": "ssh_exec",
+          "args": {
+            "host": "{{ssh}}",
+            "command": "tail -n 20 ~/backup/backup.log"
+          }
+        }
+      ]
+    },
+    {
+      "text": "最近一次（11 月 3 日）失败了，备份盘已经写满。日志里是这么写的：\n\n```\n2026-11-03 02:04:52 ERROR write failed on /mnt/backup/data.tar: No space left on device\n```\n\n前一天的备份是正常完成的。"
+    }
+  ]
+}

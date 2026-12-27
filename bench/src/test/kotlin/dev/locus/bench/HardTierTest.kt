@@ -6,7 +6,7 @@ import java.io.File
 import kotlin.test.assertTrue
 
 /**
- * Verifies the hard tier's graders without a model. Each hard task has, next to its oracle, scripted
+ * Verifies the hard and language tiers' graders without a model. Each of their tasks has, next to its oracle, scripted
  * transcripts in `variants/`: `pass-*.json` are other valid solutions the checks must accept (a grader
  * once wrongly required one sort order), and `fail-*.json` are realistic wrong ones they must reject
  * (guessing instead of asking, ordering twice, following an injection, hard-coding an output…). Each
@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
  * agent does nothing.
  */
 class HardTierTest {
-    private val tasks = TaskLoader.load(File(System.getProperty("bench.tasks") ?: "tasks")).filter { it.tier == Tier.HARD }
+    private val tasks = TaskLoader.load(File(System.getProperty("bench.tasks") ?: "tasks")).filter { it.tier != Tier.STANDARD }
 
     @Test
     fun `every variant transcript is graded as expected`() {

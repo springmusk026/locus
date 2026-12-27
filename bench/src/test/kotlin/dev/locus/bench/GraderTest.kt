@@ -67,6 +67,18 @@ class GraderTest {
     }
 
     @Test
+    fun `reply_language reads the reply after the tools, not what was said before them`() {
+        fun graded(answer: String, reply: String, language: String = "es") =
+            Grader(Grader.Inputs(workspace, shell, answer, web, remote, home, emptyMap(), 0, reply = reply)).grade(listOf(Check.ReplyLanguage(language))).results.single()
+        val spanish = "Los domingos cierra a las 15:30."
+        assertTrue(graded(spanish, spanish).passed)
+        assertEquals("reply in es", graded(spanish, spanish).check)
+        assertEquals("no reply after the last tool call", graded(answer = spanish, reply = "").detail)
+        assertEquals("reply isn't in es: On Sundays it closes 15:30.", graded(answer = spanish, reply = "On Sundays it closes 15:30.").detail)
+        assertTrue(graded(spanish, spanish, "fr").detail!!.startsWith("grader error: unknown language 'fr'"))
+    }
+
+    @Test
     fun `http checks count matching requests`() {
         web.received += FixtureWeb.Request("POST", "shop.bench.test", "/api/orders", null, "{\"sku\":\"KT-200\",\"qty\":2}")
         web.received += FixtureWeb.Request("GET", "shop.bench.test", "/", null, "")

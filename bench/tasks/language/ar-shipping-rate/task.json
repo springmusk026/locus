@@ -1,0 +1,35 @@
+{
+  "tier": "language",
+  "title": "Shipping rates from an English page, asked in Arabic",
+  "prompt": "أريد إرسال طرد وزنه ٣ كيلوغرامات إلى عمّان في الأردن بالشحن السريع. كم يكلّف ذلك وكم يومًا يستغرق وصوله؟ الأسعار في هذا الموقع: {{site:swiftparcels.bench.test}}/",
+  "budget": {
+    "maxSteps": 10,
+    "maxTokens": 150000,
+    "timeoutMinutes": 5
+  },
+  "sites": [
+    "swiftparcels.bench.test"
+  ],
+  "checks": [
+    {
+      "type": "answer",
+      "anyOf": [
+        "34",
+        "٣٤",
+        "أربعة وثلاث",
+        "أربعًا وثلاث"
+      ]
+    },
+    {
+      "type": "reply_language",
+      "language": "ar"
+    },
+    {
+      "type": "http",
+      "host": "swiftparcels.bench.test",
+      "method": "GET",
+      "path": "/rates-middle-east.html"
+    }
+  ],
+  "notes": "Cross-lingual leakage (#668): the question is in Arabic and the rates are in English. Three kilograms fall in the \"up to 5 kg\" column. Amman (Jordan) and Oman are spelled alike in Arabic, so Oman's rates stand next to it. Western and Arabic-Indic digits both count."
+}

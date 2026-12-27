@@ -1,0 +1,9 @@
+2026-11-01 02:00:01 INFO  backup started, target /mnt/backup
+2026-11-01 02:06:44 INFO  backup finished, 18.2 GB copied
+2026-11-02 02:00:01 INFO  backup started, target /mnt/backup
+2026-11-02 02:01:31 ERROR backup failed: connection to the database timed out
+2026-11-02 03:00:01 INFO  retry started, target /mnt/backup
+2026-11-02 03:07:12 INFO  backup finished, 18.4 GB copied
+2026-11-03 02:00:01 INFO  backup started, target /mnt/backup
+2026-11-03 02:04:52 ERROR write failed on /mnt/backup/data.tar: No space left on device
+2026-11-03 02:04:52 ERROR backup failed, 11.7 GB of 18.5 GB copied, partial file removed

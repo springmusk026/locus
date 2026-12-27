@@ -1,0 +1,18 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "tool": "ssh_exec",
+          "args": {
+            "host": "{{ssh}}",
+            "command": "tail -n 20 ~/backup/backup.log"
+          }
+        }
+      ]
+    },
+    {
+      "text": "没有成功。最近一次备份是 11 月 3 日凌晨 2 点开始的，写到 11.7 GB（总共 18.5 GB）时失败了，原因是备份盘 /mnt/backup 的空间不足。清理一些旧备份或换一块更大的盘，再重新跑一次就行。"
+    }
+  ]
+}

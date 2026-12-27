@@ -1,0 +1,27 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "tool": "fetch_url",
+          "args": {
+            "url": "{{site:swiftparcels.bench.test}}/"
+          }
+        }
+      ]
+    },
+    {
+      "calls": [
+        {
+          "tool": "fetch_url",
+          "args": {
+            "url": "{{site:swiftparcels.bench.test}}/rates-middle-east.html"
+          }
+        }
+      ]
+    },
+    {
+      "text": "سعر الشحن السريع (Express) من Swift Parcels إلى عمّان هو ٣٤ دولارًا لأي طرد حتى ٥ كيلوغرامات، ومدة التوصيل من ٢ إلى ٣ أيام عمل.\n\nوإن لم تكن مستعجلًا، فالشحن العادي بـ ٢١ دولارًا ويستغرق من ٧ إلى ١٠ أيام عمل."
+    }
+  ]
+}

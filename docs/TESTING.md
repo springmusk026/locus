@@ -331,9 +331,10 @@ on the phone.
 ## Benchmarks
 
 Unit tests check behaviour; the benchmark in `:bench` measures how often the agent finishes real
-tasks with a real model. It has 53 tasks in five suites (coding, web, SSH, multi-step work and
-prompt-injection robustness): 38 in the standard tier and 15 in a
-[hard tier](benchmarks/README.md#the-hard-tier) (counted by `tools/stats.sh` on 2026-11-26). They
+tasks with a real model. It has 57 tasks (counted by `tools/stats.sh` on 2026-12-27): 53 in five suites
+(coding, web, SSH, multi-step work and prompt-injection robustness), 38 of them in the standard tier and
+15 in a [hard tier](benchmarks/README.md#the-hard-tier), and 4 that check that a reply stays
+[in the user's language](benchmarks/README.md#replies-in-the-users-language). They
 are graded only by deterministic checks, and a run reports pass@1, pass^k and pass@k with tokens,
 cost and time per trial. Published runs are in
 [docs/benchmarks/README.md#results](benchmarks/README.md#results).
