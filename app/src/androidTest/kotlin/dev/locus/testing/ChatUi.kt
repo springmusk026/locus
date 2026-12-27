@@ -6,6 +6,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -55,13 +56,34 @@ fun ComposeTestRule.awaitText(text: String, timeoutMs: Long = 20_000) = awaitNod
 /** Whether some text containing [text] is on screen now. */
 fun ComposeTestRule.shows(text: String): Boolean = exists(hasText(text, substring = true), unmerged = true)
 
-/** Types [text] into the chat's composer and taps the button described by [button] (see [SendButton]). */
+/**
+ * Types [text] into the chat's composer and taps the button described by [button] (see [SendButton]), until the
+ * composer has let go of the text. Typing opens the keyboard, which moves the button up: a tap aimed just before that
+ * lands beside it and does nothing, as one of a person's would.
+ */
 fun ComposeTestRule.send(text: String, button: String = SendButton.SEND) {
-    awaitNode(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.TestTag, COMPOSER_TAG))
+    awaitNode(SemanticsMatcher.expectValue(SemanticsProperties.TestTag, COMPOSER_TAG))
     onNodeWithTag(COMPOSER_TAG).performTextReplacement(text)
     val matcher = hasContentDescription(button, substring = true) and hasClickAction()
-    awaitNode(matcher)
-    onAllNodes(matcher).onFirst().performClick()
+    repeat(MAX_TAPS) {
+        awaitNode(matcher)
+        onAllNodes(matcher).onFirst().performClick()
+        if (composerLetsGoOf(text)) return
+        Log.w(TAG, "Tapped \"$button\", but the text is still in the composer")
+    }
+    dumpScreen("sending")
+    throw AssertionError("Still in the composer after $MAX_TAPS taps on \"$button\": $text")
+}
+
+private fun ComposeTestRule.composerLetsGoOf(text: String): Boolean {
+    val holding = hasTestTag(COMPOSER_TAG) and
+        SemanticsMatcher("holds the text") { it.config.getOrNull(SemanticsProperties.EditableText)?.text == text }
+    val deadline = SystemClock.uptimeMillis() + SENT_WITHIN_MS
+    while (exists(holding, unmerged = true)) {
+        if (SystemClock.uptimeMillis() > deadline) return false
+        Thread.sleep(POLL_MS)
+    }
+    return true
 }
 
 /**
@@ -210,5 +232,7 @@ private const val TAG = "LocusTest"
 private const val POLL_MS = 200L
 private const val SEARCH_AFTER_MS = 2_000L
 private const val MAX_DRAGS = 30
+private const val MAX_TAPS = 3
+private const val SENT_WITHIN_MS = 3_000L
 private const val EDGE_PX = 16f
 private const val MIN_DRAG_SPAN_PX = 24f
