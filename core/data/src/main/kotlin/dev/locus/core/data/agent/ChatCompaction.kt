@@ -8,6 +8,7 @@ import dev.locus.core.data.repository.ModelDirectory
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.data.repository.ToolCatalog
 import dev.locus.core.data.repository.UsageLog
+import dev.locus.core.llm.AssistantTurn
 import dev.locus.core.llm.ChatEvent
 import dev.locus.core.llm.ChatModel
 import dev.locus.core.model.ApiFormat
@@ -17,7 +18,6 @@ import dev.locus.core.model.Part
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.Role
-import dev.locus.core.model.TokenUsage
 import dev.locus.core.model.UsageSource
 import dev.locus.core.model.runCatchingCancellable
 import dev.locus.core.ondevice.OnDeviceEngines
@@ -49,8 +49,8 @@ internal class CompactionModels(
     /** [messages] with an MCP server's pictures only when [provider]'s model is known to see images ([picturesFor]). */
     suspend fun sendable(provider: ProviderConfig, messages: List<Message>) = directory.picturesFor(provider, messages)
 
-    suspend fun record(conversationId: String, provider: ProviderConfig, used: TokenUsage?, startedAt: Long) =
-        usage.record(UsageSource.COMPACTION, conversationId, provider.id, provider.model, used, System.currentTimeMillis() - startedAt)
+    suspend fun record(conversationId: String, provider: ProviderConfig, turn: AssistantTurn, startedAt: Long) =
+        usage.record(UsageSource.COMPACTION, conversationId, provider.id, turn.servedModel ?: provider.model, turn.usage, System.currentTimeMillis() - startedAt)
 }
 
 /**
@@ -112,7 +112,7 @@ internal class ChatCompaction(
         val clearing = ColdClearing.policyFor(model.format, current.clearColdToolResults)
         val turn = model.stream(compactionRequest(conversation, models.sendable(provider, history), chatTools.specs, current, clearing = clearing).copy(deferredTools = chatTools.requestDeferred()))
             .filterIsInstance<ChatEvent.Completed>().first().turn
-        models.record(conversationId, provider, turn.usage, startedAt)
+        models.record(conversationId, provider, turn, startedAt)
         Compaction.summaryProblem(turn)?.let { error(it) }
         val summary = turn.text.trim()
         conversations.append(
@@ -149,7 +149,7 @@ internal class ChatCompaction(
         val prompt = Compaction.fromPrompt(HelperPrompts.compaction(current), context, from.start, instructions)
         val request = compactionRequest(conversation, models.sendable(provider, context), chatTools.specs, current, clearing = clearing, prompt = prompt).copy(deferredTools = chatTools.requestDeferred())
         val turn = model.stream(request).filterIsInstance<ChatEvent.Completed>().first().turn
-        models.record(conversationId, provider, turn.usage, startedAt)
+        models.record(conversationId, provider, turn, startedAt)
         Compaction.summaryProblem(turn)?.let { error(it) }
         val summary = turn.text.trim()
         val checkpoint = Compaction.checkpointFrom(summary, context, from.start, models.summaryWindow(provider, current), clearing = clearing)

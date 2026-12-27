@@ -163,7 +163,7 @@ class HelperModel @Inject constructor(
                     .stream(ChatRequest(system = "", messages = listOf(message), tools = emptyList(), cache = false))
                     .filterIsInstance<ChatEvent.Completed>()
                     .first().turn
-                usage.record(source, conversationId, provider.id, provider.model, turn.usage, System.currentTimeMillis() - startedAt)
+                usage.record(source, conversationId, provider.id, turn.servedModel ?: provider.model, turn.usage, System.currentTimeMillis() - startedAt)
                 turn.text.trim()
             }
         }

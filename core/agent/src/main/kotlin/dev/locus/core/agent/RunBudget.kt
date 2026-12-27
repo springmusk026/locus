@@ -14,7 +14,7 @@ data class BudgetMeter(
     val tokens: Long,
     /** The current token allowance (the budget, plus an increment per Continue); null when there's no token limit. */
     val tokenLimit: Long?,
-    /** Estimated cost so far; null when the chat model's prices are unknown. */
+    /** Cost so far; null when the chat model's prices are unknown, unless the provider said what every request was charged. */
     val costUsd: Double?,
     val costLimit: Double?,
     val elapsedMs: Long,
@@ -166,17 +166,18 @@ class RunBudget(
     }
 
     fun meter(): BudgetMeter = synchronized(lock) {
+        val charged = ChargedPart.of(chargedRequests, requests)
         BudgetMeter(
             tokens = tokens,
             tokenLimit = budget.tokens?.let { it + extraTokens },
-            costUsd = cost.takeIf { costKnown },
+            costUsd = cost.takeIf { costKnown || charged == ChargedPart.ALL },
             costLimit = costLimit?.let { it + extraCost },
             elapsedMs = elapsedLocked(),
             timeLimitMs = budget.minutes?.let { it * MINUTE + extraMs },
             costUnavailable = costUnavailable.takeIf { budget.costUsd != null && !costKnown },
             costPartial = costPartial && costKnown,
             costRough = costRough && costKnown,
-            costCharged = ChargedPart.of(chargedRequests, requests),
+            costCharged = charged,
             writesEstimated = writesEstimated,
             estimatedTokens = estimatedTokens,
         )

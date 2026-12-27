@@ -316,7 +316,7 @@ class SubagentsTest {
 
     // ---- Engine ---------------------------------------------------------------------------------
 
-    private class Turn(val text: String = "", val calls: List<Part.ToolCall> = emptyList(), val usage: TokenUsage? = null)
+    private class Turn(val text: String = "", val calls: List<Part.ToolCall> = emptyList(), val usage: TokenUsage? = null, val servedModel: String? = null)
 
     /** Plays [turns] in order; the last one repeats. [gate] holds every request until completed. */
     private class Scripted(private val turns: List<Turn>, private val gate: CompletableDeferred<Unit>? = null) : ChatModel {
@@ -328,7 +328,7 @@ class SubagentsTest {
             gate?.await()
             val t = turns[minOf(requests++, turns.lastIndex)]
             val stop = if (t.calls.isEmpty()) StopReason.END_TURN else StopReason.TOOL_USE
-            emit(ChatEvent.Completed(AssistantTurn(t.text, t.calls, stop, ApiFormat.OPENAI_CHAT, null, usage = t.usage)))
+            emit(ChatEvent.Completed(AssistantTurn(t.text, t.calls, stop, ApiFormat.OPENAI_CHAT, null, usage = t.usage, servedModel = t.servedModel)))
         }
     }
 
@@ -406,6 +406,8 @@ class SubagentsTest {
         override fun profile(type: String) = AgentProfile.BUILT_IN.firstOrNull { it.type == type }
         override fun profiles() = AgentProfile.BUILT_IN
         override suspend fun childCount(parentConversationId: String, type: String) = 0
+        /** What the provider's other models cost, for a reply one of them wrote. */
+        var prices = emptyMap<String, dev.locus.core.model.ModelPrice>()
         /** Saved helper rows, as the app's hidden chats would hold them. */
         val records = mutableMapOf<String, HelperRecord>()
         val chats = mutableMapOf<String, Conversation>()
@@ -428,6 +430,7 @@ class SubagentsTest {
             return PreparedChild(
                 conv, prefix + task,
                 model(), "test-model", tools = registry, userPolicy = { userPolicy }, store = store, forkPrefix = prefix, compaction = compaction, price = price,
+                priceOf = { prices[it] },
             )
         }
 
@@ -600,6 +603,22 @@ class SubagentsTest {
         val expected = haiku.cost(TokenUsage(9_000, 100)) + haiku.cost(TokenUsage(9_200, 60)) + haiku.cost(TokenUsage(3_000, 200, cacheRead = 1_000))
         assertEquals(expected, spend.usd, 1e-12)
         assertEquals("<$0.01", spend.label)
+    }
+
+    @Test
+    fun `a helper's request another model answered costs that model's price`() = runTest {
+        val used = TokenUsage(input = 100_000, output = 10_000)
+        suspend fun spend(asked: String?): dev.locus.core.agent.HelperSpend {
+            val model = Scripted(listOf(Turn("## Result\nThree flights.", usage = used.copy(askedModel = asked), servedModel = "dear-model")))
+            val backend = Backend({ model }, price = dev.locus.core.model.ModelPrice(input = 0.1, output = 0.5))
+            backend.prices = mapOf("dear-model" to dev.locus.core.model.ModelPrice(input = 10.0, output = 100.0))
+            val engine = engine(work(), backend)
+            engine.spawn(ctx, "researcher", task)
+            return engine.states.value.values.single().spend
+        }
+        assertEquals("≈$2.00", spend(asked = "test-model").label)
+        // Not said to be the provider's own switch (a backup elsewhere): its price isn't known here.
+        assertEquals(1, spend(asked = null).unpriced)
     }
 
     @Test

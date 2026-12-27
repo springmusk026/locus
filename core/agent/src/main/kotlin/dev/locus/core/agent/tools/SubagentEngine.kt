@@ -158,6 +158,8 @@ class PreparedChild(
     val spill: dev.locus.core.agent.OutputSpill? = null,
     /** [modelName]'s models.dev price, for the helper's cost; null when it isn't known (or the catalogue is off). */
     val price: dev.locus.core.model.ModelPrice? = null,
+    /** Another model's price at the same provider, for a reply the provider answered with one by itself; null when unknown. */
+    val priceOf: (model: String) -> dev.locus.core.model.ModelPrice? = { null },
     /** Clear old tool results past a cold-cache boundary ([dev.locus.core.agent.ColdClearing]), as the parent chat does. */
     val coldClearing: Boolean = false,
     /**
@@ -373,11 +375,15 @@ class SubagentEngine(
         @Volatile var spend = dev.locus.core.agent.HelperSpend()
 
         /**
-         * Adds a request's [usage] to the cost. A reply from another model than the one it was prepared with
-         * (a backup after a failure) has no price here, so the total becomes a floor.
+         * Adds a request's [usage] to the cost. A model the provider itself answered with is priced as that model; a
+         * backup after a failure may be another provider's and has no price here, so the total becomes a floor.
          */
         fun spent(usage: dev.locus.core.model.TokenUsage, model: String?) {
-            spend = spend.plus(dev.locus.core.model.RequestCost.of(usage, model) { m -> prepared.price.takeIf { m == null || m == prepared.modelName } })
+            val switched = usage.askedModel == prepared.modelName.trim()
+            val cost = dev.locus.core.model.RequestCost.of(usage, model) { m ->
+                if (m == null || m == prepared.modelName) prepared.price else if (switched) prepared.priceOf(m) else null
+            }
+            spend = spend.plus(cost)
         }
 
         /** The user's steering notes, waiting for the next step boundary; guarded by itself. */
