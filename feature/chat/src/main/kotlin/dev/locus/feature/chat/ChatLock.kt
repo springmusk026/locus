@@ -16,6 +16,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
+import dev.locus.core.model.runCatchingCancellable
 import dev.locus.core.ui.rememberUnlock
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -27,7 +28,7 @@ class ChatLockViewModel @Inject constructor(
     private val conversations: dev.locus.core.data.repository.ConversationRepository,
     private val notices: dev.locus.core.data.attention.ChatNotices,
     private val tasks: dev.locus.core.data.tasks.TaskRepository,
-    private val needsYou: dev.locus.core.data.needsyou.NeedsYou,
+    private val needsYou: dev.locus.core.data.needsyou.NeedsYouNotifier,
 ) : ViewModel() {
     val status = appLock.status
 
@@ -35,15 +36,14 @@ class ChatLockViewModel @Inject constructor(
     fun setLocked(conversationId: String, locked: Boolean) {
         viewModelScope.launch {
             appLock.setChatLocked(conversationId, locked)
-            // Needs you's summary may describe a proposal of the chat.
-            needsYou.lockChanged()
             if (locked) {
                 // Its last run's notice shows its words.
                 notices.clearFinished(conversationId)
-                // So do its tasks' results.
+                // So do the results of its tasks.
                 tasks.hideResults(conversationId)
                 conversations.detachRun(conversationId)
             }
+            runCatchingCancellable { needsYou.refresh() }
         }
     }
 }

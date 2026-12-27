@@ -122,15 +122,12 @@ class NeedsYou internal constructor(
     /** "Mark all read". */
     suspend fun markAllRead() = tasks.markAllSeen()
 
-    /** A chat was locked or unlocked: the notification that is up describes its proposals no longer, or again. */
-    suspend fun lockChanged() = refresh()
-
     private suspend fun refresh() {
         runCatching { notifier?.refresh() }
     }
 
     companion object {
-        /** For tests: no notifications unless given a [notifier], a fake clock, and no ticking (virtual time would spin through it). */
+        /** For tests: no notifications, a fake clock, and no ticking (virtual time would spin through it). */
         fun forTest(
             runner: AgentRunner,
             proposals: ProposalRepository,
@@ -140,7 +137,6 @@ class NeedsYou internal constructor(
             appLock: AppLock,
             clock: () -> Long,
             tickMs: Long? = null,
-            notifier: NeedsYouNotifier? = null,
-        ) = NeedsYou(runner, proposals, tasks, conversations, receipts, appLock, notifier, clock, tickMs)
+        ) = NeedsYou(runner, proposals, tasks, conversations, receipts, appLock, null, clock, tickMs)
     }
 }

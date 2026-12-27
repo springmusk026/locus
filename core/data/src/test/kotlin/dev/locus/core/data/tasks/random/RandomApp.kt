@@ -39,7 +39,7 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
 
 /** One process of the app: [process]'s graph with what the tasks, Needs you, the lock and the notifications add to it, wired as Hilt does. */
-internal class RandomApp(val process: TestProcess, private val context: Context, clock: () -> Long) {
+internal class RandomApp(val process: TestProcess, private val context: Context, private val clock: () -> Long) {
     val graph = process.graph
     private val noBackup = graph.context.noBackupFilesDir
     private val scope = process.scope
@@ -101,17 +101,18 @@ internal class RandomApp(val process: TestProcess, private val context: Context,
         testWorker(context, workDataOf(TaskWorker.KEY_TASK_ID to taskId), listOfNotNull(TaskWorker.TAG_RUN_NOW.takeIf { runNow }), workId, attempt) { c, params ->
             TaskWorker(
                 c, params, scheduled, tasks, FixedDeviceConditions(), graph.settingsRepository, lock, notifier, graph.proposals, WakeLockBudget(MemoryLedger()),
-            )
+            ).also { it.clock = clock }
         }
 
     /** What the chat's lock button does (`ChatLockViewModel.setLocked`). */
     suspend fun setLocked(chat: String, locked: Boolean) {
         lock.setChatLocked(chat, locked)
-        needsYou.lockChanged()
-        if (!locked) return
-        notices.clearFinished(chat)
-        tasks.hideResults(chat)
-        graph.conversations.detachRun(chat)
+        if (locked) {
+            notices.clearFinished(chat)
+            tasks.hideResults(chat)
+            graph.conversations.detachRun(chat)
+        }
+        notifier.refresh()
     }
 
     /** Names the file a call writes, so a notification that shows too much is noticed. */
