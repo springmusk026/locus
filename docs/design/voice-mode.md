@@ -308,6 +308,17 @@ Plan: a `RealtimeVoice` adapter per provider behind the same `VoiceSession` shap
 
 Plan (roadmap "On-device speech"): swap `SystemEars` for sherpa-onnx streaming ASR with Silero VAD, which also gives true echo-aware barge-in from a local VAD instead of recognizer partials. Swap `SystemMouth` for a local TTS model (Kokoro or Piper). The loop, approvals and tests don't change. Models are downloads of tens to hundreds of MB, handled like on-device LLMs (Wi-Fi only by default, `ModelDownloadWorker`).
 
+### Cloud listening (#897, step 2; not built)
+
+Read 2026-12-27; nothing was called. Don't build it against OpenAI's older transcription models. Its [deprecations](https://developers.openai.com/api/docs/deprecations) shut down `whisper-1`, `gpt-4o-transcribe`, `gpt-4o-mini-transcribe` and `gpt-4o-transcribe-diarize` on **2027-02-26** (announced 2026-08-26), and name `gpt-transcribe` or `gpt-live-transcribe` instead. `/v1/audio/translations` goes the same day.
+
+- **Files**: the address stays. The [speech-to-text guide](https://developers.openai.com/api/docs/guides/speech-to-text) sends the file to `/v1/audio/transcriptions` with `gpt-transcribe`, at most 25 MB, as flac, mp3, mp4, mpeg, mpga, m4a, ogg, wav or webm.
+- **Fields**: `languages` (a list) replaces `language` ("Don't send both fields"). `prompt` is context about the recording and `keywords` the words to expect.
+- **Live audio**: `gpt-live-transcribe`, in a realtime session ([transcription guide](https://developers.openai.com/api/docs/guides/transcription)).
+- **Not the same**: "changing only the model ID doesn't preserve every capability". That guide lists word timestamps, `srt` and `vtt` output and speaker labels only under the older models. Voice mode needs none of them.
+
+Other servers in OpenAI's format may keep the older models and the single `language`. Check what they take before choosing the fields.
+
 ### Also later
 
 - Hands-free with the screen off: a `microphone` foreground service started from the visible voice screen, or the assistant role's `VoiceInteractionService` exemption. It comes with "Default assistant" (product P5).
