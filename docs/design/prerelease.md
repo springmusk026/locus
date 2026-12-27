@@ -114,6 +114,12 @@ These were planned as checks of their own. Their issues are closed, and their te
 
 `tools/smoothness/check_recording.py` is not run by any CI check: it needs a recording from a real phone. A person runs it for `person-streaming`. Its own tests run in `tools-tests`.
 
+## The release build on an emulator
+
+`update-lane` builds this commit's x86_64 release APK with R8 and drives it from outside ([TESTING.md](../TESTING.md#update-test)). `tools/release_apks.sh` signs it, and the last release's APK, with a key made for the run, never the release key. The last release is `--previous`; without it, the script's own `FROM_TAG`. The screens it saves are text (uiautomator's XML), uploaded only when a check fails.
+
+`.github/workflows/update-test.yml` runs it through the same `tools/prerelease.py run`, so it is tried every week and not only on release day.
+
 ## What isn't covered yet
 
-The "No check yet" section of every report lists them: the update lane, the release build opening its screens, random actions, and Linux isolation and Doze on a phone.
+The "No check yet" section of every report lists them: the release build opening its screens, random actions, and Linux isolation and Doze on a phone.

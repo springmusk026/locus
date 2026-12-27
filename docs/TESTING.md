@@ -11,6 +11,7 @@ Three suites, plus a build check:
   [Benchmarks](#benchmarks).
 - **The R8 kept-names check**: a release build fails when a class found by name at run time was
   renamed or removed by R8. See [Release builds and R8](#release-builds-and-r8).
+- **An [update from the last release](#update-test)**, with release builds on an emulator, weekly and before a release.
 
 A run that finds no tests can still end green, so each test job then compares the reports with the
 source: `python3 tools/check_tests_ran.py unit` (or `screenshots`, or `device`) counts every class's
@@ -521,26 +522,33 @@ It needs version 22.0 or newer installed first. Sources read 2026-12-25.
 
 ## Update test
 
-`.github/workflows/update-test.yml` checks that updating Locus keeps people's data. On an API 35 x86_64
-emulator it installs the last published release (`FROM_TAG`), sets it up through its own screens, installs
-this tree's release build (with R8) over it, and looks again:
+Checks that updating Locus keeps people's data. On an API 35 x86_64 emulator it installs the last published
+release, sets it up through its own screens, installs this tree's release build (with R8) over it, and looks
+again:
 
 - the chat and its reply are there, and a new message carries the earlier ones;
 - the model still works, with the saved key (the script's own model server sees the same one);
+- the memory note is in Library and the file in Workspace, each with its text (the agent made both in the old
+  version, through tool calls from the script's model);
 - the scheduled task is there and on, and the theme is the one picked;
+- the backup made by hand in the old version, with workspace files, opens in the new one with its password: every
+  part is decrypted and checked, and Locus names the version that made it. It isn't restored;
 - Locus didn't crash or freeze (Android's crash and ANR logs).
 
-It runs weekly, on demand (Actions → Update test → Run workflow), and on PRs that change
-`core/database/schemas` or the test itself. After a release, move `FROM_TAG` on.
+It's the pre-release check `update-lane` ([design/prerelease.md](design/prerelease.md)).
+`.github/workflows/update-test.yml` runs the same command weekly, on demand (Actions → Update test → Run workflow),
+and on PRs that change `core/database/schemas` or the test itself. After a release, move `FROM_TAG` in
+`tools/release_apks.sh` on; the pre-release checks take the release from `--previous`.
 
-`tools/update_test.py` drives the app from outside with `uiautomator dump` and `input`, because a release
-build can't be instrumented by the debug test APK. It finds things by their English labels, so a renamed
-label on setup, home, Tasks or Appearance needs a change there. It accepts only an `emulator-NNNN` serial:
-it removes Locus first. `--lose-data` clears the app after the update, and the run must then fail (at home, the first check).
+`tools/update_test.py` drives the app from outside with `uiautomator dump` and `input` (`tools/app_driver.py`),
+because a release build can't be instrumented by the debug test APK. It finds things by their English labels, in
+the old version and the new one, so a renamed label on a screen it uses needs a change there. It accepts only an
+`emulator-NNNN` serial, and asks the device itself too: it removes Locus first. To see it
+fail, tick `must_fail`: it then clears the app's data after the update (`--lose-data` does the same).
 
-Both APKs are signed with a key made for the run, since Android only updates an app when the signatures
-match. So the real release signature isn't tested, nor the in-app updater, arm64, or what the script
-doesn't create: files, memory, connectors, an installed Linux, backups.
+`tools/release_apks.sh` signs both APKs with a key made for the run, since Android only updates an app when the
+signatures match. So the real release signature isn't tested, nor the in-app updater, arm64, or what the script
+doesn't create: connectors, SSH machines, projects, an installed Linux (a large download).
 
 ## Known gaps
 

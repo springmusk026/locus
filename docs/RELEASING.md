@@ -115,6 +115,7 @@ It doesn't show that the app runs on such a device: code can still assume 4 KB p
    - don't rename the release assets;
    - don't re-upload or rebuild an APK after the tag;
    - build the published APK from a clean checkout of the tag (the workflow does).
+9. **Move the update test on:** set `FROM_TAG` in `tools/release_apks.sh` to the new tag ([TESTING.md](TESTING.md#update-test)).
 
 ## What the workflow enforces
 

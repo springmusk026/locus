@@ -137,6 +137,21 @@
       "timeout_minutes": 70
     },
     {
+      "id": "update-lane",
+      "title": "Update from the last release with data in it",
+      "where": "ci",
+      "protects": "Updating the last published release to this build keeps the chat, the saved key, a memory note, a file, a scheduled task and the theme, and opens the old version's backup.",
+      "run": [
+        ["tools/release_apks.sh", "build/update-test/apks", "--with-old"],
+        ["timeout", "-k", "30s", "15m", "python3", "-u", "tools/update_test.py", "--serial", "emulator-5554", "--old", "build/update-test/apks/old.apk", "--new", "build/update-test/apks/new.apk"]
+      ],
+      "count": {"output": "(?m)^The update kept everything: (\\d+) things checked\\.$"},
+      "min_tests": 8,
+      "apks": ["build/update-test/apks/old.apk", "build/update-test/apks/new.apk"],
+      "needs": ["java", "ndk", "emulator"],
+      "timeout_minutes": 50
+    },
+    {
       "id": "phone-suite",
       "title": "Device suite in Locus Check on a real phone",
       "where": "phone",
@@ -197,7 +212,6 @@
     }
   ],
   "planned": [
-    {"id": "update-lane", "title": "Update from the last release with data in it", "issue": 862},
     {"id": "release-opens-every-screen", "title": "The release build opens every screen", "issue": 862},
     {"id": "random-actions", "title": "Random action sequences against the rules", "issue": 877},
     {"id": "linux-isolation-phone", "title": "Linux isolation on a phone", "issue": 862},
