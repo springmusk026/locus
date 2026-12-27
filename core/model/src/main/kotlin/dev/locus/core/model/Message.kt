@@ -619,6 +619,8 @@ data class TokenUsage(
     val askedModel: String? = null,
     /** The service tier the reply says it ran on (`flex`, `priority`) when that isn't the one list prices are for; else null. */
     val serviceTier: String? = null,
+    /** What the provider says it charged for this request, in US dollars (OpenRouter); null when it doesn't say, or not all of it. */
+    val chargedUsd: Double? = null,
 ) {
     val context: Int get() = input + output
 

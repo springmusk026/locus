@@ -151,6 +151,15 @@ class ReceiptItemsTest {
     }
 
     @Test
+    fun `a receipt's cost says what was charged and what is rough`() {
+        fun line(cost: dev.locus.core.model.ReceiptCost) = receiptExportText(testResources, receipts.first().copy(cost = cost)).lines().single { it.startsWith("- Cost: ") }.removePrefix("- Cost: ")
+        val cost = dev.locus.core.model.ReceiptCost(0.042, partial = false)
+        assertEquals("$0.04 · charged by OpenRouter", line(cost.copy(charged = dev.locus.core.model.ChargedPart.ALL)))
+        assertEquals("≈$0.04 · estimate from models.dev prices · includes what OpenRouter charged", line(cost.copy(charged = dev.locus.core.model.ChargedPart.SOME)))
+        assertEquals("≈$0.04 · estimate from models.dev prices · rough, because a request ran on another service tier or on a model without a listed price", line(cost.copy(rough = true)))
+    }
+
+    @Test
     fun `an exported receipt says when its cost rests on estimated Gemini cache writes`() {
         val cost = dev.locus.core.model.ReceiptCost(0.042, partial = false)
         val note = "Gemini cache writes estimated from the prompt size"

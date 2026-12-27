@@ -37,6 +37,14 @@ class SentCostTest {
     }
 
     @Test
+    fun `what OpenRouter charged is the cost, with prices off or missing too`() {
+        val charged = usage.copy(chargedUsd = 0.05)
+        for ((settings, index) in listOf(on to catalog, on to null, on.copy(modelCatalog = false) to null)) {
+            assertEquals(Cost.Known(0.05, charged = true), sentCost(settings, index, openRouter, routed, charged))
+        }
+    }
+
+    @Test
     fun `without a price it says why`() {
         assertEquals(Cost.PricesOff, sentCost(on.copy(modelCatalog = false), catalog, openRouter, routed, usage))
         assertEquals(Cost.NotLoaded, sentCost(on, null, openRouter, routed, usage))

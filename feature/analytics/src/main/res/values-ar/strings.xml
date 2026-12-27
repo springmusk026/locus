@@ -54,6 +54,8 @@
     <string name="analytics_cost_try_again">إعادة المحاولة</string>
     <string name="analytics_cost_chart_day">الإنفاق التقديري في اليوم، %1$s في هذه الفترة</string>
     <string name="analytics_cost_chart_week">الإنفاق التقديري في الأسبوع، %1$s في هذه الفترة</string>
+    <string name="analytics_cost_chart_day_charged">الإنفاق في اليوم، %1$s في هذه الفترة</string>
+    <string name="analytics_cost_chart_week_charged">الإنفاق في الأسبوع، %1$s في هذه الفترة</string>
     <plurals name="analytics_cost_row_unpriced">
         <item quantity="zero">%1$d من %2$d بلا سعر</item>
         <item quantity="one">%1$d من %2$d بلا سعر</item>
@@ -187,6 +189,8 @@
     <string name="analytics_cost_note_priced">من الأسعار المعلنة على models.dev؛ قد تختلف فاتورة مزوّدك.</string>
     <string name="analytics_cost_note_gemini_writes">تُسعَّر عمليات الكتابة في ذاكرة Gemini المؤقتة وفق تقدير Locus لها، المحسوب من حجم الموجّه، لأن Google لا تبلّغ عنها.</string>
     <string name="analytics_cost_note_rough">جزء من الإنفاق تقريبي: استخدمت طلبات فئة خدمة أخرى أو نموذجًا بلا سعر معلن.</string>
+    <string name="analytics_cost_note_charged">هذا ما أبلغ OpenRouter أنه حصّله.</string>
+    <string name="analytics_cost_note_part_charged">عندما يبلّغ OpenRouter عمّا حصّله، يُحتسب ذلك المبلغ بدلًا من التقدير.</string>
     <string name="analytics_locked_chat">محادثة مقفلة</string>
     <string name="analytics_section_agents">وكلاء البرمجة</string>
     <string name="analytics_agents_note">ما ذكره وكلاء البرمجة عن تكلفة جولاتهم، ضمن اشتراكاتهم الخاصة. غير محسوب ضمن إنفاق Locus.</string>

@@ -582,7 +582,7 @@ class OpenAiChatModel(
         }
 
         /** The last usage chunk's counts. Gemini's compatible endpoint reports no cache writes; Gemini 4's are estimated there (GeminiCacheWrites). */
-        private fun billed(): dev.locus.core.model.TokenUsage? = usage?.let { u -> billing.mark(cacheWrites.forCompatible(tokenUsage(u), u, config.baseUrl, config.model, sentAt)) }
+        private fun billed(): dev.locus.core.model.TokenUsage? = usage?.let { u -> billing.mark(cacheWrites.forCompatible(tokenUsage(u), u, config.baseUrl, config.model, sentAt), u) }
 
         /**
          * The request's bill when it fails after a usage chunk came ([reportingBill], #858): an error chunk with or after

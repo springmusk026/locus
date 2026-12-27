@@ -99,6 +99,33 @@ class ReplyBillingTest {
         assertNull(turn.usage!!.askedModel)
     }
 
+    /** What a reply with [usage] fields added to its usage says was charged, from the provider at [url]. */
+    private suspend fun charged(url: String, usage: String, format: ApiFormat = ApiFormat.OPENAI_CHAT): Double? {
+        val asked = "openai/gpt-5.5"
+        val body = if (format == ApiFormat.OPENAI_CHAT) chat(asked, null).replace(""""total_tokens":110""", """"total_tokens":110,$usage""")
+        else responses(asked, null).replace(""""output_tokens":10""", """"output_tokens":10,$usage""")
+        return Wire(asked, format, url) { _, _ -> body }.turn(asked).usage!!.chargedUsd
+    }
+
+    @Test
+    fun `OpenRouter's charge is read in both formats`() = runTest {
+        for (format in listOf(ApiFormat.OPENAI_CHAT, ApiFormat.OPENAI_RESPONSES)) {
+            assertEquals(0.0123, charged("https://openrouter.ai/api/v1", """"cost":0.0123,"is_byok":false""", format), "$format")
+            assertEquals(0.0, charged("https://openrouter.ai/api/v1", """"cost":0""", format), "$format: a free model")
+            assertEquals(0.5, charged("https://eu.openrouter.ai/api/v1", """"cost":0.5""", format), "$format: its own subdomain")
+        }
+    }
+
+    @Test
+    fun `a cost from another host, with the user's own key, or that isn't an amount isn't a charge`() = runTest {
+        for (url in listOf("https://gateway.example.com/v1", "https://openrouter.ai.example.com/v1", "https://notopenrouter.ai/v1", "http://openrouter.ai/api/v1")) {
+            assertNull(charged(url, """"cost":0.0123"""), url)
+        }
+        for (usage in listOf(""""cost":0.0006,"is_byok":true""", """"cost":null""", """"cost":-1""", """"cost":"free"""", """"cost_details":{}""")) {
+            assertNull(charged("https://openrouter.ai/api/v1", usage), usage)
+        }
+    }
+
     @Test
     fun `a failed request's bill names the model too`() = runTest {
         val config = ProviderConfig("p", "P", ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", "gpt-5.5")

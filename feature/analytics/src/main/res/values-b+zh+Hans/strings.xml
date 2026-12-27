@@ -45,6 +45,8 @@
     <string name="analytics_cost_try_again">重试</string>
     <string name="analytics_cost_chart_day">每日预估花费，此时间段共 %1$s</string>
     <string name="analytics_cost_chart_week">每周预估花费，此时间段共 %1$s</string>
+    <string name="analytics_cost_chart_day_charged">每日花费，此时间段共 %1$s</string>
+    <string name="analytics_cost_chart_week_charged">每周花费，此时间段共 %1$s</string>
     <plurals name="analytics_cost_row_unpriced">
         <item quantity="other">%2$d 项中 %1$d 项无价格</item>
     </plurals>
@@ -117,6 +119,8 @@
     <string name="analytics_cost_note_priced">基于 models.dev 的标价；你的提供商账单可能有所不同。</string>
     <string name="analytics_cost_note_gemini_writes">Gemini 缓存写入的费用按 Locus 根据提示词大小做出的估算计算，因为 Google 不报告这些写入。</string>
     <string name="analytics_cost_note_rough">部分花费仅为粗略值：有请求使用了其他服务等级，或使用了没有标价的模型。</string>
+    <string name="analytics_cost_note_charged">这是 OpenRouter 报告的收取金额。</string>
+    <string name="analytics_cost_note_part_charged">如果 OpenRouter 报告了收取金额，则计入该金额，而不是估算值。</string>
     <string name="analytics_locked_chat">已锁定的对话</string>
     <string name="analytics_section_agents">编程智能体</string>
     <string name="analytics_agents_note">编程智能体报告的每轮费用，按它们自己的套餐计算。不计入 Locus 的花费。</string>

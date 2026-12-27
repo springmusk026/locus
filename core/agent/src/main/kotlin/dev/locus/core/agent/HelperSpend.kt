@@ -1,5 +1,6 @@
 package dev.locus.core.agent
 
+import dev.locus.core.model.ChargedPart
 import dev.locus.core.model.ModelPrice
 import dev.locus.core.model.RequestCost
 import dev.locus.core.model.TokenUsage
@@ -25,9 +26,9 @@ data class HelperSpend(val usd: Double = 0.0, val priced: Int = 0, val unpriced:
     val label: String? get() = if (priced == 0) null else costLabel(usd, partial = unpriced > 0)
 
     companion object {
-        /** "≈$0.04", "<$0.01", "≈$1.20+" (a floor): how receipts and helper sheets write an estimate. */
-        fun costLabel(usd: Double, partial: Boolean): String {
-            val amount = if (usd > 0 && usd < 0.01) "<$0.01" else "≈" + RunBudget.usd(usd)
+        /** "≈$0.04", "<$0.01", "≈$1.20+" (a floor): how receipts and helper sheets write an estimate; "$0.04" for a [charged] sum. */
+        fun costLabel(usd: Double, partial: Boolean, charged: ChargedPart = ChargedPart.NONE): String {
+            val amount = if (charged == ChargedPart.ALL || usd > 0 && usd < 0.01) RunBudget.usd(usd) else "≈" + RunBudget.usd(usd)
             return amount + if (partial) "+" else ""
         }
     }

@@ -529,6 +529,23 @@ class TranscriptScreenshots : ScreenshotTest() {
         ReceiptSheet(r, ReceiptActions(), onDismiss = {})
     }
 
+    /** The Cost row of a task OpenRouter charged for in part, the rest on a tier without a known price; in Arabic too. */
+    @Test
+    fun receiptCostSources() = snap("sheet-receipt-cost-sources", heightDp = 1000) { CostSources(dev.locus.core.model.ChargedPart.SOME, rough = true) }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+ar")
+    fun receiptCostSourcesArabic() = snap("sheet-receipt-cost-sources-ar", heightDp = 1000) { CostSources(dev.locus.core.model.ChargedPart.SOME, rough = true) }
+
+    @Test
+    fun receiptCostCharged() = snap("sheet-receipt-cost-charged", heightDp = 1000) { CostSources(dev.locus.core.model.ChargedPart.ALL, rough = false) }
+
+    @androidx.compose.runtime.Composable
+    private fun CostSources(charged: dev.locus.core.model.ChargedPart, rough: Boolean) {
+        val cost = dev.locus.core.model.ReceiptCost(0.42, partial = false, rough = rough, charged = charged)
+        ReceiptSheet(receipt(TaskOutcome.DONE, null, 252).copy(cost = cost, tokens = dev.locus.core.model.ReceiptTokens(84_000, 5_200, 61_000, requests = 4)), ReceiptActions(), onDismiss = {})
+    }
+
     @Test
     fun receiptFailed() = snap("sheet-receipt-failed", heightDp = 900) {
         // Its last request broke off before the provider reported it: the Tokens row says what Locus estimated.

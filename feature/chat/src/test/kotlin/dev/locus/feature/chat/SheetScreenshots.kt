@@ -133,6 +133,22 @@ class SheetScreenshots : ScreenshotTest() {
         )
     }
 
+    /** Part of the cost is what OpenRouter charged, and part ran on another service tier; then all of it was charged. */
+    @Test
+    fun budgetCostSources() = snap("sheet-budget-cost-sources", heightDp = 1250) { BudgetCost(dev.locus.core.model.ChargedPart.SOME, rough = true) }
+
+    @Test
+    fun budgetCostCharged() = snap("sheet-budget-cost-charged", heightDp = 1250) { BudgetCost(dev.locus.core.model.ChargedPart.ALL, rough = false) }
+
+    @androidx.compose.runtime.Composable
+    private fun BudgetCost(charged: dev.locus.core.model.ChargedPart, rough: Boolean) {
+        val own = TaskBudget(costUsd = 1.5)
+        BudgetSheet(
+            Fx.controls.copy(defaultBudget = TaskBudget(tokens = 500_000), disabledTools = TaskBudget.withOverride(emptySet(), own)), onSet = {}, onDismiss = {},
+            meter = BudgetMeter(tokens = 182_000, tokenLimit = null, costUsd = 0.84, costLimit = 1.5, elapsedMs = 252_000, timeLimitMs = null, costRough = rough, costCharged = charged),
+        )
+    }
+
     /** Part of the task's tokens is Locus's estimate: a provider sent replies without usage (#858). */
     @Test
     fun budgetEstimatedTokens() = snap("sheet-budget-estimated-tokens", heightDp = 1150) {
@@ -402,6 +418,11 @@ class SheetScreenshots : ScreenshotTest() {
     @Test
     fun sentCost() = snap("sheet-what-was-sent-cost", heightDp = 1400) {
         WhatWasSentSheet(SentState.Ready(routedView.copy(cost = SentView.Cost.Known(0.087))), onDismiss = {})
+    }
+
+    @Test
+    fun sentCostCharged() = snap("sheet-what-was-sent-cost-charged", heightDp = 1400) {
+        WhatWasSentSheet(SentState.Ready(routedView.copy(cost = SentView.Cost.Known(0.087, charged = true))), onDismiss = {})
     }
 
     @Test

@@ -114,7 +114,7 @@ internal class GeminiStream(
      */
     fun bill(): ChatEvent.UsageSoFar? = usage?.let { ChatEvent.UsageSoFar(usageOf(it), final = true, servedModel = billing.servedModel, partial = !finished) }
 
-    private fun usageOf(u: JsonObject) = billing.mark(withWrites(GeminiErrors.usage(u)))
+    private fun usageOf(u: JsonObject) = billing.mark(withWrites(GeminiErrors.usage(u)), u)
 
     fun finish(): AssistantTurn {
         val built = parts.map { it.build() }

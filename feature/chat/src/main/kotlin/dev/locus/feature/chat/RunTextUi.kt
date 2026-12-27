@@ -18,7 +18,9 @@ import dev.locus.core.data.agent.RunState
 import dev.locus.core.llm.ChatGptErrors
 import dev.locus.core.llm.LlmErrorText
 import dev.locus.core.model.BackupLimit
+import dev.locus.core.model.ChargedPart
 import dev.locus.core.model.ModelNames
+import dev.locus.core.model.ReceiptCost
 import dev.locus.core.model.ReceiptModel
 import dev.locus.core.model.TaskOutcome
 import dev.locus.core.model.TaskReceipt
@@ -368,9 +370,19 @@ internal fun budgetLimits(resources: Resources, m: BudgetMeter): String? = listO
 /** What the task used ([dev.locus.core.agent.BudgetText.used]) in the user's language; "about 201k tokens · …" when estimated. */
 internal fun budgetUsed(resources: Resources, m: BudgetMeter): String = listOfNotNull(
     about(resources, m, resources.getString(R.string.chat_budget_tokens_count, RunBudget.compactTokens(m.tokens))),
-    m.costUsd?.let { resources.getString(if (m.costPartial) R.string.chat_budget_about_or_more else R.string.chat_budget_about, usdText(resources, it)) },
+    m.costUsd?.let {
+        if (m.costCharged == ChargedPart.ALL) usdText(resources, it)
+        else resources.getString(if (m.costPartial) R.string.chat_budget_about_or_more else R.string.chat_budget_about, usdText(resources, it))
+    },
     durationInWords(resources, m.elapsedMs),
 ).joinToString(" · ")
+
+/** That the cost, or part of it, is what OpenRouter charged, for the budget sheet; null when all of it is estimated. */
+internal fun budgetChargedNote(resources: Resources, m: BudgetMeter): String? = when {
+    m.costUsd == null || m.costCharged == ChargedPart.NONE -> null
+    m.costCharged == ChargedPart.ALL -> resources.getString(R.string.chat_budget_cost_charged)
+    else -> resources.getString(R.string.chat_budget_cost_part_charged)
+}
 
 /** "About 12k of these tokens are Locus's estimate, …", for the budget sheet; null when every figure was reported. */
 internal fun budgetEstimatedNote(resources: Resources, m: BudgetMeter): String? =
@@ -407,11 +419,15 @@ internal fun receiptOutcomeLine(resources: Resources, r: TaskReceipt): String {
     return if (detail.isNullOrEmpty()) receiptOutcomeLabel(resources, r) else resources.getString(R.string.chat_receipt_outcome_failed, receiptOutcomeLabel(resources, r), detail)
 }
 
+/** [cost]'s amount: "≈$0.04" for an estimate, "$0.04" for what was charged. */
+internal fun costAmount(resources: Resources, cost: ReceiptCost): String =
+    if (cost.charged == ChargedPart.ALL) usdText(resources, cost.usd) else usdEstimate(resources, cost.usd, cost.partial)
+
 /** "≈$0.04", or "cost unknown" ([TaskReceipts.costLabel]); null with no requests. */
 internal fun receiptCost(resources: Resources, r: TaskReceipt): String? {
     if (r.tokens.requests == 0) return null
     val c = r.cost ?: return resources.getString(R.string.chat_receipt_cost_unknown_short)
-    return usdEstimate(resources, c.usd, c.partial)
+    return costAmount(resources, c)
 }
 
 /** "tests passed", "build failed" ([TaskReceipts.checksLabel]); null when nothing was checked. */
@@ -454,13 +470,13 @@ internal fun receiptChecksDetail(resources: Resources, r: TaskReceipt): String =
  */
 internal fun receiptPlan(resources: Resources, r: TaskReceipt): String? {
     val plan = r.plan ?: return null
-    val cost = if (plan.requests == 0) null else plan.cost?.let { usdEstimate(resources, it.usd, it.partial) } ?: resources.getString(R.string.chat_receipt_cost_unknown_short)
+    val cost = if (plan.requests == 0) null else plan.cost?.let { costAmount(resources, it) } ?: resources.getString(R.string.chat_receipt_cost_unknown_short)
     return listOfNotNull(cost, plan.models.takeIf { it.isNotEmpty() }?.joinToString(" · ") { ModelNames.short(it) }).joinToString(" · ").ifEmpty { null }
 }
 
 /** Planning and running together, "≈$0.25" ([TaskReceipts.withPlanCost]); null without a plan or any known price. */
 internal fun receiptPlanTotal(resources: Resources, r: TaskReceipt): String? =
-    dev.locus.core.agent.TaskReceipts.withPlanCost(r)?.let { usdEstimate(resources, it.usd, it.partial) }
+    dev.locus.core.agent.TaskReceipts.withPlanCost(r)?.let { costAmount(resources, it) }
 
 /** Each model once, with its role ([TaskReceipts.modelsLabel]). */
 internal fun receiptModels(resources: Resources, r: TaskReceipt): String? = r.models.takeIf { it.isNotEmpty() }?.joinToString(" · ") { m ->
@@ -486,7 +502,7 @@ internal fun receiptTokens(resources: Resources, r: TaskReceipt): String = listO
 internal fun receiptHelpers(resources: Resources, r: TaskReceipt, separator: String = "; "): String? {
     if (r.helperRuns.isEmpty()) return r.helpers.takeIf { it.isNotEmpty() }?.joinToString(", ")
     return r.helperRuns.joinToString(separator) { h ->
-        val cost = h.cost?.let { usdEstimate(resources, it.usd, it.partial) }
+        val cost = h.cost?.let { costAmount(resources, it) }
         val model = h.model?.let { ModelNames.short(it) }
         when {
             cost != null && model != null -> resources.getString(R.string.chat_receipt_helper_cost_model, h.label, cost, model)

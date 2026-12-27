@@ -104,6 +104,8 @@ internal fun sentCost(settings: AppSettings, catalog: ModelCatalogIndex?, asked:
     val lookup = priceLookup(settings, catalog)
     val cost = RequestCost.of(usage, model) { lookup(reply?.providerId ?: asked.id, it) }
     return when {
+        // A charge needs no price list.
+        cost?.charged == true -> SentView.Cost.Known(cost.usd, charged = true)
         !settings.modelCatalog -> SentView.Cost.PricesOff
         catalog == null -> SentView.Cost.NotLoaded
         cost == null -> SentView.Cost.NoPrice(model)

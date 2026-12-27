@@ -41,7 +41,6 @@ import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.compactCount
-import dev.locus.core.designsystem.usdEstimate
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Sizes
@@ -50,6 +49,7 @@ import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.color
 import dev.locus.core.model.ApprovalDecision
+import dev.locus.core.model.ChargedPart
 import dev.locus.core.model.ReceiptApprovals
 import dev.locus.core.model.TaskActivityFilter
 import dev.locus.core.model.TaskOutcome
@@ -105,13 +105,16 @@ internal fun receiptOutcomeText(resources: Resources, r: TaskReceipt): String {
 
 /** [amount] with where [cost] comes from, and that it's rough when some requests ran at other rates ([dev.locus.core.model.RequestCost.rough]). */
 internal fun costText(resources: Resources, cost: dev.locus.core.model.ReceiptCost?, amount: String): String {
-    val text = resources.getString(costTextRes(cost), amount)
-    return if (cost?.rough == true) resources.getString(R.string.chat_receipt_cost_rough, text) else text
+    var text = resources.getString(costTextRes(cost), amount)
+    if (cost?.charged == ChargedPart.SOME) text = resources.getString(R.string.chat_receipt_cost_part_charged, text)
+    if (cost?.rough == true) text = resources.getString(R.string.chat_receipt_cost_rough, text)
+    return text
 }
 
 /** The wording of a cost: Gemini 4's cache writes are Locus's estimate, since Google doesn't report them (core/llm GeminiCacheWrites). */
 private fun costTextRes(cost: dev.locus.core.model.ReceiptCost?): Int = when {
     cost == null -> R.string.chat_receipt_cost_unknown
+    cost.charged == ChargedPart.ALL -> R.string.chat_receipt_cost_charged
     cost.writesEstimated -> R.string.chat_receipt_cost_estimate_gemini
     else -> R.string.chat_receipt_cost_estimate
 }
@@ -198,7 +201,7 @@ internal fun replyFact(resources: Resources, usage: TurnUsage?, speed: dev.locus
     val cost = receipt?.cost?.takeIf { receipt.tokens.requests > 0 }
     val decode = speed?.decodePerSecond
     return when {
-        cost != null -> usdEstimate(resources, cost.usd, cost.partial)
+        cost != null -> costAmount(resources, cost)
         receipt != null -> durationInWords(resources, receipt.durationMs)
         decode != null -> dev.locus.core.ondevice.OnDeviceFormat.rate(decode, estimate = !speed.measured)
         usage != null -> resources.getString(R.string.chat_budget_tokens_count, compactCount(resources, usage.input + usage.output))

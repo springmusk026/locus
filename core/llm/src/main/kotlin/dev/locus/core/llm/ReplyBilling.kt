@@ -5,6 +5,10 @@ import dev.locus.core.model.ModelRouter
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.ServedModel
 import dev.locus.core.model.TokenUsage
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
 
 /**
  * What a reply says about how it was served, for its price (docs/design/cost.md): the model that answered and the
@@ -31,11 +35,32 @@ internal class ReplyBilling(private val config: ProviderConfig) {
             else -> ServedModel.other(config.model, answered)
         }
 
-    /** [usage] with what its price needs besides the counts. A router has no price of its own to fall back on. */
-    fun mark(usage: TokenUsage): TokenUsage = usage.copy(
+    /**
+     * [usage] with what its price needs besides the counts, and the charge [reported] (the reply's `usage` object) names.
+     * A router has no price of its own to fall back on.
+     */
+    fun mark(usage: TokenUsage, reported: JsonObject): TokenUsage = usage.copy(
         askedModel = config.model.trim().takeIf { servedModel != null && !ModelRouter.isRouter(it) },
         serviceTier = tier?.takeIf { it !in STANDARD }?.take(MAX_TIER),
+        chargedUsd = charge(reported),
     )
+
+    /**
+     * OpenRouter's `usage.cost`, "The total amount charged to your account", in credits, whose "base currency is US
+     * dollars"; every reply has it, nothing asks for it (https://openrouter.ai/docs/guides/administration/usage-accounting and
+     * https://openrouter.ai/docs/faq, read 2026-12-27). Only from OpenRouter's own host: elsewhere a field called `cost` can mean
+     * anything. Not with the user's own provider key (`is_byok`): that provider bills the tokens itself, and the
+     * number holds only OpenRouter's fee.
+     */
+    private fun charge(usage: JsonObject): Double? =
+        (usage["cost"] as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() && it >= 0 }
+            ?.takeIf { openRouter && (usage["is_byok"] as? JsonPrimitive)?.booleanOrNull != true }
+
+    private val openRouter: Boolean
+        get() = runCatching { java.net.URI(config.baseUrl.trim()) }.getOrNull()?.let { uri ->
+            val host = uri.host.orEmpty().lowercase()
+            uri.scheme.equals("https", ignoreCase = true) && (host == OPENROUTER || host.endsWith(".$OPENROUTER"))
+        } == true
 
     private companion object {
         /**
@@ -45,5 +70,6 @@ internal class ReplyBilling(private val config: ProviderConfig) {
          */
         val STANDARD = setOf("default", "standard", "unspecified", "service_tier_unspecified", "on_demand", "auto")
         const val MAX_TIER = 40
+        const val OPENROUTER = "openrouter.ai"
     }
 }

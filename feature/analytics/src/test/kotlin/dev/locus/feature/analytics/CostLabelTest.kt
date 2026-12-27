@@ -30,6 +30,9 @@ class CostLabelTest {
         assertEquals("≈$1.24", costLabel(res, CostEstimate(usd = 1.237, priced = 2)))
         assertEquals("≈$1.24+", costLabel(res, CostEstimate(usd = 1.237, priced = 2, unpriced = 1)))
         assertEquals("<$0.01", costLabel(res, CostEstimate(usd = 0.004, priced = 1)))
+        // All of it is what was charged: no "about". Part of it: still an estimate.
+        assertEquals("$1.24", costLabel(res, CostEstimate(usd = 1.237, priced = 2, charged = 2)))
+        assertEquals("≈$1.24", costLabel(res, CostEstimate(usd = 1.237, priced = 2, charged = 1)))
         // A model on the phone: priced, and free.
         assertEquals("$0.00", costLabel(res, CostEstimate(usd = 0.0, priced = 1)))
     }
@@ -40,6 +43,16 @@ class CostLabelTest {
         assertTrue(costNote(res, CostReport(pricesOn = true, month = CostEstimate(unpriced = 2)))!!.contains("unknown"))
         assertTrue(costNote(res, CostReport(pricesOn = true, month = CostEstimate(usd = 1.0, priced = 3, unpriced = 1)))!!.contains("1 of 4 requests"))
         assertNull(costNote(res, CostReport(pricesOn = true)))
+        val charged = CostReport(pricesOn = false, month = CostEstimate(usd = 1.0, priced = 3, charged = 3))
+        assertEquals("This is what OpenRouter says it charged.", costNote(res, charged))
+        assertEquals("This is what OpenRouter says it charged.", costNote(res, charged.copy(pricesOn = true), catalogLoaded = false))
+        assertNull(costAction(charged.copy(pricesOn = true), catalogLoaded = false, PricesSetup.Idle))
+        assertNull(costAction(charged, catalogLoaded = false, PricesSetup.Idle))
+        // The shown period reaches further back than 30 days and has a request without a price.
+        val older = charged.copy(period = CostEstimate(usd = 1.0, priced = 3, unpriced = 1, charged = 3))
+        assertEquals(CostAction.TurnOn, costAction(older, catalogLoaded = false, PricesSetup.Idle))
+        assertTrue(costNote(res, older) != costNote(res, charged))
+        assertTrue(costNote(res, charged.copy(pricesOn = true), setup = PricesSetup.Failed)!!.startsWith("Couldn't download"))
     }
 
     @Test

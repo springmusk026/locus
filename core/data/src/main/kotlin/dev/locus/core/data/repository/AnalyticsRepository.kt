@@ -157,6 +157,8 @@ data class CostEstimate(
     val unpriced: Int = 0,
     /** How many of [priced] were priced at other rates than they ran at ([RequestCost.rough]). */
     val rough: Int = 0,
+    /** How many of [priced] count what the provider said it charged rather than an estimate ([RequestCost.charged]). */
+    val charged: Int = 0,
 ) {
     val requests: Int get() = priced + unpriced
 
@@ -166,9 +168,14 @@ data class CostEstimate(
     /** Some requests had no price, so [usd] is at least what was spent. */
     val partial: Boolean get() = unpriced > 0 && priced > 0
 
+    /** Nothing in it is an estimate. */
+    val allCharged: Boolean get() = charged > 0 && charged == requests
+
     /** This estimate with one more request, of [cost] or null for an unknown price. */
     operator fun plus(cost: RequestCost?): CostEstimate =
-        if (cost == null) copy(unpriced = unpriced + 1) else copy(usd = usd + cost.usd, priced = priced + 1, rough = rough + if (cost.rough) 1 else 0)
+        if (cost == null) copy(unpriced = unpriced + 1) else copy(usd = usd + cost.usd, priced = priced + 1, rough = rough + cost.rough.toInt(), charged = charged + cost.charged.toInt())
+
+    private fun Boolean.toInt() = if (this) 1 else 0
 }
 
 /** Estimated spend for one model ([providerId], [model]); [providerName] for display. */
@@ -178,7 +185,7 @@ data class ModelCost(val providerId: String?, val providerName: String, val mode
 data class SourceCost(val source: UsageSource, val cost: CostEstimate)
 
 /**
- * Estimated spend, from the opt-in models.dev prices that budgets and task receipts use (1-hour cache
+ * Spend: what a provider said it charged, else an estimate from the opt-in models.dev prices that budgets and task receipts use (1-hour cache
  * writes and long-context prices included, see [ModelPrice.cost]). A reply a backup model wrote is
  * priced as that model, since each reply stores the model that answered.
  */
@@ -200,7 +207,10 @@ data class CostReport(
      * [dev.locus.core.llm.GeminiCacheWrites]).
      */
     val writesEstimated: Boolean = false,
-)
+) {
+    /** No shown spend is an estimate: the 30 days' and the selected period's requests were all charged ([CostEstimate.charged]). */
+    val allCharged: Boolean get() = listOf(month, period).filter { it.requests > 0 }.let { spans -> spans.isNotEmpty() && spans.all { it.allCharged } }
+}
 
 /**
  * Prices by (provider id, model id), as budgets and receipts look them up: from the models.dev

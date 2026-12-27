@@ -148,7 +148,7 @@ class OpenAiResponsesModel(
                 // The last usage any event carried (the terminal ones above all), for a failure after it (#858).
                 var billed: JsonObject? = null
                 val billing = ReplyBilling(config)
-                reportingBill({ responsesBill(billed, incomplete != null)?.let { it.copy(usage = billing.mark(it.usage), servedModel = billing.servedModel) } }) {
+                reportingBill({ responsesBill(billed, incomplete != null)?.let { it.copy(usage = billing.mark(it.usage, billed ?: NO_FIELDS), servedModel = billing.servedModel) } }) {
                     response.forEachSseEvent { sse ->
                         val data = sse.data.trim()
                         if (data.isEmpty() || data == "[DONE]") return@forEachSseEvent
@@ -176,7 +176,7 @@ class OpenAiResponsesModel(
                         }
                     }
                     val response = final ?: throw LlmException(cutOffWords(config.name), retryable = true, requestId = requestId, responseId = responseId)
-                    val turn = toTurn(withStreamedOutput(response, doneItems)).let { it.copy(usage = it.usage?.let(billing::mark), servedModel = billing.servedModel) }
+                    val turn = toTurn(withStreamedOutput(response, doneItems)).let { it.copy(usage = it.usage?.let { u -> billing.mark(u, billed ?: NO_FIELDS) }, servedModel = billing.servedModel) }
                     // Stopped short with nothing to show or run (all its output went on reasoning, say): a turn
                     // that says nothing would end the task as if it were done, so it fails with the reason.
                     incomplete?.let { event ->

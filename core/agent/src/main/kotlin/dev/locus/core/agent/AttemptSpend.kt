@@ -96,7 +96,9 @@ internal class AttemptSpend {
     /** A report of a request that broke before its end, raised to what streamed: the output beyond the report is estimated. */
     private fun raised(usage: TokenUsage, streamed: TokenUsage): Billed = when {
         noFigures(usage) -> Billed(streamed, reported = null)
-        else -> Billed(usage.copy(output = maxOf(usage.output, streamed.output)), reported = usage)
+        // More streamed than the report counted: its charge, if any, doesn't cover the whole request either.
+        streamed.output > usage.output -> Billed(usage.copy(output = streamed.output, chargedUsd = null), reported = usage)
+        else -> Billed(usage)
     }
 
     private fun noFigures(usage: TokenUsage) = usage.input == 0 && usage.output == 0

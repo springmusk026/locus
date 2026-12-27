@@ -55,6 +55,25 @@ used to try it.
 say so in the budget sheet, the receipt, Insights and the Cost row. Both fields are optional parts of the usage JSON, so the
 database schema is unchanged and older replies read as before. Anthropic's own `usage.service_tier` isn't read yet.
 
+### What OpenRouter charged
+
+OpenRouter's replies end with the price itself: `usage.cost`, "The total amount charged to your account"
+([usage accounting](https://openrouter.ai/docs/guides/administration/usage-accounting)). It's in credits, and "the base currency
+is US dollars" ([FAQ](https://openrouter.ai/docs/faq)), so one credit is one dollar. Every Chat Completions and Responses reply has
+it; no request field asks for it. Both pages were read on 2026-12-27.
+
+- **Kept** in `TokenUsage.chargedUsd`, an optional part of the usage JSON. `RequestCost.of` returns it before any
+  estimate, so budgets, receipts, Insights, helpers and "What was sent" all count it, also with models.dev prices off.
+  A cost limit still needs a price for the chat's model before the task starts, as before.
+- **Only from OpenRouter**: https and the host `openrouter.ai` or a subdomain. A field called `cost` from another gateway can mean
+  anything and is ignored.
+- **Not with the user's own provider key** (`is_byok`). OpenRouter then charges only its fee
+  ([BYOK](https://openrouter.ai/docs/guides/overview/auth/byok)) and the provider bills the tokens itself, so the estimate stays. The
+  chat example in the docs leaves `is_byok` out; without it the cost counts as the whole charge.
+- **Not for part of a request.** When more was streamed than the reply's usage counted, the estimate stays.
+- **The words.** A sum that was all charged has no "≈" and says "charged by OpenRouter". A mixed one stays an estimate and says
+  that it includes a charge.
+
 ### Server-side compaction
 
 Anthropic bills its summary inside the request that triggered it, in `usage.iterations`: "The top-level

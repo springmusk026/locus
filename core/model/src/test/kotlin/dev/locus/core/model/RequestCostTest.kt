@@ -25,6 +25,24 @@ class RequestCostTest {
     }
 
     @Test
+    fun `what was charged wins over every estimate, and needs no price`() {
+        val charged = RequestCost(0.05, charged = true)
+        assertEquals(charged, cost(usage.copy(chargedUsd = 0.05, serviceTier = "flex"), "big"))
+        assertEquals(charged, cost(usage.copy(chargedUsd = 0.05), "unlisted"))
+        assertEquals(RequestCost(0.0, charged = true), cost(usage.copy(chargedUsd = 0.0), "big"))
+    }
+
+    @Test
+    fun `usage stored before these fields decodes, and new fields are only written when set`() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val old = """{"input":100000,"output":10000}"""
+        assertEquals(usage, json.decodeFromString(TokenUsage.serializer(), old))
+        assertEquals(old, json.encodeToString(TokenUsage.serializer(), usage))
+        val new = usage.copy(askedModel = "big", serviceTier = "flex", chargedUsd = 0.05)
+        assertEquals(new, json.decodeFromString(TokenUsage.serializer(), json.encodeToString(TokenUsage.serializer(), new)))
+    }
+
+    @Test
     fun `another service tier makes it rough`() {
         assertEquals(RequestCost(2.0, rough = true), cost(usage.copy(serviceTier = "flex"), "big"))
     }

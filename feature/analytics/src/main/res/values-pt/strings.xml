@@ -47,6 +47,8 @@
     <string name="analytics_cost_try_again">Tentar de novo</string>
     <string name="analytics_cost_chart_day">Gasto estimado por dia, %1$s neste período</string>
     <string name="analytics_cost_chart_week">Gasto estimado por semana, %1$s neste período</string>
+    <string name="analytics_cost_chart_day_charged">Gasto por dia, %1$s neste período</string>
+    <string name="analytics_cost_chart_week_charged">Gasto por semana, %1$s neste período</string>
     <plurals name="analytics_cost_row_unpriced">
         <item quantity="one">%1$d de %2$d sem preço</item>
         <item quantity="many">%1$d de %2$d sem preço</item>
@@ -141,6 +143,8 @@
     <string name="analytics_cost_note_priced">Pelos preços de tabela do models.dev; a cobrança do seu provedor pode ser diferente.</string>
     <string name="analytics_cost_note_gemini_writes">As gravações no cache do Gemini são calculadas pela estimativa do Locus, feita pelo tamanho do prompt, porque o Google não as informa.</string>
     <string name="analytics_cost_note_rough">Parte do gasto é aproximada: houve solicitações com outro nível de serviço ou com um modelo sem preço publicado.</string>
+    <string name="analytics_cost_note_charged">Isto é o que o OpenRouter diz que cobrou.</string>
+    <string name="analytics_cost_note_part_charged">Quando o OpenRouter diz o que cobrou, conta esse valor em vez de uma estimativa.</string>
     <string name="analytics_locked_chat">Chat bloqueado</string>
     <string name="analytics_section_agents">Agentes de código</string>
     <string name="analytics_agents_note">O que os agentes de código disseram que seus turnos custaram, nos planos deles. Não entra no gasto do Locus.</string>
