@@ -252,14 +252,22 @@ the rules after every single one (#877):
 | a paused or deleted task isn't scheduled and never starts (but a paused one by Run now), and its run stops | [scheduled-runs.md](design/scheduled-runs.md) |
 | a run that was cut off by a restart doesn't send its prompt again | [scheduled-runs.md](design/scheduled-runs.md) |
 | the clean-up deletes exactly the run chats it should: never one the user wrote in, renamed, pinned, locked or left a draft in, one that waits for them, a task's last result or a running one | [scheduled-runs.md](design/scheduled-runs.md), "Run chats" |
-| nothing posted while a chat is locked has its text | [app-lock.md](design/app-lock.md) |
+| a run is recorded as it ended (done, no news, failed, stopped), and what it proposed waits, the same call once | [scheduled-runs.md](design/scheduled-runs.md), [needs-you.md](design/needs-you.md) |
+| no notification has a locked chat's text; locking a chat takes down its task's latest result | [app-lock.md](design/app-lock.md) |
 | Undo brings a chat back as it was; a delete that wasn't undone takes it whole | [chat-selection.md](design/chat-selection.md), "The undo window" |
 
-`RandomModel` works out what must be there from those pages, not from the code; a rule no page states isn't checked. The
-actions come from `SeededRule` (above), so a failure prints the seed and the shortest list of actions that still breaks
-the rule, such as `CREATE(29, 19) PAUSE(43, 16) RUN(57, 57)`: the first number picks the task or chat, the second the kind
-of action. The clock is the test's own. A pull request tries 20 and 100 lists; the pre-release check `random-actions`
-tries fifty times as many.
+`RandomModel` works out what must be there from those pages, the actions and the prepared answers, not from the app; only
+the id of a new proposal is read from the database. A rule no page states isn't checked.
+
+Now and then `RandomActionsTest` picks a short group of actions that belong together, such as a run that proposes something,
+eight days, dismiss. A rule can't fail where its case never comes up, so the test also fails when the lists of a pull request
+no longer get to every case in `Reached`: an approval that expires, a run cut off by a restart, a run that ends in a locked
+chat and so on.
+
+The actions come from `SeededRule` (above), so a failure prints the seed and the shortest list of actions that still breaks
+the rule, such as `CREATE(29, 50) PAUSE(43, 49) START(newest, 7)`: the first number picks the task or chat (`newest`: the one
+made last), the second the kind of action. The clock is the test's own. A pull request tries 20 and 100 lists; the pre-release
+check `random-actions` tries fifty times as many.
 
 ## Providers that misbehave
 
