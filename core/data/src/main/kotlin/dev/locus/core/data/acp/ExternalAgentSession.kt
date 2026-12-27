@@ -830,7 +830,7 @@ class ExternalAgentSession(
      */
     suspend fun pushTitle(title: String): String? {
         val c = client?.takeIf { _state.value.agent?.setTitle == true } ?: return null
-        return sessionId?.let { id -> titleNotes.push { c.setTitle(id, title, sessionTimeout) } }
+        return sessionId?.let { id -> titleNotes.push(title) { c.setTitle(id, title, sessionTimeout) } }
     }
 
     /** Runs [block] for as long as this session lives (until [dispose]). */

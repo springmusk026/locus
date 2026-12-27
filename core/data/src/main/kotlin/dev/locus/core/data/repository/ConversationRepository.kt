@@ -4,7 +4,7 @@ import dev.locus.core.agent.SystemPrompt
 import dev.locus.core.agent.TranscriptStore
 import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.agent.integrations.McpFirst
-import dev.locus.core.data.acp.AgentTitles
+import dev.locus.core.data.acp.ExternalTitles
 import dev.locus.core.data.acp.ExternalTranscript
 import dev.locus.core.data.mcp.McpFirstChooser
 import dev.locus.core.agent.home.AgentHome
@@ -711,10 +711,10 @@ class ConversationRepository @Inject constructor(
     /**
      * Undoes [adoptForAgent] while the user hasn't written to the agent: the agent's row goes, and the chat is Locus's
      * again with the prompt it was made with. False for an agent chat made as one (it has no Locus prompt), one
-     * written in, or one whose transcript can't be read. The caller stops the agent first. A title the agent gave the
-     * chat ([agentTitle], or the one its transcript notes) goes too: later chats read a Locus chat's title as the user's.
+     * written in, or one whose transcript can't be read. The caller stops the agent first. A title the agent wrote
+     * goes too, by the open chat's [titles] and those stored: later chats read a Locus chat's title as the user's.
      */
-    suspend fun unadoptAgent(id: String, agentTitle: String? = null): Boolean = writes.withLock {
+    suspend fun unadoptAgent(id: String, titles: ExternalTitles? = null): Boolean = writes.withLock {
         val dao = externalChats ?: return@withLock false
         val chat = conversations.get(id) ?: return@withLock false
         // A transcript that can't be read whole counts as written in: the chat stays the agent's.
@@ -722,7 +722,8 @@ class ConversationRepository @Inject constructor(
         val adopted = chat.agentType == Conversation.EXTERNAL_AGENT && chat.parentConversationId == null && chat.systemPrompt.isNotBlank()
         if (!adopted || !ExternalTranscript.unwritten(row.transcript)) return@withLock false
         // Before the chat is one that others list. A title the user gave it meanwhile stays.
-        listOfNotNull(agentTitle, ExternalTranscript.agentTitle(row.transcript)).forEach { conversations.renameIf(id, it, AgentTitles.NEW_CHAT) }
+        listOfNotNull(titles, ExternalTranscript.titles(row.transcript)).map { it.givenBack(chat.title) }.firstOrNull { it != chat.title }
+            ?.let { conversations.renameIf(id, chat.title, it) }
         dao.delete(id)
         conversations.setAgentType(id, null, hidden = false)
         true

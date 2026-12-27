@@ -390,7 +390,7 @@ A coding agent's chat ([external agents](external-agents.md)) isn't an earlier c
 
 - **Lists the model reads** (a new chat's `<recent_chats>`, `chat_history_search`, memory suggestions, recovery): agent chats aren't in them (`AgentChatsListedTest`).
 - **`chat_history_read`** with an agent chat's id answers as for an id that doesn't exist (`AgentChatTextTest`).
-- **Titles:** a helper model that names an agent chat reads only what the user typed, without the lines they quoted (`AgentChatExtrasTest`, `AgentTitleQuotesTest`). A chat given back to Locus before anything was sent gets its first name back if the agent had named it; a name the user gave stays (`AgentChatTextTest`).
+- **Titles:** a helper model that names an agent chat reads only what the user typed, without the lines they quoted (`AgentChatExtrasTest`, `AgentTitleQuotesTest`). A chat given back to Locus before anything was sent gets its first name back if the agent had named it; a name the user gave stays, in the user's own spelling if the agent had stored it differently (`AgentChatTextTest`).
 - **Quotes** from an agent's reply are outside content wherever they go (`ExternalQuotesTest`; "Quoted replies").
 - **After a turn** Locus's model is asked nothing about the chat, so there are no lessons, notes or suggested messages from it, and a side question sent for such a chat has none of its text (`AgentChatTextTest`).
 - **Voice mode and a reply from a notification** go to the agent, never to Locus's model (`ExternalQuotesTest`, `FinishedReplyTest`).

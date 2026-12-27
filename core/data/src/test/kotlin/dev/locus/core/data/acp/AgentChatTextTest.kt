@@ -9,6 +9,7 @@ import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.ScriptedProvider.script
 import dev.locus.core.testing.TestGraph
 import io.ktor.http.content.TextContent
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -42,10 +43,16 @@ class AgentChatTextTest {
     private val title = "Title by the agent"
     private val reply = "Reply by the agent"
 
-    private fun TestScope.graph(agents: MutableList<FakeAcpAgent> = mutableListOf()) =
+    private fun TestScope.graph(agents: MutableList<FakeAcpAgent> = mutableListOf(), takesTitles: Boolean = false) =
         TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler)).also { g ->
             g.externalAgents.launcher = ExternalLauncher { _, _, scope: CoroutineScope ->
                 FakeAcpAgent(scope).also { a ->
+                    if (takesTitles) a.on["initialize"] = {
+                        buildJsonObject {
+                            put("protocolVersion", 1)
+                            put("agentCapabilities", buildJsonObject { put("sessionCapabilities", buildJsonObject { put("title", buildJsonObject { }) }) })
+                        }
+                    }
                     a.on["session/prompt"] = {
                         update(text(reply))
                         buildJsonObject { put("stopReason", "end_turn") }
@@ -175,5 +182,55 @@ class AgentChatTextTest {
         assertTrue(g.externalAgents.unadopt(id))
         AgentChatTitles(g.database.conversationDao, g.settingsRepository, g.helper).agentGave(s, title)
         assertEquals(AgentTitles.NEW_CHAT, g.title(id))
+    }
+
+    /** A Locus chat given to an agent that takes titles and answers session/set_title with [answer]; the user then renames it. */
+    private suspend fun TestGraph.renamed(agents: List<FakeAcpAgent>, answer: suspend () -> String): String {
+        val id = conversations.create(ScriptedProvider.config.id).id
+        externalAgents.adopt(id, agent.id, hostId = null)
+        ready(id)
+        agents.single().on["session/set_title"] = { buildJsonObject { put("title", answer()) } }
+        conversations.rename(id, "Garden plans")
+        until { agents.single().sent("session/set_title").isNotEmpty() }
+        return id
+    }
+
+    @Test
+    fun `a chat given back to Locus has the user's title as they wrote it, not as the agent stored it`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        val g = graph(agents, takesTitles = true)
+        val id = g.renamed(agents) { title }
+        until { g.title(id) == title }
+        assertTrue(g.externalAgents.unadopt(id))
+        assertEquals("Garden plans", g.title(id))
+        val prompt = g.conversations.create(ScriptedProvider.config.id).systemPrompt
+        assertFalse(title in prompt, prompt)
+    }
+
+    @Test
+    fun `the same goes for one whose agent isn't running`() = runTest {
+        val g = graph()
+        val id = g.conversations.create(ScriptedProvider.config.id).id
+        g.externalAgents.adopt(id, agent.id, hostId = null)
+        val titles = ExternalTitles(auto = "Older", fromAgent = true, sent = title, typed = "Garden plans")
+        g.database.externalAgentChatDao.setTranscript(id, ExternalTranscript(titles = titles).encode(), 5)
+        g.conversations.rename(id, title)
+        assertTrue(g.externalAgents.unadopt(id))
+        assertEquals("Garden plans", g.title(id))
+    }
+
+    @Test
+    fun `giving a chat back doesn't wait for an agent that is slow to store its title`() = runTest {
+        val agents = mutableListOf<FakeAcpAgent>()
+        val g = graph(agents, takesTitles = true)
+        val answer = CompletableDeferred<String>()
+        val id = g.renamed(agents) { answer.await() }
+        val before = testScheduler.currentTime
+        assertTrue(g.externalAgents.unadopt(id))
+        assertTrue(testScheduler.currentTime - before < 5_000, "waited ${testScheduler.currentTime - before} ms")
+        // What it answers in the end names nothing.
+        answer.complete(title)
+        delay(1_000)
+        assertEquals("Garden plans", g.title(id))
     }
 }

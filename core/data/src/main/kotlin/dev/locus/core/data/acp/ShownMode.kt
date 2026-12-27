@@ -26,7 +26,7 @@ internal object ShownMode {
     /**
      * The mode to set in a session that opened in [opened], for a chat that last showed [shown]; null: leave it. Never one
      * looser than either as far as Locus knows them: where it doesn't know one, the chat goes on in what the user last saw,
-     * unless that asks nothing.
+     * unless that asks nothing. Only when nothing that strict is offered is it the strictest there is.
      */
     fun after(shown: String?, opened: String?, offered: List<String>): String? {
         if (shown == null || opened == null || shown == opened) return null
@@ -37,9 +37,18 @@ internal object ShownMode {
             limit == LOOSEST -> null
             shown in offered -> shown
             limit == null -> null
-            // The mode is gone (another model, a rule on the account): the nearest one that asks at least as much.
-            else -> offered.filter { (LOOSENESS[it] ?: LOOSEST) <= limit }.maxByOrNull { LOOSENESS.getValue(it) }
+            else -> instead(limit, now, offered)
         }
+    }
+
+    /**
+     * For a mode of looseness [limit] that is gone (another model, a rule on the account): the nearest one that asks at least
+     * as much; without one, the strictest that is stricter than the one the session opened in ([now]; null: Locus doesn't know it).
+     */
+    private fun instead(limit: Int, now: Int?, offered: List<String>): String? {
+        val known = offered.filter { it in LOOSENESS }
+        return known.filter { LOOSENESS.getValue(it) <= limit }.maxByOrNull { LOOSENESS.getValue(it) }
+            ?: known.minByOrNull { LOOSENESS.getValue(it) }?.takeIf { now != null && LOOSENESS.getValue(it) < now }
     }
 }
 
