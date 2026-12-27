@@ -56,7 +56,8 @@ class SecretScrubberTimingTest {
             }
         }
         // Shared CI runners are several times slower than a laptop: each input is held to a multiple of plain prose's
-        // time on the same machine, never less than LIMIT_MS. The quadratic inputs took 50x the floor and more (#685).
+        // time on the same machine, never less than LIMIT_MS. The quadratic inputs took 50x the floor and more (#685). One
+        // over the limit is only slow when it also grows faster than its text: a busy machine alone can pass a fixed time.
         val floor = millis { scrubber.scrub(adversarial.getValue(FLOOR)) }.coerceAtLeast(1)
         val limit = maxOf(LIMIT_MS, floor * FLOOR_FACTOR)
         val report = StringBuilder("limit $limit ms (plain prose $floor ms)\n")
@@ -66,11 +67,36 @@ class SecretScrubberTimingTest {
             val times = runCatching { millis { scrubber.scrub(text) } to maxOf(millis { SiteSafety.tokenAt(text) }, millis { audit.text(text) }) }
             val (scrub, site) = times.getOrDefault(Long.MAX_VALUE to Long.MAX_VALUE)
             report.append(times.fold({ "$name: scrub $scrub ms, deploy guard / Activity log $site ms\n" }, { "$name: ${it::class.simpleName}\n" }))
-            if (scrub >= limit || site >= limit) slow += name
+            if (maxOf(scrub, site) >= limit && (times.isFailure || rescans(text))) slow += name
         }
         // Every time is reported before any is checked, so a slow run shows them all.
         println("SecretScrubber timings (200 KB each):\n$report")
         assertTrue(slow.isEmpty(), "too slow: $slow\n$report")
+    }
+
+    /** Four times the text takes a linear pattern about four times as long, and one that rescans sixteen times. */
+    private fun rescans(text: String): Boolean =
+        grows(text) { scrubber.scrub(it) } || grows(text) { SiteSafety.tokenAt(it) } || grows(text) { audit.text(it) }
+
+    private fun grows(text: String, work: (String) -> Unit): Boolean {
+        fun nanos(input: String): Long = System.nanoTime().let { started ->
+            work(input)
+            System.nanoTime() - started
+        }
+        val quarter = text.take(text.length / 4)
+        // Compiled before anything counts, and measured in turns, so both sizes meet the same machine.
+        repeat(RETRIES) { work(quarter) }
+        val times = (1..RETRIES).map { nanos(text) to nanos(quarter) }
+        return times.minOf { it.first } > GROWTH * times.minOf { it.second }
+    }
+
+    @Test
+    fun `text that takes a pattern quadratic time is told from text that is only long`() {
+        // No digit ever follows, so every start reads to the end of the text.
+        val quadratic = Regex("a+[0-9]")
+        val text = "a".repeat(QUADRATIC_SIZE)
+        assertTrue(grows(text) { quadratic.find(it) })
+        assertFalse(grows(repeatTo("basic password: ")) { scrubber.scrub(it) })
     }
 
     private inline fun millis(block: () -> Unit): Long {
@@ -130,6 +156,11 @@ class SecretScrubberTimingTest {
         const val WARM_UP = 20_000
         const val LIMIT_MS = 500L
         const val FLOOR_FACTOR = 10L
+
+        /** Between a linear pattern's 4 and a quadratic one's 16. */
+        const val GROWTH = 8L
+        const val RETRIES = 5
+        const val QUADRATIC_SIZE = 8_000
         const val FLOOR = "plain prose (the floor)"
         const val SMALL_STACK = 256L * 1024
     }
