@@ -615,6 +615,12 @@ data class TokenUsage(
      * estimated cache writes aren't in it: they're told apart by model (core/llm `GeminiCacheWrites.estimated`).
      */
     val estimated: Int = 0,
+    /** The model the request asked for when the reply named another one: its price stands in when that one has none ([RequestCost]). */
+    val askedModel: String? = null,
+    /** The service tier the reply says it ran on (`flex`, `priority`) when that isn't the one list prices are for; else null. */
+    val serviceTier: String? = null,
+    /** What the provider says it charged for this request, in US dollars (OpenRouter); null when it doesn't say, or not all of it. */
+    val chargedUsd: Double? = null,
 ) {
     val context: Int get() = input + output
 

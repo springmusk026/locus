@@ -192,7 +192,7 @@ internal fun AnalyticsScreen(
                     }
                     item(key = "hero") { TokensCard(report, Modifier.padding(top = Spacing.md).entrance(0)) }
                     item(key = "speed") { SpeedRow(report, Modifier.padding(top = Spacing.md).entrance(1)) }
-                    item(key = "cost-label") { SectionLabel(stringResource(R.string.analytics_section_spend)) }
+                    item(key = "cost-label") { SpendLabel(report.cost) }
                     item(key = "cost") { CostCard(report, state.catalog != null, state.prices, onTurnOnPrices, Modifier.entrance(1)) }
                     // A breakdown is only worth showing once something has a price.
                     if (report.cost.models.any { it.cost.priced > 0 }) {
@@ -326,8 +326,8 @@ private fun SpeedRow(report: AnalyticsReport, modifier: Modifier = Modifier) {
 }
 
 /**
- * Estimated spend from the opt-in models.dev prices: today, 7 and 30 days, and per bar of the period.
- * Always marked as an estimate; a span whose requests have no price says "Unknown", never $0.
+ * Spend, from what OpenRouter says it charged and the opt-in models.dev prices for the rest: today, 7 and 30 days, and per bar of the period.
+ * Marked as an estimate unless all of it was charged; a span whose requests have no price says "Unknown", never $0.
  */
 @Composable
 private fun CostCard(report: AnalyticsReport, catalogLoaded: Boolean, prices: PricesSetup, onTurnOnPrices: () -> Unit, modifier: Modifier = Modifier) {
@@ -338,11 +338,11 @@ private fun CostCard(report: AnalyticsReport, catalogLoaded: Boolean, prices: Pr
     LocusCard(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SupportingText(stringResource(R.string.analytics_cost_title), Modifier.weight(1f), style = LocusType.label)
-            LocusChip(stringResource(R.string.analytics_cost_estimate))
+            if (!cost.allCharged) LocusChip(stringResource(R.string.analytics_cost_estimate))
         }
         FigureRow(Modifier.padding(top = Spacing.sm)) {
-            // With prices off every span reads the same "–"; the note under them says why.
-            val spend = { c: CostEstimate -> if (cost.pricesOn) costLabel(resources, c) else "–" }
+            // With prices off a span without a charge reads "–"; the note under them says why.
+            val spend = { c: CostEstimate -> if (cost.pricesOn || c.charged > 0) costLabel(resources, c) else "–" }
             Figure(stringResource(R.string.analytics_cost_today), spend(cost.today), Modifier.weight(1f))
             Figure(stringResource(R.string.analytics_cost_week), spend(cost.week), Modifier.weight(1f))
             Figure(stringResource(R.string.analytics_cost_month), spend(cost.month), Modifier.weight(1f))
@@ -359,10 +359,7 @@ private fun CostCard(report: AnalyticsReport, catalogLoaded: Boolean, prices: Pr
                 )
             }
         }
-        // The cost of Gemini 4's cache writes rests on Locus's estimate of them (Google doesn't report them).
-        if (cost.pricesOn && cost.writesEstimated) {
-            SupportingText(stringResource(R.string.analytics_cost_note_gemini_writes), Modifier.padding(top = Spacing.sm))
-        }
+        costSources(cost).forEach { SupportingText(stringResource(it), Modifier.padding(top = Spacing.sm)) }
         // Prices are opt-in, so the card offers to turn them on where it says they're off.
         when (costAction(cost, catalogLoaded, prices)) {
             // Wraps at a large font instead of squeezing Turn on beside the Settings link.
@@ -380,13 +377,13 @@ private fun CostCard(report: AnalyticsReport, catalogLoaded: Boolean, prices: Pr
             CostAction.TryAgain -> TextButton(onClick = onTurnOnPrices, modifier = Modifier.padding(top = Spacing.xs)) { Text(stringResource(R.string.analytics_cost_try_again)) }
             null -> Unit
         }
-        if (cost.pricesOn && cost.buckets.size == report.buckets.size && cost.buckets.any { it.priced > 0 }) {
+        if (report.hasSpendChart()) {
             BarChart(
                 values = cost.buckets.map { listOf(it.usd.toFloat()) },
                 colors = listOf(brand),
                 selected = selected,
                 onSelect = { selected = it },
-                description = stringResource(if (report.bucketDays == 1) R.string.analytics_cost_chart_day else R.string.analytics_cost_chart_week, costLabel(resources, cost.period)),
+                description = resources.getString(chartTitle(cost.period.allCharged, report.bucketDays == 1), costLabel(resources, cost.period)),
                 modifier = Modifier.padding(top = Spacing.lg),
                 size = ChartSize.Compact,
             )
@@ -716,7 +713,7 @@ internal fun chartDate(resources: Resources, millis: Long, zone: ZoneId = ZoneId
 private fun date(millis: Long): String = chartDate(LocalResources.current, millis)
 
 /**
- * An estimated spend in words: "≈$1.24", "≈$1.24+" when some requests had no price, "<$0.01",
+ * A spend in words: "≈$1.24", "$1.24" when all of it is what was charged, "≈$1.24+" when some requests had no price, "<$0.01",
  * "Unknown" when none had one (never $0), and "–" when nothing ran.
  */
 internal fun costLabel(resources: Resources, c: CostEstimate): String = when {
@@ -724,8 +721,8 @@ internal fun costLabel(resources: Resources, c: CostEstimate): String = when {
     c.unknown -> resources.getString(R.string.analytics_cost_unknown)
     else -> {
         // Money the language's way ("≈1,24 US$" in Spanish); the stored estimate stays in dollars.
-        if (c.usd <= 0.0) {
-            usdText(resources, 0.0).let { if (c.partial) resources.getString(dev.locus.core.designsystem.R.string.designsystem_money_or_more, it) else it }
+        if (c.usd <= 0.0 || c.allCharged) {
+            usdText(resources, c.usd).let { if (c.partial) resources.getString(dev.locus.core.designsystem.R.string.designsystem_money_or_more, it) else it }
         } else {
             usdEstimate(resources, c.usd, c.partial)
         }
@@ -739,6 +736,7 @@ internal fun costLabel(resources: Resources, c: CostEstimate): String = when {
  */
 internal fun costNote(resources: Resources, cost: CostReport, catalogLoaded: Boolean = true, setup: PricesSetup = PricesSetup.Idle): String? = when {
     setup == PricesSetup.Fetching -> resources.getString(R.string.analytics_cost_note_fetching)
+    cost.allCharged && setup != PricesSetup.Failed -> resources.getString(R.string.analytics_cost_note_charged)
     !cost.pricesOn -> resources.getString(R.string.analytics_cost_note_off)
     setup == PricesSetup.Failed -> resources.getString(R.string.analytics_cost_note_failed)
     !catalogLoaded -> resources.getString(R.string.analytics_cost_note_not_loaded)
@@ -752,11 +750,36 @@ internal fun costNote(resources: Resources, cost: CostReport, catalogLoaded: Boo
 /** The spend card's action under its note. */
 internal enum class CostAction { TurnOn, TryAgain }
 
+@Composable
+private fun SpendLabel(cost: CostReport) = SectionLabel(stringResource(if (cost.allCharged) R.string.analytics_cost_title else R.string.analytics_section_spend))
+
+/** What part of the spend rests on, besides listed prices: estimated cache writes (Google doesn't report Gemini 4's), charges, other rates. */
+private fun costSources(cost: CostReport): List<Int> = listOfNotNull(
+    R.string.analytics_cost_note_gemini_writes.takeIf { cost.pricesOn && cost.writesEstimated },
+    R.string.analytics_cost_note_part_charged.takeIf { !cost.allCharged && cost.month.charged + cost.period.charged > 0 },
+    R.string.analytics_cost_note_rough.takeIf { cost.month.rough + cost.period.rough > 0 },
+)
+
+private fun AnalyticsReport.hasSpendChart(): Boolean {
+    val known = cost.pricesOn || cost.period.charged > 0
+    return known && cost.buckets.size == buckets.size && cost.buckets.any { it.priced > 0 }
+}
+
+/** The spend chart's description, by whether all of it was [charged] and its bars are [daily]. */
+private fun chartTitle(charged: Boolean, daily: Boolean): Int = when {
+    charged -> if (daily) R.string.analytics_cost_chart_day_charged else R.string.analytics_cost_chart_week_charged
+    daily -> R.string.analytics_cost_chart_day
+    else -> R.string.analytics_cost_chart_week
+}
+
 /** "Turn on prices" while they're off; "Try again" when they're on but couldn't be loaded; else none. */
 internal fun costAction(cost: CostReport, catalogLoaded: Boolean, setup: PricesSetup): CostAction? = when {
     setup == PricesSetup.Fetching -> null
+    setup == PricesSetup.Failed && cost.pricesOn -> CostAction.TryAgain
+    // A spend that was all charged needs no price list.
+    cost.allCharged -> null
     !cost.pricesOn -> CostAction.TurnOn
-    setup == PricesSetup.Failed || !catalogLoaded -> CostAction.TryAgain
+    !catalogLoaded -> CostAction.TryAgain
     else -> null
 }
 

@@ -1,6 +1,8 @@
 package dev.locus.core.agent
 
+import dev.locus.core.model.ChargedPart
 import dev.locus.core.model.ModelPrice
+import dev.locus.core.model.RequestCost
 import dev.locus.core.model.TaskBudget
 import dev.locus.core.model.TokenUsage
 
@@ -31,6 +33,10 @@ data class BudgetMeter(
      * without usage, and what failed attempts streamed beyond their last report. 0 when every figure was reported.
      */
     val estimatedTokens: Long = 0,
+    /** Some requests were priced at other rates than they ran at ([RequestCost.rough]). */
+    val costRough: Boolean = false,
+    /** How much of [costUsd] is what the provider said it charged rather than an estimate. */
+    val costCharged: ChargedPart = ChargedPart.NONE,
 )
 
 /**
@@ -39,7 +45,7 @@ data class BudgetMeter(
  * [AgentLoop] that made it; [exceeded] is checked only between steps, so a task never stops in the
  * middle of a tool call.
  *
- * Tokens count as [TaskBudget.budgetTokens] (cache reads at a tenth). Cost is estimated from [price],
+ * Tokens count as [TaskBudget.budgetTokens] (cache reads at a tenth). Cost is what the provider said it charged, else estimated from [price],
  * and the cost limit applies only when [costKnown] (the chat model's prices are known). Time is wall
  * clock since the task started, minus the time spent [waitingForUser]. Thread-safe: helpers record
  * from their own coroutines.
@@ -64,6 +70,9 @@ class RunBudget(
     private var estimatedTokens = 0L
     private var cost = 0.0
     private var costPartial = false
+    private var costRough = false
+    private var requests = 0
+    private var chargedRequests = 0
     private var writesEstimated = false
     private var extraTokens = 0L
     private var extraCost = 0.0
@@ -85,13 +94,16 @@ class RunBudget(
      */
     fun record(usage: TokenUsage?, providerId: String?, model: String?, reported: TokenUsage? = usage) {
         usage ?: return
-        val p = price(providerId, model)
+        val spent = RequestCost.of(usage, model) { price(providerId, it) }
         val counted = TaskBudget.budgetTokens(usage)
         val estimated = (counted - (reported?.let(TaskBudget::budgetTokens) ?: 0)).coerceAtLeast(0)
         synchronized(lock) {
             tokens += counted
             estimatedTokens += estimated
-            if (p != null) cost += p.cost(usage) else costPartial = true
+            if (spent != null) cost += spent.usd else costPartial = true
+            if (spent?.rough == true) costRough = true
+            requests++
+            if (spent?.charged == true) chargedRequests++
             if (usage.cacheWrite > 0 && estimatedWrites(providerId, model)) writesEstimated = true
         }
         onChange(this)
@@ -163,6 +175,8 @@ class RunBudget(
             timeLimitMs = budget.minutes?.let { it * MINUTE + extraMs },
             costUnavailable = costUnavailable.takeIf { budget.costUsd != null && !costKnown },
             costPartial = costPartial && costKnown,
+            costRough = costRough && costKnown,
+            costCharged = ChargedPart.of(chargedRequests, requests),
             writesEstimated = writesEstimated,
             estimatedTokens = estimatedTokens,
         )
@@ -252,7 +266,7 @@ object BudgetText {
     /** "201k tokens · about $0.84 · 6m 12s"; "about 201k tokens · …" when part of it is Locus's estimate. */
     fun used(m: BudgetMeter): String = listOfNotNull(
         "${about(m, "about ")}${RunBudget.compactTokens(m.tokens)} tokens",
-        m.costUsd?.let { "about ${RunBudget.usd(it)}${if (m.costPartial) " or more" else ""}" },
+        m.costUsd?.let { "${if (m.costCharged == ChargedPart.ALL) "" else "about "}${RunBudget.usd(it)}${if (m.costPartial) " or more" else ""}" },
         duration(m.elapsedMs),
     ).joinToString(" · ")
 

@@ -19,6 +19,7 @@ import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.ReplyInfo
+import dev.locus.core.model.RequestCost
 import dev.locus.core.model.TokenUsage
 import dev.locus.core.ondevice.OnDeviceText
 import kotlinx.coroutines.Dispatchers
@@ -100,11 +101,14 @@ class SentRequests @Inject constructor(
 /** [usage] at the price of the model that answered ([reply]; a backup or a router's choice too), else of the one [asked]. */
 internal fun sentCost(settings: AppSettings, catalog: ModelCatalogIndex?, asked: ProviderConfig, reply: ReplyInfo?, usage: TokenUsage): SentView.Cost {
     val model = reply?.model?.ifBlank { null } ?: asked.model
-    val price = priceLookup(settings, catalog)(reply?.providerId ?: asked.id, model)
+    val lookup = priceLookup(settings, catalog)
+    val cost = RequestCost.of(usage, model) { lookup(reply?.providerId ?: asked.id, it) }
     return when {
+        // A charge needs no price list.
+        cost?.charged == true -> SentView.Cost.Known(cost.usd, charged = true)
         !settings.modelCatalog -> SentView.Cost.PricesOff
         catalog == null -> SentView.Cost.NotLoaded
-        price == null -> SentView.Cost.NoPrice(model)
-        else -> SentView.Cost.Known(price.cost(usage))
+        cost == null -> SentView.Cost.NoPrice(model)
+        else -> SentView.Cost.Known(cost.usd, cost.rough)
     }
 }

@@ -28,6 +28,8 @@ internal class GeminiStream(
     usedIds: Set<String>,
     /** The request's usage with its estimated cache writes ([GeminiCacheWrites]), for the first report and the turn alike. */
     private val withWrites: (dev.locus.core.model.TokenUsage) -> dev.locus.core.model.TokenUsage = { it },
+    /** Which model answered, by `modelVersion`, and on which tier. What Google names there after routing a request to another model is undocumented. */
+    private val billing: ReplyBilling,
 ) {
     private val parts = mutableListOf<Built>()
     private val calls = mutableListOf<Part.ToolCall>()
@@ -51,11 +53,12 @@ internal class GeminiStream(
     fun handle(chunk: JsonObject): List<ChatEvent> {
         (chunk["error"] as? JsonObject)?.let { throw GeminiErrors.stream(provider, it) }
         val events = mutableListOf<ChatEvent>()
+        billing.seen(chunk.string("modelVersion"), (chunk["usageMetadata"] as? JsonObject)?.string("serviceTier"))
         (chunk["usageMetadata"] as? JsonObject)?.let { u ->
             // The prompt is billed from the first count on, even if the stream breaks later (#529). Reported once per
             // request: core/agent AttemptSpend takes each report as a request of its own. A failure later reports the
             // last count as a final bill ([bill]), which replaces this one.
-            if (usage == null) events += ChatEvent.UsageSoFar(withWrites(GeminiErrors.usage(u)))
+            if (usage == null) events += ChatEvent.UsageSoFar(usageOf(u))
             usage = u
         }
         ((chunk["promptFeedback"] as? JsonObject)?.string("blockReason"))?.takeIf { it.isNotBlank() }?.let { blockReason = it }
@@ -109,7 +112,9 @@ internal class GeminiStream(
      * the page doesn't say, so the last one is taken. Before the reply ended that count may be short (the first one often
      * has only the prompt), so it's reported as partial. Null before any count.
      */
-    fun bill(): ChatEvent.UsageSoFar? = usage?.let { ChatEvent.UsageSoFar(withWrites(GeminiErrors.usage(it)), final = true, partial = !finished) }
+    fun bill(): ChatEvent.UsageSoFar? = usage?.let { ChatEvent.UsageSoFar(usageOf(it), final = true, servedModel = billing.servedModel, partial = !finished) }
+
+    private fun usageOf(u: JsonObject) = billing.mark(withWrites(GeminiErrors.usage(u)), u)
 
     fun finish(): AssistantTurn {
         val built = parts.map { it.build() }
@@ -124,7 +129,8 @@ internal class GeminiStream(
             refusalDetail = refused?.let { reason ->
                 if (blockReason != null) "The prompt was blocked ($reason)." else listOfNotNull(reason, finishMessage?.takeIf { it.isNotBlank() }).joinToString(": ")
             },
-            usage = usage?.let { withWrites(GeminiErrors.usage(it)) },
+            usage = usage?.let(::usageOf),
+            servedModel = billing.servedModel,
         )
     }
 

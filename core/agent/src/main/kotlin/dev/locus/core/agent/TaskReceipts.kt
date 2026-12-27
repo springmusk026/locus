@@ -1,6 +1,7 @@
 package dev.locus.core.agent
 
 import dev.locus.core.model.AuditEntry
+import dev.locus.core.model.ChargedPart
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModelNames
 import dev.locus.core.model.ModelPrice
@@ -12,6 +13,7 @@ import dev.locus.core.model.ReceiptModel
 import dev.locus.core.model.ReceiptPlan
 import dev.locus.core.model.AgentControlTools
 import dev.locus.core.model.ReceiptTokens
+import dev.locus.core.model.RequestCost
 import dev.locus.core.model.Role
 import dev.locus.core.model.SubagentTools
 import dev.locus.core.model.TASK_BUDGET_ENTRY
@@ -50,6 +52,8 @@ object TaskReceipts {
     ) {
         /** Gemini 4 reports no cache writes: those in [counts] are Locus's estimate (GeminiCacheWrites), and the receipt says so. */
         fun writesEstimated(counts: TokenUsage): Boolean = counts.cacheWrite > 0 && dev.locus.core.llm.GeminiCacheWrites.estimated(format, model)
+
+        fun cost(counts: TokenUsage, price: (String?, String?) -> ModelPrice?): RequestCost? = RequestCost.of(counts, model) { price(providerId, it) }
     }
 
     /** A helper chat: the parent's call that started it, its profile, and its requests. */
@@ -128,7 +132,13 @@ object TaskReceipts {
         val plan = r.plan ?: return null
         val parts = listOf(plan.cost, r.cost)
         if (parts.all { it == null }) return null
-        return ReceiptCost(parts.sumOf { it?.usd ?: 0.0 }, partial = parts.any { it == null || it.partial }, writesEstimated = parts.any { it?.writesEstimated == true })
+        return ReceiptCost(parts.sumOf { it?.usd ?: 0.0 }, partial = parts.any { it == null || it.partial }, writesEstimated = parts.any { it?.writesEstimated == true }, rough = parts.any { it?.rough == true }, charged = chargedPart(parts))
+    }
+
+    private fun chargedPart(parts: List<ReceiptCost?>): ChargedPart = when {
+        parts.all { it?.charged == ChargedPart.ALL } -> ChargedPart.ALL
+        parts.all { it == null || it.charged == ChargedPart.NONE } -> ChargedPart.NONE
+        else -> ChargedPart.SOME
     }
 
     private fun receipt(
@@ -168,7 +178,7 @@ object TaskReceipts {
             requests = billed.size,
             estimated = billed.sumOf { it.estimated.toLong() },
         )
-        val prices = counted.map { (r, u) -> price(r.providerId, r.model)?.cost(u) }
+        val prices = counted.map { (r, u) -> r.cost(u, price) }
         val cost = costOf(prices)?.copy(writesEstimated = counted.any { (r, u) -> r.writesEstimated(u) })
         // Per helper: its requests within this task, each at its own model's price.
         val helperRuns = started.map { h ->
@@ -177,7 +187,7 @@ object TaskReceipts {
             ReceiptHelper(
                 label = h.label,
                 model = own.lastOrNull { !it.model.isNullOrBlank() }?.model,
-                cost = costOf(ownCounted.map { (r, u) -> price(r.providerId, r.model)?.cost(u) }),
+                cost = costOf(ownCounted.map { (r, u) -> r.cost(u, price) }),
             )
         }
 
@@ -359,14 +369,17 @@ object TaskReceipts {
         r.completionCheck?.let { n -> "Locus asked it to finish $n open ${if (n == 1) "item" else "items"}" }
 
     /** The sum of [prices] (null: unknown), a floor when some are missing; null when none is known. */
-    private fun costOf(prices: List<Double?>): ReceiptCost? =
-        if (prices.all { it == null }) null else ReceiptCost(prices.sumOf { it ?: 0.0 }, partial = prices.any { it == null })
+    private fun costOf(prices: List<RequestCost?>): ReceiptCost? =
+        if (prices.all { it == null }) null else ReceiptCost(
+            prices.sumOf { it?.usd ?: 0.0 }, partial = prices.any { it == null }, rough = prices.any { it?.rough == true },
+            charged = ChargedPart.of(prices.count { it?.charged == true }, prices.size),
+        )
 
     /** "≈$0.04", "≈$0.04+" when some prices were missing, "<$0.01", or "cost unknown"; null with no requests. */
     fun costLabel(r: TaskReceipt): String? {
         if (r.tokens.requests == 0) return null
         val c = r.cost ?: return "cost unknown"
-        return HelperSpend.costLabel(c.usd, c.partial)
+        return HelperSpend.costLabel(c.usd, c.partial, c.charged)
     }
 
     /**
@@ -376,7 +389,7 @@ object TaskReceipts {
     fun helpersLabel(r: TaskReceipt, separator: String = "; "): String? {
         if (r.helperRuns.isEmpty()) return r.helpers.takeIf { it.isNotEmpty() }?.joinToString(", ")
         return r.helperRuns.joinToString(separator) { h ->
-            val cost = h.cost?.let { ": " + HelperSpend.costLabel(it.usd, it.partial) }.orEmpty()
+            val cost = h.cost?.let { ": " + HelperSpend.costLabel(it.usd, it.partial, it.charged) }.orEmpty()
             h.label + cost + h.model?.let { " on " + ModelNames.short(it) }.orEmpty()
         }
     }
@@ -448,6 +461,11 @@ object TaskReceipts {
         costLabel(r),
     ).joinToString(" · ")
 
+    private fun costSource(cost: ReceiptCost): String = when (cost.charged) {
+        ChargedPart.ALL -> "charged by OpenRouter"
+        else -> (if (cost.rough) "rough " else "") + "estimate from models.dev prices" + if (cost.charged == ChargedPart.SOME) ", with what OpenRouter charged" else ""
+    }
+
     /** For a scheduled run's notification, under its answer (which already says why it failed): the [summary]. */
     fun notificationLine(r: TaskReceipt): String = summary(r)
 
@@ -465,7 +483,7 @@ object TaskReceipts {
         line("Steps", r.steps.takeIf { it > 0 }?.toString())
         line("Models", modelsLabel(r))
         if (r.tokens.requests > 0) line("Tokens", tokensLabel(r))
-        line("Cost", costLabel(r)?.let { if (r.cost != null) "$it (estimate from models.dev prices)" else it })
+        line("Cost", costLabel(r)?.let { if (r.cost != null) "$it (${costSource(r.cost!!)})" else it })
         line("Files changed", r.files.takeIf { it > 0 }?.toString())
         line("Checks", checksDetail(r).ifEmpty { null })
         // What changed after a passing run, and what Locus can't see, as lines of the same item.

@@ -145,6 +145,9 @@ class ModelCatalogIndex(
             "openrouter.ai" to "openrouter",
         )
 
+        /** Whether [url] is a server on the phone or the user's own network ([isLocal]). */
+        internal fun isLocalUrl(url: String): Boolean = hostOf(url)?.let(::isLocal) == true
+
         private fun hostOf(url: String): String? = runCatching { URI(url.trim()).host?.lowercase()?.removePrefix("www.") }.getOrNull()
 
         /**

@@ -30,5 +30,11 @@ object ModelRouter {
  */
 val ReplyInfo.router: String? get() = fallbackFrom?.takeIf(ModelRouter::isRouter)
 
-/** The model the chat asked for when that differs only by a router's choice: the router itself, else [ReplyInfo.model]. */
-val ReplyInfo.askedModel: String? get() = router ?: model
+/**
+ * The model asked for when the provider answered with another one by itself. Like a router's, it's stored in
+ * [ReplyInfo.fallbackFrom] as the bare id, while a backup's label names the provider ([FallbackChain.label]).
+ */
+val ReplyInfo.switchedFrom: String? get() = fallbackFrom?.takeIf { !ModelRouter.isRouter(it) && !it.endsWith(")") }
+
+/** The model the chat asked for: a router, or the one the provider switched away from, else [ReplyInfo.model]. */
+val ReplyInfo.askedModel: String? get() = router ?: switchedFrom ?: model

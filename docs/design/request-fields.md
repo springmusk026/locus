@@ -44,8 +44,9 @@ The second list is what the providers' references had on 2026-12-24: [Messages](
 [OpenRouter](https://openrouter.ai/docs/api-reference/chat-completion) and Google's
 [discovery document](https://generativelanguage.googleapis.com/$discovery/rest?version=v1beta). A provider can add a field of
 its own that runs tools or switches models; one that isn't listed goes through, since the user typed it. Fields that are
-allowed can still change the price (`service_tier`) or make a model behave differently; Locus's cost figures don't know
-about the price, and the page says so.
+allowed can still change the price (`service_tier`) or make a model behave differently. Locus's cost figures don't know
+another tier's price, and the page says so; when a reply names one, its cost is marked rough
+([cost.md](cost.md#the-model-that-answered-and-its-tier)).
 
 ## Values
 

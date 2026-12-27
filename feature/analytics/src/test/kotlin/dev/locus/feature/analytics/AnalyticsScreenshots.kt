@@ -125,6 +125,33 @@ class AnalyticsScreenshots : ScreenshotTest() {
         ),
     )
 
+    /** Part of the spend is what OpenRouter charged and part is rough; then all of it was charged, with prices off. */
+    @Test
+    fun costSources() = snap(
+        "analytics-cost-sources",
+        heightDp = 1400,
+        content = screen(AnalyticsUiState(report = report.copy(cost = report.cost.copy(month = CostEstimate(19.40, priced = 512, unpriced = 30, rough = 4, charged = 120))))),
+    )
+
+    @Test
+    fun costCharged() = snap(
+        "analytics-cost-charged",
+        heightDp = 1400,
+        content = screen(
+            CostEstimate(6.12, priced = 148, charged = 148).let { all ->
+                AnalyticsUiState(
+                    report = report.copy(
+                        cost = CostReport(
+                            pricesOn = false, today = CostEstimate(0.84, priced = 21, charged = 21), week = all, month = CostEstimate(19.40, priced = 542, charged = 542), period = all,
+                            buckets = report.buckets.map { CostEstimate(it.tokens.total * 0.0000046, priced = it.requests, charged = it.requests) },
+                            models = listOf(ModelCost("openrouter", "OpenRouter", "deepseek/deepseek-chat-v3.1", all)), sources = listOf(SourceCost(UsageSource.CHAT, all)),
+                        ),
+                    ),
+                )
+            },
+        ),
+    )
+
     @Test
     fun pricesOff() = snap(
         "analytics-prices-off",

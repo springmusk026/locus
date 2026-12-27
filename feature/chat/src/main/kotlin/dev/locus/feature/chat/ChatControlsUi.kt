@@ -121,6 +121,8 @@ internal fun BudgetSheet(
                 }
                 // Gemini 4's cache writes, and so part of the cost, are Locus's estimate (core/llm GeminiCacheWrites).
                 if (meter.writesEstimated && meter.costUsd != null) SupportingText(stringResource(R.string.chat_budget_writes_estimated))
+                budgetChargedNote(LocalResources.current, meter)?.let { SupportingText(it) }
+                if (meter.costRough && meter.costUsd != null) SupportingText(stringResource(R.string.chat_budget_cost_rough))
                 // Replies the provider sent without usage are counted from Locus's estimate (#858).
                 budgetEstimatedNote(LocalResources.current, meter)?.let { SupportingText(it) }
             }
