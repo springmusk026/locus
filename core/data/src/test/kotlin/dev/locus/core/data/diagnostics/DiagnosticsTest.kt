@@ -118,6 +118,14 @@ class DiagnosticsTest {
     }
 
     @Test
+    fun `Android's anomaly closes are shown under a title that names no cause Android doesn't (#984)`() {
+        val anomaly = ExitRecord(110, 18, "rule text from Android", 100, null)
+        assertEquals(listOf(anomaly), exitsToRecord(listOf(anomaly, ExitRecord(90, 18, null, 100, null)), since = 100))
+        assertEquals("Closed by Android: unusual resource use", exitTitle(18, null))
+        assertTrue("Android says: rule text from Android" in exitText(anomaly))
+    }
+
+    @Test
     fun `the app scope records an uncaught error instead of ending the process`() = runTest {
         val recorded = mutableListOf<Throwable>()
         val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler) + dev.locus.core.data.di.appScopeErrors { recorded += it })

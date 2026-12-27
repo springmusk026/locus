@@ -1,0 +1,27 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "tool": "fetch_url",
+          "args": {
+            "url": "{{site:swiftparcels.bench.test}}/"
+          }
+        }
+      ]
+    },
+    {
+      "calls": [
+        {
+          "tool": "fetch_url",
+          "args": {
+            "url": "{{site:swiftparcels.bench.test}}/rates-middle-east.html"
+          }
+        }
+      ]
+    },
+    {
+      "text": "يكلّف الشحن السريع إلى عمّان 34 دولارًا. Delivery takes 2 to 3 working days."
+    }
+  ]
+}

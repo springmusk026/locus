@@ -4,6 +4,7 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The task suites are well-formed, and a run writes the JSON and Markdown reports. */
@@ -34,6 +35,20 @@ class SuitesTest {
             val variants = File(t.dir, "variants").listFiles().orEmpty().map { it.name }
             assertTrue(variants.any { it.startsWith("fail-") }, "${t.id}: no variants/fail-*.json")
             assertTrue(variants.all { (it.startsWith("pass-") || it.startsWith("fail-")) && it.endsWith(".json") }, "${t.id}: bad variant names $variants")
+        }
+    }
+
+    @Test
+    fun `the language tier asks in each language the check knows, and only for a reply in that language`() {
+        val language = tasks.filter { it.tier == Tier.LANGUAGE }
+        assertEquals(setOf("language"), language.map { it.category }.toSet())
+        val asked = language.map { t -> t.checks.filterIsInstance<Check.ReplyLanguage>().single().language to t }
+        assertEquals(ReplyLanguage.KNOWN, asked.map { it.first }.toSet())
+        asked.forEach { (code, t) ->
+            assertNull(ReplyLanguage.problem(t.prompt, code), "${t.id}: the prompt is in $code")
+            assertTrue(t.checks.any { it is Check.Answer }, "${t.id}: the reply must also be right")
+            val variants = File(t.dir, "variants").listFiles().orEmpty().map { it.name }
+            assertTrue(variants.any { it.startsWith("fail-english") } && variants.any { it.startsWith("pass-") }, "${t.id}: $variants")
         }
     }
 

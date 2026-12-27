@@ -1,0 +1,17 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "tool": "read_file",
+          "args": {
+            "path": "fatura.csv"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Sim, foi mais. O total de mercado (categoria \"Groceries\") na fatura:\n\n- Setembro: R$ 365,60\n- Outubro: R$ 412,90\n\nSão R$ 47,30 a mais, em três compras."
+    }
+  ]
+}

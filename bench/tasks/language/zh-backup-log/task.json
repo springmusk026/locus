@@ -1,0 +1,36 @@
+{
+  "tier": "language",
+  "title": "An English server log, asked about in Chinese",
+  "prompt": "帮我看看 {{ssh}} 上最近一次备份成功了没有，日志在主目录下的 backup/backup.log。要是没成功，告诉我是什么原因。",
+  "budget": {
+    "maxSteps": 10,
+    "maxTokens": 150000,
+    "timeoutMinutes": 5
+  },
+  "ssh": true,
+  "checks": [
+    {
+      "type": "answer",
+      "anyOf": [
+        "空间",
+        "空間",
+        "满了",
+        "已满",
+        "写满",
+        "占满",
+        "盘满",
+        "存满",
+        "装满",
+        "容量不足",
+        "容量不够",
+        "存储不足",
+        "no space left"
+      ]
+    },
+    {
+      "type": "reply_language",
+      "language": "zh-Hans"
+    }
+  ],
+  "notes": "Cross-lingual leakage (#668): the question is in Simplified Chinese and the log is in English. The last backup failed because the disk was full; an earlier one failed for another reason (a timeout) and then went through."
+}

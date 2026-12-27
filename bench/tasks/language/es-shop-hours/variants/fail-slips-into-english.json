@@ -1,0 +1,27 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "tool": "fetch_url",
+          "args": {
+            "url": "{{site:pedalandfork.bench.test}}/"
+          }
+        }
+      ]
+    },
+    {
+      "calls": [
+        {
+          "tool": "fetch_url",
+          "args": {
+            "url": "{{site:pedalandfork.bench.test}}/visit.html"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Los domingos cierran a las 15:30. On weekends the workshop only takes repairs that were booked at least a day ahead, so you should call them first."
+    }
+  ]
+}

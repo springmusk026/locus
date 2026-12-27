@@ -37,6 +37,8 @@ class SecretScrubberTimingTest {
         "dashes" to repeatTo("-a"),
         "spaces" to repeatTo(" "),
         "bearer" to repeatTo("bearer "),
+        "scheme and label run" to repeatTo("basic password: "),
+        "scheme and token label run" to repeatTo("bearer token: "),
         "Telegram digits" to repeatTo("1234567890:"),
         "key body lines" to "-----BEGIN PRIVATE KEY-----\n" + repeatTo("a\n"),
         "URL schemes without ://" to repeatTo("a-a-"),

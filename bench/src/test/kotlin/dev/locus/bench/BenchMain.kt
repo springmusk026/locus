@@ -62,7 +62,7 @@ data class BenchConfig(
     /** Stops starting new trials once the run has cost this much (USD, when prices are known). */
     val maxCostUsd: Double?,
     val apiKey: String?,
-    /** Which tier to run: [Tier.STANDARD] (the default, comparable with earlier results), [Tier.HARD] or [Tier.ALL]. */
+    /** Which tier to run: [Tier.STANDARD] (the default, comparable with earlier results), [Tier.HARD], [Tier.LANGUAGE] or [Tier.ALL]. */
     val tier: String = Tier.STANDARD,
     /** A private held-out task folder outside the repository (see [HeldOut]); its tasks run next to the public ones. */
     val extraTasks: File? = null,

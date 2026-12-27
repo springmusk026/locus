@@ -15,7 +15,7 @@ import java.io.File
 
 /**
  * A task's reference solution, replayed by the scripted fake model: [turns] in order, each either tool
- * [Turn.calls] or a final [Turn.text]; [sessions] script the follow-up chats of a task with
+ * [Turn.calls] (with [Turn.text] said before them, if any) or a final [Turn.text]; [sessions] script the follow-up chats of a task with
  * [TaskSpec.sessions], in order. Arguments are fixed, which works because fixtures are. Like
  * Terminal-Bench's oracle solutions, it proves the task can be solved and that the checks accept a
  * correct end state; it says nothing about any real model.
@@ -87,6 +87,7 @@ class FakeModel(
         if (turn.calls.isEmpty()) {
             append(chunk(buildJsonObject { put("content", turn.text ?: "Done.") }, "stop"))
         } else {
+            turn.text?.let { append(chunk(buildJsonObject { put("content", it) }, null)) }
             turn.calls.forEachIndexed { i, call ->
                 val args = placeholders.fill(call.args.toString())
                 val tc = buildJsonObject {

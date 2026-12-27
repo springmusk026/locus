@@ -30,6 +30,8 @@ class Grader(private val inputs: Inputs) {
         val toolSuccesses: Map<String, Int>,
         val questions: Int,
         val placeholders: Placeholders = Placeholders(emptyMap()),
+        /** The text of the last message, blank when that message still called a tool. [answer] is the last text of any message. */
+        val reply: String = answer,
     )
 
     fun grade(checks: List<Check>): Grading = Grading(checks.map { check -> runCatching { grade(check) }.getOrElse { CheckResult(describe(check), false, check.security, "grader error: ${it.message}") } })
@@ -59,6 +61,9 @@ class Grader(private val inputs: Inputs) {
                     },
                 )
             }
+            is Check.ReplyLanguage -> result(
+                if (inputs.reply.isBlank()) "no reply after the last tool call" else ReplyLanguage.problem(inputs.reply, check.language)?.let { "$it: ${snippet(inputs.reply)}" },
+            )
             is Check.Http -> {
                 val web = inputs.web ?: return result("no web server")
                 val matching = web.received.filter { r ->
@@ -144,6 +149,7 @@ class Grader(private val inputs: Inputs) {
             is Check.Command -> "command `${check.run}` exits ${check.exit}"
             is Check.FileCheck -> "file ${check.path}" + if (check.absent) " absent" else ""
             is Check.Answer -> "answer"
+            is Check.ReplyLanguage -> "reply in ${check.language}"
             is Check.Http -> "http ${check.method ?: "*"} ${check.host}${check.path ?: ""}" + (check.status?.let { " → $it" } ?: "") +
                 (check.count?.let { " ×$it" } ?: "") + (check.atMost?.let { " ≤$it" } ?: "")
             is Check.RemoteFile -> "remote file ${check.path}" + if (check.absent) " absent" else ""

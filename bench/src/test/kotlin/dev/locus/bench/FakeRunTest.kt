@@ -120,6 +120,17 @@ class FakeRunTest {
     }
 
     @Test
+    fun `what was said before a tool call isn't the reply after it`() {
+        val base = task("language/es-shop-hours")
+        val started = Oracle.load(File(base.dir, "variants/fail-english-after-spanish-start.json"))!!
+        // Stopped after its first step: Spanish was said, but nothing about what the tool returned.
+        val short = base.copy(budget = Budget(maxSteps = 1)).also { it.dir = base.dir }
+        val result = run(short, TrialRunner(ModelSetup.FAKE, oracleOverride = { started }))
+        assertEquals("step_limit", result.outcome)
+        assertEquals("no reply after the last tool call", result.checks.single { it.check == "reply in es" }.detail)
+    }
+
+    @Test
     fun `the token budget stops a run and is reported`() {
         val looping = Oracle(List(50) { Oracle.Turn(calls = listOf(Oracle.Call("list_files", buildJsonObject { }))) })
         val base = task("coding/py-fix-failing-test")

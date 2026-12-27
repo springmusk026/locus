@@ -35,9 +35,11 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.ConscryptMode
 
 /** [SafDocTree] against a small storage app of its own, whose document ids are paths. */
 @RunWith(RobolectricTestRunner::class)
+@ConscryptMode(ConscryptMode.Mode.OFF)
 @Config(sdk = [36], application = Application::class)
 class SafDocTreeTest {
     private val disk: File = Files.createTempDirectory("saf").toFile().canonicalFile

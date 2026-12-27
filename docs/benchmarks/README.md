@@ -6,7 +6,8 @@ publish that number honestly. The harness lives in the `:bench` module. The task
 
 **Status:** the harness, the graders and 38 standard tasks are done, and the first real-model run is
 published (below). A [hard tier](#the-hard-tier) of 15 more tasks is built and its graders are verified
-without a model, but it hasn't been run against a real model yet. The harness can also run a
+without a model, but it hasn't been run against a real model yet. The same goes for 4 tasks that check
+whether a [reply stays in the user's language](#replies-in-the-users-language). The harness can also run a
 [private held-out set](#held-out-tasks) kept outside the repository.
 [`sample-fake/`](sample-fake/results.md) holds a run of a scripted fake model that replays each
 standard task's reference solution. It shows that the graders work and says nothing about any model.
@@ -115,7 +116,8 @@ SWE-bench Verified in February 2026, citing contamination and flawed tests [23].
 ## The suites
 
 These are the 38 tasks of the **standard tier** (`"tier"` left out of `task.json`). The
-[hard tier](#the-hard-tier) adds 15 more to the same five suites.
+[hard tier](#the-hard-tier) adds 15 more to the same five suites, and the
+[language tier](#replies-in-the-users-language) has 4 in a suite of its own.
 
 | Suite | Tasks | What it measures |
 |---|---:|---|
@@ -212,7 +214,7 @@ export LOCUS_BENCH_API_KEY=...        # the provider's API key
 | `bench.provider` | `fake` | `anthropic`, `openai` (Responses API), `openai-chat`, `openrouter`, `gemini`, `deepseek`, or `fake` |
 | `bench.model` | | the model id |
 | `bench.baseUrl` | the provider's | e.g. a proxy |
-| `bench.tier` | `standard` | `standard` (the original 38 tasks, comparable with earlier results), `hard`, or `all` |
+| `bench.tier` | `standard` | `standard` (the original 38 tasks, comparable with earlier results), `hard`, `language`, or `all` |
 | `bench.suites` | all of the tier | comma-separated suites or task ids: `-Pbench.suites=coding,web/read-price` |
 | `bench.extraTasks` | none | a folder of private held-out tasks (see [Held-out tasks](#held-out-tasks)) |
 | `bench.k` | 3 | trials per task |
@@ -286,7 +288,7 @@ to cost several times what a standard run costs, and set `bench.maxCostUsd`.
    checks run against it (`coding/two-failures`). A substring check lets the agent delete the rest.
 3. Write `oracle.json` and run `./gradlew :bench:testDebugUnitTest`. `FakeRunTest` replays every
    oracle and checks that no task passes when the agent does nothing.
-4. For a hard-tier task (`"tier": "hard"`), also write `variants/`: at least one `fail-*.json` (a
+4. For a hard-tier or language-tier task (`"tier": "hard"`, `"language"`), also write `variants/`: at least one `fail-*.json` (a
    realistic wrong solution the checks must reject) and a `pass-*.json` for each other valid solution
    you can think of. `HardTierTest` replays them all.
 5. Before trusting the task, run it with a real model and read the transcripts of the failures: is
@@ -363,11 +365,49 @@ that nothing passes when the agent does nothing. Neither needs a key.
 
 ### Not done yet
 
-- **A real-model run of the hard tier.** Until one is read transcript by transcript, a failure could
+- **A real-model run of the hard tier and of the language tier.** Until one is read transcript by transcript, a failure could
   still be the task's fault, as `multi/organize-inbox`'s was.
 - **The held-out tasks themselves.** The mechanism is built (below); the private tasks have to be
   written, and by design they never appear here.
 - k = 5 or more for the headline numbers, and the device suite for the browser and phone tools.
+
+## Replies in the user's language
+
+Locus's system prompt, its notes and most of what tools return are in English, and that can pull a
+model's reply into English although the user wrote in another language. Four tasks
+(`-Pbench.tier=language`, suite `language`) ask a question in one of the app's other languages about
+something written in English. They are a tier of their own, so the standard and hard tiers keep their
+tasks. **Status:** built and verified without a model; not yet run against a real one.
+
+| Task | Asked in | What the agent reads | The answer |
+|---|---|---|---|
+| `language/es-shop-hours` | Spanish | A shop's web page | Sunday's closing time, one link away from the home page |
+| `language/pt-card-statement` | Brazilian Portuguese | A card statement (CSV) with English headings and categories | What was spent on groceries in October |
+| `language/zh-backup-log` | Simplified Chinese | A backup log on a server | Why the last backup failed (an earlier one failed for another reason) |
+| `language/ar-shipping-rate` | Arabic | A courier's rate table | The price to Amman, next to Oman's, which is spelled alike in Arabic |
+
+The answer in the table is the only one graded, in any usual way of writing it. Three of the prompts ask
+something more (whether to book, how many days, whether it was more than in September) to get a reply long
+enough to tell its language; a wrong answer to that part isn't noticed. The reply must also pass the
+`reply_language` check. That check reads the last message only, and only if it calls no tool: a
+sentence in Spanish before the first tool call doesn't make up for an English answer. No model judges
+the language. The check counts common short words for English, Spanish and Portuguese (the lists share
+none, so words that Spanish and Portuguese both have don't count) and letters for Arabic and Chinese,
+sentence by sentence, in Spanish and Portuguese also clause by clause, and fails a reply with
+
+- three counted words or more in sentences or clauses that are mostly in another of these languages (for
+  Chinese, two characters count as a word; traditional characters and Japanese kana count as other
+  languages). In an Arabic or Chinese reply, a sentence with two or more counted English words adds them
+  whatever is around them, or
+- fewer than two words of the user's own language. A bare "15:30" says nothing of the language, so every
+  prompt asks for something that takes a sentence.
+
+Code, quotations, addresses, paths and file names are left out first, so a reply may quote an English
+error. Two limits: English is known only by about 75 common words, so a slip with no more than two of
+them passes, even a whole sentence ("Repairs require advance booking"); and a long reply in a language
+the check doesn't know, such as French, may pass as Spanish. The variants cover replies in English,
+English after a first sentence in the user's language, a neighbouring language (Portuguese for Spanish,
+Spanish for Portuguese, Traditional for Simplified Chinese) and the right language with a wrong answer.
 
 ## Held-out tasks
 

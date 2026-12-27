@@ -1,0 +1,18 @@
+{
+  "turns": [
+    {
+      "calls": [
+        {
+          "tool": "ssh_exec",
+          "args": {
+            "host": "{{ssh}}",
+            "command": "tail -n 20 ~/backup/backup.log"
+          }
+        }
+      ]
+    },
+    {
+      "text": "没有成功。最近一次备份失败了，原因是备份盘容量不足，写到 11.7 GB 就中断了。"
+    }
+  ]
+}

@@ -16,6 +16,8 @@ internal data class ChatRunMoment(
     val budgetPaused: Boolean = false,
     /** The run's error as the banner words it; null when there's none. */
     val error: String? = null,
+    /** An on-device model has shown nothing for a long time ([dev.locus.core.ondevice.FirstTokenWatch]). */
+    val modelSilent: Boolean = false,
 )
 
 /** One thing the status line says. */
@@ -31,6 +33,8 @@ internal sealed interface ChatStatus {
     data object BudgetPaused : ChatStatus
 
     data object Stopped : ChatStatus
+
+    data object ModelSilent : ChatStatus
 }
 
 /**
@@ -66,7 +70,7 @@ internal class ChatStatusAnnouncer {
         val m = last
         return hashMapOf(
             "seen" to (m != null), "running" to m?.running, "replyKey" to m?.replyKey, "approvalKey" to m?.approvalKey,
-            "approvalSummary" to m?.approvalSummary, "questionKey" to m?.questionKey, "budgetPaused" to m?.budgetPaused, "error" to m?.error,
+            "approvalSummary" to m?.approvalSummary, "questionKey" to m?.questionKey, "budgetPaused" to m?.budgetPaused, "error" to m?.error, "modelSilent" to m?.modelSilent,
             "approvals" to ArrayList(seenApprovals), "questions" to ArrayList(seenQuestions),
             "stopRequested" to stopRequested, "replyAtStart" to replyAtStart, "endedAt" to endedAt, "noReply" to noReply,
         )
@@ -81,7 +85,7 @@ internal class ChatStatusAnnouncer {
                 ChatRunMoment(
                     running = saved["running"] == true, replyKey = saved["replyKey"] as String?, approvalKey = saved["approvalKey"] as String?,
                     approvalSummary = saved["approvalSummary"] as? String ?: "", questionKey = saved["questionKey"] as String?,
-                    budgetPaused = saved["budgetPaused"] == true, error = saved["error"] as String?,
+                    budgetPaused = saved["budgetPaused"] == true, error = saved["error"] as String?, modelSilent = saved["modelSilent"] == true,
                 )
             } else {
                 null
@@ -127,6 +131,7 @@ internal class ChatStatusAnnouncer {
         moment.budgetPaused && !before.budgetPaused -> ChatStatus.BudgetPaused
         ended && stopRequested -> stoppedOrFailed(null)
         moment.error != null && moment.error != before.error -> stoppedOrFailed(moment.error)
+        moment.modelSilent && !before.modelSilent -> ChatStatus.ModelSilent
         else -> replyReady(moment, now)
     }
 

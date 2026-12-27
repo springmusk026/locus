@@ -899,6 +899,8 @@
     <string name="chat_heat_not_now">ليس الآن</string>
     <string name="chat_heat_send_anyway">الإرسال على أي حال</string>
     <string name="chat_heat_not_now_note">يُبقي «ليس الآن» رسالتك في المربع لترسلها بعد أن يبرد الهاتف.</string>
+    <string name="chat_silent_title">لا رد من النموذج حتى الآن</string>
+    <string name="chat_silent_body">لم يعرض النموذج على هذا الهاتف شيئًا منذ أكثر من دقيقة. ربما ما زال يقرأ محادثة طويلة أو يجهّز خطوة طويلة، ويحتاج الهاتف الأبطأ إلى وقت أطول. إذا اخترت نموذجًا آخر، يتوقف هذا الرد.</string>
     <string name="chat_heat_run_anyway">التشغيل على أي حال</string>
     <string name="chat_link_title">هل تريد فتح هذا الرابط؟</string>
     <string name="chat_link_open">فتح</string>

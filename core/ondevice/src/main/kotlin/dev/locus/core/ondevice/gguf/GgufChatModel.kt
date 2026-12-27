@@ -49,7 +49,7 @@ internal class GgufChatModel(private val engines: OnDeviceEngines, private val m
     override fun stream(request: ChatRequest): Flow<ChatEvent> = flow {
         // Already at critical heat: don't load or prefill at all (#585). The stop below only catches heat that rises mid-reply.
         GgufHeat.refusal(engines.conditions.state.value)?.let { throw it }
-        engines.withLlama(modelId) { model, handle ->
+        engines.withLlama(modelId, request.chatId) { model, handle ->
             // Again once the engine is ours: a wait for another reply or a load can take long enough to get hot.
             GgufHeat.refusal(engines.conditions.state.value)?.let { throw it }
             val light = engines.lightMode.value
@@ -59,6 +59,7 @@ internal class GgufChatModel(private val engines: OnDeviceEngines, private val m
             val stoppedHot = AtomicBoolean(false)
             val stopRequested = AtomicBoolean(false)
             var announced = 0
+            var spoke = false
             // Ids made up for this reply: nine letters or digits, seven random then the call's number, never the same in
             // two replies or two chats (#521), and in the form every bundled template accepts (#587).
             val idPrefix = dev.locus.core.llm.CallIds.alnumReplyPrefix()
@@ -96,6 +97,8 @@ internal class GgufChatModel(private val engines: OnDeviceEngines, private val m
                 }
                 try {
                     for ((kind, text) in deltas) {
+                        if (!spoke) engines.firstToken.over()
+                        spoke = true
                         when (kind) {
                             LlamaNative.DELTA_CONTENT -> emit(ChatEvent.TextDelta(text))
                             LlamaNative.DELTA_REASONING -> emit(ChatEvent.ReasoningDelta(text))
