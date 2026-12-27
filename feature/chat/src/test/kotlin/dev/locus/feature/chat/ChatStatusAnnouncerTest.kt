@@ -37,6 +37,18 @@ class ChatStatusAnnouncerTest {
     }
 
     @Test
+    fun `a model that stays silent is said once each time, and its first token isn't news`() {
+        val a = announcer(running)
+        val silent = running.copy(modelSilent = true)
+        assertEquals(ChatStatus.ModelSilent, a.next(silent))
+        assertNull(a.next(silent))
+        assertNull(a.next(running))
+        assertEquals(ChatStatus.ModelSilent, a.next(silent), "the next step's reply")
+        val rotated = ChatStatusAnnouncer().also { it.restore(a.save()) }
+        assertNull(rotated.next(silent), "a rotation isn't news")
+    }
+
+    @Test
     fun `opening a chat that waits on an approval, a question, a budget pause or an error says nothing`() {
         val open = idle.copy(approvalKey = "c/t1", approvalSummary = "Run: npm test", questionKey = "c/q1", budgetPaused = true, error = "No key")
         val a = announcer(open)

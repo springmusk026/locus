@@ -248,6 +248,7 @@ fun ChatRoute(
     val compareConfirm by viewModel.compareConfirm.collectAsStateWithLifecycle()
     val planRunConfirm by viewModel.planRunConfirm.collectAsStateWithLifecycle()
     val heatServices by viewModel.heatServices.collectAsStateWithLifecycle()
+    val modelSilent by viewModel.modelSilent.collectAsStateWithLifecycle()
     val syncConflict by viewModel.syncConflict.collectAsStateWithLifecycle()
     val retirementNotice by viewModel.retirementNotice.collectAsStateWithLifecycle()
     val retirement = retirementDock(retirementNotice, viewModel)
@@ -414,6 +415,7 @@ fun ChatRoute(
         compareConfirm = compareConfirm,
         planRunConfirm = planRunConfirm,
         heatServices = heatServices,
+        modelSilent = modelSilent,
         retirement = retirement,
         heatActions = remember(viewModel) { viewModel.heatActions() },
         syncConflict = syncConflict,
@@ -709,6 +711,8 @@ internal fun ChatScreen(
     heatActions: HeatActions = HeatActions(),
     /** Linux services running while the phone is critically hot, to suggest stopping (never stopped on its own). */
     heatServices: List<String> = emptyList(),
+    /** This chat's on-device model is loaded but has written nothing for a long time (docs/design/ondevice-silence.md). */
+    modelSilent: Boolean = false,
     /** Files of the chat's linked project that changed on both sides at a sync, until dismissed; null when none did. */
     syncConflict: ChatSyncConflict? = null,
     syncConflictActions: SyncConflictActions = SyncConflictActions(),
@@ -804,7 +808,7 @@ internal fun ChatScreen(
     HistorySheets(state, ui, rewindPreview, history)
     val readAloud = rememberChatReadAloud(state.run.running, voiceActive, state.voice)
     // Reply ready, approval needed, run failed and the like, read by TalkBack wherever focus is (#664).
-    val status = rememberChatStatus(chatId, state, onStop)
+    val status = rememberChatStatus(chatId, state, modelSilent && state.run.running, onStop)
     ChatInfoSheets(state, ui, sent, onCompact, showSent = onShowSent, hideSent = onHideSent, contextBreakdown = contextBreakdown)
     val listState = rememberLazyListState()
     val live = rememberLiveTranscript(state, listState, streamingText, reasoningText, holdPosition = ui.focus != null)
@@ -824,7 +828,7 @@ internal fun ChatScreen(
                     onDenyWithReason = onDenyWithReason, onAnswerQuestion = onAnswerQuestion, onAttach = onAttach,
                     onRemoveAttachment = onRemoveAttachment, onRemovePick = onRemovePick, onVoiceMode = onVoiceMode,
                     controls = controls, queue = queue, branches = branches, asideActions = asideActions, heatActions = heatActions,
-                    workflows = workflows, aside = aside, heatServices = heatServices, retirement = retirement, prompts = prompts, syncConflict = syncConflict, syncConflictActions = syncConflictActions,
+                    workflows = workflows, aside = aside, heatServices = heatServices, modelSilent = modelSilent, retirement = retirement, prompts = prompts, syncConflict = syncConflict, syncConflictActions = syncConflictActions,
                     composerTools = ChatComposerTools(mentions, inProject, changes, history),
                     agents = agents, agentActions = agentActions, moveDraft = moveDraft, onUserStopped = status::userStopped, quotes = quoting, backups = backups, onDraftChange = onDraftChange,
                 )
@@ -1064,6 +1068,7 @@ private data class DockActions(
     val workflows: WorkflowActions,
     val aside: dev.locus.core.data.agent.SideThread?,
     val heatServices: List<String>,
+    val modelSilent: Boolean = false,
     val retirement: RetirementDock? = null,
     val prompts: ComposerPrompts?,
     val composerTools: ChatComposerTools = ChatComposerTools(),
@@ -1900,6 +1905,7 @@ private fun DockCards(state: ChatUiState, ui: ChatScreenState, dock: DockActions
     // In the dock frame's column, which caps and scrolls the cards (ChatDockFrame).
     run {
         RunBanners(state, ui, dock)
+        if (dock.modelSilent && state.run.running) ModelSilentBanner(onStop = dock.onStop, onSwitchModel = { ui.sheet = ControlSheet.Model }, bannerModifier)
         state.browserHandoff?.let {
             Banner(it, Tone.Caution, bannerModifier, title = stringResource(R.string.chat_screen_browser_title)) { Button(onClick = dock.onOpenBrowser) { Text(stringResource(R.string.chat_screen_open)) } }
         }

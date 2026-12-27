@@ -153,6 +153,9 @@ class OnDeviceEngines @Inject constructor(
 
     private val tracker = EngineStatusTracker()
 
+    /** Which chat's reply has been silent since its model was loaded; the chat says so and offers Stop. */
+    val firstToken = FirstTokenWatch(background)
+
     /** The agent runs still going that used the loaded model ([ModelRun]): it isn't idle meanwhile ([IdleUnloader]). */
     private val runHolds = RunHolds()
 
@@ -206,18 +209,18 @@ class OnDeviceEngines @Inject constructor(
      * Runs [block] with the GGUF model [modelId] loaded in llama.cpp, loading it first if needed. Called within an agent
      * run ([ModelRun]), the run holds the model until it ends ([RunHolds]); so does [withEngine].
      */
-    internal suspend fun <T> withLlama(modelId: String, block: suspend (GgufModel, Long) -> T): T = lock.withLock {
+    internal suspend fun <T> withLlama(modelId: String, chatId: String?, block: suspend (GgufModel, Long) -> T): T = lock.withLock {
         val model = gguf.model(modelId) ?: throw OnDeviceRefusals.importedModelDeleted()
-        val current = llama?.takeIf { it.modelId == modelId } ?: loadLlama(model)
-        currentCoroutineContext()[ModelRun]?.let { runHolds.hold(it.job, modelId) }
-        tracker.busy(true)
-        try {
+        val load = suspend { (llama?.takeIf { it.modelId == modelId } ?: loadLlama(model)).also { holdForRun(modelId) } }
+        tracker.reply(firstToken, chatId, load) { current ->
             // A load can find the template takes no tools (GgufModels.confirmTools): this turn already
             // goes out chat only, as the picker and "What was sent" now say.
             block(gguf.model(modelId) ?: model, current.handle)
-        } finally {
-            tracker.busy(false)
         }
+    }
+
+    private suspend fun holdForRun(modelId: String) {
+        currentCoroutineContext()[ModelRun]?.let { runHolds.hold(it.job, modelId) }
     }
 
     /**
@@ -292,17 +295,14 @@ class OnDeviceEngines @Inject constructor(
         return LoadedLlama(model.id, handle, parallelCalls = info?.supportsParallelToolCalls != false).also { llama = it }
     }
 
-    internal suspend fun <T> withEngine(modelId: String, block: suspend (Engine, Accelerator) -> T): T = lock.withLock {
+    internal suspend fun <T> withEngine(modelId: String, chatId: String?, block: suspend (Engine, Accelerator) -> T): T = lock.withLock {
         val threads = if (_lightMode.value) LIGHT_CPU_THREADS else null
         // A CPU engine is created with its thread count, so a change of light mode means loading it again.
-        val current = loaded?.takeIf { it.modelId == modelId && (it.backend == Accelerator.GPU || it.threads == threads) } ?: load(modelId, threads)
-        currentCoroutineContext()[ModelRun]?.let { runHolds.hold(it.job, modelId) }
-        tracker.busy(true)
-        try {
-            block(current.engine, current.backend)
-        } finally {
-            tracker.busy(false)
+        val load = suspend {
+            (loaded?.takeIf { it.modelId == modelId && (it.backend == Accelerator.GPU || it.threads == threads) } ?: load(modelId, threads))
+                .also { holdForRun(modelId) }
         }
+        tracker.reply(firstToken, chatId, load) { current -> block(current.engine, current.backend) }
     }
 
     internal fun recordTurn(reply: String, speed: TurnSpeed) = tracker.turn(reply, speed)
@@ -533,7 +533,7 @@ internal class OnDeviceChatModel(private val engines: OnDeviceEngines, private v
     override fun stream(request: ChatRequest): Flow<ChatEvent> = flow {
         // Turns with nothing in them (a reply that was only reasoning, #494) are left out, as every adapter does.
         val messages = dev.locus.core.llm.EmptyContent.sendable(request.messages)
-        engines.withEngine(modelId) { engine, backend ->
+        engines.withEngine(modelId, request.chatId) { engine, backend ->
             // The whole turn is one native step for the crash guard: building the conversation, decoding, closing it.
             engines.crashGuard.during(modelId, backend, NativePhase.GENERATE) {
                 // Photos go to the model only with the newest user message; older ones are referenced by path.
@@ -627,7 +627,10 @@ internal class OnDeviceChatModel(private val engines: OnDeviceEngines, private v
                         // Cancelled mid-reply (user pressed stop): stop decoding instead of letting it run on.
                         awaitClose { heatWatch.cancel(); if (!finished.get()) runCatching { conversation.cancelProcess() } }
                     }.buffer(Channel.UNLIMITED).collect { message ->
-                        if (firstTokenMs < 0) firstTokenMs = (System.nanoTime() - started) / 1_000_000
+                        if (firstTokenMs < 0) {
+                            firstTokenMs = (System.nanoTime() - started) / 1_000_000
+                            engines.firstToken.over()
+                        }
                         pieces++
                         val delta = message.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
                         if (delta.isNotEmpty()) {

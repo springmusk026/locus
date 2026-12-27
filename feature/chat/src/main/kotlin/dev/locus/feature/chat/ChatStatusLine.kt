@@ -98,10 +98,10 @@ private fun restoredStatus(chatId: String?, saved: Any): ChatStatusState? {
  * [chatId] starts a new line for another chat shown in the same place; [ChatStatusState.stop] calls [onStop].
  */
 @Composable
-internal fun rememberChatStatus(chatId: String?, state: ChatUiState, onStop: () -> Unit): ChatStatusState {
+internal fun rememberChatStatus(chatId: String?, state: ChatUiState, modelSilent: Boolean = false, onStop: () -> Unit): ChatStatusState {
     val status = rememberSaveable(chatId, saver = chatStatusSaver(chatId)) { ChatStatusState() }
     val resources = LocalResources.current
-    val moment = if (state.loading) null else chatRunMoment(resources, state)
+    val moment = if (state.loading) null else chatRunMoment(resources, state).copy(modelSilent = modelSilent)
     // After every composition, so no moment is skipped (an effect keyed on it could be cancelled before it ran).
     SideEffect {
         status.onStop = onStop
@@ -133,6 +133,7 @@ internal fun chatStatusText(resources: Resources, status: ChatStatus): String = 
     ChatStatus.Question -> resources.getString(R.string.chat_status_question)
     is ChatStatus.Failed -> resources.getString(R.string.chat_status_failed, status.reason)
     ChatStatus.BudgetPaused -> resources.getString(R.string.chat_screen_budget_paused)
+    ChatStatus.ModelSilent -> resources.getString(R.string.chat_silent_title)
     ChatStatus.Stopped -> resources.getString(R.string.chat_status_stopped)
 }
 

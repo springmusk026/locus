@@ -492,6 +492,10 @@ class ChatViewModel @AssistedInject constructor(
     /** Services to suggest stopping while the phone is critically hot (never stopped without the user). */
     val heatServices: StateFlow<List<String>> = linuxHeat?.suggestion ?: MutableStateFlow(emptyList())
 
+    /** This chat's on-device reply is loaded but has written nothing for a long time (docs/design/ondevice-silence.md). */
+    val modelSilent: StateFlow<Boolean> = onDevice.firstToken.silentChat.map { it == conversationId }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     fun stopServicesForHeat() = linuxHeat?.stopAll()
 
     /** What the user did with this chat's task_draft cards, by call (docs/design/scheduled-runs.md, "From a chat"). */
@@ -1597,10 +1601,18 @@ class ChatViewModel @AssistedInject constructor(
 
     fun resume() = runner.resume(conversationId)
 
-    /** Uses [model] of [providerId] for this chat; null means that provider's default. */
+    /**
+     * Uses [model] of [providerId] for this chat; null means that provider's default. Picking another one while an
+     * on-device reply is silent ([modelSilent]) stops that reply: the run keeps the model it started with.
+     */
     fun setModel(providerId: String, model: String?) = viewModelScope.launch {
-        val provider = settings.current().providers.firstOrNull { it.id == providerId } ?: return@launch
-        conversations.setModel(conversationId, providerId, provider.overrideFor(model))
+        val current = settings.current()
+        val provider = current.providers.firstOrNull { it.id == providerId } ?: return@launch
+        val before = conversations.get(conversationId)
+        val picked = provider.overrideFor(model)
+        conversations.setModel(conversationId, providerId, picked)
+        val changed = current.provider(before?.providerId)?.id != providerId || before?.modelOverride != picked
+        if (changed && onDevice.firstToken.silentChat.value == conversationId) stop()
     }
 
     /** The model sheet opened: list every provider's models (shared, cached) and the catalogue if on. */

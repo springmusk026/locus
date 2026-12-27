@@ -785,6 +785,8 @@
     <string name="chat_heat_not_now">Agora não</string>
     <string name="chat_heat_send_anyway">Enviar mesmo assim</string>
     <string name="chat_heat_not_now_note">Agora não mantém sua mensagem na caixa, para enviar quando o telefone esfriar.</string>
+    <string name="chat_silent_title">O modelo ainda não respondeu</string>
+    <string name="chat_silent_body">O modelo neste telefone não escreveu nada há mais de um minuto. Com um chat longo ou um telefone mais lento, pode demorar assim. Se você escolher outro modelo, esta resposta para.</string>
     <string name="chat_heat_run_anyway">Executar mesmo assim</string>
     <string name="chat_link_title">Abrir este link?</string>
     <string name="chat_link_open">Abrir</string>
