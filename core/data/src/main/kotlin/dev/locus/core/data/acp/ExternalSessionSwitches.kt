@@ -66,9 +66,8 @@ internal class ExternalSessionSwitches(
     /** The agent's [update] into the chat; one that takes [session] to a mode that doesn't work here is answered with the one that does. */
     fun take(update: AcpUpdate, c: AcpClient?, session: String?) {
         state.update { s -> s.with(update).let { if (update.shown) it else fit(it) } }
-        if (update.shown) return
-        noted()
-        if (c == null || session == null) return
+        if (!update.shown) noted()
+        if (update.shown || c == null || session == null) return
         val now = state.value
         val start = phoneModes?.takeIf { it.strayed(now) }?.start ?: return
         now.modeOption?.let { option(c, session, it.id, start) } ?: mode(c, session, start)
@@ -95,7 +94,10 @@ internal class ExternalSessionSwitches(
         scope.launch {
             // runCatching: whatever the agent answers short of success, the option goes back to what it was.
             runCatching { c.setConfigOption(session, option, value) }
-                .onSuccess { after -> if (after != null) state.update { fit(it.copy(options = after)) }; noted() }
+                .onSuccess { after ->
+                    if (after != null) state.update { fit(it.copy(options = after)) }
+                    noted()
+                }
                 .exceptionOrNull()?.let { e ->
                     if (e is CancellationException) throw e
                     state.update { s -> s.copy(options = s.options.map { if (it.id == id) option else it }) }
