@@ -202,7 +202,7 @@ data class ExternalAgentSpec(
  * The agents Locus offers by name (docs/design/external-agents.md, "Agents"). Commands were checked on
  * 2026-12-07 against each vendor's own documentation and the official ACP registry
  * (github.com/agentclientprotocol/registry, commit 1383681, its `agent.json` per agent). Versions were moved on
- * 2026-12-17 (registry commit 8ce2464, each vendor's own release page or manifest, and the changelogs in between;
+ * 2026-12-27 (each vendor's own release page or manifest, at least three days old, and the changelogs in between;
  * docs/design/external-agents.md, "Versions"). Download archives are pinned with the published SHA-256 (SHA-512 where
  * the vendor publishes that); npm packages are pinned to one version and its tarball's SHA-512 ([NpmPackage]).
  */
@@ -289,12 +289,12 @@ object AgentCatalog {
         reopened = "[Locus: $CODEX_READ_AGENTS_MD]",
     )
 
-    // registry.npmjs.org/@github/copilot/latest, 2026-12-17. 1.0.122 was the version checked under proot; the package
+    // registry.npmjs.org/@github/copilot/1.0.129, 2026-12-27. 1.0.122 was the version checked under proot; the package
     // keeps the same layout (npm-loader.js, the linuxmusl builds), which [COPILOT_ON_NODE] relies on.
     internal val COPILOT = NpmPackage(
         "@github/copilot",
-        "1.0.128",
-        "sha512-C7adydGy0vHs8Pf2B3h87cZVWGVoya8+Lgo9Ui3OisQ48nxSw9EbDsW8VkW+c28K69sy4CB3JiH7BHzJbhMoQw==",
+        "1.0.129",
+        "sha512-UT56Hs6lRB7NJwyk+05LgadZuGA/r7iMcCiL5piczOSr4z6EalUwrln1KOkrG2N5JEoGHFqbc0Pt78l5BWnAjw==",
     )
 
     /**
@@ -468,10 +468,10 @@ object AgentCatalog {
                     InstallStep.Kind.DOWNLOAD,
                     download(
                         "claude-acp",
-                        "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.118.1/claude-agent-acp-linux-arm64-musl.tar.gz" to
-                            "61078c8cdcb82e9ace63b7ab7ba6910e2b5d526069ca95c0ab8615f3d93d771b",
-                        "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.118.1/claude-agent-acp-linux-x64-musl.tar.gz" to
-                            "a8da9bcf2ef1d717641e1f81a1a5b68747affe0fa0c4271a2a14eed629fd833c",
+                        "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.119.2/claude-agent-acp-linux-arm64-musl.tar.gz" to
+                            "f608095ad8607143fdddb5b4ddb9153c0bebe5f8a3fa1f46e50aa973fe7000bf",
+                        "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.119.2/claude-agent-acp-linux-x64-musl.tar.gz" to
+                            "1dcbdc0f06caa7123a9ce8fc17dbed25965ce3e2b8ca01cc40af0ded644d0fd8",
                         "claude-agent-acp",
                         "claude-agent-acp",
                     ),
@@ -543,10 +543,10 @@ object AgentCatalog {
                     InstallStep.Kind.DOWNLOAD,
                     download(
                         "opencode",
-                        "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-linux-arm64-musl.tar.gz" to
-                            "befa94dd732dbb13cfc10c01bb5c84cba25885ee82b4fa8edf656d6958ff96d7",
-                        "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-linux-x64-musl.tar.gz" to
-                            "f63eb18f629813fa5a79585c054964bbb85d28423a70ca2602d1949b43c16ed2",
+                        "https://github.com/anomalyco/opencode/releases/download/v2.6.7/opencode-linux-arm64-musl.tar.gz" to
+                            "5395ecbc685f6ead39d783c8fbb9cbdd0fbbd09b6435283e1ca7cb15f96074cc",
+                        "https://github.com/anomalyco/opencode/releases/download/v2.6.7/opencode-linux-x64-musl.tar.gz" to
+                            "18c3cc58bf2b81da9722d435e7af45609d194b3a504dc2cbf5806785176451a6",
                         "opencode",
                         "opencode",
                     ),
@@ -559,7 +559,7 @@ object AgentCatalog {
             // starting opencode (about 6 s on a phone); otherwise `auth list` decides, as it also counts keys from the environment.
             credentialCheck = "test -s \"\${XDG_DATA_HOME:-\$HOME/.local/share}/opencode/auth.json\" && exit 0; " +
                 "out=\$(opencode auth list 2>/dev/null) || exit 2; printf '%s' \"\$out\" | grep -q 'No authenticated integrations' && exit 1; exit 0",
-            // It works without a sign-in (anomalyco/opencode v2.5.1): with no key and no Console sign-in, its `opencode`
+            // It works without a sign-in (anomalyco/opencode v2.6.7): with no key and no Console sign-in, its `opencode`
             // provider runs with the "public" key and only its free models (packages/core/src/plugin/provider/opencode.ts;
             // OPENCODE_DISABLE_FREE_MODELS=1 turns that off). Its ACP `authenticate` does nothing and session/new only needs
             // a model (packages/cli/src/acp/service.ts); with none it fails "No models are available" as -32603, not
@@ -584,11 +584,11 @@ object AgentCatalog {
                     InstallStep.Kind.DOWNLOAD,
                     download(
                         "kiro",
-                        // Kiro's own manifest (prod.download.cli.kiro.dev/stable/latest/manifest.json, 3.11.1) and each zip's .sha256.
-                        "https://prod.download.cli.kiro.dev/stable/3.11.1/kirocli-aarch64-linux-musl.zip" to
-                            "b19d27e7dea45ee219a45482c7a9bd05f34bc3565f0d4270581db9ba768b5f70",
-                        "https://prod.download.cli.kiro.dev/stable/3.11.1/kirocli-x86_64-linux-musl.zip" to
-                            "4781b579158acaaeaf7b102cadbfc19260237bedfe5524262fec092e9362cf19",
+                        // Kiro's own manifest (prod.download.cli.kiro.dev/stable/3.14.0/manifest.json) and each zip's .sha256.
+                        "https://prod.download.cli.kiro.dev/stable/3.14.0/kirocli-aarch64-linux-musl.zip" to
+                            "0888cb091d73c16e2a101c31190a9d81ac2ee9003c7e5a467c7de42ef54a8d9e",
+                        "https://prod.download.cli.kiro.dev/stable/3.14.0/kirocli-x86_64-linux-musl.zip" to
+                            "73e3622c4f0b6b5c8271029b3b801acc6a7fab6c5934050ece83ee01bd41f624",
                         "kirocli/bin/kiro-cli",
                         "kiro-cli",
                     ),

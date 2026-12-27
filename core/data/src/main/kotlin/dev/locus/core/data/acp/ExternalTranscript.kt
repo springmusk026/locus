@@ -162,6 +162,8 @@ data class ExternalTranscript(
      * [ExternalKept.UNSAVED]: one ran that can't be attached to again.
      */
     val kept: Long = 0,
+    /** The mode the chat last showed (the agent's id for it), so a chat opened again doesn't start in a looser one ([ShownMode]). */
+    val mode: String? = null,
 ) {
     private fun key(prefix: String) = "$prefix${next}"
 
