@@ -16,17 +16,19 @@ internal object CloudPrices {
     private val ONE_PRICE = Regex("^claude-(3-.+|(opus|sonnet)-4(-[01])?)$")
 
     /**
-     * The entry of platform model [id] on [cloud]: [find]'s for that id, else for its Claude API id. A price that is the
+     * The entry of platform model [id] on [cloud]: [find]'s for that id when it is the platform's form of one, else for
+     * its Claude API id, with the price only [atAnthropic] lists: a reseller's may hold a markup. A price that is the
      * global one gets the premium when the request goes to a region, and is then rough: worked out, not listed. The
      * catalogue's Bedrock ids (`us.anthropic.…`) have their own prices, premium included, so those stay as listed.
      */
-    fun lookup(cloud: AnthropicCloud, id: String, find: (String) -> CatalogModel?): CatalogModel? {
-        val listed = find(id)
+    fun lookup(cloud: AnthropicCloud, id: String, find: (String) -> CatalogModel?, atAnthropic: (String) -> CatalogModel?): CatalogModel? {
+        val claude = AnthropicCloud.apiModel(id)
+        val listed = if ("anthropic." in id || '@' in id) find(id) else null
         // The maker's retirement date isn't the platform's: Bedrock and Vertex keep some models longer.
-        val model = listed ?: find(AnthropicCloud.apiModel(id))?.copy(deprecated = null) ?: return null
-        val ownPrice = listed != null && cloud is AnthropicCloud.Bedrock && "anthropic." in id
-        val premium = !ownPrice && regional(cloud, id) && !ONE_PRICE.matches(AnthropicCloud.apiModel(id))
-        return if (premium) model.copy(price = model.price?.times(REGIONAL, rough = true)) else model
+        val model = listed ?: find(claude)?.copy(price = atAnthropic(claude)?.price, deprecated = null)
+        val ownPrice = listed != null && cloud is AnthropicCloud.Bedrock
+        val premium = !ownPrice && regional(cloud, id) && !ONE_PRICE.matches(claude)
+        return if (premium) model?.copy(price = model.price?.times(REGIONAL, rough = true)) else model
     }
 
     /** Whether a request for [id] stays in a region or a group of them: on Bedrock the id says so, on Vertex the address. */

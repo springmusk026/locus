@@ -138,4 +138,25 @@ class ModelPriceTest {
         // Anthropic retiring a model says nothing about Bedrock.
         assertNull(claudeAt(bedrock, "global.anthropic.claude-haiku-4-5")?.deprecated)
     }
+
+    @Test
+    fun `a Claude model only a reseller lists has no price on Bedrock or Vertex`() {
+        // As models.dev was on 2026-12-27: Anthropic's list had dropped Sonnet 4.5, and a reseller asked 10% more for it.
+        val index = ModelCatalogIndex(
+            mapOf(
+                "anthropic" to CatalogProvider(models = mapOf("claude-opus-5-6" to CatalogModel(price = ModelPrice(4.0, 20.0)))),
+                "aihubmix" to CatalogProvider(models = mapOf("claude-sonnet-4-5" to CatalogModel(vision = true, price = ModelPrice(3.3, 16.5)))),
+                "amazon-bedrock" to CatalogProvider(models = mapOf("global.anthropic.claude-sonnet-4-5-20250929-v1:0" to CatalogModel(price = ModelPrice(3.0, 15.0)))),
+            ),
+        )
+        fun entry(url: String, id: String) = index.lookup(url, ApiFormat.ANTHROPIC_MESSAGES, id)
+        for (id in listOf("global.anthropic.claude-sonnet-4-5", "us.anthropic.claude-sonnet-4-5")) assertNull(entry(bedrock, id)?.price, id)
+        for (location in listOf("global", "eu")) {
+            val vertex = entry(AnthropicCloud.Vertex("my-project", location).baseUrl, "claude-sonnet-4-5")
+            assertNull(vertex?.price, location)
+            assertEquals(true, vertex?.vision, "what the model can do is the same everywhere")
+        }
+        // The platform's own listing still counts.
+        assertEquals(3.0, entry(bedrock, "global.anthropic.claude-sonnet-4-5-20250929-v1:0")?.price?.input)
+    }
 }

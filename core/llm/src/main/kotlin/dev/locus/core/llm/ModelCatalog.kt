@@ -101,7 +101,7 @@ class ModelCatalogIndex(
         val id = modelId.trim().removePrefix("models/").lowercase()
         if (id.isEmpty()) return null
         val cloud = AnthropicCloud.parse(baseUrl)
-        val listed = if (cloud != null) CloudPrices.lookup(cloud, id, ::anywhere) else {
+        val listed = if (cloud != null) CloudPrices.lookup(cloud, id, ::anywhere) { byProviderLower["anthropic"]?.get(it) } else {
             providersFor(baseUrl, format).firstNotNullOfOrNull { pid -> byProviderLower[pid]?.get(id) }
                 ?: if (hostOf(baseUrl)?.let(::isLocal) == true) null else anywhere(id)
         }
