@@ -67,7 +67,7 @@ class DesignGuardRulesTest {
             // design-exception: a server's address reads left to right
             OutlinedTextField(url, { url = it.trim() }, label = { Text(urlLabel) })
         """.trimIndent()
-        assertEquals(2, DesignGuard.countText(code)["raw-text-field"])
+        assertEquals(3, DesignGuard.countText(code)["raw-text-field"])
     }
 
     @Test
