@@ -53,7 +53,8 @@ interface ArtifactEvents {
  *   every document of every frame it makes ([ArtifactSandbox.DOCUMENT_START]).
  * - **No network.** Every request goes through [ArtifactSandbox.decide]: this preview's two documents
  *   come from memory through [WebViewAssetLoader]; data: and blob: stay local; the rest gets a 403.
- *   WebSockets, which shouldInterceptRequest doesn't see, are covered by the CSP's connect-src.
+ *   WebSockets, which shouldInterceptRequest doesn't see, are covered by the CSP's connect-src, and from
+ *   WebView 152 every connection by [ArtifactSandbox.contentHeaders].
  * - **No navigation.** shouldOverrideUrlLoading refuses everything; tapped http(s) links go to the
  *   card to offer "Open in browser?".
  * - **Safe Browsing** on where it can be set.
@@ -68,8 +69,8 @@ fun createArtifactWebView(context: Context, artifact: Artifact, background: Int,
         .setDomain(ArtifactSandbox.HOST)
         .addPathHandler(ArtifactSandbox.basePath(id)) { path ->
             when (path) {
-                ArtifactSandbox.HOST_FILE -> document(host, ArtifactSandbox.HOST_CSP)
-                ArtifactSandbox.CONTENT_FILE -> document(content, ArtifactSandbox.CONTENT_HEADER_CSP)
+                ArtifactSandbox.HOST_FILE -> document(host, ArtifactSandbox.headers(ArtifactSandbox.HOST_CSP))
+                ArtifactSandbox.CONTENT_FILE -> document(content, ArtifactSandbox.contentHeaders())
                 else -> null
             }
         }
@@ -152,8 +153,8 @@ fun createArtifactWebView(context: Context, artifact: Artifact, background: Int,
     return view
 }
 
-private fun document(bytes: ByteArray, csp: String) =
-    WebResourceResponse("text/html", "utf-8", 200, "OK", ArtifactSandbox.headers(csp), ByteArrayInputStream(bytes))
+private fun document(bytes: ByteArray, headers: Map<String, String>) =
+    WebResourceResponse("text/html", "utf-8", 200, "OK", headers, ByteArrayInputStream(bytes))
 
 private fun blocked() = WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
 

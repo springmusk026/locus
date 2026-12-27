@@ -363,6 +363,35 @@ class CodeScannerTest {
     }
 
     @Test
+    fun `a YAML block is plain text until a line stands as far out as its key`() {
+        val after = "key: 'value' # it's"
+        checkAfter(
+            CodeLanguage.YAML,
+            after,
+            "a: |\n  'tis",
+            "a: >\n  \"no\n\n  yes",
+            "a: |-  # it's\n  'tis\n",
+            "a: >2+\n   'tis",
+            "a: |\r\n  'tis\r",
+            "- |\n 'tis",
+            "- a: b\n  c: |\n    'tis",
+            "a: !Sub &b |\n  'tis",
+            "- !Sub |\n  'tis",
+            "a:\n  b: |\n    'tis\n  c: d",
+        )
+        check(
+            CodeLanguage.YAML,
+            "- run: |+ # it's", "b.aaap.bb.cccccc",
+            "    'echo: [ # 1", "................",
+            "", "",
+            "    \"on", ".......",
+            "  if: 'on'", "..aap.ssss",
+        )
+        // No block: more text after the mark, a mark inside brackets, and one in the middle of a text.
+        check(CodeLanguage.YAML, "a: | b", "ap.b..", "  'c'", "..sss", "a: [b, >", "ap.b.p.b", "  'c']", "..sssb", "a: b |", "ap...b", "  'c'", "..sss")
+    }
+
+    @Test
     fun `a regex may be an argument without brackets`() {
         check(CodeLanguage.PERL, "split /\"/, \$line; \$a /2; # '", "......sssp......p.....lp.ccc")
         checkAfter(CodeLanguage.RUBY, "a = \"b\" # it's", "line.gsub /\"/, ''", "expect(x).to match /it's/", "a / b / 'c'.size", "~/'/", "@a /2")

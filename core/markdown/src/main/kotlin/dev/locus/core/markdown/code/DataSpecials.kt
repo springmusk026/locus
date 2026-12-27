@@ -46,6 +46,62 @@ internal val YamlBracket = Special { scanner, frame ->
     opens || closes
 }
 
+/**
+ * YAML's `key: |` and `- >-`: the lines after it, as long as they stand further in than the key or the dash, are plain
+ * text, whatever quotes they hold. Blank lines belong to it.
+ */
+internal val YamlBlock = Special { scanner, frame ->
+    val parent = if (scanner.code[scanner.at] in "|>" && frame.nesting == 0) scanner.blockParent() else -1
+    val header = if (parent >= 0) scanner.blockHeaderEnd() else -1
+    if (header >= 0) {
+        val body = scanner.blockBodyEnd(scanner.columnOf(parent))
+        scanner.take(header, CodeRole.Mark)
+        scanner.take(scanner.past(scanner.at) { scanner.code[it] in " \t" }, null)
+        scanner.take(scanner.lineEnd(), CodeRole.Comment)
+        scanner.take(body, null)
+    }
+    header >= 0
+}
+
+/** Where the `:` or dash before the scanner's position is, with only tags and anchors (`!Sub`, `&a`) between; else -1. */
+private fun CodeScanner.blockParent(): Int {
+    var i = at
+    do {
+        val end = i
+        while (i > 0 && (code[i - 1] == ' ' || code[i - 1] == '\t')) i--
+        val word = i
+        while (word < end && i > 0 && code[i - 1] > ' ') i--
+        val property = i < word && code[i] in "!&"
+        if (!property) i = word
+    } while (property)
+    return if (i < at && i > 0 && code[i - 1] in ":-?") i - 1 else -1
+}
+
+/** Where the mark and its `+`, `-` or digit end, if only a comment follows on the line; else -1. */
+private fun CodeScanner.blockHeaderEnd(): Int {
+    val end = past(at + 1) { i -> i <= at + 2 && (code[i] in "+-" || code[i] in '1'..'9') }
+    val next = past(end) { i -> code[i] <= ' ' && code[i] != '\n' }
+    return if (charAt(next) == '\n' || next > end && code[next] == '#') end else -1
+}
+
+/** How far in the key stands that the `:` at [mark] ends, or the dash at [mark]. */
+private fun CodeScanner.columnOf(mark: Int): Int {
+    var start = mark
+    while (start > 0 && code[start - 1] != '\n') start--
+    return (if (code[mark] == ':') past(start) { indents(code[it], lists = true) } else mark) - start
+}
+
+/** The end of the last line, from the next one on, that is blank or stands further in than [column]. */
+private fun CodeScanner.blockBodyEnd(column: Int): Int {
+    var end = lineEnd()
+    while (end < limit) {
+        val text = past(end + 1) { code[it] <= ' ' && code[it] != '\n' }
+        if (charAt(text) != '\n' && text - end - 1 <= column) return end
+        end = past(text) { code[it] != '\n' }
+    }
+    return end
+}
+
 /** TOML's and an INI file's `[section]`, which start their line. */
 internal val Section = Special { scanner, _ ->
     val at = scanner.at
