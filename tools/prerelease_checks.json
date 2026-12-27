@@ -152,6 +152,21 @@
       "timeout_minutes": 50
     },
     {
+      "id": "release-opens-every-screen",
+      "title": "The release build opens its main screens",
+      "where": "ci",
+      "protects": "With R8, setup, a chat, home's doors, the browser and the Settings pages open without a crash (what isn't opened: docs/TESTING.md).",
+      "run": [
+        ["tools/release_apks.sh", "build/release-screens/apks"],
+        ["timeout", "-k", "30s", "25m", "python3", "-u", "tools/release_screens_test.py", "--serial", "emulator-5554", "--apk", "build/release-screens/apks/new.apk"]
+      ],
+      "count": {"output": "(?m)^(\\d+) screens opened\\.$"},
+      "min_tests": 41,
+      "apks": ["build/release-screens/apks/new.apk"],
+      "needs": ["java", "ndk", "emulator"],
+      "timeout_minutes": 60
+    },
+    {
       "id": "phone-suite",
       "title": "Device suite in Locus Check on a real phone",
       "where": "phone",
@@ -212,7 +227,6 @@
     }
   ],
   "planned": [
-    {"id": "release-opens-every-screen", "title": "The release build opens every screen", "issue": 862},
     {"id": "random-actions", "title": "Random action sequences against the rules", "issue": 877},
     {"id": "linux-isolation-phone", "title": "Linux isolation on a phone", "issue": 862},
     {"id": "background-doze", "title": "A long task in the background and in Doze", "issue": 862}

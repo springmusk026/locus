@@ -11,7 +11,8 @@ Three suites, plus a build check:
   [Benchmarks](#benchmarks).
 - **The R8 kept-names check**: a release build fails when a class found by name at run time was
   renamed or removed by R8. See [Release builds and R8](#release-builds-and-r8).
-- **An [update from the last release](#update-test)**, with release builds on an emulator, weekly and before a release.
+- **Two tests of the release build, from outside**: an [update from the last release](#update-test) and a
+  [tour of the main screens](#the-release-builds-screens), on an emulator, weekly and before a release.
 
 A run that finds no tests can still end green, so each test job then compares the reports with the
 source: `python3 tools/check_tests_ran.py unit` (or `screenshots`, or `device`) counts every class's
@@ -543,12 +544,36 @@ and on PRs that change `core/database/schemas` or the test itself. After a relea
 `tools/update_test.py` drives the app from outside with `uiautomator dump` and `input` (`tools/app_driver.py`),
 because a release build can't be instrumented by the debug test APK. It finds things by their English labels, in
 the old version and the new one, so a renamed label on a screen it uses needs a change there. It accepts only an
-`emulator-NNNN` serial, and asks the device itself too: it removes Locus first. To see it
-fail, tick `must_fail`: it then clears the app's data after the update (`--lose-data` does the same).
+`emulator-NNNN` serial, and asks the device itself too: it removes Locus first. To see both tests of this workflow
+fail, tick `must_fail`: this one then clears the app's data after the update (`--lose-data` does the same), and the
+other looks for a label no screen has.
 
 `tools/release_apks.sh` signs both APKs with a key made for the run, since Android only updates an app when the
 signatures match. So the real release signature isn't tested, nor the in-app updater, arm64, or what the script
 doesn't create: connectors, SSH machines, projects, an installed Linux (a large download).
+
+## The release build's screens
+
+`tools/release_screens_test.py` opens the main screens of this tree's release build, for what R8 breaks only there:
+setup, a chat with a reply, home's doors and what they link to, the browser, and the pages inside Settings. Each must
+show a text of its own, and back must return to where it was opened. A crash, a freeze or a missing label is noted with
+the screen's name, the tour goes on, and the run fails at the end. It's the pre-release check
+`release-opens-every-screen`, and runs in the same workflow as the update test, on the same emulator, with the same
+rules: English labels, `emulator-NNNN` only, a key made for the run.
+
+It only opens screens, in the light theme and English: it changes nothing on them and opens no web page. These it
+doesn't open; `ScreensOpenTest` opens them in the debug build:
+
+| Not opened | Why |
+|---|---|
+| `ExternalChatRoute`, `TerminalCommandRoute` | need a coding agent, which runs in Linux or on another computer |
+| `LinuxHealthRoute`, `LinuxPackagesRoute` | need Linux installed (a large download); the terminal is opened without it |
+| `OnDeviceModelRoute` | its page asks Hugging Face, so the network would decide the result |
+| `ProjectsRoute`, `ProjectRoute`, `ProjectRulesRoute` | need a project; the editor for a new one is opened |
+| `ImportChats` in Settings | home and setup link to it; Backup & restore, which has the same import, is opened |
+
+`tools/test_app_driver.py`, on every PR, fails when a route in `Routes.kt` or a page in `SettingsPage` is neither
+opened nor in this list, so a new screen can't be forgotten.
 
 ## Known gaps
 

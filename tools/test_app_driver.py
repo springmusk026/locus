@@ -1,4 +1,4 @@
-"""Tests for tools/app_driver.py and update_test.py, without an
+"""Tests for tools/app_driver.py and the two scripts on it (update_test.py, release_screens_test.py), without an
 emulator. Run: python3 -m unittest discover -s tools -p 'test_*.py'"""
 
 import argparse
@@ -16,6 +16,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import app_driver  # noqa: E402
 import prerelease  # noqa: E402
+import release_screens_test  # noqa: E402
 import update_test  # noqa: E402
 
 CHECKS = {c["id"]: c for c in prerelease.load_list()["checks"]}
@@ -28,7 +29,7 @@ def read(*path):
 
 class SerialTest(unittest.TestCase):
     def test_only_emulators(self):
-        for script, rest in ((update_test, ["--old", "a.apk", "--new", "b.apk"]),):
+        for script, rest in ((update_test, ["--old", "a.apk", "--new", "b.apk"]), (release_screens_test, ["--apk", "a.apk"])):
             for serial in ("R5CT1234", "192.168.1.5:5555", "localhost:5555", "emulator-", "emulator-5554 ", "xemulator-5554", "emulator-5554\n"):
                 with self.subTest(script=script.__name__, serial=serial), mock.patch.object(sys, "argv", ["x", f"--serial={serial}", *rest]), \
                         mock.patch.object(app_driver.subprocess, "run", side_effect=AssertionError("adb was called")), \
@@ -86,10 +87,111 @@ class FakeModelTest(unittest.TestCase):
         self.assertNotIn("tool_calls", self.ask(said, tools=self.TOOLS[:1]))
 
 
+class ScreensTest(unittest.TestCase):
+    """A route or a Settings page that's added must be opened, or left out with a reason."""
+
+    def setUp(self):
+        self.opened = {s.route for s in release_screens_test.every(release_screens_test.SCREENS)} | release_screens_test.ON_THE_WAY
+        self.left_out = release_screens_test.NOT_OPENED
+        self.assertEqual(set(), self.opened & set(self.left_out))
+
+    def test_every_route(self):
+        routes = set(re.findall(r"@Serializable data (?:class|object) (\w+)", read("app", "src", "main", "kotlin", "dev", "locus", "Routes.kt")))
+        self.assertGreater(len(routes), 20)
+        self.assertEqual(routes, {r for r in self.opened | set(self.left_out) if " " not in r})
+
+    def test_every_settings_page(self):
+        source = read("feature", "settings", "src", "main", "kotlin", "dev", "locus", "feature", "settings", "SettingsScreen.kt")
+        pages = set(re.search(r"enum class SettingsPage \{([^}]*)\}", source).group(1).replace(" ", "").split(",")) - {"Hub"}
+        self.assertGreater(len(pages), 15)
+        listed = {r.removeprefix("Settings page ") for r in self.opened | set(self.left_out) if " " in r}
+        self.assertEqual(pages | {"Language"}, listed)  # Language is a sheet
+
+    def test_testing_md_names_what_is_not_opened(self):
+        section = read("docs", "TESTING.md").split("## The release build's screens")[1].split("\n## ")[0]
+        for name in self.left_out:
+            self.assertIn(f"`{name.removeprefix('Settings page ')}`", section)
+
+    def test_a_screen_with_screens_inside_has_a_title_to_come_back_to(self):
+        for screen in release_screens_test.every(release_screens_test.SCREENS):
+            self.assertEqual(bool(screen.inside), bool(screen.title), screen.tap)
+
+    def test_the_list_asks_for_every_screen(self):
+        screens = len(list(release_screens_test.every(release_screens_test.SCREENS)))
+        self.assertEqual(screens, CHECKS["release-opens-every-screen"]["min_tests"])
+
+
+class TourTest(unittest.TestCase):
+    """The tour goes on after a problem, and counts only what opened."""
+
+    class Phone:
+        """A stand-in with home > a (> b) and c."""
+
+        SHOWS = {"home": ["Insights: "], "a": ["A", "in a"], "b": ["in b"], "c": ["in c"]}
+        DOORS = {("home", "a"), ("a", "b"), ("home", "c")}
+
+        def __init__(self, crash_on=None):
+            self.trail, self.crash_on, self.log = ["home"], crash_on, []
+
+        def home(self):
+            self.trail = ["home"]
+
+        def tap(self, pattern, *_, **__):
+            if (self.trail[-1], pattern) not in self.DOORS:
+                raise AssertionError(f"Not on screen: {pattern}")
+            self.trail.append(pattern)
+            if pattern == self.crash_on:
+                self.log.append("Process: dev.locus, PID: 1")
+                self.trail = ["launcher"]
+
+        def find(self, pattern):
+            return next((t for t in self.SHOWS.get(self.trail[-1], []) if re.search(pattern, t)), None)
+
+        def shows(self, pattern, _):
+            return self.find(pattern) is not None
+
+        def wait(self, pattern, *_, **__):
+            if self.find(pattern) is None:
+                raise AssertionError(f"Not on screen: {pattern}")
+
+        def back(self):
+            self.trail.pop()
+
+        def hide_keyboard(self):
+            pass
+
+        def save_screen(self, name):
+            pass
+
+    def tour(self, phone, b_text="^in b$"):
+        screen = release_screens_test.Screen
+        with mock.patch.object(release_screens_test, "crashes", lambda p: list(p.log)), contextlib.redirect_stdout(io.StringIO()):
+            tour = release_screens_test.Tour(phone)
+            for s in (screen("a", "^in a$", "A", title="^A$", inside=[screen("b", b_text, "B")]), screen("c", "^in c$", "C")):
+                tour.visit(s)
+        return tour
+
+    def test_all_open(self):
+        tour = self.tour(self.Phone())
+        self.assertEqual((["a", "a > b", "c"], []), (tour.opened, tour.problems))
+
+    def test_a_missing_label_is_named_and_the_rest_still_opens(self):
+        tour = self.tour(self.Phone(), b_text="^elsewhere$")
+        self.assertEqual(["a", "c"], tour.opened)
+        self.assertEqual(1, len(tour.problems))
+        self.assertIn("a > b: Not on screen: ^elsewhere$", tour.problems[0])
+
+    def test_a_crash_is_named_and_the_rest_still_opens(self):
+        tour = self.tour(self.Phone(crash_on="b"))
+        self.assertEqual(["a", "c"], tour.opened)
+        self.assertEqual(["a > b: Locus crashed or froze: Process: dev.locus, PID: 1"], tour.problems)
+
+
 class ListTest(unittest.TestCase):
     def test_the_counts_are_read_from_what_the_scripts_print(self):
-        count = CHECKS["update-lane"]["count"]["output"]
-        self.assertEqual(["8"], re.findall(count, "x\nThe update kept everything: 8 things checked.\ny"))
+        for check, line in (("update-lane", "The update kept everything: 8 things checked."), ("release-opens-every-screen", "41 screens opened.")):
+            self.assertEqual([line.split()[4] if check == "update-lane" else "41"], re.findall(CHECKS[check]["count"]["output"], f"x\n{line}\ny"))
+            self.assertEqual([], re.findall(CHECKS[check]["count"]["output"], "7 of 41 screens opened. Problems:"))
 
     def test_the_real_key_is_never_named(self):
         for path in ("tools/release_apks.sh", ".github/workflows/update-test.yml"):

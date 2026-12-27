@@ -2,10 +2,11 @@
 #   update-lane                 updates the last published release to this tree's build and checks that chats,
 #                               the saved key, memory, files, tasks, settings and a backup survive
 #                               (tools/update_test.py)
-# It is a pre-release check too, and runs here exactly as it does there: tools/prerelease_checks.json has its
-# commands. See docs/TESTING.md, "Update test".
+#   release-opens-every-screen  opens the main screens of this tree's build (tools/release_screens_test.py)
+# Both are pre-release checks too, and run here exactly as they do there: tools/prerelease_checks.json has
+# their commands. See docs/TESTING.md, "Update test" and "The release build's screens".
 #
-# Weekly, on demand, and on PRs that change the database schema or this test. The APKs are signed with a key
+# Weekly, on demand, and on PRs that change the database schema or these tests. The APKs are signed with a key
 # made for the run: Android only updates an app when the signatures match, and the release key never leaves the
 # release workflow. So this doesn't test the release signature itself.
 name: Update test
@@ -16,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       must_fail:
-        description: Clear the data after the update on purpose, to see that the test fails
+        description: Break both on purpose, to see that they fail (data cleared after the update; a label no screen has)
         type: boolean
         default: false
   pull_request:
@@ -24,6 +25,7 @@ on:
       - 'core/database/schemas/**'
       - 'tools/app_driver.py'
       - 'tools/release_apks.sh'
+      - 'tools/release_screens_test.py'
       - 'tools/update_test.py'
       - '.github/workflows/update-test.yml'
 
@@ -47,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [update-lane]
+        check: [update-lane, release-opens-every-screen]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,4 +100,5 @@ jobs:
           name: ${{ matrix.check }}-logs
           path: |
             build/reports/update-test/
+            build/reports/release-screens/
           retention-days: 14
