@@ -282,7 +282,38 @@ class AndroidVoiceTest {
         assertIs<VoicePhase.Listening>(s.phase.value)
         passes(60)
         assertSame(second, ShadowTextToSpeech.getLastTextToSpeechInstance())
+        assertFalse(shadowOf(second).isShutdown)
         assertIs<VoicePhase.Listening>(s.phase.value)
+    }
+
+    @Test
+    @Config(shadows = [SilentEngine::class])
+    fun `a sentence that ended isn't said again`() {
+        val s = speaking()
+        val engine = ShadowTextToSpeech.getLastTextToSpeechInstance()
+        SilentEngine.speaking = false
+        shadowOf(engine).utteranceProgressListener.onDone("voice-1-0")
+        assertKept(engine)
+        assertIs<VoicePhase.Listening>(s.phase.value)
+    }
+
+    @Test
+    @Config(shadows = [SilentEngine::class])
+    fun `a sentence that failed isn't said again`() {
+        val s = speaking()
+        val engine = ShadowTextToSpeech.getLastTextToSpeechInstance()
+        SilentEngine.speaking = false
+        shadowOf(engine).utteranceProgressListener.onError("voice-1-0", TextToSpeech.ERROR)
+        assertKept(engine)
+        assertEquals(VoicePhase.Failed(words.couldNotSpeak), s.phase.value)
+    }
+
+    /** A minute later [engine] is still the one in use, with nothing more to say. */
+    private fun assertKept(engine: TextToSpeech) {
+        passes(60)
+        assertSame(engine, ShadowTextToSpeech.getLastTextToSpeechInstance())
+        assertFalse(shadowOf(engine).isShutdown)
+        assertEquals(listOf("Which one?"), silent(engine).texts)
     }
 
     @Test

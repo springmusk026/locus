@@ -52,7 +52,7 @@ class ReadAloudEngineTest {
     fun done() = scope.cancel()
 
     /** Reads a reply on an engine that answers [taken] to it. */
-    private fun read(taken: Int): TextToSpeech {
+    private fun read(taken: Int, reply: String = "Hello there."): TextToSpeech {
         EndedEngine.answer = taken
         EndedEngine.asked = false
         shadowOf(context.packageManager).addResolveInfoForIntent(
@@ -66,7 +66,7 @@ class ReadAloudEngineTest {
             },
         )
         ShadowTextToSpeech.addLanguageAvailability(Locale.US)
-        readAloud.start("r1", "Hello there.")
+        readAloud.start("r1", reply)
         waitUntil { ShadowTextToSpeech.getLastTextToSpeechInstance() != null }
         val engine = ShadowTextToSpeech.getLastTextToSpeechInstance()
         shadowOf(engine).onInitListener.onInit(TextToSpeech.SUCCESS)
@@ -88,17 +88,45 @@ class ReadAloudEngineTest {
         val engine = read(TextToSpeech.SUCCESS)
         assertEquals("r1", readAloud.reading)
         shadowOf(engine).utteranceProgressListener.onStart("locus-2-0")
-        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.MINUTES)
+        // It has begun, so it doesn't get the 15 seconds of a voice that may still be loading.
+        passes(6)
         assertLetGo(engine)
+    }
+
+    @Test
+    fun `a finished piece of a long reply starts the wait again`() {
+        val engine = read(TextToSpeech.SUCCESS, "Hello there. ".repeat(TextToSpeech.getMaxSpeechInputLength() / 10))
+        val listener = shadowOf(engine).utteranceProgressListener
+        listener.onStart("locus-2-0")
+        passes(4)
+        listener.onDone("locus-2-0")
+        passes(3)
+        assertEquals("r1", readAloud.reading)
+        passes(3)
+        assertLetGo(engine)
+    }
+
+    @Test
+    fun `a late error of one reply doesn't stop the next`() {
+        val engine = read(TextToSpeech.SUCCESS)
+        // Waits for the main thread, where the user starts the next reply first.
+        shadowOf(engine).utteranceProgressListener.onError("locus-2-0", TextToSpeech.ERROR)
+        EndedEngine.asked = false
+        readAloud.start("r2", "And hello again.")
+        waitUntil { EndedEngine.asked }
+        assertEquals("r2", readAloud.reading)
+        assertEquals(emptyList(), reports)
     }
 
     @Test
     fun `stopped by the user, nothing is reported`() {
         read(TextToSpeech.SUCCESS)
         readAloud.stop()
-        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.MINUTES)
+        passes(60)
         assertEquals(emptyList(), reports)
     }
+
+    private fun passes(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(seconds, TimeUnit.SECONDS)
 
     /** Part of the work is on another thread ([Dispatchers.Default]), which then posts to the main one. */
     private fun waitUntil(done: () -> Boolean) {
