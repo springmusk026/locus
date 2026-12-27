@@ -121,7 +121,7 @@ internal class ExternalReplayDesk(private val chatId: String, private val state:
     /** The replayed history becomes the transcript, in one change; a message typed while it loaded follows it. */
     private fun show() {
         val replay = result()?.settle() ?: return
-        state.update { s -> s.copy(transcript = replay.thenWaiting(s.transcript)) }
+        state.update { s -> s.copy(transcript = replay.thenWaiting(s.transcript).copy(mode = s.transcript.mode)) }
     }
 
     /** The replay is over (shown, skipped, or failed): its timing line, and the chat no longer waits for earlier messages. */

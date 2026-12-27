@@ -61,15 +61,7 @@ data class PhoneModes(val start: String, val others: Set<String>, val since: Str
     internal suspend fun settle(c: AcpClient, opened: AcpSessionStart): AcpSessionStart {
         val state = ExternalChatState(modes = opened.modes, options = opened.options)
         val offered = state.modeOption?.choices?.map { it.value } ?: state.modes?.available?.map { it.id }.orEmpty()
-        if (start !in offered) return opened
-        val option = state.modeOption
-        val after = if (option == null) {
-            c.setMode(opened.sessionId, start)
-            opened.options
-        } else {
-            c.setConfigOption(opened.sessionId, option, start) ?: opened.options.map { if (it === option) it.with(start) else it }
-        }
-        return opened.copy(options = after, modes = opened.modes?.with(start))
+        return if (start in offered) opened.inMode(c, start) else opened
     }
 
     /** [version] ("2.16.1") is before [since]; one that can't be read counts as before: installing again does no harm. */

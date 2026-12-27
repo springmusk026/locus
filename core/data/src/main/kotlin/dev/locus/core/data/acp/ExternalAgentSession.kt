@@ -177,7 +177,7 @@ class ExternalAgentSession(
     private val turnLog = ExternalTurnLog(this, events)
     private val kept = ExternalKept(chatId, store, initial.kept, savedRun)
     private val titleNotes = ExternalTitleNotes(_state) { persistSoon() }
-    private val switches = ExternalSessionSwitches(scope, _state, spec.phoneModes.takeIf { where is ExternalWhere.Phone })
+    private val switches = ExternalSessionSwitches(scope, _state, spec.phoneModes.takeIf { where is ExternalWhere.Phone }) { persistSoon() }
     private val outbox = ExternalOutbox(chatId, scope, _state, store, clock, persistTranscript = { persistNow() }, undoNotes = undoNotes)
     private val questionDesk = ExternalQuestionDesk { qs -> _state.update { it.copy(questions = qs) } }
     private val reconnect: ExternalReconnect = ExternalReconnect(
@@ -638,6 +638,7 @@ class ExternalAgentSession(
         sessionId = start.sessionId
         store.saveSession(chatId, start.sessionId)
         _state.update { switches.fit(it.copy(phase = ExternalPhase.Ready, modes = start.modes, options = start.options, earlier = false)) }
+        switches.noted()
         persistNow()
         sendWaiting()
     }
