@@ -55,8 +55,8 @@ internal fun KeysNotReadNote(scrub: ShareScrub?) {
 
 /** The same for a share with no sheet of its own, which goes straight to the system's chooser. */
 internal fun tellKeysNotRead(context: Context) {
-    // toast: the system's share sheet has just opened over Locus, so a snackbar would be hidden
-    toastFeedback(context).show(context.getString(R.string.chat_share_keys_unread), Tone.Caution)
+    val feedback = toastFeedback(context) // toast: the system's share sheet has just opened over Locus and would hide a snackbar
+    feedback.show(context.getString(R.string.chat_share_keys_unread), Tone.Caution)
 }
 
 /**
