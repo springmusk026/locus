@@ -11,6 +11,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.ConscryptMode
 import java.net.IDN
 import java.text.Normalizer
 import java.util.Locale
@@ -30,6 +31,7 @@ import kotlin.test.assertTrue
  * The seed is fixed, so a failure repeats. `LOCUS_LINK_SAFE_CASES` and `LOCUS_LINK_SAFE_SEED` set a larger or another run.
  */
 @RunWith(RobolectricTestRunner::class)
+@ConscryptMode(ConscryptMode.Mode.OFF)
 @Config(sdk = [36], application = Application::class)
 class OutboundLinkPropertyTest {
     /** The hosts the user trusts, and the guard and the reader for them. */

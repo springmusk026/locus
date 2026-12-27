@@ -10,6 +10,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.ConscryptMode
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -18,6 +19,7 @@ import kotlin.test.assertTrue
  * becomes a link, file names that stay as written included.
  */
 @RunWith(RobolectricTestRunner::class)
+@ConscryptMode(ConscryptMode.Mode.OFF)
 @Config(sdk = [36], application = Application::class)
 class OutboundLinkifyTest {
     /** Dotted words that end in a file extension and could be read as an address. */
