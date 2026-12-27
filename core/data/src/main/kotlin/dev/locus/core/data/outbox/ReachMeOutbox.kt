@@ -12,6 +12,7 @@ import dev.locus.core.database.ReachMeOutboxDao
 import dev.locus.core.database.ReachMeOutboxEntity
 import dev.locus.core.database.ScheduledTaskDao
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.datastore.valuesOrThrow
 import dev.locus.core.model.TaskTrigger
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
@@ -44,7 +45,7 @@ class ReachMeOutbox(
     private val http: HttpClient,
     /** The channels' settings, read at send time. */
     private val secrets: SecretResolver,
-    /** The vault's values, taken out of the text before it's stored ([SecretStore.valuesForScrubbing]). */
+    /** The vault's values, taken out of the text before it's stored ([valuesOrThrow]); throws when they can't be read. */
     private val vaultValues: suspend () -> Collection<String>,
     private val work: OutboxWork,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -60,7 +61,7 @@ class ReachMeOutbox(
         http: HttpClient,
         secrets: SecretResolver,
         vault: SecretStore,
-    ) : this(dao, tasks, http, secrets, vault::valuesForScrubbing, WorkManagerOutboxWork(context), online = { onInternet(context) })
+    ) : this(dao, tasks, http, secrets, vault::valuesOrThrow, WorkManagerOutboxWork(context), online = { onInternet(context) })
 
     private val lock = Mutex()
 

@@ -34,6 +34,7 @@ import dev.locus.core.data.tasks.DailySlot
 import dev.locus.core.data.tasks.DailySlots
 import dev.locus.core.data.tasks.TaskRepository
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.datastore.valuesOrThrow
 import dev.locus.core.linux.LinuxEnvironment
 import dev.locus.core.model.AppSettings
 import dev.locus.core.ondevice.OnDeviceEngines
@@ -271,7 +272,7 @@ class TestGraph(
 
     /** Results a reach-me channel didn't take, sent again (docs/design/reach-me-channels.md, "Outbox"), over [http]. */
     val outbox = dev.locus.core.data.outbox.ReachMeOutbox(
-        daos.reachMeOutboxDao, daos.scheduledTaskDao, httpClient, secretResolver, secrets::valuesForScrubbing, outboxWork,
+        daos.reachMeOutboxDao, daos.scheduledTaskDao, httpClient, secretResolver, secrets::valuesOrThrow, outboxWork,
         clock = { outboxClock() }, online = { online },
     )
     val tasks = TaskRepository(
