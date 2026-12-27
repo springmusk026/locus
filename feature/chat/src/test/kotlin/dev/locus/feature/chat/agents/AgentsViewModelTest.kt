@@ -4,7 +4,6 @@ import dev.locus.core.data.acp.AcpSessionInfo
 import dev.locus.core.data.acp.AcpSessionPage
 import dev.locus.core.data.acp.AgentCatalog
 import dev.locus.core.data.acp.AgentPhoneStatus
-import dev.locus.core.data.export.ShareCopies
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ProjectRemote
@@ -13,8 +12,6 @@ import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.TestGraph
 import dev.locus.core.testing.ViewModelHost
-import dev.locus.feature.chat.StagedChatDeletes
-import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -22,19 +19,14 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 
 /**
  * The Agents screen's model over the test graph, with Locus's Linux not installed (so no agent ever starts): how the
@@ -42,8 +34,6 @@ import org.junit.rules.TemporaryFolder
  */
 class AgentsViewModelTest {
     @get:Rule val main = MainDispatcherRule()
-
-    @get:Rule val temp = TemporaryFolder()
 
     private val host = ViewModelHost()
 
@@ -59,14 +49,12 @@ class AgentsViewModelTest {
         }
     }
 
-    private class Screen(val graph: TestGraph, val copies: ShareCopies, val lock: AppLock, val vm: AgentsViewModel)
+    private class Screen(val graph: TestGraph, val lock: AppLock, val vm: AgentsViewModel)
 
     private fun TestScope.screen(): Screen {
         val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
-        val copies = ShareCopies.withoutVault(temp.newFolder())
-        val deletes = StagedChatDeletes(backgroundScope, g.conversations, g.runner, g.chatDeleter(shareCopies = copies, external = g.externalAgents))
         val lock = AppLock.forTest(g.settingsRepository, { true }, backgroundScope)
-        return Screen(g, copies, lock, host.add(AgentsViewModel(g.externalAgents, g.projects, g.settingsRepository, deletes, lock)))
+        return Screen(g, lock, host.add(AgentsViewModel(g.externalAgents, g.projects, g.settingsRepository, lock)))
     }
 
     /** Waits for the screen's state to say [ok], however many emissions that takes. */
@@ -78,9 +66,6 @@ class AgentsViewModelTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { flow.collect { seen += it } }
         return seen
     }
-
-    /** Waits in real time: deletes and share copies run on the real IO dispatcher. */
-    private suspend fun eventually(check: suspend () -> Boolean) = withContext(Dispatchers.Default) { withTimeout(WAIT_MS) { while (!check()) delay(POLL_MS) } }
 
     @Test
     fun `every agent is listed with its state on a phone without Linux, and none counts as signed in`() = runTest {
@@ -225,51 +210,6 @@ class AgentsViewModelTest {
     }
 
     @Test
-    fun `delete removes the chat and its share copies`() = runTest {
-        val s = screen()
-        val id = s.graph.externalAgents.create("claude-acp", projectId = null, hostId = null)
-        val copy = File(s.copies.dir(id), "transcript.md").apply {
-            writeText("fake export")
-            setLastModified(System.currentTimeMillis() - 2 * ShareCopies.READ_GRACE_MS)
-        }
-        s.until { it.chats.size == 1 }
-        s.vm.delete(id)
-        eventually { s.graph.conversations.get(id) == null && !copy.exists() }
-        assertEquals(emptyList(), s.until { it.chats.isEmpty() }.chats)
-    }
-
-    @Test
-    fun `a delete that fails keeps the chat and says so, and one that works says nothing`() = runTest {
-        val s = screen()
-        val id = s.graph.externalAgents.create("claude-acp", projectId = null, hostId = null)
-        s.until { it.chats.size == 1 }
-        var said = 0
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { s.vm.deleteFailed.collect { said++ } }
-        s.graph.database.failChatDelete = IllegalStateException("database is locked")
-        s.vm.delete(id)
-        eventually { said == 1 }
-        assertNotNull(s.graph.conversations.get(id), "the chat is still there")
-
-        s.graph.database.failChatDelete = null
-        s.vm.delete(id)
-        eventually { s.graph.conversations.get(id) == null }
-        advanceUntilIdle()
-        assertEquals(1, said)
-    }
-
-    @Test
-    fun `delete drops the chat's backup choice and leaves the others`() = runTest {
-        val s = screen()
-        val id = s.graph.externalAgents.create("claude-acp", projectId = null, hostId = null)
-        s.graph.settingsRepository.setChatBackupUse(id, dev.locus.core.model.BackupUse.NONE)
-        s.graph.settingsRepository.setChatBackupUse("another-chat", dev.locus.core.model.BackupUse.SAME_PROVIDER)
-        s.until { it.chats.size == 1 }
-        s.vm.delete(id)
-        eventually { s.graph.conversations.get(id) == null && id !in s.graph.settingsRepository.current().chatBackupUse }
-        assertEquals(mapOf("another-chat" to dev.locus.core.model.BackupUse.SAME_PROVIDER), s.graph.settingsRepository.current().chatBackupUse)
-    }
-
-    @Test
     fun `a locked chat is listed without its title until the session is unlocked`() = runTest {
         val s = screen()
         val locked = s.graph.externalAgents.create("claude-acp", projectId = null, hostId = null, sessionId = "s1", title = "Private plans")
@@ -338,10 +278,5 @@ class AgentsViewModelTest {
         next.await()
         advanceUntilIdle()
         assertEquals(listOf(false, true, false), said)
-    }
-
-    private companion object {
-        const val WAIT_MS = 10_000L
-        const val POLL_MS = 20L
     }
 }

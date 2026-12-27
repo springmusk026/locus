@@ -63,7 +63,7 @@ class ExternalChatDeleteTest {
         assertTrue(copy.exists())
         assertTrue(lock.storedSettings().lockedChats.contains(id))
 
-        val attachments = AgentAttachments(g.workspace, { _, _ -> "" }, { emptyList() })
+        val attachments = AgentAttachments(g.workspace, { _, _ -> "" }, { emptyList() }, snapshots = File(g.context.cacheDir, "agent-files"))
         val vm = host.add(
             ExternalChatViewModel(id, g.externalAgents, g.changes, g.workspaceRepository, g.conversations, drafts, g.workspace, g.projects, attachments, deletes),
         )

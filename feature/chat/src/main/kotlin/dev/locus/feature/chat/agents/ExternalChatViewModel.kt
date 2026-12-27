@@ -47,6 +47,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -287,17 +289,39 @@ class ExternalChatViewModel @AssistedInject constructor(
             }
             val pending = files.map { dev.locus.core.data.acp.AgentAttachments.Pending(it.name, it.path, it.mimeType, it.sizeBytes) }
             val refused = pending.map { dev.locus.core.data.acp.AttachResult.Failed(it.name, dev.locus.core.data.acp.AttachRefusal.NO_ROUTE) }
-            val results = orElse(refused) { attachFiles.blocks(where, dev.locus.core.data.acp.AttachCaps.of(agent), pending) }
+            val results = if (pending.isEmpty()) emptyList() else s.sends.files(giveBack = { giveBack(s, message, files) }) { onFile ->
+                orElse(refused) { attachFiles.blocks(where, dev.locus.core.data.acp.AttachCaps.of(agent), pending, onFile = onFile) }
+            }
             val attached = results.filterIsInstance<dev.locus.core.data.acp.AttachResult.Sent>().map { it.block to it.shown }
             s.sends.leftOut.update { it + results.filterIsInstance<dev.locus.core.data.acp.AttachResult.Failed>() }
             val sent = mentioned + attached
             if (message.isBlank() && sent.isEmpty()) return@inOrder
             s.send(message, sent.map { it.first }, sent.map { it.second })
+            attachFiles.sent(pending, results)
         }
         draft.replace("")
         _attachments.value = emptyList()
         quoting.sent(quotes)
         return true
+    }
+
+    /**
+     * The file going to the agent now, by name, for the line above the box; null while none is. A file that is there at
+     * once (most, on the phone) isn't named: the line would only flash.
+     */
+    val sendingFile: StateFlow<String?> = session.flatMapLatest { it?.sends?.file ?: flowOf(null) }
+        .transformLatest { name ->
+            if (name != null) kotlinx.coroutines.delay(SHOW_FILE_AFTER_MS)
+            emit(name)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Stops the files going to the agent: their message goes back into the box, with the files. */
+    fun stopSending() = session.value?.sends?.stopFiles()
+
+    /** [message] and [files], stopped before they went: the text after what's typed since, the files to the ones waiting. */
+    private fun giveBack(s: ExternalAgentSession, message: String, files: List<Part.Attachment>) {
+        drafts.add(chatId, message)
+        s.sends.returned.update { it + files }
     }
 
     /** The box's quotes: the agent's replies may have read anything, so each counts as outside content if it moves. */
@@ -312,6 +336,14 @@ class ExternalChatViewModel @AssistedInject constructor(
                 if (failed.isEmpty()) return@collect
                 noticeOf(failed.map { it.name to it.why })
                 session.value?.sends?.leftOut?.update { it - failed.toSet() }
+            }
+        }
+        // Files of a send that was stopped, also by an earlier screen of this chat.
+        viewModelScope.launch {
+            session.flatMapLatest { it?.sends?.returned ?: emptyFlow() }.collect { back ->
+                if (back.isEmpty()) return@collect
+                _attachments.update { back + it }
+                session.value?.sends?.returned?.update { it - back.toSet() }
             }
         }
         // Home's message with files for a machine: sent as from this chat's box, so what can't go is said here.
@@ -693,6 +725,9 @@ class ExternalChatViewModel @AssistedInject constructor(
         fun create(chatId: String): ExternalChatViewModel
     }
 }
+
+/** How long a file may take to go before it's named above the box. */
+private const val SHOW_FILE_AFTER_MS = 400L
 
 /** What [work] gives, or [other] when it fails: a file that can't be read never holds back the message it's with. */
 private suspend fun <T> orElse(other: T, work: suspend () -> T): T = try {

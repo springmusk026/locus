@@ -2822,10 +2822,13 @@
     <string name="external_link_unreachable">يتعذّر على Locus فتح %1$s: لا تُفتح هنا إلا الملفات الموجودة في مساحة العمل.</string>
     <string name="external_files_hint">أي ملف؛ ينسخه Locus إلى مجلد هذه المحادثة ليقرأه الوكيل.</string>
     <string name="external_attach_title">لم تُرفق بعض الملفات</string>
-    <string name="external_attach_too_big">%1$s: أكبر من 25 MB، وهو أكبر من أن يُرسَل إلى %2$s.</string>
+    <string name="external_attach_too_big">%1$s: أكبر من %3$d MB، وهو أكبر من أن يُرسَل إلى %2$s.</string>
     <string name="external_attach_secret">%1$s: يبدو كمفتاح أو بيانات اعتماد، لذلك لن يرسله Locus إلى %2$s.</string>
     <string name="external_attach_keys_closed">%1$s: لم يُرسل إلى %2$s، لأن Locus تعذّرت عليه قراءة مفاتيحك المحفوظة للتحقق من وجودها فيه. راجع الإعدادات ← حول التطبيق والخصوصية ← التشخيص.</string>
+    <string name="external_attach_no_space">%1$s: لم يُرسل إلى %2$s، لأن الهاتف ليس فيه مساحة فارغة كافية للنسخة اللازمة. أفرغ بعض المساحة ثم أرفقه مجددًا.</string>
     <string name="external_attach_no_route">%1$s: تعذّر نسخه إلى مجلد %2$s، ولا يقبل %2$s في الرسالة إلا الملفات النصية الصغيرة.</string>
+    <string name="external_sending_file">جارٍ إرسال %1$s…</string>
+    <string name="external_sending_stop">إيقاف إرسال %1$s</string>
     <string name="external_mode_description">الوضع: %1$s</string>
     <string name="external_mode_change">تغيير الوضع</string>
     <string name="external_connecting_start">جارٍ تشغيل %1$s…</string>

@@ -17,7 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** What the Agents screen and a coding agent's chat say when a chat couldn't be deleted. */
+/** What a coding agent's chat says when it couldn't be deleted. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w360dp-h800dp-mdpi")
 class DeleteFailedMessageTest {

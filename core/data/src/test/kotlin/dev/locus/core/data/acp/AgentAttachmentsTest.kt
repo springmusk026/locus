@@ -7,6 +7,8 @@ import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.data.remote.RemoteEntry
 import dev.locus.core.data.remote.RemoteFs
 import dev.locus.core.data.remote.RemoteStat
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -75,10 +77,15 @@ class AgentAttachmentsTest {
 
     private val workspace by lazy { Workspace(File(tmp.root, "workspace"), File(tmp.root, "trash")) }
 
-    private fun attachments(fs: RemoteFs? = null, vault: Collection<String> = emptyList()) = AgentAttachments(
+    /** Where files being sent are copied to, beside the workspace: Locus's cache. */
+    private val snapshots by lazy { File(tmp.root, "cache/agent-files") }
+
+    private fun attachments(fs: RemoteFs? = null, vault: Collection<String> = emptyList(), free: (File) -> Long = File::getUsableSpace) = AgentAttachments(
         workspace,
         remote = { _, block -> block(fs ?: error("no SSH here")) },
         vaultValues = { vault },
+        snapshots = snapshots,
+        freeBytes = free,
     )
 
     private fun picked(name: String, bytes: ByteArray, mime: String): AgentAttachments.Pending {
@@ -87,7 +94,7 @@ class AgentAttachmentsTest {
     }
 
     @Test
-    fun `on the phone the file is copied into the session's folder, beside an earlier one of the same name, and linked`() = runBlocking {
+    fun `on the phone the file is copied into the session's folder, beside an earlier one of the same name, and linked`() = runBlocking<Unit> {
         val folder = File(workspace.base, "projects/garden-app/attachments/2026-12-16").apply { mkdirs() }
         File(folder, "spec.pdf").writeText("older")
         val where = ExternalWhere.Phone("projects/garden-app")
@@ -103,7 +110,7 @@ class AgentAttachmentsTest {
     }
 
     @Test
-    fun `a picture goes as a picture to an agent that takes them, and a recording as audio`() = runBlocking {
+    fun `a picture goes as a picture to an agent that takes them, and a recording as audio`() = runBlocking<Unit> {
         val where = ExternalWhere.Phone("projects/garden-app")
         val (shot, note) = attachments().blocks(where, all, listOf(picked("a.png", byteArrayOf(1, 2, 3), "image/png"), picked("n.wav", byteArrayOf(4, 5), "audio/wav")), day)
         assertEquals(json("""{"type":"image","data":"AQID","mimeType":"image/png"}"""), assertIs<AttachResult.Sent>(shot).block.toJson())
@@ -113,7 +120,7 @@ class AgentAttachmentsTest {
     }
 
     @Test
-    fun `over SSH the file is uploaded into the session's folder on the computer and linked there`() = runBlocking {
+    fun `over SSH the file is uploaded into the session's folder on the computer and linked there`() = runBlocking<Unit> {
         val fs = FakeFs().apply { existing += "/home/sam/app/attachments/2026-12-16" to "build.log" }
         val where = ExternalWhere.Ssh("h1", "mac-mini", "/home/sam/app")
         val pick = picked("build.log", "ok\n".toByteArray(), "text/plain")
@@ -125,7 +132,7 @@ class AgentAttachmentsTest {
     }
 
     @Test
-    fun `when the computer refuses the upload, small text goes inline if the agent takes it, else the file is refused`() = runBlocking {
+    fun `when the computer refuses the upload, small text goes inline if the agent takes it, else the file is refused`() = runBlocking<Unit> {
         val fs = FakeFs(failUploads = true)
         val where = ExternalWhere.Ssh("h1", "mac-mini", "/home/sam/app")
         val pick = picked("build.log", "FAILED: 2 tests\n".toByteArray(), "text/plain")
@@ -137,7 +144,7 @@ class AgentAttachmentsTest {
     }
 
     @Test
-    fun `credentials and files over the cap are kept back with the reason`() = runBlocking {
+    fun `credentials and files over the cap are kept back with the reason`() = runBlocking<Unit> {
         val where = ExternalWhere.Phone("projects/garden-app")
         val key = picked("deploy.pem", "-----BEGIN PRIVATE KEY-----".toByteArray(), "application/x-pem-file")
         val big = File(tmp.newFolder(), "video.mp4").also { RandomAccessFile(it, "rw").use { f -> f.setLength(AgentAttachments.MAX_BYTES + 1) } }
@@ -147,9 +154,9 @@ class AgentAttachmentsTest {
     }
 
     @Test
-    fun `a vault value is looked for when the file is attached, and again in what is sent`() = runBlocking {
+    fun `a vault value is looked for when the file is attached, and again in what is sent`() = runBlocking<Unit> {
         var scans = 0
-        val a = AgentAttachments(workspace, remote = { _, _ -> error("no SSH here") }, vaultValues = { scans++; listOf("sk-live-0123456789abcdef") })
+        val a = AgentAttachments(workspace, remote = { _, _ -> error("no SSH here") }, vaultValues = { scans++; listOf("sk-live-0123456789abcdef") }, snapshots = snapshots)
         val config = picked("config.yaml", "token: sk-live-0123456789abcdef\n".toByteArray(), "text/yaml")
         val notes = picked("notes.md", "nothing secret\n".toByteArray(), "text/markdown")
         assertEquals(AttachRefusal.SECRET, a.check(File(config.path), config.name))
@@ -161,7 +168,7 @@ class AgentAttachmentsTest {
     }
 
     @Test
-    fun `a link planted where the copy goes is never written through`() = runBlocking {
+    fun `a link planted where the copy goes is never written through`() = runBlocking<Unit> {
         val folder = File(workspace.base, "projects/garden-app/attachments/2026-12-16").apply { mkdirs() }
         val outside = File(tmp.root, "private/locus.db").apply { parentFile.mkdirs() }
         // A dangling link at the copy's name: exists() says no, and writing to it would create locus.db.
@@ -175,7 +182,7 @@ class AgentAttachmentsTest {
     }
 
     @Test
-    fun `a dated folder swapped for a link is refused, nothing written where it points`() = runBlocking {
+    fun `a dated folder swapped for a link is refused, nothing written where it points`() = runBlocking<Unit> {
         val elsewhere = File(tmp.root, "private/app").apply { mkdirs() }
         val attachments = File(workspace.base, "projects/garden-app/attachments").apply { mkdirs() }
         java.nio.file.Files.createSymbolicLink(File(attachments, "2026-12-16").toPath(), elsewhere.toPath())
@@ -185,9 +192,12 @@ class AgentAttachmentsTest {
     }
 
     @Test
-    fun `on the phone the bubble's chip shows the copy in the workspace, and Locus's inbox copy is removed`() = runBlocking {
+    fun `on the phone the bubble's chip shows the copy in the workspace, and Locus's inbox copy is removed`() = runBlocking<Unit> {
         val pick = picked("spec.pdf", ByteArray(8) { 3 }, "application/pdf")
-        val sent = assertIs<AttachResult.Sent>(attachments().blocks(ExternalWhere.Phone("projects/garden-app"), none, listOf(pick), day).single())
+        val a = attachments()
+        val sent = assertIs<AttachResult.Sent>(a.blocks(ExternalWhere.Phone("projects/garden-app"), none, listOf(pick), day).single())
+        assertTrue(File(pick.path).exists(), "until the message went, a stopped send can be made again")
+        a.sent(listOf(pick), listOf(sent))
         val copy = File(workspace.base, "projects/garden-app/attachments/2026-12-16/spec.pdf")
         assertEquals(copy.canonicalPath, File(sent.shown.path).canonicalPath, "a path on the phone, not the agent's /workspace one")
         assertTrue(!File(pick.path).exists(), "the inbox copy is gone once linked")
@@ -202,7 +212,7 @@ class AgentAttachmentsTest {
     }
 
     @Test
-    fun `an attachment is never read through a link at its name or a swapped inbox, and is read once`() = runBlocking {
+    fun `an attachment is never read through a link at its name or a swapped inbox, and is read once`() = runBlocking<Unit> {
         val secret = "SECRET-ROW-0123456789"
         val (pick, private) = inboxCopy("build.log", "ok\n".toByteArray(), "text/plain")
         File(private, "build.log").writeText(secret)
@@ -235,7 +245,7 @@ class AgentAttachmentsTest {
     }
 
     @Test
-    fun `what is sent is scanned for vault values too, so a file changed since it was attached stays back`() = runBlocking {
+    fun `what is sent is scanned for vault values too, so a file changed since it was attached stays back`() = runBlocking<Unit> {
         val value = "sk-live-0123456789abcdef"
         val a = attachments(vault = listOf(value))
         val notes = picked("notes.md", "nothing secret\n".toByteArray(), "text/markdown")
@@ -249,7 +259,7 @@ class AgentAttachmentsTest {
 
     @Test
     fun `a check stopped by the chat closing is stopped, not taken for an unreadable file`() {
-        val a = AgentAttachments(workspace, remote = { _, _ -> error("no SSH here") }, vaultValues = { throw kotlinx.coroutines.CancellationException("closed") })
+        val a = AgentAttachments(workspace, remote = { _, _ -> error("no SSH here") }, vaultValues = { throw kotlinx.coroutines.CancellationException("closed") }, snapshots = snapshots)
         val notes = picked("notes.md", "hello\n".toByteArray(), "text/markdown")
         assertFailsWith<kotlinx.coroutines.CancellationException> { runBlocking { a.check(File(notes.path), notes.name) } }
     }
@@ -257,7 +267,7 @@ class AgentAttachmentsTest {
     @Test
     fun `with the saved keys unreadable no file goes, and the reason says so`() = runTest {
         val g = TestGraph(backgroundScope, vault = TestVault(open = false))
-        val a = AgentAttachments(workspace, g.ssh, g.secrets)
+        val a = AgentAttachments(workspace, g.ssh, g.secrets, g.context)
         val notes = picked("notes.md", "nothing secret\n".toByteArray(), "text/markdown")
         val shot = picked("a.png", byteArrayOf(1, 2, 3), "image/png")
         assertEquals(AttachRefusal.KEYS_CLOSED, a.check(File(notes.path), notes.name))
@@ -279,7 +289,7 @@ class AgentAttachmentsTest {
     @Test
     fun `with the saved keys open and none saved, a file goes as before`() = runTest {
         val g = TestGraph(backgroundScope, vault = TestVault(open = true))
-        val a = AgentAttachments(workspace, g.ssh, g.secrets)
+        val a = AgentAttachments(workspace, g.ssh, g.secrets, g.context)
         val notes = picked("notes.md", "nothing secret\n".toByteArray(), "text/markdown")
         assertEquals(null, a.check(File(notes.path), notes.name))
         assertIs<AttachResult.Sent>(a.blocks(ExternalWhere.Phone("projects/garden-app"), all, listOf(notes), day).single())
@@ -287,9 +297,144 @@ class AgentAttachmentsTest {
 
     @Test
     fun `a send stopped by the chat closing is stopped, not taken for unreadable keys`() {
-        val a = AgentAttachments(workspace, remote = { _, _ -> error("no SSH here") }, vaultValues = { throw kotlinx.coroutines.CancellationException("closed") })
+        val a = AgentAttachments(workspace, remote = { _, _ -> error("no SSH here") }, vaultValues = { throw kotlinx.coroutines.CancellationException("closed") }, snapshots = snapshots)
         val notes = picked("notes.md", "hello\n".toByteArray(), "text/markdown")
         assertFailsWith<kotlinx.coroutines.CancellationException> { runBlocking { a.blocks(ExternalWhere.Phone("app"), all, listOf(notes), day) } }
+    }
+
+    /** Which way a file of each kind goes at [size], with a folder and without one. */
+    private fun ways(size: Long): Map<String, Pair<AttachPlan, AttachPlan>> = listOf(
+        "picture" to file("a.gif", "image/gif", size), "audio" to file("a.wav", "audio/wav", size),
+        "text" to file("a.log", "text/plain", size, text = true), "other" to file("a.zip", "application/zip", size),
+    ).associate { (kind, f) -> kind to (AttachPlanner.plan(f, all, canCopy = true) to AttachPlanner.plan(f, all, canCopy = false)) }
+
+    @Test
+    fun `up to 25 MB a picture or recording goes in the message, and up to 100 MB everything goes as a copy`() {
+        val inline = 25L * 1024 * 1024
+        val copy = 100L * 1024 * 1024
+        val stuck = AttachPlan.Refuse(AttachRefusal.NO_ROUTE)
+        val linked = AttachPlan.Link to stuck
+        for (size in listOf(inline - 1, inline)) {
+            assertEquals(mapOf("picture" to (AttachPlan.Image to AttachPlan.Image), "audio" to (AttachPlan.Audio to AttachPlan.Audio), "text" to linked, "other" to linked), ways(size), "$size")
+        }
+        for (size in listOf(inline + 1, copy - 1, copy)) assertEquals(setOf(linked), ways(size).values.toSet(), "$size")
+        val refused = AttachPlan.Refuse(AttachRefusal.TOO_BIG)
+        assertEquals(setOf(refused to refused), ways(copy + 1).values.toSet())
+    }
+
+    /** A file of [size] bytes with [text] at [at]; the rest are zeroes, so it takes no time to write. */
+    private fun big(name: String, mime: String, size: Long, text: String = "", at: Long = 0): AgentAttachments.Pending {
+        val f = File(tmp.newFolder(), name)
+        RandomAccessFile(f, "rw").use { it.setLength(size); it.seek(at); it.write(text.toByteArray()) }
+        return AgentAttachments.Pending(name, f.path, mime, size)
+    }
+
+    private fun sha(file: File) = java.security.MessageDigest.getInstance("SHA-256").also { d ->
+        file.inputStream().use { input -> java.security.DigestInputStream(input, d).copyTo(OutputStream.nullOutputStream()) }
+    }.digest().toHexString()
+
+    private fun left() = snapshots.listFiles().orEmpty().toList()
+
+    private val ssh = ExternalWhere.Ssh("h1", "mac-mini", "/home/sam/app")
+
+    @Test
+    fun `a 60 MB file goes in pieces, to the computer and to the phone's folder, and leaves no snapshot`() = runBlocking<Unit> {
+        val video = big("video.mp4", "video/mp4", 60L * 1024 * 1024, "the end", at = 60L * 1024 * 1024 - 7)
+        val hash = sha(File(video.path))
+        val pieces = mutableListOf<Long>()
+        val fs = FakeFs(onPiece = { pieces += it })
+        assertIs<AttachResult.Sent>(attachments(fs, vault = listOf("unrelated-value")).blocks(ssh, all, listOf(video), day).single())
+        assertEquals(listOf(hash), fs.hashes)
+        assertTrue(pieces.size > 1000)
+        assertEquals(emptyList(), left())
+        assertIs<AttachResult.Sent>(attachments().blocks(ExternalWhere.Phone("app"), all, listOf(video), day).single())
+        assertEquals(hash, sha(File(workspace.base, "app/attachments/2026-12-16/video.mp4")))
+        assertEquals(emptyList(), left())
+        // A picture too large for the message is a copy too; when that fails, nothing of it is read into the message.
+        val gif = big("long.gif", "image/gif", AgentAttachments.MAX_INLINE + 1)
+        assertIs<AcpPromptBlock.Link>(assertIs<AttachResult.Sent>(attachments(fs).blocks(ssh, all, listOf(gif), day).single()).block)
+        val results = attachments(FakeFs(failUploads = true)).blocks(ssh, all, listOf(gif, video), day)
+        assertEquals(listOf(AttachResult.Failed("long.gif", AttachRefusal.NO_ROUTE), AttachResult.Failed("video.mp4", AttachRefusal.NO_ROUTE)), results)
+        assertEquals(emptyList(), left())
+    }
+
+    @Test
+    fun `what was checked is what goes, though the file changes while it is uploaded`() = runBlocking<Unit> {
+        val notes = picked("notes.md", "nothing secret\n".toByteArray(), "text/markdown")
+        val hash = sha(File(notes.path))
+        val fs = FakeFs(whileUploading = { File(notes.path).writeText("token: sk-live-0123456789abcdef\n") })
+        assertIs<AttachResult.Sent>(attachments(fs, vault = listOf("sk-live-0123456789abcdef")).blocks(ssh, none, listOf(notes), day).single())
+        assertEquals(listOf(hash), fs.hashes)
+    }
+
+    @Test
+    fun `a key is found wherever it is cut by the pieces a large file is read in`() = runBlocking<Unit> {
+        val value = "sk-live-0123456789abcdef"
+        val piece = 64 * 1024L
+        for (into in listOf(1, value.length / 2, value.length - 1)) {
+            val fs = FakeFs()
+            val log = big("run.bin", "application/octet-stream", 30L * 1024 * 1024, value, at = 400 * piece - into)
+            assertEquals(AttachResult.Failed("run.bin", AttachRefusal.SECRET), attachments(fs, vault = listOf(value)).blocks(ssh, all, listOf(log), day).single())
+            assertTrue(fs.uploads.isEmpty())
+        }
+        assertEquals(emptyList(), left())
+    }
+
+    @Test
+    fun `a send stopped during the upload ends there, and leaves no snapshot`() = runBlocking<Unit> {
+        val video = big("video.mp4", "video/mp4", 40L * 1024 * 1024)
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val slow = FakeFs(onPiece = { started.complete(Unit); kotlinx.coroutines.awaitCancellation() })
+        val names = mutableListOf<String>()
+        val sending = launch { attachments(slow).blocks(ssh, all, listOf(video), day, onFile = { names += it }) }
+        kotlinx.coroutines.withTimeout(30_000) { started.await() }
+        assertEquals(1, left().size)
+        assertEquals(listOf("video.mp4"), names)
+        sending.cancelAndJoin()
+        assertEquals(emptyList(), left())
+        assertTrue(slow.hashes.isEmpty())
+        assertTrue(File(video.path).exists())
+    }
+
+    @Test
+    fun `a copy into the phone's folder that is stopped halfway doesn't stay there`() = runBlocking<Unit> {
+        val part = File(picked("video.mp4", ByteArray(64), "video/mp4").path)
+        val stopped = AttachSnapshot(part, 64, kotlinx.coroutines.Job().apply { cancel() })
+        val folder = SessionFolder(workspace) { _, _ -> error("no SSH here") }
+        assertFailsWith<kotlinx.coroutines.CancellationException> { folder.copy(ExternalWhere.Phone("app"), stopped, "video.mp4", day) }
+        assertEquals(emptyList(), File(workspace.base, "app/attachments/2026-12-16").listFiles().orEmpty().toList())
+    }
+
+    @Test
+    fun `without room for the copies a file isn't sent, and the reason says so`() = runBlocking<Unit> {
+        val video = big("video.mp4", "video/mp4", 1_000)
+        val where = ExternalWhere.Phone("app")
+        // Two on the phone: the snapshot and the copy in the session's folder. One over SSH.
+        assertEquals(AttachResult.Failed("video.mp4", AttachRefusal.NO_SPACE), attachments(free = { 1_999 }).blocks(where, all, listOf(video), day).single())
+        assertIs<AttachResult.Sent>(attachments(free = { 2_000 }).blocks(where, all, listOf(video), day).single())
+        assertEquals(AttachResult.Failed("video.mp4", AttachRefusal.NO_SPACE), attachments(FakeFs(), free = { 999 }).blocks(ssh, all, listOf(video), day).single())
+        assertIs<AttachResult.Sent>(attachments(FakeFs(), free = { 1_000 }).blocks(ssh, all, listOf(video), day).single())
+        assertEquals(emptyList(), left())
+    }
+
+    @Test
+    fun `what a process that ended while sending left in the cache goes with the next file`() = runBlocking<Unit> {
+        File(snapshots, "file1.tmp").apply { parentFile.mkdirs() }.writeText("half a file")
+        val a = attachments(FakeFs())
+        val notes = picked("notes.md", "hello\n".toByteArray(), "text/markdown")
+        assertIs<AttachResult.Sent>(a.blocks(ssh, all, listOf(notes), day).single())
+        assertEquals(emptyList(), left())
+        // The cache cleared since: the folder is made again.
+        assertTrue(snapshots.deleteRecursively())
+        assertIs<AttachResult.Sent>(a.blocks(ssh, all, listOf(notes), day).single())
+    }
+
+    @Test
+    fun `text longer than the probe is still text when the probe ends midway through a character`() = runBlocking<Unit> {
+        val words = "a" + "é".repeat(10_000)
+        val pick = picked("notes", words.toByteArray(), "application/octet-stream")
+        val sent = assertIs<AttachResult.Sent>(attachments(FakeFs(failUploads = true)).blocks(ssh, all, listOf(pick), day).single())
+        assertEquals(words, assertIs<AcpPromptBlock.Resource>(sent.block).text)
     }
 
     @Test
@@ -302,7 +447,8 @@ class AgentAttachmentsTest {
     private fun json(text: String): JsonObject = Json.parseToJsonElement(text) as JsonObject
 
     /** A computer's files: [existing] names by folder, uploads recorded; [failUploads] refuses every write. */
-    private class FakeFs(private val failUploads: Boolean = false) : RemoteFs {
+    private class FakeFs(private val failUploads: Boolean = false, private val whileUploading: suspend () -> Unit = {}, private val onPiece: suspend (Long) -> Unit = {}) : RemoteFs {
+        val hashes = mutableListOf<String>()
         val existing = mutableListOf<Pair<String, String>>()
         val uploads = mutableListOf<String>()
 
@@ -311,7 +457,22 @@ class AgentAttachmentsTest {
         override suspend fun upload(path: String, source: () -> InputStream, executable: Boolean): RemoteStat {
             if (failUploads) error("Permission denied")
             uploads += path
-            return RemoteStat(source().use { it.readBytes() }.size.toLong(), 1, false)
+            whileUploading()
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            var size = 0L
+            // In pieces, as SftpTransfer reads it.
+            source().use { input ->
+                val piece = ByteArray(32 * 1024)
+                while (true) {
+                    val n = input.read(piece)
+                    if (n < 0) break
+                    digest.update(piece, 0, n)
+                    size += n
+                    onPiece(size)
+                }
+            }
+            hashes += digest.digest().toHexString()
+            return RemoteStat(size, 1, false)
         }
         override suspend fun download(path: String, sink: OutputStream, maxBytes: Long) = 0L
         override suspend fun readFrom(path: String, offset: Long, maxBytes: Int) = ByteArray(0)
