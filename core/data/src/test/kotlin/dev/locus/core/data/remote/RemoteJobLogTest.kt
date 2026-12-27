@@ -5,6 +5,7 @@ import dev.locus.core.model.FileTrees
 import dev.locus.core.testing.TestGraph
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -145,7 +146,7 @@ class RemoteJobLogTest {
         val shown = log.shown { it }
         assertTrue(shown.cut)
         assertEquals("a".repeat(15_000) + "\n…[output truncated]…\n" + "b".repeat(15_000), shown.text)
-        assertEquals(40_000, log.spooled { it }.length)
+        assertEquals(40_000, log.spooled { it }?.length)
         assertFalse(log.capped)
     }
 
@@ -190,7 +191,63 @@ class RemoteJobLogTest {
         }
     }
 
+    @Test
+    fun `a log whose file is gone is still shown, and there is no whole one to save`() = runTest {
+        val m = Machine(("a".repeat(20_000) + "b".repeat(20_000)).toByteArray())
+        val file = tmp.newFile()
+        val log = RemoteJobLog(file) { m.now }
+        log.pull(m, "log", deadline = Long.MAX_VALUE, ended = false)
+        assertTrue(file.delete())
+        m.log += "the end\n".toByteArray()
+        log.pull(m, "log", deadline = Long.MAX_VALUE, ended = true)
+        assertTrue(log.shown { it }.text.endsWith("the end\n"))
+        assertNull(log.spooled { it })
+        log.close()
+    }
+
+    @Test
+    fun `a command whose log was cleared from the cache while it ran still gives its result, without the saved output line`() = runBlocking<Unit> {
+        RemoteHarness().use { h ->
+            h.setUp()
+            h.link()
+            val folder = File(h.graph.context.cacheDir, "remote-sync")
+            val command = "seq 1 20000; sleep 3; echo the end"
+            val out = { File(h.graph.workspace.base, "projects/app/.locus/out").walkTopDown().filter { it.isFile }.count() }
+            val running = async(Dispatchers.Default) { h.call("run_command", "command" to command) }
+            withTimeout(WAIT_MS) { while (File(folder, "logs").listFiles().orEmpty().none { it.length() > 0 }) delay(20) }
+            FileTrees.delete(folder)
+            val result = running.await()
+            assertFalse(result.isError, result.content)
+            assertTrue("the end" in result.content && "output truncated" in result.content, result.content.takeLast(500))
+            assertNull(result.savedTo)
+            assertEquals(0, out())
+
+            // Nothing cleared: the same output is saved whole.
+            val again = h.call("run_command", "command" to command.replace("sleep 3", "sleep 0"))
+            assertTrue(again.savedTo != null && out() == 1, again.content.takeLast(500))
+        }
+    }
+
+    @Test
+    fun `a command that runs for long keeps its folder marked as in use`() = runBlocking<Unit> {
+        RemoteHarness().use { h ->
+            h.setUp()
+            h.link()
+            val folder = File(h.graph.context.cacheDir, "remote-sync")
+            val running = async(Dispatchers.Default) { h.call("run_command", "command" to "seq 1 20000; sleep 6; echo three") }
+            // Its first output is here, so nothing else (the sync before it) touches the folder any more.
+            withTimeout(WAIT_MS) { while (File(folder, "logs").listFiles().orEmpty().none { it.length() > 0 }) delay(20) }
+            // As if it had started long ago: marked again while it runs, not only by the sync after it.
+            folder.setLastModified(System.currentTimeMillis() - 2 * StorageMeter.IN_USE_MS)
+            withTimeout(WAIT_MS / 6) { while (System.currentTimeMillis() - folder.lastModified() > StorageMeter.IN_USE_MS) delay(20) }
+            StorageMeter.clearCaches(h.graph.context.cacheDir, System.currentTimeMillis())
+            assertTrue(File(folder, "logs").listFiles().orEmpty().isNotEmpty())
+            assertTrue("three" in running.await().content)
+        }
+    }
+
     private companion object {
+        const val WAIT_MS = 20_000L
         const val LENGTH = 200_000
     }
 }
