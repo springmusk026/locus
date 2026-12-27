@@ -11,6 +11,7 @@ import dev.locus.core.linux.EngineText
 import dev.locus.core.agent.workflow.WorkflowRender
 import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.repository.SettingsRepository
+import dev.locus.core.data.repository.valuesToSend
 import dev.locus.core.model.TaskNotify
 import dev.locus.core.model.TaskOutcome
 import dev.locus.core.model.TaskRunOutcome
@@ -378,14 +379,17 @@ class ScheduledRun @Inject constructor(
             return end
         }
 
-        /** The event's text, scrubbed of every vault value and marked untrusted; it taints the run (docs/design/event-triggers.md). */
+        /**
+         * The event's text, scrubbed of every vault value and marked untrusted; it taints the run (docs/design/event-triggers.md).
+         * Throws when the vault can't be read: the run fails before the model is asked anything.
+         */
         private suspend fun eventNote(): String? = event?.let { e ->
             val source = TriggerSource.entries.firstOrNull { it.name == e.source }?.noun ?: "event"
             // A row that runs has a detail only when Locus wrote what its check left out (TriggerEngine); it goes outside the markers.
             // Only before any run was recorded on it: setRun puts the run's own summary there, which isn't Locus's text.
             val ran = e.decision == TriggerDecision.FIRED.name || e.decision == TriggerDecision.TEST.name
             val locusNote = e.detail.takeIf { ran && e.conversationId == null && e.outcome == null }
-            EventNote.of(source, e.payload, SecretScrubber(vault.valuesForScrubbing()), locusNote)
+            EventNote.of(source, e.payload, SecretScrubber(vault.valuesToSend()), locusNote)
         }
 
         /** The worker was cancelled: records how, before the cancellation goes on. */
