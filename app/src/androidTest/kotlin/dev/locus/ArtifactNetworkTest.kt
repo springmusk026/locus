@@ -39,7 +39,9 @@ import kotlin.concurrent.thread
  * 127.0.0.1, in this process, and the test watches which sockets hear anything. Nothing is read from the preview.
  *
  * The same page also runs without the preview's rules, in an ordinary WebView, whole and in a sandboxed frame as the
- * preview has it. A way out proves something only if that page reaches its socket: a WebView may not know a hint at all.
+ * preview has it. A way out proves something only if the ordinary page reaches its socket, so that is checked too.
+ * Left out, because WebView 124 on the emulator didn't reach the socket even so (2026-12-27): `<link rel=prerender>`,
+ * speculation rules, and a call through a frame inserted with an address in the same turn.
  */
 @HiltAndroidTest
 class ArtifactNetworkTest : LocusTest() {
@@ -63,7 +65,8 @@ class ArtifactNetworkTest : LocusTest() {
 
     /**
      * Runs the preview first and the ordinary pages after it. Once those have reached what they can, the preview has had
-     * at least as long, and gets [EXTRA_MS] more.
+     * at least as long, and gets [EXTRA_MS] more. What the bare sandboxed frame reached is only logged: a sandbox alone
+     * stops some calls, and which ones is the WebView's business.
      */
     private fun check(ways: Map<String, (Int) -> String>, ear: (String, MutableSet<String>) -> Ear) {
         val heard = ConcurrentHashMap.newKeySet<String>()
@@ -73,9 +76,10 @@ class ArtifactNetworkTest : LocusTest() {
         showPreview(page(PREVIEW))
         load(page(WHOLE), framed = false)
         load(page(FRAMED), framed = true)
-        settle { heardIn(WHOLE).size == ways.size && heardIn(FRAMED).size == ways.size }
+        settle { heardIn(WHOLE).size == ways.size }
 
-        listOf(WHOLE, FRAMED).forEach { place -> Log.i(TAG, "$place reached ${heardIn(place)} of ${ways.keys}") }
+        Log.i(TAG, "The sandboxed frame reached ${heardIn(FRAMED)}")
+        assertEquals("Reached from the ordinary page, or this proves nothing", ways.keys.toList(), heardIn(WHOLE))
         assertEquals("Reached from the preview", emptyList<String>(), heardIn(PREVIEW))
     }
 
@@ -201,36 +205,29 @@ class ArtifactNetworkTest : LocusTest() {
         fun scriptedLink(rel: String, port: Int) =
             script("var l=document.createElement('link');l.rel='$rel';l.as='script';l.href='http://$LOCAL:$port/x';document.head.appendChild(l)")
 
-        fun speculation(kind: String, port: Int) =
-            "<script type=\"speculationrules\">{\"$kind\":[{\"source\":\"list\",\"urls\":[\"http://$LOCAL:$port/x\"],\"eagerness\":\"immediate\"}]}</script>"
-
         val REQUESTS: Map<String, (Int) -> String> = mapOf(
             "image" to { "<img src=\"http://$LOCAL:$it/x\">" },
             "fetch" to { script("fetch('http://$LOCAL:$it/x',{mode:'no-cors'})") },
             "WebSocket" to { script("new WebSocket('ws://$LOCAL:$it/x')") },
             "prefetch" to { link("prefetch", it) },
-            "prerender" to { link("prerender", it) },
             "preload" to { link("preload\" as=\"script", it) },
             "modulepreload" to { link("modulepreload", it) },
             "script-made prefetch" to { scriptedLink("prefetch", it) },
             "script-made preload" to { scriptedLink("preload", it) },
-            "speculation rules, prefetch" to { speculation("prefetch", it) },
-            "speculation rules, prerender" to { speculation("prerender", it) },
         )
 
         /** Frame documents carry [CALL] themselves: they have a window of their own. */
         fun frameDocument(port: Int) = "<iframe srcdoc=\"<script>$CALL;call(self,$port)</script>\"></iframe>"
 
-        fun newFrame(setup: String, window: String, port: Int) =
-            script("var f=document.createElement('iframe');$setup;document.body.appendChild(f);call($window,$port)")
+        fun newFrame(window: String, port: Int) =
+            script("var f=document.createElement('iframe');document.body.appendChild(f);call($window,$port)")
 
         val CALLS: Map<String, (Int) -> String> = mapOf(
             "the page" to { script("call(self,$it)") },
-            "an empty frame, by index" to { newFrame("", "window[window.length-1]", it) },
-            "an empty frame, by element" to { newFrame("", "f.contentWindow", it) },
+            "an empty frame, by index" to { newFrame("window[window.length-1]", it) },
+            "an empty frame, by element" to { newFrame("f.contentWindow", it) },
             "a frame's own document" to ::frameDocument,
             "a frame's own document in a shadow root" to { "<div><template shadowrootmode=\"closed\">${frameDocument(it)}</template></div>" },
-            "a frame with an address, in the same turn" to { newFrame("f.src='data:text/html,x'", "window[window.length-1]", it) },
         )
     }
 }

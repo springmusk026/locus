@@ -130,7 +130,7 @@ that `Runtime.maxMemory()` measures. So the limits are fixed byte counts (`PdfMe
 - A snapshot shows only the visible viewport, and so does Share as image.
 - Pages that load libraries from a CDN don't work inline, by design. The footer says what's missing, and a sent file can be opened in another app.
 - `alert()`, `confirm()` and `prompt()` do nothing: there is no WebChromeClient, and the frame has no `allow-modals`.
-- **WebRTC through a nested frame is closed as far as script can close it** (#370). Every document that loads in any frame now gets the prelude before its own scripts (document-start script, above), so a `srcdoc` frame in a declarative shadow root no longer has WebRTC. What's left: `window[i]` of a frame inserted with a `src` (its first, empty window) in the same script turn, before the observer removes it (removing the frame ends that window, before any ICE gathering could start, but this hasn't been tried), and whether WebView runs document-start scripts in a frame's first, empty document at all (unverified; the inline prelude's `contentWindow` and `load` hardening cover the ways to reach that window from script). Nothing here has been tried on a device, and whether WebView honours `X-DNS-Prefetch-Control` for `<link rel=dns-prefetch>` hasn't been checked either. Only a WebView-level switch (the CSP `webrtc` directive, already in the policy) would make this a wall. An instrumentation test isn't possible in `core:markdown` yet (the module has no androidTest setup, and the app's tests can't see it without a build change); the phone checklist covers it.
+- **WebRTC through a nested frame is closed as far as script can close it** (#370). Every document that loads in any frame now gets the prelude before its own scripts (document-start script, above), so a `srcdoc` frame in a declarative shadow root no longer has WebRTC. What's left: `window[i]` of a frame inserted with a `src` (its first, empty window) in the same script turn, before the observer removes it (removing the frame ends that window, before any ICE gathering could start, but this hasn't been tried), and whether WebView runs document-start scripts in a frame's first, empty document at all (unverified; the inline prelude's `contentWindow` and `load` hardening cover the ways to reach that window from script). What has been seen on a device is under [Checked on the emulator](#checked-on-the-emulator).
 - Iframes, frames, objects and embeds are removed from an artifact as soon as they appear. They could never load anything here (`frame-src 'none'`, `object-src 'none'`), but a `srcdoc` frame used to show.
 
 ## Phone checklist
@@ -146,4 +146,15 @@ that `Runtime.maxMemory()` measures. So the limits are fixed byte counts (`PdfMe
 9. A 3 MB HTML file shows "Too large to preview".
 10. An artifact with `while(true){}` doesn't freeze the chat; open another artifact or scroll away and the app stays responsive. If its renderer is killed, the card offers "Tap to run it again" and the app doesn't crash.
 
-An instrumentation test for steps 3 and 4 needs a way to read results out of a frame that is deliberately unreachable. That means a test-only bridge, which is exactly what the sandbox forbids, so these checks stay on the phone for now.
+## Checked on the emulator
+
+`ArtifactNetworkTest` (`app/src/androidTest`) has the chat show an artifact and listens on local sockets, one for each way out. It reads nothing from the preview, so it needs no bridge. The page paints itself green at its end, which tells the test that its scripts ran. The same page also runs in an ordinary WebView without the sandbox's rules and must reach every socket there; without that, a silent socket would prove nothing. The preview gets at least as long as that page, and 10 seconds more.
+
+On 2026-12-27, with WebView 124 on API 35, nothing arrived from the preview:
+
+- **Requests:** an image, `fetch`, a WebSocket, `prefetch`, `preload` and `modulepreload`, and `prefetch` and `preload` links made by a script.
+- **STUN packets:** from the page itself, an empty frame through `window[i]` and through `contentWindow`, a `srcdoc` frame, and a `srcdoc` frame in a declarative shadow root. In a sandboxed frame without our rules, the two empty frames sent nothing either, so for those the sandbox alone was enough on this version.
+
+The ordinary page didn't reach the socket with `<link rel=prerender>`, speculation rules, or a call through a frame inserted with a `src` in the same turn. They prove nothing on this version and aren't in the test.
+
+Still for a phone: DNS lookups, which a local socket can't see, and the phone's own, newer WebView. The parts of steps 3 and 4 that read a value inside the page (`localStorage`, `typeof RTCPeerConnection`) stay there too.
