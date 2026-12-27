@@ -5,6 +5,7 @@ import dev.locus.core.agent.RunScope
 import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.tools.ChangeOwner
+import dev.locus.core.datastore.VaultAccess
 import dev.locus.core.model.ChatScopeSpec
 import dev.locus.core.model.MemoryScope
 import dev.locus.core.model.Project
@@ -26,13 +27,13 @@ import java.nio.file.Files
  * The set-up of [RemoteExecutionTest] for the sync tests: the real data layer and tools against [TestSshServer], a
  * project `projects/app` with a.txt and src/main.py, and the machine "build". Uses only API that existed before #808.
  */
-class RemoteHarness : AutoCloseable {
+class RemoteHarness(vault: VaultAccess = VaultAccess.AlwaysOpen, /** Runs as the machine takes a login. */ onLogin: () -> Unit = {}) : AutoCloseable {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val graph = TestGraph(scope)
+    val graph = TestGraph(scope, vault = vault)
     val dir: File = Files.createTempDirectory("remote-sync-e2e").toFile()
     val sshHome = File(dir, "home/${TestSshServer.USER}").apply { mkdirs() }
     private val keyDir = File(dir, "keys").apply { mkdirs() }
-    private val server = TestSshServer(sshHome, keyDir)
+    private val server = TestSshServer(sshHome, keyDir, onLogin = onLogin)
     lateinit var project: Project
     private lateinit var chatId: String
 
