@@ -330,19 +330,21 @@ class TestGraph(
     val runner: AgentRunner by lazy {
         AgentRunner(context, scope, access, conversations, settingsRepository, tools, library, onDevice, helper, reviewer, subagents, sentRequests, questions, usage, directory, receipts, projects, deferred, changes, proposals)
             .also { r ->
-                steps?.let { countQueueWrites(r, it) }
+                steps?.let { countFileWrites(r, it) }
                 scope.launch { paceWhileRunning(r) }
             }
     }
 
     /**
-     * The runner saves queued messages on a thread of its own; here each save is a step instead, made on the caller's
-     * thread. By reflection: both fields are private, and the app has no use for a way in.
+     * The runner saves queued messages and half-written replies on threads of their own; here each save is a step instead,
+     * made on the caller's thread. By reflection: the fields are private, and the app has no use for a way in.
      */
-    private fun countQueueWrites(runner: AgentRunner, steps: Steps) {
-        val queue = AgentRunner::class.java.getDeclaredField("queue").apply { isAccessible = true }.get(runner)
-        val writer: (Runnable) -> Unit = { save -> steps.background("queued messages file") { save.run() } }
-        queue.javaClass.getDeclaredField("writer").apply { isAccessible = true }.set(queue, writer)
+    private fun countFileWrites(runner: AgentRunner, steps: Steps) {
+        for ((field, name) in mapOf("queue" to "queued messages file", "halves" to "half reply file")) {
+            val store = AgentRunner::class.java.getDeclaredField(field).apply { isAccessible = true }.get(runner)
+            val writer: (Runnable) -> Unit = { save -> steps.background(name) { save.run() } }
+            store.javaClass.getDeclaredField("writer").apply { isAccessible = true }.set(store, writer)
+        }
     }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)

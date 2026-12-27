@@ -1236,6 +1236,7 @@ class ChatViewModel @AssistedInject constructor(
             outsideContent = dev.locus.core.agent.Taint.sourcesIn(thread.messages).isNotEmpty(),
             typedHosts = dev.locus.core.agent.LinkGuard.namedHosts(thread.messages, emptyList()),
             actions = messageActions(thread.messages, dev.locus.core.agent.Compaction.modelContext(thread.messages)),
+            halfPlaces = dev.locus.core.data.agent.HalfReply.places(thread.messages),
             continuation = thread.continuation,
             editableCheckpoint = thread.messages.lastOrNull()?.takeIf { m -> m.parts.any { it is Part.Checkpoint } }?.id,
         )
@@ -1324,7 +1325,8 @@ class ChatViewModel @AssistedInject constructor(
             ),
             items = items.markWaitingPlan(waiting = !run.running).markCompare(conversationId, s.compareTurns),
             rows = rows.markWaitingPlanRows(waiting = !run.running).markCompareRows(conversationId, s.compareTurns),
-            run = run,
+            // Only at the end of the branch it was written on (docs/design/half-replies.md).
+            run = run.copy(half = run.half?.takeIf { it.after in transcript.halfPlaces }),
             loading = false,
             browserHandoff = browserState.handoffReason.takeIf { run.running },
             pendingAttachments = attachments,
@@ -1892,6 +1894,8 @@ private data class Transcript(
     /** Hosts the user typed in the chat. */
     val typedHosts: Set<String> = emptySet(),
     val actions: Map<String, MessageActions> = emptyMap(),
+    /** Where a half-written reply still shows ([dev.locus.core.data.agent.HalfReply.places]). */
+    val halfPlaces: Set<String> = emptySet(),
     val continuation: String? = null,
     val editableCheckpoint: String? = null,
 )

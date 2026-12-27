@@ -177,7 +177,9 @@ class DeleteStoppedAtEveryStepTest {
             assertEquals(others, app.rowsOf(kept), "the other chat changed")
             // As the app does: a chat that is still listed can be deleted again, one that is gone nobody deletes twice.
             if (app.rowsOf(chat).values.any { it > 0 }) {
-                assertEquals(besideChat, app.beside(chat), "the chat is still there, and something kept beside it isn't")
+                // A message sent since is a new place in the chat: a half-written reply from before it goes.
+                val stays = if (running) besideChat.filterNot { it.endsWith("${HalfReplies.DIR}/$chat.json") }.toSet() else besideChat
+                assertEquals(stays, app.beside(chat), "the chat is still there, and something kept beside it isn't")
                 app.inApp { app.now.deleter().delete(chat, external = false) }
             }
             app.settle()
@@ -280,6 +282,9 @@ class DeleteStoppedAtEveryStepTest {
         File(now.beside.copies.dir(chat), "chat.md").writeText(title)
         val noBackup = graph.context.noBackupFilesDir
         for (folder in listOf("queued", "parked")) File(noBackup, "$folder/$chat.json.corrupt").apply { parentFile.mkdirs() }.writeText(title)
+        // As a run that was killed leaves it.
+        val leaf = graph.conversations.history(chat).lastOrNull()?.id ?: "none"
+        HalfReplies(File(noBackup, HalfReplies.DIR)).save(SavedHalfReply(chat, leaf, "half a reply in $title"))
     }
 
     /** Everything beside the rows that names [chat] or its helper: settings, and files by their name, folder or content. */

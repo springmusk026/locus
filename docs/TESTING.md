@@ -317,7 +317,8 @@ the app over a folder. When it dies, the folder is copied at that moment, and th
 starts on the copy with the app's own start-up repair; the tests repair nothing themselves.
 
 **What a step is.** One call of a DAO method that writes, one changed DataStore value, or one file: a
-workspace file a tool writes, the queued messages, the staged deletes, a draft.
+workspace file a tool writes, the queued messages, a half-written reply, the staged deletes,
+a draft.
 
 - `Steps.watch` wraps each DAO's interface. Calls a DAO's own `@Transaction` method makes don't come
   through the wrapper, so such a method is one step. That matches SQLite, which keeps all of a transaction

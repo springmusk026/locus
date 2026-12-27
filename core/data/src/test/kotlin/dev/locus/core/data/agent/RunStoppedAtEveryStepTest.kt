@@ -6,6 +6,7 @@ import dev.locus.core.testing.Stop
 import dev.locus.core.testing.everyStep
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -14,7 +15,7 @@ import kotlin.test.assertTrue
  * An agent run with three tool calls (two in one reply, then one), stopped at every write it makes: the database's, and
  * the workspace files its tools write (docs/TESTING.md, "Stopped at every step"). After any stop the user's message is
  * there once, every call is answered once and truthfully (never "not run" when it ran), nothing ran twice, the chat isn't
- * shown running, and going on finishes the task.
+ * shown running, and going on finishes the task. Then nothing is left of a reply that was only half-written.
  */
 class RunStoppedAtEveryStepTest {
     @Test
@@ -78,6 +79,8 @@ class RunStoppedAtEveryStepTest {
         assertEquals(StoppedRuns.DONE, history(chat).last().text)
         assertFalse(state(chat).interrupted, "Continue is offered for a finished task")
         assertEquals(null, state(chat).error)
+        assertEquals(null, state(chat).half)
+        assertEquals(emptyList(), File(now.graph.context.noBackupFilesDir, HalfReplies.DIR).list().orEmpty().toList())
         checkWrites()
     }
 

@@ -46,7 +46,7 @@ No schema change. A temporary chat is a row in `conversations` with `hidden = 1`
 
 Steps 1 to 3 are one database transaction (`ConversationDao.deleteTemporary`), over the chat and its helpers at every depth (`CHAT_TREE`, a recursive query). If any of it fails nothing changes and the chat stays for the next sweep, whose retry counts its usage once. Files and everything else kept beside the chat go only after the transaction (#532), and the next start finishes that if the process ends first (docs/design/chat-selection.md, "A delete ends whole"). Deleting a normal chat (`ChatDeleter.delete`) takes its helpers at every depth the same way, with their "Allow for this chat" approvals; the start-up sweep also deletes helper chats whose chat is gone, left by versions that deleted only the top chat.
 
-A temporary chat's unsent composer text (docs/design/transcript-reads.md, "The composer's draft") stays in memory only and goes when the chat is left.
+A temporary chat's unsent composer text (docs/design/transcript-reads.md, "The composer's draft") stays in memory only and goes when the chat is left. So does the text of a reply that stopped half-written (docs/design/half-replies.md).
 
 Who calls it: `ChatViewModel` registers the open screen (`opened`) and its end (`left`, from `onCleared`, so a rotation doesn't count). The application runs `sweep()` 10 seconds after start-up.
 

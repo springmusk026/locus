@@ -3636,4 +3636,8 @@
         <item quantity="many">لم يعد %1$d ملفًا كاملًا، وقد تكون الملفات مفقودة أو مبتورة. ابحث عن نسخها في سلة مهملات مساحة العمل.</item>
         <item quantity="other">لم يعد %1$d ملف كاملًا، وقد تكون الملفات مفقودة أو مبتورة. ابحث عن نسخها في سلة مهملات مساحة العمل.</item>
     </plurals>
+    <string name="chat_half_unfinished">رد غير مكتمل</string>
+    <string name="chat_half_unfinished_note">لا يرى النموذج هذا النص، ويختفي عند متابعة المحادثة.</string>
+    <string name="chat_half_replaced">نص سابق يجري استبداله</string>
+    <string name="chat_half_no_reply">لم يكتمل الرد الأخير.</string>
 </resources>
