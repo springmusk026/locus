@@ -140,6 +140,7 @@
     </plurals>
     <string name="analytics_cost_note_priced">Según los precios de lista de models.dev; la factura de tu proveedor puede ser distinta.</string>
     <string name="analytics_cost_note_gemini_writes">Las escrituras en la caché de Gemini se calculan con la estimación de Locus, hecha por el tamaño del prompt, porque Google no las informa.</string>
+    <string name="analytics_cost_note_rough">Parte del gasto es aproximada: hubo solicitudes con otro nivel de servicio o con un modelo sin precio publicado.</string>
     <string name="analytics_locked_chat">Chat bloqueado</string>
     <string name="analytics_section_agents">Agentes de código</string>
     <string name="analytics_agents_note">Lo que los agentes de código dijeron que costaron sus turnos, en sus propios planes. No se cuenta en el gasto de Locus.</string>

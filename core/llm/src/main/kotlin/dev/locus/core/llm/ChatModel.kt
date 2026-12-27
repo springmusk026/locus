@@ -112,7 +112,7 @@ data class AssistantTurn(
     val usage: dev.locus.core.model.TokenUsage? = null,
     /**
      * The model that actually produced this turn when the provider switched models on its own (Anthropic's
-     * server-side fallback after a refusal) or was asked to choose one ([dev.locus.core.model.ModelRouter]); null when
+     * server-side fallback after a refusal; any other model the reply names, [dev.locus.core.model.ServedModel]) or was asked to choose one ([dev.locus.core.model.ModelRouter]); null when
      * it's the requested one.
      */
     val servedModel: String? = null,

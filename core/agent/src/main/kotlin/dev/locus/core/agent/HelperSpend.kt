@@ -1,6 +1,7 @@
 package dev.locus.core.agent
 
 import dev.locus.core.model.ModelPrice
+import dev.locus.core.model.RequestCost
 import dev.locus.core.model.TokenUsage
 
 /**
@@ -12,7 +13,11 @@ import dev.locus.core.model.TokenUsage
 data class HelperSpend(val usd: Double = 0.0, val priced: Int = 0, val unpriced: Int = 0) {
     /** This plus one request's [usage] at [price] (null: not known). */
     fun plus(usage: TokenUsage, price: ModelPrice?): HelperSpend =
-        if (price == null) copy(unpriced = unpriced + 1) else copy(usd = usd + price.cost(usage), priced = priced + 1)
+        plus(RequestCost.of(usage, null) { price })
+
+    /** This plus one request of [cost] (null: not known). */
+    fun plus(cost: RequestCost?): HelperSpend =
+        if (cost == null) copy(unpriced = unpriced + 1) else copy(usd = usd + cost.usd, priced = priced + 1)
 
     operator fun plus(other: HelperSpend) = HelperSpend(usd + other.usd, priced + other.priced, unpriced + other.unpriced)
 

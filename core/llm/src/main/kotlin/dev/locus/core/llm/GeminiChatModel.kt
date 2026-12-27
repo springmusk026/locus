@@ -90,7 +90,7 @@ class GeminiChatModel(
 
     /** The reply's events, then the finished turn; a reply cut off or ended by a failure throws instead. */
     private suspend fun FlowCollector<ChatEvent>.read(response: HttpResponse, request: ChatRequest, withWrites: (TokenUsage) -> TokenUsage) {
-        val acc = GeminiStream(config.name, CallIds.used(request.messages), withWrites)
+        val acc = GeminiStream(config.name, CallIds.used(request.messages), withWrites, ReplyBilling(config))
         // A failure after a usage count (a finish reason that isn't a reply, an error object, a cut-off or a dropped
         // connection) reports the last count as the request's whole bill, which replaces its first report (#858).
         reportingBill(acc::bill) {

@@ -56,6 +56,7 @@ import dev.locus.core.model.Effort
 import dev.locus.core.model.effectiveModel
 import dev.locus.core.model.overrideFor
 import dev.locus.core.model.router
+import dev.locus.core.model.switchedFrom
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.startsTurn
 import dev.locus.core.model.ProposedPlan
@@ -2043,10 +2044,16 @@ internal fun currentTodos(messages: List<Message>): List<TodoItem>? {
 /** The note under a reply another model than the chat's wrote: which answered, and which couldn't or what chose it. */
 internal fun fallbackNote(message: Message): UiText? {
     val reply = message.reply ?: return null
-    val from = reply.fallbackFrom ?: return null
-    if (reply.router != null) return reply.model?.let { UiText.Res(R.string.chat_router_note, dev.locus.core.model.ModelNames.display(it)) }
-    val answered = reply.model?.let(dev.locus.core.model.ModelNames::short)?.let(UiText::Plain) ?: UiText.Res(R.string.chat_fallback_backup_model)
-    return UiText.Res(R.string.chat_fallback_note, answered, from)
+    val name = dev.locus.core.model.ModelNames::short
+    // The provider answered with another model by itself. Only Anthropic says it's because the asked one declined.
+    val switchedFrom = reply.switchedFrom?.takeIf { message.format != dev.locus.core.model.ApiFormat.ANTHROPIC_MESSAGES }
+    return reply.fallbackFrom?.let { from ->
+        when {
+            reply.router != null -> reply.model?.let { UiText.Res(R.string.chat_router_note, dev.locus.core.model.ModelNames.display(it)) }
+            switchedFrom != null -> reply.model?.let { UiText.Res(R.string.chat_served_note, name(it), name(switchedFrom)) }
+            else -> UiText.Res(R.string.chat_fallback_note, reply.model?.let(name)?.let(UiText::Plain) ?: UiText.Res(R.string.chat_fallback_backup_model), from)
+        }
+    }
 }
 
 internal fun turnItems(turn: List<Message>, results: Map<String, Part.ToolResult>): List<ChatItem> {

@@ -1,0 +1,69 @@
+package dev.locus.core.agent
+
+import dev.locus.core.model.ApiFormat
+import dev.locus.core.model.Message
+import dev.locus.core.model.ModelPrice
+import dev.locus.core.model.Part
+import dev.locus.core.model.ReplyInfo
+import dev.locus.core.model.Role
+import dev.locus.core.model.TaskBudget
+import dev.locus.core.model.TaskOutcome
+import dev.locus.core.model.TaskReceipt
+import dev.locus.core.model.TaskRecord
+import dev.locus.core.model.TokenUsage
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Budgets, receipts and helper costs count what a request really ran as (docs/design/cost.md, "The model that answered"). */
+class AnsweredCostTest {
+    private val prices = mapOf("big" to ModelPrice(10.0, 100.0), "small" to ModelPrice(1.0, 10.0))
+
+    /** $2.00 on "big", $0.20 on "small". */
+    private val usage = TokenUsage(input = 100_000, output = 10_000)
+
+    private fun budget(dollars: Double, vararg requests: Pair<String, TokenUsage>) =
+        RunBudget(TaskBudget(costUsd = dollars), price = { _, m -> prices[m] }, costKnown = true).apply { requests.forEach { (m, u) -> record(u, "p", m) } }
+
+    private fun receipt(vararg requests: Pair<String, TokenUsage>): TaskReceipt {
+        val replies = requests.mapIndexed { i, (m, u) ->
+            Message("a$i", "c", Role.ASSISTANT, listOf(Part.Text("ok")), 10L + i, ApiFormat.OPENAI_CHAT, usage = u, reply = ReplyInfo("p", m, fallbackFrom = u.askedModel))
+        }
+        val path = listOf(Message("u", "c", Role.USER, listOf(Part.Text("go")), 1)) + replies
+        return TaskReceipts.build(listOf(TaskRecord("t", "c", 1, 100, TaskOutcome.DONE)), path, price = { _, m -> prices[m] }).single()
+    }
+
+    @Test
+    fun `a budget and a receipt price the model that answered`() {
+        val served = "small" to usage.copy(askedModel = "big")
+        assertEquals(0.2, budget(1.0, served).meter().costUsd!!, 1e-9)
+        assertNull(budget(1.0, served).exceeded())
+        val cost = receipt(served).cost!!
+        assertEquals(0.2, cost.usd, 1e-9)
+        assertFalse(cost.rough)
+    }
+
+    @Test
+    fun `an unlisted model is counted at the asked one's price, and the figure is rough, not a floor`() {
+        val unlisted = "unlisted" to usage.copy(askedModel = "big")
+        val spent = budget(1.0, unlisted)
+        assertEquals(BudgetLimit.COST, spent.exceeded())
+        assertTrue(spent.meter().costRough)
+        assertFalse(spent.meter().costPartial)
+        val r = receipt("big" to usage, unlisted)
+        assertEquals(4.0, r.cost!!.usd, 1e-9)
+        assertTrue(r.cost!!.rough)
+        assertFalse(r.cost!!.partial)
+        assertTrue("- Cost: ≈$4.00 (rough estimate from models.dev prices)" in TaskReceipts.exportText(r))
+    }
+
+    @Test
+    fun `another service tier makes the figure rough, the standard one doesn't`() {
+        assertTrue(budget(9.0, "big" to usage.copy(serviceTier = "flex")).meter().costRough)
+        assertTrue(receipt("big" to usage.copy(serviceTier = "priority")).cost!!.rough)
+        assertFalse(budget(9.0, "big" to usage).meter().costRough)
+        assertFalse(receipt("big" to usage).cost!!.rough)
+    }
+}

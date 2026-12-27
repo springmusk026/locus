@@ -304,7 +304,7 @@ class SubagentRunner @Inject constructor(
         val current = settings.current()
         return requests.fold(dev.locus.core.agent.HelperSpend()) { spend, r ->
             val provider = current.provider(r.providerId)?.takeIf { it.id == r.providerId }
-            spend.plus(r.usage, provider?.let { p -> directory.price(p.copy(model = r.model ?: p.model)) })
+            spend.plus(dev.locus.core.model.RequestCost.of(r.usage, r.model) { m -> provider?.let { p -> directory.price(p.copy(model = m ?: p.model)) } })
         }
     }
 

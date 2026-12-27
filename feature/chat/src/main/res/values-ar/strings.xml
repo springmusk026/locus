@@ -463,6 +463,7 @@
     <string name="chat_budget_used">استُخدم %1$s</string>
     <string name="chat_budget_limits">الحدود: %1$s</string>
     <string name="chat_budget_writes_estimated">يشمل عمليات الكتابة في ذاكرة Gemini المؤقتة التي يقدّرها Locus من حجم الموجّه، لأن Google لا تبلّغ عنها.</string>
+    <string name="chat_budget_cost_rough">التكلفة تقريبية: استخدم أحد الطلبات فئة خدمة أخرى أو نموذجًا بلا سعر معلن.</string>
     <string name="chat_budget_tokens_estimated">نحو %1$s من هذه الرموز تقدير من Locus، لأن المزوّد لم يبلّغ عن الاستخدام.</string>
     <string name="chat_budget_next_task">تنطبق التغييرات أدناه على المهمة التالية.</string>
     <string name="chat_budget_use_default">استخدام الإعداد الافتراضي</string>
@@ -1287,6 +1288,7 @@
     <string name="chat_receipt_cost_unknown">غير معروفة: لا يدرج models.dev سعرًا لهذه النماذج</string>
     <string name="chat_receipt_cost_estimate">%1$s · تقدير من أسعار models.dev</string>
     <string name="chat_receipt_cost_estimate_gemini">%1$s · تقدير من أسعار models.dev، مع تقدير عمليات الكتابة في ذاكرة Gemini المؤقتة من حجم الموجّه لأن Google لا تبلّغ عنها</string>
+    <string name="chat_receipt_cost_rough">%1$s · تقريبي، لأن أحد الطلبات استخدم فئة خدمة أخرى أو نموذجًا بلا سعر معلن</string>
     <string name="chat_receipt_files">الملفات</string>
     <plurals name="chat_receipt_files_changed">
         <item quantity="zero">تغيّر %1$d</item>
@@ -1786,6 +1788,7 @@
     <string name="chat_screen_live_plan">يكتب الخطة</string>
     <string name="chat_note_ran_anyway">شغّلت الاستدعاء المحظور على أي حال: %1$s</string>
     <string name="chat_fallback_note">أجاب %1$s · تعذّر على %2$s الرد</string>
+    <string name="chat_served_note">أجاب %1$s بدلًا من %2$s</string>
     <string name="chat_router_note">أجاب %1$s · اختاره OpenRouter</string>
     <string name="chat_fallback_backup_model">نموذج بديل</string>
     <string name="chat_project_already_started">بدأت هذه المحادثة بالفعل، لذا تبقى في مكانها. ابدأ محادثة جديدة في المشروع بدلًا من ذلك.</string>

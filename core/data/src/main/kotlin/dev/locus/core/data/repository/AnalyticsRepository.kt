@@ -14,6 +14,7 @@ import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.ModelPrice
+import dev.locus.core.model.RequestCost
 import dev.locus.core.model.ScheduledTask
 import dev.locus.core.model.TASK_BUDGET_ENTRY
 import dev.locus.core.model.TokenUsage
@@ -150,7 +151,13 @@ data class AnalyticsReport(
  * no price (or no token counts) are never counted as free: with none priced the spend is [unknown],
  * and with some priced the sum is a floor ([partial]).
  */
-data class CostEstimate(val usd: Double = 0.0, val priced: Int = 0, val unpriced: Int = 0) {
+data class CostEstimate(
+    val usd: Double = 0.0,
+    val priced: Int = 0,
+    val unpriced: Int = 0,
+    /** How many of [priced] were priced at other rates than they ran at ([RequestCost.rough]). */
+    val rough: Int = 0,
+) {
     val requests: Int get() = priced + unpriced
 
     /** Requests ran but none had a price: the spend is unknown, not zero. */
@@ -159,8 +166,9 @@ data class CostEstimate(val usd: Double = 0.0, val priced: Int = 0, val unpriced
     /** Some requests had no price, so [usd] is at least what was spent. */
     val partial: Boolean get() = unpriced > 0 && priced > 0
 
-    /** This estimate with one more request, of [cost] dollars or null for an unknown price. */
-    operator fun plus(cost: Double?): CostEstimate = if (cost == null) copy(unpriced = unpriced + 1) else copy(usd = usd + cost, priced = priced + 1)
+    /** This estimate with one more request, of [cost] or null for an unknown price. */
+    operator fun plus(cost: RequestCost?): CostEstimate =
+        if (cost == null) copy(unpriced = unpriced + 1) else copy(usd = usd + cost.usd, priced = priced + 1, rough = rough + if (cost.rough) 1 else 0)
 }
 
 /** Estimated spend for one model ([providerId], [model]); [providerName] for display. */
@@ -451,8 +459,8 @@ class AnalyticsRepository @Inject constructor(
             private fun priceOf(model: Pair<String?, String>): ModelPrice? =
                 if (prices.containsKey(model)) prices[model] else price(model.first, model.second.ifBlank { null }).also { prices[model] = it }
             /** One request's estimated cost; null when its model has no known price or it has no token counts. */
-            fun costOf(model: Pair<String?, String>, usage: TokenUsage?): Double? =
-                usage?.let { u -> priceOf(model)?.cost(u) }
+            fun costOf(model: Pair<String?, String>, usage: TokenUsage?): RequestCost? =
+                usage?.let { u -> RequestCost.of(u, model.second) { priceOf(model.first to it.orEmpty()) } }
         }
 
         /** The period's requests: totals, per bar, chat, model and source, their spend, and reply times. */

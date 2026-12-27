@@ -363,6 +363,9 @@ private fun CostCard(report: AnalyticsReport, catalogLoaded: Boolean, prices: Pr
         if (cost.pricesOn && cost.writesEstimated) {
             SupportingText(stringResource(R.string.analytics_cost_note_gemini_writes), Modifier.padding(top = Spacing.sm))
         }
+        if (cost.month.rough > 0 || cost.period.rough > 0) {
+            SupportingText(stringResource(R.string.analytics_cost_note_rough), Modifier.padding(top = Spacing.sm))
+        }
         // Prices are opt-in, so the card offers to turn them on where it says they're off.
         when (costAction(cost, catalogLoaded, prices)) {
             // Wraps at a large font instead of squeezing Turn on beside the Settings link.

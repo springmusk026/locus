@@ -28,6 +28,15 @@ class SentCostTest {
     }
 
     @Test
+    fun `a model the provider switched to without a listed price costs what the asked one does, roughly`() {
+        val asked = openRouter.copy(model = "anthropic/claude-sonnet-5.5")
+        val reply = ReplyInfo("or", "stealth/new-model-1", fallbackFrom = asked.model)
+        val cost = assertIs<Cost.Known>(sentCost(on, catalog, asked, reply, usage.copy(askedModel = asked.model)))
+        assertEquals(0.087, cost.usd, 1e-9)
+        assertEquals(true, cost.rough)
+    }
+
+    @Test
     fun `without a price it says why`() {
         assertEquals(Cost.PricesOff, sentCost(on.copy(modelCatalog = false), catalog, openRouter, routed, usage))
         assertEquals(Cost.NotLoaded, sentCost(on, null, openRouter, routed, usage))

@@ -377,8 +377,7 @@ class SubagentEngine(
          * (a backup after a failure) has no price here, so the total becomes a floor.
          */
         fun spent(usage: dev.locus.core.model.TokenUsage, model: String?) {
-            val price = prepared.price.takeIf { model == null || model == prepared.modelName }
-            spend = spend.plus(usage, price)
+            spend = spend.plus(dev.locus.core.model.RequestCost.of(usage, model) { m -> prepared.price.takeIf { m == null || m == prepared.modelName } })
         }
 
         /** The user's steering notes, waiting for the next step boundary; guarded by itself. */

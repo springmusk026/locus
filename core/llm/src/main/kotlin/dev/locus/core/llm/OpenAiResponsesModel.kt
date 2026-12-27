@@ -147,13 +147,17 @@ class OpenAiResponsesModel(
                 val doneItems = mutableListOf<JsonObject>()
                 // The last usage any event carried (the terminal ones above all), for a failure after it (#858).
                 var billed: JsonObject? = null
-                reportingBill({ responsesBill(billed, incomplete != null) }) {
+                val billing = ReplyBilling(config)
+                reportingBill({ responsesBill(billed, incomplete != null)?.let { it.copy(usage = billing.mark(it.usage), servedModel = billing.servedModel) } }) {
                     response.forEachSseEvent { sse ->
                         val data = sse.data.trim()
                         if (data.isEmpty() || data == "[DONE]") return@forEachSseEvent
                         val event = sseJson(config.name, data)
                         responseIdOf(event)?.let { responseId = it }
-                        ((event["response"] as? JsonObject)?.get("usage") as? JsonObject)?.let { billed = it }
+                        (event["response"] as? JsonObject)?.let { r ->
+                            billing.seen(r.string("model"), r.string("service_tier"))
+                            (r["usage"] as? JsonObject)?.let { billed = it }
+                        }
                         when (event.string("type")) {
                             "response.output_text.delta" -> event.string("delta")?.takeIf { it.isNotEmpty() }?.let { emit(ChatEvent.TextDelta(it)) }
                             "response.reasoning_summary_text.delta" -> event.string("delta")?.takeIf { it.isNotEmpty() }?.let { emit(ChatEvent.ReasoningDelta(it)) }
@@ -172,7 +176,7 @@ class OpenAiResponsesModel(
                         }
                     }
                     val response = final ?: throw LlmException(cutOffWords(config.name), retryable = true, requestId = requestId, responseId = responseId)
-                    val turn = toTurn(withStreamedOutput(response, doneItems))
+                    val turn = toTurn(withStreamedOutput(response, doneItems)).let { it.copy(usage = it.usage?.let(billing::mark), servedModel = billing.servedModel) }
                     // Stopped short with nothing to show or run (all its output went on reasoning, say): a turn
                     // that says nothing would end the task as if it were done, so it fails with the reason.
                     incomplete?.let { event ->

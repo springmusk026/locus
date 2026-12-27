@@ -1,6 +1,7 @@
 package dev.locus.core.agent
 
 import dev.locus.core.model.ModelPrice
+import dev.locus.core.model.RequestCost
 import dev.locus.core.model.TaskBudget
 import dev.locus.core.model.TokenUsage
 
@@ -31,6 +32,8 @@ data class BudgetMeter(
      * without usage, and what failed attempts streamed beyond their last report. 0 when every figure was reported.
      */
     val estimatedTokens: Long = 0,
+    /** Some requests were priced at other rates than they ran at ([RequestCost.rough]). */
+    val costRough: Boolean = false,
 )
 
 /**
@@ -64,6 +67,7 @@ class RunBudget(
     private var estimatedTokens = 0L
     private var cost = 0.0
     private var costPartial = false
+    private var costRough = false
     private var writesEstimated = false
     private var extraTokens = 0L
     private var extraCost = 0.0
@@ -85,13 +89,14 @@ class RunBudget(
      */
     fun record(usage: TokenUsage?, providerId: String?, model: String?, reported: TokenUsage? = usage) {
         usage ?: return
-        val p = price(providerId, model)
+        val spent = RequestCost.of(usage, model) { price(providerId, it) }
         val counted = TaskBudget.budgetTokens(usage)
         val estimated = (counted - (reported?.let(TaskBudget::budgetTokens) ?: 0)).coerceAtLeast(0)
         synchronized(lock) {
             tokens += counted
             estimatedTokens += estimated
-            if (p != null) cost += p.cost(usage) else costPartial = true
+            if (spent != null) cost += spent.usd else costPartial = true
+            if (spent?.rough == true) costRough = true
             if (usage.cacheWrite > 0 && estimatedWrites(providerId, model)) writesEstimated = true
         }
         onChange(this)
@@ -163,6 +168,7 @@ class RunBudget(
             timeLimitMs = budget.minutes?.let { it * MINUTE + extraMs },
             costUnavailable = costUnavailable.takeIf { budget.costUsd != null && !costKnown },
             costPartial = costPartial && costKnown,
+            costRough = costRough && costKnown,
             writesEstimated = writesEstimated,
             estimatedTokens = estimatedTokens,
         )

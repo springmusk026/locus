@@ -5,7 +5,7 @@ that keep long chats cheap. Sources were read on 2026-11-06; each rule names its
 
 ## What a request costs
 
-`ModelPrice.cost(TokenUsage)` (core/model) prices every request. Receipts (`TaskReceipts`), task
+`ModelPrice.cost(TokenUsage)` (core/model) prices every request, at the price `RequestCost.of` picks. Receipts (`TaskReceipts`), task
 budgets (`RunBudget`), Insights (`AnalyticsRepository`) and the bench (`TrialRunner`) all go through it,
 and budget tokens go through `TaskBudget.budgetTokens`.
 
@@ -18,6 +18,42 @@ and budget tokens go through `TaskBudget.budgetTokens`.
 | OpenAI 12-hour write (`cacheWrite12h`) | 2.5x input | OpenAI prompt caching |
 | Output, thinking included | `cost.output` | models.dev |
 | Server-side compaction (`serverCompaction`) | priced as a request of its own | Anthropic [threshold compaction](https://platform.claude.com/docs/en/build-with-claude/compaction-threshold) |
+
+### The model that answered, and its tier
+
+Providers may answer with another model than the one asked for: OpenRouter's `models` list as an extra request field ("Requests are
+priced using the model that was ultimately used, which will be returned in the `model` attribute of the response
+body", [model fallbacks](https://openrouter.ai/docs/guides/routing/model-fallbacks)), Google for retired ids, a gateway's own
+rules. Before, only Anthropic's fallback and OpenRouter's routers were noticed, and everything else was priced as the
+asked model. Pages in this section were read on 2026-12-27.
+
+`ReplyBilling` (core/llm) reads `model` from Chat Completions chunks and Responses events, and `modelVersion` ("The model
+version used to generate the response", [API reference](https://aistudio.google.com/api-reference/generate-content/generate-content))
+from Gemini chunks. What Google writes there after it rerouted a request is unproven: no page says, and no live key was
+used to try it.
+
+- **Same model or another.** `ServedModel` (core/model) compares the two ids without vendor, `:variant`, snapshot date
+  and release stage (`preview`, `latest`), and in any word order. An id with a version is another model than one with a
+  different version or size word (`gpt-5.5` and `gpt-5.5-mini`), and two different dates are two models. An id without a version
+  (`deepseek-flash`, `mistral-large`) or with `latest` is an alias for whatever version answers; so a reroute of a `-latest`
+  alias isn't noticed. `gpt-5.6` is OpenAI's one alias whose target can't be told from the name (`gpt-5.6-sol`,
+  [model page](https://developers.openai.com/api/docs/models/gpt-5.6)), so it's listed.
+- **Not compared.** On Azure the request names the user's deployment, and a server on the user's own network names the
+  file it loaded. Neither says that another model answered.
+- **What it does.** The reply is stored as the model that answered, with the asked one in `fallbackFrom` as a bare id
+  (`ReplyInfo.switchedFrom`), and says "Answered by X instead of Y". The provider gives no reason, so Locus doesn't either.
+- **The price.** The model that answered, when models.dev lists a price for it, else the asked one's
+  (`TokenUsage.askedModel`), and then the cost is rough. A router has no price to fall back on.
+- **The service tier.** Locus asks for none, but an [extra request field](request-fields.md) or an OpenAI project's
+  setting can. The reply says what it ran on: `service_tier` ("based on the processing mode actually used",
+  [OpenAI](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)),
+  `usageMetadata.serviceTier` on Gemini. models.dev's list prices are the standard tier's (`default`, `standard`, Groq's
+  [`on_demand`](https://console.groq.com/docs/service-tiers)). Locus has no price for any other, so the request is counted at
+  the standard price and called rough. `TokenUsage.serviceTier` keeps the name.
+
+`RequestCost.of` (core/model) applies this for budgets, receipts, Insights, helpers and "What was sent" alike. Rough costs
+say so in the budget sheet, the receipt, Insights and the Cost row. Both fields are optional parts of the usage JSON, so the
+database schema is unchanged and older replies read as before. Anthropic's own `usage.service_tier` isn't read yet.
 
 ### Server-side compaction
 

@@ -55,6 +55,7 @@ import dev.locus.core.designsystem.compactCount
 import dev.locus.core.designsystem.usdEstimate
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ModelNames
+import dev.locus.core.model.ReceiptCost
 import dev.locus.core.model.SettingsDestination
 import kotlinx.coroutines.launch
 
@@ -285,10 +286,8 @@ internal fun requestRows(resources: Resources, view: SentView): List<Pair<String
 
 /** The Cost row, worded as a task's receipt is; null with prices switched off, which the sheet says under the card with a link. */
 private fun sentCost(resources: Resources, view: SentView, cost: SentView.Cost): String? = when (cost) {
-    is SentView.Cost.Known -> resources.getString(
-        if (view.writesEstimated && (view.reportedUsage?.cacheWrite ?: 0) > 0) R.string.chat_receipt_cost_estimate_gemini else R.string.chat_receipt_cost_estimate,
-        usdEstimate(resources, cost.usd, partial = false),
-    )
+    is SentView.Cost.Known -> ReceiptCost(cost.usd, partial = false, view.writesEstimated && (view.reportedUsage?.cacheWrite ?: 0) > 0, cost.rough)
+        .let { costText(resources, it, usdEstimate(resources, it.usd, it.partial)) }
     is SentView.Cost.NoPrice -> resources.getString(R.string.chat_budget_cost_no_price, ModelNames.display(cost.model))
     SentView.Cost.NotLoaded -> resources.getString(R.string.chat_budget_cost_not_loaded)
     SentView.Cost.PricesOff -> null

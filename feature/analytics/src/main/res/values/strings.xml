@@ -149,6 +149,7 @@
     </plurals>
     <string name="analytics_cost_note_priced">From models.dev list prices; your provider\'s bill may differ.</string>
     <string name="analytics_cost_note_gemini_writes">Gemini cache writes are priced from Locus\'s estimate of them, made from the prompt size, because Google doesn\'t report them.</string>
+    <string name="analytics_cost_note_rough">Some of the spend is rough: requests ran on another service tier or on a model without a listed price.</string>
     <string name="analytics_locked_chat">Locked chat</string>
     <string name="analytics_section_agents">Coding agents</string>
     <string name="analytics_agents_note">What coding agents said their turns cost, on their own plans. Not counted in Locus\'s spend.</string>
