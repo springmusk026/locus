@@ -87,7 +87,7 @@ class AgentChatTitles @Inject constructor(
     private val settings: SettingsRepository,
     private val helper: HelperModel,
 ) {
-    /** One naming at a time per chat: the read of the title, the note and the rename go together. */
+    /** One naming at a time per chat: the read of the title, the note and the rename go together. Never held while an agent is asked. */
     private val locks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
 
     private suspend fun <T> locked(chatId: String, block: suspend () -> T): T = locks.getOrPut(chatId) { Mutex() }.withLock { block() }
@@ -102,12 +102,12 @@ class AgentChatTitles @Inject constructor(
     }
 
     /**
-     * Gives [chatId] back to Locus with [give], told the title the agent gave it (from its open [session]; null when it
-     * gave none, or isn't open), with no naming in between. Such a title doesn't stay on a Locus chat, whose title later
+     * Gives [chatId] back to Locus with [give], told how its title came about (from its open [session]; null when it
+     * isn't open), with no naming in between. A title the agent wrote doesn't stay on a Locus chat, whose title later
      * chats see as the user's own words (docs/design/taint.md, "Text from coding agents").
      */
-    suspend fun givingBack(chatId: String, session: ExternalAgentSession?, give: suspend (agentTitle: String?) -> Boolean): Boolean =
-        locked(chatId) { give(session?.state?.value?.transcript?.titles?.givenByAgent) }
+    suspend fun givingBack(chatId: String, session: ExternalAgentSession?, give: suspend (ExternalTitles?) -> Boolean): Boolean =
+        locked(chatId) { give(session?.state?.value?.transcript?.titles) }
 
     /** Chat [chatId]'s title while it's an agent's; null once it's gone or given back to Locus ([givingBack]). */
     private suspend fun titleOf(chatId: String): String? =
@@ -149,16 +149,20 @@ class AgentChatTitles @Inject constructor(
     /**
      * The chat's title is now [title]: when it's the user's own (not one Locus gave by itself) and the agent hasn't
      * stored it yet, it's sent to the agent (session/set_title, when the agent takes it). The title the agent stored,
-     * if it normalised it, becomes the chat's, unless the user renamed the chat again meanwhile.
+     * if it normalised it, becomes the chat's, unless the user renamed the chat again or gave it back to Locus meanwhile.
      */
-    suspend fun syncToAgent(session: ExternalAgentSession, title: String?) = locked(session.chatId) {
-        val transcript = session.state.value.transcript
-        // The chat's title now, not an older one the watcher saw: Locus may have renamed it twice meanwhile.
-        val users = !title.isNullOrBlank() && title == conversations.get(session.chatId)?.title && title != transcript.titles.sent &&
-            !AgentTitles.automatic(title, session.spec.name, transcript)
+    suspend fun syncToAgent(session: ExternalAgentSession, title: String?) {
+        val chatId = session.chatId
+        val users = !title.isNullOrBlank() && locked(chatId) {
+            val transcript = session.state.value.transcript
+            // The chat's title now, not an older one the watcher saw: Locus may have renamed it twice meanwhile.
+            title == titleOf(chatId) && title != transcript.titles.sent && !AgentTitles.automatic(title, session.spec.name, transcript)
+        }
+        // Not under the lock: an agent may take its time, and giving the chat back must not wait for it.
         val stored = if (users) session.pushTitle(title.orEmpty()) else null
+        if (stored.isNullOrBlank() || stored == title) return
         // Still the user's title, as the agent spelled it.
-        if (stored != null && stored != title && stored.isNotBlank()) conversations.renameIf(session.chatId, title.orEmpty(), stored)
+        locked(chatId) { if (titleOf(chatId) == title) conversations.renameIf(chatId, title.orEmpty(), stored) }
     }
 
     /**

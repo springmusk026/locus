@@ -13,6 +13,7 @@ import kotlinx.serialization.json.put
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -144,6 +145,19 @@ class ReopenModeTest {
         leftBypassFor("auto", store)
         val s = chat(store, mutableListOf(), previous = "s1") { script("bypassPermissions", offered = ids - "auto") }
         assertEquals("acceptEdits", s.opened().shown)
+    }
+
+    @Test
+    fun `with nothing as strict on offer it's the strictest there is, if that helps`() = runTest {
+        val store = Store()
+        leftBypassFor("plan", store)
+        val s = chat(store, mutableListOf(), previous = "s1") { script("bypassPermissions", offered = listOf("auto", "acceptEdits", "bypassPermissions")) }
+        assertEquals("acceptEdits", s.opened().shown)
+        // Codex's modes, with Read-only gone.
+        assertEquals("agent", ShownMode.after("read-only", "agent-full-access", listOf("agent", "agent-full-access")))
+        // Already in the strictest, or in one Locus can't compare: left alone.
+        assertNull(ShownMode.after("read-only", "agent", listOf("agent", "agent-full-access")))
+        assertNull(ShownMode.after("read-only", "their-own", listOf("agent", "their-own")))
     }
 
     @Test
