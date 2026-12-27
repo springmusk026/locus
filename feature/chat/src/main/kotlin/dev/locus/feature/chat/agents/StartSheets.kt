@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,9 +64,9 @@ internal fun CustomAgentSheet(existing: ExternalAgentSpec?, onDismiss: () -> Uni
         actionEnabled = valid,
         onAction = { onSave(name, command) },
     ) {
-        OutlinedTextField(
-            name, { name = it.take(CustomAgent.MAX_NAME) }, Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.agents_custom_name)) }, singleLine = true,
+        ProseField(
+            name, { name = it.take(CustomAgent.MAX_NAME) },
+            label = stringResource(R.string.agents_custom_name), singleLine = true,
         )
         OutlinedTextField(
             command, { command = it.take(CustomAgent.MAX_COMMAND) }, Modifier.fillMaxWidth(),

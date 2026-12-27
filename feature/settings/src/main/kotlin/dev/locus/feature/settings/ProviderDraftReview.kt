@@ -18,6 +18,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -198,7 +199,7 @@ internal fun ProviderDraftSheet(
         address.warningText?.let { Banner(it.asString(), Tone.Caution, title = stringResource(R.string.settings_draft_not_encrypted)) }
 
         SectionLabel(stringResource(R.string.settings_draft_provider_section))
-        OutlinedTextField(name, { name = it.take(ProviderDrafts.MAX_NAME) }, label = { Text(stringResource(R.string.settings_draft_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        ProseField(name, { name = it.take(ProviderDrafts.MAX_NAME) }, label = stringResource(R.string.settings_draft_name), singleLine = true)
         OutlinedTextField(
             baseUrl, { baseUrl = it.trim(); check = null },
             label = { Text(stringResource(R.string.settings_draft_base_url)) },

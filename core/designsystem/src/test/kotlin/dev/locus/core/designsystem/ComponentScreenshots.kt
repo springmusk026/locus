@@ -1,5 +1,6 @@
 package dev.locus.core.designsystem
 
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +63,10 @@ class ComponentScreenshots : ScreenshotTest() {
     @Test fun arrangements() = snap("arrangements", heightDp = 480) { ArrangementsPreview() }
     @Test fun charts() = snap("charts", heightDp = 320) { ChartsPreview() }
     @Test fun composerParts() = snap("composer-parts", heightDp = 160) { ComposerPartsPreview() }
+    @Test fun proseField() = snap("prose-field", heightDp = 800) { ProseFieldPreview() }
+
+    @Test fun proseFieldRightToLeft() = snap("prose-field-rtl", heightDp = 800) { InLayout(LayoutDirection.Rtl) { ProseFieldPreview() } }
+
     @Test fun searchField() = snap("search-field", heightDp = 1200) { SearchFieldPreview() }
     @Test fun browserToolbar() = snap("browser-toolbar", heightDp = 400) { BrowserToolbarPreview() }
     @Test fun shelf() = snap("shelf", heightDp = 360) { ShelfPreview() }

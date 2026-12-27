@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -268,6 +269,83 @@ fun TextArea(
 }
 
 /**
+ * A field for prose, in a box: a name, a prompt, a note. What is typed reads in its own direction, each
+ * paragraph by its first letter, whatever language the app is in; while it's empty the cursor waits at the
+ * screen's start. [label], [placeholder] and [supportingText] are Locus's words and follow the screen.
+ * [textStyle] sets the size or font ([LocusType.source] for a prompt); its direction is always the text's.
+ *
+ * Not for a key, an address, a path, a command, a model's id or a number, which read left to right: those
+ * stay an `OutlinedTextField`, or a [PasswordField] (`DesignGuardTest`, rule `raw-text-field`). A whole
+ * card of text is a [TextArea], which reads the same way.
+ */
+@Composable
+fun ProseField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    placeholder: String? = null,
+    supportingText: String? = null,
+    isError: Boolean = false,
+    singleLine: Boolean = false,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    textStyle: TextStyle = LocusType.body,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        textStyle = textStyle.copy(textDirection = TextDirection.Content),
+        label = label?.let { { Text(it) } },
+        placeholder = placeholder?.let { { Text(it) } },
+        supportingText = supportingText?.let { { Text(it) } },
+        isError = isError,
+        singleLine = singleLine,
+        minLines = minLines,
+        maxLines = maxLines,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+    )
+}
+
+/** [ProseField] for a caller that puts words in at the cursor (a prompt's variables), so it holds the selection too. */
+@Composable
+fun ProseField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    placeholder: String? = null,
+    supportingText: String? = null,
+    isError: Boolean = false,
+    singleLine: Boolean = false,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    textStyle: TextStyle = LocusType.body,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        textStyle = textStyle.copy(textDirection = TextDirection.Content),
+        label = label?.let { { Text(it) } },
+        placeholder = placeholder?.let { { Text(it) } },
+        supportingText = supportingText?.let { { Text(it) } },
+        isError = isError,
+        singleLine = singleLine,
+        minLines = minLines,
+        maxLines = maxLines,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+    )
+}
+
+/**
  * A field for a secret: a password, an API key, a token, a header value. Masked, with a show/hide
  * button (to check a paste), a password keyboard that doesn't learn or correct what's typed, and the
  * autofill hint for a password. Its window is secure while it shows ([SecretContent]). Every masked
@@ -327,6 +405,31 @@ fun PasswordField(
             if (autofill) contentType = ContentType.Password else contentDataType = ContentDataType.None
         },
     )
+}
+
+@Preview(name = "Light", widthDp = 360)
+@Preview(name = "Dark", widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES or Configuration.UI_MODE_TYPE_NORMAL)
+@Composable
+internal fun ProseFieldPreview() {
+    LocusTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                val name = "Name"
+                val hint = "e.g. Morning news"
+                val body = "What to do"
+                val promptLabel = "Prompt"
+                val task = "Morning news (short)."
+                val arabicTask = "أخبار الصباح (باختصار)."
+                val mixed = "لخّص أخبار اليوم (3 نقاط).\nKeep each one short (one line).\nثم أرسلها إليّ."
+                val prompt = "ترجم {{text}} إلى الإنجليزية.\nKeep the names."
+                ProseField("", {}, label = name, placeholder = hint, singleLine = true)
+                ProseField(task, {}, label = name, singleLine = true)
+                ProseField(arabicTask, {}, label = name, singleLine = true)
+                ProseField(mixed, {}, label = body, supportingText = "Each paragraph reads its own way.", minLines = 3)
+                ProseField(prompt, {}, label = promptLabel, supportingText = "Longer than 60 characters", isError = true, textStyle = LocusType.source)
+            }
+        }
+    }
 }
 
 @Preview(name = "Light", widthDp = 360)

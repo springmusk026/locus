@@ -21,7 +21,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -77,13 +77,12 @@ internal fun ColumnScope.IdentityFields(state: OnboardingUiState, viewModel: Onb
     SectionLabel(stringResource(R.string.onboarding_identity_agent_label))
     LocusCard {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            OutlinedTextField(
+            ProseField(
                 a.agentName,
                 { v -> viewModel.editAnswers { it.copy(agentName = v.take(40)) } },
-                label = { Text(stringResource(R.string.onboarding_identity_agent_name)) },
+                label = stringResource(R.string.onboarding_identity_agent_name),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
-                modifier = Modifier.fillMaxWidth(),
             )
             Question(stringResource(R.string.onboarding_identity_style_question))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -235,7 +234,7 @@ private fun PersonaEditorSheet(initial: PersonaFiles, start: PersonaFile, onSave
     ) {
         Segmented(PersonaFile.entries.map { stringResource(it.titleRes()) }, selected = tab, onSelect = { tab = it }, compact = true, modifier = Modifier.fillMaxWidth())
         val file = PersonaFile.entries[tab]
-        OutlinedTextField(
+        ProseField(
             files[file],
             { v ->
                 when (file) {
@@ -245,16 +244,14 @@ private fun PersonaEditorSheet(initial: PersonaFiles, start: PersonaFile, onSave
                     PersonaFile.AGENTS -> agents = v
                 }
             },
-            label = { Text(file.fileName) },
+            label = file.fileName,
             textStyle = MonoCaption,
             minLines = 8,
             maxLines = 18,
-            supportingText = {
-                val n = files[file].length
-                Text(if (n > AgentHome.PERSONA_BUDGET) pluralStringResource(R.plurals.onboarding_identity_editor_over_budget, n, n, AgentHome.PERSONA_BUDGET) else stringResource(R.string.onboarding_identity_editor_budget, n, AgentHome.PERSONA_BUDGET))
+            supportingText = files[file].length.let { n ->
+                if (n > AgentHome.PERSONA_BUDGET) pluralStringResource(R.plurals.onboarding_identity_editor_over_budget, n, n, AgentHome.PERSONA_BUDGET) else stringResource(R.string.onboarding_identity_editor_budget, n, AgentHome.PERSONA_BUDGET)
             },
             isError = files[file].length > AgentHome.PERSONA_BUDGET,
-            modifier = Modifier.fillMaxWidth(),
         )
         if (file == PersonaFile.IDENTITY) Hint(stringResource(R.string.onboarding_identity_editor_name_hint))
     }
@@ -323,11 +320,11 @@ private fun Field(
     placeholder: String? = null,
     onChange: (String) -> Unit,
 ) {
-    OutlinedTextField(
+    ProseField(
         value,
         { onChange(it.take(80)) },
-        label = { Text(label) },
-        placeholder = placeholder?.let { { Text(it) } },
+        label = label,
+        placeholder = placeholder,
         singleLine = true,
         keyboardOptions = KeyboardOptions(
             capitalization = if (words) KeyboardCapitalization.Words else KeyboardCapitalization.None,
@@ -339,15 +336,13 @@ private fun Field(
 
 @Composable
 private fun Rules(value: String, label: String, placeholder: String, onChange: (String) -> Unit) {
-    OutlinedTextField(
+    ProseField(
         value,
         { onChange(it.take(1_000)) },
-        textStyle = LocusType.body,
-        label = { Text(label) },
-        placeholder = { Text(placeholder) },
+        label = label,
+        placeholder = placeholder,
         minLines = 2,
         maxLines = 6,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-        modifier = Modifier.fillMaxWidth(),
     )
 }

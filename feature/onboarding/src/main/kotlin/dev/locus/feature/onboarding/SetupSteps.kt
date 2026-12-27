@@ -21,6 +21,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -221,7 +222,7 @@ internal fun ColumnScope.SshStep(state: OnboardingUiState, viewModel: Onboarding
     val localNetwork = rememberLocalNetworkGate()
     LocusCard {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            OutlinedTextField(d.alias, { v -> viewModel.editSsh { it.copy(alias = v) } }, label = { Text(stringResource(R.string.onboarding_ssh_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            ProseField(d.alias, { v -> viewModel.editSsh { it.copy(alias = v) } }, label = stringResource(R.string.onboarding_ssh_name), singleLine = true)
             SshAddressFields(
                 d.host, { v -> viewModel.editSsh { it.copy(host = v) } },
                 d.port, { v -> viewModel.editSsh { it.copy(port = v) } },
@@ -303,7 +304,7 @@ internal fun ColumnScope.ConnectorsStep(state: OnboardingUiState, viewModel: Onb
     var token by rememberTypedSecret("setup-custom-mcp-token")
     LocusCard {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.onboarding_connectors_mcp_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            ProseField(name, { name = it }, label = stringResource(R.string.onboarding_connectors_mcp_name), singleLine = true)
             OutlinedTextField(
                 url, { url = it.trim() }, label = { Text(stringResource(R.string.onboarding_connectors_mcp_url)) }, placeholder = { Text(stringResource(R.string.onboarding_connectors_mcp_url_placeholder)) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth(),

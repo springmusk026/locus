@@ -3,6 +3,7 @@ package dev.locus.feature.settings
 import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -165,13 +166,12 @@ private fun SshHostEditor(
             localNetwork.run(host) { onSave(save.host, save.password, save.privateKey, save.passphrase) { saveError = it } }
         },
     ) {
-        OutlinedTextField(
+        ProseField(
             alias, { alias = it },
-            label = { Text(stringResource(R.string.settings_ssh_name)) },
+            label = stringResource(R.string.settings_ssh_name),
             singleLine = true,
             isError = aliasTaken,
-            supportingText = if (aliasTaken) ({ Text(stringResource(R.string.settings_ssh_name_taken)) }) else null,
-            modifier = Modifier.fillMaxWidth(),
+            supportingText = if (aliasTaken) stringResource(R.string.settings_ssh_name_taken) else null,
         )
         SshAddressFields(
             host, { host = it; addressEdited() },

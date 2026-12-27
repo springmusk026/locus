@@ -3,6 +3,7 @@ package dev.locus.feature.library
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -163,7 +164,7 @@ internal fun CustomMcpSheet(
         },
     ) {
         Segmented(listOf(stringResource(R.string.library_connectors_custom_remote), stringResource(R.string.library_connectors_custom_local)), selected = custom.mode, onSelect = { custom.mode = it }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(custom.name, { custom.name = it }, label = { Text(stringResource(R.string.library_connectors_custom_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        ProseField(custom.name, { custom.name = it }, label = stringResource(R.string.library_connectors_custom_name), singleLine = true)
         if (custom.mode == 0) {
             RemoteMcpFields(custom, localNetwork)
         } else {

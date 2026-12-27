@@ -3,6 +3,7 @@ package dev.locus.feature.settings
 import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -273,12 +274,11 @@ private fun LoginEditor(
         if (initial.totpSecret != null && !removeTotp && totp.isEmpty()) {
             TextButton(onClick = { removeTotp = true }) { Text(stringResource(R.string.settings_logins_totp_remove)) }
         }
-        OutlinedTextField(
+        ProseField(
             label, { label = it },
-            label = { Text(stringResource(R.string.settings_logins_name)) },
+            label = stringResource(R.string.settings_logins_name),
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            modifier = Modifier.fillMaxWidth(),
         )
         error?.let { Text(it.asString(), color = Locus.colors.critical, style = LocusType.supporting) }
         if (!isNew) {
