@@ -26,7 +26,7 @@ class AnsweredInsightsTest {
         }
         return AnalyticsRepository.buildReport(
             AnalyticsPeriod.Week, today - 6 * day, today + day / 2, rows, emptyList(), listOf(chat), settings, emptyList(), zone,
-            price = { _, model -> prices[model].takeIf { pricesOn } }, pricesOn = pricesOn,
+            price = { _, model, _ -> prices[model].takeIf { pricesOn } }, pricesOn = pricesOn,
         ).cost
     }
 

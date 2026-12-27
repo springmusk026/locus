@@ -49,11 +49,14 @@ object TaskReceipts {
         val fallbackFrom: String? = null,
         /** The reply's format, where it is stored (messages); null for usage log rows. */
         val format: dev.locus.core.model.ApiFormat? = null,
+        /** How long it took, when stored: it's priced at the time it was sent ([RequestCost.sentAt]). */
+        val totalMs: Long? = null,
     ) {
         /** Gemini 4 reports no cache writes: those in [counts] are Locus's estimate (GeminiCacheWrites), and the receipt says so. */
         fun writesEstimated(counts: TokenUsage): Boolean = counts.cacheWrite > 0 && dev.locus.core.llm.GeminiCacheWrites.estimated(format, model)
 
-        fun cost(counts: TokenUsage, price: (String?, String?) -> ModelPrice?): RequestCost? = RequestCost.of(counts, model) { price(providerId, it) }
+        fun cost(counts: TokenUsage, price: (String?, String?, Long) -> ModelPrice?): RequestCost? =
+            RequestCost.of(counts, model) { price(providerId, it, RequestCost.sentAt(at, totalMs)) }
     }
 
     /** A helper chat: the parent's call that started it, its profile, and its requests. */
@@ -72,7 +75,7 @@ object TaskReceipts {
         helpers: List<Helper> = emptyList(),
         /** Requests that aren't messages (compaction, the safety reviewer…), from the usage log. */
         side: List<Usage> = emptyList(),
-        price: (providerId: String?, model: String?) -> ModelPrice? = { _, _ -> null },
+        price: (providerId: String?, model: String?, at: Long) -> ModelPrice? = { _, _, _ -> null },
         /**
          * The chat's replies on other branches than [path] (Compare models answers one message on two), counted
          * in the task they were written in: its tokens, cost and models, so a comparison's receipt shows both.
@@ -149,7 +152,7 @@ object TaskReceipts {
         changes: Map<String, List<String>>,
         helpers: List<Helper>,
         side: List<Usage>,
-        price: (String?, String?) -> ModelPrice?,
+        price: (String?, String?, Long) -> ModelPrice?,
         otherBranches: List<Usage> = emptyList(),
         log: StaleInputs = StaleInputs(),
     ): TaskReceipt? {
@@ -163,7 +166,7 @@ object TaskReceipts {
         val callIds = replies.flatMapTo(HashSet()) { m -> m.toolCalls.map { it.id } }
         val started = helpers.filter { it.parentCallId != null && it.parentCallId in callIds }
 
-        val requests = replies.map { Usage(it.reply?.providerId, it.reply?.model, it.usage, it.createdAt, UsageSource.CHAT, it.reply?.fallbackFrom, it.format) } +
+        val requests = replies.map { Usage(it.reply?.providerId, it.reply?.model, it.usage, it.createdAt, UsageSource.CHAT, it.reply?.fallbackFrom, it.format, it.reply?.totalMs) } +
             started.flatMap { h -> h.requests.filter { inTask(it.at) }.map { it.copy(source = UsageSource.HELPER) } } +
             side.filter { inTask(it.at) } +
             otherBranches.filter { inTask(it.at) }

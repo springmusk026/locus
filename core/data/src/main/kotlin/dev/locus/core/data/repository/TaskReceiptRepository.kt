@@ -36,8 +36,8 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Prices by (provider id, model id) from models.dev, or null where unknown. */
-typealias PriceLookup = (providerId: String?, model: String?) -> ModelPrice?
+/** Prices by (provider id, model id, when the request was sent) from models.dev, or null where unknown. */
+typealias PriceLookup = (providerId: String?, model: String?, at: Long) -> ModelPrice?
 
 /**
  * Everything a chat's receipts are computed from, apart from its messages and tracked changes (which
@@ -49,7 +49,7 @@ data class ReceiptInputs(
     val audit: List<AuditEntry> = emptyList(),
     val helpers: List<TaskReceipts.Helper> = emptyList(),
     val side: List<TaskReceipts.Usage> = emptyList(),
-    val price: PriceLookup = { _, _ -> null },
+    val price: PriceLookup = { _, _, _ -> null },
     /** Every reply of the chat by message id, on any branch (Compare models writes two per message). */
     val replies: List<Pair<String, TaskReceipts.Usage>> = emptyList(),
     /**
@@ -127,7 +127,7 @@ class TaskReceiptRepository @Inject constructor(
     ) { records, audit, helpers, side, price ->
         ReceiptInputs(records.map { it.toModel() }, audit.mapNotNull { it.toModel() }, helpers(helpers), side.map { it.toUsage() }, price)
     }.combine(receiptDao.observeReplyUsage(conversationId)) { inputs, replies ->
-        inputs.copy(replies = replies.map { r -> r.id to TaskReceipts.Usage(r.providerId, r.model, usage(r.usageJson), r.createdAt, UsageSource.CHAT, r.fallbackFrom) })
+        inputs.copy(replies = replies.map { r -> r.id to TaskReceipts.Usage(r.providerId, r.model, usage(r.usageJson), r.createdAt, UsageSource.CHAT, r.fallbackFrom, totalMs = r.totalMs) })
     }.combine(staleScope(conversationId)) { inputs, stale -> inputs.copy(stale = stale) }
         // Only the latest matters, and each holds the chat's whole audit log: never queue them behind a slow reader.
         .flowOn(io).conflate()
@@ -184,7 +184,7 @@ class TaskReceiptRepository @Inject constructor(
 
         fun usage(text: String?): TokenUsage? = text?.let { runCatching { json.decodeFromString(TokenUsage.serializer(), it) }.getOrNull() }
 
-        fun UsageEventEntity.toUsage() = TaskReceipts.Usage(providerId, model, usage(usageJson), createdAt, UsageSource.parse(source))
+        fun UsageEventEntity.toUsage() = TaskReceipts.Usage(providerId, model, usage(usageJson), createdAt, UsageSource.parse(source), totalMs = totalMs)
 
         fun helpers(rows: List<HelperUsageRow>): List<TaskReceipts.Helper> = rows.groupBy { it.conversationId }.map { (id, list) ->
             val first = list.first()
@@ -192,7 +192,7 @@ class TaskReceiptRepository @Inject constructor(
                 conversationId = id,
                 parentCallId = first.parentCallId,
                 label = first.agentType ?: "helper",
-                requests = list.map { TaskReceipts.Usage(it.providerId, it.model, usage(it.usageJson), it.createdAt, UsageSource.HELPER) },
+                requests = list.map { TaskReceipts.Usage(it.providerId, it.model, usage(it.usageJson), it.createdAt, UsageSource.HELPER, totalMs = it.totalMs) },
             )
         }
 

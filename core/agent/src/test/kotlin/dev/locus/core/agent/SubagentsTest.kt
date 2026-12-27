@@ -408,6 +408,8 @@ class SubagentsTest {
         override suspend fun childCount(parentConversationId: String, type: String) = 0
         /** What the provider's other models cost, for a reply one of them wrote. */
         var prices = emptyMap<String, dev.locus.core.model.ModelPrice>()
+        /** The helper model's price by when a request was sent; null: [price] at any time. */
+        var priceAt: ((Long) -> dev.locus.core.model.ModelPrice)? = null
         /** Saved helper rows, as the app's hidden chats would hold them. */
         val records = mutableMapOf<String, HelperRecord>()
         val chats = mutableMapOf<String, Conversation>()
@@ -429,8 +431,8 @@ class SubagentsTest {
             store.failing = storeFails
             return PreparedChild(
                 conv, prefix + task,
-                model(), "test-model", tools = registry, userPolicy = { userPolicy }, store = store, forkPrefix = prefix, compaction = compaction, price = price,
-                priceOf = { prices[it] },
+                model(), "test-model", tools = registry, userPolicy = { userPolicy }, store = store, forkPrefix = prefix, compaction = compaction,
+                priceOf = { m, at -> priceAt?.invoke(at) ?: if (m == "test-model") price else prices[m] },
             )
         }
 
@@ -619,6 +621,22 @@ class SubagentsTest {
         assertEquals("≈$2.00", spend(asked = "test-model").label)
         // Not said to be the provider's own switch (a backup elsewhere): its price isn't known here.
         assertEquals(1, spend(asked = null).unpriced)
+    }
+
+    @Test
+    fun `a helper's requests cost what they do at the time each was sent`() = runTest {
+        var now = 1_000L
+        val used = TokenUsage(input = 10_000, output = 0)
+        val scripted = Scripted(listOf(Turn("Looking.", listOf(call("web_search")), used), Turn("## Result\nThree flights.", usage = used)))
+        // Each request takes six seconds: sent at 1 and 7 seconds.
+        val model = object : ChatModel by scripted {
+            override fun stream(request: ChatRequest): Flow<ChatEvent> = flow { now += 6_000; scripted.stream(request).collect { emit(it) } }
+        }
+        val backend = Backend({ model })
+        backend.priceAt = { at -> dev.locus.core.model.ModelPrice(input = if (at < 5_000) 100.0 else 200.0, output = 0.0) }
+        val engine = engine(work(), backend, clock = { now })
+        engine.spawn(ctx, "researcher", task)
+        assertEquals(1.0 + 2.0, engine.states.value.values.single().spend.usd, 1e-9)
     }
 
     @Test

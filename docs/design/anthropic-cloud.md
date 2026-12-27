@@ -172,6 +172,24 @@ under a wrong value. The key field becomes `CloudCredentialFields`: Bedrock swit
 says why a pasted JSON isn't a usable service-account key, and fills a blank project ID from the file. Backup keys
 aren't offered for cloud providers. Test connection works through the same adapter.
 
+## Prices
+
+Costs come from models.dev when model details are on, as for every provider (`ModelCatalogIndex.lookup`, `CloudPrices`).
+
+- **Listed ids.** models.dev lists Bedrock's ids with their own prices: a bare or regional id (`anthropic.claude-opus-5-5`,
+  `us.anthropic.…`) at 1.1 times the `global.` one. Those are used as they are. Of the 13 ids Locus lists only
+  `anthropic.claude-haiku-4-5` is missing (compared with `https://models.dev/api.json` on 2026-12-27).
+- **Other ids** are looked up by their Claude API id (`AnthropicCloud.apiModel`: no region, `anthropic.`, version or date), so a new
+  model or region has a price as soon as models.dev lists the model at Anthropic. Its retirement date isn't taken over. The price is
+  only ever Anthropic's own: on 2026-12-27 that list no longer had Sonnet 4.5, and the first reseller that did asked 10% more for it.
+  Without Anthropic's entry the cost is unknown.
+- **Regional addresses.** "Regional and multi-region endpoints include a 10 percent premium over global endpoints", starting with
+  the Claude 4.5 models ([pricing](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-12-27; the
+  [Bedrock](https://platform.claude.com/docs/en/build-with-claude/claude-in-amazon-bedrock#regions) and
+  [Google Cloud](https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/google-managed#global-multi-region-and-regional-endpoints)
+  pages say the same). So a Vertex location other than `global`, and a Bedrock id priced by its Claude model without `global.`, count
+  1.1 times the global price. That's worked out, not listed, so the cost is marked rough.
+
 ## Tool search blocks off Anthropic's API (#804)
 
 A chat that used Anthropic's tool search has `server_tool_use` blocks for the search and `tool_search_tool_result`
@@ -190,8 +208,8 @@ any host (the drop-block setting, then no thinking blocks). Tests: `ToolSearchOf
 ## Not verified
 
 No live AWS account or Google Cloud project was used: requests are checked against the documented formats with
-MockEngine, and signing against AWS's published vectors. Prices for `anthropic.`-prefixed ids aren't looked up in the
-catalogue yet; their context windows come from the documented table above. For #785 and #804 in particular:
+MockEngine, and signing against AWS's published vectors. The regional premium under "Prices" is worked
+out from Anthropic's pages, not compared with a bill. For #785 and #804 in particular:
 
 - That the SigV4 service name for `bedrock-runtime`'s `/anthropic/v1/messages` route is `bedrock`: AWS documents it for
   the invoke samples; for this route it's inferred.

@@ -202,7 +202,7 @@ class AnalyticsReportTest {
     // ---- Cost ------------------------------------------------------------------------------------
 
     /** claude-x is priced; gpt-y isn't (models.dev doesn't list it). */
-    private val prices: PriceLookup = { _, model -> if (model == "claude-x") ModelPrice(input = 3.0, output = 15.0, cacheRead = 0.3, cacheWrite = 3.75) else null }
+    private val prices: PriceLookup = { _, model, _ -> if (model == "claude-x") ModelPrice(input = 3.0, output = 15.0, cacheRead = 0.3, cacheWrite = 3.75) else null }
 
     @Test
     fun `spend is summed per day, week and month, by model and by source`() {
@@ -252,11 +252,11 @@ class AnalyticsReportTest {
     }
 
     @Test
-    fun `a month of requests looks each model's price up once and sums the same`() {
+    fun `a month of requests looks each model's price up once an hour and sums the same`() {
         // Insights reads every request of the last 30 days and rebuilds as requests land: pricing must not
         // repeat per request (a catalogue lookup per request made a few thousand requests take seconds).
         var lookups = 0
-        val counting: PriceLookup = { p, model -> lookups++; prices(p, model) }
+        val counting: PriceLookup = { p, model, at -> lookups++; prices(p, model, at) }
         val messages = (0 until 3_000).map { i ->
             MessageStatRow("a", "ASSISTANT", today - (i % 30) * day + i, usage(1_000, 100), providerId = "p", model = if (i % 2 == 0) "claude-x" else "gpt-y")
         }
@@ -264,7 +264,8 @@ class AnalyticsReportTest {
             UsageEventEntity(conversationId = "a", source = UsageSource.TITLE.wire, createdAt = today - (i % 30) * day + i, providerId = "p", model = "claude-x", usageJson = usage(1_000, 0), totalMs = 1)
         }
         val r = AnalyticsRepository.buildReport(AnalyticsPeriod.Month, today - 29 * day, now, messages, emptyList(), listOf(chat("a")), twoProviders, emptyList(), zone, events, counting, pricesOn = true)
-        assertEquals(2, lookups, "one lookup per (provider, model), however many requests")
+        // Each model on 15 days within one hour, titles on the other 15, and one title sent just before midnight.
+        assertEquals(46, lookups, "one lookup per (provider, model) and hour, however many requests")
         assertEquals(3_500, r.requests)
         // 1,500 claude-x replies at 1k in × $3/M + 100 out × $15/M, and 500 titles at 1k in × $3/M.
         assertEquals(1_500 * (0.003 + 0.0015) + 500 * 0.003, r.cost.month.usd, 1e-6)
@@ -305,8 +306,8 @@ class AnalyticsReportTest {
             ),
         )
         val lookup = priceLookup(s, null)
-        assertEquals(0.0, lookup("d", "gemma")!!.cost(dev.locus.core.model.TokenUsage(1_000, 1_000)))
-        kotlin.test.assertNull(lookup("p", "claude-x"))
-        kotlin.test.assertNull(lookup("removed", "claude-x"))
+        assertEquals(0.0, lookup("d", "gemma", 0)!!.cost(dev.locus.core.model.TokenUsage(1_000, 1_000)))
+        kotlin.test.assertNull(lookup("p", "claude-x", 0))
+        kotlin.test.assertNull(lookup("removed", "claude-x", 0))
     }
 }

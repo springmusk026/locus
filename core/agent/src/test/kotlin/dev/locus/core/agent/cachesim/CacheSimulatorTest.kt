@@ -41,7 +41,7 @@ class CacheSimulatorTest {
             val seq = fixture(name)
             val simulated = CacheSimulator.run(seq, seq.recordedPolicy).totals.costUsd
             // The way receipts, task budgets and the bench price a request: RunBudget over ModelPrice.cost.
-            val budget = RunBudget(TaskBudget.OFF, price = { _, _ -> seq.price }, costKnown = true)
+            val budget = RunBudget(TaskBudget.OFF, price = { _, _, _ -> seq.price }, costKnown = true)
             seq.steps.forEach { budget.record(it.recorded, "p", seq.model) }
             assertEquals(budget.meter().costUsd!!, simulated, 1e-12, name)
             assertEquals(seq.recordedCostUsd!!, simulated, 1e-12, name)

@@ -82,7 +82,7 @@ class TaskReceiptsTest {
         changes: Map<String, List<String>> = mapOf("a1" to listOf("a.kt", "b.kt")),
         helpers: List<TaskReceipts.Helper> = emptyList(),
         side: List<TaskReceipts.Usage> = emptyList(),
-        price: (String?, String?) -> ModelPrice? = { _, model -> prices[model] },
+        price: (String?, String?, Long) -> ModelPrice? = { _, model, _ -> prices[model] },
     ): List<TaskReceipt> = TaskReceipts.build(records, messages, audit, changes, helpers, side, price)
 
 
@@ -200,12 +200,12 @@ class TaskReceiptsTest {
 
     @Test
     fun `cost is unknown without prices, and a floor when some are missing`() {
-        val unknown = build(price = { _, _ -> null }).single()
+        val unknown = build(price = { _, _, _ -> null }).single()
         assertNull(unknown.cost)
         assertEquals("cost unknown", TaskReceipts.costLabel(unknown))
         assertTrue(TaskReceipts.summary(unknown).endsWith("· cost unknown"))
 
-        val partial = build(price = { _, model -> prices[model]?.takeIf { model == "claude-x" } }).single()
+        val partial = build(price = { _, model, _ -> prices[model]?.takeIf { model == "claude-x" } }).single()
         assertTrue(partial.cost!!.partial)
         assertEquals("≈$0.15+", TaskReceipts.costLabel(partial))
     }
@@ -257,7 +257,7 @@ class TaskReceiptsTest {
         val unknown = TaskReceipts.Helper("h3", parentCallId = "c3", label = "Coder #1", requests = listOf(TaskReceipts.Usage("p", "mystery", TokenUsage(5_000, 100), start + 140_000)))
         val r = build(
             helpers = listOf(researcher, explorer, unknown),
-            price = { _, model -> if (model == "claude-haiku-5-5") haiku else prices[model] },
+            price = { _, model, _ -> if (model == "claude-haiku-5-5") haiku else prices[model] },
         ).single()
 
         val runs = r.helperRuns.associateBy { it.label }

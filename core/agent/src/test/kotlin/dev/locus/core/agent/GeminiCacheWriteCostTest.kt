@@ -42,7 +42,7 @@ class GeminiCacheWriteCostTest {
 
     private fun budget(at: Long) = RunBudget(
         TaskBudget(costUsd = 0.24),
-        price = { _, model -> index(at).lookup(gemini.baseUrl, gemini.format, model ?: gemini.model)?.price },
+        price = { _, model, _ -> index(at).lookup(gemini.baseUrl, gemini.format, model ?: gemini.model)?.price },
         costKnown = true,
         clock = { at },
         estimatedWrites = { _, model -> GeminiCacheWrites.estimated(gemini.format, model, gemini.baseUrl) },
@@ -81,7 +81,7 @@ class GeminiCacheWriteCostTest {
             Message("a", "c", Role.ASSISTANT, listOf(Part.Text("done")), start + 10, ApiFormat.GEMINI, usage = usage, reply = ReplyInfo(gemini.id, gemini.model)),
         )
         val record = TaskRecord("t", "c", start, start + 100, TaskOutcome.DONE)
-        val price = { _: String?, model: String? -> index(after).lookup(gemini.baseUrl, gemini.format, model ?: gemini.model)?.price }
+        val price = { _: String?, model: String?, _: Long -> index(after).lookup(gemini.baseUrl, gemini.format, model ?: gemini.model)?.price }
         val written = TaskReceipts.build(listOf(record), path(reported(after)), price = price).single()
         assertTrue(written.cost!!.writesEstimated)
         assertEquals((2_050 * 2.0 + 97_950 * 2.5) / 1e6, written.cost!!.usd, 1e-9)

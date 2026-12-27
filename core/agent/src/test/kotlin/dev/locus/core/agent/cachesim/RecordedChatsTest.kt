@@ -64,7 +64,7 @@ class RecordedChatsTest {
         )
         val run = CacheSimulator.run(seq, seq.recordedPolicy)
         seq.steps.forEachIndexed { i, s -> assertEquals(s.recorded, run.requests[i].usage, "request $i") }
-        val budget = RunBudget(TaskBudget.OFF, price = { _, _ -> price }, costKnown = true)
+        val budget = RunBudget(TaskBudget.OFF, price = { _, _, _ -> price }, costKnown = true)
         storedChat().forEach { budget.record(it.usage, "p", "claude-opus-5-5") }
         assertEquals(budget.meter().costUsd!!, run.totals.costUsd, 1e-12)
         assertEquals(0.3054, run.totals.costUsd, 1e-9)
