@@ -292,6 +292,16 @@ class ReportTest(Results):
             self.assertIn(f"#{p['issue']}", planned)
             self.assertIn(p["id"], planned)
 
+    def test_the_tests_named_for_closed_plans_exist(self):
+        # docs/design/prerelease.md says which tests stand for the planned checks that left the list.
+        with open(os.path.join(prerelease.ROOT, "docs", "design", "prerelease.md"), encoding="utf-8") as f:
+            table = f.read().split("## Planned checks that turned into tests")[1].split("\n## ")[0]
+        named = {t for row in table.splitlines() if row.startswith("| ") for t in re.findall(r"`(\w+Test)`", row)}
+        sources = {name[:-len(".kt")] for part in ("app", "core", "feature")
+                   for _, _, files in os.walk(os.path.join(prerelease.ROOT, part)) for name in files if name.endswith("Test.kt")}
+        self.assertGreater(len(named), 20)
+        self.assertEqual(set(), named - sources)
+
     def test_usage_errors(self):
         with self.assertRaises(prerelease.UsageError):
             prerelease.report(DATA, self.dir, "abc", RUN, ["ci"])

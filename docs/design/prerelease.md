@@ -49,7 +49,7 @@ The first and last line is the verdict. `READY` needs every check passed, confir
 
 ## How to add a check
 
-Add one entry to `checks` in `tools/prerelease_checks.json`. The workflow needs no edit. A work package that brings a planned check (#872 to #878) moves its entry from `planned` to `checks` under the same id, in the same PR as the check's code. For example:
+Add one entry to `checks` in `tools/prerelease_checks.json`. The workflow needs no edit. A work package that brings a planned check moves its entry from `planned` to `checks` under the same id, in the same PR as the check's code. For example:
 
 ```json
 {
@@ -99,6 +99,21 @@ Each CI job first uploads a placeholder result that says failed ("the job starte
 - At the end it clears Locus Check's data. The app stays installed.
 - Tests in `leave_out` are never started on the phone, and the report always names them. `ApprovalTest.allowFromTheNotification` is left out because it taps the first "Allow" in the notification shade, which could approve a real request in the real Locus. The emulator check still runs it. A left-out test that is no longer in the source fails the run, so a rename can't silently stop it protecting.
 
+## Planned checks that turned into tests
+
+These were planned as checks of their own. Their issues are closed, and their tests run inside other checks, which compare the tests that ran with the source (`tools/check_tests_ran.py`), so a class that didn't run fails there. `tools/test_prerelease.py` fails when a class named here is gone.
+
+| Planned | Tests | Runs in |
+|---|---|---|
+| A reply streaming over time (#872) | `StreamSteadyTest`, `StreamSteadyEndTest`, `StreamStartTest`, `StreamThinkingTest`, `StreamReadingBackTest`, `AgentStreamStartTest` | `unit-tests` |
+| Stop at every step: runs, queue, deletes (#873) | `RunStoppedAtEveryStepTest`, `QueuedMessageStoppedAtEveryStepTest`, `DeleteStoppedAtEveryStepTest`, `StagedDeleteStoppedAtEveryStepTest` | `unit-tests` |
+| Stop at every step: backup, restore, sync (#874) | `BackupStoppedAtEveryStepTest`, `RestoreStoppedAtEveryStepTest`, `BackupRoundTripTest`, `InterruptedSyncTest` | `unit-tests` |
+| Providers with faults (#875) | `MisbehavingServerTest`, `WireRulesTest` | `unit-tests` |
+| Scheduled tasks stopped at each step (#853) | `RunEndDeathTest`, `RunOccurrenceTest`, `StaleTakeoverRetryTest`, `TaskLockTest`, `ScheduleRepairTest` | `unit-tests` |
+| Every route and settings page opens (#878) | `ScreensOpenTest` (debug build), `RoutesListedTest` | `device-suite`, `phone-suite`, `unit-tests` |
+
+`tools/smoothness/check_recording.py` is not run by any CI check: it needs a recording from a real phone. A person runs it for `person-streaming`. Its own tests run in `tools-tests`.
+
 ## What isn't covered yet
 
-The "No check yet" section of every report lists them: the update lane, the release build opening every screen, a reply streaming over time, stopping at every step, provider faults, random actions, every route, Linux isolation and Doze on a phone, and scheduled tasks stopped at each step. The device check needs `tools/device_tests.sh` from #862, and the phone part needs the `-Plocus.check=true` build flag from the first PR of #871. Until both are merged, those checks fail.
+The "No check yet" section of every report lists them: the update lane, the release build opening its screens, random actions, and Linux isolation and Doze on a phone.

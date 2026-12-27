@@ -151,7 +151,7 @@
       "id": "person-streaming",
       "title": "Replies while they stream",
       "where": "person",
-      "protects": "A streaming reply doesn't flicker or jump at the phone's real refresh rate."
+      "protects": "A streaming reply doesn't flicker or jump at the phone's real refresh rate: record one and run tools/smoothness/check_recording.py on it (docs/TESTING.md)."
     },
     {
       "id": "person-changed-screens",
@@ -199,14 +199,8 @@
   "planned": [
     {"id": "update-lane", "title": "Update from the last release with data in it", "issue": 862},
     {"id": "release-opens-every-screen", "title": "The release build opens every screen", "issue": 862},
-    {"id": "streaming-over-time", "title": "A reply streaming over time: no flicker or jump (tools/smoothness)", "issue": 872},
-    {"id": "stop-every-step-runs", "title": "Stop at every step: agent runs, message queue, deletes", "issue": 873},
-    {"id": "stop-every-step-backup", "title": "Stop at every step: backup, restore, sync", "issue": 874},
-    {"id": "provider-faults", "title": "Provider contract tests with faults, through the real HTTP client", "issue": 875},
     {"id": "random-actions", "title": "Random action sequences against the rules", "issue": 877},
-    {"id": "every-route", "title": "Every route and settings page opens", "issue": 878},
     {"id": "linux-isolation-phone", "title": "Linux isolation on a phone", "issue": 862},
-    {"id": "background-doze", "title": "A long task in the background and in Doze", "issue": 862},
-    {"id": "scheduled-stop-each-step", "title": "Scheduled tasks stopped at each step", "issue": 853}
+    {"id": "background-doze", "title": "A long task in the background and in Doze", "issue": 862}
   ]
 }
