@@ -826,8 +826,7 @@ internal fun ChatScreen(
                     controls = controls, queue = queue, branches = branches, asideActions = asideActions, heatActions = heatActions,
                     workflows = workflows, aside = aside, heatServices = heatServices, retirement = retirement, prompts = prompts, syncConflict = syncConflict, syncConflictActions = syncConflictActions,
                     composerTools = ChatComposerTools(mentions, inProject, changes, history),
-                    agents = agents, agentActions = agentActions, moveDraft = moveDraft, onUserStopped = status::userStopped, quotes = quoting, backups = backups,
-                    onDraftChange = onDraftChange,
+                    agents = agents, agentActions = agentActions, moveDraft = moveDraft, onUserStopped = status::userStopped, quotes = quoting, backups = backups, onDraftChange = onDraftChange,
                 )
                 ChatDock(state, ui, live.follower, live.index, dock, onJumpToLatest = { scope.launch { live.follower.resume() } })
             },
@@ -921,6 +920,12 @@ private data class ChatScreenState(
     /** The box as it opens again, with what was added to its [saved] draft meanwhile. */
     fun reopen(saved: String) {
         addedToDraft(composerDraft, saved)?.let { apply(DraftEvent.Arrived(it)) }
+    }
+
+    /** The box's text changed to [now]. The draft is kept at once: words being said go in as the chat is left, when no effect runs any more. */
+    fun type(now: String, onDraftChange: (String) -> Unit) {
+        text = now
+        onDraftChange(composerDraft)
     }
 
     fun beginEdit(edited: String) {
@@ -2045,11 +2050,7 @@ private fun ChatComposer(state: ChatUiState, ui: ChatScreenState, index: Transcr
     val commands = rememberChatCommands(state, dock, ui)
     LocusComposer(
         text = ui.text,
-        onTextChange = {
-            ui.text = it
-            // At once: the words being said go in as the chat is left, when no effect runs any more.
-            dock.onDraftChange(ui.composerDraft)
-        },
+        onTextChange = { ui.type(it, dock.onDraftChange) },
         settings = ComposerSettings(
             state.provider, state.providers, state.controls, state.connectors, state.picker,
             taskMeter = state.run.budget?.takeIf { state.run.running },
