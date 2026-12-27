@@ -38,7 +38,7 @@ class ModelSilentScreenshots : ScreenshotTest() {
     }
 
     @Test
-    fun languages() = snap("chat-model-silent-languages", heightDp = 2000, variants = listOf(Variant.Light360, Variant.Dark411, Variant.Font200)) {
+    fun languages() = snap("chat-model-silent-languages", heightDp = 2400, variants = listOf(Variant.Light360, Variant.Dark411, Variant.Font200)) {
         Surface {
             Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 listOf("es", "pt", "zh-Hans", "ar").forEach { In(it) { ModelSilentBanner(onStop = {}, onSwitchModel = {}) } }
