@@ -257,6 +257,9 @@ data class ExternalTranscript(
          */
         fun unwritten(text: String): Boolean =
             runCatching { JSON.decodeFromString(serializer(), text) }.map { t -> t.items.none { it is ExternalItem.User } }.getOrDefault(false)
+
+        /** The title stored transcript [text] notes as the agent's own ([ExternalTitles.givenByAgent]). */
+        fun agentTitle(text: String): String? = runCatching { JSON.decodeFromString(serializer(), text) }.getOrNull()?.titles?.givenByAgent
     }
 }
 
@@ -272,7 +275,10 @@ data class ExternalTitles(
     val fromAgent: Boolean = false,
     /** The user's title as the agent last stored it (session/set_title), so it's sent once. */
     val sent: String? = null,
-)
+) {
+    /** The title the agent gave the chat, while that's its last. */
+    val givenByAgent: String? get() = auto?.takeIf { fromAgent }
+}
 
 /** A full tool_call as a patch, so a repeated tool_call for a known id updates it. */
 internal fun AcpToolCall.asPatch() = AcpToolCallPatch(id, title.ifEmpty { null }, kind, status, content, locations, input)

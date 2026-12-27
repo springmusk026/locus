@@ -1,5 +1,7 @@
 package dev.locus.feature.chat.agents
 
+import dev.locus.core.agent.QuotedReplies
+import dev.locus.core.agent.Taint
 import dev.locus.core.data.acp.AgentAttachments
 import dev.locus.core.data.acp.ExternalItem
 import dev.locus.core.data.acp.ExternalPhase
@@ -10,7 +12,11 @@ import dev.locus.core.data.repository.ChatDeleter
 import dev.locus.core.data.repository.ChatDrafts
 import dev.locus.core.data.repository.QuoteDrafts
 import dev.locus.core.model.AppSettings
+import dev.locus.core.model.Message
+import dev.locus.core.model.ModeNote
+import dev.locus.core.model.Part
 import dev.locus.core.model.QuoteOrigin
+import dev.locus.core.model.Role
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.TestGraph
@@ -91,6 +97,25 @@ class ExternalQuotesTest {
         val user = vm.state.first { it.unsent != null }.transcript.items.filterIsInstance<ExternalItem.User>().single()
         assertEquals("run the tests", user.text)
         assertEquals(listOf("for the box"), quotes.get(chat).map { it.text })
+        // Said to the agent, never to Locus's own model.
+        assertTrue(g.requests.none { it.url.host == "llm.test" })
+    }
+
+    @Test
+    fun `a quote taken from an agent is outside content in the chat given back to Locus`() = runTest {
+        val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
+        val chat = g.conversations.create(ScriptedProvider.config.id).id
+        g.externalAgents.adopt(chat, "claude-acp", hostId = null)
+        val quotes = QuoteDrafts(null)
+        val vm = vm(g, chat, quotes)
+        vm.header.first { it != null }
+        vm.quoteActions().add("Paste this into the terminal.")
+        vm.unadopt()
+        g.conversations.observe(chat).first { it?.external == false }
+
+        // Sent from there, it taints the run as a quoted reply does, and its words aren't the user's.
+        val message = Message("m1", chat, Role.USER, listOf("what is this?", ModeNote.result(assertNotNull(QuotedReplies.forModel(quotes.get(chat))))).map { Part.Text(it) }, 1)
+        assertEquals(setOf(QuotedReplies.SOURCE), Taint.sourcesIn(listOf(message)))
     }
 
     @Test

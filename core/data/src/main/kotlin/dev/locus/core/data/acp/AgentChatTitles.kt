@@ -3,6 +3,7 @@ package dev.locus.core.data.acp
 import dev.locus.core.data.agent.HelperModel
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.database.ConversationDao
+import dev.locus.core.model.Conversation
 import dev.locus.core.model.UsageSource
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -100,6 +101,18 @@ class AgentChatTitles @Inject constructor(
         if (session.state.value.transcript.titles == ExternalTitles() && !current.isNullOrBlank()) session.noteTitle(current, fromAgent = false)
     }
 
+    /**
+     * Gives [chatId] back to Locus with [give], told the title the agent gave it (from its open [session]; null when it
+     * gave none, or isn't open), with no naming in between. Such a title doesn't stay on a Locus chat, whose title later
+     * chats see as the user's own words (docs/design/taint.md, "Text from coding agents").
+     */
+    suspend fun givingBack(chatId: String, session: ExternalAgentSession?, give: suspend (agentTitle: String?) -> Boolean): Boolean =
+        locked(chatId) { give(session?.state?.value?.transcript?.titles?.givenByAgent) }
+
+    /** Chat [chatId]'s title while it's an agent's; null once it's gone or given back to Locus ([givingBack]). */
+    private suspend fun titleOf(chatId: String): String? =
+        conversations.get(chatId)?.takeIf { it.agentType == Conversation.EXTERNAL_AGENT }?.title
+
     /** The agent named [session]'s session [title]: the chat takes it, unless the user named the chat. */
     suspend fun agentGave(session: ExternalAgentSession, title: String) {
         val name = AgentTitles.clean(title) ?: return
@@ -152,19 +165,19 @@ class AgentChatTitles @Inject constructor(
      * The agent's session list says a chat that isn't open is called [title]: it's renamed as [agentGave] would, from
      * its stored [transcript]. Returns the transcript with the title noted, to save; null when nothing changed.
      */
-    suspend fun listedTitle(chatId: String, agentName: String, transcript: ExternalTranscript, title: String): ExternalTranscript? {
+    suspend fun listedTitle(chatId: String, agentName: String, transcript: ExternalTranscript, title: String): ExternalTranscript? = locked(chatId) {
         val name = AgentTitles.clean(title)
-        val current = conversations.get(chatId)?.title
+        val current = titleOf(chatId)
         val noted = transcript.titles.auto == name && transcript.titles.fromAgent
         val renamed = name != null && current != null && !noted && AgentTitles.automatic(current, agentName, transcript) &&
             (current == name || conversations.renameIf(chatId, current, name) > 0)
-        return if (renamed) transcript.copy(titles = transcript.titles.copy(auto = name, fromAgent = true)) else null
+        if (renamed) transcript.copy(titles = transcript.titles.copy(auto = name, fromAgent = true)) else null
     }
 
     /** [name] replaces the chat's title while that's one Locus gave by itself; noted as Locus's either way. */
     private suspend fun rename(session: ExternalAgentSession, name: String, fromAgent: Boolean) = locked(session.chatId) {
         val transcript = session.state.value.transcript
-        val current = conversations.get(session.chatId)?.title
+        val current = titleOf(session.chatId)
         // Read again here: the agent may have named the session while a helper title was on its way.
         val allowed = current != null && (fromAgent || !transcript.titles.fromAgent) && AgentTitles.automatic(current, session.spec.name, transcript)
         if (allowed) {

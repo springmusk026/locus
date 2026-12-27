@@ -384,6 +384,20 @@ One of the user's own chats counts for what it had read itself, by the rule for 
 - It had read only the workspace's own output, or it's shown with `include_tool_results`: marked too, with a note that says so, and like that output it doesn't count for remembered approvals or for commands that reach the network (`Taint.isLocalResult`).
 - It had read nothing: unmarked. So are a list of recent chats and a chat found by its title alone, as in a new chat's `<recent_chats>`.
 
+## Text from coding agents
+
+A coding agent's chat ([external agents](external-agents.md)) isn't an earlier chat of the kind above: what the agent writes there, and the title it gives the chat, may come from anything it read. Each way it could reach Locus's own model has a test:
+
+- **Lists the model reads** (a new chat's `<recent_chats>`, `chat_history_search`, memory suggestions, recovery): agent chats aren't in them (`AgentChatsListedTest`).
+- **`chat_history_read`** with an agent chat's id answers as for an id that doesn't exist (`AgentChatTextTest`).
+- **Titles:** a helper model that names an agent chat reads only what the user typed, without the lines they quoted (`AgentChatExtrasTest`, `AgentTitleQuotesTest`). A chat given back to Locus before anything was sent gets its first name back if the agent had named it; a name the user gave stays (`AgentChatTextTest`).
+- **Quotes** from an agent's reply are outside content wherever they go (`ExternalQuotesTest`; "Quoted replies").
+- **After a turn** Locus's model is asked nothing about the chat, so there are no lessons, notes or suggested messages from it, and a side question sent for such a chat has none of its text (`AgentChatTextTest`).
+- **Voice mode and a reply from a notification** go to the agent, never to Locus's model (`ExternalQuotesTest`, `FinishedReplyTest`).
+- **Fix with …** starts a chat with a draft made from the failure's log, not from an agent's chat. It's in the box, unsent, for the user to read and change (`FixWithAgentTest`).
+
+Files an agent changes in the workspace are files like any other: Locus's tools read them by the rules above.
+
 ## Chat titles
 
 Titles are the user's to give, and later chats see them as plain text (`<recent_chats>`, the list of recent chats). The automatic title of a chat that has read outside content (`QuotedReplies.originOf`) is made from the user's own messages only (`TitleAndSuggestions`). Test: `AfterTurnJobsTest`.
