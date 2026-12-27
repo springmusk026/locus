@@ -1022,8 +1022,11 @@ class AgentRunner @Inject constructor(
             try {
                 run(conversationId)
             } finally {
-                if (previous != null && conversations.activeLeaf(conversationId) == fromMessageId) {
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { conversations.setActiveLeaf(conversationId, previous) }
+                // The look as well: after a Stop, Room refuses even a read from a cancelled job, and the old reply stayed hidden.
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    if (previous != null && conversations.activeLeaf(conversationId) == fromMessageId) {
+                        conversations.setActiveLeaf(conversationId, previous)
+                    }
                 }
             }
         }
