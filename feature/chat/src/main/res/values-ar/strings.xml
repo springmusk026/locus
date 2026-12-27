@@ -2377,6 +2377,7 @@
     <string name="chat_publish_no_browser">لا يوجد هنا متصفح يمكنه فتح الرابط.</string>
     <string name="chat_publish_failed_title">تعذّر النشر</string>
     <string name="chat_publish_failed_build">تعذّر إنشاء الصفحة.</string>
+    <string name="chat_publish_failed_keys">تعذّر على Locus قراءة مفاتيحك المحفوظة للتحقق من وجودها في الصفحة، لذا لم يُنشر أي شيء. يمكن إعادة المحاولة بعد قليل.</string>
     <string name="chat_publish_failed_generic">لم يستلم %1$s الصفحة. تحقق من الاتصال وأعد المحاولة.</string>
     <string name="chat_publish_pages">الصفحات المنشورة</string>
     <string name="chat_publish_page_meta">%1$s · %2$s</string>

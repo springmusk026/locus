@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.data.repository.KeysClosedException
 import dev.locus.core.agent.home.SecretResolver
 import dev.locus.core.agent.integrations.PublishHost
 import dev.locus.core.agent.integrations.SitePublisher
@@ -33,6 +34,7 @@ class PublishFlowTest {
     private val dir = Files.createTempDirectory("publish-flow").toFile()
     private val keys = MutableStateFlow<Set<String>>(emptySet())
     private var vault: Collection<String> = listOf("vault-secret-123456")
+    private var readVault: suspend () -> Collection<String> = { vault }
 
     private fun viewModel() = main.own(
         PublishViewModel(
@@ -41,8 +43,8 @@ class PublishFlowTest {
                 PublishedPagesFile(File(dir, "pages.json")),
                 File(dir, "work"),
                 keys,
-                { vault },
-                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default),
+                { readVault() },
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default),
             ),
             dev.locus.core.data.repository.AttachmentFiles(dev.locus.core.agent.tools.Workspace(File(dir, "files/workspace"), File(dir, "trash"))),
         ),
@@ -167,5 +169,31 @@ class PublishFlowTest {
         listOf("https://tracker.example/p.gif", "http://192.168.1.2/", "https://appassets.androidplatform.net/artifact/other/content.html").forEach {
             assertEquals(ArtifactSandbox.Decision.Block, ArtifactSandbox.decide(it, "abc"))
         }
+    }
+
+    @Test
+    fun `with the saved keys unreadable no page is built, and the sheet says why`() {
+        keys.value = setOf("integration-netlify")
+        readVault = { throw KeysClosedException("Try again.") }
+        val vm = viewModel()
+        vm.open(chat, PageLabels())
+        vm.build()
+        vm.await(PublishStep.Failed)
+        assertTrue(vm.ui.value.keysClosed)
+        assertNull(vm.ui.value.built)
+        readVault = { vault }
+        vm.back()
+        assertFalse(vm.ui.value.keysClosed)
+        vm.build()
+        vm.await(PublishStep.Preview)
+        vm.toConfirm()
+
+        // Closed again between the preview and Publish.
+        readVault = { throw KeysClosedException("Try again.") }
+        vm.publish()
+        vm.await(PublishStep.Failed)
+        assertTrue(vm.ui.value.keysClosed)
+        assertEquals(PublishStep.Confirm, vm.ui.value.failedAt)
+        assertEquals(emptyList(), vm.pages.value)
     }
 }

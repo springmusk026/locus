@@ -10,6 +10,7 @@ import dev.locus.core.agent.integrations.SitePublisher
 import dev.locus.core.agent.home.SecretResolver
 import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.data.repository.SettingsRepository
+import dev.locus.core.data.repository.valuesToSend
 import dev.locus.core.datastore.SecretStore
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
@@ -136,6 +137,7 @@ class PublishService(
     private val store: PublishedPagesFile,
     private val workRoot: File,
     private val keyNames: Flow<Set<String>>,
+    /** The vault's values. Throws [dev.locus.core.data.repository.KeysClosedException] when they can't be read: then no page is built or published. */
     private val vault: suspend () -> Collection<String>,
     /** Where a deploy runs, so one that started ends and is recorded when the user leaves Locus. */
     private val scope: CoroutineScope,
@@ -152,7 +154,7 @@ class PublishService(
         PublishedPagesFile(File(context.filesDir, "published-pages.json")),
         File(context.cacheDir, "publish"),
         settings.integrationKeys,
-        { runCatching { secrets.valuesForScrubbing() }.getOrDefault(emptyList()) },
+        secrets::valuesToSend,
         scope,
     )
 

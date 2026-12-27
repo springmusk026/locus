@@ -2059,6 +2059,7 @@
     <string name="chat_publish_no_browser">Ningún navegador puede abrir el enlace.</string>
     <string name="chat_publish_failed_title">No se pudo publicar</string>
     <string name="chat_publish_failed_build">No se pudo crear la página.</string>
+    <string name="chat_publish_failed_keys">Locus no pudo leer tus claves guardadas para comprobar si aparecen en la página, así que no se publicó nada. Inténtalo de nuevo en un momento.</string>
     <string name="chat_publish_failed_generic">%1$s no aceptó la página. Comprueba la conexión e inténtalo de nuevo.</string>
     <string name="chat_publish_pages">Páginas publicadas</string>
     <string name="chat_publish_page_meta">%1$s · %2$s</string>
