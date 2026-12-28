@@ -5,6 +5,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.Banner
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.speech.SpeechRecognizer
@@ -30,10 +31,12 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.data.repository.RetirementNotices
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.data.speech.OwnVoiceSpeech
 import dev.locus.core.data.speech.SpeechPlayer
+import dev.locus.core.data.speech.VoiceFocus
 import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
@@ -56,6 +59,7 @@ import dev.locus.core.model.RetirementStatus
 import dev.locus.core.model.VoicePause
 import dev.locus.core.model.VoiceSettings
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -67,6 +71,7 @@ import javax.inject.Inject
 /** Settings → Voice: read-aloud speed and voice mode (docs/design/voice-mode.md). */
 @HiltViewModel
 class VoiceSettingsViewModel @Inject constructor(
+    @ApplicationContext context: Context,
     private val settings: SettingsRepository,
     private val speech: OwnVoiceSpeech,
     private val player: SpeechPlayer,
@@ -88,6 +93,9 @@ class VoiceSettingsViewModel @Inject constructor(
     internal val sample: StateFlow<VoiceSample> = sampleState
     private var playing: Job? = null
 
+    /** A reply being read aloud pauses for the sample; a call, or the reply going on, ends it. */
+    private val focus by lazy { VoiceFocus(context, quietWhenUnplugged = true) { stopSample() } }
+
     /** A change ends the sample and its result: they were about the voice before it. */
     fun update(transform: (VoiceSettings) -> VoiceSettings) {
         stopSample()
@@ -100,21 +108,31 @@ class VoiceSettingsViewModel @Inject constructor(
         sampleState.value = VoiceSample.Playing
         playing = viewModelScope.launch {
             val voice = settings.current().voice
-            sampleState.value = try {
-                player.play(speech.audio(voice.own, text), voice.rate)
+            val result = try {
+                val audio = speech.audio(voice.own, text)
+                focus.request()
+                // Not during a call.
+                ensureActive()
+                player.play(audio, voice.rate)
                 VoiceSample.Played
             } catch (e: SpeechException) {
                 // Only a refusal's own words add something: the rest say it all in the app's language.
                 VoiceSample.Failed(e.problem, e.detail.takeIf { e.problem == SpeechProblem.REFUSED })
             }
+            // First, so whoever sees the result finds the sound free.
+            focus.abandon()
+            sampleState.value = result
         }
     }
 
     fun stopSample() {
         playing?.cancel()
         playing = null
+        focus.abandon()
         sampleState.value = VoiceSample.Idle
     }
+
+    override fun onCleared() = focus.abandon()
 }
 
 @Composable
@@ -126,12 +144,6 @@ internal fun VoiceRoute(onBack: () -> Unit, onOpenModels: () -> Unit = {}, viewM
     DisposableEffect(viewModel) { onDispose { viewModel.stopSample() } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.stopSample() }
     VoiceSettingsPage(voice ?: return, onBack, viewModel::update, OwnVoiceUi(providers, sample, viewModel::playSample, viewModel::stopSample, onOpenModels, retirement))
-}
-
-/** "1.25×" for a speed. */
-internal fun speedLabel(rate: Float): String {
-    val r = Math.round(rate * 100) / 100f
-    return (if (r == r.toInt().toFloat()) r.toInt().toString() else r.toString().trimEnd('0')) + "×"
 }
 
 @Composable
@@ -146,7 +158,7 @@ internal fun VoiceSettingsPage(voice: VoiceSettings, onBack: () -> Unit, onChang
                 // Drag freely; saved when let go, so the store isn't written on every frame.
                 var speed by remember(voice.rate) { mutableFloatStateOf(voice.rate) }
                 Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)) {
-                    Text(stringResource(R.string.settings_voice_speed, speedLabel(speed)), style = LocusType.cardTitle)
+                    Text(stringResource(R.string.settings_voice_speed, VoiceSettings.rateLabel(speed)), style = LocusType.cardTitle)
                     SupportingText(
                         stringResource(R.string.settings_voice_speed_note),
                     )
@@ -155,8 +167,9 @@ internal fun VoiceSettingsPage(voice: VoiceSettings, onBack: () -> Unit, onChang
                         onValueChange = { speed = it },
                         onValueChangeFinished = { onChange { v -> v.copy(speechRate = speed) } },
                         valueRange = VoiceSettings.MIN_RATE..VoiceSettings.MAX_RATE,
-                        steps = 5,
-                        modifier = Modifier.semantics { stateDescription = speedLabel(speed) },
+                        // The stops between the two ends.
+                        steps = VoiceSettings.RATES.size - 2,
+                        modifier = Modifier.semantics { stateDescription = VoiceSettings.rateLabel(speed) },
                     )
                 }
                 GroupDivider(inset = Insets.iconRow)

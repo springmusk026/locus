@@ -1125,6 +1125,18 @@
     <string name="chat_readaloud_failed">No se pudo leer esta respuesta en voz alta.</string>
     <string name="chat_readaloud_reading">Leyendo…</string>
     <string name="chat_readaloud_stop">Detener</string>
+    <!-- The reading bar on top of every screen (ReadAloudBar.kt). player: %1$s is the chat's title. part: which paragraph is read, of how many. -->
+    <string name="chat_readaloud_paused">En pausa</string>
+    <string name="chat_readaloud_player">Lectura en voz alta: %1$s</string>
+    <string name="chat_readaloud_part">%1$d de %2$d</string>
+    <string name="chat_readaloud_part_spoken">Párrafo %1$d de %2$d</string>
+    <string name="chat_readaloud_pause">Pausar la lectura</string>
+    <string name="chat_readaloud_resume">Seguir leyendo</string>
+    <string name="chat_readaloud_back">Retroceder un párrafo</string>
+    <string name="chat_readaloud_forward">Avanzar un párrafo</string>
+    <string name="chat_readaloud_speed">Velocidad de lectura: %1$s</string>
+    <string name="chat_readaloud_close">Detener la lectura en voz alta</string>
+    <string name="chat_readaloud_open_chat">Abrir el chat</string>
     <string name="chat_receipt_show_details">Mostrar detalles de la ejecución</string>
     <string name="chat_receipt_task">Tarea: %1$s</string>
     <string name="chat_receipt_title">Detalles de la ejecución</string>

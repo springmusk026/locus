@@ -1082,6 +1082,18 @@
     <string name="chat_readaloud_failed">Couldn\'t read this reply aloud.</string>
     <string name="chat_readaloud_reading">Reading…</string>
     <string name="chat_readaloud_stop">Stop</string>
+    <!-- The reading bar on top of every screen (ReadAloudBar.kt). player: %1$s is the chat's title. part: which paragraph is read, of how many. -->
+    <string name="chat_readaloud_paused">Paused</string>
+    <string name="chat_readaloud_player">Reading aloud: %1$s</string>
+    <string name="chat_readaloud_part">%1$d of %2$d</string>
+    <string name="chat_readaloud_part_spoken">Paragraph %1$d of %2$d</string>
+    <string name="chat_readaloud_pause">Pause reading</string>
+    <string name="chat_readaloud_resume">Go on reading</string>
+    <string name="chat_readaloud_back">Back one paragraph</string>
+    <string name="chat_readaloud_forward">Forward one paragraph</string>
+    <string name="chat_readaloud_speed">Reading speed: %1$s</string>
+    <string name="chat_readaloud_close">Stop reading aloud</string>
+    <string name="chat_readaloud_open_chat">Open the chat</string>
     <!-- ReceiptCard -->
     <string name="chat_receipt_show_details">Show run details</string>
     <string name="chat_receipt_task">Task: %1$s</string>

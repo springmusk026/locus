@@ -45,12 +45,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.withResumed
+import dev.locus.core.data.speech.VoiceFocus
 import dev.locus.core.designsystem.LocalAppInFront
 import dev.locus.core.designsystem.rememberLocusHaptics
 import dev.locus.feature.chat.voice.MicTurn
 import dev.locus.feature.chat.voice.SystemEars
 import dev.locus.feature.chat.voice.VoiceEars
-import dev.locus.feature.chat.voice.VoiceFocus
 import dev.locus.feature.chat.voice.VoiceWords
 import dev.locus.feature.chat.voice.openAppSettings
 import dev.locus.feature.chat.voice.recognizerLanguage
@@ -104,7 +104,10 @@ internal fun rememberSpeechScreen(inAppLanguage: Boolean, onWords: (String) -> U
             dictatedText(result)?.let(onWords)
         }
     }
+    val aloud = LocalReadAloud.current
     val launch = { with: String? ->
+        // It has the microphone, and would write down what is read.
+        aloud?.stop()
         asked = with != null
         runCatching { speech.launch(speechIntent(with)) }
         Unit
