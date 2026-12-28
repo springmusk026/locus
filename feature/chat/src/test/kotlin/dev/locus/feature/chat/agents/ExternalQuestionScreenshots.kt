@@ -174,7 +174,7 @@ class ExternalQuestionScreenshots : ScreenshotTest() {
         Card(ExternalQuestion(4, AcpElicitation(AcpElicitation.Mode.FORM, "Pick a colour for the theme.", sessionId = "s1", unsupported = listOf("color"))))
     }
 
-    private val ask = AcpToolCall("t6", "rm -rf node_modules && npm install", AcpToolKind.EXECUTE, AcpToolStatus.PENDING, input = "rm -rf node_modules && npm install")
+    private val ask = AcpToolCall("t6", "rm -rf node_modules && npm install", AcpToolKind.EXECUTE, AcpToolStatus.PENDING, input = """{"command":"rm -rf node_modules && npm install"}""")
     private val options = listOf(
         AcpPermissionOption("allow", "Allow", AcpOptionKind.ALLOW_ONCE),
         AcpPermissionOption("always", "Always allow", AcpOptionKind.ALLOW_ALWAYS),
