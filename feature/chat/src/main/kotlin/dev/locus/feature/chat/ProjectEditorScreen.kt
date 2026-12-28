@@ -11,10 +11,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.ProseField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,6 +28,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetPages
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.Banner
@@ -41,7 +43,6 @@ import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
-import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
@@ -79,20 +80,15 @@ fun ProjectEditorRoute(
     var confirmDelete by remember { mutableStateOf(false) }
     // Typed edits wait for Save while permissions save at once, so leaving with edits asks first (#554).
     val back = rememberUnsavedChangesGuard(state.unsaved, onBack, message = stringResource(R.string.chat_projecteditor_discard_body))
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            LocusTopBar(
-                stringResource(if (state.isNew) R.string.chat_projecteditor_new else R.string.chat_projecteditor_edit),
-                onBack = back,
-                // A project needs a name (its folder defaults from it): Save waits for one, and the field says so.
-                actions = { TextButton(onClick = { viewModel.save(onSaved) }, enabled = !state.loading && state.name.isNotBlank()) { Text(stringResource(R.string.chat_projecteditor_save)) } },
-            )
-        },
+    LocusScreen(
+        stringResource(if (state.isNew) R.string.chat_projecteditor_new else R.string.chat_projecteditor_edit),
+        onBack = back,
+        // A project needs a name (its folder defaults from it): Save waits for one, and the field says so.
+        actions = { TextButton(onClick = { viewModel.save(onSaved) }, enabled = !state.loading && state.name.isNotBlank()) { Text(stringResource(R.string.chat_projecteditor_save)) } },
     ) { padding ->
         if (state.loading) {
             LoadingState(Modifier.padding(padding))
-            return@Scaffold
+            return@LocusScreen
         }
         LazyColumn(
             Modifier.fillMaxSize().imePadding(),
@@ -266,7 +262,7 @@ fun ProjectEditorRoute(
         }
     }
 
-    state.remoteSheet?.let { step ->
+    SheetPages(state.remoteSheet?.let { it to state }, page = { it.first.javaClass.name }) { (step, state) ->
         RemoteBackendSheet(
             step, state.remoteAlias, state.remoteHosts,
             onDismiss = viewModel::closeRemoteSheet,
@@ -280,7 +276,7 @@ fun ProjectEditorRoute(
         )
     }
 
-    confirmWiden?.let { row ->
+    SheetFor(confirmWiden) { row ->
         ConfirmSheet(
             title = stringResource(R.string.chat_projecteditor_allow_title, row.name),
             message = stringResource(R.string.chat_projecteditor_allow_body, row.global.name.lowercase()),
@@ -292,7 +288,7 @@ fun ProjectEditorRoute(
             SupportingText(row.description, style = LocusType.rowSupporting)
         }
     }
-    if (confirmDelete) {
+    SheetFor(state.takeIf { confirmDelete }) { state ->
         ConfirmSheet(
             title = stringResource(R.string.chat_projecteditor_delete_title, state.name),
             // With one more sentence when the project limits backup models (docs/design/fallbacks.md).
@@ -375,7 +371,7 @@ private fun ProviderChoice(
         subtitle = if (name == null) stringResource(R.string.chat_projecteditor_same_hint, hint) else listOf(name, model.ifBlank { stringResource(R.string.chat_projecteditor_its_default) }).joinToString(" · "),
         onClick = { open = true },
     )
-    if (open) {
+    SheetWhen(open) {
         var typed by rememberSaveable { mutableStateOf(model) }
         LocusSheet(title = title, subtitle = hint, onDismiss = { open = false }) {
             Column {

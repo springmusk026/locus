@@ -1,6 +1,9 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.rememberTypedSecret
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.LocusType
@@ -217,22 +220,20 @@ internal fun NetworkSettings(
         }
     }
 
-    if (editingProxy) {
+    SheetFor(state.takeIf { editingProxy }) { state ->
         DefaultProxySheet(proxy, credentialsSaved = SavedNetworkSecrets.DEFAULT_SCOPE in state.saved.proxyScopes, onSave = { p, c, done ->
             onSetProxy(p, c) { problem -> if (problem == null) editingProxy = false else done(problem) }
         }, onDismiss = { editingProxy = false })
     }
 
-    openCert?.let { id ->
-        val cert = state.defaults.certificates.firstOrNull { it.id == id }
-        if (cert == null) {
+    val opened = openCert?.let { id -> state.defaults.certificates.firstOrNull { it.id == id } }
+    // Removed meanwhile: nothing left to show.
+    if (openCert != null && opened == null) LaunchedEffect(openCert) { openCert = null }
+    SheetFor(opened?.let { it to state.usedBy[it.id].orEmpty() }) { (cert, users) ->
+        CertificateSheet(cert, users, onSetTrustedByAll = { onSetTrustedByAll(cert.id, it) }, onRemove = {
+            onRemove(cert.id)
             openCert = null
-        } else {
-            CertificateSheet(cert, state.usedBy[id].orEmpty(), onSetTrustedByAll = { onSetTrustedByAll(id, it) }, onRemove = {
-                onRemove(id)
-                openCert = null
-            }, onDismiss = { openCert = null })
-        }
+        }, onDismiss = { openCert = null })
     }
 }
 
@@ -324,7 +325,7 @@ private fun CertificateSheet(
         CriticalOutlinedButton(stringResource(R.string.settings_network_cert_remove), onClick = { confirmRemove = true })
     }
 
-    if (confirmAll) {
+    SheetWhen(confirmAll) {
         ConfirmSheet(
             title = stringResource(R.string.settings_network_cert_trust_all_title),
             message = stringResource(R.string.settings_network_cert_trust_all_message, cert.subject),
@@ -337,7 +338,7 @@ private fun CertificateSheet(
             onDismiss = { confirmAll = false },
         )
     }
-    if (confirmRemove) {
+    SheetWhen(confirmRemove) {
         ConfirmSheet(
             title = stringResource(R.string.settings_network_cert_remove_title, cert.subject),
             message = stringResource(R.string.settings_network_cert_remove_message),

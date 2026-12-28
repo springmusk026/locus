@@ -65,6 +65,7 @@ import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.RowChevron
+import dev.locus.core.designsystem.SheetPages
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.StatusDot
 import dev.locus.core.designsystem.SwitchRow
@@ -466,62 +467,75 @@ private fun ComposerSheets(
     hasDraft: Boolean = false,
 ) {
     val close = { onSheet(null) }
-    when (sheet) {
-        ControlSheet.Model, ControlSheet.Agents -> ComposerModelSheet(
-            settings, actions, close,
-            onPick = { id, model -> actions.setModel(id, model) },
-            onAgent = { id, tap -> close(); onAgent(id, tap) },
-            agentsFirst = sheet == ControlSheet.Agents,
-            onEffort = { onSheet(ControlSheet.Effort) },
-        )
-        ControlSheet.Compare -> ComposerModelSheet(
-            settings, actions, close,
-            onPick = { id, model -> actions.setCompare?.invoke(dev.locus.core.model.ModelRef(id, model.orEmpty())) },
-            compare = true,
-            onClearCompare = settings.controls.compare?.let { { close(); actions.setCompare?.invoke(null) } },
-        )
-        ControlSheet.PlanRun -> ComposerModelSheet(
-            settings, actions, close,
-            onPick = { id, model -> actions.setPlanRun?.invoke(dev.locus.core.model.ModelRef(id, model.orEmpty())) },
-            planRun = true,
-        )
-        ControlSheet.Effort -> EffortSheet(settings.provider, settings.controls, onPick = { close(); actions.setEffort(it) }, onDismiss = close)
-        ControlSheet.Mode -> ModeSheet(settings.controls, onPick = { close(); actions.setMode(it) }, onDismiss = close)
-        ControlSheet.Tools -> ToolsSheet(settings.controls, settings.connectors, onSetEnabled = actions.setToolEnabled, onDismiss = close)
-        ControlSheet.Budget -> BudgetSheet(settings.controls, onSet = actions.setBudget, onDismiss = close, meter = settings.taskMeter)
-        // Closed once composed where the chat has no backups to choose (it moved to the phone's model meanwhile).
-        ControlSheet.Backups -> settings.backups?.let { ChatBackupSheet(it, onPick = { use -> actions.setBackupUse(use); close() }, onDismiss = close) } ?: LaunchedEffect(Unit) { close() }
-        ControlSheet.Temporary -> TemporarySheet(
-            onDismiss = { actions.onTemporaryExplained(); close() },
-            onTurnOff = actions.setTemporary?.let { set -> { actions.onTemporaryExplained(); set(false); close() } },
-        )
-        ControlSheet.More -> MoreSheet(
-            settings.controls,
-            onPickFiles = { close(); onPickFiles() },
-            onPickPhotos = { close(); onPickPhotos() },
-            onTakePhoto = { close(); onTakePhoto() },
-            onSetPlanMode = actions.setPlanMode,
-            onMode = { onSheet(ControlSheet.Mode) },
-            onBudget = { onSheet(ControlSheet.Budget) },
-            backups = settings.backups,
-            onBackups = { onSheet(ControlSheet.Backups) },
-            onCompact = actions.onCompact?.let { compact -> { close(); compact() } },
-            canCompact = canCompact,
-            onDismiss = close,
-            onWorkflows = actions.onWorkflows?.let { open -> { close(); open() } },
-            onPrompts = onPrompts?.let { open -> { close(); open() } },
-            onVoiceMode = actions.onVoiceMode?.let { open -> { close(); open() } },
-            onCompare = actions.setCompare?.let { { onSheet(ControlSheet.Compare) } },
-            onMoveDraft = actions.moveDraft?.takeIf { hasDraft }?.let { { onSheet(ControlSheet.MoveDraft) } },
-            // The first time it's turned on, the + sheet makes way for what it means.
-            onSetTemporary = actions.setTemporary?.let { set ->
-                { on: Boolean -> set(on); if (on && !settings.temporaryExplained) onSheet(ControlSheet.Temporary) }
-            },
-        )
-        // Restored open where it isn't offered now (an edit began): closed once composed, not while composing.
-        ControlSheet.MoveDraft -> actions.moveDraft?.let { MoveDraftSheet(it, onDismiss = close) } ?: LaunchedEffect(Unit) { close() }
-        null -> Unit
+    // Restored open where it isn't offered now (the chat moved to the phone's model, an edit began): closed once composed, not while composing.
+    val offered = sheet?.takeIf { it.offered(settings, actions) }
+    if (sheet != null && offered == null) LaunchedEffect(sheet) { close() }
+    // One sheet from + to what a row in it opens, and from the model to its thinking.
+    SheetPages(offered?.let { OpenControl(it, settings, actions, canCompact) }, page = { if (it.sheet == ControlSheet.Agents) ControlSheet.Model else it.sheet }) { shown ->
+        val (open, settings, actions) = shown
+        when (open) {
+            ControlSheet.Model, ControlSheet.Agents -> ComposerModelSheet(
+                settings, actions, close,
+                onPick = { id, model -> actions.setModel(id, model) },
+                onAgent = { id, tap -> close(); onAgent(id, tap) },
+                agentsFirst = open == ControlSheet.Agents,
+                onEffort = { onSheet(ControlSheet.Effort) },
+            )
+            ControlSheet.Compare -> ComposerModelSheet(
+                settings, actions, close,
+                onPick = { id, model -> actions.setCompare?.invoke(dev.locus.core.model.ModelRef(id, model.orEmpty())) },
+                compare = true,
+                onClearCompare = settings.controls.compare?.let { { close(); actions.setCompare?.invoke(null) } },
+            )
+            ControlSheet.PlanRun -> ComposerModelSheet(
+                settings, actions, close,
+                onPick = { id, model -> actions.setPlanRun?.invoke(dev.locus.core.model.ModelRef(id, model.orEmpty())) },
+                planRun = true,
+            )
+            ControlSheet.Effort -> EffortSheet(settings.provider, settings.controls, onPick = { close(); actions.setEffort(it) }, onDismiss = close)
+            ControlSheet.Mode -> ModeSheet(settings.controls, onPick = { close(); actions.setMode(it) }, onDismiss = close)
+            ControlSheet.Tools -> ToolsSheet(settings.controls, settings.connectors, onSetEnabled = actions.setToolEnabled, onDismiss = close)
+            ControlSheet.Budget -> BudgetSheet(settings.controls, onSet = actions.setBudget, onDismiss = close, meter = settings.taskMeter)
+            ControlSheet.Backups -> settings.backups?.let { ChatBackupSheet(it, onPick = { use -> actions.setBackupUse(use); close() }, onDismiss = close) }
+            ControlSheet.Temporary -> TemporarySheet(
+                onDismiss = { actions.onTemporaryExplained(); close() },
+                onTurnOff = actions.setTemporary?.let { set -> { actions.onTemporaryExplained(); set(false); close() } },
+            )
+            ControlSheet.More -> MoreSheet(
+                settings.controls,
+                onPickFiles = { close(); onPickFiles() },
+                onPickPhotos = { close(); onPickPhotos() },
+                onTakePhoto = { close(); onTakePhoto() },
+                onSetPlanMode = actions.setPlanMode,
+                onMode = { onSheet(ControlSheet.Mode) },
+                onBudget = { onSheet(ControlSheet.Budget) },
+                backups = settings.backups,
+                onBackups = { onSheet(ControlSheet.Backups) },
+                onCompact = actions.onCompact?.let { compact -> { close(); compact() } },
+                canCompact = shown.canCompact,
+                onDismiss = close,
+                onWorkflows = actions.onWorkflows?.let { open -> { close(); open() } },
+                onPrompts = onPrompts?.let { open -> { close(); open() } },
+                onVoiceMode = actions.onVoiceMode?.let { open -> { close(); open() } },
+                onCompare = actions.setCompare?.let { { onSheet(ControlSheet.Compare) } },
+                onMoveDraft = actions.moveDraft?.takeIf { hasDraft }?.let { { onSheet(ControlSheet.MoveDraft) } },
+                // The first time it's turned on, the + sheet makes way for what it means.
+                onSetTemporary = actions.setTemporary?.let { set ->
+                    { on: Boolean -> set(on); if (on && !settings.temporaryExplained) onSheet(ControlSheet.Temporary) }
+                },
+            )
+            ControlSheet.MoveDraft -> actions.moveDraft?.let { MoveDraftSheet(it, onDismiss = close) }
+        }
     }
+}
+
+/** The open [sheet] with what it shows, which it keeps while it slides away or makes way for the next. */
+private data class OpenControl(val sheet: ControlSheet, val settings: ComposerSettings, val actions: ComposerActions, val canCompact: Boolean)
+
+private fun ControlSheet.offered(settings: ComposerSettings, actions: ComposerActions): Boolean = when (this) {
+    ControlSheet.Backups -> settings.backups != null
+    ControlSheet.MoveDraft -> actions.moveDraft != null
+    else -> true
 }
 
 /** The + sheet: what goes with the message, and the less frequent switches (tools have their own bar button). */

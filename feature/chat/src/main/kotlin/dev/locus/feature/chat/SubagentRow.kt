@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.ui.NoteText
 import dev.locus.core.designsystem.directedBy
 import androidx.compose.ui.res.pluralStringResource
@@ -123,8 +124,8 @@ internal fun SubagentRow(item: ChatItem.ToolCall) {
     // Why it stopped early: live in this process, else from its report's `stopped` attribute (a foreground spawn's result).
     val stop = helper.stop ?: HelperStop.fromReport(item.result?.content)
     val partial = helper.partial || (stop != null && stop != HelperStop.CANCELLED && helper.steps > 0)
-    if (open) SubagentTranscriptSheet(helper, task, runner, partialNote = partialNote(stop).takeIf { partial }, partialNoteSettings = partialNoteSettings(stop), onSteer = { steering = true }, onDismiss = { open = false })
-    if (steering) SteerDialog(helper, runner, onDismiss = { steering = false })
+    SheetWhen(open) { SubagentTranscriptSheet(helper, task, runner, partialNote = partialNote(stop).takeIf { partial }, partialNoteSettings = partialNoteSettings(stop), onSteer = { steering = true }, onDismiss = { open = false }) }
+    SheetWhen(steering) { SteerDialog(helper, runner, onDismiss = { steering = false }) }
     val running = helper.status == SubagentStatus.RUNNING
     // At a large font Steer and Stop go on a line of their own, so the helper's name keeps the width.
     val actionsBelow = largeFont()

@@ -19,10 +19,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.ProseField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,11 +49,11 @@ import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
-import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.MonoCaption
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.Segmented
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.StatusLine
@@ -168,7 +167,7 @@ internal fun ColumnScope.IdentityFields(state: OnboardingUiState, viewModel: Onb
     Hint(stringResource(R.string.onboarding_identity_files_hint))
     JobStatus(viewModel.identitySave, stringResource(R.string.onboarding_shared_saving))
 
-    editing?.let { name ->
+    SheetFor(editing) { name ->
         PersonaEditorSheet(
             initial = preview,
             start = PersonaFile.valueOf(name),
@@ -196,23 +195,25 @@ private fun PersonaChanges(viewModel: OnboardingViewModel) {
         )
     }
     JobStatus(viewModel.personaReview, stringResource(R.string.onboarding_shared_saving))
-    val file = reviewing?.let(PersonaFile::valueOf) ?: return
-    val text = changes[file] ?: return
-    LocusSheet(
-        title = stringResource(R.string.onboarding_identity_review_title, file.fileName),
-        subtitle = stringResource(R.string.onboarding_identity_review_body),
-        onDismiss = { reviewing = null },
-        action = stringResource(R.string.onboarding_identity_review_keep),
-        actionTone = Tone.Caution,
-        actionEnabled = !viewModel.personaReview.running,
-        onAction = { reviewing = null; viewModel.keepPersonaChange(file) },
-    ) {
-        OutputBlock(text.trim().ifEmpty { stringResource(R.string.onboarding_identity_review_empty) })
-        OutlinedButton(
-            onClick = { reviewing = null; viewModel.discardPersonaChange(file) },
-            enabled = !viewModel.personaReview.running,
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(R.string.onboarding_identity_review_discard)) }
+    val change = reviewing?.let(PersonaFile::valueOf)?.let { file -> changes[file]?.let { file to it } }
+    SheetFor(change?.let { it to viewModel.personaReview.running }) { (change, running) ->
+        val (file, text) = change
+        LocusSheet(
+            title = stringResource(R.string.onboarding_identity_review_title, file.fileName),
+            subtitle = stringResource(R.string.onboarding_identity_review_body),
+            onDismiss = { reviewing = null },
+            action = stringResource(R.string.onboarding_identity_review_keep),
+            actionTone = Tone.Caution,
+            actionEnabled = !running,
+            onAction = { reviewing = null; viewModel.keepPersonaChange(file) },
+        ) {
+            OutputBlock(text.trim().ifEmpty { stringResource(R.string.onboarding_identity_review_empty) })
+            OutlinedButton(
+                onClick = { reviewing = null; viewModel.discardPersonaChange(file) },
+                enabled = !running,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.onboarding_identity_review_discard)) }
+        }
     }
 }
 
@@ -262,9 +263,9 @@ private fun PersonaEditorSheet(initial: PersonaFiles, start: PersonaFile, onSave
 fun PersonaRoute(onBack: () -> Unit, viewModel: OnboardingViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     // No BackHandler: back is the app's (Nav3), whose predictive back peeks at the screen underneath.
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = { LocusTopBar(stringResource(R.string.onboarding_identity_route_title), onBack = onBack) },
+    LocusScreen(
+        stringResource(R.string.onboarding_identity_route_title),
+        onBack = onBack,
         bottomBar = {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(Spacing.lg)) {
                 Button(

@@ -11,6 +11,7 @@ import dev.locus.core.data.backup.OtherBackups
 import dev.locus.core.data.backup.recordedIn
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.ConfirmSheet
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.model.AutoBackupSettings
 import kotlinx.coroutines.CancellationException
@@ -110,14 +111,15 @@ internal fun OtherBackupsNote(state: AutoBackupUiState, actions: AutoBackupActio
 /** Asks before counting them: the oldest are deleted after the next backup, so only the number to keep remain. */
 @Composable
 internal fun OtherBackupsSheet(state: AutoBackupUiState, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    val count = state.askingOthers ?: return
-    ConfirmSheet(
-        title = pluralStringResource(R.plurals.settings_auto_backup_count_title, count, count),
-        message = pluralStringResource(R.plurals.settings_auto_backup_count_message, state.keep, state.keep),
-        confirmLabel = stringResource(R.string.settings_auto_backup_count_too),
-        tone = Tone.Critical,
-        confirmEnabled = !state.running,
-        onConfirm = onConfirm,
-        onDismiss = onDismiss,
-    )
+    SheetFor(state.askingOthers?.let { it to state }) { (count, state) ->
+        ConfirmSheet(
+            title = pluralStringResource(R.plurals.settings_auto_backup_count_title, count, count),
+            message = pluralStringResource(R.plurals.settings_auto_backup_count_message, state.keep, state.keep),
+            confirmLabel = stringResource(R.string.settings_auto_backup_count_too),
+            tone = Tone.Critical,
+            confirmEnabled = !state.running,
+            onConfirm = onConfirm,
+            onDismiss = onDismiss,
+        )
+    }
 }

@@ -35,6 +35,8 @@ import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
@@ -77,7 +79,7 @@ internal fun MemoryReadRow(reads: List<MemoryRef>, modifier: Modifier = Modifier
         Text(pluralStringResource(R.plurals.chat_memory_read, reads.size, reads.size), Modifier.weight(1f), style = LocusType.rowSupporting, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Icon(LocusIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(IconSize.small), tint = MaterialTheme.colorScheme.outline)
     }
-    if (open) {
+    SheetWhen(open) {
         LocusSheet(title = stringResource(R.string.chat_memory_sheet_title), subtitle = stringResource(R.string.chat_memory_sheet_subtitle), onDismiss = { open = false }) {
             MemoryReadList(reads)
         }
@@ -116,7 +118,7 @@ internal fun MemoryReadList(reads: List<MemoryRef>) {
             }
         }
     }
-    confirm?.let { ref ->
+    SheetFor(confirm) { ref ->
         ConfirmSheet(
             title = stringResource(R.string.chat_memory_confirm_title, ref.topic.replace('-', ' ')),
             message = stringResource(if (ref.general) R.string.chat_memory_confirm_general else R.string.chat_memory_confirm_project),

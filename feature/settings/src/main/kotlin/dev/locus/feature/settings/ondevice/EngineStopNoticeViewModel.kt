@@ -1,5 +1,6 @@
 package dev.locus.feature.settings.ondevice
 
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.joinSentences
 import android.content.res.Resources
 import androidx.annotation.StringRes
@@ -49,8 +50,7 @@ class EngineStopNoticeViewModel @Inject constructor(private val guard: NativeCra
 /** The app-wide host: nothing unless a stop is waiting to be told. */
 @Composable
 fun EngineStopNotice(viewModel: EngineStopNoticeViewModel = hiltViewModel()) {
-    val stop = viewModel.notice.collectAsStateWithLifecycle().value ?: return
-    EngineStopSheet(stop, onDismiss = viewModel::dismiss)
+    SheetFor(viewModel.notice.collectAsStateWithLifecycle().value) { EngineStopSheet(it, onDismiss = viewModel::dismiss) }
 }
 
 @Composable

@@ -4,6 +4,7 @@ import android.content.res.Resources
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.WorkingMark
 import dev.locus.core.designsystem.onContainer
 import androidx.compose.ui.unit.dp
@@ -160,7 +161,7 @@ internal fun CheckGroupRow(group: CheckGroup, running: (ChatItem.ToolCall) -> Bo
             }
         }
     }
-    if (open) CheckRunsSheet(group, label, running, onDismiss = { open = false })
+    SheetWhen(open) { CheckRunsSheet(group, label, running, onDismiss = { open = false }) }
 }
 
 /** Every run of a check, newest first: its result, command, tally and output (the latest's open). */

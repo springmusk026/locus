@@ -48,6 +48,7 @@ import dev.locus.core.designsystem.Meter
 import dev.locus.core.designsystem.MeterSize
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
@@ -171,31 +172,32 @@ internal fun StorageRoute(
         onOpenModels = onOpenModels,
         onOpenLinux = onOpenLinux,
     )
-    when (val action = confirm) {
-        StorageAction.ClearCaches -> ConfirmSheet(
-            title = stringResource(R.string.settings_storage_clear_title),
-            message = stringResource(R.string.settings_storage_clear_message),
-            confirmLabel = stringResource(R.string.settings_storage_clear),
-            onConfirm = { viewModel.run(action); confirm = null },
-            onDismiss = { confirm = null },
-        )
-        StorageAction.EmptyTrash -> ConfirmSheet(
-            title = stringResource(R.string.settings_storage_trash_title),
-            message = stringResource(R.string.settings_storage_trash_message),
-            confirmLabel = stringResource(R.string.settings_storage_trash_confirm),
-            tone = Tone.Critical,
-            onConfirm = { viewModel.run(action); confirm = null },
-            onDismiss = { confirm = null },
-        )
-        StorageAction.ClearSnapshots -> ConfirmSheet(
-            title = stringResource(R.string.settings_storage_snapshots_title),
-            message = stringResource(R.string.settings_storage_snapshots_message),
-            confirmLabel = stringResource(R.string.settings_storage_snapshots_confirm),
-            tone = Tone.Critical,
-            onConfirm = { viewModel.run(action); confirm = null },
-            onDismiss = { confirm = null },
-        )
-        null -> Unit
+    SheetFor(confirm) { action ->
+        when (action) {
+            StorageAction.ClearCaches -> ConfirmSheet(
+                title = stringResource(R.string.settings_storage_clear_title),
+                message = stringResource(R.string.settings_storage_clear_message),
+                confirmLabel = stringResource(R.string.settings_storage_clear),
+                onConfirm = { viewModel.run(action); confirm = null },
+                onDismiss = { confirm = null },
+            )
+            StorageAction.EmptyTrash -> ConfirmSheet(
+                title = stringResource(R.string.settings_storage_trash_title),
+                message = stringResource(R.string.settings_storage_trash_message),
+                confirmLabel = stringResource(R.string.settings_storage_trash_confirm),
+                tone = Tone.Critical,
+                onConfirm = { viewModel.run(action); confirm = null },
+                onDismiss = { confirm = null },
+            )
+            StorageAction.ClearSnapshots -> ConfirmSheet(
+                title = stringResource(R.string.settings_storage_snapshots_title),
+                message = stringResource(R.string.settings_storage_snapshots_message),
+                confirmLabel = stringResource(R.string.settings_storage_snapshots_confirm),
+                tone = Tone.Critical,
+                onConfirm = { viewModel.run(action); confirm = null },
+                onDismiss = { confirm = null },
+            )
+        }
     }
 }
 

@@ -1,5 +1,7 @@
 package dev.locus.feature.onboarding
 
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.ui.McpSignInSheet
 import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.ui.platform.LocalResources
@@ -150,7 +152,7 @@ internal fun ColumnScope.LinuxStep(state: OnboardingUiState, viewModel: Onboardi
 
     // The install notice before anything is downloaded (docs/design/linux-setup.md, "Consent").
     val consent by viewModel.linuxConsent.asking.collectAsStateWithLifecycle()
-    consent?.let { LinuxConsentSheet(it.summary.asString(), onAccept = viewModel.linuxConsent::accept, onDismiss = viewModel.linuxConsent::dismiss) }
+    SheetFor(consent) { LinuxConsentSheet(it.summary.asString(), onAccept = viewModel.linuxConsent::accept, onDismiss = viewModel.linuxConsent::dismiss) }
     val toInstall = LinuxPackage.entries.filter { it in viewModel.packages && setup.packages[it] != PackageState.Installed }
     val needsLinux = linux != LinuxStatus.Ready
     val busy = setup.running || linux is LinuxStatus.Installing
@@ -283,7 +285,7 @@ internal fun ColumnScope.ConnectorsStep(state: OnboardingUiState, viewModel: Onb
             )
         }
     }
-    state.integrations.firstOrNull { it.first.id == keyFor }?.let { (integration, hasKey) ->
+    SheetFor(state.integrations.firstOrNull { it.first.id == keyFor }) { (integration, hasKey) ->
         // Telegram needs its chat found after you message the bot, so it gets the same sheet as in Settings.
         if (integration.id == Integrations.telegram.id) {
             TelegramSheet(integration, hasKey, viewModel.telegram, onDismiss = { keyFor = null })
@@ -377,7 +379,7 @@ private fun IntegrationKeySheet(integration: Integration, hasKey: Boolean, onSav
         }
         error?.let { Text(it.asString(), color = Locus.colors.onCriticalContainer, style = LocusType.supporting) }
     }
-    if (confirmRemove) {
+    SheetWhen(confirmRemove) {
         val name = integration.displayName(res)
         ConfirmSheet(
             title = stringResource(R.string.onboarding_connectors_key_remove_title, name),

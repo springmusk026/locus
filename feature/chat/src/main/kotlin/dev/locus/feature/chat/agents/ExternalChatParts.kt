@@ -27,6 +27,7 @@ import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SuggestionRow
@@ -153,7 +154,23 @@ internal fun DeleteSheet(agentName: String, onDelete: () -> Unit, onDismiss: () 
 /** The agent's option, mode, usage, brief and earlier-sessions sheets; [sheet] names the open one of the first three. */
 @Composable
 internal fun AgentSheets(header: ExternalChatHeader, state: ExternalChatState, actions: ExternalChatActions, sessions: SessionsUi?, sheet: String?, plan: UsagePlan, brief: AgentBrief?, close: () -> Unit) {
-    val option = sheet?.removePrefix(OPTION_SHEET)?.takeIf { sheet.startsWith(OPTION_SHEET) }?.let { id -> state.options.firstOrNull { it.id == id } }
+    SheetFor(sheet?.let { OpenAgentSheet(it, state, plan, brief) }) { AgentSheet(it, header, actions, close) }
+    SheetFor(sessions?.let { it to (state.agent?.deleteSession == true) }) { (sessions, canDelete) ->
+        SessionsSheet(
+            header.spec.name, sessions,
+            onOpen = actions.sessions.onOpen, onMore = actions.sessions.onMore, onRetry = actions.sessions.onRetry, onDismiss = actions.sessions.onHide,
+            onDelete = actions.sessions.onDelete.takeIf { canDelete },
+        )
+    }
+}
+
+/** The open [sheet] with what it shows, which it keeps while it slides away. */
+private data class OpenAgentSheet(val sheet: String, val state: ExternalChatState, val plan: UsagePlan, val brief: AgentBrief?)
+
+@Composable
+private fun AgentSheet(open: OpenAgentSheet, header: ExternalChatHeader, actions: ExternalChatActions, close: () -> Unit) {
+    val (sheet, state, plan) = open
+    val option = sheet.removePrefix(OPTION_SHEET).takeIf { sheet.startsWith(OPTION_SHEET) }?.let { id -> state.options.firstOrNull { it.id == id } }
     val usage = state.transcript.usage
     val modes = state.modePicker
     when {
@@ -167,16 +184,9 @@ internal fun AgentSheets(header: ExternalChatHeader, state: ExternalChatState, a
             noSplit = sheet == CONTEXT_SHEET,
             limits = header.usageTarget,
         )
-        sheet == BRIEF_SHEET -> AgentBriefSheet(header.spec.name, brief, state.briefRefused, actions.brief, onDismiss = close)
+        sheet == BRIEF_SHEET -> AgentBriefSheet(header.spec.name, open.brief, state.briefRefused, actions.brief, onDismiss = close)
         sheet == CONTEXT_SHEET -> NoUsageSheet(header.spec.name, onDismiss = close)
         sheet == MODE_SHEET && modes != null -> ExternalModeSheet(modes, onPick = { close(); actions.onMode(it) }, onDismiss = close)
-    }
-    if (sessions != null) {
-        SessionsSheet(
-            header.spec.name, sessions,
-            onOpen = actions.sessions.onOpen, onMore = actions.sessions.onMore, onRetry = actions.sessions.onRetry, onDismiss = actions.sessions.onHide,
-            onDelete = actions.sessions.onDelete.takeIf { state.agent?.deleteSession == true },
-        )
     }
 }
 

@@ -33,6 +33,7 @@ import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.SupportingText
@@ -156,7 +157,7 @@ internal fun FolderSheet(
 ) {
     val folder = row.folder
     var confirming by remember { mutableStateOf(false) }
-    if (confirming) {
+    SheetWhen(confirming) {
         ConfirmSheet(
             title = stringResource(R.string.workspace_folder_disconnect_title, folder.name),
             message = stringResource(R.string.workspace_folder_disconnect_message),

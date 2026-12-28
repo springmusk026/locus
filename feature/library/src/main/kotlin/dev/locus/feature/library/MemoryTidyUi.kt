@@ -33,6 +33,7 @@ import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.RowCheckbox
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.checkChoice
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
@@ -205,8 +206,8 @@ internal fun MemoryTidyEntry(viewModel: MemoryTidyViewModel = hiltViewModel()) {
 internal fun MemoryTidyResults(viewModel: MemoryTidyViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val applied by viewModel.applied.collectAsStateWithLifecycle()
-    if (state != TidyUiState.Closed) {
-        MemoryTidySheet(state, onToggle = viewModel::toggle, onApply = viewModel::apply, onRetry = viewModel::start, onDismiss = viewModel::cancel)
+    SheetFor(state.takeIf { it != TidyUiState.Closed }) { shown ->
+        MemoryTidySheet(shown, onToggle = viewModel::toggle, onApply = viewModel::apply, onRetry = viewModel::start, onDismiss = viewModel::cancel)
     }
     val feedback = Locus.feedback
     val done = applied?.let { appliedMessage(it) }

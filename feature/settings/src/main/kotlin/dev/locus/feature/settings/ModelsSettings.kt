@@ -1,5 +1,8 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetPages
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.model.asciiDigits
 import android.content.res.Resources
 import dev.locus.core.ui.descriptionText
@@ -292,82 +295,87 @@ internal fun ModelsSettings(
         }
     }
 
-    when (val e = editing) {
-        null -> Unit
-        Editing.PickPreset -> PresetPicker(
-            onPick = { preset ->
-                editing = Editing.Provider(
-                    ProviderConfig(UUID.randomUUID().toString(), preset.name, preset.format, preset.baseUrl, preset.model, requiresKey = preset.requiresKey),
-                    isNew = true,
-                    hasKey = false,
-                    isDefault = state.providers.isEmpty(),
-                )
-            },
-            onDismiss = { editing = null },
-            chatGptPlan = chatGpt.planOffered,
-        )
-        Editing.AddFallback -> FallbackPicker(
-            providers = state.providers.map { it.config }.filter { it.format != ApiFormat.ON_DEVICE },
-            onListModels = onListModels,
-            onAdd = { ref ->
-                onSetFallbacks(FallbackChain.add(state.fallbackModels, ref))
-                editing = null
-            },
+    val draft = (editing as? Editing.Draft)?.let { e -> state.providerDrafts.firstOrNull { it.draft.id == e.id } }
+    // Approved or discarded elsewhere (or dropped by the seal) while open: nothing left to review.
+    if (editing is Editing.Draft && draft == null) LaunchedEffect(editing) { editing = null }
+    SheetFor(draft) { row ->
+        ProviderDraftSheet(
+            row = row,
+            onTest = onListModels,
+            onApprove = { approval, done -> onApproveDraft(approval) { problem -> if (problem == null) editing = null else done(problem) } },
+            onDiscard = { onDiscardDraft(row.draft.id); editing = null },
             onDismiss = { editing = null },
         )
-        is Editing.Draft -> {
-            val row = state.providerDrafts.firstOrNull { it.draft.id == e.id }
-            // Approved or discarded elsewhere (or dropped by the seal) while open: nothing left to review.
-            if (row == null) LaunchedEffect(e.id) { editing = null } else ProviderDraftSheet(
-                row = row,
-                onTest = onListModels,
-                onApprove = { approval, done -> onApproveDraft(approval) { problem -> if (problem == null) editing = null else done(problem) } },
-                onDiscard = { onDiscardDraft(row.draft.id); editing = null },
+    }
+    // A picked preset turns into its provider's form in the same sheet.
+    SheetPages(editing?.takeIf { it !is Editing.Draft }?.let { OpenEditor(it, state, connectionTests) }, page = { it.editing.javaClass.name }) { (e, state, connectionTests) ->
+        when (e) {
+            Editing.PickPreset -> PresetPicker(
+                onPick = { preset ->
+                    editing = Editing.Provider(
+                        ProviderConfig(UUID.randomUUID().toString(), preset.name, preset.format, preset.baseUrl, preset.model, requiresKey = preset.requiresKey),
+                        isNew = true,
+                        hasKey = false,
+                        isDefault = state.providers.isEmpty(),
+                    )
+                },
+                onDismiss = { editing = null },
+                chatGptPlan = chatGpt.planOffered,
+            )
+            Editing.AddFallback -> FallbackPicker(
+                providers = state.providers.map { it.config }.filter { it.format != ApiFormat.ON_DEVICE },
+                onListModels = onListModels,
+                onAdd = { ref ->
+                    onSetFallbacks(FallbackChain.add(state.fallbackModels, ref))
+                    editing = null
+                },
                 onDismiss = { editing = null },
             )
+            // Reviewed in a sheet of its own, above.
+            is Editing.Draft -> Unit
+            is Editing.Provider -> ProviderEditor(
+                editing = e,
+                // Read live, so Keep High or the move (here or on the page) hides the offer at once.
+                effortOffer = state.providers.firstOrNull { it.config.id == e.config.id }?.takeIf { it.offersModelDefault }?.modelEffort,
+                onUseModelEffort = { onUseModelEffort(e.config.id) },
+                onKeepEffort = { onKeepEffort(e.config.id) },
+                chatGptSignedIn = e.config.id in state.chatGptAccounts,
+                chatGptEmail = state.chatGptAccounts[e.config.id],
+                chatGpt = chatGpt,
+                onDeviceModels = state.onDeviceModels,
+                ggufModels = state.ggufModels,
+                pausedBytes = state.pausedBytes,
+                ramWarnings = state.onDeviceModels.associate { (m, _) -> m.id to state.ramWarning(LocalResources.current, m) },
+                onModelAction = onModelAction,
+                onListModels = onListModels,
+                pickerModels = pickerModels,
+                pickerActions = pickerActions,
+                networkDefaults = state.network,
+                networkSecrets = state.networkSecrets,
+                connectionTest = ConnectionTestUi(connectionTests.of(e.config.id), connectionTests.offline) { connectionTestActions.run(e.config.id) },
+                onSave = { config, key, network, backupKeys, done ->
+                    // A test result was for the settings and key before this save.
+                    connectionTestActions.clear(config.id)
+                    // Open until it's saved, so nothing typed is lost when it can't be.
+                    onSaveProvider(config, key, network, backupKeys) { problem -> if (problem == null) editing = null else done(problem) }
+                },
+                onDelete = {
+                    connectionTestActions.clear(e.config.id)
+                    onDeleteProvider(e.config.id)
+                    editing = null
+                },
+                onMakeDefault = {
+                    onSetDefault(e.config.id)
+                    editing = null
+                },
+                isLast = state.providers.none { it.config.id != e.config.id },
+                onDismiss = {
+                    // A ChatGPT sign-in for a provider that was never saved would be left behind otherwise.
+                    if (e.isNew && e.config.signsIn) chatGpt.discard(e.config.id)
+                    editing = null
+                },
+            )
         }
-        is Editing.Provider -> ProviderEditor(
-            editing = e,
-            // Read live, so Keep High or the move (here or on the page) hides the offer at once.
-            effortOffer = state.providers.firstOrNull { it.config.id == e.config.id }?.takeIf { it.offersModelDefault }?.modelEffort,
-            onUseModelEffort = { onUseModelEffort(e.config.id) },
-            onKeepEffort = { onKeepEffort(e.config.id) },
-            chatGptSignedIn = e.config.id in state.chatGptAccounts,
-            chatGptEmail = state.chatGptAccounts[e.config.id],
-            chatGpt = chatGpt,
-            onDeviceModels = state.onDeviceModels,
-            ggufModels = state.ggufModels,
-            pausedBytes = state.pausedBytes,
-            ramWarnings = state.onDeviceModels.associate { (m, _) -> m.id to state.ramWarning(LocalResources.current, m) },
-            onModelAction = onModelAction,
-            onListModels = onListModels,
-            pickerModels = pickerModels,
-            pickerActions = pickerActions,
-            networkDefaults = state.network,
-            networkSecrets = state.networkSecrets,
-            connectionTest = ConnectionTestUi(connectionTests.of(e.config.id), connectionTests.offline) { connectionTestActions.run(e.config.id) },
-            onSave = { config, key, network, backupKeys, done ->
-                // A test result was for the settings and key before this save.
-                connectionTestActions.clear(config.id)
-                // Open until it's saved, so nothing typed is lost when it can't be.
-                onSaveProvider(config, key, network, backupKeys) { problem -> if (problem == null) editing = null else done(problem) }
-            },
-            onDelete = {
-                connectionTestActions.clear(e.config.id)
-                onDeleteProvider(e.config.id)
-                editing = null
-            },
-            onMakeDefault = {
-                onSetDefault(e.config.id)
-                editing = null
-            },
-            isLast = state.providers.none { it.config.id != e.config.id },
-            onDismiss = {
-                // A ChatGPT sign-in for a provider that was never saved would be left behind otherwise.
-                if (e.isNew && e.config.signsIn) chatGpt.discard(e.config.id)
-                editing = null
-            },
-        )
     }
 }
 
@@ -757,7 +765,7 @@ private fun ProviderEditor(
         }
     }
 
-    if (editingNetwork) {
+    SheetWhen(editingNetwork) {
         ProviderNetworkSheet(
             providerId = initial.id,
             providerName = name.ifBlank { initial.name },
@@ -769,7 +777,7 @@ private fun ProviderEditor(
         )
     }
 
-    if (editingFields) {
+    SheetWhen(editingFields) {
         ProviderFieldsSheet(
             providerId = initial.id,
             providerName = name.ifBlank { initial.name },
@@ -780,7 +788,7 @@ private fun ProviderEditor(
         )
     }
 
-    if (browsing) {
+    SheetWhen(browsing) {
         dev.locus.core.ui.ModelBrowserSheet(
             provider = dev.locus.core.ui.BrowserProvider(initial.id, initial.name, initial.baseUrl, initial.format, initial.model, initial.contextWindow),
             list = pickerModels.lists[initial.id],
@@ -792,7 +800,7 @@ private fun ProviderEditor(
         )
     }
 
-    if (confirmDelete) {
+    SheetWhen(confirmDelete) {
         ConfirmSheet(
             title = stringResource(R.string.settings_models_remove_title, initial.name),
             message = stringResource(removeProviderMessage(signsIn, hasKey = editing.hasKey, last = isLast)),
@@ -1036,7 +1044,7 @@ private fun OnDeviceModelStatus(
     // Below the model's memory minimum: warn and ask before a multi-gigabyte download, but allow it.
     var confirmDownload by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    if (confirmDownload) {
+    SheetWhen(confirmDownload) {
         ConfirmSheet(
             title = stringResource(R.string.settings_models_download_anyway_title, m.name),
             message = ramWarning,
@@ -1066,7 +1074,7 @@ private fun OnDeviceModelStatus(
             TextButton(onClick = download) { Text(stringResource(R.string.settings_models_retry)) }
         }
     }
-    if (confirmDelete) {
+    SheetWhen(confirmDelete) {
         ConfirmSheet(
             title = stringResource(R.string.settings_models_delete_title, m.name),
             message = stringResource(R.string.settings_models_delete_message, gb(m.sizeBytes)),

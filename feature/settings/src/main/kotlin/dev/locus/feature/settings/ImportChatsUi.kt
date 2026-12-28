@@ -33,6 +33,7 @@ import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Segmented
+import dev.locus.core.designsystem.SheetPages
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
@@ -125,38 +126,40 @@ internal fun ImportChatsSheet(
     onClose: () -> Unit,
     onChooseAnother: () -> Unit,
 ) {
-    when (step) {
-        ImportStep.Idle -> Unit
-        is ImportStep.Reading -> LocusSheet(
-            title = stringResource(R.string.settings_import_reading_title),
-            subtitle = stringResource(R.string.settings_import_reading_subtitle),
-            onDismiss = onCancel,
-        ) {
-            ProgressBlock(
-                fraction = step.progress.totalBytes?.let { meterFraction(step.progress.bytes, it) },
-                text = pluralStringResource(R.plurals.settings_import_reading_found, step.progress.chats, count(step.progress.chats)),
-                onCancel = onCancel,
-            )
-        }
-        is ImportStep.Failed -> LocusSheet(
-            title = stringResource(problemTitle(step.problem)),
-            onDismiss = onClose,
-            action = stringResource(R.string.settings_import_choose_another),
-            onAction = onChooseAnother,
-        ) {
-            Banner(text = stringResource(problemText(step.problem)), tone = Tone.Critical)
-        }
-        is ImportStep.Preview -> PreviewSheet(step, onChoose, onImport, onClose)
-        is ImportStep.Importing -> LocusSheet(
-            title = stringResource(R.string.settings_import_importing_title),
-            subtitle = stringResource(R.string.settings_import_importing_subtitle),
-            onDismiss = onCancel,
-        ) {
-            ProgressBlock(
-                fraction = meterFraction(step.progress.chats.toLong(), step.total.toLong()),
-                text = stringResource(R.string.settings_import_importing_amount, count(step.progress.chats), count(step.total)),
-                onCancel = onCancel,
-            )
+    SheetPages(step.takeIf { it != ImportStep.Idle }) { step ->
+        when (step) {
+            ImportStep.Idle -> Unit
+            is ImportStep.Reading -> LocusSheet(
+                title = stringResource(R.string.settings_import_reading_title),
+                subtitle = stringResource(R.string.settings_import_reading_subtitle),
+                onDismiss = onCancel,
+            ) {
+                ProgressBlock(
+                    fraction = step.progress.totalBytes?.let { meterFraction(step.progress.bytes, it) },
+                    text = pluralStringResource(R.plurals.settings_import_reading_found, step.progress.chats, count(step.progress.chats)),
+                    onCancel = onCancel,
+                )
+            }
+            is ImportStep.Failed -> LocusSheet(
+                title = stringResource(problemTitle(step.problem)),
+                onDismiss = onClose,
+                action = stringResource(R.string.settings_import_choose_another),
+                onAction = onChooseAnother,
+            ) {
+                Banner(text = stringResource(problemText(step.problem)), tone = Tone.Critical)
+            }
+            is ImportStep.Preview -> PreviewSheet(step, onChoose, onImport, onClose)
+            is ImportStep.Importing -> LocusSheet(
+                title = stringResource(R.string.settings_import_importing_title),
+                subtitle = stringResource(R.string.settings_import_importing_subtitle),
+                onDismiss = onCancel,
+            ) {
+                ProgressBlock(
+                    fraction = meterFraction(step.progress.chats.toLong(), step.total.toLong()),
+                    text = stringResource(R.string.settings_import_importing_amount, count(step.progress.chats), count(step.total)),
+                    onCancel = onCancel,
+                )
+            }
         }
     }
 }

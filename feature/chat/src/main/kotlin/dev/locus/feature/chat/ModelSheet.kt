@@ -28,6 +28,7 @@ import dev.locus.core.designsystem.SearchField
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Segmented
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
@@ -203,7 +204,7 @@ internal fun ModelSheet(
         }
     }
     val shown = details?.split('\u0000', limit = 2)?.takeIf { it.size == 2 }?.let { (p, m) -> detailsRow(state, sections, current, ModelRef(p, m)) }
-    if (shown != null) ModelDetailsSheet(shown, catalogOn = picker.catalogOn, onDismiss = { details = null })
+    SheetFor(shown) { ModelDetailsSheet(it, catalogOn = picker.catalogOn, onDismiss = { details = null }) }
 }
 
 /** The sheet's sections for [query], in the mode it's open in. */

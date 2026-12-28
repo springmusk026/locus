@@ -6,6 +6,8 @@ import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.setContent
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.core.app.ActivityScenario
@@ -73,7 +75,7 @@ class ActivityPagesTest {
     }
 
     /** [gate], when given, holds back every single-chat read until it completes. */
-    private fun viewModel(gate: CompletableDeferred<Unit>? = null): ActivityViewModel {
+    private fun viewModel(gate: CompletableDeferred<Unit>? = null, chat: String? = null): ActivityViewModel {
         val g = TestGraph(scope)
         runBlocking {
             val now = System.currentTimeMillis()
@@ -104,7 +106,7 @@ class ActivityPagesTest {
                 }
             }
         }
-        return main.own(ActivityViewModel(ActivityRepository(audit, g.secrets), g.conversations, g.settingsRepository)).also { it.start(null) }
+        return main.own(ActivityViewModel(ActivityRepository(audit, g.secrets), g.conversations, g.settingsRepository)).also { it.start(chat) }
     }
 
     private fun shows(text: String) = compose.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
@@ -209,5 +211,19 @@ class ActivityPagesTest {
         }
         assertEquals(ActivityPage("c1"), ActivityPage.of(chatViews.last()))
         assertEquals(ActivityPage.Everything, ActivityPage.of(seen.first { !it.loading }))
+    }
+
+    @Test
+    fun `a chat's view opened from the chat says its name once, not Activity first`() {
+        val gate = CompletableDeferred<Unit>()
+        val vm = viewModel(gate, chat = "c1")
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
+            it.setContent { LocusTheme(darkTheme = false) { ActivityRoute(onBack = {}, conversationId = "c1", viewModel = vm) } }
+        }
+        compose.waitForIdle()
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle)).assertDoesNotExist()
+        gate.complete(Unit)
+        compose.waitUntil(10_000) { !vm.uiState.value.loading }
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Invoice parser")).assertExists()
     }
 }
