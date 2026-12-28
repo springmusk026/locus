@@ -191,7 +191,10 @@ class ApprovalCardWholeTest {
         assertTrue(sheet.isShowing)
         compose.mainClock.autoAdvance = false
         scenario!!.onActivity { next() }
-        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+        repeat(3) {
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeByFrame()
+        }
         assertTrue(sheet.isShowing, "still sliding away")
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
