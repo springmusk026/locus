@@ -111,6 +111,16 @@ sealed interface Part {
     data class Reasoning(val content: String, val durationMs: Long = 0) : Part
 
     /**
+     * The pictures an assistant reply came with (docs/design/reply-pictures.md), in order: each a
+     * [ToolExtra.Picture] Locus kept a private copy of, or a [ToolExtra.PictureNotShown] saying why it didn't.
+     * Shown under the reply's text. The pictures themselves are never sent back; the model reads
+     * [dev.locus.core.model.ReplyPictures.NOTE] in their place ([Message.forModel]).
+     */
+    @Serializable
+    @SerialName("reply_pictures")
+    data class ReplyPictures(val pictures: List<ToolExtra>) : Part
+
+    /**
      * On an assistant turn from a model that can change effort mid-chat without changing the cached
      * prefix (docs/design/midchat-config.md): the level the turn was requested at ([effort]) and the
      * top-level value its request carried ([topLevel]), both as the provider spells them, blank for the
@@ -219,11 +229,23 @@ data class Message(
     val attachments: List<Part.Attachment> get() = parts.filterIsInstance<Part.Attachment>()
     val reasoning: Part.Reasoning? get() = parts.filterIsInstance<Part.Reasoning>().firstOrNull()
 
+    /** What came of the pictures in this reply, shown or not; empty for a reply of text alone and for every other message. */
+    val replyPictures: List<ToolExtra> get() = parts.filterIsInstance<Part.ReplyPictures>().flatMap { it.pictures }
+
+    /** Whether an assistant message says or shows anything, or calls a tool: a reply with only a picture isn't empty. */
+    val hasReply: Boolean get() = text.isNotBlank() || toolCalls.isNotEmpty() || replyPictures.isNotEmpty()
+
     /** The text the user typed, without the notes Locus adds for the model ([ModeNote]). */
     val userText: String get() = parts.filterIsInstance<Part.Text>().filterNot { ModeNote.isNote(it.text) || ModeNote.isResult(it.text) }.joinToString("") { it.text }
 
-    /** This message as providers see it: display-only parts removed. */
-    fun forModel(): Message = if (parts.none { it is Part.Reasoning }) this else copy(parts = parts.filterNot { it is Part.Reasoning })
+    /** This message as providers see it: display-only parts removed, and one fixed line where a reply had pictures. */
+    fun forModel(): Message = if (parts.none { it is Part.Reasoning || it is Part.ReplyPictures }) this else copy(parts = parts.mapNotNull(::partForModel))
+
+    private fun partForModel(part: Part): Part? = when (part) {
+        is Part.Reasoning -> null
+        is Part.ReplyPictures -> Part.Text(if (text.isBlank()) ReplyPictures.NOTE else "\n\n" + ReplyPictures.NOTE)
+        else -> part
+    }
 }
 
 /**

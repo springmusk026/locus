@@ -1787,7 +1787,7 @@ private fun UserRow(item: ChatItem.User, state: RowState, messageActions: Messag
 /** A reply with text: its usage, receipt, branches, history menu, Read aloud and "What was sent". */
 @Composable
 private fun AssistantRow(item: ChatItem.Assistant, state: RowState, own: RowOwn, ui: ChatScreenState, actions: TranscriptActions) {
-    if (item.text.isBlank()) return
+    if (item.text.isBlank() && item.pictures.isEmpty()) return
     androidx.compose.runtime.CompositionLocalProvider(
         LocalLinkContext provides state.links.copy(outsideContent = item.outsideContent),
     ) {
@@ -1836,6 +1836,7 @@ private fun AssistantRow(item: ChatItem.Assistant, state: RowState, own: RowOwn,
             ),
             // The pages the turn read or found (docs/design/web-sources.md); their taps go through the reply's link check.
             sources = { SourcesRow(item.sources, rowKey = "sources:${item.key}") },
+            pictures = item.pictures,
         )
     }
 }
@@ -2583,6 +2584,8 @@ internal fun AssistantText(
     historyActions: HistoryA11y? = null,
     /** Under the text, above the actions: the pages the turn used ([SourcesRow]). */
     sources: @Composable () -> Unit = {},
+    /** The reply's pictures, under its text. Without any text, nothing that needs words (Copy, Read aloud, Quote, Share) is offered. */
+    pictures: List<dev.locus.core.model.ToolExtra> = emptyList(),
 ) {
     val reporting = LocalReplyReporting.current?.takeIf { report != null }
     if (reporting != null && report != null && reporting.isHidden(report.replyId)) {
@@ -2605,7 +2608,7 @@ internal fun AssistantText(
     }
     val shareMarkdown = rememberShareReplyMarkdown(text)
     // Quote reply where this chat quotes (not an imported archive, not while the composer is away).
-    val quoter = LocalQuoteHandler.current
+    val quoter = LocalQuoteHandler.current?.takeIf { text.isNotBlank() }
     val a11yActions = replyCustomActions(
         ReplyA11y(
             text = text,
@@ -2654,14 +2657,15 @@ internal fun AssistantText(
     }
     Column {
         if (model != null) AnswerModelLabel(model, readOnly = compare?.second == true)
-        AssistantMarkdown(text, quotable = true)
+        if (text.isNotBlank()) AssistantMarkdown(text, quotable = true)
+        ReplyPicturesView(pictures, chatId = reporting?.conversationId)
         if (compare != null && !archive) KeepAnswerRow(compare, enabled = branchEnabled, onKeep = onKeep)
         fallbackNote?.let {
             SupportingText(it.asString(), Modifier.padding(top = Spacing.xs), style = LocusType.mono, maxLines = 4)
         }
         sources()
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CompactIconButton(
+            if (text.isNotBlank()) CompactIconButton(
                 if (copied.shown) LocusIcons.Check else LocusIcons.Copy,
                 stringResource(if (copied.shown) R.string.chat_screen_copied else R.string.chat_screen_copy_reply),
                 onClick = copyReply,
@@ -2677,12 +2681,14 @@ internal fun AssistantText(
                 CompactIconButton(LocusIcons.More, stringResource(R.string.chat_screen_more_reply), onClick = { menu = true }, modifier = action.semantics { customActions = a11yActions }, tint = tint)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     quoter?.let { q -> QuoteReplyMenuItem { menu = false; q.quoteReply(text) } }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(if (reading) R.string.chat_screen_stop_reading else R.string.chat_screen_read_aloud)) },
-                        leadingIcon = { Icon(if (reading) LocusIcons.Stop else LocusIcons.Speaker, null) },
-                        onClick = { menu = false; onReadAloud() },
-                    )
-                    ShareReplyMenuItems(text, shareMarkdown, close = { menu = false }, onImage = { shareImage = true })
+                    if (text.isNotBlank()) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(if (reading) R.string.chat_screen_stop_reading else R.string.chat_screen_read_aloud)) },
+                            leadingIcon = { Icon(if (reading) LocusIcons.Stop else LocusIcons.Speaker, null) },
+                            onClick = { menu = false; onReadAloud() },
+                        )
+                    }
+                    if (text.isNotBlank()) ShareReplyMenuItems(text, shareMarkdown, close = { menu = false }, onImage = { shareImage = true })
                     if (!archive) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.chat_screen_fork)) }, leadingIcon = { Icon(LocusIcons.Branch, null) }, onClick = { menu = false; onFork() })
                         historyMenu { menu = false }

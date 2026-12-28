@@ -125,7 +125,7 @@ internal fun voiceView(state: ChatUiState, words: VoiceWords = VoiceWords()): Vo
         },
         questionId = question?.key,
         replyKey = reply?.key,
-        replyText = reply?.text,
+        replyText = reply?.let { r -> r.text.ifBlank { if (dev.locus.core.model.ReplyPictures.anyShown(r.pictures)) words.pictureReply else words.pictureNotShown } },
         activeTool = state.run.activeTool,
         error = state.run.error,
         clockAsked = state.items.lastOrNull { it is ChatItem.ToolCall && it.askedClock }?.key,

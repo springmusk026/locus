@@ -354,6 +354,8 @@ class SubagentsTest {
             messages += message
         }
         override suspend fun record(entry: AuditEntry) = Unit
+        override suspend fun keepPicture(conversationId: String, base64: String, n: Int) =
+            dev.locus.core.model.ToolExtra.Picture(Part.Attachment("image-$n.png", "image/png", "/kept/$base64.png", "image-$n.png", 3))
     }
 
     private inner class Backend(
@@ -513,6 +515,21 @@ class SubagentsTest {
         assertEquals(SubagentStatus.COMPLETED, engine.states.value.values.single().status)
         assertEquals(SubagentStatus.COMPLETED, backend.finished.single().first.status)
         assertTrue(backend.late.isEmpty())
+    }
+
+    @Test
+    fun `a helper that answered with a picture alone says so, and whether there is one to see`() = runTest {
+        class Draws(val data: String?) : ChatModel {
+            override val format = ApiFormat.OPENAI_CHAT
+            override fun stream(request: ChatRequest): Flow<ChatEvent> = flow {
+                emit(ChatEvent.Picture(data))
+                emit(ChatEvent.Completed(AssistantTurn("", emptyList(), StopReason.END_TURN, format, null)))
+            }
+        }
+        val kept = engine(work(), Backend({ Draws("cat") })).spawn(ctx, "researcher", task).content
+        assertTrue("The user can see it in the helper's steps" in kept, kept)
+        val refused = engine(work(), Backend({ Draws(null) })).spawn(ctx, "researcher", task).content
+        assertTrue("Locus couldn't show the picture to anyone" in refused, refused)
     }
 
     /** Can't connect until [network] is back. */

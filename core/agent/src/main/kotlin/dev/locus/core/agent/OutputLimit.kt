@@ -7,7 +7,7 @@ package dev.locus.core.agent
  * its server-side tool loop reached its iteration limit. Neither is the task's answer.
  *
  * - A cut-off answer is kept, and Locus asks the model to go on from where it stopped ([NOTE]), up to [CONTINUES]
- *   times in a row.
+ *   times in a row. Not one of pictures alone ([pictureOnly]).
  * - A paused turn is sent back as it is, with no message after it, as Anthropic's docs say to continue one, up to
  *   [PAUSE_ROUNDS] times in a row.
  *
@@ -24,6 +24,13 @@ object OutputLimit {
     fun unfinished(turn: dev.locus.core.llm.AssistantTurn): Boolean =
         turn.stopReason == dev.locus.core.llm.StopReason.PAUSE_TURN ||
             (turn.stopReason == dev.locus.core.llm.StopReason.MAX_TOKENS && turn.format != dev.locus.core.model.ApiFormat.ON_DEVICE)
+
+    /**
+     * Whether a cut-off reply was [pictures] and no words: there is no sentence to go on with, and "continue" would draw,
+     * and be paid for, again (docs/design/reply-pictures.md). The run ends with [Outcome.CutOff].
+     */
+    fun pictureOnly(turn: dev.locus.core.llm.AssistantTurn, pictures: dev.locus.core.model.Part.ReplyPictures?): Boolean =
+        pictures != null && turn.text.isBlank() && turn.stopReason == dev.locus.core.llm.StopReason.MAX_TOKENS
 
     /** Automatic "go on" requests after an answer cut off by the output limit, in a row. */
     const val CONTINUES = 2

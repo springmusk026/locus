@@ -76,9 +76,11 @@ internal object ChatExport {
                     speaker = null
                     paragraph("_" + words.summarised + "_")
                 }
-                is ChatItem.Assistant -> if (item.text.isNotBlank()) {
-                    speak(words.locus)
-                    paragraph(item.text)
+                is ChatItem.Assistant -> {
+                    val pictures = item.pictures.shownPictures()
+                    if (item.text.isNotBlank() || pictures.isNotEmpty()) speak(words.locus)
+                    if (item.text.isNotBlank()) paragraph(item.text)
+                    if (pictures.isNotEmpty()) paragraph(words.attached.format(pictures.joinToString(", ") { code(it.name) }))
                 }
                 is ChatItem.ToolCall -> {
                     speak(words.locus)
@@ -136,7 +138,7 @@ internal object ChatExport {
     /** Whether a model wrote any of what the export of [items] says: a reply, a plan or narration between steps. */
     fun hasAiText(items: List<ChatItem>): Boolean = items.any { item ->
         when (item) {
-            is ChatItem.Assistant -> item.text.isNotBlank()
+            is ChatItem.Assistant -> item.text.isNotBlank() || item.pictures.shownPictures().isNotEmpty()
             is ChatItem.Note -> item.byModel
             is ChatItem.Plan -> true
             else -> false

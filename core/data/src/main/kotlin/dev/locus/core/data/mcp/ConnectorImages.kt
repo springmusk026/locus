@@ -74,10 +74,9 @@ class ConnectorImages(
             val folder = safe(chatId)?.let { File(root, it) } ?: return@withContext null
             val store = ToolImageStore { folder }
             val target = store.fileFor(image)
-            val used = folder.listFiles().orEmpty().sumOf { it.length() }
             when {
                 target.isFile && target.length() == image.bytes.size.toLong() -> target
-                used + image.bytes.size > maxChatBytes -> null
+                noRoom(folder, image) -> null
                 else -> try {
                     store.save(image)
                 } catch (_: IOException) {
@@ -88,6 +87,13 @@ class ConnectorImages(
             }
         }
     }
+
+    /** Whether [image] wasn't saved because the pictures of chat [chatId] would go over [maxChatBytes]. */
+    suspend fun full(chatId: String, image: PreparedImage): Boolean = lock.withLock {
+        withContext(Dispatchers.IO) { safe(chatId)?.let { noRoom(File(root, it), image) } == true }
+    }
+
+    private fun noRoom(folder: File, image: PreparedImage) = folder.listFiles().orEmpty().sumOf { it.length() } + image.bytes.size > maxChatBytes
 
     /** [sweep] in the background, after chats were deleted ([dev.locus.core.data.repository.ConversationRepository.forgetDeleted]). */
     fun sweepSoon() {
