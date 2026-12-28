@@ -32,6 +32,10 @@ internal object ReplyPictureData {
     fun withoutGemini(parts: List<JsonObject>): List<JsonObject> =
         if (parts.none(::gemini)) parts else parts.mapNotNull { p -> if (!gemini(p)) p else if (thought(p)) null else buildJsonObject { put("text", ReplyPictures.NOTE) } }
 
+    /** The same for a turn as it was stored: one from before pictures were shown still holds theirs, to be sent and paid for every time. */
+    fun withoutStoredGemini(parts: JsonArray): JsonArray = if (parts.none { it is JsonObject && gemini(it) }) parts
+    else JsonArray(parts.flatMap { if (it is JsonObject) withoutGemini(listOf(it)) else listOf(it) })
+
     /**
      * The pictures of a Chat Completions delta: `images[].image_url.url`, as OpenRouter
      * (https://openrouter.ai/openapi.json, `ChatAssistantImages`) and Vercel's AI Gateway

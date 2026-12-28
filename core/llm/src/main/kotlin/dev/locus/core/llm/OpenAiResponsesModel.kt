@@ -185,7 +185,8 @@ class OpenAiResponsesModel(
                     // Stopped short with nothing to show or run (all its output went on reasoning, say): a turn
                     // that says nothing would end the task as if it were done, so it fails with the reason.
                     incomplete?.let { event ->
-                        if (turn.text.isBlank() && turn.toolCalls.isEmpty() && !pictures.any && turn.stopReason != StopReason.REFUSAL) {
+                        val saysNothing = turn.text.isBlank() && turn.toolCalls.isEmpty() && !pictures.any
+                        if (saysNothing && turn.stopReason != StopReason.REFUSAL) {
                             throw incompleteFailure(incompleteReason(response), event, requestId, responseId)
                         }
                     }

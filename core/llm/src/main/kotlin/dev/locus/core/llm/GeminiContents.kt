@@ -56,14 +56,9 @@ internal object GeminiContents {
      * refused); every other part, and a first call that has one, goes back as it is.
      */
     private fun rawParts(message: Message): List<JsonElement>? {
-        val raw = message.rawPayload?.takeIf { message.format == ApiFormat.GEMINI } ?: return null
-        val parts = parsed(raw)?.get(GeminiWire.RAW_PARTS) as? JsonArray ?: return null
-        return signFirstCall(withoutPictures(parts))
+        val raw = message.rawPayload?.takeIf { message.format == ApiFormat.GEMINI }?.let(::parsed)
+        return (raw?.get(GeminiWire.RAW_PARTS) as? JsonArray)?.let { signFirstCall(ReplyPictureData.withoutStoredGemini(it)) }
     }
-
-    /** A turn stored before pictures were shown still holds theirs; it would be sent, and paid for, every time. */
-    private fun withoutPictures(parts: JsonArray): JsonArray = if (parts.none { it is JsonObject && ReplyPictureData.gemini(it) }) parts
-    else JsonArray(parts.flatMap { if (it is JsonObject) ReplyPictureData.withoutGemini(listOf(it)) else listOf(it) })
 
     private fun signFirstCall(parts: JsonArray): List<JsonElement> {
         val first = parts.indexOfFirst { (it as? JsonObject)?.get("functionCall") != null }
