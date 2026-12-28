@@ -842,6 +842,7 @@
     <string name="designsystem_approval_row_text">文本</string>
     <string name="designsystem_approval_row_value_no_title">（无标题）</string>
     <string name="designsystem_approval_row_value_cleared">（已清空）</string>
+    <string name="designsystem_approval_row_value_not_shown">此处不显示，可能是机密内容。可在“详情”中查看。</string>
     <string name="designsystem_approval_row_value_event">%1$s · %2$s</string>
     <string name="designsystem_approval_row_value_every_occurrence">每一次重复（%1$s）</string>
     <string name="designsystem_approval_row_value_every_occurrence_goes">%1$s：所有重复都会删除</string>

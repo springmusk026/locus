@@ -34,7 +34,7 @@ Code: `ApprovalParts.kt`, `ApprovalSays.kt` (core/ui), `approvalWords` (core/des
 
 - **The bold line is the action**: "Send this email?", "Run this command?", "Run this command on pi?", "Tap “Reserve” on booking.example". A line longer than 120 characters or of several paragraphs stands under "Allow this?" as text, whole.
 - **Each reason is a line of its own**, in caution, under what is asked: why it asks (outside content, must confirm, a skill's limits), the reviewer's note, then the warnings about hidden characters. They are never joined to the action or to each other.
-- **Nothing is left for Details to reveal.** A tool with no field list of its own (`Tool.preview`) gets a row for each value its line leaves out: a request's body, a connector's arguments (`cardPreview`).
+- **Nothing is left for Details to reveal.** A tool with no field list of its own (`Tool.preview`) gets a row for each value its line leaves out: a request's body, a connector's arguments (`cardPreview`). A value that may be a secret (an environment variable's, `Tool.unprintedArguments`) isn't printed: its row says so and points to Details.
 - **Nothing is cut.** No part has a line limit or "…": the command, a message, a note and each field's value wrap, and the dock and the sheets scroll. Only a text over 20,000 characters stops there, and says how many more characters Details has.
 - The card is brought into view at its start (`bringStartIntoView`), so reading begins with the action, not the buttons.
 

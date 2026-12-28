@@ -199,6 +199,9 @@ interface Tool {
      */
     suspend fun approvalText(args: JsonObject): ApprovalLineText? = describeText(args)
 
+    /** Arguments that may be a secret (a variable's value): the card names them and points to Details instead of printing them. */
+    val unprintedArguments: Set<String> get() = emptySet()
+
     /**
      * A reason this particular call must be confirmed even when the tool is set to Allow (for
      * example a browser click on "Pay now"). Null means the normal policy applies. Deny still wins.

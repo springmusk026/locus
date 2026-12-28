@@ -108,6 +108,21 @@ class ApprovalSurfacesTest {
     }
 
     @Test
+    fun `a value that may be a secret is named, not printed`() = runTest {
+        val tool = object : Tool by Post() {
+            override val unprintedArguments = setOf("value")
+        }
+        val args = Json.parseToJsonElement("""{"url":"https://x.dev/a","key":"API_KEY","value":"sk-4711"}""") as JsonObject
+        val rows = tool.cardPreview(args)!!.rows
+        assertEquals(listOf("value", "key"), rows.map { it.label })
+        assertFalse(rows.any { "4711" in it.value })
+        // Nor among so many values that they are shown as one text; and a surface that can't say it has no Allow.
+        val many = JsonObject(args + (1..41).associate { "n$it" to JsonPrimitive("value $it") })
+        assertFalse(tool.cardPreview(many)!!.rows.any { "4711" in it.value })
+        assertFalse(request("POST https://x.dev/a API_KEY", args.toString()).answerableOutside)
+    }
+
+    @Test
     fun `the command of a call is read from its arguments`() {
         assertEquals("ls", approvalCommand("""{"command":"ls"}"""))
         assertNull(approvalCommand(Json.encodeToString(JsonObject.serializer(), JsonObject(emptyMap()))))

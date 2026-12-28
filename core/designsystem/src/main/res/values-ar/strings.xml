@@ -918,6 +918,7 @@
     <string name="designsystem_approval_row_text">النص</string>
     <string name="designsystem_approval_row_value_no_title">(بلا عنوان)</string>
     <string name="designsystem_approval_row_value_cleared">(تم المحو)</string>
+    <string name="designsystem_approval_row_value_not_shown">لا يظهر هنا لأنه قد يكون قيمة سرية. تجده في التفاصيل.</string>
     <string name="designsystem_approval_row_value_event">%1$s · %2$s</string>
     <string name="designsystem_approval_row_value_every_occurrence">كل مرات التكرار (%1$s)</string>
     <string name="designsystem_approval_row_value_every_occurrence_goes">%1$s: تُحذف كل مرات التكرار</string>
