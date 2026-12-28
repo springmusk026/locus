@@ -35,6 +35,8 @@
     <string name="tasks_row_action_running">Em execução</string>
     <string name="tasks_row_action_run_now">Executar agora</string>
     <string name="tasks_row_action_edit">Editar</string>
+    <string name="tasks_row_action_duplicate">Duplicar</string>
+    <string name="tasks_copy_title">%1$s (cópia)</string>
     <string name="tasks_row_action_delete">Excluir</string>
     <string name="tasks_sheet_title_edit">Editar “%1$s”</string>
     <string name="tasks_sheet_title_new">Nova tarefa</string>
@@ -111,6 +113,7 @@
     <string name="tasks_trigger_ntfy_token_optional">Token de acesso (opcional)</string>
     <string name="tasks_trigger_ntfy_token_keep">Deixe vazio para mantê-lo</string>
     <string name="tasks_trigger_ntfy_token_help">Fica no cofre criptografado do Locus e só é enviado a este servidor.</string>
+    <string name="tasks_trigger_ntfy_token_not_copied">O token da outra tarefa não é copiado. Digite um se este tópico precisar.</string>
     <string name="tasks_trigger_ntfy_token_remove">Remover o token salvo</string>
     <string name="tasks_trigger_ntfy_priority">Prioridade mínima</string>
     <string name="tasks_trigger_ntfy_priority_any">Qualquer</string>
@@ -418,6 +421,7 @@
     <string name="tasks_delivery_error_channel_removed">O canal foi removido de Configurações → Integrações.</string>
     <string name="tasks_delivery_error_send_failed">O Locus não conseguiu ler as configurações do canal.</string>
     <string name="tasks_sheet_from_message">Da sua mensagem em um chat. Escolha com que frequência e quando ela roda e toque em Criar.</string>
+    <string name="tasks_sheet_copied">Uma cópia de outra tarefa, sem o histórico. A outra tarefa continua como está.</string>
     <string name="tasks_sheet_from_agent_title">Preparada pelo agente em um chat</string>
     <string name="tasks_sheet_from_agent">Leia o que ela deve fazer antes de criar: cada execução segue o texto como está escrito. Nada é salvo até você tocar em Criar.</string>
     <string name="tasks_sheet_tainted_title">Rascunhado após ler conteúdo externo</string>

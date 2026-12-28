@@ -64,6 +64,8 @@ internal class OkHttpProviderEngines(private val shared: OkHttpClient) : Provide
                 followRedirects(false)
                 followSslRedirects(false)
             }
+            // Offers no HTTP/2 when the connection is set up (ALPN), so the server can't pick it.
+            if (plan.http1Only) protocols(listOf(okhttp3.Protocol.HTTP_1_1))
             plan.proxy?.let { proxy ->
                 proxySelector(LoopbackBypassProxySelector(proxy.toJavaProxy()))
                 if (proxyCredentials != null) {
@@ -99,7 +101,7 @@ internal class ProviderClient(val http: HttpClient, val secretValues: List<Strin
 
 /**
  * HTTP clients for model providers. A provider with no network settings uses the app's shared
- * client; one with extra headers, a proxy or extra trusted CAs gets its own, cached until its
+ * client; one with extra headers, a proxy, extra trusted CAs or HTTP/1.1 only gets its own, cached until its
  * settings or vault values change.
  */
 @Singleton

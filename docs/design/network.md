@@ -15,8 +15,8 @@ catalogue keep using the shared client and connect directly.
 ## Storage
 
 - `ProviderConfig.network` (`ProviderNetwork`): header names, whether a header may replace the
-  credential header, proxy mode (Default / No proxy / Custom) and proxy, and the ids of the
-  certificates this provider trusts. In the settings DataStore; no Room change.
+  credential header, proxy mode (Default / No proxy / Custom) and proxy, the ids of the
+  certificates this provider trusts, and whether to speak only HTTP/1.1. In the settings DataStore; no Room change.
 - `AppSettings.network` (`NetworkDefaults`): the default proxy and the imported certificates (PEM,
   subject, SHA-256, expiry, "all providers"). Certificates are public, so they live in settings.
 - In the vault: `provider-header:<providerId>:<lowercase name>` for each header value and
@@ -106,6 +106,18 @@ chain to a system root. Not verified on an Android 17 device yet (see the device
 
 "Trust for every provider" applies a certificate to all model providers, behind a warning that
 whoever holds the CA's key can read and change that traffic, keys included.
+
+### HTTP/1.1 only
+
+A provider's Network sheet → Connection → HTTP/1.1 only (`ProviderNetwork.http1Only`, off by default, #778), for proxies
+and gateways where long requests fail over HTTP/2. The provider gets its own client, offering only `http/1.1`. OkHttp
+says `protocols()` is for this: "Applications should only call this method to avoid specific compatibility problems,
+such as web servers that behave incorrectly when HTTP/2 is enabled"
+(https://github.com/square/okhttp/blob/parent-5.1.0/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt, read
+2026-12-28).
+
+It's in the endpoint seal only while on, as added request fields are, so seals from before it still match. A broken
+seal keeps it: it changes how Locus connects, not where to. It's in the settings file, so in every backup.
 
 ## Tests
 

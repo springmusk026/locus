@@ -55,6 +55,18 @@ object HelperTimeLimit {
     fun label(minutes: Int): String = if (minutes % 60 == 0) "${minutes / 60} h" else "$minutes min"
 }
 
+/**
+ * The user's choice of how many steps one scheduled or event run may take (Settings → Agent). Nobody watches such a
+ * run, so there is always a limit: at the most 100, about what fits in its 8 minutes (docs/design/scheduled-runs.md).
+ */
+object ScheduledStepLimit {
+    const val DEFAULT_STEPS = 40
+    val CHOICES = listOf(20, 40, 60, 100)
+
+    /** [steps] as a supported choice: the nearest one, so a hand-edited or old value still works. */
+    fun normalized(steps: Int): Int = CHOICES.minBy { kotlin.math.abs(it.toLong() - steps) }
+}
+
 /** How long a coding agent works on without the phone when its SSH connection dropped (Settings → SSH machines). */
 object AgentAwayLimit {
     const val DEFAULT_HOURS = 4

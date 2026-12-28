@@ -1,5 +1,6 @@
 package dev.locus.core.data.integrations
 
+import dev.locus.core.data.agent.OpenChatLink
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -87,7 +88,7 @@ class TelegramRemoteService : LifecycleService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
-            PendingIntent.getActivity(this, NOTIFICATION_ID, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            PendingIntent.getActivity(this, NOTIFICATION_ID, OpenChatLink.markHome(it), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_agent)

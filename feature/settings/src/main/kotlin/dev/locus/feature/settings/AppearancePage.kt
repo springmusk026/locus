@@ -91,6 +91,19 @@ internal fun AppearanceSettingsPage(
         item { SectionLabel(stringResource(R.string.settings_appearance_text_section), SectionPadding) }
         item { TextSizeCard(appearance.transcriptText) { size -> onChange { it.copy(transcriptText = size) } } }
         item { SectionNote(stringResource(R.string.settings_appearance_text_note), NotePadding) }
+        item { SectionLabel(stringResource(R.string.settings_appearance_start_section), SectionPadding) }
+        item {
+            CardGroup {
+                SwitchRow(
+                    title = stringResource(R.string.settings_appearance_start_title),
+                    checked = appearance.startInLastChat,
+                    onCheckedChange = { on -> onChange { it.copy(startInLastChat = on) } },
+                    subtitle = stringResource(R.string.settings_appearance_start_subtitle),
+                    icon = LocusIcons.Chats,
+                )
+            }
+        }
+        item { SectionNote(stringResource(R.string.settings_appearance_start_note), NotePadding) }
     }
 }
 

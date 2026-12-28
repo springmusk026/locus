@@ -234,9 +234,31 @@ internal class PendingIntents(
 /** [PendingIntents] for MainActivity: scoped to the activity, so the waiting intents outlive its recreation. */
 @HiltViewModel
 class LaunchIntentsViewModel @Inject constructor(
-    state: SavedStateHandle,
+    private val state: SavedStateHandle,
     @ApplicationContext context: Context,
     results: IntentResults,
 ) : ViewModel() {
     internal val pending = PendingIntents(state, WaitingShareFiles(File(context.noBackupFilesDir, "waiting-shares")), results)
+
+    /**
+     * Whether Locus was started from its icon and nothing else was opened since, so it may start in the last chat
+     * (docs/design/app-start.md). Kept while the lock screen or loading is in front, also through a rotation.
+     */
+    internal val fromIcon: Boolean get() = state[KEY_FROM_ICON] ?: false
+
+    /** MainActivity was started afresh with [intent]. */
+    internal fun launched(intent: Intent) {
+        state[KEY_FROM_ICON] = AppIntents.fromIcon(intent)
+        pending.offer(LaunchActions.accepted(intent))
+    }
+
+    /** [intent] came while MainActivity was there already, maybe still on the lock screen: where it goes wins. */
+    internal fun reopened(intent: Intent) {
+        if (!AppIntents.fromIcon(intent)) state[KEY_FROM_ICON] = false
+        pending.offer(LaunchActions.accepted(intent))
+    }
+
+    private companion object {
+        const val KEY_FROM_ICON = "dev.locus.started_from_icon"
+    }
 }

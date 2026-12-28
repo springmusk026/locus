@@ -158,6 +158,8 @@ data class TaskDraft(
     val keepRuns: Int = KeepRuns.DEFAULT,
     /** When a finished run notifies ([ScheduledTask.notify]); a new task is quiet when there's no news. */
     val notify: TaskNotify = TaskNotify.NEWS,
+    /** Set on a new task filled in from another one (Duplicate). */
+    val copied: TaskCopy? = null,
 ) {
     /** The quiet hours as typed, or null when they're off or not times. */
     val quietHours: QuietHours? get() = if (!quietOn) null else QuietHours.parse(quietFrom)?.let { from -> QuietHours.parse(quietTo)?.let { QuietHours(from, it) } }
@@ -260,17 +262,21 @@ data class TaskDraft(
  */
 internal object TaskDraftState {
     /** How many values [toList] writes. */
-    const val SIZE = 20
+    const val SIZE = 23
 
     /** Where [toList] puts the notify mode, and after it the topic the saved token is for. */
     private const val NOTIFY_INDEX = 18
     private const val TOKEN_TOPIC_INDEX = 19
+
+    /** Whether it's a copy, then the copy's plan ("" for none) and whether a token was left out ([TaskCopy]). */
+    private const val COPIED_INDEX = 20
 
     fun toList(d: TaskDraft): List<Any> = listOf(
         d.title, d.prompt, d.intervalMinutes,
         d.conditions.requiresCharging, d.conditions.unmeteredOnly, d.conditions.batteryNotLow,
         d.mode.name, d.trigger.toJson(), d.apps, d.quietOn, d.quietFrom, d.quietTo,
         "", d.hasToken, d.clearToken, d.firstRunAt ?: -1, d.readsCalendar, d.keepRuns, d.notify.name, d.tokenTopic,
+        d.copied != null, d.copied?.planNote.orEmpty(), d.copied?.tokenLeftOut == true,
     )
 
     fun fromList(v: List<Any?>): TaskDraft = TaskDraft(
@@ -292,6 +298,7 @@ internal object TaskDraftState {
         keepRuns = v[17] as Int,
         notify = TaskNotify.parse(v[NOTIFY_INDEX] as String),
         tokenTopic = v[TOKEN_TOPIC_INDEX] as String,
+        copied = if (v[COPIED_INDEX] as Boolean) TaskCopy((v[COPIED_INDEX + 1] as String).ifEmpty { null }, v[COPIED_INDEX + 2] as Boolean) else null,
     )
 }
 
@@ -496,9 +503,15 @@ class TasksViewModel @Inject constructor(
     /** [id]'s draft to edit, knowing whether an access token is saved and the time of day it runs at. */
     suspend fun draftOf(task: ScheduledTask): TaskDraft = TaskDraft.of(
         task,
-        hasToken = task.trigger?.source == TriggerSource.NTFY && repository.hasToken(task.id),
+        hasToken = hasToken(task),
         timeOfDay = withContext(io) { timeOfDay(task) },
     )
+
+    /** A new task's draft filled in from [task] (Duplicate), named [title]; nothing is saved until [create]. */
+    suspend fun duplicateOf(task: ScheduledTask, title: String): TaskDraft =
+        TaskDraft.duplicate(task, title, hasToken = hasToken(task), timeOfDay = withContext(io) { timeOfDay(task) })
+
+    private suspend fun hasToken(task: ScheduledTask): Boolean = task.trigger?.source == TriggerSource.NTFY && repository.hasToken(task.id)
 
     /** The time of day [task] runs at: only a scheduled task on whole days has one. */
     private fun timeOfDay(task: ScheduledTask): Int? =
@@ -511,7 +524,7 @@ class TasksViewModel @Inject constructor(
     fun create(draft: TaskDraft, origin: dev.locus.core.data.tasks.TaskOrigin? = null) = save(UiText.Res(R.string.tasks_failure_create)) {
         val trigger = draft.toTrigger
         val delay = if (trigger == null) draft.firstRunAt?.let { delayUntil(it, draft.intervalMinutes, ZonedDateTime.now(zone())) } ?: 0 else 0
-        val id = repository.create(draft.title, draft.prompt, draft.intervalMinutes, draft.conditions, trigger, draft.tokenToSave?.ifEmpty { null }, delay, draft.firstRunAt.takeIf { trigger == null }, draft.keepRuns, draft.notify)
+        val id = repository.create(draft.title, draft.promptToCreate, draft.intervalMinutes, draft.conditions, trigger, draft.tokenToSave?.ifEmpty { null }, delay, draft.firstRunAt.takeIf { trigger == null }, draft.keepRuns, draft.notify)
         val callId = origin?.callId ?: return@save
         // The task exists either way: a mark that can't be written only leaves the card waiting. The marks file is read off Main.
         try {

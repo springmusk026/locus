@@ -316,6 +316,7 @@ class SettingsViewModelTest {
         f.vm.setReflectAfterTasks(false)
         f.vm.setSubagentReportsContinue(false)
         f.vm.setClearColdToolResults(false)
+        f.vm.setScheduledMaxSteps(100)
         f.vm.setModelCatalog(true)
         f.vm.setHelperModel("a", " small-model ")
         f.vm.saveInstructions("Be brief.")
@@ -323,6 +324,7 @@ class SettingsViewModelTest {
         assertEquals(ReviewerMode.REVIEW_ALL_BUT_READS, s.reviewerMode)
         assertTrue(s.reviewerApprovesOutward && s.modelCatalog)
         assertFalse(s.autoTitle || s.suggestFollowUps || s.reflectAfterTasks || s.subagentReportsContinue || s.clearColdToolResults)
+        assertEquals(100, s.scheduledMaxSteps)
         assertEquals("a", s.helperProviderId)
         assertEquals("small-model", s.helperModel)
     }

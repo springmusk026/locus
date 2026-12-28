@@ -19,6 +19,7 @@ object OpenChatLink {
     /** The chat to show. */
     const val EXTRA_CHAT = "dev.locus.extra.OPEN_CHAT"
     private const val EXTRA_TOKEN = "dev.locus.extra.OPEN_CHAT_TOKEN"
+    private const val EXTRA_HOME = "dev.locus.extra.OPEN_HOME"
     private const val FILE = "open_chat_token"
 
     @Volatile private var cached: String? = null
@@ -26,6 +27,15 @@ object OpenChatLink {
     /** Adds [conversationId] and the token to [intent], one Locus is about to wrap in a PendingIntent. */
     fun attach(context: Context, intent: Intent, conversationId: String): Intent =
         intent.putExtra(EXTRA_CHAT, conversationId).putExtra(EXTRA_TOKEN, token(context))
+
+    /**
+     * Marks [intent], Locus's launch intent on a notification without a chat, as one that means home (Needs you is there).
+     * Without it, it looks like a tap on the app's icon, which may start in the last chat (docs/design/app-start.md).
+     */
+    fun markHome(intent: Intent): Intent = intent.putExtra(EXTRA_HOME, true)
+
+    /** Whether [markHome] marked [intent]. Not checked with the token: another app setting it only gets home. */
+    fun opensHome(intent: Intent): Boolean = intent.hasExtra(EXTRA_HOME)
 
     /** The chat [intent] asks to open, only when it came from Locus; null otherwise. */
     fun chatId(context: Context, intent: Intent): String? =

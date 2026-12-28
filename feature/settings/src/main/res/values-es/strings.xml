@@ -179,6 +179,8 @@
     <string name="settings_agent_helper_reports_subtitle">Cuando un ayudante en segundo plano termina después de la respuesta, Locus retoma el chat con su informe</string>
     <string name="settings_agent_time_limit_section">Límite de tiempo del ayudante</string>
     <string name="settings_agent_time_limit_note">Cuánto puede trabajar un ayudante. El tiempo de espera a tu aprobación no cuenta, así que un ayudante que te espera dura más en tiempo real. Cuando se agota, o si lo detienes, devuelve lo que tenía: su última respuesta, los resultados de sus herramientas y los archivos que cambió, marcado como resultado parcial. El agente puede continuar desde ahí. Se aplica a los ayudantes que se inicien a partir de ahora.</string>
+    <string name="settings_agent_task_steps_section">Límite de pasos de las tareas programadas</string>
+    <string name="settings_agent_task_steps_note">Cuántos pasos puede dar cada ejecución de una tarea con horario o por evento. Un paso es una solicitud al modelo, con las herramientas que usa. Con más pasos puede terminar una tarea más larga, y también puede costar más. Además, cada ejecución se detiene a los %1$s, aunque queden pasos. Se aplica a las ejecuciones que empiecen a partir de ahora.</string>
     <string name="settings_agent_instructions_placeholder">p. ej. Responde breve. Guarda las notas en notes/. Trabajo en UTC+5:45.</string>
     <string name="settings_agent_instructions_save">Guardar</string>
 
@@ -679,6 +681,9 @@
     <string name="settings_pnet_proxy_default_hint">Usa el proxy predeterminado, %1$s %2$s:%3$d. Cámbialo en</string>
     <string name="settings_pnet_proxy_default_none_hint">No hay proxy predeterminado, así que este proveedor se conecta directamente. Define uno en</string>
     <string name="settings_pnet_proxy_direct_hint">Se conecta directamente, aunque haya un proxy predeterminado. Úsalo para servidores de tu propia red.</string>
+    <string name="settings_pnet_connection_section">Conexión</string>
+    <string name="settings_pnet_http1_title">Solo HTTP/1.1</string>
+    <string name="settings_pnet_http1_subtitle">Para un proxy o una pasarela donde las solicitudes largas fallan o las respuestas se cortan con HTTP/2. Déjalo desactivado si las respuestas llegan enteras.</string>
     <string name="settings_pnet_certs_section">Certificados de confianza</string>
     <string name="settings_pnet_certs_import_hint">Para confiar en un servidor privado o una pasarela de empresa, importa un certificado de CA en</string>
     <string name="settings_pnet_certs_all">De confianza para todos los proveedores</string>
@@ -1845,6 +1850,10 @@
     <string name="settings_appearance_text_larger">Más grande</string>
     <string name="settings_appearance_text_preview">Así se ven los mensajes de tus chats.</string>
     <string name="settings_appearance_text_note">Solo cambia el tamaño de los mensajes de los chats, además del tamaño de fuente de tu teléfono. El resto de Locus sigue al teléfono.</string>
+    <string name="settings_appearance_start_section">Al abrir Locus</string>
+    <string name="settings_appearance_start_title">Empezar en el último chat</string>
+    <string name="settings_appearance_start_subtitle">Abre el último chat que tenías abierto en lugar de Inicio.</string>
+    <string name="settings_appearance_start_note">Un chat bloqueado, temporal o eliminado nunca se abre así. Lo que compartes, los accesos directos, los widgets y las notificaciones siguen abriendo lo que corresponde.</string>
     <string name="settings_models_test_title">Probar conexión</string>
     <string name="settings_models_test_caption">Envía una solicitud pequeña con tu clave guardada, así que cuesta unos pocos tokens. Prueba los ajustes tal como están guardados.</string>
     <string name="settings_models_test_run">Probar</string>

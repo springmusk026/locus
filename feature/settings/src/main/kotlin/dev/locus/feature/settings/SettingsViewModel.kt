@@ -119,6 +119,7 @@ data class SettingsUiState(
     val memoryApproval: dev.locus.core.model.MemoryApproval = dev.locus.core.model.MemoryApproval.OUTSIDE_CONTENT,
     /** How long a helper may work, in minutes (Settings → Agent → Helpers). */
     val helperTimeoutMinutes: Int = dev.locus.core.model.HelperTimeLimit.DEFAULT_MINUTES,
+    val scheduledMaxSteps: Int = dev.locus.core.model.ScheduledStepLimit.DEFAULT_STEPS,
     val agentAwayHours: Int = dev.locus.core.model.AgentAwayLimit.DEFAULT_HOURS,
     val helperProviderId: String? = null,
     val helperModel: String = "",
@@ -332,6 +333,7 @@ class SettingsViewModel @Inject constructor(
             aiDisclosure = s.aiDisclosure,
             memoryApproval = s.memoryApproval,
             helperTimeoutMinutes = dev.locus.core.model.HelperTimeLimit.normalized(s.helperTimeoutMinutes),
+            scheduledMaxSteps = dev.locus.core.model.ScheduledStepLimit.normalized(s.scheduledMaxSteps),
             agentAwayHours = dev.locus.core.model.AgentAwayLimit.normalized(s.agentAwayHours),
             helperProviderId = s.helperProviderId,
             helperModel = s.helperModel,
@@ -452,6 +454,8 @@ class SettingsViewModel @Inject constructor(
     fun setClearColdToolResults(enabled: Boolean) = viewModelScope.launch { settings.setClearColdToolResults(enabled) }
     fun setAiDisclosure(disclosure: dev.locus.core.model.AiDisclosure) = viewModelScope.launch { settings.setAiDisclosure(disclosure) }
     fun setMemoryApproval(approval: dev.locus.core.model.MemoryApproval) = viewModelScope.launch { settings.setMemoryApproval(approval) }
+    fun setScheduledMaxSteps(steps: Int) = viewModelScope.launch { settings.setScheduledMaxSteps(steps) }
+
     fun setHelperTimeoutMinutes(minutes: Int) = viewModelScope.launch { settings.setHelperTimeoutMinutes(minutes) }
     fun setAgentAwayHours(hours: Int) = viewModelScope.launch { settings.setAgentAwayHours(hours) }
     fun setHelperModel(providerId: String?, model: String, automatic: Boolean = false) = viewModelScope.launch { settings.setHelperModel(providerId, model, automatic) }

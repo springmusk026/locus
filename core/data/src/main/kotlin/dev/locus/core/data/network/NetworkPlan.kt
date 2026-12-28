@@ -21,12 +21,13 @@ internal data class NetworkPlan(
     /** The vault scope of the proxy's credentials: the provider's id, or the default proxy's scope. */
     val proxyScope: String? = null,
     val certificates: List<TrustedCertificate> = emptyList(),
+    val http1Only: Boolean = false,
 ) {
     /** Redirects are off whenever extra headers are sent, so they can't follow a redirect to another host. */
     val followRedirects: Boolean get() = headerNames.isEmpty()
 
     /** Nothing to change: the provider can use the app's shared client. */
-    val isDirect: Boolean get() = headerNames.isEmpty() && proxy == null && certificates.isEmpty()
+    val isDirect: Boolean get() = headerNames.isEmpty() && proxy == null && certificates.isEmpty() && !http1Only
 
     companion object {
         fun resolve(provider: ProviderConfig, defaults: NetworkDefaults): NetworkPlan {
@@ -44,7 +45,7 @@ internal data class NetworkPlan(
                 ProxyMode.DEFAULT -> defaults.proxy?.takeIf { it.isValid }?.let { it to dev.locus.core.datastore.SecretStore.DEFAULT_PROXY_SCOPE } ?: (null to null)
             }
             val certificates = defaults.certificates.filter { it.allProviders || it.id in net.certificateIds }
-            return NetworkPlan(headers, allowAuth && headers.any(HeaderRules::isCredential), proxy, scope?.takeIf { proxy?.hasCredentials == true }, certificates)
+            return NetworkPlan(headers, allowAuth && headers.any(HeaderRules::isCredential), proxy, scope?.takeIf { proxy?.hasCredentials == true }, certificates, net.http1Only)
         }
     }
 }

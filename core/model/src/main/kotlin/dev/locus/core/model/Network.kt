@@ -52,6 +52,8 @@ data class ProviderNetwork(
     val proxy: ProxyConfig? = null,
     /** Imported certificates ([TrustedCertificate.id]) this provider's connections also trust. */
     val certificateIds: List<String> = emptyList(),
+    /** Speak only HTTP/1.1 to this provider, for a proxy or gateway that breaks long requests over HTTP/2. Off by default. */
+    val http1Only: Boolean = false,
 ) {
     val isDefault: Boolean get() = this == ProviderNetwork()
 }

@@ -12,7 +12,7 @@ import org.junit.Test
 class AppearanceScreenshots : ScreenshotTest() {
 
     @Test
-    fun defaults() = snap("settings-appearance", heightDp = 1100) {
+    fun defaults() = snap("settings-appearance", heightDp = 1300) {
         AppearanceSettingsPage(AppearanceSettings(), onBack = {}, onChange = {}, dynamicAvailable = true)
     }
 
@@ -23,9 +23,9 @@ class AppearanceScreenshots : ScreenshotTest() {
     }
 
     @Test
-    fun chosen() = snap("settings-appearance-chosen", heightDp = 1100) {
+    fun chosen() = snap("settings-appearance-chosen", heightDp = 1300) {
         AppearanceSettingsPage(
-            AppearanceSettings(theme = ThemeMode.DARK, pureBlack = true, dynamicColor = true, transcriptText = TranscriptTextSize.LARGER),
+            AppearanceSettings(theme = ThemeMode.DARK, pureBlack = true, dynamicColor = true, transcriptText = TranscriptTextSize.LARGER, startInLastChat = true),
             onBack = {},
             onChange = {},
             dynamicAvailable = true,
@@ -34,14 +34,14 @@ class AppearanceScreenshots : ScreenshotTest() {
 
     /** The page in the theme it sets: dark on pure black. */
     @Test
-    fun pureBlack() = snap("settings-appearance-pure-black", heightDp = 1100, variants = listOf(Variant.Dark360, Variant.Dark411)) {
+    fun pureBlack() = snap("settings-appearance-pure-black", heightDp = 1300, variants = listOf(Variant.Dark360, Variant.Dark411)) {
         val appearance = AppearanceSettings(theme = ThemeMode.DARK, pureBlack = true)
         LocusTheme(appearance) { AppearanceSettingsPage(appearance, onBack = {}, onChange = {}, dynamicAvailable = true) }
     }
 
     /** Below Android 12: the Material You switch shows, off and disabled, and says why. */
     @Test
-    fun noDynamicColour() = snap("settings-appearance-no-dynamic", heightDp = 1100) {
+    fun noDynamicColour() = snap("settings-appearance-no-dynamic", heightDp = 1300) {
         AppearanceSettingsPage(AppearanceSettings(dynamicColor = true), onBack = {}, onChange = {}, dynamicAvailable = false)
     }
 }

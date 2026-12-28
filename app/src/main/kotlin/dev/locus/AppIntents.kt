@@ -28,6 +28,13 @@ internal object AppIntents {
     fun fromHistory(intent: Intent): Boolean = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
 
     /**
+     * True when [intent] only opens Locus: its icon (the launcher's own intent), or Recents. Not one that says where to
+     * go, nor a notification of Locus's that means home ([OpenChatLink.markHome]).
+     */
+    fun fromIcon(intent: Intent): Boolean = fromHistory(intent) ||
+        intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER) && !OpenChatLink.opensHome(intent) && !intent.hasExtra(OpenChatLink.EXTRA_CHAT)
+
+    /**
      * Handles [intent] on [backStack]; [focusAsk] asks home's ask bar to take focus (the tile). [twoPane] reads whether
      * home and its chat show side by side now. [key] is the intent's while it waits ([PendingIntents.keyOf]), so the
      * chat it opens is the same one however often it's handled. [onScreen] runs a chat's opening once [backStack] is
