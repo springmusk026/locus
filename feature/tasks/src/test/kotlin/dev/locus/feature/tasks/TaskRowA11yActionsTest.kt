@@ -56,6 +56,7 @@ class TaskRowA11yActionsTest {
         onTest = { calls += "test" },
         onRunNow = { calls += "run" },
         onEdit = { calls += "edit" },
+        onDuplicate = { calls += "duplicate" },
         onDelete = { calls += "delete" },
         onRetryDelivery = { calls += "retry" },
     )
@@ -82,31 +83,31 @@ class TaskRowA11yActionsTest {
         ScheduledTask("t", "Weather", "p", 1_440, enabled = true, lastRunAt = null, lastSummary = null, lastConversationId = lastChat, trigger = trigger)
 
     @Test
-    fun `a schedule that never ran offers Run now, Edit and Delete`() {
+    fun `a schedule that never ran offers Run now, Edit, Duplicate and Delete`() {
         show(TaskItem(task()))
-        assertEquals(listOf("Run now", "Edit", "Delete"), actions().map { it.label })
+        assertEquals(listOf("Run now", "Edit", "Duplicate", "Delete"), actions().map { it.label })
     }
 
     @Test
     fun `a task that has run offers Open last run, and an event task History and Test event`() {
         show(TaskItem(task(lastChat = "chat-1", trigger = TaskTrigger(TriggerSource.NTFY))))
-        assertEquals(listOf("Open last run", "History", "Test event", "Run now", "Edit", "Delete"), actions().map { it.label })
+        assertEquals(listOf("Open last run", "History", "Test event", "Run now", "Edit", "Duplicate", "Delete"), actions().map { it.label })
     }
 
     @Test
     fun `Run now is left out while the task runs`() {
         show(TaskItem(task(), run = RunNowStatus.RUNNING))
-        assertEquals(listOf("Edit", "Delete"), actions().map { it.label })
+        assertEquals(listOf("Edit", "Duplicate", "Delete"), actions().map { it.label })
     }
 
     @Test
     fun `invoking an action calls its handler`() {
         show(TaskItem(task(lastChat = "chat-1")))
-        for (label in listOf("Open last run", "Run now", "Edit", "Delete")) {
+        for (label in listOf("Open last run", "Run now", "Edit", "Duplicate", "Delete")) {
             val action = actions().first { it.label == label }
             compose.runOnUiThread { action.action() }
         }
-        assertEquals(listOf("open:chat-1", "run", "edit", "delete"), calls)
+        assertEquals(listOf("open:chat-1", "run", "edit", "duplicate", "delete"), calls)
     }
 
     private fun delivery(state: DeliveryState) = DeliveryStatus(state, listOf("Telegram"), nextAttemptAt = 1, lastError = "HTTP 502", attempts = 1)
@@ -115,7 +116,7 @@ class TaskRowA11yActionsTest {
     fun `a queued or given-up delivery offers Retry delivery first, as the opened row's box shows it`() {
         for (state in listOf(DeliveryState.QUEUED, DeliveryState.GAVE_UP)) {
             show(TaskItem(task(), delivery = delivery(state)))
-            assertEquals(listOf("Retry delivery", "Run now", "Edit", "Delete"), actions().map { it.label }, "$state")
+            assertEquals(listOf("Retry delivery", "Run now", "Edit", "Duplicate", "Delete"), actions().map { it.label }, "$state")
             scenario?.close()
         }
     }
@@ -124,7 +125,7 @@ class TaskRowA11yActionsTest {
     fun `no Retry delivery while it sends or once delivered, where the box's button is off or gone`() {
         for (state in listOf(DeliveryState.SENDING, DeliveryState.DELIVERED)) {
             show(TaskItem(task(), delivery = delivery(state)))
-            assertEquals(listOf("Run now", "Edit", "Delete"), actions().map { it.label }, "$state")
+            assertEquals(listOf("Run now", "Edit", "Duplicate", "Delete"), actions().map { it.label }, "$state")
             scenario?.close()
         }
     }

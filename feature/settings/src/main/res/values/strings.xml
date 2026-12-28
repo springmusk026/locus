@@ -170,6 +170,8 @@
     <string name="settings_agent_helper_reports_subtitle">When a background helper finishes after the reply, Locus picks the chat up again with its report</string>
     <string name="settings_agent_time_limit_section">Helper time limit</string>
     <string name="settings_agent_time_limit_note">How long one helper may work. Time waiting for your approval doesn\'t count, so a helper that waits on you runs longer by the clock. When it runs out, or you stop a helper, it hands back what it had: its last reply, its tool results and the files it changed, marked as a partial result. The agent can continue it from there. Applies to helpers started from now on.</string>
+    <string name="settings_agent_task_steps_section">Step limit of scheduled tasks</string>
+    <string name="settings_agent_task_steps_note">How many steps one run of a task on a schedule or event may take. A step is one request to the model, with the tools it calls. More steps let a longer task finish and can cost more. A run also stops after %1$s, however many steps are left. Applies to runs that start from now on.</string>
     <string name="settings_agent_instructions_placeholder">e.g. Reply briefly. Keep notes in notes/. I work in UTC+5:45.</string>
     <string name="settings_agent_instructions_save">Save</string>
 
@@ -666,6 +668,9 @@
     <string name="settings_pnet_proxy_default_hint">Uses the default proxy, %1$s %2$s:%3$d. Change it in</string>
     <string name="settings_pnet_proxy_default_none_hint">No default proxy is set, so this provider connects directly. Set one in</string>
     <string name="settings_pnet_proxy_direct_hint">Connects directly, even when a default proxy is set. Use this for servers on your own network.</string>
+    <string name="settings_pnet_connection_section">Connection</string>
+    <string name="settings_pnet_http1_title">HTTP/1.1 only</string>
+    <string name="settings_pnet_http1_subtitle">For a proxy or gateway where long requests fail or replies break off over HTTP/2. Leave it off if replies arrive whole.</string>
     <string name="settings_pnet_certs_section">Trusted certificates</string>
     <string name="settings_pnet_certs_import_hint">To trust a private server or a company gateway, import a CA certificate in</string>
     <string name="settings_pnet_certs_all">Trusted by every provider</string>
@@ -1327,6 +1332,7 @@
         <item quantity="one">%1$d header</item>
         <item quantity="other">%1$d headers</item>
     </plurals>
+    <string name="settings_pnet_summary_http1" translatable="false">HTTP/1.1</string>
     <string name="settings_pnet_summary_default_proxy">Default proxy</string>
     <string name="settings_pnet_summary_custom_proxy">Proxy %1$s</string>
 
@@ -1807,6 +1813,10 @@
     <string name="settings_appearance_text_larger">Larger</string>
     <string name="settings_appearance_text_preview">Messages in your chats look like this.</string>
     <string name="settings_appearance_text_note">Only the messages in chats change size, on top of your phone\'s font size. The rest of Locus follows the phone.</string>
+    <string name="settings_appearance_start_section">When Locus opens</string>
+    <string name="settings_appearance_start_title">Start in the last chat</string>
+    <string name="settings_appearance_start_subtitle">Opens the chat you had open last instead of Home.</string>
+    <string name="settings_appearance_start_note">A locked, temporary or deleted chat never opens this way. Shares, shortcuts, widgets and notifications still go where they lead.</string>
     <string name="settings_models_test_title">Test connection</string>
     <string name="settings_models_test_caption">Sends one small request with your saved key, so it costs a few tokens. It tests the settings as saved.</string>
     <string name="settings_models_test_run">Test</string>

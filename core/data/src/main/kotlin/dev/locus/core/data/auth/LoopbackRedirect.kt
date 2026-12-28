@@ -1,5 +1,6 @@
 package dev.locus.core.data.auth
 
+import dev.locus.core.data.agent.OpenChatLink
 import dev.locus.core.agent.AgentErrorText
 import dev.locus.core.agent.AgentErrorPhrase
 import android.content.Context
@@ -204,7 +205,7 @@ internal class LoopbackRedirect private constructor(
         fun bringAppBack(context: Context) {
             context.packageManager.getLaunchIntentForPackage(context.packageName)
                 ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                ?.let { runCatching { context.startActivity(it) } }
+                ?.let { runCatching { context.startActivity(OpenChatLink.markHome(it)) } }
         }
     }
 }

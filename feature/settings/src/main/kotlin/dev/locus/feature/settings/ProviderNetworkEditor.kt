@@ -88,6 +88,7 @@ internal class NetworkDraft(initial: ProviderNetwork) {
     var proxyUser by mutableStateOf("")
     var proxyPassword by mutableStateOf("")
     val certificateIds = mutableStateListOf<String>().apply { addAll(initial.certificateIds) }
+    var http1Only by mutableStateOf(initial.http1Only)
     private val start = initial
 
     /** Anything changed from what the provider has saved, for the editor's "Discard your changes?" (#554). */
@@ -97,7 +98,8 @@ internal class NetworkDraft(initial: ProviderNetwork) {
             allowAuthOverride != start.allowAuthOverride || proxyMode != start.proxyMode ||
             proxyType != (start.proxy?.type ?: ProxyType.HTTP) || proxyHost != start.proxy?.host.orEmpty() ||
             proxyPort != start.proxy?.port?.toString().orEmpty() || proxyAuth != (start.proxy?.hasCredentials == true) ||
-            proxyUser.isNotBlank() || proxyPassword.isNotBlank() || certificateIds.toList() != start.certificateIds
+            proxyUser.isNotBlank() || proxyPassword.isNotBlank() || certificateIds.toList() != start.certificateIds ||
+            http1Only != start.http1Only
 
     val customProxy: ProxyConfig?
         get() = ProxyConfig(proxyType, proxyHost.trim(), proxyPort.toIntOrNull() ?: 0, hasCredentials = proxyAuth).takeIf { it.isValid }
@@ -118,6 +120,7 @@ internal class NetworkDraft(initial: ProviderNetwork) {
         proxyMode = proxyMode,
         proxy = if (proxyMode == ProxyMode.CUSTOM) customProxy else customProxy.takeIf { proxyHost.isNotBlank() },
         certificateIds = certificateIds.toList(),
+        http1Only = http1Only,
     )
 
     fun secrets(): NetworkSecretEdits = NetworkSecretEdits(
@@ -148,6 +151,7 @@ internal fun networkSummary(res: Resources, network: ProviderNetwork, defaults: 
     }
     val certs = defaults.certificates.count { it.allProviders || it.id in network.certificateIds }
     if (certs > 0) parts += res.getQuantityString(R.plurals.settings_network_certificates_count, certs, certs)
+    if (network.http1Only) parts += res.getString(R.string.settings_pnet_summary_http1)
     return summaryJoin(res, parts)
 }
 
@@ -292,6 +296,17 @@ internal fun ProviderNetworkSheet(
             }
             SupportingText(
                 stringResource(R.string.settings_pnet_certs_note),
+            )
+        }
+
+        // ---- Connection (docs/design/network.md, "HTTP/1.1 only")
+        SectionLabel(stringResource(R.string.settings_pnet_connection_section))
+        CardGroup {
+            SwitchRow(
+                title = stringResource(R.string.settings_pnet_http1_title),
+                checked = draft.http1Only,
+                onCheckedChange = { draft.http1Only = it },
+                subtitle = stringResource(R.string.settings_pnet_http1_subtitle),
             )
         }
     }

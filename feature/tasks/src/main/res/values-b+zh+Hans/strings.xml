@@ -33,6 +33,8 @@
     <string name="tasks_row_action_running">运行中</string>
     <string name="tasks_row_action_run_now">立即运行</string>
     <string name="tasks_row_action_edit">编辑</string>
+    <string name="tasks_row_action_duplicate">复制</string>
+    <string name="tasks_copy_title">%1$s（副本）</string>
     <string name="tasks_row_action_delete">删除</string>
     <string name="tasks_sheet_title_edit">编辑“%1$s”</string>
     <string name="tasks_sheet_title_new">新建任务</string>
@@ -107,6 +109,7 @@
     <string name="tasks_trigger_ntfy_token_optional">访问令牌（可选）</string>
     <string name="tasks_trigger_ntfy_token_keep">留空则保持不变</string>
     <string name="tasks_trigger_ntfy_token_help">保存在 Locus 的加密保险库中，仅发送给此服务器。</string>
+    <string name="tasks_trigger_ntfy_token_not_copied">不会复制原任务的令牌。如果此主题需要令牌，请输入。</string>
     <string name="tasks_trigger_ntfy_token_remove">移除已保存的令牌</string>
     <string name="tasks_trigger_ntfy_priority">最低优先级</string>
     <string name="tasks_trigger_ntfy_priority_any">任意</string>
@@ -372,6 +375,7 @@
     <string name="tasks_delivery_error_channel_removed">该渠道已从“设置 → 集成”中移除。</string>
     <string name="tasks_delivery_error_send_failed">Locus 无法读取该渠道的设置。</string>
     <string name="tasks_sheet_from_message">来自你在聊天中的消息。选择运行频率和时间，然后点按“创建”。</string>
+    <string name="tasks_sheet_copied">这是另一个任务的副本，不包含其历史记录。原任务保持不变。</string>
     <string name="tasks_sheet_from_agent_title">由智能体在聊天中起草</string>
     <string name="tasks_sheet_from_agent">创建前请先读一遍要做的事：每次运行都会照原文执行。点按“创建”之前不会保存任何内容。</string>
     <string name="tasks_sheet_tainted_title">读取外部内容后起草</string>

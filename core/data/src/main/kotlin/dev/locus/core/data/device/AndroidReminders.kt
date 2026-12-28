@@ -100,7 +100,7 @@ class AndroidReminderNotifier @Inject constructor(
         )
         val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
             NotificationIntents.forActivity(launch, "reminder", reminder.id)
-            reminder.conversationId?.let { OpenChatLink.attach(context, launch, it) }
+            reminder.conversationId?.let { OpenChatLink.attach(context, launch, it) } ?: OpenChatLink.markHome(launch)
             PendingIntent.getActivity(context, ("reminder-open:" + reminder.id).hashCode(), launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
         // A reminder set in a locked chat doesn't say what it is (docs/design/app-lock.md). Until the lock's

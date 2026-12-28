@@ -59,6 +59,21 @@ class NetworkSettingsTest {
     }
 
     @Test
+    fun `HTTP 1_1 only is a change to save, and the row's summary names it`() {
+        val draft = NetworkDraft(ProviderNetwork())
+        assertFalse(draft.dirty)
+        draft.http1Only = true
+        assertTrue(draft.dirty)
+        assertEquals(ProviderNetwork(http1Only = true), draft.network())
+        assertEquals("No proxy · HTTP/1.1", networkSummary(res, draft.network(), NetworkDefaults()))
+        // Reopened as saved: nothing to save, and turning it off is a change again.
+        val reopened = NetworkDraft(draft.network())
+        assertTrue(reopened.http1Only && !reopened.dirty)
+        reopened.http1Only = false
+        assertTrue(reopened.dirty)
+    }
+
+    @Test
     fun `a custom proxy needs a host and port`() {
         val draft = NetworkDraft(ProviderNetwork())
         draft.proxyMode = ProxyMode.CUSTOM
