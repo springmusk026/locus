@@ -471,7 +471,8 @@ private fun ComposerSheets(
     val offered = sheet?.takeIf { it.offered(settings, actions) }
     if (sheet != null && offered == null) LaunchedEffect(sheet) { close() }
     // One sheet from + to what a row in it opens, and from the model to its thinking.
-    SheetPages(offered?.let { OpenControl(it, settings, actions, canCompact) }, page = { if (it.sheet == ControlSheet.Agents) ControlSheet.Model else it.sheet }) { (open, settings, actions, canCompact) ->
+    SheetPages(offered?.let { OpenControl(it, settings, actions, canCompact) }, page = { if (it.sheet == ControlSheet.Agents) ControlSheet.Model else it.sheet }) { shown ->
+        val (open, settings, actions) = shown
         when (open) {
             ControlSheet.Model, ControlSheet.Agents -> ComposerModelSheet(
                 settings, actions, close,
@@ -511,7 +512,7 @@ private fun ComposerSheets(
                 backups = settings.backups,
                 onBackups = { onSheet(ControlSheet.Backups) },
                 onCompact = actions.onCompact?.let { compact -> { close(); compact() } },
-                canCompact = canCompact,
+                canCompact = shown.canCompact,
                 onDismiss = close,
                 onWorkflows = actions.onWorkflows?.let { open -> { close(); open() } },
                 onPrompts = onPrompts?.let { open -> { close(); open() } },

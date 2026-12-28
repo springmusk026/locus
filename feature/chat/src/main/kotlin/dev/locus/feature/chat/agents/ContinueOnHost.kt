@@ -98,7 +98,7 @@ private fun ContinueSteps(
     }
     // The agent went on while the sheet is open: the note says what was said meanwhile, until the user edits it.
     LaunchedEffect(choice, state.transcript.items.size, state.working) { if (run?.running != true) model.plan(choice.place, fresh = false) }
-    val install = (if (host == null) phoneInstall else machineInstall?.takeIf { it.hostId == host })?.takeIf { it.agentId == spec.id }
+    val install = installThere(spec, host, phoneInstall, machineInstall)
     val step = when {
         install != null -> ContinueStep.Install(install)
         signingIn -> ContinueStep.SignIn(signIn?.takeIf { it.agentId == spec.id && it.hostId == host })
@@ -137,6 +137,10 @@ private fun ContinueSteps(
         }
     }
 }
+
+/** The install of [spec]'s agent where the chat goes on, if there is one: on this phone, or on [host]. */
+private fun installThere(spec: ExternalAgentSpec, host: String?, phone: AgentInstall?, machine: AgentInstall?): AgentInstall? =
+    (if (host == null) phone else machine?.takeIf { it.hostId == host })?.takeIf { it.agentId == spec.id }
 
 /** What "Continue on…" shows for a place, with all it reads: what the agent needs there first, or the review. */
 private sealed interface ContinueStep {

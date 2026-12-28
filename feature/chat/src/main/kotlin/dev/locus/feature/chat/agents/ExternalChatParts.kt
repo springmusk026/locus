@@ -154,7 +154,7 @@ internal fun DeleteSheet(agentName: String, onDelete: () -> Unit, onDismiss: () 
 /** The agent's option, mode, usage, brief and earlier-sessions sheets; [sheet] names the open one of the first three. */
 @Composable
 internal fun AgentSheets(header: ExternalChatHeader, state: ExternalChatState, actions: ExternalChatActions, sessions: SessionsUi?, sheet: String?, plan: UsagePlan, brief: AgentBrief?, close: () -> Unit) {
-    SheetFor(sheet?.let { OpenAgentSheet(it, state, plan, brief) }) { (sheet, state, plan, brief) -> AgentSheet(sheet, header, state, actions, plan, brief, close) }
+    SheetFor(sheet?.let { OpenAgentSheet(it, state, plan, brief) }) { AgentSheet(it, header, actions, close) }
     SheetFor(sessions?.let { it to (state.agent?.deleteSession == true) }) { (sessions, canDelete) ->
         SessionsSheet(
             header.spec.name, sessions,
@@ -168,7 +168,8 @@ internal fun AgentSheets(header: ExternalChatHeader, state: ExternalChatState, a
 private data class OpenAgentSheet(val sheet: String, val state: ExternalChatState, val plan: UsagePlan, val brief: AgentBrief?)
 
 @Composable
-private fun AgentSheet(sheet: String, header: ExternalChatHeader, state: ExternalChatState, actions: ExternalChatActions, plan: UsagePlan, brief: AgentBrief?, close: () -> Unit) {
+private fun AgentSheet(open: OpenAgentSheet, header: ExternalChatHeader, actions: ExternalChatActions, close: () -> Unit) {
+    val (sheet, state, plan) = open
     val option = sheet.removePrefix(OPTION_SHEET).takeIf { sheet.startsWith(OPTION_SHEET) }?.let { id -> state.options.firstOrNull { it.id == id } }
     val usage = state.transcript.usage
     val modes = state.modePicker
@@ -183,7 +184,7 @@ private fun AgentSheet(sheet: String, header: ExternalChatHeader, state: Externa
             noSplit = sheet == CONTEXT_SHEET,
             limits = header.usageTarget,
         )
-        sheet == BRIEF_SHEET -> AgentBriefSheet(header.spec.name, brief, state.briefRefused, actions.brief, onDismiss = close)
+        sheet == BRIEF_SHEET -> AgentBriefSheet(header.spec.name, open.brief, state.briefRefused, actions.brief, onDismiss = close)
         sheet == CONTEXT_SHEET -> NoUsageSheet(header.spec.name, onDismiss = close)
         sheet == MODE_SHEET && modes != null -> ExternalModeSheet(modes, onPick = { close(); actions.onMode(it) }, onDismiss = close)
     }
