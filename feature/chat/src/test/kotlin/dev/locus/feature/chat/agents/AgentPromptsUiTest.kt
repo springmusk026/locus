@@ -140,7 +140,7 @@ class AgentPromptsUiTest {
         compose.onNodeWithText("Review ملاحظات").assertExists()
         // With `-` for its spaces too: "/security-review" is the agent's.
         compose.onAllNodesWithText("Security review").assertCountEquals(0)
-        type("")
+        // The search that didn't find it goes, as it does for a pick from the list.
         openMore()
         tap(compose.onNodeWithText("Insert a prompt"))
         tap(compose.onNodeWithText("Review"))
@@ -181,6 +181,17 @@ class AgentPromptsUiTest {
         compose.waitForIdle()
         tap(compose.onNodeWithText("Insert"))
         assertBox("Translate into French: hello")
+    }
+
+    @Test
+    fun `words that reach the box while the form is open stay after the prompt`() {
+        show("Translate" to "Translate into {{field:Language|Spanish}}.")
+        type("/tra")
+        tap(compose.onNodeWithText("Translate"))
+        compose.onNode(hasSetTextAction() and hasText("/tra")).performTextReplacement("/tra the menu")
+        compose.waitForIdle()
+        tap(compose.onNodeWithText("Insert"))
+        assertBox("Translate into Spanish.\n\nthe menu")
     }
 
     @Test

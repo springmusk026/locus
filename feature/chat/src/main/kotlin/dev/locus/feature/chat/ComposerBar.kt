@@ -87,7 +87,7 @@ internal fun ComposerSlash(
             showBtw = showBtw,
             onPick = { p -> prompts.pick(p, text, true) },
             onBtw = { onTextChange("/btw ") },
-            onOpenPicker = { prompts.open("") },
+            onOpenPicker = { prompts.open(text) },
             commands = commands?.available.orEmpty(),
             onCommand = onCommand,
             agents = agents,

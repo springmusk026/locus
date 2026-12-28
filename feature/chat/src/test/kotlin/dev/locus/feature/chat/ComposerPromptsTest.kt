@@ -200,11 +200,16 @@ class ComposerPromptsTest {
         // Nothing changed meanwhile.
         assertEquals("Tidy up.\n\nmy notes", over("Tidy up.", "my notes", slash = false, now = "my notes"))
         assertEquals("Tidy up.", over("Tidy up.", "/ti", slash = true, now = "/ti"))
-        // The picker opened from "none yet" doesn't know the lone `/`.
-        assertEquals("Tidy up.", over("Tidy up.", "", slash = false, now = "/"))
         // Words dictated, or a message handed back, meanwhile.
         assertEquals("Tidy up.\n\nmy notes and more", over("Tidy up.", "my notes", slash = false, now = "my notes and more"))
         assertEquals("Tidy up.\n\nhanded back", over("Tidy up.", "/ti", slash = true, now = "/ti\n\nhanded back"))
         assertEquals("Fix: my notes\n\nand more", over("Fix: {{selection}}", "my notes", slash = false, now = "my notes and more"))
+        // At the start or in the middle too: the text the prompt took isn't there twice.
+        assertEquals("Fix: my notes\n\nhello", over("Fix: {{selection}}", "my notes", slash = false, now = "hello my notes"))
+        assertEquals("Fix: my notes\n\nlong", over("Fix: {{selection}}", "my notes", slash = false, now = "my long notes"))
+        assertEquals("Fix: 😀\n\n😁", over("Fix: {{selection}}", "😀", slash = false, now = "😁😀"))
+        // Words that make the box look like a `/` search are still words: no space between scripts, a command handed back.
+        assertEquals("Tidy up.\n\n你好", over("Tidy up.", "/翻", slash = true, now = "/翻你好"))
+        assertEquals("Tidy up.\n\n/compact", over("Tidy up.", "", slash = false, now = "/compact"))
     }
 }

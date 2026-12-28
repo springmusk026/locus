@@ -36,7 +36,7 @@ internal fun rememberAgentPromptMatches(prompts: ComposerPrompts?, commands: Lis
 @Composable
 internal fun AgentPromptRows(found: AgentPromptMatches) {
     if (found.none) {
-        NoSavedPromptsRow { found.prompts.open("") }
+        NoSavedPromptsRow { found.prompts.open("/" + found.query) }
     } else {
         SectionLabel(stringResource(R.string.chat_composer_slash_none_title))
         SavedPromptRows(found.matches) { p -> found.prompts.pick(p, "/" + found.query, true) }

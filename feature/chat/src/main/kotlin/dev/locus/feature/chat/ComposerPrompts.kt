@@ -75,19 +75,28 @@ data class PromptInsertion(
 ) {
     /**
      * What the box holds once the prompt lands and it held [current]: [text], and after it what came into the box while
-     * a prompt sheet was open (dictated words, a message handed back), which [text] doesn't know. A `/` search goes.
+     * a prompt sheet was open (dictated words, a message handed back), which [text] doesn't know.
      */
     fun over(current: String): String {
-        if (current == box || SlashQuery.of(current) != null) return text
-        val stays = (if (kept) current else current.removePrefix(box)).trim()
+        if (current == box) return text
+        val stays = (if (kept) current else added(current)).trim()
         return if (stays.isEmpty()) expanded else "$expanded\n\n$stays"
+    }
+
+    /** What was put into [box], at its start, its end or in between, to make it [current]; all of [current] when it's another text. */
+    private fun added(current: String): String {
+        var start = box.commonPrefixWith(current).length
+        // Never between the two halves of a surrogate pair.
+        if (start > 0 && current[start - 1].isHighSurrogate()) start--
+        val end = box.substring(start)
+        return if (current.length >= box.length && current.endsWith(end)) current.substring(start, current.length - end.length) else current
     }
 }
 
 /** What a pick was made from: the composer's text then, and the values already read. */
 data class PromptPickContext(
     val composerText: String,
-    /** Picked from the `/` list: the composer held only the `/` search, which the prompt replaces. */
+    /** The composer held only a `/` search, which the prompt replaces: picked from the `/` list, or from the picker opened over one. */
     val fromSlash: Boolean,
     val clipboard: String = "",
     val date: String = "",
@@ -303,7 +312,7 @@ internal fun rememberComposerPrompts(viewModel: ComposerPromptsViewModel): Compo
     when (val s = sheet) {
         is PromptSheet.Picker -> PromptPickerSheet(
             prompts = list,
-            onPick = { p -> viewModel.pick(p, s.composerText, fromSlash = false, device = device) },
+            onPick = { p -> viewModel.pick(p, s.composerText, fromSlash = SlashQuery.of(s.composerText) != null, device = device) },
             onNew = viewModel::newPrompt,
             onDismiss = viewModel::close,
             onStarters = viewModel::openStarters,
