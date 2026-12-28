@@ -122,6 +122,7 @@ class CompactionTest {
         assertTrue("<message>\nRename every photo in the trip folder by date\n</message>" in view, view)
         assertTrue("- [done] Rename 2023 photos\n- [in progress] Rename 2024 photos" in view, view)
         assertTrue("chat_history_read with id \"chat-1\"" in view)
+        assertTrue("query to find something in it" in view)
         assertEquals(queued.id, after[1].id)
         assertTrue(ModeNote.isMidTask(after[1]))
         assertTrue(after.none { it.role == Role.TOOL }, "no tool result without its call")

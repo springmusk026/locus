@@ -6,6 +6,8 @@ import dev.locus.core.data.device.AndroidReminderNotifier
 import dev.locus.core.data.device.ClockRequest
 import dev.locus.core.data.device.EventChange
 import dev.locus.core.data.device.EventTimes
+import dev.locus.core.data.device.MapRequest
+import dev.locus.core.data.device.MediaRequest
 import dev.locus.core.data.device.NewContact
 import dev.locus.core.data.device.NewEvent
 import dev.locus.core.data.device.PhoneIntents
@@ -17,6 +19,7 @@ import android.app.AlarmManager
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.SearchManager
 import android.content.ClipDescription
 import android.content.ContentProvider
 import android.content.ContentUris
@@ -29,6 +32,7 @@ import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.ContactsContract
+import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.model.Reminder
 import org.junit.Test
@@ -88,6 +92,34 @@ class PhoneAndroidTest {
         assertFalse(PhoneIntents.clock(ClockRequest.Alarm(7, 5)).hasExtra(AlarmClock.EXTRA_DAYS))
         assertEquals(AlarmClock.ACTION_SHOW_TIMERS, PhoneIntents.openClock("device_timer").action)
         assertEquals(AlarmClock.ACTION_SHOW_ALARMS, PhoneIntents.openClock("device_alarm").action)
+    }
+
+    @Test
+    fun `the music intent names what is meant and always carries the words`() {
+        fun check(request: MediaRequest, focus: String, vararg extras: Pair<String, String>) {
+            val intent = PhoneIntents.playMedia(request)
+            assertEquals("android.media.action.MEDIA_PLAY_FROM_SEARCH", intent.action)
+            assertNull(intent.data)
+            val all = mapOf(MediaStore.EXTRA_MEDIA_FOCUS to focus, SearchManager.QUERY to request.words) + extras
+            assertEquals(all, intent.extras!!.keySet().associateWith { intent.getStringExtra(it) })
+        }
+        check(MediaRequest(""), "vnd.android.cursor.item/*")
+        check(MediaRequest("rainy day jazz"), "vnd.android.cursor.item/*")
+        check(MediaRequest("Hey Jude The Beatles", title = "Hey Jude", artist = "The Beatles"), "vnd.android.cursor.item/audio", "android.intent.extra.title" to "Hey Jude", "android.intent.extra.artist" to "The Beatles")
+        check(MediaRequest("Help! The Beatles", album = "Help!", artist = "The Beatles"), "vnd.android.cursor.item/album", "android.intent.extra.album" to "Help!", "android.intent.extra.artist" to "The Beatles")
+        check(MediaRequest("ABBA", artist = "ABBA"), "vnd.android.cursor.item/artist", "android.intent.extra.artist" to "ABBA")
+        check(MediaRequest("jazz", genre = "jazz"), "vnd.android.cursor.item/genre", "android.intent.extra.genre" to "jazz")
+    }
+
+    @Test
+    fun `a place is encoded whole, on the map and for navigation`() {
+        val map = PhoneIntents.map(MapRequest("1st & Pike, Seattle", navigate = false))
+        assertEquals(Intent.ACTION_VIEW, map.action)
+        assertEquals("geo:0,0?q=1st%20%26%20Pike%2C%20Seattle", map.dataString)
+        val route = PhoneIntents.map(MapRequest("Home&mode=w", navigate = true))
+        assertEquals(Intent.ACTION_VIEW, route.action)
+        assertEquals("google.navigation:q=Home%26mode%3Dw", route.dataString)
+        assertNull(route.`package`)
     }
 
     @Test

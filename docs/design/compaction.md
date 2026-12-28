@@ -127,7 +127,7 @@ did. In memory, the transcript becomes one user message, the checkpoint's view (
    carry forward;
 3. the checklist as it stood (`todo_write`), carried forward from an earlier checkpoint when there's
    no newer one;
-4. a pointer: the chat's id, and that `chat_history_read` with `offset` and `include_tool_results`
+4. a pointer: the chat's id, and that `chat_history_read` with `query`, `offset` and `include_tool_results`
    reaches anything the summary dropped (Cursor gives its agent the history file for the same reason;
    cursor.com/blog/dynamic-context-discovery);
 5. "If you were in the middle of a task, carry on from where this leaves off."
@@ -213,7 +213,7 @@ checkpoint, `agent_send` continues from the checkpoint's view and no longer rese
 
 ### chat_history_read
 
-`chat_history_read` numbers a chat's entries from `#0` and has three optional arguments:
+`chat_history_read` numbers a chat's entries from `#0` and has four optional arguments:
 
 - `offset`: read forward from that entry, with the offset of the next page at the end. Without it the
   tool shows the end, as before; when that starts inside an entry, it says which one, from which
@@ -221,6 +221,20 @@ checkpoint, `agent_send` continues from the checkpoint's view and no longer rese
 - `entry_offset`: with `offset`, start that many characters into that entry. An entry longer than
   `max_chars` ends the page, which says how much of it is shown and which `entry_offset` reads on.
 - `include_tool_results`: also show what tools returned, each cut to 4,000 characters.
+- `query` (#984): look something up instead of paging. `ChatQuery` returns the entries that hold the words, with
+  their numbers. Not yet tried on a phone.
+  - **What matches.** All the words in one entry, in any order and case, also inside longer words (Chinese has no
+    spaces to split at). When no entry has them all, those with the most of them, and the answer says how many. The
+    entries' own labels ("User:") and a summary's entry don't count.
+  - **What comes back.** Up to 10 entries, oldest first, each as at most 400 characters around the words, and no more
+    than `max_chars` in all. When there are more it says how many and the `offset` that goes on with the same query.
+    An entry's number is also the `offset` that reads it whole.
+  - **Tool output** is searched only with `include_tool_results`, and then all of it, not just the first 4,000
+    characters. Without it the answer says it wasn't searched.
+  - **What doesn't change.** Entries are scrubbed whole, before they're searched or cut, so a secret at the edge of a
+    match leaves no part behind and can't be found by searching for it. The mark is the whole chat's: a clean
+    entry from a chat that had read a web page still comes marked, and so does "nothing found", since the title is
+    shown. Which chats can be read (imported, locked, temporary, a coding agent's) is decided as before.
 
 A chat that had read something is marked for what it read, and so is one shown with its tool output
 ([taint](taint.md#earlier-chats)). Each entry is passed through `SecretScrubber` with the vault's values,
@@ -327,6 +341,7 @@ and the API summarises earlier turns into a `compaction` block that's replayed l
 - The first request after a compaction is a new prefix (it has to be), and every later request extends it.
 - Changing `chat_history_read`'s description changes the tool list once, for every chat, on the update
   that ships it; checkpoints written before render with the new pointer text, also once.
+  `query` (#984) changed both the arguments and the pointer.
 
 ## Not done
 

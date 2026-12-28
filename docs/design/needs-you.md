@@ -47,6 +47,7 @@ Helpers that a scheduled run starts still refuse: only the run's own agent propo
 | `calendar_create` | A new event in the one calendar the user lets Locus change; guests show in caution. Repeating events are created as a whole series, as in a chat. |
 | `write_file` | A file in the workspace, a draft the user can open. Never a connected folder (the user's own files outside Locus, `Tool.asksFirst`): those are refused as before. |
 | `device_timer`, `device_alarm` | Clock starts them without its own screen (#840), so the card is the question. The timer runs from the approval; the alarm is for the next time the clock shows that hour ([timers and alarms](phone-integrations.md#timers-and-alarms)). |
+| `device_play_media`, `device_directions` | The music or maps app may start at once (#984), so the card is the question, as for a timer ([music and navigation](phone-integrations.md#music-and-navigation)). They need Locus on screen, so approve them in Locus. |
 
 Not on it, and why:
 

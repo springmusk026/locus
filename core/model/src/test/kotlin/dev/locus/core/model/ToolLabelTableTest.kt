@@ -20,7 +20,7 @@ class ToolLabelTableTest {
         "cloudflare_deploy_static", "cloudflare_dns", "cloudflare_dns_delete", "cloudflare_dns_set", "cloudflare_pages", "cloudflare_pages_deploy",
         "cloudflare_zones", "code_outline", "connector_call", "connector_create", "contacts_pick", "copy_path", "delete_path", "device_alarm",
         "device_calendar_event", "device_contact_add", "device_copy", "device_dial", "device_directions", "device_email", "device_open_app",
-        "device_open_url", "device_save_file", "device_share", "device_sms", "device_timer", "edit_file", "email_list", "email_read", "email_send",
+        "device_open_url", "device_play_media", "device_save_file", "device_share", "device_sms", "device_timer", "edit_file", "email_list", "email_read", "email_send",
         "fetch_url", "find_files", "find_tools", "git_commit", "git_inspect", "git_restore_file", "github_comment", "github_create_issue", "github_create_pr",
         "github_issues", "github_pr", "github_read",
         "github_repos", "linux_service_list", "linux_service_log", "linux_service_start", "linux_service_stop", "list_files", "make_directory", "mcp_call",
@@ -91,6 +91,10 @@ class ToolLabelTableTest {
         "github_create_pr" to "{\"repo\": \"me/app\", \"title\": \"Fix login\", \"head\": \"fix\", \"base\": \"main\"}",
         "calculate" to "{\"expression\": \"15% of 82.40\"}",
         "calculate" to "{\"expression\": \"days between 2026-12-05 and 2027-03-01, and then a lot more words than any label has room for\"}",
+        "device_play_media" to "{\"title\": \"Hey Jude\", \"artist\": \"The Beatles\", \"query\": \"left out\"}",
+        "device_play_media" to "{\"query\": \"  rainy   day jazz\"}",
+        "device_directions" to "{\"place\": \"Paris\", \"navigate\": true}",
+        "device_directions" to "{\"place\": \"Paris\", \"navigate\": false}",
     )
 
     private val corpus: List<Pair<String, String>> =

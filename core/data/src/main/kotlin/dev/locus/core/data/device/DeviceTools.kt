@@ -27,14 +27,16 @@ import java.time.format.DateTimeParseException
 /**
  * Minimal phone actions through standard Android intents. Each one opens the phone's own app
  * (Calendar, Mail, Messages, Phone, Maps…) with the details filled in, and the user confirms
- * there. Clock is the exception: it's asked to start without its own screen ([TimerTool], [AlarmTool]).
+ * there. The exceptions are asked to start at once, so Locus is where the user is asked: Clock ([TimerTool],
+ * [AlarmTool]), the music app ([PlayMediaTool]) and navigation ([DirectionsTool]).
  * Locus never reads or operates other apps.
  */
 fun deviceTools(context: Context): List<Tool> {
     val launcher = IntentLauncher(context)
     return listOf(
-        CalendarEvent(launcher), AlarmTool(launcher::askClock), TimerTool(launcher::askClock), Email(launcher), Sms(launcher),
-        Dial(launcher), Directions(launcher), OpenUrl(launcher), OpenApp(launcher, context), Share(launcher),
+        CalendarEvent(launcher), AlarmTool { launcher.ask(PhoneIntents.clock(it)) }, TimerTool { launcher.ask(PhoneIntents.clock(it)) },
+        Email(launcher), Sms(launcher), Dial(launcher), DirectionsTool { launcher.ask(PhoneIntents.map(it)) },
+        PlayMediaTool { launcher.ask(PhoneIntents.playMedia(it)) }, OpenUrl(launcher), OpenApp(launcher, context), Share(launcher),
     )
 }
 
@@ -42,16 +44,20 @@ internal class IntentLauncher(private val context: Context) {
     /** Android blocks starting other apps' screens while Locus is in the background. */
     private fun onScreen(): Boolean = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
-    /** Hands [request] to the Clock app. Android reports only that an app took it, never what Clock did. */
-    suspend fun askClock(request: ClockRequest): ClockAnswer = withContext(Dispatchers.Main) {
-        if (!onScreen()) return@withContext ClockAnswer.NOT_ON_SCREEN
+    /**
+     * Hands [intent] to the app that takes it. Android reports only that one did, never what it did with it. Whether one
+     * does is learned by trying: starting an activity works for apps Locus can't see, asking beforehand doesn't
+     * (developer.android.com/training/package-visibility/use-cases), so the manifest's `<queries>` stays as it is.
+     */
+    suspend fun ask(intent: Intent): AppAnswer = withContext(Dispatchers.Main) {
+        if (!onScreen()) return@withContext AppAnswer.NOT_ON_SCREEN
         try {
-            context.startActivity(PhoneIntents.clock(request).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            ClockAnswer.ASKED
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            AppAnswer.ASKED
         } catch (_: ActivityNotFoundException) {
-            ClockAnswer.NO_APP
+            AppAnswer.NO_APP
         } catch (_: SecurityException) {
-            ClockAnswer.NO_APP
+            AppAnswer.NO_APP
         }
     }
 
@@ -161,19 +167,6 @@ private class Dial(launcher: IntentLauncher) : DeviceTool(launcher) {
 
     override suspend fun execute(args: JsonObject): ToolResult =
         launcher.launch(Intent(Intent.ACTION_DIAL, ("tel:" + Uri.encode(args.str("number").orEmpty())).toUri()), "the dialer")
-}
-
-private class Directions(launcher: IntentLauncher) : DeviceTool(launcher) {
-    override val spec = ToolSpec(
-        "device_directions",
-        "Open the maps app at a place or address.",
-        ObjectSchema().string("place", "Address or place name.").build(),
-    )
-
-    override fun describe(args: JsonObject) = "Map: ${args.str("place")}"
-
-    override suspend fun execute(args: JsonObject): ToolResult =
-        launcher.launch(Intent(Intent.ACTION_VIEW, ("geo:0,0?q=" + Uri.encode(args.str("place").orEmpty())).toUri()), "maps")
 }
 
 private class OpenUrl(launcher: IntentLauncher) : DeviceTool(launcher) {
