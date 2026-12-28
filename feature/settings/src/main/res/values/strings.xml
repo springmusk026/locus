@@ -668,6 +668,9 @@
     <string name="settings_pnet_proxy_default_hint">Uses the default proxy, %1$s %2$s:%3$d. Change it in</string>
     <string name="settings_pnet_proxy_default_none_hint">No default proxy is set, so this provider connects directly. Set one in</string>
     <string name="settings_pnet_proxy_direct_hint">Connects directly, even when a default proxy is set. Use this for servers on your own network.</string>
+    <string name="settings_pnet_connection_section">Connection</string>
+    <string name="settings_pnet_http1_title">HTTP/1.1 only</string>
+    <string name="settings_pnet_http1_subtitle">For a proxy or gateway where long requests fail or replies break off over HTTP/2. Leave it off if replies arrive whole.</string>
     <string name="settings_pnet_certs_section">Trusted certificates</string>
     <string name="settings_pnet_certs_import_hint">To trust a private server or a company gateway, import a CA certificate in</string>
     <string name="settings_pnet_certs_all">Trusted by every provider</string>
@@ -1329,6 +1332,7 @@
         <item quantity="one">%1$d header</item>
         <item quantity="other">%1$d headers</item>
     </plurals>
+    <string name="settings_pnet_summary_http1" translatable="false">HTTP/1.1</string>
     <string name="settings_pnet_summary_default_proxy">Default proxy</string>
     <string name="settings_pnet_summary_custom_proxy">Proxy %1$s</string>
 

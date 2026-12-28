@@ -647,6 +647,9 @@
     <string name="settings_pnet_proxy_default_hint">使用默认代理 %1$s %2$s:%3$d。可在以下位置更改：</string>
     <string name="settings_pnet_proxy_default_none_hint">未设置默认代理，因此此提供商直接连接。可在以下位置设置：</string>
     <string name="settings_pnet_proxy_direct_hint">即使设置了默认代理也直接连接。适用于你自己网络中的服务器。</string>
+    <string name="settings_pnet_connection_section">连接</string>
+    <string name="settings_pnet_http1_title">仅使用 HTTP/1.1</string>
+    <string name="settings_pnet_http1_subtitle">适用于使用 HTTP/2 时长请求失败或回复中断的代理或网关。如果回复能完整送达，请保持关闭。</string>
     <string name="settings_pnet_certs_section">受信任的证书</string>
     <string name="settings_pnet_certs_import_hint">若要信任私有服务器或公司网关，请在以下位置导入 CA 证书：</string>
     <string name="settings_pnet_certs_all">所有提供商均信任</string>

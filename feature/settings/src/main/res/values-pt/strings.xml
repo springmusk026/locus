@@ -681,6 +681,9 @@
     <string name="settings_pnet_proxy_default_hint">Usa o proxy padrão, %1$s %2$s:%3$d. Altere em</string>
     <string name="settings_pnet_proxy_default_none_hint">Nenhum proxy padrão está definido, então este provedor se conecta diretamente. Defina um em</string>
     <string name="settings_pnet_proxy_direct_hint">Conecta diretamente, mesmo havendo um proxy padrão. Use para servidores da sua própria rede.</string>
+    <string name="settings_pnet_connection_section">Conexão</string>
+    <string name="settings_pnet_http1_title">Somente HTTP/1.1</string>
+    <string name="settings_pnet_http1_subtitle">Para um proxy ou gateway em que solicitações longas falham ou respostas são cortadas com HTTP/2. Deixe desativado se as respostas chegam inteiras.</string>
     <string name="settings_pnet_certs_section">Certificados confiáveis</string>
     <string name="settings_pnet_certs_import_hint">Para confiar em um servidor privado ou gateway corporativo, importe um certificado de CA em</string>
     <string name="settings_pnet_certs_all">Confiável para todos os provedores</string>

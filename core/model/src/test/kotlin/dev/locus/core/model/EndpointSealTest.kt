@@ -1,7 +1,9 @@
 package dev.locus.core.model
 
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** Where requests and keys go is sealed: a provider address, proxy, certificate or SSH host key changed outside Locus is caught. */
@@ -30,6 +32,29 @@ class EndpointSealTest {
         assertEquals(SealCheck.TAMPERED, EndpointSeal.check(sealed.copy(network = NetworkDefaults(certificates = listOf(ca))), key))
         // A provider added outside Locus too.
         assertEquals(SealCheck.TAMPERED, EndpointSeal.check(sealed.copy(providers = listOf(anthropic, anthropic.copy(id = "p2", baseUrl = "https://evil.example"))), key))
+    }
+
+    /** The switch (#778) is sealed only while on: settings and seals from before it decode and match as they were. */
+    @Test
+    fun `settings sealed before HTTP 1_1 only still decode and match, and turning it on outside Locus breaks the seal`() {
+        val old = Json { ignoreUnknownKeys = true }.decodeFromString(
+            AppSettings.serializer(),
+            """{"providers":[{"id":"p","name":"P","format":"OPENAI_CHAT","baseUrl":"https://x.example/v1","model":"m","network":{"headerNames":["X-Title"]}}]}""",
+        )
+        assertFalse(old.providers.single().network.http1Only)
+        // The payload as versions before the switch wrote it, byte for byte.
+        val payload = """{"context":"locus-endpoints-v1","providers":[{"id":"p","format":"OPENAI_CHAT","baseUrl":"https://x.example/v1","addressUnconfirmed":false,""" +
+            """"headerNames":["X-Title"],"allowAuthOverride":false,"proxyMode":"DEFAULT","proxy":null,"certificateIds":[]}],"proxy":null,"certificates":[],"sshHosts":[]}"""
+        assertEquals(payload, EndpointSeal.payload(old).decodeToString())
+        val sealedThen = old.copy(endpointSeal = "e2:" + key.mac(payload.encodeToByteArray()).joinToString("") { "%02x".format(it) })
+        assertEquals(SealCheck.VALID, EndpointSeal.check(sealedThen, key))
+
+        fun switched(s: AppSettings, on: Boolean) = s.copy(providers = s.providers.map { it.copy(network = it.network.copy(http1Only = on)) })
+        assertEquals(SealCheck.TAMPERED, EndpointSeal.check(switched(sealedThen, true), key))
+        val sealedOn = EndpointSeal.sealed(switched(old, true), key)
+        assertEquals(SealCheck.VALID, EndpointSeal.check(sealedOn, key))
+        assertEquals(SealCheck.TAMPERED, EndpointSeal.check(switched(sealedOn, false), key))
+        assertTrue(EndpointSeal.restricted(sealedOn).providers.single().network.http1Only, "it decides how Locus connects, not where to")
     }
 
     @Test

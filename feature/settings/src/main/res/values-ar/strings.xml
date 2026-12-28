@@ -730,6 +730,9 @@
     <string name="settings_pnet_proxy_default_hint">يستخدم الخادم الوسيط الافتراضي، %1$s \u2066%2$s:%3$d\u2069. يمكن تغييره في</string>
     <string name="settings_pnet_proxy_default_none_hint">لا يوجد خادم وسيط افتراضي، لذا يتصل هذا المزوّد مباشرةً. يمكن ضبطه في</string>
     <string name="settings_pnet_proxy_direct_hint">يتصل مباشرةً، حتى عند ضبط خادم وسيط افتراضي. استخدم هذا للخوادم الموجودة على شبكتك.</string>
+    <string name="settings_pnet_connection_section">الاتصال</string>
+    <string name="settings_pnet_http1_title">HTTP/1.1 فقط</string>
+    <string name="settings_pnet_http1_subtitle">لخادم وسيط أو بوابة تفشل معها الطلبات الطويلة أو تنقطع الردود عبر HTTP/2. اتركه متوقفًا إذا كانت الردود تصل كاملة.</string>
     <string name="settings_pnet_certs_section">الشهادات الموثوقة</string>
     <string name="settings_pnet_certs_import_hint">للوثوق بخادم خاص أو بوابة شركة، استورد شهادة CA في</string>
     <string name="settings_pnet_certs_all">يثق بها كل المزوّدين</string>
