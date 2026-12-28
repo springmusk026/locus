@@ -39,6 +39,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -82,7 +83,7 @@ class StartInChatTest {
     @After
     fun close() {
         scenario?.close()
-        host.clear()
+        runBlocking { host.clear() }
         scope.cancel()
     }
 
