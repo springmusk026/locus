@@ -13,6 +13,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -396,8 +397,7 @@ internal fun VoiceScreen(
     LocusScreen(title = stringResource(R.string.chat_voice_title), subtitle = engine.label, onBack = onExit) { bars ->
         val insets = screenContentPadding(bars).withoutBottomGap()
         val scroll = rememberScrollState()
-        // Each new one is read from its first line.
-        LaunchedEffect(askedFirst, approval?.key) { if (askedFirst) scroll.scrollTo(0) }
+        if (askedFirst) FromItsStart(scroll, approval?.key)
         Column(
             // The scroll starts under the title bar, so a card's start isn't behind it.
             Modifier.fillMaxSize().padding(top = insets.calculateTopPadding())
@@ -405,29 +405,45 @@ internal fun VoiceScreen(
                 .padding(insets.withoutTop()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // The microphone indicator: only while Locus is actually listening.
-            Box(Modifier.height(VoiceSizes.indicatorRow), contentAlignment = Alignment.Center) {
-                if (phase is VoicePhase.Listening) LocusChip(stringResource(R.string.chat_voice_mic_on), tone = Tone.Critical, icon = LocusIcons.Mic)
-            }
-            if (approval != null) VoiceApprovalCard(approval, phase, onAnswer)
-            if (askedFirst && card != null) Column(Modifier.fillMaxWidth()) { card() }
+            MicSign(on = phase is VoicePhase.Listening)
+            AskedFirst(approval, phase, onAnswer, card.takeIf { askedFirst })
             PhaseShown(
                 phase, level, approval, extras, sending, onTap, onExit,
-                compact = extras.asking || approval != null || (large && card != null),
+                compact = askedFirst || extras.asking || (large && card != null),
                 modifier = when {
                     askedFirst -> Modifier.padding(vertical = Spacing.md).neverShorter(approval?.key)
                     large -> Modifier.padding(vertical = Spacing.md)
                     else -> Modifier.weight(1f)
                 },
             )
-            if (!askedFirst && card != null) {
-                // At a large font the screen itself scrolls, so the card is whole; otherwise it gets up to half the screen.
-                val half = LocalConfiguration.current.screenHeightDp.dp * CARD_MAX_SHARE
-                Column(Modifier.fillMaxWidth().then(if (large) Modifier else Modifier.heightIn(max = half).verticalScroll(rememberScrollState()))) { card() }
-            }
+            if (!askedFirst) card?.let { CardBelow(scrolls = large, it) }
             EndVoice(engine, onExit)
         }
     }
+}
+
+/** What is asked ([key]) is read from its first line, wherever the one before was left. */
+@Composable
+private fun FromItsStart(scroll: ScrollState, key: String?) = LaunchedEffect(key) { scroll.scrollTo(0) }
+
+/** The microphone indicator: only while Locus is actually listening, in a row that is always as high. */
+@Composable
+private fun MicSign(on: Boolean) = Box(Modifier.height(VoiceSizes.indicatorRow), contentAlignment = Alignment.Center) {
+    if (on) LocusChip(stringResource(R.string.chat_voice_mic_on), tone = Tone.Critical, icon = LocusIcons.Mic)
+}
+
+/** What waits for an answer, over the circle: the chat's approval, or a coding agent's [card]. */
+@Composable
+private fun AskedFirst(approval: ApprovalRequest?, phase: VoicePhase, onAnswer: (String, Boolean) -> Unit, card: (@Composable () -> Unit)?) {
+    if (approval != null) VoiceApprovalCard(approval, phase, onAnswer)
+    if (card != null) Column(Modifier.fillMaxWidth().padding(top = Spacing.lg)) { card() }
+}
+
+/** A coding agent's [card] under the circle: whole where the screen itself [scrolls] (a large font); otherwise it gets up to half the screen. */
+@Composable
+private fun CardBelow(scrolls: Boolean, card: @Composable () -> Unit) {
+    val half = LocalConfiguration.current.screenHeightDp.dp * CARD_MAX_SHARE
+    Column(Modifier.fillMaxWidth().then(if (scrolls) Modifier else Modifier.heightIn(max = half).verticalScroll(rememberScrollState()))) { card() }
 }
 
 /** The circle ([compact]: smaller, for a card's sake), what Locus is doing, the words of it, and what can be done about it. */

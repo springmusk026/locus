@@ -2086,7 +2086,7 @@
     <string name="agent_voice_asks_other">%1$s 请求：%2$s</string>
     <string name="agent_voice_locus_asks">Locus 在更改 %1$s 的设置前询问：%2$s</string>
     <string name="agent_voice_permission_tail">要拒绝，请说“不”。允许需要在屏幕上点按。</string>
-    <string name="agent_voice_permission_reason">允许需要点按。请在下方卡片上选择。</string>
+    <string name="agent_voice_permission_reason">允许需要点按。请在卡片上选择。</string>
     <string name="agent_voice_question_asks">%1$s 问：%2$s</string>
     <string name="agent_voice_question_say">说出你的回答，然后点按发送。</string>
     <string name="agent_voice_question_tap">请在屏幕上回答。</string>
@@ -2094,7 +2094,7 @@
     <string name="agent_voice_secret_asks">%1$s 需要密码、令牌或密钥。请在屏幕上输入，语音不会接收。</string>
     <string name="agent_voice_maybe_secret_asks">%1$s 问的可能是密码或密钥。请在屏幕上回答，语音不会接收。</string>
     <string name="agent_voice_fill_reason">请检查卡片上的回答，然后点按发送。</string>
-    <string name="agent_voice_tap_reason">请在下方卡片上回答。</string>
+    <string name="agent_voice_tap_reason">请在卡片上回答。</string>
     <string name="agent_voice_sign_in">%1$s 尚未登录。请返回对话登录。</string>
     <string name="agent_voice_linux_missing">Locus 的 Linux 尚未设置，%1$s 无法启动。请在对话中设置。</string>
     <string name="agent_voice_not_installed">%1$s 尚未安装。请在对话中安装。</string>

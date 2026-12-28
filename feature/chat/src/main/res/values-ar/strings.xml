@@ -2652,7 +2652,7 @@
     <string name="agent_voice_asks_other">يطلب %1$s: %2$s</string>
     <string name="agent_voice_locus_asks">يسأل Locus قبل تغيير إعدادات %1$s: %2$s</string>
     <string name="agent_voice_permission_tail">للرفض، قل «لا». أما السماح فيلزمه النقر على الشاشة.</string>
-    <string name="agent_voice_permission_reason">يلزم النقر للسماح. اختر من البطاقة أدناه.</string>
+    <string name="agent_voice_permission_reason">يلزم النقر للسماح. اختر من البطاقة.</string>
     <string name="agent_voice_question_asks">يسأل %1$s: %2$s</string>
     <string name="agent_voice_question_say">قل إجابتك، ثم انقر على «إرسال».</string>
     <string name="agent_voice_question_tap">أجب عنه على الشاشة.</string>
@@ -2660,7 +2660,7 @@
     <string name="agent_voice_secret_asks">يطلب %1$s كلمة مرور أو رمز دخول أو مفتاحًا. أدخله على الشاشة؛ لا يستقبله الوضع الصوتي.</string>
     <string name="agent_voice_maybe_secret_asks">يطلب %1$s شيئًا قد يكون كلمة مرور أو مفتاحًا. أجب عنه على الشاشة؛ لا يستقبله الوضع الصوتي.</string>
     <string name="agent_voice_fill_reason">تحقق من الإجابة على البطاقة، ثم انقر على «إرسال».</string>
-    <string name="agent_voice_tap_reason">أجب على البطاقة أدناه.</string>
+    <string name="agent_voice_tap_reason">أجب على البطاقة.</string>
     <string name="agent_voice_sign_in">لم يتم تسجيل الدخول إلى %1$s. ارجع إلى المحادثة لتسجيل الدخول.</string>
     <string name="agent_voice_linux_missing">نظام Linux الخاص بتطبيق Locus غير مُعدّ، لذلك يتعذّر بدء %1$s. أعدّه من المحادثة.</string>
     <string name="agent_voice_not_installed">الوكيل %1$s غير مثبّت. ثبّته من المحادثة.</string>

@@ -58,7 +58,7 @@ class VoiceAgentChatTest {
 
     private val permission = VoiceGate("p1", GateKind.PERMISSION, "Claude Code asks to run: npm test. To refuse, say no. Allowing needs a tap on the screen.", "Allowing needs a tap.")
     private val choice = VoiceGate("q1", GateKind.QUESTION, "Claude Code asks: Which database? You can say PostgreSQL, or SQLite.", "Check the answer, then tap Send.", fillable = true)
-    private val form = VoiceGate("q2", GateKind.QUESTION, "Claude Code asks: Fill in the form. Answer it on the screen.", "Answer on the card below.")
+    private val form = VoiceGate("q2", GateKind.QUESTION, "Claude Code asks: Fill in the form. Answer it on the screen.", "Answer on the card.")
 
     private fun working(gate: VoiceGate? = null, turn: Long = 1L, reply: String? = "r0", text: String? = "Earlier.") =
         VoiceAgentView(running = true, turn = turn, gate = gate, replyKey = reply, replyText = text)

@@ -2260,7 +2260,7 @@
     <string name="agent_voice_asks_other">%1$s asks: %2$s</string>
     <string name="agent_voice_locus_asks">Locus asks before changing %1$s\'s settings: %2$s</string>
     <string name="agent_voice_permission_tail">To refuse, say no. Allowing needs a tap on the screen.</string>
-    <string name="agent_voice_permission_reason">Allowing needs a tap. Choose on the card below.</string>
+    <string name="agent_voice_permission_reason">Allowing needs a tap. Choose on the card.</string>
     <string name="agent_voice_question_asks">%1$s asks: %2$s</string>
     <string name="agent_voice_question_say">Say your answer, then tap Send.</string>
     <string name="agent_voice_question_tap">Answer it on the screen.</string>
@@ -2268,7 +2268,7 @@
     <string name="agent_voice_secret_asks">%1$s asks for a password, token or key. Enter it on the screen; voice doesn\'t take it.</string>
     <string name="agent_voice_maybe_secret_asks">%1$s asks something that may be a password or key. Answer it on the screen; voice doesn\'t take it.</string>
     <string name="agent_voice_fill_reason">Check the answer on the card, then tap Send.</string>
-    <string name="agent_voice_tap_reason">Answer on the card below.</string>
+    <string name="agent_voice_tap_reason">Answer on the card.</string>
     <string name="agent_voice_sign_in">%1$s isn\'t signed in. Go back to the chat to sign in.</string>
     <string name="agent_voice_linux_missing">Locus\'s Linux isn\'t set up, so %1$s can\'t start. Set it up from the chat.</string>
     <string name="agent_voice_not_installed">%1$s isn\'t installed. Install it from the chat.</string>

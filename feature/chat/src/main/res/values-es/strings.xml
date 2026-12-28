@@ -2322,7 +2322,7 @@
     <string name="agent_voice_asks_other">%1$s pide: %2$s</string>
     <string name="agent_voice_locus_asks">Locus pregunta antes de cambiar los ajustes de %1$s: %2$s</string>
     <string name="agent_voice_permission_tail">Para rechazarlo, di no. Para permitirlo hay que tocar la pantalla.</string>
-    <string name="agent_voice_permission_reason">Para permitirlo hay que tocar. Elige en la tarjeta de abajo.</string>
+    <string name="agent_voice_permission_reason">Para permitirlo hay que tocar. Elige en la tarjeta.</string>
     <string name="agent_voice_question_asks">%1$s pregunta: %2$s</string>
     <string name="agent_voice_question_say">Di tu respuesta y luego toca Enviar.</string>
     <string name="agent_voice_question_tap">Respóndela en la pantalla.</string>
@@ -2330,7 +2330,7 @@
     <string name="agent_voice_secret_asks">%1$s pide una contraseña, un token o una clave. Escríbelo en la pantalla; la voz no lo toma.</string>
     <string name="agent_voice_maybe_secret_asks">%1$s pregunta algo que puede ser una contraseña o una clave. Respóndelo en la pantalla; la voz no lo toma.</string>
     <string name="agent_voice_fill_reason">Revisa la respuesta en la tarjeta y luego toca Enviar.</string>
-    <string name="agent_voice_tap_reason">Responde en la tarjeta de abajo.</string>
+    <string name="agent_voice_tap_reason">Responde en la tarjeta.</string>
     <string name="agent_voice_sign_in">%1$s no tiene la sesión iniciada. Vuelve al chat para iniciar sesión.</string>
     <string name="agent_voice_linux_missing">El Linux de Locus no está configurado, así que %1$s no puede iniciarse. Configúralo desde el chat.</string>
     <string name="agent_voice_not_installed">%1$s no está instalado. Instálalo desde el chat.</string>
