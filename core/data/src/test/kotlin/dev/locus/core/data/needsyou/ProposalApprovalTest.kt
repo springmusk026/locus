@@ -102,6 +102,20 @@ class ProposalApprovalTest {
     }
 
     @Test
+    fun `a scheduled run's map is proposed too, and approving it runs that call`() = runTest {
+        val g = TestGraph(backgroundScope, settings)
+        g.database.scheduledTaskDao.upsert(ScheduledTaskEntity("t", "Commute", "Show the station", 60, true, 0, null, null, null))
+        g.script(ScriptedProvider.toolCall("call-1", "device_directions", """{"place":"the station"}"""), ScriptedProvider.text("I proposed it."))
+        ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets).run("t", "w1", runNow = false, stopReason = { 0 }, notify = { _, _, _ -> })
+        val p = g.proposals.get(g.database.proposalRows.single().id)!!
+        assertEquals("Map: the station", p.summary)
+        g.runner.approveProposal(p.id)
+        // Android isn't there in this test, so the call itself fails: what an app answers is PlayAndNavigateToolsTest's and DeviceLaunchTest's.
+        val note = g.conversations.history(p.conversationId).last()
+        assertTrue(note.parts.any { "ran it with exactly the arguments you gave" in (it as? dev.locus.core.model.Part.Text)?.text.orEmpty() }, note.parts.toString())
+    }
+
+    @Test
     fun `approve runs it once, as the user's approval, and tells the run's chat`() = runTest {
         val f = proposed()
         val p = f.proposal()

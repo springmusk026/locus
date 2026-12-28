@@ -220,15 +220,17 @@ checkpoint, `agent_send` continues from the checkpoint's view and no longer rese
   character on, and the `offset` and `entry_offset` that read its start.
 - `entry_offset`: with `offset`, start that many characters into that entry. An entry longer than
   `max_chars` ends the page, which says how much of it is shown and which `entry_offset` reads on.
-- `include_tool_results`: also show what tools returned, each cut to 4,000 characters.
+- `include_tool_results`: also show what tools returned, each cut to 4,000 characters, except in the entry at `offset`: `entry_offset`
+  reads through all of that one.
 - `query` (#984): look something up instead of paging. `ChatQuery` returns the entries that hold the words, with
   their numbers. Not yet tried on a phone.
-  - **What matches.** All the words in one entry, in any order and case, also inside longer words (Chinese has no
-    spaces to split at). When no entry has them all, those with the most of them, and the answer says how many. The
+  - **What matches.** All the words in one entry, in any order, whatever their case, accents and Arabic vowel marks,
+    also inside longer words (Chinese has no spaces to split at). Punctuation around a word doesn't count. When no entry has them all, those with the most of them, and the answer says how many. The
     entries' own labels ("User:") and a summary's entry don't count.
   - **What comes back.** Up to 10 entries, oldest first, each as at most 400 characters around the words, and no more
     than `max_chars` in all. When there are more it says how many and the `offset` that goes on with the same query.
-    An entry's number is also the `offset` that reads it whole.
+    An entry's number is also the `offset` that reads it whole, and for a match deep in a long entry the answer names
+    the `entry_offset` to start at.
   - **Tool output** is searched only with `include_tool_results`, and then all of it, not just the first 4,000
     characters. Without it the answer says it wasn't searched.
   - **What doesn't change.** Entries are scrubbed whole, before they're searched or cut, so a secret at the edge of a

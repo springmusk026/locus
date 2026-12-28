@@ -33,7 +33,7 @@ Scheduled and triggered runs are read-only: anything that isn't an observation i
 
 The model reads a normal, non-error result: "Not run yet: this is an unattended run, so Locus recorded the call as a proposal for the user (…). Don't call it again. In your final answer, say what you proposed." The audit log records `PROPOSED`, which Activity shows as "Proposed".
 
-**Prompt caches.** Nothing in any chat's system prompt or tool list changes, and no tool was added: the run learns about proposals from the call's result. The scheduled run's own first message (written fresh for each run) now says sending an email, adding an event, writing a file or setting a timer or alarm is recorded as a proposal, where it used to say the run can't write or send anything. Interactive chats, the Read-only chat mode and the Telegram remote chat are unchanged: they aren't unattended, so they never propose.
+**Prompt caches.** Nothing in any chat's system prompt or tool list changes, and no tool was added: the run learns about proposals from the call's result. The scheduled run's own first message (written fresh for each run) now says sending an email, adding an event, writing a file, setting a timer or alarm, playing music or opening directions is recorded as a proposal, where it used to say the run can't write or send anything. Interactive chats, the Read-only chat mode and the Telegram remote chat are unchanged: they aren't unattended, so they never propose.
 
 Helpers that a scheduled run starts still refuse: only the run's own agent proposes, so a helper can't add to the user's list on its own.
 

@@ -11,6 +11,7 @@ import dev.locus.core.model.ApprovalLineText
 import dev.locus.core.model.ApprovalPhrase
 import dev.locus.core.model.DeviceIntegrations
 import dev.locus.core.model.MusicWords
+import dev.locus.core.model.TaskDrafts
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
@@ -94,18 +95,18 @@ internal class DirectionsTool(private val ask: suspend (MapRequest) -> AppAnswer
             .build(),
     )
 
-    override fun describe(args: JsonObject) = describeText(args)?.english ?: "Map: ${args.str("place")}"
+    override fun describe(args: JsonObject) = describeText(args)?.english ?: "Map: ${place(args)}"
 
     override fun describeText(args: JsonObject): ApprovalLineText? =
-        if (navigates(args)) ApprovalLineText(ApprovalPhrase.ASK_NAVIGATION, args.str("place").orEmpty().trim()) else null
+        if (navigates(args)) ApprovalLineText(ApprovalPhrase.ASK_NAVIGATION, place(args)) else null
 
     override suspend fun mustConfirmText(args: JsonObject): ApprovalLineText? = if (navigates(args)) helperReason() else null
 
-    override suspend fun precheck(args: JsonObject): String? = "place is missing: give an address or a place name.".takeIf { args.str("place").isNullOrBlank() }
+    override suspend fun precheck(args: JsonObject): String? = "place is missing: give an address or a place name.".takeIf { place(args).isEmpty() }
 
     override suspend fun execute(args: JsonObject): ToolResult {
         precheck(args)?.let { throw ToolException(it) }
-        val place = args.str("place").orEmpty().trim()
+        val place = place(args)
         val asked = if (navigates(args)) ask(MapRequest(place, navigate = true)) else null
         return when (asked) {
             AppAnswer.ASKED -> ToolResult(
@@ -129,6 +130,9 @@ internal class DirectionsTool(private val ask: suspend (MapRequest) -> AppAnswer
         AppAnswer.NO_APP -> ToolResult.error("No maps app on this phone can show a place, so nothing was opened.")
         AppAnswer.NOT_ON_SCREEN -> OFF_SCREEN
     }
+
+    /** The place on one line, the same for the card, the app and the answer: a second line on the card would read as Locus's own words. */
+    private fun place(args: JsonObject) = TaskDrafts.oneLine(args.str("place").orEmpty())
 
     private fun navigates(args: JsonObject) = args.bool("navigate") == true
 
