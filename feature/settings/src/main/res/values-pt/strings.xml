@@ -179,6 +179,8 @@
     <string name="settings_agent_helper_reports_subtitle">Quando um ajudante em segundo plano termina depois da resposta, o Locus retoma o chat com o relatório dele</string>
     <string name="settings_agent_time_limit_section">Limite de tempo do ajudante</string>
     <string name="settings_agent_time_limit_note">Quanto tempo um ajudante pode trabalhar. A espera pela sua aprovação não conta, então um ajudante que espera por você dura mais no relógio. Quando o tempo acaba, ou você o interrompe, ele devolve o que tinha: a última resposta, os resultados das ferramentas e os arquivos que alterou, marcado como resultado parcial. O agente pode continuar a partir daí. Vale para ajudantes iniciados a partir de agora.</string>
+    <string name="settings_agent_task_steps_section">Limite de passos das tarefas agendadas</string>
+    <string name="settings_agent_task_steps_note">Quantos passos cada execução de uma tarefa por horário ou evento pode dar. Um passo é uma solicitação ao modelo, com as ferramentas que ele usa. Com mais passos, uma tarefa mais longa pode terminar, e também pode custar mais. Além disso, a execução para após %1$s, mesmo que restem passos. Vale para execuções iniciadas a partir de agora.</string>
     <string name="settings_agent_instructions_placeholder">p. ex. Responda de forma breve. Guarde as notas em notes/. Trabalho em UTC+5:45.</string>
     <string name="settings_agent_instructions_save">Salvar</string>
 

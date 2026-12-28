@@ -62,6 +62,15 @@ wall-clock budget of **8 minutes**, on top of its step limit.
   ("it took longer than 8 minutes, the limit for a scheduled run"), the chat keeps what it found, and
   the user is told.
 
+### Step limit
+
+Nobody watches a scheduled or event run, so it also stops after a number of steps (a step is one request to the
+model with the tools it calls). Settings → Agent → Step limit of scheduled tasks: 20, 40 (default), 60 or 100
+(`AppSettings.scheduledMaxSteps`, held to those choices by `ScheduledStepLimit`), for every task (#901). It's read as the
+run starts, so a change applies to later runs. 100 is the most because 8 minutes leave under 5 seconds a step there; the
+note under the setting says that the 8 minutes apply too. The Telegram chat under its default rules is read-only as a
+scheduled run is, but isn't one: it keeps the default 40.
+
 A task that needs longer is a normal chat: those run in `AgentService` (`specialUse`, no time limit).
 
 ## How a run ends

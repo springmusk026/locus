@@ -170,6 +170,8 @@
     <string name="settings_agent_helper_reports_subtitle">When a background helper finishes after the reply, Locus picks the chat up again with its report</string>
     <string name="settings_agent_time_limit_section">Helper time limit</string>
     <string name="settings_agent_time_limit_note">How long one helper may work. Time waiting for your approval doesn\'t count, so a helper that waits on you runs longer by the clock. When it runs out, or you stop a helper, it hands back what it had: its last reply, its tool results and the files it changed, marked as a partial result. The agent can continue it from there. Applies to helpers started from now on.</string>
+    <string name="settings_agent_task_steps_section">Step limit of scheduled tasks</string>
+    <string name="settings_agent_task_steps_note">How many steps one run of a task on a schedule or event may take. A step is one request to the model, with the tools it calls. More steps let a longer task finish and can cost more. A run also stops after %1$s, however many steps are left. Applies to runs that start from now on.</string>
     <string name="settings_agent_instructions_placeholder">e.g. Reply briefly. Keep notes in notes/. I work in UTC+5:45.</string>
     <string name="settings_agent_instructions_save">Save</string>
 

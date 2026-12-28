@@ -179,6 +179,8 @@
     <string name="settings_agent_helper_reports_subtitle">Cuando un ayudante en segundo plano termina después de la respuesta, Locus retoma el chat con su informe</string>
     <string name="settings_agent_time_limit_section">Límite de tiempo del ayudante</string>
     <string name="settings_agent_time_limit_note">Cuánto puede trabajar un ayudante. El tiempo de espera a tu aprobación no cuenta, así que un ayudante que te espera dura más en tiempo real. Cuando se agota, o si lo detienes, devuelve lo que tenía: su última respuesta, los resultados de sus herramientas y los archivos que cambió, marcado como resultado parcial. El agente puede continuar desde ahí. Se aplica a los ayudantes que se inicien a partir de ahora.</string>
+    <string name="settings_agent_task_steps_section">Límite de pasos de las tareas programadas</string>
+    <string name="settings_agent_task_steps_note">Cuántos pasos puede dar cada ejecución de una tarea con horario o por evento. Un paso es una solicitud al modelo, con las herramientas que usa. Con más pasos puede terminar una tarea más larga, y también puede costar más. Además, cada ejecución se detiene a los %1$s, aunque queden pasos. Se aplica a las ejecuciones que empiecen a partir de ahora.</string>
     <string name="settings_agent_instructions_placeholder">p. ej. Responde breve. Guarda las notas en notes/. Trabajo en UTC+5:45.</string>
     <string name="settings_agent_instructions_save">Guardar</string>
 

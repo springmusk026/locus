@@ -212,6 +212,8 @@
     <string name="settings_agent_helper_reports_subtitle">عندما ينتهي مساعد فرعي يعمل في الخلفية بعد الرد، يستأنف Locus المحادثة ومعه تقريره</string>
     <string name="settings_agent_time_limit_section">الحد الزمني للمساعد الفرعي</string>
     <string name="settings_agent_time_limit_note">المدة التي يمكن أن يعملها مساعد فرعي واحد. لا يُحتسب وقت انتظار موافقتك، لذا يستمر المساعد الذي ينتظرك مدة أطول بحسب الساعة. عند انتهاء المدة أو عند إيقافك له، يسلّم ما لديه: آخر رد له ونتائج أدواته والملفات التي غيّرها، مع وسمها كنتيجة جزئية. يمكن للوكيل المتابعة من هناك. يسري على المساعدين الذين يبدؤون من الآن فصاعدًا.</string>
+    <string name="settings_agent_task_steps_section">حد الخطوات للمهام المجدولة</string>
+    <string name="settings_agent_task_steps_note">عدد الخطوات التي يمكن أن يستغرقها كل تشغيل لمهمة تبدأ بموعد أو بحدث. الخطوة طلب واحد إلى النموذج مع الأدوات التي يستدعيها. تتيح الخطوات الأكثر إكمال مهمة أطول، وقد تزيد التكلفة. ويتوقف التشغيل أيضًا بعد %1$s مهما بقي من خطوات. يسري على عمليات التشغيل التي تبدأ من الآن فصاعدًا.</string>
     <string name="settings_agent_instructions_placeholder">مثال: اجعل الردود موجزة. احتفظ بالملاحظات في notes/\u200e. أعمل بتوقيت UTC+5:45.</string>
     <string name="settings_agent_instructions_save">حفظ</string>
 
