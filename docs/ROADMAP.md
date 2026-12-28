@@ -31,7 +31,7 @@ Best value first.
 7. **Tall formulas in a sentence** (#896). They wait for Compose 1.13.
 8. **Faster cold start** (#557). Startup still reads every chat in full and builds most of the app on the main thread.
 9. **Open security issues** (#376, #370, #687).
-10. **Small wins** (#901, #984): connector keys in a named header, saved prompts in coding-agent chats, a step limit for scheduled runs.
+10. **Small wins** (#901, #984): connector keys in a named header, a step limit for scheduled runs.
 
 ## Later
 

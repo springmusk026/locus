@@ -77,7 +77,7 @@ Locus gives a capable model hands on your phone: a Linux shell, a browser you ca
 - Regenerate a reply, edit a message as a new branch, or fork a chat from any point ([branching](docs/design/branching.md)). **Rewind here** also puts back the workspace files later turns changed, and **Summarise from here** shortens the rest of a chat with a summary you can edit ([rewind](docs/design/rewind.md)).
 - Memory you can see and edit, with ranked search in any language, and skills and connectors the agent drafts for you to approve ([memory search](docs/design/memory-search.md), [skill manifests](docs/design/skill-manifests.md)). Optionally approve every memory change, and let Tidy up suggest merges and removals ([memory approval](docs/design/memory-approval.md)).
 - **Temporary chats:** don't read or save memory, aren't listed or searched, and are deleted when you leave them ([temporary chats](docs/design/temporary-chats.md)).
-- **Saved prompts** with blanks to fill in, picked with `/` ([saved prompts](docs/design/saved-prompts.md)). **Import your ChatGPT and Claude chats** from their data export, read on the phone ([import](docs/design/import-chats.md)).
+- **Saved prompts** with blanks to fill in, picked with `/`, in coding-agent chats too ([saved prompts](docs/design/saved-prompts.md)). **Import your ChatGPT and Claude chats** from their data export, read on the phone ([import](docs/design/import-chats.md)).
 
 ### Linux, files and code
 
