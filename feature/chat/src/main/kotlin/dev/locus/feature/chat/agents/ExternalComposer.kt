@@ -55,9 +55,7 @@ import dev.locus.feature.chat.ComposerTextSync
 import dev.locus.feature.chat.DictationBox
 import dev.locus.feature.chat.DictationStrip
 import dev.locus.feature.chat.InsertPrompt
-import dev.locus.feature.chat.NoSavedPromptsRow
 import dev.locus.feature.chat.R
-import dev.locus.feature.chat.SavedPromptRows
 import dev.locus.feature.chat.SlashCommand
 import dev.locus.feature.chat.description
 import dev.locus.feature.chat.icon
@@ -66,9 +64,7 @@ import dev.locus.feature.chat.rememberComposerDictation
 import dev.locus.feature.chat.rememberComposerTextState
 import dev.locus.feature.chat.rememberDictatedSend
 import dev.locus.feature.chat.rememberMention
-import dev.locus.feature.chat.slashPrompts
 import kotlinx.coroutines.CompletableDeferred
-import java.util.Locale
 
 /**
  * The normal chat's bar ([dev.locus.feature.chat.LocusComposer]'s pieces) for an agent: the plan docked on
@@ -274,9 +270,8 @@ private fun AgentCommands(
     val context = onContext?.takeIf { query != null && CONTEXT_SHEET.startsWith(query.lowercase()) }
     // Listed for either word, so `/usage` still finds the page (as `/limits`) under an agent's own `/usage`.
     val limits = usage?.takeIf { query != null && freeUsageWords(emptyList()).any { w -> w.startsWith(query.lowercase()) } }
-    val saved = remember(prompts?.list, commands, query) { query?.let { q -> slashPrompts(prompts?.list.orEmpty(), q, commands.map { it.word.lowercase(Locale.ROOT) }.toSet()) }.orEmpty() }
-    val none = prompts?.takeIf { it.list.isEmpty() && query?.isEmpty() == true }
-    if (matches.isEmpty() && saved.isEmpty() && listOfNotNull(switch, context, limits, none).isEmpty()) return
+    val saved = rememberAgentPromptMatches(prompts, commands, query)
+    if (matches.isEmpty() && listOfNotNull(switch, context, limits, saved).isEmpty()) return
     ComposerSuggestionList(AGENT_SLASH_TAG) {
         matches.forEach { c ->
             ListRow(
@@ -289,12 +284,7 @@ private fun AgentCommands(
         }
         if (context != null) LocusCommandRow(CONTEXT_SHEET, SlashCommand.CONTEXT, stringResource(R.string.chat_command_context_external), context)
         if (limits != null) LocusCommandRow(limits.words.first(), SlashCommand.USAGE, stringResource(SlashCommand.USAGE.description()), limits.open)
-        if (saved.isNotEmpty()) {
-            SectionLabel(stringResource(R.string.chat_composer_slash_none_title))
-            // The box holds only the `/` search, which the prompt replaces.
-            SavedPromptRows(saved) { p -> prompts?.pick(p, SLASH + query.orEmpty(), true) }
-        }
-        if (none != null) NoSavedPromptsRow { none.open("") }
+        if (saved != null) AgentPromptRows(saved)
         if (switch != null) {
             SectionLabel(stringResource(R.string.agents_switch_to))
             dev.locus.feature.chat.AgentSlashRows(switch.first, switch.second)

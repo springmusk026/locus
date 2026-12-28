@@ -110,7 +110,6 @@ fun ExternalChatRoute(
     val where = header?.where
     val mentionScope = (where as? ExternalWhere.Phone)?.folder?.takeIf { it.isNotEmpty() }?.let { ChatScopeSpec(header?.projectId ?: it, it, MemoryScope.PROJECT_AND_GLOBAL) }
     val mentions = rememberComposerMentions(mentionsViewModel, mentionScope).takeIf { where is ExternalWhere.Phone }
-    val prompts = rememberComposerPrompts(hiltViewModel<ComposerPromptsViewModel>(key = "external-prompts:$chatId"))
     val continueOn = rememberContinueOn(chatId, state, onOpenChat, onOpenTerminal, onOpenLinux)
     val chrome = rememberExternalChrome(chatId, title, viewModel, onOpenChat, onOpenProject, focusMessageId, focusAsk, continueOn)
     // Voice mode (docs/design/voice-mode.md, "Coding-agent chats"): over the chat, talking to this chat's agent.
@@ -146,8 +145,7 @@ fun ExternalChatRoute(
             voice = voice,
             voiceSettings = voiceSettings ?: VoiceSettings(),
             onOpenWorkspaceFile = onOpenWorkspaceFile,
-            quotes = viewModel.quotes.collectAsStateWithLifecycle().value,
-            prompts = prompts,
+            quotes = viewModel.quotes.collectAsStateWithLifecycle().value, prompts = rememberComposerPrompts(hiltViewModel<ComposerPromptsViewModel>(key = "external-prompts:$chatId")),
         )
     }
     }

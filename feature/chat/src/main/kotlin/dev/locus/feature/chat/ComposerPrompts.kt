@@ -7,6 +7,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -350,9 +351,11 @@ internal fun rememberComposerPrompts(viewModel: ComposerPromptsViewModel): Compo
 internal fun InsertPrompt(prompts: ComposerPrompts?, text: String, onTextChange: (String) -> Unit, focus: FocusRequester) {
     val keyboard = LocalSoftwareKeyboardController.current
     val insertion = prompts?.insertion
+    val current by rememberUpdatedState(text)
+    val setText by rememberUpdatedState(onTextChange)
     LaunchedEffect(insertion?.serial) {
         if (insertion != null) {
-            onTextChange(insertion.over(text))
+            setText(insertion.over(current))
             prompts.consumed(insertion.serial)
             runCatching { focus.requestFocus() }
             keyboard?.show()
