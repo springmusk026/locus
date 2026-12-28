@@ -16,6 +16,7 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.SettingsLink
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.model.BackupUse
 import dev.locus.core.model.SettingsDestination
@@ -41,7 +42,7 @@ internal fun ProjectBackupRow(use: BackupUse, noBackups: Boolean, onPick: (Backu
             onClick = { open = true },
         )
     }
-    if (open) {
+    SheetWhen(open) {
         LocusSheet(title = stringResource(R.string.chat_projecteditor_backups), subtitle = stringResource(R.string.chat_projecteditor_backups_subtitle), onDismiss = { open = false }) {
             BackupUseRows(selected = use, onPick = { onPick(it); open = false })
             if (noBackups) SettingsLink(SettingsDestination.Models, Modifier.padding(top = Spacing.sm), hint = stringResource(R.string.chat_backup_none_set))

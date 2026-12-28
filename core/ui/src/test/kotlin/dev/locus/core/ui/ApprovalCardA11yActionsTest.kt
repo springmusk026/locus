@@ -5,12 +5,17 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.agent.ApprovalAnswer
@@ -20,6 +25,7 @@ import dev.locus.core.agent.RememberOffer
 import dev.locus.core.designsystem.LocusTheme
 import dev.locus.core.model.ApprovalScopeKind
 import dev.locus.core.model.ToolRisk
+import kotlin.test.assertFalse
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -30,6 +36,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.robolectric.shadows.ShadowDialog
 
 /** TalkBack's Actions menu on the approval card: its answers, the Allow menu's choices and Details, without finding each button. */
 @RunWith(RobolectricTestRunner::class)
@@ -187,5 +194,22 @@ class ApprovalCardA11yActionsTest {
     private companion object {
         /** The request's key, as the card answers it ([ApprovalRequest.key]). */
         val KEY = ApprovalRequest(conversationId = "c", callId = "t1", toolName = "", risk = ToolRisk.EXECUTE, summary = "", argumentsJson = "{}").key
+    }
+
+    @Test
+    fun `the reason sheet goes with its request, not over the next one`() {
+        var shown by mutableStateOf(request())
+        show { ApprovalCard(shown, onAnswer = { _, _ -> }, onRemember = { _, _ -> }, bringIntoView = false, onDenyWithReason = { key, reason -> calls += "$key:$reason" }) }
+        compose.onNodeWithText("Deny").performTouchInput { longClick() }
+        compose.waitForIdle()
+        val sheet = ShadowDialog.getLatestDialog()
+        assertTrue(sheet.isShowing)
+        compose.mainClock.autoAdvance = false
+        scenario!!.onActivity { shown = shown.copy(callId = "t2") }
+        repeat(3) {
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeByFrame()
+        }
+        assertFalse(sheet.isShowing, "gone at once: sliding away it would sit over the next request")
     }
 }

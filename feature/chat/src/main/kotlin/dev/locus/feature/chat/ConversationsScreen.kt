@@ -1,6 +1,10 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.LocusScreen
+import dev.locus.core.designsystem.PredictivePages
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.directedBy
+import dev.locus.core.designsystem.rememberPredictivePages
 import dev.locus.core.designsystem.shownChatTitle
 import dev.locus.core.designsystem.StoredChatTitles
 import androidx.compose.ui.res.pluralStringResource
@@ -41,7 +45,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import dev.locus.core.designsystem.ProseField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -400,6 +403,17 @@ private fun ChatLeading(row: ConversationRow) {
     }
 }
 
+/** This screen's pages, by depth: All chats opens over Home. */
+private enum class HomePage { Home, AllChats }
+
+/** [state] as it last was without a search; loading while there was none (recreated with a search open), never the matches as if they were Home. */
+@Composable
+private fun rememberUnsearched(state: ConversationsUiState): ConversationsUiState {
+    val last = remember { arrayOf<ConversationsUiState>(ConversationsUiState.Loading) }
+    if ((state as? ConversationsUiState.Ready)?.query.isNullOrBlank()) last[0] = state
+    return last[0]
+}
+
 /**
  * Home is one calm overview (status, the active chat, a launcher strip, a few recent chats and
  * files, the ask bar). Everything else lives one tap away: the full chat list is a second mode of
@@ -464,64 +478,68 @@ internal fun ConversationsScreen(
     val openSearch = { allChats = true; focusSearch = true; actions.onSearch("") }
     SearchOnKey(searchKey) { if (ready != null && ready.rows.isNotEmpty()) openSearch() }
 
-    // Chats, Needs you and coding-agent chats need no model provider, so Home shows them without one (#551).
-    if (allChats && ready != null) {
-        BackHandler(onBack = closeAll)
-        val feedback = Locus.feedback
-        val resources = androidx.compose.ui.platform.LocalResources.current
-        val selection = ChatsSelection(
-            ids = selected,
-            onChange = { change -> selected = change(selected) },
-            onPin = { rows ->
-                val pin = rows.pinsAll()
-                actions.onPinChats(rows.map { it.conversation.id }, pin)
-                feedback.show(resources.getQuantityString(if (pin) R.plurals.chat_select_pinned else R.plurals.chat_select_unpinned, rows.size, rows.size))
-                selected = emptySet()
-            },
-            onExport = { rows -> pendingExport = rows.map { it.conversation.id } },
-            onDelete = { rows -> deletion.request(deletePlan(rows), null) },
-        )
-        AllChats(ready, focusSearch, rowActions, onSearch = actions.onSearch, onBack = closeAll, projects = projects.map { it.project }, selection = selection)
-    } else {
-        Scaffold(
-            // A hardware keyboard's Ctrl+K is the search button (docs/design/adaptive-layout.md).
-            modifier = Modifier.searchOnCtrlK(available = { ready != null && ready.rows.isNotEmpty() }, onSearch = openSearch),
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                LocusTopBar(
-                    stringResource(R.string.chat_brand),
-                    status = if (ready != null) ({ HomeStatus(ready, needsYou.count) }) else null,
-                    actions = {
-                        if (ready != null && ready.rows.isNotEmpty()) {
-                            IconButton(onClick = openSearch) { Icon(LocusIcons.Search, contentDescription = stringResource(R.string.chat_home_search)) }
-                        }
-                        IconButton(onClick = actions.onOpenAgents) { Icon(LocusIcons.Code, contentDescription = stringResource(R.string.chat_home_agents)) }
-                        IconButton(onClick = actions.onOpenSettings) { Icon(LocusIcons.Settings, contentDescription = stringResource(R.string.chat_home_settings)) }
-                    },
-                )
-            },
-            bottomBar = {
-                // Without a provider the bar can still start a coding agent's chat, where agents are offered.
-                if (ready != null && (ready.hasProvider || composer.settings.agents != null)) {
-                    AskBar(
-                        composer, composerActions, onStart = actions.onStart, focusKey = askFocusKey, listenKey = askListenKey, prompts = prompts, mentions = mentions,
-                        agentOnly = !ready.hasProvider,
+    // Home never shows a search's results: it peeks in under one, and the search ends a moment after All chats closes.
+    val home = rememberUnsearched(state)
+    val page = if (allChats) HomePage.AllChats else HomePage.Home
+    val pages = rememberPredictivePages(page, previous = HomePage.Home.takeIf { allChats }, onBack = closeAll)
+    PredictivePages(
+        pages, page, live = if (allChats) state else home, depth = { it.ordinal }, previous = HomePage.Home.takeIf { allChats }, under = home,
+    ) { shownPage, shown ->
+        val ready = shown as? ConversationsUiState.Ready
+        if (shownPage == HomePage.AllChats) {
+            if (ready == null) return@PredictivePages LoadingState()
+            val feedback = Locus.feedback
+            val resources = androidx.compose.ui.platform.LocalResources.current
+            val selection = ChatsSelection(
+                ids = selected,
+                onChange = { change -> selected = change(selected) },
+                onPin = { rows ->
+                    val pin = rows.pinsAll()
+                    actions.onPinChats(rows.map { it.conversation.id }, pin)
+                    feedback.show(resources.getQuantityString(if (pin) R.plurals.chat_select_pinned else R.plurals.chat_select_unpinned, rows.size, rows.size))
+                    selected = emptySet()
+                },
+                onExport = { rows -> pendingExport = rows.map { it.conversation.id } },
+                onDelete = { rows -> deletion.request(deletePlan(rows), null) },
+            )
+            AllChats(ready, focusSearch, rowActions, onSearch = actions.onSearch, onBack = closeAll, projects = projects.map { it.project }, selection = selection)
+        } else {
+            // Chats, Needs you and coding-agent chats need no model provider, so Home shows them without one (#551).
+            LocusScreen(
+                stringResource(R.string.chat_brand),
+                status = if (ready != null) ({ HomeStatus(ready, needsYou.count) }) else null,
+                actions = {
+                    if (ready != null && ready.rows.isNotEmpty()) {
+                        IconButton(onClick = openSearch) { Icon(LocusIcons.Search, contentDescription = stringResource(R.string.chat_home_search)) }
+                    }
+                    IconButton(onClick = actions.onOpenAgents) { Icon(LocusIcons.Code, contentDescription = stringResource(R.string.chat_home_agents)) }
+                    IconButton(onClick = actions.onOpenSettings) { Icon(LocusIcons.Settings, contentDescription = stringResource(R.string.chat_home_settings)) }
+                },
+                // A hardware keyboard's Ctrl+K is the search button (docs/design/adaptive-layout.md).
+                modifier = Modifier.searchOnCtrlK(available = { ready != null && ready.rows.isNotEmpty() }, onSearch = openSearch),
+                bottomBar = {
+                    // Without a provider the bar can still start a coding agent's chat, where agents are offered.
+                    if (ready != null && (ready.hasProvider || composer.settings.agents != null)) {
+                        AskBar(
+                            composer, composerActions, onStart = actions.onStart, focusKey = askFocusKey, listenKey = askListenKey, prompts = prompts, mentions = mentions,
+                            agentOnly = !ready.hasProvider,
+                        )
+                    }
+                },
+            ) { padding ->
+                when {
+                    ready == null -> LoadingState(Modifier.padding(padding))
+                    else -> HomeList(
+                        ready, padding, actions, rowActions, onAllChats = { allChats = true; focusSearch = false }, projects = projects, remoteModeUntil = remoteModeUntil,
+                        needsYou = needsYou, needsYouActions = needsYouActions, now = now, waiting = waiting, activeTool = activeTool, onStarters = prompts?.openStarters,
+                        offerBackup = offerBackup,
                     )
                 }
-            },
-        ) { padding ->
-            when {
-                ready == null -> LoadingState(Modifier.padding(padding))
-                else -> HomeList(
-                    ready, padding, actions, rowActions, onAllChats = { allChats = true; focusSearch = false }, projects = projects, remoteModeUntil = remoteModeUntil,
-                    needsYou = needsYou, needsYouActions = needsYouActions, now = now, waiting = waiting, activeTool = activeTool, onStarters = prompts?.openStarters,
-                    offerBackup = offerBackup,
-                )
             }
         }
     }
 
-    pendingExport?.let { ids ->
+    SheetFor(pendingExport) { ids ->
         ExportSelectedChats(
             plan = exportPlan(ready?.rows.orEmpty().selectedOf(ids.toSet())),
             actions = actions,
@@ -530,7 +548,7 @@ internal fun ConversationsScreen(
             onDismiss = { pendingExport = null },
         )
     }
-    pendingRename?.let { row ->
+    SheetFor(pendingRename) { row ->
         var title by rememberSaveable(row.conversation.id) { mutableStateOf(row.conversation.title) }
         LocusSheet(
             title = stringResource(R.string.chat_home_rename_title),
@@ -1076,8 +1094,8 @@ private fun AllChats(
     val locale = androidx.compose.ui.platform.LocalResources.current.configuration.locales[0]
     val sections = remember(state.rows, searching, locale) { if (searching) emptyList() else chatSections(state.rows, includePinned = true, locale = locale) }
     val titlesOnly = remember(query) { searching && SearchQuery.parse(query).match == null }
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    LocusScreen(
+        title = stringResource(R.string.chat_home_chats_title),
         topBar = {
             if (selection != null && selecting) {
                 val rows = state.rows.selectedOf(selected)
@@ -1094,7 +1112,7 @@ private fun AllChats(
                         delete = { if (rows.isNotEmpty()) selection.onDelete(rows) },
                     ),
                 )
-                return@Scaffold
+                return@LocusScreen
             }
             LocusTopBar(
                 stringResource(R.string.chat_home_chats_title),

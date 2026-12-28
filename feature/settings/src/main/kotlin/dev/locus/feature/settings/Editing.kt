@@ -6,6 +6,9 @@ import dev.locus.core.model.ProviderConfig
 internal typealias SaveResult = (dev.locus.core.designsystem.UiText?) -> Unit
 
 /** The sheet open in Settings → Models. */
+/** The open editor with what it shows beside its provider: a sheet on its way out keeps both ([dev.locus.core.designsystem.SheetFor]). */
+internal data class OpenEditor(val editing: Editing, val state: SettingsUiState, val connectionTests: ConnectionTests)
+
 internal sealed interface Editing {
     data object PickPreset : Editing
     data object AddFallback : Editing

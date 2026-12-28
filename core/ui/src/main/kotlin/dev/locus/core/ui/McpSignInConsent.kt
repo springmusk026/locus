@@ -10,6 +10,7 @@ import dev.locus.core.designsystem.ConfirmSheet
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import dev.locus.core.designsystem.SheetFor
 
 /** The sign-in page a view model's MCP sign-in is waiting to open, until the user goes on or the sign-in is cancelled. */
 class McpSignInConsent : SignInConsent {
@@ -37,7 +38,7 @@ class McpSignInConsent : SignInConsent {
 @Composable
 fun McpSignInSheet(consent: McpSignInConsent, onCancel: () -> Unit) {
     val waiting by consent.page.collectAsState()
-    waiting?.let { page ->
+    SheetFor(waiting) { page ->
         ConfirmSheet(
             title = stringResource(R.string.ui_mcp_sign_in_title, page.page),
             message = stringResource(R.string.ui_mcp_sign_in_message, page.server, page.page),

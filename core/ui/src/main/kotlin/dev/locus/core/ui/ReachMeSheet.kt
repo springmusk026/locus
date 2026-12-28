@@ -1,5 +1,6 @@
 package dev.locus.core.ui
 
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.rememberTypedSecret
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
@@ -173,7 +174,7 @@ fun ReachMeSheet(
             val target = checked.url ?: return@LocusSheet
             localNetwork.run(target) {
                 running = "save"; edited()
-                actions.save(channel, url, sent) { r -> r.onSuccess { running = null; onDismiss() }.onFailure(::failed) }
+                actions.save(channel, url, sent) { r -> r.onSuccess { onDismiss() }.onFailure(::failed) }
             }
         },
     ) {
@@ -253,7 +254,7 @@ fun ReachMeSheet(
         TextButton(onClick = { uriHandler.openUri(integration.signupUrl) }) { Text(integration.linkLabelText(res)) }
     }
 
-    if (confirmRemove) {
+    SheetWhen(confirmRemove) {
         val name = integration.displayName(res)
         ConfirmSheet(
             title = stringResource(R.string.ui_reachme_remove_title, name),
@@ -263,7 +264,7 @@ fun ReachMeSheet(
             onConfirm = {
                 confirmRemove = false
                 running = "remove"; edited()
-                actions.remove(channel) { r -> r.onSuccess { running = null; onDismiss() }.onFailure(::failed) }
+                actions.remove(channel) { r -> r.onSuccess { onDismiss() }.onFailure(::failed) }
             },
             onDismiss = { confirmRemove = false },
         )

@@ -30,6 +30,7 @@ import dev.locus.core.agent.SecretScrubber
 import dev.locus.core.agent.publish.AiXmp
 import dev.locus.core.designsystem.DateSkeleton
 import dev.locus.core.designsystem.LocusIcons
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.formatDateTime
 import dev.locus.core.designsystem.localizedToolLabel
 import dev.locus.core.designsystem.settingsPath
@@ -81,7 +82,7 @@ internal fun ShareChatButton(
     IconButton(onClick = { sheet = true }, enabled = items.isNotEmpty()) { Icon(LocusIcons.Share, contentDescription = stringResource(R.string.chat_share_title)) }
     val load by rememberUpdatedState(itemsNow)
     val shown by rememberUpdatedState(items)
-    if (sheet) {
+    SheetWhen(sheet) {
         // Taken once, as the sheet opens: what's shared doesn't shift under the user while the reply goes on.
         val shared by produceState(if (itemsNow == null) items else null) {
             // A failure shares what the screen shows rather than leaving the buttons waiting.

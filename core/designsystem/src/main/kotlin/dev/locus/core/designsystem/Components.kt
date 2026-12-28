@@ -5,7 +5,6 @@ import android.content.res.Resources
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -40,13 +39,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,9 +52,13 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -137,17 +134,12 @@ fun Tone.onContainer(): Color = when (this) {
 /**
  * Fades and lifts content in the first time it appears, staggered by [order]. Only the first
  * screenful animates; anything further down appears as-is so scrolling never waits on motion.
+ *
+ * Once per visit: the flag is saved with the screen, so content that comes back (Back from a chat, a card scrolled
+ * out of a list and in again, a rotation) is simply there. With Remove animations it is there from the first frame.
  */
 fun Modifier.entrance(order: Int): Modifier = composed {
-    // Previews and screenshot renders show the settled screen, not the first frame of the fade.
-    val still = androidx.compose.ui.platform.LocalInspectionMode.current
-    val progress = remember { Animatable(if (order > 8 || still) 1f else 0f) }
-    LaunchedEffect(Unit) {
-        if (progress.value < 1f) {
-            delay(order * Motion.STAGGER_MS.toLong())
-            progress.animateTo(1f, Motion.standard())
-        }
-    }
+    val progress = rememberEntrance(order) ?: return@composed Modifier
     val lift = with(LocalDensity.current) { 6.dp.toPx() }
     graphicsLayer {
         alpha = progress.value
@@ -157,6 +149,28 @@ fun Modifier.entrance(order: Int): Modifier = composed {
         scaleY = scale
     }
 }
+
+/** How far [entrance] has come, 0 to 1; null when there is nothing to play: it's here already. */
+@Composable
+internal fun rememberEntrance(order: Int): State<Float>? {
+    var entered by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    // Previews and screenshot renders show the settled screen, not the first frame of the fade.
+    val inspecting = LocalInspectionMode.current
+    val progress = remember {
+        val still = inspecting || animationsOff(context.contentResolver)
+        if (entered || still || order > LAST_ENTRANCE) null else Animatable(0f)
+    } ?: return null
+    LaunchedEffect(Unit) {
+        entered = true
+        // The wait is part of the animation, so the system's animation speed scales it too.
+        progress.animateTo(1f, tween(Motion.STANDARD_MS, delayMillis = order * Motion.STAGGER_MS, easing = Motion.Easing))
+    }
+    return progress.asState()
+}
+
+/** The last place in line that still enters; what comes after is below the first screenful. */
+private const val LAST_ENTRANCE = 8
 
 /** A slight press-in for custom tappable surfaces. */
 fun Modifier.pressable(onClick: () -> Unit, enabled: Boolean = true): Modifier = composed {
@@ -680,176 +694,6 @@ fun Modifier.cardSegment(index: Int, count: Int): Modifier = composed {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Sheets
-// ---------------------------------------------------------------------------------------------
-
-/**
- * The one sheet, used instead of dialogs for forms, pickers and confirmations: a title, an
- * optional primary action in the header, and scrolling content that stays above the keyboard.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun LocusSheet(
-    title: String,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null,
-    action: String? = null,
-    actionEnabled: Boolean = true,
-    actionTone: Tone = Tone.Brand,
-    onAction: (() -> Unit)? = null,
-    /** False when the content is its own lazy list (long content), which must not sit in a scrolling column. */
-    scrollable: Boolean = true,
-    /**
-     * False while the sheet must stay open (work in progress with its own Cancel): Back, a swipe and a tap
-     * outside then leave it where it is. Never hide a sheet without closing it: a hidden sheet's window
-     * still covers the screen and takes every tap.
-     */
-    dismissible: Boolean = true,
-    /**
-     * The form holds something typed that isn't saved (#554): Back, a swipe or a tap outside first asks whether to
-     * discard it ([DiscardChangesSheet]), instead of closing at once. The sheet's own buttons aren't affected.
-     */
-    unsavedChanges: Boolean = false,
-    /** Why the [action] (or a removal) didn't work: under the header, above the scrolling content, so it is seen wherever the content is. */
-    problem: String? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    // The sheet is a window of its own: a secret field in it ([SecretContent]) makes this window secure.
-    val secrets = androidx.compose.runtime.remember { SecureWindow() }
-    // One for the sheet's life: Material keys the sheet's saved state on confirmValueChange, and a new one starts
-    // hidden and slides the sheet in again.
-    val dismissibleNow = androidx.compose.runtime.rememberUpdatedState(dismissible)
-    val unsavedNow = androidx.compose.runtime.rememberUpdatedState(unsavedChanges)
-    val asking = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    val closing = androidx.compose.runtime.remember { SheetClosing(dismissibleNow, unsavedNow, asking) }
-    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = closing::mayChangeTo)
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = { closing.request(onDismiss) },
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
-        // Ours, at the top of the content (SheetHandle): Material wraps whatever it is given in two nodes of its own.
-        dragHandle = null,
-        // The sheet stays below the status bar by a fixed inset, not Material's, which pads the content by as
-        // much of the status bar as the sheet's top covers: a nearly full-height sheet then changed height as it
-        // moved, its open position with it, and bounced in a loop after a fling (#600).
-        modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
-        contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom) },
-        // The sheet's window has system bar icons of its own: in Locus's theme, not the phone's (Settings → Appearance).
-        properties = androidx.compose.material3.ModalBottomSheetProperties(
-            isAppearanceLightStatusBars = !Locus.isDark,
-            isAppearanceLightNavigationBars = !Locus.isDark,
-            securePolicy = if (secrets.secure) androidx.compose.ui.window.SecureFlagPolicy.SecureOn else androidx.compose.ui.window.SecureFlagPolicy.Inherit,
-        ),
-    ) {
-        val sheetView = androidx.compose.ui.platform.LocalView.current
-        val secure = secrets.secure
-        androidx.compose.runtime.LaunchedEffect(secure) { markSensitive(sheetView, secure) }
-        CompositionLocalProvider(LocalSecureWindow provides secrets) {
-        Column(Modifier.fillMaxWidth().imePaddingCompat()) {
-            SheetHandle(sheetState, closing, onDismiss)
-            // The action sits beside the title while the title keeps most of the width, and under it
-            // otherwise (a long label, a large font), so the title is never squeezed to a column.
-            SheetHeader(title, subtitle) {
-                if (action != null && onAction != null) {
-                    androidx.compose.material3.Button(
-                        onClick = onAction,
-                        enabled = actionEnabled,
-                        colors = if (actionTone == Tone.Critical) {
-                            androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Locus.colors.critical, contentColor = MaterialTheme.colorScheme.surface)
-                        } else {
-                            androidx.compose.material3.ButtonDefaults.buttonColors()
-                        },
-                    ) { Text(action) }
-                }
-            }
-            if (problem != null) SheetProblem(problem)
-            CompositionLocalProvider(LocalSectionInset provides 0.dp) {
-                Column(
-                    Modifier.fillMaxWidth().weight(1f, fill = false).then(if (scrollable) Modifier.verticalScrollCompat() else Modifier)
-                        .padding(start = Spacing.xl, end = Spacing.xl, top = Spacing.sm, bottom = if (scrollable) Spacing.xxl else 0.dp),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                    content = content,
-                )
-            }
-        }
-        }
-    }
-    // After the form, so its window opens on top, after a rotation too.
-    if (closing.asking.value) {
-        DiscardChangesSheet(onDiscard = { closing.asking.value = false; onDismiss() }, onKeepEditing = { closing.asking.value = false })
-    }
-}
-
-/**
- * How a [LocusSheet] closes by Back, a swipe or a tap outside: not at all while it isn't [dismissible], after
- * "Discard your changes?" ([asking]) while it holds [unsaved] text, at once otherwise.
- */
-internal class SheetClosing(
-    private val dismissible: androidx.compose.runtime.State<Boolean>,
-    private val unsaved: androidx.compose.runtime.State<Boolean>,
-    val asking: androidx.compose.runtime.MutableState<Boolean>,
-) {
-    /** Whether Back, a swipe or the handle may close the sheet now (perhaps after asking). */
-    val mayClose: Boolean get() = dismissible.value
-
-    fun request(onDismiss: () -> Unit) {
-        when {
-            !dismissible.value -> Unit
-            unsaved.value -> asking.value = true
-            else -> onDismiss()
-        }
-    }
-
-    /** Material's `confirmValueChange`: hiding is refused while the question decides. */
-    @OptIn(ExperimentalMaterial3Api::class)
-    fun mayChangeTo(value: androidx.compose.material3.SheetValue): Boolean = when {
-        value != androidx.compose.material3.SheetValue.Hidden -> true
-        !dismissible.value -> false
-        unsaved.value -> { asking.value = true; false }
-        else -> true
-    }
-}
-
-/** [LocusSheet]'s problem line, read out when it appears; a long one (a server's own words) scrolls instead of taking the form's room. */
-@Composable
-private fun SheetProblem(text: String) {
-    Text(
-        text,
-        Modifier.fillMaxWidth().padding(start = Spacing.xl, end = Spacing.xl, bottom = Spacing.sm)
-            .heightIn(max = Sizes.sheetProblem * androidx.compose.ui.platform.LocalDensity.current.fontScale).verticalScrollCompat()
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        color = Locus.colors.onCriticalContainer,
-        style = LocusType.supporting,
-    )
-}
-
-/** A sheet's title and subtitle, with its [action] beside them while the title keeps most of the width, under them otherwise. */
-@Composable
-private fun SheetHeader(title: String, subtitle: String?, action: @Composable () -> Unit) {
-    SideOrBelow(
-        Modifier.fillMaxWidth().padding(start = Spacing.xl, end = Spacing.lg, bottom = Spacing.sm),
-        gap = Spacing.sm,
-        // A subtitle of more than two short lines keeps the full width: the action goes under it.
-        // So does a large font (from 150%), where a short subtitle beside the action was squeezed to a word a line.
-        mainShare = if (isLargeFont() || (subtitle?.length ?: 0) > SHEET_SUBTITLE_BESIDE_CHARS) 1f else 0.6f,
-        main = {
-            Column {
-                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge.directedBy(title), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium.directedBy(subtitle), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        },
-        side = action,
-    )
-}
-
-private fun Modifier.imePaddingCompat() = this.then(Modifier.imePadding())
-
-@Composable
-private fun Modifier.verticalScrollCompat() = this.verticalScroll(androidx.compose.foundation.rememberScrollState())
-
-// ---------------------------------------------------------------------------------------------
 // Tokens
 // ---------------------------------------------------------------------------------------------
 
@@ -935,9 +779,6 @@ fun rememberCopyFeedback(): CopyFeedback {
     if (feedback.shown) LaunchedEffect(Unit) { delay(2_000); feedback.shown = false }
     return feedback
 }
-
-/** A sheet subtitle longer than this (about two lines beside an action) puts the action under it. */
-private const val SHEET_SUBTITLE_BESIDE_CHARS = 80
 
 /** Banner text longer than this (about two lines at 360dp) puts its actions under it. */
 private const val BANNER_SIDE_ACTION_CHARS = 90

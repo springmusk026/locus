@@ -1,5 +1,7 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.directedBy
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.RowChevron
@@ -141,15 +143,15 @@ internal fun SkillsTab(
         }
     }
 
-    if (importing) {
+    SheetWhen(importing) {
         ImportSheet(
             onDismiss = { importing = false },
             onGitHub = { importing = false; viewModel.importSkillFromGitHub(it) },
             onZip = { importing = false; pickZip.launch(ZIP_TYPES) },
         )
     }
-    (status as? SkillImportStatus.Review)?.let { ImportReviewSheet(it, viewModel) }
-    openFile?.let { file ->
+    SheetFor((status as? SkillImportStatus.Review)) { ImportReviewSheet(it, viewModel) }
+    SheetFor(openFile) { file ->
         LocusSheet(
             title = file.path,
             subtitle = stringResource(R.string.library_skills_file_subtitle, file.skill, SkillImport.mb(file.size.toLong())),
@@ -172,7 +174,7 @@ private fun SkillRow(skill: AgentHome.Skill, replacesActive: Boolean, update: Sk
     var confirmRemove by remember { mutableStateOf(false) }
     var confirmGrown by remember { mutableStateOf(false) }
     var confirmChanged by remember { mutableStateOf(false) }
-    if (confirmChanged) {
+    SheetWhen(confirmChanged) {
         ConfirmApproveChanged(
             skill.name,
             stringResource(R.string.library_kind_skill),
@@ -180,17 +182,17 @@ private fun SkillRow(skill: AgentHome.Skill, replacesActive: Boolean, update: Sk
             onConfirm = { confirmChanged = false; if (update?.grown == true) confirmGrown = true else viewModel.approveSkill(skill.name) },
         )
     }
-    if (confirmGrown && update != null) {
+    SheetFor(update?.takeIf { confirmGrown }) { grown ->
         LocusSheet(
             title = stringResource(R.string.library_skills_grown_title),
-            subtitle = stringResource(R.string.library_skills_grown_body, skill.name, update.added().map { changeText(LocalResources.current, it) }.joinToString("\n") { "• $it" }),
+            subtitle = stringResource(R.string.library_skills_grown_body, skill.name, grown.added().map { changeText(LocalResources.current, it) }.joinToString("\n") { "• $it" }),
             onDismiss = { confirmGrown = false },
             action = stringResource(R.string.library_action_approve),
             actionTone = Tone.Caution,
             onAction = { confirmGrown = false; viewModel.approveSkill(skill.name) },
         ) {}
     }
-    if (confirmRemove) {
+    SheetWhen(confirmRemove) {
         ConfirmRemove(
             title = stringResource(R.string.library_skills_remove_title, skill.name),
             body = stringResource(R.string.library_skills_remove_body),

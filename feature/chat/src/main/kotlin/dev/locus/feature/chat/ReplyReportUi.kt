@@ -18,6 +18,7 @@ import dev.locus.core.data.report.ReportTarget
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
@@ -30,7 +31,7 @@ import dev.locus.core.designsystem.SupportingText
 internal fun ReplyReportHost(reporting: ReplyReporting, sheet: ReportSheetState?, actions: ReportActions, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalReplyReporting provides reporting) {
         content()
-        sheet?.let { ReportSheet(it, actions) }
+        SheetFor(sheet) { ReportSheet(it, actions) }
     }
 }
 

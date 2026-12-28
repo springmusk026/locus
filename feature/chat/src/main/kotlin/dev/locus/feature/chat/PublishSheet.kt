@@ -56,6 +56,7 @@ import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SettingsActionFor
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.model.SettingsDestination
 import dev.locus.core.designsystem.SettingsLink
 import dev.locus.core.designsystem.Sizes
@@ -140,7 +141,7 @@ internal fun PublishSheet(ui: PublishUi, pages: List<PublishedPage>, actions: Pu
             ActionRow { TextButton(onClick = actions.back) { Text(stringResource(R.string.chat_publish_back)) } }
         }
     }
-    pages.firstOrNull { it.id == managing }?.let { page -> PublishedPageSheet(page, actions, onDismiss = { managing = null }) }
+    SheetFor(pages.firstOrNull { it.id == managing }) { page -> PublishedPageSheet(page, actions, onDismiss = { managing = null }) }
 }
 
 @Composable
@@ -432,13 +433,13 @@ private fun PublishedPageSheet(page: PublishedPage, actions: PublishActions, onD
             SupportingText(stringResource(R.string.chat_publish_forget_note), Modifier.padding(horizontal = Spacing.lg))
         }
     }
-    if (confirm && host != null) {
+    SheetFor(host?.takeIf { confirm }?.let { it to busy }) { (host, working) ->
         ConfirmSheet(
             title = stringResource(R.string.chat_publish_unpublish_title),
             message = stringResource(unpublishMessage(host), page.url ?: page.site),
             confirmLabel = stringResource(R.string.chat_publish_unpublish),
             tone = Tone.Critical,
-            busy = busy,
+            busy = working,
             onConfirm = {
                 busy = true
                 actions.unpublish(page) { error ->

@@ -20,6 +20,7 @@ import androidx.core.app.ActivityCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.data.device.PhoneRequest
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.feature.settings.CalendarRationaleSheet
 import dev.locus.feature.settings.PermissionBlockedSheet
 import dev.locus.feature.settings.PhoneSystemPages
@@ -95,29 +96,30 @@ private fun PermissionsScreen(request: PhoneRequest.Permissions?, answer: (id: L
         asked = request.id
         sheet = PermissionSheet.RATIONALE
     }
-    if (request == null || request.id != asked) return
-    val refuse = {
-        sheet = PermissionSheet.NONE
-        answer(request.id, false)
-    }
-    when (sheet) {
-        PermissionSheet.NONE -> Unit
-        PermissionSheet.RATIONALE -> CalendarRationaleSheet(
-            title = request.rationale.title,
-            message = request.rationale.message,
-            onContinue = {
-                sheet = PermissionSheet.NONE
-                prompt.launch(request.permissions.toTypedArray())
-            },
-            onDismiss = refuse,
-        )
-        PermissionSheet.BLOCKED -> PermissionBlockedSheet(
-            message = request.rationale.blockedHint,
-            onAppInfo = {
-                refuse()
-                PhoneSystemPages.appInfo(context)
-            },
-            onDismiss = refuse,
-        )
+    SheetFor(request?.takeIf { it.id == asked && sheet != PermissionSheet.NONE }?.let { it to sheet }) { (request, open) ->
+        val refuse = {
+            sheet = PermissionSheet.NONE
+            answer(request.id, false)
+        }
+        when (open) {
+            PermissionSheet.NONE -> Unit
+            PermissionSheet.RATIONALE -> CalendarRationaleSheet(
+                title = request.rationale.title,
+                message = request.rationale.message,
+                onContinue = {
+                    sheet = PermissionSheet.NONE
+                    prompt.launch(request.permissions.toTypedArray())
+                },
+                onDismiss = refuse,
+            )
+            PermissionSheet.BLOCKED -> PermissionBlockedSheet(
+                message = request.rationale.blockedHint,
+                onAppInfo = {
+                    refuse()
+                    PhoneSystemPages.appInfo(context)
+                },
+                onDismiss = refuse,
+            )
+        }
     }
 }

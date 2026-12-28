@@ -24,6 +24,8 @@ class ComponentCoverageTest {
         "ParkableContent",
         // Set a direction for what they hold and draw nothing (RightToLeftLayoutTest).
         "LeftToRight", "InLayout",
+        // Shows the LocusSheet it is given for as long as it takes to slide away (SheetHostTest); draws nothing itself.
+        "SheetWhen",
     )
 
     @Test

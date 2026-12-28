@@ -1,5 +1,7 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.ui.NoteText
 import dev.locus.core.designsystem.shownChatTitle
 import androidx.compose.foundation.clickable
@@ -217,7 +219,7 @@ internal fun AboutYouSection(about: AboutYou, actions: AboutYouActions, modifier
 /** The confirmations: Forget everything ([all]) and Forget one [line]. */
 @Composable
 private fun ForgetSheets(all: Boolean, line: String?, actions: AboutYouActions, onClose: () -> Unit) {
-    if (all) {
+    SheetWhen(all) {
         ConfirmSheet(
             title = stringResource(R.string.library_about_forget_all_title),
             message = stringResource(R.string.library_about_forget_all_body),
@@ -227,7 +229,7 @@ private fun ForgetSheets(all: Boolean, line: String?, actions: AboutYouActions, 
             onDismiss = onClose,
         )
     }
-    line?.let {
+    SheetFor(line) {
         ConfirmSheet(
             title = stringResource(R.string.library_about_forget_title),
             message = it,

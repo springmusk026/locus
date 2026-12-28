@@ -7,12 +7,18 @@ import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
@@ -193,5 +199,61 @@ class PredictivePagesTest {
         assertNull(snapshots.shown("c", current = "a", live = "live", previous = null, under = null), "never shown: nothing (loading)")
         snapshots.record("c", "c's list")
         assertNull(snapshots.shown("a", current = "c", live = "live", previous = null, under = null), "only the last few pages are kept")
+    }
+
+    /** "list" with "file" over it, each a long list. */
+    private fun showLists() {
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
+            it.setContent {
+                LocusTheme(darkTheme = false) {
+                    val transition = rememberPredictivePages(page, "list".takeIf { page == "file" }) { page = "list" }
+                    PredictivePages(transition, page, depth = { listOf("list", "file").indexOf(it) }) { p ->
+                        LazyColumn(Modifier.fillMaxSize().testTag(p)) { items(200) { i -> Text("$p row $i") } }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun goTo(to: String) {
+        scenario!!.onActivity { page = to }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `back finds the page underneath where it was left, and a page opened again starts at its top`() {
+        page = "list"
+        showLists()
+        compose.onNodeWithTag("list").performScrollToIndex(120)
+        goTo("file")
+        compose.onNodeWithTag("file").performScrollToIndex(80)
+        goTo("list")
+        compose.onNodeWithText("list row 120").assertExists()
+        goTo("file")
+        compose.onNodeWithText("file row 0").assertExists()
+        compose.onNodeWithText("file row 80").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the page under the finger is where it was left too`() {
+        page = "list"
+        showLists()
+        compose.onNodeWithTag("list").performScrollToIndex(120)
+        goTo("file")
+        back { it.dispatchOnBackStarted(event(0f)) }
+        back { it.dispatchOnBackProgressed(event(0.4f)) }
+        compose.onNodeWithText("list row 120").assertExists()
+    }
+
+    @Test
+    fun `arriving at a page forgets those over it and beside it, not those under it`() {
+        val pages = PagesUnder()
+        assertEquals(emptyList(), pages.arrive("hub", 0))
+        assertEquals(emptyList(), pages.arrive("models", 1))
+        assertEquals(emptyList(), pages.arrive("model", 2))
+        assertEquals(listOf("model"), pages.arrive("models", 1))
+        assertEquals(listOf("models"), pages.arrive("network", 1), "opened in its place")
+        assertEquals(listOf("network"), pages.arrive("hub", 0))
     }
 }

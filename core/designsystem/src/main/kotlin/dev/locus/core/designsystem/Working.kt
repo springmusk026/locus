@@ -84,7 +84,8 @@ fun rememberReduceMotion(): Boolean {
     return off
 }
 
-private fun animationsOff(resolver: android.content.ContentResolver): Boolean =
+/** "Remove animations", or an animator speed of 0, as it is now. */
+internal fun animationsOff(resolver: android.content.ContentResolver): Boolean =
     Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
 /** The animation's name in the inspector; not shown to anyone. */

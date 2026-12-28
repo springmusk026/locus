@@ -1033,7 +1033,7 @@ class LibraryScreenshots : ScreenshotTest() {
         snapAfter("library-connectors-custom-remote", listOf(Step.Tap("Add an MCP server"), Step.Tap("Custom server")), heightDp = 1200, content = screen(vm, workflows(g), 2))
     }
 
-    /** The name of the header or parameter appears after the others, so it's the last field a step finds. */
+    /** The name of the header or parameter appears between the address and the key: the third field. */
     private val toCustom = listOf(Step.Tap("Add an MCP server"), Step.Tap("Custom server"))
 
     @Test
@@ -1041,7 +1041,7 @@ class LibraryScreenshots : ScreenshotTest() {
         val g = populated()
         val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 5 }
-        val typed = listOf(Step.Tap("Header"), Step.Type("Team notes", 0), Step.Type("https://notes.okafor.dev/mcp", 1), Step.Type("X-Api-Key", 3), Step.Type("sk-notes-1", 2))
+        val typed = listOf(Step.Tap("Header"), Step.Type("Team notes", 0), Step.Type("https://notes.okafor.dev/mcp", 1), Step.Type("X-Api-Key", 2), Step.Type("sk-notes-1", 3))
         snapAfter("library-connectors-custom-header", toCustom + typed, heightDp = 1200, content = screen(vm, workflows(g), 2))
     }
 
@@ -1051,14 +1051,14 @@ class LibraryScreenshots : ScreenshotTest() {
         val g = populated()
         val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 5 }
-        val typed = listOf(Step.Tap("Address"), Step.Type("Team notes", 0), Step.Type("https://notes.okafor.dev/mcp", 1), Step.Type("api key", 3))
+        val typed = listOf(Step.Tap("Address"), Step.Type("Team notes", 0), Step.Type("https://notes.okafor.dev/mcp", 1), Step.Type("api key", 2))
         snapAfter("library-connectors-custom-address", toCustom + typed, heightDp = 1300, content = screen(vm, workflows(g), 2))
     }
 
     /** How the key is sent and its name come back after a rotation (the key itself: [FormSecretsStateTest]), and Add saves them. */
     @Test
     fun customKeyChoiceSurvivesRotationAndIsAdded() {
-        val typed = listOf(Step.Tap("Address"), Step.Type("Team notes", 0), Step.Type("https://notes.okafor.dev/mcp", 1), Step.Type("api_key", 3), Step.Type("sk-notes-1", 2))
+        val typed = listOf(Step.Tap("Address"), Step.Type("Team notes", 0), Step.Type("https://notes.okafor.dev/mcp", 1), Step.Type("api_key", 2), Step.Type("sk-notes-1", 3))
         val rotated = populated()
         val vm = main.own(LibraryViewModel(rotated.library))
         vm.ready { it.library.connectors.size == 5 }

@@ -33,6 +33,7 @@ import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.SectionLabel
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.floatingSurface
 import dev.locus.core.model.TodoItem
@@ -126,7 +127,7 @@ internal fun ExternalComposer(
             ComposerSendAction(sendFlags(flags, state), buttons)
         }
     }
-    if (more) MoreSheet(state, offer, acceptPictures, onPrompts = offer.prompts?.let { p -> { p.open(text) } }) { more = false }
+    SheetFor((state to offer).takeIf { more }) { (state, offer) -> MoreSheet(state, offer, acceptPictures, onPrompts = offer.prompts?.let { p -> { p.open(text) } }) { more = false } }
 }
 
 /** The + sheet; while the agent works only Voice mode is offered: the rest would change the turn under it. */

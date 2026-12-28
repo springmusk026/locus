@@ -266,8 +266,7 @@ class HomeScreenshots : ScreenshotTest() {
             "c4" to hit(rows[3], Role.USER, "…the search box calls Stripe's price lookup on every keystroke, can we debounce it?", "Stripe", 5 * hour),
             "c5" to hit(rows[4], Role.ASSISTANT, "…a payment of €42.00 to Stripe Payments Europe on 14 March, marked as Lula's Bistro…", "Stripe", day + 2 * hour, shown = false),
         )
-        val state = ready.copy(rows = matches, query = "stripe", hits = hits.mapValues { it.value })
-        snapAfter("home-search", listOf(Step.Tap("Search chats"))) { Home(state, projects) }
+        searchThen("home-search", ready.copy(rows = matches, query = "stripe", hits = hits.mapValues { it.value }))
     }
 
     /** Search opened from home, then the results for what was typed arriving as [then] (reset for each variant). */
@@ -315,8 +314,7 @@ class HomeScreenshots : ScreenshotTest() {
             "c1" to hit(rows[0], Role.ASSISTANT, "…the Gradle build failed on the checkout module; rerunning with --stacktrace…", "Gradle", 3 * min),
             "x3" to ChatSearchHit(agentRows[4].conversation),
         )
-        val state = ready.copy(rows = matches, query = "gradle", hits = hits)
-        snapAfter("home-search-agents", listOf(Step.Tap("Search chats"))) { Home(state, projects) }
+        searchThen("home-search-agents", ready.copy(rows = matches, query = "gradle", hits = hits))
     }
 
     // ---- Locked chats (docs/design/app-lock.md)

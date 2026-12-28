@@ -29,6 +29,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.text.style.TextOverflow
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.SiteSecurity
 import dev.locus.core.designsystem.Sizes
 import androidx.compose.material3.IconButton
@@ -263,18 +265,18 @@ internal fun BrowserScreen(
         }
     }
 
-    if (sheets.handingBack) {
+    SheetWhen(sheets.handingBack) {
         var note by rememberSaveable { mutableStateOf(startHandBack.orEmpty()) }
         HandBackSheet(note, { note = it }, onConfirm = { actions.handBack(note); sheets.handingBack = false }, onDismiss = { sheets.handingBack = false })
     }
     ApprovalDetails(ui, sheets)
-    if (sheets.showTabs) TabsSheet(state, actions, onDismiss = { sheets.showTabs = false })
-    state.dialog?.let { dialog ->
+    SheetWhen(sheets.showTabs) { TabsSheet(state, actions, onDismiss = { sheets.showTabs = false }) }
+    SheetFor(state.dialog) { dialog ->
         var answer by remember(dialog) { mutableStateOf(dialog.defaultText) }
         PageDialogSheet(dialog, answer, onAnswerChange = { answer = it }, actions)
     }
     state.refusedDownload?.let { RefusedDownloadNotice(it, actions, feedback) }
-    if (sheets.confirmClear) ClearDataSheet(sheets, actions, feedback)
+    SheetFor((sheets.clearing to sheets.clearError).takeIf { sheets.confirmClear }) { (clearing, error) -> ClearDataSheet(clearing, error, sheets, actions, feedback) }
 }
 
 /** Once per refusal: a download the page or the user started and that wasn't saved (#572). */

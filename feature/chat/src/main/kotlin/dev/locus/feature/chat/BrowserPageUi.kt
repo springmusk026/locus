@@ -42,6 +42,7 @@ import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
@@ -91,7 +92,7 @@ internal fun SeePageAction(callId: String, result: Part.ToolResult, modifier: Mo
         icon = LocusIcons.Globe,
         onClick = { open = true },
     )
-    if (open) PageAtStepSheet(load = { load(callId, result.content) }, onDismiss = { open = false })
+    SheetWhen(open) { PageAtStepSheet(load = { load(callId, result.content) }, onDismiss = { open = false }) }
 }
 
 /**

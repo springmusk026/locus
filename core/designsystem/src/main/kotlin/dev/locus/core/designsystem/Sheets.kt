@@ -163,7 +163,7 @@ fun DiscardChangesSheet(onDiscard: () -> Unit, onKeepEditing: () -> Unit, messag
 fun rememberUnsavedChangesGuard(dirty: Boolean, onBack: () -> Unit, message: String? = null): () -> Unit {
     var asking by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     androidx.activity.compose.BackHandler(enabled = dirty) { asking = true }
-    if (asking) DiscardChangesSheet(onDiscard = { asking = false; onBack() }, onKeepEditing = { asking = false }, message = message)
+    SheetWhen(asking) { DiscardChangesSheet(onDiscard = { asking = false; onBack() }, onKeepEditing = { asking = false }, message = message) }
     val currentDirty by androidx.compose.runtime.rememberUpdatedState(dirty)
     val currentBack by androidx.compose.runtime.rememberUpdatedState(onBack)
     return androidx.compose.runtime.remember { { if (currentDirty) asking = true else currentBack() } }

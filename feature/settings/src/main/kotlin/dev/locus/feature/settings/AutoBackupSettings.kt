@@ -41,6 +41,7 @@ import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Segmented
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
@@ -140,13 +141,14 @@ internal fun rememberNotificationsOff(): Boolean {
 @Composable
 internal fun AutoBackupSheets(controller: AutoBackupController, state: AutoBackupUiState) {
     OtherBackupsSheet(state, onConfirm = controller.viewModel.others::confirm, onDismiss = controller.viewModel.others::dismiss)
-    if (controller.sheet == AutoPasswordSheet.None) return
-    NewPasswordSheet(
-        includesVault = false,
-        fields = controller.viewModel.passwords,
-        onDismiss = controller::dismiss,
-        onDone = controller::passwordDone,
-    )
+    SheetWhen(controller.sheet != AutoPasswordSheet.None) {
+        NewPasswordSheet(
+            includesVault = false,
+            fields = controller.viewModel.passwords,
+            onDismiss = controller::dismiss,
+            onDone = controller::passwordDone,
+        )
+    }
 }
 
 /** Settings → Backup & restore → Automatic backups (docs/design/backup.md, "Automatic backups"). */

@@ -9,6 +9,7 @@ import dev.locus.core.data.linux.InstallEstimate
 import dev.locus.core.data.linux.MeteredDownload
 import dev.locus.core.data.linux.MeteredGate
 import dev.locus.core.designsystem.ConfirmSheet
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.feature.workspace.R
 
 /**
@@ -31,7 +32,7 @@ internal fun MeteredSheet(ask: MeteredDownload, onContinue: () -> Unit, onDismis
 @Composable
 internal fun MeteredQuestion(gate: MeteredGate) {
     val ask by gate.asking.collectAsStateWithLifecycle()
-    ask?.let { MeteredSheet(it, onContinue = gate::accept, onDismiss = gate::dismiss) }
+    SheetFor(ask) { MeteredSheet(it, onContinue = gate::accept, onDismiss = gate::dismiss) }
 }
 
 @Composable
