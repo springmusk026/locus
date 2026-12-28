@@ -1,7 +1,9 @@
 package dev.locus.core.data.attention
 
+import dev.locus.core.browser.AgentBrowser
 import dev.locus.core.data.acp.ExternalAgents
 import dev.locus.core.data.agent.AgentRunner
+import dev.locus.core.data.browser.chatHandOvers
 import dev.locus.core.data.di.ApplicationScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -22,8 +24,12 @@ import javax.inject.Singleton
  */
 @Singleton
 class AttentionList internal constructor(source: Flow<List<Attention>>, scope: CoroutineScope, clock: () -> Long) {
-    @Inject constructor(runner: AgentRunner, agents: ExternalAgents, @ApplicationScope scope: CoroutineScope) : this(
-        combine(runner.states.map { attentionOf(it, emptyMap()) }.distinctUntilChanged(), agents.asks) { locus, asks -> locus + attentionOf(emptyMap(), asks) },
+    @Inject constructor(runner: AgentRunner, agents: ExternalAgents, browser: AgentBrowser, @ApplicationScope scope: CoroutineScope) : this(
+        combine(
+            runner.states.map { attentionOf(it, emptyMap()) }.distinctUntilChanged(),
+            agents.asks,
+            chatHandOvers(runner.states, browser.handOvers.waiting).map { it.keys }.distinctUntilChanged(),
+        ) { locus, asks, handOvers -> locus + attentionOf(emptyMap(), asks, handOvers) },
         scope,
         System::currentTimeMillis,
     )

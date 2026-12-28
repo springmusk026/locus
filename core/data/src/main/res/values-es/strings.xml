@@ -287,6 +287,8 @@
     <string name="data_notif_agent_question_open">Abre el chat para responder.</string>
     <string name="data_notif_agent_sign_in_title">%1$s necesita que inicies sesión</string>
     <string name="data_notif_agent_sign_in_text">Tu mensaje está esperando. Se enviará cuando inicies sesión.</string>
+    <string name="data_notif_browser_title">Locus te necesita en el navegador</string>
+    <string name="data_notif_browser_text">Abre Locus para seguir.</string>
     <string name="data_notif_action_deny">Rechazar</string>
     <string name="data_notif_action_allow">Permitir</string>
     <string name="data_notif_action_stop">Detener</string>

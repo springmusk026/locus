@@ -91,6 +91,7 @@
     <string name="widget_needs_you_question">Te hace una pregunta</string>
     <string name="widget_needs_you_budget">En pausa por su presupuesto</string>
     <string name="widget_needs_you_sign_in">Necesita que inicies sesión</string>
+    <string name="widget_needs_you_browser">Te necesita en el navegador</string>
     <string name="widget_needs_you_waiting">Te está esperando</string>
     <string name="widget_needs_you_proposal">Propuso una acción</string>
     <string name="widget_needs_you_result">Resultado nuevo</string>

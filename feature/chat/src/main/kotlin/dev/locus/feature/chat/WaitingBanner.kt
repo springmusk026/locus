@@ -134,6 +134,7 @@ private fun waitingDetail(state: WaitingBannerState): String {
             WaitingKind.QUESTION -> R.string.chat_waiting_kind_question
             WaitingKind.BUDGET -> R.string.chat_waiting_kind_budget
             WaitingKind.SIGN_IN -> R.string.chat_waiting_kind_sign_in
+            WaitingKind.BROWSER -> R.string.chat_waiting_kind_browser
         },
     )
     return stringResource(R.string.chat_waiting_detail, name, why)

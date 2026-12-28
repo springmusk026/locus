@@ -125,6 +125,11 @@ class TelegramRemoteHub @Inject constructor(
             scope.launch { offerApprovals() }
             scope.launch { pollWhileNeeded() }
             scope.launch { keepRemoteMode() }
+            scope.launch {
+                TelegramHandOver.tell(attention.get().items, settings.settings) { text ->
+                    target()?.let { t -> runCatchingCancellable { Telegram.send(http, t.target, null, text) } }
+                }
+            }
         }
     }
 
@@ -205,12 +210,14 @@ class TelegramRemoteHub @Inject constructor(
     private suspend fun startTask(text: String): String {
         val chatId = telegramChat()
         val locked = settings.current().telegramRemote.lockedChat(chatId)
+        val handedOver = TelegramHandOver.waits(attention.get().items.value, chatId)
+        if (handedOver) TelegramHandOver.refusal(text)?.let { return it }
         return when (val sent = runner.get().sendRemote(chatId, text, ModeNote.telegram())) {
             is AgentRunner.RemoteSend.Started -> {
                 follow(chatId, sent.run)
                 "Working on it in Locus (the Telegram chat" + (if (locked) ", read-only" else "") + "). The answer comes here."
             }
-            AgentRunner.RemoteSend.Queued -> "Added to the task that's running; Locus reads it at its next step."
+            AgentRunner.RemoteSend.Queued -> if (handedOver) TelegramHandOver.QUEUED else "Added to the task that's running; Locus reads it at its next step."
             AgentRunner.RemoteSend.Failed -> "Locus couldn't start a task. Open Locus to check."
         }
     }

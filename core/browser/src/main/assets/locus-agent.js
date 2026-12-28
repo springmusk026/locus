@@ -1451,10 +1451,52 @@
       if (!kind) return;
       var form = formOf(el), i = -1;
       if (form) { i = forms.indexOf(form); if (i < 0) { forms.push(form); i = forms.length - 1; } }
-      fields.push({ ref: assign(el).ref, kind: kind, type: (el.type || 'text').toLowerCase(), visible: shown(el),
-        topDocument: el.ownerDocument === document, form: i, actions: actionsOf(form) });
+      var f = { ref: assign(el).ref, kind: kind, type: (el.type || 'text').toLowerCase(), visible: shown(el),
+        topDocument: el.ownerDocument === document, form: i, actions: actionsOf(form) };
+      if (kind === 'code') { f.maxLength = el.maxLength; f.takesCode = takesCode(el); }
+      fields.push(f);
     });
     return { top: window.top === window, origin: location.origin, fields: fields };
+  };
+
+  // Whether a whole code can go into this one field: it can be typed into, and it isn't one box of several.
+  function takesCode(el) {
+    if (el.disabled || el.readOnly || (el.maxLength > 0 && el.maxLength < 4)) return false;
+    var r = el.getBoundingClientRect(), boxes = 0;
+    if (r.width >= 2 * r.height) return true;
+    // A field about as wide as it is tall, among others of its size: the boxes of a split code.
+    Array.prototype.forEach.call(el.getRootNode().querySelectorAll('input'), function (x) {
+      var b = x.getBoundingClientRect();
+      if (x !== el && shown(x) && Math.abs(b.width - r.width) < 2 && Math.abs(b.height - r.height) < 2 &&
+        ['checkbox', 'radio', 'button', 'submit', 'image'].indexOf(x.type) < 0) boxes++;
+    });
+    return boxes < 2;
+  }
+
+  // Fills the code the user typed in Locus (docs/design/browser.md, "A sign-in code, typed in the chat"). Only into the
+  // very element the offer was for: unlike L.find, a field that took its place isn't it. The conditions of the offer are
+  // checked again here, in the call that fills.
+  L.fillCode = function (origin, ref, code) {
+    if (window.top !== window || location.origin !== origin) return { error: 'moved' };
+    var w = L.refs.get(ref), el = w && w.deref();
+    if (!el || !el.isConnected || el.ownerDocument !== document) return { error: 'gone' };
+    var fields = L.loginForm().fields, codes = 0;
+    for (var i = 0; i < fields.length; i++) {
+      var f = fields[i];
+      if (f.kind === 'password' || f.kind === 'new-password') return { error: 'password' };
+      if (f.kind !== 'code' || !f.visible || !f.topDocument) continue;
+      codes++;
+      if (f.ref !== ref || !f.takesCode) return { error: 'field' };
+      for (var j = 0; j < f.actions.length; j++) if (!sameSite(f.actions[j], origin)) return { error: 'elsewhere' };
+    }
+    if (codes !== 1 || L.ids.get(el) !== ref) return { error: 'field' };
+    if (typeof code !== 'string' || !code || (el.maxLength > 0 && code.length > el.maxLength)) return { error: 'length' };
+    // A number field would drop it without a word.
+    if (el.type === 'number' && /\D/.test(code)) return { error: 'digits' };
+    filled.add(el);
+    el.focus();
+    setValue(el, code);
+    return { ok: true };
   };
 
   // Fills the planned fields, or none: every check runs first, again, in this same call.

@@ -60,6 +60,7 @@ private class AgentLoginPage(private val browser: AgentBrowser) : LoginPage {
     override suspend fun view(note: String): ToolResult = browser.view(note)
     override suspend fun takenOver(): Boolean = browser.userHasControl()
     override suspend fun underControl(run: suspend () -> ToolResult): ToolResult = browser.underControl(null, run)
+    override suspend fun givenCodes(): List<String> = browser.givenCodes()
 }
 
 private const val REF_HELP = "Element ref from the latest snapshot, e.g. \"e12\"."
@@ -102,7 +103,7 @@ private abstract class BrowserTool(protected val browser: AgentBrowser) : Tool {
         // the first result after a hand-back says so. See BrowserControl.
         // Whatever the page shows, logs or titles itself, saved logins' secrets never leave in a result
         // (LoginScrubber): the scrubber wraps the takeover gate, so hand-back notices and timeouts are scrubbed too.
-        return scrubbingLogins(browser.logins) {
+        return scrubbingLogins(browser.logins, codes = browser::givenCodes) {
             browser.underControl(afterTakeover()?.let { after -> { after(args) } }) { run(args) }
         }
     }
@@ -508,7 +509,9 @@ private class Dialog(browser: AgentBrowser) : BrowserTool(browser) {
 
     override suspend fun mustConfirm(args: JsonObject): String? {
         val d = browser.current().dialog ?: return null
-        return SensitiveActions.dialog(d.type, d.message, args.bool("accept") == true)
+        // Quoted on the card, in the audit and to a reviewer model: without a code the user gave the page.
+        val message = LoginScrubber(emptyList(), browser.givenCodes()).scrub(d.message)
+        return SensitiveActions.dialog(d.type, message, args.bool("accept") == true)
     }
 
     override suspend fun run(args: JsonObject): ToolResult {
@@ -592,6 +595,8 @@ private class Save(browser: AgentBrowser, private val workspace: Workspace) : Br
     override suspend fun run(args: JsonObject): ToolResult {
         val format = args.str("format")?.lowercase()?.takeIf { it in SavePaths.FORMATS }
             ?: throw ToolException("format must be markdown, mhtml or png.")
+        val codes = browser.givenCodes()
+        refuseWithCode(format, codes)
         val url = browser.current().url
         val path = args.str("path")?.takeIf { it.isNotBlank() }?.let { SavePaths.withExtension(SendFile.normalize(it), format) }
             ?: SavePaths.default(url, format, java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT).format(java.util.Date()))
@@ -604,10 +609,10 @@ private class Save(browser: AgentBrowser, private val workspace: Workspace) : Br
         val what = when (format) {
             "markdown" -> {
                 // The file is the workspace's, which the model can read: no saved login's secret goes into it.
-                val text = LoginScrubber.of(runCatching { browser.logins.all() }.getOrDefault(emptyList()), System.currentTimeMillis() / 1000)
-                    .scrub(htmlToText(browser.html(), url))
+                val scrubber = LoginScrubber.of(runCatching { browser.logins.all() }.getOrDefault(emptyList()), System.currentTimeMillis() / 1000, codes)
+                val text = scrubber.scrub("<!-- Saved from $url -->\n\n" + htmlToText(browser.html(), url))
                 // Never through a link a Linux program left at the name or on the way (Workspace.writeText).
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { workspace.writeText(file, "<!-- Saved from $url -->\n\n$text\n") }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { workspace.writeText(file, "$text\n") }
                 null
             }
             "mhtml" -> {
@@ -621,6 +626,16 @@ private class Save(browser: AgentBrowser, private val workspace: Workspace) : Br
             "Saved ${workspace.relative(file)} (${SendFile.readableSize(file.length())})" + (what?.let { ": $it" } ?: ".") +
                 " Use send_file to give it to the user.",
         )
+    }
+
+    /** Neither a picture nor an archive can be scrubbed, and the page may show the code the user typed for it. */
+    private fun refuseWithCode(format: String, codes: List<String>) {
+        if (format != "markdown" && codes.isNotEmpty()) throw ToolException(CODE_ON_PAGE)
+    }
+
+    private companion object {
+        const val CODE_ON_PAGE = "The user gave this browser a one-time code within the last 10 minutes and the page may still show it, so Locus doesn't " +
+            "save a picture or an offline copy now. Save it as markdown, or try again later."
     }
 }
 
@@ -655,8 +670,8 @@ private class AskUser(browser: AgentBrowser) : BrowserTool(browser) {
     override fun describe(args: JsonObject) = "Ask you to: ${args.str("reason")}"
 
     override suspend fun run(args: JsonObject): ToolResult {
-        browser.handOff(args.str("reason").orEmpty())
-        return browser.view("The user finished and handed the browser back.", diff = false)
+        val site = browser.handOff(args.str("reason").orEmpty())
+        return browser.view(site?.let(HandOvers::gaveCode) ?: "The user finished and handed the browser back.", diff = false)
     }
 
     // The user had already taken over and has now handed back: that was the hand-over, don't ask again.
