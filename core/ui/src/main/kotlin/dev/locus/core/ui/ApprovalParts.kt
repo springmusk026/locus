@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -122,10 +123,13 @@ fun ApprovalBody(
 
 /**
  * Scrolls a card into view so that it's read from its first line: whole where it fits, else its start at the top. (A
- * card taller than its room would otherwise stop at whichever end is nearer.)
+ * card taller than its room would otherwise stop at whichever end is nearer.) Each step waits a frame: before the card
+ * is laid out a request goes nowhere, and with animations off the second would count the first one's scroll twice.
  */
 suspend fun BringIntoViewRequester.bringStartIntoView() {
+    withFrameNanos {}
     bringIntoView()
+    withFrameNanos {}
     bringIntoView(Rect(0f, 0f, 1f, 1f))
 }
 

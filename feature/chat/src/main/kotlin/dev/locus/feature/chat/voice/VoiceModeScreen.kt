@@ -390,10 +390,12 @@ internal fun VoiceScreen(
     // asks; the orb shrinks then, so the card's title and reason are in view.
     val large = scrolls(extras) || approval != null
     LocusScreen(title = stringResource(R.string.chat_voice_title), subtitle = engine.label, onBack = onExit) { bars ->
+        val insets = screenContentPadding(bars).withoutBottomGap()
         Column(
-            Modifier.fillMaxSize()
+            // The scroll starts under the title bar, so what is brought into view (a card's start) isn't behind it.
+            Modifier.fillMaxSize().padding(top = insets.calculateTopPadding())
                 .then(if (large) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                .padding(screenContentPadding(bars).withoutBottomGap()),
+                .padding(insets.withoutTop()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // The microphone indicator: only while Locus is actually listening.
@@ -519,6 +521,12 @@ private fun PaddingValues.withoutBottomGap(): PaddingValues {
         top = calculateTopPadding(),
         bottom = calculateBottomPadding() - Spacing.xxl,
     )
+}
+
+@Composable
+private fun PaddingValues.withoutTop(): PaddingValues {
+    val direction = LocalLayoutDirection.current
+    return PaddingValues(start = calculateStartPadding(direction), end = calculateEndPadding(direction), bottom = calculateBottomPadding())
 }
 
 /** What to do about a failure: the fix it names first, and trying again. Wraps (centred) when both don't fit, as at 200% font. */
