@@ -88,19 +88,20 @@ internal fun SentAttachments(attachments: List<Part.Attachment>, modifier: Modif
 /**
  * The images a tool showed the model (view_image), small inside its step row: Locus's own copies, so
  * they show what the model saw even if the workspace file changed since. A tap opens them full screen.
+ * A reply's own pictures use it too, at the [size] of the user's ([ReplyPicturesView]).
  */
 @Composable
-internal fun ToolImages(images: List<Part.Attachment>, modifier: Modifier = Modifier) {
+internal fun ToolImages(images: List<Part.Attachment>, modifier: Modifier = Modifier, size: Dp = ImageGridCompactSize) {
     if (images.isEmpty()) return
     val resources = LocalResources.current
     var open by rememberSaveable { mutableStateOf<Int?>(null) }
     val grid = images.mapIndexed { i, a ->
         key(a.path) {
-            val thumb = rememberAttachmentThumbnail(a, images.size, i, ImageGridCompactSize)
+            val thumb = rememberAttachmentThumbnail(a, images.size, i, size)
             GridImage(thumb.bitmap, missing = thumb.missing, label = toolImageLabel(i, images.size, a).asString())
         }
     }
-    ImageGrid(grid, onOpen = { open = it }, modifier = modifier, size = ImageGridCompactSize)
+    ImageGrid(grid, onOpen = { open = it }, modifier = modifier, size = size)
     open?.let { start ->
         ImageGallery(images.size, start, label = { toolImageLabel(it, images.size, images[it]).asString(resources) }, onDismiss = { open = null }) { i ->
             FullImage(images[i])

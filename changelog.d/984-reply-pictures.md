@@ -1,0 +1,2 @@
+### Added
+- **Pictures in a model's reply are shown.** An image-capable model's pictures appear under its reply, with Save and Share, instead of being paid for and dropped. This covers Gemini's own API and the OpenAI-style formats where a provider documents them. A picture is checked like a connector's, marked as AI-made, kept with the chat and never sent back to the model. The cost Locus shows for pictures is still too low, except on OpenRouter. Not tried against a live account yet. (#984)

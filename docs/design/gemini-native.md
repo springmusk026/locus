@@ -41,6 +41,9 @@ streams, so `generateContent` is never called.
   sets an effort. The retired `gemini-2.5-pro` and `gemini-2.5-flash` route to `gemini-3.8-flash` and
   `gemini-3.5-flash-lite` (models pages), so they get those models' levels: effort off on 2.5 Pro is `low`. Never both: Gemini 4 answers both with a 400. Levels are fitted to the guide's per-model table
   (`GeminiThinking`); a blank effort sends no level.
+- Locus's own output limit isn't sent to an image model (an id with `-image` or `nano-banana`): "setting it can cause
+  incomplete or failed requests" ([image generation](https://aistudio.google.com/docs/image-generation.md?generate-content=true),
+  read 2026-12-28). A limit the user set still goes.
 - A 400 that refuses the level, `includeThoughts` or the output limit gets the request once more without it, and the
   refusal is remembered for half an hour (`RejectedFields`).
 - No cache fields: implicit caching is automatic on 2.5 and later. The one exception is a one-off request to a
@@ -52,7 +55,8 @@ streams, so `generateContent` is never called.
 Each SSE event is a whole `GenerateContentResponse`. Text parts stream as text, `thought: true` parts as reasoning,
 `functionCall` parts as tool calls (Gemini's `id` when it gives one the chat hasn't used, else a fresh `call_…` id).
 The parts are stored as received in `rawPayload` (`{"parts": [...], "callIds": [...]}`): streamed text pieces are
-joined only while neither has a signature, and a part with a signature is kept even with empty text.
+joined only while neither has a signature, and a part with a signature is kept even with empty text. A picture
+(`inlineData` of an image type) is shown and replaced by a note ([reply-pictures.md](reply-pictures.md)).
 
 `usageMetadata`: input is `promptTokenCount + toolUsePromptTokenCount` (the prompt count includes the cached part),
 cache reads are `cachedContentTokenCount`, output is `candidatesTokenCount + thoughtsTokenCount` (thinking is billed
@@ -70,7 +74,8 @@ Endings: `STOP` ends the turn (tool use when it has calls); `MAX_TOKENS` and `CO
 
 ## Replay
 
-- A Gemini turn goes back as its stored parts, unchanged, except that a first `functionCall` part without a
+- A Gemini turn goes back as its stored parts, unchanged, except that a picture in it is a note
+  ([reply-pictures.md](reply-pictures.md)), and a first `functionCall` part without a
   signature (Gemini 2.5 signs the first part of any type) gets `skip_thought_signature_validator`.
 - A Gemini turn sent to Gemini's OpenAI-compatible endpoint (a backup model, a switch mid-task) carries each call's
   signature as `extra_content.google.thought_signature`, the dummy on an unsigned first call.

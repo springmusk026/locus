@@ -16,6 +16,9 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.model.VoiceSettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -25,6 +28,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 /** The phone's own dictation screen: which language it is asked for, and one that fails because of it. */
 @RunWith(RobolectricTestRunner::class)
@@ -46,6 +51,8 @@ class DictationTest {
     }
 
     private val asked = mutableListOf<Intent>()
+    private var whenAsked = {}
+    private var reader: ReadAloud? = null
 
     /** What the recognizer's screen answers, in order. */
     private val answers = ArrayDeque<Pair<Int, Intent?>>()
@@ -54,6 +61,7 @@ class DictationTest {
         override val activityResultRegistry: ActivityResultRegistry get() = this
         override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
             asked += input as Intent
+            whenAsked()
             val (code, data) = answers.removeFirst()
             dispatchResult(requestCode, code, data)
         }
@@ -67,7 +75,7 @@ class DictationTest {
         var start = {}
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
             it.setContent {
-                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry) { start = rememberSpeechScreen(inAppLanguage, onText) }
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry, LocalReadAloud provides reader) { start = rememberSpeechScreen(inAppLanguage, onText) }
             }
         }
         compose.waitForIdle()
@@ -95,6 +103,22 @@ class DictationTest {
         start()
         assertEquals("again", text)
         assertEquals(listOf("es-ES", null, null), languages.map { it?.let { tag -> if (tag.startsWith("es-")) "es-ES" else tag } })
+    }
+
+    @Test
+    fun `it stops a reply being read, which it would write down`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val aloud = ReadAloud(context, CoroutineScope(Dispatchers.Main)) {}
+        answers += heard("hola")
+        var read: ReadingReply? = null
+        reader = aloud
+        whenAsked = { read = aloud.reading }
+        val start = dictate(inAppLanguage = false) {}
+        compose.runOnIdle { aloud.start(ReadingReply("c", "r1"), "Hello there.", VoiceSettings()) }
+        read = aloud.reading
+        assertNotNull(read)
+        start()
+        assertNull(read, "silent before the screen opens")
     }
 
     @Test

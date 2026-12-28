@@ -19,10 +19,18 @@ internal object SpeechOut {
      */
     fun say(engine: TextToSpeech, text: String, secret: String, prefix: String, beforeQueue: (String) -> Unit = {}): Boolean {
         val clean = SpeechSecrets.clean(text, secret)
-        val chunks = SpeechText.chunks(clean, TextToSpeech.getMaxSpeechInputLength() - 1).ifEmpty { listOf(" ") }
+        val chunks = SpeechText.chunks(clean, MAX).ifEmpty { listOf(" ") }
         beforeQueue("$prefix-${chunks.lastIndex}")
-        return chunks.withIndex().all { (i, chunk) ->
-            engine.speak(chunk, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "$prefix-$i") == TextToSpeech.SUCCESS
-        }
+        return queue(engine, chunks, prefix)
     }
+
+    /** Queues [pieces] of a [SpokenText], which was cleaned whole, as [say] does its chunks. */
+    fun say(engine: TextToSpeech, pieces: List<SpokenPiece>, prefix: String): Boolean = queue(engine, pieces.map { it.text }, prefix)
+
+    private fun queue(engine: TextToSpeech, chunks: List<String>, prefix: String): Boolean = chunks.withIndex().all { (i, chunk) ->
+        engine.speak(chunk, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "$prefix-$i") == TextToSpeech.SUCCESS
+    }
+
+    /** The most characters the engine is given at once. */
+    val MAX: Int get() = TextToSpeech.getMaxSpeechInputLength() - 1
 }

@@ -137,7 +137,6 @@
     <ID>MagicNumber:ProjectEditorScreen.kt:1000</ID>
     <ID>MagicNumber:ProjectRulesScreen.kt:3</ID>
     <ID>MagicNumber:ProjectsViewModel.kt:ProjectsViewModel$5_000</ID>
-    <ID>MagicNumber:ReadAloud.kt:ReadAloud$0.7f</ID>
     <ID>MagicNumber:ReceiptCard.kt:0.32f</ID>
     <ID>MagicNumber:ReceiptCard.kt:0.68f</ID>
     <ID>MagicNumber:RemoteUi.kt:1024</ID>
@@ -218,8 +217,6 @@
     <ID>ReturnCount:ProjectsViewModel.kt:ProjectEditorViewModel$private suspend fun persist: String?</ID>
     <ID>ReturnCount:PublishFlow.kt:PublishViewModel$fun publish</ID>
     <ID>ReturnCount:PublishFlow.kt:PublishViewModel.Companion$fun dataUrl: String?</ID>
-    <ID>ReturnCount:ReadAloud.kt:ReadAloud$private fun guessLanguage: Locale?</ID>
-    <ID>ReturnCount:ReadAloud.kt:ReadAloud$private suspend fun engine: TextToSpeech?</ID>
     <ID>ReturnCount:RunTextUi.kt:internal fun receiptCost: String?</ID>
     <ID>ReturnCount:SpeechText.kt:SpeechText$fun forVoice: String</ID>
     <ID>ReturnCount:TranscriptScroll.kt:TranscriptFollower$fun distanceToEnd: Float</ID>

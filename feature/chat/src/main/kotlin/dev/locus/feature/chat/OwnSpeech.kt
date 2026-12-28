@@ -26,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 
 /**
  * Says text with the user's own voice (docs/design/voice-mode.md, "Your own voice"), for voice mode and Read aloud
@@ -42,8 +43,8 @@ internal class OwnSpeech(
     var settings: VoiceSettings = VoiceSettings()
         set(value) {
             if (value.own != field.own) {
-                gaveUp = false
-                told = false
+                tryAgain()
+                forget()
             }
             field = value
         }
@@ -51,6 +52,12 @@ internal class OwnSpeech(
     /** It failed in a way that asking again won't mend (a refused key, no credit, no audio): the phone's voice from now on. */
     private var gaveUp = false
     private var told = false
+
+    /**
+     * The clips of a reply being read that were asked for last: the one before, the one playing and the one after. Going
+     * on after a pause, or a step back, doesn't pay for them again. In memory only.
+     */
+    private val kept = LinkedHashMap<String, ByteArray>()
 
     val on: Boolean get() = settings.own.ready && !gaveUp
 
@@ -64,13 +71,35 @@ internal class OwnSpeech(
         return if (said == pieces.size) null else pieces.drop(said).joinToString(" ")
     }
 
-    /** How many of [pieces] were said. */
-    private suspend fun sayPieces(pieces: List<String>): Int = coroutineScope {
-        var next: Deferred<Clip>? = pieces.firstOrNull()?.let { fetching(it) }
+    /**
+     * [say] for a reply that can be paused and skipped: says [text] from sentence [from] on, telling [playing] of each
+     * piece as it begins. Returns the sentence the phone's voice has to go on from, or null once all is said. Unless
+     * the first piece is still here it is asked for after [settleMs], so taps in a row on the way ask for nothing.
+     */
+    suspend fun say(text: SpokenText, from: Int, settleMs: Long = 0, playing: (SpokenPiece) -> Unit): Int? {
+        // Short paragraphs share a request, as in the other [say].
+        val pieces = text.pieces(from, PIECE, joined = true)
+        if (pieces.firstOrNull()?.text !in kept) delay(settleMs)
+        return pieces.getOrNull(sayPieces(pieces.map { it.text }, keep = true) { playing(pieces[it]) })?.first
+    }
+
+    /** The reply is over: its clips go. */
+    fun forget() = kept.clear()
+
+    /** A chat was opened: a voice that was given up on gets another chance. */
+    fun tryAgain() {
+        gaveUp = false
+        told = false
+    }
+
+    /** How many of [pieces] were said; [playing] is told of each as it begins. */
+    private suspend fun sayPieces(pieces: List<String>, keep: Boolean = false, playing: (Int) -> Unit = {}): Int = coroutineScope {
+        var next: Deferred<Clip>? = pieces.firstOrNull()?.let { fetching(it, keep) }
         var said = 0
         while (next != null) {
             val clip = next.await()
-            next = if (clip.failed == null) pieces.getOrNull(said + 1)?.let { fetching(it) } else null
+            next = if (clip.failed == null) pieces.getOrNull(said + 1)?.let { fetching(it, keep) } else null
+            if (clip.failed == null) playing(said)
             val problem = clip.failed ?: play(clip.audio)
             if (problem == null) {
                 said++
@@ -85,12 +114,19 @@ internal class OwnSpeech(
 
     private class Clip(val audio: ByteArray, val failed: SpeechProblem? = null)
 
-    private fun CoroutineScope.fetching(piece: String): Deferred<Clip> = async {
+    private fun CoroutineScope.fetching(piece: String, keep: Boolean): Deferred<Clip> = async {
         try {
-            Clip(fetch(settings.own, piece))
+            val audio = kept.remove(piece) ?: fetch(settings.own, piece)
+            if (keep) keep(piece, audio)
+            Clip(audio)
         } catch (e: SpeechException) {
             Clip(ByteArray(0), e.problem)
         }
+    }
+
+    private fun keep(piece: String, audio: ByteArray) {
+        kept[piece] = audio
+        if (kept.size > KEPT) kept.remove(kept.keys.first())
     }
 
     private suspend fun play(audio: ByteArray): SpeechProblem? = try {
@@ -110,6 +146,7 @@ internal class OwnSpeech(
     private companion object {
         /** The strictest input limit found (Groq's Orpheus takes 200 characters); short pieces also start sooner. */
         const val PIECE = 200
+        const val KEPT = 3
     }
 }
 

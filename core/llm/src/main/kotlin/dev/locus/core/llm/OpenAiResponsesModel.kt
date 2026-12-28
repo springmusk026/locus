@@ -145,11 +145,12 @@ class OpenAiResponsesModel(
                 // Finished output items as they stream. Some servers (the ChatGPT plan route among them)
                 // send `response.completed` with an empty `output`; the turn is then rebuilt from these.
                 val doneItems = mutableListOf<JsonObject>()
+                val pictures = ResponsesPictures()
                 // The last usage any event carried (the terminal ones above all), for a failure after it (#858).
                 var billed: JsonObject? = null
                 val billing = ReplyBilling(config)
                 reportingBill({ responsesBill(billed, incomplete != null)?.let { it.copy(usage = billing.mark(it.usage, billed ?: NO_FIELDS), servedModel = billing.servedModel) } }) {
-                    response.forEachSseEvent { sse ->
+                    response.forEachSseEvent(pictures) { sse ->
                         val data = sse.data.trim()
                         if (data.isEmpty() || data == "[DONE]") return@forEachSseEvent
                         val event = sseJson(config.name, data)
@@ -161,10 +162,14 @@ class OpenAiResponsesModel(
                         when (event.string("type")) {
                             "response.output_text.delta" -> event.string("delta")?.takeIf { it.isNotEmpty() }?.let { emit(ChatEvent.TextDelta(it)) }
                             "response.reasoning_summary_text.delta" -> event.string("delta")?.takeIf { it.isNotEmpty() }?.let { emit(ChatEvent.ReasoningDelta(it)) }
-                            "response.output_item.added" -> (event["item"] as? JsonObject)?.takeIf { it.string("type") == "function_call" }?.let { item ->
+                            "response.output_item.added" -> (event["item"] as? JsonObject)?.also { pictures.started() }?.takeIf { it.string("type") == "function_call" }?.let { item ->
                                 emit(ChatEvent.ToolCallStarted(item.string("call_id").orEmpty(), item.string("name").orEmpty()))
                             }
-                            "response.output_item.done" -> (event["item"] as? JsonObject)?.let { doneItems += it }
+                            "response.output_item.done" -> (event["item"] as? JsonObject)?.let { item ->
+                                pictures.done()
+                                pictures.event(item)?.let { emit(it) }
+                                doneItems += ReplyPictureData.withoutResponses(item)
+                            }
                             "response.completed" -> final = event["response"] as? JsonObject
                             // Kept as a turn (toTurn reads `incomplete_details`), unless it stopped before saying anything.
                             "response.incomplete" -> {
@@ -175,12 +180,14 @@ class OpenAiResponsesModel(
                             "error" -> throw streamFailure(ResponsesError.ofErrorEvent(event), event, requestId, responseId)
                         }
                     }
-                    val response = final ?: throw LlmException(cutOffWords(config.name), retryable = true, requestId = requestId, responseId = responseId)
+                    val response = final ?: pictures.whole ?: throw LlmException(cutOffWords(config.name), retryable = true, requestId = requestId, responseId = responseId)
+                    pictures.rest(response).forEach { emit(it) }
                     val turn = toTurn(withStreamedOutput(response, doneItems)).let { it.copy(usage = it.usage?.let { u -> billing.mark(u, billed ?: NO_FIELDS) }, servedModel = billing.servedModel) }
                     // Stopped short with nothing to show or run (all its output went on reasoning, say): a turn
                     // that says nothing would end the task as if it were done, so it fails with the reason.
                     incomplete?.let { event ->
-                        if (turn.text.isBlank() && turn.toolCalls.isEmpty() && turn.stopReason != StopReason.REFUSAL) {
+                        val saysNothing = turn.text.isBlank() && turn.toolCalls.isEmpty() && !pictures.any
+                        if (saysNothing && turn.stopReason != StopReason.REFUSAL) {
                             throw incompleteFailure(incompleteReason(response), event, requestId, responseId)
                         }
                     }
@@ -399,7 +406,7 @@ class OpenAiResponsesModel(
                     val raw = message.rawPayload
                     if (message.format == format && raw != null) {
                         // This model's own output items, replayed untouched (reasoning included).
-                        LlmJson.parseToJsonElement(raw).jsonArray.forEach { add(it.jsonObject) }
+                        LlmJson.parseToJsonElement(raw).jsonArray.forEach { add(ReplyPictureData.withoutResponses(it.jsonObject)) }
                     } else {
                         // Turns from another provider: plain text and calls, no reasoning to carry over.
                         if (message.text.isNotEmpty()) add(buildJsonObject {
@@ -510,7 +517,7 @@ class OpenAiResponsesModel(
                 else -> StopReason.OTHER
             },
             format = format,
-            rawPayload = buildJsonArray { output.forEach { add(it) } }.toString(),
+            rawPayload = buildJsonArray { output.forEach { add(ReplyPictureData.withoutResponses(it)) } }.toString(),
             refusalDetail = refusal,
             // `output_tokens` already includes `output_tokens_details.reasoning_tokens`.
             usage = (response["usage"] as? JsonObject)?.let(::responsesUsage),

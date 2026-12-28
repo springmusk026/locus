@@ -56,8 +56,8 @@ internal object GeminiContents {
      * refused); every other part, and a first call that has one, goes back as it is.
      */
     private fun rawParts(message: Message): List<JsonElement>? {
-        val raw = message.rawPayload?.takeIf { message.format == ApiFormat.GEMINI } ?: return null
-        return (parsed(raw)?.get(GeminiWire.RAW_PARTS) as? JsonArray)?.let(::signFirstCall)
+        val raw = message.rawPayload?.takeIf { message.format == ApiFormat.GEMINI }?.let(::parsed)
+        return (raw?.get(GeminiWire.RAW_PARTS) as? JsonArray)?.let { signFirstCall(ReplyPictureData.withoutStoredGemini(it)) }
     }
 
     private fun signFirstCall(parts: JsonArray): List<JsonElement> {

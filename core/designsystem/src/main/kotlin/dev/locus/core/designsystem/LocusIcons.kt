@@ -167,6 +167,11 @@ object LocusIcons {
         moveTo(15f, 8.5f); lineTo(15f, 4f); lineTo(4.5f, 4f); lineTo(4.5f, 15.5f); lineTo(9f, 15.5f)
     }
     val Play = icon("play") { moveTo(8f, 5.5f); lineTo(18.5f, 12f); lineTo(8f, 18.5f); close() }
+    val Pause = icon("pause") { moveTo(8.5f, 6f); lineTo(8.5f, 18f); moveTo(15.5f, 6f); lineTo(15.5f, 18f) }
+
+    /** To the part before, and after, of what plays. As [Play], they never mirror: a player looks the same in every script. */
+    val PreviousPart = icon("previous_part") { moveTo(18f, 6f); lineTo(9f, 12f); lineTo(18f, 18f); close(); moveTo(5.5f, 6f); lineTo(5.5f, 18f) }
+    val NextPart = icon("next_part") { moveTo(6f, 6f); lineTo(15f, 12f); lineTo(6f, 18f); close(); moveTo(18.5f, 6f); lineTo(18.5f, 18f) }
     val Search = icon("search") {
         moveTo(10.5f, 4f); arcTo(6.5f, 6.5f, 0f, true, true, 10.49f, 4f); close()
         moveTo(15.2f, 15.2f); lineTo(20f, 20f)

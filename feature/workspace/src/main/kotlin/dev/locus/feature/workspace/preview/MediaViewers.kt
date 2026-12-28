@@ -5,11 +5,13 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.text.format.DateUtils
 import android.text.format.Formatter
+import android.view.SurfaceHolder
 import android.widget.MediaController
 import android.widget.VideoView
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.viewinterop.AndroidView
+import dev.locus.core.data.speech.VoiceFocus
 import dev.locus.core.designsystem.FileTypeIcon
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.Locus
@@ -182,6 +185,70 @@ private fun kindLabel(file: OpenFile): String {
 // Video and audio
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * Audio focus for a file the user plays: [start] and [pause] are its player's. A reply being read aloud, or another app's
+ * music, pauses while it plays and goes on after. A call, or anything else that takes the sound for a moment, pauses the
+ * file, and it goes on after that; other music, and unplugged headphones, pause it until the user plays it again.
+ */
+internal class FileSound(context: Context, private val start: () -> Unit, private val pause: () -> Unit) {
+    private var waiting = false
+    private val focus = VoiceFocus(context, media = true, quietWhenUnplugged = true, gained = ::goOn) { transient ->
+        waiting = transient
+        pause()
+        if (!transient) end()
+    }
+
+    private fun goOn() {
+        if (!waiting) return
+        waiting = false
+        start()
+    }
+
+    /** During a call it waits for the end of it. */
+    fun play() {
+        waiting = false
+        focus.request()
+        if (!waiting) start()
+    }
+
+    /** The user's pause. */
+    fun stop() {
+        end()
+        pause()
+    }
+
+    /** It ended, or its screen goes. */
+    fun end() {
+        waiting = false
+        focus.abandon()
+    }
+}
+
+/** A VideoView that has the sound only while it plays: Android's own takes it for good as soon as a file is opened. */
+internal class SoundVideoView(context: Context) : VideoView(context) {
+    private val sound = FileSound(context.applicationContext, start = { super.start() }, pause = { super.pause() })
+
+    init {
+        setAudioFocusRequest(AudioManager.AUDIOFOCUS_NONE)
+        setOnCompletionListener { sound.end() }
+        // Off screen the player is let go of, without a word to the view.
+        holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) = Unit
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+            override fun surfaceDestroyed(holder: SurfaceHolder) = sound.end()
+        })
+    }
+
+    override fun start() = sound.play()
+
+    override fun pause() = sound.stop()
+
+    override fun stopPlayback() {
+        sound.end()
+        super.stopPlayback()
+    }
+}
+
 /** A VideoView with the platform MediaController (play/pause/seek); starts paused on the first frame. */
 @Composable
 internal fun VideoPlayer(file: File, modifier: Modifier = Modifier) {
@@ -196,7 +263,7 @@ internal fun VideoPlayer(file: File, modifier: Modifier = Modifier) {
         AndroidView(
             modifier = Modifier.fillMaxWidth(),
             factory = { ctx ->
-                VideoView(ctx).apply {
+                SoundVideoView(ctx).apply {
                     val controller = MediaController(ctx)
                     controller.setAnchorView(this)
                     setMediaController(controller)
@@ -225,6 +292,16 @@ internal fun AudioPlayer(file: File, modifier: Modifier = Modifier) {
     var dragging by remember(file) { mutableStateOf(false) }
     var player by remember(file) { mutableStateOf<MediaPlayer?>(null) }
     val io = LocalPreviewDispatchers.current.io
+    val context = LocalContext.current.applicationContext
+    val sound = remember(file) {
+        FileSound(
+            context,
+            start = { player?.start(); playing = true },
+            // Only one that plays: MediaPlayer takes a pause before that for an error.
+            pause = { player?.takeIf { it.isPlaying }?.pause(); playing = false },
+        )
+    }
+    DisposableEffect(sound) { onDispose { sound.end() } }
     LaunchedEffect(file) {
         var made: MediaPlayer? = null
         try {
@@ -233,11 +310,11 @@ internal fun AudioPlayer(file: File, modifier: Modifier = Modifier) {
             ready.setOnPreparedListener {
                 duration = it.duration
                 if (position > 0f) it.seekTo(position.toInt())
-                if (playing) it.start()
+                if (playing) sound.play()
                 prepared = true
             }
-            ready.setOnCompletionListener { playing = false; position = 0f; it.seekTo(0) }
-            ready.setOnErrorListener { _, _, _ -> failed = true; playing = false; true }
+            ready.setOnCompletionListener { playing = false; position = 0f; it.seekTo(0); sound.end() }
+            ready.setOnErrorListener { _, _, _ -> failed = true; playing = false; sound.end(); true }
             ready.prepareAsync()
             player = ready
             awaitCancellation()
@@ -281,12 +358,7 @@ internal fun AudioPlayer(file: File, modifier: Modifier = Modifier) {
             style = LocusType.mono,
         )
         FilledTonalButton(
-            onClick = {
-                player?.let { p ->
-                    if (playing) p.pause() else p.start()
-                    playing = !playing
-                }
-            },
+            onClick = { if (playing) sound.stop() else sound.play() },
             enabled = prepared,
             modifier = Modifier.padding(top = Spacing.lg),
         ) {

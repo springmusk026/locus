@@ -143,7 +143,9 @@ class GeminiChatModel(
             level = level,
             thoughts = thinks && !RejectedFields.refused(config, RejectedFields.Field.REASONING, THOUGHTS),
             // A limit the user set always goes: left out, replies would be longer than they allowed with nothing said.
-            outputLimit = config.longestReply != null || !RejectedFields.refused(config, RejectedFields.Field.OUTPUT_LIMIT),
+            // Locus's own doesn't go to an image model: "setting it can cause incomplete or failed requests"
+            // (https://aistudio.google.com/docs/image-generation.md, read 2026-12-28).
+            outputLimit = config.longestReply != null || !GeminiModels.drawsPictures(model) && !RejectedFields.refused(config, RejectedFields.Field.OUTPUT_LIMIT),
             cacheOff = oneOff && google && GeminiCacheWrites.isGemini4(model) && !RejectedFields.refused(config, RejectedFields.Field.CACHE_CONTROL),
         )
     }

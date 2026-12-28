@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,8 +51,7 @@ internal fun Transcript(
     follower: TranscriptFollower? = null,
     row: @Composable (ExternalRow) -> Unit = { TranscriptLine(it, parts) },
 ) {
-    val working = rows.any { it is ExternalRow.Working || it is ExternalRow.Live || (it as? ExternalRow.Reply)?.streaming == true }
-    LaunchedEffect(working) { if (working) parts.readAloud.stop() }
+    val working = rows.working
     CompositionLocalProvider(LocalLinkContext provides parts.links, dev.locus.feature.chat.LocalQuoteHandler provides parts.quote) {
         ChatTranscriptList(
             list, rows, key = { it.key }, contentType = { it::class },
@@ -67,6 +65,9 @@ internal fun Transcript(
         )
     }
 }
+
+/** The agent works on a turn now. */
+internal val List<ExternalRow>.working: Boolean get() = any { it is ExternalRow.Working || it is ExternalRow.Live || (it as? ExternalRow.Reply)?.streaming == true }
 
 @Composable
 internal fun TranscriptLine(row: ExternalRow, parts: TranscriptParts) {
@@ -111,7 +112,7 @@ private fun ReplyLine(row: ExternalRow.Reply, parts: TranscriptParts) {
         } else if (row.text.isNotBlank()) {
             // Report and Hide in its menu, as a Locus reply has (docs/design/report-reply.md).
             ArchivedReplyText(
-                row.text, reading = parts.readAloud.reading == row.key, onReadAloud = { parts.readAloud.toggle(row.key, row.text) },
+                row.text, reading = parts.readAloud.reads(row.key), onReadAloud = { parts.readAloud.toggle(row.key, row.text) },
                 report = ReplyRef(row.key, parts.reportModel, prompt = { externalPromptBefore(parts.rows, row.key) }),
             )
             ShortenedNote(row.item, parts.extras.fullTexts)

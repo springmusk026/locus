@@ -30,6 +30,8 @@ class PreparedImage(
     val height: Int,
     val sourceWidth: Int = width,
     val sourceHeight: Int = height,
+    /** The original's EXIF data said to turn or flip it, which this copy has done to its pixels. */
+    val turned: Boolean = false,
 )
 
 /**
