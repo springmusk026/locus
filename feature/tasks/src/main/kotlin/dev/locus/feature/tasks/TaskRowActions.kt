@@ -13,6 +13,8 @@ internal class TaskRowActions(
     val onTest: () -> Unit,
     val onRunNow: () -> Unit,
     val onEdit: () -> Unit,
+    /** Opens a new task's sheet filled in from this one. */
+    val onDuplicate: () -> Unit,
     /** Asks first: opens the same confirmation sheet as the Delete button. */
     val onDelete: () -> Unit,
     /** The delivery box's Retry: sends the task's queued or given-up results again. */
@@ -23,7 +25,7 @@ internal class TaskRowActions(
  * TalkBack's Actions menu for a task row, so its actions need no expanding. Mirrors the buttons [TaskRow] shows when
  * opened, same order: Retry delivery (while the delivery box's Retry is on: queued or given up, not while it sends),
  * Open last run (once it has run), History and Test event (an event task), Run now (not while
- * [TaskItem.running], where the button is off), Edit and Delete.
+ * [TaskItem.running], where the button is off), Edit, Duplicate and Delete.
  */
 @Composable
 internal fun taskRowCustomActions(item: TaskItem, actions: TaskRowActions): List<CustomAccessibilityAction> {
@@ -32,6 +34,7 @@ internal fun taskRowCustomActions(item: TaskItem, actions: TaskRowActions): List
     val testEvent = stringResource(R.string.tasks_row_action_test_event)
     val runNow = stringResource(R.string.tasks_row_action_run_now)
     val edit = stringResource(R.string.tasks_row_action_edit)
+    val duplicate = stringResource(R.string.tasks_row_action_duplicate)
     val delete = stringResource(R.string.tasks_row_action_delete)
     val retryDelivery = stringResource(R.string.tasks_row_action_retry_delivery)
     val task = item.task
@@ -44,6 +47,7 @@ internal fun taskRowCustomActions(item: TaskItem, actions: TaskRowActions): List
         }
         if (!item.running) add(CustomAccessibilityAction(runNow) { actions.onRunNow(); true })
         add(CustomAccessibilityAction(edit) { actions.onEdit(); true })
+        add(CustomAccessibilityAction(duplicate) { actions.onDuplicate(); true })
         add(CustomAccessibilityAction(delete) { actions.onDelete(); true })
     }
 }

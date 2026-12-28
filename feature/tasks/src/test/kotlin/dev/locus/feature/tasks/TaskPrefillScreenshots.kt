@@ -67,4 +67,17 @@ class TaskPrefillScreenshots : ScreenshotTest() {
         val draft = TaskDraft.prefilled(TaskPrefill("Daily backup", prompt, ScheduleIntervals.DAILY.minutes, 6 * 60, origin))
         snap("task-sheet-from-agent-tainted", heightDp = 1800) { TaskSheet(draft, null, vm, onDismiss = {}, onSave = {}, fromChat = origin) }
     }
+
+    /** Duplicate (#901): a weekly task's copy, and an event task's, whose token field says the token wasn't copied. */
+    @Test
+    fun duplicate() {
+        val vm = vm()
+        val weekly = dev.locus.core.model.ScheduledTask("t", "Weekly spending review", "Total last week's receipts by category.", ScheduleIntervals.WEEKLY.minutes, enabled = true, lastRunAt = 1, lastSummary = "Done")
+        val alerts = weekly.copy(
+            title = "Backup alerts", prompt = "Say which backup failed and why.",
+            trigger = dev.locus.core.model.TaskTrigger(dev.locus.core.model.TriggerSource.NTFY, topicUrl = "https://ntfy.example/backups"),
+        )
+        snap("task-sheet-duplicate", heightDp = 1600) { TaskSheet(TaskDraft.duplicate(weekly, "Weekly spending review (copy)", hasToken = false, timeOfDay = 450), null, vm, onDismiss = {}, onSave = {}) }
+        snap("task-sheet-duplicate-event", heightDp = 2600) { TaskSheet(TaskDraft.duplicate(alerts, "Backup alerts (copy)", hasToken = true, timeOfDay = null), null, vm, onDismiss = {}, onSave = {}) }
+    }
 }

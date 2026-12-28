@@ -343,6 +343,18 @@ Two ways to start a task from a conversation. Both only fill in the task sheet; 
 - **Edge cases.** A chat deleted before the user saves still gets its task (the save is the user's own) and the mark is harmless; a failed mark write is swallowed after the task exists. A locked chat's card and menu exist only inside the unlocked chat, and the link is taken and cleared when Tasks opens, so nothing from a locked chat is left to read later. A temporary chat works the same. Chats from a project, or from a scheduled run's chat, keep working the same way: the card is the transcript's.
 - **Never automatic.** The model can't save, enable or run a task, change the schedule of one, or see the marks. Scheduled runs it proposes still run read-only, as any task does ([proposals](needs-you.md)).
 
+## Duplicate
+
+A task's Duplicate (its opened row, and TalkBack's Actions) opens a new task's sheet filled in from it, named "X (copy)"
+(#901): prompt, start (schedule, time of day or trigger with its filters), run conditions, notify and run chats to keep.
+Nothing exists until Create, which makes it as any new task: on, with no runs, results or events, and a trigger that
+starts from now. A line atop the sheet says so.
+
+- An ntfy access token is never copied (`TaskDraft.duplicate` only learns whether there is one): the token field is a
+  new task's, and says that the other task's token wasn't copied.
+- A scheduled workflow's hidden plan goes along (`TaskCopy.planNote`), as an edit keeps it; without it the copy would run
+  unfenced.
+
 ## Event-triggered runs
 
 A task can also start when an event arrives ([event triggers](event-triggers.md)). Such a run is a one-time `TaskWorker` carrying the event's id. It goes through the same marker, claim, budget, receipt, notification and hot-phone hold described here. The event's history row records whether the claim was taken ("Already running") and how the run ended.

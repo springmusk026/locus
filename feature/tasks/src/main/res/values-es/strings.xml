@@ -35,6 +35,8 @@
     <string name="tasks_row_action_running">En ejecución</string>
     <string name="tasks_row_action_run_now">Ejecutar ahora</string>
     <string name="tasks_row_action_edit">Editar</string>
+    <string name="tasks_row_action_duplicate">Duplicar</string>
+    <string name="tasks_copy_title">%1$s (copia)</string>
     <string name="tasks_row_action_delete">Eliminar</string>
     <string name="tasks_sheet_title_edit">Editar “%1$s”</string>
     <string name="tasks_sheet_title_new">Tarea nueva</string>
@@ -111,6 +113,7 @@
     <string name="tasks_trigger_ntfy_token_optional">Token de acceso (opcional)</string>
     <string name="tasks_trigger_ntfy_token_keep">Déjalo vacío para conservarlo</string>
     <string name="tasks_trigger_ntfy_token_help">Se guarda en la bóveda cifrada de Locus y solo se envía a este servidor.</string>
+    <string name="tasks_trigger_ntfy_token_not_copied">El token de la otra tarea no se copia. Introduce uno si este tema lo necesita.</string>
     <string name="tasks_trigger_ntfy_token_remove">Quitar el token guardado</string>
     <string name="tasks_trigger_ntfy_priority">Prioridad mínima</string>
     <string name="tasks_trigger_ntfy_priority_any">Cualquiera</string>
@@ -418,6 +421,7 @@
     <string name="tasks_delivery_error_channel_removed">El canal se quitó de Ajustes → Integraciones.</string>
     <string name="tasks_delivery_error_send_failed">Locus no pudo leer los ajustes del canal.</string>
     <string name="tasks_sheet_from_message">De tu mensaje en un chat. Elige cada cuánto y cuándo se ejecuta, y toca Crear.</string>
+    <string name="tasks_sheet_copied">Una copia de otra tarea, sin su historial. Esa tarea queda como está.</string>
     <string name="tasks_sheet_from_agent_title">Preparada por el agente en un chat</string>
     <string name="tasks_sheet_from_agent">Lee lo que debe hacer antes de crearla: cada ejecución lo sigue tal como está escrito. No se guarda nada hasta que toques Crear.</string>
     <string name="tasks_sheet_tainted_title">Redactado tras leer contenido externo</string>
