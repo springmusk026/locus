@@ -407,6 +407,8 @@ data class ChatUiState(
     val loading: Boolean = true,
     /** Set while the agent waits for the user to do something in the browser. */
     val browserHandoff: String? = null,
+    /** The sign-in code the user may type for that hand-over (docs/design/browser.md, "A sign-in code, typed in the chat"). */
+    val browserCode: dev.locus.core.browser.CodeStep? = null,
     /** Files picked in the composer, already copied into the workspace, waiting to be sent. */
     val pendingAttachments: List<Part.Attachment> = emptyList(),
     /** The element picked in the browser for the next message (docs/design/browser.md, "Element picker"); null for none. */
@@ -1270,7 +1272,7 @@ class ChatViewModel @AssistedInject constructor(
         settings.settings,
         combine(
             // Only what the chat shows of its browser: a page load's progress ticks change nothing here.
-            browser.stateOf(conversationId).forChat(),
+            combine(browser.stateOf(conversationId).forChat(), browser.handOvers.waiting.map { it[conversationId]?.code }.distinctUntilChanged()) { b, code -> b.copy(code = code) },
             combine(pending, compareWith, planRunWith, browser.attachedPicks) { p, cmp, run, picks -> ExtrasInputs(p, cmp, run, picks[conversationId]?.element) },
             directory.lists, directory.catalog, library.libraryAtOnce,
         ) { b, i, m, cat, lib ->
@@ -1329,6 +1331,7 @@ class ChatViewModel @AssistedInject constructor(
             run = run.copy(half = run.half?.takeIf { it.after in transcript.halfPlaces }),
             loading = false,
             browserHandoff = browserState.handoffReason.takeIf { run.running },
+            browserCode = browserState.code,
             pendingAttachments = attachments,
             pendingPick = extras.picked,
             browserHasPage = browserState.hasPage,
@@ -1901,7 +1904,7 @@ private data class Transcript(
 )
 
 /** What the chat screen shows of its browser ([forChat]). */
-internal data class ChatBrowser(val hasPage: Boolean, val title: String, val url: String, val handoffReason: String?)
+internal data class ChatBrowser(val hasPage: Boolean, val title: String, val url: String, val handoffReason: String?, val code: dev.locus.core.browser.CodeStep? = null)
 
 /**
  * [ChatBrowser]s, emitted only when one of their fields changes: the browser's state also changes with

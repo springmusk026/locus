@@ -39,6 +39,7 @@ internal object NeedsYouWords {
             NeedsYouKind.QUESTION -> R.string.widget_needs_you_question
             NeedsYouKind.BUDGET -> R.string.widget_needs_you_budget
             NeedsYouKind.SIGN_IN -> R.string.widget_needs_you_sign_in
+            NeedsYouKind.BROWSER -> R.string.widget_needs_you_browser
             NeedsYouKind.WAITING -> R.string.widget_needs_you_waiting
             NeedsYouKind.PROPOSAL -> R.string.widget_needs_you_proposal
             NeedsYouKind.RESULT -> R.string.widget_needs_you_result

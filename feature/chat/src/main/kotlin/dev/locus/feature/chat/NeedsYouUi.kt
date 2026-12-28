@@ -97,7 +97,12 @@ internal fun LazyListScope.needsYouSection(feed: NeedsYouFeed, actions: NeedsYou
     cards.forEach { w ->
         item(key = w.key) { LiveApprovalCard(w, actions, Modifier.padding(bottom = Spacing.sm)) }
     }
-    val rows = feed.waiting - cards.toSet()
+    // So is a browser handed over, whose card takes a sign-in code as the chat's does.
+    val handOvers = feed.waiting.filterIsInstance<Waiting.Browser>().filterNot { it.redacted }
+    handOvers.forEach { w ->
+        item(key = w.key) { HandOverItem(w, actions, Modifier.padding(bottom = Spacing.sm)) }
+    }
+    val rows = feed.waiting - cards.toSet() - handOvers.toSet()
     if (rows.isNotEmpty()) {
         item(key = "needs-you-waiting") {
             androidx.compose.foundation.layout.Column {
@@ -176,7 +181,19 @@ private fun WaitingRow(w: Waiting, actions: NeedsYouActions) {
             meta = { StatusLine(stringResource(R.string.chat_home_needs_your_approval), Tone.Caution) },
         )
         is Waiting.Agent -> AgentAskRow(w, actions)
+        // Shown as its card, above, unless its chat is locked.
+        is Waiting.Browser -> Unit
     }
+}
+
+/** The page itself opens from its chat, whose browser it is. */
+@Composable
+private fun HandOverItem(w: Waiting.Browser, actions: NeedsYouActions, modifier: Modifier = Modifier) {
+    val handOver = w.handOver ?: return
+    HandOverCard(
+        handOver, { actions.onOpenChat(w.chatId) }, modifier, inNeedsYou = true,
+        byline = w.chatTitle.takeIf { it.isNotBlank() }?.let { stringResource(R.string.chat_needs_you_in_chat, shownChatTitle(it)) },
+    )
 }
 
 /** A coding agent's ask: what it asks, who, and in which chat; the tap opens the chat, where it's answered. */

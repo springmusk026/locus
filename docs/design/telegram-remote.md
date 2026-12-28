@@ -89,6 +89,14 @@ Rules (`TelegramRemote.inbound`):
 - **`/off`** switches remote mode off from anywhere, whatever the rate.
 - **Auto-off.** Remote mode ends at its time limit (at most 8 hours), from the Turn off button, from `/off`, or when Locus's process ends (it is switched off at the next start, since its service died with the process). The bot says when it switched itself off.
 
+### When the browser needs you
+
+Built 2026-12-28 (#778), not yet tried against the live Bot API. When the Telegram chat's task hands its browser to the user (`browser_ask_user`), only Locus on the phone can go on from there, and a sign-in code must not travel through Telegram or reach the model. `TelegramHandOver`:
+
+- The bot says once that Locus needs the user in its browser, to open Locus, and not to send a code here.
+- While it waits, a message that looks like a code isn't passed to the task. The bot answers that it didn't pass it on. Telegram's own chat, and the inbox below, still hold what was sent.
+- Any other message joins the task as before, and the answer says the task waits in the browser.
+
 ### Inbox
 
 Before, `poll()` moved the offset past every update and then handled them, swallowing any exception. A message whose task failed to start (a busy database, say) was confirmed to Telegram and lost without a word. Now `TelegramRemote.Channel` keeps an inbox of the owner's text messages, keyed by `update_id`.

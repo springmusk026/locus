@@ -548,6 +548,18 @@
     <string name="chat_screen_no_reply">لا رد على رسالتك الأخيرة.</string>
     <string name="chat_screen_run_again">التشغيل مرة أخرى</string>
     <string name="chat_screen_browser_title">يحتاج Locus إليك في المتصفح</string>
+    <string name="chat_hand_over_agent_says">يقول وكيل Locus:</string>
+    <string name="chat_hand_over_goes_to">اكتب الرمز هنا ليضعه Locus في الصفحة على:</string>
+    <string name="chat_hand_over_never_seen">لا يراه النموذج أبدًا.</string>
+    <string name="chat_hand_over_code_label">رمز تسجيل الدخول</string>
+    <string name="chat_hand_over_not_a_code">يتكوّن الرمز من 4 إلى 10 أحرف أو أرقام. تحقّق منه ثم أعد المحاولة.</string>
+    <string name="chat_hand_over_fill">تعبئة</string>
+    <string name="chat_hand_over_filling">جارٍ وضع الرمز في الصفحة…</string>
+    <string name="chat_hand_over_ended_changed">تغيّرت الصفحة، فأُغلق حقل الرمز ولم يُعبَّأ أي رمز. افتح الصفحة للمتابعة.</string>
+    <string name="chat_hand_over_ended_time">أُغلق حقل الرمز لأنه بقي مفتوحًا مدة طويلة. افتح الصفحة للمتابعة.</string>
+    <string name="chat_hand_over_ended_failed">تعذّر على Locus التأكد من تعبئة الرمز. افتح الصفحة للتحقق.</string>
+    <string name="chat_hand_over_open_page">فتح الصفحة</string>
+    <string name="chat_hand_over_open_chat">فتح المحادثة</string>
     <string name="chat_screen_open">فتح</string>
     <string name="chat_screen_editing_body">ينشئ الإرسال فرعًا جديدًا؛ وتبقى الرسالة الأصلية وردودها. أغلق التعديل لإرسالها كرسالة جديدة بدلًا من ذلك.</string>
     <string name="chat_screen_editing_title">تعديل رسالة</string>
@@ -2166,6 +2178,7 @@
     <string name="chat_waiting_kind_question">لديها سؤال لك</string>
     <string name="chat_waiting_kind_budget">متوقفة مؤقتًا عند ميزانيتها</string>
     <string name="chat_waiting_kind_sign_in">تحتاج إلى تسجيل دخولك</string>
+    <string name="chat_waiting_kind_browser">بانتظارك في المتصفح</string>
     <string name="chat_needs_you_title">بانتظارك</string>
     <plurals name="chat_home_needs_you">
         <item quantity="zero">%1$d أمر بانتظارك</item>

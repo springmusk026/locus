@@ -47,7 +47,7 @@ class NeedsYouWordsTest {
         assertNull(NeedsYouWords.title(res, row(NeedsYouKind.APPROVAL, title = null)))
         assertEquals("Locked chat", NeedsYouWords.title(res, row(NeedsYouKind.WAITING, title = null, locked = true)))
         assertEquals(
-            listOf("Needs your approval", "Asks you a question", "Paused at its budget", "Needs you to sign in", "Waiting for you", "Proposed an action", "New result"),
+            listOf("Needs your approval", "Asks you a question", "Paused at its budget", "Needs you to sign in", "Needs you in the browser", "Waiting for you", "Proposed an action", "New result"),
             NeedsYouKind.entries.map { NeedsYouWords.state(res, row(it)) },
         )
     }
