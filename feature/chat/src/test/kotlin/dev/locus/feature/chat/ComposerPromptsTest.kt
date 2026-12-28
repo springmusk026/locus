@@ -189,4 +189,27 @@ class ComposerPromptsTest {
         assertEquals("X", ComposerPromptsViewModel.composerTextAfter("X", PromptPickContext("used", fromSlash = false), usesSelection = true))
         assertEquals("", ctx.selection)
     }
+
+    @Test
+    fun `what came into the box while a prompt sheet was open stays after the prompt`() = runTest {
+        val vm = vm()
+        fun over(text: String, box: String, slash: Boolean, now: String): String {
+            vm.pick(prompt(text), box, fromSlash = slash, device = FakeDevice())
+            return vm.insertion.value!!.over(now)
+        }
+        // Nothing changed meanwhile.
+        assertEquals("Tidy up.\n\nmy notes", over("Tidy up.", "my notes", slash = false, now = "my notes"))
+        assertEquals("Tidy up.", over("Tidy up.", "/ti", slash = true, now = "/ti"))
+        // Words dictated, or a message handed back, meanwhile.
+        assertEquals("Tidy up.\n\nmy notes and more", over("Tidy up.", "my notes", slash = false, now = "my notes and more"))
+        assertEquals("Tidy up.\n\nhanded back", over("Tidy up.", "/ti", slash = true, now = "/ti\n\nhanded back"))
+        assertEquals("Fix: my notes\n\nand more", over("Fix: {{selection}}", "my notes", slash = false, now = "my notes and more"))
+        // At the start or in the middle too: the text the prompt took isn't there twice.
+        assertEquals("Fix: my notes\n\nhello", over("Fix: {{selection}}", "my notes", slash = false, now = "hello my notes"))
+        assertEquals("Fix: my notes\n\nlong", over("Fix: {{selection}}", "my notes", slash = false, now = "my long notes"))
+        assertEquals("Fix: 😀\n\n😁", over("Fix: {{selection}}", "😀", slash = false, now = "😁😀"))
+        // Words that make the box look like a `/` search are still words: no space between scripts, a command handed back.
+        assertEquals("Tidy up.\n\n你好", over("Tidy up.", "/翻", slash = true, now = "/翻你好"))
+        assertEquals("Tidy up.\n\n/compact", over("Tidy up.", "", slash = false, now = "/compact"))
+    }
 }

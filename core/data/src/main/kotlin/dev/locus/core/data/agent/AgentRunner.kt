@@ -2698,8 +2698,8 @@ class AgentRunner @Inject constructor(
         val workflowPlan = inputs.workflowPlan
         return AgentConfig(
             // A chat runs until it's done, the user stops it or its task budget says so. A scheduled
-            // run has no one watching, so it keeps a backstop.
-            maxSteps = if (readOnly) BACKGROUND_MAX_STEPS else null,
+            // run has no one watching, so it keeps a backstop the user picks.
+            maxSteps = backstop(turn),
             readOnly = readOnly,
             // A scheduled or triggered task: when it stops, it says so in words that fit (no tools menu to point at).
             unattended = background,
@@ -3024,8 +3024,15 @@ class AgentRunner @Inject constructor(
         val PLAN_NO_TOOLS = dev.locus.core.data.auth.ProviderProblem("it can't call tools, and this chat uses them", EngineText.Res(R.string.data_plan_run_no_tools))
         val PLAN_ANOTHER_TASK = dev.locus.core.data.auth.ProviderProblem("another task started in this chat", EngineText.Res(R.string.data_plan_run_another_task))
 
-        /** Steps a scheduled (unwatched) run may take; chats the user watches have no step limit. */
-        const val BACKGROUND_MAX_STEPS = 40
+        /**
+         * The steps [turn] may take: a scheduled (unwatched) run's as set in Settings → Agent, the default for the
+         * Telegram chat under its default rules; null (no limit) for chats the user watches.
+         */
+        fun backstop(turn: Turn): Int? = when {
+            turn.background -> dev.locus.core.model.ScheduledStepLimit.normalized(turn.current.scheduledMaxSteps)
+            turn.readOnly -> dev.locus.core.model.ScheduledStepLimit.DEFAULT_STEPS
+            else -> null
+        }
 
         /** How long deleting a chat waits for its cancelled run to finish its cleanup. */
         const val FORGET_WAIT_MS = 5_000L

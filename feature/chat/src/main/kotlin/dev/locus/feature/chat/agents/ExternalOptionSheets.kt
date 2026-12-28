@@ -56,7 +56,7 @@ import dev.locus.feature.chat.takePhoto
 
 /**
  * The + sheet of an agent's chat, as the normal chat's: pictures from the phone or the camera (when the agent
- * takes pictures), then the agent's other options: switches, and the selects that aren't in the bar.
+ * takes pictures) and the saved prompts, then the agent's other options: switches, and the selects that aren't in the bar.
  */
 @Composable
 internal fun ExternalMoreSheet(
@@ -69,6 +69,8 @@ internal fun ExternalMoreSheet(
     onDismiss: () -> Unit,
     /** Voice mode, first, as in a Locus chat; null where speech recognition isn't available. */
     onVoiceMode: (() -> Unit)? = null,
+    /** Opens the saved prompts to pick from; null where they aren't offered. */
+    onPrompts: (() -> Unit)? = null,
 ) {
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS)) { onDismiss(); onAttach(it) }
     // Any file, as in a Locus chat: the agent gets a picture as a picture when it takes those, else a copy it reads.
@@ -91,7 +93,13 @@ internal fun ExternalMoreSheet(
                 SheetRow(LocusIcons.Camera, stringResource(R.string.chat_composer_camera), stringResource(R.string.chat_composer_camera_hint), onClick = { takePhoto(context, shot, camera) })
                 GroupDivider(inset = Insets.iconRow)
                 SheetRow(LocusIcons.File, stringResource(R.string.chat_composer_files), stringResource(R.string.external_files_hint), onClick = { documents.launch(arrayOf("*/*")) })
+                if (onPrompts != null) {
+                    GroupDivider(inset = Insets.iconRow)
+                    PromptsRow(onPrompts)
+                }
             }
+        } else if (onPrompts != null) {
+            CardGroup { PromptsRow(onPrompts) }
         }
         if (options.isNotEmpty()) {
             CardGroup {
@@ -108,6 +116,11 @@ internal fun ExternalMoreSheet(
         }
     }
 }
+
+/** Insert a prompt, as in a Locus chat's + sheet. */
+@Composable
+private fun PromptsRow(onClick: () -> Unit) =
+    SheetRow(LocusIcons.Prompt, stringResource(R.string.chat_composer_prompts), stringResource(R.string.chat_composer_prompts_hint), onClick = onClick)
 
 /** One of the agent's options: its choices in the look of the normal chat's thinking and mode sheets, grouped as the agent groups them; [note]: Locus's own words about them. */
 @Composable

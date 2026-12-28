@@ -1,5 +1,6 @@
 package dev.locus.core.data.linux
 
+import dev.locus.core.data.agent.OpenChatLink
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -85,7 +86,7 @@ class LinuxSetupWorker @AssistedInject constructor(
         val manager = applicationContext.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, resources.getString(R.string.data_linux_notification_channel), NotificationManager.IMPORTANCE_LOW))
         val open = applicationContext.packageManager.getLaunchIntentForPackage(applicationContext.packageName)?.let {
-            PendingIntent.getActivity(applicationContext, 0, it, PendingIntent.FLAG_IMMUTABLE)
+            PendingIntent.getActivity(applicationContext, 0, OpenChatLink.markHome(it), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
         val cancel = WorkManager.getInstance(applicationContext).createCancelPendingIntent(id)
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL)

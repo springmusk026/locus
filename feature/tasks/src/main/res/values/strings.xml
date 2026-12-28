@@ -37,6 +37,8 @@
     <string name="tasks_row_action_running">Running</string>
     <string name="tasks_row_action_run_now">Run now</string>
     <string name="tasks_row_action_edit">Edit</string>
+    <string name="tasks_row_action_duplicate">Duplicate</string>
+    <string name="tasks_copy_title">%1$s (copy)</string>
     <string name="tasks_row_action_delete">Delete</string>
 
     <!-- Task sheet -->
@@ -119,6 +121,7 @@
     <string name="tasks_trigger_ntfy_token_keep">Leave empty to keep it</string>
     <string name="tasks_trigger_ntfy_token_placeholder" translatable="false">tk_…</string>
     <string name="tasks_trigger_ntfy_token_help">Kept in Locus\'s encrypted vault and sent only to this server.</string>
+    <string name="tasks_trigger_ntfy_token_not_copied">The other task\'s token isn\'t copied. Enter one if this topic needs it.</string>
     <string name="tasks_trigger_ntfy_token_remove">Remove the saved token</string>
     <string name="tasks_trigger_ntfy_priority">Lowest priority</string>
     <string name="tasks_trigger_ntfy_priority_any">Any</string>
@@ -424,6 +427,7 @@
     <string name="tasks_delivery_error_channel_removed">The channel was removed from Settings → Integrations.</string>
     <string name="tasks_delivery_error_send_failed">Locus couldn\'t read the channel\'s settings.</string>
     <string name="tasks_sheet_from_message">From your message in a chat. Pick how often and when it runs, then tap Create.</string>
+    <string name="tasks_sheet_copied">A copy of another task, without its history. That task stays as it is.</string>
     <string name="tasks_sheet_from_agent_title">Drafted by the agent in a chat</string>
     <string name="tasks_sheet_from_agent">Read what it should do before you create it: every run follows it as written. Nothing is saved until you tap Create.</string>
     <!-- Atop the sheet for a task_draft drafted after the chat read outside content; %1$s is what it read ("a web page"). -->

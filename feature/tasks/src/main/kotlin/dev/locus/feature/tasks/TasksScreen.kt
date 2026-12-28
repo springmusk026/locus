@@ -209,6 +209,11 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
     val editingId = (sheet as? SheetTarget.Edit)?.taskId
     LaunchedEffect(editingId) { viewModel.editing(editingId) }
     val edit: (ScheduledTask) -> Unit = { task -> scope.launch { sheet = SheetTarget.Edit(task.id, task.title, viewModel.draftOf(task)) } }
+    // A new task's sheet, filled in: nothing exists until it's saved.
+    val duplicate: (ScheduledTask) -> Unit = { task ->
+        val title = resources.getString(R.string.tasks_copy_title, task.title)
+        scope.launch { sheet = SheetTarget.New(viewModel.duplicateOf(task, title)) }
+    }
     val reminders by viewModel.reminders.collectAsStateWithLifecycle()
     val zone = remember { java.time.ZoneId.systemDefault() }
     Scaffold(
@@ -275,6 +280,7 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
                                 TaskRow(
                                     item, viewModel,
                                     onEdit = { edit(item.task) },
+                                    onDuplicate = { duplicate(item.task) },
                                     onTest = { sheet = SheetTarget.Test(item.task.id) },
                                     onHistory = { sheet = SheetTarget.History(item.task.id) },
                                     onOpenChat = onOpenChat,
@@ -422,6 +428,7 @@ private fun TaskRow(
     item: TaskItem,
     viewModel: TasksViewModel,
     onEdit: () -> Unit,
+    onDuplicate: () -> Unit,
     onTest: () -> Unit,
     onHistory: () -> Unit,
     onOpenChat: (String) -> Unit,
@@ -454,7 +461,7 @@ private fun TaskRow(
         val a11yActions = taskRowCustomActions(
             item,
             TaskRowActions(
-                onOpenChat, onHistory, onTest, onRunNow = { viewModel.runNow(task.id) }, onEdit = onEdit, onDelete = { confirmDelete = true },
+                onOpenChat, onHistory, onTest, onRunNow = { viewModel.runNow(task.id) }, onEdit = onEdit, onDuplicate = onDuplicate, onDelete = { confirmDelete = true },
                 onRetryDelivery = { viewModel.retryDelivery(task.id) },
             ),
         )
@@ -542,6 +549,7 @@ private fun TaskRow(
                     }
                     RowAction(stringResource(if (item.running) R.string.tasks_row_action_running else R.string.tasks_row_action_run_now), LocusIcons.Play, enabled = !item.running) { viewModel.runNow(task.id) }
                     RowAction(stringResource(R.string.tasks_row_action_edit), LocusIcons.Edit, onClick = onEdit)
+                    RowAction(stringResource(R.string.tasks_row_action_duplicate), LocusIcons.Copy, onClick = onDuplicate)
                     RowAction(stringResource(R.string.tasks_row_action_delete), LocusIcons.Trash, color = Tone.Critical.color()) { confirmDelete = true }
                 }
             }
@@ -602,8 +610,8 @@ internal fun TaskSheet(
     val saving by viewModel.saving.collectAsStateWithLifecycle()
     val calendar = rememberCalendarAccess(viewModel)
     LaunchedEffect(Unit) { viewModel.refreshSetup() }
-    // A template with a start time (the digests); a task from a chat may have a time too, but it's the user's own.
-    val digest = editing == null && initial.firstRunAt != null && fromChat == null
+    // A template with a start time (the digests); a task from a chat or a copy may have a time too, but it's the user's own.
+    val digest = editing == null && initial.firstRunAt != null && fromChat == null && initial.copied == null
     LocusSheet(
         title = editing?.let { stringResource(R.string.tasks_sheet_title_edit, it) } ?: if (digest) initial.title else stringResource(R.string.tasks_sheet_title_new),
         subtitle = stringResource(R.string.tasks_sheet_subtitle),
@@ -618,6 +626,7 @@ internal fun TaskSheet(
         onAction = { onSave(draft) },
     ) {
         fromChat?.let { FromChatNote(it) }
+        if (initial.copied != null) CopiedTaskNote()
         // The model its runs inherit is retiring: say so, and offer the replacement.
         editedTask?.takeIf { editing != null }?.let { item -> item.retirement?.let { TaskRetirementWarning(it, onSwitch = { viewModel.switchRetiredModel(item.task.id) }) } }
         ProseField(draft.title, { update(current().copy(title = it)) }, label = stringResource(R.string.tasks_sheet_name), singleLine = true)

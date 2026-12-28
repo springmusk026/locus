@@ -106,7 +106,7 @@ object FinishedNotices {
 
     private fun builder(context: Context, id: Int, chatId: String?, notice: EndNotice, lock: AskLock): NotificationCompat.Builder {
         val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-            if (chatId != null) OpenChatLink.attach(context, NotificationIntents.forActivity(it, "finished", chatId), chatId)
+            if (chatId != null) OpenChatLink.attach(context, NotificationIntents.forActivity(it, "finished", chatId), chatId) else OpenChatLink.markHome(it)
             PendingIntent.getActivity(context, id, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
         val body = notice.text.asString(context.resources)

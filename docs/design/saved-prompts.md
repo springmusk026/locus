@@ -9,7 +9,7 @@ A prompt is not a skill (a how-to the agent may read) and not a workflow (a task
 ## Where they are
 
 - **Library → Skills → Prompts**, between Workflows and Skills: the list in the user's order, New prompt, and per prompt (tap to open) its full text, what it asks for, Move up, Move down, Remove and Edit. When the tab has nothing at all, its empty state offers New prompt beside Import a skill.
-- **The composer**, in a chat and on home:
+- **The composer**, in a chat and on home, and in a coding agent's chat ([below](#in-a-coding-agents-chat)):
   - Typing `/` into an empty box shows a short list over the text box: up to 4 saved prompts matching what follows the `/`, best first, `/btw` in a chat, then the chat's built-in commands that match ([below](#built-in-commands)). With no prompts saved, a bare `/` offers "Saved prompts: none yet", which opens the picker where one can be made. A list taller than five rows (`ComposerSizes.suggestions`, 320 dp) scrolls rather than pushing the box up.
   - **+ → Insert a prompt** opens the picker: a search box, every prompt, and New prompt. Its empty state explains prompts and offers New prompt. A prompt made there is saved and the picker comes back with it.
 
@@ -24,6 +24,20 @@ The `/` list only offers. It shows while the box holds `/` and then at most 40 c
 - Send with `/tra` in the box sends `/tra`. Picking is always a tap.
 
 Search ignores case and accents and ranks names that start with the query, then names with a word that does, then names or texts containing it (`PromptSearch`).
+
+### In a coding agent's chat
+
+Status: built 2026-12-28 (#901). The same prompts, picker, form and variables as in a Locus chat (`ComposerPrompts.kt`; the agent's box only calls them), in the chats that Claude Code, Codex and the others drive ([unified agent chats](unified-agent-chats.md)).
+
+- **`/` list.** The agent's own matching commands come first, then Locus's `/context` and `/usage`, then up to 4 matching prompts under the heading "Saved prompts", then "Switch to". With no prompts saved, a bare `/` offers to make one, as in a Locus chat.
+- **Name clash.** The agent's command wins: a prompt with the name of one of its commands, as typed or with `-` for its spaces ("Security review" and `/security-review`), isn't in the `/` list. It is still in + → Insert a prompt.
+- **+ → Insert a prompt** is offered for every agent, also one that takes no files. While the agent works, the + sheet has Voice mode only (in a Locus chat + is off then); the `/` list still offers prompts, and what is sent then waits in the queue.
+- **Nothing is translated.** A prompt that names a Locus tool or skill goes in as written. The agent may not have what it names; the user sees the text before sending it.
+- **Projects.** Prompts don't belong to projects, so every chat offers the same ones.
+
+### Text already in the box
+
+The prompt goes before what was typed; a `/` search and the text used as `{{selection}}` are replaced. The box can also change while the picker or the form is open: dictation adds words, or a queued message that was being edited goes and the text set aside comes back. What came in meanwhile stays after the prompt (`PromptInsertion.over`), in every composer.
 
 ## Built-in commands
 

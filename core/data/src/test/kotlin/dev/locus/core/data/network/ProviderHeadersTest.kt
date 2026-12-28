@@ -28,6 +28,7 @@ import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -176,6 +177,27 @@ class ProviderHeadersTest {
         assertEquals(listOf("openrouter.example"), f.sent.map { it.url.host }, "the redirect target was contacted")
         assertTrue(NetworkPlan.resolve(openRouter, dev.locus.core.model.NetworkDefaults()).followRedirects.not())
         assertTrue(NetworkPlan.resolve(openRouter.copy(network = ProviderNetwork()), dev.locus.core.model.NetworkDefaults()).followRedirects)
+    }
+
+    @Test
+    fun `a provider set to HTTP 1_1 only gets a client that offers nothing else, and no other provider does`() = runTest {
+        val f = fixture { respond("{}") }
+        val gateway = openRouter.copy(id = "gw", network = ProviderNetwork(http1Only = true))
+        val plain = openRouter.copy(id = "plain", network = ProviderNetwork())
+        val shared = okhttp3.OkHttpClient()
+        fun protocols(p: ProviderConfig) =
+            OkHttpProviderEngines.configure(shared.newBuilder(), NetworkPlan.resolve(p, dev.locus.core.model.NetworkDefaults()), null).build().protocols
+        assertEquals(listOf(okhttp3.Protocol.HTTP_1_1), protocols(gateway))
+        assertEquals(shared.protocols, protocols(plain))
+        assertTrue(okhttp3.Protocol.HTTP_2 in protocols(plain))
+
+        // It really gets its own client, alone, and goes back to the shared one when switched off.
+        val own = f.clients.clientFor(gateway).http
+        assertNotSame(f.clients.clientFor(plain).http, own)
+        assertSame(own, f.clients.clientFor(gateway).http)
+        assertSame(f.clients.clientFor(plain).http, f.clients.clientFor(gateway.copy(network = ProviderNetwork())).http)
+        // Extra headers still follow their own rule: this switch alone leaves redirects as they are.
+        assertTrue(NetworkPlan.resolve(gateway, dev.locus.core.model.NetworkDefaults()).followRedirects)
     }
 
     @Test

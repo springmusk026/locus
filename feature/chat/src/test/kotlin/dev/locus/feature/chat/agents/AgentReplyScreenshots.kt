@@ -16,6 +16,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import dev.locus.core.data.acp.AcpCommand
 import dev.locus.core.data.acp.AcpLocation
 import dev.locus.core.data.acp.AcpOptionKind
 import dev.locus.core.data.acp.AcpPermissionOption
@@ -34,10 +35,12 @@ import dev.locus.core.data.acp.ExternalWhere
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.Role
+import dev.locus.core.model.SavedPrompt
 import dev.locus.core.screenshot.ScreenshotTest
 import dev.locus.core.screenshot.Step
 import dev.locus.core.screenshot.Variant
 import dev.locus.feature.chat.ChatScreen
+import dev.locus.feature.chat.ComposerPrompts
 import dev.locus.feature.chat.Fx
 import dev.locus.feature.chat.transcriptItems
 import org.junit.Test
@@ -190,10 +193,42 @@ class AgentReplyScreenshots : ScreenshotTest() {
         )
     }
 
-    /** The + sheet: photos, the camera and any file, for every agent. */
+    /** The + sheet: photos, the camera, any file and the saved prompts, for every agent. */
     @Test
     fun attachSheet() = snap("agent-attach-sheet", variants = listOf(Variant.Light360, Variant.Dark360, Variant.Font200)) {
-        ExternalMoreSheet(options = emptyList(), pictures = true, onAttach = {}, onOption = {}, onToggle = { _, _ -> }, onDismiss = {})
+        ExternalMoreSheet(options = emptyList(), pictures = true, onAttach = {}, onOption = {}, onToggle = { _, _ -> }, onDismiss = {}, onPrompts = {})
+    }
+
+    @Composable
+    private fun Slash(text: String, prompts: List<SavedPrompt>, commands: List<AcpCommand>) = ExternalChatScreen(
+        phone, true, ExternalChatState(phase = ExternalPhase.Ready, transcript = ExternalTranscript().user(user, 0), commands = commands), emptyMap(), null,
+        ExternalChatActions(), initialText = text, prompts = ComposerPrompts(prompts, pick = { _, _, _ -> }, open = {}, insertion = null, consumed = {}),
+    )
+
+    private val commands = listOf(AcpCommand("review", "Review the uncommitted changes"), AcpCommand("security-review", "Look for security problems"))
+    private val prompts = listOf(
+        SavedPrompt("a", "Review notes", "Tidy these review notes into {{field:Format|a list}}:\n{{clipboard}}"),
+        SavedPrompt("b", "Release text", "Write the release text for {{date}}."),
+    )
+
+    /** `/re`: the agent's commands, then the saved prompts under their heading. */
+    @Test
+    fun slashPrompts() = snap("agent-slash-prompts", variants = listOf(Variant.Light360, Variant.Dark360, Variant.Font200)) { Slash("/re", prompts, commands) }
+
+    /** A bare `/`, no prompts saved, an agent without commands: Locus's own, then the way to make a prompt. */
+    @Test
+    fun slashNoPrompts() = snap("agent-slash-no-prompts", variants = listOf(Variant.Light360, Variant.Dark360, Variant.Font200)) { Slash("/", emptyList(), emptyList()) }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+ar")
+    fun slashPromptsArabic() = snap("agent-slash-prompts-ar", variants = listOf(Variant.Light360, Variant.Dark360, Variant.Font200)) {
+        Slash("/re", listOf(SavedPrompt("a", "Review ملاحظات", "رتّب هذه الملاحظات في قائمة:\n{{clipboard}}")), commands)
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+ar")
+    fun attachSheetArabic() = snap("agent-attach-sheet-ar", variants = listOf(Variant.Light360)) {
+        ExternalMoreSheet(options = emptyList(), pictures = true, onAttach = {}, onOption = {}, onToggle = { _, _ -> }, onDismiss = {}, onPrompts = {})
     }
 
     /** The keyboard up: the composer above it, the dock's cards capped so the reply still shows. */

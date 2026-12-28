@@ -167,6 +167,8 @@ internal class ComposerOffer(
     val onToggle: (AcpConfigOption, Boolean) -> Unit = { _, _ -> },
     /** The other agents for `/acp` and their words (after the agent's own commands); null where they aren't offered. */
     val switchTo: dev.locus.feature.chat.ComposerAgentSlash? = null,
+    /** The user's saved prompts, for the `/` list and + → Insert a prompt; null where they aren't offered. */
+    val prompts: dev.locus.feature.chat.ComposerPrompts? = null,
     /** Opens voice mode (the mic's long-press, the + sheet's Voice mode); null where speech recognition isn't available. */
     val onVoiceMode: (() -> Unit)? = null,
     /** Locus's `/context`: what the agent reported about its context; null where the agent has a `context` command of its own. */
@@ -180,6 +182,9 @@ internal class ComposerOffer(
     /** The box's text as the screen has it now, newer than the composer's until it's drawn again; null: nobody else sets it. */
     val currentText: (() -> String)? = null,
 ) {
+    /** The + sheet has something of Locus's own to offer, whatever options the agent has. */
+    val hasMore: Boolean get() = onAttach != null || onVoiceMode != null || prompts != null
+
     /** The box holds something to send: [text], pictures or quotes. */
     fun fills(text: String): Boolean = text.isNotBlank() || attachments.isNotEmpty() || !quotes?.quotes.isNullOrEmpty()
 }

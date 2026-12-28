@@ -34,6 +34,9 @@ import dev.locus.core.designsystem.helperTimeLimitLabel
 import dev.locus.core.data.integrations.disclosureLines
 import dev.locus.core.model.AiDisclosure
 import dev.locus.core.model.HelperTimeLimit
+import dev.locus.core.model.ScheduledStepLimit
+import dev.locus.core.data.tasks.ScheduledRun
+import androidx.compose.ui.platform.LocalConfiguration
 import dev.locus.core.model.MemoryApproval
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
@@ -51,6 +54,7 @@ internal fun AgentSettings(
     onSetColdClearing: (Boolean) -> Unit = {},
     onSetMemoryApproval: (MemoryApproval) -> Unit = {},
     onSetAiDisclosure: (AiDisclosure) -> Unit = {},
+    onSetScheduledSteps: (Int) -> Unit = {},
 ) {
     // Everything else here saves as it changes; the instructions wait for Save, so leaving with them unsaved asks (#554).
     var instructions by rememberSaveable(state.customInstructions) { mutableStateOf(state.customInstructions) }
@@ -155,6 +159,24 @@ internal fun AgentSettings(
                 stringResource(R.string.settings_agent_time_limit_note),
                 NotePadding,
             )
+        }
+        // docs/design/scheduled-runs.md, "Step limit": beside the 8 minutes, which stay fixed.
+        item { SectionLabel(stringResource(R.string.settings_agent_task_steps_section), SectionPadding) }
+        item {
+            val choices = ScheduledStepLimit.CHOICES
+            val locale = LocalConfiguration.current.locales[0]
+            LocusCard {
+                Segmented(
+                    options = choices.map { String.format(locale, "%d", it) },
+                    selected = choices.indexOf(ScheduledStepLimit.normalized(state.scheduledMaxSteps)).coerceAtLeast(0),
+                    onSelect = { onSetScheduledSteps(choices[it]) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        item {
+            val minutes = helperTimeLimitLabel(LocalResources.current, ScheduledRun.RUN_BUDGET.inWholeMinutes.toInt())
+            SectionNote(stringResource(R.string.settings_agent_task_steps_note, minutes), NotePadding)
         }
     }
 }

@@ -212,6 +212,8 @@
     <string name="settings_agent_helper_reports_subtitle">عندما ينتهي مساعد فرعي يعمل في الخلفية بعد الرد، يستأنف Locus المحادثة ومعه تقريره</string>
     <string name="settings_agent_time_limit_section">الحد الزمني للمساعد الفرعي</string>
     <string name="settings_agent_time_limit_note">المدة التي يمكن أن يعملها مساعد فرعي واحد. لا يُحتسب وقت انتظار موافقتك، لذا يستمر المساعد الذي ينتظرك مدة أطول بحسب الساعة. عند انتهاء المدة أو عند إيقافك له، يسلّم ما لديه: آخر رد له ونتائج أدواته والملفات التي غيّرها، مع وسمها كنتيجة جزئية. يمكن للوكيل المتابعة من هناك. يسري على المساعدين الذين يبدؤون من الآن فصاعدًا.</string>
+    <string name="settings_agent_task_steps_section">حد الخطوات للمهام المجدولة</string>
+    <string name="settings_agent_task_steps_note">عدد الخطوات التي يمكن أن يستغرقها كل تشغيل لمهمة تبدأ بموعد أو بحدث. الخطوة طلب واحد إلى النموذج مع الأدوات التي يستدعيها. تتيح الخطوات الأكثر إكمال مهمة أطول، وقد تزيد التكلفة. ويتوقف التشغيل أيضًا بعد %1$s مهما بقي من خطوات. يسري على عمليات التشغيل التي تبدأ من الآن فصاعدًا.</string>
     <string name="settings_agent_instructions_placeholder">مثال: اجعل الردود موجزة. احتفظ بالملاحظات في notes/\u200e. أعمل بتوقيت UTC+5:45.</string>
     <string name="settings_agent_instructions_save">حفظ</string>
 
@@ -728,6 +730,9 @@
     <string name="settings_pnet_proxy_default_hint">يستخدم الخادم الوسيط الافتراضي، %1$s \u2066%2$s:%3$d\u2069. يمكن تغييره في</string>
     <string name="settings_pnet_proxy_default_none_hint">لا يوجد خادم وسيط افتراضي، لذا يتصل هذا المزوّد مباشرةً. يمكن ضبطه في</string>
     <string name="settings_pnet_proxy_direct_hint">يتصل مباشرةً، حتى عند ضبط خادم وسيط افتراضي. استخدم هذا للخوادم الموجودة على شبكتك.</string>
+    <string name="settings_pnet_connection_section">الاتصال</string>
+    <string name="settings_pnet_http1_title">HTTP/1.1 فقط</string>
+    <string name="settings_pnet_http1_subtitle">لخادم وسيط أو بوابة تفشل معها الطلبات الطويلة أو تنقطع الردود عبر HTTP/2. اتركه متوقفًا إذا كانت الردود تصل كاملة.</string>
     <string name="settings_pnet_certs_section">الشهادات الموثوقة</string>
     <string name="settings_pnet_certs_import_hint">للوثوق بخادم خاص أو بوابة شركة، استورد شهادة CA في</string>
     <string name="settings_pnet_certs_all">يثق بها كل المزوّدين</string>
@@ -2010,6 +2015,10 @@
     <string name="settings_appearance_text_larger">أكبر</string>
     <string name="settings_appearance_text_preview">هكذا تبدو الرسائل في محادثاتك.</string>
     <string name="settings_appearance_text_note">لا يتغير إلا حجم الرسائل في المحادثات، إضافةً إلى حجم الخط في هاتفك. تتبع بقية Locus إعداد الهاتف.</string>
+    <string name="settings_appearance_start_section">عند فتح Locus</string>
+    <string name="settings_appearance_start_title">البدء بآخر محادثة</string>
+    <string name="settings_appearance_start_subtitle">يفتح آخر محادثة كانت مفتوحة بدلًا من الشاشة الرئيسية.</string>
+    <string name="settings_appearance_start_note">لا تُفتح بهذه الطريقة أبدًا محادثة مقفلة أو مؤقتة أو محذوفة. وتظل المشاركات والاختصارات والأدوات المصغّرة والإشعارات تفتح ما تشير إليه.</string>
     <string name="settings_models_test_title">اختبار الاتصال</string>
     <string name="settings_models_test_caption">يرسل طلبًا صغيرًا واحدًا بمفتاحك المحفوظ، لذا يكلّف بضعة رموز. يختبر الإعدادات كما هي محفوظة.</string>
     <string name="settings_models_test_run">اختبار</string>

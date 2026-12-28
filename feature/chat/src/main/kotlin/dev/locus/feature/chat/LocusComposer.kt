@@ -258,7 +258,7 @@ internal fun LocusComposer(
     val listened = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     val keys = ComposerKeys(focused, listened)
     FocusOnKey(focusKey, keys, focus)
-    InsertPrompt(prompts, onTextChange, focus, keyboard)
+    InsertPrompt(prompts, text, onTextChange, focus)
     // `/` typed into an empty box: the saved prompts (and, in a chat, `/btw` and the built-in commands) that match what follows it.
     val slash = if (prompts != null && enabled) dev.locus.core.agent.prompt.SlashQuery.of(text) else null
     val mention = rememberMention(TextFieldValue(box.text.toString(), box.selection), mentions, offered = enabled && slash == null)
@@ -409,25 +409,6 @@ private fun rememberAgentSlash(
             onPick = { id, draft -> onTextChange(draft); pick(id, AgentTap.PICK) },
             onAcp = { draft -> onTextChange(draft); onSheet(ControlSheet.Agents) },
         )
-    }
-}
-
-/** A picked prompt's text lands in the box once, with the cursor at its end and the keyboard up to review it. */
-@Composable
-private fun InsertPrompt(
-    prompts: ComposerPrompts?,
-    onTextChange: (String) -> Unit,
-    focus: androidx.compose.ui.focus.FocusRequester,
-    keyboard: androidx.compose.ui.platform.SoftwareKeyboardController?,
-) {
-    val insertion = prompts?.insertion
-    androidx.compose.runtime.LaunchedEffect(insertion?.serial) {
-        if (insertion != null) {
-            onTextChange(insertion.text)
-            prompts.consumed(insertion.serial)
-            runCatching { focus.requestFocus() }
-            keyboard?.show()
-        }
     }
 }
 
@@ -657,9 +638,6 @@ private fun MoreSheet(
     }
 }
 
-/** Most saved prompts the `/` list shows; typing more letters narrows it, and + → Prompts lists them all. */
-private const val SLASH_ROWS = 4
-
 /**
  * The `/` list over the text box (docs/design/saved-prompts.md): the saved prompts matching what's typed
  * after `/`, best first, `/btw` in a chat, then the built-in [commands] that match. It only offers: the
@@ -679,21 +657,14 @@ internal fun SlashSuggestions(
     /** Coding agents matching what's typed (`/acp`, `/codex`), after the built-in commands; null for none. */
     agents: Pair<AgentSlashMatch, ComposerAgentSlash>? = null,
 ) {
-    val matches = remember(prompts, query) { dev.locus.core.agent.prompt.PromptSearch.filter(prompts, query).take(SLASH_ROWS) }
+    val matches = remember(prompts, query) { slashPrompts(prompts, query) }
     val btw = showBtw && "btw".startsWith(query.lowercase())
     val empty = prompts.isEmpty() && query.isEmpty()
     val builtIns = remember(commands, query) { SlashCommands.matching(commands, query) }
     val nothing = matches.isEmpty() && builtIns.isEmpty() && agents == null
     if (nothing && !btw && !empty) return
     ComposerSuggestionList(SLASH_TAG) {
-        matches.forEach { p ->
-            ListRow(
-                title = p.name,
-                subtitle = dev.locus.core.ui.promptPreview(p.text),
-                onClick = { onPick(p) },
-                leading = { IconTile(LocusIcons.Prompt) },
-            )
-        }
+        SavedPromptRows(matches, onPick)
         if (btw) {
             ListRow(
                 title = stringResource(R.string.chat_composer_slash_btw_command),
@@ -702,15 +673,7 @@ internal fun SlashSuggestions(
                 leading = { IconTile(LocusIcons.Chats) },
             )
         }
-        if (empty) {
-            ListRow(
-                title = stringResource(R.string.chat_composer_slash_none_title),
-                subtitle = stringResource(R.string.chat_composer_slash_none_body),
-                subtitleMaxLines = 2,
-                onClick = onOpenPicker,
-                leading = { IconTile(LocusIcons.Prompt) },
-            )
-        }
+        if (empty) NoSavedPromptsRow(onOpenPicker)
         builtIns.forEach { c ->
             ListRow(
                 title = stringResource(R.string.chat_command_title, c.word),

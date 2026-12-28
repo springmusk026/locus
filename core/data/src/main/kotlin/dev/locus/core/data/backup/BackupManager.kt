@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.data.agent.AgentRunner
+import dev.locus.core.data.agent.OpenChatLink
 import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.data.tasks.TaskRepository
 import dev.locus.core.database.DatabaseBackup
@@ -440,13 +441,13 @@ class BackupManager @Inject constructor(
     }
 
     /**
-     * Starts the launcher activity in a fresh task and ends this process; the new process applies
+     * Starts the launcher activity in a fresh task, on home, and ends this process; the new process applies
      * the staged restore before anything opens the files.
      */
     private fun restart() {
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
         val component = launch?.component
-        if (component != null) context.startActivity(Intent.makeRestartActivityTask(component))
+        if (component != null) context.startActivity(OpenChatLink.markHome(Intent.makeRestartActivityTask(component)))
         Runtime.getRuntime().exit(0)
     }
 }

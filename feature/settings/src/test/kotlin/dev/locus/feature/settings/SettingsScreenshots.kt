@@ -209,7 +209,7 @@ class SettingsScreenshots : ScreenshotTest() {
     @Test fun extras() = snap("settings-extras", heightDp = 1000) { SettingsScreenHost(populated, SettingsDestination.Extras) }
     @Test fun extrasDefaults() = snap("settings-extras-defaults", heightDp = 1000) { SettingsScreenHost(fresh, SettingsDestination.Extras) }
 
-    @Test fun agent() = snap("settings-agent", heightDp = 1900) { SettingsScreenHost(populated, SettingsDestination.Agent) }
+    @Test fun agent() = snap("settings-agent", heightDp = 2700) { SettingsScreenHost(populated, SettingsDestination.Agent) }
     @Test fun agentEmpty() = snap("settings-agent-empty", heightDp = 1900) { SettingsScreenHost(fresh, SettingsDestination.Agent) }
 
     /** "Ask before saving to memory" set to Always: the note says what that means (docs/design/memory-approval.md). */
@@ -966,12 +966,12 @@ class SettingsScreenshots : ScreenshotTest() {
     @Test fun addFieldsBroken() = addFields("settings-request-fields-add-broken", """{"user": """)
 
     @Test
-    fun providerNetworkSheetCustomProxy() = snap("settings-provider-network-sheet-custom-proxy", heightDp = 1200) {
+    fun providerNetworkSheetCustomProxy() = snap("settings-provider-network-sheet-custom-proxy", heightDp = 1700) {
         ProviderNetworkSheet(
             providerId = "ollama",
             providerName = "Ollama on the desktop",
             signsIn = false,
-            draft = NetworkDraft(ProviderNetwork(headerNames = listOf("Authorization"), proxyMode = ProxyMode.CUSTOM, proxy = ProxyConfig(ProxyType.SOCKS5, "10.8.0.1", 1080))),
+            draft = NetworkDraft(ProviderNetwork(headerNames = listOf("Authorization"), proxyMode = ProxyMode.CUSTOM, proxy = ProxyConfig(ProxyType.SOCKS5, "10.8.0.1", 1080), http1Only = true)),
             defaults = NetworkDefaults(),
             savedSecrets = SavedNetworkSecrets(),
             onDismiss = {},

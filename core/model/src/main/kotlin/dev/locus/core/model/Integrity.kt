@@ -407,6 +407,8 @@ object EndpointSeal {
         ).apply {
             // Only when there are any, so seals made before added request fields (#898) still match.
             if (p.network.fieldNames.isNotEmpty()) put("fieldNames", JsonArray(p.network.fieldNames.sorted().map(::JsonPrimitive)))
+            // Only when on, so seals made before the HTTP/1.1 switch (#778) still match.
+            if (p.network.http1Only) put("http1Only", JsonPrimitive(true))
         },
     )
 

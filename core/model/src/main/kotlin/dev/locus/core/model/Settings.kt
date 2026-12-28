@@ -70,6 +70,11 @@ data class AppSettings(
      * doesn't count (SubagentEngine.awaitWithinTime, docs/design/subagents.md).
      */
     val helperTimeoutMinutes: Int = HelperTimeLimit.DEFAULT_MINUTES,
+    /**
+     * How many steps one scheduled or event run may take before it stops (one of [ScheduledStepLimit.CHOICES]), on top
+     * of its 8 minutes (docs/design/scheduled-runs.md). Not sealed: it grants nothing, and is held to the choices.
+     */
+    val scheduledMaxSteps: Int = ScheduledStepLimit.DEFAULT_STEPS,
     /** Models starred in the model sheet; listed first there, in the order starred. */
     val favoriteModels: List<ModelRef> = emptyList(),
     /** Models messages were sent with lately, newest first, at most [ModelRefs.MAX_RECENT] (the sheet shows fewer). */

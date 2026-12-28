@@ -402,6 +402,10 @@ class SettingsRepository @Inject constructor(
     /** Whether long chats clear old tool results after a cold-cache gap (see [dev.locus.core.model.AppSettings.clearColdToolResults]). */
     suspend fun setClearColdToolResults(enabled: Boolean) = store.updateData { it.copy(clearColdToolResults = enabled) }
 
+    /** How many steps one scheduled run may take (see [dev.locus.core.model.AppSettings.scheduledMaxSteps]). */
+    suspend fun setScheduledMaxSteps(steps: Int) =
+        store.updateData { it.copy(scheduledMaxSteps = dev.locus.core.model.ScheduledStepLimit.normalized(steps)) }
+
     /** How long one helper run may take, in minutes (see [dev.locus.core.model.AppSettings.helperTimeoutMinutes]). */
     suspend fun setHelperTimeoutMinutes(minutes: Int) =
         store.updateData { it.copy(helperTimeoutMinutes = dev.locus.core.model.HelperTimeLimit.normalized(minutes)) }

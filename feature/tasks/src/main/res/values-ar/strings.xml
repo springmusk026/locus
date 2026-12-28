@@ -39,6 +39,8 @@
     <string name="tasks_row_action_running">قيد التنفيذ</string>
     <string name="tasks_row_action_run_now">تشغيل الآن</string>
     <string name="tasks_row_action_edit">تعديل</string>
+    <string name="tasks_row_action_duplicate">إنشاء نسخة</string>
+    <string name="tasks_copy_title">%1$s (نسخة)</string>
     <string name="tasks_row_action_delete">حذف</string>
 
     <string name="tasks_sheet_title_edit">تعديل «%1$s»</string>
@@ -120,6 +122,7 @@
     <string name="tasks_trigger_ntfy_token_optional">رمز الدخول (اختياري)</string>
     <string name="tasks_trigger_ntfy_token_keep">اتركه فارغًا للاحتفاظ به</string>
     <string name="tasks_trigger_ntfy_token_help">يُحفظ في خزنة Locus المشفّرة ولا يُرسَل إلا إلى هذا الخادم.</string>
+    <string name="tasks_trigger_ntfy_token_not_copied">لا يُنسخ رمز الدخول الخاص بالمهمة الأخرى. أدخل رمزًا إذا كان هذا الموضوع يحتاج إليه.</string>
     <string name="tasks_trigger_ntfy_token_remove">إزالة رمز الدخول المحفوظ</string>
     <string name="tasks_trigger_ntfy_priority">أدنى أولوية</string>
     <string name="tasks_trigger_ntfy_priority_any">أي أولوية</string>
@@ -495,6 +498,7 @@
     <string name="tasks_delivery_error_channel_removed">أُزيلت القناة من الإعدادات ← عمليات التكامل.</string>
     <string name="tasks_delivery_error_send_failed">تعذّر على Locus قراءة إعدادات القناة.</string>
     <string name="tasks_sheet_from_message">من رسالتك في محادثة. اختر معدل التكرار ووقت التشغيل، ثم انقر على «إنشاء».</string>
+    <string name="tasks_sheet_copied">نسخة من مهمة أخرى دون سجلها. تبقى تلك المهمة كما هي.</string>
     <string name="tasks_sheet_from_agent_title">صاغها الوكيل في محادثة</string>
     <string name="tasks_sheet_from_agent">اقرأ ما يُفترض أن تفعله قبل إنشائها: كل تشغيل يتبعه كما هو مكتوب. لا يُحفظ شيء إلى أن تنقر على «إنشاء».</string>
     <string name="tasks_sheet_tainted_title">صيغت بعد قراءة محتوى خارجي</string>

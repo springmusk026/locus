@@ -45,6 +45,8 @@ import dev.locus.feature.chat.TranscriptFollower
 import dev.locus.feature.chat.ChatFrame
 import dev.locus.feature.chat.ComposerMentions
 import dev.locus.feature.chat.ComposerMentionsViewModel
+import dev.locus.feature.chat.ComposerPrompts
+import dev.locus.feature.chat.ComposerPromptsViewModel
 import dev.locus.feature.chat.FlashEffect
 import dev.locus.feature.chat.LinkContext
 import dev.locus.feature.chat.LocalOpenWorkspaceFile
@@ -52,6 +54,7 @@ import dev.locus.feature.chat.OnFocusAsked
 import dev.locus.feature.chat.R
 import dev.locus.feature.chat.SearchFocusEffect
 import dev.locus.feature.chat.rememberComposerMentions
+import dev.locus.feature.chat.rememberComposerPrompts
 import dev.locus.feature.chat.rememberReadAloud
 import dev.locus.feature.chat.rememberTranscriptFollower
 import dev.locus.feature.chat.stopOnEscape
@@ -142,7 +145,7 @@ fun ExternalChatRoute(
             voice = voice,
             voiceSettings = voiceSettings ?: VoiceSettings(),
             onOpenWorkspaceFile = onOpenWorkspaceFile,
-            quotes = viewModel.quotes.collectAsStateWithLifecycle().value,
+            quotes = viewModel.quotes.collectAsStateWithLifecycle().value, prompts = rememberComposerPrompts(hiltViewModel<ComposerPromptsViewModel>(key = "external-prompts:$chatId")),
         )
     }
     }
@@ -333,6 +336,8 @@ internal fun ExternalChatScreen(
     receipts: Map<String, dev.locus.core.data.acp.AgentTurnRecord> = emptyMap(),
     /** The passages quoted for the next message (docs/design/quote-reply.md). */
     quotes: List<dev.locus.core.model.QuotedPassage> = emptyList(),
+    /** The user's saved prompts, for the box (docs/design/saved-prompts.md). */
+    prompts: ComposerPrompts? = null,
 ) {
     // What the rows and the dock draw: the same from one streamed chunk to the next (a full state from a test is trimmed here).
     val shown = remember(state) { state.forScreen() }
@@ -365,7 +370,7 @@ internal fun ExternalChatScreen(
                 val offer = ComposerOffer(
                     attachments = attachments, onAttach = actions.onAttach,
                     onRemoveAttachment = actions.onRemoveAttachment,
-                    mentions = mentions, quotes = quoting,
+                    mentions = mentions, quotes = quoting, prompts = prompts,
                     onOption = { o -> ui.sheet = if (o == null) MODE_SHEET else OPTION_SHEET + o.id },
                     onToggle = { o, on -> actions.onOption(o.id, on.toString()) },
                     switchTo = rememberAgentSwitch(header, shown, others, setText, actions.onSwitch),
