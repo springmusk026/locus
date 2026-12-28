@@ -8,7 +8,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -248,59 +247,4 @@ private fun pickWhere(r: AgentPickRow, where: AgentWhere): String = when {
     r.access == AgentAccess.NEEDS_LINUX -> stringResource(R.string.agents_pick_needs_linux)
     r.access == AgentAccess.NEEDS_COMPUTER -> stringResource(R.string.agents_pick_needs_computer)
     else -> r.place?.let { placeLine(it, where) } ?: stringResource(R.string.agents_place_ask)
-}
-
-/**
- * The steps after an agent is picked (from the sheet or a `/` command), one sheet at a time: the first-time
- * explanation, where it runs when that isn't known, and an install on the phone (then the pick goes on there).
- * [flow] is "explain:<id>", "where:<id>" or "install:<id>" ([startAgentFlow]); [onFlow] moves it on, null when done.
- */
-@Composable
-internal fun AgentPickFlow(flow: String?, data: AgentPickerData, actions: AgentPickActions, onFlow: (String?) -> Unit) {
-    // The steps' end from an effect (the agent removed meanwhile, the install sheet dismissed).
-    val end by androidx.compose.runtime.rememberUpdatedState(onFlow)
-    val stage = flow?.substringBefore(':') ?: return
-    val row = data.agents.firstOrNull { it.spec.id == flowAgent(flow) }
-    if (row == null) {
-        LaunchedEffect(flow) { end(null) }
-        return
-    }
-    val proceed = { explained: Boolean -> onFlow(nextAgentFlow(row, data, explained, actions)) }
-    when (stage) {
-        "explain" -> dev.locus.feature.chat.agents.ExplainSheet(row.spec, onDismiss = { onFlow(null) }) {
-            actions.explained()
-            val place = flowPlace(flow)
-            if (place != null) onFlow(placedAgentFlow(row, place, explained = true, actions)) else proceed(true)
-        }
-        "where" -> dev.locus.feature.chat.agents.PlaceSheet(
-            row, dev.locus.feature.chat.agents.placeOptions(data.where, data.project), data.where,
-            projectId = data.project?.id,
-            last = data.chosenPlace.takeIf { data.chosen == row.spec.id } ?: data.where.placeOf(row.spec.id),
-            action = stringResource(if (data.home) R.string.agents_place_use else R.string.agents_start),
-            onDismiss = { onFlow(null) },
-            onInstall = { onFlow(installAgentFlow(row, actions)) },
-        ) { choice -> onFlow(placedAgentFlow(row, choice.place, data.explained, actions)) }
-        "install" -> {
-            val install = data.install?.takeIf { it.agentId == row.spec.id }
-            if (install == null) {
-                // Dismissed (Done, or Cancel then Done): nothing more to do here.
-                LaunchedEffect(flow) { end(null) }
-            } else {
-                val agentsActions = dev.locus.feature.chat.agents.AgentsActions(
-                    onInstall = actions.install,
-                    onCancelInstall = actions.cancelInstall,
-                    onDismissInstall = actions.dismissInstall,
-                    onSignIn = { command -> onFlow(null); actions.openTerminal(command) },
-                    onOpenLinux = { onFlow(null); actions.openLinux() },
-                )
-                // Installed: Start chat (or Sign in, which the agent's chat asks for itself) goes on with the pick.
-                dev.locus.feature.chat.agents.InstallSheet(
-                    row.spec, install, agentsActions,
-                    onSignInAgent = { onFlow(placedAgentFlow(row, AgentPlace.PHONE, data.explained, actions)) },
-                    onStartChat = { onFlow(placedAgentFlow(row, AgentPlace.PHONE, data.explained, actions)) },
-                )
-            }
-        }
-        else -> LaunchedEffect(flow) { end(null) }
-    }
 }

@@ -165,16 +165,16 @@ fun ApprovalCommand(command: String, modifier: Modifier = Modifier) {
 @Composable
 private fun WholeText(text: String, style: TextStyle, modifier: Modifier = Modifier) {
     val shown = remember(text) { shownArguments(text, WHOLE_TEXT_CHARS) }
+    var showAll by rememberSaveable(text) { mutableStateOf(false) }
+    ShowAllSheet(WholeOf(text).takeIf { showAll }) { showAll = false }
     if (shown.hidden == 0) {
         Text(text, modifier, style = style)
         return
     }
-    var showAll by rememberSaveable(text) { mutableStateOf(false) }
     Column(modifier) {
         Text(shown.shown, style = style)
         HiddenCharacters(shown.hidden) { showAll = true }
     }
-    if (showAll) ApprovalArgumentsSheet(null, text, onDismiss = { showAll = false })
 }
 
 /** "12,000 more characters not shown." and Show all. */

@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.runtime.key
 import dev.locus.core.designsystem.DiffLineKind
 import dev.locus.core.designsystem.LocusIcons
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.diffLineKinds
 import dev.locus.core.designsystem.diffWithoutFileHeaders
 import dev.locus.core.designsystem.DiffLines
@@ -252,8 +253,7 @@ internal fun ChangesCard(item: ChatItem.Changes, actions: ChangeActions, modifie
         }
     }
 
-    val shown = item.files.firstOrNull { it.id == open }
-    if (shown != null) {
+    SheetFor(item.files.firstOrNull { it.id == open }) { shown ->
         DiffSheet(
             shown,
             actions = actions,
@@ -261,7 +261,7 @@ internal fun ChangesCard(item: ChatItem.Changes, actions: ChangeActions, modifie
             onUndo = { askUndo(shown) },
         )
     }
-    confirm?.let { c ->
+    SheetFor(confirm) { c ->
         UndoSheet(
             c,
             onDismiss = { confirm = null },

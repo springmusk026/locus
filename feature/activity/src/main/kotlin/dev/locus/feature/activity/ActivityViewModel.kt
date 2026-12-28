@@ -33,7 +33,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import java.text.DateFormat
@@ -209,7 +208,7 @@ class ActivityViewModel @Inject constructor(
 
     // The scope comes with its entries and counts: a scope just changed waits for both, so its page never
     // shows the scope before it (docs/design/design-system.md, "Page motion").
-    val uiState: StateFlow<ActivityUiState> = combine(sections, counts, expanded, chats.onStart { emit(emptyMap()) }) { (w, days), counts, open, c ->
+    val uiState: StateFlow<ActivityUiState> = combine(sections, counts, expanded, chats) { (w, days), counts, open, c ->
         val s = w.scope
         if (counts.scope != s) return@combine null
         ActivityUiState(

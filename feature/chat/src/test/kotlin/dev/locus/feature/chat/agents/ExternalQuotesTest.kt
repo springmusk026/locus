@@ -21,6 +21,7 @@ import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.TestGraph
 import dev.locus.core.testing.ViewModelHost
+import dev.locus.core.testing.endBackgroundWork
 import dev.locus.feature.chat.StagedChatDeletes
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -46,6 +47,7 @@ class ExternalQuotesTest {
             body()
         } finally {
             host.clear()
+            endBackgroundWork()
         }
     }
 

@@ -26,6 +26,7 @@ import dev.locus.core.data.repository.PromptRepository
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
+import dev.locus.core.designsystem.SheetPages
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
 import dev.locus.core.model.SavedPrompt
@@ -309,36 +310,37 @@ internal fun rememberComposerPrompts(viewModel: ComposerPromptsViewModel): Compo
     val insertion by viewModel.insertion.collectAsStateWithLifecycle()
     val appContext = LocalContext.current
     val device = remember(appContext) { AndroidPromptDevice(appContext) }
-    when (val s = sheet) {
-        is PromptSheet.Picker -> PromptPickerSheet(
-            prompts = list,
-            onPick = { p -> viewModel.pick(p, s.composerText, fromSlash = SlashQuery.of(s.composerText) != null, device = device) },
-            onNew = viewModel::newPrompt,
-            onDismiss = viewModel::close,
-            onStarters = viewModel::openStarters,
-        )
-        is PromptSheet.Form -> PromptFormSheet(
-            id = s.prompt.id,
-            name = s.prompt.name,
-            fields = s.fields,
-            askClipboard = s.askClipboard,
-            askSelection = s.askSelection,
-            onInsert = viewModel::fill,
-            onDismiss = viewModel::close,
-        )
-        is PromptSheet.Editor -> PromptEditorSheet(
-            prompt = s.draft,
-            error = s.error?.asString(),
-            onSave = viewModel::save,
-            onDismiss = viewModel::dismiss,
-        )
-        is PromptSheet.Starters -> StarterPromptsSheet(
-            saved = list,
-            onAdd = viewModel::addStarters,
-            onDismiss = viewModel::dismiss,
-            error = s.error?.asString(),
-        )
-        null -> Unit
+    SheetPages(sheet?.let { it to list }, page = { it.first.javaClass.name }) { (s, list) ->
+        when (s) {
+            is PromptSheet.Picker -> PromptPickerSheet(
+                prompts = list,
+                onPick = { p -> viewModel.pick(p, s.composerText, fromSlash = SlashQuery.of(s.composerText) != null, device = device) },
+                onNew = viewModel::newPrompt,
+                onDismiss = viewModel::close,
+                onStarters = viewModel::openStarters,
+            )
+            is PromptSheet.Form -> PromptFormSheet(
+                id = s.prompt.id,
+                name = s.prompt.name,
+                fields = s.fields,
+                askClipboard = s.askClipboard,
+                askSelection = s.askSelection,
+                onInsert = viewModel::fill,
+                onDismiss = viewModel::close,
+            )
+            is PromptSheet.Editor -> PromptEditorSheet(
+                prompt = s.draft,
+                error = s.error?.asString(),
+                onSave = viewModel::save,
+                onDismiss = viewModel::dismiss,
+            )
+            is PromptSheet.Starters -> StarterPromptsSheet(
+                saved = list,
+                onAdd = viewModel::addStarters,
+                onDismiss = viewModel::dismiss,
+                error = s.error?.asString(),
+            )
+        }
     }
     return remember(viewModel, list, insertion, device) {
         ComposerPrompts(

@@ -101,12 +101,13 @@ private fun DiffBody(diff: FileDiff, highlighter: DiffHighlighter?) = Column(ver
 /** Show all, where the card has room for only a part of [diff]: its lines whole, in the sheet of a call's arguments. */
 @Composable
 private fun WholeDiff(diff: FileDiff) {
+    // Closed again for another change, also one of the same file.
+    var open by rememberSaveable(diff) { mutableStateOf(false) }
+    ShowAllSheet(remember(diff, open) { if (open) WholeOf(diff.lines.joinToString("\n"), title = directionShown(diff.path)) else null }) { open = false }
     if (diff.lines.size <= FileDiff.MAX_LINES && diff.lines.all { it.length <= FileDiff.MAX_LINE_CHARS }) return
-    var open by rememberSaveable(diff.path) { mutableStateOf(false) }
     TextButton(onClick = { open = true }, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
         Text(stringResource(R.string.ui_approval_arguments_show_all))
     }
-    if (open) ApprovalArgumentsSheet(null, remember(diff) { diff.lines.joinToString("\n") }, onDismiss = { open = false }, title = directionShown(diff.path))
 }
 
 private fun startOfLine(line: String): String = if (line.length > FileDiff.MAX_LINE_CHARS) line.take(FileDiff.MAX_LINE_CHARS) + "…" else line

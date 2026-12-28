@@ -40,6 +40,7 @@ import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusSheet
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.compactCount
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
@@ -271,7 +272,7 @@ internal fun ReceiptLine(item: ChatItem.Receipt, actions: ReceiptActions, modifi
         SupportingText(summary, Modifier.weight(1f).padding(horizontal = Spacing.sm), maxLines = 5)
         Icon(LocusIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(IconSize.small))
     }
-    if (open) ReceiptSheet(r, actions, onDismiss = { open = false })
+    SheetWhen(open) { ReceiptSheet(r, actions, onDismiss = { open = false }) }
 }
 
 /**

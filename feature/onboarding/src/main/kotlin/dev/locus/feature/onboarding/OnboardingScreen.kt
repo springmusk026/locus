@@ -1,6 +1,7 @@
 package dev.locus.feature.onboarding
 
 import androidx.compose.ui.platform.LocalLayoutDirection
+import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.ui.providerName
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.CodeSurface
@@ -35,7 +36,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -85,8 +85,9 @@ fun OnboardingRoute(
     val step = viewModel.step
     val transition = rememberStepTransition(step) { viewModel.back() }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    LocusScreen(
+        title = stringResource(step.titleRes),
+        bottomBar = { BottomAction(step, state, viewModel, onFinish) },
         topBar = {
             Column {
                 LocusTopBar(
@@ -102,7 +103,6 @@ fun OnboardingRoute(
                 StepProgress(step)
             }
         },
-        bottomBar = { BottomAction(step, state, viewModel, onFinish) },
     ) { padding ->
         val layout = LocalLayoutDirection.current
         rememberTransition(transition, label = "step").AnimatedContent(

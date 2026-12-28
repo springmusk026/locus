@@ -12,6 +12,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -75,7 +78,35 @@ fun <T : Any> settlesBack(seeked: Boolean, target: T, to: T?): Boolean = seeked 
 fun peekFraction(progress: Float, reduceMotion: Boolean): Float? = if (reduceMotion) null else progress.coerceIn(0f, 1f)
 
 /**
- * The pages of [pages] in an `AnimatedContent`, moving by [depth] ([PageMotion.byDepth]). [content] gets
+ * The pages of [pages] in an `AnimatedContent`, moving by [depth] ([PageMotion.byDepth]). A page under others keeps
+ * its saved state (where its list was scrolled to, what was open), so back finds it as it was left; going back to
+ * [current] forgets the pages that were over it, so opening one again starts at its top ([PagesUnder]). Pages are
+ * told apart by their `toString()`, which a data class, an enum and a string all have.
+ */
+@Composable
+fun <T : Any> PredictivePages(
+    pages: SeekableTransitionState<T>,
+    current: T,
+    depth: (T) -> Int,
+    modifier: Modifier = Modifier,
+    label: String = "pages",
+    content: @Composable (page: T) -> Unit,
+) {
+    val layout = LocalLayoutDirection.current
+    val states = rememberSaveableStateHolder()
+    val visited = rememberSaveable(saver = PagesUnder.Saver) { PagesUnder() }
+    val at = depth(current)
+    LaunchedEffect(current) { visited.arrive(current.toString(), at).forEach(states::removeState) }
+    rememberTransition(pages, label = label).AnimatedContent(
+        modifier,
+        transitionSpec = { PageMotion.byDepth(depth(initialState), depth(targetState), layout) },
+    ) { page ->
+        states.SaveableStateProvider(page.toString()) { content(page) }
+    }
+}
+
+/**
+ * [PredictivePages] for pages that show one state between them, each its own part of it. [content] gets
  * each page and the state to show it with ([PageSnapshots.shown]): [live] for [current], [under] (or its
  * last snapshot) for [previous], the page back peeks at, and for any other page (one animating out) the
  * state it was last shown with. Null means there's nothing to show yet: show it loading.
@@ -96,12 +127,24 @@ fun <T : Any, S : Any> PredictivePages(
 ) {
     val kept = remember(snapshots) { PageSnapshots<T, S>(snapshots) }
     SideEffect { kept.record(current, live) }
-    val layout = LocalLayoutDirection.current
-    rememberTransition(pages, label = label).AnimatedContent(
-        modifier,
-        transitionSpec = { PageMotion.byDepth(depth(initialState), depth(targetState), layout) },
-    ) { page ->
-        content(page, kept.shown(page, current, live, previous, under))
+    PredictivePages(pages, current, depth, modifier, label) { page -> content(page, kept.shown(page, current, live, previous, under)) }
+}
+
+/** The pages with saved state and how deep each is: the one showing and those back leads to. */
+internal class PagesUnder(private val depths: MutableMap<String, Int> = LinkedHashMap()) {
+    /** [page] shows now, at [depth]. Returns the pages that aren't under it, whose state goes. */
+    fun arrive(page: String, depth: Int): List<String> {
+        val gone = depths.filter { (other, at) -> other != page && at >= depth }.keys.toList()
+        gone.forEach(depths::remove)
+        depths[page] = depth
+        return gone
+    }
+
+    companion object {
+        val Saver = listSaver<PagesUnder, Any>(
+            save = { under -> under.depths.flatMap { (page, depth) -> listOf(page, depth) } },
+            restore = { saved -> PagesUnder(saved.chunked(2).associateTo(LinkedHashMap()) { (page, depth) -> page as String to depth as Int }) },
+        )
     }
 }
 

@@ -1,25 +1,16 @@
 package dev.locus.feature.settings
 
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.SeekableTransitionState
-import androidx.compose.animation.core.rememberTransition
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import dev.locus.core.designsystem.PageMotion
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.agent.integrations.Integration
 import dev.locus.core.data.network.NetworkSecretEdits
+import dev.locus.core.designsystem.PredictivePages
+import dev.locus.core.designsystem.rememberPredictivePages
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.ReviewerMode
 import dev.locus.core.model.HelperPrompt
@@ -187,6 +178,13 @@ internal object SettingsTrail {
     fun back(trail: List<SettingsPage>, start: SettingsPage): List<SettingsPage>? =
         if (trail.size > 1) trail.dropLast(1) else settingsBack(trail.last(), start)?.let(::listOf)
 
+    /** How deep [page] is, for which way the pages move: its place on the [trail]; back leads [under] it, and a page left is over it. */
+    fun depth(trail: List<SettingsPage>, under: List<SettingsPage>?, page: SettingsPage): Int = when {
+        page in trail -> trail.indexOf(page)
+        page == under?.last() -> -1
+        else -> trail.size
+    }
+
     fun save(trail: List<SettingsPage>): String = trail.joinToString(",") { it.name }
 
     fun restore(saved: String): List<SettingsPage> = saved.split(',').mapNotNull { n -> SettingsPage.entries.firstOrNull { it.name == n } }
@@ -262,43 +260,13 @@ internal fun SettingsScreen(
     var saved by rememberSaveable { mutableStateOf(SettingsTrail.save(listOf(start))) }
     val trail = SettingsTrail.restore(saved).ifEmpty { listOf(start) }
     val page = trail.last()
-    // Which way the pages move: back slides the page out towards the edge, opening brings the next in.
-    var popping by remember { mutableStateOf(false) }
-    val open = { to: SettingsPage ->
-        popping = false
-        saved = SettingsTrail.save(SettingsTrail.open(trail, to))
-    }
-    val back = { // a page's own back arrow
-        val to = SettingsTrail.back(trail, start)
-        if (to == null) onBack() else {
-            popping = true
-            saved = SettingsTrail.save(to)
-        }
-    }
+    val open = { to: SettingsPage -> saved = SettingsTrail.save(SettingsTrail.open(trail, to)) }
+    val under = SettingsTrail.back(trail, start)
+    val back = { if (under == null) onBack() else saved = SettingsTrail.save(under) } // a page's own back arrow, and the gesture
 
-    // Predictive back (docs/design/design-system.md, "Page motion"): the gesture seeks the transition to
-    // the page underneath, so it peeks in under the finger; letting go goes there, cancelling settles back.
-    // When back leaves Settings the handler is off and the app's own (Nav3) predictive pop takes it.
-    val transition = remember { SeekableTransitionState(page) }
-    LaunchedEffect(page) { transition.animateTo(page) }
-    val scope = rememberCoroutineScope()
-    val previous = SettingsTrail.back(trail, start)
-    PredictiveBackHandler(enabled = previous != null) { progress ->
-        val to = previous ?: return@PredictiveBackHandler
-        popping = true
-        try {
-            progress.collect { transition.seekTo(it.progress, to.last()) }
-            saved = SettingsTrail.save(to)
-        } catch (e: CancellationException) {
-            scope.launch { transition.animateTo(page) }
-            throw e
-        }
-    }
-
-    val layout = LocalLayoutDirection.current
-    rememberTransition(transition, label = "settings-page").AnimatedContent(
-        transitionSpec = { if (popping) PageMotion.back(layout) else PageMotion.forward(layout) },
-    ) { current ->
+    // When back leaves Settings there's no page under this one, and the app's own (Nav3) predictive pop takes the gesture.
+    val transition = rememberPredictivePages(page, previous = under?.last(), onBack = back)
+    PredictivePages(transition, page, depth = { SettingsTrail.depth(trail, under, it) }, label = "settings-page") { current ->
         when (current) {
             SettingsPage.Hub -> SettingsHub(state, onBack = onBack, onOpen = open)
             SettingsPage.Models -> ModelsSettings(

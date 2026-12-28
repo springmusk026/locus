@@ -2,6 +2,8 @@ package dev.locus.feature.settings
 
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import dev.locus.core.designsystem.SheetPages
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.model.SettingsDestination
 import dev.locus.core.designsystem.PasswordField
 import androidx.annotation.StringRes
@@ -100,7 +102,7 @@ internal fun BackupRoute(
     )
     AutoBackupSheets(autoController, autoState)
 
-    if (askPassword) {
+    SheetWhen(askPassword) {
         NewPasswordSheet(
             includesVault = state.includeVault,
             fields = viewModel.passwords,
@@ -405,61 +407,63 @@ private fun RestoreSheet(
     /** Closes this sheet and opens the file picker again, for a file that isn't a backup. */
     onChooseAnother: () -> Unit = {},
 ) {
-    when (step) {
-        RestoreStep.Idle -> Unit
-        is RestoreStep.Password -> {
-            val password = fields.restore
-            val notABackup = step.unreadable
-            // A file that isn't a backup has no password to ask for: say so, and offer another file.
-            LocusSheet(
-                title = stringResource(if (notABackup) R.string.settings_backup_not_a_backup else R.string.settings_backup_open_title),
-                subtitle = if (notABackup) null else stringResource(R.string.settings_backup_open_subtitle),
-                onDismiss = onDismiss,
-                action = stringResource(if (notABackup) R.string.settings_backup_choose_another else R.string.settings_backup_check),
-                actionEnabled = notABackup || password.isNotEmpty(),
-                onAction = { if (notABackup) onChooseAnother() else onUnlock(password) },
-            ) {
-                if (step.noSpace != null) NoSpaceBanner(step.noSpace)
-                else if (step.error != null) Banner(text = step.error.asString(), tone = Tone.Critical)
-                if (!notABackup) {
-                    PasswordField(
-                        password, { fields.restore = it },
-                        label = stringResource(R.string.settings_backup_open_password),
-                        autofill = false,
-                        imeAction = ImeAction.Done,
-                    )
-                    SupportingText(
-                        stringResource(R.string.settings_backup_open_note),
-                    )
+    SheetPages(step.takeIf { it != RestoreStep.Idle }) { step ->
+        when (step) {
+            RestoreStep.Idle -> Unit
+            is RestoreStep.Password -> {
+                val password = fields.restore
+                val notABackup = step.unreadable
+                // A file that isn't a backup has no password to ask for: say so, and offer another file.
+                LocusSheet(
+                    title = stringResource(if (notABackup) R.string.settings_backup_not_a_backup else R.string.settings_backup_open_title),
+                    subtitle = if (notABackup) null else stringResource(R.string.settings_backup_open_subtitle),
+                    onDismiss = onDismiss,
+                    action = stringResource(if (notABackup) R.string.settings_backup_choose_another else R.string.settings_backup_check),
+                    actionEnabled = notABackup || password.isNotEmpty(),
+                    onAction = { if (notABackup) onChooseAnother() else onUnlock(password) },
+                ) {
+                    if (step.noSpace != null) NoSpaceBanner(step.noSpace)
+                    else if (step.error != null) Banner(text = step.error.asString(), tone = Tone.Critical)
+                    if (!notABackup) {
+                        PasswordField(
+                            password, { fields.restore = it },
+                            label = stringResource(R.string.settings_backup_open_password),
+                            autofill = false,
+                            imeAction = ImeAction.Done,
+                        )
+                        SupportingText(
+                            stringResource(R.string.settings_backup_open_note),
+                        )
+                    }
                 }
             }
-        }
-        is RestoreStep.Verifying -> LocusSheet(title = stringResource(R.string.settings_backup_verifying_title), subtitle = stringResource(R.string.settings_backup_verifying_subtitle), onDismiss = onDismiss) {
-            ProgressCard(step.progress, showLabel = false)
-        }
-        // What gets replaced comes first and the destructive action last, after the user has read it.
-        is RestoreStep.Preview -> LocusSheet(
-            title = stringResource(R.string.settings_backup_preview_title),
-            onDismiss = onDismiss,
-        ) {
-            if (runActive) Banner(title = stringResource(R.string.settings_backup_run_active_title), text = stringResource(R.string.settings_backup_run_active_text), tone = Tone.Caution)
-            if (step.noSpace != null) NoSpaceBanner(step.noSpace)
-            else if (step.error != null) Banner(text = step.error.asString(), tone = Tone.Critical)
-            Banner(
-                text = restoreWarning(LocalResources.current, step.manifest),
-                tone = Tone.Critical,
-            )
-            ManifestPreview(step.manifest)
-            Button(
-                onClick = onConfirm,
-                // Off while a task runs or the phone hasn't room: the banners above say why.
-                enabled = !runActive && step.noSpace == null,
-                colors = ButtonDefaults.buttonColors(containerColor = Locus.colors.critical, contentColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget),
-            ) { Text(stringResource(R.string.settings_backup_restore_confirm)) }
-        }
-        RestoreStep.Restoring -> LocusSheet(title = stringResource(R.string.settings_backup_restoring_title), subtitle = stringResource(R.string.settings_backup_restoring_subtitle), onDismiss = {}, dismissible = false) {
-            Meter(null, tone = Tone.Live, contentDescription = stringResource(R.string.settings_backup_restoring_title))
+            is RestoreStep.Verifying -> LocusSheet(title = stringResource(R.string.settings_backup_verifying_title), subtitle = stringResource(R.string.settings_backup_verifying_subtitle), onDismiss = onDismiss) {
+                ProgressCard(step.progress, showLabel = false)
+            }
+            // What gets replaced comes first and the destructive action last, after the user has read it.
+            is RestoreStep.Preview -> LocusSheet(
+                title = stringResource(R.string.settings_backup_preview_title),
+                onDismiss = onDismiss,
+            ) {
+                if (runActive) Banner(title = stringResource(R.string.settings_backup_run_active_title), text = stringResource(R.string.settings_backup_run_active_text), tone = Tone.Caution)
+                if (step.noSpace != null) NoSpaceBanner(step.noSpace)
+                else if (step.error != null) Banner(text = step.error.asString(), tone = Tone.Critical)
+                Banner(
+                    text = restoreWarning(LocalResources.current, step.manifest),
+                    tone = Tone.Critical,
+                )
+                ManifestPreview(step.manifest)
+                Button(
+                    onClick = onConfirm,
+                    // Off while a task runs or the phone hasn't room: the banners above say why.
+                    enabled = !runActive && step.noSpace == null,
+                    colors = ButtonDefaults.buttonColors(containerColor = Locus.colors.critical, contentColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget),
+                ) { Text(stringResource(R.string.settings_backup_restore_confirm)) }
+            }
+            RestoreStep.Restoring -> LocusSheet(title = stringResource(R.string.settings_backup_restoring_title), subtitle = stringResource(R.string.settings_backup_restoring_subtitle), onDismiss = {}, dismissible = false) {
+                Meter(null, tone = Tone.Live, contentDescription = stringResource(R.string.settings_backup_restoring_title))
+            }
         }
     }
 }

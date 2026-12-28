@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.rememberTypedSecret
 import dev.locus.core.data.connectors.errorText
 import androidx.compose.foundation.layout.Arrangement
@@ -311,7 +312,7 @@ internal fun ProviderDraftSheet(
         CriticalOutlinedButton(stringResource(R.string.settings_draft_discard), onClick = { confirmDiscard = true })
     }
 
-    if (confirmDiscard) {
+    SheetWhen(confirmDiscard) {
         ConfirmSheet(
             title = stringResource(R.string.settings_draft_discard_title, draft.name),
             message = stringResource(R.string.settings_draft_discard_message, host),

@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.joinSentences
 import androidx.compose.runtime.mutableLongStateOf
 import dev.locus.core.designsystem.shortRes
@@ -204,40 +205,41 @@ internal fun WorkflowsCard(viewModel: LibraryWorkflowsViewModel, onOpenChat: (St
     val names by viewModel.projectNames.collectAsStateWithLifecycle()
     val sheet by viewModel.sheet.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
-    when (val s = sheet) {
-        is LibraryWorkflowSheet.Run -> RunWorkflowSheet(
-            s.saved, s.error?.asString(),
-            lacksTools = s.lacksTools,
-            onRun = { values, budget -> viewModel.run(s.saved, values, onOpenChat, budget) },
-            onDismiss = { viewModel.open(null) },
-            actionLabel = stringResource(R.string.library_workflows_run_in_chat),
-        )
-        is LibraryWorkflowSheet.Duplicate -> {
-            // The copy starts from the built-in workflow's own (English) plan, named in the app's language.
-            val copyName = stringResource(R.string.library_workflows_copy_name, shownWorkflow(s.saved).name)
-            val copy = remember(s.saved) { s.saved.workflow.copy(name = copyName, createdAt = 0, updatedAt = 0) }
-            WorkflowEditorSheet(
-                WorkflowDraftState.Ready(copy, projectId = null, replacing = null, error = s.error?.asString()),
-                projectName = null,
-                onSave = { w, _, _ -> viewModel.saveCopy(s.saved, w) },
+    SheetFor(sheet) { s ->
+        when (s) {
+            is LibraryWorkflowSheet.Run -> RunWorkflowSheet(
+                s.saved, s.error?.asString(),
+                lacksTools = s.lacksTools,
+                onRun = { values, budget -> viewModel.run(s.saved, values, onOpenChat, budget) },
+                onDismiss = { viewModel.open(null) },
+                actionLabel = stringResource(R.string.library_workflows_run_in_chat),
+            )
+            is LibraryWorkflowSheet.Duplicate -> {
+                // The copy starts from the built-in workflow's own (English) plan, named in the app's language.
+                val copyName = stringResource(R.string.library_workflows_copy_name, shownWorkflow(s.saved).name)
+                val copy = remember(s.saved) { s.saved.workflow.copy(name = copyName, createdAt = 0, updatedAt = 0) }
+                WorkflowEditorSheet(
+                    WorkflowDraftState.Ready(copy, projectId = null, replacing = null, error = s.error?.asString()),
+                    projectName = null,
+                    onSave = { w, _, _ -> viewModel.saveCopy(s.saved, w) },
+                    onDismiss = { viewModel.open(null) },
+                )
+            }
+            is LibraryWorkflowSheet.Edit -> WorkflowEditorSheet(
+                WorkflowDraftState.Ready(s.saved.workflow, s.saved.projectId, replacing = s.saved.workflow.id, error = s.error?.asString()),
+                projectName = s.saved.projectId?.let { names[it] },
+                onSave = { w, _, _ -> viewModel.save(s.saved, w) },
                 onDismiss = { viewModel.open(null) },
             )
+            is LibraryWorkflowSheet.Schedule -> ScheduleSheet(s, viewModel)
+            is LibraryWorkflowSheet.Remove -> ConfirmRemove(
+                title = stringResource(R.string.library_workflows_remove_title, s.saved.workflow.name),
+                body = stringResource(R.string.library_workflows_remove_body),
+                action = stringResource(R.string.library_action_remove),
+                onDismiss = { viewModel.open(null) },
+                onConfirm = { viewModel.remove(s.saved) },
+            )
         }
-        is LibraryWorkflowSheet.Edit -> WorkflowEditorSheet(
-            WorkflowDraftState.Ready(s.saved.workflow, s.saved.projectId, replacing = s.saved.workflow.id, error = s.error?.asString()),
-            projectName = s.saved.projectId?.let { names[it] },
-            onSave = { w, _, _ -> viewModel.save(s.saved, w) },
-            onDismiss = { viewModel.open(null) },
-        )
-        is LibraryWorkflowSheet.Schedule -> ScheduleSheet(s, viewModel)
-        is LibraryWorkflowSheet.Remove -> ConfirmRemove(
-            title = stringResource(R.string.library_workflows_remove_title, s.saved.workflow.name),
-            body = stringResource(R.string.library_workflows_remove_body),
-            action = stringResource(R.string.library_action_remove),
-            onDismiss = { viewModel.open(null) },
-            onConfirm = { viewModel.remove(s.saved) },
-        )
-        null -> Unit
     }
     if (all.isEmpty() && error == null) return
     Column {

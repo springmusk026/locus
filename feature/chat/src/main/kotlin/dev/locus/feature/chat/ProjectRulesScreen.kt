@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.model.asciiDigits
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -74,7 +75,7 @@ fun ProjectRulesRoute(
         }
         else -> RulesList(state, onBack, onOpenLinux, viewModel)
     }
-    state.editing?.let { draft ->
+    SheetFor(state.editing) { draft ->
         RuleEditorSheet(
             draft = draft,
             linuxReady = state.linuxReady,
@@ -266,7 +267,7 @@ private fun RuleEditorSheet(
                     }
                     SectionLabel(stringResource(R.string.chat_rules_command))
                     LocusCard {
-                        TextArea(draft.command, { v -> onChange { copy(command = v) } }, mono = true, placeholder = stringResource(R.string.chat_rules_command_hint))
+                        TextArea(draft.command, { v -> onChange { copy(command = v) } }, mono = true, keepsTab = true, placeholder = stringResource(R.string.chat_rules_command_hint))
                     }
                     SupportingText(
                         stringResource(if (draft.trigger == RuleTrigger.AFTER_EDIT) R.string.chat_rules_command_help_edit else R.string.chat_rules_command_help_finish),
@@ -316,12 +317,12 @@ private fun RuleEditorSheet(
             }
         }
     }
-    if (confirmDelete && draft.id != null) {
+    SheetFor(draft.id?.takeIf { confirmDelete }) { id ->
         ConfirmSheet(
             title = stringResource(R.string.chat_rules_delete_title, draft.name),
             confirmLabel = stringResource(R.string.chat_rules_delete_confirm),
             tone = Tone.Critical,
-            onConfirm = { confirmDelete = false; onDelete(draft.id) },
+            onConfirm = { confirmDelete = false; onDelete(id) },
             onDismiss = { confirmDelete = false },
         )
     }

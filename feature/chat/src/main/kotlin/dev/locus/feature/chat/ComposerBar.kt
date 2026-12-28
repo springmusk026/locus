@@ -42,6 +42,7 @@ import dev.locus.core.designsystem.ProviderBadge
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.labelRes
+import dev.locus.core.designsystem.tabMovesFocus
 import dev.locus.core.model.ChatMode
 import dev.locus.core.model.Part
 
@@ -134,7 +135,7 @@ internal fun ComposerFieldRow(
             modifier = Modifier.weight(1f).heightIn(min = ComposerSizes.field).testTag(COMPOSER_TAG)
                 .focusRequester(focus).contentReceiver(paste)
                 // A hardware keyboard's Ctrl+Enter is the send button; plain Enter keeps doing what it does above.
-                .sendOnCtrlEnter(canSend = { flags.canSend }, onSend = onSend),
+                .sendOnCtrlEnter(canSend = { flags.canSend }, onSend = onSend).tabMovesFocus(),
             decorator = { inner ->
                 Box(Modifier.padding(start = Spacing.lg, end = Spacing.lg, top = Spacing.md, bottom = Spacing.xs)) {
                     if (state.text.isEmpty()) {

@@ -1,6 +1,8 @@
 package dev.locus.feature.workspace.linux.health
 
 import androidx.compose.ui.platform.LocalResources
+import dev.locus.core.designsystem.LocusScreen
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.AmountRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -25,7 +27,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,7 +59,6 @@ import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
-import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
@@ -96,15 +96,10 @@ fun LinuxPackagesRoute(
     var confirmRemove by rememberSaveable { mutableStateOf<String?>(null) }
     val pkgs = state.packages
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            LocusTopBar(
-                stringResource(R.string.workspace_packages_title),
-                onBack = onBack,
-                subtitle = pkgs?.let { pluralStringResource(R.plurals.workspace_packages_subtitle, state.userCount, state.userCount, it.size) },
-            )
-        },
+    LocusScreen(
+        stringResource(R.string.workspace_packages_title),
+        onBack = onBack,
+        subtitle = pkgs?.let { pluralStringResource(R.plurals.workspace_packages_subtitle, state.userCount, state.userCount, it.size) },
     ) { padding ->
         val body = Modifier.padding(padding)
         when {
@@ -169,9 +164,9 @@ fun LinuxPackagesRoute(
     // Reinstall downloads: on a metered connection it asks first, then the install notice (docs/design/linux-setup.md).
     MeteredQuestion(viewModel.metered)
     val consent by viewModel.consent.asking.collectAsStateWithLifecycle()
-    consent?.let { LinuxConsentSheet(it.summary.asString(), onAccept = viewModel.consent::accept, onDismiss = viewModel.consent::dismiss) }
+    SheetFor(consent) { LinuxConsentSheet(it.summary.asString(), onAccept = viewModel.consent::accept, onDismiss = viewModel.consent::dismiss) }
 
-    confirmRemove?.let { name ->
+    SheetFor(confirmRemove) { name ->
         ConfirmSheet(
             title = stringResource(R.string.workspace_packages_uninstall_title, name),
             message = stringResource(R.string.workspace_packages_uninstall_message, name),

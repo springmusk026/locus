@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.shownChatTitle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -247,9 +248,9 @@ internal fun MemorySuggestResults(openNow: Boolean = false, viewModel: MemorySug
             viewModel.openedItself = true
         }
     }
-    if (state != SuggestUiState.Closed) {
+    SheetFor(state.takeIf { it != SuggestUiState.Closed }) { shown ->
         MemorySuggestSheet(
-            state,
+            shown,
             onScope = viewModel::choose,
             onSuggest = viewModel::start,
             onToggle = viewModel::toggle,

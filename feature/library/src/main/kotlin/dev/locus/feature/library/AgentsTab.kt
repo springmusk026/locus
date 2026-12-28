@@ -36,6 +36,7 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
@@ -90,7 +91,7 @@ internal fun AgentsTab(library: Library, viewModel: LibraryViewModel, modifier: 
 private fun DefinitionRow(agent: AgentHome.AgentDefinition, viewModel: LibraryViewModel, approvedActive: Boolean) {
     var confirmRemove by remember { mutableStateOf(false) }
     var confirmChanged by remember { mutableStateOf(false) }
-    if (confirmChanged) {
+    SheetWhen(confirmChanged) {
         ConfirmApproveChanged(
             agent.name,
             stringResource(R.string.library_kind_helper),
@@ -98,7 +99,7 @@ private fun DefinitionRow(agent: AgentHome.AgentDefinition, viewModel: LibraryVi
             onConfirm = { confirmChanged = false; viewModel.approveAgent(agent.name) },
         )
     }
-    if (confirmRemove) {
+    SheetWhen(confirmRemove) {
         ConfirmRemove(
             title = stringResource(R.string.library_helpers_remove_title, agent.name),
             body = stringResource(R.string.library_helpers_remove_body),

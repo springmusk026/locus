@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.model.asciiDigits
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -311,7 +312,7 @@ internal fun ProviderNetworkSheet(
         }
     }
 
-    if (addingHeader) {
+    SheetWhen(addingHeader) {
         AddHeaderSheet(
             existing = draft.headers.map { it.name.lowercase() }.toSet(),
             onAdd = { name, value ->

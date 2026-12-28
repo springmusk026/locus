@@ -1,5 +1,6 @@
 package dev.locus.feature.analytics
 
+import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.shownChatTitle
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalResources
@@ -17,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,7 +63,6 @@ import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
-import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Meter
@@ -137,15 +136,10 @@ internal fun AnalyticsScreen(
     onOpenLimits: (() -> Unit)? = null,
 ) {
     val report = state.report
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            LocusTopBar(
-                stringResource(R.string.analytics_screen_title),
-                onBack = onBack,
-                subtitle = stringResource(R.string.analytics_screen_subtitle),
-            )
-        },
+    LocusScreen(
+        stringResource(R.string.analytics_screen_title),
+        onBack = onBack,
+        subtitle = stringResource(R.string.analytics_screen_subtitle),
     ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize(),

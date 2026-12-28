@@ -38,6 +38,7 @@ import dev.locus.core.agent.LinkGuard
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
@@ -69,7 +70,7 @@ internal fun SourcesRow(sources: List<WebSource>, rowKey: String, modifier: Modi
         { url -> LinkGuard.check(url, links.outsideContent, links.namedHosts)?.let { confirm = it } ?: go(url) }
     }
     SourcesList(sources, rowKey, onOpen = onOpen, modifier = modifier)
-    confirm?.let { c -> LinkConfirmSheet(c, onOpen = { confirm = null; go(c.url) }, onDismiss = { confirm = null }) }
+    SheetFor(confirm) { c -> LinkConfirmSheet(c, onOpen = { confirm = null; go(c.url) }, onDismiss = { confirm = null }) }
 }
 
 @Composable

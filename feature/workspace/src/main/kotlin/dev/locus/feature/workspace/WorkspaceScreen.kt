@@ -1,6 +1,8 @@
 package dev.locus.feature.workspace
 
 import androidx.compose.runtime.getValue
+import dev.locus.core.designsystem.LocusScreen
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.relativeTime
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -17,7 +19,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,7 +62,6 @@ import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.ProvideLocusFeedback
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.rememberLocusFeedbackState
-import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.cardSegment
 import dev.locus.core.designsystem.PredictivePages
 import dev.locus.core.designsystem.rememberPredictivePages
@@ -125,10 +125,11 @@ fun WorkspaceRoute(
             feedback.show(noFolderPickerMessage, Tone.Caution)
         }
     }
-    state.pendingConnect?.let { pending ->
-        ConnectFolderSheet(pending, state.connected.map { it.folder.name }, onConnect = viewModel::connect, onDismiss = viewModel::cancelConnect)
+    val names = state.connected.map { it.folder.name }
+    SheetFor(state.pendingConnect?.let { it to names }) { (pending, taken) ->
+        ConnectFolderSheet(pending, taken, onConnect = viewModel::connect, onDismiss = viewModel::cancelConnect)
     }
-    state.connected.firstOrNull { it.folder.id == state.managing }?.let { row ->
+    SheetFor(state.connected.firstOrNull { it.folder.id == state.managing }) { row ->
         FolderSheet(
             row,
             state.projects,
@@ -156,7 +157,7 @@ fun WorkspaceRoute(
     val under = viewModel.upState(state)
     val previous = under?.let(WorkspacePage::of)?.takeIf { it != page }
     val pages = rememberPredictivePages(page, previous) { if (!viewModel.up()) onBack() }
-    state.confirmingDelete?.let { pending -> ConfirmConnectedDelete(pending, viewModel::confirmDelete, viewModel::cancelDelete) }
+    SheetFor(state.confirmingDelete) { pending -> ConfirmConnectedDelete(pending, viewModel::confirmDelete, viewModel::cancelDelete) }
 
     // Per-file viewer state: source/preview toggle and the top bar's fact (pages, dimensions, language).
     val openPath = state.openFile?.path
@@ -177,9 +178,75 @@ fun WorkspaceRoute(
     val heatServices by viewModel.heatServices.collectAsStateWithLifecycle()
     val pdfPassword by viewModel.pdfPassword.collectAsStateWithLifecycle()
     ProvideLocusFeedback(feedback) {
-    Scaffold(
+    val file = state.openFile
+    LocusScreen(
+        when {
+            file != null -> file.name
+            state.opening != null -> state.opening.orEmpty().substringAfterLast('/')
+            state.showTrash -> stringResource(R.string.workspace_files_trash_title)
+            state.folder == "." -> stringResource(R.string.workspace_files_title)
+            else -> state.folder.substringAfterLast('/')
+        },
+        onBack = { if (!viewModel.up()) onBack() },
+        status = {
+            val listing = file == null && state.opening == null && !state.showTrash
+            if (listing && inConnected != null) {
+                ConnectedFolderStatus(state.folder)
+                return@LocusScreen
+            }
+            val where = when {
+                file != null -> file.path
+                state.opening != null -> state.opening.orEmpty()
+                state.showTrash -> stringResource(R.string.workspace_files_trash_subtitle)
+                state.folder == "." -> "/workspace"
+                else -> "/workspace/${state.folder}"
+            }
+            if (file != null) {
+                val facts = listOfNotNull(Formatter.formatShortFileSize(context, file.size), detail ?: textDetail(file)).joinToString(" · ")
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    FileTypeIcon(file.path, isDirectory = false, size = IconSize.medium)
+                    SupportingText(facts, style = LocusType.mono, maxLines = 1)
+                }
+            } else {
+                SupportingText(where, style = LocusType.mono, maxLines = 1)
+            }
+        },
+        actions = {
+            when {
+                file != null -> {
+                    if (hasSourceToggle(file)) {
+                        TextButton(onClick = { showSource = !showSource }) { Text(stringResource(if (showSource) R.string.workspace_files_preview else R.string.workspace_files_source)) }
+                    }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) { Icon(LocusIcons.More, contentDescription = stringResource(R.string.workspace_files_actions)) }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.workspace_files_open_with)) }, onClick = { menuOpen = false; openWith(context, file, feedback) })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.workspace_files_share)) }, onClick = { menuOpen = false; share(context, file, feedback) })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.workspace_files_export)) }, onClick = { menuOpen = false; export(file) })
+                            if (file.text != null) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.workspace_files_copy_text)) }, onClick = { menuOpen = false; copyText(context, file, feedback) })
+                            }
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.workspace_files_delete), color = Locus.colors.critical) },
+                                leadingIcon = { Icon(LocusIcons.Trash, contentDescription = null, tint = Locus.colors.critical) },
+                                onClick = { menuOpen = false; viewModel.requestDelete(file.path) },
+                            )
+                        }
+                    }
+                }
+                !state.showTrash -> {
+                    IconButton(onClick = onOpenTerminal) { Icon(LocusIcons.Terminal, contentDescription = stringResource(R.string.workspace_files_terminal)) }
+                    IconButton(onClick = onOpenBrowser) { Icon(LocusIcons.Globe, contentDescription = stringResource(R.string.workspace_files_browser)) }
+                    if (inConnected == null) {
+                        IconButton(onClick = { importLauncher.launch(arrayOf("*/*")) }) { Icon(LocusIcons.Import, contentDescription = stringResource(R.string.workspace_files_import)) }
+                    } else {
+                        IconButton(onClick = { viewModel.manage(inConnected.id) }) { Icon(LocusIcons.Settings, contentDescription = stringResource(R.string.workspace_files_folder_settings, inConnected.name)) }
+                    }
+                    IconButton(onClick = { viewModel.showTrash(true) }) { Icon(LocusIcons.Trash, contentDescription = stringResource(R.string.workspace_files_trash_title)) }
+                }
+            }
+        },
         snackbarHost = { LocusFeedbackHost(feedback) },
-        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             if (heatServices.isNotEmpty()) {
                 dev.locus.core.designsystem.Banner(
@@ -193,76 +260,6 @@ fun WorkspaceRoute(
                     TextButton(onClick = viewModel::stopServicesForHeat) { Text(stringResource(R.string.workspace_heat_stop_services)) }
                 }
             }
-        },
-        topBar = {
-            val open = state.openFile
-            LocusTopBar(
-                when {
-                    open != null -> open.name
-                    state.opening != null -> state.opening.orEmpty().substringAfterLast('/')
-                    state.showTrash -> stringResource(R.string.workspace_files_trash_title)
-                    state.folder == "." -> stringResource(R.string.workspace_files_title)
-                    else -> state.folder.substringAfterLast('/')
-                },
-                onBack = { if (!viewModel.up()) onBack() },
-                status = {
-                    if (open == null && state.opening == null && !state.showTrash && inConnected != null) {
-                        ConnectedFolderStatus(state.folder)
-                        return@LocusTopBar
-                    }
-                    val where = when {
-                        open != null -> open.path
-                        state.opening != null -> state.opening.orEmpty()
-                        state.showTrash -> stringResource(R.string.workspace_files_trash_subtitle)
-                        state.folder == "." -> "/workspace"
-                        else -> "/workspace/${state.folder}"
-                    }
-                    if (open != null) {
-                        val facts = listOfNotNull(Formatter.formatShortFileSize(context, open.size), detail ?: textDetail(open)).joinToString(" · ")
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                            FileTypeIcon(open.path, isDirectory = false, size = IconSize.medium)
-                            SupportingText(facts, style = LocusType.mono, maxLines = 1)
-                        }
-                    } else {
-                        SupportingText(where, style = LocusType.mono, maxLines = 1)
-                    }
-                },
-                actions = {
-                    when {
-                        open != null -> {
-                            if (hasSourceToggle(open)) {
-                                TextButton(onClick = { showSource = !showSource }) { Text(stringResource(if (showSource) R.string.workspace_files_preview else R.string.workspace_files_source)) }
-                            }
-                            Box {
-                                IconButton(onClick = { menuOpen = true }) { Icon(LocusIcons.More, contentDescription = stringResource(R.string.workspace_files_actions)) }
-                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.workspace_files_open_with)) }, onClick = { menuOpen = false; openWith(context, open, feedback) })
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.workspace_files_share)) }, onClick = { menuOpen = false; share(context, open, feedback) })
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.workspace_files_export)) }, onClick = { menuOpen = false; export(open) })
-                                    if (open.text != null) {
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.workspace_files_copy_text)) }, onClick = { menuOpen = false; copyText(context, open, feedback) })
-                                    }
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.workspace_files_delete), color = Locus.colors.critical) },
-                                        leadingIcon = { Icon(LocusIcons.Trash, contentDescription = null, tint = Locus.colors.critical) },
-                                        onClick = { menuOpen = false; viewModel.requestDelete(open.path) },
-                                    )
-                                }
-                            }
-                        }
-                        !state.showTrash -> {
-                            IconButton(onClick = onOpenTerminal) { Icon(LocusIcons.Terminal, contentDescription = stringResource(R.string.workspace_files_terminal)) }
-                            IconButton(onClick = onOpenBrowser) { Icon(LocusIcons.Globe, contentDescription = stringResource(R.string.workspace_files_browser)) }
-                            if (inConnected == null) {
-                                IconButton(onClick = { importLauncher.launch(arrayOf("*/*")) }) { Icon(LocusIcons.Import, contentDescription = stringResource(R.string.workspace_files_import)) }
-                            } else {
-                                IconButton(onClick = { viewModel.manage(inConnected.id) }) { Icon(LocusIcons.Settings, contentDescription = stringResource(R.string.workspace_files_folder_settings, inConnected.name)) }
-                            }
-                            IconButton(onClick = { viewModel.showTrash(true) }) { Icon(LocusIcons.Trash, contentDescription = stringResource(R.string.workspace_files_trash_title)) }
-                        }
-                    }
-                },
-            )
         },
     ) { padding ->
         val live = WorkspaceView(state, showSource, atLine)
@@ -334,13 +331,9 @@ internal fun ConfirmConnectedDelete(pending: PendingDelete, onConfirm: () -> Uni
 
 @Composable
 private fun TrashList(state: WorkspaceUiState, onRestore: (String) -> Unit, onPurge: (String) -> Unit, modifier: Modifier) {
-    if (state.trash.isEmpty()) {
-        EmptyState(stringResource(R.string.workspace_trash_empty_title), stringResource(R.string.workspace_trash_empty_body), modifier, icon = LocusIcons.Restore)
-        return
-    }
     // The trash entry waiting for "Delete permanently" to be confirmed.
     var purging by remember { mutableStateOf<String?>(null) }
-    state.trash.firstOrNull { it.id == purging }?.let { entry ->
+    SheetFor(state.trash.firstOrNull { it.id == purging }) { entry ->
         ConfirmSheet(
             title = stringResource(R.string.workspace_trash_purge_title),
             message = stringResource(R.string.workspace_trash_purge_message, entry.originalPath),
@@ -349,6 +342,10 @@ private fun TrashList(state: WorkspaceUiState, onRestore: (String) -> Unit, onPu
             onConfirm = { onPurge(entry.id); purging = null },
             onDismiss = { purging = null },
         )
+    }
+    if (state.trash.isEmpty()) {
+        EmptyState(stringResource(R.string.workspace_trash_empty_title), stringResource(R.string.workspace_trash_empty_body), modifier, icon = LocusIcons.Restore)
+        return
     }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.sm, bottom = Spacing.xxl)) {
         val count = state.trash.size

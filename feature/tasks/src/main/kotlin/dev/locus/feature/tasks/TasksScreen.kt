@@ -20,8 +20,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.ProseField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,6 +48,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.agent.workflow.WorkflowRender
 import dev.locus.core.data.tasks.RunNowStatus
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.rememberTypedSecret
 import dev.locus.core.designsystem.WorkingStatusLine
 import dev.locus.core.designsystem.AddRow
@@ -68,7 +70,6 @@ import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusFeedbackHost
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
-import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.ProvideLocusFeedback
 import dev.locus.core.designsystem.Segmented
@@ -216,27 +217,22 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
     }
     val reminders by viewModel.reminders.collectAsStateWithLifecycle()
     val zone = remember { java.time.ZoneId.systemDefault() }
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = snackbarHost,
-        topBar = {
-            val tasks = (state as? TasksUiState.Ready)?.tasks.orEmpty()
-            LocusTopBar(
-                stringResource(R.string.tasks_list_title),
-                onBack = onBack,
-                status = {
-                    if (tasks.isNotEmpty()) {
-                        val running = tasks.count { it.active == RunNowStatus.RUNNING }
-                        val active = tasks.count { it.task.enabled }
-                        when {
-                            running > 0 -> WorkingStatusLine(pluralStringResource(R.plurals.tasks_list_status_running, running, running))
-                            active == 0 -> StatusLine(stringResource(R.string.tasks_list_status_paused), Tone.Neutral)
-                            else -> StatusLine(stringResource(R.string.tasks_list_status_on, active, tasks.size), Tone.Brand)
-                        }
-                    }
-                },
-            )
+    val tasks = (state as? TasksUiState.Ready)?.tasks.orEmpty()
+    LocusScreen(
+        stringResource(R.string.tasks_list_title),
+        onBack = onBack,
+        status = {
+            if (tasks.isNotEmpty()) {
+                val running = tasks.count { it.active == RunNowStatus.RUNNING }
+                val active = tasks.count { it.task.enabled }
+                when {
+                    running > 0 -> WorkingStatusLine(pluralStringResource(R.plurals.tasks_list_status_running, running, running))
+                    active == 0 -> StatusLine(stringResource(R.string.tasks_list_status_paused), Tone.Neutral)
+                    else -> StatusLine(stringResource(R.string.tasks_list_status_on, active, tasks.size), Tone.Brand)
+                }
+            }
         },
+        snackbarHost = snackbarHost,
     ) { padding ->
         // The digests' names, in the app's language: a new task's title the user can change.
         val morningTitle = stringResource(R.string.tasks_list_morning_title)
@@ -316,66 +312,78 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
         }
     }
     val taskOf = { id: String -> (state as? TasksUiState.Ready)?.tasks?.firstOrNull { it.task.id == id }?.task }
-    when (val target = sheet) {
-        null -> Unit
-        is SheetTarget.New -> {
-            val defaults by viewModel.defaultConditions.collectAsStateWithLifecycle()
-            TaskSheet(
-                initial = target.draft ?: TaskDraft(conditions = defaults),
-                editing = null,
+    // A reminder that has fired or gone since its sheet opened closes it.
+    val gone = when (val target = sheet) {
+        is SheetTarget.Reminder -> reminders.none { it.id == target.id && it.upcoming }
+        is SheetTarget.DeleteSeries -> reminders.none { it.id == target.id }
+        else -> false
+    }
+    if (gone) LaunchedEffect(sheet) { sheet = null }
+    val saving by viewModel.saving.collectAsStateWithLifecycle()
+    val editedTask by viewModel.editingTask.collectAsStateWithLifecycle()
+    SheetFor(sheet?.let { Triple(it, saving, editedTask) }) { (target, saving, editedTask) ->
+        when (target) {
+            is SheetTarget.New -> {
+                val defaults by viewModel.defaultConditions.collectAsStateWithLifecycle()
+                TaskSheet(
+                    initial = target.draft ?: TaskDraft(conditions = defaults),
+                    editing = null,
+                    viewModel = viewModel,
+                    onDismiss = { sheet = null; origin = null; viewModel.clearSaveProblem() },
+                    onSave = { viewModel.create(it, origin) },
+                    fromChat = origin,
+                    saving = saving,
+                )
+            }
+            is SheetTarget.Edit -> TaskSheet(
+                initial = target.draft,
+                editing = target.title,
                 viewModel = viewModel,
-                onDismiss = { sheet = null; origin = null; viewModel.clearSaveProblem() },
-                onSave = { viewModel.create(it, origin) },
-                fromChat = origin,
+                onDismiss = { sheet = null; viewModel.clearSaveProblem() },
+                onSave = { viewModel.update(target.taskId, it) },
+                saving = saving,
+                editedTask = editedTask,
             )
+            is SheetTarget.Test -> SheetFor(taskOf(target.taskId)) { task ->
+                TestEventSheet(
+                    task,
+                    onDismiss = { sheet = null },
+                    onSend = { viewModel.sendTestEvent(task.id, task.title, it); sheet = null },
+                )
+            }
+            is SheetTarget.History -> SheetFor(taskOf(target.taskId)) { task ->
+                val events by remember(task.id) { viewModel.history(task.id) }.collectAsStateWithLifecycle(initialValue = null)
+                HistorySheet(task, events, onDismiss = { sheet = null }, onOpenChat = { sheet = null; onOpenChat(it) })
+            }
+            is SheetTarget.Reminder -> SheetFor(reminders.firstOrNull { it.id == target.id && it.upcoming }) { r ->
+                ReminderSheet(
+                    reminder = r,
+                    now = viewModel.clock(),
+                    zone = zone,
+                    onSave = { rule -> viewModel.setReminderRepeat(r.id, rule); sheet = null },
+                    onSkip = { viewModel.skipReminder(r.id); sheet = null },
+                    onDelete = {
+                        if (r.repeat != null) {
+                            sheet = SheetTarget.DeleteSeries(r.id)
+                        } else {
+                            viewModel.cancelReminder(r.id)
+                            sheet = null
+                        }
+                    },
+                    onDismiss = { sheet = null },
+                )
+            }
+            is SheetTarget.DeleteSeries -> SheetFor(reminders.firstOrNull { it.id == target.id }) { r ->
+                ConfirmSheet(
+                    title = stringResource(R.string.tasks_reminder_delete_title, r.text),
+                    message = stringResource(R.string.tasks_reminder_delete_body),
+                    confirmLabel = stringResource(R.string.tasks_reminder_delete_series),
+                    tone = Tone.Critical,
+                    onConfirm = { viewModel.cancelReminder(r.id); sheet = null },
+                    onDismiss = { sheet = null },
+                )
+            }
         }
-        is SheetTarget.Edit -> TaskSheet(
-            initial = target.draft,
-            editing = target.title,
-            viewModel = viewModel,
-            onDismiss = { sheet = null; viewModel.clearSaveProblem() },
-            onSave = { viewModel.update(target.taskId, it) },
-        )
-        is SheetTarget.Test -> taskOf(target.taskId)?.let { task ->
-            TestEventSheet(
-                task,
-                onDismiss = { sheet = null },
-                onSend = { viewModel.sendTestEvent(task.id, task.title, it); sheet = null },
-            )
-        }
-        is SheetTarget.History -> taskOf(target.taskId)?.let { task ->
-            val events by remember(task.id) { viewModel.history(task.id) }.collectAsStateWithLifecycle(initialValue = null)
-            HistorySheet(task, events, onDismiss = { sheet = null }, onOpenChat = { sheet = null; onOpenChat(it) })
-        }
-        // A reminder that has fired or gone since the sheet opened closes it.
-        is SheetTarget.Reminder -> reminders.firstOrNull { it.id == target.id && it.upcoming }?.let { r ->
-            ReminderSheet(
-                reminder = r,
-                now = viewModel.clock(),
-                zone = zone,
-                onSave = { rule -> viewModel.setReminderRepeat(r.id, rule); sheet = null },
-                onSkip = { viewModel.skipReminder(r.id); sheet = null },
-                onDelete = {
-                    if (r.repeat != null) {
-                        sheet = SheetTarget.DeleteSeries(r.id)
-                    } else {
-                        viewModel.cancelReminder(r.id)
-                        sheet = null
-                    }
-                },
-                onDismiss = { sheet = null },
-            )
-        } ?: LaunchedEffect(target) { sheet = null }
-        is SheetTarget.DeleteSeries -> reminders.firstOrNull { it.id == target.id }?.let { r ->
-            ConfirmSheet(
-                title = stringResource(R.string.tasks_reminder_delete_title, r.text),
-                message = stringResource(R.string.tasks_reminder_delete_body),
-                confirmLabel = stringResource(R.string.tasks_reminder_delete_series),
-                tone = Tone.Critical,
-                onConfirm = { viewModel.cancelReminder(r.id); sheet = null },
-                onDismiss = { sheet = null },
-            )
-        } ?: LaunchedEffect(target) { sheet = null }
     }
 }
 
@@ -439,7 +447,7 @@ private fun TaskRow(
     var expanded by rememberSaveable(task.id) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val calendar = rememberCalendarAccess(viewModel) { viewModel.checkNow(task.id) }
-    if (confirmDelete) {
+    SheetWhen(confirmDelete) {
         ConfirmSheet(
             title = stringResource(R.string.tasks_row_delete_title, task.title),
             message = stringResource(if (trigger != null) R.string.tasks_row_delete_message_event else R.string.tasks_row_delete_message_schedule),
@@ -593,6 +601,9 @@ internal fun TaskSheet(
     onSave: (TaskDraft) -> Unit,
     /** The chat a new task was filled in from (docs/design/scheduled-runs.md, "From a chat"): a note atop the sheet says so. */
     fromChat: dev.locus.core.data.tasks.TaskOrigin? = null,
+    /** How the save goes, and the task being edited as its row has it: the host's, which keeps them while the sheet slides away. */
+    saving: TaskSaving = viewModel.saving.collectAsStateWithLifecycle().value,
+    editedTask: TaskItem? = viewModel.editingTask.collectAsStateWithLifecycle().value,
 ) {
     var saved by rememberSaveable(initial, stateSaver = TaskDraftSaver) { mutableStateOf(initial) }
     // The access token being typed stays in memory only: [TaskDraftSaver] leaves it out (#595).
@@ -606,8 +617,6 @@ internal fun TaskSheet(
     val draft = current()
     var pickingStart by rememberSaveable { mutableStateOf(false) }
     val setup by viewModel.setup.collectAsStateWithLifecycle()
-    val editedTask by viewModel.editingTask.collectAsStateWithLifecycle()
-    val saving by viewModel.saving.collectAsStateWithLifecycle()
     val calendar = rememberCalendarAccess(viewModel)
     LaunchedEffect(Unit) { viewModel.refreshSetup() }
     // A template with a start time (the digests); a task from a chat or a copy may have a time too, but it's the user's own.
@@ -674,7 +683,7 @@ internal fun TaskSheet(
         NotifyChoice(draft.notify, onChange = { update(current().copy(notify = it)) })
         KeepRunsChoice(draft.keepRuns, onChange = { update(current().copy(keepRuns = it)) })
     }
-    if (pickingStart) {
+    SheetWhen(pickingStart) {
         TimeSheet(
             title = stringResource(if (editing == null) R.string.tasks_sheet_start_title else R.string.tasks_sheet_time_title),
             subtitle = stringResource(R.string.tasks_sheet_start_zone, zoneName(viewModel.zone())),

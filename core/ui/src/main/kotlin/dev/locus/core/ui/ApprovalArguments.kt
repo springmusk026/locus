@@ -24,6 +24,7 @@ import dev.locus.core.data.device.PhoneIntents
 import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.directionShown
 import dev.locus.core.designsystem.SupportingText
@@ -64,8 +65,17 @@ internal fun ApprovalArguments(request: ApprovalRequest, limit: Int = ARGUMENTS_
             SelectionContainer { Text(directionShown(arguments.shown), Modifier.padding(Spacing.sm), style = LocusType.code) }
         }
         if (arguments.hidden > 0) HiddenCharacters(arguments.hidden) { showAll = true }
-        if (showAll) ApprovalArgumentsSheet(request.toolName, arguments.full, onDismiss = { showAll = false })
+        ShowAllSheet(WholeOf(arguments.full, toolName = request.toolName).takeIf { showAll }) { showAll = false }
     }
+}
+
+/** What a Show all opens: a [text] whole, under the tool's name or a [title] of its own. */
+internal data class WholeOf(val text: String, val toolName: String? = null, val title: String? = null)
+
+/** The sheet for [whole], open while it is set. Its words are its own, so it leaves with them when the card has moved on to the next request. */
+@Composable
+internal fun ShowAllSheet(whole: WholeOf?, onDismiss: () -> Unit) {
+    SheetFor(whole) { ApprovalArgumentsSheet(it.toolName, it.text, onDismiss, title = it.title) }
 }
 
 /** How much of the full arguments one piece of [ApprovalArgumentsSheet]'s lazy list holds. */

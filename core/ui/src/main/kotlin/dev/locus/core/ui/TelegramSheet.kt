@@ -1,5 +1,6 @@
 package dev.locus.core.ui
 
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.model.withAsciiDigits
 import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.foundation.layout.Arrangement
@@ -130,7 +131,7 @@ fun TelegramSheet(integration: Integration, hasKey: Boolean, actions: TelegramAc
         problem = error?.asString(),
         onAction = {
             running = "save"; error = null; note = null
-            actions.save(token, chatId!!) { r -> r.onSuccess { running = null; onDismiss() }.onFailure(::failed) }
+            actions.save(token, chatId!!) { r -> r.onSuccess { onDismiss() }.onFailure(::failed) }
         },
     ) {
         // A word joiner after the slash: "/newbot" is a command and never breaks into "/ newbot".
@@ -209,7 +210,7 @@ fun TelegramSheet(integration: Integration, hasKey: Boolean, actions: TelegramAc
         if (hasKey && remoteFlow != null) TelegramRemoteSection(remoteFlow, chatId, actions)
     }
 
-    if (confirmRemove) {
+    SheetWhen(confirmRemove) {
         ConfirmSheet(
             title = stringResource(R.string.ui_telegram_remove_title),
             message = stringResource(R.string.ui_telegram_remove_message),
@@ -218,7 +219,7 @@ fun TelegramSheet(integration: Integration, hasKey: Boolean, actions: TelegramAc
             onConfirm = {
                 confirmRemove = false
                 running = "remove"; error = null; note = null
-                actions.remove { r -> r.onSuccess { running = null; onDismiss() }.onFailure(::failed) }
+                actions.remove { r -> r.onSuccess { onDismiss() }.onFailure(::failed) }
             },
             onDismiss = { confirmRemove = false },
         )

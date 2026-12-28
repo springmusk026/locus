@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -31,6 +32,7 @@ import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalItem
 import dev.locus.core.data.acp.ExternalPhase
 import dev.locus.core.data.acp.ExternalTranscript
+import dev.locus.core.data.acp.ExternalWhere
 import dev.locus.core.data.acp.MachineAgent
 import dev.locus.core.data.acp.MachineAgentState
 import dev.locus.core.data.acp.MoveFiles
@@ -39,6 +41,8 @@ import dev.locus.core.data.acp.MoveProblem
 import dev.locus.core.data.acp.MoveRun
 import dev.locus.core.designsystem.LocusTheme
 import dev.locus.feature.chat.R
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Before
@@ -49,6 +53,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
+import org.robolectric.shadows.ShadowDialog
 
 /** The review of "Continue on…" and the marks in both chats (docs/design/external-agents.md): what a press does, and when it can't. */
 @RunWith(RobolectricTestRunner::class)
@@ -192,6 +197,45 @@ class ContinueOnUiTest {
         compose.onNodeWithText("THE NOTE").assertIsDisplayed()
         compose.onNodeWithText(text(R.string.continue_on_open_old)).performClick()
         assertEquals(listOf("c2", "c1"), opened)
+    }
+
+    /** A few frames after the sheet closed: it's still sliding away. */
+    private fun leaving() {
+        repeat(4) { compose.mainClock.advanceTimeByFrame() }
+        assertTrue(ShadowDialog.getLatestDialog().isShowing, "still on its way out")
+    }
+
+    private fun shows(text: String) = compose.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun `moved, the review slides away as it was, not asking to continue again`() {
+        val opened = mutableListOf<String>()
+        val model = FakeContinue(claude)
+        host(model, opened)
+        model.plan.value = ready
+        model.run.value = MoveRun(request, MoveRun.Step.SWITCHING)
+        compose.onNodeWithText(text(R.string.agents_cancel)).assertExists()
+        compose.mainClock.autoAdvance = false
+        scenario!!.onActivity { model.run.value = MoveRun(request, MoveRun.Step.SWITCHING, chatId = "c2") }
+        leaving()
+        assertEquals(listOf("c2"), opened)
+        assertEquals(null, model.run.value)
+        assertTrue(shows(text(R.string.agents_cancel)))
+        assertFalse(shows(text(R.string.continue_on_go)))
+    }
+
+    @Test
+    fun `signed in, the chat's sheet slides away saying so, not starting again`() {
+        var signIn by mutableStateOf<AgentSignIn?>(AgentSignIn(claude.id, AgentSignIn.Phase.SignedIn))
+        var open by mutableStateOf(true)
+        val actions = ExternalChatActions(signIn = SignInActions(onSignedIn = { signIn = null }))
+        compose.mainClock.autoAdvance = false
+        show { ChatSheets(ExternalChatHeader("Fix the build", claude, ExternalWhere.Phone("app")), ExternalChatState(), null, signIn, actions, signInOpen = open, outputOpen = false, onCloseSignIn = { open = false }, onCloseOutput = {}) }
+        compose.mainClock.advanceTimeUntil(10_000) { !open }
+        leaving()
+        assertEquals(null, signIn)
+        assertTrue(shows(text(R.string.signin_done_title, claude.name)))
+        assertFalse(shows(text(R.string.signin_starting, claude.name)))
     }
 }
 

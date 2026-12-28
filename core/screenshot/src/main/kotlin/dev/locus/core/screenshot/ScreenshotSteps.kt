@@ -99,11 +99,16 @@ internal class StepsOption(private val steps: List<Step>) : RoborazziComposeActi
     override fun afterCapture() = Unit
 }
 
-/** Lets Compose and the main looper catch up: recompositions, effects, a sheet's entrance. */
+/**
+ * Lets Compose and the main looper catch up: recompositions, effects, a sheet's entrance. Compose leaves some of its
+ * layout to the next draw, which Robolectric doesn't do while it idles (a page that swapped in stayed empty), so that
+ * is done here, as Compose's own test rule does.
+ */
 internal fun settleScreen() {
     repeat(3) {
         Snapshot.sendApplyNotifications()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        windows().mapNotNull(::composeRoot).forEach { it.measureAndLayoutForTest() }
     }
 }
 

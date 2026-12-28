@@ -16,6 +16,8 @@ import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.diagnostics.StorageNotices
 import dev.locus.core.designsystem.LocusFeedbackHost
 import dev.locus.core.designsystem.ProvideLocusFeedback
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetPages
 import dev.locus.core.designsystem.asString
 import dev.locus.core.model.SettingsDestination
 import dev.locus.core.designsystem.R as DesignR
@@ -164,13 +166,13 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun AgentInstallConsent() {
         val asking by externalAgents.installConsentAsking.collectAsState()
-        val agentId = asking ?: return
-        val name = dev.locus.core.data.acp.AgentCatalog.builtIn.firstOrNull { it.id == agentId }?.name ?: agentId
-        dev.locus.core.designsystem.AgentInstallConsentSheet(
-            agentName = name,
-            onAccept = externalAgents::acceptInstallConsent,
-            onDismiss = externalAgents::dismissInstallConsent,
-        )
+        SheetFor(asking) { agentId ->
+            dev.locus.core.designsystem.AgentInstallConsentSheet(
+                agentName = dev.locus.core.data.acp.AgentCatalog.builtIn.firstOrNull { it.id == agentId }?.name ?: agentId,
+                onAccept = externalAgents::acceptInstallConsent,
+                onDismiss = externalAgents::dismissInstallConsent,
+            )
+        }
     }
 
     /**
@@ -379,18 +381,18 @@ internal fun waitingBannerShown(route: NavKey?): Boolean = when (route) {
 @Composable
 private fun RestoreNotice() {
     val notice: RestoreNoticeViewModel = hiltViewModel()
-    val paragraphs = notice.message.collectAsStateWithLifecycle().value ?: return
-    val title = stringResource(
-        when {
-            notice.restoreUnfinished -> R.string.app_restore_unfinished_title
-            notice.tasksOff -> R.string.app_restore_tasks_off_title
-            else -> R.string.app_restore_connectors_title
-        },
-    )
-    val message = paragraphs.map { it.asString() }.joinToString("\n\n")
-    LocusSheet(title = title, onDismiss = notice::dismiss, action = stringResource(DesignR.string.common_ok), onAction = notice::dismiss) {
-        Text(message, style = LocusType.rowSupporting)
-        SettingsLinkIn(message, destination = notice.destination, beforeOpen = notice::dismiss)
+    val titleRes = when {
+        notice.restoreUnfinished -> R.string.app_restore_unfinished_title
+        notice.tasksOff -> R.string.app_restore_tasks_off_title
+        else -> R.string.app_restore_connectors_title
+    }
+    SheetFor(notice.message.collectAsStateWithLifecycle().value?.let { it to titleRes }) { (paragraphs, titleRes) ->
+        val title = stringResource(titleRes)
+        val message = paragraphs.map { it.asString() }.joinToString("\n\n")
+        LocusSheet(title = title, onDismiss = notice::dismiss, action = stringResource(DesignR.string.common_ok), onAction = notice::dismiss) {
+            Text(message, style = LocusType.rowSupporting)
+            SettingsLinkIn(message, destination = notice.destination, beforeOpen = notice::dismiss)
+        }
     }
 }
 
@@ -398,14 +400,14 @@ private fun RestoreNotice() {
 @Composable
 private fun IntegrityNotice() {
     val notice: IntegrityNoticeViewModel = hiltViewModel()
-    val paragraphs = notice.messages.collectAsStateWithLifecycle().value
-    if (paragraphs.isEmpty()) return
     val destination = notice.destination.collectAsStateWithLifecycle().value
-    val resources = LocalResources.current
-    val message = paragraphs.joinToString("\n\n") { it.asString(resources) }
-    LocusSheet(title = stringResource(R.string.app_integrity_title), onDismiss = notice::dismiss, action = stringResource(DesignR.string.common_ok), onAction = notice::dismiss) {
-        Text(message, style = LocusType.rowSupporting)
-        SettingsLinkIn(message, destination = destination, beforeOpen = notice::dismiss)
+    SheetFor(notice.messages.collectAsStateWithLifecycle().value.takeIf { it.isNotEmpty() }?.let { it to destination }) { (paragraphs, destination) ->
+        val resources = LocalResources.current
+        val message = paragraphs.joinToString("\n\n") { it.asString(resources) }
+        LocusSheet(title = stringResource(R.string.app_integrity_title), onDismiss = notice::dismiss, action = stringResource(DesignR.string.common_ok), onAction = notice::dismiss) {
+            Text(message, style = LocusType.rowSupporting)
+            SettingsLinkIn(message, destination = destination, beforeOpen = notice::dismiss)
+        }
     }
 }
 
@@ -413,23 +415,23 @@ private fun IntegrityNotice() {
 @Composable
 private fun StorageNotice() {
     val notice: StorageNoticeViewModel = hiltViewModel()
-    val notices = notice.notices.collectAsStateWithLifecycle().value
-    if (notices.isEmpty()) return
-    // The kind of notice is read from the English text the view model wrote; the title is only what's shown for it.
-    val title = stringResource(
-        when {
-            notices.any { "couldn't unlock your saved keys" in it } -> R.string.app_storage_keys_locked_title
-            notices.any { "saved keys" in it } -> R.string.app_storage_keys_restored_title
-            else -> R.string.app_storage_reset_title
-        },
-    )
-    // Known notices are said in the app's language; each of those names Diagnostics.
-    val resources = LocalResources.current
-    val message = notices.joinToString("\n\n") { StorageNotices.text(it).asString(resources) }
-    val destination = if (notices.any(StorageNotices::isKnown)) SettingsDestination.Diagnostics else SettingsDestination.inText(notices.joinToString("\n\n"))
-    LocusSheet(title = title, onDismiss = notice::dismiss, action = stringResource(DesignR.string.common_ok), onAction = notice::dismiss) {
-        Text(message, style = LocusType.rowSupporting)
-        SettingsLinkIn(message, destination = destination, beforeOpen = notice::dismiss)
+    SheetFor(notice.notices.collectAsStateWithLifecycle().value.takeIf { it.isNotEmpty() }) { notices ->
+        // The kind of notice is read from the English text the view model wrote; the title is only what's shown for it.
+        val title = stringResource(
+            when {
+                notices.any { "couldn't unlock your saved keys" in it } -> R.string.app_storage_keys_locked_title
+                notices.any { "saved keys" in it } -> R.string.app_storage_keys_restored_title
+                else -> R.string.app_storage_reset_title
+            },
+        )
+        // Known notices are said in the app's language; each of those names Diagnostics.
+        val resources = LocalResources.current
+        val message = notices.joinToString("\n\n") { StorageNotices.text(it).asString(resources) }
+        val destination = if (notices.any(StorageNotices::isKnown)) SettingsDestination.Diagnostics else SettingsDestination.inText(notices.joinToString("\n\n"))
+        LocusSheet(title = title, onDismiss = notice::dismiss, action = stringResource(DesignR.string.common_ok), onAction = notice::dismiss) {
+            Text(message, style = LocusType.rowSupporting)
+            SettingsLinkIn(message, destination = destination, beforeOpen = notice::dismiss)
+        }
     }
 }
 
@@ -441,25 +443,27 @@ private fun StorageNotice() {
 @Composable
 private fun SavedKeysReset() {
     val vm: SavedKeysResetViewModel = hiltViewModel()
-    if (!vm.ask.collectAsStateWithLifecycle().value) return
     val busy = vm.busy.collectAsStateWithLifecycle().value
     val error = vm.error.collectAsStateWithLifecycle().value
-    LocusSheet(
-        title = stringResource(R.string.app_keys_reset_title),
-        onDismiss = vm::notNow,
-        action = stringResource(R.string.app_keys_reset_action),
-        actionEnabled = !busy,
-        actionTone = Tone.Critical,
-        onAction = vm::reset,
-    ) {
-        Text(stringResource(R.string.app_keys_reset_message), style = LocusType.rowSupporting)
-        if (error != null) {
-            val text = error.asString()
-            Text(text, style = LocusType.rowSupporting, color = MaterialTheme.colorScheme.error)
-            // The view model's one error names Diagnostics.
-            SettingsLinkIn(text, destination = dev.locus.core.model.SettingsDestination.Diagnostics, beforeOpen = vm::notNow)
+    val asking = vm.ask.collectAsStateWithLifecycle().value
+    SheetFor((busy to error).takeIf { asking }) { (busy, error) ->
+        LocusSheet(
+            title = stringResource(R.string.app_keys_reset_title),
+            onDismiss = vm::notNow,
+            action = stringResource(R.string.app_keys_reset_action),
+            actionEnabled = !busy,
+            actionTone = Tone.Critical,
+            onAction = vm::reset,
+        ) {
+            Text(stringResource(R.string.app_keys_reset_message), style = LocusType.rowSupporting)
+            if (error != null) {
+                val text = error.asString()
+                Text(text, style = LocusType.rowSupporting, color = MaterialTheme.colorScheme.error)
+                // The view model's one error names Diagnostics.
+                SettingsLinkIn(text, destination = dev.locus.core.model.SettingsDestination.Diagnostics, beforeOpen = vm::notNow)
+            }
+            TextButton(onClick = vm::notNow, enabled = !busy) { Text(stringResource(DesignR.string.common_not_now)) }
         }
-        TextButton(onClick = vm::notNow, enabled = !busy) { Text(stringResource(DesignR.string.common_not_now)) }
     }
 }
 
@@ -488,17 +492,18 @@ private fun StoreUpdateHost(canPrompt: Boolean, vm: StoreUpdateNoticeViewModel =
         vm.onResume(canPrompt)
         onPauseOrDispose {}
     }
-    when (val notice = vm.notice.collectAsStateWithLifecycle().value) {
-        is StoreUpdateNotice.Ready -> dev.locus.feature.settings.StoreUpdateReadySheet(notice.busy, onRestart = vm::restart, onNotNow = vm::notNow)
-        StoreUpdateNotice.Restarting -> dev.locus.feature.settings.StoreUpdateRestartingSheet(onRestartNow = vm::restartNow, onNotNow = vm::cancelRestart)
-        null -> Unit
+    SheetPages(vm.notice.collectAsStateWithLifecycle().value) { notice ->
+        when (notice) {
+            is StoreUpdateNotice.Ready -> dev.locus.feature.settings.StoreUpdateReadySheet(notice.busy, onRestart = vm::restart, onNotNow = vm::notNow)
+            StoreUpdateNotice.Restarting -> dev.locus.feature.settings.StoreUpdateRestartingSheet(onRestartNow = vm::restartNow, onNotNow = vm::cancelRestart)
+        }
     }
 }
 
 /** What was shared, or a new chat, that couldn't be opened; shared files that weren't imported, named with the reason. */
 @Composable
 private fun ShareFailures(share: ShareViewModel) {
-    share.notOpened.why.collectAsStateWithLifecycle().value?.let { why ->
+    SheetFor(share.notOpened.why.collectAsStateWithLifecycle().value) { why ->
         LocusSheet(
             title = stringResource(R.string.app_chat_not_opened_title),
             onDismiss = share.notOpened::dismiss,
@@ -506,12 +511,12 @@ private fun ShareFailures(share: ShareViewModel) {
             onAction = share.notOpened::dismiss,
         ) { Text(why.asString(), style = LocusType.rowSupporting) }
     }
-    val failures = share.failures.collectAsStateWithLifecycle().value
-    if (failures.isEmpty()) return
-    val title = pluralStringResource(R.plurals.app_share_failures_title, failures.size, failures.size)
-    LocusSheet(title = title, onDismiss = share::dismissFailures, action = stringResource(DesignR.string.common_ok), onAction = share::dismissFailures) {
-        val res = LocalResources.current
-        Text(failures.joinToString("\n") { it.asString(res) }, style = LocusType.rowSupporting)
+    SheetFor(share.failures.collectAsStateWithLifecycle().value.takeIf { it.isNotEmpty() }) { failures ->
+        val title = pluralStringResource(R.plurals.app_share_failures_title, failures.size, failures.size)
+        LocusSheet(title = title, onDismiss = share::dismissFailures, action = stringResource(DesignR.string.common_ok), onAction = share::dismissFailures) {
+            val res = LocalResources.current
+            Text(failures.joinToString("\n") { it.asString(res) }, style = LocusType.rowSupporting)
+        }
     }
 }
 

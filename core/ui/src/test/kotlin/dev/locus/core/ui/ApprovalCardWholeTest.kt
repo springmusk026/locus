@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -18,6 +21,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ActivityScenario
@@ -31,6 +35,7 @@ import dev.locus.core.model.ApprovalLineText
 import dev.locus.core.model.ApprovalPhrase
 import dev.locus.core.model.ToolRisk
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.junit.After
 import org.junit.Before
@@ -41,6 +46,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 
 /** Every word of an approval is drawn, on the narrow phone at 100% and 200% font: no line limit, no ellipsis, no reason joined to a line that has one. */
 @RunWith(RobolectricTestRunner::class)
@@ -174,6 +180,36 @@ class ApprovalCardWholeTest {
         closeHost()
         show { FileDiffRows(FileDiff("a.txt", FileDiff.State.NEW_FILE, listOf("+x"), added = 1)) }
         compose.onNodeWithText("Show all").assertDoesNotExist()
+    }
+
+    /** Opens Show all in [content], moves on with [next] and checks that the sheet slides away and stays away. */
+    private fun showAllLeaves(content: @Composable () -> Unit, next: () -> Unit) {
+        show(content)
+        compose.onNodeWithText("Show all").performScrollTo().performClick()
+        compose.waitForIdle()
+        val sheet = ShadowDialog.getLatestDialog()
+        assertTrue(sheet.isShowing)
+        compose.mainClock.autoAdvance = false
+        scenario!!.onActivity { next() }
+        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+        assertTrue(sheet.isShowing, "still sliding away")
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertFalse(sheet.isShowing)
+        closeHost()
+    }
+
+    @Test
+    fun `an opened text or change slides away when the card moves on to another`() {
+        fun change(last: String) = FileDiff("a.txt", FileDiff.State.NEW_FILE, (1..FileDiff.MAX_LINES + 1).map { "+line $it" } + last, added = 1)
+        var diff by mutableStateOf(change("+one"))
+        showAllLeaves({ FileDiffRows(diff) }) { diff = change("+two") }
+        diff = change("+one")
+        showAllLeaves({ FileDiffRows(diff) }) { diff = FileDiff("a.txt", FileDiff.State.NEW_FILE, listOf("+x"), added = 1) }
+        var command by mutableStateOf("x".repeat(WHOLE_TEXT_CHARS + 1))
+        showAllLeaves({ ApprovalCommand(command) }) { command = "npm test" }
+        var asked by mutableStateOf(request.copy(argumentsJson = "y".repeat(ARGUMENTS_SHOWN_CHARS + 1)))
+        showAllLeaves({ ApprovalArguments(asked) }) { asked = asked.copy(callId = "t2", argumentsJson = "{}") }
     }
 
     private fun says(request: ApprovalRequest) = approvalSays(ApplicationProvider.getApplicationContext<Context>().resources, request)

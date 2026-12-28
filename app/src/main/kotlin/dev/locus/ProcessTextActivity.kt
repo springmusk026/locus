@@ -16,6 +16,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.locus.core.agent.TextAction
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.designsystem.ProvideSecureWindow
+import dev.locus.core.designsystem.SheetPages
 import dev.locus.core.designsystem.toastFeedback
 import dev.locus.core.ui.AppLockGate
 import dev.locus.core.ui.TextActionCallbacks
@@ -55,7 +56,7 @@ class ProcessTextActivity : ComponentActivity() {
                 ProvideSecureWindow(window) {
                     AppLockGate(appLock, onBack = ::finish) {
                         val ui by model.ui.collectAsStateWithLifecycle()
-                        ui?.let { TextActionSheet(it, callbacks) }
+                        SheetPages(ui, page = { it.step.javaClass.name }) { TextActionSheet(it, callbacks) }
                     }
                 }
             }
