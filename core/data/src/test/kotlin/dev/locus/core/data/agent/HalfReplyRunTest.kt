@@ -257,6 +257,39 @@ class HalfReplyRunTest {
     }
 
     @Test
+    fun `asking again without getting further keeps the text that was there`() = run {
+        val chat = chat()
+        answers.addAll(listOf(Half(HALF), HttpStatusCode.Unauthorized))
+        runner.send(chat, "Why?")
+        streaming(chat, HALF)
+        runner.cancel(chat)
+        over(chat)
+        assertTrue(runner.regenerate(chat, graph.conversations.history(chat).first().id))
+        val failed = over(chat)
+        assertNotNull(failed.error)
+        assertEquals(HALF to false, failed.half?.let { it.text to it.replaced })
+        assertTrue(HALF in file(chat).readText())
+    }
+
+    @Test
+    fun `an answer with only reasoning doesn't take the earlier text along`() = run {
+        val chat = chat()
+        val reset = CompletableDeferred<Unit>()
+        val onlyThought = "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"Hm\"}}]}\n\n" +
+            "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+        answers.addAll(listOf(Half(HALF, reset), onlyThought, onlyThought))
+        runner.send(chat, "Why?")
+        streaming(chat, HALF)
+        reset.complete(Unit)
+        val failed = over(chat)
+        assertNotNull(failed.error)
+        val last = graph.conversations.history(chat).last()
+        assertEquals(Role.ASSISTANT, last.role, "the reasoning wasn't stored, so this tests nothing")
+        assertEquals(HalfReply(HALF, last.id), failed.half)
+        assertEquals(failed.half, killed().state(chat).half)
+    }
+
+    @Test
     fun `the first model's unfinished answer isn't said to be replaced by the chat's own`() = run {
         val chat = chat()
         val reset = CompletableDeferred<Unit>()

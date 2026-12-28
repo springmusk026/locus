@@ -5,6 +5,7 @@ import dev.locus.core.data.repository.deletedOn
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Role
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -70,14 +71,17 @@ internal class HalfReplies(
 
     /**
      * At start-up, before anything runs: what the last process left, by chat. [history] gives a chat's messages, null
-     * for one that is gone. What no longer fits its chat, or can't be read, is deleted.
+     * for one that is gone. What no longer fits its chat, or can't be read, is deleted. A chat [history] fails for is
+     * left out, its file kept for the next start.
      */
     suspend fun restore(history: suspend (chatId: String) -> List<Message>?): Map<String, HalfReply> {
         val files = dir.listFiles().orEmpty()
         files.filterNot { it.name.endsWith(SUFFIX) }.forEach { it.delete() }
         return files.filter { it.name.endsWith(SUFFIX) }.mapNotNull { file ->
             val saved = read(file) ?: return@mapNotNull null
-            if (saved.after in HalfReply.places(history(saved.chatId).orEmpty())) {
+            val messages = runCatching { history(saved.chatId) }
+                .getOrElse { if (it is CancellationException) throw it else return@mapNotNull null }
+            if (saved.after in HalfReply.places(messages.orEmpty())) {
                 synchronized(lock) { wanted[saved.chatId] = saved }
                 saved.chatId to HalfReply(saved.text, saved.after)
             } else {
@@ -175,7 +179,7 @@ internal class HalfTurn(private val store: HalfReplies, private val chatId: Stri
         val best = longest(text)
         // Shorter than what an earlier attempt got to, which the file has already.
         if (chatId == null || best == null || best.text != text) return
-        unsaved = SavedHalfReply(chatId, best.after, text)
+        synchronized(this) { unsaved = SavedHalfReply(chatId, best.after, text) }
         waiting.trySend(Unit)
     }
 
@@ -196,6 +200,16 @@ internal class HalfTurn(private val store: HalfReplies, private val chatId: Stri
         half = null
         after = id
         chatId?.let(store::drop)
+    }
+
+    /** Message [id] was stored without any reply in it: what an earlier attempt said now comes after it. */
+    fun movedAfter(id: String) {
+        after = id
+        val moved = half?.copy(after = id) ?: return
+        half = moved
+        if (chatId == null) return
+        synchronized(this) { unsaved = SavedHalfReply(chatId, id, moved.text) }
+        waiting.trySend(Unit)
     }
 
     /** The turn ended, with [text] streamed and not stored. */

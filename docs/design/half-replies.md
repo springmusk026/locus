@@ -23,9 +23,9 @@ A reply is stored in the chat only when it is complete. Until then its text was 
 
 | When | What happens |
 |---|---|
-| The reply is stored (or any other message of the run is) | File and text go |
+| The reply is stored (or any other message of the run is) | File and text go. An empty answer that holds only reasoning is no reply: the text stays, after it |
 | A new run starts somewhere else in the chat (a new message, an edit, a branch) | They go as that run starts |
-| Regenerate is stopped before it stored anything, and the old reply shows again | They go: the text has no place beside the old reply |
+| Regenerate stops or fails before it stored anything, and the old reply shows again | The new text goes: it has no place beside the old reply. Text the old branch itself ended with stays, unless the new run got as far as asking the model |
 | A Stop that lands just as the reply is stored | They go once the run sees that the chat has the reply |
 | Compare models: the first model's answer ended unfinished, and the chat's own model starts | They go |
 | The chat is deleted, in any way (`ChatDeleter`), helpers, run chats and temporary chats included | The file goes after the rows, with its temporary copy; a run that ends later can't write it again. A delete cut short is finished at the next start |

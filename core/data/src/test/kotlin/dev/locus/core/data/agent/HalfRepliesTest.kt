@@ -92,6 +92,27 @@ class HalfRepliesTest {
     }
 
     @Test
+    fun `a chat that can't be read now hides no other's text, and keeps its file`() = runTest {
+        store.save(SavedHalfReply("bad", "u1", "Later"))
+        store.save(SavedHalfReply("c", "u1", "The answer"))
+        caughtUp()
+        val back = HalfReplies(dir).restore { id -> if (id == "bad") throw java.io.IOException("busy") else asked }
+        assertEquals(mapOf("c" to HalfReply("The answer", "u1")), back)
+        assertEquals(setOf("bad.json", "c.json"), dir.list()?.toSet())
+    }
+
+    @Test
+    fun `an empty message moves the text's place, on disk too`() = runTest {
+        val turn = store.turn("c", asked, shows = null, saved = true)
+        turn.startedOver("The answer")
+        turn.movedAfter("a1")
+        turn.save()
+        caughtUp()
+        assertEquals(HalfReply("The answer", "a1", replaced = true), turn.half)
+        assertEquals(mapOf("c" to HalfReply("The answer", "a1")), restored(asked + Message("a1", "c", Role.ASSISTANT, emptyList(), 2)))
+    }
+
+    @Test
     fun `a file that can't be read is deleted, and its words aren't reported`() = runTest {
         File(dir, "c.json").writeText("""{"chatId":"c","after":"u1","text":"private words""")
         File(dir, "other.json").writeText("""{"chatId":"c","after":"u1","text":"private words"}""")
