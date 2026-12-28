@@ -32,6 +32,7 @@ import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
+import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.floatingSurface
 import dev.locus.core.model.TodoItem
@@ -46,13 +47,17 @@ import dev.locus.feature.chat.ComposerMentionList
 import dev.locus.feature.chat.ComposerMic
 import dev.locus.feature.chat.ComposerPending
 import dev.locus.feature.chat.ComposerPlaceholder
+import dev.locus.feature.chat.ComposerPrompts
 import dev.locus.feature.chat.ComposerSendAction
 import dev.locus.feature.chat.ComposerSendActions
 import dev.locus.feature.chat.ComposerSuggestionList
 import dev.locus.feature.chat.ComposerTextSync
 import dev.locus.feature.chat.DictationBox
 import dev.locus.feature.chat.DictationStrip
+import dev.locus.feature.chat.InsertPrompt
+import dev.locus.feature.chat.NoSavedPromptsRow
 import dev.locus.feature.chat.R
+import dev.locus.feature.chat.SavedPromptRows
 import dev.locus.feature.chat.SlashCommand
 import dev.locus.feature.chat.description
 import dev.locus.feature.chat.icon
@@ -61,7 +66,9 @@ import dev.locus.feature.chat.rememberComposerDictation
 import dev.locus.feature.chat.rememberComposerTextState
 import dev.locus.feature.chat.rememberDictatedSend
 import dev.locus.feature.chat.rememberMention
+import dev.locus.feature.chat.slashPrompts
 import kotlinx.coroutines.CompletableDeferred
+import java.util.Locale
 
 /**
  * The normal chat's bar ([dev.locus.feature.chat.LocusComposer]'s pieces) for an agent: the plan docked on
@@ -90,6 +97,7 @@ internal fun ExternalComposer(
     val focus = remember { FocusRequester() }
     val acceptPictures: (List<Uri>) -> Unit = if (offer.onAttach != null) attach else { _ -> }
     val send = rememberDictatedSend(dictation, onSend)
+    InsertPrompt(offer.prompts, text, onTextChange, focus)
     var more by rememberSaveable { mutableStateOf(false) }
     val slash = if (enabled) SlashQuery.of(text) else null
     val mention = rememberMention(TextFieldValue(box.text.toString(), box.selection), offer.mentions, offered = enabled && slash == null)
@@ -106,7 +114,7 @@ internal fun ExternalComposer(
         }
         val context = offer.onContext?.let { open -> { onTextChange(""); open() } }
         val usage = offer.usage?.let { u -> UsageCommand(u.words) { onTextChange(""); u.open() } }
-        AgentCommands(state.commands, slash, switchMatch?.let { m -> switch?.let { m to it } }, context, usage) { c -> onTextChange("/${c.word} ") }
+        AgentCommands(state.commands, slash, switchMatch?.let { m -> switch?.let { m to it } }, context, usage, offer.prompts) { c -> onTextChange("/${c.word} ") }
         ComposerMentionList(mention, offer.mentions, text, box, onTextChange)
         DictationStrip(dictation.state, dictation.actions)
         ComposerFieldRow(
@@ -122,12 +130,12 @@ internal fun ExternalComposer(
             ComposerSendAction(sendFlags(flags, state), buttons)
         }
     }
-    if (more) MoreSheet(state, offer, acceptPictures) { more = false }
+    if (more) MoreSheet(state, offer, acceptPictures, onPrompts = offer.prompts?.let { p -> { p.open(text) } }) { more = false }
 }
 
 /** The + sheet; while the agent works only Voice mode is offered: the rest would change the turn under it. */
 @Composable
-private fun MoreSheet(state: ExternalChatState, offer: ComposerOffer, onAttach: (List<Uri>) -> Unit, onClose: () -> Unit) {
+private fun MoreSheet(state: ExternalChatState, offer: ComposerOffer, onAttach: (List<Uri>) -> Unit, onPrompts: (() -> Unit)?, onClose: () -> Unit) {
     val working = state.working
     ExternalMoreSheet(
         options = if (working) emptyList() else state.options.filter { it.inMoreSheet },
@@ -137,6 +145,8 @@ private fun MoreSheet(state: ExternalChatState, offer: ComposerOffer, onAttach: 
         onToggle = offer.onToggle,
         onDismiss = onClose,
         onVoiceMode = offer.onVoiceMode?.let { open -> { onClose(); open() } },
+        // As in a Locus chat, whose + is off while it works; `/` offers them then too.
+        onPrompts = onPrompts?.takeIf { !working }?.let { open -> { onClose(); open() } },
     )
 }
 
@@ -169,7 +179,7 @@ private fun ComposerButtons(state: ExternalChatState, header: ExternalChatHeader
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
             val controls = enabled && !state.connecting
             val voice = offer.onVoiceMode != null
-            if (offer.onAttach != null || state.options.any { it.inMoreSheet } || voice) {
+            if (offer.hasMore || state.options.any { it.inMoreSheet }) {
                 // While the agent works it still opens, for Voice mode alone.
                 BarButton(LocusIcons.Add, stringResource(R.string.chat_composer_more), enabled = controls && (!state.working || voice), onClick = onMore)
             }
@@ -247,7 +257,8 @@ private fun OptionPill(option: AcpConfigOption, icon: ImageVector, enabled: Bool
 /**
  * The agent's `/` commands matching what's typed ([query], null when the box isn't a `/` word), in the `/` list's
  * look, a pick putting `/name ` in the box; then Locus's `/context` ([onContext], null where the agent has its own)
- * and `/usage` ([usage], under the word the agent leaves free), which act at once; then the other agents ([switch]: `/acp`, their words) under "Switch to".
+ * and `/usage` ([usage], under the word the agent leaves free), which act at once; then the user's saved [prompts] under
+ * their own heading, a pick filling the box without sending; then the other agents ([switch]: `/acp`, their words) under "Switch to".
  */
 @Composable
 private fun AgentCommands(
@@ -256,13 +267,16 @@ private fun AgentCommands(
     switch: Pair<dev.locus.feature.chat.AgentSlashMatch, dev.locus.feature.chat.ComposerAgentSlash>?,
     onContext: (() -> Unit)?,
     usage: UsageCommand?,
+    prompts: ComposerPrompts?,
     onPick: (AcpCommand) -> Unit,
 ) {
     val matches = remember(commands, query) { query?.let { agentCommandMatches(commands, it) }.orEmpty() }
     val context = onContext?.takeIf { query != null && CONTEXT_SHEET.startsWith(query.lowercase()) }
     // Listed for either word, so `/usage` still finds the page (as `/limits`) under an agent's own `/usage`.
     val limits = usage?.takeIf { query != null && freeUsageWords(emptyList()).any { w -> w.startsWith(query.lowercase()) } }
-    if (matches.isEmpty() && switch == null && listOfNotNull(context, limits).isEmpty()) return
+    val saved = remember(prompts?.list, commands, query) { query?.let { q -> slashPrompts(prompts?.list.orEmpty(), q, commands.map { it.word.lowercase(Locale.ROOT) }.toSet()) }.orEmpty() }
+    val none = prompts?.takeIf { it.list.isEmpty() && query?.isEmpty() == true }
+    if (matches.isEmpty() && saved.isEmpty() && listOfNotNull(switch, context, limits, none).isEmpty()) return
     ComposerSuggestionList(AGENT_SLASH_TAG) {
         matches.forEach { c ->
             ListRow(
@@ -275,8 +289,14 @@ private fun AgentCommands(
         }
         if (context != null) LocusCommandRow(CONTEXT_SHEET, SlashCommand.CONTEXT, stringResource(R.string.chat_command_context_external), context)
         if (limits != null) LocusCommandRow(limits.words.first(), SlashCommand.USAGE, stringResource(SlashCommand.USAGE.description()), limits.open)
+        if (saved.isNotEmpty()) {
+            SectionLabel(stringResource(R.string.chat_composer_slash_none_title))
+            // The box holds only the `/` search, which the prompt replaces.
+            SavedPromptRows(saved) { p -> prompts?.pick(p, SLASH + query.orEmpty(), true) }
+        }
+        if (none != null) NoSavedPromptsRow { none.open("") }
         if (switch != null) {
-            dev.locus.core.designsystem.SectionLabel(stringResource(R.string.agents_switch_to))
+            SectionLabel(stringResource(R.string.agents_switch_to))
             dev.locus.feature.chat.AgentSlashRows(switch.first, switch.second)
         }
     }

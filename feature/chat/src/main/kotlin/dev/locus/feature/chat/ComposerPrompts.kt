@@ -4,18 +4,27 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.agent.prompt.PromptField
+import dev.locus.core.agent.prompt.PromptSearch
 import dev.locus.core.agent.prompt.PromptTemplate
 import dev.locus.core.agent.prompt.PromptValues
 import dev.locus.core.agent.prompt.PromptVariable
+import dev.locus.core.agent.prompt.SlashQuery
 import dev.locus.core.data.repository.PromptRepository
+import dev.locus.core.designsystem.IconTile
+import dev.locus.core.designsystem.ListRow
+import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
 import dev.locus.core.model.SavedPrompt
@@ -25,6 +34,7 @@ import dev.locus.core.ui.PromptEditorSheet
 import dev.locus.core.ui.PromptFormSheet
 import dev.locus.core.ui.PromptPickerSheet
 import dev.locus.core.ui.StarterPromptsSheet
+import dev.locus.core.ui.promptPreview
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +44,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Date
+import java.util.Locale
 import javax.inject.Inject
 
 /**
@@ -49,9 +60,28 @@ interface PromptDevice {
     fun time(): String
 }
 
-/** Text for the composer from a picked prompt; [serial] makes each one land once. */
+/**
+ * Text for the composer from a picked prompt; [serial] makes each one land once. [text] was made with [box] in the
+ * composer; [expanded] is the prompt alone, and [kept] says that [text] ends with [box].
+ */
 @Immutable
-data class PromptInsertion(val text: String, val serial: Long)
+data class PromptInsertion(
+    val text: String,
+    val serial: Long,
+    private val box: String = "",
+    private val expanded: String = text,
+    private val kept: Boolean = false,
+) {
+    /**
+     * What the box holds once the prompt lands and it held [current]: [text], and after it what came into the box while
+     * a prompt sheet was open (dictated words, a message handed back), which [text] doesn't know. A `/` search goes.
+     */
+    fun over(current: String): String {
+        if (current == box || SlashQuery.of(current) != null) return text
+        val stays = (if (kept) current else current.removePrefix(box)).trim()
+        return if (stays.isEmpty()) expanded else "$expanded\n\n$stays"
+    }
+}
 
 /** What a pick was made from: the composer's text then, and the values already read. */
 data class PromptPickContext(
@@ -88,7 +118,7 @@ sealed interface PromptSheet {
 }
 
 /**
- * Saved prompts in the composer, in a chat and on home (docs/design/saved-prompts.md): the `/` list,
+ * Saved prompts in the composer, in a chat (a coding agent's too) and on home (docs/design/saved-prompts.md): the `/` list,
  * the picker, the form for a prompt's blanks, and the text it leaves in the box. It never sends:
  * the user reads the text and taps Send. The message is an ordinary user message, so the system
  * prompt and the tool list are untouched.
@@ -151,7 +181,8 @@ class ComposerPromptsViewModel @Inject constructor(private val repository: Promp
                 fields = values - PROMPT_CLIPBOARD_KEY - PROMPT_SELECTION_KEY,
             ),
         )
-        _insertion.value = PromptInsertion(composerTextAfter(expanded, context, template.usesSelection), ++serial)
+        val text = composerTextAfter(expanded, context, template.usesSelection)
+        _insertion.value = PromptInsertion(text, ++serial, context.composerText, expanded, kept = text != expanded)
         _sheet.value = null
     }
 
@@ -310,3 +341,59 @@ internal fun rememberComposerPrompts(viewModel: ComposerPromptsViewModel): Compo
         )
     }
 }
+
+/**
+ * A picked prompt's text lands in the box (which holds [text]) once, with the cursor at its end and the keyboard up to
+ * review it.
+ */
+@Composable
+internal fun InsertPrompt(prompts: ComposerPrompts?, text: String, onTextChange: (String) -> Unit, focus: FocusRequester) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val insertion = prompts?.insertion
+    LaunchedEffect(insertion?.serial) {
+        if (insertion != null) {
+            onTextChange(insertion.over(text))
+            prompts.consumed(insertion.serial)
+            runCatching { focus.requestFocus() }
+            keyboard?.show()
+        }
+    }
+}
+
+/** Most saved prompts the `/` list shows; typing more letters narrows it, and + → Insert a prompt lists them all. */
+private const val SLASH_ROWS = 4
+
+/** What a command's word writes as `-`. Not [AgentShortcuts.slug]: it drops other scripts, so "Review ملاحظات" would be `review`. */
+private val NAME_GAPS = Regex("[\\s_]+")
+
+/**
+ * The saved prompts the `/` list shows for [query], best first. One named like a word in [taken] (a coding agent's own
+ * commands, lower case), as typed or with `-` for its spaces, isn't listed: that word is the agent's. It's still in + → Insert a prompt.
+ */
+internal fun slashPrompts(prompts: List<SavedPrompt>, query: String, taken: Set<String> = emptySet()): List<SavedPrompt> {
+    val free = if (taken.isEmpty()) prompts else prompts.filter { p -> p.name.trim().lowercase(Locale.ROOT).let { it !in taken && NAME_GAPS.replace(it, "-") !in taken } }
+    return PromptSearch.filter(free, query).take(SLASH_ROWS)
+}
+
+/** Saved prompts in a `/` list, each with its name and first line. */
+@Composable
+internal fun SavedPromptRows(prompts: List<SavedPrompt>, onPick: (SavedPrompt) -> Unit) {
+    prompts.forEach { p ->
+        ListRow(
+            title = p.name,
+            subtitle = promptPreview(p.text),
+            onClick = { onPick(p) },
+            leading = { IconTile(LocusIcons.Prompt) },
+        )
+    }
+}
+
+/** A bare `/` with no prompts saved: opens the picker, where one can be made. */
+@Composable
+internal fun NoSavedPromptsRow(onOpenPicker: () -> Unit) = ListRow(
+    title = stringResource(R.string.chat_composer_slash_none_title),
+    subtitle = stringResource(R.string.chat_composer_slash_none_body),
+    subtitleMaxLines = 2,
+    onClick = onOpenPicker,
+    leading = { IconTile(LocusIcons.Prompt) },
+)
