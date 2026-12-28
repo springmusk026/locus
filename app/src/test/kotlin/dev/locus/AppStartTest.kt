@@ -10,11 +10,17 @@ import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import dagger.hilt.internal.GeneratedComponentManager
+import dev.locus.core.data.di.ApplicationScope
+import dev.locus.core.data.lock.AppLock
+import dev.locus.core.datastore.DiagnosticsLog
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -49,6 +55,10 @@ class AppStartTest {
 
     @Inject lateinit var prompt: dagger.Lazy<PromptStarts>
     @Inject lateinit var later: dagger.Lazy<LaterStarts>
+
+    @Inject lateinit var appLock: dagger.Lazy<AppLock>
+    @Inject lateinit var theme: dagger.Lazy<StartTheme>
+    @Inject @ApplicationScope lateinit var scope: CoroutineScope
 
     private val app get() = ApplicationProvider.getApplicationContext<Application>()
 
@@ -99,8 +109,43 @@ class AppStartTest {
 
         assertFalse(behind.isAlive, "Something waits for the main thread: " + behind.stackTrace.joinToString("\n"))
         assertNull(failure)
+        // A step that fails is only recorded, so the ones after it still start: here none may.
+        val errors = DiagnosticsLog.forApp(app).entries().filter { it.kind == DiagnosticsLog.Kind.ERROR }
+        assertEquals(emptyList(), errors.map { it.title + "\n" + it.text.take(2_000) })
         val built = built()
         for (name in STARTED) assertTrue(name in built, "$name didn't start; built: $built")
+    }
+
+    /** [PromptStarts] and [LaterStarts] as Hilt makes them, telling [asked] each thing they start, by class name. */
+    private inline fun <reified T : Any> recording(asked: MutableList<String>): T {
+        val fields = checkNotNull(if (T::class == PromptStarts::class) prompt.get() else later.get())
+        val constructor = T::class.java.declaredConstructors.single()
+        val values = T::class.java.declaredFields.filter { !it.isSynthetic && !java.lang.reflect.Modifier.isStatic(it.modifiers) }.map { field ->
+            val value = field.apply { isAccessible = true }.get(fields)
+            if (value !is dagger.Lazy<*>) value else dagger.Lazy { value.get().also { asked += it!!.javaClass.simpleName } }
+        }
+        return constructor.newInstance(*values.toTypedArray()) as T
+    }
+
+    @Test
+    fun `what notifies and answers starts in its order, and what can wait only after the first frame`() {
+        startedFor(ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND)
+        val asked = Collections.synchronizedList(mutableListOf<String>())
+        val waiting = Collections.synchronizedList(mutableListOf<String>())
+        val frame = FirstFrame()
+        val starting = AppStart(scope, appLock.get(), theme.get(), frame, recording(asked), recording(waiting))
+        starting.start(app, rescheduleTasks = false)
+        runBlocking {
+            withTimeout(30_000) { while ("Reminders" !in asked) delay(5) }
+            delay(100)
+            assertEquals(emptyList(), waiting.toList(), "started before the first frame")
+            frame.drawn()
+            // Well before the wait's own limit would let it go.
+            withTimeout(FirstFrame.LIMIT_MS / 2) { while ("ChatShortcuts" !in waiting) delay(5) }
+            withTimeout(30_000) { while ("AgentHome" !in waiting) delay(5) }
+        }
+        assertEquals("ShareCopies", asked.first())
+        assertTrue(asked.indexOf("TelegramRemoteHub") in 0 until asked.indexOf("AttentionNotifier"), "$asked")
     }
 
     private fun startedFor(importance: Int) = shadowOf(app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).setProcesses(

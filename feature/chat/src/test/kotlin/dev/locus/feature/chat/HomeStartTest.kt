@@ -69,9 +69,13 @@ class HomeStartTest {
     /** The database, counting how often the library is read: each read looks up the chat its one note was saved in. */
     private class CountingDaos(val db: FakeDatabase) : LocusDaos by db {
         var libraryReads = 0
+        var fails = false
         override val conversationDao: ConversationDao = object : ConversationDao by db.conversationDao {
             override suspend fun get(id: String): ConversationEntity? {
-                if (id == NOTE_CHAT) libraryReads++
+                if (id == NOTE_CHAT) {
+                    libraryReads++
+                    if (fails) throw java.io.IOException("the disk said no")
+                }
                 return db.conversationDao.get(id)
             }
         }
@@ -95,6 +99,26 @@ class HomeStartTest {
             checklist = SetupChecklist(settingsRepository, linux, library),
         ),
     )
+
+    @Test
+    fun `a library read that fails doesn't end the counts`() = SlowVault().let { vault ->
+        runTest(vault) {
+            val daos = CountingDaos(FakeDatabase())
+            val g = graph(vault, daos)
+            g.home.saveMemory("units", "Metric units", "Use metric.", by = MemoryAuthor.AGENT, chatId = NOTE_CHAT)
+            daos.fails = true
+            val vm = g.homeModel()
+            backgroundScope.launch { vm.uiState.collect {} }
+            advanceTimeBy(5_000)
+            assertEquals(0, assertIs<ConversationsUiState.Ready>(vm.uiState.value).counts.memories)
+            assertTrue(daos.libraryReads > 0)
+
+            daos.fails = false
+            g.library.refresh()
+            advanceTimeBy(5_000)
+            assertEquals(1, assertIs<ConversationsUiState.Ready>(vm.uiState.value).counts.memories)
+        }
+    }
 
     private suspend fun TestGraph.chatWith(text: String): String {
         val id = conversations.create(ScriptedProvider.config.id).id

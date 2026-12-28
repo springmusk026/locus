@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -127,6 +128,8 @@ fun UnifiedChatRoute(
 ) {
     val kind by viewModel.kind.collectAsStateWithLifecycle()
     val agentTurn by viewModel.agentTurn.collectAsStateWithLifecycle()
+    // A start in this chat isn't there yet while it's looked up: either screen says when it is (docs/design/app-start.md).
+    if (kind == ChatKind.LOADING) ReportDrawnWhen { false }
     when (kind) {
         ChatKind.LOCUS -> ChatRoute(
             conversationId = conversationId,

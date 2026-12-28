@@ -1,5 +1,6 @@
 package dev.locus.feature.chat.agents
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -468,6 +469,8 @@ private fun ChatBody(
     padding: PaddingValues,
     body: BodyParts,
 ) {
+    // As in a Locus chat: a start that opens in this chat shows it with what was said, or that it's gone.
+    ReportDrawnWhen { header != null || found == false }
     when {
         found == false -> ErrorState(
             stringResource(R.string.external_gone_title),

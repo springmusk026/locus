@@ -101,19 +101,19 @@ class PromptStarts @Inject constructor(
     private val reminders: dagger.Lazy<Reminders>,
 ) {
     suspend fun start(rescheduleTasks: Boolean) {
-        // First, the restored database's confirmation and the seals' check. The check is there to find and report a
+        // Copies shared to other apps (cache/exports): those older than an hour are swept now, and all of them go each
+        // time Locus locks (#683). A younger copy stays: another app may be reading it (#713).
+        step(diagnostics) { shareCopies.get().start(appLock, scope) }
+        // The restored database's confirmation and the seals' check. The check is there to find and report a
         // change before the user meets it; what keeps an unsealed or changed setting from being used is that every
         // read checks its seal itself (SealedSettingsStore, AgentHome), whoever reads first.
         step(diagnostics) { LocusStartup.afterInjection(rescheduleTasks, backup, integrity, diagnostics, scope, connectorImages, chatDeleter) }
+        // Approvals by Telegram button and remote mode, when the user turned them on (docs/design/telegram-remote.md).
+        step(diagnostics) { telegramRemote.get().start() }
         // One notification per approval, question, budget pause and coding agent's ask, whatever runs (docs/design/needs-you.md).
         step(diagnostics) { attention.get().start() }
         // "Finished" and "failed" for coding agents' turns, agent installs and downloads that end in the background.
         step(diagnostics) { finished.get().start() }
-        // Approvals by Telegram button and remote mode, when the user turned them on (docs/design/telegram-remote.md).
-        step(diagnostics) { telegramRemote.get().start() }
-        // Copies shared to other apps (cache/exports): those older than an hour are swept now, and all of them go each
-        // time Locus locks (#683). A younger copy stays: another app may be reading it (#713).
-        step(diagnostics) { shareCopies.get().start(appLock, scope) }
         // Chat deletes still in their undo window when the last process died, whatever opens Locus (docs/design/chat-selection.md, "The undo window").
         step(diagnostics) { stagedDeletes.get() }
         // The home-screen widget follows the agent's status and the latest task result.

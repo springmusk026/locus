@@ -57,7 +57,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
@@ -66,6 +65,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.shareIn
@@ -195,12 +195,16 @@ class LibraryRepository @Inject constructor(
 
     /**
      * The library, read again as it changes ([refresh]). Reading it opens the vault and every note, skill, connector and
-     * helper, so all collectors share one read, running only while there is one. A collector never gets anything older
-     * than when it began: beginning asks for a read, and those that begin together get the same one.
+     * helper, so all collectors share one read, running only while there is one. Beginning to collect asks for a read, so
+     * the notes, skills, connectors and helpers are never older than that; those who begin together get the same one. Key
+     * names, Linux's and the servers' state and the projects are as last seen, and another read follows when they change.
+     * Every read is emitted, also one that found the same: [LearningRepository.aboutYou] reads its own part again on each.
      */
-    val library: Flow<Library> = flow {
+    val library: Flow<Library> = readsFromNow().map { it.library.getOrThrow() }
+
+    private fun readsFromNow(): Flow<Read> = flow {
         val from = version.updateAndGet { it + 1 }
-        emitAll(reads.filter { it.version >= from }.map { it.library.getOrThrow() }.distinctUntilChanged())
+        emitAll(reads.filter { it.version >= from })
     }
 
     @Volatile private var last = Library(memory = emptyList(), skills = emptyList(), connectors = emptyList())
@@ -208,9 +212,9 @@ class LibraryRepository @Inject constructor(
     /**
      * [library] for a screen that shows only a little of it (Home's counts, a chat's connectors): what was read last at
      * once (nothing, right after a start), so the screen never waits for the vault (docs/design/app-start.md). A
-     * library that can't be read leaves it at that; Library itself says so.
+     * read that fails is left out, and the next one that works follows; Library itself says so.
      */
-    val libraryAtOnce: Flow<Library> = library.onStart { emit(last) }.catch { emit(last) }
+    val libraryAtOnce: Flow<Library> = readsFromNow().mapNotNull { it.library.getOrNull() }.onStart { emit(last) }.distinctUntilChanged()
 
     private val reads: SharedFlow<Read> by lazy {
         combine(version, secrets.names, mcp.local.health, linux.status, projects.observeAll(), ::Inputs)

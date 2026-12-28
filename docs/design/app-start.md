@@ -37,13 +37,14 @@ is in backups; the id isn't.
 Home shows its chats and the ask bar from the database and the settings alone. An open chat waits for its own messages
 and the settings. Neither waits for the vault, or for the library (notes, skills, connectors, helpers), which needs it:
 
-- `LibraryRepository.library` reads all of it, once for everyone who collects. A screen that shows only a little of it
+- `LibraryRepository.library` reads all of it, once for everyone who collects, and emits every read, so a reader can use
+  it as the sign to read its own part again (About you). A screen that shows only a little of it
   (Home's counts, a chat's connectors, the setup checklist) takes `libraryAtOnce`, which starts with what was read last
   and follows. Only numbers and dots change when it arrives; no row moves.
 - Until a chat knows its connectors, a link to one's address counts as unknown, so the link check asks more, not less.
 - Recent files are read as soon as the chats are there, and stay when Home comes back (`recentFilesOn`).
 
-Startup recovery reads in full only the chats that don't end on a finished reply, and each of those once
+Startup recovery reads in full only the chats that don't end on a finished reply, and each of those only when its end changed
 ([transcript-reads.md](transcript-reads.md)).
 
 ## What starts when
@@ -55,9 +56,8 @@ Startup recovery reads in full only the chats that don't end on a finished reply
 2. **On the main thread** (`onMain`): Lock Locus first ([app-lock.md](app-lock.md)). It has to see the app come to the
    foreground, and the first screen has to know whether it's locked. Then the workspace's lock in the Files app and
    the theme.
-3. **At once, on a background thread, with or without a screen** (`PromptStarts`): the restored database's
-   confirmation, the seals' check, then the notifiers, Telegram, shared copies, staged deletes, the widget and
-   reminders. A process Android starts for a notification's button, a scheduled task or a widget has them as soon as
+3. **At once, on a background thread, with or without a screen** (`PromptStarts`): shared copies, the restored
+   database's confirmation, the seals' check, Telegram, the notifiers, staged deletes, the widget and reminders. A process Android starts for a notification's button, a scheduled task or a widget has them as soon as
    one with a screen.
 4. **After the first screen has drawn** (`LaterStarts`), two seconds at most, or at once in a process started in the
    background: shortcuts, Linux services, the daily schedules, the memory index.
@@ -81,26 +81,30 @@ first start there is none, and Locus waits up to 150 ms for the settings, as bef
 
 The start window itself is Android's and follows the phone's theme, not Locus's.
 [`UiModeManager.setApplicationNightMode`](https://developer.android.com/reference/android/app/UiModeManager#setApplicationNightMode(int))
-(Android 12) would change that, and isn't used: its documentation (read 2026-12-28) says that setting it results in a
+(Android 12) would change that, and isn't used. So a dark Locus on a light phone still goes from a light start window
+to a dark first screen. The reason: its documentation (read 2026-12-28) says that setting it results in a
 configuration change and potentially an activity lifecycle event, and it has no documented value for "follow the phone".
 
 ## The start window
 
 The settings, the lock and the first screen are each read on their own, and the parts that don't depend on each other
-are read together: the activity makes the setup gate's and the last chat's view models as it's created.
+are read together: the activity makes the setup gate's and the last chat's view models as it's created. With Lock Locus on,
+which chat to start in is still decided at the unlock: it may have been deleted since.
 
 Android's start window stays in front until the first screen has something to show, one second at most
 (`FirstScreen`), so the empty steps in between aren't seen. This is Android's own way to
 [keep the splash screen longer](https://developer.android.com/develop/ui/views/launch/splash-screen#suspend-drawing).
-Home says when its chats are there and a chat when its messages are, with `ReportDrawnWhen`; the lock screen and any
+Home says when its chats are there and a chat when its messages are, a coding agent's too, with `ReportDrawnWhen`;
+`UnifiedChatRoute` holds it while the chat is looked up. The lock screen and any
 other screen count as soon as they are composed. The same report is Android's full-draw time
 (`reportFullyDrawn`, "Fully drawn" in the log).
 
 ## Tests
 
 app `AppStartTest` (what the main thread builds, that the rest starts while the main thread is busy, and what waits for the
-first frame), `FirstScreenTest` (the start window's hold and limit, the theme's copy), feature:chat `HomeStartTest`
-(Home and a chat with a vault that doesn't open, one library read for Home), core:data `StartupRecoveryTest`. Only a
+first frame), `FirstScreenTest` (the start window's hold and limit, the theme's copy), `StartInChatTest` (the app itself, started in a Locus chat and in a
+coding agent's), feature:chat `HomeStartTest`
+(Home and a chat with a vault that doesn't open, one library read for Home, a read that fails), core:data `StartupRecoveryTest`. Only a
 phone shows how long a start takes and how the start window hands over.
 
 app `LastChatTest`: each way in, and deleted, locked, temporary and missing chats. Not covered by a test: the real

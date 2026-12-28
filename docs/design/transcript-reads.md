@@ -203,9 +203,10 @@ Schema v24 (#557, #558, #560). Counts from JVM tests; not measured on a phone.
   (open calls, a turn that ended on a tool result or a user message, parked approvals, helpers, queued
   messages) is recovered exactly as before, and if the leaf read fails every chat is read. 50 finished
   chats and 2 cut-off ones: 103 tree rows read before, 3 after (`StartupRecoveryTest`).
-  A chat that stays unfinished (a question nobody answered, a stopped tool) is read in full once, not at every start:
+  A chat that stays unfinished (a question nobody answered, a stopped tool) is read in full when its end changed, not at every start:
   `RecoveredChats` keeps the message it ended on and whether Continue is offered in a small no-backup file, and as
-  long as that is still the chat's end the answer is the same, since history is only added to. Deleting the chat clears it there too. Startup still lists
+  long as that is still the chat's end the answer is the same, since history is only added to. A chat cut off mid-call gets its answer from recovery and so a new end: it is read once more at the start after.
+  Deleting the chat clears it there too. Startup still lists
   the chats and decodes each one's last message; leaving out its parts would need another query. `Application`
   start-up work runs off the main thread ([app-start.md](app-start.md)).
 - **Usage stats** (`MESSAGE_STATS`, the usage widget and Insights, re-run on every message write)
