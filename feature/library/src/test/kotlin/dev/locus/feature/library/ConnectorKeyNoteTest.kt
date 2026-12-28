@@ -46,4 +46,13 @@ class ConnectorKeyNoteTest {
         assertTrue("Signed in." in connectorKeyNote(res, entry(oauth, draft = false, key = KeyState.Ready)).orEmpty())
         assertTrue("confirm" in connectorKeyNote(res, entry(bearer, draft = false, key = KeyState.Unconfirmed)).orEmpty())
     }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "es")
+    fun `the header or parameter a key goes in is named in the app's language`() {
+        val header = connectorKeyNote(res, entry(Connector.Auth("header", name = "X-Api-Key", secret = "issues-token"), draft = false, key = KeyState.Ready)).orEmpty()
+        assertTrue("la cabecera X-Api-Key" in header, header)
+        val parameter = connectorKeyNote(res, entry(Connector.Auth("query", name = "api_key", secret = "issues-token"), draft = false, key = KeyState.Ready)).orEmpty()
+        assertTrue("el parámetro de URL api_key" in parameter, parameter)
+    }
 }

@@ -25,6 +25,8 @@ import dev.locus.core.linux.EngineText
 import dev.locus.core.model.ServiceAddress
 import dev.locus.core.data.mcp.LocalMcpHealth
 import dev.locus.core.agent.home.GitHubSkillFetcher
+import dev.locus.core.agent.home.MemoryHit
+import dev.locus.core.agent.home.MemoryQuery
 import dev.locus.core.agent.home.MemoryRef
 import dev.locus.core.agent.home.NotedSave
 import dev.locus.core.agent.home.UndoOutcome
@@ -56,6 +58,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** Why [name] can't be the header or address parameter a key goes in, in the app's words. */
+fun Connector.KeyNameProblem.text(name: String): EngineText = when (this) {
+    Connector.KeyNameProblem.NOT_A_HEADER -> EngineText.Res(R.string.data_key_not_a_header)
+    Connector.KeyNameProblem.NOT_A_PARAMETER -> EngineText.Res(R.string.data_key_not_a_parameter)
+    Connector.KeyNameProblem.RESERVED_HEADER -> EngineText.Res(R.string.data_key_reserved_header, name)
+}
 
 /** What an imported skill's name clashes with, if anything. */
 enum class SkillClash { None, Draft, Active }
@@ -119,6 +128,11 @@ data class Library(
     /** For each draft that would replace an active skill of the same name: how its manifest changes. */
     val skillUpdates: Map<String, SkillManifestDiff> = emptyMap(),
 )
+
+/** The notes a search in Library → Memory found: general memory's, then each project's that has any, best match first in each. */
+data class MemoryMatches(val general: List<AgentHome.MemoryTopic>, val projects: List<ProjectMemory>) {
+    val count: Int get() = general.size + projects.sumOf { it.topics.size }
+}
 
 /** What the agent has learned and built, for the Library screen. Drafts are approved here. */
 @Singleton
@@ -191,6 +205,21 @@ class LibraryRepository @Inject constructor(
     /** The agent writes memory and drafts from its own tools; call after a run to pick those up. */
     fun refresh() {
         version.value++
+    }
+
+    /**
+     * The notes of [library] that match [query], by the ranked search `memory_search` uses (docs/design/memory-search.md).
+     * Null when [query] has nothing to search for yet: blank, only punctuation, or one Latin letter.
+     */
+    suspend fun searchMemory(query: String, library: Library): MemoryMatches? = withContext(ioDispatcher) {
+        fun List<AgentHome.MemoryTopic>.matching(hits: List<MemoryHit>) = hits.mapNotNull { hit -> firstOrNull { it.name == hit.topic } }
+        if (MemoryQuery.parse(query).isEmpty) return@withContext null
+        MemoryMatches(
+            general = library.memory.matching(home.searchMemory(query, MAX_MATCHES)),
+            projects = library.projectMemory
+                .map { it.copy(topics = it.topics.matching(home.projectMemory(it.projectId).searchMemory(query, MAX_MATCHES))) }
+                .filter { it.topics.isNotEmpty() },
+        )
     }
 
     /** Saves a topic the user edited: in general memory, or in project [projectId]'s own memory. */
@@ -331,9 +360,18 @@ class LibraryRepository @Inject constructor(
     /**
      * A server the user adds themselves is trusted and active right away. Without a token, Locus
      * asks the server whether it needs OAuth and, if so, starts the browser sign-in ([consent] first, when it's on another site).
+     * [sentAs] is how the token goes: bearer, or a header or address parameter with a name; its secret's name is set here.
      */
-    suspend fun addMcpServer(name: String, url: String, token: String?, consent: SignInConsent = SignInConsent.None) {
+    suspend fun addMcpServer(
+        name: String,
+        url: String,
+        token: String?,
+        consent: SignInConsent = SignInConsent.None,
+        sentAs: Connector.Auth = Connector.Auth("bearer"),
+    ) {
         refuseUserInfo(url)
+        // Before the key is saved: a connector that can't be added leaves nothing in the vault.
+        Connector.keyNameProblem(sentAs)?.let { refuse(it.text(sentAs.name), "$it: ${sentAs.name}") }
         val id = TitleIds.from(name, "server", maxLength = 48)
         // Only the host: an address's user info, path or query can hold a key, and the model reads this.
         val description = ConnectorDescriptions.remote(url.trim())
@@ -342,7 +380,7 @@ class LibraryRepository @Inject constructor(
             saveRemoteMcp(id, name, description, url, Connector.Auth("oauth", secret = "$id-oauth"), null, consent)
             return
         }
-        val auth = if (token.isNullOrBlank()) Connector.Auth() else Connector.Auth("bearer", secret = "$id-token")
+        val auth = if (token.isNullOrBlank()) Connector.Auth() else sentAs.copy(secret = "$id-token")
         saveRemoteMcp(id, name, description, url, auth, token)
     }
 
@@ -669,6 +707,9 @@ class LibraryRepository @Inject constructor(
 
     /** The descriptions Locus writes for connectors the user adds; saved in English (the model reads them), worded by Library. */
     companion object {
+        /** The most notes a search shows from one memory; the index ranks no more. */
+        private const val MAX_MATCHES = 50
+
         /** A remote MCP server's, followed by its host. */
         const val REMOTE_DESCRIPTION = ConnectorDescriptions.REMOTE
 

@@ -18,7 +18,6 @@ import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
 import io.ktor.client.request.header
-import io.ktor.client.request.parameter
 import io.modelcontextprotocol.kotlin.sdk.client.Client
 import io.modelcontextprotocol.kotlin.sdk.client.StreamableHttpClientTransport
 import io.modelcontextprotocol.kotlin.sdk.client.StreamableHttpError
@@ -74,6 +73,9 @@ class McpClients @Inject constructor(
     /** Each connector's last tool list as the server sent it, so approvals don't ask the server again on every call. */
     private val toolLists = ConcurrentHashMap<String, McpToolList>()
 
+    /** The keys and tokens each remote server was connected with since Locus started, in every form ([ConnectorKeys.wireForms]). */
+    private val sentKeys = ConcurrentHashMap<String, Set<String>>()
+
     private val _partLists = MutableStateFlow<Map<String, McpListing.Partial>>(emptyMap())
 
     /**
@@ -91,11 +93,17 @@ class McpClients @Inject constructor(
      */
     val health: StateFlow<RemoteMcpHealth> = _health
 
+    /** The secret values [id] was started or connected with: what its replies, files and errors are held to. */
+    fun secretsOf(id: String): Set<String> = local.secretsOf(id) + sentKeys[id].orEmpty()
+
+    /** [text] about or from [id] without the running local servers' secrets, or the key [id] itself was sent. */
+    fun scrub(id: String, text: String): String = McpSecrets(sentKeys[id].orEmpty(), emptySet()).scrub(local.scrub(text))
+
     private fun noteHealth(id: String, failure: Throwable?) {
         if (failure is kotlinx.coroutines.CancellationException) return
         _health.update { h ->
             if (failure == null) h.copy(working = h.working + id, failing = h.failing - id)
-            else h.copy(working = h.working - id, failing = h.failing + (id to (failure.message ?: "Couldn't connect.")))
+            else h.copy(working = h.working - id, failing = h.failing + (id to (failure.message?.let { scrub(id, it) } ?: "Couldn't connect.")))
         }
     }
 
@@ -187,7 +195,7 @@ class McpClients @Inject constructor(
         }
 
     private fun couldNotConnect(connector: Connector, e: Throwable) =
-        ToolException("Could not connect to ${connector.host}: " + McpErrors.server(e.message.orEmpty(), connector.id))
+        ToolException("Could not connect to ${connector.host}: " + McpErrors.server(scrub(connector.id, e.message.orEmpty()), connector.id))
 
     /**
      * Whether the server refused the request with HTTP 401, as the transport reports it. Never judged from
@@ -224,11 +232,14 @@ class McpClients @Inject constructor(
             // Only to the address the key was saved for.
             else -> ConnectorKeys.resolve(connector, secrets, origins)
         }
+        if (secret != null) sentKeys.merge(connector.id, ConnectorKeys.wireForms(connector.auth, secret)) { before, now -> before + now }
+        val keyHeader = when {
+            secret == null -> null
+            connector.auth.type == "query" -> KeyInAddress.header(connector.auth.name, secret)
+            else -> ConnectorKeys.header(connector.auth, secret)
+        }
         val transport = StreamableHttpClientTransport(http, connector.baseUrl) {
-            if (secret != null) {
-                ConnectorKeys.header(connector.auth, secret)?.let { (name, value) -> header(name, value) }
-                if (connector.auth.type == "query") parameter(connector.auth.name, secret)
-            }
+            keyHeader?.let { (name, value) -> header(name, value) }
         }
         val client = Client(Implementation(name = "locus", version = "0.1.0"))
         client.connect(transport)
@@ -256,7 +267,7 @@ class McpClients @Inject constructor(
         val progress = McpToolPages.Progress()
         val list = runCatching { use(id, idempotent = true) { c -> McpToolPages.read(progress) { cursor -> c.listTools(McpToolPages.request(cursor)) } } }
             .map { McpToolList(progress.pages, it) }
-            .recoverCatching { e -> McpToolPages.afterFailure(e, progress, earlier, local::scrub) ?: throw e }
+            .recoverCatching { e -> McpToolPages.afterFailure(e, progress, earlier) { scrub(id, it) } ?: throw e }
             .also { noteHealth(id, it.exceptionOrNull()) }
             .getOrThrow()
         toolLists[id] = list
@@ -278,7 +289,7 @@ class McpClients @Inject constructor(
         val list = toolLists[id] ?: runCatching { listing(id, refresh = false) }.getOrElse { e ->
             if (e is kotlinx.coroutines.CancellationException || e !is Exception) throw e
             return "Locus couldn't read “$id”'s tool list, so it can't check “$tool” against what the user approved. " +
-                McpErrors.forModel(e, id, local::scrub).message.orEmpty()
+                McpErrors.forModel(e, id) { scrub(id, it) }.message.orEmpty()
         }
         val unread = list.outcome is McpListing.Partial && list.tools.none { it.name == tool }
         return if (unread) {
@@ -361,7 +372,7 @@ private class McpListTools(private val clients: McpClients) : Tool {
 
     /** The server's tools; a failure the server caused is marked as its words ([McpErrors]). */
     private suspend fun listed(id: String): List<McpTool> = runCatching { clients.tools(id, refresh = true) }.getOrElse { e ->
-        throw if (e is kotlinx.coroutines.CancellationException || e !is Exception) e else McpErrors.forModel(e, id, clients.local::scrub)
+        throw if (e is kotlinx.coroutines.CancellationException || e !is Exception) e else McpErrors.forModel(e, id) { clients.scrub(id, it) }
     }
 
     override suspend fun execute(args: JsonObject): ToolResult {
@@ -550,10 +561,10 @@ private class McpCall(private val clients: McpClients) : Tool {
         } catch (e: Exception) {
             // A server's error (a JSON-RPC error message, its stderr) goes to the model too: scrubbed the same
             // way, and marked like its results, since the server wrote it (#543).
-            throw McpErrors.forModel(e, args.str("connector").orEmpty(), clients.local::scrub)
+            throw McpErrors.forModel(e, id) { clients.scrub(id, it) }
         }
-        // A local server's secrets never reach a saved file, a link, a name or the model, even if it exited after replying.
-        val secrets = McpSecrets(clients.local.secretsOf(args.str("connector").orEmpty()), clients.local.secretsOf(null))
+        // A local server's secrets, and the key a remote one was sent, never reach a saved file, a link, a name or the model, even if it exited after replying.
+        val secrets = McpSecrets(clients.secretsOf(id), clients.local.secretsOf(null))
         // Pictures are checked and kept, files saved to the workspace and links shown, never fetched (McpPictures,
         // McpFiles). Text alone reads as before.
         val reply = try {
@@ -563,7 +574,7 @@ private class McpCall(private val clients: McpClients) : Tool {
         }
         val text = reply.text
             .ifBlank { result.structuredContent?.toString().orEmpty() }
-            // A local server's secrets never reach the model, even if a server returns them.
+            // Neither reaches the model, even if a server returns them.
             .let(clients.local::scrub).let(secrets::scrub)
         // What an MCP server returns is written by the service and the people using it (issues, pages,
         // messages), so it's marked like web pages (see UntrustedContent).

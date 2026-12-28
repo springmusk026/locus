@@ -27,7 +27,12 @@ internal fun connectorKeyNote(resources: Resources, entry: ConnectorEntry): Stri
         }
     }
     // The header or query parameter it goes in is named as the connector spells it.
-    val how = if (c.auth.type == "bearer") resources.getString(R.string.library_connectors_key_bearer) else "${c.auth.type} ${c.auth.name}"
+    val how = when (c.auth.type) {
+        "header" -> resources.getString(dev.locus.core.ui.R.string.ui_catalog_mcp_sent_header, c.auth.name)
+        "query" -> resources.getString(dev.locus.core.ui.R.string.ui_catalog_mcp_sent_query, c.auth.name)
+        "basic" -> resources.getString(dev.locus.core.ui.R.string.ui_catalog_service_sent_basic)
+        else -> resources.getString(R.string.library_connectors_key_bearer)
+    }
     val shared = entry.sharedWith.takeIf { it.isNotEmpty() }?.let { resources.getString(R.string.library_connectors_key_shared, it.joinToString()) }
     val state = when (key) {
         KeyState.Missing -> listOf(resources.getString(R.string.library_connectors_key_missing))

@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
@@ -118,6 +119,9 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
         .flatMapLatest { n -> repository.library.asUiStates(reloading = n > 0) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUiState.Loading)
 
+    /** The search in Memory. */
+    internal val memorySearch = MemorySearch(repository::searchMemory, uiState.mapNotNull { (it as? LibraryUiState.Ready)?.library }, viewModelScope)
+
     init {
         repository.refresh()
     }
@@ -187,7 +191,9 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
     fun setSecret(connectorId: String, name: String, value: String) = act(UiText.Res(R.string.library_error_save_key)) { repository.setConnectorSecret(name, value, connectorId) }
     /** The user confirmed where an older saved key goes (it was saved before Locus recorded that). */
     fun confirmKey(id: String) = act(UiText.Res(R.string.library_error_confirm_key)) { repository.confirmConnectorKey(id) }
-    fun addMcpServer(name: String, url: String, token: String?) = signingIn(name) { repository.addMcpServer(name, url, token, consent) }
+    /** [sentAs]: how [token] goes to the server, a bearer token or a named header or address parameter. */
+    fun addMcpServer(name: String, url: String, token: String?, sentAs: Connector.Auth = Connector.Auth("bearer")) =
+        signingIn(name) { repository.addMcpServer(name, url, token, consent, sentAs) }
     /** Adds a server from the catalogue; signing in, when it needs to, shows in the same banner. */
     /** [useSavedKey]: copy the built-in integration's saved key (inside the vault; it never comes here). */
     fun addMcpTemplate(template: McpTemplate, url: String, key: String?, env: List<Pair<String, String>>, useSavedKey: Boolean = false) {

@@ -8,6 +8,8 @@ import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Response
 import java.io.IOException
+import java.net.URLDecoder
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
@@ -60,6 +62,29 @@ internal class SameOriginRedirects(private val maxHops: Int = MAX_HOPS) : Interc
 }
 
 /**
+ * Adds a key sent as an address parameter while the request goes out, on every hop [SameOriginRedirects] follows and in
+ * place of a parameter of the same name, as `connector_call` does. The request says which with [header], which is taken
+ * out here: it never leaves the phone.
+ */
+internal class KeyInAddress : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val sent = request.header(HEADER) ?: return chain.proceed(request)
+        val url = request.url.newBuilder()
+            .setQueryParameter(sent.substringBefore('='), URLDecoder.decode(sent.substringAfter('='), "UTF-8"))
+            .build()
+        return chain.proceed(request.newBuilder().url(url).removeHeader(HEADER).build())
+    }
+
+    companion object {
+        private const val HEADER = "Locus-Key-Parameter"
+
+        /** The header that asks for the parameter [name] with [value]; encoded, as a header takes only plain characters. */
+        fun header(name: String, value: String): Pair<String, String> = HEADER to "$name=${URLEncoder.encode(value, "UTF-8")}"
+    }
+}
+
+/**
  * The Ktor client remote MCP connections use (the transport needs Ktor's SSE plugin), over [okHttp]:
  * newBuilder() shares its connection pool and dispatcher. Redirects are off in both layers and followed
  * only within the origin ([SameOriginRedirects]). Each reply is capped ([ReplyCap]: 24 MB, or 24 MB per event of
@@ -77,6 +102,8 @@ internal fun mcpHttpClient(okHttp: OkHttpClient, maxReply: Long = McpReplyCaps.M
             // First, so it wraps the reply that comes back after any redirect was followed.
             .addInterceptor(ReplyCap(maxReply))
             .addInterceptor(SameOriginRedirects())
+            // Last, so each hop within the origin gets the key.
+            .addInterceptor(KeyInAddress())
             .readTimeout(STREAM_READ_TIMEOUT_MINUTES, TimeUnit.MINUTES)
             .build()
     }

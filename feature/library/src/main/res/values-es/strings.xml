@@ -41,6 +41,17 @@
     <string name="library_memory_empty_body">A medida que trabajan juntos, Locus guarda aquí tus preferencias, los datos que compartes y lo aprendido en las tareas. Los chats de un proyecto se guardan en la memoria de ese proyecto. Puedes editar o eliminar cualquier cosa.</string>
     <string name="library_memory_intro">Lo que Locus ha aprendido sobre ti y tu trabajo. Lee el índice al inicio de cada chat.</string>
     <string name="library_memory_general_label">General</string>
+    <string name="library_memory_search">Buscar en las notas</string>
+    <string name="library_memory_search_none_title">Ninguna nota coincide</string>
+    <string name="library_memory_search_none_body">No hay nada en tus notas que coincida con “%1$s”. Prueba con otra palabra o con parte de ella.</string>
+    <string name="library_memory_search_clear">Borrar búsqueda</string>
+    <string name="library_memory_search_failed_title">No se pudo buscar en tus notas</string>
+    <string name="library_memory_search_failed_body">Locus no pudo leerlas. Tus notas no han cambiado.</string>
+    <plurals name="library_memory_search_count">
+        <item quantity="one">%1$d nota encontrada</item>
+        <item quantity="many">%1$d notas encontradas</item>
+        <item quantity="other">%1$d notas encontradas</item>
+    </plurals>
     <string name="library_memory_general_empty">Aún no hay nada en la memoria general. Aquí van las notas de los chats fuera de proyectos.</string>
     <string name="library_memory_notes_label">Notas</string>
     <string name="library_about_title">Sobre ti</string>
@@ -132,6 +143,16 @@
     <string name="library_connectors_custom_url">URL del servidor</string>
     <string name="library_connectors_custom_token">Token de portador (opcional)</string>
     <string name="library_connectors_custom_token_hint">Déjalo vacío para iniciar sesión con tu cuenta si el servidor lo pide.</string>
+    <string name="library_connectors_custom_sent">Cómo se envía la clave</string>
+    <string name="library_connectors_custom_sent_bearer">Token de portador</string>
+    <string name="library_connectors_custom_sent_header">Cabecera</string>
+    <string name="library_connectors_custom_sent_address">Dirección</string>
+    <string name="library_connectors_custom_header">Nombre de la cabecera</string>
+    <string name="library_connectors_custom_header_hint">Lo indica la documentación del servidor, por ejemplo X-Api-Key.</string>
+    <string name="library_connectors_custom_parameter">Nombre del parámetro</string>
+    <string name="library_connectors_custom_parameter_hint">Lo indica la documentación del servidor, por ejemplo api_key.</string>
+    <string name="library_connectors_custom_key">Clave</string>
+    <string name="library_connectors_custom_address_warning">Una clave en la dirección puede acabar en los registros del servidor y de cualquier intermediario. Usa una cabecera si el servidor la acepta.</string>
     <string name="library_connectors_key_title">Clave de %1$s</string>
     <string name="library_connectors_key_subtitle_local">Se guarda cifrada en este teléfono y se entrega al proceso del servidor cuando arranca. La IA nunca la ve.</string>
     <string name="library_connectors_key_subtitle_remote">Se guarda cifrada en este teléfono y se agrega a las solicitudes a %1$s. La IA nunca la ve.</string>

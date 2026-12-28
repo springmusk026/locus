@@ -50,6 +50,20 @@
     <string name="library_memory_empty_body">أثناء عملكما معًا، يحفظ Locus هنا تفضيلاتك والمعلومات التي تشاركها والدروس المستفادة من المهام. تُحفظ محادثات المشروع في ذاكرة ذلك المشروع. يمكنك تعديل أي شيء أو حذفه.</string>
     <string name="library_memory_intro">ما تعلّمه Locus عنك وعن عملك. يقرأ الفهرس في بداية كل محادثة.</string>
     <string name="library_memory_general_label">عام</string>
+    <string name="library_memory_search">البحث في الملاحظات</string>
+    <string name="library_memory_search_none_title">لا توجد ملاحظات مطابقة</string>
+    <string name="library_memory_search_none_body">لا يوجد في ملاحظاتك ما يطابق «%1$s». جرّب كلمة أخرى أو جزءًا منها.</string>
+    <string name="library_memory_search_clear">مسح البحث</string>
+    <string name="library_memory_search_failed_title">تعذّر البحث في ملاحظاتك</string>
+    <string name="library_memory_search_failed_body">لم يتمكن Locus من قراءتها. لم تتغير ملاحظاتك.</string>
+    <plurals name="library_memory_search_count">
+        <item quantity="zero">لم يُعثر على ملاحظات (%1$d)</item>
+        <item quantity="one">عُثر على ملاحظة واحدة</item>
+        <item quantity="two">عُثر على ملاحظتين (%1$d)</item>
+        <item quantity="few">عُثر على %1$d ملاحظات</item>
+        <item quantity="many">عُثر على %1$d ملاحظة</item>
+        <item quantity="other">عُثر على %1$d ملاحظة</item>
+    </plurals>
     <string name="library_memory_general_empty">لا يوجد شيء في الذاكرة العامة بعد. تُحفظ هنا ملاحظات المحادثات خارج المشاريع.</string>
     <string name="library_memory_notes_label">الملاحظات</string>
     <string name="library_about_title">نبذة عنك</string>
@@ -144,6 +158,16 @@
     <string name="library_connectors_custom_url">عنوان URL للخادم</string>
     <string name="library_connectors_custom_token">رمز bearer (اختياري)</string>
     <string name="library_connectors_custom_token_hint">اتركه فارغًا لتسجيل الدخول بحسابك إذا طلب الخادم ذلك.</string>
+    <string name="library_connectors_custom_sent">طريقة إرسال المفتاح</string>
+    <string name="library_connectors_custom_sent_bearer">رمز bearer</string>
+    <string name="library_connectors_custom_sent_header">ترويسة</string>
+    <string name="library_connectors_custom_sent_address">العنوان</string>
+    <string name="library_connectors_custom_header">اسم الترويسة</string>
+    <string name="library_connectors_custom_header_hint">تجده في وثائق الخادم، مثل X-Api-Key.</string>
+    <string name="library_connectors_custom_parameter">اسم المعلمة</string>
+    <string name="library_connectors_custom_parameter_hint">تجده في وثائق الخادم، مثل api_key.</string>
+    <string name="library_connectors_custom_key">المفتاح</string>
+    <string name="library_connectors_custom_address_warning">قد يبقى المفتاح الموجود في العنوان في سجلات الخادم وأي جهة وسيطة. استخدم ترويسة إذا كان الخادم يقبلها.</string>
     <string name="library_connectors_key_title">مفتاح %1$s</string>
     <string name="library_connectors_key_subtitle_local">يُخزَّن مشفّرًا على هذا الهاتف ويُعطى لعملية الخادم عند بدئها. لا يراه الذكاء الاصطناعي أبدًا.</string>
     <string name="library_connectors_key_subtitle_remote">يُخزَّن مشفّرًا على هذا الهاتف ويُضاف إلى الطلبات المرسلة إلى %1$s. لا يراه الذكاء الاصطناعي أبدًا.</string>
