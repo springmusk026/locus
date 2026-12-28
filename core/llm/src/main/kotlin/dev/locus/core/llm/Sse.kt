@@ -125,18 +125,13 @@ internal fun StringBuilder.appendCapped(s: String, limit: Int, what: String): St
 internal suspend fun HttpResponse.forEachSseEvent(
     idle: StreamIdle = StreamIdle(),
     limits: StreamLimits = StreamLimits.Default,
-    enough: () -> Boolean = { false },
     onEvent: suspend (SseEvent) -> Unit,
-) = bodyAsChannel().forEachSseEvent(idle, limits, enough, onEvent)
+) = bodyAsChannel().forEachSseEvent(idle, limits, onEvent)
 
-/**
- * [HttpResponse.forEachSseEvent] on the body itself; split out so the idle timeout is testable on virtual time. Past a
- * line's or the stream's limit it fails, unless [enough] says that what came already is the reply: then it ends there.
- */
+/** [HttpResponse.forEachSseEvent] on the body itself; split out so the idle timeout is testable on virtual time. */
 internal suspend fun ByteReadChannel.forEachSseEvent(
     idle: StreamIdle = StreamIdle(),
     limits: StreamLimits = StreamLimits.Default,
-    enough: () -> Boolean = { false },
     onEvent: suspend (SseEvent) -> Unit,
 ) {
     var event: String? = null
@@ -148,14 +143,10 @@ internal suspend fun ByteReadChannel.forEachSseEvent(
         val line = try {
             readLineWithin(limit, idle.clock, limits.lineBytes)
         } catch (_: TooLongLineException) {
-            if (enough()) break
             throw streamTooLarge("a single line", limits.lineBytes.toLong(), "bytes", retryable = false)
         } ?: break
         total += line.length
-        if (total > limits.streamChars) {
-            if (enough()) break
-            throw streamTooLarge("in all", limits.streamChars)
-        }
+        if (total > limits.streamChars) throw streamTooLarge("in all", limits.streamChars)
         when {
             line.isEmpty() -> {
                 if (data.isNotEmpty()) {

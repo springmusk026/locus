@@ -1,6 +1,7 @@
 package dev.locus.core.llm
 
 import dev.locus.core.model.ReplyPictures
+import io.ktor.client.statement.HttpResponse
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -74,7 +75,7 @@ internal class ResponsesPictures {
 
     val any: Boolean get() = seen.isNotEmpty()
 
-    /** The finished response standing in for one over a stream limit ([enough]): the items that came are the reply. Null when it wasn't. */
+    /** Stands in for a finished response over a stream limit: the items that came are the reply. Null when it wasn't. */
     var whole: JsonObject? = null
         private set
 
@@ -88,10 +89,10 @@ internal class ResponsesPictures {
     }
 
     /**
-     * Whether the reply can end at a stream limit: a picture came and every item that started is done. The rest is then
-     * the finished response, which repeats all of it, the pictures' data included.
+     * The stream went over a limit. True when the reply is there all the same: a picture came and every item that started
+     * is done, so what is left is the finished response, which repeats all of it, the pictures' data included.
      */
-    fun enough(): Boolean = (any && open == 0).also { if (it) whole = buildJsonObject { put("status", "completed") } }
+    fun tooLarge(): Boolean = (any && open == 0).also { if (it) whole = buildJsonObject { put("status", "completed") } }
 
     /** The picture in [item] when it's new. */
     fun event(item: JsonObject): ChatEvent.Picture? = ReplyPictureData.responses(item)
@@ -101,4 +102,13 @@ internal class ResponsesPictures {
     /** Those of a finished [response]'s `output` that didn't come before. */
     fun rest(response: JsonObject): List<ChatEvent.Picture> =
         (response["output"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::event) }
+}
+
+/** [forEachSseEvent] for a reply with [pictures]: ends at a stream limit when all of it came ([ResponsesPictures.tooLarge]). */
+internal suspend fun HttpResponse.forEachSseEvent(pictures: ResponsesPictures, onEvent: suspend (SseEvent) -> Unit) {
+    try {
+        forEachSseEvent(onEvent = onEvent)
+    } catch (e: LlmException) {
+        if (e.cause !is StreamTooLargeException || !pictures.tooLarge()) throw e
+    }
 }

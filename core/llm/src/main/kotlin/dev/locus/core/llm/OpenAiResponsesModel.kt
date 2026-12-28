@@ -150,7 +150,7 @@ class OpenAiResponsesModel(
                 var billed: JsonObject? = null
                 val billing = ReplyBilling(config)
                 reportingBill({ responsesBill(billed, incomplete != null)?.let { it.copy(usage = billing.mark(it.usage, billed ?: NO_FIELDS), servedModel = billing.servedModel) } }) {
-                    response.forEachSseEvent(enough = pictures::enough) { sse ->
+                    response.forEachSseEvent(pictures) { sse ->
                         val data = sse.data.trim()
                         if (data.isEmpty() || data == "[DONE]") return@forEachSseEvent
                         val event = sseJson(config.name, data)
