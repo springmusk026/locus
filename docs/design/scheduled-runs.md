@@ -348,7 +348,8 @@ Two ways to start a task from a conversation. Both only fill in the task sheet; 
 A task's Duplicate (its opened row, and TalkBack's Actions) opens a new task's sheet filled in from it, named "X (copy)"
 (#901): prompt, start (schedule, time of day or trigger with its filters), run conditions, notify and run chats to keep.
 Nothing exists until Create, which makes it as any new task: on, with no runs, results or events, and a trigger that
-starts from now. A line atop the sheet says so.
+starts from now. A line atop the sheet says so. The weekday of a weekly task isn't copied: like any new task it first runs
+at the next such time of day, and the sheet's next runs show which day that is.
 
 - An ntfy access token is never copied (`TaskDraft.duplicate` only learns whether there is one): the token field is a
   new task's, and says that the other task's token wasn't copied.

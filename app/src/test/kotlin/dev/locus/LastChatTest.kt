@@ -7,8 +7,11 @@ import android.content.Intent
 import androidx.lifecycle.SavedStateHandle
 import androidx.navigation3.runtime.NavKey
 import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.data.acp.ExternalTranscript
 import dev.locus.core.data.agent.OpenChatLink
 import dev.locus.core.data.lock.AppLock
+import dev.locus.core.data.repository.ConversationRepository
+import dev.locus.core.database.ExternalAgentChatEntity
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.TestGraph
 import kotlinx.coroutines.CoroutineScope
@@ -101,6 +104,25 @@ class LastChatTest {
         lastChat().opened("no-such-chat")
         assertEquals(homeAnd(id), startsWith())
     }
+
+    @Test
+    fun `a coding agent's chat counts, also one that was a Locus chat when it was opened`() = runBlocking {
+        setting(true)
+        lastChat().opened(chat())
+        val agent = chat().also { adopt(it) }
+        lastChat().opened(agent)
+        assertEquals(homeAnd(agent), startsWith())
+        val picked = chat().also { lastChat().opened(it) }
+        adopt(picked)
+        assertEquals(homeAnd(picked), startsWith())
+        lock.setChatLocked(picked, true)
+        assertEquals(home, startsWith())
+    }
+
+    private suspend fun adopt(id: String) = assertEquals(
+        ConversationRepository.Adoption.ADOPTED,
+        graph.conversations.adoptForAgent(id) { ExternalAgentChatEntity(id, "codex-acp", null, "", null, ExternalTranscript().encode(), 1L, 1L) },
+    )
 
     @Test
     fun `whatever else opens Locus wins`() = runBlocking {

@@ -56,10 +56,10 @@ class LastChat @Inject constructor(
         return withContext(io) { prefs.getString(KEY, null) }?.takeIf { startable(it) }
     }
 
-    /** Not a deleted, temporary, helper or locked chat: those only open when the user picks them. */
+    /** Not a deleted, temporary, helper or locked chat: those only open when the user picks them. A coding agent's chat is one like any other. */
     private suspend fun startable(id: String): Boolean {
         val chat = conversations.get(id) ?: return false
-        return !chat.hidden && chat.parentConversationId == null && id !in appLock.storedSettings().lockedChats
+        return !chat.temporary && chat.parentConversationId == null && id !in appLock.storedSettings().lockedChats
     }
 
     private companion object {

@@ -13,6 +13,7 @@ screen or a stopped process, the saved back stack comes back as it was.
 | Its icon, or Recents after it was closed | the last chat when the setting is on, else home |
 | A share, selected text, a shortcut, a widget, the tile, the assist gesture, a chat's notification | home, then what it opens over it |
 | A notification without a chat (Needs you, backups, Linux setup, Telegram) | home, where Needs you is |
+| The restart after a restore | home |
 | Any of these while setup isn't done | setup |
 
 The icon is recognised by the launcher's own intent (`ACTION_MAIN`, `CATEGORY_LAUNCHER`; `AppIntents.fromIcon`). Locus's
@@ -22,7 +23,7 @@ without a chat needs that mark too. Something else opened while the lock screen 
 ## Which chat
 
 - The chat nearest the top of the back stack, remembered as it opens, or as the setting is turned on.
-- Temporary, helper and locked chats aren't remembered: the one before them stays.
+- A coding agent's chat counts like any other. Temporary, helper and locked chats aren't remembered: the one before them stays.
 - Checked again at the start. If the chat was deleted or locked since, Locus starts on home. It doesn't ask for a locked
   chat's unlock by itself.
 - With Lock Locus on, the lock screen comes first as always; nothing of the chat is drawn before the unlock
