@@ -18,11 +18,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,18 +33,19 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.designsystem.BottomDock
@@ -66,6 +64,8 @@ import dev.locus.core.designsystem.centringInset
 import dev.locus.core.designsystem.container
 import dev.locus.core.ui.largeFont
 import kotlinx.coroutines.delay
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 /*
  * The frame every chat shares (docs/design/unified-agent-chats.md, "One frame"): Locus's chat and a coding agent's
@@ -141,9 +141,9 @@ internal fun ChatHeader(
 /**
  * The band under the transcript: "jump to latest" at its top edge while the user reads further up and something
  * new arrived, then the chat's [cards] (banners, questions, approvals), then the [composer]. The cards scroll
- * within at most ~45% of the height the keyboard leaves (60% while a question or approval [waiting] for an
- * answer), so on a small phone, in landscape or at a large font they can't push the composer off screen.
- * [BottomDock] keeps all of it above the keyboard and the navigation bar.
+ * within at most ~45% of the height the chat has above the keyboard (60% while a question or approval [waiting] for an
+ * answer), and within what the composer leaves, so on a small phone, in landscape, at a large font or under the reading
+ * bar they can't push it off screen. [BottomDock] keeps all of it above the keyboard and the navigation bar.
  */
 @Composable
 internal fun ChatDockFrame(
@@ -156,7 +156,8 @@ internal fun ChatDockFrame(
     FloatingLayer {
         BottomDock {
             // As wide as the transcript at most, in the middle of a wide pane (docs/design/adaptive-layout.md).
-            Column(Modifier.widthIn(max = Sizes.contentMax).align(Alignment.CenterHorizontally)) {
+            val room = remember { mutableIntStateOf(0) }
+            Column(Modifier.widthIn(max = Sizes.contentMax).align(Alignment.CenterHorizontally).measuresRoom(room)) {
                 AnimatedVisibility(
                     visible = follower != null && follower.hasUnseen && !follower.following,
                     enter = fadeIn() + expandVertically(),
@@ -166,19 +167,25 @@ internal fun ChatDockFrame(
                         JumpToLatest(onClick = onJumpToLatest)
                     }
                 }
-                Column(Modifier.heightIn(max = dockCardsMax(waiting)).verticalScroll(rememberScrollState()), content = cards)
+                // Weighted, so the composer is measured first.
+                Column(Modifier.weight(1f, fill = false).shareOf(room, if (waiting) WAITING_SHARE else CARDS_SHARE).verticalScroll(rememberScrollState()), content = cards)
                 composer()
             }
         }
     }
 }
 
-/** How tall the dock's cards may grow: a share of the height the keyboard leaves. */
-@Composable
-internal fun dockCardsMax(waiting: Boolean): Dp {
-    val imeHeight = with(LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
-    val free = (LocalConfiguration.current.screenHeightDp.dp - imeHeight).coerceAtLeast(0.dp)
-    return free * if (waiting) WAITING_SHARE else CARDS_SHARE
+/** Puts the height there is to lay out in into [room]: the chat's own, whatever is above it, without its keyboard. */
+private fun Modifier.measuresRoom(room: MutableIntState) = layout { measurable, constraints ->
+    if (constraints.hasBoundedHeight) room.intValue = constraints.maxHeight
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
+/** At most [share] of [room]. */
+private fun Modifier.shareOf(room: IntState, share: Float) = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(maxHeight = min(constraints.maxHeight, (room.intValue * share).roundToInt())))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 private const val CARDS_SHARE = 0.45f

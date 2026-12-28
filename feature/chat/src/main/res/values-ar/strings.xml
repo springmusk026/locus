@@ -1290,6 +1290,18 @@
     <string name="chat_readaloud_failed">تعذّرت قراءة هذا الرد بصوت عالٍ.</string>
     <string name="chat_readaloud_reading">جارٍ القراءة…</string>
     <string name="chat_readaloud_stop">إيقاف</string>
+    <!-- The reading bar on top of every screen (ReadAloudBar.kt). player: %1$s is the chat's title. part: which paragraph is read, of how many. -->
+    <string name="chat_readaloud_paused">متوقفة مؤقتًا</string>
+    <string name="chat_readaloud_player">قراءة بصوت عالٍ: %1$s</string>
+    <string name="chat_readaloud_part">%1$d من %2$d</string>
+    <string name="chat_readaloud_part_spoken">الفقرة %1$d من %2$d</string>
+    <string name="chat_readaloud_pause">إيقاف القراءة مؤقتًا</string>
+    <string name="chat_readaloud_resume">متابعة القراءة</string>
+    <string name="chat_readaloud_back">رجوع فقرة واحدة</string>
+    <string name="chat_readaloud_forward">تقدّم فقرة واحدة</string>
+    <string name="chat_readaloud_speed">سرعة القراءة: %1$s</string>
+    <string name="chat_readaloud_close">إيقاف القراءة بصوت عالٍ</string>
+    <string name="chat_readaloud_open_chat">فتح المحادثة</string>
     <string name="chat_receipt_show_details">عرض تفاصيل التشغيل</string>
     <string name="chat_receipt_task">المهمة: %1$s</string>
     <string name="chat_receipt_title">تفاصيل التشغيل</string>

@@ -6,6 +6,9 @@ import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -23,6 +26,7 @@ import dev.locus.core.data.acp.AgentCatalog
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalPhase
 import dev.locus.core.data.acp.ExternalWhere
+import dev.locus.core.data.agent.RunState
 import dev.locus.core.designsystem.LocusTheme
 import dev.locus.feature.chat.agents.ExternalChatActions
 import dev.locus.feature.chat.agents.ExternalChatHeader
@@ -129,6 +133,28 @@ class DockInsetsTest {
         // Lifted by the bar exactly once: not left under it, and not padded for it twice.
         val moved = before - after
         assertTrue(moved >= NAV_BAR - 1.dp && moved <= NAV_BAR + 1.dp, "the composer moved $moved for a $NAV_BAR navigation bar")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-mdpi")
+    fun `under the reading bar and over the keyboard, a tall approval leaves the composer its height`() {
+        var waiting by mutableStateOf(false)
+        val bar = ReadAloudBarState("Trip to Lisbon", paragraph = 3, paragraphs = 12)
+        show {
+            ReadAloudFrame(bar, ReadAloudBarActions()) {
+                ChatScreen(
+                    state = Fx.state(Fx.conversation, run = if (waiting) RunState(running = true, approvals = listOf(TallApproval)) else RunState()),
+                    onBack = {}, onOpenBrowser = {}, onSend = {}, onStop = {}, onAnswer = { _, _ -> }, onDismissMessages = {}, onResume = {},
+                )
+            }
+        }
+        raiseKeyboard()
+        fun height() = compose.onNodeWithTag(COMPOSER_TAG).getUnclippedBoundsInRoot().let { it.bottom - it.top }
+        val alone = height()
+        waiting = true
+        compose.waitForIdle()
+        assertTrue(height() >= alone, "the composer is squeezed from $alone to ${height()}")
+        assertAboveKeyboard("with an approval")
     }
 
     private companion object {

@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -73,6 +74,12 @@ interface LocusFeedback {
         onAction: (() -> Unit)? = null,
         onDismiss: (() -> Unit)? = null,
     )
+
+    /**
+     * The host of the screen in front, for a message from above the screens (the reading bar), which would lie over that
+     * screen's bottom bar in the app's own host. Look it up when there is something to show.
+     */
+    val front: LocusFeedback get() = this
 }
 
 /**
@@ -98,6 +105,11 @@ class LocusFeedbackState internal constructor(
     internal val hostState: SnackbarHostState,
     private val scope: CoroutineScope,
 ) : LocusFeedback {
+    /** The hosts of the screens under this one, the last opened on top. */
+    internal val inner = mutableListOf<LocusFeedbackState>()
+
+    override val front: LocusFeedback get() = inner.lastOrNull()?.front ?: this
+
     override fun show(message: String, tone: Tone, action: String?, onAction: (() -> Unit)?, onDismiss: (() -> Unit)?) {
         scope.launch {
             val visuals = FeedbackVisuals(message, tone, action, feedbackDuration(tone, action != null))
@@ -116,9 +128,14 @@ fun rememberLocusFeedbackState(): LocusFeedbackState {
     return remember(scope) { LocusFeedbackState(SnackbarHostState(), scope) }
 }
 
-/** Makes [state] the [Locus.feedback] for [content]. The app root does this once. */
+/** Makes [state] the [Locus.feedback] for [content]: once at the app root, and in a screen that has its own host. */
 @Composable
 fun ProvideLocusFeedback(state: LocusFeedbackState, content: @Composable () -> Unit) {
+    val outer = LocalLocusFeedback.current as? LocusFeedbackState
+    DisposableEffect(outer, state) {
+        outer?.inner?.add(state)
+        onDispose { outer?.inner?.remove(state) }
+    }
     CompositionLocalProvider(LocalLocusFeedback provides state, content = content)
 }
 

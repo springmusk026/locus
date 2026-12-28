@@ -18,6 +18,12 @@ class OwnVoiceTest {
     }
 
     @Test
+    fun `the speeds go in quarters from half to double, and are named without needless zeros`() {
+        assertEquals(listOf("0.5×", "0.75×", "1×", "1.25×", "1.5×", "1.75×", "2×"), VoiceSettings.RATES.map(VoiceSettings::rateLabel))
+        assertEquals("1.13×", VoiceSettings.rateLabel(1.1299f))
+    }
+
+    @Test
     fun `it's off by default, as is listening in Locus's language, and in settings saved before they existed`() {
         val old = Json.decodeFromString<VoiceSettings>("""{"speechRate":1.25}""")
         assertFalse(old.own.on)

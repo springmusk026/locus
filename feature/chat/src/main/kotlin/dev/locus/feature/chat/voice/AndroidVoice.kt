@@ -5,8 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -18,6 +16,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import dev.locus.core.data.speech.VoiceFocus
 import dev.locus.feature.chat.SpeechOut
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -357,52 +356,7 @@ internal class SystemMouth(
     }
 }
 
-/**
- * Transient audio focus for the whole voice session ([AudioFocusRequest]): other apps' media pauses
- * while Locus listens and talks. A call takes focus away; voice mode pauses and goes on when it ends.
- * Android 15+ grants focus only to the top app or one with a foreground service, which voice mode is.
- */
-internal class VoiceFocus(
-    context: Context,
-    private val gained: () -> Unit = {},
-    /** Focus is locked now (a call): [gained] comes when it ends. */
-    private val delayed: (() -> Unit)? = null,
-    private val lost: (transient: Boolean) -> Unit,
-) {
-    private val audio = context.getSystemService(AudioManager::class.java)
-    private val main = Handler(Looper.getMainLooper())
-    private val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-        .setWillPauseWhenDucked(true)
-        // During a call focus is locked: the request is granted when the call ends (AUDIOFOCUS_GAIN).
-        .setAcceptsDelayedFocusGain(true)
-        .setOnAudioFocusChangeListener({ change ->
-            when (change) {
-                AudioManager.AUDIOFOCUS_LOSS -> lost(false)
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> lost(true)
-                AudioManager.AUDIOFOCUS_GAIN -> gained()
-                // A notification sound: speech isn't ducked by the system, and a ding isn't worth a pause.
-                else -> Unit
-            }
-        }, main)
-        .build()
-
-    /** Asks for focus; a call in progress pauses voice mode until it ends. */
-    fun request() {
-        when (audio?.requestAudioFocus(request)) {
-            AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> delayed?.invoke() ?: lost(true)
-            else -> Unit
-        }
-    }
-
-    fun abandon() {
-        audio?.abandonAudioFocusRequest(request)
-    }
-
-    companion object {
-        /** The focus of voice mode's [session]. */
-        fun of(context: Context, session: () -> VoiceSession?) = VoiceFocus(
-            context, gained = { session()?.focusGained() }, delayed = { session()?.focusDelayed() },
-        ) { transient -> session()?.focusLost(transient) }
-    }
-}
+/** Audio focus for the whole of voice mode's [session]: it pauses for a call and goes on when that ends. */
+internal fun voiceModeFocus(context: Context, session: () -> VoiceSession?) = VoiceFocus(
+    context, gained = { session()?.focusGained() }, delayed = { session()?.focusDelayed() },
+) { transient -> session()?.focusLost(transient) }

@@ -66,6 +66,8 @@ import dev.locus.feature.chat.voice.MicTurn
 import dev.locus.feature.chat.voice.VoiceAgentView
 import dev.locus.feature.chat.voice.VoiceMode
 import dev.locus.feature.chat.voice.chatVoiceAgent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -387,27 +389,66 @@ class ComposerDictationTest {
         assertOff()
     }
 
-    @Test
-    fun `reading aloud takes the microphone, and dictation stops the reading`() {
+    /** A reader as the app's, on a phone with a speech engine that is still starting: its reply counts as being read. */
+    private fun reader(): ReadAloud {
         shadowOf(context.packageManager).run {
             val engine = ComponentName(context, "Engine")
             addServiceIfNotPresent(engine)
             addIntentFilterForService(engine, IntentFilter(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE))
         }
-        lateinit var aloud: ReadAloud
-        show {
-            aloud = rememberReadAloud(VoiceSettings())
-            locus()
-        }
+        return ReadAloud(context, CoroutineScope(Dispatchers.Main)) {}
+    }
+
+    @Test
+    fun `reading aloud takes the microphone`() {
+        val aloud = reader()
+        show()
         tapMic()
         shows("wait")
-        onMain { aloud.start("r1", "Hello there.") }
+        onMain { aloud.start(ReadingReply("c", "r1"), "Hello there.", VoiceSettings()) }
         assertEquals("wait", text)
         assertOff()
-        // The engine is still starting: the reply counts as being read.
-        assertEquals("r1", aloud.reading)
-        tapMic()
-        assertListening()
+        assertEquals("r1", aloud.reading?.key)
+        onMain { aloud.stop() }
+    }
+
+    @Test
+    fun `voice mode stops a reply being read, whichever chat it is from`() {
+        val aloud = reader()
+        var voice by mutableStateOf(false)
+        show {
+            CompositionLocalProvider(LocalReadAloud provides aloud) {
+                if (voice) VoiceMode(VoiceAgentView(), VoiceSettings(), chatVoiceAgent({}, { _, _ -> }), blocked = null, onExit = {})
+            }
+        }
+        onMain { aloud.start(ReadingReply("another chat", "r1"), "Hello there.", VoiceSettings()) }
+        assertEquals("r1", aloud.reading?.key)
+        onMain { voice = true }
+        assertNull(aloud.reading)
+        onMain { voice = false }
+    }
+
+    @Test
+    fun `a run stops the reading of its own chat only, and only as it starts`() {
+        val aloud = reader()
+        var chat by mutableStateOf("a")
+        var running by mutableStateOf<Boolean?>(null)
+        show {
+            CompositionLocalProvider(LocalReadAloud provides aloud) { androidx.compose.runtime.key(chat) { rememberChatReadAloud(chat, running, VoiceSettings()) } }
+        }
+        fun read() = onMain { aloud.start(ReadingReply("a", "r1"), "Hello there.", VoiceSettings()) }
+        read()
+        // Another chat, already working when it opens, whose run ends and begins again.
+        onMain { chat = "b"; running = true }
+        onMain { running = false }
+        onMain { running = true }
+        assertEquals("r1", aloud.reading?.key)
+        // Back in its chat, which works on something: that began before.
+        onMain { chat = "a"; running = null }
+        onMain { running = true }
+        assertEquals("r1", aloud.reading?.key)
+        onMain { running = false }
+        onMain { running = true }
         assertNull(aloud.reading)
     }
 

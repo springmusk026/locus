@@ -363,7 +363,6 @@ fun ChatRoute(
         lockButton = lockButton,
         onContinueImported = { viewModel.continueImported { id -> onOpenChat(id, continueDraft) } },
         onVoiceMode = if (canVoice) ({ voiceOpen = true }) else null,
-        voiceActive = voiceOpen,
         state = withWebPages,
         sent = sent,
         onShowSent = remember(viewModel) { viewModel::showSent },
@@ -732,8 +731,6 @@ internal fun ChatScreen(
     inProject: Boolean = false,
     /** Opens voice mode over this chat (docs/design/voice-mode.md); null where there's no speech recognizer. */
     onVoiceMode: (() -> Unit)? = null,
-    /** Voice mode is open: read-aloud stays quiet. */
-    voiceActive: Boolean = false,
     /** What Rewind here would do, while its confirm sheet is open (docs/design/rewind.md). */
     rewindPreview: dev.locus.core.data.agent.RewindPreview? = null,
     history: HistoryActions = HistoryActions(),
@@ -808,7 +805,7 @@ internal fun ChatScreen(
         if (ui.editingAny) ui.endEdit() else ui.asideOn = false
     }
     HistorySheets(state, ui, rewindPreview, history)
-    val readAloud = rememberChatReadAloud(state.run.running, voiceActive, state.voice)
+    val readAloud = rememberChatReadAloud(chatId, state.run.running.takeUnless { state.loading }, state.voice)
     // Reply ready, approval needed, run failed and the like, read by TalkBack wherever focus is (#664).
     val status = rememberChatStatus(chatId, state, modelSilent && state.run.running, onStop)
     ChatInfoSheets(state, ui, sent, onCompact, showSent = onShowSent, hideSent = onHideSent, contextBreakdown = contextBreakdown)
@@ -1022,7 +1019,7 @@ private data class TranscriptActions(
     val changes: ChangeActions,
     val queue: QueueActions,
     val receipts: ReceiptActions,
-    val readAloud: ReadAloud,
+    val readAloud: ChatReadAloud,
     val workflows: WorkflowActions,
     /** Opens "What was sent" for a reply's request (its message id). */
     val showSent: (String?) -> Unit,
@@ -1286,15 +1283,6 @@ private fun CheckpointSummaryEditor(state: ChatUiState, ui: ChatScreenState, his
             )
         }
     }
-}
-
-/** Read aloud: one reply at a time; a new message (any run starting), voice mode or leaving the chat stops it. */
-@Composable
-private fun rememberChatReadAloud(running: Boolean, voiceActive: Boolean, voice: dev.locus.core.model.VoiceSettings): ReadAloud {
-    val readAloud = rememberReadAloud(voice)
-    LaunchedEffect(running) { if (running) readAloud.stop() }
-    LaunchedEffect(voiceActive) { if (voiceActive) readAloud.stop() }
-    return readAloud
 }
 
 /** The header's context breakdown, "What was sent", and an error's details. */
@@ -1834,7 +1822,7 @@ private fun AssistantRow(item: ChatItem.Assistant, state: RowState, own: RowOwn,
             archive = state.importedFrom != null,
             onWhatWasSent = { actions.showSent(item.key) },
             whatWasSentKept = { actions.sentKept(item.key) },
-            reading = actions.readAloud.reading == item.key,
+            reading = actions.readAloud.reads(item.key),
             onReadAloud = { actions.readAloud.toggle(item.key, item.text) },
             // The task this reply belongs to: the first receipt after it (a finished task has one).
             onSaveWorkflow = actions.workflows.saveFromTask?.let { save ->
