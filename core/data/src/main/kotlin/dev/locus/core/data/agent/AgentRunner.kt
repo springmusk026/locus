@@ -1042,7 +1042,8 @@ class AgentRunner @Inject constructor(
                 kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                     if (previous != null && conversations.activeLeaf(conversationId) == fromMessageId) {
                         conversations.setActiveLeaf(conversationId, previous)
-                        dropHalf(conversationId)
+                        // The new reply's text has no place beside the old one; text the old branch ended with keeps its own.
+                        dropStoredHalf(conversationId)
                     }
                 }
             }
@@ -2802,12 +2803,12 @@ class AgentRunner @Inject constructor(
             ticker.cancel()
             saver.cancel()
             // However the turn ends (Stop, an error, its chat deleted), what no message holds stays on the screen.
-            events.ended()
+            events.attemptOver(again = false)
             if (events.half.half != null) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { dropStoredHalf(conversation.id) }
         }
     }
 
-    /** Stopped just as its message was stored: the chat has the reply, so what streamed of it isn't kept as well. */
+    /** Drops the half reply when its place is gone: stopped just as its message was stored, or the old branch shows again. */
     private suspend fun dropStoredHalf(conversationId: String) {
         val half = _states.value[conversationId]?.half ?: return
         // A database that can't be read now changes nothing: the screen and the next start look at the place too.
@@ -2852,15 +2853,11 @@ class AgentRunner @Inject constructor(
             snapshot.text?.let(half::streamed)
         }
 
-        /** All the text streamed since the last message was stored, shown or not. */
-        private fun textSoFar(): String {
+        /** The turn is over, or with [again] its reply starts over: text that never became a reply stays as [RunState.half]. */
+        fun attemptOver(again: Boolean) = synchronized(stream) {
             publish(stream::flush)
-            return _states.value[conversationId]?.streamingText.orEmpty()
-        }
-
-        /** The turn is over: text that never became a reply stays as [RunState.half]. */
-        fun ended() = resetting {
-            half.ended(textSoFar())
+            val text = _states.value[conversationId]?.streamingText.orEmpty()
+            if (again) half.startedOver(text) else half.ended(text)
             stream.clearText()
             if (half.half != null) update(conversationId) { it.copy(streamingText = "", half = half.half) }
         }
@@ -2871,8 +2868,6 @@ class AgentRunner @Inject constructor(
         private fun endThinking() {
             if (thought.end()) update(conversationId) { it.copy(thinkingSince = thought.since, thoughtMs = thought.ms) }
         }
-
-        private fun resetting(block: () -> Unit) = synchronized(stream) { block() }
 
         suspend fun on(event: AgentEvent) {
             when (event) {
@@ -2900,7 +2895,7 @@ class AgentRunner @Inject constructor(
 
         private fun stepStarted(event: AgentEvent.StepStarted) {
             thought.reset()
-            resetting {
+            synchronized(stream) {
                 stream.reset()
                 update(conversationId) { it.copy(streamingText = "", progress = "", reasoning = "", thinkingSince = null, thoughtMs = null, activeTool = null, step = event.step) }
             }
@@ -2916,12 +2911,12 @@ class AgentRunner @Inject constructor(
                 else -> null
             }
             thought.reset()
-            resetting {
-                half.startedOver(textSoFar())
+            synchronized(stream) {
+                attemptOver(again = true)
                 stream.reset()
                 // A retry also drops a tool call that had started streaming, so its name goes too.
                 update(conversationId) {
-                    it.copy(streamingText = "", reasoning = "", thinkingSince = null, thoughtMs = null, activeTool = null, half = half.half).withProgress(progress)
+                    it.copy(streamingText = "", reasoning = "", thinkingSince = null, thoughtMs = null, activeTool = null).withProgress(progress)
                         // On a backup now: the meter measures against its window (#765).
                         .let { s -> if (event is AgentEvent.FellBack) s.copy(servedWindow = event.window, fellBack = true) else s }
                 }
@@ -2935,15 +2930,17 @@ class AgentRunner @Inject constructor(
             // This run's latest reply: what it answers with if it ends here.
             if (event.message.role == Role.ASSISTANT) runRecords[conversationId]?.reply = event.message.text.ifBlank { null }
             checklist.ran(event.message)?.let { todos -> update(conversationId) { it.copy(todos = todos.ifEmpty { null }) } }
-            resetting {
+            synchronized(stream) {
                 publish(stream::flush)
                 stream.clearText()
-                half.stored(event.message.id)
+                // An empty answer keeps only its reasoning: what an earlier attempt said still has no reply.
+                val replied = event.message.role != Role.ASSISTANT || event.message.text.isNotBlank() || event.message.toolCalls.isNotEmpty()
+                if (replied) half.stored(event.message.id) else half.movedAfter(event.message.id)
                 if (event.message.role == Role.ASSISTANT) {
                     // The saved turn now carries its reasoning ("Thought for Ns"); drop the live block.
                     stream.reset()
                     thought.reset()
-                    update(conversationId) { it.copy(streamingText = "", reasoning = "", thinkingSince = null, thoughtMs = null, half = null) }
+                    update(conversationId) { it.copy(streamingText = "", reasoning = "", thinkingSince = null, thoughtMs = null, half = half.half) }
                 } else {
                     update(conversationId) { it.copy(streamingText = "", half = null) }
                 }
