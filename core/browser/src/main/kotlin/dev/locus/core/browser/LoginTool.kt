@@ -42,15 +42,28 @@ interface LoginPage {
 
     /** Runs the fill under the takeover rule ([takeoverGate]), so a hand-back notice comes with its result. */
     suspend fun underControl(run: suspend () -> ToolResult): ToolResult = run()
+
+    /** The codes the user gave this chat's page lately ([HandOvers.codes]): scrubbed from the result. */
+    suspend fun givenCodes(): List<String> = emptyList()
 }
 
 /**
  * Runs a browser tool's [block] and takes every saved login's secrets out of what it returns or throws
  * ([LoginScrubber]): the backstop that keeps a page that echoes a filled password from handing it to the
- * model. The scrubber is built after the call, so a one-time code that came due during it is covered.
+ * model. The scrubber is built after the call, so a one-time code that came due during it is covered. [codes]: what the
+ * user typed for the page in Locus ([HandOvers.codes]), taken before the call too, so none runs out during it.
  */
-suspend fun scrubbingLogins(logins: SiteLogins, clock: () -> Long = System::currentTimeMillis, block: suspend () -> ToolResult): ToolResult {
-    suspend fun scrubber() = runCatching { LoginScrubber.of(logins.all(), clock() / 1000) }.getOrElse { LoginScrubber(emptyList()) }
+suspend fun scrubbingLogins(
+    logins: SiteLogins,
+    clock: () -> Long = System::currentTimeMillis,
+    codes: suspend () -> List<String> = { emptyList() },
+    block: suspend () -> ToolResult,
+): ToolResult {
+    val before = codes()
+    suspend fun scrubber(): LoginScrubber {
+        val typed = before + codes()
+        return runCatching { LoginScrubber.of(logins.all(), clock() / 1000, typed) }.getOrElse { LoginScrubber(emptyList(), typed) }
+    }
     val result = try {
         block()
     } catch (e: ToolException) {
@@ -120,7 +133,7 @@ class BrowserLogin(
     override suspend fun precheck(args: JsonObject): String? = refusal(args).first
 
     // The scrubber wraps the takeover gate, so a hand-back notice and any error are scrubbed with the rest.
-    override suspend fun execute(args: JsonObject): ToolResult = scrubbingLogins(logins, clock) {
+    override suspend fun execute(args: JsonObject): ToolResult = scrubbingLogins(logins, clock, page::givenCodes) {
         if (page.takenOver()) throw ToolException(TAKEN_OVER)
         page.underControl { fillNow(args) }
     }

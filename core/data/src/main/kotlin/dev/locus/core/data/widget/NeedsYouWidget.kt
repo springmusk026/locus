@@ -23,6 +23,9 @@ enum class NeedsYouKind {
     /** "Needs you to sign in": a coding agent waiting for a sign-in. */
     SIGN_IN,
 
+    /** "Needs you in the browser": Locus's agent handed its browser over. */
+    BROWSER,
+
     /** "Waiting for you": any of the above from a locked chat, which doesn't say which. */
     WAITING,
 
@@ -97,6 +100,7 @@ private fun kindOf(w: Waiting): NeedsYouKind = when (w) {
     is Waiting.Approval -> NeedsYouKind.APPROVAL
     is Waiting.Question -> NeedsYouKind.QUESTION
     is Waiting.Budget -> NeedsYouKind.BUDGET
+    is Waiting.Browser -> NeedsYouKind.BROWSER
     is Waiting.Agent -> when (w.ask) {
         is Attention.AgentSignIn -> NeedsYouKind.SIGN_IN
         is Attention.AgentQuestion, is Attention.Question -> NeedsYouKind.QUESTION

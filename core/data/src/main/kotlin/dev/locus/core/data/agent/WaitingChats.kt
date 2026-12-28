@@ -22,6 +22,9 @@ enum class WaitingKind {
 
     /** A coding agent needs a sign-in before the message waiting for it can go. */
     SIGN_IN,
+
+    /** Locus's agent handed its browser to the user. */
+    BROWSER,
     BUDGET,
 }
 

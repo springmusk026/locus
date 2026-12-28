@@ -108,6 +108,7 @@
     <string name="widget_needs_you_question">تطرح عليك سؤالًا</string>
     <string name="widget_needs_you_budget">متوقفة مؤقتًا عند ميزانيتها</string>
     <string name="widget_needs_you_sign_in">تحتاج إلى تسجيل دخولك</string>
+    <string name="widget_needs_you_browser">بانتظارك في المتصفح</string>
     <string name="widget_needs_you_waiting">بانتظارك</string>
     <string name="widget_needs_you_proposal">اقترحت إجراءً</string>
     <string name="widget_needs_you_result">نتيجة جديدة</string>

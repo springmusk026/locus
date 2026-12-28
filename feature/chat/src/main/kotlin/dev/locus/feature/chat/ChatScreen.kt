@@ -127,6 +127,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.agent.ApprovalRequest
+import dev.locus.core.browser.HandOver
 import dev.locus.core.designsystem.rememberLocalNetworkGate
 import dev.locus.core.designsystem.AccentTile
 import dev.locus.core.designsystem.Banner
@@ -1922,9 +1923,7 @@ private fun DockCards(state: ChatUiState, ui: ChatScreenState, dock: DockActions
     run {
         RunBanners(state, ui, dock)
         if (dock.modelSilent && state.run.running) ModelSilentBanner(onStop = dock.onStop, onSwitchModel = { ui.sheet = ControlSheet.Model }, bannerModifier)
-        state.browserHandoff?.let {
-            Banner(it, Tone.Caution, bannerModifier, title = stringResource(R.string.chat_screen_browser_title)) { Button(onClick = dock.onOpenBrowser) { Text(stringResource(R.string.chat_screen_open)) } }
-        }
+        state.browserHandoff?.let { HandOverCard(HandOver(it, state.browserCode), dock.onOpenBrowser, bannerModifier) }
         EditingBanners(ui)
         ReviewerBlockChips(state.run.reviewerBlocks, dock.controls.runAnyway, dock.controls.dismissReviewerBlock, bannerModifier)
         state.run.budgetPause?.let { pause -> BudgetPauseCard(pause, state.run.budget, state.usageTarget(), budgetAnswer(dock), bannerModifier) }

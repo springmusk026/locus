@@ -251,6 +251,8 @@
     <string name="data_notif_agent_question_open">打开聊天以回答。</string>
     <string name="data_notif_agent_sign_in_title">%1$s 需要你登录</string>
     <string name="data_notif_agent_sign_in_text">你的消息正在等待，登录后即会发送。</string>
+    <string name="data_notif_browser_title">Locus 需要你在浏览器中操作</string>
+    <string name="data_notif_browser_text">打开 Locus 继续。</string>
     <string name="data_notif_action_deny">拒绝</string>
     <string name="data_notif_action_allow">允许</string>
     <string name="data_notif_action_stop">停止</string>
