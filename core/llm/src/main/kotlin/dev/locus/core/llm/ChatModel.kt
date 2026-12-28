@@ -174,6 +174,15 @@ sealed interface ChatEvent {
     data class Completed(val turn: AssistantTurn) : ChatEvent
 
     /**
+     * A whole picture in the reply, as it arrived (docs/design/reply-pictures.md): untrusted, its type and size not yet
+     * checked. [base64] is null when the reply only named an address for it, which nothing opens.
+     */
+    data class Picture(val base64: String?) : ChatEvent {
+        /** Never the data: events end up in logs and test failures. */
+        override fun toString() = "Picture(${base64?.length} characters)"
+    }
+
+    /**
      * What the request has used so far, before it completes (Anthropic's `message_start` reports the whole input). The
      * agent loop counts it when the attempt fails after this, since the provider bills it all the same (#529); a
      * completed turn's own [AssistantTurn.usage] replaces it.

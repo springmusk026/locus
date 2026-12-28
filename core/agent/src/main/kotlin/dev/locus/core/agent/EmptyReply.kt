@@ -13,11 +13,12 @@ import dev.locus.core.llm.StopReason
  * asks once more, and on a second one ends the run with [failed].
  *
  * A refusal says why on its own ([Outcome.Refused]), and a paused turn (Anthropic `pause_turn`) continues, so
- * neither is one.
+ * neither is one. Nor is a reply with [pictures] and no words, shown or not (docs/design/reply-pictures.md): asked
+ * again, it would be paid for twice.
  */
 internal object EmptyReply {
-    fun of(turn: AssistantTurn): Boolean =
-        turn.toolCalls.isEmpty() && turn.text.isBlank() && turn.stopReason != StopReason.REFUSAL && turn.stopReason != StopReason.PAUSE_TURN
+    fun of(turn: AssistantTurn, pictures: Boolean = false): Boolean =
+        !pictures && turn.toolCalls.isEmpty() && turn.text.isBlank() && turn.stopReason != StopReason.REFUSAL && turn.stopReason != StopReason.PAUSE_TURN
 
     /**
      * How the run ends after two empty replies from the model labelled [label]: "returned only its reasoning" when

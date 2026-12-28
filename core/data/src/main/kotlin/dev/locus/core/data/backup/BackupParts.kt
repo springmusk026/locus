@@ -41,7 +41,7 @@ internal object BackupParts {
      */
     fun seenChanged(before: String, after: String): Boolean {
         fun seen(json: String) = runCatching { json.let { j -> this.json.decodeFromString(serializer, j) } }.getOrNull()
-            ?.filterNot { it is Part.Reasoning }?.map { if (it is Part.ToolResult) it.copy(extras = emptyList()) else it }
+            ?.filterNot { it is Part.Reasoning }?.map { if (it is Part.ToolResult) it.copy(extras = emptyList()) else if (it is Part.ReplyPictures) Part.ReplyPictures(emptyList()) else it }
         val a = seen(before)
         return a == null || a != seen(after)
     }
@@ -52,6 +52,7 @@ internal object BackupParts {
         is Part.Attachment -> attachment(p, t)
         is Part.ToolResult -> p.copy(content = t.text(p.content), images = p.images.map { attachment(it, t) }, extras = p.extras.map { extra(it, t) })
         is Part.Checkpoint -> p.copy(summary = t.text(p.summary), recentUserMessages = p.recentUserMessages.map(t::text), todos = p.todos?.let(t::text))
+        is Part.ReplyPictures -> p.copy(pictures = p.pictures.map { extra(it, t) })
         is Part.Reasoning -> p.copy(content = t.text(p.content))
         is Part.FoundTools -> p.copy(tools = p.tools.map { tool(it, t) })
         is Part.TurnEffort, Part.SystemInInput, Part.StrictContent, is Part.ThinkingDropped, is Part.TurnThinking -> p

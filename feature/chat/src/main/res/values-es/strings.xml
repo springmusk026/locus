@@ -3037,6 +3037,14 @@
         <item quantity="many">%1$d imágenes no se muestran: Locus no pudo guardar una copia</item>
         <item quantity="other">%1$d imágenes no se muestran: Locus no pudo guardar una copia</item>
     </plurals>
+    <plurals name="chat_reply_pictures_address_only">
+        <item quantity="one">%1$d imagen no se muestra: el proveedor envió una dirección web y Locus no la abre</item>
+        <item quantity="many">%1$d imágenes no se muestran: el proveedor envió direcciones web y Locus no las abre</item>
+        <item quantity="other">%1$d imágenes no se muestran: el proveedor envió direcciones web y Locus no las abre</item>
+    </plurals>
+    <string name="chat_reply_picture_not_sent_back">El modelo no vuelve a ver esta imagen. Para pedir cambios, guárdala y adjúntala.</string>
+    <string name="chat_reply_pictures_not_sent_back">El modelo no vuelve a ver estas imágenes. Para pedir cambios, guárdalas y adjúntalas.</string>
+    <string name="chat_voice_picture_reply">La respuesta es una imagen. Está en la pantalla.</string>
     <string name="chat_tool_links_heading">Enlaces del servidor. Locus no los abrió.</string>
     <string name="chat_tool_link_open">Abrir enlace</string>
     <string name="chat_tool_link_label">%1$s, enlace, %2$s</string>

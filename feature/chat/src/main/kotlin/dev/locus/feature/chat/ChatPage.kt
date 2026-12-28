@@ -130,9 +130,14 @@ internal object ChatPage {
                     close()
                     block("<p class=\"note\">" + PublishPage.escape(labels.summarised) + "</p>")
                 }
-                is ChatItem.Assistant -> if (item.text.isNotBlank()) {
-                    open(labels.locus, "locus")
-                    aiBlock(md(item.text), item.replyModel ?: item.model?.model)
+                is ChatItem.Assistant -> {
+                    val text = if (item.text.isBlank()) "" else md(item.text)
+                    val pictures = item.pictures.shownPictures().mapNotNull { picture(it) }
+                    val html = text + if (pictures.isEmpty()) "" else "<p>" + pictures.joinToString(" ") + "</p>"
+                    if (html.isNotEmpty()) {
+                        open(labels.locus, "locus")
+                        aiBlock(html, item.replyModel ?: item.model?.model)
+                    }
                 }
                 is ChatItem.ToolCall -> {
                     open(labels.locus, "locus")

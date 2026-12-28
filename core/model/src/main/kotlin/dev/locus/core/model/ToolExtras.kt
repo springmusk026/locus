@@ -98,8 +98,26 @@ enum class NotShownReason {
     /** More pictures in one result than Locus shows. */
     TOO_MANY,
 
+    /** The provider's reply named an address for the picture instead of holding it; Locus never opens it. */
+    ADDRESS_ONLY,
+
     /** Locus couldn't keep a copy: the chat's room for them is full, the write failed, or there was no chat. */
     STORAGE_FULL,
+}
+
+/** Pictures in a model's own reply (docs/design/reply-pictures.md). */
+object ReplyPictures {
+    /**
+     * What the model reads later where its reply had a picture. Always these words, whatever became of the picture and
+     * however many there were, so earlier turns stay the same bytes for the prompt cache.
+     */
+    const val NOTE = "[You returned a picture here. Locus doesn't send pictures from replies back to you.]"
+
+    /** What a run "answered" when its reply was pictures alone, where only words go: a scheduled task's result, the Telegram bot. */
+    const val ONLY = "The reply is a picture. Open the chat to see it."
+
+    /** At most this many are kept from one reply. More than a tool result's: each was asked for and paid for. */
+    const val MAX = 10
 }
 
 /**

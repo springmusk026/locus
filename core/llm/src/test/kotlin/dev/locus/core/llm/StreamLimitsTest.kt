@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 
 /**
  * [StreamLimits]: one endless line or event, a stream that never stops, and tool arguments or text that
- * grow without end each fail with a clear, retryable [LlmException] instead of filling the phone's
+ * grow without end each fail with a clear [LlmException] (retryable, but for the line) instead of filling the phone's
  * memory, while large but real replies still go through.
  */
 class StreamLimitsTest {
@@ -29,16 +29,17 @@ class StreamLimitsTest {
         return events
     }
 
-    private fun assertTooLarge(e: LlmException, what: String) {
+    private fun assertTooLarge(e: LlmException, what: String, retried: Boolean = true) {
         assertTrue(what in e.message.orEmpty(), e.message)
-        assertTrue(e.retryable, "the run retries it, then reports it")
-        assertEquals(LlmFailure.TRANSIENT, e.kind)
+        assertEquals(retried, e.retryable, "the run retries it, then reports it")
+        assertEquals(if (retried) LlmFailure.TRANSIENT else LlmFailure.OTHER, e.kind)
     }
 
     @Test
     fun `one line longer than the limit fails, even with no line break at all`() = runTest {
-        val e = assertFailsWith<LlmException> { read("data: " + "x".repeat(9 * mb)) }
-        assertTooLarge(e, "a single line over 8 MB")
+        val e = assertFailsWith<LlmException> { read("data: " + "x".repeat(17 * mb)) }
+        // A picture arrives whole in one line; asking again would bring one as large, and be paid for again.
+        assertTooLarge(e, "a single line over 16 MB", retried = false)
     }
 
     @Test

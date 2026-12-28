@@ -145,6 +145,7 @@ class OpenAiResponsesModel(
                 // Finished output items as they stream. Some servers (the ChatGPT plan route among them)
                 // send `response.completed` with an empty `output`; the turn is then rebuilt from these.
                 val doneItems = mutableListOf<JsonObject>()
+                val pictures = ResponsesPictures()
                 // The last usage any event carried (the terminal ones above all), for a failure after it (#858).
                 var billed: JsonObject? = null
                 val billing = ReplyBilling(config)
@@ -164,7 +165,10 @@ class OpenAiResponsesModel(
                             "response.output_item.added" -> (event["item"] as? JsonObject)?.takeIf { it.string("type") == "function_call" }?.let { item ->
                                 emit(ChatEvent.ToolCallStarted(item.string("call_id").orEmpty(), item.string("name").orEmpty()))
                             }
-                            "response.output_item.done" -> (event["item"] as? JsonObject)?.let { doneItems += it }
+                            "response.output_item.done" -> (event["item"] as? JsonObject)?.let { item ->
+                                pictures.event(item)?.let { emit(it) }
+                                doneItems += ReplyPictureData.withoutResponses(item)
+                            }
                             "response.completed" -> final = event["response"] as? JsonObject
                             // Kept as a turn (toTurn reads `incomplete_details`), unless it stopped before saying anything.
                             "response.incomplete" -> {
@@ -176,11 +180,12 @@ class OpenAiResponsesModel(
                         }
                     }
                     val response = final ?: throw LlmException(cutOffWords(config.name), retryable = true, requestId = requestId, responseId = responseId)
+                    pictures.rest(response).forEach { emit(it) }
                     val turn = toTurn(withStreamedOutput(response, doneItems)).let { it.copy(usage = it.usage?.let { u -> billing.mark(u, billed ?: NO_FIELDS) }, servedModel = billing.servedModel) }
                     // Stopped short with nothing to show or run (all its output went on reasoning, say): a turn
                     // that says nothing would end the task as if it were done, so it fails with the reason.
                     incomplete?.let { event ->
-                        if (turn.text.isBlank() && turn.toolCalls.isEmpty() && turn.stopReason != StopReason.REFUSAL) {
+                        if (turn.text.isBlank() && turn.toolCalls.isEmpty() && !pictures.any && turn.stopReason != StopReason.REFUSAL) {
                             throw incompleteFailure(incompleteReason(response), event, requestId, responseId)
                         }
                     }
@@ -399,7 +404,7 @@ class OpenAiResponsesModel(
                     val raw = message.rawPayload
                     if (message.format == format && raw != null) {
                         // This model's own output items, replayed untouched (reasoning included).
-                        LlmJson.parseToJsonElement(raw).jsonArray.forEach { add(it.jsonObject) }
+                        LlmJson.parseToJsonElement(raw).jsonArray.forEach { add(ReplyPictureData.withoutResponses(it.jsonObject)) }
                     } else {
                         // Turns from another provider: plain text and calls, no reasoning to carry over.
                         if (message.text.isNotEmpty()) add(buildJsonObject {
@@ -510,7 +515,7 @@ class OpenAiResponsesModel(
                 else -> StopReason.OTHER
             },
             format = format,
-            rawPayload = buildJsonArray { output.forEach { add(it) } }.toString(),
+            rawPayload = buildJsonArray { output.forEach { add(ReplyPictureData.withoutResponses(it)) } }.toString(),
             refusalDetail = refusal,
             // `output_tokens` already includes `output_tokens_details.reasoning_tokens`.
             usage = (response["usage"] as? JsonObject)?.let(::responsesUsage),

@@ -59,7 +59,7 @@ internal class ReplyA11y(
 
 /**
  * TalkBack's Actions menu for an assistant reply. Mirrors the reply's buttons and More menu in `AssistantText`, same
- * order: Copy, Quote reply (where the chat quotes), Regenerate, Read aloud or Stop reading, Share as Markdown and as image (a reply with text), then
+ * order (a reply of pictures alone has none of those that need words): Copy, Quote reply (where the chat quotes), Regenerate, Read aloud or Stop reading, Share as Markdown and as image (a reply with text), then
  * (not in an archive) Fork, Rewind and Summarise, then Save as workflow, Run details, (not in an archive) What was
  * sent, and Report. "What was sent" keeps that label even when the request wasn't kept: the menu's "(not kept)"
  * needs a log lookup, too costly on every recomposition, and the sheet it opens says why nothing can be shown.
@@ -79,10 +79,10 @@ internal fun replyCustomActions(reply: ReplyA11y): List<CustomAccessibilityActio
     val report = stringResource(R.string.chat_report_menu)
     val history = historyCustomActions(reply.history.takeUnless { reply.archive })
     return buildList {
-        add(CustomAccessibilityAction(copy) { reply.copy(); true })
+        if (reply.text.isNotBlank()) add(CustomAccessibilityAction(copy) { reply.copy(); true })
         reply.quote?.let { run -> add(CustomAccessibilityAction(quote) { run(); true }) }
         reply.regenerate?.let { run -> if (!reply.archive) add(CustomAccessibilityAction(regenerate) { run(); true }) }
-        add(CustomAccessibilityAction(read) { reply.readAloud(); true })
+        if (reply.text.isNotBlank()) add(CustomAccessibilityAction(read) { reply.readAloud(); true })
         if (reply.text.isNotBlank()) {
             add(CustomAccessibilityAction(markdown) { reply.shareMarkdown(); true })
             add(CustomAccessibilityAction(image) { reply.shareImage(); true })

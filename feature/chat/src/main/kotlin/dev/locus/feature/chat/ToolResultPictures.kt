@@ -23,8 +23,7 @@ import dev.locus.core.model.ViewImages
 @Composable
 internal fun ToolResultPictures(result: Part.ToolResult, modifier: Modifier = Modifier) {
     val onlyYou = result.extras.filterIsInstance<ToolExtra.Picture>().map { it.image }
-    val notShown = result.extras.filterIsInstance<ToolExtra.PictureNotShown>().groupingBy { it.reason }.eachCount()
-    if (result.images.isEmpty() && onlyYou.isEmpty() && notShown.isEmpty()) return
+    if (result.images.isEmpty() && onlyYou.isEmpty() && result.extras.none { it is ToolExtra.PictureNotShown }) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         ToolImages(result.images)
         if (onlyYou.isNotEmpty()) {
@@ -32,19 +31,29 @@ internal fun ToolResultPictures(result: Part.ToolResult, modifier: Modifier = Mo
             // One or several, not a count: Portuguese's "one" covers 0 too, and the count is shown by the grid.
             SupportingText(stringResource(if (onlyYou.size == 1) R.string.chat_tool_picture_only_you else R.string.chat_tool_pictures_only_you))
         }
-        // In one order whatever the server's, so the same result always reads the same.
-        NotShownReason.entries.forEach { reason -> notShown[reason]?.let { count -> SupportingText(notShownLine(reason, count)) } }
+        PicturesNotShown(result.extras, tooMany = ViewImages.MAX_IMAGES)
     }
 }
 
+/** A line per reason for the pictures among [extras] that Locus didn't show; [tooMany] is the most it shows here. */
+// Lines straight into the caller's column.
+@Suppress("MultipleEmitters")
 @Composable
-private fun notShownLine(reason: NotShownReason, count: Int): String = when (reason) {
+internal fun PicturesNotShown(extras: List<ToolExtra>, tooMany: Int) {
+    val counts = extras.filterIsInstance<ToolExtra.PictureNotShown>().groupingBy { it.reason }.eachCount()
+    // In one order whatever the server's, so the same result always reads the same.
+    NotShownReason.entries.forEach { reason -> counts[reason]?.let { count -> SupportingText(notShownLine(reason, count, tooMany)) } }
+}
+
+@Composable
+private fun notShownLine(reason: NotShownReason, count: Int, tooMany: Int): String = when (reason) {
     NotShownReason.TOO_LARGE -> pluralStringResource(
         R.plurals.chat_tool_pictures_too_large, count, count, McpPictures.MAX_PICTURE_BYTES / BYTES_PER_MB, (McpPictures.MAX_PIXELS / PIXELS_PER_MILLION).toInt(),
     )
     NotShownReason.BROKEN -> pluralStringResource(R.plurals.chat_tool_pictures_broken, count, count)
     NotShownReason.UNSUPPORTED -> pluralStringResource(R.plurals.chat_tool_pictures_unsupported, count, count)
-    NotShownReason.TOO_MANY -> pluralStringResource(R.plurals.chat_tool_pictures_too_many, count, count, ViewImages.MAX_IMAGES)
+    NotShownReason.TOO_MANY -> pluralStringResource(R.plurals.chat_tool_pictures_too_many, count, count, tooMany)
+    NotShownReason.ADDRESS_ONLY -> pluralStringResource(R.plurals.chat_reply_pictures_address_only, count, count)
     NotShownReason.STORAGE_FULL -> pluralStringResource(R.plurals.chat_tool_pictures_storage_full, count, count)
 }
 

@@ -23,12 +23,14 @@ import dev.locus.core.model.Conversation
 import dev.locus.core.model.DiscoveryTools
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModeNote
+import dev.locus.core.model.NotShownReason
 import dev.locus.core.model.Part
 import dev.locus.core.model.ReplyInfo
 import dev.locus.core.model.ReviewAudit
 import dev.locus.core.model.ReviewerMode
 import dev.locus.core.model.Role
 import dev.locus.core.model.startsTurn
+import dev.locus.core.model.ToolExtra
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
@@ -64,6 +66,12 @@ interface TranscriptStore {
 
     /** The provider refused the chat's strict tool schemas ([ChatEvent.StrictOff]): record that the chat sends none from now on. */
     suspend fun strictOff(conversationId: String) = Unit
+
+    /**
+     * Checks picture [n] of a reply in chat [conversationId], its data as the provider sent it, and keeps a copy:
+     * a [ToolExtra.Picture], or a [ToolExtra.PictureNotShown] saying why not. Never throws for what the data holds.
+     */
+    suspend fun keepPicture(conversationId: String, base64: String, n: Int): ToolExtra = ToolExtra.PictureNotShown(NotShownReason.STORAGE_FULL)
 
     /** Whether chat [conversationId] was deleted: its run stops ([ChatDeleted]); what it still writes is dropped. */
     suspend fun gone(conversationId: String): Boolean = false
@@ -882,7 +890,7 @@ class AgentLoop(
         warmDiscovery(s)
         send(s)?.let { return it }
         val turn = streamed.turn
-        if (EmptyReply.of(turn)) return if (turn.callCutOff) callCutOff(s) else unanswered(s)
+        if (EmptyReply.of(turn, pictures = streamed.pictures != null)) return if (turn.callCutOff) callCutOff(s) else unanswered(s)
         emptyRetried = false
         // A finished reply ends both streaks; one that alternates between the two kinds keeps counting both.
         if (turn.stopReason != StopReason.PAUSE_TURN && turn.stopReason != StopReason.MAX_TOKENS) {
@@ -1026,6 +1034,7 @@ class AgentLoop(
      */
     private suspend fun FlowCollector<AgentEvent>.storeReply(s: StepRun, unanswered: Boolean = false): Boolean = with(s) {
         val (turn, reasoning, timing) = streamed
+        val pictures = streamed.pictures
         val servedBy = serving.servedBy
         // The provider may have answered with another model (Anthropic's server-side fallback): each
         // attempt is priced as the model that ran it, and the reply records the model that answered.
@@ -1039,6 +1048,7 @@ class AgentLoop(
             parts = buildList {
                 reasoning?.let(::add)
                 if (turn.text.isNotEmpty() && !unanswered) add(Part.Text(turn.text))
+                pictures?.let(::add)
                 addAll(turn.toolCalls)
             },
             createdAt = clock(),
@@ -1863,7 +1873,7 @@ class AgentLoop(
     private class Timing(val firstTokenMs: Long?, val totalMs: Long)
 
     /** [estimate]: what the budget counts for [turn] when the provider reported no usage for it ([UsageEstimate.reply]). */
-    private data class Streamed(val turn: AssistantTurn, val reasoning: Part.Reasoning?, val timing: Timing, val estimate: TokenUsage? = null)
+    private data class Streamed(val turn: AssistantTurn, val reasoning: Part.Reasoning?, val timing: Timing, val estimate: TokenUsage? = null, val pictures: Part.ReplyPictures? = null)
 
     /**
      * Streams one model turn, retrying transient failures. Also returns what the model showed of its
@@ -1896,6 +1906,7 @@ class AgentLoop(
         var attempt = 0
         while (true) {
             val spend = AttemptSpend()
+            val pictures = ReplyPictureKeeper(store, conversationId)
             var completed: AssistantTurn? = null
             try {
                 val sentAt = clock()
@@ -1910,12 +1921,14 @@ class AgentLoop(
                     network.answered()
                     if (firstAt == null && event !is ChatEvent.Completed && event !is ChatEvent.UsageSoFar) firstAt = clock()
                     spend.seen(event)
+                    pictures.seen(event)
                     when (event) {
                         is ChatEvent.TextDelta -> {
                             stopThinking()
                             emit(AgentEvent.TextDelta(event.text))
                         }
                         is ChatEvent.UsageSoFar -> Unit
+                        is ChatEvent.Picture -> stopThinking()
                         is ChatEvent.ReasoningDelta -> {
                             if (thinkingFrom == null) thinkingFrom = clock()
                             // Thinking can resume after a pause (interleaved); time it to the last delta then.
@@ -1940,11 +1953,12 @@ class AgentLoop(
                     ?.let { Part.Reasoning(it, (thinkingUntil ?: clock()) - (thinkingFrom ?: clock())) }
                 // A turn that arrives in one piece (no deltas) has its first token when it completes.
                 val timing = Timing((firstAt ?: doneAt) - sentAt, doneAt - sentAt)
-                return Streamed(turn, kept, timing, UsageEstimate.reply(request, turn, reasoning.length))
+                return Streamed(turn, kept, timing, UsageEstimate.reply(request, turn, reasoning.length), pictures.part)
             } catch (e: CancellationException) {
                 // A stop just after the reply ended: its own usage, since the requests before it were counted already.
                 val cutOff = completed?.let { BilledReply(it, UsageEstimate.reply(request, it)).bills } ?: spend.billed(request)
                 billStopped(cutOff, serving.servedBy, budget)
+                pictures.stopped(ids(), clock(), serving.servedBy)?.let { withContext(NonCancellable) { store.append(it) } }
                 throw e
             } catch (e: LlmException) {
                 network.answered()

@@ -4,9 +4,9 @@ Status: unreleased (#663), unit-tested, *not yet tried on the phone*. What isn't
 
 What Locus writes for other people to read says, to them and to machines, that an AI wrote it. These are marks, not proof: a reader can remove them, and Locus doesn't claim that they meet any law.
 
-Code: `integrations/AgentDisclosure.kt`, `Email.kt`, `GitHub.kt`, `SystemPrompt.OTHER_PEOPLE`, `publish/AiMarks.kt`, `publish/PublishPage.kt`, `publish/AiXmp.kt` (core/agent); `AiDisclosure.kt` (core/model); `integrations/DisclosureText.kt`, `ToolCatalog` (core/data); `AgentSettings.kt` (feature/settings); `ChatPage.kt`, `PublishFlow.kt`, `ChatExport.kt`, `ChatPdf.kt`, `ShareChat.kt`, `ReplyShare.kt`, `ReplyShareSheet.kt` (feature/chat).
+Code: `integrations/AgentDisclosure.kt`, `Email.kt`, `GitHub.kt`, `SystemPrompt.OTHER_PEOPLE`, `publish/AiMarks.kt`, `publish/PublishPage.kt`, `publish/AiXmp.kt`, `publish/AiPictureMark.kt` (core/agent); `AiDisclosure.kt` (core/model); `integrations/DisclosureText.kt`, `ToolCatalog` (core/data); `AgentSettings.kt` (feature/settings); `ChatPage.kt`, `PublishFlow.kt`, `ChatExport.kt`, `ChatPdf.kt`, `ShareChat.kt`, `ReplyShare.kt`, `ReplyShareSheet.kt` (feature/chat).
 
-Tests: `EmailToolsTest`, `GitHubPullRequestTest`, `PromptBudgetTest`, `AiMarksTest`, `AiXmpTest` (core/agent), `DisclosureTextTest` (core/data), `SettingsViewModelTest` (feature/settings), `ChatPageTest`, `PublishFlowTest`, `ChatExportTest`, `PdfLayoutTest`, `ReplyShareTest` (feature/chat). Renders: `chat-export-pdf`, `reply-share-card`, `settings-agent-disclosure`, `settings-agent-disclosure-off`, `approval-card-email`.
+Tests: `EmailToolsTest`, `GitHubPullRequestTest`, `PromptBudgetTest`, `AiMarksTest`, `AiXmpTest`, `AiPictureMarkTest` (core/agent), `DisclosureTextTest` (core/data), `SettingsViewModelTest` (feature/settings), `ChatPageTest`, `PublishFlowTest`, `ChatExportTest`, `PdfLayoutTest`, `ReplyShareTest` (feature/chat). Renders: `chat-export-pdf`, `reply-share-card`, `settings-agent-disclosure`, `settings-agent-disclosure-off`, `approval-card-email`.
 
 ## Messages to other people
 
@@ -65,6 +65,16 @@ A file the user makes from a chat. There is no HTML export; a chat as HTML is a 
 - **PDF**: Android's `PdfDocument` can't write metadata. `AiXmp.pdf` appends an incremental update: the metadata stream, the catalog again with `/Metadata`, and a cross-reference section with `/Prev`. It reads only what Android's writer makes (Skia: one plain cross-reference table). Anything else comes back unchanged, so the worst case is a PDF with the readers' line alone. Marking single turns for machines would take a tagged PDF, which `PdfDocument` can't make.
 - **Markdown** has no place for metadata: neither CommonMark nor the `text/markdown` registration defines one. YAML front matter is a convention of particular tools, none of which was found to define a field for this, and CommonMark shows it as a rule and a heading. So Locus doesn't make a field up.
 
+## Pictures a model made
+
+A picture in a model's own reply ([reply-pictures.md](reply-pictures.md)) gets XMP `Iptc4xmpExt:DigitalSourceType` = `trainedAlgorithmicMedia` as Locus keeps it (`AiPictureMark`), so a saved or shared copy has it too.
+
+- **PNG**: the same `iTXt` chunk as an exported reply's. **JPEG**: an APP1 segment right after the JFIF or Exif header. A WebP or GIF is kept as a PNG or JPEG, and marked as one. The pixels are untouched.
+- **A file that says so itself stays as it came**: one with a C2PA manifest (PNG's `caBX` chunk, JPEG's APP11), whose signature covers the file, or with a `DigitalSourceType` in its XMP. Whether the manifest is valid isn't checked.
+- **Other XMP is replaced**: a file has one packet, and Locus doesn't merge RDF.
+- A file whose chunks or segments don't add up is left as it is.
+- Not marked: pictures a connector returned. Locus can't tell a generated one from a photo or a chart.
+
 ## Sources (read 2026-12-24)
 
 - [IPTC NewsCodes, trainedAlgorithmicMedia](https://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia): "Digital media created algorithmically using an Artificial Intelligence model trained on captured content". The identifier is an `http` URI. The [IPTC user guide](https://www.iptc.org/std/photometadata/documentation/userguide/) says the definitions "can equally apply to video, audio or text", with "A GPT-3 generated news story" as an example.
@@ -86,7 +96,7 @@ A file the user makes from a chat. There is no HTML export; a chat as HTML is a 
 
 - Nothing for machines in Markdown, and in a PDF only for the file as a whole (above).
 - Copied text, an artifact's source saved to the workspace, and files the agent wrote there aren't marked: they may be code or the user's own.
-- Signed marks (C2PA), generated images and read-aloud audio are out of scope here.
+- Signed marks (C2PA) and read-aloud audio are out of scope here.
 - Connectors and MCP tools rely on the prompt.
 
 ## Phone checklist
