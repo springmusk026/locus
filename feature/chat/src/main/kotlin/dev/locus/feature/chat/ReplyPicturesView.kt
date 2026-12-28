@@ -109,9 +109,16 @@ private fun Part.Attachment.asFile() = SentFileInfo(name, sizeBytes, path, mimeT
 private fun attachmentFiles(context: Context): AttachmentFiles =
     EntryPointAccessors.fromApplication(context.applicationContext, FileActionsEntryPoint::class.java).attachmentFiles()
 
-/** Copies of [pictures] in [folder] under Locus's names for them, for another app to read; the kept files are never handed out. */
+/**
+ * Copies of [pictures] in [folder] under Locus's names for them, for another app to read; the kept files are never handed
+ * out. Each is in a folder named by its content, as the kept file is: every reply has an "image-1", and an app may read
+ * an earlier share's only later. A copy that is there already isn't written again, only marked as new.
+ */
 internal fun copyPictures(files: AttachmentFiles, pictures: List<Part.Attachment>, folder: File): List<File> = pictures.map { a ->
-    File(folder, a.name).also { copy -> files.copyOut(File(a.path)) { copy.outputStream() } }
+    val kept = File(a.path)
+    File(File(folder, kept.nameWithoutExtension).apply { mkdirs() }, a.name).also { copy ->
+        if (copy.length() == a.sizeBytes) copy.setLastModified(System.currentTimeMillis()) else files.copyOut(kept) { copy.outputStream() }
+    }
 }
 
 private fun sharePictures(context: Context, copies: List<File>, types: List<String>, feedback: LocusFeedback) {

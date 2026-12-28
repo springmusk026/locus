@@ -193,7 +193,10 @@ class ReplyPicturesRunTest {
         answers += shape.reply(null, png(21, 10))
         val run = withContext(process.scope.coroutineContext) { graph.runner.runInBackground(graph.conversations.create(PROVIDER).id, "Draw a dog") }
         assertEquals(ReplyPictures.ONLY, run.text)
-        asked.removeLast()
+        answers += shape.replyOf(null, listOf("not base64"))
+        val refused = withContext(process.scope.coroutineContext) { graph.runner.runInBackground(graph.conversations.create(PROVIDER).id, "Draw a bird") }
+        assertEquals(ReplyPictures.ONLY_NOT_SHOWN, refused.text)
+        repeat(2) { asked.removeLast() }
 
         // The next request is one the format takes: the turn says something.
         answers += shape.reply("Fine.")
@@ -232,6 +235,7 @@ class ReplyPicturesRunTest {
             assertNull(ask(chat, "Draw a cat").error)
             assertEquals(listOf<ToolExtra>(ToolExtra.PictureNotShown(reason)), replies(chat).single().replyPictures)
             assertEquals(before + 1, asked.size, "$reason isn't asked for again")
+            assertEquals(ReplyPictures.ONLY_NOT_SHOWN, ReplyPictures.inWords(replies(chat).single().replyPictures))
         }
         assertTrue(files().isEmpty())
     }
@@ -254,6 +258,25 @@ class ReplyPicturesRunTest {
         assertNull(state.half)
 
         // The chat goes on from there.
+        answers += shape.reply("Sure.")
+        assertNull(ask(chat, "Go on").error)
+        assertEquals(listOf("Here is", "Sure."), replies(chat).map { it.text })
+    }
+
+    @Test
+    fun `failed for good after a picture came, the picture and the words so far stay under the error`() = each {
+        val chat = chat()
+        // The body ends before the reply does, at every try.
+        val cut = shape.text("Here is") + shape.picture(Base64.getEncoder().encodeToString(png(40, 40)), 1)
+        repeat(10) { answers += cut }
+        val state = ask(chat, "Draw a cat")
+        assertTrue(state.error != null)
+        val reply = replies(chat).single()
+        assertEquals("Here is", reply.text)
+        assertTrue(File(reply.replyPictures.kept().single().path).isFile)
+        assertNull(state.half)
+
+        answers.clear()
         answers += shape.reply("Sure.")
         assertNull(ask(chat, "Go on").error)
         assertEquals(listOf("Here is", "Sure."), replies(chat).map { it.text })

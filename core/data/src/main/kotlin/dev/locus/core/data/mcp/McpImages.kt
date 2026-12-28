@@ -165,6 +165,7 @@ internal object McpPictureText {
         NotShownReason.ADDRESS_ONLY -> "only an address for it came"
         NotShownReason.TOO_MANY -> "more than ${ViewImages.MAX_IMAGES} pictures in one result"
         NotShownReason.STORAGE_FULL -> "Locus couldn't keep a copy of it"
+        NotShownReason.CHAT_FULL -> "this chat's space for pictures is full"
     }
 
     /** Content that isn't text or a picture: shown to nobody in this version, said plainly. */

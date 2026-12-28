@@ -14,6 +14,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -81,5 +82,38 @@ class AndroidImagePreparerTest {
         }
         assertEquals(20_000 to 20_000, preparer.bounds(header))
         assertEquals(null, preparer.bounds("<svg/>".toByteArray()))
+    }
+
+    @Test
+    fun `a photo its EXIF data turns comes back upright and says so`() {
+        val jpeg = encoded(400, 300, Bitmap.CompressFormat.JPEG)
+        // An APP1 segment with one TIFF entry: orientation (0x0112), a short, 6 (turn right).
+        val tiff = byteArrayOf(0x4D, 0x4D, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0)
+        val body = "Exif\u0000\u0000".toByteArray() + tiff
+        val turned = preparer.prepare(jpeg.copyOf(2) + byteArrayOf(0xFF.toByte(), 0xE1.toByte(), 0, (body.size + 2).toByte()) + body + jpeg.copyOfRange(2, jpeg.size), "image/jpeg")
+        assertEquals(300 to 400, turned.width to turned.height)
+        assertTrue(turned.turned)
+        assertFalse(preparer.prepare(jpeg, "image/jpeg").turned)
+    }
+
+    @Test
+    fun `a reply's picture too large for a page goes on it as a smaller copy with the AI mark`() {
+        val random = java.util.Random(7)
+        val large = encoded(1800, 1000, Bitmap.CompressFormat.PNG) { b ->
+            b.setPixels(IntArray(b.width * b.height) { random.nextInt() or 0xFF000000.toInt() }, 0, b.width, 0, 0, b.width, b.height)
+        }
+        assertTrue(large.size > 3 * 1024 * 1024)
+        val file = java.io.File.createTempFile("reply", ".png").apply { writeBytes(large) }
+        val picture = dev.locus.core.model.Part.Attachment("image-1.png", "image/png", file.path, "image-1.png", file.length())
+        val reader = dev.locus.core.llm.AttachmentReader.NoFollow
+        assertEquals(null, PublishViewModel.dataUrl(picture, reader))
+        val url = PublishViewModel.replyDataUrl(picture, reader, preparer)!!
+        val bytes = java.util.Base64.getDecoder().decode(url.substringAfter("base64,"))
+        assertTrue(url.startsWith("data:image/jpeg;"))
+        assertEquals(1568, BitmapFactory.decodeByteArray(bytes, 0, bytes.size).width)
+        assertTrue(dev.locus.core.agent.publish.AiMarks.IPTC_AI in String(bytes, Charsets.ISO_8859_1))
+        // It can't be made smaller: the page names it instead.
+        assertEquals(null, PublishViewModel.replyDataUrl(picture, reader, dev.locus.core.agent.tools.ImagePreparer.NONE))
+        file.delete()
     }
 }

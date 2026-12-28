@@ -33,6 +33,7 @@ class StreamLimitsTest {
         assertTrue(what in e.message.orEmpty(), e.message)
         assertEquals(retried, e.retryable, "the run retries it, then reports it")
         assertEquals(if (retried) LlmFailure.TRANSIENT else LlmFailure.OTHER, e.kind)
+        assertIs<StreamTooLargeException>(e.cause)
     }
 
     @Test
@@ -56,6 +57,10 @@ class StreamLimitsTest {
         val body = (1..200).joinToString("") { "data: {\"n\":$it}\n\n" }
         assertTooLarge(assertFailsWith<LlmException> { read(body, StreamLimits(streamChars = 1_000)) }, "in all")
         assertEquals(200, read(body).size)
+        // What came may be all there is to say: then the stream ends there.
+        val events = mutableListOf<SseEvent>()
+        ByteReadChannel(body).forEachSseEvent(limits = StreamLimits(streamChars = 1_000), enough = { true }) { events += it }
+        assertTrue(events.size in 1..199)
     }
 
     // ---- Providers -------------------------------------------------------------------------------

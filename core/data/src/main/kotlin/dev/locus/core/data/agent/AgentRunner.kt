@@ -2928,7 +2928,7 @@ class AgentRunner @Inject constructor(
             if (event.message.role == Role.USER) queue.delivered(conversationId, event.message.id)
             helperReports.storedIn(event.message)
             // This run's latest reply: what it answers with if it ends here.
-            if (event.message.role == Role.ASSISTANT) runRecords[conversationId]?.reply = event.message.text.ifBlank { dev.locus.core.model.ReplyPictures.ONLY.takeIf { event.message.replyPictures.isNotEmpty() } }
+            if (event.message.role == Role.ASSISTANT) runRecords[conversationId]?.reply = event.message.text.ifBlank { dev.locus.core.model.ReplyPictures.inWords(event.message.replyPictures) }
             checklist.ran(event.message)?.let { todos -> update(conversationId) { it.copy(todos = todos.ifEmpty { null }) } }
             synchronized(stream) {
                 publish(stream::flush)

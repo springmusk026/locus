@@ -27,10 +27,10 @@ object AiPictureMark {
         return out.toByteArray().let { if (isPng) AiXmp.png(it) else it }
     }
 
-    /** [first], then the piece [next] finds at the end of the one before it, up to the end of [file]; null when one doesn't add up. */
+    /** [first], then the piece [next] finds at the end of the one before it, up to the end of [file]; null when one doesn't add up, or past [MAX_PIECES]. */
     private fun walk(file: ByteArray, first: Piece, next: (Int) -> Piece?): List<Piece>? {
         val pieces = mutableListOf(first)
-        while (pieces.last().until < file.size) pieces += next(pieces.last().until) ?: return null
+        while (pieces.last().until < file.size) pieces += (if (pieces.size < MAX_PIECES) next(pieces.last().until) else null) ?: return null
         return pieces
     }
 
@@ -101,6 +101,9 @@ object AiPictureMark {
     private const val APP15 = 0xEF
     private const val COMMENT = 0xFE
     private const val ROOM = 1024
+
+    /** Far more pieces than a real picture has; a file of nothing but empty ones would fill the memory with them. */
+    private const val MAX_PIECES = 5_000
 }
 
 private const val BYTE = 0xFF

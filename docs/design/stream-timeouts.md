@@ -211,4 +211,4 @@ A stream can also fail by never ending a line or an event. A broken proxy or a h
 | One tool call's streamed arguments (Anthropic `input_json_delta`, Chat Completions `arguments`) | 8 MB |
 | One text, thinking or other content block (Chat Completions: the turn's text) | 16 MB |
 
-Past a limit, the stream fails with a retryable `LlmException` ("The model's stream sent a tool call's arguments over 8 MB …"). The run retries it like other transient failures, and then reports it. A line over its limit isn't retried: it is most likely a picture ([reply-pictures.md](reply-pictures.md)), the same request would bring one as large, and each is paid for.
+Past a limit, the stream fails with a retryable `LlmException` ("The model's stream sent a tool call's arguments over 8 MB …"). The run retries it like other transient failures, and then reports it. A line over its limit isn't retried: it is most likely a picture ([reply-pictures.md](reply-pictures.md)), the same request would bring one as large, and each is paid for. Nor is any of these limits, once a picture came in the reply.

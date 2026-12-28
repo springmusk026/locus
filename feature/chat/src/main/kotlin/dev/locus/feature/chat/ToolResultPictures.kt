@@ -55,6 +55,7 @@ private fun notShownLine(reason: NotShownReason, count: Int, tooMany: Int): Stri
     NotShownReason.TOO_MANY -> pluralStringResource(R.plurals.chat_tool_pictures_too_many, count, count, tooMany)
     NotShownReason.ADDRESS_ONLY -> pluralStringResource(R.plurals.chat_reply_pictures_address_only, count, count)
     NotShownReason.STORAGE_FULL -> pluralStringResource(R.plurals.chat_tool_pictures_storage_full, count, count)
+    NotShownReason.CHAT_FULL -> pluralStringResource(R.plurals.chat_tool_pictures_chat_full, count, count)
 }
 
 private const val BYTES_PER_MB = 1024 * 1024

@@ -72,7 +72,7 @@ A picture in a model's own reply ([reply-pictures.md](reply-pictures.md)) gets X
 - **PNG**: the same `iTXt` chunk as an exported reply's. **JPEG**: an APP1 segment right after the JFIF or Exif header. A WebP or GIF is kept as a PNG or JPEG, and marked as one. The pixels are untouched.
 - **A file that says so itself stays as it came**: one with a C2PA manifest (PNG's `caBX` chunk, JPEG's APP11), whose signature covers the file, or with a `DigitalSourceType` in its XMP. Whether the manifest is valid isn't checked.
 - **Other XMP is replaced**: a file has one packet, and Locus doesn't merge RDF.
-- A file whose chunks or segments don't add up is left as it is.
+- A file whose chunks or segments don't add up, or that has more than 5,000 of them, is left as it is.
 - Not marked: pictures a connector returned. Locus can't tell a generated one from a photo or a chart.
 
 ## Sources (read 2026-12-24)

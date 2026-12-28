@@ -91,4 +91,13 @@ class AiPictureMarkTest {
             .forEachIndexed { i, file -> assertSame(file, AiPictureMark.mark(file), "$i") }
     }
 
+    @Test
+    fun `a file of far more pieces than a picture has comes back as it was`() {
+        val jpeg = picture("jpg")
+        val empty = segment(0xFE, ByteArray(0))
+        fun filled(n: Int) = withSegment(jpeg, ByteArray(n * empty.size) { empty[it % empty.size] })
+        val many = filled(6_000)
+        assertSame(many, AiPictureMark.mark(many))
+        assertEquals(1, count(AiPictureMark.mark(filled(100)), AiMarks.IPTC_AI))
+    }
 }

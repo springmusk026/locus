@@ -173,6 +173,25 @@ class ReplyPicturesTest {
     }
 
     @Test
+    fun `a finished Responses event too long to read loses nothing that came before it`() = runTest {
+        val message = """{"id":"msg_1","type":"message","role":"assistant","content":[{"type":"output_text","text":"Here."}]}"""
+        fun added(id: String) = null to """{"type":"response.output_item.added","item":{"id":"$id","type":"message"}}"""
+        fun done(item: String) = null to """{"type":"response.output_item.done","item":$item}"""
+        val tooLong = "data: " + "x".repeat(StreamLimits.Default.lineBytes + 1) + "\n\n"
+
+        val whole = responses(sse(added("ig_1"), done(call("ig_1", "Q0FU")), added("msg_1"), done(message)) + tooLong).events()
+        assertEquals(listOf<String?>("Q0FU"), whole.pictures())
+        assertEquals("Here." to StopReason.END_TURN, whole.turn().let { it.text to it.stopReason })
+        assertFalse("Q0FU" in whole.turn().rawPayload.orEmpty())
+
+        // An item still being written, or no picture: what came isn't the reply.
+        for (cut in listOf(sse(done(call("ig_1", "Q0FU")), added("msg_1")), sse(added("msg_1"), done(message)))) {
+            val e = assertFailsWith<LlmException> { responses(cut + tooLong).events() }
+            assertFalse(e.retryable)
+        }
+    }
+
+    @Test
     fun `a picture of the size Locus shows fits in one line of the stream, and a longer line isn't paid for again`() = runTest {
         val largest = "A".repeat((10 * StreamLimits.MB + 2) / 3 * 4)
         val events = chat(sse(null to """{"choices":[{"delta":{"images":[{"image_url":{"url":"data:image/png;base64,$largest"}}]},"finish_reason":"stop"}]}""")).events()

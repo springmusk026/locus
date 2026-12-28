@@ -994,17 +994,25 @@ class AgentLoop(
      * Null when [StepRun.streamed] has the reply; else why it failed, after telling [AgentConfig.onRequest].
      */
     private suspend fun FlowCollector<AgentEvent>.attempt(s: StepRun, build: () -> ChatRequest, last: () -> ChatRequest): Exception? = with(s) {
+        val pictures = ReplyPictureKeeper(store, conversation.id)
         try {
-            streamed = streamWithRetry(build(), serving, rebuild = build, conversationId = conversation.id, budget = budget)
+            streamed = streamWithRetry(build(), serving, rebuild = build, pictures = pictures, budget = budget)
             sent = last()
             null
         } catch (e: CancellationException) {
+            storePictures(pictures, serving)
             throw e
         } catch (e: Exception) {
-            config.onRequest?.invoke(last(), null)
+            val shown = storePictures(pictures, serving)
+            config.onRequest?.invoke(last(), shown?.id)
+            shown?.let { emit(AgentEvent.MessageAppended(it)) }
             e
         }
     }
+
+    /** Stores what an unfinished reply with a picture had, stored whole even if Stop comes now; null without a picture. */
+    private suspend fun storePictures(pictures: ReplyPictureKeeper, serving: Serving): Message? =
+        pictures.unfinished(ids(), clock(), serving.servedBy)?.also { withContext(NonCancellable) { store.append(it) } }
 
     /**
      * A reply with no answer and no calls ([EmptyReply], #494). It is kept for its reasoning only, as a turn no
@@ -1083,7 +1091,7 @@ class AgentLoop(
     /** A reply without calls: the before-finishing rules or the completion check may send the agent back (null), else the run ends. */
     private suspend fun FlowCollector<AgentEvent>.answered(s: StepRun, turn: AssistantTurn, replied: Boolean): Outcome? = with(s) {
         // Not finished ([OutputLimit]): a paused turn goes back as it is; a cut-off answer is asked to go on.
-        if (OutputLimit.unfinished(turn)) return unfinished(s, turn)
+        if (OutputLimit.unfinished(turn)) return if (OutputLimit.pictureOnly(turn, streamed.pictures)) Outcome.CutOff(paused = false) else unfinished(s, turn)
         // The project's before-finishing rules first (docs/design/rules.md): a failing one sends the agent back, a bounded number of times.
         if (replied && turn.stopReason != StopReason.REFUSAL && beforeFinishApplies(step, transcript)) {
             if (runBeforeFinish(conversation.id, transcript, taint)) return null
@@ -1893,12 +1901,14 @@ class AgentLoop(
      * fallback chain ([Serving.switch]), at the same clean point a retry would use: the partial output
      * is discarded, never sent on, so a reply is never stitched from two models. Each model gets its
      * own retries. A dropped connection doesn't switch: it's the phone's network, not the model.
+     *
+     * [pictures] has those of the last attempt when this ends, however it does.
      */
     private suspend fun FlowCollector<AgentEvent>.streamWithRetry(
         first: ChatRequest,
         serving: Serving,
+        pictures: ReplyPictureKeeper,
         rebuild: () -> ChatRequest = { first },
-        conversationId: String? = null,
         budget: RunBudget? = null,
     ): Streamed {
         var request = first
@@ -1906,7 +1916,7 @@ class AgentLoop(
         var attempt = 0
         while (true) {
             val spend = AttemptSpend()
-            val pictures = ReplyPictureKeeper(store, conversationId)
+            pictures.startOver()
             var completed: AssistantTurn? = null
             try {
                 val sentAt = clock()
@@ -1941,7 +1951,7 @@ class AgentLoop(
                             emit(AgentEvent.ToolCallStarted(event.id, event.name))
                         }
                         is ChatEvent.Completed -> completed = event.turn
-                        ChatEvent.StrictOff -> conversationId?.let { strictRefused(it) }
+                        ChatEvent.StrictOff -> strictRefused(pictures.conversationId)
                     }
                 }
                 stopThinking()
@@ -1958,9 +1968,9 @@ class AgentLoop(
                 // A stop just after the reply ended: its own usage, since the requests before it were counted already.
                 val cutOff = completed?.let { BilledReply(it, UsageEstimate.reply(request, it)).bills } ?: spend.billed(request)
                 billStopped(cutOff, serving.servedBy, budget)
-                pictures.stopped(ids(), clock(), serving.servedBy)?.let { withContext(NonCancellable) { store.append(it) } }
                 throw e
-            } catch (e: LlmException) {
+            } catch (failure: LlmException) {
+                val e = pictures.failed(failure)
                 network.answered()
                 billFailed(spend, request, serving, budget)
                 val spent = !e.retryable || attempt >= Failover.retriesFor(e, config.maxRetries)

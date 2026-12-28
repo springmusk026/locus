@@ -69,7 +69,29 @@ internal object ReplyPictureData {
 internal class ResponsesPictures {
     private val seen = HashSet<String>()
 
+    /** Output items started and not done yet. */
+    private var open = 0
+
     val any: Boolean get() = seen.isNotEmpty()
+
+    /** The finished response standing in for one over a stream limit ([enough]): the items that came are the reply. Null when it wasn't. */
+    var whole: JsonObject? = null
+        private set
+
+    fun started() {
+        open++
+    }
+
+    /** Not every server says that an item started. */
+    fun done() {
+        if (open > 0) open--
+    }
+
+    /**
+     * Whether the reply can end at a stream limit: a picture came and every item that started is done. The rest is then
+     * the finished response, which repeats all of it, the pictures' data included.
+     */
+    fun enough(): Boolean = (any && open == 0).also { if (it) whole = buildJsonObject { put("status", "completed") } }
 
     /** The picture in [item] when it's new. */
     fun event(item: JsonObject): ChatEvent.Picture? = ReplyPictureData.responses(item)

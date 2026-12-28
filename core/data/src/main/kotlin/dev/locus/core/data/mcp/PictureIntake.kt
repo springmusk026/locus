@@ -12,13 +12,13 @@ import kotlinx.coroutines.withContext
 /**
  * Checks one untrusted picture sent as base64 and keeps a copy in [store]: an MCP server's ([McpPictures]) or one in a
  * model's reply ([ReplyPictureStore]). Its size is checked on the base64 before decoding, its type comes from its bytes
- * alone, its pixels are counted from its header, and it must decode. [finish] makes what is kept of the picture's own
- * bytes, their type and the re-encoded copy.
+ * alone, its pixels are counted from its header, and it must decode. [copies] makes what may be kept of the picture's own
+ * bytes, their type and the re-encoded copy, best first: the first that fits in the chat's space is kept.
  */
 internal class PictureIntake(
     private val decoder: PictureDecoder,
     private val store: ConnectorImages?,
-    private val finish: (bytes: ByteArray, mimeType: String, prepared: PreparedImage) -> PreparedImage = { _, _, prepared -> prepared },
+    private val copies: (bytes: ByteArray, mimeType: String, prepared: PreparedImage) -> List<PreparedImage> = { _, _, prepared -> listOf(prepared) },
 ) {
     sealed interface Outcome {
         class Kept(val image: Part.Attachment) : Outcome
@@ -39,19 +39,23 @@ internal class PictureIntake(
 
     private suspend fun kept(bytes: ByteArray, mimeType: String, n: Int, chatId: String?): Outcome {
         val prepared = DECODING.withLock { withContext(Dispatchers.IO) { prepare(bytes, mimeType) } }
-        val image = (prepared as? Prepared.Ready)?.image
-        val file = if (image == null) null else chatId?.let { store?.save(it, image) }
-        // Locus's own name: nothing the server sent becomes a name or a path.
-        val name = "image-$n" + if (image?.mimeType == "image/png") ".png" else ".jpg"
-        return when {
-            prepared is Prepared.Refused -> Outcome.NotShown(prepared.reason)
-            image == null || file == null -> Outcome.NotShown(NotShownReason.STORAGE_FULL)
-            else -> Outcome.Kept(Part.Attachment(name, image.mimeType, file.path, name, image.bytes.size.toLong(), image.width, image.height))
+        return when (prepared) {
+            is Prepared.Refused -> Outcome.NotShown(prepared.reason)
+            is Prepared.Ready -> prepared.copies.firstNotNullOfOrNull { saved(it, n, chatId) } ?: Outcome.NotShown(whyNotKept(prepared.copies.last(), chatId))
         }
     }
 
+    private suspend fun saved(image: PreparedImage, n: Int, chatId: String?): Outcome.Kept? = chatId?.let { store?.save(it, image) }?.let { file ->
+        // Locus's own name: nothing the server sent becomes a name or a path.
+        val name = "image-$n" + if (image.mimeType == "image/png") ".png" else ".jpg"
+        Outcome.Kept(Part.Attachment(name, image.mimeType, file.path, name, image.bytes.size.toLong(), image.width, image.height))
+    }
+
+    private suspend fun whyNotKept(smallest: PreparedImage, chatId: String?): NotShownReason =
+        if (chatId != null && store?.full(chatId, smallest) == true) NotShownReason.CHAT_FULL else NotShownReason.STORAGE_FULL
+
     private sealed interface Prepared {
-        class Ready(val image: PreparedImage) : Prepared
+        class Ready(val copies: List<PreparedImage>) : Prepared
         class Refused(val reason: NotShownReason) : Prepared
     }
 
@@ -62,10 +66,10 @@ internal class PictureIntake(
             size == null -> Prepared.Refused(NotShownReason.BROKEN)
             size.first.toLong() * size.second > McpPictures.MAX_PIXELS -> Prepared.Refused(NotShownReason.TOO_LARGE)
             // Anything thrown, an OutOfMemoryError included, costs this picture only.
-            else -> runCatching { decoder.prepare(bytes, mimeType) }.fold(
-                onSuccess = { if (it.bytes.size > ImageFiles.MAX_BYTES) Prepared.Refused(NotShownReason.TOO_LARGE) else Prepared.Ready(finish(bytes, mimeType, it)) },
-                onFailure = { Prepared.Refused(if (it is OutOfMemoryError) NotShownReason.TOO_LARGE else NotShownReason.BROKEN) },
-            )
+            else -> runCatching {
+                val prepared = decoder.prepare(bytes, mimeType)
+                if (prepared.bytes.size > ImageFiles.MAX_BYTES) Prepared.Refused(NotShownReason.TOO_LARGE) else Prepared.Ready(copies(bytes, mimeType, prepared))
+            }.getOrElse { Prepared.Refused(if (it is OutOfMemoryError) NotShownReason.TOO_LARGE else NotShownReason.BROKEN) }
         }
     }
 

@@ -105,7 +105,11 @@ data class StreamLimits(
 internal fun streamTooLarge(what: String, limit: Long, unit: String = "characters", retryable: Boolean = true): LlmException = LlmException(
     "The model's stream sent $what over ${limit / StreamLimits.MB} MB ($limit $unit), more than Locus reads, so it stopped there.",
     retryable = retryable,
+    cause = StreamTooLargeException(what),
 )
+
+/** The cause of a [streamTooLarge] failure, for a run that knows the same request would bring as much again. */
+class StreamTooLargeException(what: String) : Exception("The stream sent $what over its limit.")
 
 /** Appends [s], or fails with [streamTooLarge] when that would take this past [limit] characters. */
 internal fun StringBuilder.appendCapped(s: String, limit: Int, what: String): StringBuilder {
@@ -121,13 +125,18 @@ internal fun StringBuilder.appendCapped(s: String, limit: Int, what: String): St
 internal suspend fun HttpResponse.forEachSseEvent(
     idle: StreamIdle = StreamIdle(),
     limits: StreamLimits = StreamLimits.Default,
+    enough: () -> Boolean = { false },
     onEvent: suspend (SseEvent) -> Unit,
-) = bodyAsChannel().forEachSseEvent(idle, limits, onEvent)
+) = bodyAsChannel().forEachSseEvent(idle, limits, enough, onEvent)
 
-/** [HttpResponse.forEachSseEvent] on the body itself; split out so the idle timeout is testable on virtual time. */
+/**
+ * [HttpResponse.forEachSseEvent] on the body itself; split out so the idle timeout is testable on virtual time. Past a
+ * line's or the stream's limit it fails, unless [enough] says that what came already is the reply: then it ends there.
+ */
 internal suspend fun ByteReadChannel.forEachSseEvent(
     idle: StreamIdle = StreamIdle(),
     limits: StreamLimits = StreamLimits.Default,
+    enough: () -> Boolean = { false },
     onEvent: suspend (SseEvent) -> Unit,
 ) {
     var event: String? = null
@@ -139,10 +148,14 @@ internal suspend fun ByteReadChannel.forEachSseEvent(
         val line = try {
             readLineWithin(limit, idle.clock, limits.lineBytes)
         } catch (_: TooLongLineException) {
+            if (enough()) break
             throw streamTooLarge("a single line", limits.lineBytes.toLong(), "bytes", retryable = false)
         } ?: break
         total += line.length
-        if (total > limits.streamChars) throw streamTooLarge("in all", limits.streamChars)
+        if (total > limits.streamChars) {
+            if (enough()) break
+            throw streamTooLarge("in all", limits.streamChars)
+        }
         when {
             line.isEmpty() -> {
                 if (data.isNotEmpty()) {

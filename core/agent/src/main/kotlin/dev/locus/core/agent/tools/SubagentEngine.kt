@@ -868,7 +868,7 @@ class SubagentEngine(
         private fun appended(m: Message) {
             if (m.role == Role.ASSISTANT) {
                 run.progress.discardReply()
-                val said = m.text.trim().ifEmpty { if (m.replyPictures.isEmpty()) "" else PICTURE_REPLY }
+                val said = m.text.trim().ifEmpty { pictureReply(m.replyPictures) }
                 if (said.isNotEmpty()) synchronized(run.texts) { run.texts += said }
                 m.toolCalls.forEach { c ->
                     synchronized(run.steps) { run.steps += toolLabel(c.name, c.argumentsJson) }
@@ -1141,7 +1141,11 @@ class SubagentEngine(
         const val MIN_TASK_CHARS = 40
 
         /** What a helper "wrote" when it answered with pictures alone, for its report: they go to the user, not to another model. */
-        private const val PICTURE_REPLY = "(It answered with a picture and no words. The user can see it in the helper's steps; you can't.)"
+        private fun pictureReply(pictures: List<dev.locus.core.model.ToolExtra>): String = when {
+            pictures.isEmpty() -> ""
+            dev.locus.core.model.ReplyPictures.anyShown(pictures) -> "(It answered with a picture and no words. The user can see it in the helper's steps; you can't.)"
+            else -> "(It answered with a picture and no words, but Locus couldn't show the picture to anyone. The helper's steps say why.)"
+        }
 
         /** Finished, collected runs kept in memory (for agent_wait/agent_status by id and a fork's continuation). */
         const val RETAINED_FINISHED = 16

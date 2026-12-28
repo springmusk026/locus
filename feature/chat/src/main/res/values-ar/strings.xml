@@ -3434,6 +3434,14 @@
         <item quantity="many">لم تُعرض %1$d صورة: تعذّر على Locus الاحتفاظ بنسخة منها</item>
         <item quantity="other">لم تُعرض %1$d صورة: تعذّر على Locus الاحتفاظ بنسخة منها</item>
     </plurals>
+    <plurals name="chat_tool_pictures_chat_full">
+        <item quantity="zero">لم تُعرض %1$d صورة: المساحة المخصصة للصور في هذه المحادثة ممتلئة</item>
+        <item quantity="one">لم تُعرض صورة واحدة: المساحة المخصصة للصور في هذه المحادثة ممتلئة</item>
+        <item quantity="two">لم تُعرض صورتان (%1$d): المساحة المخصصة للصور في هذه المحادثة ممتلئة</item>
+        <item quantity="few">لم تُعرض %1$d صور: المساحة المخصصة للصور في هذه المحادثة ممتلئة</item>
+        <item quantity="many">لم تُعرض %1$d صورة: المساحة المخصصة للصور في هذه المحادثة ممتلئة</item>
+        <item quantity="other">لم تُعرض %1$d صورة: المساحة المخصصة للصور في هذه المحادثة ممتلئة</item>
+    </plurals>
     <plurals name="chat_reply_pictures_address_only">
         <item quantity="zero">لم تُعرض %1$d صورة: أرسل المزوّد عناوين ويب لها، ولا يفتحها Locus</item>
         <item quantity="one">لم تُعرض صورة واحدة: أرسل المزوّد عنوان ويب لها، ولا يفتحه Locus</item>
@@ -3445,6 +3453,7 @@
     <string name="chat_reply_picture_not_sent_back">لن يرى النموذج هذه الصورة مرة أخرى. لطلب تعديلات، يلزم حفظها ثم إرفاقها.</string>
     <string name="chat_reply_pictures_not_sent_back">لن يرى النموذج هذه الصور مرة أخرى. لطلب تعديلات، يلزم حفظها ثم إرفاقها.</string>
     <string name="chat_voice_picture_reply">الرد صورة، وهي معروضة على الشاشة.</string>
+    <string name="chat_voice_picture_not_shown">كان الرد صورة، لكن تعذّر على Locus عرضها. السبب موضح على الشاشة.</string>
     <string name="chat_tool_links_heading">روابط من الخادم. لم يفتحها Locus.</string>
     <string name="chat_tool_link_open">فتح الرابط</string>
     <string name="chat_tool_link_label">%1$s، رابط، %2$s</string>

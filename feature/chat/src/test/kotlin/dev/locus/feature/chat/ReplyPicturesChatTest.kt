@@ -2,6 +2,8 @@ package dev.locus.feature.chat
 
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import dev.locus.core.agent.publish.PublishPage
+import dev.locus.core.agent.tools.Workspace
+import dev.locus.core.data.repository.AttachmentFiles
 import dev.locus.core.model.Branch
 import dev.locus.core.model.Message
 import dev.locus.core.model.NotShownReason
@@ -17,6 +19,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
+import java.nio.file.Files
 import java.time.ZoneOffset
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -79,8 +83,29 @@ class ReplyPicturesChatTest {
         val page = page { "data:image/png;base64,Q0FU" }
         assertEquals(1, page.images)
         assertTrue(Regex("<div class=\"ai\"[^>]*><p><img src=\"data:image/png;base64,Q0FU\" alt=\"image-1.png\">").containsMatchIn(page.html), page.html)
-        // Its copy is gone: no empty part.
-        assertFalse("class=\"ai\"" in page { null }.html)
+        // None for the page (too large, or its copy is gone): named, as an export does, and no part marked as AI's without anything in it.
+        val without = page { null }.html
+        assertTrue("<p class=\"files\">Attached: image-1.png</p>" in without, without)
+        assertFalse("class=\"ai\"" in without)
+    }
+
+    @Test
+    fun `each shared copy has a folder of its own, so a later share never replaces one`() {
+        val dir = Files.createTempDirectory("reply-share").toFile()
+        val files = AttachmentFiles(Workspace(File(dir, "files/workspace"), File(dir, "trash")))
+        fun kept(name: String, bytes: String): Part.Attachment {
+            val file = File(dir, "files/connector-images/c/$name.png").apply { parentFile!!.mkdirs(); writeText(bytes) }
+            return cat.copy(path = file.path, sizeBytes = file.length())
+        }
+        val first = copyPictures(files, listOf(kept("aaa", "first")), File(dir, "exports/c")).single()
+        val second = copyPictures(files, listOf(kept("bbb", "second")), File(dir, "exports/c")).single()
+        assertEquals(listOf("image-1.png", "image-1.png"), listOf(first.name, second.name))
+        assertEquals(listOf("first", "second"), listOf(first.readText(), second.readText()))
+        // The same picture again: its copy is as it was, and new for the hour's sweep.
+        first.setLastModified(1_000)
+        assertEquals(first, copyPictures(files, listOf(kept("aaa", "first")), File(dir, "exports/c")).single())
+        assertTrue(first.lastModified() > 1_000)
+        dir.deleteRecursively()
     }
 
     @Test
@@ -89,5 +114,7 @@ class ReplyPicturesChatTest {
         assertEquals(words.pictureReply, voiceView(Fx.state(transcriptItems(listOf(question, pictureOnly))), words).replyText)
         val both = msg("a", Role.ASSISTANT, Part.Text("A cat."), Part.ReplyPictures(listOf(shown)))
         assertEquals("A cat.", voiceView(Fx.state(transcriptItems(listOf(question, both))), words).replyText)
+        val refused = msg("a", Role.ASSISTANT, Part.ReplyPictures(listOf(ToolExtra.PictureNotShown(NotShownReason.BROKEN))))
+        assertEquals(words.pictureNotShown, voiceView(Fx.state(transcriptItems(listOf(question, refused))), words).replyText)
     }
 }

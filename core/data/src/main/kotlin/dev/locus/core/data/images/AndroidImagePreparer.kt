@@ -49,7 +49,7 @@ class AndroidImagePreparer @Inject constructor() : ImagePreparer {
             image = scaled(image, (max(image.width, image.height) * 0.75f).roundToInt())
             encoded = encode(image, jpegOnly = true)
         }
-        val result = PreparedImage(encoded.first, encoded.second, image.width, image.height, sourceWidth, sourceHeight)
+        val result = PreparedImage(encoded.first, encoded.second, image.width, image.height, sourceWidth, sourceHeight, turned = orientation > ExifInterface.ORIENTATION_NORMAL)
         image.recycle()
         return result
     }
