@@ -2,12 +2,13 @@ package dev.locus.feature.chat.voice
 
 import android.content.ComponentName
 import android.content.Context
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -35,7 +36,10 @@ import kotlin.test.assertTrue
 @Config(sdk = [36], qualifiers = "w360dp-h800dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class VoiceApprovalInViewTest {
-    @get:Rule val compose = createEmptyComposeRule()
+    private var animations = 1f
+
+    @OptIn(ExperimentalTestApi::class)
+    @get:Rule val compose = createEmptyComposeRule(object : MotionDurationScale { override val scaleFactor get() = animations })
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var asked by mutableStateOf(long("first"))
@@ -81,7 +85,7 @@ class VoiceApprovalInViewTest {
 
     @Test
     fun `a long card opens at its title with animations off`() {
-        Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        animations = 0f
         opensAtItsTitle()
     }
 }

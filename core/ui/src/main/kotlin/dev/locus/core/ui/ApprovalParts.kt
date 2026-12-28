@@ -123,10 +123,10 @@ fun ApprovalBody(
 
 /**
  * Scrolls a card into view so that it's read from its first line: whole where it fits, else its start at the top. (A
- * card taller than its room would otherwise stop at whichever end is nearer.) Each step waits a frame: before the card
- * is laid out a request goes nowhere, and with animations off the second would count the first one's scroll twice.
+ * card taller than its room would otherwise stop at whichever end is nearer.) Each step waits a frame: a request
+ * made before the card is laid out goes nowhere.
  */
-suspend fun BringIntoViewRequester.bringStartIntoView() {
+internal suspend fun BringIntoViewRequester.bringStartIntoView() {
     withFrameNanos {}
     bringIntoView()
     withFrameNanos {}
