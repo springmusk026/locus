@@ -22,6 +22,8 @@ import dev.locus.core.browser.CodeStep
 import dev.locus.core.browser.LoginScrubber
 import dev.locus.core.browser.SiteLogins
 import dev.locus.core.browser.browserTools
+import dev.locus.core.data.agent.ArgumentsSeen
+import dev.locus.core.data.agent.EveryArgumentShownTest
 import dev.locus.core.llm.AssistantTurn
 import dev.locus.core.llm.ChatEvent
 import dev.locus.core.llm.ChatModel
@@ -102,7 +104,7 @@ class SignInCodeTest {
         override fun evaluateJavascript(script: String, callback: ValueCallback<String>?) {
             val answer = answer(script)
             Handler(Looper.getMainLooper()).post { callback?.onReceiveValue(answer) }
-            if (asks && ".fillCode(" in script) Handler(Looper.getMainLooper()).post { webChromeClient.onJsConfirm(view, at, "Confirm code $said?", result()) }
+            if (asks && ".fillCode(" in script) Handler(Looper.getMainLooper()).post { webChromeClient.onJsConfirm(view, at, "$question Confirm code $said?".trim(), result()) }
         }
 
         private fun answer(script: String): String? {
@@ -115,7 +117,7 @@ class SignInCodeTest {
                 ".settled()" in script -> "true"
                 ".snapshot(" in script -> """{"title":"$said","url":"$at","full":true,"scroll":null,"modal":null,"login":false,"otp":true,"captcha":false,""" +
                     """"frames":[],"truncated":false,"items":[{"ref":"e1","role":"textbox","name":"Code"},{"ref":"e2","role":"button","name":"Go $said"}]}"""
-                ".inspect(" in script -> """{"label":${JsonPrimitive("$label$said")},"role":"button","tag":"button","inputType":null,"sensitive":false,"submits":true,"inForm":true,""" +
+                ".inspect(" in script -> """{"label":${JsonPrimitive("$label$said".take(80))},"fullLabel":${JsonPrimitive("$label$said")},"role":"button","tag":"button","inputType":null,"sensitive":false,"submits":true,"inForm":true,""" +
                     """"searchLike":false,"formHasPassword":false,"formHasPayment":false,"pageHasPassword":false,"editable":false}"""
                 "outerHTML" in script -> JsonPrimitive("<html><body><p>You typed $said</p></body></html>").toString()
                 else -> "null"
@@ -145,6 +147,9 @@ class SignInCodeTest {
 
             /** The page asks for the code to be confirmed in a dialog. */
             var asks = false
+
+            /** What the dialog asks first. */
+            var question = ""
             val filled = mutableListOf<Triple<String, String, String>>()
             var secret: (WebView) -> String = { "" }
         }
@@ -187,6 +192,7 @@ class SignInCodeTest {
         CodePage.field = CodePage.FIELD
         CodePage.between = ""
         CodePage.asks = false
+        CodePage.question = ""
         CodePage.label = "Pay with "
         workspace = Workspace(tmp.newFolder("workspace"), tmp.newFolder("trash"))
         browser = AgentBrowser(RuntimeEnvironment.getApplication(), workspace, SiteLogins.None)
@@ -289,6 +295,34 @@ class SignInCodeTest {
     }
 
     @Test
+    fun `a button's name longer than the line stands whole on the card, without the code`() {
+        CodePage.label = "Reserve a table for two on Thursday evening, and agree to the terms, the newsletter and a deposit of 40 euros, code "
+        val job = run(open(), ask, "browser_click" to """{"ref":"e2"}""", "browser_type" to """{"ref":"e1","text":"hello"}""", policy = ToolPolicy.ASK)
+        assertTrue(offer.give(code))
+        finish(job)
+        val whole = CodePage.label + LoginScrubber.HIDDEN
+        val tap = gate.asked.single { it.toolName == "browser_click" }
+        assertTrue("…" in tap.summary && "deposit" !in tap.summary, tap.summary)
+        assertEquals(listOf(whole), tap.preview?.allRows?.map { it.value })
+        assertFalse(tap.lineSaysAll)
+        assertEquals(listOf(whole, "hello"), gate.asked.single { it.toolName == "browser_type" }.preview?.allRows?.map { it.value })
+        assertFalse(code in gate.asked.toString())
+    }
+
+    @Test
+    fun `every argument of a tool that acts on the page stands on its card`() {
+        finish(run(open()))
+        val tools = browserTools(browser, workspace).filter { it.spec.name in EveryArgumentShownTest.PAGE_TOOLS }
+        assertEquals(EveryArgumentShownTest.PAGE_TOOLS.size, tools.size)
+        val forms = mapOf("ref" to ("e1" to "e2"), "key" to ("Enter" to "Tab"))
+        val unseen = mutableMapOf<String, List<String>>()
+        finish(main.launch(ToolCallContext("c", "k", 0, null)) { tools.forEach { unseen[it.spec.name] = ArgumentsSeen.unseen(it, forms) } })
+        // The snapshot's own number for an element: the line names the element instead.
+        assertEquals(setOf("ref"), unseen.values.flatten().toSet(), "$unseen")
+        assertEquals(tools.size, unseen.size)
+    }
+
+    @Test
     fun `a page with a box for each digit doesn't hand the code to the model`() {
         CodePage.between = " "
         val job = run(open(), ask, "browser_snapshot" to "{}", "browser_click" to """{"ref":"e2"}""", "browser_save" to """{"path":"page.md","format":"markdown"}""")
@@ -309,6 +343,18 @@ class SignInCodeTest {
         val reasons = gate.asked.joinToString { it.summary + it.reasonTexts }
         assertTrue("Confirm code ${LoginScrubber.HIDDEN}" in reasons, "asked: ${gate.asked}, calls: ${store.audit.map { it.resultPreview }}")
         listOf(model.requests, store.audit, store.messages, gate.asked).forEach { assertFalse(code in it.toString(), "$it") }
+    }
+
+    @Test
+    fun `a page's dialog longer than the reason stands whole on the card`() {
+        CodePage.asks = true
+        CodePage.question = "Do you agree? " + "This goes on for a while. ".repeat(60) + "And it deletes your account."
+        val job = run(open(), ask, "browser_dialog" to """{"accept":true}""")
+        assertTrue(offer.give(code))
+        finish(job)
+        val asked = gate.asked.single { it.toolName == "browser_dialog" }
+        assertTrue("deletes your account" in asked.preview?.allRows.orEmpty().joinToString { it.value }, "$asked")
+        assertFalse(code in asked.toString())
     }
 
     @Test

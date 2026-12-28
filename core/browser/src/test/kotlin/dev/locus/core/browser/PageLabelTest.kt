@@ -36,6 +36,16 @@ class PageLabelTest {
     }
 
     @Test
+    fun `a name too long for the line stands whole in a row, and only then`() {
+        val long = "Reserve a table for two on Thursday evening and agree to a deposit\u200B of 40 euros"
+        fun facts(label: String, verified: Boolean = true) = ElementFacts(label = label.take(80), fullLabel = label, role = "button", tag = "button", verified = verified)
+        assertEquals(long.replace("\u200B", ""), wholeName(facts(long))?.value)
+        assertEquals(null, wholeName(facts("Reserve")))
+        // A name that can't be trusted isn't quoted, here or in the line.
+        assertEquals(null, wholeName(facts(long, verified = false)))
+    }
+
+    @Test
     fun `a cut never splits a character`() {
         val label = pageLabel("a" + "😀".repeat(60))
         assertTrue(label.length <= PAGE_LABEL_CHARS)

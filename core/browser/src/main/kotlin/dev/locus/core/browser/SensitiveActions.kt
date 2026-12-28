@@ -28,6 +28,8 @@ data class ElementFacts(
      * ([PageReply.verified]). Unverified facts can't clear an action: the gates ask instead.
      */
     val verified: Boolean = false,
+    /** [label] whole, where the page script cut it: what an approval shows. The gates go by [label]. */
+    val fullLabel: String = label,
     /** The document they describe ([PageReply.doc]); an action passes it so a changed page is refused. */
     val doc: String? = null,
 ) {
@@ -56,6 +58,7 @@ data class ElementFacts(
                 formHasPayment = b.getValue("formHasPayment"), pageHasPassword = b.getValue("pageHasPassword"),
                 editable = b.getValue("editable"),
                 verified = reply?.verified == true,
+                fullLabel = o.str("fullLabel") ?: label,
                 doc = reply?.doc,
             )
         }

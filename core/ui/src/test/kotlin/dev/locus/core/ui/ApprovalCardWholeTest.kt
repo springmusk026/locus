@@ -13,12 +13,19 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.agent.ApprovalPreview
 import dev.locus.core.agent.ApprovalRequest
+import dev.locus.core.agent.FileDiff
+import dev.locus.core.agent.MemoryChange
 import dev.locus.core.designsystem.LocusTheme
 import dev.locus.core.model.ApprovalLineText
 import dev.locus.core.model.ApprovalPhrase
@@ -115,6 +122,58 @@ class ApprovalCardWholeTest {
         val long = "x".repeat(WHOLE_TEXT_CHARS) + "THE END"
         show { ApprovalCommand(long) }
         assertTrue(wholeTexts().any { it == "7 more characters not shown." })
+    }
+
+    private fun sees(text: String) = assertTrue(wholeTexts().any { text in it }, "Missing: $text in ${wholeTexts()}")
+
+    @Test
+    fun `characters that can't be seen are written out in the command and the rows, with a warning`() {
+        val warning = "There are hidden characters in this"
+        val rows = ApprovalPreview(listOf(ApprovalPreview.Row("To", "ana\u202E@example.com")))
+        for ((asks, written) in listOf(
+            request("run_command", null, "Run: rm a\u200Bb", """{"command":"rm a\u200Bb"}""") to "rm a[U+200B]b",
+            request("email_send", null, "Send it", "{}").copy(preview = rows) to "ana[U+202E]@example.com",
+            request("t", null, "Do it", "{}").copy(preview = ApprovalPreview(emptyList(), rest = listOf(ApprovalPreview.Row("na\u200Bme", "b")))) to "na[U+200B]me",
+        )) {
+            show { ApprovalBody(asks) }
+            sees(written)
+            sees(warning)
+            closeHost()
+        }
+        show { ApprovalBody(request("run_command", null, "Run: ls", """{"command":"ls"}""")) }
+        assertTrue(wholeTexts().none { warning in it })
+    }
+
+    @Test
+    fun `what a tool's own list doesn't mention stands under it, a note's and a change's too`() {
+        val rest = listOf(ApprovalPreview.Row("labels", "urgent"))
+        val cards = listOf(
+            ApprovalPreview(listOf(ApprovalPreview.Row("Message", "Fixed")), rest = rest),
+            ApprovalPreview(emptyList(), memory = MemoryChange(MemoryChange.Kind.NEW, "tea", summary = "Green", content = "Green tea"), rest = rest),
+            ApprovalPreview(emptyList(), diff = FileDiff("a.txt", FileDiff.State.CHANGE, listOf("@@ -1,1 +1,1 @@", "-a", "+b"), added = 1, removed = 1), rest = rest),
+        )
+        for (card in cards) {
+            show { ApprovalBody(request("t", null, "Do it", "{}").copy(preview = card)) }
+            sees("urgent")
+            closeHost()
+        }
+    }
+
+    @Test
+    fun `a file's change longer than the card opens whole`() {
+        val lines = (1..FileDiff.MAX_LINES + 50).map { "+line $it" }
+        show { FileDiffRows(FileDiff("a.txt", FileDiff.State.NEW_FILE, lines, added = lines.size)) }
+        sees("50 more changed lines not shown")
+        compose.onNodeWithText("Show all").performClick()
+        compose.waitForIdle()
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("+line ${lines.size}", substring = true))
+        closeHost()
+        // One long line is opened the same way; a change the card shows whole has nothing to open.
+        show { FileDiffRows(FileDiff("a.txt", FileDiff.State.NEW_FILE, listOf("+" + "x".repeat(FileDiff.MAX_LINE_CHARS) + "THE END"), added = 1)) }
+        compose.onNodeWithText("Show all").assertExists()
+        closeHost()
+        show { FileDiffRows(FileDiff("a.txt", FileDiff.State.NEW_FILE, listOf("+x"), added = 1)) }
+        compose.onNodeWithText("Show all").assertDoesNotExist()
     }
 
     private fun says(request: ApprovalRequest) = approvalSays(ApplicationProvider.getApplicationContext<Context>().resources, request)

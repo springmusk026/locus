@@ -61,6 +61,7 @@
         <item quantity="many">Estas linhas contêm %1$s caracteres ocultos (texto que uma pessoa não consegue ver), que não aparecem acima.</item>
         <item quantity="other">Estas linhas contêm %1$s caracteres ocultos (texto que uma pessoa não consegue ver), que não aparecem acima.</item>
     </plurals>
+    <string name="ui_approval_hidden_written">Há caracteres ocultos aqui (texto que uma pessoa não consegue ver). Eles aparecem por extenso, como [U+200B].</string>
     <string name="ui_save_login_title">Salvar este login para %1$s?</string>
     <string name="ui_save_login_title_update">Atualizar o login salvo de %1$s?</string>
     <string name="ui_save_login_subtitle">Assim o Locus poderá entrar em %1$s por você, perguntando antes. A IA nunca vê a senha.</string>

@@ -14,8 +14,8 @@ class VoiceScreenshots : ScreenshotTest() {
     private val engine = VoiceEngine("On-device recognition", true, "Speech is turned into text on this phone.")
 
     private val plainApproval = ApprovalRequest(
-        conversationId = "c", callId = "k1", toolName = "device_calendar_event", risk = ToolRisk.WRITE,
-        summary = "Add “Dentist” to your calendar on Thursday 6 November, 9:30–10:15", argumentsJson = "{}", flags = emptySet(),
+        conversationId = "c", callId = "k1", toolName = "run_command", risk = ToolRisk.EXECUTE,
+        summary = "Run: npm test", argumentsJson = """{"command":"npm test"}""", flags = emptySet(), lineSaysAll = true,
     )
 
     private val tapApproval = ApprovalRequest(

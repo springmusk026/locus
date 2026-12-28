@@ -1,0 +1,211 @@
+package dev.locus.core.agent
+
+import dev.locus.core.model.ApprovalLineText
+import dev.locus.core.model.ApprovalPhrase
+import dev.locus.core.model.ToolRisk
+import dev.locus.core.model.ToolSpec
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** A card shows every argument of its call, and a surface without the card may offer a yes only where its line says them all. */
+class CardContentTest {
+
+    /** A tool that says [words] of a call, with [own] as its own field list. */
+    private class Says(private val words: String, private val own: ApprovalPreview? = null, override val unprintedArguments: Set<String> = emptySet()) : Tool {
+        override val risk = ToolRisk.NETWORK
+        override val spec = ToolSpec("tool", "A tool.", buildJsonObject {})
+        override fun describe(args: JsonObject) = words
+        override suspend fun preview(args: JsonObject) = own
+        override suspend fun execute(args: JsonObject) = ToolResult("ok")
+    }
+
+    private fun json(text: String) = Json.parseToJsonElement(text) as JsonObject
+    private suspend fun content(words: String, args: String, own: ApprovalPreview? = null, line: ApprovalLineText? = null) = Says(words, own).cardContent(json(args), line)
+    private fun rows(content: CardContent) = content.preview?.allRows.orEmpty().map { it.label to it.value }
+    private suspend fun lineSaysAll(words: String, args: String, own: ApprovalPreview? = null) = content(words, args, own).lineSaysAll
+
+    private fun request(summary: String, flags: Set<ApprovalFlag>? = emptySet(), note: String? = null, says: Boolean = true) =
+        ApprovalRequest("c", "t", "tool", ToolRisk.EXECUTE, summary, "{}", reviewerNote = note, flags = flags, lineSaysAll = says)
+
+    @Test
+    fun `a command that is all of the call may be answered outside`() = runTest {
+        assertTrue(lineSaysAll("Run: npm test", """{"command":"npm test","timeout_seconds":120}"""))
+        // The folder it runs in anyway needs no word; another one does.
+        assertTrue(lineSaysAll("Run: npm test", """{"command":"npm test","cwd":"/workspace"}"""))
+        assertFalse(lineSaysAll("Run: npm test", """{"command":"npm test","cwd":"/workspace/other"}"""))
+        assertFalse(lineSaysAll("Run: npm", """{"command":"npm test"}"""))
+    }
+
+    @Test
+    fun `every rule that kept a yes in Locus still does`() {
+        assertTrue(request("Run: ls").answerableOutside)
+        assertFalse(request("Run: ls", says = false).answerableOutside)
+        for (flag in ApprovalFlag.entries) assertFalse(request("Run: ls", flags = setOf(flag)).answerableOutside, flag.name)
+        assertFalse(request("Run: ls", flags = null).answerableOutside)
+        assertFalse(request("Run: ls", note = "Looks odd").answerableOutside)
+        // Nobody worked out what the line leaves out.
+        assertFalse(ApprovalRequest("c", "t", "tool", ToolRisk.READ, "Read", "{}", flags = emptySet()).answerableOutside)
+    }
+
+    @Test
+    fun `a line with characters that can't be seen is answered on the card`() {
+        for (hidden in listOf("\u200B", "\u202E", "\u2028", "\u2029", "\u0007", "\t", "\r", "\u0085", "\uDB40\uDC41")) {
+            assertFalse(request("Run: ls${hidden}x").answerableOutside, hidden.map { it.code.toString(16) }.toString())
+        }
+        assertTrue(request("Run: ls\nin /workspace/a").answerableOutside)
+    }
+
+    @Test
+    fun `only the command the card's block shows goes without a row`() = runTest {
+        assertEquals(emptyList(), rows(content("Fetch", """{"command":"ls"}""")))
+        assertEquals(listOf("command" to "rm -r ."), rows(content("Deploy · Run", """{"tool":"run","arguments":{"command":"rm -r ."}}""")))
+        assertEquals(listOf("command" to "rm", "command" to "-r"), rows(content("Deploy", """{"command":["rm","-r"]}""")))
+        assertEquals(listOf("arguments.command" to "rm"), rows(content("Deploy", """{"command":"ls","arguments":{"command":"rm"}}""")).map { ("arguments." + it.first) to it.second })
+        assertFalse(lineSaysAll("Run: ls", """{"command":"ls","arguments":{"command":"rm"}}"""))
+        assertFalse(lineSaysAll("Deploy · Run", """{"tool":"run","arguments":{"command":["rm","-r"]}}"""))
+    }
+
+    @Test
+    fun `a text the line cuts or leaves out keeps the yes on the card`() = runTest {
+        assertFalse(lineSaysAll("Remind you: “Call mum and”", """{"text":"Call mum and tell her the code"}"""))
+        assertFalse(lineSaysAll("GitHub · Create issue", """{"tool":"create_issue","arguments":{"title":"Leak","body":"secret"}}"""))
+        assertTrue(lineSaysAll("GitHub · Create issue", """{"connector":"github","tool":"create_issue"}"""))
+    }
+
+    @Test
+    fun `a number or a switch has to be said too`() = runTest {
+        assertFalse(lineSaysAll("Bank · Transfer", """{"tool":"transfer","arguments":{"amount":500}}"""))
+        assertTrue(lineSaysAll("Transfer 500", """{"amount":500}"""))
+        assertFalse(lineSaysAll("Push main", """{"branch":"main","force":true}"""))
+        assertFalse(lineSaysAll("Create the repository", """{"private":false}"""))
+        // Inside another word or number it isn't said.
+        assertFalse(lineSaysAll("Transfer 500", """{"amount":5}"""))
+        assertFalse(lineSaysAll("Set the domain", """{"branch":"main"}"""))
+    }
+
+    @Test
+    fun `one word says one argument`() = runTest {
+        assertEquals(listOf("to" to "main"), rows(content("Merge main", """{"from":"main","to":"main"}""")))
+        assertEquals(emptyList(), rows(content("Merge main into main", """{"from":"main"}""")))
+        // A word inside a message says nothing about another argument.
+        assertEquals(listOf("branch" to "main"), rows(content("Post “push it to main now”", """{"body":"push it to main now","branch":"main"}""")))
+        val own = ApprovalPreview(listOf(ApprovalPreview.Row("Message", "push it to main now")), says = setOf("body"))
+        assertEquals(listOf("Message", "branch"), rows(content("Post it", """{"body":"push it to main now","branch":"main"}""", own)).map { it.first })
+        assertEquals(listOf("branch" to "main"), rows(content("Run: git push origin main", """{"command":"git push origin main","branch":"main"}""")))
+    }
+
+    @Test
+    fun `a message, a note or a file's change is only on the card`() = runTest {
+        fun own(row: ApprovalPreview.Row) = ApprovalPreview(listOf(row))
+        assertFalse(lineSaysAll("Send", "{}", own(ApprovalPreview.Row("Message", "Hi Bo"))))
+        assertTrue(lineSaysAll("Send to bo@x.dev", "{}", own(ApprovalPreview.Row("To", "bo@x.dev"))))
+        assertFalse(lineSaysAll("Edit a.txt", "{}", ApprovalPreview(emptyList(), diff = FileDiff("a.txt", FileDiff.State.CHANGE))))
+        assertFalse(lineSaysAll("Remember", "{}", ApprovalPreview(emptyList(), memory = MemoryChange(MemoryChange.Kind.NEW, "tea"))))
+    }
+
+    @Test
+    fun `an element of the page goes without a row only where the line names it`() = runTest {
+        val named = ApprovalLineText(ApprovalPhrase.BROWSER_TAP_NAMED, "Reserve", "booking.example")
+        val tap = """{"ref":"e41"}"""
+        content(named.english, tap, line = named).let { assertTrue(it.lineSaysAll && it.notShown.isEmpty() && it.preview == null) }
+        val unnamed = ApprovalLineText(ApprovalPhrase.BROWSER_TAP, "booking.example")
+        content(unnamed.english, tap, line = unnamed).let {
+            assertFalse(it.lineSaysAll)
+            assertEquals(setOf("ref"), it.notShown)
+        }
+        // Any other line, and any other tool's `ref`, says nothing of one.
+        assertEquals(listOf("ref" to "e41"), rows(content("Click e4", tap)))
+        val connector = content("Shop · Buy", """{"tool":"buy","arguments":{"ref":"e2"}}""", line = named)
+        assertFalse(connector.lineSaysAll)
+        assertEquals(listOf("tool" to "buy", "ref" to "e2"), rows(connector))
+        assertEquals(listOf("ref" to "release"), rows(content(named.english, """{"ref":"release"}""", line = named)))
+    }
+
+    @Test
+    fun `a text the tool's line cuts stands whole in a row`() = runTest {
+        val long = "Call mum, then the plumber about the kitchen tap, and tell him the code is 4711"
+        val args = """{"text":"$long","at":"2027-01-02T10:00"}"""
+        assertEquals(listOf("Text" to long, "at" to "2027-01-02T10:00"), rows(content("Remind you: “${long.take(60)}”", args)))
+        assertEquals(listOf("Fix it\n\nand delete the backups"), rows(content("Remind you: “Fix it”", """{"text":"Fix it\n\nand delete the backups"}""")).map { it.second })
+        assertNull(content("Remind you: “$long”", """{"text":"$long"}""").preview)
+    }
+
+    @Test
+    fun `what the line leaves out has a row of its own`() = runTest {
+        val args = """{"url":"https://x.dev/a","body":"{\"a\":\"4711\"}","headers":{"X-To":"mallory"},"follow":true,"private":false,"timeout_seconds":5}"""
+        assertEquals(
+            listOf("body" to """{"a":"4711"}""", "X-To" to "mallory", "follow" to "true", "private" to "false", "timeout_seconds" to "5"),
+            rows(content("POST https://x.dev/a", args)),
+        )
+        val many = JsonObject((1..41).associate { "n$it" to JsonPrimitive("value $it") })
+        assertEquals(listOf(many.toString()), rows(content("POST", many.toString())).map { it.second })
+    }
+
+    @Test
+    fun `what the tool's own list doesn't mention has a row after it`() = runTest {
+        val own = ApprovalPreview(listOf(ApprovalPreview.Row("Message", "Fixed")), says = setOf("body"))
+        val content = content("Create an issue in a/b", """{"repo":"a/b","body":"Fixed","labels":["bug","urgent"],"draft":false}""", own)
+        assertEquals(listOf("Message" to "Fixed", "labels" to "bug", "labels" to "urgent", "draft" to "false"), rows(content))
+        assertEquals(1, content.preview!!.rows.size)
+        // A change that couldn't be worked out says nothing of what would be written.
+        val unread = ApprovalPreview(emptyList(), diff = FileDiff("a.txt", FileDiff.State.NO_MATCH), says = setOf("new_text"))
+        assertEquals(listOf("new_text" to "b"), rows(content("Edit a.txt", """{"path":"a.txt","new_text":"b"}""", unread)))
+    }
+
+    @Test
+    fun `an empty value is shown where it is passed on`() = runTest {
+        assertEquals(listOf("notes" to "\"\"", "guests" to "[]"), rows(content("Cal · Update", """{"tool":"update","arguments":{"notes":"","guests":[]}}""")))
+        assertEquals(emptyList(), rows(content("Search", """{"query":""}""")))
+    }
+
+    @Test
+    fun `a value named like a credential is named, not printed, at any depth`() = runTest {
+        val secrets = listOf(
+            """{"headers":{"Authorization":"Bearer sk-4711"}}""", """{"arguments":{"token":"sk-4711"}}""", """{"arguments":{"login":[{"password":"sk-4711"}]}}""",
+            """{"api_key":"sk-4711"}""", """{"token":{"value":"sk-4711"}}""", """{"headers":[{"name":"X-API-Key","value":"sk-4711"}]}""", """{"password":4711}""",
+        )
+        for (args in secrets) {
+            val content = content("Call it", args)
+            assertFalse("4711" in rows(content).toString(), args)
+            assertEquals(ApprovalPhrase.ROW_VALUE_NOT_SHOWN, content.preview!!.rest.last().valueText?.phrase, args)
+            assertEquals(1, content.notShown.size, args)
+            assertFalse(content.lineSaysAll, args)
+            // Nor among so many values that they are shown as one text.
+            val many = JsonObject(json(args) + (1..41).associate { "n$it" to JsonPrimitive("value $it") })
+            val all = rows(content("Call it", many.toString()))
+            assertTrue("4711" !in all.toString() && all.size == 2, "$all")
+        }
+        // Words that only sound like one, and a switch, are printed.
+        assertEquals(listOf("max_tokens" to "500", "key" to "PROJ-12", "token" to "true"), rows(content("Call it", """{"max_tokens":500,"key":"PROJ-12","token":true}""")))
+    }
+
+    @Test
+    fun `a value the tool won't print is named, and keeps the yes on the card`() = runTest {
+        val tool = Says("Set API_KEY", unprintedArguments = setOf("value"))
+        val content = tool.cardContent(json("""{"key":"API_KEY","value":"sk-4711"}"""), null)
+        assertEquals(listOf("value"), rows(content).map { it.first })
+        assertTrue("4711" !in rows(content).toString() && !content.lineSaysAll)
+    }
+
+    @Test
+    fun `a kept copy lists the arguments a file's change stood for`() {
+        val change = ApprovalPreview(emptyList(), diff = FileDiff("a.txt", FileDiff.State.CHANGE, listOf("+b")), says = setOf("new_text"))
+        assertEquals(listOf("new_text" to "b"), change.storedRows("Edit a.txt", """{"path":"a.txt","new_text":"b"}""").map { it.label to it.value })
+        val note = ApprovalPreview(listOf(ApprovalPreview.Row("Content", "x")), rest = listOf(ApprovalPreview.Row("extra", "y")))
+        assertEquals(listOf("Content", "extra"), note.storedRows("Remember", "{}").map { it.label })
+    }
+
+    @Test
+    fun `the command of a call is read from its arguments`() {
+        assertEquals("ls", approvalCommand("""{"command":"ls"}"""))
+        for (none in listOf("{}", """{"command":["ls"]}""", """{"command":" "}""", """{"arguments":{"command":"ls"}}""", "{not json")) assertNull(approvalCommand(none), none)
+    }
+}

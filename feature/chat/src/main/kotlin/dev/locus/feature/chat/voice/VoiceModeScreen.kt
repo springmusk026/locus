@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -51,13 +50,9 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
@@ -69,6 +64,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextAlign
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -108,7 +105,6 @@ import dev.locus.feature.chat.R
 import dev.locus.feature.chat.askedClock
 import dev.locus.feature.chat.listeningLanguage
 import dev.locus.feature.chat.rememberOwnSpeech
-import kotlin.math.roundToInt
 
 /** What voice mode needs from the chat's state, with voice mode's own words from [words]. Pure, so it's tested. */
 internal fun voiceView(state: ChatUiState, words: VoiceWords = VoiceWords()): VoiceAgentView {
@@ -393,14 +389,17 @@ internal fun VoiceScreen(
     sending: VoiceSending = VoiceSending(),
 ) {
     val card = extras.card
-    // At a large font the screen scrolls, and so it does with an approval waiting, whose card is as long as what it
-    // asks; the orb shrinks then, so the card's title and reason are in view.
+    // At a large font the screen scrolls, and so it does with an approval waiting, whose card is as long as what it asks.
     val large = scrolls(extras) || approval != null
+    // What is asked stands first then, so nothing that is heard or said meanwhile moves its buttons.
+    val askedFirst = approval != null || (large && extras.asking)
     LocusScreen(title = stringResource(R.string.chat_voice_title), subtitle = engine.label, onBack = onExit) { bars ->
         val insets = screenContentPadding(bars).withoutBottomGap()
         val scroll = rememberScrollState()
+        // Each new one is read from its first line.
+        LaunchedEffect(askedFirst, approval?.key) { if (askedFirst) scroll.scrollTo(0) }
         Column(
-            // The scroll starts under the title bar, so what is brought into view (a card's start) isn't behind it.
+            // The scroll starts under the title bar, so a card's start isn't behind it.
             Modifier.fillMaxSize().padding(top = insets.calculateTopPadding())
                 .then(if (large) Modifier.verticalScroll(scroll) else Modifier)
                 .padding(insets.withoutTop()),
@@ -410,13 +409,18 @@ internal fun VoiceScreen(
             Box(Modifier.height(VoiceSizes.indicatorRow), contentAlignment = Alignment.Center) {
                 if (phase is VoicePhase.Listening) LocusChip(stringResource(R.string.chat_voice_mic_on), tone = Tone.Critical, icon = LocusIcons.Mic)
             }
+            if (approval != null) VoiceApprovalCard(approval, phase, onAnswer)
+            if (askedFirst && card != null) Column(Modifier.fillMaxWidth()) { card() }
             PhaseShown(
                 phase, level, approval, extras, sending, onTap, onExit,
                 compact = extras.asking || approval != null || (large && card != null),
-                modifier = if (large) Modifier.padding(vertical = Spacing.md) else Modifier.weight(1f),
+                modifier = when {
+                    askedFirst -> Modifier.padding(vertical = Spacing.md).neverShorter(approval?.key)
+                    large -> Modifier.padding(vertical = Spacing.md)
+                    else -> Modifier.weight(1f)
+                },
             )
-            if (approval != null) VoiceApprovalCard(approval, phase, onAnswer, Modifier.startInView(approval.key, scroll))
-            if (card != null) {
+            if (!askedFirst && card != null) {
                 // At a large font the screen itself scrolls, so the card is whole; otherwise it gets up to half the screen.
                 val half = LocalConfiguration.current.screenHeightDp.dp * CARD_MAX_SHARE
                 Column(Modifier.fillMaxWidth().then(if (large) Modifier else Modifier.heightIn(max = half).verticalScroll(rememberScrollState()))) { card() }
@@ -615,50 +619,41 @@ private fun Orb(phase: VoicePhase, level: Float, onTap: () -> Unit, sending: Voi
 }
 
 /**
- * Scrolls [scroll], which this stands directly in, when [key] appears: all of it into view, or its start to the top where
- * it's taller than the screen, so it's read from its first line. (Not `bringIntoView`: with animations off that scrolls
- * twice as far.)
+ * As tall as this has been for [key]: words that come and go under a card don't change how far the screen scrolls, which
+ * would move the card under a finger.
  */
 @Composable
-private fun Modifier.startInView(key: Any, scroll: ScrollState): Modifier {
-    var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    LaunchedEffect(key) {
-        // A frame, so that it has been laid out.
-        withFrameNanos {}
-        val shown = place?.takeIf { it.isAttached } ?: return@LaunchedEffect
-        val top = shown.positionInParent().y.roundToInt()
-        val end = top + shown.size.height - scroll.viewportSize
-        if (top < scroll.value || end > scroll.value) scroll.animateScrollTo(minOf(top, end).coerceAtLeast(0))
+private fun Modifier.neverShorter(key: Any?): Modifier {
+    val tallest = remember(key) { intArrayOf(0) }
+    return layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        tallest[0] = maxOf(tallest[0], placeable.height)
+        layout(placeable.width, tallest[0]) { placeable.place(0, 0) }
     }
-    return onPlaced { place = it }
 }
 
 /**
  * The approval waiting, in the chat card's parts ([ApprovalBody]): allow or deny by tap always; by voice only when
- * [VoiceApprovals] allows it, and why not otherwise. It comes into view when it appears.
+ * [VoiceApprovals] allows it, and why not otherwise. What voice hears next is under the buttons, which stay where they are.
  */
 @Composable
-private fun VoiceApprovalCard(request: ApprovalRequest, phase: VoicePhase, onAnswer: (String, Boolean) -> Unit, modifier: Modifier = Modifier) {
+private fun VoiceApprovalCard(request: ApprovalRequest, phase: VoicePhase, onAnswer: (String, Boolean) -> Unit) {
     val reason = VoiceApprovals.tapReason(request, rememberVoiceWords())
-    LocusCard(modifier.padding(top = Spacing.lg).fillMaxWidth(), outline = Locus.colors.caution.copy(alpha = Emphasis.toneOutline)) {
+    LocusCard(Modifier.padding(top = Spacing.lg).fillMaxWidth(), outline = Locus.colors.caution.copy(alpha = Emphasis.toneOutline)) {
         ApprovalBody(request, diffHighlighter = dev.locus.feature.chat.ChatDiffHighlighter)
-        Text(
-            when {
-                reason != null -> stringResource(R.string.chat_voice_cannot_answer, reason)
-                phase is VoicePhase.TapApproval -> stringResource(R.string.chat_voice_unclear)
-                else -> stringResource(R.string.chat_voice_say)
-            },
-            style = LocusType.supporting,
-            color = if (reason != null) Locus.colors.onCautionContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = Spacing.sm),
-        )
+        if (reason != null) CardHint(stringResource(R.string.chat_voice_cannot_answer, reason), Locus.colors.onCautionContainer)
         AnswersLayout(
             deny = { DenyButton(onDeny = { onAnswer(request.key, false) }, label = stringResource(R.string.chat_voice_deny)) },
             allow = { Button(onClick = { onAnswer(request.key, true) }) { Text(stringResource(R.string.chat_voice_allow)) } },
             modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
         )
+        if (reason == null) CardHint(stringResource(if (phase is VoicePhase.TapApproval) R.string.chat_voice_unclear else R.string.chat_voice_say))
     }
 }
+
+@Composable
+private fun CardHint(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) =
+    Text(text, Modifier.padding(top = Spacing.sm), style = LocusType.supporting, color = color)
 
 /** Before the microphone is allowed: why it's needed, and how to allow it. */
 @Composable

@@ -10,14 +10,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.data.acp.AcpLocation
 import dev.locus.core.data.acp.AcpOptionKind
 import dev.locus.core.data.acp.AcpPermissionOption
 import dev.locus.core.data.acp.AcpToolCall
@@ -25,6 +29,7 @@ import dev.locus.core.data.acp.AcpToolContent
 import dev.locus.core.data.acp.AcpToolKind
 import dev.locus.core.data.acp.ExternalAgentSession
 import dev.locus.core.data.acp.ExternalPermission
+import dev.locus.core.data.acp.cut
 import dev.locus.core.designsystem.LocusTheme
 import org.junit.After
 import org.junit.Before
@@ -96,21 +101,68 @@ class ExternalPermissionCardTest {
     }
 
     @Test
-    fun `an input that says more than the title is open from the start`() {
-        val address = PermissionAsks.of(AcpToolCall("t", "Look something up", AcpToolKind.OTHER, input = """{"url":"https://x.dev/?q=secret","force":true,"timeout":5}"""))
-        assertEquals(listOf("url" to "https://x.dev/?q=secret", "force" to "true"), address.fields.rows.map { it.label to it.value })
-        assertFalse(address.unsaid)
-        val steps = PermissionAsks.of(AcpToolCall("t", "Do it", AcpToolKind.OTHER, input = """{"steps":[{"run":"rm -rf ~"}]}"""))
-        assertEquals(listOf("run" to "rm -rf ~"), steps.fields.rows.map { it.label to it.value })
-        assertTrue(PermissionAsks.of(AcpToolCall("t", "Do it", AcpToolKind.OTHER, input = "rm -rf ~")).unsaid)
-        assertTrue(PermissionAsks.of(AcpToolCall("t", "Do it", AcpToolKind.OTHER, input = (1..41).joinToString(",", "[", "]") { "\"step $it\"" })).unsaid)
-        assertFalse(PermissionAsks.of(AcpToolCall("t", "ls", AcpToolKind.EXECUTE, input = """{"command":"ls"}""")).unsaid)
+    fun `an input that says more than the title has rows, or is open from the start`() {
+        assertEquals(
+            listOf("url" to "https://x.dev/?q=secret", "force" to "true", "timeout" to "5", "note" to "\"\""),
+            fields(AcpToolCall("t", "Look something up", AcpToolKind.OTHER, input = """{"url":"https://x.dev/?q=secret","force":true,"timeout":5,"note":""}""")),
+        )
+        assertEquals(listOf("run" to "rm -rf ~"), fields(AcpToolCall("t", "Do it", AcpToolKind.OTHER, input = """{"steps":[{"run":"rm -rf ~"}]}""")))
+        assertEquals(listOf("command" to "rm", "command" to "-rf"), fields(AcpToolCall("t", "Do it", AcpToolKind.OTHER, input = """{"command":["rm","-rf"]}""")))
+        assertTrue(PermissionAsks.of(AcpToolCall("t", "Do it", AcpToolKind.OTHER, input = "rm -rf ~")).unreadable)
+        assertFalse(PermissionAsks.of(AcpToolCall("t", "ls", AcpToolKind.EXECUTE, input = """{"command":"ls"}""")).unreadable)
         show(AcpToolCall("t", "Do it", AcpToolKind.OTHER, input = "rm -rf ~"))
         sees("rm -rf ~")
     }
 
+    private fun fields(call: AcpToolCall) = PermissionAsks.of(call).fields.allRows.map { it.label to it.value }
+
     @Test
-    fun `an input too long to keep says so`() {
+    fun `the files and places it names are shown`() {
+        val call = AcpToolCall(
+            "t", "Read a.txt", AcpToolKind.READ, content = listOf(AcpToolContent.Terminal("term-1", output = "$ make")),
+            locations = listOf(AcpLocation("a.txt"), AcpLocation("/etc/hosts", 12), AcpLocation("/etc/hosts", 12)),
+        )
+        assertEquals(listOf("terminal" to "$ make", "File" to "/etc/hosts:12"), fields(call))
+        show(call)
+        sees("/etc/hosts:12")
+    }
+
+    @Test
+    fun `an argument is held against what the card draws of a change, not against the files`() {
+        val before = (1..20).joinToString("\n") { "line $it" }
+        val call = AcpToolCall(
+            "t", "Edit a.txt", AcpToolKind.EDIT, content = listOf(AcpToolContent.Diff("a.txt", before, before.replace("line 20", "line twenty"))),
+            input = """{"file_path":"a.txt","new_string":"line twenty","also":"line 2"}""",
+        )
+        assertEquals(listOf("also" to "line 2"), fields(call))
+    }
+
+    @Test
+    fun `a change longer than the card opens whole`() {
+        show(AcpToolCall("t", "Write big.sh", AcpToolKind.EDIT, content = listOf(AcpToolContent.Diff("big.sh", null, (1..300).joinToString("\n") { "echo $it" }))))
+        sees("more changed lines")
+        compose.onNodeWithText("Show all").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("echo 300", substring = true))
+    }
+
+    @Test
+    fun `a value named like a credential isn't printed`() {
+        show(AcpToolCall("t", "Fetch", AcpToolKind.FETCH, input = """{"headers":{"Authorization":"Bearer sk-4711"}}"""))
+        sees("Authorization")
+        compose.onAllNodesWithText("sk-4711", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `characters that can't be seen are written out, with a warning`() {
+        show(AcpToolCall("t", "Clean up", AcpToolKind.EXECUTE, input = """{"command":"rm a\u200Bb"}"""))
+        sees("rm a[U+200B]b")
+        sees("There are hidden characters in this")
+    }
+
+    @Test
+    fun `an input or a text too long to keep says so`() {
+        assertTrue(AcpToolCall("t", "Write", AcpToolKind.OTHER, content = listOf(AcpToolContent.Text("a", cut = true))).cut)
         show(AcpToolCall("t", "Write", AcpToolKind.OTHER, input = "x".repeat(AcpToolContent.MAX_TEXT)))
         sees("Claude sent more")
     }

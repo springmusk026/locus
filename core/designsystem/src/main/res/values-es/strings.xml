@@ -876,6 +876,8 @@
     <string name="designsystem_approval_row_subject">Asunto</string>
     <string name="designsystem_approval_row_message">Mensaje</string>
     <string name="designsystem_approval_row_text">Texto</string>
+    <string name="designsystem_approval_row_file">Archivo</string>
+    <string name="designsystem_approval_row_page_words">Texto de la página</string>
     <string name="designsystem_approval_row_value_no_title">(sin título)</string>
     <string name="designsystem_approval_row_value_cleared">(vaciado)</string>
     <string name="designsystem_approval_row_value_not_shown">No se muestra aquí porque puede ser un secreto. Está en Detalles.</string>

@@ -1,6 +1,5 @@
 package dev.locus.core.data.attention
 
-import dev.locus.core.agent.ApprovalPreview
 import dev.locus.core.data.acp.asked
 import dev.locus.core.data.acp.saidInWords
 import dev.locus.core.agent.ApprovalOrigin
@@ -36,9 +35,9 @@ object AgentTelegram {
         toolName = ask.permission.call.kind.name.lowercase(),
         risk = ToolRisk.EXECUTE,
         summary = ask.permission.call.asked(),
-        // What the words leave out (a file's change, more of the input) stands as a row of its own, so Telegram shows no buttons.
         argumentsJson = "{}",
-        preview = if (ask.permission.call.saidInWords) null else ApprovalPreview(listOf(ApprovalPreview.Row("Details", "More in Locus"))),
+        // Whether the words leave something out (a file's change, more of the input): Telegram shows no buttons then.
+        lineSaysAll = ask.permission.call.saidInWords,
         origin = ApprovalOrigin(ask.agent, ask.agent),
         // Empty: a plain ask, with buttons. Null: Locus can't offer the answer here (no allow once), so no buttons.
         flags = if (ask.allowOnce != null && ask.rejectOnce != null) emptySet() else null,

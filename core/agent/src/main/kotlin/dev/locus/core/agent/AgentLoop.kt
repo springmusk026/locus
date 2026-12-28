@@ -133,6 +133,11 @@ data class ApprovalRequest(
      * its own text and never lets it pass for the call's; null when it gives none (or was stored without it).
      */
     val why: String? = null,
+    /**
+     * [summary]'s first part says the whole call ([CardContent.lineSaysAll]). False when that isn't known: a card kept from
+     * before Locus noted it, or a request built elsewhere. No surface without the card offers to allow it then.
+     */
+    val lineSaysAll: Boolean = false,
 ) {
     /**
      * Why only a tap in Locus may answer this, never a remote button (docs/design/telegram-remote.md); null
@@ -2830,9 +2835,9 @@ class AgentLoop(
         val rememberNote = rememberNote(c, offer, checked)
         val siteOffer = siteOffer(c, checked)
         val line = withContext(scope) { tool.approvalText(args) }
-        val preview = withContext(scope) { tool.cardPreview(args) }
+        val content = withContext(scope) { tool.cardContent(args, line) }
         val request = approvalRequest(conversationId, call, tool, args, confirmReason, checked?.note, flags, reasonTexts, line)
-            .copy(remember = offer, rememberNote = rememberNote, siteForTask = siteOffer, reviewerFix = checked?.fix, preview = preview)
+            .copy(remember = offer, rememberNote = rememberNote, siteForTask = siteOffer, reviewerFix = checked?.fix, preview = content.preview, lineSaysAll = content.lineSaysAll)
         // A resumed call: the user's answer to the card it parked on, if this card asks no more than that one. One that
         // now asks for more isn't asked again under the same call id (an old notification or Telegram button would
         // answer the new card): it doesn't run, and the model calls again for a fresh card if it still needs it.
@@ -3022,7 +3027,7 @@ class AgentLoop(
             reason = confirmReason,
             flags = flags,
             taintSources = taint.sources.toSortedSet(),
-            preview = withContext(scope) { tool.cardPreview(args) },
+            preview = withContext(scope) { tool.cardContent(args, tool.describeText(args)) }.preview,
         )
         return when (val receipt = sink.propose(draft)) {
             is ProposalReceipt.Recorded -> {

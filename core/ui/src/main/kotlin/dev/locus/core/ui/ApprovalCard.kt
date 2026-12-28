@@ -43,6 +43,7 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.codeSpans
+import dev.locus.core.designsystem.directionShown
 
 /**
  * The one decision the user has to make right now; caution-toned so it can't be missed. Shown above the
@@ -255,15 +256,15 @@ fun MemoryChangeRows(change: MemoryChange) {
             if (replaced.isBlank()) {
                 KeyValueRow(stringResource(R.string.ui_approval_memory_change), stringResource(R.string.ui_approval_memory_replace), dense = true, tone = Tone.Caution, valueMaxLines = Int.MAX_VALUE)
             } else {
-                KeyValueRow(stringResource(R.string.ui_approval_memory_replaces), replaced, dense = true, tone = Tone.Caution, valueMaxLines = Int.MAX_VALUE)
+                KeyValueRow(stringResource(R.string.ui_approval_memory_replaces), directionShown(replaced), dense = true, tone = Tone.Caution, valueMaxLines = Int.MAX_VALUE)
             }
         }
         if (change.summary.isNotBlank()) {
-            KeyValueRow(stringResource(R.string.ui_approval_memory_summary), change.summary, dense = true, valueMaxLines = Int.MAX_VALUE)
+            KeyValueRow(stringResource(R.string.ui_approval_memory_summary), directionShown(change.summary), dense = true, valueMaxLines = Int.MAX_VALUE)
         }
         SupportingText(stringResource(R.string.ui_approval_memory_note), modifier = Modifier.padding(top = Spacing.xs, bottom = Spacing.xxs))
         CodeSurface(Modifier.fillMaxWidth()) {
-            NoteText(change.content, Modifier.padding(Spacing.sm))
+            NoteText(directionShown(change.content), Modifier.padding(Spacing.sm))
         }
     }
 }

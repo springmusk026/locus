@@ -188,7 +188,7 @@ We have no accessibility tree and no CDP, only a script in the page. So the help
 
 An approval names the button or field, never the snapshot's `e41`: "Tap “Reserve” on booking.example" (`BrowserTool.approvalText`). The name is the page's own text, so it is untrusted:
 
-- `pageLabel` (`PageLabel.kt`) strips hidden, control and direction characters, puts it on one line, turns every quote mark into `'` so it can't end Locus's quote, and cuts it at 60 characters with "…". The reasons that quote a button or a dialog use the same function.
+- `pageLabel` (`PageLabel.kt`) strips hidden, control and direction characters, puts it on one line, turns every quote mark into `'` so it can't end Locus's quote, and cuts it at 60 characters with "…". The reasons that quote a button or a dialog use the same function. A name or a dialog's question longer than what is quoted stands whole in a row, "The page's words", cleaned the same way; such an approval is answered in Locus.
 - Only a checked label counts (`ElementFacts.verified`). Otherwise the card says "Tap something on booking.example", and that is answered in Locus only.
 - Text to type, a long option and each field of a form stand whole in rows.
 

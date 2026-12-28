@@ -53,6 +53,7 @@
     <plurals name="ui_approval_diff_hidden">
         <item quantity="other">这些行中有 %1$s 个隐藏字符（人眼看不到的文字），上面没有显示。</item>
     </plurals>
+    <string name="ui_approval_hidden_written">其中有隐藏字符（人眼看不到的文字），这里以 [U+200B] 这样的形式写出。</string>
     <string name="ui_save_login_title">保存 %1$s 的登录信息？</string>
     <string name="ui_save_login_title_update">更新已保存的 %1$s 登录信息？</string>
     <string name="ui_save_login_subtitle">这样 Locus 就能替你登录 %1$s，并会先征求你的同意。AI 永远看不到密码。</string>

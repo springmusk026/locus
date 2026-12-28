@@ -75,7 +75,7 @@ Not on it, and why:
 
 **Room schema change: v19 → v20** (`AutoMigration` with `NeedsYouMigration`):
 
-- a new table `proposals` (id, chat, task, the task's title, call id, tool, arguments, summary, reason, flags, taint sources, preview rows as JSON, created, expires, status, decided, outcome, dismissed), indexed by chat and status, deleted with its chat (`ON DELETE CASCADE`); deleting the task keeps what it proposed;
+- a new table `proposals` (id, chat, task, the task's title, call id, tool, arguments, summary, reason, flags, taint sources, preview rows as JSON (a file change's arguments in place of its diff), created, expires, status, decided, outcome, dismissed), indexed by chat and status, deleted with its chat (`ON DELETE CASCADE`); deleting the task keeps what it proposed;
 - `scheduled_tasks.lastSeenRunAt`, the unread mark for results. The migration sets it to each task's `lastRunAt`, so updating doesn't present every old result as new.
 
 `NeedsYouMigrationTest` runs the generated SQL on the v19 schema with the system sqlite3 (as the other migration tests do): existing tasks keep everything and count as read, the shape matches a fresh v20 database, proposals go with their chat, the claim runs once and never after expiry, and the restore statement; the path from v18 is covered too.
@@ -157,8 +157,8 @@ Keys are `chatId:id` because an agent's request ids are only unique in its sessi
 A pop-up shows its buttons beside one line of text, and people press them there. So Allow is on an approval's notification and on the Live Update only when that line holds the whole request (`AttentionActions.mayAllow`, `NotificationLine`):
 
 - Locus's approval: it may be answered outside the card at all ([approvals](approvals-waiting.md#where-an-approval-can-be-answered)).
-- A coding agent's: its words and command are all of its input, with no file change (`AcpToolCall.saidInWords`).
-- The text is one line that fits the pop-up at the phone's width and font size.
+- A coding agent's: its words and command are all of its input, with no file change, file or place they don't name (`AcpToolCall.saidInWords`).
+- The text is one line, with no character that can't be seen, and fits the pop-up at the phone's width and font size.
 
 Otherwise the notification keeps Deny, says "Open Locus to answer", and its tap opens the card. Its opened text has the request, the reasons and the reviewer's note whole.
 

@@ -21,7 +21,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.text.AnnotatedString
 import dev.locus.core.agent.ApprovalPreview
-import dev.locus.core.agent.unsaid
+import dev.locus.core.agent.FileDiff
+import dev.locus.core.agent.argumentsOf
+import dev.locus.core.agent.unsaidArguments
 import dev.locus.core.agent.tools.EditPreview
 import dev.locus.core.data.acp.AcpOptionKind
 import dev.locus.core.data.acp.AcpPermissionOption
@@ -32,7 +34,8 @@ import dev.locus.core.data.acp.ExternalAgentSession
 import dev.locus.core.data.acp.ExternalPermission
 import dev.locus.core.data.acp.command
 import dev.locus.core.data.acp.comment
-import dev.locus.core.data.acp.inputCut
+import dev.locus.core.data.acp.cut
+import dev.locus.core.data.acp.fields
 import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusCard
@@ -53,6 +56,8 @@ import dev.locus.core.ui.DenyButton
 import dev.locus.core.ui.FileDiffRows
 import dev.locus.core.ui.NotificationsOffLine
 import dev.locus.core.ui.prettyJson
+import dev.locus.core.model.ApprovalLineText
+import dev.locus.core.model.ApprovalPhrase
 import dev.locus.feature.chat.ChatDiffHighlighter
 import dev.locus.feature.chat.R
 import dev.locus.core.ui.R as UiR
@@ -66,8 +71,8 @@ import dev.locus.core.ui.R as UiR
 internal fun PermissionCard(permission: ExternalPermission, agentName: String, onAnswer: (Long, String?) -> Unit) {
     val call = permission.call
     val asks = remember(call) { PermissionAsks.of(call) }
-    // What the words, the command and the changes leave out is open from the start: nothing is allowed unseen.
-    var details by rememberSaveable(permission.id) { mutableStateOf(asks.unsaid) }
+    // An input Locus can't list field by field is open from the start: nothing is allowed unseen.
+    var details by rememberSaveable(permission.id) { mutableStateOf(asks.unreadable) }
     val answer = { option: AcpPermissionOption -> onAnswer(permission.id, option.id) }
     val labels = permission.options.map { it to optionLabel(it, permission.fromLocus) }
     LocusCard(
@@ -80,50 +85,67 @@ internal fun PermissionCard(permission: ExternalPermission, agentName: String, o
             actions = labels.map { (option, label) -> CustomAccessibilityAction(label) { answer(option); true } },
         )
         // Whole, with its `code` as code: what's asked is read in full before it's allowed (the dock's cards scroll).
-        asks.words?.let { SupportingText(codeSpans(it), Modifier.padding(top = Spacing.xs), style = LocusType.rowSupporting.directedBy(it)) }
+        asks.words?.let { SupportingText(codeSpans(directionShown(it)), Modifier.padding(top = Spacing.xs), style = LocusType.rowSupporting.directedBy(it)) }
         asks.command?.let { ApprovalCommand(it, Modifier.padding(top = Spacing.sm)) }
-        if (permission.fromLocus) ApprovalReasons(listOf(stringResource(R.string.external_permission_locus_body)))
+        ApprovalReasons(if (permission.fromLocus) listOf(stringResource(R.string.external_permission_locus_body)) else emptyList(), shown = asks.shown)
         // With notifications off, the agent's next request would wait unseen while Locus is in the background.
         NotificationsOffLine(Modifier.padding(top = Spacing.xs))
         asks.diffs.forEach { diff ->
             SupportingText(directionShown(diff.path), Modifier.padding(top = Spacing.sm), style = LocusType.path)
-            FileDiffRows(remember(diff) { EditPreview.of(diff.path, diff.oldText, diff.newText) }, highlighter = ChatDiffHighlighter)
+            FileDiffRows(diff, highlighter = ChatDiffHighlighter)
         }
-        asks.texts.forEach { SupportingText(codeSpans(it), Modifier.padding(top = Spacing.sm), style = LocusType.rowSupporting.directedBy(it)) }
+        asks.texts.forEach { SupportingText(codeSpans(directionShown(it)), Modifier.padding(top = Spacing.sm), style = LocusType.rowSupporting.directedBy(it)) }
         ApprovalPreviewRows(asks.fields)
-        if (call.inputCut) ApprovalReasons(listOf(stringResource(R.string.external_permission_cut, agentName)))
+        if (call.cut) ApprovalReasons(listOf(stringResource(R.string.external_permission_cut, agentName)))
         if (details) call.input?.let { ApprovalCommand(prettyJson(it), Modifier.padding(top = Spacing.sm)) }
         PermissionAnswers(labels, call.kind != AcpToolKind.SWITCH_MODE, answer, details, onDetails = { details = !details }.takeIf { call.input != null })
     }
 }
 
-/** What the card shows of a call: the agent's [words], the [command] once, each change, other [texts], and whether the input says more ([unsaid]). */
+/** What the card shows of a call: the agent's [words], the [command] once, each change, other [texts], and a row for all the rest it sent ([fields]). */
 internal data class PermissionAsks(
     val words: String?,
     val command: String?,
-    val diffs: List<AcpToolContent.Diff>,
+    val diffs: List<FileDiff>,
     val texts: List<String>,
-    /** What else the input gives (an address, a search), by the agent's name for it. */
+    /** What else there is to the call: the values of its input (an address, a search) by the agent's name for each, the files and places it names. */
     val fields: ApprovalPreview,
-    val unsaid: Boolean,
+    /** The input isn't an object of fields, so it is shown as it came. */
+    val unreadable: Boolean,
 ) {
-    companion object {
-        private const val MOST_FIELDS = 40
+    /** The texts as the agent sent them, to look for characters that can't be seen; a change counts its own. */
+    val shown: List<String> get() = listOfNotNull(words, command) + texts + diffs.map { it.path } + fields.allRows.flatMap { listOf(it.label, it.value) }
 
+    companion object {
         fun of(call: AcpToolCall): PermissionAsks {
             val command = call.command
             // The agent's title is often the command again, in backticks, or its comment on it.
             val words = listOfNotNull(call.title, call.comment.takeIf { command != null }).map { it.trim() }.distinct()
                 .filter { it.isNotEmpty() && it.trim('`').trim() != command?.trim() }.joinToString("\n").ifEmpty { null }
-            val diffs = call.content.filterIsInstance<AcpToolContent.Diff>()
+            val diffs = call.content.filterIsInstance<AcpToolContent.Diff>().map { EditPreview.of(it.path, it.oldText, it.newText) }
             val texts = call.content.filterIsInstance<AcpToolContent.Text>().map { it.text.trim() }.filter { it.isNotEmpty() && words?.contains(it) != true && it.trim('`').trim() != command?.trim() }
-            val said = (listOfNotNull(words, command) + texts + diffs.flatMap { listOf(it.path, it.oldText.orEmpty(), it.newText) }).joinToString("\n")
-            // An input that isn't JSON, or has too many values to list, is open under Details instead.
-            val left = call.input?.let { unsaid(said, it) ?: listOf("" to it) }.orEmpty()
-            val listed = left.size <= MOST_FIELDS && left.none { it.first.isEmpty() }
-            val rows = if (listed) left.map { (name, value) -> ApprovalPreview.Row(name, value) } else emptyList()
-            return PermissionAsks(words, command, diffs, texts, ApprovalPreview(rows), unsaid = !listed)
+            // Held against what is drawn, line by line: a change's file may be longer than its changed lines.
+            val drawn = listOfNotNull(words) + texts + diffs.flatMap { listOf(it.path) + it.shownTexts() }
+            val rows = unsaidArguments(call.fields, drawn, passedOn = true, elsewhere = if (command == null) emptySet() else setOf("command")).rows
+            val said = drawn + rows.map { it.value }
+            val places = places(call).filter { row -> said.none { row.value in it } }
+            val unreadable = call.input != null && argumentsOf(call.input.orEmpty()) == null
+            return PermissionAsks(words, command, diffs, texts, ApprovalPreview(rows + places), unreadable)
         }
+
+        /** The files, pictures and terminals the call shows, and where it says it works ("a.txt:12"). */
+        private fun places(call: AcpToolCall): List<ApprovalPreview.Row> {
+            val shown = call.content.mapNotNull {
+                when (it) {
+                    is AcpToolContent.File -> fileRow(it.file.path.ifBlank { it.file.name })
+                    is AcpToolContent.Terminal -> ApprovalPreview.Row("terminal", it.output?.ifBlank { null } ?: it.id)
+                    is AcpToolContent.Text, is AcpToolContent.Diff -> null
+                }
+            }
+            return (shown + call.locations.map { at -> fileRow(at.line?.let { "${at.path}:$it" } ?: at.path) }).distinct()
+        }
+
+        private fun fileRow(place: String) = ApprovalLineText(ApprovalPhrase.ROW_FILE).let { ApprovalPreview.Row(it.english, place, labelText = it) }
     }
 }
 

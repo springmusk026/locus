@@ -3,6 +3,7 @@ package dev.locus.core.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -11,8 +12,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
@@ -28,13 +34,15 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.diff
 import dev.locus.core.designsystem.diffLines
+import dev.locus.core.designsystem.directionShown
 import dev.locus.core.designsystem.rememberDiffCode
 
 /**
  * What a write_file, edit_file or multi_edit call would do to its file ([FileDiff]), on the approval card:
  * the line counts, then the unified diff in the changes sheet's colours, with line numbers and, where the
  * screen passes a [highlighter], syntax colours, scrolling in place past
- * [Sizes.inlineScroll], with a note for the changed lines past the cap. Without a diff, one line says why: the
+ * [Sizes.inlineScroll]. The card draws the first [FileDiff.MAX_LINES] lines, each up to [FileDiff.MAX_LINE_CHARS]
+ * characters; past either, a note counts the changed lines left and Show all opens the whole change. Without a diff, one line says why: the
  * edit wouldn't match (caution), nothing would change, or the file is binary, too large or can't be read.
  */
 @Composable
@@ -75,7 +83,7 @@ private fun DiffBody(diff: FileDiff, highlighter: DiffHighlighter?) = Column(ver
             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill))
             .verticalScroll(rememberScrollState()),
     ) {
-        val shown = remember(diff.lines) { diffLines(diff.lines) }
+        val shown = remember(diff.lines) { diffLines(diff.lines.take(FileDiff.MAX_LINES).map { directionShown(startOfLine(it)) }) }
         val code = rememberDiffCode(shown, diff.path, highlighter)
         shown.lines.forEachIndexed { i, line ->
             DiffLine(line, kind = shown.kinds[i], numbers = shown.numbers[i], digits = shown.digits, code = code.getOrNull(i))
@@ -84,10 +92,24 @@ private fun DiffBody(diff: FileDiff, highlighter: DiffHighlighter?) = Column(ver
     if (diff.moreChanged > 0) {
         SupportingText(pluralStringResource(R.plurals.ui_approval_diff_more, diff.moreChanged, formatLines(diff.moreChanged)), style = LocusType.rowSupporting)
     }
+    WholeDiff(diff)
     if (diff.hiddenChars > 0) {
         Text(pluralStringResource(R.plurals.ui_approval_diff_hidden, diff.hiddenChars, formatLines(diff.hiddenChars)), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
     }
 }
+
+/** Show all, where the card has room for only a part of [diff]: its lines whole, in the sheet of a call's arguments. */
+@Composable
+private fun WholeDiff(diff: FileDiff) {
+    if (diff.lines.size <= FileDiff.MAX_LINES && diff.lines.all { it.length <= FileDiff.MAX_LINE_CHARS }) return
+    var open by rememberSaveable(diff.path) { mutableStateOf(false) }
+    TextButton(onClick = { open = true }, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
+        Text(stringResource(R.string.ui_approval_arguments_show_all))
+    }
+    if (open) ApprovalArgumentsSheet(null, remember(diff) { diff.lines.joinToString("\n") }, onDismiss = { open = false }, title = directionShown(diff.path))
+}
+
+private fun startOfLine(line: String): String = if (line.length > FileDiff.MAX_LINE_CHARS) line.take(FileDiff.MAX_LINE_CHARS) + "…" else line
 
 /** Why a call has no lines to show. */
 private fun noDiffText(state: FileDiff.State): Int = when (state) {

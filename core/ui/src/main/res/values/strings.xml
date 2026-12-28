@@ -75,6 +75,7 @@
         <item quantity="one">These lines hold %1$s hidden character (text a person can\'t see), not shown above.</item>
         <item quantity="other">These lines hold %1$s hidden characters (text a person can\'t see), not shown above.</item>
     </plurals>
+    <string name="ui_approval_hidden_written">There are hidden characters in this (text a person can\'t see). They are written out here, as in [U+200B].</string>
 
     <!-- Save login sheet (SaveLoginSheet.kt); %1$s is the site's host. -->
     <string name="ui_save_login_title">Save this login for %1$s?</string>

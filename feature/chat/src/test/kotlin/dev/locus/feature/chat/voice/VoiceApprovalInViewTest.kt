@@ -4,6 +4,10 @@ import android.content.ComponentName
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -20,6 +24,7 @@ import dev.locus.core.agent.ApprovalPreview
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.designsystem.LocusTheme
 import dev.locus.core.model.ToolRisk
+import kotlin.test.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -31,7 +36,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertTrue
 
-/** An approval longer than the screen opens at its first line, under the title bar, not at its buttons. */
+/** An approval longer than the screen opens at its first line, under the title bar, not at its buttons; and those stay where they are while it waits. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w360dp-h800dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -87,5 +92,53 @@ class VoiceApprovalInViewTest {
     fun `a long card opens at its title with animations off`() {
         animations = 0f
         opensAtItsTitle()
+    }
+
+    private var phase: VoicePhase by mutableStateOf(VoicePhase.Listening("", ListenFor.APPROVAL))
+
+    /** The buttons of [show] while words are heard, said and gone again. */
+    private fun staysPut(fontScale: Float, scroll: Boolean, show: @Composable () -> Unit) {
+        RuntimeEnvironment.setFontScale(fontScale)
+        ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+            scenario.onActivity { it.setContent { LocusTheme { show() } } }
+            compose.waitForIdle()
+            if (scroll) compose.onNodeWithText("End voice mode").performScrollTo()
+            compose.waitForIdle()
+            val before = answers()
+            val meanwhile = listOf(
+                VoicePhase.Listening("allow", ListenFor.APPROVAL), VoicePhase.Listening("well I was thinking about it and ".repeat(12), ListenFor.APPROVAL),
+                VoicePhase.Speaking("Locus wants to: Send it. ".repeat(8), SpeechKind.PROMPT), VoicePhase.Working("Thinking"), VoicePhase.TapApproval(asked, "It needs a tap."),
+                VoicePhase.Paused("Nobody spoke.", ""), VoicePhase.Listening("", ListenFor.CONFIRM),
+            )
+            for (now in meanwhile) {
+                phase = now
+                compose.waitForIdle()
+                assertEquals(before, answers(), "$now")
+            }
+        }
+    }
+
+    private fun answers() = listOf("Deny", "Allow").map { compose.onNodeWithText(it).getUnclippedBoundsInRoot() }
+
+    private val engine = VoiceEngine("On-device recognition", true, "Speech is turned into text on this phone.")
+
+    @Composable
+    private fun Asking() = VoiceScreen(phase, 0f, engine, asked, onTap = {}, onAnswer = { _, _ -> }, onExit = {})
+
+    @Composable
+    private fun AgentAsking() = VoiceScreen(
+        phase, 0f, engine, null, onTap = {}, onAnswer = { _, _ -> }, onExit = {},
+        extras = VoiceExtras("Claude", asking = true, card = { Row { Button(onClick = {}) { Text("Deny") }; Button(onClick = {}) { Text("Allow") } } }),
+    )
+
+    @Test
+    fun `an approval's buttons stay where they are while voice mode hears and speaks`() {
+        for (font in listOf(1f, 2f)) for (scrolled in listOf(false, true)) staysPut(font, scrolled) { Asking() }
+    }
+
+    @Test
+    fun `so do a coding agent's`() {
+        staysPut(1f, scroll = false) { AgentAsking() }
+        for (scrolled in listOf(false, true)) staysPut(2f, scrolled) { AgentAsking() }
     }
 }

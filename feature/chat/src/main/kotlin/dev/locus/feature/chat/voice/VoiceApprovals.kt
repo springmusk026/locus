@@ -2,7 +2,7 @@ package dev.locus.feature.chat.voice
 
 import dev.locus.core.agent.ApprovalFlag
 import dev.locus.core.agent.ApprovalRequest
-import dev.locus.core.agent.saidInSummary
+import dev.locus.core.agent.approvalCommand
 import dev.locus.feature.chat.SpeechText
 
 /** What voice mode heard in answer to an approval. */
@@ -149,12 +149,33 @@ private fun unspaced(word: String): Boolean = word.any { Character.UnicodeScript
 private val UNSPACED = setOf(Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA, Character.UnicodeScript.HANGUL)
 
 /**
- * Whether [VoiceApprovals.spokenSummary] says all of [request]: its summary is the whole call ([saidInSummary]), on one line, and
- * no word of it is lost in speech (an address is said as "link").
+ * Whether [VoiceApprovals.spokenSummary] says all of [request]: its summary is the whole call ([ApprovalRequest.lineSaysAll]), on
+ * one line, no word of it is lost in speech (an address is said as "link"), and nothing in it is a sign a voice leaves out.
  */
 private fun saidAloud(request: ApprovalRequest, words: VoiceWords): Boolean {
-    val line = words.approvalLine(request).lines().filter { it.isNotBlank() }.singleOrNull() ?: return false
-    return request.saidInSummary && letters(line) == letters(SpeechText.prepare(line, words.speech))
+    val line = words.approvalLine(request).lines().filter { it.isNotBlank() }.singleOrNull()
+    val command = approvalCommand(request.argumentsJson).orEmpty()
+    return line != null && request.lineSaysAll && letters(line) == letters(SpeechText.prepare(line, words.speech)) &&
+        command.all { it.isLetterOrDigit() || it == ' ' } && onlyPunctuation(line)
 }
 
 private fun letters(text: String): String = text.filter { it.isLetterOrDigit() }
+
+/**
+ * Whether every sign in [line] is one a sentence has, where a sentence has it: `notes.md` and `well-known` read as words, while
+ * the `>` of `a > b`, the dash of `-5` and a `;` between two words are signs the ear doesn't get.
+ */
+private fun onlyPunctuation(line: String): Boolean = line.indices.all { i ->
+    val c = line[i]
+    val before = line.getOrNull(i - 1)
+    val after = line.getOrNull(i + 1)?.isLetterOrDigit() == true
+    when {
+        c.isLetterOrDigit() || c == ' ' || c in QUOTES -> true
+        c in JOINERS && after -> before?.isLetterOrDigit() == true
+        else -> c in ENDS && !after && before != null && before != ' '
+    }
+}
+
+private const val QUOTES = "“”‘’\"'`«»「」\u2066\u2068\u2069"
+private const val JOINERS = ".-_"
+private const val ENDS = ".,:;?!…。，：；？！、،؛؟"

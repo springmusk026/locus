@@ -66,10 +66,11 @@ internal abstract class ClockTool(private val ask: suspend (ClockRequest) -> App
         e.message
     }
 
-    /** Clock shows the label beside the timer or alarm, so the card shows it too. */
-    override suspend fun preview(args: JsonObject): ApprovalPreview? = label(args).takeIf { it.isNotEmpty() }?.let {
+    /** Clock shows the label beside the timer or alarm, so the card shows it too. The line says the time in words. */
+    override suspend fun preview(args: JsonObject): ApprovalPreview {
         val title = ApprovalLineText(ApprovalPhrase.ROW_TITLE)
-        ApprovalPreview(listOf(ApprovalPreview.Row(title.english, it, labelText = title)))
+        val row = label(args).takeIf { it.isNotEmpty() }?.let { ApprovalPreview.Row(title.english, it, labelText = title) }
+        return ApprovalPreview(listOfNotNull(row), says = setOf("seconds", "hour", "minute", "days", "label"))
     }
 
     override suspend fun execute(args: JsonObject): ToolResult {

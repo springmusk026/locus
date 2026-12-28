@@ -54,6 +54,7 @@ import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.accentFor
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.directionShown
+import dev.locus.core.model.UnseenText
 
 /*
  * The parts of every approval card: Locus's own ([ApprovalCard]), voice mode's and a coding agent's permission card
@@ -110,11 +111,12 @@ fun ApprovalBody(
 ) {
     val resources = LocalResources.current
     val says = remember(request, resources) { approvalSays(resources, request) }
+    val shown = remember(request) { shownTexts(request) }
     Column(modifier.fillMaxWidth()) {
         ApprovalHeader(says.title, context = context, byline = byline, tool = request.toolName, actions = actions)
         if (says.body.isNotBlank()) WholeText(says.body, LocusType.rowSupporting, Modifier.padding(top = Spacing.xs))
         says.command?.let { ApprovalCommand(it, Modifier.padding(top = Spacing.sm)) }
-        ApprovalReasons(says.reasons + listOfNotNull(request.reviewerNote))
+        ApprovalReasons(says.reasons + listOfNotNull(request.reviewerNote), shown = shown)
         // The reviewer couldn't help: the Settings page that would fix it ("Choose one in Settings → Helper model & extras").
         request.reviewerFix?.let { fix -> SettingsLink(fix.destination, Modifier.padding(top = Spacing.xs), hint = fix.hint) }
         request.preview?.let { preview -> ApprovalPreviewRows(preview, diffHighlighter = diffHighlighter) }
@@ -133,12 +135,16 @@ internal suspend fun BringIntoViewRequester.bringStartIntoView() {
     bringIntoView(Rect(0f, 0f, 1f, 1f))
 }
 
-/** Why it asks and what to know first, each its own text in the readable caution shade, never cut. */
+/**
+ * Why it asks and what to know first, each its own text in the readable caution shade, never cut. The last one warns of
+ * characters that can't be seen in [shown], the card's texts as the call has them (they are written out where they stand).
+ */
 @Composable
-fun ApprovalReasons(reasons: List<String>, modifier: Modifier = Modifier) {
-    if (reasons.isEmpty()) return
+fun ApprovalReasons(reasons: List<String>, modifier: Modifier = Modifier, shown: List<String> = emptyList()) {
+    val hidden = remember(shown) { shown.any(UnseenText::isIn) }
+    if (reasons.isEmpty() && !hidden) return
     Column(modifier.padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        reasons.forEach { Text(it, style = LocusType.supporting.directedBy(it), color = Locus.colors.onCautionContainer) }
+        (reasons + listOfNotNull(if (hidden) stringResource(R.string.ui_approval_hidden_written) else null)).forEach { Text(it, style = LocusType.supporting.directedBy(it), color = Locus.colors.onCautionContainer) }
     }
 }
 
@@ -188,18 +194,16 @@ internal const val WHOLE_TEXT_CHARS = 20_000
 @Composable
 fun ApprovalPreviewRows(preview: ApprovalPreview, modifier: Modifier = Modifier, diffHighlighter: DiffHighlighter? = null) = Column(modifier.fillMaxWidth()) {
     // A memory write is shown in the app's language, with its note in full (docs/design/memory-approval.md).
-    preview.memory?.let { change ->
-        MemoryChangeRows(change)
-        return@Column
-    }
+    preview.memory?.let { MemoryChangeRows(it) }
     // A file tool's change, as the unified diff it would make (docs/design/change-tracking.md).
     preview.diff?.let { diff -> FileDiffRows(diff, highlighter = diffHighlighter) }
-    if (preview.rows.isEmpty()) return@Column
+    val rows = if (preview.memory == null) preview.allRows else preview.rest
+    if (rows.isEmpty()) return@Column
     val resources = LocalResources.current
     Column(Modifier.fillMaxWidth().padding(top = Spacing.sm)) {
-        preview.rows.forEach { row ->
+        rows.forEach { row ->
             // The tool's words (a label, "(no title)") in the app's language; the call's own values as they are.
-            PreviewRow(row.labelText?.asString(resources) ?: row.label, row.valueText?.asString(resources) ?: directionShown(row.value), row.outward)
+            PreviewRow(row.labelText?.asString(resources) ?: directionShown(row.label), row.valueText?.asString(resources) ?: directionShown(row.value), row.outward)
         }
     }
 }

@@ -1,7 +1,7 @@
 package dev.locus.core.agent.integrations
 
 import dev.locus.core.agent.ApprovalRequest
-import dev.locus.core.agent.saidInSummary
+import dev.locus.core.agent.answerableOutside
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
@@ -231,7 +231,7 @@ object TelegramRemote {
      */
     internal fun openLocus(request: ApprovalRequest): String? = when {
         request.inAppOnly != null -> request.inAppOnly
-        !request.saidInSummary -> "It has more to read than is shown here."
+        !request.answerableOutside -> "It has more to read than is shown here."
         APPROVAL_GUARD.text(request.summary).length > SUMMARY_CHARS -> "It is too long to show here in full."
         else -> null
     }

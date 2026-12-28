@@ -278,6 +278,8 @@ private val APPROVAL_RES: Map<ApprovalPhrase, Int> = mapOf(
     ApprovalPhrase.ROW_SUBJECT to R.string.designsystem_approval_row_subject,
     ApprovalPhrase.ROW_MESSAGE to R.string.designsystem_approval_row_message,
     ApprovalPhrase.ROW_TEXT to R.string.designsystem_approval_row_text,
+    ApprovalPhrase.ROW_FILE to R.string.designsystem_approval_row_file,
+    ApprovalPhrase.ROW_PAGE_WORDS to R.string.designsystem_approval_row_page_words,
     ApprovalPhrase.ROW_VALUE_NO_TITLE to R.string.designsystem_approval_row_value_no_title,
     ApprovalPhrase.ROW_VALUE_CLEARED to R.string.designsystem_approval_row_value_cleared,
     ApprovalPhrase.ROW_VALUE_NOT_SHOWN to R.string.designsystem_approval_row_value_not_shown,

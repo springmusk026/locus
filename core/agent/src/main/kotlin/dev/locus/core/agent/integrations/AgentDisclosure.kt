@@ -47,8 +47,6 @@ internal fun sentRow(label: ApprovalPhrase, value: Any, outward: Boolean = false
     return ApprovalPreview.Row(label.english, text?.english ?: value.toString(), outward, labelText = ApprovalLineText(label), valueText = text)
 }
 
-/** The text of an outgoing message on its card, as it's sent; the start of a very long one (the card shows a few lines, Details the rest). */
+/** The text of an outgoing message on its card, whole, as it's sent. */
 internal fun sentText(text: String): ApprovalPreview.Row =
-    sentRow(ApprovalPhrase.ROW_MESSAGE, if (text.length > MAX_SHOWN) text.take(MAX_SHOWN).trimEnd() + "…" else text)
-
-private const val MAX_SHOWN = 2_000
+    sentRow(ApprovalPhrase.ROW_MESSAGE, text)

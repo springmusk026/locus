@@ -1,8 +1,8 @@
 package dev.locus.core.data.acp
 
 import dev.locus.core.agent.approvalCommand
-import dev.locus.core.agent.saysAll
-import kotlinx.serialization.json.Json
+import dev.locus.core.agent.argumentsOf
+import dev.locus.core.agent.saysCall
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -13,11 +13,10 @@ val AcpToolCall.command: String? get() = input?.let(::approvalCommand)
 val AcpToolCall.comment: String? get() = (fields["description"] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 /** The input's fields by name; empty when it isn't an object or was too long to keep whole. */
-val AcpToolCall.fields: Map<String, kotlinx.serialization.json.JsonElement>
-    get() = input?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }.orEmpty()
+val AcpToolCall.fields: JsonObject get() = input?.let(::argumentsOf) ?: JsonObject(emptyMap())
 
-/** Whether Locus kept only the start of what the agent sent ([AcpToolContent.MAX_TEXT]). */
-val AcpToolCall.inputCut: Boolean get() = (input?.length ?: 0) >= AcpToolContent.MAX_TEXT
+/** Whether Locus kept only a part of what the agent sent: of the input ([AcpToolContent.MAX_TEXT]), or of a text or change beside it. */
+val AcpToolCall.cut: Boolean get() = (input?.length ?: 0) >= AcpToolContent.MAX_TEXT || content.any { it is AcpToolContent.Text && it.cut }
 
 /** What a surface without the card says of the request: the agent's title and, where that isn't the command itself, the command. */
 fun AcpToolCall.asked(): String {
@@ -26,15 +25,17 @@ fun AcpToolCall.asked(): String {
 }
 
 /**
- * Whether [asked] is all there is to read: no change to a file, no text or picture beyond it, and nothing in the input it
- * leaves out. Only then may a surface without the card offer to allow it.
+ * Whether [asked] is all there is to read: no change to a file, no text, picture or place beyond it, and nothing in the
+ * input it leaves out ([saysCall]). Only then may a surface without the card offer to allow it.
  */
 val AcpToolCall.saidInWords: Boolean
     get() {
         val asked = asked()
-        val comment = comment
-        val known = comment?.takeIf { command != null }
-        val rest = if (known != null) JsonObject(fields - "description").toString() else input.orEmpty()
-        val content = content.all { it is AcpToolContent.Text && (it.text.isBlank() || it.text.trim() in asked || it.text.trim() == known?.trim()) }
-        return asked.isNotEmpty() && !inputCut && content && saysAll(asked, rest)
+        val comment = comment?.takeIf { command != null }
+        val texts = content.all { it is AcpToolContent.Text && (it.text.trim() in asked || it.text.trim() == comment?.trim()) }
+        val places = locations.all { it.line == null && it.path in asked }
+        // An input that isn't an object of fields can't be held against the words.
+        val args = if (input == null) JsonObject(emptyMap()) else argumentsOf(input)
+        val rest = if (comment != null) args?.let { JsonObject(it - "description") } else args
+        return asked.isNotEmpty() && !cut && texts && places && rest != null && saysCall(asked, rest, passedOn = true)
     }

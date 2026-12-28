@@ -297,28 +297,30 @@
     return s.replace(/\s+/g, ' ').trim().toLowerCase();
   }
 
-  function name(el) {
+  // What the page calls el, at most `n` characters of it (80 unless told).
+  function name(el, n) {
+    n = n || 80;
     var label = el.getAttribute('aria-label');
-    if (label && label.trim()) return clean(label, 80);
+    if (label && label.trim()) return clean(label, n);
     var by = el.getAttribute('aria-labelledby');
     if (by) {
       var root = el.getRootNode();
       var t = by.split(/\s+/).map(function (id) { var x = root.getElementById ? root.getElementById(id) : null; return x ? x.innerText : ''; }).join(' ');
-      if (t.trim()) return clean(t, 80);
+      if (t.trim()) return clean(t, n);
     }
     var tag = el.tagName.toLowerCase();
     if ((tag === 'input' || tag === 'textarea' || tag === 'select') && el.labels && el.labels.length) {
-      var lt = clean(el.labels[0].innerText, 80);
+      var lt = clean(el.labels[0].innerText, n);
       if (lt) return lt;
     }
-    if (tag === 'input' && (el.type === 'submit' || el.type === 'button' || el.type === 'reset') && el.value) return clean(el.value, 80);
+    if (tag === 'input' && (el.type === 'submit' || el.type === 'button' || el.type === 'reset') && el.value) return clean(el.value, n);
     if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
       var text = el.innerText;
-      if (text && text.trim()) return clean(text, 80);
+      if (text && text.trim()) return clean(text, n);
     }
     var img = el.querySelector && el.querySelector('img[alt]');
     return clean(el.getAttribute('placeholder') || el.getAttribute('title') || el.getAttribute('alt') ||
-      (img ? img.alt : '') || el.getAttribute('name') || '', 80);
+      (img ? img.alt : '') || el.getAttribute('name') || '', n);
   }
 
   function sensitive(el) {
@@ -705,7 +707,8 @@
     if (!el) return { error: missing(ref) };
     var f = formFacts(formOf(el), el);
     return {
-      label: name(el), role: role(el), tag: el.tagName.toLowerCase(), inputType: el.type || null,
+      // The gates read `label`; an approval shows all of it.
+      label: name(el), fullLabel: name(el, 10000), role: role(el), tag: el.tagName.toLowerCase(), inputType: el.type || null,
       sensitive: sensitive(el), submits: submits(el), inForm: f.inForm, searchLike: f.searchLike,
       formHasPassword: f.hasPassword, formHasPayment: f.hasPayment, pageHasPassword: pageHasPassword(),
       editable: isEditable(el)

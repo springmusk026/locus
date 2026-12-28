@@ -25,6 +25,7 @@ import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.directionShown
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.R as DesignR
 import dev.locus.core.designsystem.rememberCopyFeedback
@@ -60,7 +61,7 @@ internal fun ApprovalArguments(request: ApprovalRequest, limit: Int = ARGUMENTS_
     Column {
         SupportingText(request.toolName, style = LocusType.chip)
         CodeSurface(Modifier.fillMaxWidth()) {
-            SelectionContainer { Text(arguments.shown, Modifier.padding(Spacing.sm), style = LocusType.code) }
+            SelectionContainer { Text(directionShown(arguments.shown), Modifier.padding(Spacing.sm), style = LocusType.code) }
         }
         if (arguments.hidden > 0) HiddenCharacters(arguments.hidden) { showAll = true }
         if (showAll) ApprovalArgumentsSheet(request.toolName, arguments.full, onDismiss = { showAll = false })
@@ -113,16 +114,16 @@ private fun chunkEnd(text: String, start: Int, end: Int, graphemes: BreakIterato
 internal fun chunkLine(chunk: String): String = chunk.removeSuffix("\n")
 
 /**
- * A call's arguments whole, in a sheet. The text is a lazy list of pieces ([argumentChunks]), so only what's on screen
+ * A call's arguments whole, in a sheet ([title]: another text of the call's, by its own name). The text is a lazy list of pieces ([argumentChunks]), so only what's on screen
  * is laid out; each piece is selectable, TalkBack reads them in order, and Copy puts the whole text on the clipboard
  * (marked sensitive, as arguments can hold a secret), since a selection can't run past a piece.
  */
 @Composable
-internal fun ApprovalArgumentsSheet(toolName: String?, arguments: String, onDismiss: () -> Unit, chunkChars: Int = ARGUMENTS_CHUNK_CHARS) {
+internal fun ApprovalArgumentsSheet(toolName: String?, arguments: String, onDismiss: () -> Unit, chunkChars: Int = ARGUMENTS_CHUNK_CHARS, title: String? = null) {
     val chunks = remember(arguments, chunkChars) { argumentChunks(arguments, chunkChars) }
     val context = LocalContext.current
     val copied = rememberCopyFeedback()
-    val label = stringResource(R.string.ui_approval_arguments_title)
+    val label = title ?: stringResource(R.string.ui_approval_arguments_title)
     LocusSheet(
         title = label,
         subtitle = toolName,
@@ -140,7 +141,7 @@ internal fun ApprovalArgumentsSheet(toolName: String?, arguments: String, onDism
             LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(Spacing.sm)) {
                 itemsIndexed(chunks, key = { i, _ -> i }) { _, chunk ->
                     // Untrimmed line heights, so the line where two pieces meet is spaced like any other.
-                    SelectionContainer { Text(chunkLine(chunk), Modifier.fillMaxWidth(), style = LocusType.code.copy(lineHeightStyle = UNTRIMMED)) }
+                    SelectionContainer { Text(directionShown(chunkLine(chunk)), Modifier.fillMaxWidth(), style = LocusType.code.copy(lineHeightStyle = UNTRIMMED)) }
                 }
             }
         }

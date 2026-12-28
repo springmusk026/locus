@@ -360,6 +360,7 @@ Whoever is asked for a yes sees what will happen, every reason and every warning
 - No `maxLines`, no ellipsis, no reasons joined into one line. The container scrolls.
 - The title names the action, not "Allow this?"; that is only for a line too long to be a title.
 - A surface that can't show all of it offers no Allow, says so and opens the card ([rules](approvals-waiting.md#where-an-approval-can-be-answered)).
+- The call's texts go through `directionShown`, which writes out what can't be seen, and into `ApprovalReasons(shown = …)`, which warns of it.
 - Words from a web page or an agent are quoted or set as its own text, never as Locus's.
 
 ### TalkBack actions

@@ -26,13 +26,12 @@ object EditPreview {
         val state = if (before == null) FileDiff.State.NEW_FILE else FileDiff.State.CHANGE
         // An empty new file is still a new file; an existing one keeps every line.
         if (added == 0 && removed == 0) return FileDiff(path, if (before == null) state else FileDiff.State.NO_CHANGE, loose = loose)
-        val text = LineDiff.unified(path, script, newFile = before == null, maxLines = FileDiff.MAX_LINES).orEmpty()
-        val body = text.lines().dropLastWhile { it.isEmpty() }.filterNot { it.startsWith("--- ") || it.startsWith("+++ ") }
+        val text = LineDiff.unified(path, script, newFile = before == null).orEmpty()
+        // Without the two header lines; a changed line may start like one of them.
+        val body = text.removeSuffix("\n").split('\n').drop(2)
         val (shown, hidden) = shown(body)
-        val shownChanged = body.count { it.startsWith("+") || it.startsWith("-") }
         return FileDiff(
             path, state, shown, added, removed,
-            moreChanged = (added + removed - shownChanged).coerceAtLeast(0),
             loose = loose,
             hiddenChars = hidden,
         )
@@ -40,14 +39,14 @@ object EditPreview {
 
     /**
      * [body]'s lines as the card shows them, and how many hidden characters were left out: what a person can't
-     * see is removed (bidi controls could make the card read differently from the file), and long lines are cut.
+     * see is removed (bidi controls could make the card read differently from the file).
      */
     private fun shown(body: List<String>): Pair<List<String>, Int> {
         var hidden = 0
         val lines = body.map { line ->
             val cleaned = HiddenText.clean(line)
             hidden += cleaned.removed
-            cleaned.text.let { if (it.length > FileDiff.MAX_LINE_CHARS) it.take(FileDiff.MAX_LINE_CHARS) + "…" else it }
+            cleaned.text
         }
         return lines to hidden
     }

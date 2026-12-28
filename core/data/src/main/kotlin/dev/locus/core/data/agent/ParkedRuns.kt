@@ -46,6 +46,8 @@ internal data class ParkedRecord(
     /** [ApprovalRequest.why] and the card's field rows, so a parked card shows the reason and the message as the live one did. */
     val why: String? = null,
     val previewJson: String? = null,
+    /** [ApprovalRequest.lineSaysAll]; false in a record from before it was kept. */
+    val lineSaysAll: Boolean = false,
     val done: List<Part.ToolResult> = emptyList(),
     val repaired: List<String> = emptyList(),
     val since: Long,
@@ -57,7 +59,8 @@ internal data class ParkedRecord(
 
     /**
      * The card as it was. Flags Locus no longer knows make it unknown (asked again on resume, never answered with less).
-     * The card's per-language words and a file's change aren't kept: it shows its English summary and field rows.
+     * The card's per-language words and a file's change aren't kept: it shows its English summary and field rows, the change's
+     * arguments among them.
      */
     fun request(): ApprovalRequest {
         val known = flags?.map { name -> ApprovalFlag.entries.firstOrNull { it.name == name } }
@@ -70,6 +73,7 @@ internal data class ParkedRecord(
             siteForTask = siteForTask,
             preview = Proposal.previewOf(previewJson),
             why = why,
+            lineSaysAll = lineSaysAll,
         )
     }
 
@@ -88,7 +92,8 @@ internal data class ParkedRecord(
                 rememberNote = r.rememberNote,
                 siteForTask = r.siteForTask,
                 why = r.why,
-                previewJson = r.preview?.let(Proposal::previewJson),
+                previewJson = r.preview?.let { Proposal.previewJson(it, r.summary, r.argumentsJson) },
+                lineSaysAll = r.lineSaysAll,
                 done = step.done,
                 repaired = step.repaired.sorted(),
                 since = since,

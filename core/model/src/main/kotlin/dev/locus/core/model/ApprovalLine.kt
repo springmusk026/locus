@@ -243,6 +243,8 @@ enum class ApprovalPhrase(val english: String, val englishOne: String? = null) {
     ROW_SUBJECT("Subject"),
     ROW_MESSAGE("Message"),
     ROW_TEXT("Text"),
+    ROW_FILE("File"),
+    ROW_PAGE_WORDS("The page's words"),
     ROW_VALUE_NO_TITLE("(no title)"),
     ROW_VALUE_CLEARED("(cleared)"),
     ROW_VALUE_NOT_SHOWN("Not shown here, it may be a secret. Details has it."),

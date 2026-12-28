@@ -2,6 +2,7 @@ package dev.locus.core.data.needsyou
 
 import dev.locus.core.agent.ApprovalFlag
 import dev.locus.core.agent.ApprovalPreview
+import dev.locus.core.agent.storedRows
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.ProposalDraft
 import dev.locus.core.database.ProposalEntity
@@ -124,17 +125,20 @@ data class Proposal(
             reason = draft.reason,
             flags = draft.flags.sorted().joinToString("\n") { it.name },
             taintSources = draft.taintSources.sorted().joinToString("\n"),
-            previewJson = draft.preview?.let(::previewJson),
+            previewJson = draft.preview?.let { previewJson(it, draft.summary, draft.argumentsJson) },
             createdAt = now,
             expiresAt = expiresAt,
             status = ProposalStatus.PENDING.name,
         )
 
-        /** The card's field rows, whole: what they say is what is approved. A memory change is kept as its English rows. */
-        internal fun previewJson(preview: ApprovalPreview): String? {
-            if (preview.rows.isEmpty()) return null
+        /**
+         * The card's field rows, whole: what they say is what is approved. A memory change is kept as its English rows, a
+         * file's change as the arguments that make it ([storedRows]).
+         */
+        internal fun previewJson(preview: ApprovalPreview, summary: String, argumentsJson: String): String? {
+            val rows = preview.storedRows(summary, argumentsJson).ifEmpty { return null }
             return buildJsonArray {
-                preview.rows.forEach { row ->
+                rows.forEach { row ->
                     add(buildJsonObject { put("label", row.label); put("value", row.value); put("outward", row.outward) })
                 }
             }.toString()

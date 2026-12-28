@@ -6,10 +6,21 @@ import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.FileDiff
 import dev.locus.core.agent.ParkedStep
 import dev.locus.core.agent.ProposalDraft
+import dev.locus.core.agent.Tool
+import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.answerableOutside
+import dev.locus.core.agent.argumentsOf
+import dev.locus.core.agent.cardContent
 import dev.locus.core.data.needsyou.Proposal
 import dev.locus.core.data.needsyou.ProposalOrigin
+import dev.locus.core.model.ApprovalLineText
+import dev.locus.core.model.ApprovalPhrase
 import dev.locus.core.model.ToolRisk
+import dev.locus.core.model.ToolSpec
+import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -27,6 +38,19 @@ class StoredApprovalWholeTest {
     private fun request(preview: ApprovalPreview?, arguments: String = "{}") =
         ApprovalRequest("c", "t", "email_send", ToolRisk.NETWORK, "Send “Keys”\n$why", arguments, flags = setOf(ApprovalFlag.MUST_CONFIRM), preview = preview, why = why)
 
+    /** What [tool] is asked with, in a plain chat. */
+    private suspend fun asked(words: String, arguments: String, line: ApprovalLineText? = null, own: ApprovalPreview? = null): ApprovalRequest {
+        val tool = object : Tool {
+            override val risk = ToolRisk.WRITE
+            override val spec = ToolSpec("t", "T.", JsonObject(emptyMap()))
+            override fun describe(args: JsonObject) = words
+            override suspend fun preview(args: JsonObject) = own
+            override suspend fun execute(args: JsonObject) = ToolResult("ok")
+        }
+        val content = tool.cardContent(argumentsOf(arguments)!!, line)
+        return ApprovalRequest("c", "t", "t", ToolRisk.WRITE, words, arguments, flags = emptySet(), preview = content.preview, summaryText = line, lineSaysAll = content.lineSaysAll)
+    }
+
     private fun parked(request: ApprovalRequest): ApprovalRequest {
         ParkedRuns(tmp.root).park(ParkedStep("a", request, emptyList()))
         // As a new process reads it.
@@ -41,11 +65,29 @@ class StoredApprovalWholeTest {
     }
 
     @Test
-    fun `a parked file change, whose diff isn't kept, still can't be allowed outside Locus`() {
-        val write = request(ApprovalPreview(emptyList(), diff = FileDiff("a.txt", FileDiff.State.CHANGE)), """{"path":"a.txt","content":"all of it"}""")
-            .copy(summary = "Edit a.txt", flags = emptySet(), why = null)
+    fun `a parked file change, whose diff isn't kept, has its arguments and can't be allowed outside Locus`() = runTest {
+        val change = ApprovalPreview(emptyList(), diff = FileDiff("a.txt", FileDiff.State.CHANGE, listOf("+all of it")), says = setOf("content"))
+        val write = asked("Edit a.txt", """{"path":"a.txt","content":"all of it"}""", own = change)
         assertFalse(write.answerableOutside)
-        assertFalse(parked(write).answerableOutside)
+        val back = parked(write)
+        assertFalse(back.answerableOutside)
+        assertEquals(listOf("content" to "all of it"), back.preview?.allRows?.map { it.label to it.value })
+    }
+
+    @Test
+    fun `a parked tap can be allowed outside only when its line named the button`() = runTest {
+        val tap = """{"ref":"e41"}"""
+        val named = ApprovalLineText(ApprovalPhrase.BROWSER_TAP_NAMED, "Reserve", "booking.example")
+        assertTrue(parked(asked(named.english, tap, named)).answerableOutside)
+        val unnamed = ApprovalLineText(ApprovalPhrase.BROWSER_TAP, "booking.example")
+        assertFalse(parked(asked(unnamed.english, tap, unnamed)).answerableOutside)
+        assertFalse(parked(asked("Shop · Buy", """{"tool":"buy","arguments":{"ref":"e2"}}""")).answerableOutside)
+    }
+
+    @Test
+    fun `a card parked by an older version is answered in Locus`() {
+        val old = Json.decodeFromString<ParkedRecord>("""{"chatId":"c","assistantId":"a","since":1,"expiresAt":2,"callId":"t","toolName":"browser_click","risk":"WRITE","summary":"Click e41","argumentsJson":"{\"ref\":\"e41\"}","flags":[]}""")
+        assertFalse(old.request().answerableOutside)
     }
 
     @Test

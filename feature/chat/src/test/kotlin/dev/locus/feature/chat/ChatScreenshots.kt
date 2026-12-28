@@ -432,7 +432,7 @@ class ChatScreenshots : ScreenshotTest() {
         Chat(Fx.state(waitingItems, run = RunState(running = true, step = 3, approvals = listOf(request))))
     }
 
-    /** An edit asks with the diff it would make (#455): counts, the changed lines in the diff colours, and what's past the cap. */
+    /** An edit asks with the diff it would make (#455): counts, the changed lines in the diff colours, how many more there are, and Show all. */
     @Test
     fun approvalEditDiff() = snap("chat-approval-edit-diff", heightDp = 1000) {
         val request = ApprovalRequest(
@@ -456,10 +456,10 @@ class ChatScreenshots : ScreenshotTest() {
                         "+        # Raised beds dry out faster than the lawn, so they get more water each morning.",
                         "+        return litres(bed)",
                         "     return 0",
-                    ),
+                        // Fills the card's 200 lines, so that the twelve changed ones after them are past it.
+                    ) + List(193) { " # bed ${it + 1}" } + List(12) { "+# row ${it + 1}" },
                     added = 14,
-                    removed = 3,
-                    moreChanged = 12,
+                    removed = 1,
                     loose = true,
                 ),
             ),

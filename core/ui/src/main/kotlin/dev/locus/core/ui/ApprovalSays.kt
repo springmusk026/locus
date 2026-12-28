@@ -29,6 +29,10 @@ internal fun approvalSays(resources: Resources, request: ApprovalRequest): Appro
     return ApprovalSays(title, body, command, words.reasons)
 }
 
+/** The texts [request]'s card shows as the call has them, to look for characters that can't be seen. A file's change counts its own. */
+internal fun shownTexts(request: ApprovalRequest): List<String> = listOfNotNull(request.summary, approvalCommand(request.argumentsJson)) +
+    request.preview?.allRows.orEmpty().flatMap { listOf(it.label, it.value) } + listOfNotNull(request.preview?.memory?.content, request.preview?.memory?.summary)
+
 /** "Run this command?", naming the computer it runs on; another line that ends in a command is the title itself. */
 private fun commandTitle(resources: Resources, request: ApprovalRequest, action: String): Pair<String, String> {
     val run = resources.getString(R.string.ui_approval_title_command)

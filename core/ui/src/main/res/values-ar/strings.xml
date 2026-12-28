@@ -73,6 +73,7 @@
         <item quantity="many">تحتوي هذه الأسطر على %1$s حرفًا مخفيًا (نص لا يراه الإنسان)، غير ظاهر أعلاه.</item>
         <item quantity="other">تحتوي هذه الأسطر على %1$s حرف مخفي (نص لا يراه الإنسان)، غير ظاهر أعلاه.</item>
     </plurals>
+    <string name="ui_approval_hidden_written">يحتوي هذا على أحرف مخفية (نص لا يراه الإنسان). تظهر هنا مكتوبة برموزها، مثل [U+200B].</string>
     <string name="ui_save_login_title">هل تريد حفظ بيانات الدخول هذه إلى %1$s؟</string>
     <string name="ui_save_login_title_update">هل تريد تحديث بيانات الدخول المحفوظة إلى %1$s؟</string>
     <string name="ui_save_login_subtitle">يمكن لتطبيق Locus بعدها تسجيل الدخول إلى %1$s نيابةً عنك، بعد طلب موافقتك أولًا. لا يرى الذكاء الاصطناعي كلمة المرور أبدًا.</string>
