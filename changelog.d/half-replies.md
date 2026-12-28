@@ -1,0 +1,2 @@
+### Added
+- **A half-written reply is no longer lost.** When a reply stops partway (Stop, an error, or Android closing Locus), what it had said stays in the chat as "Unfinished reply", with Copy, also after a restart. When a retry or a backup model starts the reply over, the earlier text stays above the new one, marked, until the new reply is complete. It is never sent to the model, and history, search and exports don't have it. Temporary chats keep it in memory only. Coding agents' chats already keep their text. Not tried on a phone yet. (#984)

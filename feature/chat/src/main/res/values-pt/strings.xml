@@ -3185,4 +3185,8 @@
         <item quantity="many">%1$s e mais %2$d</item>
         <item quantity="other">%1$s e mais %2$d</item>
     </plurals>
+    <string name="chat_half_unfinished">Resposta não concluída</string>
+    <string name="chat_half_unfinished_note">O modelo não vê este texto. Ele some quando o chat continua.</string>
+    <string name="chat_half_replaced">Texto anterior, sendo substituído</string>
+    <string name="chat_half_no_reply">A última resposta não foi concluída.</string>
 </resources>

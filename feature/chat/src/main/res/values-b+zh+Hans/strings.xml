@@ -2885,4 +2885,8 @@
     <plurals name="continue_on_and_more">
         <item quantity="other">%1$s 等另外 %2$d 个</item>
     </plurals>
+    <string name="chat_half_unfinished">未完成的回复</string>
+    <string name="chat_half_unfinished_note">模型看不到这段文字。对话继续后它会消失。</string>
+    <string name="chat_half_replaced">较早的文字，正在被替换</string>
+    <string name="chat_half_no_reply">上一条回复没有完成。</string>
 </resources>

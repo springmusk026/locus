@@ -12,8 +12,10 @@ import dev.locus.core.agent.RunFailure
 import dev.locus.core.agent.TaskReceipts
 import dev.locus.core.agent.tools.UserQuestion
 import dev.locus.core.data.agent.BudgetPause
+import dev.locus.core.data.agent.HalfReply
 import dev.locus.core.data.agent.QueuedMessage
 import dev.locus.core.data.agent.ReviewerBlock
+import dev.locus.core.data.agent.RunNote
 import dev.locus.core.data.agent.RunState
 import dev.locus.core.data.agent.SideExchange
 import dev.locus.core.data.agent.SideThread
@@ -216,6 +218,30 @@ class ChatScreenshots : ScreenshotTest() {
                 ),
                 todos = Fx.runningTodos.map { if (it.status == dev.locus.core.model.TodoStatus.IN_PROGRESS) it else it.copy(status = dev.locus.core.model.TodoStatus.PENDING) }
                     .mapIndexed { i, t -> if (i == 0) t.copy(status = dev.locus.core.model.TodoStatus.COMPLETED) else t },
+            ),
+        )
+    }
+
+    private val half = "The failures come from Stripe v18: `payment_method_types` was replaced by `automatic_payment_methods`, so the mock\n\n- returns the old field\n- never sets"
+
+    /** Stopped, failed or killed while it wrote (docs/design/half-replies.md): what it had said stays, marked. */
+    @Test
+    fun halfUnfinished() = snap("chat-half-unfinished") {
+        Chat(
+            Fx.state(
+                transcriptItems(Fx.runningMessages.take(3)),
+                run = RunState(interrupted = true, notice = RunNote.ClosedMidTask.english, noticeNote = RunNote.ClosedMidTask, half = HalfReply(half, "m")),
+            ),
+        )
+    }
+
+    /** The same reply, being written again after the connection dropped. */
+    @Test
+    fun halfReplaced() = snap("chat-half-replaced") {
+        Chat(
+            Fx.state(
+                transcriptItems(Fx.runningMessages.take(3)),
+                run = RunState(running = true, step = 3, streamingText = "Two tests still mock the old Stripe field. I'll", half = HalfReply(half, "m", replaced = true)),
             ),
         )
     }

@@ -3106,4 +3106,8 @@
         <item quantity="one">%1$s and %2$d more</item>
         <item quantity="other">%1$s and %2$d more</item>
     </plurals>
+    <string name="chat_half_unfinished">Unfinished reply</string>
+    <string name="chat_half_unfinished_note">The model doesn\'t see this text. It goes when the chat goes on.</string>
+    <string name="chat_half_replaced">Earlier text, being replaced</string>
+    <string name="chat_half_no_reply">The last reply wasn\'t finished.</string>
 </resources>

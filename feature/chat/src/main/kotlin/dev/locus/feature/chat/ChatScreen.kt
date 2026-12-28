@@ -7,6 +7,7 @@ import dev.locus.core.designsystem.joinSentences
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.ui.asString
+import dev.locus.core.data.agent.HalfReply
 import dev.locus.core.data.repository.addedToDraft
 import dev.locus.core.ui.QuestionCard
 import dev.locus.core.ui.UsageAction
@@ -840,7 +841,7 @@ internal fun ChatScreen(
             // The transcript, beside a live panel when one is open.
             // The same instance while its parts are: rows compare it by identity, so a new one would recompose them all.
             val actions = remember(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted, quoting?.handler) { TranscriptActions(controls, branches, history, changes, queue, receiptActions, readAloud, workflows, onShowSent, sentKept, noted, quoting?.handler) }
-            ChatBody(padding, state, ui, LivePanelHost(browserView, onOpenBrowser, onOpenTerminal), TranscriptContent(listState, state.rows, live.index, live.showLive, live.shown, live.follower), actions, onStarters = prompts?.openStarters, status = status)
+            ChatBody(padding, state, ui, LivePanelHost(browserView, onOpenBrowser, onOpenTerminal), TranscriptContent(listState, state.rows, live.index, live.showLive, live.shown, live.half, live.follower), actions, onStarters = prompts?.openStarters, status = status)
     }
 }
 
@@ -1006,6 +1007,8 @@ private class TranscriptContent(
     val index: TranscriptIndex,
     val showLive: Boolean,
     val shown: ShownStream,
+    /** [LiveTranscript.half]. */
+    val half: HalfReply?,
     /** Told about a mouse wheel over the list ([followsWheel]). */
     val follower: TranscriptFollower,
 )
@@ -1348,11 +1351,14 @@ private fun rememberShownStream(items: List<ChatItem>, run: dev.locus.core.data.
     val held = remember { HeldStream() }
     val signature = rememberUpdatedState(items.size to items.lastOrNull()?.key)
     val expiredHold = remember { mutableStateOf<String?>(null) }
+    val half = rememberUpdatedState(run.half)
     val shownStream = remember {
         derivedStateOf {
             val live = streamingText()
             when {
                 live.isNotEmpty() -> live.also { held.text = it; held.signature = signature.value }
+                // Stopped or started over: the text goes on as a half reply, so it isn't held here as well.
+                half.value?.text?.startsWith(held.text) == true -> "".also { held.text = "" }
                 held.text.isNotEmpty() && held.signature == signature.value && expiredHold.value !== held.text -> held.text
                 else -> "".also { held.text = "" }
             }
@@ -1418,6 +1424,8 @@ private class LiveTranscript(
     /** What the live turn shows ([rememberShownStream]). */
     val shown: ShownStream,
     val showLive: Boolean,
+    /** The half-written reply above it or in its place (docs/design/half-replies.md). */
+    val half: HalfReply?,
     val index: TranscriptIndex,
     val follower: TranscriptFollower,
 )
@@ -1431,7 +1439,9 @@ private fun rememberLiveTranscript(state: ChatUiState, listState: LazyListState,
     val showLive = state.run.running || hasStream
     // One pass over the transcript per change, not one per row (#321).
     val index = remember(state.items) { transcriptIndex(state.items) }
-    val itemCount = rows.size + if (showLive) 1 else 0
+    val currentHalf = rememberUpdatedState(state.run.half)
+    val half by remember { derivedStateOf { halfBeside(currentHalf.value, shownStream.value) } }
+    val itemCount = rows.size + (if (showLive) 1 else 0) + if (half != null) 1 else 0
     val follower = rememberTranscriptFollower(
         list = listState,
         ready = !state.loading && itemCount > 0,
@@ -1440,7 +1450,7 @@ private fun rememberLiveTranscript(state: ChatUiState, listState: LazyListState,
         lastUserKey = index.lastUserKey,
         holdPosition = holdPosition,
     )
-    return LiveTranscript(shown, showLive, index, follower)
+    return LiveTranscript(shown, showLive, half, index, follower)
 }
 
 /**
@@ -1636,6 +1646,12 @@ private fun Transcript(
                 state.run.summaryDraft?.let { d ->
                     if (!state.run.running) item(key = "summary-draft", contentType = "summary-draft") {
                         Box(Modifier.animateItem()) { PendingSummaryCard(d, onReview = { ui.reviewing = true }, onDiscard = actions.history.discardSummary) }
+                    }
+                }
+                // Where the live text was, or above the new one: no fade and no glide, as for the live turn.
+                content.half?.let { half ->
+                    item(key = "half", contentType = "half") {
+                        Box(Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null)) { HalfReplyRow(half) }
                     }
                 }
                 if (content.showLive) item(key = "live", contentType = "live") {
@@ -1974,18 +1990,18 @@ private fun RunBanners(state: ChatUiState, ui: ChatScreenState, dock: DockAction
         }
     }
     val noReply = rememberNoReply(state)
-    if (noReply) NoReplyBanner(dock.onResume, bannerModifier)
+    if (noReply) NoReplyBanner(dock.onResume, bannerModifier, unfinished = state.run.half != null)
     // A retiring model, last: never in place of an error, a notice, unsent messages or "no reply" (one banner at a time).
     RetirementBannerUnlessRunBanner(state, noReply, dock.retirement, bannerModifier, onChooseModel = { ui.sheet = ControlSheet.Model })
 }
 
 /**
  * The chat ends on the user's message with nothing running (the error was dismissed, or the reply never
- * came): offer to run it again, e.g. after switching to another model.
+ * came): offer to run it again, e.g. after switching to another model. [unfinished]: part of a reply came, and shows.
  */
 @Composable
-private fun NoReplyBanner(onResume: () -> Unit, modifier: Modifier = Modifier) {
-    Banner(stringResource(R.string.chat_screen_no_reply), Tone.Neutral, modifier) { TextButton(onClick = onResume) { Text(stringResource(R.string.chat_screen_run_again)) } }
+private fun NoReplyBanner(onResume: () -> Unit, modifier: Modifier = Modifier, unfinished: Boolean = false) {
+    Banner(stringResource(if (unfinished) R.string.chat_half_no_reply else R.string.chat_screen_no_reply), Tone.Neutral, modifier) { TextButton(onClick = onResume) { Text(stringResource(R.string.chat_screen_run_again)) } }
 }
 
 /** The cards' padding in the dock above the composer. */
@@ -2858,7 +2874,8 @@ internal fun CodeBlock(label: String, code: String) {
 /** The turn in progress: streamed text so far, then one live line saying what it's doing. */
 @Composable
 private fun LiveTurn(state: ChatUiState, shown: ShownStream) {
-    val streamed = remember(shown) { { shown.text.value } }
+    val half = rememberUpdatedState(state.run.half)
+    val streamed = remember(shown) { { liveBeside(half.value, shown.text.value) } }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         // Compare models: whose answer this is while the second model writes, and that it only reads.
         state.run.comparing?.let { ComparingLabel(it) }
