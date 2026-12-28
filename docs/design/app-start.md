@@ -103,8 +103,8 @@ other screen count as soon as they are composed. The same report is Android's fu
 ## Tests
 
 app `AppStartTest` (what the main thread builds, that the rest starts while the main thread is busy, and what waits for the
-first frame), `FirstScreenTest` (the start window's hold and limit, the theme's copy), `StartInChatTest` (the app itself, started in a Locus chat and in a
-coding agent's), feature:chat `HomeStartTest`
+first frame), `FirstScreenTest` (the start window's hold and limit, the theme's copy), feature:chat's `StartInChatTest`
+(the gate while it looks the chat up, and a coding agent's chat until it's read) and `HomeStartTest`
 (Home and a chat with a vault that doesn't open, one library read for Home, a read that fails), core:data `StartupRecoveryTest`. Only a
 phone shows how long a start takes and how the start window hands over.
 

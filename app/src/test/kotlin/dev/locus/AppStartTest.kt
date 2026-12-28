@@ -7,6 +7,8 @@ import android.os.Process
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
+import androidx.work.WorkManager
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -115,6 +117,8 @@ class AppStartTest {
 
     @Test
     fun `everything else starts on another thread while the main one is busy`() {
+        // As LocusApplication gives it to WorkManager.
+        WorkManager.initialize(app, Configuration.Builder().setWorkerFactory(workerFactory.get()).build())
         start.get().onMain(app)
         var failure: Throwable? = null
         val behind = thread {
@@ -125,8 +129,9 @@ class AppStartTest {
 
         assertFalse(behind.isAlive, "Something waits for the main thread: " + behind.stackTrace.joinToString("\n"))
         assertNull(failure)
-        // A step that fails is only recorded, so the ones after it still start: here none may.
-        val errors = DiagnosticsLog.forApp(app).entries().filter { it.kind == DiagnosticsLog.Kind.ERROR }
+        // A step that fails is only recorded, so the ones after it still start: here none may, but for the bundled
+        // SQLite's library, which only a phone has.
+        val errors = DiagnosticsLog.forApp(app).entries().filter { it.kind == DiagnosticsLog.Kind.ERROR && "BundledSQLiteDriver" !in it.text }
         assertEquals(emptyList(), errors.map { it.title + "\n" + it.text.take(2_000) })
         val built = built()
         for (name in STARTED) assertTrue(name in built, "$name didn't start; built: $built")
