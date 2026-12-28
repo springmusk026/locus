@@ -154,15 +154,18 @@ internal fun DeleteSheet(agentName: String, onDelete: () -> Unit, onDismiss: () 
 /** The agent's option, mode, usage, brief and earlier-sessions sheets; [sheet] names the open one of the first three. */
 @Composable
 internal fun AgentSheets(header: ExternalChatHeader, state: ExternalChatState, actions: ExternalChatActions, sessions: SessionsUi?, sheet: String?, plan: UsagePlan, brief: AgentBrief?, close: () -> Unit) {
-    SheetFor(sheet) { AgentSheet(it, header, state, actions, plan, brief, close) }
-    SheetFor(sessions) {
+    SheetFor(sheet?.let { OpenAgentSheet(it, state, plan, brief) }) { (sheet, state, plan, brief) -> AgentSheet(sheet, header, state, actions, plan, brief, close) }
+    SheetFor(sessions?.let { it to (state.agent?.deleteSession == true) }) { (sessions, canDelete) ->
         SessionsSheet(
-            header.spec.name, it,
+            header.spec.name, sessions,
             onOpen = actions.sessions.onOpen, onMore = actions.sessions.onMore, onRetry = actions.sessions.onRetry, onDismiss = actions.sessions.onHide,
-            onDelete = actions.sessions.onDelete.takeIf { state.agent?.deleteSession == true },
+            onDelete = actions.sessions.onDelete.takeIf { canDelete },
         )
     }
 }
+
+/** The open [sheet] with what it shows, which it keeps while it slides away. */
+private data class OpenAgentSheet(val sheet: String, val state: ExternalChatState, val plan: UsagePlan, val brief: AgentBrief?)
 
 @Composable
 private fun AgentSheet(sheet: String, header: ExternalChatHeader, state: ExternalChatState, actions: ExternalChatActions, plan: UsagePlan, brief: AgentBrief?, close: () -> Unit) {

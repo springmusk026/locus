@@ -58,7 +58,7 @@ import dev.locus.core.designsystem.Meter
 import dev.locus.core.designsystem.MeterSize
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
-import dev.locus.core.designsystem.SheetWhen
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
@@ -216,7 +216,7 @@ internal fun SelfTestRoute(
             }
         },
     )
-    SheetWhen(confirmReset) {
+    SheetFor(state.takeIf { confirmReset }) { state ->
         ConfirmSheet(
             title = stringResource(R.string.settings_selftest_reset_title),
             message = stringResource(R.string.settings_selftest_reset_message),

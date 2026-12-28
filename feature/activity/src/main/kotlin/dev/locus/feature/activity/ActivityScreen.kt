@@ -118,8 +118,11 @@ fun ActivityRoute(
     val previous = ActivityPage.Everything.takeIf { backHere && page != it }
     val pages = rememberPredictivePages(page, previous, enabled = backHere) { viewModel.showEverything() }
 
+    val title = live.scopeTitle?.asString() ?: stringResource(R.string.activity_screen_title)
     LocusScreen(
-        live.scopeTitle?.asString() ?: stringResource(R.string.activity_screen_title),
+        title,
+        // A chat's view is named once the chat is known.
+        opensAs = if (live.loading && (conversationId != null || task != null)) "" else title,
         onBack = if (backHere) viewModel::showEverything else onBack,
         status = { TopStatus(live) },
         actions = {

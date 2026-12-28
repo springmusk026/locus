@@ -267,7 +267,7 @@ private fun RuleEditorSheet(
                     }
                     SectionLabel(stringResource(R.string.chat_rules_command))
                     LocusCard {
-                        TextArea(draft.command, { v -> onChange { copy(command = v) } }, mono = true, placeholder = stringResource(R.string.chat_rules_command_hint))
+                        TextArea(draft.command, { v -> onChange { copy(command = v) } }, mono = true, keepsTab = true, placeholder = stringResource(R.string.chat_rules_command_hint))
                     }
                     SupportingText(
                         stringResource(if (draft.trigger == RuleTrigger.AFTER_EDIT) R.string.chat_rules_command_help_edit else R.string.chat_rules_command_help_finish),

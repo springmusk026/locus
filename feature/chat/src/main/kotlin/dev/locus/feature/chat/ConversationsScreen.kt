@@ -403,10 +403,10 @@ private fun ChatLeading(row: ConversationRow) {
 /** This screen's pages, by depth: All chats opens over Home. */
 private enum class HomePage { Home, AllChats }
 
-/** [state] as it last was without a search. */
+/** [state] as it last was without a search; loading while there was none (recreated with a search open), never the matches as if they were Home. */
 @Composable
 private fun rememberUnsearched(state: ConversationsUiState): ConversationsUiState {
-    val last = remember { arrayOf(state) }
+    val last = remember { arrayOf<ConversationsUiState>(ConversationsUiState.Loading) }
     if ((state as? ConversationsUiState.Ready)?.query.isNullOrBlank()) last[0] = state
     return last[0]
 }

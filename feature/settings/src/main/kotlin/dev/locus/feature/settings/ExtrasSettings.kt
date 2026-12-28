@@ -127,10 +127,10 @@ internal fun ExtrasSettings(
         }
     }
 
-    SheetFor(editingPrompt) { prompt ->
+    SheetFor(editingPrompt?.let { it to state.helperPrompts[it] }) { (prompt, saved) ->
         HelperPromptSheet(
             prompt = prompt,
-            saved = state.helperPrompts[prompt],
+            saved = saved,
             onSave = { text -> onSetPrompt(prompt, text); editingPrompt = null },
             onDismiss = { editingPrompt = null },
         )

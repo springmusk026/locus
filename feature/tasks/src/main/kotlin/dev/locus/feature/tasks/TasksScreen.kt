@@ -319,7 +319,9 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
         else -> false
     }
     if (gone) LaunchedEffect(sheet) { sheet = null }
-    SheetFor(sheet) { target ->
+    val saving by viewModel.saving.collectAsStateWithLifecycle()
+    val editedTask by viewModel.editingTask.collectAsStateWithLifecycle()
+    SheetFor(sheet?.let { Triple(it, saving, editedTask) }) { (target, saving, editedTask) ->
         when (target) {
             is SheetTarget.New -> {
                 val defaults by viewModel.defaultConditions.collectAsStateWithLifecycle()
@@ -330,6 +332,7 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
                     onDismiss = { sheet = null; origin = null; viewModel.clearSaveProblem() },
                     onSave = { viewModel.create(it, origin) },
                     fromChat = origin,
+                    saving = saving,
                 )
             }
             is SheetTarget.Edit -> TaskSheet(
@@ -338,6 +341,8 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
                 viewModel = viewModel,
                 onDismiss = { sheet = null; viewModel.clearSaveProblem() },
                 onSave = { viewModel.update(target.taskId, it) },
+                saving = saving,
+                editedTask = editedTask,
             )
             is SheetTarget.Test -> SheetFor(taskOf(target.taskId)) { task ->
                 TestEventSheet(
@@ -596,6 +601,9 @@ internal fun TaskSheet(
     onSave: (TaskDraft) -> Unit,
     /** The chat a new task was filled in from (docs/design/scheduled-runs.md, "From a chat"): a note atop the sheet says so. */
     fromChat: dev.locus.core.data.tasks.TaskOrigin? = null,
+    /** How the save goes, and the task being edited as its row has it: the host's, which keeps them while the sheet slides away. */
+    saving: TaskSaving = viewModel.saving.collectAsStateWithLifecycle().value,
+    editedTask: TaskItem? = viewModel.editingTask.collectAsStateWithLifecycle().value,
 ) {
     var saved by rememberSaveable(initial, stateSaver = TaskDraftSaver) { mutableStateOf(initial) }
     // The access token being typed stays in memory only: [TaskDraftSaver] leaves it out (#595).
@@ -609,8 +617,6 @@ internal fun TaskSheet(
     val draft = current()
     var pickingStart by rememberSaveable { mutableStateOf(false) }
     val setup by viewModel.setup.collectAsStateWithLifecycle()
-    val editedTask by viewModel.editingTask.collectAsStateWithLifecycle()
-    val saving by viewModel.saving.collectAsStateWithLifecycle()
     val calendar = rememberCalendarAccess(viewModel)
     LaunchedEffect(Unit) { viewModel.refreshSetup() }
     // A template with a start time (the digests); a task from a chat or a copy may have a time too, but it's the user's own.

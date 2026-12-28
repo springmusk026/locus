@@ -276,7 +276,7 @@ internal fun BrowserScreen(
         PageDialogSheet(dialog, answer, onAnswerChange = { answer = it }, actions)
     }
     state.refusedDownload?.let { RefusedDownloadNotice(it, actions, feedback) }
-    SheetWhen(sheets.confirmClear) { ClearDataSheet(sheets, actions, feedback) }
+    SheetFor((sheets.clearing to sheets.clearError).takeIf { sheets.confirmClear }) { (clearing, error) -> ClearDataSheet(clearing, error, sheets, actions, feedback) }
 }
 
 /** Once per refusal: a download the page or the user started and that wasn't saved (#572). */

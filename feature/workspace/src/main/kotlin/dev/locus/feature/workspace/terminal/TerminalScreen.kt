@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import dev.locus.core.designsystem.LocusScreen
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.asString
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -240,14 +241,11 @@ fun TerminalRoute(
             }
         }
     }
-    askClose?.let { id ->
-        val tab = tabs.firstOrNull { it.id == id }
-        // Gone or ended meanwhile: nothing left to ask about. An ended tab stays, so its last output can be read.
-        if (tab == null || !tab.running) {
-            LaunchedEffect(id) { askClose = null }
-        } else {
-            CloseTerminalSheet(tabLabel(tab), onClose = { askClose = null; viewModel.close(id) }, onDismiss = { askClose = null })
-        }
+    // Gone or ended meanwhile: nothing left to ask about. An ended tab stays, so its last output can be read.
+    val closing = tabs.firstOrNull { it.id == askClose && it.running }
+    LaunchedEffect(askClose, closing == null) { if (closing == null) askClose = null }
+    SheetFor(closing) { tab ->
+        CloseTerminalSheet(tabLabel(tab), onClose = { askClose = null; viewModel.close(tab.id) }, onDismiss = { askClose = null })
     }
     } // ProvideLocusFeedback
 }

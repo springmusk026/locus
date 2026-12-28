@@ -22,7 +22,6 @@ import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SheetFor
-import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.feature.chat.R
@@ -42,9 +41,9 @@ internal fun ChatSheets(
     onCloseOutput: () -> Unit,
 ) {
     SheetFor(install) { ChatInstallSheet(header, it, actions) }
-    SheetWhen(signInOpen && hasSignInSheet(header)) { ChatSignInSheet(header, signIn, actions, onCloseSignIn) }
-    val output = agentOutput(state)
-    SheetWhen(outputOpen && output.isNotBlank()) { AgentOutputSheet(header.spec.name, output, onCloseOutput) }
+    // With the sign-in it shows: that is cleared as soon as it worked, while the sheet still slides away saying so.
+    SheetFor((header to signIn).takeIf { signInOpen && hasSignInSheet(header) }) { (header, signIn) -> ChatSignInSheet(header, signIn, actions, onCloseSignIn) }
+    SheetFor(agentOutput(state).takeIf { outputOpen && it.isNotBlank() }) { AgentOutputSheet(header.spec.name, it, onCloseOutput) }
 }
 
 /** A sign-in the chat can show as a sheet: the agent's own login where it runs, or the computer's instructions. */

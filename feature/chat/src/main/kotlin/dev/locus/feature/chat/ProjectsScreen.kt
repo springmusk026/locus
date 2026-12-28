@@ -128,9 +128,12 @@ fun ProjectRoute(
     // A locked chat this session hasn't unlocked is listed as "Locked chat" (docs/design/app-lock.md).
     val lock = viewModel.lock.collectAsStateWithLifecycle().value ?: dev.locus.core.model.AppLockStatus()
     val row = rows?.firstOrNull { it.project.id == projectId }
+    val title = row?.project?.name ?: stringResource(R.string.chat_project_screen_title)
     LocusScreen(
-        row?.project?.name ?: stringResource(R.string.chat_project_screen_title),
+        title,
         onBack = onBack,
+        // Named once the projects are read.
+        opensAs = if (rows == null) "" else title,
         // The folder is the first row below; nothing to edit for a project that isn't there.
         actions = { if (row != null) IconButton(onClick = onEdit) { Icon(LocusIcons.Edit, contentDescription = stringResource(R.string.chat_project_screen_edit)) } },
     ) { padding ->

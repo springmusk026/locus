@@ -135,7 +135,7 @@ internal fun PromptsCard(viewModel: LibraryPromptsViewModel, sheetsOnly: Boolean
     val all by viewModel.all.collectAsStateWithLifecycle()
     val sheet by viewModel.sheet.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
-    SheetFor(sheet) { s ->
+    SheetFor(sheet?.let { it to all }) { (s, all) ->
         when (s) {
             is LibraryPromptSheet.Edit -> PromptEditorSheet(
                 prompt = s.prompt,

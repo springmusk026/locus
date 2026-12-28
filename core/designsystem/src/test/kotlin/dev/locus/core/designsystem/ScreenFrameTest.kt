@@ -122,6 +122,12 @@ class ScreenFrameTest {
     }
 
     @Test
+    fun `Tab leaves a prompt in the mono font`() {
+        between { TextArea(text, { text = it }, it, mono = true) }
+        tabGoesOn()
+    }
+
+    @Test
     fun `Tab leaves a prose field of several lines`() {
         between { ProseField(text, { text = it }, it, minLines = 3) }
         tabGoesOn()
@@ -138,7 +144,7 @@ class ScreenFrameTest {
 
     @Test
     fun `a field for code keeps its tab`() {
-        between { TextArea(text, { text = it }, it, mono = true) }
+        between { TextArea(text, { text = it }, it, mono = true, keepsTab = true) }
         compose.onNodeWithTag("field").performKeyInput { pressKey(Key.Tab) }
         compose.waitForIdle()
         assertEquals(1, text.count { it == '\t' })

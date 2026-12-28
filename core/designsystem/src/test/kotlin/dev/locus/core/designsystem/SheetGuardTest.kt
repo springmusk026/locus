@@ -16,10 +16,10 @@ class SheetGuardTest {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").exists() }
         val sources = DesignGuard.sources(root)
         assertTrue(sources.isNotEmpty(), "found no sources under $root")
-        val bare = sources.flatMap { file -> bareSheets(file.readText()).map { "${file.relativeTo(root).invariantSeparatorsPath}: $it" } }
+        val guard = SheetGuard(sources.associate { it.relativeTo(root).invariantSeparatorsPath to it.readText() })
         assertEquals(
-            emptyList(), bare,
-            "Show it with SheetFor(value) { … } or SheetWhen(open) { … }: under `if` or `?.let` the sheet vanishes in one frame when its own button closes it.",
+            emptyList(), guard.bare(),
+            "Show it with SheetFor(value) { … } or SheetWhen(open) { … }: under `if`, `else` or `?.let`, or after an early return, the sheet vanishes in one frame when its own button closes it.",
         )
     }
 
@@ -62,31 +62,60 @@ class SheetGuardTest {
         assertEquals(emptyList(), bareSheets(code))
     }
 
-    private companion object {
-        val CONDITIONAL_SHEET = Regex("""(?:\bif \([^\n]*\) (?:\{\s*)?|\?\.let \{ ?(?:[\w, ()]+ ->)?\s*)(?:[a-z]\w*\.)*([A-Z]\w*Sheet)\(""")
-
-        /** The names of the sheets in [text] that go away in one frame with the `if` or `?.let` around them. */
-        fun bareSheets(text: String): List<String> {
-            val code = DesignGuard.codeLines(text).joinToString("\n")
-            return CONDITIONAL_SHEET.findAll(code).filterNot { picksOne(code, it) }.map { it.groupValues[1] }.toList()
-        }
-
-        /** Whether another sheet shows when this one doesn't: an `else`, an early return, or a branch of a `when`. */
-        private fun picksOne(code: String, match: MatchResult): Boolean {
-            val before = code.substring(code.lastIndexOf('\n', match.range.first) + 1, match.range.first)
-            val block = match.value.indexOf('{')
-            val open = if (block >= 0) match.range.first + block else match.range.last
-            val end = closing(code, open)
-            return "->" in before || "else " in before || code.substring(end + 1).trimStart().startsWith("else") || "return" in code.substring(open, end)
-        }
-
-        private fun closing(code: String, open: Int): Int {
-            var depth = 0
-            for (i in open until code.length) {
-                if (code[i] in "({") depth++
-                if (code[i] in ")}" && --depth == 0) return i
+    @Test
+    fun `a sheet after something else in the block, in an else, or after an early return is found`() {
+        val code = """
+            @Composable
+            private fun CloseAsk() {
+                askClose?.let { id ->
+                    val tab = tabs.firstOrNull { it.id == id }
+                    if (tab == null) {
+                        LaunchedEffect(id) { askClose = null }
+                    } else {
+                        CloseSheet(tab)
+                    }
+                }
             }
-            return code.lastIndex
-        }
+
+            @Composable
+            private fun Consent() {
+                val agent = asking ?: return
+                ConsentSheet(agent)
+            }
+
+            @Composable
+            private fun Password() {
+                if (sheet == None) return
+                PasswordSheet()
+            }
+
+            @Composable
+            private fun Screen() {
+                CloseAsk()
+                Password()
+            }
+
+            override fun onCreate(state: Bundle?) {
+                super.onCreate(state)
+                setContent { Consent() }
+            }
+        """.trimIndent()
+        assertEquals(listOf("CloseSheet", "ConsentSheet", "PasswordSheet"), bareSheets(code))
     }
+
+    @Test
+    fun `a function that picks a sheet is fine when every caller hosts it`() {
+        val picks = """
+            @Composable
+            private fun Install(install: Install?) {
+                val spec = install?.spec ?: return
+                InstallSheet(spec)
+            }
+        """.trimIndent()
+        val hosted = "\n@Composable\nprivate fun Screen() {\n    SheetFor(install) { Install(it) }\n}"
+        assertEquals(emptyList(), bareSheets(picks + hosted))
+        assertEquals(listOf("InstallSheet"), bareSheets("$picks$hosted\n@Composable\nprivate fun Other() {\n    Install(install)\n}"))
+    }
+
+    private fun bareSheets(code: String): List<String> = SheetGuard(mapOf("Screen.kt" to code)).bare().map { it.substringAfter(": ") }
 }

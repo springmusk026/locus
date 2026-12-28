@@ -139,7 +139,7 @@ internal fun refusedDownloadMessage(refused: RefusedDownload): String = when (re
 
 /** Clearing the browser's data, with its progress and a failure shown next to Try again. */
 @Composable
-internal fun ClearDataSheet(sheets: BrowserSheetState, actions: BrowserActions, feedback: LocusFeedback) {
+internal fun ClearDataSheet(clearing: Boolean, error: String?, sheets: BrowserSheetState, actions: BrowserActions, feedback: LocusFeedback) {
     val clearedMessage = stringResource(R.string.browser_feedback_data_cleared)
     val clearFailedMessage = stringResource(R.string.browser_clear_failed)
     ConfirmSheet(
@@ -147,8 +147,8 @@ internal fun ClearDataSheet(sheets: BrowserSheetState, actions: BrowserActions, 
         message = stringResource(R.string.browser_clear_message),
         confirmLabel = stringResource(R.string.browser_clear_confirm),
         tone = Tone.Critical,
-        busy = sheets.clearing,
-        error = sheets.clearError,
+        busy = clearing,
+        error = error,
         onDismiss = { sheets.confirmClear = false },
         onConfirm = {
             sheets.clearing = true

@@ -223,13 +223,13 @@ fun LinuxHealthRoute(
         }
     }
 
-    SheetFor(confirm) { open ->
+    SheetFor(confirm?.let { it to report?.storage?.cacheBytes }) { (open, cacheBytes) ->
         when (open) {
             CONFIRM_CLEAN -> ConfirmSheet(
                 title = stringResource(R.string.workspace_health_clean_title),
                 message = stringResource(
                     R.string.workspace_health_clean_message,
-                    report?.storage?.cacheBytes?.let { LinuxHealth.bytesText(it).asString() } ?: stringResource(R.string.workspace_health_clean_size_unknown),
+                    cacheBytes?.let { LinuxHealth.bytesText(it).asString() } ?: stringResource(R.string.workspace_health_clean_size_unknown),
                 ),
                 confirmLabel = stringResource(R.string.workspace_health_clean),
                 onConfirm = { confirm = null; viewModel.cleanCaches() },

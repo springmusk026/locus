@@ -262,7 +262,7 @@ fun ProjectEditorRoute(
         }
     }
 
-    SheetPages(state.remoteSheet) { step ->
+    SheetPages(state.remoteSheet?.let { it to state }, page = { it.first.javaClass.name }) { (step, state) ->
         RemoteBackendSheet(
             step, state.remoteAlias, state.remoteHosts,
             onDismiss = viewModel::closeRemoteSheet,
@@ -288,7 +288,7 @@ fun ProjectEditorRoute(
             SupportingText(row.description, style = LocusType.rowSupporting)
         }
     }
-    SheetWhen(confirmDelete) {
+    SheetFor(state.takeIf { confirmDelete }) { state ->
         ConfirmSheet(
             title = stringResource(R.string.chat_projecteditor_delete_title, state.name),
             // With one more sentence when the project limits backup models (docs/design/fallbacks.md).

@@ -308,7 +308,7 @@ internal fun ModelsSettings(
         )
     }
     // A picked preset turns into its provider's form in the same sheet.
-    SheetPages(editing?.takeIf { it !is Editing.Draft }) { e ->
+    SheetPages(editing?.takeIf { it !is Editing.Draft }?.let { OpenEditor(it, state, connectionTests) }, page = { it.editing.javaClass.name }) { (e, state, connectionTests) ->
         when (e) {
             Editing.PickPreset -> PresetPicker(
                 onPick = { preset ->

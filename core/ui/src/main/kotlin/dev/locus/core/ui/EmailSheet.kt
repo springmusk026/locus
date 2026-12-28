@@ -168,7 +168,7 @@ fun EmailSheet(
         onAction = {
             state.running = EmailRun.SAVE
             state.error = null
-            actions.save(form) { r -> r.onSuccess { state.running = null; onDismiss() }.onFailure(::failed) }
+            actions.save(form) { r -> r.onSuccess { onDismiss() }.onFailure(::failed) }
         },
     ) {
         SupportingText(stringResource(R.string.ui_email_intro))
@@ -241,7 +241,7 @@ fun EmailSheet(
                 confirmRemove = false
                 state.running = EmailRun.REMOVE
                 state.error = null
-                actions.remove { r -> r.onSuccess { state.running = null; onDismiss() }.onFailure(::failed) }
+                actions.remove { r -> r.onSuccess { onDismiss() }.onFailure(::failed) }
             },
             onDismiss = { confirmRemove = false },
         )

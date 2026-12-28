@@ -131,7 +131,7 @@ fun TelegramSheet(integration: Integration, hasKey: Boolean, actions: TelegramAc
         problem = error?.asString(),
         onAction = {
             running = "save"; error = null; note = null
-            actions.save(token, chatId!!) { r -> r.onSuccess { running = null; onDismiss() }.onFailure(::failed) }
+            actions.save(token, chatId!!) { r -> r.onSuccess { onDismiss() }.onFailure(::failed) }
         },
     ) {
         // A word joiner after the slash: "/newbot" is a command and never breaks into "/ newbot".
@@ -219,7 +219,7 @@ fun TelegramSheet(integration: Integration, hasKey: Boolean, actions: TelegramAc
             onConfirm = {
                 confirmRemove = false
                 running = "remove"; error = null; note = null
-                actions.remove { r -> r.onSuccess { running = null; onDismiss() }.onFailure(::failed) }
+                actions.remove { r -> r.onSuccess { onDismiss() }.onFailure(::failed) }
             },
             onDismiss = { confirmRemove = false },
         )

@@ -247,10 +247,10 @@ private fun Installed(
             TextButton(onClick = { confirm = MANAGE }, modifier = Modifier.heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.workspace_linux_manage)) }
         }
     }
-    SheetFor(state.updateSheet) { sheet ->
+    SheetFor(state.updateSheet?.let { it to panel }) { (sheet, panel) ->
         UpdateSheetView(sheet, to = panel.updateTo ?: panel.version, onConfirm = viewModel::reinstall, onDismiss = viewModel.updates::close)
     }
-    SheetPages(confirm) { open ->
+    SheetPages(confirm?.let { it to panel }, page = { it.first }) { (open, panel) ->
         when (open) {
             MANAGE -> LocusSheet(title = stringResource(R.string.workspace_linux_manage_title), subtitle = stringResource(R.string.workspace_linux_alpine_version, panel.version), onDismiss = { confirm = null }) {
                 CardGroup {

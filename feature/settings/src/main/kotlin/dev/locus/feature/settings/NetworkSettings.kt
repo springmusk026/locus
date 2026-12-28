@@ -220,7 +220,7 @@ internal fun NetworkSettings(
         }
     }
 
-    SheetWhen(editingProxy) {
+    SheetFor(state.takeIf { editingProxy }) { state ->
         DefaultProxySheet(proxy, credentialsSaved = SavedNetworkSecrets.DEFAULT_SCOPE in state.saved.proxyScopes, onSave = { p, c, done ->
             onSetProxy(p, c) { problem -> if (problem == null) editingProxy = false else done(problem) }
         }, onDismiss = { editingProxy = false })
@@ -229,8 +229,8 @@ internal fun NetworkSettings(
     val opened = openCert?.let { id -> state.defaults.certificates.firstOrNull { it.id == id } }
     // Removed meanwhile: nothing left to show.
     if (openCert != null && opened == null) LaunchedEffect(openCert) { openCert = null }
-    SheetFor(opened) { cert ->
-        CertificateSheet(cert, state.usedBy[cert.id].orEmpty(), onSetTrustedByAll = { onSetTrustedByAll(cert.id, it) }, onRemove = {
+    SheetFor(opened?.let { it to state.usedBy[it.id].orEmpty() }) { (cert, users) ->
+        CertificateSheet(cert, users, onSetTrustedByAll = { onSetTrustedByAll(cert.id, it) }, onRemove = {
             onRemove(cert.id)
             openCert = null
         }, onDismiss = { openCert = null })

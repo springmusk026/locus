@@ -125,8 +125,9 @@ fun WorkspaceRoute(
             feedback.show(noFolderPickerMessage, Tone.Caution)
         }
     }
-    SheetFor(state.pendingConnect) { pending ->
-        ConnectFolderSheet(pending, state.connected.map { it.folder.name }, onConnect = viewModel::connect, onDismiss = viewModel::cancelConnect)
+    val names = state.connected.map { it.folder.name }
+    SheetFor(state.pendingConnect?.let { it to names }) { (pending, taken) ->
+        ConnectFolderSheet(pending, taken, onConnect = viewModel::connect, onDismiss = viewModel::cancelConnect)
     }
     SheetFor(state.connected.firstOrNull { it.folder.id == state.managing }) { row ->
         FolderSheet(

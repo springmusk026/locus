@@ -310,7 +310,7 @@ internal fun rememberComposerPrompts(viewModel: ComposerPromptsViewModel): Compo
     val insertion by viewModel.insertion.collectAsStateWithLifecycle()
     val appContext = LocalContext.current
     val device = remember(appContext) { AndroidPromptDevice(appContext) }
-    SheetPages(sheet) { s ->
+    SheetPages(sheet?.let { it to list }, page = { it.first.javaClass.name }) { (s, list) ->
         when (s) {
             is PromptSheet.Picker -> PromptPickerSheet(
                 prompts = list,

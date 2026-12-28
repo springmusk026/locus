@@ -471,7 +471,7 @@ private fun ComposerSheets(
     val offered = sheet?.takeIf { it.offered(settings, actions) }
     if (sheet != null && offered == null) LaunchedEffect(sheet) { close() }
     // One sheet from + to what a row in it opens, and from the model to its thinking.
-    SheetPages(offered, page = { if (it == ControlSheet.Agents) ControlSheet.Model else it }) { open ->
+    SheetPages(offered?.let { OpenControl(it, settings, actions, canCompact) }, page = { if (it.sheet == ControlSheet.Agents) ControlSheet.Model else it.sheet }) { (open, settings, actions, canCompact) ->
         when (open) {
             ControlSheet.Model, ControlSheet.Agents -> ComposerModelSheet(
                 settings, actions, close,
@@ -527,6 +527,9 @@ private fun ComposerSheets(
         }
     }
 }
+
+/** The open [sheet] with what it shows, which it keeps while it slides away or makes way for the next. */
+private data class OpenControl(val sheet: ControlSheet, val settings: ComposerSettings, val actions: ComposerActions, val canCompact: Boolean)
 
 private fun ControlSheet.offered(settings: ComposerSettings, actions: ComposerActions): Boolean = when (this) {
     ControlSheet.Backups -> settings.backups != null

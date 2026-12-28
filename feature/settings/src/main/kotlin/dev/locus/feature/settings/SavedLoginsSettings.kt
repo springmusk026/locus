@@ -167,7 +167,7 @@ internal fun SavedLoginsSettings(
         }
     }
 
-    SheetFor(editing) { login ->
+    SheetFor(editing?.let { it to state }) { (login, state) ->
         LoginEditor(
             initial = login,
             isNew = state.logins.none { it.id == login.id },

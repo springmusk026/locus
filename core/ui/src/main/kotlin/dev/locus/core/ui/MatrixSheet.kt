@@ -116,7 +116,7 @@ internal fun MatrixSheet(
             val target = checked.url ?: return@LocusSheet
             localNetwork.run(target) {
                 running = "save"; edited()
-                actions.matrixSave(url, token.trim(), room.trim()) { r -> r.onSuccess { running = null; onDismiss() }.onFailure(::failed) }
+                actions.matrixSave(url, token.trim(), room.trim()) { r -> r.onSuccess { onDismiss() }.onFailure(::failed) }
             }
         },
     ) {
@@ -205,7 +205,7 @@ internal fun MatrixSheet(
             onConfirm = {
                 confirmRemove = false
                 running = "remove"; edited()
-                actions.remove(ReachMeChannel.MATRIX) { r -> r.onSuccess { running = null; onDismiss() }.onFailure(::failed) }
+                actions.remove(ReachMeChannel.MATRIX) { r -> r.onSuccess { onDismiss() }.onFailure(::failed) }
             },
             onDismiss = { confirmRemove = false },
         )

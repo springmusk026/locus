@@ -156,7 +156,7 @@ internal fun IntegrationsSettings(
         }
     }
 
-    SheetFor(keyFor) { integration ->
+    SheetFor(keyFor?.let { it to state }) { (integration, state) ->
         val hasKey = state.integrations.any { it.first == integration && it.second }
         val close = { keyForId = null }
         when {

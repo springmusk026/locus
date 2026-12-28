@@ -6,12 +6,14 @@ import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -59,10 +61,12 @@ class HomePagesTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
-            it.setContent { LocusTheme(darkTheme = false) { ConversationsScreen(state, actions, now = now) } }
+            it.setContent(content = home)
         }
         compose.waitForIdle()
     }
+
+    private val home: @Composable () -> Unit = { LocusTheme(darkTheme = false) { ConversationsScreen(state, actions, now = now) } }
 
     @After
     fun closeHost() {
@@ -108,5 +112,20 @@ class HomePagesTest {
         back { it.dispatchOnBackCancelled() }
         compose.onNodeWithText("Chat number 1").assertDoesNotExist()
         compose.onNodeWithText("Chat number 12").assertExists()
+    }
+
+    @Test
+    fun `recreated with a search open, the back gesture doesn't show the matches as Home`() {
+        compose.onNodeWithContentDescription("Search chats").performClick()
+        compose.waitForIdle()
+        scenario!!.onActivity { actions.onSearch("number 12") }
+        scenario!!.recreate().onActivity { it.setContent(content = home) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Chat number 12").assertExists()
+        back { it.dispatchOnBackStarted(event(0f)) }
+        back { it.dispatchOnBackProgressed(event(0.4f)) }
+        assertEquals(1, compose.onAllNodesWithText("Chat number 12").fetchSemanticsNodes().size, "in All chats only")
+        back { it.onBackPressed() }
+        compose.onNodeWithText("Chat number 1").assertExists()
     }
 }

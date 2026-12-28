@@ -433,13 +433,13 @@ private fun PublishedPageSheet(page: PublishedPage, actions: PublishActions, onD
             SupportingText(stringResource(R.string.chat_publish_forget_note), Modifier.padding(horizontal = Spacing.lg))
         }
     }
-    SheetFor(host?.takeIf { confirm }) { host ->
+    SheetFor(host?.takeIf { confirm }?.let { it to busy }) { (host, working) ->
         ConfirmSheet(
             title = stringResource(R.string.chat_publish_unpublish_title),
             message = stringResource(unpublishMessage(host), page.url ?: page.site),
             confirmLabel = stringResource(R.string.chat_publish_unpublish),
             tone = Tone.Critical,
-            busy = busy,
+            busy = working,
             onConfirm = {
                 busy = true
                 actions.unpublish(page) { error ->

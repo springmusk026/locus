@@ -6,4 +6,4 @@
 ### Fixed
 - **Going back finds your place.** Settings' pages keep where you had scrolled to when you come back from a page, as do the pages in Files and Activity.
 - **Home's cards no longer fade in again on every return.** They do so once, and with Remove animations they are there at once instead of appearing one by one.
-- **Tab leaves a text box.** With a hardware keyboard, Tab moves on from the message box and other text fields instead of typing a tab. Fields for code and templates keep their tab.
+- **Tab leaves a text box.** With a hardware keyboard, Tab moves on from the message box and other text fields instead of typing a tab. A project rule's command keeps its tab.

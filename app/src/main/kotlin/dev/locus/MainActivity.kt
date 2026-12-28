@@ -18,7 +18,6 @@ import dev.locus.core.designsystem.LocusFeedbackHost
 import dev.locus.core.designsystem.ProvideLocusFeedback
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetPages
-import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.asString
 import dev.locus.core.model.SettingsDestination
 import dev.locus.core.designsystem.R as DesignR
@@ -166,13 +165,13 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun AgentInstallConsent() {
         val asking by externalAgents.installConsentAsking.collectAsState()
-        val agentId = asking ?: return
-        val name = dev.locus.core.data.acp.AgentCatalog.builtIn.firstOrNull { it.id == agentId }?.name ?: agentId
-        dev.locus.core.designsystem.AgentInstallConsentSheet(
-            agentName = name,
-            onAccept = externalAgents::acceptInstallConsent,
-            onDismiss = externalAgents::dismissInstallConsent,
-        )
+        SheetFor(asking) { agentId ->
+            dev.locus.core.designsystem.AgentInstallConsentSheet(
+                agentName = dev.locus.core.data.acp.AgentCatalog.builtIn.firstOrNull { it.id == agentId }?.name ?: agentId,
+                onAccept = externalAgents::acceptInstallConsent,
+                onDismiss = externalAgents::dismissInstallConsent,
+            )
+        }
     }
 
     /**
@@ -380,14 +379,13 @@ internal fun waitingBannerShown(route: NavKey?): Boolean = when (route) {
 @Composable
 private fun RestoreNotice() {
     val notice: RestoreNoticeViewModel = hiltViewModel()
-    SheetFor(notice.message.collectAsStateWithLifecycle().value) { paragraphs ->
-        val title = stringResource(
-            when {
-                notice.restoreUnfinished -> R.string.app_restore_unfinished_title
-                notice.tasksOff -> R.string.app_restore_tasks_off_title
-                else -> R.string.app_restore_connectors_title
-            },
-        )
+    val titleRes = when {
+        notice.restoreUnfinished -> R.string.app_restore_unfinished_title
+        notice.tasksOff -> R.string.app_restore_tasks_off_title
+        else -> R.string.app_restore_connectors_title
+    }
+    SheetFor(notice.message.collectAsStateWithLifecycle().value?.let { it to titleRes }) { (paragraphs, titleRes) ->
+        val title = stringResource(titleRes)
         val message = paragraphs.map { it.asString() }.joinToString("\n\n")
         LocusSheet(title = title, onDismiss = notice::dismiss, action = stringResource(DesignR.string.common_ok), onAction = notice::dismiss) {
             Text(message, style = LocusType.rowSupporting)
@@ -400,8 +398,8 @@ private fun RestoreNotice() {
 @Composable
 private fun IntegrityNotice() {
     val notice: IntegrityNoticeViewModel = hiltViewModel()
-    SheetFor(notice.messages.collectAsStateWithLifecycle().value.takeIf { it.isNotEmpty() }) { paragraphs ->
-        val destination = notice.destination.collectAsStateWithLifecycle().value
+    val destination = notice.destination.collectAsStateWithLifecycle().value
+    SheetFor(notice.messages.collectAsStateWithLifecycle().value.takeIf { it.isNotEmpty() }?.let { it to destination }) { (paragraphs, destination) ->
         val resources = LocalResources.current
         val message = paragraphs.joinToString("\n\n") { it.asString(resources) }
         LocusSheet(title = stringResource(R.string.app_integrity_title), onDismiss = notice::dismiss, action = stringResource(DesignR.string.common_ok), onAction = notice::dismiss) {
@@ -443,9 +441,10 @@ private fun StorageNotice() {
 @Composable
 private fun SavedKeysReset() {
     val vm: SavedKeysResetViewModel = hiltViewModel()
-    SheetWhen(vm.ask.collectAsStateWithLifecycle().value) {
-        val busy = vm.busy.collectAsStateWithLifecycle().value
-        val error = vm.error.collectAsStateWithLifecycle().value
+    val busy = vm.busy.collectAsStateWithLifecycle().value
+    val error = vm.error.collectAsStateWithLifecycle().value
+    val asking = vm.ask.collectAsStateWithLifecycle().value
+    SheetFor((busy to error).takeIf { asking }) { (busy, error) ->
         LocusSheet(
             title = stringResource(R.string.app_keys_reset_title),
             onDismiss = vm::notNow,

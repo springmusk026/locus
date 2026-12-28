@@ -110,12 +110,15 @@ fun ApprovalCard(
     var reasonSheet by remember(request.key) { mutableStateOf(false) }
     // Allow confirms and Deny rejects (docs/design/design-system.md, "Haptics").
     val haptics = dev.locus.core.designsystem.rememberLocusHaptics()
-    SheetFor(onDenyWithReason?.takeIf { reasonSheet }) { deny ->
-        DenyReasonSheet(
-            request,
-            onDeny = { reason -> reasonSheet = false; haptics.reject(); deny(request.key, reason) },
-            onDismiss = { reasonSheet = false },
-        )
+    // Keyed: a sheet on its way out goes with its request, so it can never answer the next one.
+    key(request.key) {
+        SheetFor(onDenyWithReason?.takeIf { reasonSheet }) { deny ->
+            DenyReasonSheet(
+                request,
+                onDeny = { reason -> reasonSheet = false; haptics.reject(); deny(request.key, reason) },
+                onDismiss = { reasonSheet = false },
+            )
+        }
     }
     val caution = Locus.colors.caution
     val large = largeFont()

@@ -336,8 +336,8 @@ private fun MemoryTab(
             onConfirm = { viewModel.forgetMemory(target.topic.name, target.project?.projectId); forgettingKey = null },
         )
     }
-    SheetFor(moving?.let { m -> m.project?.let { m to it } }) { (target, project) ->
-        val replaces = library.memory.any { it.name == target.topic.name }
+    val replaces = library.memory.any { it.name == moving?.topic?.name }
+    SheetFor(moving?.let { m -> m.project?.let { Triple(m, it, replaces) } }) { (target, project, replaces) ->
         LocusSheet(
             title = stringResource(R.string.library_memory_move_title, target.topic.name.replace('-', ' ')),
             subtitle = stringResource(if (replaces) R.string.library_memory_move_body_replaces else R.string.library_memory_move_body, project.projectName),

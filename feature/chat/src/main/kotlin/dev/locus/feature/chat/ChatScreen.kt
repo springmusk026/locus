@@ -225,7 +225,7 @@ fun ChatRoute(
     SheetFor(remote?.takeIf { remoteSheet }) { info ->
         ChatRemoteSheet(info, onDismiss = { remoteSheet = false }, onOpenProject = { onOpenProject(info.projectId) })
     }
-    SheetWhen(projectSheet) {
+    SheetFor((project to empty).takeIf { projectSheet }) { (project, empty) ->
         ChatProjectSheet(
             project, empty,
             onDismiss = { projectSheet = false },
@@ -1132,7 +1132,7 @@ private fun rememberChatCommands(state: ChatUiState, dock: DockActions, ui: Chat
     )
     val openUsage = rememberOpenUsage()
     val usage = state.usageTarget()
-    SheetWhen(changesOpen && changeCards.isNotEmpty()) { ChatChangesSheet(changeCards, tools.changes, onDismiss = { changesOpen = false }) }
+    SheetFor(changeCards.takeIf { changesOpen && it.isNotEmpty() }) { ChatChangesSheet(it, tools.changes, onDismiss = { changesOpen = false }) }
     return remember(context, tools, dock.onCompact, ui, openUsage, usage) {
         ComposerCommands(SlashCommands.available(context)) { c ->
             when (c) {
@@ -1238,9 +1238,10 @@ private fun SummariseFromSheet(state: ChatUiState, ui: ChatScreenState, history:
     // No longer offered (a run started, the chat moved on): the sheet closes.
     val summariseActions = ui.summariseFrom?.let { state.messageActions[it] }?.takeIf { it.summarise == null && !state.run.running }
     LaunchedEffect(ui.summariseFrom, summariseActions, state.loading) { if (summariseActions == null && !state.loading) ui.summariseFrom = null }
-    SheetFor(ui.summariseFrom?.let { id -> summariseActions?.let { id to it } }) { (id, actions) ->
+    val fromUser = state.items.any { it is ChatItem.User && it.key == ui.summariseFrom }
+    SheetFor(ui.summariseFrom?.let { id -> summariseActions?.let { Triple(id, it, fromUser) } }) { (id, actions, fromUser) ->
         SummariseSheet(
-            userMessage = state.items.any { it is ChatItem.User && it.key == id },
+            userMessage = fromUser,
             count = actions.summariseCount,
             onConfirm = { instructions -> ui.summariseFrom = null; history.summariseFrom(id, instructions) },
             onDismiss = { ui.summariseFrom = null },
@@ -1308,7 +1309,7 @@ private fun ChatInfoSheets(
     hideSent: () -> Unit,
     contextBreakdown: suspend () -> dev.locus.core.agent.ContextBreakdown?,
 ) {
-    SheetWhen(ui.showTokens) {
+    SheetFor(state.takeIf { ui.showTokens }) { state ->
         val load by androidx.compose.runtime.rememberUpdatedState(contextBreakdown)
         val nothingSent = state.items.isEmpty() && state.tokens.requests == 0 && !state.loading
         // Worked out again when the chat moves on while the sheet is open (a run ending too); the last answer stays meanwhile.
@@ -2733,7 +2734,7 @@ internal fun AssistantText(
     SheetFor(receipt?.takeIf { showReceipt }) {
         ReceiptSheet(it, receiptActions, onDismiss = { showReceipt = false }, reply = remember(speed, resources) { replyDetails(resources, null, speed) })
     }
-    SheetWhen(showDetails && receipt == null && details.isNotEmpty()) { ReplyDetailsSheet(details, onDismiss = { showDetails = false }) }
+    SheetFor(details.takeIf { showDetails && receipt == null && it.isNotEmpty() }) { ReplyDetailsSheet(it, onDismiss = { showDetails = false }) }
     SheetWhen(shareImage) { ShareReplyImageSheet(text, chatId = reporting?.conversationId, onDismiss = { shareImage = false }) }
 }
 

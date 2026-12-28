@@ -66,7 +66,8 @@ internal class ServiceSetupHost(val setup: ServiceSetup, val localNetwork: dev.l
 internal fun ServiceSetupSheets(addingMcp: String?, host: ServiceSetupHost, onAddingMcp: (String?) -> Unit, actions: ConnectorActions) {
     val setup = host.setup
     val service = McpStep.serviceId(addingMcp)?.let { (id, address) -> dev.locus.core.data.connectors.ConnectorTemplates.byId(id)?.let { it to address } }
-    SheetFor(service) { (template, address) ->
+    SheetFor(service?.let { it to setup }) { (service, setup) ->
+        val (template, address) = service
         ServiceTemplateSheet(
             template,
             setup = setup,
@@ -78,7 +79,7 @@ internal fun ServiceSetupSheets(addingMcp: String?, host: ServiceSetupHost, onAd
             onDismiss = { actions.resetServiceSetup(); onAddingMcp(null) },
         )
     }
-    SheetFor(McpStep.templateId(addingMcp)?.let(McpTemplates::byId)?.takeIf { it.selfHosted != null }) { template ->
+    SheetFor(McpStep.templateId(addingMcp)?.let(McpTemplates::byId)?.takeIf { it.selfHosted != null }?.let { it to setup }) { (template, setup) ->
         HomeAssistantSheet(
             template,
             setup = setup,

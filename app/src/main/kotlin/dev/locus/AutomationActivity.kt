@@ -54,6 +54,7 @@ class AutomationActivity : ComponentActivity() {
                 dev.locus.core.designsystem.ProvideSecureWindow(window) {
                     model.prompt?.let { p ->
                         dev.locus.core.ui.AppLockGate(appLock, onBack = model::decline) {
+                            // design-exception: the activity finishes with the answer, and the sheet with it.
                             AutomationSheet(p, AutomationAnswers(model::turnOn, model::runOnce, model::alwaysAllow, model::never, model::decline))
                         }
                     }

@@ -109,7 +109,7 @@ internal fun SshSettings(
         item { SettingsLink(SettingsDestination.Permissions, Modifier.padding(start = Spacing.md)) }
     }
 
-    SheetFor(editingSsh) { host ->
+    SheetFor(editingSsh?.let { it to state }) { (host, state) ->
         SshHostEditor(
             initial = host,
             isNew = state.sshHosts.none { it.id == host.id },

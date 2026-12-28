@@ -196,20 +196,21 @@ private fun PersonaChanges(viewModel: OnboardingViewModel) {
     }
     JobStatus(viewModel.personaReview, stringResource(R.string.onboarding_shared_saving))
     val change = reviewing?.let(PersonaFile::valueOf)?.let { file -> changes[file]?.let { file to it } }
-    SheetFor(change) { (file, text) ->
+    SheetFor(change?.let { it to viewModel.personaReview.running }) { (change, running) ->
+        val (file, text) = change
         LocusSheet(
             title = stringResource(R.string.onboarding_identity_review_title, file.fileName),
             subtitle = stringResource(R.string.onboarding_identity_review_body),
             onDismiss = { reviewing = null },
             action = stringResource(R.string.onboarding_identity_review_keep),
             actionTone = Tone.Caution,
-            actionEnabled = !viewModel.personaReview.running,
+            actionEnabled = !running,
             onAction = { reviewing = null; viewModel.keepPersonaChange(file) },
         ) {
             OutputBlock(text.trim().ifEmpty { stringResource(R.string.onboarding_identity_review_empty) })
             OutlinedButton(
                 onClick = { reviewing = null; viewModel.discardPersonaChange(file) },
-                enabled = !viewModel.personaReview.running,
+                enabled = !running,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.onboarding_identity_review_discard)) }
         }

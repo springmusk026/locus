@@ -173,8 +173,8 @@ internal fun AgentsScreen(
         agentItems(state, state.whereIn(projectId), now, onOpen = { sheetKey = "details:$it" }, onAdd = { sheetKey = "custom:" })
         chatItems(state.chats, actions.onOpenChat)
     }
-    SheetPages(sheetKey?.let(::sheetOf)?.let { OpenAgentsSheet.of(it, state, projectId) }, page = OpenAgentsSheet::page) { open ->
-        AgentsSheetHost(open.sheet, open.row, state, projectId, actions, signIn, sessions, now) { sheetKey = it }
+    SheetPages(sheetKey?.let(::sheetOf)?.let { OpenAgentsSheet.of(it, state, projectId, signIn, sessions) }, page = OpenAgentsSheet::page) { open ->
+        AgentsSheetHost(open.sheet, open.row, open.state, projectId, actions, open.signIn, open.sessions, now) { sheetKey = it }
     }
     SheetFor(machineInstall) { MachineInstall(it, state, state.whereIn(projectId), actions) { key -> sheetKey = key } }
     SheetFor(install?.let { i -> state.agents.firstOrNull { it.spec.id == i.agentId }?.let { i to it.spec } }) { (running, spec) ->
@@ -236,21 +236,24 @@ private fun LazyListScope.chatItems(chats: List<AgentChatRow>, onOpenChat: (Stri
     }
 }
 
-/** An open [sheet] with its agent's [row], which it keeps while it slides away after the agent was removed. */
-private data class OpenAgentsSheet(val sheet: AgentsSheet, val row: AgentRow?) {
+/**
+ * An open [sheet] with what it shows, which it keeps while it slides away or makes way for the next: its agent's [row]
+ * after the agent was removed, the [signIn] that is cleared once it worked.
+ */
+private data class OpenAgentsSheet(val sheet: AgentsSheet, val row: AgentRow?, val state: AgentsUiState, val signIn: AgentSignIn?, val sessions: SessionsUi?) {
     /** What's one page for [SheetPages]: a machine's own sheet and signing in there are two. */
     val page: String get() = sheet.javaClass.name + if ((sheet as? AgentsSheet.Machine)?.signIn == true) ":signin" else ""
 
     companion object {
         /** A sheet as it can be shown now; null when its agent or its machine was removed meanwhile. */
-        fun of(sheet: AgentsSheet, state: AgentsUiState, projectId: String?): OpenAgentsSheet? {
+        fun of(sheet: AgentsSheet, state: AgentsUiState, projectId: String?, signIn: AgentSignIn?, sessions: SessionsUi?): OpenAgentsSheet? {
             val row = sheet.agentId?.let { id -> state.agents.firstOrNull { it.spec.id == id } }
             val shows = when (sheet) {
                 is AgentsSheet.Custom -> true
                 is AgentsSheet.Machine -> row != null && state.whereIn(projectId).machine(sheet.hostId) != null
                 else -> row != null
             }
-            return if (shows) OpenAgentsSheet(sheet, row) else null
+            return if (shows) OpenAgentsSheet(sheet, row, state, signIn, sessions) else null
         }
     }
 }

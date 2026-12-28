@@ -111,7 +111,7 @@ internal fun OtherBackupsNote(state: AutoBackupUiState, actions: AutoBackupActio
 /** Asks before counting them: the oldest are deleted after the next backup, so only the number to keep remain. */
 @Composable
 internal fun OtherBackupsSheet(state: AutoBackupUiState, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    SheetFor(state.askingOthers) { count ->
+    SheetFor(state.askingOthers?.let { it to state }) { (count, state) ->
         ConfirmSheet(
             title = pluralStringResource(R.plurals.settings_auto_backup_count_title, count, count),
             message = pluralStringResource(R.plurals.settings_auto_backup_count_message, state.keep, state.keep),

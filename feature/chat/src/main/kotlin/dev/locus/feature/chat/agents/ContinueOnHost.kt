@@ -12,13 +12,13 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.data.acp.AgentInstall
 import dev.locus.core.data.acp.AgentMoves
+import dev.locus.core.data.acp.AgentSignIn
 import dev.locus.core.data.acp.ExternalAgentSpec
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalItem
 import dev.locus.core.data.acp.MachineAgent
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetPages
-import dev.locus.core.designsystem.SheetWhen
 import dev.locus.feature.chat.R
 
 /**
@@ -47,7 +47,7 @@ internal fun rememberContinueOn(
     LaunchedEffect(run?.chatId) {
         run?.chatId?.takeIf { picked != null }?.let { id -> close(); open(id) }
     }
-    SheetWhen(picking) {
+    SheetFor(now.takeIf { picking }) { now ->
         PlaceSheet(
             now.row, now.options, now.where, now.projectId, last = now.suggested, action = stringResource(R.string.continue_on_next),
             title = stringResource(R.string.continue_on_title), isCurrent = now::isCurrent,
@@ -56,7 +56,9 @@ internal fun rememberContinueOn(
             onStart = { choice -> picking = false; picked = choice },
         )
     }
-    SheetFor(picked) { ContinueSteps(it, now, state, model, onOpenTerminal, onOpenLinux, close) }
+    // Moved: the review goes away as it was, before the run is cleared.
+    val going = picked != null && run?.chatId == null
+    SheetFor(picked) { ContinueSteps(it, now, state, model, onOpenTerminal, onOpenLinux, close, open = going) }
     return { picking = true }.takeIf { state.transcript.items.any { it is ExternalItem.User && !it.notSent } }
 }
 
@@ -65,7 +67,10 @@ private val PICK_SAVER = androidx.compose.runtime.saveable.listSaver<PlaceChoice
     restore = { saved -> if (saved.isEmpty()) null else PlaceChoice(saved[0], saved[1], saved[2]) },
 )
 
-/** The review for [choice], or the install or sign-in it needs first; both come back to the review. */
+/**
+ * The review for [choice], or the install or sign-in it needs first; both come back to the review. No longer [open], the
+ * sheet slides away with the step it last showed: the run and the sign-in it reads are cleared as it closes.
+ */
 @Composable
 private fun ContinueSteps(
     choice: PlaceChoice,
@@ -75,6 +80,7 @@ private fun ContinueSteps(
     onOpenTerminal: (String) -> Unit,
     onOpenLinux: () -> Unit,
     close: () -> Unit,
+    open: Boolean,
 ) {
     val spec = places.row.spec
     val host = choice.hostId
@@ -93,20 +99,27 @@ private fun ContinueSteps(
     // The agent went on while the sheet is open: the note says what was said meanwhile, until the user edits it.
     LaunchedEffect(choice, state.transcript.items.size, state.working) { if (run?.running != true) model.plan(choice.place, fresh = false) }
     val install = (if (host == null) phoneInstall else machineInstall?.takeIf { it.hostId == host })?.takeIf { it.agentId == spec.id }
-    SheetPages(ContinueStep.of(install, signingIn)) { shown ->
+    val step = when {
+        install != null -> ContinueStep.Install(install)
+        signingIn -> ContinueStep.SignIn(signIn?.takeIf { it.agentId == spec.id && it.hostId == host })
+        else -> ContinueStep.Review(
+            ContinueReview(
+                spec, alias, places.options.folders(host).firstOrNull { it.choice == choice }?.path ?: choice.folder.orEmpty(),
+                AgentThere(places.row.status, places.where.states[MachineAgent(spec.id, host.orEmpty())], places.denied),
+                from = places.current.hostId?.let { places.where.machine(it)?.alias.orEmpty() },
+                working = state.working, queued = state.queue.size, plan = plan, run = run,
+            ),
+        )
+    }
+    SheetPages(step.takeIf { open }) { shown ->
         when (shown) {
             is ContinueStep.Install -> InstallThere(spec, host, alias, shown.install, model, onOpenTerminal, onOpenLinux)
-            ContinueStep.SignIn -> SignInSheet(
-                spec, signIn?.takeIf { it.agentId == spec.id && it.hostId == host },
+            is ContinueStep.SignIn -> SignInSheet(
+                spec, shown.signIn,
                 model.signInActions(host, close = { signingIn = false }, onTerminal = onOpenTerminal), machine = alias,
             )
-            ContinueStep.Review -> ContinueOnSheet(
-                ContinueReview(
-                    spec, alias, places.options.folders(host).firstOrNull { it.choice == choice }?.path ?: choice.folder.orEmpty(),
-                    AgentThere(places.row.status, places.where.states[MachineAgent(spec.id, host.orEmpty())], places.denied),
-                    from = places.current.hostId?.let { places.where.machine(it)?.alias.orEmpty() },
-                    working = state.working, queued = state.queue.size, plan = plan, run = run,
-                ),
+            is ContinueStep.Review -> ContinueOnSheet(
+                shown.review,
                 ContinueActions(
                     onContinue = { note, oldMayRun, filesDiffer -> model.start(AgentMoves.Request(choice.place, note, oldMayRun, filesDiffer)) },
                     onCancel = model::cancel,
@@ -125,21 +138,13 @@ private fun ContinueSteps(
     }
 }
 
-/** What "Continue on…" shows for a place: what the agent needs there first, or the review. */
+/** What "Continue on…" shows for a place, with all it reads: what the agent needs there first, or the review. */
 private sealed interface ContinueStep {
     data class Install(val install: AgentInstall) : ContinueStep
 
-    data object SignIn : ContinueStep
+    data class SignIn(val signIn: AgentSignIn?) : ContinueStep
 
-    data object Review : ContinueStep
-
-    companion object {
-        fun of(install: AgentInstall?, signingIn: Boolean): ContinueStep = when {
-            install != null -> Install(install)
-            signingIn -> SignIn
-            else -> Review
-        }
-    }
+    data class Review(val review: ContinueReview) : ContinueStep
 }
 
 /** The install where the chat goes on, as on the Agents screen; done, the review is back. */

@@ -1,7 +1,7 @@
 package dev.locus.feature.settings.ondevice
 
 import dev.locus.core.designsystem.LocusScreen
-import dev.locus.core.designsystem.SheetWhen
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.ui.onDeviceDescriptionText
 import android.content.res.Configuration
 import androidx.annotation.StringRes
@@ -153,7 +153,9 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var confirmTight by rememberSaveable { mutableStateOf(false) }
     val info = state.info
-    LocusScreen(info?.name ?: stringResource(R.string.settings_ondevice_detail_model), onBack = onBack) { padding ->
+    val title = info?.name ?: stringResource(R.string.settings_ondevice_detail_model)
+    // Named once the model is known, or can't be.
+    LocusScreen(title, onBack = onBack, opensAs = if (info == null && state.problem == null) "" else title) { padding ->
         val problem = state.problem
         when {
             // The model couldn't be looked up at all (offline, rate-limited, gated, gone): the screen's own error.
@@ -231,17 +233,17 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
         }
     }
     OfferSheet(state.check, onDownload = actions.downloadChecked, onDismiss = actions.dismissCheck)
-    SheetWhen(confirmDelete) {
+    SheetFor(state.installed?.takeIf { confirmDelete }?.let { info?.name to it }) { (name, installed) ->
         ConfirmSheet(
-            title = stringResource(R.string.settings_ondevice_detail_delete_title, info?.name.toString()),
-            message = stringResource(R.string.settings_ondevice_detail_delete_message, state.installed?.sizeBytes?.let { gb(it) }.toString()),
+            title = stringResource(R.string.settings_ondevice_detail_delete_title, name ?: stringResource(R.string.settings_ondevice_detail_this_model)),
+            message = stringResource(R.string.settings_ondevice_detail_delete_message, gb(installed.sizeBytes)),
             confirmLabel = stringResource(R.string.settings_ondevice_detail_delete),
             tone = Tone.Critical,
             onConfirm = { confirmDelete = false; actions.delete() },
             onDismiss = { confirmDelete = false },
         )
     }
-    SheetWhen(confirmTight) {
+    SheetFor(state.takeIf { confirmTight }) { state ->
         ConfirmSheet(
             title = stringResource(R.string.settings_ondevice_detail_download_anyway_title),
             message = listOfNotNull(fitSentence(state.fit, state.selectedOption?.ramBytes, state.memory), state.background?.text(LocalResources.current)).joinToString("\n\n"),

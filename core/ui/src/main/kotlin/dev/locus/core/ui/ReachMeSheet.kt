@@ -174,7 +174,7 @@ fun ReachMeSheet(
             val target = checked.url ?: return@LocusSheet
             localNetwork.run(target) {
                 running = "save"; edited()
-                actions.save(channel, url, sent) { r -> r.onSuccess { running = null; onDismiss() }.onFailure(::failed) }
+                actions.save(channel, url, sent) { r -> r.onSuccess { onDismiss() }.onFailure(::failed) }
             }
         },
     ) {
@@ -264,7 +264,7 @@ fun ReachMeSheet(
             onConfirm = {
                 confirmRemove = false
                 running = "remove"; edited()
-                actions.remove(channel) { r -> r.onSuccess { running = null; onDismiss() }.onFailure(::failed) }
+                actions.remove(channel) { r -> r.onSuccess { onDismiss() }.onFailure(::failed) }
             },
             onDismiss = { confirmRemove = false },
         )

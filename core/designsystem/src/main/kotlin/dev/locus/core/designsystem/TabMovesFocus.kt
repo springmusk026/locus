@@ -21,7 +21,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 /**
  * For a text field of more than one line that holds prose: a hardware keyboard's Tab goes to the next control, as in a
  * single line. Without it Compose types a tab there, so the keyboard gets no further (Shift+Tab goes back by itself).
- * A field for code or a template leaves it out and keeps its tab.
+ * A prompt is prose too, placeholders and all: a tab typed there by accident changes it, and the buttons under it are out of
+ * reach. Only a field for a command or code leaves this out and keeps its tab.
  */
 fun Modifier.tabMovesFocus(): Modifier = this then TabMovesFocusElement
 
