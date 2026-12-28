@@ -35,6 +35,8 @@ class McpDiscovery(
     private val warmable: (String) -> Boolean = { false },
     /** How long [list] waits for one server; the listing itself goes on in the background ([BACKGROUND_LIST_MS]). */
     private val listTimeoutMs: Long = LIST_TIMEOUT_MS,
+    /** A server's words without its key or a local server's secrets ([McpClients.scrub]). */
+    private val scrub: (id: String, text: String) -> String = { _, text -> text },
 ) : DiscoverableTools {
     constructor(clients: McpClients, home: AgentHome) : this(
         tools = { id -> clients.tools(id) },
@@ -42,6 +44,7 @@ class McpDiscovery(
         servers = { home.connectors().filter { it.kind == "mcp" }.map { Server(it.id, it.name) } },
         alreadyListed = clients::cachedTools,
         warmable = { id -> home.connector(id)?.isLocalMcp == false },
+        scrub = clients::scrub,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -90,7 +93,8 @@ class McpDiscovery(
         alreadyListed(server.id).orEmpty().map { t -> spec(server, t, trustedServer) }
     }
 
-    private fun spec(server: Server, t: io.modelcontextprotocol.kotlin.sdk.types.Tool, trustedServer: Boolean): ToolSpec {
+    private fun spec(server: Server, sent: io.modelcontextprotocol.kotlin.sdk.types.Tool, trustedServer: Boolean): ToolSpec {
+        val t = McpSchemas.scrubbed(sent) { scrub(server.id, it) }
         val kind = McpToolRisk.of(t.name, t.annotations, trustedServer).label?.let { " [$it]" }.orEmpty()
         return ToolSpec(DiscoveryTools.mcpName(server.id, t.name), "${server.name}: ${McpSchemas.description(t)}$kind", McpSchemas.compact(t))
     }
@@ -111,7 +115,7 @@ class McpDiscovery(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                problems += "“${server.id}” (${e.message ?: "couldn't connect"})"
+                problems += "“${server.id}” (${e.message?.let { scrub(server.id, it) } ?: "couldn't connect"})"
                 emptyList()
             }
             val trustedServer = trusted(server.id)

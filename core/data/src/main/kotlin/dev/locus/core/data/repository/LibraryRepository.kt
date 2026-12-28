@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -132,6 +133,14 @@ data class Library(
 /** The notes a search in Library → Memory found: general memory's, then each project's that has any, best match first in each. */
 data class MemoryMatches(val general: List<AgentHome.MemoryTopic>, val projects: List<ProjectMemory>) {
     val count: Int get() = general.size + projects.sumOf { it.topics.size }
+
+    /** One of them shows as many as it can, so more notes may match. */
+    val full: Boolean get() = general.size >= MAX || projects.any { it.topics.size >= MAX }
+
+    companion object {
+        /** The most notes shown from one memory; the index ranks no more. */
+        const val MAX = 50
+    }
 }
 
 /** What the agent has learned and built, for the Library screen. Drafts are approved here. */
@@ -215,9 +224,9 @@ class LibraryRepository @Inject constructor(
         fun List<AgentHome.MemoryTopic>.matching(hits: List<MemoryHit>) = hits.mapNotNull { hit -> firstOrNull { it.name == hit.topic } }
         if (MemoryQuery.parse(query).isEmpty) return@withContext null
         MemoryMatches(
-            general = library.memory.matching(home.searchMemory(query, MAX_MATCHES)),
+            general = library.memory.matching(home.searchMemory(query, MemoryMatches.MAX)),
             projects = library.projectMemory
-                .map { it.copy(topics = it.topics.matching(home.projectMemory(it.projectId).searchMemory(query, MAX_MATCHES))) }
+                .map { it.copy(topics = it.topics.matching(home.searchProjectMemory(it.projectId, query, MemoryMatches.MAX))) }
                 .filter { it.topics.isNotEmpty() },
         )
     }
@@ -335,12 +344,44 @@ class LibraryRepository @Inject constructor(
     suspend fun approveAgent(name: String) = io { home.approveAgent(name) }
     suspend fun rejectAgent(name: String) = io { home.rejectAgent(name) }
     suspend fun removeAgent(name: String) = io { home.removeAgent(name) }
-    suspend fun rejectConnector(id: String) = io { home.rejectConnector(id) }
+    suspend fun rejectConnector(id: String) {
+        val draft = home.connectorDrafts().firstOrNull { it.id == id }
+        io { home.rejectConnector(id) }
+        draft?.let { deleteKeys(it) }
+    }
+
     suspend fun removeConnector(id: String) {
+        val connector = home.connector(id)
         io { home.removeConnector(id) }
         mcp.forget(id)
         // Adding it again is a first connect: its tools are pinned as they are then.
         mcp.pins.forget(id)
+        connector?.let { deleteKeys(it) }
+    }
+
+    /** Deletes the keys or the sign-in of [gone], a connector that was removed or rejected, unless another one or a draft uses them too. */
+    private suspend fun deleteKeys(gone: Connector) {
+        // Unknown for now: a key that may still be in use stays.
+        val left = withContext(ioDispatcher) { home.allConnectors() } ?: return
+        gone.secretNames.filterNot { name -> ConnectorKeys.reserved(name) || left.any { name in it.secretNames } }.forEach { name ->
+            secrets.put(SecretStore.connectorSecret(name), null)
+            keyOrigins.forget(name)
+        }
+        if (gone.auth.type == "oauth" && left.none { it.auth.type == "oauth" && it.auth.secret == gone.auth.secret }) mcpSignIn.forget(gone.auth.secret)
+        refresh()
+    }
+
+    /** Runs [save], which stores the key [secret] and its connector: if that fails, the key and its address are what they were before. */
+    private suspend fun keepingKey(secret: String, save: suspend () -> Unit) {
+        val names = listOf(SecretStore.connectorSecret(secret), SecretStore.connectorKeyOrigins(secret))
+        val before = names.map { it to secrets.get(it) }
+        var saved = false
+        try {
+            save()
+            saved = true
+        } finally {
+            if (!saved) withContext(NonCancellable) { before.forEach { (name, value) -> runCatching { secrets.put(name, value) } } }
+        }
     }
 
     /**
@@ -370,7 +411,6 @@ class LibraryRepository @Inject constructor(
         sentAs: Connector.Auth = Connector.Auth("bearer"),
     ) {
         refuseUserInfo(url)
-        // Before the key is saved: a connector that can't be added leaves nothing in the vault.
         Connector.keyNameProblem(sentAs)?.let { refuse(it.text(sentAs.name), "$it: ${sentAs.name}") }
         val id = TitleIds.from(name, "server", maxLength = 48)
         // Only the host: an address's user info, path or query can hold a key, and the model reads this.
@@ -415,8 +455,10 @@ class LibraryRepository @Inject constructor(
         if (useSavedKey) {
             val source = savedKeySource(template, target)
             val auth = template.key!!.auth("$id-token")
-            SavedKeys.copy(secrets, source, auth.secret)
-            saveRemoteMcp(id, template.name, template.description, target, auth, token = null)
+            keepingKey(auth.secret) {
+                SavedKeys.copy(secrets, source, auth.secret)
+                saveRemoteMcp(id, template.name, template.description, target, auth, token = null)
+            }
             return
         }
         val pasted = key?.trim()?.takeIf { it.isNotEmpty() }
@@ -571,10 +613,16 @@ class LibraryRepository @Inject constructor(
             operations = emptyList(),
             createdBy = "user",
         )
-        if (!token.isNullOrBlank() && auth.type != "none" && auth.type != "oauth") secrets.put(SecretStore.connectorSecret(auth.secret), token.trim())
-        // The user added this key for this address (typed, or a saved key they chose to send here).
-        if (auth.type in ConnectorKeys.KEY_TYPES) keyOrigins.saved(auth.secret, url)
-        io { home.addConnector(connector) }
+        if (auth.type in ConnectorKeys.KEY_TYPES) {
+            keepingKey(auth.secret) {
+                if (!token.isNullOrBlank()) secrets.put(SecretStore.connectorSecret(auth.secret), token.trim())
+                // The user added this key for this address (typed, or a saved key they chose to send here).
+                keyOrigins.saved(auth.secret, url)
+                io { home.addConnector(connector) }
+            }
+        } else {
+            io { home.addConnector(connector) }
+        }
         mcp.forget(id)
         if (auth.type == "oauth") signIn(id, consent)
     }
@@ -707,9 +755,6 @@ class LibraryRepository @Inject constructor(
 
     /** The descriptions Locus writes for connectors the user adds; saved in English (the model reads them), worded by Library. */
     companion object {
-        /** The most notes a search shows from one memory; the index ranks no more. */
-        private const val MAX_MATCHES = 50
-
         /** A remote MCP server's, followed by its host. */
         const val REMOTE_DESCRIPTION = ConnectorDescriptions.REMOTE
 

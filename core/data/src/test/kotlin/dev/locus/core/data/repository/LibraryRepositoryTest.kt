@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -127,6 +128,69 @@ class LibraryRepositoryTest {
         g.library.removeConnector("weather")
         assertTrue(g.library.library.first { it.connectors.isEmpty() }.connectors.isEmpty())
         assertNull(g.home.connector("weather"))
+    }
+
+    @Test
+    fun `removing a server deletes its key and the address it was for, or its sign-in`() = runTest {
+        val g = TestGraph(backgroundScope)
+        for (auth in listOf(Connector.Auth("bearer"), Connector.Auth("header", name = "X-Api-Key"), Connector.Auth("query", name = "api_key"))) {
+            g.library.addMcpServer("Notes", "https://notes.example/mcp", "sk-notes", sentAs = auth)
+            assertEquals("sk-notes", g.secrets.get(SecretStore.connectorSecret("notes-token")))
+            g.library.removeConnector("notes")
+            assertNull(g.secrets.get(SecretStore.connectorSecret("notes-token")), auth.type)
+            assertNull(g.secrets.get(SecretStore.connectorKeyOrigins("notes-token")), auth.type)
+        }
+
+        g.library.addLocalMcpServer("Files", "files-mcp", emptyList(), listOf("API_KEY" to "sk-files"))
+        val name = g.home.connector("files")!!.secretNames.single()
+        g.library.removeConnector("files")
+        assertNull(g.secrets.get(SecretStore.connectorSecret(name)))
+
+        g.home.addConnector(Connector("issues", "mcp", "Issues", "d", "https://issues.example/mcp", auth = Connector.Auth("oauth", secret = "issues-oauth")))
+        g.secrets.put(SecretStore.mcpOAuthSession("issues-oauth"), "session")
+        g.library.removeConnector("issues")
+        assertNull(g.secrets.get(SecretStore.mcpOAuthSession("issues-oauth")))
+    }
+
+    @Test
+    fun `a key another connector or a draft uses stays until the last one goes`() = runTest {
+        val g = TestGraph(backgroundScope)
+        // As an older Locus could save them: a shared name isn't refused when the user adds a connector.
+        val key = Connector.Auth("bearer", secret = "shared")
+        g.home.addConnector(draft("one", key))
+        g.home.addConnector(draft("two", key))
+        g.secrets.put(SecretStore.connectorSecret("shared"), "sk-shared")
+        g.library.removeConnector("one")
+        assertEquals("sk-shared", g.secrets.get(SecretStore.connectorSecret("shared")))
+        g.library.removeConnector("two")
+        assertNull(g.secrets.get(SecretStore.connectorSecret("shared")))
+
+        // A draft that would replace a connector names its key: rejecting it leaves the connector as it was.
+        g.library.addMcpServer("Notes", "https://notes.example/mcp", "sk-notes")
+        g.home.draftConnector(g.home.connector("notes")!!.copy(description = "changed"))
+        g.library.rejectConnector("notes")
+        assertEquals("sk-notes", g.secrets.get(SecretStore.connectorSecret("notes-token")))
+    }
+
+    @Test
+    fun `a server that can't be saved leaves the key of the one it would replace`() = runTest {
+        val g = TestGraph(backgroundScope)
+        g.library.addMcpServer("Notes", "https://notes.example/mcp", "sk-1")
+        assertFailsWith<IllegalArgumentException> { g.library.addMcpServer("Notes", "ftp://other.example/mcp", "sk-2") }
+        assertEquals("sk-1", g.secrets.get(SecretStore.connectorSecret("notes-token")))
+        assertEquals(setOf("https://notes.example"), g.keyOrigins.read("notes-token"))
+        assertFailsWith<IllegalArgumentException> { g.library.addMcpServer("New", "ftp://other.example/mcp", "sk-3") }
+        assertNull(g.secrets.get(SecretStore.connectorSecret("new-token")))
+    }
+
+    @Test
+    fun `rejecting a draft deletes the key added to it`() = runTest {
+        val g = TestGraph(backgroundScope)
+        g.home.draftConnector(draft("spam", Connector.Auth("bearer", secret = "spam-token")))
+        g.library.setConnectorSecret("spam-token", "sk-spam", "spam")
+        assertEquals("sk-spam", g.secrets.get(SecretStore.connectorSecret("spam-token")))
+        g.library.rejectConnector("spam")
+        assertNull(g.secrets.get(SecretStore.connectorSecret("spam-token")))
     }
 
     @Test

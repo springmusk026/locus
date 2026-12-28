@@ -383,12 +383,14 @@ private class McpListTools(private val clients: McpClients) : Tool {
             "\n\n$it ${if (it == 1) "tool is" else "tools are"} held back until the user approves them as they are now (new to Locus, or changed since approved). " +
                 "The user can review them in Library → Connectors; an approval applies to new chats."
         }.orEmpty() + clients.partList(id)?.let { "\n\n" + McpToolPages.noteForModel(it, id) }.orEmpty()
+        // Shown without a key a server repeats in its own words; checks and pins use what it sent.
+        fun shown(t: McpTool) = McpSchemas.scrubbed(t) { clients.scrub(id, it) }
         if (tools.isEmpty()) return ToolResult("This server offers no tools you can use." + held)
         val trusted = clients.trusted(id)
         fun kind(t: McpTool) = McpToolRisk.of(t.name, t.annotations, trusted).label?.let { " [$it]" }.orEmpty()
         args.str("tool")?.takeIf { it.isNotBlank() }?.let { name ->
             clients.refusal(id, name)?.let { throw ToolException(it) }
-            val t = tools.firstOrNull { it.name == name }
+            val t = tools.firstOrNull { it.name == name }?.let(::shown)
                 ?: throw ToolException("“$id” has no tool “$name”. Its tools: ${tools.joinToString { it.name }}.")
             return ToolResult(
                 UntrustedContent.wrap("${t.name}${kind(t)} — ${t.description.orEmpty().trim()}\narguments: ${t.schemaJson()}", UntrustedContent.note("from the MCP server “$id”")),
@@ -397,7 +399,7 @@ private class McpListTools(private val clients: McpClients) : Tool {
         // Tool descriptions are the server's own words, so they're marked like its results.
         return ToolResult(
             UntrustedContent.wrap(
-                tools.joinToString("\n\n") { t -> "${t.name}${kind(t)} — ${McpSchemas.description(t)}\narguments: ${McpSchemas.compact(t)}" },
+                tools.map(::shown).joinToString("\n\n") { t -> "${t.name}${kind(t)} — ${McpSchemas.description(t)}\narguments: ${McpSchemas.compact(t)}" },
                 UntrustedContent.note("from the MCP server “$id”"),
             ) + held,
         )
@@ -417,11 +419,23 @@ internal object McpSchemas {
 
     fun compact(t: McpTool): JsonObject = visible(JsonSchemas.compact(t.schemaJson())) as JsonObject
 
+    /** [t] with [scrub] run on its description and on every string of its arguments' schema. */
+    fun scrubbed(t: McpTool, scrub: (String) -> String): McpTool {
+        fun of(schema: JsonObject?) = schema?.let { strings(it, scrub) as JsonObject }
+        return t.copy(
+            description = t.description?.let(scrub),
+            inputSchema = t.inputSchema.copy(properties = of(t.inputSchema.properties), defs = of(t.inputSchema.defs)),
+        )
+    }
+
     /** [e] with hidden characters taken out of every string (argument descriptions, enums, examples). */
-    private fun visible(e: JsonElement): JsonElement = when (e) {
-        is JsonObject -> JsonObject(e.mapValues { visible(it.value) })
-        is kotlinx.serialization.json.JsonArray -> kotlinx.serialization.json.JsonArray(e.map(::visible))
-        is JsonPrimitive -> if (e.isString) JsonPrimitive(dev.locus.core.model.HiddenText.strip(e.content)) else e
+    private fun visible(e: JsonElement): JsonElement = strings(e, dev.locus.core.model.HiddenText::strip)
+
+    /** [e] with [change] run on every string value. */
+    private fun strings(e: JsonElement, change: (String) -> String): JsonElement = when (e) {
+        is JsonObject -> JsonObject(e.mapValues { strings(it.value, change) })
+        is kotlinx.serialization.json.JsonArray -> kotlinx.serialization.json.JsonArray(e.map { strings(it, change) })
+        is JsonPrimitive -> if (e.isString) JsonPrimitive(change(e.content)) else e
         else -> e
     }
 }

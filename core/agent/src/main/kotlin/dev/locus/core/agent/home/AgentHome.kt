@@ -123,6 +123,10 @@ class AgentHome(
     fun projectMemoryTopics(projectId: String): List<MemoryTopic> =
         if (File(projectDir(projectId), "memory").isDirectory) projectMemory(projectId).memoryTopics() else emptyList()
 
+    /** [searchMemory] in a project's own memory; empty (and nothing created) when it has none, or is gone. */
+    fun searchProjectMemory(projectId: String, query: String, limit: Int): List<MemoryHit> =
+        if (File(projectDir(projectId), "memory").isDirectory) projectMemory(projectId).searchMemory(query, limit) else emptyList()
+
     /**
      * Moves [topic] from a project's memory to general memory, keeping its summary and provenance
      * (a note saved while reading outside content stays flagged). A general note of the same name is
@@ -360,6 +364,9 @@ class AgentHome(
         if (!checkConnectorSeal()) return emptyList()
         return HomeFiles.connectors(connectorsDir)
     }
+
+    /** Every connector, active or drafted; null while the Keystore can't say which are active: that isn't "none". */
+    fun allConnectors(): List<Connector>? = if (checkConnectorSeal()) HomeFiles.connectors(connectorsDir) + connectorDrafts() else null
 
     fun connectorDrafts(): List<Connector> = HomeFiles.connectors(connectorDraftsDir)
 
@@ -1203,7 +1210,11 @@ data class Connector(
         private val QUERY_NAME = Regex("^[A-Za-z0-9_.\\[\\]-]{1,64}$")
 
         /** Headers the HTTP client or the connection owns; a key in them would break the request or leak. */
-        private val FORBIDDEN_HEADERS = setOf("host", "content-length", "transfer-encoding", "connection", "cookie", "content-type")
+        private val FORBIDDEN_HEADERS = setOf(
+            "host", "content-length", "transfer-encoding", "connection", "cookie", "content-type", "accept",
+            // The MCP connection's own, and the one Locus uses inside itself for a key in the address (core/data, KeyInAddress).
+            "last-event-id", "mcp-session-id", "mcp-protocol-version", "mcp-method", "mcp-name", "locus-key-parameter",
+        )
 
         /** Set by Locus for proot and the shell; a connector can't replace them (e.g. to load other code). */
         private val RESERVED_ENV = setOf("PATH", "HOME", "USER", "LD_LIBRARY_PATH", "LD_PRELOAD", "LANG", "TERM", "TMPDIR", "TZ")

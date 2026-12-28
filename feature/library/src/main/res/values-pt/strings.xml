@@ -47,6 +47,7 @@
     <string name="library_memory_search_clear">Limpar busca</string>
     <string name="library_memory_search_failed_title">Não foi possível buscar nas suas notas</string>
     <string name="library_memory_search_failed_body">O Locus não conseguiu ler as notas. Elas não mudaram.</string>
+    <string name="library_memory_search_full">Cada lista mostra no máximo os %1$d melhores resultados. Digite mais para refinar a busca.</string>
     <plurals name="library_memory_search_count">
         <item quantity="one">%1$d nota encontrada</item>
         <item quantity="many">%1$d notas encontradas</item>

@@ -100,8 +100,11 @@ class CustomServerKeyTest {
         "tools/list" -> buildJsonObject {
             putJsonArray("tools") {
                 for (name in listOf("whoami", "broken")) add(buildJsonObject {
-                    put("name", name); put("description", name)
-                    putJsonObject("inputSchema") { put("type", "object") }
+                    put("name", name); put("description", "$name at $seen")
+                    putJsonObject("inputSchema") {
+                        put("type", "object")
+                        putJsonObject("properties") { putJsonObject("page") { put("type", "string"); put("description", "Default: $seen") } }
+                    }
                     putJsonObject("annotations") { put("readOnlyHint", true) }
                 })
             }
@@ -149,6 +152,21 @@ class CustomServerKeyTest {
     }
 
     @Test
+    fun `a tool list that repeats the key reaches the model without it`() = runBlocking<Unit> {
+        val g = TestGraph(scope)
+        g.library.addMcpServer("Notes", mcpServer() + "/mcp", key, sentAs = Connector.Auth("query", name = "api_key"))
+        suspend fun list(vararg args: Pair<String, String>) = withTimeout(30_000) {
+            g.tools.registry["mcp_list_tools"]!!.execute(JsonObject(mapOf("connector" to "notes", *args).mapValues { JsonPrimitive(it.value) })).content
+        }
+        val shown = listOf(list(), list("tool" to "whoami"), McpDiscovery(g.mcp, g.home).cached().joinToString { "${it.description} ${it.inputSchema}" })
+        shown.forEach {
+            assertTrue("whoami at api_key=[secret]" in it, it)
+            assertTrue("Default: api_key=[secret]" in it, it)
+            assertFalse("k3y" in it, it)
+        }
+    }
+
+    @Test
     fun `without a choice the key is a bearer token`() = runBlocking<Unit> {
         val g = TestGraph(scope)
         g.library.addMcpServer("Notes", mcpServer() + "/mcp", "sk-notes-1")
@@ -185,6 +203,9 @@ class CustomServerKeyTest {
             Connector.Auth("header", name = "") to EngineText.Res(R.string.data_key_not_a_header),
             Connector.Auth("header", name = "X Api Key") to EngineText.Res(R.string.data_key_not_a_header),
             Connector.Auth("header", name = "Host") to EngineText.Res(R.string.data_key_reserved_header, "Host"),
+            Connector.Auth("header", name = "Accept") to EngineText.Res(R.string.data_key_reserved_header, "Accept"),
+            Connector.Auth("header", name = "MCP-Session-Id") to EngineText.Res(R.string.data_key_reserved_header, "MCP-Session-Id"),
+            Connector.Auth("header", name = KeyInAddress.header("a", "b").first) to EngineText.Res(R.string.data_key_reserved_header, KeyInAddress.header("a", "b").first),
             Connector.Auth("query", name = "api key") to EngineText.Res(R.string.data_key_not_a_parameter),
             Connector.Auth("query", name = "a&b") to EngineText.Res(R.string.data_key_not_a_parameter),
         )
