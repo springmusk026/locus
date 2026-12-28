@@ -195,6 +195,7 @@
 [device_email] => OPENING_APP => Opening an app => Opening an app
 [device_open_app] => OPENING_APP => Opening an app => Opening an app
 [device_open_url] => OPENING_APP => Opening an app => Opening an app
+[device_play_media] => OPENING_APP => Opening an app => Opening an app
 [device_save_fil] => OPENING_APP => Opening an app => Opening an app
 [device_save_file] => PICKING_SAVE_PLACE => Waiting for you to pick where to save => Waiting for you to pick where to save
 [device_save_file ] => OPENING_APP => Opening an app => Opening an app

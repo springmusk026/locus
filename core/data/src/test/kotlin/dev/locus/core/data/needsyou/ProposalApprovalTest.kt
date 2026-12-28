@@ -88,6 +88,20 @@ class ProposalApprovalTest {
     }
 
     @Test
+    fun `a scheduled run's music and directions are proposed, as a timer is`() = runTest {
+        val g = TestGraph(backgroundScope, settings)
+        g.database.scheduledTaskDao.upsert(ScheduledTaskEntity("t", "Commute", "Start the route", 60, true, 0, null, null, null))
+        g.script(
+            ScriptedProvider.toolCall("call-1", "device_play_media", """{"artist":"ABBA"}"""),
+            ScriptedProvider.toolCall("call-2", "device_directions", """{"place":"the station","navigate":true}"""),
+            ScriptedProvider.text("I proposed both."),
+        )
+        ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets).run("t", "w1", runNow = false, stopReason = { 0 }, notify = { _, _, _ -> })
+        val summaries = g.database.proposalRows.map { g.proposals.get(it.id)!!.summary }.toSet()
+        assertEquals(setOf("Ask the music app to play “ABBA”", "Ask the maps app for turn-by-turn directions to the station"), summaries)
+    }
+
+    @Test
     fun `approve runs it once, as the user's approval, and tells the run's chat`() = runTest {
         val f = proposed()
         val p = f.proposal()

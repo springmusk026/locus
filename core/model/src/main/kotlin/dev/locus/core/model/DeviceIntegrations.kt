@@ -44,6 +44,12 @@ object DeviceIntegrations {
     /** Copies text (scrubbed of vault secrets, marked sensitive) to the clipboard. */
     const val COPY = "device_copy"
 
+    /** Asks the phone's music app to play something; whether it does, Android doesn't say. */
+    const val PLAY_MEDIA = "device_play_media"
+
+    /** The map at a place, or turn-by-turn directions there. Older than tool discovery, so not in [ALL]. */
+    const val DIRECTIONS = "device_directions"
+
     /** The calendar tools that write. */
     val CALENDAR_WRITES: Set<String> = setOf(CALENDAR_CREATE, CALENDAR_UPDATE, CALENDAR_DELETE)
 
@@ -51,7 +57,7 @@ object DeviceIntegrations {
         CALENDAR_READ, CONTACTS_PICK, PHOTOS_PICK,
         CALENDAR_CREATE, CALENDAR_UPDATE, CALENDAR_DELETE,
         REMIND_ME, REMINDERS_LIST, REMINDER_CANCEL,
-        CONTACT_ADD, SAVE_FILE, COPY,
+        CONTACT_ADD, SAVE_FILE, COPY, PLAY_MEDIA,
     )
 
     fun isIntegration(toolName: String): Boolean = toolName in ALL

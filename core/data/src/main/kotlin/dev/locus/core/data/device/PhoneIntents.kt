@@ -1,12 +1,16 @@
 package dev.locus.core.data.device
 
+import android.app.SearchManager
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.PersistableBundle
 import android.provider.AlarmClock
 import android.provider.ContactsContract
+import android.provider.MediaStore
+import androidx.core.net.toUri
 import dev.locus.core.model.ClockTools
 import java.time.DayOfWeek
 
@@ -48,6 +52,37 @@ object PhoneIntents {
     /** The Clock app's list of timers or alarms, for "Open Clock" on [tool]'s step. */
     fun openClock(tool: String): Intent =
         Intent(if (tool == ClockTools.TIMER) AlarmClock.ACTION_SHOW_TIMERS else AlarmClock.ACTION_SHOW_ALARMS)
+
+    /**
+     * "Play music based on a search query" (developer.android.com/guide/components/intents-common#PlaySearch): the focus says
+     * which kind of thing is meant, its extras name it, and QUERY always holds the words for apps that don't know the kinds.
+     * An empty QUERY with the general focus is "play any music". No result comes back.
+     */
+    fun playMedia(request: MediaRequest): Intent {
+        val focus = when {
+            request.title != null -> MediaStore.Audio.Media.ENTRY_CONTENT_TYPE
+            request.album != null -> MediaStore.Audio.Albums.ENTRY_CONTENT_TYPE
+            request.artist != null -> MediaStore.Audio.Artists.ENTRY_CONTENT_TYPE
+            request.genre != null -> MediaStore.Audio.Genres.ENTRY_CONTENT_TYPE
+            else -> "vnd.android.cursor.item/*"
+        }
+        val extras = listOf(
+            MediaStore.EXTRA_MEDIA_TITLE to request.title, MediaStore.EXTRA_MEDIA_ALBUM to request.album,
+            MediaStore.EXTRA_MEDIA_ARTIST to request.artist, MediaStore.EXTRA_MEDIA_GENRE to request.genre,
+        )
+        return Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+            .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, focus)
+            .putExtra(SearchManager.QUERY, request.words)
+            .apply { extras.forEach { (name, value) -> if (value != null) putExtra(name, value) } }
+    }
+
+    /**
+     * A place on the map (`geo:`, any maps app), or turn-by-turn directions there. The second is Google Maps' own address
+     * (developer.android.com/guide/components/google-maps-intents); no package is set, so another app that takes it can too.
+     * The place is encoded whole, so nothing in it adds a parameter.
+     */
+    fun map(request: MapRequest): Intent =
+        Intent(Intent.ACTION_VIEW, ((if (request.navigate) "google.navigation:q=" else "geo:0,0?q=") + Uri.encode(request.place)).toUri())
 
     /**
      * The system "Save as" picker (developer.android.com/training/data-storage/shared/documents-files): no

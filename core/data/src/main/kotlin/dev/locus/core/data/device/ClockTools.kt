@@ -30,8 +30,8 @@ sealed interface ClockRequest {
     data class Alarm(val hour: Int, val minute: Int, val days: List<DayOfWeek> = emptyList(), override val label: String = "") : ClockRequest
 }
 
-/** What Android says about handing a request over: only whether an app took it, never what Clock did with it. */
-enum class ClockAnswer { ASKED, NO_APP, NOT_ON_SCREEN }
+/** What Android says about handing a request to another app: only whether one took it, never what it did with it. */
+enum class AppAnswer { ASKED, NO_APP, NOT_ON_SCREEN }
 
 /**
  * device_timer and device_alarm: Clock is asked to start them without its own screen, so Locus is where the user
@@ -39,7 +39,7 @@ enum class ClockAnswer { ASKED, NO_APP, NOT_ON_SCREEN }
  * user's own chat they run at once. After outside content taint asks (the tools are OUTWARD), a scheduled or
  * triggered run proposes ([dev.locus.core.agent.Proposals]), and a helper's call asks ([mustConfirmText]).
  */
-internal abstract class ClockTool(private val ask: suspend (ClockRequest) -> ClockAnswer) : Tool {
+internal abstract class ClockTool(private val ask: suspend (ClockRequest) -> AppAnswer) : Tool {
     override val risk = ToolRisk.WRITE
     override val defaultPolicy = ToolPolicy.ALLOW
 
@@ -75,12 +75,12 @@ internal abstract class ClockTool(private val ask: suspend (ClockRequest) -> Clo
     override suspend fun execute(args: JsonObject): ToolResult {
         val request = request(args)
         return when (ask(request)) {
-            ClockAnswer.ASKED -> ToolResult(
+            AppAnswer.ASKED -> ToolResult(
                 "${asked(request)} Android doesn't say whether Clock did it, so tell the user you asked Clock, never that it is set, " +
                     "running or will ring. If Clock opened its own screen, the user finishes it there. The chat shows an Open Clock button.",
             )
-            ClockAnswer.NO_APP -> ToolResult.error("No clock app on this phone takes timers and alarms from other apps, so nothing was set.")
-            ClockAnswer.NOT_ON_SCREEN -> ToolResult.error(
+            AppAnswer.NO_APP -> ToolResult.error("No clock app on this phone takes timers and alarms from other apps, so nothing was set.")
+            AppAnswer.NOT_ON_SCREEN -> ToolResult.error(
                 "Locus is in the background, so Android doesn't let it ask Clock now. Nothing was set. Ask the user to open Locus and try again.",
             )
         }
@@ -93,7 +93,7 @@ internal abstract class ClockTool(private val ask: suspend (ClockRequest) -> Clo
     }
 }
 
-internal class TimerTool(ask: suspend (ClockRequest) -> ClockAnswer) : ClockTool(ask) {
+internal class TimerTool(ask: suspend (ClockRequest) -> AppAnswer) : ClockTool(ask) {
     override val spec = ToolSpec(
         ClockTools.TIMER,
         "Ask the phone's Clock app to start a timer. Most clock apps start it at once, without a tap.",
@@ -121,7 +121,7 @@ internal class TimerTool(ask: suspend (ClockRequest) -> ClockAnswer) : ClockTool
     override fun asked(request: ClockRequest) = "Asked Clock for a timer of ${ApprovalValue.Length((request as ClockRequest.Timer).seconds).english}."
 }
 
-internal class AlarmTool(ask: suspend (ClockRequest) -> ClockAnswer) : ClockTool(ask) {
+internal class AlarmTool(ask: suspend (ClockRequest) -> AppAnswer) : ClockTool(ask) {
     override val spec = ToolSpec(
         ClockTools.ALARM,
         "Ask the phone's Clock app to set an alarm at the next time the clock shows this hour and minute. Most clock apps set it at once, without a tap.",

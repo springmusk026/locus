@@ -16,14 +16,16 @@ object Proposals {
      * - `calendar_create`: a new event in the one calendar the user lets Locus change;
      * - `write_file`: a file in the workspace (never a connected folder of the user's own files, see [Tool.asksFirst]);
      * - `device_timer` and `device_alarm`: Clock starts them without a screen of its own, so this card is the question.
-     *   A timer runs from the approval, and an alarm is for the next time the clock shows that hour.
+     *   A timer runs from the approval, and an alarm is for the next time the clock shows that hour;
+     * - `device_play_media` and `device_directions`: the music or maps app may start at once too, so the same holds. They
+     *   need Locus on screen, as the user is when approving in it.
      *
      * Not on it: payments and anything in the browser, shell commands, SSH, deploys, deletes, edits of existing
      * files (Locus forgets after a restart which files a chat has read, so an approved edit would fail), memory
      * and skills, and the other phone hand-offs, which need the user's screen anyway. `notify_me` isn't here because
      * a background run may already use it: it only reaches the user.
      */
-    val TOOLS: Set<String> = setOf("email_send", DeviceIntegrations.CALENDAR_CREATE, "write_file") + ClockTools.ALL
+    val TOOLS: Set<String> = setOf("email_send", DeviceIntegrations.CALENDAR_CREATE, "write_file", DeviceIntegrations.PLAY_MEDIA, DeviceIntegrations.DIRECTIONS) + ClockTools.ALL
 
     /** How long a proposal can be approved; after that it shows as expired and never runs. */
     const val EXPIRY_MS: Long = 7L * 24 * 60 * 60 * 1000

@@ -1,0 +1,3 @@
+### Added
+- **Locus can look something up in a long chat.** After a chat was summarised, or in an earlier chat, the agent can now search that one chat for words and get the matching messages, instead of paging through all of it. Not tried on a phone yet. (#984)
+- **"Play Hey Jude" and "navigate to the station".** Locus asks your music app to play a song, artist, album or genre, and your maps app for turn-by-turn directions by car. When no app takes directions, it opens the map and says so. It asks you first after reading outside content such as a web page, and it only works while Locus is on screen. Android doesn't tell Locus whether the other app started, so it says that it asked. Not tried on a phone yet. (#984)

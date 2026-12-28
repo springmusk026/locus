@@ -141,6 +141,9 @@
     <string name="designsystem_approval_ask_clock_timer">Pedir al reloj un temporizador: %1$s</string>
     <string name="designsystem_approval_ask_clock_alarm">Pedir al reloj una alarma a las %1$s</string>
     <string name="designsystem_approval_ask_clock_alarm_days">Pedir al reloj una alarma a las %1$s, cada semana: %2$s</string>
+    <string name="designsystem_approval_ask_music">Pedir a la app de música que reproduzca “%1$s”</string>
+    <string name="designsystem_approval_ask_music_any">Pedir a la app de música que reproduzca algo</string>
+    <string name="designsystem_approval_ask_navigation">Pedir a la app de mapas indicaciones paso a paso hasta %1$s</string>
     <string name="designsystem_tool_move_past">Movió %1$s → %2$s</string>
     <string name="designsystem_tool_move_present">Mover %1$s → %2$s</string>
     <string name="designsystem_tool_copy_past">Copió %1$s → %2$s</string>
@@ -269,6 +272,12 @@
     <string name="designsystem_tool_open_dialer_present">Abrir el marcador para %1$s</string>
     <string name="designsystem_tool_open_map_past">Abrió el mapa para %1$s</string>
     <string name="designsystem_tool_open_map_present">Abrir el mapa para %1$s</string>
+    <string name="designsystem_tool_ask_navigation_past">Pidió indicaciones hasta %1$s</string>
+    <string name="designsystem_tool_ask_navigation_present">Pedir indicaciones hasta %1$s</string>
+    <string name="designsystem_tool_ask_music_past">Pidió a la app de música que reproduzca “%1$s”</string>
+    <string name="designsystem_tool_ask_music_present">Pedir a la app de música que reproduzca “%1$s”</string>
+    <string name="designsystem_tool_ask_music_any_past">Pidió a la app de música que reproduzca algo</string>
+    <string name="designsystem_tool_ask_music_any_present">Pedir a la app de música que reproduzca algo</string>
     <string name="designsystem_tool_open_share_sheet_past">Abrió el menú para compartir</string>
     <string name="designsystem_tool_open_share_sheet_present">Abrir el menú para compartir</string>
     <string name="designsystem_tool_read_calendar_past">Leyó tu calendario</string>
@@ -831,6 +840,7 @@
     <string name="designsystem_approval_reason_calendar_invites">Invita a %1$s: el servidor del calendario envía una invitación por correo a cada uno.</string>
     <string name="designsystem_approval_reason_calendar_delete">Eliminar un evento siempre necesita tu confirmación; también se quita en el servidor del calendario.</string>
     <string name="designsystem_approval_reason_clock_helper">Lo pide un ayudante, no tú en este chat, y el reloj lo inicia sin preguntarte.</string>
+    <string name="designsystem_approval_reason_start_helper">Lo pide un ayudante, no tú en este chat, y la otra app puede iniciarlo sin preguntarte.</string>
     <string name="designsystem_approval_reason_browser_long_query">Esta dirección lleva muchos datos dentro.</string>
     <string name="designsystem_approval_reason_browser_upload">Sube %1$s a %2$s.</string>
     <string name="designsystem_approval_row_calendar">Calendario</string>
