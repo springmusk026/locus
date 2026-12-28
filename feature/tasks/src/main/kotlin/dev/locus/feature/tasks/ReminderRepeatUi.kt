@@ -1,5 +1,6 @@
 package dev.locus.feature.tasks
 
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.wordList
 import dev.locus.core.model.asciiDigits
 import android.content.res.Resources
@@ -251,7 +252,7 @@ internal fun ReminderSheet(
             }
         }
     }
-    if (pickingDate) {
+    SheetWhen(pickingDate) {
         DateSheet(
             title = stringResource(R.string.tasks_reminder_until),
             date = draft.until ?: Instant.ofEpochMilli(reminder.at).atZone(zone).toLocalDate().plusMonths(1),

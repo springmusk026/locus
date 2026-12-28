@@ -1,5 +1,6 @@
 package dev.locus.core.ui
 
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -194,7 +195,7 @@ internal fun MatrixSheet(
         TextButton(onClick = { uriHandler.openUri(integration.signupUrl) }) { Text(integration.linkLabelText(res)) }
     }
 
-    if (confirmRemove) {
+    SheetWhen(confirmRemove) {
         val name = integration.displayName(res)
         ConfirmSheet(
             title = stringResource(R.string.ui_reachme_remove_title, name),

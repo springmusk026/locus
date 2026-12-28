@@ -1,5 +1,6 @@
 package dev.locus.feature.onboarding
 
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.ui.descriptionText
 import dev.locus.core.ui.text
 import androidx.compose.foundation.layout.Column
@@ -225,7 +226,7 @@ private fun ChatGptSignInFields(viewModel: OnboardingViewModel) {
             if (viewModel.chatGptSignIn.running) TextButton(onClick = viewModel::cancelChatGptSignIn) { Text(stringResource(R.string.onboarding_shared_cancel)) }
         }
     }
-    if (viewModel.chatGptWelcome) {
+    SheetWhen(viewModel.chatGptWelcome) {
         LocusSheet(
             title = stringResource(R.string.onboarding_provider_chatgpt_welcome_title),
             subtitle = stringResource(R.string.onboarding_provider_chatgpt_welcome_body),

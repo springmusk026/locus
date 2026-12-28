@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,6 +18,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ChipFlow
+import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
@@ -29,7 +28,6 @@ import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusTheme
-import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.SearchField
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Spacing
@@ -57,7 +55,7 @@ internal fun OnDeviceSearch(
     onSearch: () -> Unit,
     onSort: (HfHub.Sort) -> Unit,
 ) {
-    Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = { LocusTopBar(stringResource(R.string.settings_ondevice_search_title), onBack = onBack) }) { padding ->
+    LocusScreen(stringResource(R.string.settings_ondevice_search_title), onBack = onBack) { padding ->
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + Spacing.xxl),

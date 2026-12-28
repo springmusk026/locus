@@ -24,6 +24,7 @@ import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.RowChevron
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.Tone
 import dev.locus.feature.chat.R
@@ -144,13 +145,13 @@ internal fun SessionRows(
     val target = state.sessions.firstOrNull { it.sessionId == asking }
     // Deleted (gone from the list) or the list changed under it: nothing left to ask about.
     LaunchedEffect(target, asking) { if (asking != null && target == null) asking = null }
-    if (target != null && onDelete != null) {
-        val deletion = state.deletion?.takeIf { it.sessionId == target.sessionId && it !== before }
+    SheetFor(target?.takeIf { onDelete != null }) { asked ->
+        val deletion = state.deletion?.takeIf { it.sessionId == asked.sessionId && it !== before }
         ConfirmSheet(
             title = stringResource(R.string.external_sessions_delete_title),
             message = stringResource(R.string.external_sessions_delete_body, agentName),
             confirmLabel = stringResource(R.string.external_sessions_delete),
-            onConfirm = { onDelete(target) },
+            onConfirm = { onDelete?.invoke(asked) },
             onDismiss = { asking = null },
             tone = Tone.Critical,
             busy = deletion?.busy == true,

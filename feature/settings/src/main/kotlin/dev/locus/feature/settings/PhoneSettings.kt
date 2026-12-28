@@ -40,6 +40,7 @@ import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.color
@@ -146,7 +147,7 @@ internal fun PhoneRoute(onBack: () -> Unit, viewModel: PhoneViewModel = hiltView
         textMenu = TextSelectionMenu.isOn(context)
         onPauseOrDispose { }
     }
-    if (rationale) {
+    SheetWhen(rationale) {
         CalendarRationaleSheet(
             onContinue = { rationale = false; launcher.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)) },
             onDismiss = { rationale = false },

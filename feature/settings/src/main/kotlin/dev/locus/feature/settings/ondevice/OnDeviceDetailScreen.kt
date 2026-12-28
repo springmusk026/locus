@@ -1,5 +1,7 @@
 package dev.locus.feature.settings.ondevice
 
+import dev.locus.core.designsystem.LocusScreen
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.ui.onDeviceDescriptionText
 import android.content.res.Configuration
 import androidx.annotation.StringRes
@@ -12,9 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,7 +60,6 @@ import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.LocusTheme
-import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Spacing
@@ -154,10 +153,7 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var confirmTight by rememberSaveable { mutableStateOf(false) }
     val info = state.info
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = { LocusTopBar(info?.name ?: stringResource(R.string.settings_ondevice_detail_model), onBack = onBack) },
-    ) { padding ->
+    LocusScreen(info?.name ?: stringResource(R.string.settings_ondevice_detail_model), onBack = onBack) { padding ->
         val problem = state.problem
         when {
             // The model couldn't be looked up at all (offline, rate-limited, gated, gone): the screen's own error.
@@ -173,7 +169,7 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
                     tone = Tone.Caution,
                     action = { Button(onClick = { actions.search(name.removeSuffix(" GGUF")) }) { Text(stringResource(R.string.settings_ondevice_detail_gated_search, name), textAlign = TextAlign.Center) } },
                 )
-                return@Scaffold
+                return@LocusScreen
             }
             problem != null -> {
                 ErrorState(
@@ -183,11 +179,11 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
                     modifier = Modifier.padding(padding),
                     tone = if (problem.kind == Problem.Kind.Other) Tone.Critical else Tone.Caution,
                 )
-                return@Scaffold
+                return@LocusScreen
             }
             state.loading || info == null -> {
                 LoadingState(Modifier.padding(padding))
-                return@Scaffold
+                return@LocusScreen
             }
         }
         LazyColumn(
@@ -235,7 +231,7 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
         }
     }
     OfferSheet(state.check, onDownload = actions.downloadChecked, onDismiss = actions.dismissCheck)
-    if (confirmDelete) {
+    SheetWhen(confirmDelete) {
         ConfirmSheet(
             title = stringResource(R.string.settings_ondevice_detail_delete_title, info?.name.toString()),
             message = stringResource(R.string.settings_ondevice_detail_delete_message, state.installed?.sizeBytes?.let { gb(it) }.toString()),
@@ -245,7 +241,7 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
             onDismiss = { confirmDelete = false },
         )
     }
-    if (confirmTight) {
+    SheetWhen(confirmTight) {
         ConfirmSheet(
             title = stringResource(R.string.settings_ondevice_detail_download_anyway_title),
             message = listOfNotNull(fitSentence(state.fit, state.selectedOption?.ramBytes, state.memory), state.background?.text(LocalResources.current)).joinToString("\n\n"),

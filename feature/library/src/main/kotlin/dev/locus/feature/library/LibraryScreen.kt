@@ -1,5 +1,7 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.ui.NoteText
 import dev.locus.core.designsystem.wordList
 import dev.locus.core.ui.McpSignInSheet
@@ -306,8 +308,8 @@ private fun MemoryTab(
             }
         }
     }
-    lineEdit?.let { edit -> LineEditSheet(edit, onSave = about::save, onDismiss = about::closeEdit) }
-    editing?.let { target ->
+    SheetFor(lineEdit) { edit -> LineEditSheet(edit, onSave = about::save, onDismiss = about::closeEdit) }
+    SheetFor(editing) { target ->
         val topic = target.topic
         var summary by rememberSaveable(target.key) { mutableStateOf(topic.summary) }
         var content by rememberSaveable(target.key) { mutableStateOf(topic.content) }
@@ -324,7 +326,7 @@ private fun MemoryTab(
             ProseField(content, { content = it }, label = stringResource(R.string.library_memory_note_label), minLines = 5)
         }
     }
-    forgetting?.let { target ->
+    SheetFor(forgetting) { target ->
         ConfirmRemove(
             title = stringResource(R.string.library_memory_forget_title, target.topic.name.replace('-', ' ')),
             body = target.project?.let { stringResource(R.string.library_memory_forget_body_project, it.projectName) }
@@ -334,8 +336,7 @@ private fun MemoryTab(
             onConfirm = { viewModel.forgetMemory(target.topic.name, target.project?.projectId); forgettingKey = null },
         )
     }
-    moving?.let { target ->
-        val project = target.project ?: return@let
+    SheetFor(moving?.let { m -> m.project?.let { m to it } }) { (target, project) ->
         val replaces = library.memory.any { it.name == target.topic.name }
         LocusSheet(
             title = stringResource(R.string.library_memory_move_title, target.topic.name.replace('-', ' ')),
@@ -457,7 +458,7 @@ private fun ConnectorsTab(
     ServiceSetupSheets(addingMcp, ServiceSetupHost(setup, localNetwork), onAddingMcp, actions)
     HomeRulesHost(library, ui, actions)
     McpTemplateHost(addingMcp, library, localNetwork, onAddingMcp, actions)
-    if (addingMcp == McpStep.CUSTOM) {
+    SheetWhen(addingMcp == McpStep.CUSTOM) {
         val form = CustomMcpForm(
             localState = rememberSaveable { mutableIntStateOf(0) },
             // Saved across rotation, like the Remote/Local choice.
@@ -472,13 +473,13 @@ private fun ConnectorsTab(
         )
         CustomMcpSheet(form, library.linuxInstalled, localNetwork, onAddingMcp, actions)
     }
-    ui.secretFor?.let { (entry, secretName) ->
+    SheetFor(ui.secretFor) { (entry, secretName) ->
         var value by rememberTypedSecret("connector-secret:${entry.connector.id}:$secretName")
         KeySheet(entry to secretName, value, { value = it }, ui, actions)
     }
     ToolReviewHost(library, toolChanges, ui, actions)
     McpSignInSheet(viewModel.consent, onCancel = actions.cancelSignIn)
-    ui.removing?.let { entry -> RemoveConnectorSheet(entry, ui, actions) }
+    SheetFor(ui.removing) { entry -> RemoveConnectorSheet(entry, ui, actions) }
 }
 
 /**

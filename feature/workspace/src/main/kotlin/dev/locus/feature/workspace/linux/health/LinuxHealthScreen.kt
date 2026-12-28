@@ -1,6 +1,9 @@
 package dev.locus.feature.workspace.linux.health
 
 import androidx.compose.ui.platform.LocalResources
+import dev.locus.core.designsystem.LocusScreen
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
 import androidx.compose.runtime.remember
@@ -32,7 +35,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -76,7 +78,6 @@ import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
-import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Meter
 import dev.locus.core.designsystem.MeterSize
@@ -154,21 +155,16 @@ fun LinuxHealthRoute(
         anyBusy = state.busy != null || state.repairing,
     )
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            LocusTopBar(
-                stringResource(R.string.workspace_health_title),
-                onBack = onBack,
-                subtitle = report?.let(::identity),
-                actions = {
-                    if (state.status == LinuxStatus.Ready) {
-                        IconButton(onClick = { viewModel.refresh() }, enabled = !state.loading && !state.refreshing) {
-                            Icon(LocusIcons.Regenerate, contentDescription = stringResource(R.string.workspace_health_check_again))
-                        }
-                    }
-                },
-            )
+    LocusScreen(
+        stringResource(R.string.workspace_health_title),
+        onBack = onBack,
+        subtitle = report?.let(::identity),
+        actions = {
+            if (state.status == LinuxStatus.Ready) {
+                IconButton(onClick = { viewModel.refresh() }, enabled = !state.loading && !state.refreshing) {
+                    Icon(LocusIcons.Regenerate, contentDescription = stringResource(R.string.workspace_health_check_again))
+                }
+            }
         },
     ) { padding ->
         val body = Modifier.padding(padding)
@@ -227,29 +223,31 @@ fun LinuxHealthRoute(
         }
     }
 
-    when (confirm) {
-        CONFIRM_CLEAN -> ConfirmSheet(
-            title = stringResource(R.string.workspace_health_clean_title),
-            message = stringResource(
-                R.string.workspace_health_clean_message,
-                report?.storage?.cacheBytes?.let { LinuxHealth.bytesText(it).asString() } ?: stringResource(R.string.workspace_health_clean_size_unknown),
-            ),
-            confirmLabel = stringResource(R.string.workspace_health_clean),
-            onConfirm = { confirm = null; viewModel.cleanCaches() },
-            onDismiss = { confirm = null },
-        )
-        CONFIRM_REINSTALL -> ConfirmSheet(
-            title = stringResource(R.string.workspace_health_reinstall_title),
-            message = stringResource(R.string.workspace_health_reinstall_message),
-            confirmLabel = stringResource(R.string.workspace_health_reinstall),
-            tone = Tone.Critical,
-            onConfirm = { confirm = null; viewModel.reinstall() },
-            onDismiss = { confirm = null },
-        )
+    SheetFor(confirm) { open ->
+        when (open) {
+            CONFIRM_CLEAN -> ConfirmSheet(
+                title = stringResource(R.string.workspace_health_clean_title),
+                message = stringResource(
+                    R.string.workspace_health_clean_message,
+                    report?.storage?.cacheBytes?.let { LinuxHealth.bytesText(it).asString() } ?: stringResource(R.string.workspace_health_clean_size_unknown),
+                ),
+                confirmLabel = stringResource(R.string.workspace_health_clean),
+                onConfirm = { confirm = null; viewModel.cleanCaches() },
+                onDismiss = { confirm = null },
+            )
+            CONFIRM_REINSTALL -> ConfirmSheet(
+                title = stringResource(R.string.workspace_health_reinstall_title),
+                message = stringResource(R.string.workspace_health_reinstall_message),
+                confirmLabel = stringResource(R.string.workspace_health_reinstall),
+                tone = Tone.Critical,
+                onConfirm = { confirm = null; viewModel.reinstall() },
+                onDismiss = { confirm = null },
+            )
+        }
     }
-    if (phantomHelp) PhantomHelpSheet(report?.phantom, onDismiss = { phantomHelp = false })
+    SheetWhen(phantomHelp) { PhantomHelpSheet(report?.phantom, onDismiss = { phantomHelp = false }) }
     val consent by viewModel.consent.asking.collectAsStateWithLifecycle()
-    consent?.let { dev.locus.core.designsystem.LinuxConsentSheet(it.summary.asString(), onAccept = viewModel.consent::accept, onDismiss = viewModel.consent::dismiss) }
+    SheetFor(consent) { dev.locus.core.designsystem.LinuxConsentSheet(it.summary.asString(), onAccept = viewModel.consent::accept, onDismiss = viewModel.consent::dismiss) }
     // On a metered connection, Reinstall asks first (docs/design/linux-setup.md, "Updates keep your home").
     dev.locus.feature.workspace.linux.MeteredQuestion(viewModel.metered)
 }

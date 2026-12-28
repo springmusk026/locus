@@ -16,6 +16,9 @@ import dev.locus.core.data.acp.ExternalAgentSpec
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalItem
 import dev.locus.core.data.acp.MachineAgent
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetPages
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.feature.chat.R
 
 /**
@@ -44,7 +47,7 @@ internal fun rememberContinueOn(
     LaunchedEffect(run?.chatId) {
         run?.chatId?.takeIf { picked != null }?.let { id -> close(); open(id) }
     }
-    if (picking) {
+    SheetWhen(picking) {
         PlaceSheet(
             now.row, now.options, now.where, now.projectId, last = now.suggested, action = stringResource(R.string.continue_on_next),
             title = stringResource(R.string.continue_on_title), isCurrent = now::isCurrent,
@@ -53,7 +56,7 @@ internal fun rememberContinueOn(
             onStart = { choice -> picking = false; picked = choice },
         )
     }
-    picked?.let { ContinueSteps(it, now, state, model, onOpenTerminal, onOpenLinux, close) }
+    SheetFor(picked) { ContinueSteps(it, now, state, model, onOpenTerminal, onOpenLinux, close) }
     return { picking = true }.takeIf { state.transcript.items.any { it is ExternalItem.User && !it.notSent } }
 }
 
@@ -90,33 +93,52 @@ private fun ContinueSteps(
     // The agent went on while the sheet is open: the note says what was said meanwhile, until the user edits it.
     LaunchedEffect(choice, state.transcript.items.size, state.working) { if (run?.running != true) model.plan(choice.place, fresh = false) }
     val install = (if (host == null) phoneInstall else machineInstall?.takeIf { it.hostId == host })?.takeIf { it.agentId == spec.id }
-    when {
-        install != null -> InstallThere(spec, host, alias, install, model, onOpenTerminal, onOpenLinux)
-        signingIn -> SignInSheet(
-            spec, signIn?.takeIf { it.agentId == spec.id && it.hostId == host },
-            model.signInActions(host, close = { signingIn = false }, onTerminal = onOpenTerminal), machine = alias,
-        )
-        else -> ContinueOnSheet(
-            ContinueReview(
-                spec, alias, places.options.folders(host).firstOrNull { it.choice == choice }?.path ?: choice.folder.orEmpty(),
-                AgentThere(places.row.status, places.where.states[MachineAgent(spec.id, host.orEmpty())], places.denied),
-                from = places.current.hostId?.let { places.where.machine(it)?.alias.orEmpty() },
-                working = state.working, queued = state.queue.size, plan = plan, run = run,
-            ),
-            ContinueActions(
-                onContinue = { note, oldMayRun, filesDiffer -> model.start(AgentMoves.Request(choice.place, note, oldMayRun, filesDiffer)) },
-                onCancel = model::cancel,
-                onDismiss = close,
-                onReplan = { model.plan(choice.place, fresh = true) },
-                onOpenLinux = onOpenLinux,
-                there = MachineAgentActions(
-                    onCheck = { host?.let(model::check) },
-                    onInstall = { model.install(host) },
-                    onSignIn = { signingIn = true },
+    SheetPages(ContinueStep.of(install, signingIn)) { shown ->
+        when (shown) {
+            is ContinueStep.Install -> InstallThere(spec, host, alias, shown.install, model, onOpenTerminal, onOpenLinux)
+            ContinueStep.SignIn -> SignInSheet(
+                spec, signIn?.takeIf { it.agentId == spec.id && it.hostId == host },
+                model.signInActions(host, close = { signingIn = false }, onTerminal = onOpenTerminal), machine = alias,
+            )
+            ContinueStep.Review -> ContinueOnSheet(
+                ContinueReview(
+                    spec, alias, places.options.folders(host).firstOrNull { it.choice == choice }?.path ?: choice.folder.orEmpty(),
+                    AgentThere(places.row.status, places.where.states[MachineAgent(spec.id, host.orEmpty())], places.denied),
+                    from = places.current.hostId?.let { places.where.machine(it)?.alias.orEmpty() },
+                    working = state.working, queued = state.queue.size, plan = plan, run = run,
                 ),
-            ),
-            edited, onEdit = { edited = it },
-        )
+                ContinueActions(
+                    onContinue = { note, oldMayRun, filesDiffer -> model.start(AgentMoves.Request(choice.place, note, oldMayRun, filesDiffer)) },
+                    onCancel = model::cancel,
+                    onDismiss = close,
+                    onReplan = { model.plan(choice.place, fresh = true) },
+                    onOpenLinux = onOpenLinux,
+                    there = MachineAgentActions(
+                        onCheck = { host?.let(model::check) },
+                        onInstall = { model.install(host) },
+                        onSignIn = { signingIn = true },
+                    ),
+                ),
+                edited, onEdit = { edited = it },
+            )
+        }
+    }
+}
+
+/** What "Continue on…" shows for a place: what the agent needs there first, or the review. */
+private sealed interface ContinueStep {
+    data class Install(val install: AgentInstall) : ContinueStep
+
+    data object SignIn : ContinueStep
+
+    data object Review : ContinueStep
+
+    companion object {
+        fun of(install: AgentInstall?, signingIn: Boolean): ContinueStep = when {
+            install != null -> Install(install)
+            signingIn -> SignIn
+            else -> Review
+        }
     }
 }
 

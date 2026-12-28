@@ -1,0 +1,112 @@
+package dev.locus.feature.chat
+
+import android.content.ComponentName
+import android.content.Context
+import androidx.activity.BackEventCompat
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.designsystem.LocusTheme
+import dev.locus.core.model.Conversation
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** All chats is a page over Home (docs/design/design-system.md, "Page motion"): Home keeps its place under it, and the back gesture peeks at it. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w360dp-h480dp-mdpi")
+class HomePagesTest {
+
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private var scenario: ActivityScenario<ComponentActivity>? = null
+    private val now = System.currentTimeMillis()
+    private val rows = (1..12).map { i ->
+        ConversationRow(Conversation("c$i", "Chat number $i", "a", "", now - 3_600_000, now - 60_000L * i), running = false, needsApproval = false, providerName = "Anthropic")
+    }
+    private var state by mutableStateOf(ConversationsUiState.Ready(rows = rows, hasProvider = true))
+    private val actions = HomeActions(
+        onStart = {}, onNewChat = {}, onOpenConversation = {}, onOpenMessage = { _, _ -> }, onDelete = {}, onPin = { _, _ -> },
+        onRename = { _, _ -> },
+        // As the view model does: a search narrows the one list both pages read.
+        onSearch = { q -> state = state.copy(query = q, rows = if (q.isNullOrBlank()) rows else rows.filter { q in it.conversation.title }) },
+        onOpenSettings = {}, onOpenLibrary = {}, onOpenTasks = {}, onOpenWorkspace = {},
+        onOpenActivity = {}, onOpenAnalytics = {},
+    )
+
+    @Before
+    fun show() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
+            it.setContent { LocusTheme(darkTheme = false) { ConversationsScreen(state, actions, now = now) } }
+        }
+        compose.waitForIdle()
+    }
+
+    @After
+    fun closeHost() {
+        scenario?.close()
+    }
+
+    private fun back(step: (OnBackPressedDispatcher) -> Unit) {
+        scenario!!.onActivity { step(it.onBackPressedDispatcher) }
+        compose.waitForIdle()
+    }
+
+    private fun event(progress: Float) = BackEventCompat(0f, 0f, progress, BackEventCompat.EDGE_LEFT)
+
+    private fun allChatsRow() = compose.onNodeWithText("All chats").getUnclippedBoundsInRoot().top
+
+    @Test
+    fun `Home is where it was left after All chats`() {
+        val atTheTop = allChatsRow()
+        compose.onNode(hasScrollToIndexAction()).performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        val left = allChatsRow()
+        assertTrue(left < atTheTop, "Home scrolls: $left, from $atTheTop")
+        compose.onNodeWithText("All chats").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Chats").assertExists()
+        back { it.onBackPressed() }
+        compose.onNodeWithText("Locus").assertExists()
+        assertEquals(left, allChatsRow())
+    }
+
+    @Test
+    fun `the back gesture peeks at Home, without a search's results, and cancelling stays in All chats`() {
+        compose.onNodeWithContentDescription("Search chats").performClick()
+        compose.waitForIdle()
+        scenario!!.onActivity { actions.onSearch("number 12") }
+        compose.waitForIdle()
+        compose.onNodeWithText("Chat number 1").assertDoesNotExist()
+        back { it.dispatchOnBackStarted(event(0f)) }
+        back { it.dispatchOnBackProgressed(event(0.4f)) }
+        compose.onNodeWithText("Chats").assertExists()
+        compose.onNodeWithText("Locus").assertExists()
+        compose.onNodeWithText("Chat number 1").assertExists()
+        back { it.dispatchOnBackCancelled() }
+        compose.onNodeWithText("Chat number 1").assertDoesNotExist()
+        compose.onNodeWithText("Chat number 12").assertExists()
+    }
+}

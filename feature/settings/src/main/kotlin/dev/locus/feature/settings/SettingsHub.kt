@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.ui.providerName
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -149,7 +150,7 @@ internal fun SettingsHub(state: SettingsUiState, onBack: () -> Unit, onOpen: (Se
         }
     }
 
-    if (choosingLanguage) {
+    SheetWhen(choosingLanguage) {
         LanguageSheet(
             current = languageTags,
             onPick = { tag ->

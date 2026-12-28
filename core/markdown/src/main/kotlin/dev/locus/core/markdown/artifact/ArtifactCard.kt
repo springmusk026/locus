@@ -62,6 +62,7 @@ import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.R as DesignR
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
@@ -313,7 +314,7 @@ fun ArtifactCard(artifact: Artifact, modifier: Modifier = Modifier, canSave: Boo
             },
         )
     }
-    link?.let { url ->
+    SheetFor(link) { url ->
         ConfirmSheet(
             title = stringResource(R.string.markdown_artifact_browser_title),
             message = stringResource(R.string.markdown_artifact_browser_message, url),

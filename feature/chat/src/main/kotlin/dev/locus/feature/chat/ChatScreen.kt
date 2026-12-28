@@ -1,6 +1,9 @@
 package dev.locus.feature.chat
 
 import androidx.compose.ui.text.style.TextDirection
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetPages
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.feature.chat.voice.MicTurn
 import dev.locus.core.designsystem.shownChatTitle
 import dev.locus.core.designsystem.joinSentences
@@ -218,10 +221,10 @@ fun ChatRoute(
     var remoteSheet by remember { mutableStateOf(false) }
     val empty = !state.loading && state.items.isEmpty()
     val projectHeader = projectHeader(state, project, remote, onProject = { projectSheet = true }, onRemote = { remoteSheet = true })
-    remote?.takeIf { remoteSheet }?.let { info ->
+    SheetFor(remote?.takeIf { remoteSheet }) { info ->
         ChatRemoteSheet(info, onDismiss = { remoteSheet = false }, onOpenProject = { onOpenProject(info.projectId) })
     }
-    if (projectSheet) {
+    SheetWhen(projectSheet) {
         ChatProjectSheet(
             project, empty,
             onDismiss = { projectSheet = false },
@@ -234,7 +237,7 @@ fun ChatRoute(
     val backups = rememberChatBackups(conversationId, project.current?.id, onEditProject)
     val prompts = rememberComposerPrompts(hiltViewModel<ComposerPromptsViewModel>(key = "prompts-$conversationId"))
     val mentions = rememberChatMentions(conversationId, project.current)
-    projectNotice?.let { note ->
+    SheetFor(projectNotice) { note ->
         dev.locus.core.designsystem.LocusSheet(title = stringResource(R.string.chat_screen_not_moved), subtitle = note.asString(), onDismiss = viewModel::dismissProjectNotice) {}
     }
     // Read only inside the live bubble (through the lambda), so deltas don't recompose this screen.
@@ -464,7 +467,7 @@ fun ChatRoute(
 private fun SaveLoginOffer(browser: dev.locus.core.browser.AgentBrowser) {
     val loginOffer by browser.loginOffer.collectAsStateWithLifecycle()
     val loginScope = androidx.compose.runtime.rememberCoroutineScope()
-    loginOffer?.let { offer ->
+    SheetFor(loginOffer) { offer ->
         dev.locus.core.ui.SaveLoginSheet(
             host = dev.locus.core.model.SiteOrigin.host(offer.origin),
             username = offer.username,
@@ -592,24 +595,25 @@ private fun ChatViewModel.historyActions() = HistoryActions(
 @Composable
 private fun PublishSheetHost(publishing: PublishViewModel, chatLock: ChatLockViewModel, lockStatus: dev.locus.core.model.AppLockStatus?, conversationId: String) {
     val ui by publishing.ui.collectAsStateWithLifecycle()
-    if (!ui.open) return
-    val pages by publishing.pages.collectAsStateWithLifecycle()
-    val unlock = dev.locus.core.ui.rememberUnlock(chatLock.appLock, stringResource(R.string.chat_publish_unlock_prompt)) { publishing.publish() }
-    val actions = remember(publishing, unlock, lockStatus, conversationId) {
-        PublishActions(
-            selectHost = publishing::selectHost,
-            setIncludeToolResults = publishing::setIncludeToolResults,
-            setUpdate = publishing::setUpdate,
-            build = publishing::build,
-            toConfirm = publishing::toConfirm,
-            back = publishing::back,
-            publish = { if (PublishPolicy.needsUnlock(lockStatus, conversationId)) unlock.launcher.launch() else publishing.publish() },
-            close = publishing::close,
-            unpublish = publishing::unpublish,
-            forget = publishing::forget,
-        )
+    SheetFor(ui.takeIf { it.open }) { shown ->
+        val pages by publishing.pages.collectAsStateWithLifecycle()
+        val unlock = dev.locus.core.ui.rememberUnlock(chatLock.appLock, stringResource(R.string.chat_publish_unlock_prompt)) { publishing.publish() }
+        val actions = remember(publishing, unlock, lockStatus, conversationId) {
+            PublishActions(
+                selectHost = publishing::selectHost,
+                setIncludeToolResults = publishing::setIncludeToolResults,
+                setUpdate = publishing::setUpdate,
+                build = publishing::build,
+                toConfirm = publishing::toConfirm,
+                back = publishing::back,
+                publish = { if (PublishPolicy.needsUnlock(lockStatus, conversationId)) unlock.launcher.launch() else publishing.publish() },
+                close = publishing::close,
+                unpublish = publishing::unpublish,
+                forget = publishing::forget,
+            )
+        }
+        PublishSheet(shown, pages, actions)
     }
-    PublishSheet(ui, pages, actions)
 }
 
 /** The published page's words, in the app's language. */
@@ -820,7 +824,7 @@ internal fun ChatScreen(
     val quoting = rememberComposerQuotes(quoteActions?.takeIf { state.importedFrom == null }, quotes, feedbackState, available = state.composerOpen)
     // The chat hosts its own messages, so they show above the composer rather than over it.
     ChatFrame(
-            feedbackState,
+            feedbackState, title = if (state.loading) "" else shownChatTitle(state.title),
             topBar = { ChatTopBar(state, ui, ChatHeaderSlots(projectHeader, lockButton, waiting, onOpenWaiting), onBack, onSaveExport, chatId) },
             dock = {
                 val dock = DockActions(
@@ -1127,7 +1131,7 @@ private fun rememberChatCommands(state: ChatUiState, dock: DockActions, ui: Chat
     )
     val openUsage = rememberOpenUsage()
     val usage = state.usageTarget()
-    if (changesOpen && changeCards.isNotEmpty()) ChatChangesSheet(changeCards, tools.changes, onDismiss = { changesOpen = false })
+    SheetWhen(changesOpen && changeCards.isNotEmpty()) { ChatChangesSheet(changeCards, tools.changes, onDismiss = { changesOpen = false }) }
     return remember(context, tools, dock.onCompact, ui, openUsage, usage) {
         ComposerCommands(SlashCommands.available(context)) { c ->
             when (c) {
@@ -1156,51 +1160,51 @@ private fun HeldSendSheets(
     planRunConfirm: PlanRunConfirm?,
     controls: ChatControlActions,
 ) {
-    if (ui.temporarySheet) TemporarySheet(onDismiss = { ui.temporarySheet = false })
-    if (sendWarning != null) {
+    SheetWhen(ui.temporarySheet) { TemporarySheet(onDismiss = { ui.temporarySheet = false }) }
+    SheetFor(sendWarning) { warning ->
         SendWarningDialog(
-            sendWarning,
+            warning,
             onSwitch = warningActions.switchAndSend,
             onSendAnyway = warningActions.sendAnyway,
             // Nothing was sent: the message goes back into the composer and the model sheet opens, so the
             // user picks a model and sends again.
             onChooseModel = {
-                ui.restore(sendWarning.text)
+                ui.restore(warning.text)
                 warningActions.dismiss()
                 ui.sheet = ControlSheet.Model
             },
             // Nothing was sent: the message goes back into the composer.
             onCancel = {
-                ui.restore(sendWarning.text)
+                ui.restore(warning.text)
                 warningActions.dismiss()
             },
         )
     }
-    if (heatHold != null) {
+    SheetFor(heatHold) { hold ->
         HeatHoldSheet(
-            heatHold,
+            hold,
             onLight = heatActions.light,
             onSendAnyway = heatActions.sendAnyway,
             // Nothing was sent: the message goes back into the composer, to send once the phone cools.
             onNotNow = {
-                ui.restore(heatHold.text)
+                ui.restore(hold.text)
                 heatActions.dismiss()
             },
         )
     }
-    if (compareConfirm != null) {
+    SheetFor(compareConfirm) { compare ->
         CompareConfirmSheet(
-            compareConfirm,
+            compare,
             onSend = controls.confirmCompare,
             // Nothing was sent: the message goes back into the composer.
             onCancel = {
-                ui.restore(compareConfirm.text)
+                ui.restore(compare.text)
                 controls.dismissCompare()
             },
         )
     }
     // Nothing ran: the plan still waits, with its model still picked.
-    if (planRunConfirm != null) PlanRunConfirmSheet(planRunConfirm, onRun = controls.confirmPlanRun, onCancel = controls.dismissPlanRun)
+    SheetFor(planRunConfirm) { PlanRunConfirmSheet(it, onRun = controls.confirmPlanRun, onCancel = controls.dismissPlanRun) }
 }
 
 /** Rewind here and Summarise from here (docs/design/rewind.md): the confirm sheets and the summary editor. */
@@ -1208,7 +1212,7 @@ private fun HeldSendSheets(
 private fun HistorySheets(state: ChatUiState, ui: ChatScreenState, rewindPreview: dev.locus.core.data.agent.RewindPreview?, history: HistoryActions) {
     val feedback = Locus.feedback
     val leftOut = stringResource(R.string.chat_quote_rewind_left_out, dev.locus.core.agent.QuotedReplies.MAX_QUOTES)
-    rewindPreview?.let { preview ->
+    SheetFor(rewindPreview) { preview ->
         RewindSheet(
             preview,
             onConfirm = {
@@ -1233,15 +1237,13 @@ private fun SummariseFromSheet(state: ChatUiState, ui: ChatScreenState, history:
     // No longer offered (a run started, the chat moved on): the sheet closes.
     val summariseActions = ui.summariseFrom?.let { state.messageActions[it] }?.takeIf { it.summarise == null && !state.run.running }
     LaunchedEffect(ui.summariseFrom, summariseActions, state.loading) { if (summariseActions == null && !state.loading) ui.summariseFrom = null }
-    ui.summariseFrom?.let { id ->
-        summariseActions?.let { actions ->
-            SummariseSheet(
-                userMessage = state.items.any { it is ChatItem.User && it.key == id },
-                count = actions.summariseCount,
-                onConfirm = { instructions -> ui.summariseFrom = null; history.summariseFrom(id, instructions) },
-                onDismiss = { ui.summariseFrom = null },
-            )
-        }
+    SheetFor(ui.summariseFrom?.let { id -> summariseActions?.let { id to it } }) { (id, actions) ->
+        SummariseSheet(
+            userMessage = state.items.any { it is ChatItem.User && it.key == id },
+            count = actions.summariseCount,
+            onConfirm = { instructions -> ui.summariseFrom = null; history.summariseFrom(id, instructions) },
+            onDismiss = { ui.summariseFrom = null },
+        )
     }
 }
 
@@ -1256,10 +1258,10 @@ private fun SummaryDraftEditor(state: ChatUiState, ui: ChatScreenState, history:
             ui.reviewing = true
         }
     }
-    if (draftSummary != null && ui.reviewing) {
+    SheetFor(draftSummary?.takeIf { ui.reviewing }) { draft ->
         SummaryEditorSheet(
-            initial = draftSummary.text,
-            count = draftSummary.replaced,
+            initial = draft.text,
+            count = draft.replaced,
             review = true,
             onSave = { ui.reviewing = false; history.useSummary(it) },
             onDismiss = { ui.reviewing = false },
@@ -1274,16 +1276,14 @@ private fun CheckpointSummaryEditor(state: ChatUiState, ui: ChatScreenState, his
     val editedCheckpoint = ui.editingSummary?.takeIf { it == state.editableCheckpoint && !state.run.running }
         ?.let { id -> state.items.firstOrNull { it.key == id } as? ChatItem.Checkpoint }
     LaunchedEffect(ui.editingSummary, editedCheckpoint, state.loading) { if (editedCheckpoint == null && !state.loading) ui.editingSummary = null }
-    ui.editingSummary?.let { id ->
-        editedCheckpoint?.let { checkpoint ->
-            SummaryEditorSheet(
-                initial = checkpoint.summary,
-                count = checkpoint.replaced,
-                review = false,
-                onSave = { ui.editingSummary = null; history.editSummary(id, it) },
-                onDismiss = { ui.editingSummary = null },
-            )
-        }
+    SheetFor(editedCheckpoint) { checkpoint ->
+        SummaryEditorSheet(
+            initial = checkpoint.summary,
+            count = checkpoint.replaced,
+            review = false,
+            onSave = { ui.editingSummary = null; history.editSummary(checkpoint.key, it) },
+            onDismiss = { ui.editingSummary = null },
+        )
     }
 }
 
@@ -1307,7 +1307,7 @@ private fun ChatInfoSheets(
     hideSent: () -> Unit,
     contextBreakdown: suspend () -> dev.locus.core.agent.ContextBreakdown?,
 ) {
-    if (ui.showTokens) {
+    SheetWhen(ui.showTokens) {
         val load by androidx.compose.runtime.rememberUpdatedState(contextBreakdown)
         val nothingSent = state.items.isEmpty() && state.tokens.requests == 0 && !state.loading
         // Worked out again when the chat moves on while the sheet is open (a run ending too); the last answer stays meanwhile.
@@ -1330,11 +1330,10 @@ private fun ChatInfoSheets(
             state.controls,
         )
     }
-    sent?.let { WhatWasSentSheet(it, onDismiss = hideSent) }
-    val failure = state.run.failure
-    val failureMessage = state.run.error
-    if (ui.showFailure && failure != null && failureMessage != null) {
-        FailureDetailsSheet(failure, failureMessage, onDismiss = { ui.showFailure = false }, usage = state.limitTarget())
+    SheetPages(sent) { WhatWasSentSheet(it, onDismiss = hideSent) }
+    val failed = state.run.failure?.let { failure -> state.run.error?.let { failure to it } }
+    SheetFor(failed?.takeIf { ui.showFailure }) { (failure, message) ->
+        FailureDetailsSheet(failure, message, onDismiss = { ui.showFailure = false }, usage = state.limitTarget())
     }
 }
 
@@ -2732,11 +2731,11 @@ internal fun AssistantText(
         // On its own line, so the usage line beside the actions keeps its room.
         if (reading) ReadingChip(onStop = onReadAloud)
     }
-    if (showReceipt && receipt != null) {
-        ReceiptSheet(receipt, receiptActions, onDismiss = { showReceipt = false }, reply = remember(speed, resources) { replyDetails(resources, null, speed) })
+    SheetFor(receipt?.takeIf { showReceipt }) {
+        ReceiptSheet(it, receiptActions, onDismiss = { showReceipt = false }, reply = remember(speed, resources) { replyDetails(resources, null, speed) })
     }
-    if (showDetails && receipt == null && details.isNotEmpty()) ReplyDetailsSheet(details, onDismiss = { showDetails = false })
-    if (shareImage) ShareReplyImageSheet(text, chatId = reporting?.conversationId, onDismiss = { shareImage = false })
+    SheetWhen(showDetails && receipt == null && details.isNotEmpty()) { ReplyDetailsSheet(details, onDismiss = { showDetails = false }) }
+    SheetWhen(shareImage) { ShareReplyImageSheet(text, chatId = reporting?.conversationId, onDismiss = { shareImage = false }) }
 }
 
 

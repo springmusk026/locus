@@ -16,6 +16,8 @@ import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.ProviderBadge
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.labelRes
 import dev.locus.core.llm.RemoteModel
@@ -125,7 +127,7 @@ internal fun ExtrasSettings(
         }
     }
 
-    editingPrompt?.let { prompt ->
+    SheetFor(editingPrompt) { prompt ->
         HelperPromptSheet(
             prompt = prompt,
             saved = state.helperPrompts[prompt],
@@ -134,7 +136,7 @@ internal fun ExtrasSettings(
         )
     }
 
-    if (editingHelper) {
+    SheetWhen(editingHelper) {
         HelperSheet(
             providers = state.providers.map { it.config }.filter { it.format != ApiFormat.ON_DEVICE },
             selectedId = state.helperProviderId,

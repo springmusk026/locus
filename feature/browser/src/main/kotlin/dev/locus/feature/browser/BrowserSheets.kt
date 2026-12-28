@@ -21,6 +21,7 @@ import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusFeedback
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.model.SiteOrigin
 import dev.locus.core.ui.ApprovalDetailsSheet
@@ -29,17 +30,18 @@ import dev.locus.core.ui.SaveLoginSheet
 /** "Save this login?" after the user signed in themselves (docs/design/browser.md, "Saved logins"). */
 @Composable
 internal fun LoginOfferSheet(offer: LoginOffer?, actions: BrowserActions, feedback: LocusFeedback) {
-    if (offer == null) return
-    val loginMessage = stringResource(if (offer.isUpdate) R.string.browser_feedback_login_updated else R.string.browser_feedback_login_saved)
-    SaveLoginSheet(
-        host = SiteOrigin.host(offer.origin),
-        username = offer.username,
-        isUpdate = offer.isUpdate,
-        onSave = { user -> actions.saveLogin(user) { feedback.show(loginMessage, Tone.Live) } },
-        onNever = actions.neverSaveLogin,
-        onDismiss = actions.dismissLogin,
-        saveFailed = offer.saveFailed,
-    )
+    SheetFor(offer) {
+        val loginMessage = stringResource(if (it.isUpdate) R.string.browser_feedback_login_updated else R.string.browser_feedback_login_saved)
+        SaveLoginSheet(
+            host = SiteOrigin.host(it.origin),
+            username = it.username,
+            isUpdate = it.isUpdate,
+            onSave = { user -> actions.saveLogin(user) { feedback.show(loginMessage, Tone.Live) } },
+            onNever = actions.neverSaveLogin,
+            onDismiss = actions.dismissLogin,
+            saveFailed = it.saveFailed,
+        )
+    }
 }
 
 /** Hand back to Locus, with an optional note for it. */
@@ -68,13 +70,10 @@ internal fun HandBackSheet(note: String, onNoteChange: (String) -> Unit, onConfi
  */
 @Composable
 internal fun ApprovalDetails(ui: BrowserUi, sheets: BrowserSheetState) {
-    val callId = sheets.detailsFor ?: return
+    val callId = sheets.detailsFor
     val request = ui.approvals.firstOrNull { it.key == callId }
-    if (request == null) {
-        LaunchedEffect(callId) { sheets.detailsFor = null }
-    } else {
-        ApprovalDetailsSheet(request, onDismiss = { sheets.detailsFor = null })
-    }
+    if (callId != null && request == null) LaunchedEffect(callId) { sheets.detailsFor = null }
+    SheetFor(request) { ApprovalDetailsSheet(it, onDismiss = { sheets.detailsFor = null }) }
 }
 
 /** The page's tabs: switch to one or close it. */

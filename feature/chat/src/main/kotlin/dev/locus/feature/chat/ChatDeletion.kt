@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusFeedback
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.ui.rememberUnlock
 import kotlinx.coroutines.CoroutineScope
@@ -73,7 +74,7 @@ internal fun rememberChatDeletion(actions: HomeActions, onStart: () -> Unit): Ch
             onCancel = { unlocking = null },
         )
     }
-    confirm?.let { request ->
+    SheetFor(confirm) { request ->
         DeleteChatsSheet(
             request.plan,
             onConfirm = {

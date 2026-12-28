@@ -1,6 +1,8 @@
 package dev.locus.feature.workspace.linux
 
 import androidx.compose.ui.platform.LocalResources
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetPages
 import dev.locus.core.designsystem.SideOrBelow
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
@@ -90,7 +92,7 @@ fun LinuxCard(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     // The install notice before anything is downloaded (docs/design/linux-setup.md, "Consent").
     val consent by viewModel.consent.asking.collectAsStateWithLifecycle()
-    consent?.let { dev.locus.core.designsystem.LinuxConsentSheet(it.summary.asString(), onAccept = viewModel.consent::accept, onDismiss = viewModel.consent::dismiss) }
+    SheetFor(consent) { dev.locus.core.designsystem.LinuxConsentSheet(it.summary.asString(), onAccept = viewModel.consent::accept, onDismiss = viewModel.consent::dismiss) }
     // On a metered connection, before an update, reinstall or Finish downloads packages again.
     MeteredQuestion(viewModel.metered)
     val feedback = Locus.feedback
@@ -245,45 +247,47 @@ private fun Installed(
             TextButton(onClick = { confirm = MANAGE }, modifier = Modifier.heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.workspace_linux_manage)) }
         }
     }
-    state.updateSheet?.let { sheet ->
+    SheetFor(state.updateSheet) { sheet ->
         UpdateSheetView(sheet, to = panel.updateTo ?: panel.version, onConfirm = viewModel::reinstall, onDismiss = viewModel.updates::close)
     }
-    when (confirm) {
-        MANAGE -> LocusSheet(title = stringResource(R.string.workspace_linux_manage_title), subtitle = stringResource(R.string.workspace_linux_alpine_version, panel.version), onDismiss = { confirm = null }) {
-            CardGroup {
-                ListRow(
-                    title = stringResource(R.string.workspace_linux_repair),
-                    subtitle = stringResource(R.string.workspace_linux_repair_summary),
-                    subtitleMaxLines = 3,
-                    onClick = { confirm = null; viewModel.repair() },
-                    leading = { IconTile(LocusIcons.Tool) },
-                )
-                GroupDivider(inset = Insets.iconRow)
-                ListRow(
-                    title = stringResource(R.string.workspace_linux_reinstall),
-                    subtitle = stringResource(R.string.workspace_linux_reinstall_summary),
-                    subtitleMaxLines = 3,
-                    onClick = { confirm = null; viewModel.updates.ask(update = panel.updateTo != null) },
-                    leading = { IconTile(LocusIcons.Regenerate) },
-                )
-                GroupDivider(inset = Insets.iconRow)
-                ListRow(
-                    title = stringResource(R.string.workspace_linux_remove),
-                    subtitle = stringResource(R.string.workspace_linux_remove_summary),
-                    subtitleMaxLines = 3,
-                    onClick = { confirm = CONFIRM_REMOVE },
-                    leading = { IconTile(LocusIcons.Trash, tint = Tone.Critical.onContainer()) },
-                )
+    SheetPages(confirm) { open ->
+        when (open) {
+            MANAGE -> LocusSheet(title = stringResource(R.string.workspace_linux_manage_title), subtitle = stringResource(R.string.workspace_linux_alpine_version, panel.version), onDismiss = { confirm = null }) {
+                CardGroup {
+                    ListRow(
+                        title = stringResource(R.string.workspace_linux_repair),
+                        subtitle = stringResource(R.string.workspace_linux_repair_summary),
+                        subtitleMaxLines = 3,
+                        onClick = { confirm = null; viewModel.repair() },
+                        leading = { IconTile(LocusIcons.Tool) },
+                    )
+                    GroupDivider(inset = Insets.iconRow)
+                    ListRow(
+                        title = stringResource(R.string.workspace_linux_reinstall),
+                        subtitle = stringResource(R.string.workspace_linux_reinstall_summary),
+                        subtitleMaxLines = 3,
+                        onClick = { confirm = null; viewModel.updates.ask(update = panel.updateTo != null) },
+                        leading = { IconTile(LocusIcons.Regenerate) },
+                    )
+                    GroupDivider(inset = Insets.iconRow)
+                    ListRow(
+                        title = stringResource(R.string.workspace_linux_remove),
+                        subtitle = stringResource(R.string.workspace_linux_remove_summary),
+                        subtitleMaxLines = 3,
+                        onClick = { confirm = CONFIRM_REMOVE },
+                        leading = { IconTile(LocusIcons.Trash, tint = Tone.Critical.onContainer()) },
+                    )
+                }
             }
+            CONFIRM_REMOVE -> ConfirmSheet(
+                title = stringResource(R.string.workspace_linux_remove_title),
+                message = stringResource(R.string.workspace_linux_remove_message),
+                confirmLabel = stringResource(R.string.workspace_linux_remove),
+                tone = Tone.Critical,
+                onConfirm = { confirm = null; viewModel.remove() },
+                onDismiss = { confirm = null },
+            )
         }
-        CONFIRM_REMOVE -> ConfirmSheet(
-            title = stringResource(R.string.workspace_linux_remove_title),
-            message = stringResource(R.string.workspace_linux_remove_message),
-            confirmLabel = stringResource(R.string.workspace_linux_remove),
-            tone = Tone.Critical,
-            onConfirm = { confirm = null; viewModel.remove() },
-            onDismiss = { confirm = null },
-        )
     }
 }
 

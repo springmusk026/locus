@@ -1,5 +1,6 @@
 package dev.locus.core.ui
 
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.model.withAsciiDigits
 import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.foundation.layout.Arrangement
@@ -209,7 +210,7 @@ fun TelegramSheet(integration: Integration, hasKey: Boolean, actions: TelegramAc
         if (hasKey && remoteFlow != null) TelegramRemoteSection(remoteFlow, chatId, actions)
     }
 
-    if (confirmRemove) {
+    SheetWhen(confirmRemove) {
         ConfirmSheet(
             title = stringResource(R.string.ui_telegram_remove_title),
             message = stringResource(R.string.ui_telegram_remove_message),

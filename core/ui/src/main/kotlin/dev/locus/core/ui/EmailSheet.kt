@@ -1,5 +1,6 @@
 package dev.locus.core.ui
 
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.model.withAsciiDigits
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -230,7 +231,7 @@ fun EmailSheet(
         SupportingText(stringResource(R.string.ui_email_stored_note))
     }
 
-    if (confirmRemove) {
+    SheetWhen(confirmRemove) {
         ConfirmSheet(
             title = stringResource(R.string.ui_email_remove_title),
             message = stringResource(R.string.ui_email_remove_message),

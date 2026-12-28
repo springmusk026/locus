@@ -36,6 +36,8 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusTheme
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.SheetPages
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
@@ -152,7 +154,7 @@ internal fun DownloadRows(d: ActiveDownload, onPause: () -> Unit, onResume: () -
             }
         }
     }
-    if (confirmCancel) {
+    SheetWhen(confirmCancel) {
         ConfirmSheet(
             title = stringResource(R.string.settings_ondevice_cancel_title),
             message = stringResource(R.string.settings_ondevice_cancel_message, d.name),
@@ -185,53 +187,55 @@ internal fun ProblemBanner(problem: Problem, title: String? = null, onRetry: (()
  */
 @Composable
 internal fun OfferSheet(check: OfferCheck, onDownload: () -> Unit, onDismiss: () -> Unit) {
-    when (check) {
-        OfferCheck.Idle -> Unit
-        is OfferCheck.Checking -> LocusSheet(title = stringResource(R.string.settings_ondevice_offer_checking), subtitle = check.label, onDismiss = onDismiss) {
-            ListRow(
-                title = stringResource(R.string.settings_ondevice_offer_reading),
-                subtitle = stringResource(R.string.settings_ondevice_offer_reading_subtitle),
-                subtitleMaxLines = 3,
-                trailing = { InlineSpinner(contentDescription = stringResource(R.string.settings_ondevice_offer_spinner)) },
-            )
-        }
-        is OfferCheck.Failed -> LocusSheet(title = stringResource(R.string.settings_ondevice_offer_failed), subtitle = check.label, onDismiss = onDismiss) {
-            ProblemBanner(check.problem, onRetry = null)
-        }
-        is OfferCheck.Ready -> {
-            val o = check.offer
-            val blocked = o.problem != null || check.fit == Fit.TooLarge
-            LocusSheet(
-                title = o.name,
-                subtitle = o.source,
-                onDismiss = onDismiss,
-                action = if (blocked) null else stringResource(if (o.verified) R.string.settings_ondevice_download else R.string.settings_ondevice_download_anyway),
-                actionTone = if (o.verified) Tone.Brand else Tone.Critical,
-                onAction = if (blocked) null else onDownload,
-            ) {
-                if (!o.verified) {
-                    Banner(
-                        title = stringResource(R.string.settings_ondevice_unverified),
-                        text = stringResource(R.string.settings_ondevice_offer_unverified_text),
-                        tone = Tone.Caution,
-                        actionsBelow = true,
-                    )
-                }
-                o.problem?.let { Banner(text = it, tone = Tone.Critical, title = stringResource(R.string.settings_ondevice_offer_cant_run)) }
-                check.warning?.let { Banner(text = it, tone = if (check.fit == Fit.TooLarge) Tone.Critical else Tone.Caution, title = stringResource(check.fit.labelRes)) }
-                backgroundNote(check.fit, check.background)?.let { BackgroundMemoryBanner(it, titled = check.warning == null) }
-                // The fit is the banner's when it's a warning; the chips don't repeat it.
-                ModelChips(Engine.LlamaCpp, if (check.warning != null) null else check.fit, o.callsTools)
-                // The facts in a card, so they share the banners' and chips' left edge.
-                CardGroup {
-                    Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)) {
-                        KeyValueRow(stringResource(R.string.settings_ondevice_offer_download), o.sizeBytes?.let { gb(it) } ?: stringResource(R.string.settings_ondevice_offer_size_unknown), dense = true)
-                        o.ramBytes?.let { KeyValueRow(stringResource(R.string.settings_ondevice_offer_memory), stringResource(R.string.settings_ondevice_offer_memory_value, MemoryGate.gb(it / MemoryGate.GIB)), dense = true) }
-                        o.sizeLabel?.let { KeyValueRow(stringResource(R.string.settings_ondevice_offer_parameters), it, dense = true) }
-                        o.quant?.let { KeyValueRow(stringResource(R.string.settings_ondevice_offer_quantisation), it, mono = true, dense = true) }
-                        KeyValueRow(stringResource(R.string.settings_ondevice_offer_licence), dev.locus.core.ondevice.gguf.Licences.name(o.license) ?: stringResource(R.string.settings_ondevice_offer_licence_unknown), dense = true)
-                        KeyValueRow(stringResource(R.string.settings_ondevice_offer_file), o.fileName, mono = true, dense = true)
-                        o.sha256?.let { KeyValueRow(stringResource(R.string.settings_ondevice_offer_sha256), it, mono = true, dense = true) }
+    SheetPages(check.takeIf { it != OfferCheck.Idle }) { check ->
+        when (check) {
+            OfferCheck.Idle -> Unit
+            is OfferCheck.Checking -> LocusSheet(title = stringResource(R.string.settings_ondevice_offer_checking), subtitle = check.label, onDismiss = onDismiss) {
+                ListRow(
+                    title = stringResource(R.string.settings_ondevice_offer_reading),
+                    subtitle = stringResource(R.string.settings_ondevice_offer_reading_subtitle),
+                    subtitleMaxLines = 3,
+                    trailing = { InlineSpinner(contentDescription = stringResource(R.string.settings_ondevice_offer_spinner)) },
+                )
+            }
+            is OfferCheck.Failed -> LocusSheet(title = stringResource(R.string.settings_ondevice_offer_failed), subtitle = check.label, onDismiss = onDismiss) {
+                ProblemBanner(check.problem, onRetry = null)
+            }
+            is OfferCheck.Ready -> {
+                val o = check.offer
+                val blocked = o.problem != null || check.fit == Fit.TooLarge
+                LocusSheet(
+                    title = o.name,
+                    subtitle = o.source,
+                    onDismiss = onDismiss,
+                    action = if (blocked) null else stringResource(if (o.verified) R.string.settings_ondevice_download else R.string.settings_ondevice_download_anyway),
+                    actionTone = if (o.verified) Tone.Brand else Tone.Critical,
+                    onAction = if (blocked) null else onDownload,
+                ) {
+                    if (!o.verified) {
+                        Banner(
+                            title = stringResource(R.string.settings_ondevice_unverified),
+                            text = stringResource(R.string.settings_ondevice_offer_unverified_text),
+                            tone = Tone.Caution,
+                            actionsBelow = true,
+                        )
+                    }
+                    o.problem?.let { Banner(text = it, tone = Tone.Critical, title = stringResource(R.string.settings_ondevice_offer_cant_run)) }
+                    check.warning?.let { Banner(text = it, tone = if (check.fit == Fit.TooLarge) Tone.Critical else Tone.Caution, title = stringResource(check.fit.labelRes)) }
+                    backgroundNote(check.fit, check.background)?.let { BackgroundMemoryBanner(it, titled = check.warning == null) }
+                    // The fit is the banner's when it's a warning; the chips don't repeat it.
+                    ModelChips(Engine.LlamaCpp, if (check.warning != null) null else check.fit, o.callsTools)
+                    // The facts in a card, so they share the banners' and chips' left edge.
+                    CardGroup {
+                        Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)) {
+                            KeyValueRow(stringResource(R.string.settings_ondevice_offer_download), o.sizeBytes?.let { gb(it) } ?: stringResource(R.string.settings_ondevice_offer_size_unknown), dense = true)
+                            o.ramBytes?.let { KeyValueRow(stringResource(R.string.settings_ondevice_offer_memory), stringResource(R.string.settings_ondevice_offer_memory_value, MemoryGate.gb(it / MemoryGate.GIB)), dense = true) }
+                            o.sizeLabel?.let { KeyValueRow(stringResource(R.string.settings_ondevice_offer_parameters), it, dense = true) }
+                            o.quant?.let { KeyValueRow(stringResource(R.string.settings_ondevice_offer_quantisation), it, mono = true, dense = true) }
+                            KeyValueRow(stringResource(R.string.settings_ondevice_offer_licence), dev.locus.core.ondevice.gguf.Licences.name(o.license) ?: stringResource(R.string.settings_ondevice_offer_licence_unknown), dense = true)
+                            KeyValueRow(stringResource(R.string.settings_ondevice_offer_file), o.fileName, mono = true, dense = true)
+                            o.sha256?.let { KeyValueRow(stringResource(R.string.settings_ondevice_offer_sha256), it, mono = true, dense = true) }
+                        }
                     }
                 }
             }

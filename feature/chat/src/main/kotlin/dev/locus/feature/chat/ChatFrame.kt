@@ -32,13 +32,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -57,6 +58,7 @@ import dev.locus.core.designsystem.LocusFeedbackHost
 import dev.locus.core.designsystem.LocusFeedbackState
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocalDetailPane
+import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.ProvideLocusFeedback
 import dev.locus.core.designsystem.Sizes
@@ -75,20 +77,25 @@ import kotlinx.coroutines.delay
 
 /**
  * A chat's screen: [topBar] over the transcript ([content], given the bars' padding), [dock] at the bottom, and the
- * chat's own message host, so short messages show above the composer rather than over it.
+ * chat's own message host, so short messages show above the composer rather than over it. [title] is what TalkBack
+ * says as the chat opens, empty until it's known; the name a chat gives itself later isn't said again.
  */
 @Composable
 internal fun ChatFrame(
     feedbackState: LocusFeedbackState,
+    title: String,
     topBar: @Composable () -> Unit,
     dock: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    var opensAs by remember { mutableStateOf(title) }
+    if (opensAs.isEmpty()) opensAs = title
     ProvideLocusFeedback(feedbackState) {
-        Scaffold(
+        LocusScreen(
+            title = title,
+            opensAs = opensAs,
             modifier = modifier,
-            containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { LocusFeedbackHost(feedbackState) },
             topBar = topBar,
             bottomBar = dock,

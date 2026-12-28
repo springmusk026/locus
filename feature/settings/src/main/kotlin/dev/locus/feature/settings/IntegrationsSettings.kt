@@ -16,6 +16,8 @@ import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.Spacing
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -154,28 +156,23 @@ internal fun IntegrationsSettings(
         }
     }
 
-    keyFor?.takeIf { it.id == "telegram" }?.let { integration ->
-        TelegramSheet(integration, state.integrations.any { it.first == integration && it.second }, telegram, onDismiss = { keyForId = null })
-    }
-
-    keyFor?.takeIf { it.id == Integrations.email.id }?.let { integration ->
-        EmailSheet(integration, state.integrations.any { it.first == integration && it.second }, email, onDismiss = { keyForId = null })
-    }
-
-    keyFor?.takeIf { ReachMeChannel.of(it.id) != null }?.let { integration ->
-        ReachMeSheet(integration, state.integrations.any { it.first == integration && it.second }, reachMe, onDismiss = { keyForId = null })
-    }
-
-    keyFor?.takeIf { it.id != "telegram" && it.id != Integrations.email.id && ReachMeChannel.of(it.id) == null }?.let { integration ->
-        IntegrationKeySheet(
-            integration,
-            hasKey = state.integrations.any { it.first == integration && it.second },
-            onSave = { key, done -> onSetIntegrationKey(integration, key) { problem -> if (problem == null) keyForId = null else done(problem) } },
-            onDismiss = { keyForId = null },
-            onUseMcp = officialMcp(integration.id)?.let { t -> { keyForId = null; onUseMcpTemplate(t.id) } },
-            mcpFirst = state.mcpFirst[integration.id]?.takeIf { it.both },
-            onSetUseMcp = { use -> onSetUseMcp(integration.id, use) },
-        )
+    SheetFor(keyFor) { integration ->
+        val hasKey = state.integrations.any { it.first == integration && it.second }
+        val close = { keyForId = null }
+        when {
+            integration.id == "telegram" -> TelegramSheet(integration, hasKey, telegram, onDismiss = close)
+            integration.id == Integrations.email.id -> EmailSheet(integration, hasKey, email, onDismiss = close)
+            ReachMeChannel.of(integration.id) != null -> ReachMeSheet(integration, hasKey, reachMe, onDismiss = close)
+            else -> IntegrationKeySheet(
+                integration,
+                hasKey = hasKey,
+                onSave = { key, done -> onSetIntegrationKey(integration, key) { problem -> if (problem == null) keyForId = null else done(problem) } },
+                onDismiss = close,
+                onUseMcp = officialMcp(integration.id)?.let { t -> { keyForId = null; onUseMcpTemplate(t.id) } },
+                mcpFirst = state.mcpFirst[integration.id]?.takeIf { it.both },
+                onSetUseMcp = { use -> onSetUseMcp(integration.id, use) },
+            )
+        }
     }
 }
 
@@ -316,7 +313,7 @@ private fun IntegrationKeySheet(
             if (hasKey) TextButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.settings_integrations_remove_key), color = Locus.colors.critical) }
         }
     }
-    if (confirmRemove) {
+    SheetWhen(confirmRemove) {
         ConfirmSheet(
             title = stringResource(R.string.settings_integrations_remove_title, integration.displayName(res)),
             message = stringResource(R.string.settings_integrations_remove_message, integration.displayName(res)),

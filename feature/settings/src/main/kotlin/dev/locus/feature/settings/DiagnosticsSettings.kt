@@ -42,6 +42,7 @@ import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SectionNote
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
@@ -218,7 +219,7 @@ internal fun DiagnosticsSettings(
             }
         }
     }
-    if (confirmClear) {
+    SheetWhen(confirmClear) {
         ConfirmSheet(
             title = stringResource(R.string.settings_diagnostics_clear_title),
             message = stringResource(R.string.settings_diagnostics_clear_message),

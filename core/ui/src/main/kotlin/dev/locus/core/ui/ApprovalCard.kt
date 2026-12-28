@@ -1,5 +1,6 @@
 package dev.locus.core.ui
 
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.asString
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.animation.AnimatedVisibility
@@ -109,10 +110,10 @@ fun ApprovalCard(
     var reasonSheet by remember(request.key) { mutableStateOf(false) }
     // Allow confirms and Deny rejects (docs/design/design-system.md, "Haptics").
     val haptics = dev.locus.core.designsystem.rememberLocusHaptics()
-    if (reasonSheet && onDenyWithReason != null) {
+    SheetFor(onDenyWithReason?.takeIf { reasonSheet }) { deny ->
         DenyReasonSheet(
             request,
-            onDeny = { reason -> reasonSheet = false; haptics.reject(); onDenyWithReason(request.key, reason) },
+            onDeny = { reason -> reasonSheet = false; haptics.reject(); deny(request.key, reason) },
             onDismiss = { reasonSheet = false },
         )
     }

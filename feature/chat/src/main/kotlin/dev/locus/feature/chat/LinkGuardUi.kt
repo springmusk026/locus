@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.joinSentences
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -83,7 +84,7 @@ internal fun GuardedLinks(content: @Composable () -> Unit) {
         }
     }
     CompositionLocalProvider(LocalUriHandler provides guarded, content = content)
-    confirm?.let { c ->
+    SheetFor(confirm) { c ->
         LinkConfirmSheet(
             c,
             onOpen = { confirm = null; runCatching { system.openUri(c.url) } },

@@ -37,6 +37,7 @@ import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.asString
@@ -61,7 +62,7 @@ internal fun rememberRecoveryActions(viewModel: BackupViewModel, state: Recovery
         savingCopy = null
         viewModel.saveRecoveryCopy(name, uri)
     }
-    state.confirmDelete?.let { copy ->
+    SheetFor(state.confirmDelete) { copy ->
         RecoveryDeleteSheet(copy, onConfirm = viewModel::confirmDeleteRecoveryCopy, onDismiss = viewModel::cancelDeleteRecoveryCopy)
     }
     return remember(viewModel, saveCopy) {

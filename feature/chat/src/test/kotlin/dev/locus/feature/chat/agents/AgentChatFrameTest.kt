@@ -9,7 +9,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import android.content.ComponentName
@@ -124,6 +127,18 @@ class AgentChatFrameTest {
             else -> error("nothing live")
         }
         value = value.copy(transcript = value.transcript.copy(items = items.dropLast(1) + grown))
+    }
+
+    @Test
+    fun `a chat is said by the name it opened with, and a rename isn't said again`() {
+        var title by mutableStateOf("New chat")
+        setContent { LocusTheme { ExternalChatScreen(header.copy(title = title), true, streaming("Done", before = 1), emptyMap(), null, ExternalChatActions()) } }
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "New chat")).assertExists()
+        scenario!!.onActivity { title = "Port the API" }
+        compose.waitForIdle()
+        compose.onNodeWithText("Port the API").assertExists()
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "New chat")).assertExists()
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Port the API")).assertDoesNotExist()
     }
 
     @Test

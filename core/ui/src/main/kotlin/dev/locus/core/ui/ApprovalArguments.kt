@@ -26,6 +26,7 @@ import dev.locus.core.data.device.PhoneIntents
 import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.R as DesignR
@@ -73,7 +74,7 @@ internal fun ApprovalArguments(request: ApprovalRequest, limit: Int = ARGUMENTS_
                 Text(stringResource(R.string.ui_approval_arguments_show_all))
             }
         }
-        if (showAll) ApprovalArgumentsSheet(request.toolName, arguments.full, onDismiss = { showAll = false })
+        SheetWhen(showAll) { ApprovalArgumentsSheet(request.toolName, arguments.full, onDismiss = { showAll = false }) }
     }
 }
 

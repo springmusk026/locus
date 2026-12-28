@@ -1,5 +1,7 @@
 package dev.locus.feature.activity
 
+import dev.locus.core.designsystem.LocusScreen
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.disclosureTurn
 import android.content.Context
 import android.text.format.DateUtils
@@ -23,13 +25,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,7 +63,6 @@ import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
-import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.PredictivePages
 import dev.locus.core.designsystem.ProviderBadge
@@ -118,27 +117,20 @@ fun ActivityRoute(
     val page = ActivityPage.of(live)
     val previous = ActivityPage.Everything.takeIf { backHere && page != it }
     val pages = rememberPredictivePages(page, previous, enabled = backHere) { viewModel.showEverything() }
-    // Everything keeps its place while a chat's view is over it.
-    val everything = rememberLazyListState()
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            LocusTopBar(
-                live.scopeTitle?.asString() ?: stringResource(R.string.activity_screen_title),
-                onBack = if (backHere) viewModel::showEverything else onBack,
-                status = { TopStatus(live) },
-                actions = {
-                    val id = live.conversationId
-                    val exists = live.days.firstOrNull()?.runs?.firstOrNull()?.chat?.exists ?: live.scopeChatKnown
-                    if (id != null && exists) {
-                        IconButton(onClick = { onOpenConversation(id) }) { Icon(LocusIcons.Chats, contentDescription = stringResource(R.string.activity_top_open_chat)) }
-                    }
-                },
-            )
+    LocusScreen(
+        live.scopeTitle?.asString() ?: stringResource(R.string.activity_screen_title),
+        onBack = if (backHere) viewModel::showEverything else onBack,
+        status = { TopStatus(live) },
+        actions = {
+            val id = live.conversationId
+            val exists = live.days.firstOrNull()?.runs?.firstOrNull()?.chat?.exists ?: live.scopeChatKnown
+            if (id != null && exists) {
+                IconButton(onClick = { onOpenConversation(id) }) { Icon(LocusIcons.Chats, contentDescription = stringResource(R.string.activity_top_open_chat)) }
+            }
         },
     ) { padding ->
-        PredictivePages(pages, page, live, depth = { it.depth }, previous = previous) { shownPage, state ->
+        PredictivePages(pages, page, live, depth = { it.depth }, previous = previous) { _, state ->
             if (state == null || state.loading) {
                 LoadingState(Modifier.padding(padding))
                 return@PredictivePages
@@ -154,7 +146,6 @@ fun ActivityRoute(
             }
             LazyColumn(
                 Modifier.fillMaxSize(),
-                state = if (shownPage == ActivityPage.Everything) everything else rememberLazyListState(),
                 contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = padding.calculateTopPadding(), bottom = Spacing.xxl),
             ) {
                 item(key = "filters", contentType = "filters") {
@@ -191,7 +182,7 @@ fun ActivityRoute(
         }
     }
 
-    detail?.let { (entry, run) ->
+    SheetFor(detail) { (entry, run) ->
         DetailSheet(
             entry,
             run.chat,

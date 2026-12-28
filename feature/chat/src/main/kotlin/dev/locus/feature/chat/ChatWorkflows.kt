@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.locus.core.designsystem.SheetPages
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
 import dev.locus.core.agent.workflow.WorkflowInputException
@@ -126,32 +127,36 @@ class ChatWorkflowsViewModel @Inject constructor(private val repository: Workflo
     }
 }
 
+/** The editor drafts first, then shows what it drafted: two sheets, so two pages. */
+private fun workflowPage(sheet: ChatWorkflowSheet): Any = if (sheet is ChatWorkflowSheet.Editor) sheet.state.javaClass.name else sheet.javaClass.name
+
 /** The chat's workflow sheets, and the actions that open them. */
 @Composable
 internal fun rememberChatWorkflows(conversationId: String, project: Project?, viewModel: ChatWorkflowsViewModel): WorkflowActions {
     val sheet by viewModel.sheet.collectAsStateWithLifecycle()
     val all by viewModel.all.collectAsStateWithLifecycle()
-    when (val s = sheet) {
-        is ChatWorkflowSheet.Editor -> WorkflowEditorSheet(
-            state = (s.state as? WorkflowDraftState.Ready)?.takeIf { s.error != null }?.copy(error = s.error?.asString()) ?: s.state,
-            projectName = project?.name,
-            onSave = { w, inProject, replacing -> viewModel.save(w, if (inProject) project?.id else null, replacing) },
-            onDismiss = viewModel::dismiss,
-        )
-        ChatWorkflowSheet.Picker -> WorkflowPickerSheet(
-            workflows = all.filter { it.projectId == null || it.projectId == project?.id }.inDisplayOrder().sortedBy { if (it.projectId == null) 1 else 0 },
-            projectName = project?.name,
-            onPick = { viewModel.choose(conversationId, it) },
-            onDismiss = viewModel::dismiss,
-        )
-        is ChatWorkflowSheet.Run -> RunWorkflowSheet(
-            saved = s.saved,
-            error = s.error?.asString(),
-            lacksTools = s.lacksTools,
-            onRun = { values, budget -> viewModel.run(conversationId, s.saved, values, budget) },
-            onDismiss = viewModel::dismiss,
-        )
-        null -> Unit
+    SheetPages(sheet, page = ::workflowPage) { s ->
+        when (s) {
+            is ChatWorkflowSheet.Editor -> WorkflowEditorSheet(
+                state = (s.state as? WorkflowDraftState.Ready)?.takeIf { s.error != null }?.copy(error = s.error?.asString()) ?: s.state,
+                projectName = project?.name,
+                onSave = { w, inProject, replacing -> viewModel.save(w, if (inProject) project?.id else null, replacing) },
+                onDismiss = viewModel::dismiss,
+            )
+            ChatWorkflowSheet.Picker -> WorkflowPickerSheet(
+                workflows = all.filter { it.projectId == null || it.projectId == project?.id }.inDisplayOrder().sortedBy { if (it.projectId == null) 1 else 0 },
+                projectName = project?.name,
+                onPick = { viewModel.choose(conversationId, it) },
+                onDismiss = viewModel::dismiss,
+            )
+            is ChatWorkflowSheet.Run -> RunWorkflowSheet(
+                saved = s.saved,
+                error = s.error?.asString(),
+                lacksTools = s.lacksTools,
+                onRun = { values, budget -> viewModel.run(conversationId, s.saved, values, budget) },
+                onDismiss = viewModel::dismiss,
+            )
+        }
     }
     return remember(viewModel, conversationId, project?.id) {
         WorkflowActions(

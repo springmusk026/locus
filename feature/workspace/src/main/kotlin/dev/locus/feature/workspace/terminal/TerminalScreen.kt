@@ -23,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.asString
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -59,7 +59,6 @@ import dev.locus.core.designsystem.EmptyState
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.rememberFixWithAgent
-import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.CompactIconButton
 import dev.locus.core.designsystem.LocusFeedbackHost
 import dev.locus.core.designsystem.LocusType
@@ -149,61 +148,56 @@ fun TerminalRoute(
     }
 
     ProvideLocusFeedback(feedback) {
-    Scaffold(
-        snackbarHost = { LocusFeedbackHost(feedback) },
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            LocusTopBar(
-                stringResource(R.string.workspace_terminal_title),
-                onBack = onBack,
-                status = {
-                    val where = when {
-                        selectedTab == null -> stringResource(R.string.workspace_terminal_status_none)
-                        selectedTab.running -> stringResource(R.string.workspace_terminal_status_running, tabLabel(selectedTab))
-                        else -> stringResource(R.string.workspace_terminal_status_exited, tabLabel(selectedTab), selectedTab.exitStatus.toString())
-                    }
-                    SupportingText(where, style = LocusType.mono, maxLines = 1)
-                },
-                actions = {
-                    if (linux == LinuxStatus.Ready) {
-                        IconButton(onClick = viewModel::open, enabled = tabs.size < TabRegistry.MAX_TABS) { Icon(LocusIcons.Add, contentDescription = stringResource(R.string.workspace_terminal_new)) }
-                    }
-                    Box {
-                        IconButton(onClick = { menuOpen = true }) { Icon(LocusIcons.More, contentDescription = stringResource(R.string.workspace_terminal_actions)) }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.workspace_terminal_ask_selection)) },
-                                leadingIcon = { Icon(LocusIcons.Sparkle, contentDescription = null) },
-                                enabled = client.selecting,
-                                onClick = { menuOpen = false; ask(client.view?.selectedText); client.view?.stopTextSelectionMode() },
-                            )
-                            if (fix != null) {
-                                DropdownMenuItem(
-                                    text = { Text(fix.label) },
-                                    leadingIcon = { Icon(LocusIcons.Tool, contentDescription = null) },
-                                    enabled = client.selecting,
-                                    onClick = { menuOpen = false; fixSelection(client.view?.selectedText); client.view?.stopTextSelectionMode() },
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.workspace_terminal_paste)) },
-                                enabled = selectedTab?.running == true,
-                                onClick = { menuOpen = false; selected?.let { viewModel.sessions.session(it) }?.onPasteTextFromClipboard() },
-                            )
-                            DropdownMenuItem(text = { Text(stringResource(R.string.workspace_terminal_bigger_text)) }, enabled = fontSp < dev.locus.core.terminal.TerminalSessions.MAX_FONT_SP, onClick = { viewModel.setFontSize(fontSp + 1) })
-                            DropdownMenuItem(text = { Text(stringResource(R.string.workspace_terminal_smaller_text)) }, enabled = fontSp > dev.locus.core.terminal.TerminalSessions.MIN_FONT_SP, onClick = { viewModel.setFontSize(fontSp - 1) })
-                            if (selectedTab != null) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(if (selectedTab.running) R.string.workspace_terminal_close else R.string.workspace_terminal_close_tab), color = Locus.colors.critical) },
-                                    leadingIcon = { Icon(LocusIcons.Close, contentDescription = null, tint = Locus.colors.critical) },
-                                    onClick = { menuOpen = false; close(selectedTab.id) },
-                                )
-                            }
-                        }
-                    }
-                },
-            )
+    LocusScreen(
+        stringResource(R.string.workspace_terminal_title),
+        onBack = onBack,
+        status = {
+            val where = when {
+                selectedTab == null -> stringResource(R.string.workspace_terminal_status_none)
+                selectedTab.running -> stringResource(R.string.workspace_terminal_status_running, tabLabel(selectedTab))
+                else -> stringResource(R.string.workspace_terminal_status_exited, tabLabel(selectedTab), selectedTab.exitStatus.toString())
+            }
+            SupportingText(where, style = LocusType.mono, maxLines = 1)
         },
+        actions = {
+            if (linux == LinuxStatus.Ready) {
+                IconButton(onClick = viewModel::open, enabled = tabs.size < TabRegistry.MAX_TABS) { Icon(LocusIcons.Add, contentDescription = stringResource(R.string.workspace_terminal_new)) }
+            }
+            Box {
+                IconButton(onClick = { menuOpen = true }) { Icon(LocusIcons.More, contentDescription = stringResource(R.string.workspace_terminal_actions)) }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.workspace_terminal_ask_selection)) },
+                        leadingIcon = { Icon(LocusIcons.Sparkle, contentDescription = null) },
+                        enabled = client.selecting,
+                        onClick = { menuOpen = false; ask(client.view?.selectedText); client.view?.stopTextSelectionMode() },
+                    )
+                    if (fix != null) {
+                        DropdownMenuItem(
+                            text = { Text(fix.label) },
+                            leadingIcon = { Icon(LocusIcons.Tool, contentDescription = null) },
+                            enabled = client.selecting,
+                            onClick = { menuOpen = false; fixSelection(client.view?.selectedText); client.view?.stopTextSelectionMode() },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.workspace_terminal_paste)) },
+                        enabled = selectedTab?.running == true,
+                        onClick = { menuOpen = false; selected?.let { viewModel.sessions.session(it) }?.onPasteTextFromClipboard() },
+                    )
+                    DropdownMenuItem(text = { Text(stringResource(R.string.workspace_terminal_bigger_text)) }, enabled = fontSp < dev.locus.core.terminal.TerminalSessions.MAX_FONT_SP, onClick = { viewModel.setFontSize(fontSp + 1) })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.workspace_terminal_smaller_text)) }, enabled = fontSp > dev.locus.core.terminal.TerminalSessions.MIN_FONT_SP, onClick = { viewModel.setFontSize(fontSp - 1) })
+                    if (selectedTab != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(if (selectedTab.running) R.string.workspace_terminal_close else R.string.workspace_terminal_close_tab), color = Locus.colors.critical) },
+                            leadingIcon = { Icon(LocusIcons.Close, contentDescription = null, tint = Locus.colors.critical) },
+                            onClick = { menuOpen = false; close(selectedTab.id) },
+                        )
+                    }
+                }
+            }
+        },
+        snackbarHost = { LocusFeedbackHost(feedback) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).imePadding().navigationBarsPadding()) {
             when {

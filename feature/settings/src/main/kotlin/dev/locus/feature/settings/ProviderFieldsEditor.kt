@@ -28,6 +28,7 @@ import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SecretContent
 import dev.locus.core.designsystem.SectionLabel
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.StatusPill
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
@@ -126,7 +127,7 @@ internal fun ProviderFieldsSheet(
         SupportingText(stringResource(R.string.settings_fields_cost_note))
     }
 
-    if (adding) {
+    SheetWhen(adding) {
         AddFieldsSheet(
             format = format,
             existing = draft.fields.map { it.name },

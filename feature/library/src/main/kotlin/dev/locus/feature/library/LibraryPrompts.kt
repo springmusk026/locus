@@ -14,6 +14,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.ui.promptPreview
 import dev.locus.core.agent.prompt.PromptTemplate
 import dev.locus.core.data.repository.PromptRepository
@@ -134,27 +135,28 @@ internal fun PromptsCard(viewModel: LibraryPromptsViewModel, sheetsOnly: Boolean
     val all by viewModel.all.collectAsStateWithLifecycle()
     val sheet by viewModel.sheet.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
-    when (val s = sheet) {
-        is LibraryPromptSheet.Edit -> PromptEditorSheet(
-            prompt = s.prompt,
-            error = s.error?.asString(),
-            onSave = viewModel::save,
-            onDismiss = { viewModel.open(null) },
-        )
-        is LibraryPromptSheet.Remove -> ConfirmRemove(
-            title = stringResource(R.string.library_prompts_remove_title, s.prompt.name),
-            body = stringResource(R.string.library_prompts_remove_body),
-            action = stringResource(R.string.library_action_remove),
-            onDismiss = { viewModel.open(null) },
-            onConfirm = { viewModel.remove(s.prompt) },
-        )
-        is LibraryPromptSheet.Starters -> StarterPromptsSheet(
-            saved = all,
-            onAdd = viewModel::addStarters,
-            onDismiss = { viewModel.open(null) },
-            error = s.error?.asString(),
-        )
-        null -> Unit
+    SheetFor(sheet) { s ->
+        when (s) {
+            is LibraryPromptSheet.Edit -> PromptEditorSheet(
+                prompt = s.prompt,
+                error = s.error?.asString(),
+                onSave = viewModel::save,
+                onDismiss = { viewModel.open(null) },
+            )
+            is LibraryPromptSheet.Remove -> ConfirmRemove(
+                title = stringResource(R.string.library_prompts_remove_title, s.prompt.name),
+                body = stringResource(R.string.library_prompts_remove_body),
+                action = stringResource(R.string.library_action_remove),
+                onDismiss = { viewModel.open(null) },
+                onConfirm = { viewModel.remove(s.prompt) },
+            )
+            is LibraryPromptSheet.Starters -> StarterPromptsSheet(
+                saved = all,
+                onAdd = viewModel::addStarters,
+                onDismiss = { viewModel.open(null) },
+                error = s.error?.asString(),
+            )
+        }
     }
     if (sheetsOnly) return
     Column {

@@ -1,5 +1,7 @@
 package dev.locus.feature.chat.agents
 
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetPages
 import dev.locus.core.designsystem.shownChatTitle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -171,12 +173,13 @@ internal fun AgentsScreen(
         agentItems(state, state.whereIn(projectId), now, onOpen = { sheetKey = "details:$it" }, onAdd = { sheetKey = "custom:" })
         chatItems(state.chats, actions.onOpenChat)
     }
-    sheetKey?.let(::sheetOf)?.let { sheet -> AgentsSheetHost(sheet, state, projectId, actions, signIn, sessions, now) { sheetKey = it } }
-    machineInstall?.let { MachineInstall(it, state, state.whereIn(projectId), actions) { key -> sheetKey = key } }
-    if (install != null) {
-        val spec = state.agents.firstOrNull { it.spec.id == install.agentId }?.spec
+    SheetPages(sheetKey?.let(::sheetOf)?.let { OpenAgentsSheet.of(it, state, projectId) }, page = OpenAgentsSheet::page) { open ->
+        AgentsSheetHost(open.sheet, open.row, state, projectId, actions, signIn, sessions, now) { sheetKey = it }
+    }
+    SheetFor(machineInstall) { MachineInstall(it, state, state.whereIn(projectId), actions) { key -> sheetKey = key } }
+    SheetFor(install?.let { i -> state.agents.firstOrNull { it.spec.id == i.agentId }?.let { i to it.spec } }) { (running, spec) ->
         // After an install, Sign in goes straight to the sign-in sheet.
-        if (spec != null) InstallSheet(spec, install, actions, onSignInAgent = { sheetKey = "signin:${spec.id}" }, onStartChat = { sheetKey = "start:${spec.id}" })
+        InstallSheet(spec, running, actions, onSignInAgent = { sheetKey = "signin:${spec.id}" }, onStartChat = { sheetKey = "start:${spec.id}" })
     }
 }
 
@@ -233,10 +236,30 @@ private fun LazyListScope.chatItems(chats: List<AgentChatRow>, onOpenChat: (Stri
     }
 }
 
+/** An open [sheet] with its agent's [row], which it keeps while it slides away after the agent was removed. */
+private data class OpenAgentsSheet(val sheet: AgentsSheet, val row: AgentRow?) {
+    /** What's one page for [SheetPages]: a machine's own sheet and signing in there are two. */
+    val page: String get() = sheet.javaClass.name + if ((sheet as? AgentsSheet.Machine)?.signIn == true) ":signin" else ""
+
+    companion object {
+        /** A sheet as it can be shown now; null when its agent or its machine was removed meanwhile. */
+        fun of(sheet: AgentsSheet, state: AgentsUiState, projectId: String?): OpenAgentsSheet? {
+            val row = sheet.agentId?.let { id -> state.agents.firstOrNull { it.spec.id == id } }
+            val shows = when (sheet) {
+                is AgentsSheet.Custom -> true
+                is AgentsSheet.Machine -> row != null && state.whereIn(projectId).machine(sheet.hostId) != null
+                else -> row != null
+            }
+            return if (shows) OpenAgentsSheet(sheet, row) else null
+        }
+    }
+}
+
 /** The open sheet; [go] opens another by its key, or none with null. */
 @Composable
 private fun AgentsSheetHost(
     sheet: AgentsSheet,
+    row: AgentRow?,
     state: AgentsUiState,
     projectId: String?,
     actions: AgentsActions,
@@ -246,7 +269,6 @@ private fun AgentsSheetHost(
     go: (String?) -> Unit,
 ) {
     val close = { go(null) }
-    val row = sheet.agentId?.let { id -> state.agents.firstOrNull { it.spec.id == id } }
     if (sheet is AgentsSheet.Custom) {
         CustomAgentSheet(existing = row?.spec, onDismiss = close) { name, command ->
             close()
@@ -254,7 +276,6 @@ private fun AgentsSheetHost(
         }
         return
     }
-    // The agent is gone (a custom one removed meanwhile): no sheet.
     if (row == null) return
     when (sheet) {
         is AgentsSheet.Details -> DetailsSheet(row, state, projectId, actions, now, go)

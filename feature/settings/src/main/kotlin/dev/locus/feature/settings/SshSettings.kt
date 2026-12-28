@@ -1,5 +1,7 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedTextField
@@ -107,7 +109,7 @@ internal fun SshSettings(
         item { SettingsLink(SettingsDestination.Permissions, Modifier.padding(start = Spacing.md)) }
     }
 
-    editingSsh?.let { host ->
+    SheetFor(editingSsh) { host ->
         SshHostEditor(
             initial = host,
             isNew = state.sshHosts.none { it.id == host.id },
@@ -211,7 +213,7 @@ private fun SshHostEditor(
         if (!isNew) CriticalOutlinedButton(stringResource(R.string.settings_ssh_remove), onClick = { confirmRemove = true })
     }
     // Removing deletes the saved key or password and the trusted host key with it, which can't be undone.
-    if (confirmRemove) {
+    SheetWhen(confirmRemove) {
         ConfirmSheet(
             title = stringResource(R.string.settings_ssh_remove_title, initial.alias),
             message = stringResource(R.string.settings_ssh_remove_message),

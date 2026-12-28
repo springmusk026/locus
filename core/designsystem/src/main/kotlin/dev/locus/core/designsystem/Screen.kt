@@ -48,13 +48,20 @@ fun LocusScreen(
     /**
      * A screen whose top bar is a tool rather than a title (the browser's [BrowserToolbar]) passes it
      * here; it replaces [LocusTopBar] and takes the status-bar inset itself. [title] then names the
-     * screen for TalkBack only (its pane title), and [onBack], [subtitle], [status] and [actions] go unused.
+     * screen for TalkBack only, and [onBack], [subtitle], [status] and [actions] go unused.
      */
     topBar: (@Composable () -> Unit)? = null,
+    /**
+     * What TalkBack says when the screen opens, and again each time it changes. Give one that stays the same when
+     * [title] changes while the screen is open without the user having gone anywhere (a chat renaming itself), and an
+     * empty one while there is no name yet.
+     */
+    opensAs: String = title,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
-        modifier = if (topBar != null) modifier.semantics { paneTitle = title } else modifier,
+        // TalkBack says the screen's name as it opens, whether Nav3 or a page motion brought it in.
+        modifier = modifier.semantics { if (opensAs.isNotEmpty()) paneTitle = opensAs },
         containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = topBar ?: { LocusTopBar(title, onBack = onBack, subtitle = subtitle, status = status, actions = actions) },

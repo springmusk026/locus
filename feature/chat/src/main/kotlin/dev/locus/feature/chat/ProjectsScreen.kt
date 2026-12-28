@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.shownChatTitle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +17,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,7 +38,6 @@ import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.LocusIcons
-import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SectionLabel
@@ -59,20 +58,15 @@ fun ProjectsRoute(
     viewModel: ProjectsViewModel = hiltViewModel(),
 ) {
     val rows by viewModel.rows.collectAsStateWithLifecycle()
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            LocusTopBar(
-                stringResource(R.string.chat_projects_title),
-                onBack = onBack,
-                // With none yet, the empty state's own New project button is the one way in.
-                actions = { if (!rows.isNullOrEmpty()) IconButton(onClick = onNewProject) { Icon(LocusIcons.Add, contentDescription = stringResource(R.string.chat_projects_new)) } },
-            )
-        },
+    LocusScreen(
+        stringResource(R.string.chat_projects_title),
+        onBack = onBack,
+        // With none yet, the empty state's own New project button is the one way in.
+        actions = { if (!rows.isNullOrEmpty()) IconButton(onClick = onNewProject) { Icon(LocusIcons.Add, contentDescription = stringResource(R.string.chat_projects_new)) } },
     ) { padding ->
         val list = rows ?: run {
             LoadingState(Modifier.padding(padding))
-            return@Scaffold
+            return@LocusScreen
         }
         if (list.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding)) {
@@ -83,7 +77,7 @@ fun ProjectsRoute(
                     action = { Button(onClick = onNewProject) { Text(stringResource(R.string.chat_projects_new)) } },
                 )
             }
-            return@Scaffold
+            return@LocusScreen
         }
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -134,16 +128,11 @@ fun ProjectRoute(
     // A locked chat this session hasn't unlocked is listed as "Locked chat" (docs/design/app-lock.md).
     val lock = viewModel.lock.collectAsStateWithLifecycle().value ?: dev.locus.core.model.AppLockStatus()
     val row = rows?.firstOrNull { it.project.id == projectId }
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            LocusTopBar(
-                row?.project?.name ?: stringResource(R.string.chat_project_screen_title),
-                onBack = onBack,
-                // The folder is the first row below; nothing to edit for a project that isn't there.
-                actions = { if (row != null) IconButton(onClick = onEdit) { Icon(LocusIcons.Edit, contentDescription = stringResource(R.string.chat_project_screen_edit)) } },
-            )
-        },
+    LocusScreen(
+        row?.project?.name ?: stringResource(R.string.chat_project_screen_title),
+        onBack = onBack,
+        // The folder is the first row below; nothing to edit for a project that isn't there.
+        actions = { if (row != null) IconButton(onClick = onEdit) { Icon(LocusIcons.Edit, contentDescription = stringResource(R.string.chat_project_screen_edit)) } },
     ) { padding ->
         if (rows != null && row == null) {
             Box(Modifier.fillMaxSize().padding(padding)) {
@@ -151,11 +140,11 @@ fun ProjectRoute(
                     OutlinedButton(onClick = onBack) { Text(stringResource(R.string.chat_project_screen_back)) }
                 }
             }
-            return@Scaffold
+            return@LocusScreen
         }
         val project = row?.project ?: run {
             LoadingState(Modifier.padding(padding))
-            return@Scaffold
+            return@LocusScreen
         }
         LazyColumn(
             Modifier.fillMaxSize(),

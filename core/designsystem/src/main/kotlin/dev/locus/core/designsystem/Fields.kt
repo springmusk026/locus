@@ -240,8 +240,8 @@ enum class TextAreaSize(val minHeight: Dp) {
 /**
  * A borderless multi-line editor, for a [LocusCard] that is the field: custom instructions, a helper
  * prompt. [placeholder] shows muted while it's empty. [mono] sets the text in [LocusType.code], for
- * prompts and templates with placeholders. The card around it is the caller's, so a Save or Reset row
- * can sit under the text in the same card.
+ * prompts and templates with placeholders; there Tab types a tab, elsewhere it moves on ([tabMovesFocus]).
+ * The card around it is the caller's, so a Save or Reset row can sit under the text in the same card.
  */
 @Composable
 fun TextArea(
@@ -258,7 +258,7 @@ fun TextArea(
         value = value,
         onValueChange = onValueChange,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().heightIn(min = size.minHeight).padding(Spacing.xs),
+        modifier = modifier.fillMaxWidth().heightIn(min = size.minHeight).padding(Spacing.xs).then(if (mono) Modifier else Modifier.tabMovesFocus()),
         textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         decorationBox = { inner ->
@@ -297,7 +297,7 @@ fun ProseField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().tabMovesFocus(),
         textStyle = textStyle.copy(textDirection = TextDirection.Content),
         label = label?.let { { Text(it) } },
         placeholder = placeholder?.let { { Text(it) } },
@@ -331,7 +331,7 @@ fun ProseField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().tabMovesFocus(),
         textStyle = textStyle.copy(textDirection = TextDirection.Content),
         label = label?.let { { Text(it) } },
         placeholder = placeholder?.let { { Text(it) } },

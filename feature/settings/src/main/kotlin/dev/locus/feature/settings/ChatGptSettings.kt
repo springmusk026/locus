@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.ui.userText
 import dev.locus.core.designsystem.UiText
 import androidx.compose.ui.platform.LocalResources
@@ -158,7 +159,7 @@ internal fun ChatGptAccountSection(providerId: String, signedIn: Boolean, email:
         )
     }
 
-    if (confirmSignOut) {
+    SheetWhen(confirmSignOut) {
         ConfirmSheet(
             title = stringResource(R.string.settings_chatgpt_confirm_title),
             message = stringResource(R.string.settings_chatgpt_confirm_message),
@@ -177,7 +178,7 @@ internal fun ChatGptAccountSection(providerId: String, signedIn: Boolean, email:
         )
     }
 
-    if (welcome) {
+    SheetWhen(welcome) {
         // An information sheet: the words first, then the button that closes it.
         LocusSheet(title = stringResource(R.string.settings_chatgpt_welcome_title), onDismiss = { welcome = false }) {
             SupportingText(stringResource(R.string.settings_chatgpt_welcome_body))

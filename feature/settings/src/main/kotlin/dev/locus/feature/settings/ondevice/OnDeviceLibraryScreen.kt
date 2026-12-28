@@ -1,5 +1,8 @@
 package dev.locus.feature.settings.ondevice
 
+import dev.locus.core.designsystem.LocusScreen
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetPages
 import dev.locus.core.ui.text
 import android.content.res.Configuration
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -10,8 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,7 +44,6 @@ import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusTheme
-import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Spacing
@@ -127,22 +127,17 @@ internal fun OnDeviceLibrary(state: LibraryUiState, nav: OnDeviceNavigation, act
     var sheet by rememberSaveable { mutableStateOf<LibrarySheet?>(null) }
     var confirm by remember { mutableStateOf<DiscoverItem?>(null) }
     val get = { item: DiscoverItem -> if (item.fit == Fit.Tight) confirm = item else actions.get(item) }
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            LocusTopBar(
-                stringResource(R.string.settings_ondevice_library_title),
-                onBack = nav.back,
-                actions = {
-                    IconButton(onClick = nav.search) { Icon(LocusIcons.Search, contentDescription = stringResource(R.string.settings_ondevice_library_search)) }
-                    IconButton(onClick = { sheet = LibrarySheet.Add }) { Icon(LocusIcons.Add, contentDescription = stringResource(R.string.settings_ondevice_library_add)) }
-                },
-            )
+    LocusScreen(
+        stringResource(R.string.settings_ondevice_library_title),
+        onBack = nav.back,
+        actions = {
+            IconButton(onClick = nav.search) { Icon(LocusIcons.Search, contentDescription = stringResource(R.string.settings_ondevice_library_search)) }
+            IconButton(onClick = { sheet = LibrarySheet.Add }) { Icon(LocusIcons.Add, contentDescription = stringResource(R.string.settings_ondevice_library_add)) }
         },
     ) { padding ->
         if (state.loading) {
             LoadingState(Modifier.padding(padding))
-            return@Scaffold
+            return@LocusScreen
         }
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -210,19 +205,20 @@ internal fun OnDeviceLibrary(state: LibraryUiState, nav: OnDeviceNavigation, act
         }
     }
 
-    when (sheet) {
-        LibrarySheet.Add -> AddSheet(
-            onUrl = { sheet = LibrarySheet.Url },
-            onFile = { sheet = null; actions.pickFile() },
-            onSearch = { sheet = null; nav.search() },
-            onDismiss = { sheet = null },
-        )
-        LibrarySheet.Url -> UrlSheet(onCheck = { sheet = null; actions.checkUrl(it) }, onDismiss = { sheet = null })
-        LibrarySheet.LearnMore -> LearnMoreSheet(onDismiss = { sheet = null })
-        null -> Unit
+    SheetPages(sheet) { open ->
+        when (open) {
+            LibrarySheet.Add -> AddSheet(
+                onUrl = { sheet = LibrarySheet.Url },
+                onFile = { sheet = null; actions.pickFile() },
+                onSearch = { sheet = null; nav.search() },
+                onDismiss = { sheet = null },
+            )
+            LibrarySheet.Url -> UrlSheet(onCheck = { sheet = null; actions.checkUrl(it) }, onDismiss = { sheet = null })
+            LibrarySheet.LearnMore -> LearnMoreSheet(onDismiss = { sheet = null })
+        }
     }
     OfferSheet(state.check, onDownload = actions.downloadChecked, onDismiss = actions.dismissCheck)
-    confirm?.let { item ->
+    SheetFor(confirm) { item ->
         ConfirmSheet(
             title = stringResource(R.string.settings_ondevice_library_download_anyway_title, item.name),
             message = listOfNotNull(

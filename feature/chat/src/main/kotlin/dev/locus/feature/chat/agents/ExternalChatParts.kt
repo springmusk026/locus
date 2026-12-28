@@ -27,6 +27,7 @@ import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SuggestionRow
@@ -153,7 +154,19 @@ internal fun DeleteSheet(agentName: String, onDelete: () -> Unit, onDismiss: () 
 /** The agent's option, mode, usage, brief and earlier-sessions sheets; [sheet] names the open one of the first three. */
 @Composable
 internal fun AgentSheets(header: ExternalChatHeader, state: ExternalChatState, actions: ExternalChatActions, sessions: SessionsUi?, sheet: String?, plan: UsagePlan, brief: AgentBrief?, close: () -> Unit) {
-    val option = sheet?.removePrefix(OPTION_SHEET)?.takeIf { sheet.startsWith(OPTION_SHEET) }?.let { id -> state.options.firstOrNull { it.id == id } }
+    SheetFor(sheet) { AgentSheet(it, header, state, actions, plan, brief, close) }
+    SheetFor(sessions) {
+        SessionsSheet(
+            header.spec.name, it,
+            onOpen = actions.sessions.onOpen, onMore = actions.sessions.onMore, onRetry = actions.sessions.onRetry, onDismiss = actions.sessions.onHide,
+            onDelete = actions.sessions.onDelete.takeIf { state.agent?.deleteSession == true },
+        )
+    }
+}
+
+@Composable
+private fun AgentSheet(sheet: String, header: ExternalChatHeader, state: ExternalChatState, actions: ExternalChatActions, plan: UsagePlan, brief: AgentBrief?, close: () -> Unit) {
+    val option = sheet.removePrefix(OPTION_SHEET).takeIf { sheet.startsWith(OPTION_SHEET) }?.let { id -> state.options.firstOrNull { it.id == id } }
     val usage = state.transcript.usage
     val modes = state.modePicker
     when {
@@ -170,13 +183,6 @@ internal fun AgentSheets(header: ExternalChatHeader, state: ExternalChatState, a
         sheet == BRIEF_SHEET -> AgentBriefSheet(header.spec.name, brief, state.briefRefused, actions.brief, onDismiss = close)
         sheet == CONTEXT_SHEET -> NoUsageSheet(header.spec.name, onDismiss = close)
         sheet == MODE_SHEET && modes != null -> ExternalModeSheet(modes, onPick = { close(); actions.onMode(it) }, onDismiss = close)
-    }
-    if (sessions != null) {
-        SessionsSheet(
-            header.spec.name, sessions,
-            onOpen = actions.sessions.onOpen, onMore = actions.sessions.onMore, onRetry = actions.sessions.onRetry, onDismiss = actions.sessions.onHide,
-            onDelete = actions.sessions.onDelete.takeIf { state.agent?.deleteSession == true },
-        )
     }
 }
 

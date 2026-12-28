@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedTextField
@@ -166,7 +167,7 @@ internal fun SavedLoginsSettings(
         }
     }
 
-    editing?.let { login ->
+    SheetFor(editing) { login ->
         LoginEditor(
             initial = login,
             isNew = state.logins.none { it.id == login.id },
@@ -292,9 +293,9 @@ private fun LoginEditor(
             }
         }
     }
-    if (confirmReplace && replaced != null) {
+    SheetFor(replaced?.takeIf { confirmReplace }) { old ->
         ConfirmSheet(
-            title = stringResource(R.string.settings_logins_replace_title, replaced.title),
+            title = stringResource(R.string.settings_logins_replace_title, old.title),
             message = stringResource(R.string.settings_logins_replace_message),
             confirmLabel = stringResource(R.string.settings_logins_replace_confirm),
             tone = Tone.Critical,

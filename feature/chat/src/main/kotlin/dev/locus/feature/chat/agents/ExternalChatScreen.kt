@@ -35,6 +35,7 @@ import dev.locus.core.data.repository.TrackedChange
 import dev.locus.core.designsystem.ErrorState
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.LocusFeedbackState
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.rememberLocusFeedbackState
 import dev.locus.core.model.ChatScopeSpec
@@ -363,7 +364,7 @@ internal fun ExternalChatScreen(
     val scope = rememberCoroutineScope()
     val quoting = dev.locus.feature.chat.rememberComposerQuotes(actions.quotes, quotes, feedbackState, available = shown.quotable)
     ChatFrame(
-        feedbackState,
+        feedbackState, title = header?.title ?: chrome.title,
         topBar = { ExternalTopBar(header, shown, chrome, ui, hasPlan = plan != null, actions, streamingText) },
         dock = {
             if (header != null) {
@@ -424,7 +425,7 @@ private fun FocusEffects(ui: ExternalUi, chrome: ExternalChrome, rows: List<Exte
 /** Deleting asked first; the sign-in, install and output sheets. */
 @Composable
 private fun ScreenSheets(header: ExternalChatHeader?, state: ExternalChatState, install: AgentInstall?, signIn: AgentSignIn?, actions: ExternalChatActions, ui: ExternalUi) {
-    if (ui.confirmDelete) DeleteSheet(header?.spec?.name.orEmpty(), onDelete = { ui.confirmDelete = false; actions.onDelete() }) { ui.confirmDelete = false }
+    SheetWhen(ui.confirmDelete) { DeleteSheet(header?.spec?.name.orEmpty(), onDelete = { ui.confirmDelete = false; actions.onDelete() }) { ui.confirmDelete = false } }
     if (header != null) {
         ChatSheets(
             header, state, install, signIn, actions,

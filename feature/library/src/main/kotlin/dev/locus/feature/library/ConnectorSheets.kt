@@ -7,6 +7,7 @@ import androidx.compose.material3.OutlinedTextField
 import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -25,6 +26,8 @@ import dev.locus.core.data.repository.text
 import dev.locus.core.designsystem.LocalNetworkNote
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.ui.CleartextNote
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.PasswordField
@@ -39,14 +42,14 @@ import dev.locus.core.ui.displayName
 /** Add an MCP server's catalogue and Add a service's picker. */
 @Composable
 internal fun AddPickerSheets(addingMcp: String?, onAddingMcp: (String?) -> Unit, actions: ConnectorActions) {
-    if (addingMcp == McpStep.PICK) {
+    SheetWhen(addingMcp == McpStep.PICK) {
         McpTemplatePicker(
             onPick = { onAddingMcp(McpStep.template(it.id)) },
             onCustom = { onAddingMcp(McpStep.CUSTOM) },
             onDismiss = { onAddingMcp(null) },
         )
     }
-    if (addingMcp == McpStep.SERVICES) {
+    SheetWhen(addingMcp == McpStep.SERVICES) {
         ServicePicker(
             onPickService = { actions.resetServiceSetup(); onAddingMcp(McpStep.service(it.id)) },
             onPickMcp = { actions.resetServiceSetup(); onAddingMcp(McpStep.template(it.id)) },
@@ -62,21 +65,20 @@ internal class ServiceSetupHost(val setup: ServiceSetup, val localNetwork: dev.l
 @Composable
 internal fun ServiceSetupSheets(addingMcp: String?, host: ServiceSetupHost, onAddingMcp: (String?) -> Unit, actions: ConnectorActions) {
     val setup = host.setup
-    McpStep.serviceId(addingMcp)?.let { (id, address) ->
-        dev.locus.core.data.connectors.ConnectorTemplates.byId(id)?.let { template ->
-            ServiceTemplateSheet(
-                template,
-                setup = setup,
-                localNetwork = host.localNetwork,
-                initialAddress = address,
-                onTest = { a, u, k -> actions.testService(template, a, u, k) },
-                onAdd = { a, u, k -> actions.addService(template, a, u, k) },
-                onEdited = { if (setup.result != null || setup.error != null) actions.resetServiceSetup() },
-                onDismiss = { actions.resetServiceSetup(); onAddingMcp(null) },
-            )
-        }
+    val service = McpStep.serviceId(addingMcp)?.let { (id, address) -> dev.locus.core.data.connectors.ConnectorTemplates.byId(id)?.let { it to address } }
+    SheetFor(service) { (template, address) ->
+        ServiceTemplateSheet(
+            template,
+            setup = setup,
+            localNetwork = host.localNetwork,
+            initialAddress = address,
+            onTest = { a, u, k -> actions.testService(template, a, u, k) },
+            onAdd = { a, u, k -> actions.addService(template, a, u, k) },
+            onEdited = { if (setup.result != null || setup.error != null) actions.resetServiceSetup() },
+            onDismiss = { actions.resetServiceSetup(); onAddingMcp(null) },
+        )
     }
-    McpStep.templateId(addingMcp)?.let(McpTemplates::byId)?.takeIf { it.selfHosted != null }?.let { template ->
+    SheetFor(McpStep.templateId(addingMcp)?.let(McpTemplates::byId)?.takeIf { it.selfHosted != null }) { template ->
         HomeAssistantSheet(
             template,
             setup = setup,
@@ -92,10 +94,10 @@ internal fun ServiceSetupSheets(addingMcp: String?, host: ServiceSetupHost, onAd
 /** What always asks for the Home Assistant server being edited; closes itself once the server is gone. */
 @Composable
 internal fun HomeRulesHost(library: Library, ui: ConnectorsTabState, actions: ConnectorActions) {
-    ui.editingRules?.let { id ->
-        library.connectors.firstOrNull { it.connector.id == id }?.connector?.let { c ->
-            HomeRulesSheet(c, onSave = { actions.setHomeAssistantRules(id, it); ui.editingRules = null }, onDismiss = { ui.editingRules = null })
-        } ?: run { ui.editingRules = null }
+    val server = library.connectors.firstOrNull { it.connector.id == ui.editingRules }?.connector
+    if (ui.editingRules != null && server == null) LaunchedEffect(ui.editingRules) { ui.editingRules = null }
+    SheetFor(server) { c ->
+        HomeRulesSheet(c, onSave = { actions.setHomeAssistantRules(c.id, it); ui.editingRules = null }, onDismiss = { ui.editingRules = null })
     }
 }
 
@@ -108,7 +110,7 @@ internal fun McpTemplateHost(
     onAddingMcp: (String?) -> Unit,
     actions: ConnectorActions,
 ) {
-    McpStep.templateId(addingMcp)?.let(McpTemplates::byId)?.takeIf { it.selfHosted == null }?.let { template ->
+    SheetFor(McpStep.templateId(addingMcp)?.let(McpTemplates::byId)?.takeIf { it.selfHosted == null }) { template ->
         McpTemplateSheet(
             template,
             linuxInstalled = library.linuxInstalled,
@@ -301,15 +303,12 @@ internal fun ToolReviewHost(
     ui: ConnectorsTabState,
     actions: ConnectorActions,
 ) {
-    ui.reviewingTools?.let { id ->
-        val pending = toolChanges[id].orEmpty()
+    val reviewed = ui.reviewingTools?.let { id -> toolChanges[id].orEmpty().takeIf { it.isNotEmpty() }?.let { id to it } }
+    // Approved (or the server changed back) while open: nothing left to review.
+    if (ui.reviewingTools != null && reviewed == null) LaunchedEffect(ui.reviewingTools) { ui.reviewingTools = null }
+    SheetFor(reviewed) { (id, pending) ->
         val name = library.connectors.firstOrNull { it.connector.id == id }?.connector?.name ?: id
-        // Approved (or the server changed back) while open: nothing left to review.
-        if (pending.isEmpty()) {
-            ui.reviewingTools = null
-        } else {
-            McpToolChangesSheet(name, pending, onApprove = { actions.approveTools(id); ui.reviewingTools = null }, onDismiss = { ui.reviewingTools = null })
-        }
+        McpToolChangesSheet(name, pending, onApprove = { actions.approveTools(id); ui.reviewingTools = null }, onDismiss = { ui.reviewingTools = null })
     }
 }
 

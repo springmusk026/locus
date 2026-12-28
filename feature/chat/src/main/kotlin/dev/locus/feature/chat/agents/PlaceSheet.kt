@@ -28,6 +28,7 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SectionLabel
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.model.SettingsDestination
 import dev.locus.feature.chat.R
@@ -77,7 +78,7 @@ internal fun PlaceSheet(
         FolderSection(folders, choice, machine, onPick = { choice = it }, onBrowse = { browsing = true })
         if (isCurrent(choice)) Says(stringResource(R.string.continue_on_here)) else PlaceNote(row, machine, folders.firstOrNull { it.choice == choice })
     }
-    if (browsing && machine != null) {
+    SheetFor(machine?.takeIf { browsing }) { machine ->
         MachineFolderSheet(machine, start = choice.folder, onDismiss = { browsing = false }) { path ->
             browsing = false
             choice = PlaceChoice(machine.hostId, projectId, path)

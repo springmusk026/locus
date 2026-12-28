@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.directedBy
 import android.content.res.Resources
 import androidx.compose.foundation.layout.WindowInsets
@@ -80,7 +81,7 @@ private fun QuoteCardList(quotes: ComposerQuotes) {
             QuoteCard(q, number = (i + 1).takeIf { list.size > 1 }, onOpen = { open = q.id }, onRemove = { quotes.actions.remove(q.id) })
         }
     }
-    list.firstOrNull { it.id == open }?.let { q ->
+    SheetFor(list.firstOrNull { it.id == open }) { q ->
         QuoteSheet(
             q,
             onDone = { comment -> quotes.actions.setComment(q.id, comment); open = null },
