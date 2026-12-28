@@ -1813,6 +1813,10 @@
     <string name="settings_appearance_text_larger">Larger</string>
     <string name="settings_appearance_text_preview">Messages in your chats look like this.</string>
     <string name="settings_appearance_text_note">Only the messages in chats change size, on top of your phone\'s font size. The rest of Locus follows the phone.</string>
+    <string name="settings_appearance_start_section">When Locus opens</string>
+    <string name="settings_appearance_start_title">Start in the last chat</string>
+    <string name="settings_appearance_start_subtitle">Opens the chat you had open last instead of Home.</string>
+    <string name="settings_appearance_start_note">A locked, temporary or deleted chat never opens this way. Shares, shortcuts, widgets and notifications still go where they lead.</string>
     <string name="settings_models_test_title">Test connection</string>
     <string name="settings_models_test_caption">Sends one small request with your saved key, so it costs a few tokens. It tests the settings as saved.</string>
     <string name="settings_models_test_run">Test</string>

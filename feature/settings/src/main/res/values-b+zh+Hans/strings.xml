@@ -1730,6 +1730,10 @@
     <string name="settings_appearance_text_larger">更大</string>
     <string name="settings_appearance_text_preview">对话中的消息会是这个样子。</string>
     <string name="settings_appearance_text_note">只有对话中的消息会改变大小，在手机字体大小的基础上调整。Locus 的其他部分跟随手机设置。</string>
+    <string name="settings_appearance_start_section">打开 Locus 时</string>
+    <string name="settings_appearance_start_title">从上次的对话开始</string>
+    <string name="settings_appearance_start_subtitle">打开你上次打开的对话，而不是首页。</string>
+    <string name="settings_appearance_start_note">已锁定、临时或已删除的对话绝不会这样打开。分享、快捷方式、小部件和通知仍会打开各自对应的内容。</string>
     <string name="settings_models_test_title">测试连接</string>
     <string name="settings_models_test_caption">使用你保存的密钥发送一个小请求，会花费少量 token。测试的是已保存的设置。</string>
     <string name="settings_models_test_run">测试</string>

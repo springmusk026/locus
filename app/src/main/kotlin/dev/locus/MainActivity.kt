@@ -98,7 +98,7 @@ class MainActivity : ComponentActivity() {
                         // them go through the lock (docs/design/app-lock.md).
                         AppFeedback {
                             AppLockGate(appLock) {
-                                LocusNavigation(launches.pending, appLock, fixWithAgent, paneKeys)
+                                LocusNavigation(launches, appLock, fixWithAgent, paneKeys)
                                 AgentInstallConsent()
                             }
                         }
@@ -108,14 +108,14 @@ class MainActivity : ComponentActivity() {
         }
         // Only on a fresh start: after recreation (or the process dying) the back stack holds what this intent opened,
         // and [launches] what still waits for setup (#678).
-        if (savedInstanceState == null) intent?.let { launches.pending.offer(LaunchActions.accepted(it)) }
+        if (savedInstanceState == null) intent?.let(launches::launched)
     }
 
     /** Shares and notification taps that arrive while Locus is already open come through here. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent) // getIntent() is the latest intent, which handle() clears once consumed
-        launches.pending.offer(LaunchActions.accepted(intent))
+        launches.reopened(intent)
     }
 
     /**
@@ -291,22 +291,24 @@ private fun WithWaitingBanner(route: NavKey?, onOpen: (String) -> Unit, content:
 }
 
 @Composable
-private fun LocusNavigation(pending: PendingIntents, appLock: AppLock, fixWithAgent: dev.locus.core.data.fix.FixWithAgent, paneKeys: PaneKeys) {
+private fun LocusNavigation(launches: LaunchIntentsViewModel, appLock: AppLock, fixWithAgent: dev.locus.core.data.fix.FixWithAgent, paneKeys: PaneKeys) {
     // Wait for settings, so a first run opens on onboarding without flashing home first.
     val gate: OnboardingGateViewModel = hiltViewModel()
-    val needsOnboarding = gate.needsOnboarding.collectAsStateWithLifecycle().value
-    if (needsOnboarding == null) {
+    val start = startScreensNow(gate.needsOnboarding.collectAsStateWithLifecycle().value, launches.fromIcon)
+    if (start == null) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
         return
     }
-    val saved = rememberNavBackStack(if (needsOnboarding) OnboardingRoute else ConversationsRoute)
+    // Only a new back stack starts there; a saved one (a rotation, the lock, a stopped process) comes back as it was.
+    val saved = rememberNavBackStack(*start.toTypedArray())
     // Before anything shows it: one saved by an older Locus may hold a chat twice.
     val backStack = remember(saved) { saved.apply { keepOneScreenPerChat() } }
     val share: ShareViewModel = hiltViewModel()
     // The tile asks home's ask bar to take focus (docs/design/android-bridge.md).
     var askFocus by rememberSaveable { mutableIntStateOf(0) }
     val scenes = rememberAppScenes(paneKeys) // home and its chat side by side on a tablet (docs/design/adaptive-layout.md)
-    HandleIntents(pending, backStack, share, twoPane = scenes.twoPane, focusAsk = { askFocus++ })
+    RememberOpenChat(backStack)
+    HandleIntents(launches.pending, backStack, share, twoPane = scenes.twoPane, focusAsk = { askFocus++ })
     // "Settings → Models" links anywhere open that page on top of the screen they're on (docs/design/design-system.md).
     val settingsLinks = remember(backStack) {
         SettingsLinks { page -> AppNavigation.openOnce(backStack, AppNavigation.settingsLink(page)) }

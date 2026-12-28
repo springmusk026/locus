@@ -1,5 +1,6 @@
 package dev.locus.core.data.needsyou
 
+import dev.locus.core.data.agent.OpenChatLink
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -65,7 +66,7 @@ class NeedsYouNotifier @Inject constructor(
         context.getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.data_needs_you_channel), NotificationManager.IMPORTANCE_DEFAULT))
         val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-            PendingIntent.getActivity(context, REQUEST_CODE, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            PendingIntent.getActivity(context, REQUEST_CODE, OpenChatLink.markHome(it), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
         val title = context.resources.getQuantityString(R.plurals.data_needs_you_title, notice.count, notice.count)
         val text = text(notice)

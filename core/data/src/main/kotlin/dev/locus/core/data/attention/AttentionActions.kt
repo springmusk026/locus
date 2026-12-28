@@ -128,7 +128,7 @@ internal class AttentionActions(private val context: Context) {
     /** Opens Locus on [chatId]'s chat; one request code per chat, so each notification keeps its own chat. */
     fun open(chatId: String?, kind: String = "open"): PendingIntent? = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
         // Without a chat every notification opens the same thing, so they share request code 0 and one intent.
-        if (chatId != null) OpenChatLink.attach(context, NotificationIntents.forActivity(it, kind, chatId), chatId)
+        if (chatId != null) OpenChatLink.attach(context, NotificationIntents.forActivity(it, kind, chatId), chatId) else OpenChatLink.markHome(it)
         PendingIntent.getActivity(context, chatId?.let { id -> (id + if (kind == "open") "" else "#$kind").hashCode() } ?: 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 

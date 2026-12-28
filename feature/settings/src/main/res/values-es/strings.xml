@@ -1850,6 +1850,10 @@
     <string name="settings_appearance_text_larger">Más grande</string>
     <string name="settings_appearance_text_preview">Así se ven los mensajes de tus chats.</string>
     <string name="settings_appearance_text_note">Solo cambia el tamaño de los mensajes de los chats, además del tamaño de fuente de tu teléfono. El resto de Locus sigue al teléfono.</string>
+    <string name="settings_appearance_start_section">Al abrir Locus</string>
+    <string name="settings_appearance_start_title">Empezar en el último chat</string>
+    <string name="settings_appearance_start_subtitle">Abre el último chat que tenías abierto en lugar de Inicio.</string>
+    <string name="settings_appearance_start_note">Un chat bloqueado, temporal o eliminado nunca se abre así. Lo que compartes, los accesos directos, los widgets y las notificaciones siguen abriendo lo que corresponde.</string>
     <string name="settings_models_test_title">Probar conexión</string>
     <string name="settings_models_test_caption">Envía una solicitud pequeña con tu clave guardada, así que cuesta unos pocos tokens. Prueba los ajustes tal como están guardados.</string>
     <string name="settings_models_test_run">Probar</string>

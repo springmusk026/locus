@@ -1,5 +1,6 @@
 package dev.locus.core.data.backup
 
+import dev.locus.core.data.agent.OpenChatLink
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -41,7 +42,7 @@ internal class AutoBackupNotifier(private val context: Context) : AutoBackupAler
             AutoBackupOutcome.Failed, AutoBackupOutcome.Success -> context.getString(R.string.data_auto_backup_failed_text)
         }
         val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-            PendingIntent.getActivity(context, NOTIFICATION_ID, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            PendingIntent.getActivity(context, NOTIFICATION_ID, OpenChatLink.markHome(it), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
         @Suppress("MissingPermission")
         manager.notify(

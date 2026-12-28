@@ -1850,6 +1850,10 @@
     <string name="settings_appearance_text_larger">Maior</string>
     <string name="settings_appearance_text_preview">As mensagens dos seus chats ficam assim.</string>
     <string name="settings_appearance_text_note">Só as mensagens dos chats mudam de tamanho, além do tamanho da fonte do telefone. O resto do Locus segue o telefone.</string>
+    <string name="settings_appearance_start_section">Ao abrir o Locus</string>
+    <string name="settings_appearance_start_title">Começar no último chat</string>
+    <string name="settings_appearance_start_subtitle">Abre o último chat que estava aberto em vez da Página inicial.</string>
+    <string name="settings_appearance_start_note">Um chat bloqueado, temporário ou excluído nunca abre assim. Compartilhamentos, atalhos, widgets e notificações continuam abrindo o que indicam.</string>
     <string name="settings_models_test_title">Testar conexão</string>
     <string name="settings_models_test_caption">Envia uma solicitação pequena com sua chave salva, então custa alguns tokens. Testa as configurações como estão salvas.</string>
     <string name="settings_models_test_run">Testar</string>

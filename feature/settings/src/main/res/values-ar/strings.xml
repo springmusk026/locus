@@ -2015,6 +2015,10 @@
     <string name="settings_appearance_text_larger">أكبر</string>
     <string name="settings_appearance_text_preview">هكذا تبدو الرسائل في محادثاتك.</string>
     <string name="settings_appearance_text_note">لا يتغير إلا حجم الرسائل في المحادثات، إضافةً إلى حجم الخط في هاتفك. تتبع بقية Locus إعداد الهاتف.</string>
+    <string name="settings_appearance_start_section">عند فتح Locus</string>
+    <string name="settings_appearance_start_title">البدء بآخر محادثة</string>
+    <string name="settings_appearance_start_subtitle">يفتح آخر محادثة كانت مفتوحة بدلًا من الشاشة الرئيسية.</string>
+    <string name="settings_appearance_start_note">لا تُفتح بهذه الطريقة أبدًا محادثة مقفلة أو مؤقتة أو محذوفة. وتظل المشاركات والاختصارات والأدوات المصغّرة والإشعارات تفتح ما تشير إليه.</string>
     <string name="settings_models_test_title">اختبار الاتصال</string>
     <string name="settings_models_test_caption">يرسل طلبًا صغيرًا واحدًا بمفتاحك المحفوظ، لذا يكلّف بضعة رموز. يختبر الإعدادات كما هي محفوظة.</string>
     <string name="settings_models_test_run">اختبار</string>
