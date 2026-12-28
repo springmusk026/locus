@@ -74,7 +74,7 @@ internal class ConnectorActions(
     val addHomeAssistant: (String, Boolean, String, Connector.HomeAssistantRules) -> Unit,
     val setHomeAssistantRules: (String, Connector.HomeAssistantRules) -> Unit,
     val addMcpTemplate: (dev.locus.core.data.mcp.McpTemplate, String, String?, List<Pair<String, String>>, Boolean) -> Unit,
-    val addMcpServer: (name: String, url: String, token: String?) -> Unit,
+    val addMcpServer: (name: String, url: String, token: String?, sentAs: Connector.Auth) -> Unit,
     val addLocalMcpServer: (name: String, command: String, args: List<String>, env: List<Pair<String, String>>) -> Unit,
     val setSecret: (connectorId: String, name: String, value: String) -> Unit,
     val approveTools: (String) -> Unit,

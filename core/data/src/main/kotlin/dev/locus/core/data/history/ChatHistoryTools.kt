@@ -122,7 +122,8 @@ private class ChatHistorySearch(private val conversations: ConversationRepositor
  * end, as before; with it, it reads forward from that entry, so the agent can page through a chat,
  * its own included after a compaction summary (whose text names this tool and the chat's id). Tool
  * output is left out unless asked for. A chat that had read something is marked for what it read
- * ([EarlierChats]), and so is one shown with its tool output. Every entry passes through [scrubber]
+ * ([EarlierChats]), and so is one shown with its tool output, also when all that's shown is an entry that
+ * matches `query` and reads clean by itself ([ChatQuery]). Every entry passes through [scrubber]
  * before anything is cut, so no cut leaves part of a secret behind.
  */
 internal class ChatHistoryRead(
@@ -137,13 +138,15 @@ internal class ChatHistoryRead(
     override val spec = ToolSpec(
         "chat_history_read",
         "Read a chat (an earlier one from chat_history_search or <recent_chats>, or this one after a summary): what the user asked, " +
-            "what you answered, and the actions you took. Entries are numbered from #0; without offset you get the end.",
+            "what you answered, and the actions you took. Entries are numbered from #0; without offset you get the end. " +
+            "With query you get only the entries that mention it, with their numbers.",
         ObjectSchema()
             .string("id", "Chat id.")
+            .string("query", "Words to find in this chat, to look something up instead of paging. Entries with all of them, else those with the most.", required = false)
             .integer("max_chars", "Return at most this many characters. Default 12000.")
-            .integer("offset", "Start at this entry number and read forward (to page through a long chat). Leave out to read the end.")
+            .integer("offset", "Start at this entry number and read forward (to page through a long chat). Leave out to read the end. With query: search from this entry on.")
             .integer("entry_offset", "With offset: skip this many characters of that entry, to read on in one that was cut.")
-            .boolean("include_tool_results", "Also show what tools returned (each cut to $RESULT_CHARS characters). Default false.")
+            .boolean("include_tool_results", "Also show what tools returned (each cut to $RESULT_CHARS characters, except in the entry at offset); with query, search it too. Default false.")
             .build(),
     )
 
@@ -160,8 +163,16 @@ internal class ChatHistoryRead(
         val history = conversations.history(id)
         val numbers = history.withIndex().associate { (i, m) -> m.id to i }
         val scrub = scrubber()
-        fun shown(i: Int): String? = entry(i, history[i], withResults, numbers, scrub)?.let(scrub::scrub)
-        val body = if (offset == null) end(history.size, max, ::shown) else page(offset.coerceIn(0, history.size), args.int("entry_offset") ?: 0, max, history.size, ::shown)
+        // The entry a page starts at is whole, or what a query finds deep in a tool's output couldn't be read.
+        fun shown(i: Int): String? =
+            entry(i, history[i], if (!withResults) null else if (i == offset) Int.MAX_VALUE else RESULT_CHARS, numbers, scrub)?.let(scrub::scrub)
+        val query = ChatQuery.of(args.str("query"))
+        val body = when {
+            query != null -> query.find(history.size, offset ?: 0, max, withResults) { searchable(it, history[it], withResults, scrub) } +
+                notSearched(history, withResults)
+            offset == null -> end(history.size, max, ::shown)
+            else -> page(offset.coerceIn(0, history.size), args.int("entry_offset") ?: 0, max, history.size, ::shown)
+        }
         val source = chat.importedFrom
         val facts = "started ${stamp(chat.createdAt)}, last active ${stamp(chat.updatedAt)}, ${history.size} entries:\n\n"
         // The title goes with the text: it was written in, or from, the same chat.
@@ -177,6 +188,15 @@ internal class ChatHistoryRead(
         }
         return ToolResult(scrub.scrub(text))
     }
+
+    /** Entry [i] as a query looks through it: whole and scrubbed. A summary's own entry says nothing of the chat, so it's left out. */
+    private fun searchable(i: Int, m: Message, withResults: Boolean, scrub: SecretScrubber): ChatQuery.Entry? =
+        if (m.parts.any { it is Part.Checkpoint }) null
+        else entry(i, m, if (withResults) Int.MAX_VALUE else null, emptyMap(), scrub)?.let { ChatQuery.Entry(i, m.role, scrub.scrub(it)) }
+
+    /** What a query's answer adds when the chat has tool output it didn't look through. */
+    private fun notSearched(history: List<Message>, withResults: Boolean): String =
+        if (!withResults && history.any { it.role == Role.TOOL }) "\n(What tools returned wasn't searched; include_tool_results searches that too.)" else ""
 
     /** What the chat had read ([QuotedReplies.originOf]); its tool output, when shown, is data even in a chat that read nothing else. */
     private fun originOf(history: List<Message>, withResults: Boolean): QuoteOrigin {
@@ -255,8 +275,11 @@ internal class ChatHistoryRead(
         return page.toString().ifEmpty { "(nothing from entry #$start on; the chat has $total entries)" } + (more ?: "\n(end of chat)")
     }
 
-    /** Entry [i] of a chat, [m]; [numbers] gives each message's entry number, [scrub] cleans a tool's output before it's cut. */
-    private fun entry(i: Int, m: Message, withResults: Boolean, numbers: Map<String, Int>, scrub: SecretScrubber): String? = buildString {
+    /**
+     * Entry [i] of a chat, [m]; [numbers] gives each message's entry number, [scrub] cleans a tool's output before it's
+     * cut to [resultChars] characters (null: left out).
+     */
+    private fun entry(i: Int, m: Message, resultChars: Int?, numbers: Map<String, Int>, scrub: SecretScrubber): String? = buildString {
         when (m.role) {
             Role.USER -> {
                 val checkpoint = m.parts.filterIsInstance<Part.Checkpoint>().lastOrNull()
@@ -283,9 +306,9 @@ internal class ChatHistoryRead(
             }
             Role.TOOL -> m.toolResults.forEach { r ->
                 when {
-                    withResults -> {
+                    resultChars != null -> {
                         val output = scrub.scrub(r.content)
-                        val content = if (output.length > RESULT_CHARS) output.take(RESULT_CHARS) + "…[${output.length - RESULT_CHARS} more characters]" else output
+                        val content = if (output.length > resultChars) output.take(resultChars) + "…[${output.length - resultChars} more characters; offset $i reads them]" else output
                         appendLine("#$i   [${if (r.isError) "failed" else "result"}: ${r.toolName}]")
                         appendLine(UntrustedContent.forDisplay(content))
                     }

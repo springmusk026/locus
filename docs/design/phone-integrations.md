@@ -5,7 +5,8 @@ Status: unreleased, *not yet tried on the phone*. Builds on the read-only integr
 Code:
 - Calendar: `core/data/.../device/CalendarWriteTools.kt` (tools, parsing, the one-calendar rule), `AndroidCalendar.kt` (CalendarContract), `AndroidPhone.calendarWriteAccess` and `PhoneRequest.Permissions` (the rationale and Android's prompt), `PhoneRequestHost` in `app/.../MainActivity.kt`.
 - Reminders: `core/data/.../device/Reminders.kt` (store, tools), `AndroidReminders.kt` (AlarmManager, the notification, `ReminderReceiver`), `RemindersUi.kt` in feature/tasks.
-- Timers and alarms: `core/data/.../device/ClockTools.kt` (tools, bounds, results), `PhoneIntents.clock` and `openClock`, `IntentLauncher.askClock`; `ClockTools` in core/model (names); `ClockStepUi.kt` and `voice/VoiceClock.kt` in feature/chat.
+- Timers and alarms: `core/data/.../device/ClockTools.kt` (tools, bounds, results), `PhoneIntents.clock` and `openClock`, `IntentLauncher.ask`; `ClockTools` in core/model (names); `ClockStepUi.kt` and `voice/VoiceClock.kt` in feature/chat.
+- Music and navigation: `core/data/.../device/PlayAndNavigateTools.kt`, `PhoneIntents.playMedia` and `map`, `IntentLauncher.ask`; `MusicWords` in core/model.
 - Hand-offs: `core/data/.../device/PhoneHandoffTools.kt`, `PhoneIntents.kt`.
 - Settings → Phone: `feature/settings/.../PhoneSettings.kt`. Its Text selection section turns Locus's entry in other apps' text-selection menu on or off ([everyday tools](everyday-tools.md)).
 - Approval card fields: `Tool.preview` and `ApprovalPreview` (core/agent), `ApprovalPreviewRows` in `feature/chat/.../ChatScreen.kt`. "This calendar": `Tool.rememberScope`, `ApprovalMemory.matchScope`, `ApprovalScopeKind.CALENDAR`.
@@ -135,9 +136,36 @@ What counts as outside content is taint's list, unchanged. A file read with `rea
 - [ ] A scheduled task that asks for a timer: a proposal in Needs you; Approve starts it.
 - [ ] "Set a timer for 40 hours": refused in plain words.
 
+## Music and navigation
+
+Status: unreleased (#984), *not yet tried on a phone*. Tests: `PlayAndNavigateToolsTest` (the approval rule through the real agent loop, results), `PhoneAndroidTest` (the intents), `DeviceLaunchTest` (what is really started on Robolectric: no app, off screen, the map instead of navigation).
+
+- `device_play_media(title?, artist?, album?, genre?, query?)` asks the phone's music app to play something; with nothing given, whatever the app picks.
+- `device_directions(place, navigate?)` opens the map at a place, as before. With `navigate: true` it asks for turn-by-turn directions there, by car.
+
+**What Android promises** (read 2026-12-28)
+- [Common intents, "Play music based on a search query"](https://developer.android.com/guide/components/intents-common#PlaySearch): `INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH`; the receiving app "performs a search within its inventory to match existing content to the given query and starts playing that content". EXTRA_MEDIA_FOCUS is required and says which kind is meant; QUERY is required too, "an empty string" for any music. [MediaStore](https://developer.android.com/reference/android/provider/MediaStore#INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) says "automatically play content from the result when possible". No result comes back. Playlists have a kind too, but Android playlists are deprecated, so there is no argument for one.
+- Turn-by-turn directions have no intent that belongs to no app: Common intents only has `geo:`, which shows a place. [Google Maps intents](https://developer.android.com/guide/components/google-maps-intents) has `google.navigation:q=…`, "directions are always given from the user's current location", `mode` "d for driving (default)". Locus sets no package, so another app that takes that address can answer. "All strings passed to the Google Maps Intents must be URI encoded": the place is encoded whole, so nothing in it can add a parameter.
+- [Package visibility](https://developer.android.com/training/package-visibility/automatic): "You can start another app's activity using either an implicit or explicit intent regardless of whether that app is visible to your app." Asking beforehand (`resolveActivity`) would need `<queries>` entries, and [the use cases page](https://developer.android.com/training/package-visibility/use-cases) calls starting it and handling `ActivityNotFoundException` "the most straightforward approach". So the manifest didn't change.
+
+**Who is asked.** The table under [Timers and alarms](#timers-and-alarms) holds for both: at once in the user's own chat, asked after outside content and for a helper, a proposal from a scheduled or triggered run, and only while Locus is on screen. A map without `navigate` starts nothing, so a helper's call for one still isn't asked about; from a scheduled run it is a proposal too, since the list goes by tool.
+
+**What Locus says.** "Asked the music app to play …" and "Asked the maps app for turn-by-turn directions to …", never that it plays or navigates, and the model is told the same. When no app takes `google.navigation`, Locus opens the map there and says that nothing is navigating. With no music or maps app at all the call fails and says so. The card, the chat step and the music app get the same words (`MusicWords`): a `query` beside a named title, artist, album or genre is left out rather than asked for unseen.
+
+**Voice mode.** The music or maps app comes in front, so voice mode pauses as for any app the user goes to, and waits for a tap afterwards; unlike with Clock, it doesn't listen again by itself (it would hear the music).
+
+**Prompt cache.** `device_play_media` is found on demand only, so no chat's list grows. `device_directions` gained an argument: chats from before tool discovery declare it, so each misses its cache once after the update.
+
+**Phone checklist**
+- [ ] "Play Hey Jude by the Beatles" with one music app, and with two (Android asks which).
+- [ ] "Play some music": the app picks.
+- [ ] "Navigate to the main station" with Google Maps; then without it: the map opens in another app and the reply says that nothing is navigating.
+- [ ] After Locus read a web page, ask for either: an approval card first.
+- [ ] A scheduled task that asks for music: a proposal in Needs you; Approve in Locus starts it.
+
 ## Tool lists and the prompt cache
 
-All twelve phone integrations are in `DeviceIntegrations.ALL`, which is `ToolDiscovery.DISCOVERY_ONLY`:
+All thirteen phone integrations are in `DeviceIntegrations.ALL`, which is `ToolDiscovery.DISCOVERY_ONLY`:
 
 - **Chats from before tool discovery** (declaring every tool) don't get them: their declared list, and so their cached prefix, is unchanged.
 - **Discovery chats (v1 and v2)** get them as deferred tools, found with `find_tools` and run with `call_tool`. They join the existing "phone apps" group, so find_tools' description (part of the cached prefix) is byte-identical, and the core sets didn't change, so there is no v3. On OpenAI Responses they join the `device` namespace, whose description is unchanged.
@@ -158,6 +186,7 @@ No Play services, no new library, no network. The F-Droid metadata and the priva
 
 - Editing or deleting a single occurrence of a repeating event (exceptions); the user does that in the calendar app.
 - Cancelling, changing or listing timers and alarms: Android has intents for some of it, and none gives an answer.
+- Naming the music app ("on Spotify"), playlists, pausing or skipping, and walking or cycling directions.
 - Repeating reminders: yearly repeats, "the last day of the month" or "the second Tuesday" as rules, editing one time's text or hour (Skip next time and Snooze cover one time), and changing a reminder's time from the sheet.
 - A "created from outside content" line on reminders set in a tainted run.
 - Choosing a calendar per call: Locus writes to the one in Settings → Phone.

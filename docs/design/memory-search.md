@@ -75,6 +75,20 @@ The record has existed since #72 (`memory/.provenance.json`, see [taint](taint.m
 - **Warning**: "Saved while reading outside content (a web page, an email…)". Tool names are mapped to kinds a person recognises, and the note asks the user to check it and then Edit and Save to confirm it.
 - **Collapsed row tag**: "· by Locus", "· after a task", plus "· check" for a tainted note.
 
+## Search in Library
+
+Library → Memory has a search field above the notes, once there are any (#901). It uses the same ranked search as `memory_search`
+(`LibraryRepository.searchMemory`), over general memory and then each project's own, best match first in each: scores from
+different indexes can't be compared, so the groups stay apart as in the full list. Each shows at most 50 notes, and a line says so when one reaches that.
+
+- **While a search is on**, its results take the place of About you, Tidy up and the notes. The rows are the list's own
+  (`MemoryCard`), so who saved a note, its chat, the "check" badge and the warning are all there, with Edit, Forget and Move.
+- **States**: how many were found; "No notes match" with Clear search; and a message with Try again when the notes can't be read.
+  TalkBack reads the outcome while the cursor stays in the field.
+- **Nothing to search for yet** (blank, punctuation, one Latin letter, which the index leaves out) shows every note.
+- **Notes that change meanwhile** (edited, moved, forgotten) are searched again, so a row never shows old text.
+- The search waits 150 ms after the last letter, and the last results stay until the next are ready.
+
 ## Memory read in the chat
 
 - The steps card computes `MemoryReads.inCalls` from the turn's stored tool calls. A successful `memory_read` contributes its `topic` argument (as a `memorySlug`). A `memory_search` result contributes its topic lines, with "(general memory)" marking topics from global memory in a project chat. Results in the old `- topic: line` format are read too.
@@ -115,6 +129,7 @@ A personal memory has hundreds of notes, so brute-force cosine is enough; no vec
 | `core/agent/home/MemoryReads.kt` | the `memory_search` output format and the facts-read extraction |
 | `core/data` | `DataModule` (driver, index folder), `LibraryRepository` (`memoryChats`, `forgetMemoryRead`, `memoryStillSaved`) |
 | `feature/library/MemoryOrigin.kt` | the provenance display mapping |
+| `feature/library/MemorySearch.kt`, `MemorySearchUi.kt` | the search in Library → Memory: its state and its results |
 | `feature/chat/MemoryReadUi.kt` | the steps card's "Memory read" list and Forget sheet |
 
-Tests: `MemorySearchTest` (ranking, prefixes, infixes, accents, Devanagari, CJK, sync on save/edit/forget, rebuild after deletion or damage, outside changes, project indexes, the scan fallback, legacy names, slugs, fusion), `MemoryReadsTest`, `MemoryReadItemsTest`, `MemoryOriginTest`.
+Tests: `MemorySearchTest` (ranking, prefixes, infixes, accents, Devanagari, CJK, sync on save/edit/forget, rebuild after deletion or damage, outside changes, project indexes, the scan fallback, legacy names, slugs, fusion), `MemoryReadsTest`, `MemoryReadItemsTest`, `MemoryOriginTest`, `MemorySearchTest` in feature/library (the search in Library).

@@ -53,6 +53,15 @@ object ConnectorKeys {
         }
     }.filter { it.isNotEmpty() }.distinct()
 
+    /**
+     * [secretForms] as text from the server's side can hold them, each also %-encoded as in an address. Forms shorter
+     * than six characters are left out: they'd match ordinary text.
+     */
+    fun wireForms(auth: Connector.Auth, secret: String): Set<String> =
+        secretForms(auth, secret).filter { it.length >= MIN_FORM }.flatMapTo(LinkedHashSet(), ::scrubForms)
+
+    private const val MIN_FORM = 6
+
     private fun basic64(secret: String) = java.util.Base64.getEncoder().encodeToString(secret.toByteArray(Charsets.UTF_8))
 
     /**

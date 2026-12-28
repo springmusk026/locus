@@ -438,6 +438,14 @@ device_open_url | <every argument> | true => Phrase(OPEN, done=true, args=[Strin
 device_open_url | <every argument> | false => Phrase(OPEN, done=false, args=[String:v_url], count=null) => Open v_url => Open v_url
 device_open_url | <every flag> | true => Phrase(OPEN, done=true, args=[String:true], count=null) => Opened true => Opened true
 device_open_url | <every flag> | false => Phrase(OPEN, done=false, args=[String:true], count=null) => Open true => Open true
+device_play_media | {} | true => Phrase(ASK_MUSIC_ANY, done=true, args=[], count=null) => Asked the music app to play something => Asked the music app to play something
+device_play_media | {} | false => Phrase(ASK_MUSIC_ANY, done=false, args=[], count=null) => Ask the music app to play something => Ask the music app to play something
+device_play_media | not json | true => Phrase(ASK_MUSIC_ANY, done=true, args=[], count=null) => Asked the music app to play something => Asked the music app to play something
+device_play_media | not json | false => Phrase(ASK_MUSIC_ANY, done=false, args=[], count=null) => Ask the music app to play something => Ask the music app to play something
+device_play_media | <every argument> | true => Phrase(ASK_MUSIC, done=true, args=[String:v_title], count=null) => Asked the music app to play “v_title” => Asked the music app to play “v_title”
+device_play_media | <every argument> | false => Phrase(ASK_MUSIC, done=false, args=[String:v_title], count=null) => Ask the music app to play “v_title” => Ask the music app to play “v_title”
+device_play_media | <every flag> | true => Phrase(ASK_MUSIC, done=true, args=[String:true], count=null) => Asked the music app to play “true” => Asked the music app to play “true”
+device_play_media | <every flag> | false => Phrase(ASK_MUSIC, done=false, args=[String:true], count=null) => Ask the music app to play “true” => Ask the music app to play “true”
 device_save_file | {} | true => Phrase(OFFER_SAVE, done=true, args=[String:…], count=null) => Offered to save … => Offered to save …
 device_save_file | {} | false => Phrase(OFFER_SAVE, done=false, args=[String:…], count=null) => Offer to save … => Offer to save …
 device_save_file | not json | true => Phrase(OFFER_SAVE, done=true, args=[String:…], count=null) => Offered to save … => Offered to save …
@@ -1858,3 +1866,11 @@ calculate | {"expression": "15% of 82.40"} | true => Phrase(CALCULATE, done=true
 calculate | {"expression": "15% of 82.40"} | false => Phrase(CALCULATE, done=false, args=[String:15% of 82.40], count=null) => Calculate 15% of 82.40 => Calculate 15% of 82.40
 calculate | {"expression": "days between 2026-12-05 and 2027-03-01, and then a lot more words than any label has room for"} | true => Phrase(CALCULATE, done=true, args=[String:days between 2026-12-05 and 2027-03-01, and then a], count=null) => Calculated days between 2026-12-05 and 2027-03-01, and then a => Calculated days between 2026-12-05 and 2027-03-01, and then a
 calculate | {"expression": "days between 2026-12-05 and 2027-03-01, and then a lot more words than any label has room for"} | false => Phrase(CALCULATE, done=false, args=[String:days between 2026-12-05 and 2027-03-01, and then a], count=null) => Calculate days between 2026-12-05 and 2027-03-01, and then a => Calculate days between 2026-12-05 and 2027-03-01, and then a
+device_play_media | {"title": "Hey Jude", "artist": "The Beatles", "query": "left out"} | true => Phrase(ASK_MUSIC, done=true, args=[String:Hey Jude The Beatles], count=null) => Asked the music app to play “Hey Jude The Beatles” => Asked the music app to play “Hey Jude The Beatles”
+device_play_media | {"title": "Hey Jude", "artist": "The Beatles", "query": "left out"} | false => Phrase(ASK_MUSIC, done=false, args=[String:Hey Jude The Beatles], count=null) => Ask the music app to play “Hey Jude The Beatles” => Ask the music app to play “Hey Jude The Beatles”
+device_play_media | {"query": "  rainy   day jazz"} | true => Phrase(ASK_MUSIC, done=true, args=[String:rainy day jazz], count=null) => Asked the music app to play “rainy day jazz” => Asked the music app to play “rainy day jazz”
+device_play_media | {"query": "  rainy   day jazz"} | false => Phrase(ASK_MUSIC, done=false, args=[String:rainy day jazz], count=null) => Ask the music app to play “rainy day jazz” => Ask the music app to play “rainy day jazz”
+device_directions | {"place": "Paris", "navigate": true} | true => Phrase(ASK_NAVIGATION, done=true, args=[String:Paris], count=null) => Asked for directions to Paris => Asked for directions to Paris
+device_directions | {"place": "Paris", "navigate": true} | false => Phrase(ASK_NAVIGATION, done=false, args=[String:Paris], count=null) => Ask for directions to Paris => Ask for directions to Paris
+device_directions | {"place": "Paris", "navigate": false} | true => Phrase(OPEN_MAP, done=true, args=[String:Paris], count=null) => Opened map for Paris => Opened map for Paris
+device_directions | {"place": "Paris", "navigate": false} | false => Phrase(OPEN_MAP, done=false, args=[String:Paris], count=null) => Open map for Paris => Open map for Paris

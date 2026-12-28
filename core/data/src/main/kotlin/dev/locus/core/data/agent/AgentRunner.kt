@@ -150,6 +150,8 @@ data class RunState(
      * also in [approvals] until it's answered; once [ParkedApproval.expired], only here, until dismissed. Null: none.
      */
     val parked: ParkedApproval? = null,
+    /** What a reply had said when it stopped, or before it was started over (docs/design/half-replies.md); null: nothing. */
+    val half: HalfReply? = null,
 ) {
     /** The request to show now (the oldest). */
     val pendingApproval: ApprovalRequest? get() = approvals.firstOrNull()
@@ -500,6 +502,19 @@ class AgentRunner @Inject constructor(
         report = { title, details -> dev.locus.core.datastore.DiagnosticsLog.forApp(context).record(dev.locus.core.datastore.DiagnosticsLog.Kind.STORAGE, title, details) },
     )
 
+    /** Replies that stopped or were started over half-written, kept for the screen (docs/design/half-replies.md). */
+    private val halves = HalfReplies(
+        java.io.File(context.noBackupFilesDir, HalfReplies.DIR),
+        writer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "locus-half-replies").apply { isDaemon = true } }::execute,
+        report = { title, details -> dev.locus.core.datastore.DiagnosticsLog.forApp(context).record(dev.locus.core.datastore.DiagnosticsLog.Kind.STORAGE, title, details) },
+    )
+
+    /** [conversationId]'s half-written reply has no place any more. */
+    private fun dropHalf(conversationId: String) {
+        halves.drop(conversationId)
+        update(conversationId) { it.copy(half = null) }
+    }
+
     /** Finished background helpers' reports nobody has collected yet, saved so they outlive the process (#857). */
     private val helperReports = HelperReports(
         HelperReportFiles(
@@ -844,7 +859,8 @@ class AgentRunner @Inject constructor(
                 val label = settings.current().provider(other.providerId)?.let { FallbackChain.label(it, other.model) } ?: other.model
                 update(conversationId) { it.copy(error = null, failure = null).withNotice(RunNote.CompareFailed(label, reason)) }
             }
-            // The chat's own answer starts from the same message, as a sibling of the comparison's.
+            // The chat's own answer starts from the same message, as a sibling of the comparison's, and never replaces it.
+            dropHalf(conversationId)
             conversations.setActiveLeaf(conversationId, user.id)
             run(conversationId)
         }
@@ -1022,8 +1038,13 @@ class AgentRunner @Inject constructor(
             try {
                 run(conversationId)
             } finally {
-                if (previous != null && conversations.activeLeaf(conversationId) == fromMessageId) {
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { conversations.setActiveLeaf(conversationId, previous) }
+                // The look as well: after a Stop, Room refuses even a read from a cancelled job, and the old reply stayed hidden.
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    if (previous != null && conversations.activeLeaf(conversationId) == fromMessageId) {
+                        conversations.setActiveLeaf(conversationId, previous)
+                        // The new reply's text has no place beside the old one; text the old branch ended with keeps its own.
+                        dropStoredHalf(conversationId)
+                    }
                 }
             }
         }
@@ -1608,7 +1629,7 @@ class AgentRunner @Inject constructor(
                     if (replacing == null && _states.value[conversationId]?.parked != null) parkedRuns.remove(conversationId)
                     update(conversationId) {
                         val approvals = it.approvals.filterNot { a -> a.key == it.parked?.request?.key }
-                        RunState(running = true, reviewerBlocks = it.reviewerBlocks, approvals = approvals, helpers = it.helpers, questions = it.questions, queued = it.queued, paused = it.paused)
+                        RunState(running = true, reviewerBlocks = it.reviewerBlocks, approvals = approvals, helpers = it.helpers, questions = it.questions, queued = it.queued, paused = it.paused, half = it.half)
                     }
                 }
             }
@@ -1775,13 +1796,15 @@ class AgentRunner @Inject constructor(
     }
 
     /**
-     * The files kept here for chats [ids], whose rows are gone, go: queued messages, a parked approval, helpers'
-     * reports. Stops nothing ([forget] did that). False when one couldn't be deleted. Deletes files on the caller's thread.
+     * The files kept here for chats [ids], whose rows are gone, go: queued messages, a half-written reply, a
+     * parked approval, helpers' reports. Stops nothing ([forget] did that). False when one couldn't be deleted. Deletes
+     * files on the caller's thread.
      */
     suspend fun forgetSaved(ids: Collection<String>): Boolean {
         val reports = helperReports.forget(ids)
         val parked = parkedRuns.forget(ids)
-        return queue.forget(ids) && parked && reports
+        val half = halves.forget(ids)
+        return queue.forget(ids) && parked && reports && half
     }
 
     /** The running part of each chat's scheduled or triggered run ([deletable]): what deleting the chat stops. */
@@ -2216,6 +2239,9 @@ class AgentRunner @Inject constructor(
         // Nothing has started yet: every run waits for this to end ([recovered]), so every open task is a dead process's.
         receipts.closeInterrupted { false }
         recoverQueued()
+        // Before the chats are repaired: a half-written reply is only as good as its place at the chat's end.
+        runCatching { halves.restore { id -> conversations.get(id)?.let { conversations.history(id) } } }.getOrDefault(emptyMap())
+            .forEach { (id, half) -> update(id) { it.copy(half = half) } }
         // Parked approvals come back first, with their cards and holds; their chats' unanswered calls are theirs.
         val parkedChats = runCatching { restoreParked() }.getOrDefault(emptySet())
         // Reports background helpers finished with before the process died (#857).
@@ -2465,9 +2491,10 @@ class AgentRunner @Inject constructor(
         // Read once for the turn: the workflow, the reviewer and the model's context all come from the same transcript.
         val history = conversations.history(conversationId)
         val loop = turnLoop(conversationId, turn, history)
-        val events = TurnEvents(conversationId, turn.provider, turn.backups)
+        val half = halves.turn(conversationId, history, _states.value[conversationId]?.half, saved = !conversation.temporary)
+        val events = TurnEvents(conversationId, turn.provider, turn.backups, half)
         // Each turn starts on its own model: a backup an earlier turn of this job fell back to no longer serves (#765).
-        update(conversationId) { it.copy(servedWindow = null, fellBack = false) }
+        update(conversationId) { it.copy(servedWindow = null, fellBack = false, half = half.half) }
         streamTurn(conversation, loop, events, modelContext(history), resume)
 
         // Side jobs aren't urgent: while the phone is hot or in battery saver they wait (DeferredWork).
@@ -2768,11 +2795,25 @@ class AgentRunner @Inject constructor(
         // Publishes the tail of a burst that's followed by a pause, so the last tokens never wait for the next one.
         // It sleeps until there is text held back: a tool run or an approval wait doesn't wake it.
         val ticker = launch { flushHeld(events.held) { events.publish(events.stream::flush) } }
+        // Saves the text so far now and then, the same way.
+        val saver = launch { flushHeld(events.half.waiting, HalfReplies.SAVE_EVERY_MS, events.half::save) }
         try {
             loop.run(conversation, context, resume).collect { event -> events.on(event) }
         } finally {
             ticker.cancel()
+            saver.cancel()
+            // However the turn ends (Stop, an error, its chat deleted), what no message holds stays on the screen.
+            events.attemptOver(again = false)
+            if (events.half.half != null) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { dropStoredHalf(conversation.id) }
         }
+    }
+
+    /** Drops the half reply when its place is gone: stopped just as its message was stored, or the old branch shows again. */
+    private suspend fun dropStoredHalf(conversationId: String) {
+        val half = _states.value[conversationId]?.half ?: return
+        // A database that can't be read now changes nothing: the screen and the next start look at the place too.
+        val places = runCatching { HalfReply.places(conversations.history(conversationId)) }.getOrNull() ?: return
+        if (half.after !in places) dropHalf(conversationId)
     }
 
     /**
@@ -2784,6 +2825,7 @@ class AgentRunner @Inject constructor(
         private val conversationId: String,
         private val provider: dev.locus.core.model.ProviderConfig,
         private val backups: TurnBackups,
+        val half: HalfTurn,
     ) {
         var toolsUsed = 0
             private set
@@ -2808,6 +2850,16 @@ class AgentRunner @Inject constructor(
                 return@synchronized
             }
             update(conversationId) { it.copy(streamingText = snapshot.text ?: it.streamingText, reasoning = snapshot.reasoning ?: it.reasoning) }
+            snapshot.text?.let(half::streamed)
+        }
+
+        /** The turn is over, or with [again] its reply starts over: text that never became a reply stays as [RunState.half]. */
+        fun attemptOver(again: Boolean) = synchronized(stream) {
+            publish(stream::flush)
+            val text = _states.value[conversationId]?.streamingText.orEmpty()
+            if (again) half.startedOver(text) else half.ended(text)
+            stream.clearText()
+            if (half.half != null) update(conversationId) { it.copy(streamingText = "", half = half.half) }
         }
 
         /** Signalled when streamed text or reasoning waits to be published; the stream ticker flushes it an interval later. */
@@ -2816,8 +2868,6 @@ class AgentRunner @Inject constructor(
         private fun endThinking() {
             if (thought.end()) update(conversationId) { it.copy(thinkingSince = thought.since, thoughtMs = thought.ms) }
         }
-
-        private fun resetting(block: () -> Unit) = synchronized(stream) { block() }
 
         suspend fun on(event: AgentEvent) {
             when (event) {
@@ -2845,7 +2895,7 @@ class AgentRunner @Inject constructor(
 
         private fun stepStarted(event: AgentEvent.StepStarted) {
             thought.reset()
-            resetting {
+            synchronized(stream) {
                 stream.reset()
                 update(conversationId) { it.copy(streamingText = "", progress = "", reasoning = "", thinkingSince = null, thoughtMs = null, activeTool = null, step = event.step) }
             }
@@ -2861,7 +2911,8 @@ class AgentRunner @Inject constructor(
                 else -> null
             }
             thought.reset()
-            resetting {
+            synchronized(stream) {
+                attemptOver(again = true)
                 stream.reset()
                 // A retry also drops a tool call that had started streaming, so its name goes too.
                 update(conversationId) {
@@ -2879,16 +2930,19 @@ class AgentRunner @Inject constructor(
             // This run's latest reply: what it answers with if it ends here.
             if (event.message.role == Role.ASSISTANT) runRecords[conversationId]?.reply = event.message.text.ifBlank { null }
             checklist.ran(event.message)?.let { todos -> update(conversationId) { it.copy(todos = todos.ifEmpty { null }) } }
-            resetting {
+            synchronized(stream) {
                 publish(stream::flush)
                 stream.clearText()
+                // An empty answer keeps only its reasoning: what an earlier attempt said still has no reply.
+                val replied = event.message.role != Role.ASSISTANT || event.message.text.isNotBlank() || event.message.toolCalls.isNotEmpty()
+                if (replied) half.stored(event.message.id) else half.movedAfter(event.message.id)
                 if (event.message.role == Role.ASSISTANT) {
                     // The saved turn now carries its reasoning ("Thought for Ns"); drop the live block.
                     stream.reset()
                     thought.reset()
-                    update(conversationId) { it.copy(streamingText = "", reasoning = "", thinkingSince = null, thoughtMs = null) }
+                    update(conversationId) { it.copy(streamingText = "", reasoning = "", thinkingSince = null, thoughtMs = null, half = half.half) }
                 } else {
-                    update(conversationId) { it.copy(streamingText = "") }
+                    update(conversationId) { it.copy(streamingText = "", half = null) }
                 }
             }
         }

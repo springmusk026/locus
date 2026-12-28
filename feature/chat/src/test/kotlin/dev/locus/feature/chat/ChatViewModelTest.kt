@@ -11,6 +11,10 @@ import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.ScriptedProvider.script
 import dev.locus.core.testing.TestGraph
 import dev.locus.core.testing.ViewModelHost
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -89,6 +93,21 @@ class ChatViewModelTest {
         f.vm.setModel(ScriptedProvider.config.id, "test-model")
         assertFalse(f.vm.state { !it.controls.modelOverridden }.controls.modelOverridden)
         assertNull(f.graph.conversations.get(f.chat)?.modelOverride)
+    }
+
+    @Test
+    fun `a half-written reply shows only while the chat ends where it was written`() = runTest {
+        val f = fixture()
+        // The stream never says it's done, so every try ends unfinished.
+        f.graph.http = { request ->
+            if (request.url.host != "llm.test") respond("", HttpStatusCode.NotFound)
+            else respond("data: {\"choices\":[{\"delta\":{\"content\":\"It runs\"}}]}\n\n", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        }
+        f.vm.send("Why?")
+        assertEquals("It runs", f.vm.state { !it.run.running && it.run.error != null }.run.half?.text)
+        f.graph.conversations.appendUserMessage(f.chat, "Another question")
+        assertNull(f.vm.state { s -> s.items.count { it is ChatItem.User } == 2 }.run.half)
+        assertEquals("It runs", f.graph.runner.states.value.getValue(f.chat).half?.text)
     }
 
     @Test

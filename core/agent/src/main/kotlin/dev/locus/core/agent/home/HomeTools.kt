@@ -722,7 +722,7 @@ internal fun scrub(text: String, secret: String?): String =
     if (secret.isNullOrEmpty()) text else scrubForms(secret).fold(text) { acc, form -> acc.replace(form, "[secret]") }
 
 /** [secret] as typed and as it appears %-encoded in a URL; none for an empty one. */
-private fun scrubForms(secret: String): List<String> {
+internal fun scrubForms(secret: String): List<String> {
     if (secret.isEmpty()) return emptyList()
     val encoded = java.net.URLEncoder.encode(secret, "UTF-8")
     return listOf(secret, encoded, encoded.replace("+", "%20")).distinct()

@@ -40,6 +40,7 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
@@ -347,6 +348,35 @@ class LibraryScreenshots : ScreenshotTest() {
         val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.memory.size == 4 && it.library.projectMemory.isNotEmpty() }
         snapAfter("library-memory-unknown-origin", listOf(Step.Tap("coffee order")), heightDp = 2700, content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g), about = about(g)))
+    }
+
+    private fun searched(name: String, query: String, steps: List<Step> = emptyList(), heightDp: Int = 1000) {
+        val g = populated(withModel)
+        val vm = main.own(LibraryViewModel(g.library))
+        vm.ready { it.library.memory.size == 4 && it.library.projectMemory.isNotEmpty() }
+        vm.memorySearch.search(query)
+        val found = scope.async(kotlinx.coroutines.Dispatchers.Unconfined) { vm.memorySearch.state.first { it is MemorySearchState.Found } }
+        // Past the pause for typing.
+        main.dispatcher.scheduler.advanceTimeBy(1_000)
+        runBlocking { withTimeout(10_000) { found.await() } }
+        snapAfter(name, steps, heightDp = heightDp, content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g), about = about(g)))
+    }
+
+    /** Notes in general memory and a project match; a flagged one is open, with its origin and warning. */
+    @Test
+    fun memorySearch() = searched("library-memory-search", "20 invoices", listOf(Step.Tap("accountant")), heightDp = 1200)
+
+    @Test
+    fun memorySearchNoMatch() = searched("library-memory-search-none", "bicycle")
+
+    @Test
+    fun memorySearchFailed() = snap("library-memory-search-failed", heightDp = 700) {
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding) {
+            memorySearchResults(
+                MemorySearchState.Failed, dev.locus.core.data.repository.Library(memory = emptyList(), skills = emptyList(), connectors = emptyList()),
+                onOpenChat = {}, MemoryNoteActions({}, {}, {}), onClear = {}, onRetry = {},
+            )
+        }
     }
 
     /** No model set up: Tidy up says why it can't run and links to the page that fixes it. */
@@ -1001,6 +1031,46 @@ class LibraryScreenshots : ScreenshotTest() {
         val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 5 }
         snapAfter("library-connectors-custom-remote", listOf(Step.Tap("Add an MCP server"), Step.Tap("Custom server")), heightDp = 1200, content = screen(vm, workflows(g), 2))
+    }
+
+    /** The name of the header or parameter appears after the others, so it's the last field a step finds. */
+    private val toCustom = listOf(Step.Tap("Add an MCP server"), Step.Tap("Custom server"))
+
+    @Test
+    fun connectorsCustomHeader() {
+        val g = populated()
+        val vm = main.own(LibraryViewModel(g.library))
+        vm.ready { it.library.connectors.size == 5 }
+        val typed = listOf(Step.Tap("Header"), Step.Type("Team notes", 0), Step.Type("https://notes.okafor.dev/mcp", 1), Step.Type("X-Api-Key", 3), Step.Type("sk-notes-1", 2))
+        snapAfter("library-connectors-custom-header", toCustom + typed, heightDp = 1200, content = screen(vm, workflows(g), 2))
+    }
+
+    /** The key in the address, with its warning, and a name that can't be one. */
+    @Test
+    fun connectorsCustomAddress() {
+        val g = populated()
+        val vm = main.own(LibraryViewModel(g.library))
+        vm.ready { it.library.connectors.size == 5 }
+        val typed = listOf(Step.Tap("Address"), Step.Type("Team notes", 0), Step.Type("https://notes.okafor.dev/mcp", 1), Step.Type("api key", 3))
+        snapAfter("library-connectors-custom-address", toCustom + typed, heightDp = 1300, content = screen(vm, workflows(g), 2))
+    }
+
+    /** How the key is sent and its name come back after a rotation (the key itself: [FormSecretsStateTest]), and Add saves them. */
+    @Test
+    fun customKeyChoiceSurvivesRotationAndIsAdded() {
+        val typed = listOf(Step.Tap("Address"), Step.Type("Team notes", 0), Step.Type("https://notes.okafor.dev/mcp", 1), Step.Type("api_key", 3), Step.Type("sk-notes-1", 2))
+        val rotated = populated()
+        val vm = main.own(LibraryViewModel(rotated.library))
+        vm.ready { it.library.connectors.size == 5 }
+        val (_, after) = dev.locus.core.screenshot.recreateAfter(toCustom + typed, screen(vm, workflows(rotated), 2))
+        listOf("api_key", "Parameter name").forEach { kotlin.test.assertTrue(after.shows(it), "$it: ${after.texts}") }
+
+        val g = populated()
+        val adding = main.own(LibraryViewModel(g.library))
+        adding.ready { it.library.connectors.size == 5 }
+        dev.locus.core.screenshot.recreateAfter(toCustom + typed + Step.Tap("Add"), screen(adding, workflows(g), 2))
+        val added = adding.ready { it.library.connectors.size == 6 }.library.connectors.first { it.connector.id == "team-notes" }
+        kotlin.test.assertEquals(Connector.Auth("query", name = "api_key", secret = "team-notes-token"), added.connector.auth)
     }
 
     @Test

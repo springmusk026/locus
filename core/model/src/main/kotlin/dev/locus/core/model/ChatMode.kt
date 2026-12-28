@@ -126,7 +126,7 @@ enum class ToolCapability {
             classify(OUTWARD, DeviceIntegrations.CALENDAR_CREATE, DeviceIntegrations.CALENDAR_UPDATE, DeviceIntegrations.CALENDAR_DELETE)
             classify(LOCAL, DeviceIntegrations.REMIND_ME, DeviceIntegrations.REMINDER_CANCEL)
             classify(READ, DeviceIntegrations.REMINDERS_LIST)
-            classify(OUTWARD, DeviceIntegrations.CONTACT_ADD, DeviceIntegrations.SAVE_FILE, DeviceIntegrations.COPY)
+            classify(OUTWARD, DeviceIntegrations.CONTACT_ADD, DeviceIntegrations.SAVE_FILE, DeviceIntegrations.COPY, DeviceIntegrations.PLAY_MEDIA)
             // Chat history, checklist, plan, delivery.
             classify(READ, "chat_history_search", "chat_history_read", AgentControlTools.TODO_WRITE, AgentControlTools.PLAN_PROPOSE, AgentControlTools.ASK_USER, "send_file")
             // Helpers run with the chat's mode, so starting or defining one is local.

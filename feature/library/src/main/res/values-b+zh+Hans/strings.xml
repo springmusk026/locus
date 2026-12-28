@@ -35,6 +35,16 @@
     <string name="library_memory_empty_body">在你们协作的过程中，Locus 会把你的偏好、你分享的信息和任务中的经验保存在这里。项目中的对话会保存到该项目的记忆中。你可以编辑或删除任何内容。</string>
     <string name="library_memory_intro">Locus 对你和你的工作的了解。每次对话开始时它都会读取索引。</string>
     <string name="library_memory_general_label">通用</string>
+    <string name="library_memory_search">搜索笔记</string>
+    <string name="library_memory_search_none_title">没有匹配的笔记</string>
+    <string name="library_memory_search_none_body">你的笔记中没有与“%1$s”匹配的内容。请换一个词，或只输入一部分。</string>
+    <string name="library_memory_search_clear">清除搜索</string>
+    <string name="library_memory_search_failed_title">无法搜索你的笔记</string>
+    <string name="library_memory_search_failed_body">Locus 无法读取笔记。你的笔记没有变化。</string>
+    <string name="library_memory_search_full">每个列表最多显示 %1$d 条最匹配的笔记。输入更多内容可缩小范围。</string>
+    <plurals name="library_memory_search_count">
+        <item quantity="other">找到 %1$d 条笔记</item>
+    </plurals>
     <string name="library_memory_general_empty">通用记忆中还没有内容。不属于任何项目的对话的笔记会存放在这里。</string>
     <string name="library_memory_notes_label">笔记</string>
     <string name="library_about_title">关于你</string>
@@ -124,6 +134,16 @@
     <string name="library_connectors_custom_url">服务器 URL</string>
     <string name="library_connectors_custom_token">Bearer 令牌（可选）</string>
     <string name="library_connectors_custom_token_hint">如果服务器要求，留空即可用你的账号登录。</string>
+    <string name="library_connectors_custom_sent">密钥的发送方式</string>
+    <string name="library_connectors_custom_sent_bearer">Bearer 令牌</string>
+    <string name="library_connectors_custom_sent_header">请求头</string>
+    <string name="library_connectors_custom_sent_address">地址</string>
+    <string name="library_connectors_custom_header">请求头名称</string>
+    <string name="library_connectors_custom_header_hint">服务器文档中会写明，例如 X-Api-Key。</string>
+    <string name="library_connectors_custom_parameter">参数名称</string>
+    <string name="library_connectors_custom_parameter_hint">服务器文档中会写明，例如 api_key。</string>
+    <string name="library_connectors_custom_key">密钥</string>
+    <string name="library_connectors_custom_address_warning">放在地址中的密钥可能会留在服务器和中间环节的日志里。如果服务器支持，请使用请求头。</string>
     <string name="library_connectors_key_title">%1$s 的密钥</string>
     <string name="library_connectors_key_subtitle_local">加密保存在这部手机上，并在服务器进程启动时提供给它。AI 永远看不到。</string>
     <string name="library_connectors_key_subtitle_remote">加密保存在这部手机上，并添加到发往 %1$s 的请求中。AI 永远看不到。</string>

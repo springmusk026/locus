@@ -66,6 +66,7 @@ class ConnectorSealTest {
         // Unknown: not used for now, but not moved or reported, and nothing can change them meanwhile.
         assertEquals(emptyList(), down.connectors())
         assertNull(down.connector("github"))
+        assertNull(down.allConnectors(), "unknown isn't none")
         assertEquals(emptyList(), down.connectorDrafts())
         assertTrue(reported.isEmpty())
         kotlin.test.assertFailsWith<IllegalStateException> { down.addConnector(def("mail")) }

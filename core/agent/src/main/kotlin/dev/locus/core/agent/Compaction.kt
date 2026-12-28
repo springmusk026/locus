@@ -215,7 +215,7 @@ object Compaction {
         }
         checkpoint.todos?.takeIf { it.isNotBlank() }?.let { append("\n\n<todo_list>\nYour checklist at this point:\n").append(it).append("\n</todo_list>") }
         append("\n\nThe full earlier transcript is still on the phone: chat_history_read with id \"").append(chatId)
-        append("\" reads it (offset to page through it, include_tool_results to see what tools returned). ")
+        append("\" reads it (query to find something in it, offset to page through it, include_tool_results to see what tools returned). ")
         if (checkpoint.coversUpTo != null) {
             append("The messages after this summary came later and are kept word for word: carry on from the latest of them.")
         } else {

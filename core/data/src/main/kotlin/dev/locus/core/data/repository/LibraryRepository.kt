@@ -25,6 +25,8 @@ import dev.locus.core.linux.EngineText
 import dev.locus.core.model.ServiceAddress
 import dev.locus.core.data.mcp.LocalMcpHealth
 import dev.locus.core.agent.home.GitHubSkillFetcher
+import dev.locus.core.agent.home.MemoryHit
+import dev.locus.core.agent.home.MemoryQuery
 import dev.locus.core.agent.home.MemoryRef
 import dev.locus.core.agent.home.NotedSave
 import dev.locus.core.agent.home.UndoOutcome
@@ -53,9 +55,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** Why [name] can't be the header or address parameter a key goes in, in the app's words. */
+fun Connector.KeyNameProblem.text(name: String): EngineText = when (this) {
+    Connector.KeyNameProblem.NOT_A_HEADER -> EngineText.Res(R.string.data_key_not_a_header)
+    Connector.KeyNameProblem.NOT_A_PARAMETER -> EngineText.Res(R.string.data_key_not_a_parameter)
+    Connector.KeyNameProblem.RESERVED_HEADER -> EngineText.Res(R.string.data_key_reserved_header, name)
+}
 
 /** What an imported skill's name clashes with, if anything. */
 enum class SkillClash { None, Draft, Active }
@@ -119,6 +129,19 @@ data class Library(
     /** For each draft that would replace an active skill of the same name: how its manifest changes. */
     val skillUpdates: Map<String, SkillManifestDiff> = emptyMap(),
 )
+
+/** The notes a search in Library → Memory found: general memory's, then each project's that has any, best match first in each. */
+data class MemoryMatches(val general: List<AgentHome.MemoryTopic>, val projects: List<ProjectMemory>) {
+    val count: Int get() = general.size + projects.sumOf { it.topics.size }
+
+    /** One of them shows as many as it can, so more notes may match. */
+    val full: Boolean get() = general.size >= MAX || projects.any { it.topics.size >= MAX }
+
+    companion object {
+        /** The most notes shown from one memory; the index ranks no more. */
+        const val MAX = 50
+    }
+}
 
 /** What the agent has learned and built, for the Library screen. Drafts are approved here. */
 @Singleton
@@ -191,6 +214,21 @@ class LibraryRepository @Inject constructor(
     /** The agent writes memory and drafts from its own tools; call after a run to pick those up. */
     fun refresh() {
         version.value++
+    }
+
+    /**
+     * The notes of [library] that match [query], by the ranked search `memory_search` uses (docs/design/memory-search.md).
+     * Null when [query] has nothing to search for yet: blank, only punctuation, or one Latin letter.
+     */
+    suspend fun searchMemory(query: String, library: Library): MemoryMatches? = withContext(ioDispatcher) {
+        fun List<AgentHome.MemoryTopic>.matching(hits: List<MemoryHit>) = hits.mapNotNull { hit -> firstOrNull { it.name == hit.topic } }
+        if (MemoryQuery.parse(query).isEmpty) return@withContext null
+        MemoryMatches(
+            general = library.memory.matching(home.searchMemory(query, MemoryMatches.MAX)),
+            projects = library.projectMemory
+                .map { it.copy(topics = it.topics.matching(home.searchProjectMemory(it.projectId, query, MemoryMatches.MAX))) }
+                .filter { it.topics.isNotEmpty() },
+        )
     }
 
     /** Saves a topic the user edited: in general memory, or in project [projectId]'s own memory. */
@@ -306,12 +344,44 @@ class LibraryRepository @Inject constructor(
     suspend fun approveAgent(name: String) = io { home.approveAgent(name) }
     suspend fun rejectAgent(name: String) = io { home.rejectAgent(name) }
     suspend fun removeAgent(name: String) = io { home.removeAgent(name) }
-    suspend fun rejectConnector(id: String) = io { home.rejectConnector(id) }
+    suspend fun rejectConnector(id: String) {
+        val draft = home.connectorDrafts().firstOrNull { it.id == id }
+        io { home.rejectConnector(id) }
+        draft?.let { deleteKeys(it) }
+    }
+
     suspend fun removeConnector(id: String) {
+        val connector = home.connector(id)
         io { home.removeConnector(id) }
         mcp.forget(id)
         // Adding it again is a first connect: its tools are pinned as they are then.
         mcp.pins.forget(id)
+        connector?.let { deleteKeys(it) }
+    }
+
+    /** Deletes the keys or the sign-in of [gone], a connector that was removed or rejected, unless another one or a draft uses them too. */
+    private suspend fun deleteKeys(gone: Connector) {
+        // Unknown for now: a key that may still be in use stays.
+        val left = withContext(ioDispatcher) { home.allConnectors() } ?: return
+        gone.secretNames.filterNot { name -> ConnectorKeys.reserved(name) || left.any { name in it.secretNames } }.forEach { name ->
+            secrets.put(SecretStore.connectorSecret(name), null)
+            keyOrigins.forget(name)
+        }
+        if (gone.auth.type == "oauth" && left.none { it.auth.type == "oauth" && it.auth.secret == gone.auth.secret }) mcpSignIn.forget(gone.auth.secret)
+        refresh()
+    }
+
+    /** Runs [save], which stores the key [secret] and its connector: if that fails, the key and its address are what they were before. */
+    private suspend fun keepingKey(secret: String, save: suspend () -> Unit) {
+        val names = listOf(SecretStore.connectorSecret(secret), SecretStore.connectorKeyOrigins(secret))
+        val before = names.map { it to secrets.get(it) }
+        var saved = false
+        try {
+            save()
+            saved = true
+        } finally {
+            if (!saved) withContext(NonCancellable) { before.forEach { (name, value) -> runCatching { secrets.put(name, value) } } }
+        }
     }
 
     /**
@@ -331,9 +401,17 @@ class LibraryRepository @Inject constructor(
     /**
      * A server the user adds themselves is trusted and active right away. Without a token, Locus
      * asks the server whether it needs OAuth and, if so, starts the browser sign-in ([consent] first, when it's on another site).
+     * [sentAs] is how the token goes: bearer, or a header or address parameter with a name; its secret's name is set here.
      */
-    suspend fun addMcpServer(name: String, url: String, token: String?, consent: SignInConsent = SignInConsent.None) {
+    suspend fun addMcpServer(
+        name: String,
+        url: String,
+        token: String?,
+        consent: SignInConsent = SignInConsent.None,
+        sentAs: Connector.Auth = Connector.Auth("bearer"),
+    ) {
         refuseUserInfo(url)
+        Connector.keyNameProblem(sentAs)?.let { refuse(it.text(sentAs.name), "$it: ${sentAs.name}") }
         val id = TitleIds.from(name, "server", maxLength = 48)
         // Only the host: an address's user info, path or query can hold a key, and the model reads this.
         val description = ConnectorDescriptions.remote(url.trim())
@@ -342,7 +420,7 @@ class LibraryRepository @Inject constructor(
             saveRemoteMcp(id, name, description, url, Connector.Auth("oauth", secret = "$id-oauth"), null, consent)
             return
         }
-        val auth = if (token.isNullOrBlank()) Connector.Auth() else Connector.Auth("bearer", secret = "$id-token")
+        val auth = if (token.isNullOrBlank()) Connector.Auth() else sentAs.copy(secret = "$id-token")
         saveRemoteMcp(id, name, description, url, auth, token)
     }
 
@@ -377,8 +455,10 @@ class LibraryRepository @Inject constructor(
         if (useSavedKey) {
             val source = savedKeySource(template, target)
             val auth = template.key!!.auth("$id-token")
-            SavedKeys.copy(secrets, source, auth.secret)
-            saveRemoteMcp(id, template.name, template.description, target, auth, token = null)
+            keepingKey(auth.secret) {
+                SavedKeys.copy(secrets, source, auth.secret)
+                saveRemoteMcp(id, template.name, template.description, target, auth, token = null)
+            }
             return
         }
         val pasted = key?.trim()?.takeIf { it.isNotEmpty() }
@@ -533,10 +613,16 @@ class LibraryRepository @Inject constructor(
             operations = emptyList(),
             createdBy = "user",
         )
-        if (!token.isNullOrBlank() && auth.type != "none" && auth.type != "oauth") secrets.put(SecretStore.connectorSecret(auth.secret), token.trim())
-        // The user added this key for this address (typed, or a saved key they chose to send here).
-        if (auth.type in ConnectorKeys.KEY_TYPES) keyOrigins.saved(auth.secret, url)
-        io { home.addConnector(connector) }
+        if (auth.type in ConnectorKeys.KEY_TYPES) {
+            keepingKey(auth.secret) {
+                if (!token.isNullOrBlank()) secrets.put(SecretStore.connectorSecret(auth.secret), token.trim())
+                // The user added this key for this address (typed, or a saved key they chose to send here).
+                keyOrigins.saved(auth.secret, url)
+                io { home.addConnector(connector) }
+            }
+        } else {
+            io { home.addConnector(connector) }
+        }
         mcp.forget(id)
         if (auth.type == "oauth") signIn(id, consent)
     }

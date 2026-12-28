@@ -154,6 +154,9 @@ enum class ApprovalPhrase(val english: String, val englishOne: String? = null) {
     ASK_CLOCK_TIMER("Ask Clock for a timer: %1\$s"),
     ASK_CLOCK_ALARM("Ask Clock for an alarm at %1\$s"),
     ASK_CLOCK_ALARM_DAYS("Ask Clock for an alarm at %1\$s, every week on %2\$s"),
+    ASK_MUSIC("Ask the music app to play “%1\$s”"),
+    ASK_MUSIC_ANY("Ask the music app to play something"),
+    ASK_NAVIGATION("Ask the maps app for turn-by-turn directions to %1\$s"),
 
     // Why a call asks (the card's lines under the call's own line), in English as AgentLoop joins them.
     // Taint (core/agent Taint): who the run read, then why this call needs a person.
@@ -201,6 +204,7 @@ enum class ApprovalPhrase(val english: String, val englishOne: String? = null) {
     REASON_CALENDAR_INVITES("Invites %1\$s: the calendar's server emails each of them an invitation."),
     REASON_CALENDAR_DELETE("Deleting an event always needs your confirmation; it's removed on the calendar's server too."),
     REASON_CLOCK_HELPER("A helper wants this, not you in this chat, and Clock starts it without asking you."),
+    REASON_START_HELPER("A helper wants this, not you in this chat, and the other app may start it without asking you."),
     REASON_BROWSER_LONG_QUERY("This address carries a lot of data in it."),
     REASON_BROWSER_UPLOAD("Uploads %1\$s to %2\$s."),
 

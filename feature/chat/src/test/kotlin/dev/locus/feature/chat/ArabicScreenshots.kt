@@ -16,6 +16,7 @@ import dev.locus.core.data.acp.AcpElicitField
 import dev.locus.core.data.acp.AcpElicitOption
 import dev.locus.core.data.acp.AcpElicitation
 import dev.locus.core.data.acp.ExternalQuestion
+import dev.locus.core.data.agent.HalfReply
 import dev.locus.core.data.agent.SideExchange
 import dev.locus.core.data.agent.SideThread
 import dev.locus.core.model.ProposedPlan
@@ -83,6 +84,16 @@ class ArabicScreenshots : ScreenshotTest() {
     @Test fun arabicApp() = page("arabic-app", LayoutDirection.Rtl)
 
     @Test fun englishApp() = page("arabic-in-english-app", LayoutDirection.Ltr)
+
+    /** A reply that stopped half-written, and one that is being written again, in an Arabic app. */
+    @Test fun halfReplies() = snap("arabic-half-replies", variants = listOf(Variant.Light360, Variant.Font200)) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Surface { Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+                HalfReplyRow(HalfReply("تفشل الاختبارات لأن `payment.ts` ما زال يستخدم", "m"))
+                HalfReplyRow(HalfReply("تفشل الاختبارات لأن", "m", replaced = true))
+            } }
+        }
+    }
 
     /** The cards around the messages in an English app: a question, quotes, a plan, a side answer being written, a note, an agent's question. */
     @Test fun cardsInEnglishApp() = snap("arabic-cards-in-english-app", heightDp = 1900, variants = listOf(Variant.Light360, Variant.Dark411, Variant.Font200)) {

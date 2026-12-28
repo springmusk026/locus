@@ -141,6 +141,9 @@
     <string name="designsystem_approval_ask_clock_timer">Pedir ao relógio um timer: %1$s</string>
     <string name="designsystem_approval_ask_clock_alarm">Pedir ao relógio um alarme às %1$s</string>
     <string name="designsystem_approval_ask_clock_alarm_days">Pedir ao relógio um alarme às %1$s, toda semana: %2$s</string>
+    <string name="designsystem_approval_ask_music">Pedir ao app de música para tocar “%1$s”</string>
+    <string name="designsystem_approval_ask_music_any">Pedir ao app de música para tocar algo</string>
+    <string name="designsystem_approval_ask_navigation">Pedir ao app de mapas a navegação passo a passo até %1$s</string>
     <string name="designsystem_tool_move_past">Moveu %1$s → %2$s</string>
     <string name="designsystem_tool_move_present">Mover %1$s → %2$s</string>
     <string name="designsystem_tool_copy_past">Copiou %1$s → %2$s</string>
@@ -269,6 +272,12 @@
     <string name="designsystem_tool_open_dialer_present">Abrir o discador para %1$s</string>
     <string name="designsystem_tool_open_map_past">Abriu o mapa para %1$s</string>
     <string name="designsystem_tool_open_map_present">Abrir o mapa para %1$s</string>
+    <string name="designsystem_tool_ask_navigation_past">Pediu a rota até %1$s</string>
+    <string name="designsystem_tool_ask_navigation_present">Pedir a rota até %1$s</string>
+    <string name="designsystem_tool_ask_music_past">Pediu ao app de música para tocar “%1$s”</string>
+    <string name="designsystem_tool_ask_music_present">Pedir ao app de música para tocar “%1$s”</string>
+    <string name="designsystem_tool_ask_music_any_past">Pediu ao app de música para tocar algo</string>
+    <string name="designsystem_tool_ask_music_any_present">Pedir ao app de música para tocar algo</string>
     <string name="designsystem_tool_open_share_sheet_past">Abriu a folha de compartilhamento</string>
     <string name="designsystem_tool_open_share_sheet_present">Abrir a folha de compartilhamento</string>
     <string name="designsystem_tool_read_calendar_past">Leu sua agenda</string>
@@ -831,6 +840,7 @@
     <string name="designsystem_approval_reason_calendar_invites">Convida %1$s: o servidor da agenda envia um convite por e-mail a cada um.</string>
     <string name="designsystem_approval_reason_calendar_delete">Excluir um evento sempre precisa da sua confirmação; ele também é removido no servidor da agenda.</string>
     <string name="designsystem_approval_reason_clock_helper">Um ajudante pediu isto, não você neste chat, e o relógio inicia sem perguntar a você.</string>
+    <string name="designsystem_approval_reason_start_helper">Um ajudante pediu isto, não você neste chat, e o outro app pode iniciar sem perguntar a você.</string>
     <string name="designsystem_approval_reason_browser_long_query">Este endereço carrega muitos dados.</string>
     <string name="designsystem_approval_reason_browser_upload">Envia %1$s para %2$s.</string>
     <string name="designsystem_approval_row_calendar">Agenda</string>

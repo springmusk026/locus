@@ -51,6 +51,7 @@ import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusScreen
+import dev.locus.core.designsystem.SearchField
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.Tone
@@ -195,10 +196,17 @@ private fun ActionErrorBanner(error: LibraryError, onDismiss: () -> Unit) {
 internal val listPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.sm, bottom = Spacing.xxl)
 
 /** A memory topic and where it's saved: general memory ([project] null) or a project's own. */
-private data class MemoryTarget(val topic: AgentHome.MemoryTopic, val project: ProjectMemory? = null) {
+internal data class MemoryTarget(val topic: AgentHome.MemoryTopic, val project: ProjectMemory? = null) {
     /** What a saved sheet remembers it by: the project's id (empty for general memory) and the topic's name. */
     val key: String get() = "${project?.projectId.orEmpty()}/${topic.name}"
 }
+
+/** What an open note's buttons do. Move shows on a project's notes only: general memory has nowhere to move to. */
+internal class MemoryNoteActions(
+    val onEdit: (MemoryTarget) -> Unit,
+    val onForget: (MemoryTarget) -> Unit,
+    val onMove: (MemoryTarget) -> Unit,
+)
 
 /** The topic [key] ([MemoryTarget.key]) names in [library], or null once it's gone. */
 private fun memoryTarget(library: Library, key: String?): MemoryTarget? {
@@ -239,6 +247,9 @@ private fun MemoryTab(
     val forgetting = memoryTarget(library, forgettingKey)
     val moving = memoryTarget(library, movingKey)
     val aboutError by about.error.collectAsStateWithLifecycle()
+    val noteActions = MemoryNoteActions(onEdit = { editingKey = it.key }, onForget = { forgettingKey = it.key }, onMove = { movingKey = it.key })
+    val query by viewModel.memorySearch.query.collectAsStateWithLifecycle()
+    val found by viewModel.memorySearch.state.collectAsStateWithLifecycle()
     // Above the two lists below: what they save may switch one for the other.
     MemoryTidyResults()
     MemorySuggestResults(openNow = suggestNow)
@@ -263,27 +274,32 @@ private fun MemoryTab(
             }
         } else {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding) {
-                item { SectionNote(stringResource(R.string.library_memory_intro)) }
-                aboutYou?.let { state -> item(key = "about") { AboutYouSection(state, aboutActions) } }
-                item(key = "notes") { SectionLabel(stringResource(R.string.library_memory_notes_label)) }
-                // Never on its own: one helper-model request when tapped, then a review (docs/design/memory-approval.md).
-                item(key = "tidy") { MemoryTidyEntry() }
-                // Only with imported chats; on tap, a few helper-model requests and the same review (docs/design/import-chats.md).
-                item(key = "suggest") { MemorySuggestEntry() }
-                if (library.projectMemory.isNotEmpty()) item { SectionLabel(stringResource(R.string.library_memory_general_label)) }
-                item {
-                    if (library.memory.isEmpty()) {
-                        SectionNote(stringResource(R.string.library_memory_general_empty))
-                    } else {
-                        MemoryCard(library.memory.map { MemoryTarget(it) }, library, onOpenChat, onEdit = { editingKey = it.key }, onForget = { forgettingKey = it.key }, onMove = null)
+                item(key = "search") { SearchField(query, viewModel.memorySearch::search, stringResource(R.string.library_memory_search), Modifier.padding(bottom = Spacing.sm)) }
+                if (found != MemorySearchState.All) {
+                    memorySearchResults(found, library, onOpenChat, noteActions, onClear = { viewModel.memorySearch.search("") }, onRetry = viewModel.memorySearch::retry)
+                } else {
+                    item { SectionNote(stringResource(R.string.library_memory_intro)) }
+                    aboutYou?.let { state -> item(key = "about") { AboutYouSection(state, aboutActions) } }
+                    item(key = "notes") { SectionLabel(stringResource(R.string.library_memory_notes_label)) }
+                    // Never on its own: one helper-model request when tapped, then a review (docs/design/memory-approval.md).
+                    item(key = "tidy") { MemoryTidyEntry() }
+                    // Only with imported chats; on tap, a few helper-model requests and the same review (docs/design/import-chats.md).
+                    item(key = "suggest") { MemorySuggestEntry() }
+                    if (library.projectMemory.isNotEmpty()) item { SectionLabel(stringResource(R.string.library_memory_general_label)) }
+                    item {
+                        if (library.memory.isEmpty()) {
+                            SectionNote(stringResource(R.string.library_memory_general_empty))
+                        } else {
+                            MemoryCard(library.memory.map { MemoryTarget(it) }, library, onOpenChat, noteActions)
+                        }
                     }
-                }
-                library.projectMemory.forEach { project ->
-                    item(key = "project-${project.projectId}") {
-                        Column {
-                            SectionLabel(project.projectName)
-                            SectionNote(stringResource(R.string.library_memory_project_note))
-                            MemoryCard(project.topics.map { MemoryTarget(it, project) }, library, onOpenChat, onEdit = { editingKey = it.key }, onForget = { forgettingKey = it.key }, onMove = { movingKey = it.key })
+                    library.projectMemory.forEach { project ->
+                        item(key = "project-${project.projectId}") {
+                            Column {
+                                SectionLabel(project.projectName)
+                                SectionNote(stringResource(R.string.library_memory_project_note))
+                                MemoryCard(project.topics.map { MemoryTarget(it, project) }, library, onOpenChat, noteActions)
+                            }
                         }
                     }
                 }
@@ -334,39 +350,34 @@ private fun MemoryTab(
 
 /** One memory's topics in a card: each opens to its note, where it came from, and its actions. */
 @Composable
-private fun MemoryCard(
-    topics: List<MemoryTarget>,
-    library: Library,
-    onOpenChat: (String) -> Unit,
-    onEdit: (MemoryTarget) -> Unit,
-    onForget: (MemoryTarget) -> Unit,
-    /** Null for general memory, which has nowhere to move to. */
-    onMove: ((MemoryTarget) -> Unit)?,
-) {
+internal fun MemoryCard(topics: List<MemoryTarget>, library: Library, onOpenChat: (String) -> Unit, actions: MemoryNoteActions) {
     val resources = LocalResources.current
     CardGroup {
         topics.forEachIndexed { i, target ->
-            if (i > 0) GroupDivider(inset = Insets.iconRow)
-            val topic = target.topic
-            val origin = topic.provenance?.let { memoryOriginView(resources, it, it.chatId?.let(library.memoryChats::get)) }
-            ExpandableRow(
-                title = topic.name.replace('-', ' '),
-                subtitle = topic.summary.ifBlank { stringResource(R.string.library_memory_no_summary) },
-                icon = LocusIcons.Note,
-                iconDescription = stringResource(if (target.project != null) R.string.library_memory_icon_project_note else R.string.library_memory_icon_note),
-                // Only the time fits beside the title; who saved it is in the open row.
-                meta = relativeTime(topic.modified),
-                badge = origin?.warning?.let { stringResource(R.string.library_memory_needs_look) },
-                expandKey = null,
-            ) {
-                origin?.let { MemoryOrigin(it, onOpenChat) }
-                NoteText(topic.content)
-                // Actions wrap to a second line at a large font instead of running off the card.
-                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-                androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    onMove?.let { move -> TextButton(onClick = { move(target) }) { Text(stringResource(R.string.library_memory_move_to_general)) } }
-                    TextButton(onClick = { onEdit(target) }) { Text(stringResource(R.string.library_action_edit)) }
-                    TextButton(onClick = { onForget(target) }) { Text(stringResource(R.string.library_memory_forget), color = Locus.colors.onCriticalContainer) }
+            // By note, so one that is open stays open where a search moves it.
+            androidx.compose.runtime.key(target.key) {
+                if (i > 0) GroupDivider(inset = Insets.iconRow)
+                val topic = target.topic
+                val origin = topic.provenance?.let { memoryOriginView(resources, it, it.chatId?.let(library.memoryChats::get)) }
+                ExpandableRow(
+                    title = topic.name.replace('-', ' '),
+                    subtitle = topic.summary.ifBlank { stringResource(R.string.library_memory_no_summary) },
+                    icon = LocusIcons.Note,
+                    iconDescription = stringResource(if (target.project != null) R.string.library_memory_icon_project_note else R.string.library_memory_icon_note),
+                    // Only the time fits beside the title; who saved it is in the open row.
+                    meta = relativeTime(topic.modified),
+                    badge = origin?.warning?.let { stringResource(R.string.library_memory_needs_look) },
+                    expandKey = null,
+                ) {
+                    origin?.let { MemoryOrigin(it, onOpenChat) }
+                    NoteText(topic.content)
+                    // Actions wrap to a second line at a large font instead of running off the card.
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        if (target.project != null) TextButton(onClick = { actions.onMove(target) }) { Text(stringResource(R.string.library_memory_move_to_general)) }
+                        TextButton(onClick = { actions.onEdit(target) }) { Text(stringResource(R.string.library_action_edit)) }
+                        TextButton(onClick = { actions.onForget(target) }) { Text(stringResource(R.string.library_memory_forget), color = Locus.colors.onCriticalContainer) }
+                    }
                 }
             }
         }
@@ -454,6 +465,8 @@ private fun ConnectorsTab(
             urlState = rememberSaveable { mutableStateOf("https://") },
             // A token stays in memory only, never in saved state (#554).
             tokenState = rememberTypedSecret("custom-mcp-token"),
+            sentState = rememberSaveable { mutableIntStateOf(CustomMcpForm.BEARER) },
+            keyNameState = rememberSaveable { mutableStateOf("") },
             // Its variables' values stay in memory too (#595).
             local = rememberLocalMcpForm(),
         )

@@ -123,6 +123,10 @@ class AgentHome(
     fun projectMemoryTopics(projectId: String): List<MemoryTopic> =
         if (File(projectDir(projectId), "memory").isDirectory) projectMemory(projectId).memoryTopics() else emptyList()
 
+    /** [searchMemory] in a project's own memory; empty (and nothing created) when it has none, or is gone. */
+    fun searchProjectMemory(projectId: String, query: String, limit: Int): List<MemoryHit> =
+        if (File(projectDir(projectId), "memory").isDirectory) projectMemory(projectId).searchMemory(query, limit) else emptyList()
+
     /**
      * Moves [topic] from a project's memory to general memory, keeping its summary and provenance
      * (a note saved while reading outside content stays flagged). A general note of the same name is
@@ -360,6 +364,9 @@ class AgentHome(
         if (!checkConnectorSeal()) return emptyList()
         return HomeFiles.connectors(connectorsDir)
     }
+
+    /** Every connector, active or drafted; null while the Keystore can't say which are active: that isn't "none". */
+    fun allConnectors(): List<Connector>? = if (checkConnectorSeal()) HomeFiles.connectors(connectorsDir) + connectorDrafts() else null
 
     fun connectorDrafts(): List<Connector> = HomeFiles.connectors(connectorDraftsDir)
 
@@ -1087,6 +1094,9 @@ data class Connector(
         val suffix: String = "",
     )
 
+    /** What's wrong with the name of the header or address parameter a key goes in ([keyNameProblem]). */
+    enum class KeyNameProblem { NOT_A_HEADER, NOT_A_PARAMETER, RESERVED_HEADER }
+
     @Serializable
     data class Operation(
         val name: String,
@@ -1136,9 +1146,10 @@ data class Connector(
             "auth.type must be none, bearer, header, query or basic (oauth only for MCP servers the user signs in to)."
         }
         require(auth.type == "none" || auth.secret.isNotBlank()) { "Name the secret the user should store (auth.secret)." }
-        if (auth.type == "header") require(HEADER_NAME.matches(auth.name)) { "auth.name must be a header name, like X-Api-Key." }
-        if (auth.type == "query") require(QUERY_NAME.matches(auth.name)) { "auth.name must be a URL parameter name, like api_key." }
-        if (auth.type == "header") require(auth.name.lowercase() !in FORBIDDEN_HEADERS) { "${auth.name} can't carry a key." }
+        val nameProblem = keyNameProblem(auth)
+        require(nameProblem != KeyNameProblem.NOT_A_HEADER) { "auth.name must be a header name, like X-Api-Key." }
+        require(nameProblem != KeyNameProblem.NOT_A_PARAMETER) { "auth.name must be a URL parameter name, like api_key." }
+        require(nameProblem != KeyNameProblem.RESERVED_HEADER) { "${auth.name} can't carry a key." }
         require(auth.prefix.isEmpty() || auth.type == "header") { "auth.prefix only applies to header auth." }
         require(auth.prefix.length <= 40 && auth.prefix.none { it.isISOControl() }) { "auth.prefix must be short, on one line." }
         require(auth.suffix.isEmpty() || auth.type == "header") { "auth.suffix only applies to header auth." }
@@ -1183,6 +1194,14 @@ data class Connector(
         /** The vault name of connector [id]'s OAuth session: the only one it may use. */
         fun oauthSecret(id: String) = "$id-oauth"
 
+        /** Why [auth]'s header or parameter name can't be used; null when it can, or when its type has no name. */
+        fun keyNameProblem(auth: Auth): KeyNameProblem? = when {
+            auth.type == "header" && !HEADER_NAME.matches(auth.name) -> KeyNameProblem.NOT_A_HEADER
+            auth.type == "header" && auth.name.lowercase() in FORBIDDEN_HEADERS -> KeyNameProblem.RESERVED_HEADER
+            auth.type == "query" && !QUERY_NAME.matches(auth.name) -> KeyNameProblem.NOT_A_PARAMETER
+            else -> null
+        }
+
         /** What an operation may do; see [Operation.sideEffect]. */
         val SIDE_EFFECTS = setOf("read", "write", "destructive", "outward")
 
@@ -1191,7 +1210,11 @@ data class Connector(
         private val QUERY_NAME = Regex("^[A-Za-z0-9_.\\[\\]-]{1,64}$")
 
         /** Headers the HTTP client or the connection owns; a key in them would break the request or leak. */
-        private val FORBIDDEN_HEADERS = setOf("host", "content-length", "transfer-encoding", "connection", "cookie", "content-type")
+        private val FORBIDDEN_HEADERS = setOf(
+            "host", "content-length", "transfer-encoding", "connection", "cookie", "content-type", "accept",
+            // The MCP connection's own, and the one Locus uses inside itself for a key in the address (core/data, KeyInAddress).
+            "last-event-id", "mcp-session-id", "mcp-protocol-version", "mcp-method", "mcp-name", "locus-key-parameter",
+        )
 
         /** Set by Locus for proot and the shell; a connector can't replace them (e.g. to load other code). */
         private val RESERVED_ENV = setOf("PATH", "HOME", "USER", "LD_LIBRARY_PATH", "LD_PRELOAD", "LANG", "TERM", "TMPDIR", "TZ")
