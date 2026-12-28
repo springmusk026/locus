@@ -79,7 +79,7 @@ The record has existed since #72 (`memory/.provenance.json`, see [taint](taint.m
 
 Library → Memory has a search field above the notes, once there are any (#901). It uses the same ranked search as `memory_search`
 (`LibraryRepository.searchMemory`), over general memory and then each project's own, best match first in each: scores from
-different indexes can't be compared, so the groups stay apart as in the full list. Each shows at most 50 notes.
+different indexes can't be compared, so the groups stay apart as in the full list. Each shows at most 50 notes, and a line says so when one reaches that.
 
 - **While a search is on**, its results take the place of About you, Tidy up and the notes. The rows are the list's own
   (`MemoryCard`), so who saved a note, its chat, the "check" badge and the warning are all there, with Edit, Forget and Move.

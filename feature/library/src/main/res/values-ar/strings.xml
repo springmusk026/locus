@@ -56,6 +56,7 @@
     <string name="library_memory_search_clear">مسح البحث</string>
     <string name="library_memory_search_failed_title">تعذّر البحث في ملاحظاتك</string>
     <string name="library_memory_search_failed_body">لم يتمكن Locus من قراءتها. لم تتغير ملاحظاتك.</string>
+    <string name="library_memory_search_full">تعرض كل قائمة أفضل النتائج فقط، بحد أقصى %1$d. اكتب المزيد لتضييق البحث.</string>
     <plurals name="library_memory_search_count">
         <item quantity="zero">لم يُعثر على ملاحظات (%1$d)</item>
         <item quantity="one">عُثر على ملاحظة واحدة</item>

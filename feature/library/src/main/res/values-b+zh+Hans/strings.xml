@@ -41,6 +41,7 @@
     <string name="library_memory_search_clear">清除搜索</string>
     <string name="library_memory_search_failed_title">无法搜索你的笔记</string>
     <string name="library_memory_search_failed_body">Locus 无法读取笔记。你的笔记没有变化。</string>
+    <string name="library_memory_search_full">每个列表最多显示 %1$d 条最匹配的笔记。输入更多内容可缩小范围。</string>
     <plurals name="library_memory_search_count">
         <item quantity="other">找到 %1$d 条笔记</item>
     </plurals>

@@ -140,6 +140,9 @@ class McpSignIn @Inject constructor(
         }
     }.await()
 
+    /** Deletes [secretName]'s sign-in; a refresh that is under way ends first, so it can't save it again. */
+    suspend fun forget(secretName: String) = lockOf(secretName).withLock { secrets.put(SecretStore.mcpOAuthSession(secretName), null) }
+
     /** [secretName]'s session when it was issued for [serverUrl]. */
     private suspend fun session(secretName: String, serverUrl: String): OAuthSession? =
         load(secretName)?.takeIf { McpOAuth.covers(it.resource, serverUrl) }

@@ -54,6 +54,9 @@ class ConnectorKeyOrigins @Inject constructor(
         write(secret, read(secret) + origin)
     }
 
+    /** [secret] was deleted: nothing is tied any more. */
+    suspend fun forget(secret: String) = secrets.put(SecretStore.connectorKeyOrigins(secret), null)
+
     private suspend fun write(secret: String, origins: Set<String>) =
         secrets.put(SecretStore.connectorKeyOrigins(secret), origins.sorted().joinToString("\n"))
 

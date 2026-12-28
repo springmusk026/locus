@@ -4,3 +4,4 @@
 
 ### Fixed
 - **A connector's card says how its key is sent in your language.** "header X-Api-Key" and "query api_key" were always English. (#901)
+- **Removing a connector deletes its key.** The key or sign-in stayed in the phone's encrypted storage after Remove, although the app said it was deleted. Rejecting a draft now deletes a key you added to it, too. A key another connector uses stays. (#901)

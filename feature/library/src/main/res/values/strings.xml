@@ -49,6 +49,7 @@
     <string name="library_memory_search_clear">Clear search</string>
     <string name="library_memory_search_failed_title">Couldn\'t search your notes</string>
     <string name="library_memory_search_failed_body">Locus couldn\'t read them. Your notes haven\'t changed.</string>
+    <string name="library_memory_search_full">Each list shows its best %1$d at most. Type more to narrow the search.</string>
     <plurals name="library_memory_search_count">
         <item quantity="one">%1$d note found</item>
         <item quantity="other">%1$d notes found</item>

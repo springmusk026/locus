@@ -56,6 +56,7 @@ private fun LazyListScope.matches(found: MemoryMatches, library: Library, onOpen
     item(key = "search-count") {
         SectionNote(pluralStringResource(R.plurals.library_memory_search_count, found.count, found.count), Modifier.announced())
     }
+    if (found.full) item(key = "search-full") { SectionNote(stringResource(R.string.library_memory_search_full, MemoryMatches.MAX)) }
     if (found.general.isNotEmpty()) {
         item(key = "search-general") {
             Column {

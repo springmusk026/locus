@@ -2,6 +2,7 @@ package dev.locus.feature.library
 
 import dev.locus.core.agent.home.MemoryAuthor
 import dev.locus.core.data.repository.Library
+import dev.locus.core.data.repository.MemoryMatches
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.TestGraph
 import dev.locus.core.testing.ViewModelHost
@@ -13,6 +14,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -89,6 +91,25 @@ class MemorySearchTest {
         s.vm.forgetMemory("coffee-order").join()
         val left = s.found("coffee") { m -> m.matches.general.none { it.name == "coffee-order" } }
         assertEquals(setOf("home-network", "soil"), left.matches.general.map { it.name }.toSet())
+    }
+
+    @Test
+    fun `more notes than a list shows are said to be more`() = searching { s ->
+        assertFalse(s.found("coffee").matches.full)
+        repeat(MemoryMatches.MAX + 5) { s.g.home.saveMemory("tea-$it", "Tea number $it", "A tea.", by = MemoryAuthor.USER) }
+        s.g.library.refresh()
+        val found = s.found("tea") { it.matches.count >= MemoryMatches.MAX }.matches
+        assertEquals(MemoryMatches.MAX, found.general.size)
+        assertTrue(found.full)
+    }
+
+    @Test
+    fun `a search over a project that was deleted meanwhile brings nothing of it back`() = searching { s ->
+        val before = s.library()
+        val folder = java.io.File(s.g.context.filesDir, "agent-home").walkTopDown().first { it.name == "memory" && s.project in it.path }
+        folder.deleteRecursively()
+        assertEquals(emptyList(), s.g.library.searchMemory("coffee", before)?.projects)
+        assertFalse(folder.exists())
     }
 
     @Test
