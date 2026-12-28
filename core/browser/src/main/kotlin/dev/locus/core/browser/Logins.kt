@@ -49,16 +49,19 @@ interface SiteLogins {
  * a result, but the page itself could copy a filled password into visible text, its title, its console
  * or a URL. Exact values only: each password, each authenticator key, and the codes of the previous,
  * current and next time step. Usernames aren't secret and stay.
+ * One-time [codes] are found spread out too, as a page with a box for each digit prints them ([CodeRules.spread]).
  */
-class LoginScrubber(values: Collection<String>) {
+class LoginScrubber(values: Collection<String>, codes: Collection<String> = emptyList()) {
     /** Longest first, so a value inside a longer one doesn't leave the rest of the longer one behind. */
-    private val secrets = values.filter { it.length >= MIN_LENGTH }.distinct().sortedByDescending { it.length }
+    private val secrets = (values + codes).filter { it.length >= MIN_LENGTH }.distinct().sortedByDescending { it.length }
+    private val spread = codes.filter { it.length >= MIN_LENGTH }.distinct().map(CodeRules::spread)
 
     fun scrub(text: String): String {
         if (secrets.isEmpty()) return text
         // One split by characters a person can't see first (#836).
         var out = dev.locus.core.model.SplitSecrets.values(text, secrets, HIDDEN, MIN_LENGTH)
         for (s in secrets) if (out.contains(s)) out = out.replace(s, HIDDEN)
+        for (code in spread) out = code.replace(out, HIDDEN)
         return out
     }
 
@@ -70,11 +73,10 @@ class LoginScrubber(values: Collection<String>) {
         /** Shorter values (a one-character test password) would garble ordinary text; nothing real is that short. */
         private const val MIN_LENGTH = 4
 
-        /** The scrubber for [logins] at [epochSeconds]. */
-        fun of(logins: Collection<SiteLogin>, epochSeconds: Long): LoginScrubber = LoginScrubber(
-            logins.flatMap { l ->
-                listOf(l.password) + l.totpSecret?.let { key -> listOf(key) + Totp.codesAround(key, epochSeconds) }.orEmpty()
-            },
+        /** The scrubber for [logins] at [epochSeconds], and for the [codes] the user gave the chat's page lately ([HandOvers.codes]). */
+        fun of(logins: Collection<SiteLogin>, epochSeconds: Long, codes: Collection<String> = emptyList()): LoginScrubber = LoginScrubber(
+            logins.flatMap { l -> listOfNotNull(l.password, l.totpSecret) },
+            logins.flatMap { l -> l.totpSecret?.let { Totp.codesAround(it, epochSeconds) }.orEmpty() } + codes,
         )
     }
 }
@@ -108,6 +110,10 @@ data class LoginForm(
         val form: Int,
         /** Where its form submits: the form's action and every submit button's formaction, resolved. Empty outside a form. */
         val actions: List<String>,
+        /** A code field's `maxlength`, -1 without one; null for other fields. */
+        val maxLength: Int? = null,
+        /** A code field that takes a whole code: it can be typed into and isn't one box of several. Null for other fields. */
+        val takesCode: Boolean? = null,
     )
 
     companion object {
@@ -124,6 +130,8 @@ data class LoginForm(
                     topDocument = f.bool("topDocument") ?: return null,
                     form = (f["form"] as? JsonPrimitive)?.takeIf { !it.isString }?.contentOrNull?.toIntOrNull() ?: return null,
                     actions = (f["actions"] as? JsonArray ?: return null).map { a -> (a as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null },
+                    maxLength = (f["maxLength"] as? JsonPrimitive)?.takeIf { !it.isString }?.contentOrNull?.toIntOrNull(),
+                    takesCode = f.bool("takesCode"),
                 )
             }
             return LoginForm(top, origin, fields, reply?.verified == true, reply?.doc)

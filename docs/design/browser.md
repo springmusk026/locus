@@ -243,6 +243,43 @@ They agree on an explicit switch, the agent stopped rather than racing the perso
 - **Values the user typed stay hidden.** The page helper records text fields that received a trusted `input` event (the keyboard; scripts can't make one) in a WeakSet, also in same-origin frames and open shadow roots, and reports them as `entered` without their value. The agent's own typing (`setValue`, including `execCommand` in rich editors, whose events are trusted too) clears the mark, so the field is described again once the agent writes into it. `PageSnapshot.parse` drops any value that comes with `entered`, whatever the page sent. This holds for anything the user types into the page, during a takeover, a "Your turn" hand-over or while just browsing. Password, card and one-time-code fields stay hidden as before.
 - **No new tool and no prompt change.** The pause lives inside the existing browser tools, the notice in their results, the note in a user message. Tool list, tool descriptions and system prompt are unchanged, so no chat loses its prompt cache.
 
+### A sign-in code, typed in the chat
+
+Status: designed and built 2026-12-28 (#778). Code: `HandOvers`, `CodeRules` and `CodeOffer` in core/browser, `L.fillCode` in `locus-agent.js`, `HandOverCard` in feature/chat. Tests: `CodeRulesTest`, `HandOversTest`, `SignInCodeTest` (the real browser and agent loop, with a stand-in page), `HandOverPlacesTest`, `HandOverCardTest`, `HandOverScreenshots`. Not yet tried on a phone or in Android's WebView.
+
+A code that comes by SMS or email used to mean opening the whole page. When `browser_ask_user` hands over and the page waits at a one-time-code field, the "Your turn" card also has a field for the code. Locus puts it into the page. The model never sees it.
+
+**No new tool.** The field is an addition to a hand-over the agent already asked for. The tool list, the descriptions and the system prompt stay as they are, so no chat loses its prompt cache, and the model can't ask for a code with words of its own choosing outside that card.
+
+**When the field is offered.** Locus decides, never the model or the page alone. All of it must hold, or the card is the plain one:
+- the hand-over is under way and the user hasn't opened the browser for it;
+- the page is the top frame's document of the chat's active tab, HTTPS (loopback excepted), and its helper's answer is verified;
+- it has exactly one visible one-time-code field in the top document, no password or new-password field, and its form submits to the same site (the rules of `LoginRules.plan`);
+- the run didn't get steered there: `LoginRules.reachRefusal` passes, as for a saved login. On a site the user never named, after outside content, there is no field.
+
+**What the user sees.** Locus's own line names the exact origin the code goes to, whole, never the page's title. The agent's message stays apart from it, marked as the agent's. The field is in the chat and in Needs you. "Open the page" stays beside it.
+
+**What it's bound to.** An offer holds the chat, the tab, the document, the origin and the field. It ends when any of them changes, when the user opens the browser or hands back, when the run stops, after the hand-over's own time limit, and with the process: it is never stored. Everything is checked again in Kotlin at the moment of filling, and once more by the page helper. A code for an offer that ended is dropped, and the card says so.
+
+**What happens to the code.**
+- 4 to 10 letters or digits, blanks and dashes removed. Anything else is refused before it reaches the page.
+- Locus fills and doesn't submit. The hand-over then ends as with Done, and its result says that the user gave the code to the page, not the code. Sites that go on by themselves once a code is in do so.
+- It is kept in no state that is saved: not in a draft, saved instance state, the database, the log, the audit, a notification or a backup. The keyboard is asked not to learn from it, and the field is marked as sensitive for screenshots of the app's content.
+- The page may print it. For 10 minutes every browser result of that chat is scrubbed of it, as of a saved login's codes, and the field reads `value=<filled by Locus>`.
+
+**Where it isn't offered.** Notifications and remote chats never take a code: they say to open Locus. A locked chat shows neither the site nor the field until it's unlocked.
+
+**Not in this version.** Codes split over several boxes, fields in frames, PINs, passwords and API keys: the plain card, and the page itself.
+
+**How it's built.**
+- **One offer for each hand-over**, made when it starts. The page is asked once. A page that is on screen at that moment gets the plain card, and so does one that shows its code field only later.
+- **The time limit is 5 minutes** (`HandOvers.LIMIT_MS`, the same as a browser call's wait). `browser_ask_user` itself has no limit, so only the field goes: the hand-over stays open, and the card says to open the page.
+- **What ends an offer** calls `HandOvers.end`: a page starting to load in the active tab, another active tab, a closed or crashed one, the browser shown on screen (the live panel too), Take over, Done. The offer lives inside the waiting tool call, so a stopped run ends it as well.
+- **A field swapped within the same document** isn't watched for. It's found when the code is given: the offer is worked out again from the page and must name the same origin, document and field. `L.fillCode` then checks the page a last time in the call that fills, and never looks for a replacement field as `L.find` does.
+- **Split codes** are recognised by a `maxlength` under 4, or by at least two other fields of the same size beside a field about as wide as it is tall.
+- **The code is known for scrubbing before the page gets it** (`HandOvers.codes`), in the forms a page is likely to print it, a box for each digit included. Besides the tools' results this covers See the page's records, a picked element, a page saved as markdown, and the labels and page dialogs that approval cards quote. For those 10 minutes no picture of the page is recorded, and `browser_save` refuses `png` and `mhtml`, which can't be scrubbed.
+- **Everywhere else** the hand-over is a new kind of waiting item ([Needs you](needs-you.md), "One list"); the design needed one, since only the chat and the browser showed it before. In Needs you the card's second button opens the chat, whose browser it is.
+
 ### Approvals and questions in the browser
 
 Status: built 2026-11-06 (`BrowserApprovalsTest`, `BrowserScreenshots`), not yet tried on the phone.
@@ -409,7 +446,7 @@ The tool and prompt texts say so.
 
 - Account creation (`browser_login create`, generated passwords) and the OTP-from-own-mailbox rule: step 4, behind a setting.
 - Subdomain scopes, import from other password managers, and a biometric prompt per fill (the per-site approval card and 30-day expiry stand in for it).
-- MHTML archives aren't scrubbed. They hold the DOM, not typed values, and quoted-printable encoding can split a value, so a byte search would be false comfort. PNG screenshots aren't scrubbed either: the model never receives images from the browser, and a password field draws as dots, though a filled one-time-code field shows its (short-lived) code.
+- MHTML archives aren't scrubbed. They hold the DOM, not typed values, and quoted-printable encoding can split a value, so a byte search would be false comfort. PNG screenshots aren't scrubbed either: the model never receives images from the browser, and a password field draws as dots, though a one-time-code field that `browser_login` filled shows its (short-lived) code. For 10 minutes after the user typed a code in Locus, both are refused ("A sign-in code, typed in the chat").
 
 ## Element picker
 
@@ -502,6 +539,8 @@ A browser step in the chat has **See the page** under its label, once it ran, fo
 35. Element picker: in a chat's full-screen browser on a booking page, ⋮ → Pick an element. Tap a Reserve button: it's outlined and named in the bar. Tap a paragraph, then empty space, then the page's background: each says what it found. Drag: the page scrolls and the outline goes. Attach: back in the chat the chip is in the composer; send "book this one". The agent clicks that ref (after a snapshot if you had taken over). "What was sent" shows the note inside `<untrusted_web_content>`. On a test page that logs clicks, the pick's tap isn't logged.
 36. Picker while Locus browses: the menu item is disabled; take over, and it works. A password field picked: the note says `value=<hidden>`.
 37. See the page: with the live panel open, let the agent click through two pages; each step's See the page shows a picture and the whole snapshot. With the panel closed, the sheet says there's no picture. Delete the chat: `files/browser-pages/<chat>` is gone.
+38. A sign-in code in the chat: ask "sign in to <a site with codes by SMS>" and let the agent reach the code step. The card names the site and has a field. Type the code, tap Fill in: it's in the page, nothing is submitted by Locus, and the agent goes on. Its next snapshot reads `value=<filled by Locus>`.
+39. Same, but first open the page, go back, or wait 5 minutes: the field goes, and the card says why. Then the same from Needs you on home, from the notification, and in a locked chat (nothing named until unlocked).
 
 Dropdowns ("Forms and dropdowns"). Try each twice: once with the browser panel open (real taps) and once with it closed (scripted taps). Each should take one `browser_select` call, and the result should say what was selected.
 

@@ -422,6 +422,18 @@
     <string name="chat_screen_no_reply">你的上一条消息没有回复。</string>
     <string name="chat_screen_run_again">重新运行</string>
     <string name="chat_screen_browser_title">Locus 需要你在浏览器中操作</string>
+    <string name="chat_hand_over_agent_says">Locus 的智能体说：</string>
+    <string name="chat_hand_over_goes_to">在这里输入验证码，Locus 会把它填入此网站的页面：</string>
+    <string name="chat_hand_over_never_seen">模型永远看不到它。</string>
+    <string name="chat_hand_over_code_label">登录验证码</string>
+    <string name="chat_hand_over_not_a_code">验证码为 4 到 10 个字母或数字。请检查后重试。</string>
+    <string name="chat_hand_over_fill">填入</string>
+    <string name="chat_hand_over_filling">正在把验证码填入页面…</string>
+    <string name="chat_hand_over_ended_changed">页面已变化，验证码输入框已关闭，没有填入任何验证码。请打开页面继续。</string>
+    <string name="chat_hand_over_ended_time">验证码输入框打开时间过长，已关闭。请打开页面继续。</string>
+    <string name="chat_hand_over_ended_failed">Locus 无法确认验证码是否已填入。请打开页面检查。</string>
+    <string name="chat_hand_over_open_page">打开页面</string>
+    <string name="chat_hand_over_open_chat">打开对话</string>
     <string name="chat_screen_open">打开</string>
     <string name="chat_screen_editing_body">发送会创建新分支；原消息及其回复会保留。关闭则改为作为新消息发送。</string>
     <string name="chat_screen_editing_title">正在编辑消息</string>
@@ -1645,6 +1657,7 @@
     <string name="chat_waiting_kind_question">有问题要问你</string>
     <string name="chat_waiting_kind_budget">已因预算暂停</string>
     <string name="chat_waiting_kind_sign_in">需要你登录</string>
+    <string name="chat_waiting_kind_browser">需要你在浏览器中操作</string>
     <string name="chat_needs_you_title">待你处理</string>
     <plurals name="chat_home_needs_you">
         <item quantity="other">%1$d 项待你处理</item>

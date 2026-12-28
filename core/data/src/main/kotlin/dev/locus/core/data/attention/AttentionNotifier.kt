@@ -226,7 +226,8 @@ class AttentionNotifier @Inject constructor(
                 is Attention.Budget -> actions.budget(a.chatId, lock)
                 is Attention.AgentPermission -> actions.agentPermission(a, lock)
                 is Attention.AgentQuestion -> actions.agentQuestion(a, QuestionReplies.of(a.question.request), lock)
-                is Attention.AgentSignIn -> emptyList()
+                // Never a reply: what the page waits for may be a sign-in code, which is typed in Locus only.
+                is Attention.AgentSignIn, is Attention.HandOver -> emptyList()
             }
             buttons.forEach { builder.addAction(it) }
             return builder
@@ -242,6 +243,7 @@ class AttentionNotifier @Inject constructor(
                 a.agent,
             )
             is Attention.AgentSignIn -> EngineText.Res(R.string.data_notif_agent_sign_in_title, a.agent)
+            is Attention.HandOver -> EngineText.Res(R.string.data_notif_browser_title)
         }
 
         private fun textOf(a: Attention, lock: AppLockSettings): EngineText = when (a) {
@@ -252,6 +254,7 @@ class AttentionNotifier @Inject constructor(
             is Attention.AgentPermission -> EngineText.Plain(a.permission.call.title)
             is Attention.AgentQuestion -> agentQuestionText(a.question.request, AskButton.AGENT_ANSWER.offered(lock, android.os.Build.VERSION.SDK_INT))
             is Attention.AgentSignIn -> EngineText.Res(R.string.data_notif_agent_sign_in_text)
+            is Attention.HandOver -> EngineText.Res(R.string.data_notif_browser_text)
         }
 
         /** One line for the summary: the item's title. */

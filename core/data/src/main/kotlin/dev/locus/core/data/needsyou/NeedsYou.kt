@@ -1,8 +1,10 @@
 package dev.locus.core.data.needsyou
 
 import dev.locus.core.agent.ApprovalAnswer
+import dev.locus.core.browser.HandOver
 import dev.locus.core.data.agent.AgentRunner
 import dev.locus.core.data.agent.ProposalApproval
+import dev.locus.core.data.browser.chatHandOvers
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.repository.TaskReceiptRepository
@@ -40,6 +42,8 @@ class NeedsYou internal constructor(
     tickMs: Long?,
     /** What the coding agents' chats ask ([dev.locus.core.data.acp.ExternalAgents.asks]). */
     agentAsks: Flow<Map<String, dev.locus.core.data.attention.AgentAsks>> = kotlinx.coroutines.flow.flowOf(emptyMap()),
+    /** The browsers handed to the user ([dev.locus.core.browser.HandOvers.waiting]). */
+    handOvers: Flow<Map<String, HandOver>> = kotlinx.coroutines.flow.flowOf(emptyMap()),
 ) {
     @Inject constructor(
         runner: AgentRunner,
@@ -50,7 +54,8 @@ class NeedsYou internal constructor(
         appLock: AppLock,
         notifier: NeedsYouNotifier,
         agents: dev.locus.core.data.acp.ExternalAgents,
-    ) : this(runner, proposals, tasks, conversations, receipts, appLock, notifier, System::currentTimeMillis, 60_000L, agents.asks)
+        browser: dev.locus.core.browser.AgentBrowser,
+    ) : this(runner, proposals, tasks, conversations, receipts, appLock, notifier, System::currentTimeMillis, 60_000L, agents.asks, browser.handOvers.waiting)
 
     /** When each waiting item was first seen (they carry no time of their own), for newest first. */
     private val seen = ConcurrentHashMap<String, Long>()
@@ -69,6 +74,7 @@ class NeedsYou internal constructor(
     private data class Inputs(
         val states: Map<String, dev.locus.core.data.agent.RunState>,
         val agents: Map<String, dev.locus.core.data.attention.AgentAsks>,
+        val handOvers: Map<String, HandOver>,
         val proposals: List<Proposal>,
         val tasks: List<dev.locus.core.model.ScheduledTask>,
         val titles: Map<String, String>,
@@ -87,14 +93,14 @@ class NeedsYou internal constructor(
         combine(waitingStates, proposals.open, tasks.tasks, ::Triple),
         conversations.all.map { list -> list.associate { it.id to it.title } }.distinctUntilChanged(),
         appLock.status.filterNotNull(),
-        agentAsks,
+        combine(agentAsks, chatHandOvers(runner.states, handOvers), ::Pair),
         ticks,
-    ) { (states, open, taskList), titles, lock, agents, _ -> Inputs(states, agents, open, taskList, titles, lock, clock()) }
+    ) { (states, open, taskList), titles, lock, (agents, handed), _ -> Inputs(states, agents, handed, open, taskList, titles, lock, clock()) }
         .mapLatest { i ->
             val unread = i.tasks.filter { it.resultUnread }.mapNotNull { it.lastConversationId }
             val latest: Map<String, TaskReceipt?> = unread.associateWith { id -> runCatching { receipts.latest(id, i.states[id]?.waitingCall) }.getOrNull() }
             // Keys no longer waiting are forgotten, so an item that comes back counts as new.
-            val feed = needsYouFeed(i.states, i.proposals, i.tasks, i.titles, latest, i.lock, i.now, i.agents) { key -> seen.getOrPut(key) { clock() } }
+            val feed = needsYouFeed(i.states, i.proposals, i.tasks, i.titles, latest, i.lock, i.now, i.agents, i.handOvers) { key -> seen.getOrPut(key) { clock() } }
             val live = feed.waiting.mapTo(HashSet()) { it.key }
             seen.keys.retainAll(live)
             feed
@@ -137,6 +143,7 @@ class NeedsYou internal constructor(
             appLock: AppLock,
             clock: () -> Long,
             tickMs: Long? = null,
-        ) = NeedsYou(runner, proposals, tasks, conversations, receipts, appLock, null, clock, tickMs)
+            handOvers: Flow<Map<String, HandOver>> = kotlinx.coroutines.flow.flowOf(emptyMap()),
+        ) = NeedsYou(runner, proposals, tasks, conversations, receipts, appLock, null, clock, tickMs, handOvers = handOvers)
     }
 }

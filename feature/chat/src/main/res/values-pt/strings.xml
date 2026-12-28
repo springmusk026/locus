@@ -482,6 +482,18 @@
     <string name="chat_screen_no_reply">Sem resposta à sua última mensagem.</string>
     <string name="chat_screen_run_again">Executar de novo</string>
     <string name="chat_screen_browser_title">O Locus precisa de você no navegador</string>
+    <string name="chat_hand_over_agent_says">O agente do Locus diz:</string>
+    <string name="chat_hand_over_goes_to">Digite o código aqui e o Locus o coloca na página em:</string>
+    <string name="chat_hand_over_never_seen">O modelo nunca o vê.</string>
+    <string name="chat_hand_over_code_label">Código de login</string>
+    <string name="chat_hand_over_not_a_code">Um código tem de 4 a 10 letras ou números. Confira e tente de novo.</string>
+    <string name="chat_hand_over_fill">Preencher</string>
+    <string name="chat_hand_over_filling">Colocando o código na página…</string>
+    <string name="chat_hand_over_ended_changed">A página mudou, então o campo do código sumiu e nenhum código foi preenchido. Abra a página para continuar.</string>
+    <string name="chat_hand_over_ended_time">O campo do código foi fechado porque ficou aberto tempo demais. Abra a página para continuar.</string>
+    <string name="chat_hand_over_ended_failed">O Locus não conseguiu confirmar que o código foi preenchido. Abra a página para conferir.</string>
+    <string name="chat_hand_over_open_page">Abrir a página</string>
+    <string name="chat_hand_over_open_chat">Abrir chat</string>
     <string name="chat_screen_open">Abrir</string>
     <string name="chat_screen_editing_body">Ao enviar, uma nova ramificação é criada; o original e as respostas dele permanecem. Feche para enviar como mensagem nova.</string>
     <string name="chat_screen_editing_title">Editando uma mensagem</string>
@@ -1863,6 +1875,7 @@
     <string name="chat_waiting_kind_question">Tem uma pergunta para você</string>
     <string name="chat_waiting_kind_budget">Pausado no orçamento</string>
     <string name="chat_waiting_kind_sign_in">Precisa que você entre</string>
+    <string name="chat_waiting_kind_browser">Precisa de você no navegador</string>
     <string name="chat_needs_you_title">Precisa de você</string>
     <plurals name="chat_home_needs_you">
         <item quantity="one">%1$d item precisa de você</item>

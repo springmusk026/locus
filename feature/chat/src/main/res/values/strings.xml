@@ -457,6 +457,18 @@
     <string name="chat_screen_no_reply">No reply to your last message.</string>
     <string name="chat_screen_run_again">Run again</string>
     <string name="chat_screen_browser_title">Locus needs you in the browser</string>
+    <string name="chat_hand_over_agent_says">Locus’s agent says:</string>
+    <string name="chat_hand_over_goes_to">Type the code here and Locus puts it into the page at:</string>
+    <string name="chat_hand_over_never_seen">The model never sees it.</string>
+    <string name="chat_hand_over_code_label">Sign-in code</string>
+    <string name="chat_hand_over_not_a_code">A code is 4 to 10 letters or digits. Check it and try again.</string>
+    <string name="chat_hand_over_fill">Fill in</string>
+    <string name="chat_hand_over_filling">Putting the code into the page…</string>
+    <string name="chat_hand_over_ended_changed">The page changed, so the code field is gone and no code was filled in. Open the page to go on.</string>
+    <string name="chat_hand_over_ended_time">The code field closed because it was open too long. Open the page to go on.</string>
+    <string name="chat_hand_over_ended_failed">Locus couldn’t confirm that the code went in. Open the page to check.</string>
+    <string name="chat_hand_over_open_page">Open the page</string>
+    <string name="chat_hand_over_open_chat">Open chat</string>
     <string name="chat_screen_open">Open</string>
     <string name="chat_screen_editing_body">Sending makes a new branch; the original and its replies stay. Close to send it as a new message instead.</string>
     <string name="chat_screen_editing_title">Editing a message</string>
@@ -1795,6 +1807,7 @@
     <string name="chat_waiting_kind_question">Has a question for you</string>
     <string name="chat_waiting_kind_budget">Paused at its budget</string>
     <string name="chat_waiting_kind_sign_in">Needs you to sign in</string>
+    <string name="chat_waiting_kind_browser">Needs you in the browser</string>
     <!-- Which chat, then why: "“Trip plan” · Needs your approval". -->
     <string name="chat_waiting_detail" translatable="false">%1$s · %2$s</string>
     <string name="chat_needs_you_title">Needs you</string>

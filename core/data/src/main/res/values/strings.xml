@@ -285,6 +285,8 @@
     <string name="data_notif_agent_question_open">Open the chat to answer.</string>
     <string name="data_notif_agent_sign_in_title">%1$s needs you to sign in</string>
     <string name="data_notif_agent_sign_in_text">Your message is waiting. It goes once you sign in.</string>
+    <string name="data_notif_browser_title">Locus needs you in the browser</string>
+    <string name="data_notif_browser_text">Open Locus to go on.</string>
     <string name="data_notif_action_deny">Deny</string>
     <string name="data_notif_action_allow">Allow</string>
     <string name="data_notif_action_stop">Stop</string>
