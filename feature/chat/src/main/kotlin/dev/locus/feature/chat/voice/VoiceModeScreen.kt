@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -71,6 +70,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import dev.locus.core.ui.AnswersLayout
+import dev.locus.core.ui.ApprovalBody
+import dev.locus.core.ui.DenyButton
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.IconSize
@@ -381,9 +385,9 @@ internal fun VoiceScreen(
     sending: VoiceSending = VoiceSending(),
 ) {
     val card = extras.card
-    // At a large font the screen scrolls, and with an approval waiting the orb shrinks so the card and its
-    // buttons fit; otherwise the orb would be squeezed into a pill and the buttons pushed off.
-    val large = scrolls(extras)
+    // At a large font the screen scrolls, and so it does with an approval waiting, whose card is as long as what it
+    // asks; the orb shrinks then, so the card's title and reason are in view.
+    val large = scrolls(extras) || approval != null
     LocusScreen(title = stringResource(R.string.chat_voice_title), subtitle = engine.label, onBack = onExit) { bars ->
         Column(
             Modifier.fillMaxSize()
@@ -401,7 +405,7 @@ internal fun VoiceScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                val compact = extras.asking || (large && (approval != null || card != null))
+                val compact = extras.asking || approval != null || (large && card != null)
                 Orb(phase, level, onTap, sending, size = if (compact) VoiceSizes.orbCompact else VoiceSizes.orb)
                 Spacer(Modifier.height(Spacing.xl))
                 Text(
@@ -410,7 +414,9 @@ internal fun VoiceScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
-                val detail = phaseDetail(phase, extras.agentName)
+                // The approval's card says what is asked and why it takes a tap; not a second time here.
+                val onCard = approval != null && (phase is VoicePhase.TapApproval || (phase as? VoicePhase.Speaking)?.kind == SpeechKind.PROMPT)
+                val detail = if (onCard) "" else phaseDetail(phase, extras.agentName)
                 if (detail.isNotBlank()) {
                     Detail(detail, listening)
                 }
@@ -567,44 +573,44 @@ private fun Orb(phase: VoicePhase, level: Float, onTap: () -> Unit, sending: Voi
         icon = when (phase) {
             is VoicePhase.Speaking -> LocusIcons.Speaker
             is VoicePhase.Working -> LocusIcons.Activity
+            is VoicePhase.TapApproval -> LocusIcons.Tap
             else -> LocusIcons.Mic
         },
         contentDescription = tapLabel(phase),
-        onTap = onTap,
+        // Nothing to say: the card's buttons answer it.
+        onTap = onTap.takeIf { phase !is VoicePhase.TapApproval },
         scale = scale,
         size = size,
         hold = OrbHold(stringResource(R.string.chat_voice_hold), sending.onHold, sending.onRelease),
     )
 }
 
-/** The approval waiting: allow or deny by tap always; by voice only when [VoiceApprovals] allows it, and why not otherwise. */
+/**
+ * The approval waiting, in the chat card's parts ([ApprovalBody]): allow or deny by tap always; by voice only when
+ * [VoiceApprovals] allows it, and why not otherwise. It comes into view when it appears.
+ */
 @Composable
 private fun VoiceApprovalCard(request: ApprovalRequest, phase: VoicePhase, onAnswer: (String, Boolean) -> Unit) {
     val reason = VoiceApprovals.tapReason(request, rememberVoiceWords())
-    val caution = Locus.colors.caution
-    LocusCard(Modifier.fillMaxWidth(), outline = caution.copy(alpha = Emphasis.toneOutline)) {
-        Text(request.origin?.let { stringResource(R.string.chat_voice_wants_to, it.label) } ?: stringResource(R.string.chat_voice_allow_this), style = LocusType.cardTitle)
-        SupportingText(dev.locus.core.designsystem.localizedApprovalSummary(request.summary, request.summaryText, request.reasonTexts), style = LocusType.rowSupporting, maxLines = 3)
-        // A memory change is answered by tap only, after a look at what it saves: the whole note, scrolling in place.
-        request.preview?.memory?.let { change ->
-            Column(Modifier.heightIn(max = Sizes.inlineScroll).verticalScroll(rememberScrollState())) { dev.locus.core.ui.MemoryChangeRows(change) }
-        }
-        // A file edit shows the change it would make; the diff scrolls in place.
-        request.preview?.diff?.let { diff -> dev.locus.core.ui.FileDiffRows(diff, highlighter = dev.locus.feature.chat.ChatDiffHighlighter) }
+    val card = remember { BringIntoViewRequester() }
+    LaunchedEffect(request.key) { card.bringIntoView() }
+    LocusCard(Modifier.fillMaxWidth().padding(top = Spacing.lg), outline = Locus.colors.caution.copy(alpha = Emphasis.toneOutline)) {
+        ApprovalBody(request, Modifier.bringIntoViewRequester(card), diffHighlighter = dev.locus.feature.chat.ChatDiffHighlighter)
         Text(
             when {
                 reason != null -> stringResource(R.string.chat_voice_cannot_answer, reason)
-                (phase as? VoicePhase.TapApproval) != null -> stringResource(R.string.chat_voice_unclear)
+                phase is VoicePhase.TapApproval -> stringResource(R.string.chat_voice_unclear)
                 else -> stringResource(R.string.chat_voice_say)
             },
             style = LocusType.supporting,
-            color = if (reason != null) caution else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = Spacing.xs),
+            color = if (reason != null) Locus.colors.onCautionContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = Spacing.sm),
         )
-        Row(Modifier.fillMaxWidth().padding(top = Spacing.sm), horizontalArrangement = Arrangement.End) {
-            OutlinedButton(onClick = { onAnswer(request.key, false) }) { Text(stringResource(R.string.chat_voice_deny)) }
-            Button(onClick = { onAnswer(request.key, true) }, modifier = Modifier.padding(start = Spacing.sm)) { Text(stringResource(R.string.chat_voice_allow)) }
-        }
+        AnswersLayout(
+            deny = { DenyButton(onDeny = { onAnswer(request.key, false) }, label = stringResource(R.string.chat_voice_deny)) },
+            allow = { Button(onClick = { onAnswer(request.key, true) }) { Text(stringResource(R.string.chat_voice_allow)) } },
+            modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
+        )
     }
 }
 

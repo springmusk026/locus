@@ -52,7 +52,7 @@ object VoiceSizes {
     /** The tallest the phase's detail (what was heard, the reply) gets before it scrolls. */
     val detail = 160.dp
 
-    /** The orb at a large font with an approval waiting: small, so the card and its buttons fit. */
+    /** The orb with an approval waiting: small, so the card and its buttons fit. */
     val orbCompact = 96.dp
 }
 
@@ -66,14 +66,15 @@ class OrbHold(val label: String, val onStart: () -> Unit, val onEnd: () -> Unit)
  * a tap, neutral otherwise) and tints the icon; the disc is the same colour at [Emphasis.toneContainer],
  * the way a chip is, so the icon reads in both themes. [scale] grows it with the voice or breathes it
  * while working. TalkBack reads [contentDescription]. [size] is the tap target; the disc and icon keep
- * their proportions ([VoiceSizes.orbCompact] when the screen needs the room). [hold]: what holding it down does.
+ * their proportions ([VoiceSizes.orbCompact] when the screen needs the room). [hold]: what holding it down does. Without
+ * [onTap] it's a picture of the phase, not a button.
  */
 @Composable
 fun VoiceOrb(
     color: Color,
     icon: ImageVector,
     contentDescription: String,
-    onTap: () -> Unit,
+    onTap: (() -> Unit)?,
     modifier: Modifier = Modifier,
     scale: Float = 1f,
     size: Dp = VoiceSizes.orb,
@@ -91,22 +92,25 @@ fun VoiceOrb(
         }
     }
     val ratio = size / VoiceSizes.orb
+    val button = if (onTap == null) {
+        Modifier
+    } else {
+        Modifier.combinedClickable(
+            interactionSource = touches,
+            indication = LocalIndication.current,
+            role = Role.Button,
+            onLongClickLabel = hold?.label,
+            onLongClick = hold?.let {
+                {
+                    held = true
+                    it.onStart()
+                }
+            },
+            onClick = onTap,
+        ).semantics { this.contentDescription = contentDescription }
+    }
     Box(
-        modifier.size(size).clip(CircleShape)
-            .combinedClickable(
-                interactionSource = touches,
-                indication = LocalIndication.current,
-                role = Role.Button,
-                onLongClickLabel = hold?.label,
-                onLongClick = hold?.let {
-                    {
-                        held = true
-                        it.onStart()
-                    }
-                },
-                onClick = onTap,
-            )
-            .semantics { this.contentDescription = contentDescription },
+        modifier.size(size).clip(CircleShape).then(button),
         contentAlignment = Alignment.Center,
     ) {
         Box(

@@ -402,6 +402,7 @@ class ChatScreenshots : ScreenshotTest() {
             summary = "Home Assistant · ${dev.locus.core.data.mcp.HomeAssistantSafety.title("intent__HassTurnOff", arguments)}\n$reason",
             argumentsJson = """{"connector":"home-assistant","tool":"intent__HassTurnOff","arguments":$arguments}""",
             flags = setOf(ApprovalFlag.MUST_CONFIRM),
+            why = reason,
         )
         Chat(Fx.state(waitingItems, run = RunState(running = true, step = 3, approvals = listOf(request))))
     }
@@ -417,6 +418,7 @@ class ChatScreenshots : ScreenshotTest() {
             summary = "Add “Planning lunch” to your calendar\nInvites bo@example.com, cy@example.com: the calendar's server emails each of them an invitation.",
             argumentsJson = """{"title":"Planning lunch","start":"2026-11-10T13:00","guests":"bo@example.com, cy@example.com"}""",
             flags = setOf(ApprovalFlag.MUST_CONFIRM),
+            why = "Invites bo@example.com, cy@example.com: the calendar's server emails each of them an invitation.",
             preview = dev.locus.core.agent.ApprovalPreview(
                 listOf(
                     dev.locus.core.agent.ApprovalPreview.Row("Calendar", "Personal (ana@example.com)"),
@@ -517,8 +519,10 @@ class ChatScreenshots : ScreenshotTest() {
             toolName = "calendar_delete",
             risk = ToolRisk.WRITE,
             summary = "Delete a calendar event\nDeleting an event always needs your confirmation; it's removed on the calendar's server too.\n" +
-                "Tainted run: it has read outside content (from email_read), which could be steering it. This sends or changes something outside the phone.",
+                "This task has read outside content (from email_read), which could be steering it. This sends or changes something outside the phone.",
             argumentsJson = """{"event_id":412,"series":true}""",
+            why = "Deleting an event always needs your confirmation; it's removed on the calendar's server too.\n" +
+                "This task has read outside content (from email_read), which could be steering it. This sends or changes something outside the phone.",
             flags = setOf(ApprovalFlag.MUST_CONFIRM, ApprovalFlag.TAINTED),
             preview = dev.locus.core.agent.ApprovalPreview(
                 listOf(

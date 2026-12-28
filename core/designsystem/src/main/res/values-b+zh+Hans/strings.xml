@@ -68,6 +68,16 @@
         <item quantity="other">填写 %1$d 个字段</item>
     </plurals>
     <string name="designsystem_approval_browser_press">按下 %1$s</string>
+    <string name="designsystem_approval_browser_tap_named">点击 %2$s 上的“%1$s”</string>
+    <string name="designsystem_approval_browser_tap">点击 %1$s 上的某个内容</string>
+    <string name="designsystem_approval_browser_type_named">在 %2$s 的“%1$s”中输入</string>
+    <string name="designsystem_approval_browser_type_named_submit">在 %2$s 的“%1$s”中输入并提交</string>
+    <string name="designsystem_approval_browser_type_field">在 %1$s 的一个字段中输入</string>
+    <string name="designsystem_approval_browser_type_field_submit">在 %1$s 的一个字段中输入并提交</string>
+    <string name="designsystem_approval_browser_choose_named">在 %3$s 的“%2$s”中选择“%1$s”</string>
+    <string name="designsystem_approval_browser_choose_on">在 %2$s 的一个列表中选择“%1$s”</string>
+    <string name="designsystem_approval_browser_press_named">在 %3$s 的“%2$s”中按下 %1$s</string>
+    <string name="designsystem_approval_browser_press_on">在 %2$s 上按下 %1$s</string>
     <string name="designsystem_approval_browser_dialog_accept">对页面的对话框回答“确定”</string>
     <string name="designsystem_approval_browser_dialog_cancel">取消页面的对话框</string>
     <string name="designsystem_approval_browser_upload">上传 %1$s</string>
@@ -765,15 +775,15 @@
     <string name="designsystem_chatgpt_waiting">正在等待浏览器…</string>
     <!-- Why an approval asks, and the calendar tools' field rows (ApprovalPhrase REASON_*, ROW_*): the English is the core's, word for word (ApprovalLinesResourcesTest). -->
     <string name="designsystem_approval_reason_sources_more">%1$s 等另外 %2$d 个</string>
-    <string name="designsystem_approval_reason_taint_keeps">受污染的运行：它读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作会为以后的对话保留内容。</string>
-    <string name="designsystem_approval_reason_taint_schedules">受污染的运行：它读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作会提议一个定时任务：保存后，它的指令会自行一次又一次地运行。</string>
-    <string name="designsystem_approval_reason_taint_opens_chosen">受污染的运行：它读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作会打开它自己选的地址。</string>
-    <string name="designsystem_approval_reason_taint_opens_host">受污染的运行：它读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作会打开你没有提到过的 %2$s；地址本身就可能把数据带出去。</string>
-    <string name="designsystem_approval_reason_taint_page_host">受污染的运行：它读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作作用于 %2$s 上的页面，而你没有提到过该网站。</string>
-    <string name="designsystem_approval_reason_taint_outward">受污染的运行：它读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作会发送或更改手机之外的内容。</string>
-    <string name="designsystem_approval_reason_taint_off_phone">受污染的运行：它读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作在 %2$s 上运行，并会先把项目文件复制过去。</string>
-    <string name="designsystem_approval_reason_taint_network_command">受污染的运行：它读取了外部内容（来自 %1$s），这些内容可能在操纵它。此命令看起来会访问网络（%2$s），可能把数据带出去。</string>
-    <string name="designsystem_approval_reason_taint_unreadable_command">受污染的运行：它读取了外部内容（来自 %1$s），这些内容可能在操纵它。Locus 无法充分读懂此命令，无法判断它是否会访问网络，而访问网络可能把数据带出去。</string>
+    <string name="designsystem_approval_reason_taint_keeps">此任务读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作会为以后的对话保留内容。</string>
+    <string name="designsystem_approval_reason_taint_schedules">此任务读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作会提议一个定时任务：保存后，它的指令会自行一次又一次地运行。</string>
+    <string name="designsystem_approval_reason_taint_opens_chosen">此任务读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作会打开它自己选的地址。</string>
+    <string name="designsystem_approval_reason_taint_opens_host">此任务读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作会打开你没有提到过的 %2$s；地址本身就可能把数据带出去。</string>
+    <string name="designsystem_approval_reason_taint_page_host">此任务读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作作用于 %2$s 上的页面，而你没有提到过该网站。</string>
+    <string name="designsystem_approval_reason_taint_outward">此任务读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作会发送或更改手机之外的内容。</string>
+    <string name="designsystem_approval_reason_taint_off_phone">此任务读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作在 %2$s 上运行，并会先把项目文件复制过去。</string>
+    <string name="designsystem_approval_reason_taint_network_command">此任务读取了外部内容（来自 %1$s），这些内容可能在操纵它。此命令看起来会访问网络（%2$s），可能把数据带出去。</string>
+    <string name="designsystem_approval_reason_taint_unreadable_command">此任务读取了外部内容（来自 %1$s），这些内容可能在操纵它。Locus 无法充分读懂此命令，无法判断它是否会访问网络，而访问网络可能把数据带出去。</string>
     <string name="designsystem_approval_reason_network_url">一个 URL</string>
     <string name="designsystem_approval_reason_network_inline">提到网络的 %1$s 内联代码</string>
     <string name="designsystem_approval_reason_network_server">其他设备可以打开的服务器</string>
@@ -829,6 +839,7 @@
     <string name="designsystem_approval_row_cc">抄送</string>
     <string name="designsystem_approval_row_subject">主题</string>
     <string name="designsystem_approval_row_message">消息</string>
+    <string name="designsystem_approval_row_text">文本</string>
     <string name="designsystem_approval_row_value_no_title">（无标题）</string>
     <string name="designsystem_approval_row_value_cleared">（已清空）</string>
     <string name="designsystem_approval_row_value_event">%1$s · %2$s</string>

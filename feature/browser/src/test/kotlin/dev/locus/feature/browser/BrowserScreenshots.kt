@@ -6,6 +6,8 @@ import dev.locus.core.agent.ApprovalScope
 import dev.locus.core.agent.RememberOffer
 import dev.locus.core.agent.tools.UserQuestion
 import dev.locus.core.model.ApprovalScopeKind
+import dev.locus.core.model.ApprovalLineText
+import dev.locus.core.model.ApprovalPhrase
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.browser.BrowserState
 import dev.locus.core.browser.LoginOffer
@@ -204,7 +206,9 @@ class BrowserScreenshots : ScreenshotTest() {
         callId = "b1",
         toolName = "browser_click",
         risk = ToolRisk.WRITE,
-        summary = "Click e41\nThe button says “Reserve” on booking.com.",
+        summary = "Tap “Reserve” on booking.com\nThe button says “Reserve” on booking.com.",
+        summaryText = ApprovalLineText(ApprovalPhrase.BROWSER_TAP_NAMED, "Reserve", "booking.com"),
+        why = "The button says “Reserve” on booking.com.",
         argumentsJson = """{"ref":"e41"}""",
         flags = setOf(ApprovalFlag.MUST_CONFIRM),
         rememberNote = "Payments, bookings and sign-ups always ask.",
@@ -219,6 +223,7 @@ class BrowserScreenshots : ScreenshotTest() {
         summary = "Open https://www.cp.pt/passageiros/en/buy-tickets\nThe task read outside content, and cp.pt wasn't named in this chat.",
         argumentsJson = """{"url":"https://www.cp.pt/passageiros/en/buy-tickets"}""",
         flags = setOf(ApprovalFlag.TAINTED),
+        why = "The task read outside content, and cp.pt wasn't named in this chat.",
         siteForTask = "cp.pt",
     )
 

@@ -86,6 +86,7 @@ data class Proposal(
         argumentsJson = argumentsJson,
         flags = flags,
         preview = preview,
+        why = reason,
     )
 
     companion object {
@@ -119,8 +120,8 @@ data class Proposal(
             callId = draft.callId,
             toolName = draft.toolName,
             argumentsJson = draft.argumentsJson,
-            summary = draft.summary.take(1_000),
-            reason = draft.reason?.take(1_000),
+            summary = draft.summary,
+            reason = draft.reason,
             flags = draft.flags.sorted().joinToString("\n") { it.name },
             taintSources = draft.taintSources.sorted().joinToString("\n"),
             previewJson = draft.preview?.let(::previewJson),
@@ -129,12 +130,12 @@ data class Proposal(
             status = ProposalStatus.PENDING.name,
         )
 
-        /** The card's field rows; a memory change isn't kept (memory tools aren't proposable). */
+        /** The card's field rows, whole: what they say is what is approved. A memory change is kept as its English rows. */
         internal fun previewJson(preview: ApprovalPreview): String? {
             if (preview.rows.isEmpty()) return null
             return buildJsonArray {
                 preview.rows.forEach { row ->
-                    add(buildJsonObject { put("label", row.label); put("value", row.value.take(2_000)); put("outward", row.outward) })
+                    add(buildJsonObject { put("label", row.label); put("value", row.value); put("outward", row.outward) })
                 }
             }.toString()
         }

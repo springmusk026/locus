@@ -1,5 +1,6 @@
 package dev.locus.core.browser
 
+import dev.locus.core.agent.ApprovalPreview
 import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.PageAction
 import dev.locus.core.agent.Tool
@@ -85,6 +86,13 @@ private suspend fun AgentBrowser.host() = BrowserArgs.host(current().url)
 
 private abstract class BrowserTool(protected val browser: AgentBrowser) : Tool {
     protected fun ref(args: JsonObject) = BrowserArgs.ref(args)
+
+    /** The approval's line for acting on [facts]' element: [named] with [value] (if any), the page's name for it and the site; [unnamed] without the name. */
+    protected suspend fun onPage(facts: ElementFacts?, named: ApprovalPhrase, unnamed: ApprovalPhrase, value: String? = null): ApprovalLineText {
+        val label = named(facts)
+        val words = listOfNotNull(value, label, browser.host())
+        return ApprovalLineText(if (label != null) named else unnamed, *words.toTypedArray())
+    }
 
     // One browser, driven a step at a time: even its reads never run alongside other calls.
     override val runsAlone: Boolean get() = true
@@ -207,6 +215,14 @@ private class Read(browser: AgentBrowser) : BrowserTool(browser) {
     }
 }
 
+/** What the page calls the element, when its facts can be trusted to be about it ([ElementFacts.verified]) and it has a name. */
+private fun named(facts: ElementFacts?): String? = facts?.takeIf { it.verified }?.let { pageLabel(it.label) }?.ifBlank { null }
+
+private fun textRow(text: String): ApprovalPreview {
+    val label = ApprovalLineText(ApprovalPhrase.ROW_TEXT)
+    return ApprovalPreview(listOf(ApprovalPreview.Row(label.english, text, labelText = label)))
+}
+
 private class Click(browser: AgentBrowser) : BrowserTool(browser) {
     override fun usesRefs(args: JsonObject) = true
 
@@ -220,6 +236,8 @@ private class Click(browser: AgentBrowser) : BrowserTool(browser) {
 
     override fun describe(args: JsonObject) = describeText(args).english
     override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.BROWSER_CLICK, "${args.str("ref")}")
+    override suspend fun approvalText(args: JsonObject) =
+        onPage(browser.inspect(ref(args)), ApprovalPhrase.BROWSER_TAP_NAMED, ApprovalPhrase.BROWSER_TAP)
 
     override suspend fun mustConfirm(args: JsonObject): String? {
         // Fails closed: no answer from the page (or a tampered one) means the user confirms.
@@ -254,6 +272,18 @@ private class Type(browser: AgentBrowser) : BrowserTool(browser) {
         "${args.str("ref")}",
     )
 
+    override suspend fun approvalText(args: JsonObject): ApprovalLineText {
+        val facts = browser.inspect(ref(args))
+        return if (args.bool("submit") == true) {
+            onPage(facts, ApprovalPhrase.BROWSER_TYPE_NAMED_SUBMIT, ApprovalPhrase.BROWSER_TYPE_FIELD_SUBMIT)
+        } else {
+            onPage(facts, ApprovalPhrase.BROWSER_TYPE_NAMED, ApprovalPhrase.BROWSER_TYPE_FIELD)
+        }
+    }
+
+    /** The text whole, in its own row: beside the page's words in one line, one could pass for the other. */
+    override suspend fun preview(args: JsonObject): ApprovalPreview = textRow(args.str("text").orEmpty())
+
     override suspend fun mustConfirm(args: JsonObject): String? {
         val facts = browser.inspect(ref(args))
         // Without facts the call is refused in run (refuseTyping), so there's nothing to ask about.
@@ -286,6 +316,12 @@ private class Select(browser: AgentBrowser) : BrowserTool(browser) {
 
     override fun describe(args: JsonObject) = describeText(args).english
     override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.BROWSER_CHOOSE, "${args.str("value")}", "${args.str("ref")}")
+    override suspend fun approvalText(args: JsonObject) =
+        onPage(browser.inspect(ref(args)), ApprovalPhrase.BROWSER_CHOOSE_NAMED, ApprovalPhrase.BROWSER_CHOOSE_ON, pageLabel(args.str("value").orEmpty()))
+
+    /** An option too long for the line, whole. */
+    override suspend fun preview(args: JsonObject): ApprovalPreview? =
+        args.str("value").orEmpty().takeIf { pageLabel(it) != it.trim() }?.let(::textRow)
 
     /**
      * A native select is set in the page: no gate, as before. A custom dropdown is opened and an option
@@ -343,6 +379,14 @@ private class FillForm(browser: AgentBrowser) : BrowserTool(browser) {
         return ApprovalLineText.counted(ApprovalPhrase.BROWSER_FILL_FIELDS, n, n)
     }
 
+    /** What goes into each field, whole; the page's name for the field is quoted. */
+    override suspend fun preview(args: JsonObject): ApprovalPreview? {
+        val fields = runCatching { BrowserArgs.formFields(args) }.getOrNull() ?: return null
+        return ApprovalPreview(
+            fields.map { (ref, value) -> named(browser.inspect(ref))?.let { ApprovalPreview.Row("“$it”", value) } ?: textRow(value).rows.single() },
+        )
+    }
+
     // Fields whose facts aren't verified could be disguised password or card fields: the user confirms.
     override suspend fun mustConfirm(args: JsonObject): String? {
         val fields = runCatching { BrowserArgs.formFields(args) }.getOrNull() ?: return null
@@ -374,6 +418,8 @@ private class PressKey(browser: AgentBrowser) : BrowserTool(browser) {
 
     override fun describe(args: JsonObject) = describeText(args).english
     override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.BROWSER_PRESS, "${args.str("key")}")
+    override suspend fun approvalText(args: JsonObject) =
+        onPage(browser.inspectFocused(), ApprovalPhrase.BROWSER_PRESS_NAMED, ApprovalPhrase.BROWSER_PRESS_ON, key(args))
 
     private fun key(args: JsonObject) = BrowserArgs.key(args.str("key").orEmpty())
         ?: throw ToolException("Unsupported key '${args.str("key")}'. Use ${BrowserArgs.SUPPORTED_KEYS}.")

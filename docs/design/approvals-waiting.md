@@ -28,6 +28,32 @@ The roadmap's "Needs you" feed (trigger results, drafts, approvals in one place)
 
 `WaitingChatsTest` (core/data): what each chat waits for and in which order, scheduled runs left out, keeping the first-seen time, the flow over changing run states. `WaitingBannerTest` (feature/chat): titles, locked chats counted but never named (unlocked session too), unnamed until the lock is read, leaving out the chat on screen, opening the oldest, "more" on home. Screenshots: `chat-waiting-banner`, `chat-waiting-banner-locked`, `home-waiting`, `home-waiting-locked`.
 
+## What the card says
+
+Code: `ApprovalParts.kt`, `ApprovalWording.kt` (core/ui), `approvalWords` (core/designsystem). Used by the chat's card, the Details and Deny with a reason sheets, Needs you, the browser and voice mode; a coding agent's card uses the same parts ([external agents](external-agents.md#the-chat)).
+
+- **The bold line is the action**: "Send this email?", "Run this command?", "Run this command on pi?", "Tap “Reserve” on booking.example". A line longer than 120 characters or of several paragraphs stands under "Allow this?" as text, whole.
+- **Each reason is a line of its own**, in caution, under what is asked: why it asks (outside content, must confirm, a skill's limits), the reviewer's note, then the warnings about hidden characters. They are never joined to the action or to each other.
+- **Nothing is cut.** No part has a line limit or "…": the command, a message, a note and each field's value wrap, and the dock and the sheets scroll. Only a text over 20,000 characters stops there, and says how many more characters Details has.
+- The card is brought into view at its start, so reading begins with the action, not the buttons.
+
+## Where an approval can be answered
+
+A yes counts only where all of the request can be read. `ApprovalRequest.answerableOutside` (core/agent `ApprovalSurfaces.kt`) decides it for every surface that isn't the card, on top of `inAppOnly`, which is unchanged:
+
+1. `inAppOnly` is null: no flag, no reviewer's note, known flags.
+2. The one summary such a surface shows says the whole call (`saidInSummary`): every text and number in the arguments and every switch that is on is in it, there is no diff, no memory change, no message or note row it doesn't repeat, and a tapped element has a name. A folder that is the default anyway, a time limit and a page's internal `ref` don't count.
+
+| Surface | Shows | A yes |
+|---|---|---|
+| Chat, Needs you, browser, voice's card | Everything | Always |
+| Notification, Live Update | Its text whole when opened, one line as a pop-up | The two rules, and the text fits that line ([Needs you](needs-you.md#what-a-notification-may-answer)); else "Open Locus to answer" |
+| Telegram | Up to 1,500 characters | The two rules, and nothing is cut; else no buttons and why ([Telegram](telegram-remote.md#never-by-button)) |
+| Spoken in voice mode | One line | [Voice's own rules](voice-mode.md#approvals-by-voice), and the line says the whole call as spoken; else a tap |
+| Widget, home, banner, Matrix, e-mail | That something waits | Never |
+
+Deny is offered everywhere it was: refusing unread is safe.
+
 ## Parked approvals
 
 Status: built 2026-12-17 (ROADMAP "Next" item 4). Not yet tried on the phone. Code: `ApprovalParked`, `ParkedStep`, `ParkedAnswer`, `ParkedApprovals` (core/agent `ParkedApproval.kt`), `Outcome.Parked` and the resume in `AgentLoop` (`run(…, resume)`, `executeStep`, `answerParked`), `ParkedRuns` and `ParkedApproval` (core/data `agent/ParkedRuns.kt`), `ParkHold` and the parking in `AgentRunner`, `DockApprovalCard` (feature/chat `ParkedApprovalUi.kt`).
@@ -37,7 +63,7 @@ Status: built 2026-12-17 (ROADMAP "Next" item 4). Not yet tried on the phone. Co
 **Now.**
 
 - **Parking.** The chat's own agent waits on a card for 2 minutes (`AgentRunner.PARK_AFTER`), as before. Unanswered by then, the gate throws `ApprovalParked`; the loop stops that step without storing anything of it, and the run ends as `Outcome.Parked` with a `ParkedStep`: the assistant message being run, the parked call's request, and the results of the calls before it in that message (they ran; their audit entries are written). The transcript ends on the assistant's calls, unanswered: exactly where the run stopped. Nothing was denied and nothing ran.
-- **Saved.** `ParkedRuns` writes the step to `noBackupFilesDir/parked/<chat>.json` (atomic write, like the message queue; no database change, never in a backup). The card's words, flags, "Don't ask again" offer, site offer, the prior results and which calls an adapter rebuilt are kept; its translated lines and field preview aren't (after a restart the card shows its English summary).
+- **Saved.** `ParkedRuns` writes the step to `noBackupFilesDir/parked/<chat>.json` (atomic write, like the message queue; no database change, never in a backup). The card's words, flags, "Don't ask again" offer, site offer, the prior results and which calls an adapter rebuilt are kept; its field preview and why it asks are too, whole; its translated lines and a file's diff aren't (after a restart the card shows its English summary, and Details the arguments).
 - **Released.** The run's job hands the chat's slot to a `ParkHold`, a quiet job (like a branch switch): `activeCount` is 0, so `AgentService` stops and `runNeedsCpu` lets the wake lock go. Holding the slot keeps anything else from starting on the unanswered call: Send queues (the composer is off while a card waits, as before), and Edit, Regenerate, Rewind, Compact and branch switches wait, as while a card waited before.
 - **Findable.** The card stays in `RunState.approvals`, so the chat, Needs you, the waiting banner, the widget and Telegram's buttons all keep it. The chat's card says "Parked — waiting for your approval", "The task stopped here and goes on when you answer. It waits until Dec 24, 3:12 PM." and adds Dismiss; Needs you titles it the same. Its notification is the one it had: `Attention.Approval.parked` makes it `quiet`, so it never alerts again, including when a new process posts it after a restart.
 - **The answer.** Allow, Deny, Deny with a reason ("Edit": the card answers yes or no to the call as made; the reason tells the agent what to do instead) and "Don't ask again" all answer it from anywhere, as any card. The first answer completes the hold; the record is removed **before** the call can run, then a run takes the hold's slot (`startRun(replacing = …)`) and the loop resumes the step (`AgentLoop.run(…, resume)`):

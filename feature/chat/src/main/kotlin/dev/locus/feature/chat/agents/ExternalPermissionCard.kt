@@ -3,109 +3,182 @@ package dev.locus.feature.chat.agents
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.text.AnnotatedString
+import dev.locus.core.agent.saysAll
 import dev.locus.core.agent.tools.EditPreview
 import dev.locus.core.data.acp.AcpOptionKind
 import dev.locus.core.data.acp.AcpPermissionOption
+import dev.locus.core.data.acp.AcpToolCall
 import dev.locus.core.data.acp.AcpToolContent
+import dev.locus.core.data.acp.AcpToolKind
 import dev.locus.core.data.acp.ExternalAgentSession
 import dev.locus.core.data.acp.ExternalPermission
-import dev.locus.core.designsystem.AccentTile
-import dev.locus.core.designsystem.ActionRow
+import dev.locus.core.data.acp.command
+import dev.locus.core.data.acp.inputCut
 import dev.locus.core.designsystem.Emphasis
-import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusCard
+import dev.locus.core.designsystem.LocusSplitButton
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.SplitButtonItem
 import dev.locus.core.designsystem.SupportingText
-import dev.locus.core.designsystem.accentFor
 import dev.locus.core.designsystem.codeSpans
+import dev.locus.core.ui.AnswersLayout
+import dev.locus.core.ui.ApprovalCommand
+import dev.locus.core.ui.ApprovalHeader
+import dev.locus.core.ui.ApprovalReasons
+import dev.locus.core.ui.DenyButton
 import dev.locus.core.ui.FileDiffRows
-import dev.locus.core.ui.largeFont
+import dev.locus.core.ui.NotificationsOffLine
+import dev.locus.core.ui.prettyJson
 import dev.locus.feature.chat.ChatDiffHighlighter
 import dev.locus.feature.chat.R
+import dev.locus.core.ui.R as UiR
 
-/** The agent asks before a tool call: its own options as buttons (Allow once, Always allow, Reject…). */
+/**
+ * A coding agent asks before a tool call: Locus's own approval card ([dev.locus.core.ui.ApprovalCard]) for a call Locus
+ * doesn't run, made of the same parts. The title says what kind of thing it wants; under it stand the agent's words, the
+ * command, every change to a file, and the agent's own options as the answers ([PermissionAnswers]).
+ */
 @Composable
 internal fun PermissionCard(permission: ExternalPermission, agentName: String, onAnswer: (Long, String?) -> Unit) {
     val call = permission.call
+    val asks = remember(call) { PermissionAsks.of(call) }
+    // What the words, the command and the changes leave out is open from the start: nothing is allowed unseen.
+    var details by rememberSaveable(permission.id) { mutableStateOf(asks.unsaid) }
+    val answer = { option: AcpPermissionOption -> onAnswer(permission.id, option.id) }
+    val labels = permission.options.map { it to optionLabel(it, permission.fromLocus) }
     LocusCard(
         Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs),
         outline = Locus.colors.caution.copy(alpha = Emphasis.toneOutline),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val (accent, icon) = accentFor(call.kind.toolName())
-            AccentTile(accent, icon, size = IconSize.tileSmall)
-            Column(Modifier.weight(1f).padding(start = Spacing.md)) {
-                Text(
-                    if (permission.fromLocus) stringResource(R.string.external_permission_locus_title, agentName) else stringResource(R.string.external_permission_title, agentName),
-                    style = LocusType.cardTitle,
-                )
-                // Whole, with its `code` as code: what's asked is read in full before it's allowed (the dock's cards scroll).
-                SupportingText(codeSpans(call.title), style = LocusType.rowSupporting)
-                if (permission.fromLocus) SupportingText(stringResource(R.string.external_permission_locus_body))
+        ApprovalHeader(
+            if (permission.fromLocus) stringResource(R.string.external_permission_locus_title, agentName) else stringResource(call.kind.asks(), agentName),
+            tool = call.kind.toolName(),
+            actions = labels.map { (option, label) -> CustomAccessibilityAction(label) { answer(option); true } },
+        )
+        // Whole, with its `code` as code: what's asked is read in full before it's allowed (the dock's cards scroll).
+        asks.words?.let { SupportingText(codeSpans(it), Modifier.padding(top = Spacing.xs), style = LocusType.rowSupporting) }
+        asks.command?.let { ApprovalCommand(it, Modifier.padding(top = Spacing.sm)) }
+        if (permission.fromLocus) ApprovalReasons(listOf(stringResource(R.string.external_permission_locus_body)))
+        // With notifications off, the agent's next request would wait unseen while Locus is in the background.
+        NotificationsOffLine(Modifier.padding(top = Spacing.xs))
+        asks.diffs.forEach { diff -> FileDiffRows(remember(diff) { EditPreview.of(diff.path, diff.oldText, diff.newText) }, highlighter = ChatDiffHighlighter) }
+        asks.texts.forEach { SupportingText(codeSpans(it), Modifier.padding(top = Spacing.sm), style = LocusType.rowSupporting) }
+        if (call.inputCut) ApprovalReasons(listOf(stringResource(R.string.external_permission_cut, agentName)))
+        if (details) call.input?.let { ApprovalCommand(prettyJson(it), Modifier.padding(top = Spacing.sm)) }
+        PermissionAnswers(labels, answer) {
+            if (call.input != null) {
+                TextButton(onClick = { details = !details }, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
+                    Text(stringResource(if (details) UiR.string.ui_approval_hide_details else UiR.string.ui_approval_details))
+                }
             }
         }
-        // With notifications off, the agent's next request would wait unseen while Locus is in the background.
-        dev.locus.core.ui.NotificationsOffLine(Modifier.padding(top = Spacing.xs))
-        val diff = call.content.filterIsInstance<AcpToolContent.Diff>().firstOrNull()
-        if (diff != null) FileDiffRows(remember(diff) { EditPreview.of(diff.path, diff.oldText, diff.newText) }, highlighter = ChatDiffHighlighter)
-        call.content.filterIsInstance<AcpToolContent.Text>().firstOrNull()?.takeIf { it.text.isNotBlank() }?.let { OutputBlock(it.text) }
-        call.input?.takeIf { diff == null && it.trim() != call.title.trim() }?.let { CommandBlock(it, Modifier.padding(top = Spacing.sm)) }
-        PermissionButtons(permission, onAnswer)
     }
 }
 
-/** The agent's options; the first that allows once (else the first that allows) is the filled button. */
-@Composable
-private fun PermissionButtons(permission: ExternalPermission, onAnswer: (Long, String?) -> Unit) {
-    val options = permission.options
-    val primary = options.firstOrNull { it.kind == AcpOptionKind.ALLOW_ONCE } ?: options.firstOrNull { it.kind?.allows == true }
-    val button = @Composable { o: AcpPermissionOption, modifier: Modifier ->
-        val label = when (o.id) {
-            ExternalAgentSession.ALLOW -> stringResource(R.string.external_permission_allow)
-            ExternalAgentSession.REJECT -> stringResource(R.string.external_permission_deny)
-            else -> o.name
-        }
-        if (o == primary) {
-            Button(onClick = { onAnswer(permission.id, o.id) }, modifier = modifier) { Text(label) }
-        } else {
-            OutlinedButton(onClick = { onAnswer(permission.id, o.id) }, modifier = modifier) { Text(label) }
-        }
-    }
-    if (options.size >= STACK_AT || largeFont()) {
-        // As Locus's own approval card at a large font: full width, stacked, so no label wraps alone onto a line.
-        Column(Modifier.fillMaxWidth().padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            stackOrder(options, primary).forEach { button(it, Modifier.fillMaxWidth()) }
-        }
-    } else {
-        ActionRow(Modifier.padding(top = Spacing.sm), contentPadding = PaddingValues()) {
-            // End-aligned, the primary last (nearest the thumb), as on Locus's approval card.
-            stackOrder(options, primary).reversed().forEach { button(it, Modifier) }
+/** What the card shows of a call: the agent's [words], the [command] once, each change, other [texts], and whether the input says more ([unsaid]). */
+internal data class PermissionAsks(
+    val words: String?,
+    val command: String?,
+    val diffs: List<AcpToolContent.Diff>,
+    val texts: List<String>,
+    val unsaid: Boolean,
+) {
+    companion object {
+        fun of(call: AcpToolCall): PermissionAsks {
+            val command = call.command
+            // The agent's title is often the command again, in backticks.
+            val words = call.title.trim().takeIf { it.isNotEmpty() && it.trim('`').trim() != command?.trim() }
+            val diffs = call.content.filterIsInstance<AcpToolContent.Diff>()
+            val texts = call.content.filterIsInstance<AcpToolContent.Text>().map { it.text.trim() }.filter { it.isNotEmpty() && it != words && it.trim('`').trim() != command?.trim() }
+            val shown = (listOfNotNull(words, command) + texts + diffs.flatMap { listOf(it.path, it.oldText.orEmpty(), it.newText) }).joinToString("\n")
+            return PermissionAsks(words, command, diffs, texts, unsaid = call.input != null && !saysAll(shown, call.input.orEmpty()))
         }
     }
 }
+
+/** "Claude wants to run a command"; "Claude asks" where the kind says nothing of what it does. */
+private fun AcpToolKind.asks(): Int = when (this) {
+    AcpToolKind.EXECUTE -> R.string.external_permission_run
+    AcpToolKind.EDIT -> R.string.external_permission_edit
+    AcpToolKind.DELETE -> R.string.external_permission_delete
+    AcpToolKind.MOVE -> R.string.external_permission_move
+    AcpToolKind.READ -> R.string.external_permission_read
+    AcpToolKind.SEARCH -> R.string.external_permission_search
+    AcpToolKind.FETCH -> R.string.external_permission_fetch
+    AcpToolKind.THINK, AcpToolKind.SWITCH_MODE, AcpToolKind.OTHER -> R.string.external_permission_title
+}
+
+/** The option in the agent's words, whatever id it gave it; Locus's own two ([ours]) in the app's. */
+@Composable
+private fun optionLabel(option: AcpPermissionOption, ours: Boolean): String = when {
+    ours && option.id == ExternalAgentSession.ALLOW -> stringResource(R.string.external_permission_allow)
+    ours && option.id == ExternalAgentSession.REJECT -> stringResource(R.string.external_permission_deny)
+    else -> option.name
+}
+
+/**
+ * The agent's options as Locus's card has its own: `Allow once | ▾` with the wider allows in the menu, and the refusal
+ * beside it. Only for that plain set ([splits]); any other (a plan's choices, "always reject", an option of a kind Locus
+ * doesn't know) stands as its own button, stacked, so no choice is out of sight.
+ */
+@Composable
+private fun PermissionAnswers(options: List<Pair<AcpPermissionOption, String>>, onAnswer: (AcpPermissionOption) -> Unit, details: @Composable () -> Unit) {
+    val once = options.firstOrNull { it.first.kind == AcpOptionKind.ALLOW_ONCE }
+    val reject = options.firstOrNull { it.first.kind == AcpOptionKind.REJECT_ONCE }
+    if (once != null && reject != null && splits(options.map { it.first })) {
+        val wider = options.filter { it.first.kind == AcpOptionKind.ALLOW_ALWAYS }
+        AnswersLayout(
+            modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
+            details = { androidx.compose.foundation.layout.Box { details() } },
+            deny = { DenyButton(onDeny = { onAnswer(reject.first) }, label = reject.second) },
+            allow = {
+                LocusSplitButton(
+                    once.second, { onAnswer(once.first) }, stringResource(UiR.string.ui_approval_more_choices),
+                    items = wider.map { (option, label) -> SplitButtonItem(AnnotatedString(label)) { onAnswer(option) } },
+                )
+            },
+        )
+        return
+    }
+    val primary = once ?: options.firstOrNull { it.first.kind?.allows == true }
+    Column(Modifier.fillMaxWidth().padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        options.sortedBy { stackOrder(it.first, primary?.first) }.forEach { (option, label) ->
+            if (option == primary?.first) {
+                Button(onClick = { onAnswer(option) }, modifier = Modifier.fillMaxWidth()) { Text(label) }
+            } else {
+                OutlinedButton(onClick = { onAnswer(option) }, modifier = Modifier.fillMaxWidth()) { Text(label) }
+            }
+        }
+        details()
+    }
+}
+
+/** One allow-once, one reject-once and, at most, wider allows. */
+internal fun splits(options: List<AcpPermissionOption>): Boolean =
+    options.count { it.kind == AcpOptionKind.ALLOW_ONCE } == 1 && options.count { it.kind == AcpOptionKind.REJECT_ONCE } == 1 &&
+        options.all { it.kind == AcpOptionKind.ALLOW_ONCE || it.kind == AcpOptionKind.ALLOW_ALWAYS || it.kind == AcpOptionKind.REJECT_ONCE }
 
 /** The primary first, the other allows, then the rejects last. */
-private fun stackOrder(options: List<AcpPermissionOption>, primary: AcpPermissionOption?): List<AcpPermissionOption> =
-    options.sortedBy { o ->
-        when {
-            o == primary -> 0
-            o.kind?.allows == false -> 2
-            else -> 1
-        }
-    }
-
-/** From this many options the buttons stack, full width. */
-private const val STACK_AT = 3
+private fun stackOrder(option: AcpPermissionOption, primary: AcpPermissionOption?): Int = when {
+    option == primary -> 0
+    option.kind?.allows == false -> 2
+    else -> 1
+}

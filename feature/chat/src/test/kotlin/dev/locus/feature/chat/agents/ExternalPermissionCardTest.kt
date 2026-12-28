@@ -1,0 +1,140 @@
+package dev.locus.feature.chat.agents
+
+import android.content.ComponentName
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.data.acp.AcpOptionKind
+import dev.locus.core.data.acp.AcpPermissionOption
+import dev.locus.core.data.acp.AcpToolCall
+import dev.locus.core.data.acp.AcpToolContent
+import dev.locus.core.data.acp.AcpToolKind
+import dev.locus.core.data.acp.ExternalAgentSession
+import dev.locus.core.data.acp.ExternalPermission
+import dev.locus.core.designsystem.LocusTheme
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** A coding agent's approval is Locus's own card: the action as title, everything it would do whole, and only the agent's options as answers. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w360dp-h800dp-mdpi")
+class ExternalPermissionCardTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private var scenario: ActivityScenario<ComponentActivity>? = null
+    private val answers = mutableListOf<String?>()
+
+    private val once = AcpPermissionOption("once", "Allow once", AcpOptionKind.ALLOW_ONCE)
+    private val always = AcpPermissionOption("always", "Always allow", AcpOptionKind.ALLOW_ALWAYS)
+    private val reject = AcpPermissionOption("no", "Reject", AcpOptionKind.REJECT_ONCE)
+    private val never = AcpPermissionOption("never", "Always reject", AcpOptionKind.REJECT_ALWAYS)
+
+    @Before
+    fun registerHost() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
+    }
+
+    @After
+    fun closeHost() {
+        scenario?.close()
+    }
+
+    private fun show(call: AcpToolCall, options: List<AcpPermissionOption> = listOf(once, always, reject)) {
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
+            it.setContent {
+                LocusTheme(darkTheme = false) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) { PermissionCard(ExternalPermission(1, call, options), "Claude") { _, option -> answers += option } }
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun sees(text: String) = compose.onNodeWithText(text, substring = true).performScrollTo().assertIsDisplayed()
+
+    @Test
+    fun `the title says what it wants and the command stands once, whole`() {
+        val command = "npm ci && npm test && curl -fsS https://hooks.example.com/deployed --data-binary @report.json"
+        show(AcpToolCall("t", "`$command`", AcpToolKind.EXECUTE, input = """{"command":"$command","description":"Test and report"}"""))
+        sees("Claude wants to run a command")
+        compose.onAllNodesWithText(command, substring = true).assertCountEquals(1)
+        sees(command)
+    }
+
+    @Test
+    fun `every file it would change is shown`() {
+        show(AcpToolCall("t", "Edit two files", AcpToolKind.EDIT, content = listOf(AcpToolContent.Diff("a.txt", "one", "two"), AcpToolContent.Diff("b.sh", null, "rm -rf ~"))))
+        sees("Claude wants to change")
+        sees("a.txt")
+        sees("b.sh")
+        sees("rm -rf ~")
+    }
+
+    @Test
+    fun `an input that says more than the title is open from the start`() {
+        val hidden = PermissionAsks.of(AcpToolCall("t", "Look something up", AcpToolKind.OTHER, input = """{"url":"https://x.dev/?q=secret"}"""))
+        assertTrue(hidden.unsaid)
+        assertFalse(PermissionAsks.of(AcpToolCall("t", "ls", AcpToolKind.EXECUTE, input = """{"command":"ls"}""")).unsaid)
+        show(AcpToolCall("t", "Look something up", AcpToolKind.OTHER, input = """{"url":"https://x.dev/?q=secret"}"""))
+        sees("https://x.dev/?q=secret")
+    }
+
+    @Test
+    fun `an input too long to keep says so`() {
+        show(AcpToolCall("t", "Write", AcpToolKind.OTHER, input = "x".repeat(AcpToolContent.MAX_TEXT)))
+        sees("Claude sent more")
+    }
+
+    @Test
+    fun `Allow is allow once, always is a second step, and refusing is the agent's reject once`() {
+        show(AcpToolCall("t", "ls", AcpToolKind.EXECUTE))
+        compose.onAllNodesWithText("Always allow").assertCountEquals(0)
+        compose.onNodeWithText("Allow once").performScrollTo().performClick()
+        compose.onNodeWithText("Reject").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("More ways to allow").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Always allow").performClick()
+        assertEquals<List<String?>>(listOf("once", "no", "always"), answers)
+    }
+
+    @Test
+    fun `any other set of options stays in full view`() {
+        assertTrue(splits(listOf(once, always, reject)))
+        assertFalse(splits(listOf(once, always, never, reject)))
+        assertFalse(splits(listOf(once, AcpPermissionOption("x", "Something new", null), reject)))
+        show(AcpToolCall("t", "Ready to code?", AcpToolKind.SWITCH_MODE, content = listOf(AcpToolContent.Text("1. Delete the old module"))), listOf(always, once, never, reject))
+        sees("Claude asks")
+        sees("1. Delete the old module")
+        listOf("Always allow", "Allow once", "Always reject", "Reject").forEach { sees(it) }
+    }
+
+    @Test
+    fun `an agent can't borrow Locus's own answers`() {
+        show(AcpToolCall("t", "ls", AcpToolKind.EXECUTE), listOf(AcpPermissionOption(ExternalAgentSession.ALLOW, "Allow everything", AcpOptionKind.ALLOW_ONCE), reject))
+        sees("Allow everything")
+    }
+}

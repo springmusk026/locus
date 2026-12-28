@@ -52,12 +52,28 @@ class VoiceApprovalsTest {
     }
 
     @Test
+    fun `what isn't said aloud whole needs a tap, whatever is answered`() {
+        fun row(value: String) = dev.locus.core.agent.ApprovalPreview(listOf(dev.locus.core.agent.ApprovalPreview.Row("Message", value)))
+        val more = listOf(
+            request(summary = "Write notes.md\nand delete the rest"),
+            request(summary = "Open https://example.com/pay?to=mallory"),
+            request().copy(argumentsJson = """{"path":"notes.md","content":"all of it"}"""),
+            request().copy(preview = row("Hi Bo, the code is 4711")),
+        )
+        for (request in more) {
+            assertTrue("more to read" in VoiceApprovals.tapReason(request)!!, request.summary)
+            assertFalse(VoiceApprovals.voiceAllowed(request))
+        }
+        assertTrue(VoiceApprovals.voiceAllowed(request().copy(argumentsJson = """{"path":"notes.md"}""", preview = row("notes.md"))))
+    }
+
+    @Test
     fun `the prompt reads the summary without markdown, and names a helper`() {
         assertEquals("Locus wants to: Write notes.md. Say allow, or deny.", VoiceApprovals.askPrompt(request()))
         val helper = request().copy(origin = ApprovalOrigin("a1", "Researcher #2"))
         assertTrue(VoiceApprovals.spokenSummary(helper).startsWith("Researcher #2 wants to:"))
         // Only the first line: the confirmation reasons under it aren't read as the action.
-        assertEquals("Locus wants to: Send it", VoiceApprovals.spokenSummary(request(summary = "Send it\nTainted run: read web_read")))
+        assertEquals("Locus wants to: Send it", VoiceApprovals.spokenSummary(request(summary = "Send it\nThis task has read web_read")))
     }
 
     @Test

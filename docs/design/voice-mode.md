@@ -154,7 +154,7 @@ Left for later: the mic on question cards, and choosing the recognizer (#984).
 
 ## Approvals by voice
 
-The approval card stays on the voice screen with Allow and Deny buttons, so a tap always works.
+The approval card stays on the voice screen with Allow and Deny buttons, so a tap always works. It is made of the chat card's parts ([what the card says](approvals-waiting.md#what-the-card-says)); the circle shrinks and the screen scrolls to make room for it. When only a tap may answer, the circle shows a hand and isn't a button, so a tap on it can't be taken for the answer.
 
 Voice may answer only a **plain Ask-level request**: one whose tool is set to Ask, with no other reason to ask. `AgentLoop` now records why a call asks, as `ApprovalRequest.flags`:
 
@@ -167,9 +167,10 @@ Voice may answer only a **plain Ask-level request**: one whose tool is set to As
 | `ESCALATED` | A workflow approval point, or a helper's parent limits | Tap only |
 | `reviewerNote` set | The safety reviewer looked and didn't clear it | Tap only |
 | flags `null` | A request not built by `AgentLoop` (unknown) | Tap only |
+| The spoken line isn't all of it | It has more lines, an address (spoken as "link"), or a message, note, change or other text only the card shows | Tap only |
 | `memory_save` / `memory_forget` | Any memory change, whatever made it ask (with "Ask before saving to memory = Always" it's a plain Ask) | Tap only |
 
-A memory change is tap-only because voice reads only the one-line summary ("Remember “coffee”"), while what gets saved is the whole note ([memory approval](memory-approval.md)). Voice says "This changes what Locus remembers, and the note is on the screen, so it needs a look and a tap. Tap Allow or Deny on the screen." and leaves the card pending; the voice screen's card shows the memory, topic, change, summary and the whole note (scrolling in place), as the chat's card does.
+A memory change is tap-only because voice reads only the one-line summary ("Remember “coffee”"), while what gets saved is the whole note ([memory approval](memory-approval.md)). Voice says "This changes what Locus remembers, and the note is on the screen, so it needs a look and a tap. Tap Allow or Deny on the screen." and leaves the card pending; the voice screen's card shows the memory, summary and the whole note, as the chat's card does.
 
 For a request voice may answer, it says "Locus wants to: Run ls -la. Say allow, or deny." Saying "allow" (or yes, okay, go ahead) doesn't approve. Locus asks "To allow it, say confirm. Or say no.", and only "confirm" approves. "Deny", "no", "don't allow" or "cancel" deny at once, with no confirmation, because denying is safe. A negation always wins ("don't allow" denies), and "yes no" is unclear. An approval may hold only words for yes or confirm and a few that add nothing ("please", "it"): with any other word Locus asks again. Answers over six words are conversation, not answers. Two unclear answers in a row hand the approval to the screen.
 

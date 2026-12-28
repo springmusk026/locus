@@ -4,6 +4,11 @@
 <resources>
     <!-- Approval card (ApprovalCard.kt). -->
     <string name="ui_approval_title">Allow this?</string>
+    <!-- The card's bold line, in place of the one above where the action has words of its own; the command is shown under it. -->
+    <string name="ui_approval_title_command">Run this command?</string>
+    <!-- %1$s is the computer's name. -->
+    <string name="ui_approval_title_command_on">Run this command on %1$s?</string>
+    <string name="ui_approval_title_email">Send this email?</string>
     <!-- %1$s is the helper's name. -->
     <string name="ui_approval_origin_wants">%1$s wants to…</string>
     <string name="ui_approval_details">Details</string>
@@ -45,11 +50,8 @@
     <string name="ui_approval_memory_this_project">This project\'s memory</string>
     <!-- %1$s is the project's name. -->
     <string name="ui_approval_memory_project">Project “%1$s”</string>
-    <string name="ui_approval_memory_topic">Topic</string>
     <string name="ui_approval_memory_change">Change</string>
-    <string name="ui_approval_memory_new">New note</string>
     <string name="ui_approval_memory_replace">Replaces the saved note</string>
-    <string name="ui_approval_memory_forget">Forgets this note</string>
     <string name="ui_approval_memory_replaces">Replaces</string>
     <string name="ui_approval_memory_summary">Summary</string>
     <string name="ui_approval_memory_note">Note</string>

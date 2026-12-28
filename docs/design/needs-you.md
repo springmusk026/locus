@@ -135,7 +135,7 @@ Before 2026-12-16 a coding agent (Claude, Codex… through ACP) asking for permi
 Keys are `chatId:id` because an agent's request ids are only unique in its session. Scheduled runs never wait (they're read-only). Each item keeps the time the list first saw it, oldest first (`trackAttention`).
 
 - **Notifications** (`AttentionNotifier`, started by the Application for the process's life, not tied to AgentService, so a sign-in after the turn ended still notifies): one per item, id from its key, on the high-importance approvals or questions channel, in one group with an Inbox summary when two or more show. An item that leaves the list (answered in the chat, in Telegram, by another notification; withdrawn; the turn ended) is cancelled at once. The planning is pure (`AttentionPoster`, tested with a fake sink): each item alerts once; with Locus on screen nothing is posted and the posted ones go (the banner says it); back in the background they return silently. Notifications off: nothing is posted.
-  - Locus's approval: Deny, and Allow (needs the phone unlocked, so Android 12+ only, as before). Question: its options and Reply. Budget pause: Stop and Continue, now on the high channel too (it used to be on the low status notification only).
+  - Locus's approval: Deny, and Allow when the notification says all of it ([below](#what-a-notification-may-answer); needs the phone unlocked, so Android 12+ only, as before). Question: its options and Reply. Budget pause: Stop and Continue, now on the high channel too (it used to be on the low status notification only).
   - Agent permission: Deny (reject once) and Allow (allow once, needs the unlock). "Always" options (allow always, reject always) are never offered or sent outside the chat: they change what the agent may do from now on. A request with no allow-once option has no Allow; one with no reject-once option has no Deny.
   - Agent question: when its form is a single choice and/or one short text field, the choices as buttons (up to three; two with Reply) and Reply (`QuestionReplies`); the answer is the form's defaults plus that value, checked against the schema, and a reply the form refuses isn't sent. Every one of these needs the phone unlocked (`AskButton.AGENT_ANSWER`): the agent acts on the answer at once, so below Android 12, where that can't be enforced, there are none. Anything else, and a link to open, has no actions: the tap opens the chat.
   - Agent sign-in: "Claude needs you to sign in · Your message is waiting", the tap opens the chat.
@@ -151,6 +151,16 @@ Keys are `chatId:id` because an agent's request ids are only unique in its sessi
 - **Telegram** approvals by button: an agent's permission is offered like Locus's (`AgentTelegram`: call id `agent:<id>:<chat>`), Allow sends allow once, Deny reject once; without an allow-once option it's sent without buttons, to be answered in Locus.
 - **Telegram** remote mode: when the Telegram chat's own task hands its browser over, the bot says to open Locus ([Telegram remote](telegram-remote.md), "When the browser needs you").
 - **Notifications off**: Needs you, Locus's approval card and an agent's permission card say "Notifications are off: you won't hear about approvals." with Turn on (Android's notification settings for Locus), read again on every resume (`NotificationsOffLine`, core/ui).
+
+### What a notification may answer
+
+A pop-up shows its buttons beside one line of text, and people press them there. So Allow is on an approval's notification and on the Live Update only when that line holds the whole request (`AttentionActions.mayAllow`, `NotificationLine`):
+
+- Locus's approval: it may be answered outside the card at all ([approvals](approvals-waiting.md#where-an-approval-can-be-answered)).
+- A coding agent's: its words and command are all of its input, with no file change (`AcpToolCall.saidInWords`).
+- The text is one line that fits the pop-up at the phone's width and font size.
+
+Otherwise the notification keeps Deny, says "Open Locus to answer", and its tap opens the card. Its opened text has the request, the reasons and the reviewer's note whole.
 
 ## Finished
 

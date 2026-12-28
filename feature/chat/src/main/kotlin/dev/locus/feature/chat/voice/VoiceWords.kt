@@ -50,6 +50,7 @@ internal data class VoiceWords(
     val fillMissed: String = "That doesn't fit the question. Answer it on the screen.",
     // Why an approval needs a tap (VoiceApprovals.tapReason).
     val tapMemory: String = "This changes what Locus remembers, and the note is on the screen, so it needs a look and a tap.",
+    val tapMore: String = "There is more to read than can be said aloud, so it needs a look and a tap.",
     val tapReviewer: String = "The safety reviewer flagged this, so it needs a tap.",
     val tapUnknown: String = "This needs a tap.",
     val tapMustConfirm: String = "This looks like a payment or another action that must be confirmed, so it needs a tap.",
@@ -228,6 +229,7 @@ private fun approvalWords(resources: Resources, words: VoiceWords): VoiceWords {
     fun s(id: Int) = resources.getString(id)
     return words.copy(
         tapMemory = s(R.string.chat_voice_say_tap_memory),
+        tapMore = s(R.string.chat_voice_say_tap_more),
         tapReviewer = s(R.string.chat_voice_say_tap_reviewer),
         tapUnknown = s(R.string.chat_voice_say_tap_unknown),
         tapMustConfirm = s(R.string.chat_voice_say_tap_must_confirm),

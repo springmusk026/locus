@@ -1,5 +1,8 @@
 package dev.locus.core.data.attention
 
+import dev.locus.core.agent.ApprovalPreview
+import dev.locus.core.data.acp.asked
+import dev.locus.core.data.acp.saidInWords
 import dev.locus.core.agent.ApprovalOrigin
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.model.ToolRisk
@@ -25,15 +28,17 @@ object AgentTelegram {
 
     /**
      * [ask] as an approval Telegram can show. A request with no "allow once" option (only "always", which changes what
-     * the agent may do from now on) is shown without buttons: it has to be answered in Locus.
+     * the agent may do from now on), or with more to read than its words, is shown without buttons: it has to be answered in Locus.
      */
     fun request(ask: Attention.AgentPermission): ApprovalRequest = ApprovalRequest(
         conversationId = ask.chatId,
         callId = agentCallId(ask.chatId, ask.permission.id),
         toolName = ask.permission.call.kind.name.lowercase(),
         risk = ToolRisk.EXECUTE,
-        summary = ask.permission.call.title,
-        argumentsJson = ask.permission.call.input ?: "{}",
+        summary = ask.permission.call.asked(),
+        // What the words leave out (a file's change, more of the input) stands as a row of its own, so Telegram shows no buttons.
+        argumentsJson = "{}",
+        preview = if (ask.permission.call.saidInWords) null else ApprovalPreview(listOf(ApprovalPreview.Row("Details", "More in Locus"))),
         origin = ApprovalOrigin(ask.agent, ask.agent),
         // Empty: a plain ask, with buttons. Null: Locus can't offer the answer here (no allow once), so no buttons.
         flags = if (ask.allowOnce != null && ask.rejectOnce != null) emptySet() else null,

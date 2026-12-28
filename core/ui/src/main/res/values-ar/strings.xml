@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ui_approval_title">هل تسمح بهذا؟</string>
+    <string name="ui_approval_title_command">هل تريد تشغيل هذا الأمر؟</string>
+    <string name="ui_approval_title_command_on">هل تريد تشغيل هذا الأمر على %1$s؟</string>
+    <string name="ui_approval_title_email">هل تريد إرسال هذا البريد الإلكتروني؟</string>
     <string name="ui_approval_origin_wants">يريد %1$s…</string>
     <string name="ui_approval_details">التفاصيل</string>
     <string name="ui_approval_hide_details">إخفاء التفاصيل</string>
@@ -33,11 +36,8 @@
     <string name="ui_approval_memory_profile">نبذة عنك (ملفك الشخصي)</string>
     <string name="ui_approval_memory_this_project">ذاكرة هذا المشروع</string>
     <string name="ui_approval_memory_project">المشروع «%1$s»</string>
-    <string name="ui_approval_memory_topic">الموضوع</string>
     <string name="ui_approval_memory_change">التغيير</string>
-    <string name="ui_approval_memory_new">ملاحظة جديدة</string>
     <string name="ui_approval_memory_replace">يستبدل الملاحظة المحفوظة</string>
-    <string name="ui_approval_memory_forget">ينسى هذه الملاحظة</string>
     <string name="ui_approval_memory_replaces">يستبدل</string>
     <string name="ui_approval_memory_summary">الملخّص</string>
     <string name="ui_approval_memory_note">الملاحظة</string>

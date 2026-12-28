@@ -120,6 +120,11 @@ data class ApprovalRequest(
      * reason, [Tool.mustConfirmText]): the card says each in the user's language where [summary] has its English.
      */
     val reasonTexts: List<dev.locus.core.model.ApprovalLineText> = emptyList(),
+    /**
+     * Why it asks, word for word as [summary] ends with it after the tool's own words, so the card can show it as
+     * its own text and never lets it pass for the call's; null when it gives none (or was stored without it).
+     */
+    val why: String? = null,
 ) {
     /**
      * Why only a tap in Locus may answer this, never a remote button (docs/design/telegram-remote.md); null
@@ -2800,8 +2805,9 @@ class AgentLoop(
         val offer = rememberOffer(c, checked)
         val rememberNote = rememberNote(c, offer, checked)
         val siteOffer = siteOffer(c, checked)
-        val preview = withContext(scope) { tool.preview(args) }
-        val request = approvalRequest(conversationId, call, tool, args, confirmReason, checked?.note, flags, reasonTexts)
+        val line = withContext(scope) { tool.approvalText(args) }
+        val preview = withContext(scope) { tool.cardPreview(args) }
+        val request = approvalRequest(conversationId, call, tool, args, confirmReason, checked?.note, flags, reasonTexts, line)
             .copy(remember = offer, rememberNote = rememberNote, siteForTask = siteOffer, reviewerFix = checked?.fix, preview = preview)
         // A resumed call: the user's answer to the card it parked on, if this card asks no more than that one. One that
         // now asks for more isn't asked again under the same call id (an old notification or Telegram button would
@@ -2955,14 +2961,16 @@ class AgentLoop(
         note: String?,
         flags: Set<ApprovalFlag>,
         reasons: List<dev.locus.core.model.ApprovalLineText>,
+        line: dev.locus.core.model.ApprovalLineText? = tool.describeText(args),
     ) = ApprovalRequest(
         conversationId, call.id, tool.spec.name, tool.risk,
-        tool.describe(args) + (confirmReason?.let { "\n$it" } ?: ""),
+        (line?.english ?: tool.describe(args)) + (confirmReason?.let { "\n$it" } ?: ""),
         call.argumentsJson,
         reviewerNote = note,
         flags = flags,
-        summaryText = tool.describeText(args),
+        summaryText = line,
         reasonTexts = reasons,
+        why = confirmReason,
     )
 
     /** Records [call] as a proposal for the user ([AgentConfig.proposals]); the model is told it hasn't run. */
@@ -2990,7 +2998,7 @@ class AgentLoop(
             reason = confirmReason,
             flags = flags,
             taintSources = taint.sources.toSortedSet(),
-            preview = withContext(scope) { tool.preview(args) },
+            preview = withContext(scope) { tool.cardPreview(args) },
         )
         return when (val receipt = sink.propose(draft)) {
             is ProposalReceipt.Recorded -> {

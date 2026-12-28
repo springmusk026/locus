@@ -353,6 +353,15 @@ A field that shows a secret (an API key, a password, a token) makes its window s
 - **A form closes when its save has worked.** Saves report back (`SaveResult`): null closes the editor, a reason is shown and what's typed stays. The reason goes in `LocusSheet(problem = …)`, between the header and the scrolling content, so it is on screen wherever the form is scrolled. The task sheet does the same through `TasksViewModel.saving`, which outlives a rotation. A save that writes both settings and a saved key opens the vault first (`SecretStore.requireOpen`), so with the vault closed nothing is written.
 - **SSH:** the host key that Trust and save would trust is always on screen, and it belongs to the host and port in the fields; editing either clears it.
 
+### Approval cards
+
+Whoever is asked for a yes sees what will happen, every reason and every warning first. One set of parts (core/ui `ApprovalParts.kt`) draws every approval, a coding agent's included: `ApprovalHeader` (the tool's tile and the action as title), `ApprovalBody`, `ApprovalCommand`, `ApprovalReasons` (one caution line per reason), `DenyButton` and `AnswersLayout`. Don't build a second card.
+
+- No `maxLines`, no ellipsis, no reasons joined into one line. The container scrolls.
+- The title names the action, not "Allow this?"; that is only for a line too long to be a title.
+- A surface that can't show all of it offers no Allow, says so and opens the card ([rules](approvals-waiting.md#where-an-approval-can-be-answered)).
+- Words from a web page or an agent are quoted or set as its own text, never as Locus's.
+
 ### TalkBack actions
 
 Anything a menu, a long-press or an expanded row offers is also in TalkBack's Actions menu, as `customActions` on the node TalkBack focuses (a row, a message's text, a reply's options button). One function per surface builds the list and mirrors its menu: same labels (the menu's own strings), same handlers, and an action only where the menu item shows and is enabled: `chatRowCustomActions` (home and All chats, none while selecting), `userMessageCustomActions`, `replyCustomActions` and `taskRowCustomActions`. A reply's actions sit on its options button because the reply itself isn't one focusable node (its Markdown blocks, links and code controls each are), and merging it would hide those. Each user turn's text is a `heading()`, so heading navigation jumps from turn to turn; a note sent mid-task isn't. Put custom actions on a node TalkBack can focus (tappable, or with text or a content description): elsewhere it never offers them, and `A11yHost` in the chat tests checks this. A new menu item goes in its surface's list too.

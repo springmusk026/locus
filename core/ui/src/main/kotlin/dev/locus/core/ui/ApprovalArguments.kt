@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,7 +17,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.LineHeightStyle
 import dev.locus.core.agent.ApprovalRequest
@@ -64,15 +62,7 @@ internal fun ApprovalArguments(request: ApprovalRequest, limit: Int = ARGUMENTS_
         CodeSurface(Modifier.fillMaxWidth()) {
             SelectionContainer { Text(arguments.shown, Modifier.padding(Spacing.sm), style = LocusType.code) }
         }
-        if (arguments.hidden > 0) {
-            SupportingText(
-                pluralStringResource(R.plurals.ui_approval_arguments_hidden, arguments.hidden, formatCount(arguments.hidden)),
-                Modifier.padding(top = Spacing.xs),
-            )
-            TextButton(onClick = { showAll = true }, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
-                Text(stringResource(R.string.ui_approval_arguments_show_all))
-            }
-        }
+        if (arguments.hidden > 0) HiddenCharacters(arguments.hidden) { showAll = true }
         if (showAll) ApprovalArgumentsSheet(request.toolName, arguments.full, onDismiss = { showAll = false })
     }
 }
@@ -128,7 +118,7 @@ internal fun chunkLine(chunk: String): String = chunk.removeSuffix("\n")
  * (marked sensitive, as arguments can hold a secret), since a selection can't run past a piece.
  */
 @Composable
-internal fun ApprovalArgumentsSheet(toolName: String, arguments: String, onDismiss: () -> Unit, chunkChars: Int = ARGUMENTS_CHUNK_CHARS) {
+internal fun ApprovalArgumentsSheet(toolName: String?, arguments: String, onDismiss: () -> Unit, chunkChars: Int = ARGUMENTS_CHUNK_CHARS) {
     val chunks = remember(arguments, chunkChars) { argumentChunks(arguments, chunkChars) }
     val context = LocalContext.current
     val copied = rememberCopyFeedback()
@@ -159,9 +149,9 @@ internal fun ApprovalArgumentsSheet(toolName: String, arguments: String, onDismi
 
 private val UNTRIMMED = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 
-private fun formatCount(n: Int): String = java.text.NumberFormat.getIntegerInstance().format(n)
+internal fun formatCount(n: Int): String = java.text.NumberFormat.getIntegerInstance().format(n)
 
 private val prettyPrinter = Json { prettyPrint = true }
 
-internal fun prettyJson(json: String): String =
+fun prettyJson(json: String): String =
     runCatching { prettyPrinter.encodeToString(JsonObject.serializer(), Json.parseToJsonElement(json) as JsonObject) }.getOrDefault(json)

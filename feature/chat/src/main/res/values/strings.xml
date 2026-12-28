@@ -1386,11 +1386,9 @@
     <string name="chat_voice_say_other_language_note">It doesn\'t have Locus\'s language, so it listens in its own.</string>
     <string name="chat_voice_speech_settings">Speech settings</string>
     <string name="chat_voice_back">Back to the chat</string>
-    <string name="chat_voice_wants_to">%1$s wants to…</string>
-    <string name="chat_voice_allow_this">Allow this?</string>
     <string name="chat_voice_cannot_answer">Voice can\'t answer this one. %1$s</string>
     <string name="chat_voice_unclear">Voice didn\'t get a clear answer. Tap to choose.</string>
-    <string name="chat_voice_say">Say “allow”, then “confirm”, or say “deny”. Payments, anything after reading outside content, and anything the safety reviewer flags always need a tap.</string>
+    <string name="chat_voice_say">Say “allow”, then “confirm”, or say “deny”.</string>
     <string name="chat_voice_deny">Deny</string>
     <string name="chat_voice_allow">Allow</string>
     <string name="chat_voice_needs_mic">Voice mode needs the microphone</string>
@@ -2152,6 +2150,7 @@
     <string name="chat_voice_say_first_status">Working on it. %1$s.</string>
     <string name="chat_voice_say_status">%1$s.</string>
     <string name="chat_voice_say_tap_memory">This changes what Locus remembers, and the note is on the screen, so it needs a look and a tap.</string>
+    <string name="chat_voice_say_tap_more">There is more to read than can be said aloud, so it needs a look and a tap.</string>
     <string name="chat_voice_say_tap_reviewer">The safety reviewer flagged this, so it needs a tap.</string>
     <string name="chat_voice_say_tap_unknown">This needs a tap.</string>
     <string name="chat_voice_say_tap_must_confirm">This looks like a payment or another action that must be confirmed, so it needs a tap.</string>
@@ -2442,6 +2441,15 @@
     <string name="external_notice_failed">The message failed</string>
     <string name="external_notice_failed_detail">The message failed: %1$s</string>
     <string name="external_permission_title">%1$s asks</string>
+    <!-- The same for a request whose kind is known; %1$s is the agent's name (Claude). -->
+    <string name="external_permission_run">%1$s wants to run a command</string>
+    <string name="external_permission_edit">%1$s wants to change a file</string>
+    <string name="external_permission_delete">%1$s wants to delete a file</string>
+    <string name="external_permission_move">%1$s wants to move a file</string>
+    <string name="external_permission_read">%1$s wants to read a file</string>
+    <string name="external_permission_search">%1$s wants to search files</string>
+    <string name="external_permission_fetch">%1$s wants to open a web page</string>
+    <string name="external_permission_cut">%1$s sent more than Locus can show here.</string>
     <string name="external_permission_locus_title">Let %1$s change this file?</string>
     <string name="external_permission_locus_body">It sets up an agent or runs code when the project is opened or committed.</string>
     <string name="external_permission_allow">Allow</string>

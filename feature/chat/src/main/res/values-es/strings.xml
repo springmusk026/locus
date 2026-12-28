@@ -1428,11 +1428,9 @@
     <string name="chat_voice_say_other_language_note">No tiene el idioma de Locus, así que escucha en el suyo.</string>
     <string name="chat_voice_speech_settings">Ajustes de voz</string>
     <string name="chat_voice_back">Volver al chat</string>
-    <string name="chat_voice_wants_to">%1$s quiere…</string>
-    <string name="chat_voice_allow_this">¿Permitir esto?</string>
     <string name="chat_voice_cannot_answer">La voz no puede responder a esta. %1$s</string>
     <string name="chat_voice_unclear">La voz no obtuvo una respuesta clara. Toca para elegir.</string>
-    <string name="chat_voice_say">Di “permitir” y luego “confirmar”, o di “rechazar”. Los pagos, cualquier cosa tras leer contenido externo y lo que marque el revisor de seguridad siempre requieren un toque.</string>
+    <string name="chat_voice_say">Di “permitir” y luego “confirmar”, o di “rechazar”.</string>
     <string name="chat_voice_deny">Rechazar</string>
     <string name="chat_voice_allow">Permitir</string>
     <string name="chat_voice_needs_mic">El modo de voz necesita el micrófono</string>
@@ -2212,6 +2210,7 @@
     <string name="chat_voice_say_first_status">Estoy en ello. %1$s.</string>
     <string name="chat_voice_say_status">%1$s.</string>
     <string name="chat_voice_say_tap_memory">Esto cambia lo que Locus recuerda y la nota está en la pantalla, así que necesita que la mires y toques.</string>
+    <string name="chat_voice_say_tap_more">Hay más para leer de lo que se puede decir en voz alta, así que necesita que lo mires y toques.</string>
     <string name="chat_voice_say_tap_reviewer">El revisor de seguridad marcó esto, así que necesita un toque.</string>
     <string name="chat_voice_say_tap_unknown">Esto necesita un toque.</string>
     <string name="chat_voice_say_tap_must_confirm">Parece un pago u otra acción que hay que confirmar, así que necesita un toque.</string>
@@ -2496,6 +2495,14 @@
     <string name="external_notice_failed">El mensaje falló</string>
     <string name="external_notice_failed_detail">El mensaje falló: %1$s</string>
     <string name="external_permission_title">%1$s pregunta</string>
+    <string name="external_permission_run">%1$s quiere ejecutar un comando</string>
+    <string name="external_permission_edit">%1$s quiere cambiar un archivo</string>
+    <string name="external_permission_delete">%1$s quiere eliminar un archivo</string>
+    <string name="external_permission_move">%1$s quiere mover un archivo</string>
+    <string name="external_permission_read">%1$s quiere leer un archivo</string>
+    <string name="external_permission_search">%1$s quiere buscar en los archivos</string>
+    <string name="external_permission_fetch">%1$s quiere abrir una página web</string>
+    <string name="external_permission_cut">%1$s envió más de lo que Locus puede mostrar aquí.</string>
     <string name="external_permission_locus_title">¿Dejar que %1$s cambie este archivo?</string>
     <string name="external_permission_locus_body">Configura un agente o ejecuta código cuando se abre el proyecto o se hace un commit.</string>
     <string name="external_permission_allow">Permitir</string>

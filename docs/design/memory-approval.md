@@ -36,9 +36,8 @@ What happens where nobody can be asked follows the existing paths; nothing new:
 `Tool.preview` gives the card a `MemoryChange` (in `ApprovalPreview.memory`) beside the English rows, so it is shown in the app's language (core/ui `MemoryChangeRows`):
 
 - **Memory**: General memory, or Project “Garden planner” (the project's name from `MemoryWrites.projectName`).
-- **Topic**, as Library names it. A save to the profile shows **About you** instead and no topic ([learning](learning.md#phase-1-about-you-a-profile-locus-keeps-built)).
-- **Change**: New note, Replaces the saved note (caution), or Forgets this note (critical).
-- **Replaces**: the summary of the note being replaced.
+- A save to the profile shows **About you** instead ([learning](learning.md#phase-1-about-you-a-profile-locus-keeps-built)).
+- **Replaces** (caution): the summary of the note being replaced. The topic, and whether it is saved or forgotten, are the card's bold line, so no row repeats them.
 - **Summary**: the line that goes into every new chat's memory index, whole.
 - **Note**: the whole note, selectable, on a code surface.
 

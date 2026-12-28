@@ -43,7 +43,8 @@ data class PageAction(val host: String, val carriesText: Boolean)
 /**
  * The fields an approval card lists for a call ([Tool.preview]): [rows] as label and value, in order.
  * [outward] rows are the ones that reach other people (an event's guests) and are drawn in the caution
- * tone. Shown only on the card in Locus; notifications, voice and Telegram keep the one-line summary.
+ * tone. Shown only on the card in Locus; notifications, voice and Telegram keep the one-line summary, and offer
+ * no yes when a row says more than that ([answerableOutside]).
  */
 data class ApprovalPreview(
     val rows: List<Row>,
@@ -191,6 +192,12 @@ interface Tool {
      * ask before they act define [describe] from it.
      */
     fun describeText(args: JsonObject): ApprovalLineText? = null
+
+    /**
+     * [describeText] for the approval itself, where naming what the call acts on takes a look at it (the page's name for
+     * the button behind a ref). Called only when the user is asked, after [precheck]; the audit log keeps [describe].
+     */
+    suspend fun approvalText(args: JsonObject): ApprovalLineText? = describeText(args)
 
     /**
      * A reason this particular call must be confirmed even when the tool is set to Allow (for

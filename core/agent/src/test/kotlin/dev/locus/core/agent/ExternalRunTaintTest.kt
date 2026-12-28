@@ -90,7 +90,7 @@ class ExternalRunTaintTest {
         assertEquals(ApprovalDecision.USER_DENIED, store.audit.single().decision)
         assertEquals(0, send.runs)
         val asked = gate.asked.single()
-        assertTrue("Tainted run" in asked.summary && "another app (Tasker" in asked.summary, asked.summary)
+        assertTrue("has read outside content" in asked.summary && "another app (Tasker" in asked.summary, asked.summary)
     }
 
     @Test

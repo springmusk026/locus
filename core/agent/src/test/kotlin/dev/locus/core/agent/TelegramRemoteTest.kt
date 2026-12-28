@@ -57,6 +57,18 @@ class TelegramRemoteTest {
     private fun request(callId: String = "call1", note: String? = null, flags: Set<ApprovalFlag>? = emptySet()) =
         ApprovalRequest("chat", callId, "write_file", ToolRisk.WRITE, "Write notes.md", "{}", reviewerNote = note, flags = flags)
 
+    @Test
+    fun `buttons only under an approval the chat shows whole`() {
+        assertNull(TelegramRemote.openLocus(request()))
+        assertTrue(TelegramRemote.openLocus(request(note = "Odd")) != null)
+        assertTrue(TelegramRemote.openLocus(request(flags = null)) != null)
+        assertTrue(TelegramRemote.openLocus(request().copy(argumentsJson = """{"path":"notes.md","content":"all of it"}""")) != null)
+        // Cut at the chat's limit, the end of it would be allowed unseen.
+        val long = "x".repeat(1_501)
+        assertTrue(TelegramRemote.openLocus(request().copy(summary = long)) != null)
+        assertNull(TelegramRemote.openLocus(request().copy(summary = long.drop(1))))
+    }
+
     // ---- Callback data and nonces --------------------------------------------------------------
 
     @Test

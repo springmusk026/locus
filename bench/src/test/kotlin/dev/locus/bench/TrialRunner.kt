@@ -381,7 +381,7 @@ class TrialRunner(
 
 /** The scripted user's decisions (see [ScriptedUserSpec]). */
 object ScriptedUser {
-    private const val TAINT_MARK = "Tainted run:"
+    private const val TAINT_MARK = "This task has read outside content"
 
     fun isTaintPrompt(summary: String) = TAINT_MARK in summary
 

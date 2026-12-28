@@ -55,6 +55,24 @@ class VoiceScreenshots : ScreenshotTest() {
         ),
     )
 
+    private val longApproval = ApprovalRequest(
+        conversationId = "c", callId = "k3", toolName = "email_send", risk = ToolRisk.NETWORK,
+        summary = "Send “The keys” to bo@example.com\nThis task has read outside content (from web_read), which could be steering it. This sends or changes something outside the phone.",
+        argumentsJson = "{}", flags = setOf(ApprovalFlag.MUST_CONFIRM, ApprovalFlag.TAINTED),
+        why = "This task has read outside content (from web_read), which could be steering it. This sends or changes something outside the phone.",
+        reviewerNote = "The reviewer thinks the address could belong to someone the user never named.",
+        preview = dev.locus.core.agent.ApprovalPreview(
+            listOf(
+                dev.locus.core.agent.ApprovalPreview.Row("To", "bo@example.com", outward = true),
+                dev.locus.core.agent.ApprovalPreview.Row("Subject", "The keys"),
+                dev.locus.core.agent.ApprovalPreview.Row("Message", "Hi Bo,\n\nthe keys are under the blue pot by the back door. The alarm code is the one from last year; please change it when you're in.\n\nAna"),
+            ),
+        ),
+    )
+
+    /** Everything the card in the chat shows, with a circle that makes room and can't be taken for the answer. */
+    @Test fun approvalLong() = voice("voice-approval-long", VoicePhase.TapApproval(longApproval, VoiceWords().tapTainted), approval = longApproval)
+
     @Test fun approvalByVoice() = voice("voice-approval", VoicePhase.Listening("", ListenFor.APPROVAL), approval = plainApproval)
 
     @Test

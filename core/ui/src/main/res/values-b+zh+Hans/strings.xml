@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ui_approval_title">要允许吗？</string>
+    <string name="ui_approval_title_command">要运行此命令吗？</string>
+    <string name="ui_approval_title_command_on">要在 %1$s 上运行此命令吗？</string>
+    <string name="ui_approval_title_email">要发送这封邮件吗？</string>
     <string name="ui_approval_origin_wants">%1$s 想要…</string>
     <string name="ui_approval_details">详情</string>
     <string name="ui_approval_hide_details">隐藏详情</string>
@@ -28,11 +31,8 @@
     <string name="ui_approval_memory_profile">关于你（你的档案）</string>
     <string name="ui_approval_memory_this_project">此项目的记忆</string>
     <string name="ui_approval_memory_project">项目“%1$s”</string>
-    <string name="ui_approval_memory_topic">主题</string>
     <string name="ui_approval_memory_change">更改</string>
-    <string name="ui_approval_memory_new">新笔记</string>
     <string name="ui_approval_memory_replace">替换已保存的笔记</string>
-    <string name="ui_approval_memory_forget">忘记此笔记</string>
     <string name="ui_approval_memory_replaces">替换</string>
     <string name="ui_approval_memory_summary">摘要</string>
     <string name="ui_approval_memory_note">笔记</string>

@@ -68,6 +68,8 @@ Some approvals must be a person looking at Locus. `ApprovalRequest.inAppOnly` is
 - **The safety reviewer flagged it** (it asked the user instead of allowing).
 - **The call must be confirmed**: the tool's own `mustConfirm` (payments in the browser, sending email, deploys, deleting DNS records…), the run's taint (it read outside content and the call could carry data out or persist), a loaded skill's manifest, or a workflow's approval point.
 
+- **The message doesn't say all of it** (`TelegramRemote.openLocus`): it is over 1,500 characters, or the call has a message, a note, a file's change or another text its line doesn't repeat ([approvals](approvals-waiting.md#where-an-approval-can-be-answered)). A coding agent's request counts the same way: its input and changes must be in its words.
+
 Those go to Telegram without buttons, saying "Open Locus to approve. This one can't be approved from Telegram" and why. A press on one (forged data, say) gets "Open Locus to approve this one." A task started from Telegram is tainted, so anything outward it wants is always in-app only.
 
 Approving from Telegram skips the phone's lock screen (a notification's Allow requires unlocking). That's the point of the feature, and why only plain Ask approvals qualify.

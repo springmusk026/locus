@@ -2,6 +2,7 @@ package dev.locus.feature.chat.voice
 
 import dev.locus.core.agent.ApprovalFlag
 import dev.locus.core.agent.ApprovalRequest
+import dev.locus.core.agent.saidInSummary
 import dev.locus.feature.chat.SpeechText
 
 /** What voice mode heard in answer to an approval. */
@@ -11,7 +12,7 @@ internal enum class VoiceReply { ALLOW, DENY, CONFIRM, UNCLEAR }
  * Approvals in voice mode (docs/design/voice-mode.md). Only a plain Ask-level request may be answered
  * by voice, and then only with two steps: "allow" (or "yes"), then the confirmation word "confirm".
  * Anything flagged by taint, the safety reviewer, a tool's own confirmation (payment-like actions) or
- * a scope limit, and any request whose flags are unknown, needs a tap on the screen. Pure, so it is
+ * a scope limit, any request whose flags are unknown, and any with more to it than is said aloud, needs a tap on the screen. Pure, so it is
  * unit tested.
  */
 internal object VoiceApprovals {
@@ -29,9 +30,21 @@ internal object VoiceApprovals {
             ApprovalFlag.TAINTED in flags -> words.tapTainted
             ApprovalFlag.PRIVATE_DATA in flags -> words.tapPrivateData
             ApprovalFlag.SKILL_SCOPE in flags || ApprovalFlag.ESCALATED in flags -> words.tapScope
+            !saidAloud(request, words) -> words.tapMore
             else -> null
         }
     }
+
+    /**
+     * Whether [spokenSummary] says all of [request]: its summary is the whole call ([saidInSummary]), on one line, and
+     * no word of it is lost in speech (an address is said as "link").
+     */
+    private fun saidAloud(request: ApprovalRequest, words: VoiceWords): Boolean {
+        val line = words.approvalLine(request).lines().filter { it.isNotBlank() }.singleOrNull() ?: return false
+        return request.saidInSummary && letters(line) == letters(SpeechText.prepare(line, words.speech))
+    }
+
+    private fun letters(text: String): String = text.filter { it.isLetterOrDigit() }
 
     /** A memory_save or memory_forget card: what it writes is only readable on screen. */
     fun isMemoryChange(request: ApprovalRequest): Boolean = request.preview?.memory != null || request.toolName in MEMORY_TOOLS
