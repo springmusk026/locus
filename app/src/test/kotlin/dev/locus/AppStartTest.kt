@@ -1,0 +1,142 @@
+package dev.locus
+
+import android.app.ActivityManager
+import android.app.Application
+import android.content.Context
+import android.os.Process
+import androidx.hilt.work.HiltWorkerFactory
+import androidx.test.core.app.ApplicationProvider
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
+import dagger.hilt.android.testing.HiltTestApplication
+import dagger.hilt.internal.GeneratedComponentManager
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.Collections
+import java.util.IdentityHashMap
+import javax.inject.Inject
+import kotlin.concurrent.thread
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * What a start of Locus makes the main thread do before the first frame (docs/design/app-start.md, "What starts when"):
+ * the app's whole graph with every singleton counted, so nothing drifts back into `Application.onCreate`.
+ */
+@HiltAndroidTest
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = HiltTestApplication::class)
+class AppStartTest {
+    @get:Rule
+    val hilt = HiltAndroidRule(this)
+
+    // What LocusApplication injects.
+    @Inject lateinit var workerFactory: dagger.Lazy<HiltWorkerFactory>
+    @Inject lateinit var start: dagger.Lazy<AppStart>
+
+    @Inject lateinit var prompt: dagger.Lazy<PromptStarts>
+    @Inject lateinit var later: dagger.Lazy<LaterStarts>
+
+    private val app get() = ApplicationProvider.getApplicationContext<Application>()
+
+    @Before
+    fun inject() {
+        app.applicationInfo.nativeLibraryDir = File(app.cacheDir, "native").apply { mkdirs() }.path
+        hilt.inject()
+    }
+
+    /** Locus's own singletons Hilt has built so far, by class name. */
+    private fun built(): Set<String> {
+        val names = sortedSetOf<String>()
+        val seen = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
+        fun visit(component: Any) {
+            if (!seen.add(component)) return
+            for (field in component.javaClass.declaredFields) {
+                val value = field.apply { isAccessible = true }.get(component) ?: continue
+                if (value is dagger.internal.DoubleCheck<*>) {
+                    val instance = value.javaClass.getDeclaredField("instance").apply { isAccessible = true }.get(value)
+                    instance?.javaClass?.name?.takeIf { it.startsWith("dev.locus.") }?.let(names::add)
+                } else if ("SingletonC" in value.javaClass.name) {
+                    visit(value)
+                }
+            }
+        }
+        visit((app as GeneratedComponentManager<*>).generatedComponent())
+        return names.mapTo(sortedSetOf()) { it.substringAfterLast('.') }
+    }
+
+    @Test
+    fun `the main thread builds only the lock, the theme and the settings they read`() {
+        workerFactory.get()
+        start.get().onMain(app)
+
+        val unexpected = built() - ON_MAIN
+        assertEquals(emptySet(), unexpected, "Built on the main thread before the first frame: start it in PromptStarts or LaterStarts")
+    }
+
+    @Test
+    fun `everything else starts on another thread while the main one is busy`() {
+        start.get().onMain(app)
+        var failure: Throwable? = null
+        val behind = thread {
+            failure = runCatching { runBlocking { prompt.get().start(rescheduleTasks = false); later.get().start() } }.exceptionOrNull()
+        }
+        // The main thread waits here, as it does while the first screen is built: anything that needed it would hang.
+        behind.join(60_000)
+
+        assertFalse(behind.isAlive, "Something waits for the main thread: " + behind.stackTrace.joinToString("\n"))
+        assertNull(failure)
+        val built = built()
+        for (name in STARTED) assertTrue(name in built, "$name didn't start; built: $built")
+    }
+
+    private fun startedFor(importance: Int) = shadowOf(app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).setProcesses(
+        listOf(ActivityManager.RunningAppProcessInfo(app.packageName, Process.myPid(), arrayOf(app.packageName)).also { it.importance = importance }),
+    )
+
+    @Test
+    fun `what can wait starts after the first screen, or soon when none comes`() = runTest {
+        startedFor(ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND)
+        val frame = FirstFrame()
+        val waiting = async { frame.awaitIfComing() }
+        runCurrent()
+        assertFalse(waiting.isCompleted)
+        frame.drawn()
+        waiting.await()
+        assertEquals(0, currentTime)
+
+        FirstFrame().awaitIfComing()
+        assertEquals(FirstFrame.LIMIT_MS, currentTime)
+    }
+
+    @Test
+    fun `a process started without a screen waits for none`() = runTest {
+        startedFor(ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE)
+        FirstFrame().awaitIfComing()
+        assertEquals(0, currentTime)
+    }
+
+    private companion object {
+        /** What the lock and the theme need: the settings with their seals, and what the settings are built from. */
+        val ON_MAIN = setOf(
+            "AppLock", "ChatGptSignIn", "ConnectedFolderRepository", "DiagnosticsLog", "EndpointIntegrityKey", "FirstFrame", "IntegrityAlerts",
+            "KeystoreIntegrityKey", "NetworkSwitches", "ProviderAccess", "ProviderErrorLog", "ProviderHttpClients", "ProviderLimits",
+            "SealedSettingsStore", "SecretStore", "SettingsRepository", "StartTheme", "VaultFormat", "VaultKeys", "Workspace",
+        )
+
+        val STARTED = listOf("PolicyIntegrity", "AttentionNotifier", "RunFinishedWatch", "TelegramRemoteHub", "ShareCopies", "StagedChatDeletes", "LocusWidgetUpdater", "ChatShortcuts", "LinuxAutostart", "Updates")
+    }
+}

@@ -330,6 +330,36 @@ class StartupRecoveryTest {
     }
 
     @Test
+    fun `a chat left unfinished is read in full once, not at every start, until someone writes in it`() = runTest {
+        val g = graph()
+        val unanswered = g.conversations.create(ScriptedProvider.config.id).id
+        g.conversations.appendUserMessage(unanswered, "what's the weather")
+        // A stopped tool: answered already, so there's nothing to add to it.
+        val stopped = g.cutOffChat()
+        g.conversations.append(Message("t1", stopped, Role.TOOL, listOf(Part.ToolResult("k1", "list_files", "notes.md")), clock++))
+        val cut = g.cutOffChat("c")
+
+        suspend fun start(): Pair<AgentRunner, Int> {
+            val before = g.database.treeRowReads
+            val runner = g.newRunner()
+            runCurrent()
+            return runner to g.database.treeRowReads - before
+        }
+        assertEquals(6, start().second)
+        // The cut-off chat's call was answered by that start, so its new end is read once more; the others aren't.
+        assertEquals(3, start().second)
+        val (runner, read) = start()
+        assertEquals(0, read)
+        for (chat in listOf(unanswered, stopped, cut)) assertTrue(runner.states.value.getValue(chat).interrupted)
+
+        g.conversations.append(assistant(unanswered, "s1", Part.ToolCall("k9", "list_files", "{}")))
+        val (after, readAfter) = start()
+        assertEquals(2, readAfter)
+        assertTrue(g.conversations.history(unanswered).last().toolResults.any { it.callId == "k9" })
+        assertTrue(after.states.value.getValue(unanswered).interrupted)
+    }
+
+    @Test
     fun `a chat ending on a compaction checkpoint or a tool result is still recovered`() = runTest {
         val g = graph()
         val compacted = g.cutOffChat("c")

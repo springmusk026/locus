@@ -523,6 +523,9 @@ class AgentRunner @Inject constructor(
         ),
     )
 
+    /** What recovery found at the last start in chats that ended unfinished, so they aren't read in full again (#557). */
+    private val recoveredChats = RecoveredChats(java.io.File(context.noBackupFilesDir, RecoveredChats.FILE))
+
     val pendingApprovals: List<ApprovalRequest> get() = _states.value.values.flatMap { it.approvals }
 
     /** Open `ask_user` questions across all chats, oldest first. */
@@ -1797,14 +1800,15 @@ class AgentRunner @Inject constructor(
 
     /**
      * The files kept here for chats [ids], whose rows are gone, go: queued messages, a half-written reply, a
-     * parked approval, helpers' reports. Stops nothing ([forget] did that). False when one couldn't be deleted. Deletes
+     * parked approval, helpers' reports, what recovery found. Stops nothing ([forget] did that). False when one couldn't be deleted. Deletes
      * files on the caller's thread.
      */
     suspend fun forgetSaved(ids: Collection<String>): Boolean {
         val reports = helperReports.forget(ids)
         val parked = parkedRuns.forget(ids)
         val half = halves.forget(ids)
-        return queue.forget(ids) && parked && reports && half
+        val recovered = recoveredChats.forget(ids)
+        return queue.forget(ids) && parked && reports && half && recovered
     }
 
     /** The running part of each chat's scheduled or triggered run ([deletable]): what deleting the chat stops. */
@@ -2256,12 +2260,15 @@ class AgentRunner @Inject constructor(
         // A chat whose last message is a finished reply has nothing to recover: it isn't read in full. Should that
         // read fail, every chat is read, as before.
         val settled = runCatching { conversations.settledChats() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptySet())
+        recoveredChats.load()
         for (conversation in conversations.allOnce()) {
             // Imported archives never ran here, so there's nothing to recover (and thousands of them shouldn't slow startup).
             // A chat whose run is waiting for this ([recovered]) is recovered too, before that run touches it.
             if (dev.locus.core.model.ImportedChats.isImported(conversation.id) || conversation.id in parkedChats || conversation.id in settled) continue
-            recoverChat(conversation.id)
+            val id = conversation.id
+            recoveredChats.recover(id, conversations.activeLeaf(id), known = { offerContinue(id, it) }, read = { recoverChat(id) })
         }
+        recoveredChats.save()
         // After the chats' own cut-off calls were answered: what was saved for them goes in once.
         if (reports.isNotEmpty()) recoverHelperReports(reports)
     }
@@ -2360,8 +2367,11 @@ class AgentRunner @Inject constructor(
         conversations.setHelperStatus(helperId, ended)
     }
 
-    /** A user's chat after the app was killed ([recoverInterrupted]): its open calls answered, and Continue offered if its turn never finished. */
-    private suspend fun recoverChat(conversationId: String) {
+    /**
+     * A user's chat after the app was killed ([recoverInterrupted]): its open calls answered, and Continue offered if its
+     * turn never finished. Whether it didn't, or null when answering calls gave the chat a new end.
+     */
+    private suspend fun recoverChat(conversationId: String): Boolean? {
         val history = conversations.history(conversationId)
         // A parent cut off mid agent_spawn or agent_send: say which helper it was, so the agent can pick up from there.
         val helperTools = setOf(dev.locus.core.model.SubagentTools.SPAWN, dev.locus.core.model.SubagentTools.SEND)
@@ -2381,12 +2391,15 @@ class AgentRunner @Inject constructor(
         if (recovery.missingResults.isNotEmpty()) {
             conversations.append(Message(UUID.randomUUID().toString(), conversationId, Role.TOOL, recovery.missingResults, System.currentTimeMillis()))
         }
+        offerContinue(conversationId, recovery.unfinished)
+        return recovery.unfinished.takeIf { recovery.missingResults.isEmpty() }
+    }
+
+    private fun offerContinue(conversationId: String, unfinished: Boolean) {
         // Not when a run of the user's is waiting for recovery to take the chat on: it finishes the turn, so there's
         // nothing to Continue (and the run's own end never clears the mark).
         val waiting = jobs[conversationId]?.let { it !in quietJobs } == true
-        if (recovery.unfinished && !waiting) {
-            update(conversationId) { it.copy(interrupted = true).withNotice(RunNote.ClosedMidTask) }
-        }
+        if (unfinished && !waiting) update(conversationId) { it.copy(interrupted = true).withNotice(RunNote.ClosedMidTask) }
     }
 
     /**

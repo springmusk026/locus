@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 
 /**
  * What Locus does as its process starts, in two parts: before anything opens its files, and once the
- * Hilt graph exists. [LocusApplication] runs both; the instrumentation tests' application runs the
+ * Hilt graph exists. [LocusApplication] runs the first and [PromptStarts] the second; the instrumentation tests' application runs the
  * same steps (app/src/androidTest), so a test process starts the way the app does.
  */
 object LocusStartup {
@@ -31,7 +31,7 @@ object LocusStartup {
         return runCatching { pending.rescheduleOwed() }.getOrDefault(false)
     }
 
-    /** Once the Hilt graph exists (`Application.onCreate` in the app). Lazy, so nothing is built that isn't needed. */
+    /** Once the Hilt graph exists; in the app off the main thread ([PromptStarts]). Lazy, so nothing is built that isn't needed. */
     fun afterInjection(
         rescheduleTasks: Boolean,
         backup: dagger.Lazy<BackupManager>,

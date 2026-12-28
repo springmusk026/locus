@@ -406,7 +406,7 @@ class ConversationsViewModel @Inject constructor(
 
     /** The home composer: the same controls as a chat's, applied to the chat the message starts. */
     internal val composer: StateFlow<HomeComposer> = combine(
-        draft, settings.settings, combine(directory.lists, directory.catalog, ::Pair), library.library, agentStates,
+        draft, settings.settings, combine(directory.lists, directory.catalog, ::Pair), library.libraryAtOnce, agentStates,
     ) { d, s, (m, catalog), lib, agentState ->
         val base = s.provider(d.providerId ?: s.defaultProviderId) ?: s.providers.firstOrNull()
         // Resolved against the provider as it is now, the same way the chat will resolve it.
@@ -539,7 +539,8 @@ class ConversationsViewModel @Inject constructor(
     /** Re-read after a chat was written in (that's when the agent writes files), at most once a second. */
     private val recentFiles = recentFilesOn(chats) { workspace.recent(3) }
 
-    private val counts = combine(library.library, tasks.tasks, recentFiles) { lib, list, files ->
+    /** The library's part follows when it's read (it needs the vault): Home doesn't wait for it, and only numbers and a dot change. */
+    private val counts = combine(library.libraryAtOnce, tasks.tasks, recentFiles) { lib, list, files ->
         HomeCounts(
             memories = lib.memory.size,
             skills = lib.skills.count { !it.draft },
