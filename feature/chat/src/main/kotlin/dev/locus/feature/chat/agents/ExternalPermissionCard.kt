@@ -162,7 +162,8 @@ private fun PermissionAnswers(
 ) {
     val once = options.firstOrNull { it.first.kind == AcpOptionKind.ALLOW_ONCE }
     val reject = options.firstOrNull { it.first.kind == AcpOptionKind.REJECT_ONCE }
-    if (mayFold && once != null && reject != null && splits(options.map { it.first })) {
+    val folds = mayFold && splits(options.map { it.first })
+    if (folds && once != null && reject != null) {
         val wider = options.filter { it.first.kind == AcpOptionKind.ALLOW_ALWAYS }
         AnswersLayout(
             modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),

@@ -117,7 +117,7 @@ fun ApprovalBody(
         ApprovalReasons(says.reasons + listOfNotNull(request.reviewerNote))
         // The reviewer couldn't help: the Settings page that would fix it ("Choose one in Settings → Helper model & extras").
         request.reviewerFix?.let { fix -> SettingsLink(fix.destination, Modifier.padding(top = Spacing.xs), hint = fix.hint) }
-        request.preview?.let { preview -> ApprovalPreviewRows(preview, diffHighlighter) }
+        request.preview?.let { preview -> ApprovalPreviewRows(preview, diffHighlighter = diffHighlighter) }
     }
 }
 
@@ -186,15 +186,15 @@ internal const val WHOLE_TEXT_CHARS = 20_000
 
 /** The call's field list ([dev.locus.core.agent.Tool.preview]): label and value, whole; rows reaching other people in caution. */
 @Composable
-fun ApprovalPreviewRows(preview: ApprovalPreview, diffHighlighter: DiffHighlighter? = null) {
+fun ApprovalPreviewRows(preview: ApprovalPreview, modifier: Modifier = Modifier, diffHighlighter: DiffHighlighter? = null) = Column(modifier.fillMaxWidth()) {
     // A memory write is shown in the app's language, with its note in full (docs/design/memory-approval.md).
     preview.memory?.let { change ->
         MemoryChangeRows(change)
-        return
+        return@Column
     }
     // A file tool's change, as the unified diff it would make (docs/design/change-tracking.md).
     preview.diff?.let { diff -> FileDiffRows(diff, highlighter = diffHighlighter) }
-    if (preview.rows.isEmpty()) return
+    if (preview.rows.isEmpty()) return@Column
     val resources = LocalResources.current
     Column(Modifier.fillMaxWidth().padding(top = Spacing.sm)) {
         preview.rows.forEach { row ->
