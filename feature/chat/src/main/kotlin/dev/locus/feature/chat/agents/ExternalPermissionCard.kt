@@ -21,7 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.text.AnnotatedString
 import dev.locus.core.agent.ApprovalPreview
-import dev.locus.core.agent.saysAll
+import dev.locus.core.agent.unsaid
 import dev.locus.core.agent.tools.EditPreview
 import dev.locus.core.data.acp.AcpOptionKind
 import dev.locus.core.data.acp.AcpPermissionOption
@@ -32,7 +32,6 @@ import dev.locus.core.data.acp.ExternalAgentSession
 import dev.locus.core.data.acp.ExternalPermission
 import dev.locus.core.data.acp.command
 import dev.locus.core.data.acp.comment
-import dev.locus.core.data.acp.fields
 import dev.locus.core.data.acp.inputCut
 import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.Locus
@@ -57,9 +56,6 @@ import dev.locus.core.ui.prettyJson
 import dev.locus.feature.chat.ChatDiffHighlighter
 import dev.locus.feature.chat.R
 import dev.locus.core.ui.R as UiR
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * A coding agent asks before a tool call: Locus's own approval card ([dev.locus.core.ui.ApprovalCard]) for a call Locus
@@ -112,6 +108,8 @@ internal data class PermissionAsks(
     val unsaid: Boolean,
 ) {
     companion object {
+        private const val MOST_FIELDS = 40
+
         fun of(call: AcpToolCall): PermissionAsks {
             val command = call.command
             // The agent's title is often the command again, in backticks, or its comment on it.
@@ -120,12 +118,11 @@ internal data class PermissionAsks(
             val diffs = call.content.filterIsInstance<AcpToolContent.Diff>()
             val texts = call.content.filterIsInstance<AcpToolContent.Text>().map { it.text.trim() }.filter { it.isNotEmpty() && words?.contains(it) != true && it.trim('`').trim() != command?.trim() }
             val said = (listOfNotNull(words, command) + texts + diffs.flatMap { listOf(it.path, it.oldText.orEmpty(), it.newText) }).joinToString("\n")
-            val rows = call.fields.mapNotNull { (name, value) ->
-                (value as? JsonPrimitive)?.takeUnless { it is JsonNull || saysAll(said, JsonObject(mapOf(name to it)).toString()) }?.let { ApprovalPreview.Row(name, it.content) }
-            }
-            // A switch that is on is said by its name ("force  true").
-            val shown = said + rows.joinToString("") { "\n${it.label} ${it.value}" }
-            return PermissionAsks(words, command, diffs, texts, ApprovalPreview(rows), unsaid = call.input != null && !saysAll(shown, call.input.orEmpty()))
+            // An input that isn't JSON, or has too many values to list, is open under Details instead.
+            val left = call.input?.let { unsaid(said, it) ?: listOf("" to it) }.orEmpty()
+            val listed = left.size <= MOST_FIELDS && left.none { it.first.isEmpty() }
+            val rows = if (listed) left.map { (name, value) -> ApprovalPreview.Row(name, value) } else emptyList()
+            return PermissionAsks(words, command, diffs, texts, ApprovalPreview(rows), unsaid = !listed)
         }
     }
 }

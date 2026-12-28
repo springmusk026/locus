@@ -100,9 +100,12 @@ class ExternalPermissionCardTest {
         val address = PermissionAsks.of(AcpToolCall("t", "Look something up", AcpToolKind.OTHER, input = """{"url":"https://x.dev/?q=secret","force":true,"timeout":5}"""))
         assertEquals(listOf("url" to "https://x.dev/?q=secret", "force" to "true"), address.fields.rows.map { it.label to it.value })
         assertFalse(address.unsaid)
-        assertTrue(PermissionAsks.of(AcpToolCall("t", "Do it", AcpToolKind.OTHER, input = """{"steps":[{"run":"rm -rf ~"}]}""")).unsaid)
+        val steps = PermissionAsks.of(AcpToolCall("t", "Do it", AcpToolKind.OTHER, input = """{"steps":[{"run":"rm -rf ~"}]}"""))
+        assertEquals(listOf("run" to "rm -rf ~"), steps.fields.rows.map { it.label to it.value })
+        assertTrue(PermissionAsks.of(AcpToolCall("t", "Do it", AcpToolKind.OTHER, input = "rm -rf ~")).unsaid)
+        assertTrue(PermissionAsks.of(AcpToolCall("t", "Do it", AcpToolKind.OTHER, input = (1..41).joinToString(",", "[", "]") { "\"step $it\"" })).unsaid)
         assertFalse(PermissionAsks.of(AcpToolCall("t", "ls", AcpToolKind.EXECUTE, input = """{"command":"ls"}""")).unsaid)
-        show(AcpToolCall("t", "Do it", AcpToolKind.OTHER, input = """{"steps":[{"run":"rm -rf ~"}]}"""))
+        show(AcpToolCall("t", "Do it", AcpToolKind.OTHER, input = "rm -rf ~"))
         sees("rm -rf ~")
     }
 

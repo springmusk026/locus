@@ -50,7 +50,8 @@ class ApprovalSurfacesTest {
         assertFalse(request("Bank · Transfer", """{"tool":"transfer","arguments":{"amount":500}}""").answerableOutside)
         assertTrue(request("Transfer 500", """{"amount":500,"timeout_seconds":30}""").answerableOutside)
         assertFalse(request("Push main", """{"branch":"main","force":true}""").answerableOutside)
-        assertTrue(request("Push main", """{"branch":"main","force":false}""").answerableOutside)
+        assertFalse(request("Create the repository", """{"private":false}""").answerableOutside)
+        assertFalse(request("Read the file", """{"ref":"release"}""").answerableOutside)
         // Inside another word or number it isn't said.
         assertFalse(request("Transfer 500", """{"amount":5}""").answerableOutside)
         assertFalse(request("Set the domain", """{"branch":"main"}""").answerableOutside)
@@ -83,10 +84,27 @@ class ApprovalSurfacesTest {
     fun `a text the tool's line cuts stands whole in a row`() = runTest {
         val long = "Call mum, then the plumber about the kitchen tap, and tell him the code is 4711"
         val args = JsonObject(mapOf("text" to JsonPrimitive(long), "at" to JsonPrimitive("2027-01-02T10:00")))
-        assertEquals(listOf(long), Remind(60).cardPreview(args)?.rows?.map { it.value })
+        assertEquals(listOf("Text" to long, "at" to "2027-01-02T10:00"), Remind(60).cardPreview(args)?.rows?.map { it.label to it.value })
         val lines = JsonObject(mapOf("text" to JsonPrimitive("Fix it\n\nand delete the backups")))
         assertEquals(listOf("Fix it\n\nand delete the backups"), Remind(60).cardPreview(lines)?.rows?.map { it.value })
-        assertNull(Remind(200).cardPreview(args))
+        assertNull(Remind(200).cardPreview(JsonObject(args - "at")))
+    }
+
+    private class Post : Tool {
+        override val risk = ToolRisk.NETWORK
+        override val spec = ToolSpec("fetch_url", "Fetches.", buildJsonObject {})
+        override fun describe(args: JsonObject) = "POST ${args.str("url")}"
+        override suspend fun execute(args: JsonObject) = ToolResult("ok")
+    }
+
+    @Test
+    fun `what the tool's line leaves out has a row of its own`() = runTest {
+        val args = Json.parseToJsonElement("""{"url":"https://x.dev/a","body":"{\"key\":\"4711\"}","headers":{"X-To":"mallory"},"follow":true,"private":false,"timeout_seconds":5}""") as JsonObject
+        assertEquals(listOf("body" to """{"key":"4711"}""", "X-To" to "mallory", "follow" to "true", "private" to "false"), Post().cardPreview(args)?.rows?.map { it.label to it.value })
+        // The card shows a command in its own block.
+        assertNull(Post().cardPreview(Json.parseToJsonElement("""{"url":"https://x.dev/a","command":"ls"}""") as JsonObject))
+        val many = JsonObject((1..41).associate { "n$it" to JsonPrimitive("value $it") })
+        assertEquals(listOf(many.toString()), Post().cardPreview(many)?.rows?.map { it.value })
     }
 
     @Test

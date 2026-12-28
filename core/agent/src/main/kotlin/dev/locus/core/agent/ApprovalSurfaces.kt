@@ -1,6 +1,5 @@
 package dev.locus.core.agent
 
-import dev.locus.core.model.ApprovalLineText
 import dev.locus.core.model.ApprovalPhrase
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -38,34 +37,15 @@ val ApprovalRequest.answerableOutside: Boolean get() = inAppOnly == null && said
 
 /**
  * Whether [text] has every value in [argumentsJson]; false when the arguments can't be read. A working folder that is the
- * default, a time limit and a switch that is off need no word, and a page element's ref is named by its line.
+ * default and a time limit need no word, and a page element's ref is named by its line.
  */
-fun saysAll(text: String, argumentsJson: String): Boolean {
-    if (argumentsJson.trim() in text) return true
-    return parsed(argumentsJson)?.let(::values)?.all { it.isBlank() || says(text, it) || NAME.matches(it) && says(worded(text), worded(it)) } == true
+fun saysAll(text: String, argumentsJson: String): Boolean = unsaid(text, argumentsJson)?.isEmpty() == true
+
+/** The values in [argumentsJson] that [text] doesn't say ([saysAll]), each by its argument's name; null when they can't be read. */
+fun unsaid(text: String, argumentsJson: String): List<Pair<String, String>>? = when {
+    argumentsJson.trim() in text -> emptyList()
+    else -> parsed(argumentsJson)?.let { args -> values(args).filterNot { says(text, it) }.map { it.name to it.text }.toList() }
 }
-
-/**
- * [Tool.preview], or, for a tool without one whose [Tool.describe] shows only the start of a text it was given (a
- * reminder, a commit message, SQL), that text whole: the card never asks about words it cut.
- */
-internal suspend fun Tool.cardPreview(args: JsonObject): ApprovalPreview? {
-    preview(args)?.let { return it }
-    val said = describe(args).oneLine()
-    val label = ApprovalLineText(ApprovalPhrase.ROW_TEXT)
-    val cut = args.values.filterIsInstance<JsonPrimitive>().filter { it.isString }.map { it.content }.filter { text ->
-        val start = text.trim().lineSequence().first().oneLine().take(CUT_START)
-        start.isNotEmpty() && start in said && text.oneLine() !in said
-    }
-    return cut.takeIf { it.isNotEmpty() }?.let { texts -> ApprovalPreview(texts.map { ApprovalPreview.Row(label.english, it, labelText = label) }) }
-}
-
-private fun String.oneLine(): String = replace(SPACES, " ").trim()
-
-private val SPACES = Regex("\\s+")
-
-/** How much of a text's start has to stand in the line for the line to be a cut of it. */
-private const val CUT_START = 40
 
 private fun parsed(argumentsJson: String): JsonElement? = runCatching { Json.parseToJsonElement(argumentsJson) }.getOrNull()
 
@@ -74,24 +54,32 @@ private val NAME = Regex("[A-Za-z][A-Za-z0-9_-]{1,63}")
 
 private fun worded(text: String): String = text.replace('_', ' ').replace('-', ' ').lowercase()
 
-/** Whether [text] has [value] as a word or words of its own: "main" isn't said by "domain", nor 5 by "500". */
-private fun says(text: String, value: String): Boolean = generateSequence(text.indexOf(value)) { text.indexOf(value, it + 1) }.takeWhile { it >= 0 }.any { at ->
-    val end = at + value.length
-    !(at > 0 && text[at - 1].isLetterOrDigit() && value.first().isLetterOrDigit()) &&
-        !(end < text.length && text[end].isLetterOrDigit() && value.last().isLetterOrDigit())
+/** Whether [text] says [value]: for a switch that is on, its name. One that is off ("private": false) can't be said by its name alone. */
+private fun says(text: String, value: Value): Boolean = when {
+    value.on -> hasWord(worded(text), worded(value.name))
+    else -> value.text.isBlank() || hasWord(text, value.text) || NAME.matches(value.text) && hasWord(worded(text), worded(value.text))
 }
 
-/** What a text has to say of [element]: each string and number, and the name of each switch that is on. */
-private fun values(element: JsonElement): Sequence<String> = values(element, "")
+/** Whether [text] has [word] (one or more) on its own: "main" isn't said by "domain", nor 5 by "500". */
+internal fun hasWord(text: String, word: String): Boolean = generateSequence(text.indexOf(word)) { text.indexOf(word, it + 1) }.takeWhile { it >= 0 }.any { at ->
+    val end = at + word.length
+    !(at > 0 && text[at - 1].isLetterOrDigit() && word.first().isLetterOrDigit()) &&
+        !(end < text.length && text[end].isLetterOrDigit() && word.last().isLetterOrDigit())
+}
 
-private fun values(element: JsonElement, key: String): Sequence<String> = when (element) {
+private class Value(val name: String, val text: String, val on: Boolean)
+
+/** What a text has to say of [element], the value of [name]: each string, number and switch. */
+private fun values(element: JsonElement, name: String = ""): Sequence<Value> = when (element) {
     JsonNull -> emptySequence()
-    is JsonPrimitive -> sequenceOf(if (!element.isString && element.content == "true") key else element.content)
-        .filterNot { key == "ref" || key == "cwd" && it in DEFAULT_FOLDER || !element.isString && (key in TIME_LIMITS || element.content == "false") }
-    is JsonArray -> element.asSequence().flatMap { values(it, key) }
-    is JsonObject -> element.asSequence().flatMap { (name, value) -> values(value, name) }
+    is JsonPrimitive -> sequenceOf(Value(name, element.content, on = !element.isString && element.content == "true"))
+        .filterNot { name == "ref" && PAGE_REF.matches(it.text) || name == "cwd" && it.text in DEFAULT_FOLDER || !element.isString && name in TIME_LIMITS }
+    is JsonArray -> element.asSequence().flatMap { values(it, name) }
+    is JsonObject -> element.asSequence().flatMap { (key, value) -> values(value, key) }
 }
 
+/** A page snapshot's name for an element; another tool's `ref` (a branch) is a value like any other. */
+private val PAGE_REF = Regex("e\\d+")
 private val TIME_LIMITS = setOf("timeout", "timeout_seconds", "timeout_ms")
 
 /** Lines that can't say which button or field they are about. */
