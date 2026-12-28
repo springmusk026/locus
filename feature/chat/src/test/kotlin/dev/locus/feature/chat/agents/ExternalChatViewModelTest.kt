@@ -18,6 +18,7 @@ import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.TestGraph
 import dev.locus.core.testing.ViewModelHost
+import dev.locus.core.testing.endBackgroundWork
 import dev.locus.feature.chat.StagedChatDeletes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
@@ -53,6 +54,7 @@ class ExternalChatViewModelTest {
             body()
         } finally {
             host.clear()
+            endBackgroundWork()
         }
     }
 
