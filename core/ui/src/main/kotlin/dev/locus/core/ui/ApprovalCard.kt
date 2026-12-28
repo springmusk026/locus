@@ -104,13 +104,12 @@ fun ApprovalCard(
         ApprovalCardA11yActions(request, answerable, labels.first, labels.second, answer, rememberChoice, openReason, showDetails && onDetails == null, toggleDetails),
     )
     // The caution outline marks it; no glow, which would be decoration on top.
-    LocusCard(modifier, outline = if (outlined) caution.copy(alpha = Emphasis.toneOutline) else null) {
+    val card = remember { BringIntoViewRequester() }
+    LaunchedEffect(request.callId) { if (bringIntoView) card.bringStartIntoView() }
+    LocusCard(modifier.bringIntoViewRequester(card), outline = if (outlined) caution.copy(alpha = Emphasis.toneOutline) else null) {
         // The answers and Details as TalkBack actions on the header, the card's first stop (#689).
-        val start = remember { BringIntoViewRequester() }
-        LaunchedEffect(request.callId) { if (bringIntoView) start.bringIntoView() }
         ApprovalBody(
             request,
-            Modifier.bringIntoViewRequester(start),
             // A helper's request says which helper is asking.
             context = title ?: request.origin?.let { stringResource(R.string.ui_approval_origin_wants, it.label) },
             byline = byline,

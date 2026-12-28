@@ -75,6 +75,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import dev.locus.core.ui.AnswersLayout
 import dev.locus.core.ui.ApprovalBody
 import dev.locus.core.ui.DenyButton
+import dev.locus.core.ui.bringStartIntoView
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.IconSize
@@ -396,34 +397,14 @@ internal fun VoiceScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // The microphone indicator: only while Locus is actually listening.
-            val listening = phase is VoicePhase.Listening
             Box(Modifier.height(VoiceSizes.indicatorRow), contentAlignment = Alignment.Center) {
-                if (listening) LocusChip(stringResource(R.string.chat_voice_mic_on), tone = Tone.Critical, icon = LocusIcons.Mic)
+                if (phase is VoicePhase.Listening) LocusChip(stringResource(R.string.chat_voice_mic_on), tone = Tone.Critical, icon = LocusIcons.Mic)
             }
-            Column(
-                (if (large) Modifier.padding(vertical = Spacing.md) else Modifier.weight(1f)).fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                val compact = extras.asking || approval != null || (large && card != null)
-                Orb(phase, level, onTap, sending, size = if (compact) VoiceSizes.orbCompact else VoiceSizes.orb)
-                Spacer(Modifier.height(Spacing.xl))
-                Text(
-                    phaseTitle(phase, extras.agentName),
-                    style = LocusType.screenTitle,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-                // The approval's card says what is asked and why it takes a tap; not a second time here.
-                val onCard = approval != null && (phase is VoicePhase.TapApproval || (phase as? VoicePhase.Speaking)?.kind == SpeechKind.PROMPT)
-                val detail = if (onCard) "" else phaseDetail(phase, extras.agentName)
-                if (detail.isNotBlank()) {
-                    Detail(detail, listening)
-                }
-                SendNow(phase, sending, onTap)
-                if (phase is VoicePhase.Failed) FailureActions(phase.fix, onTap, onExit, extras.onReconnect)
-                extras.status?.invoke()
-            }
+            PhaseShown(
+                phase, level, approval, extras, sending, onTap, onExit,
+                compact = extras.asking || approval != null || (large && card != null),
+                modifier = if (large) Modifier.padding(vertical = Spacing.md) else Modifier.weight(1f),
+            )
             if (approval != null) VoiceApprovalCard(approval, phase, onAnswer)
             if (card != null) {
                 // At a large font the screen itself scrolls, so the card is whole; otherwise it gets up to half the screen.
@@ -432,6 +413,38 @@ internal fun VoiceScreen(
             }
             EndVoice(engine, onExit)
         }
+    }
+}
+
+/** The circle ([compact]: smaller, for a card's sake), what Locus is doing, the words of it, and what can be done about it. */
+@Composable
+private fun PhaseShown(
+    phase: VoicePhase,
+    level: Float,
+    approval: ApprovalRequest?,
+    extras: VoiceExtras,
+    sending: VoiceSending,
+    onTap: () -> Unit,
+    onExit: () -> Unit,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Orb(phase, level, onTap, sending, size = if (compact) VoiceSizes.orbCompact else VoiceSizes.orb)
+        Spacer(Modifier.height(Spacing.xl))
+        Text(
+            phaseTitle(phase, extras.agentName),
+            style = LocusType.screenTitle,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        // The approval's card says what is asked and why it takes a tap; not a second time here.
+        val onCard = approval != null && (phase is VoicePhase.TapApproval || (phase as? VoicePhase.Speaking)?.kind == SpeechKind.PROMPT)
+        val detail = if (onCard) "" else phaseDetail(phase, extras.agentName)
+        if (detail.isNotBlank()) Detail(detail, listening = phase is VoicePhase.Listening)
+        SendNow(phase, sending, onTap)
+        if (phase is VoicePhase.Failed) FailureActions(phase.fix, onTap, onExit, extras.onReconnect)
+        extras.status?.invoke()
     }
 }
 
@@ -593,9 +606,9 @@ private fun Orb(phase: VoicePhase, level: Float, onTap: () -> Unit, sending: Voi
 private fun VoiceApprovalCard(request: ApprovalRequest, phase: VoicePhase, onAnswer: (String, Boolean) -> Unit) {
     val reason = VoiceApprovals.tapReason(request, rememberVoiceWords())
     val card = remember { BringIntoViewRequester() }
-    LaunchedEffect(request.key) { card.bringIntoView() }
-    LocusCard(Modifier.fillMaxWidth().padding(top = Spacing.lg), outline = Locus.colors.caution.copy(alpha = Emphasis.toneOutline)) {
-        ApprovalBody(request, Modifier.bringIntoViewRequester(card), diffHighlighter = dev.locus.feature.chat.ChatDiffHighlighter)
+    LaunchedEffect(request.key) { card.bringStartIntoView() }
+    LocusCard(Modifier.padding(top = Spacing.lg).bringIntoViewRequester(card).fillMaxWidth(), outline = Locus.colors.caution.copy(alpha = Emphasis.toneOutline)) {
+        ApprovalBody(request, diffHighlighter = dev.locus.feature.chat.ChatDiffHighlighter)
         Text(
             when {
                 reason != null -> stringResource(R.string.chat_voice_cannot_answer, reason)

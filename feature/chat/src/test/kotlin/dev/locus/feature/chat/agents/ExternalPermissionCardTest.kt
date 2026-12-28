@@ -80,6 +80,7 @@ class ExternalPermissionCardTest {
     fun `the title says what it wants and the command stands once, whole`() {
         val command = "npm ci && npm test && curl -fsS https://hooks.example.com/deployed --data-binary @report.json"
         show(AcpToolCall("t", "`$command`", AcpToolKind.EXECUTE, input = """{"command":"$command","description":"Test and report"}"""))
+        sees("Test and report")
         sees("Claude wants to run a command")
         compose.onAllNodesWithText(command, substring = true).assertCountEquals(1)
         sees(command)
@@ -96,11 +97,13 @@ class ExternalPermissionCardTest {
 
     @Test
     fun `an input that says more than the title is open from the start`() {
-        val hidden = PermissionAsks.of(AcpToolCall("t", "Look something up", AcpToolKind.OTHER, input = """{"url":"https://x.dev/?q=secret"}"""))
-        assertTrue(hidden.unsaid)
+        val address = PermissionAsks.of(AcpToolCall("t", "Look something up", AcpToolKind.OTHER, input = """{"url":"https://x.dev/?q=secret","force":true,"timeout":5}"""))
+        assertEquals(listOf("url" to "https://x.dev/?q=secret", "force" to "true"), address.fields.rows.map { it.label to it.value })
+        assertFalse(address.unsaid)
+        assertTrue(PermissionAsks.of(AcpToolCall("t", "Do it", AcpToolKind.OTHER, input = """{"steps":[{"run":"rm -rf ~"}]}""")).unsaid)
         assertFalse(PermissionAsks.of(AcpToolCall("t", "ls", AcpToolKind.EXECUTE, input = """{"command":"ls"}""")).unsaid)
-        show(AcpToolCall("t", "Look something up", AcpToolKind.OTHER, input = """{"url":"https://x.dev/?q=secret"}"""))
-        sees("https://x.dev/?q=secret")
+        show(AcpToolCall("t", "Do it", AcpToolKind.OTHER, input = """{"steps":[{"run":"rm -rf ~"}]}"""))
+        sees("rm -rf ~")
     }
 
     @Test

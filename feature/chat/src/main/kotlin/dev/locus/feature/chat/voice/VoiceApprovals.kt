@@ -35,17 +35,6 @@ internal object VoiceApprovals {
         }
     }
 
-    /**
-     * Whether [spokenSummary] says all of [request]: its summary is the whole call ([saidInSummary]), on one line, and
-     * no word of it is lost in speech (an address is said as "link").
-     */
-    private fun saidAloud(request: ApprovalRequest, words: VoiceWords): Boolean {
-        val line = words.approvalLine(request).lines().filter { it.isNotBlank() }.singleOrNull() ?: return false
-        return request.saidInSummary && letters(line) == letters(SpeechText.prepare(line, words.speech))
-    }
-
-    private fun letters(text: String): String = text.filter { it.isLetterOrDigit() }
-
     /** A memory_save or memory_forget card: what it writes is only readable on screen. */
     fun isMemoryChange(request: ApprovalRequest): Boolean = request.preview?.memory != null || request.toolName in MEMORY_TOOLS
 
@@ -158,3 +147,14 @@ private val THAT = setOf("ذلك", "هذا", "هذه")
 private fun unspaced(word: String): Boolean = word.any { Character.UnicodeScript.of(it.code) in UNSPACED }
 
 private val UNSPACED = setOf(Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA, Character.UnicodeScript.HANGUL)
+
+/**
+ * Whether [VoiceApprovals.spokenSummary] says all of [request]: its summary is the whole call ([saidInSummary]), on one line, and
+ * no word of it is lost in speech (an address is said as "link").
+ */
+private fun saidAloud(request: ApprovalRequest, words: VoiceWords): Boolean {
+    val line = words.approvalLine(request).lines().filter { it.isNotBlank() }.singleOrNull() ?: return false
+    return request.saidInSummary && letters(line) == letters(SpeechText.prepare(line, words.speech))
+}
+
+private fun letters(text: String): String = text.filter { it.isLetterOrDigit() }

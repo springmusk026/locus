@@ -30,12 +30,12 @@ The roadmap's "Needs you" feed (trigger results, drafts, approvals in one place)
 
 ## What the card says
 
-Code: `ApprovalParts.kt`, `ApprovalWording.kt` (core/ui), `approvalWords` (core/designsystem). Used by the chat's card, the Details and Deny with a reason sheets, Needs you, the browser and voice mode; a coding agent's card uses the same parts ([external agents](external-agents.md#the-chat)).
+Code: `ApprovalParts.kt`, `ApprovalSays.kt` (core/ui), `approvalWords` (core/designsystem). Used by the chat's card, the Details and Deny with a reason sheets, Needs you, the browser and voice mode; a coding agent's card uses the same parts ([external agents](external-agents.md#the-chat)).
 
 - **The bold line is the action**: "Send this email?", "Run this command?", "Run this command on pi?", "Tap “Reserve” on booking.example". A line longer than 120 characters or of several paragraphs stands under "Allow this?" as text, whole.
 - **Each reason is a line of its own**, in caution, under what is asked: why it asks (outside content, must confirm, a skill's limits), the reviewer's note, then the warnings about hidden characters. They are never joined to the action or to each other.
 - **Nothing is cut.** No part has a line limit or "…": the command, a message, a note and each field's value wrap, and the dock and the sheets scroll. Only a text over 20,000 characters stops there, and says how many more characters Details has.
-- The card is brought into view at its start, so reading begins with the action, not the buttons.
+- The card is brought into view at its start (`bringStartIntoView`), so reading begins with the action, not the buttons.
 
 ## Where an approval can be answered
 

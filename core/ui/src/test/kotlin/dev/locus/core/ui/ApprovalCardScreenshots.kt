@@ -93,6 +93,12 @@ class ApprovalCardScreenshots : ScreenshotTest() {
         )
     }
 
+    /** The browser's Details: the same words as the card, then the arguments as sent. */
+    @Test
+    fun detailsSheet() = snap("approval-details-sheet", heightDp = LONG) {
+        Page { ApprovalDetailsSheet(longReasonRequest, onDismiss = {}) }
+    }
+
     /** Denying with a reason: what is denied, whole, over the field. */
     @Test
     fun denyReason() = snap("approval-deny-reason", heightDp = LONG) {

@@ -1,6 +1,7 @@
 package dev.locus.feature.chat.agents
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.text.AnnotatedString
+import dev.locus.core.agent.ApprovalPreview
 import dev.locus.core.agent.saysAll
 import dev.locus.core.agent.tools.EditPreview
 import dev.locus.core.data.acp.AcpOptionKind
@@ -29,6 +31,8 @@ import dev.locus.core.data.acp.AcpToolKind
 import dev.locus.core.data.acp.ExternalAgentSession
 import dev.locus.core.data.acp.ExternalPermission
 import dev.locus.core.data.acp.command
+import dev.locus.core.data.acp.comment
+import dev.locus.core.data.acp.fields
 import dev.locus.core.data.acp.inputCut
 import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.Locus
@@ -39,9 +43,12 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SplitButtonItem
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.codeSpans
+import dev.locus.core.designsystem.directedBy
+import dev.locus.core.designsystem.directionShown
 import dev.locus.core.ui.AnswersLayout
 import dev.locus.core.ui.ApprovalCommand
 import dev.locus.core.ui.ApprovalHeader
+import dev.locus.core.ui.ApprovalPreviewRows
 import dev.locus.core.ui.ApprovalReasons
 import dev.locus.core.ui.DenyButton
 import dev.locus.core.ui.FileDiffRows
@@ -50,6 +57,9 @@ import dev.locus.core.ui.prettyJson
 import dev.locus.feature.chat.ChatDiffHighlighter
 import dev.locus.feature.chat.R
 import dev.locus.core.ui.R as UiR
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * A coding agent asks before a tool call: Locus's own approval card ([dev.locus.core.ui.ApprovalCard]) for a call Locus
@@ -74,22 +84,20 @@ internal fun PermissionCard(permission: ExternalPermission, agentName: String, o
             actions = labels.map { (option, label) -> CustomAccessibilityAction(label) { answer(option); true } },
         )
         // Whole, with its `code` as code: what's asked is read in full before it's allowed (the dock's cards scroll).
-        asks.words?.let { SupportingText(codeSpans(it), Modifier.padding(top = Spacing.xs), style = LocusType.rowSupporting) }
+        asks.words?.let { SupportingText(codeSpans(it), Modifier.padding(top = Spacing.xs), style = LocusType.rowSupporting.directedBy(it)) }
         asks.command?.let { ApprovalCommand(it, Modifier.padding(top = Spacing.sm)) }
         if (permission.fromLocus) ApprovalReasons(listOf(stringResource(R.string.external_permission_locus_body)))
         // With notifications off, the agent's next request would wait unseen while Locus is in the background.
         NotificationsOffLine(Modifier.padding(top = Spacing.xs))
-        asks.diffs.forEach { diff -> FileDiffRows(remember(diff) { EditPreview.of(diff.path, diff.oldText, diff.newText) }, highlighter = ChatDiffHighlighter) }
-        asks.texts.forEach { SupportingText(codeSpans(it), Modifier.padding(top = Spacing.sm), style = LocusType.rowSupporting) }
+        asks.diffs.forEach { diff ->
+            SupportingText(directionShown(diff.path), Modifier.padding(top = Spacing.sm), style = LocusType.path)
+            FileDiffRows(remember(diff) { EditPreview.of(diff.path, diff.oldText, diff.newText) }, highlighter = ChatDiffHighlighter)
+        }
+        asks.texts.forEach { SupportingText(codeSpans(it), Modifier.padding(top = Spacing.sm), style = LocusType.rowSupporting.directedBy(it)) }
+        ApprovalPreviewRows(asks.fields)
         if (call.inputCut) ApprovalReasons(listOf(stringResource(R.string.external_permission_cut, agentName)))
         if (details) call.input?.let { ApprovalCommand(prettyJson(it), Modifier.padding(top = Spacing.sm)) }
-        PermissionAnswers(labels, answer) {
-            if (call.input != null) {
-                TextButton(onClick = { details = !details }, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
-                    Text(stringResource(if (details) UiR.string.ui_approval_hide_details else UiR.string.ui_approval_details))
-                }
-            }
-        }
+        PermissionAnswers(labels, call.kind != AcpToolKind.SWITCH_MODE, answer, details, onDetails = { details = !details }.takeIf { call.input != null })
     }
 }
 
@@ -99,17 +107,25 @@ internal data class PermissionAsks(
     val command: String?,
     val diffs: List<AcpToolContent.Diff>,
     val texts: List<String>,
+    /** What else the input gives (an address, a search), by the agent's name for it. */
+    val fields: ApprovalPreview,
     val unsaid: Boolean,
 ) {
     companion object {
         fun of(call: AcpToolCall): PermissionAsks {
             val command = call.command
-            // The agent's title is often the command again, in backticks.
-            val words = call.title.trim().takeIf { it.isNotEmpty() && it.trim('`').trim() != command?.trim() }
+            // The agent's title is often the command again, in backticks, or its comment on it.
+            val words = listOfNotNull(call.title, call.comment.takeIf { command != null }).map { it.trim() }.distinct()
+                .filter { it.isNotEmpty() && it.trim('`').trim() != command?.trim() }.joinToString("\n").ifEmpty { null }
             val diffs = call.content.filterIsInstance<AcpToolContent.Diff>()
-            val texts = call.content.filterIsInstance<AcpToolContent.Text>().map { it.text.trim() }.filter { it.isNotEmpty() && it != words && it.trim('`').trim() != command?.trim() }
-            val shown = (listOfNotNull(words, command) + texts + diffs.flatMap { listOf(it.path, it.oldText.orEmpty(), it.newText) }).joinToString("\n")
-            return PermissionAsks(words, command, diffs, texts, unsaid = call.input != null && !saysAll(shown, call.input.orEmpty()))
+            val texts = call.content.filterIsInstance<AcpToolContent.Text>().map { it.text.trim() }.filter { it.isNotEmpty() && words?.contains(it) != true && it.trim('`').trim() != command?.trim() }
+            val said = (listOfNotNull(words, command) + texts + diffs.flatMap { listOf(it.path, it.oldText.orEmpty(), it.newText) }).joinToString("\n")
+            val rows = call.fields.mapNotNull { (name, value) ->
+                (value as? JsonPrimitive)?.takeUnless { it is JsonNull || saysAll(said, JsonObject(mapOf(name to it)).toString()) }?.let { ApprovalPreview.Row(name, it.content) }
+            }
+            // A switch that is on is said by its name ("force  true").
+            val shown = said + rows.joinToString("") { "\n${it.label} ${it.value}" }
+            return PermissionAsks(words, command, diffs, texts, ApprovalPreview(rows), unsaid = call.input != null && !saysAll(shown, call.input.orEmpty()))
         }
     }
 }
@@ -136,18 +152,24 @@ private fun optionLabel(option: AcpPermissionOption, ours: Boolean): String = wh
 
 /**
  * The agent's options as Locus's card has its own: `Allow once | ▾` with the wider allows in the menu, and the refusal
- * beside it. Only for that plain set ([splits]); any other (a plan's choices, "always reject", an option of a kind Locus
- * doesn't know) stands as its own button, stacked, so no choice is out of sight.
+ * beside it. Only for that plain set ([splits]); any other (a plan's choices, which aren't [mayFold]; "always reject"; an
+ * option of a kind Locus doesn't know) stands as its own button, stacked, so no choice is out of sight.
  */
 @Composable
-private fun PermissionAnswers(options: List<Pair<AcpPermissionOption, String>>, onAnswer: (AcpPermissionOption) -> Unit, details: @Composable () -> Unit) {
+private fun PermissionAnswers(
+    options: List<Pair<AcpPermissionOption, String>>,
+    mayFold: Boolean,
+    onAnswer: (AcpPermissionOption) -> Unit,
+    detailsOpen: Boolean,
+    onDetails: (() -> Unit)?,
+) {
     val once = options.firstOrNull { it.first.kind == AcpOptionKind.ALLOW_ONCE }
     val reject = options.firstOrNull { it.first.kind == AcpOptionKind.REJECT_ONCE }
-    if (once != null && reject != null && splits(options.map { it.first })) {
+    if (mayFold && once != null && reject != null && splits(options.map { it.first })) {
         val wider = options.filter { it.first.kind == AcpOptionKind.ALLOW_ALWAYS }
         AnswersLayout(
             modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
-            details = { androidx.compose.foundation.layout.Box { details() } },
+            details = { DetailsButton(detailsOpen, onDetails) },
             deny = { DenyButton(onDeny = { onAnswer(reject.first) }, label = reject.second) },
             allow = {
                 LocusSplitButton(
@@ -167,7 +189,19 @@ private fun PermissionAnswers(options: List<Pair<AcpPermissionOption, String>>, 
                 OutlinedButton(onClick = { onAnswer(option) }, modifier = Modifier.fillMaxWidth()) { Text(label) }
             }
         }
-        details()
+        DetailsButton(detailsOpen, onDetails)
+    }
+}
+
+/** Shows or hides the raw input; its place stays where there's none ([onToggle] null), which the answers' layout counts on. */
+@Composable
+private fun DetailsButton(open: Boolean, onToggle: (() -> Unit)?) {
+    Box {
+        if (onToggle != null) {
+            TextButton(onClick = onToggle, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
+                Text(stringResource(if (open) UiR.string.ui_approval_hide_details else UiR.string.ui_approval_details))
+            }
+        }
     }
 }
 

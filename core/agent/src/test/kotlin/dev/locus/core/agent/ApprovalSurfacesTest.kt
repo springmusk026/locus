@@ -51,6 +51,9 @@ class ApprovalSurfacesTest {
         assertTrue(request("Transfer 500", """{"amount":500,"timeout_seconds":30}""").answerableOutside)
         assertFalse(request("Push main", """{"branch":"main","force":true}""").answerableOutside)
         assertTrue(request("Push main", """{"branch":"main","force":false}""").answerableOutside)
+        // Inside another word or number it isn't said.
+        assertFalse(request("Transfer 500", """{"amount":5}""").answerableOutside)
+        assertFalse(request("Set the domain", """{"branch":"main"}""").answerableOutside)
     }
 
     @Test

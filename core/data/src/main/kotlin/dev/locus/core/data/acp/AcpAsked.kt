@@ -10,7 +10,7 @@ import kotlinx.serialization.json.JsonPrimitive
 val AcpToolCall.command: String? get() = input?.let(::approvalCommand)
 
 /** The input's own words for the call ("Run the tests"): the agent's comment, which changes nothing about what runs. */
-private val AcpToolCall.comment: String? get() = (fields["description"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+val AcpToolCall.comment: String? get() = (fields["description"] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 /** The input's fields by name; empty when it isn't an object or was too long to keep whole. */
 val AcpToolCall.fields: Map<String, kotlinx.serialization.json.JsonElement>

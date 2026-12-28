@@ -42,9 +42,7 @@ val ApprovalRequest.answerableOutside: Boolean get() = inAppOnly == null && said
  */
 fun saysAll(text: String, argumentsJson: String): Boolean {
     if (argumentsJson.trim() in text) return true
-    val args = parsed(argumentsJson) ?: return false
-    val folded = folded(text)
-    return values(args).all { value -> value.isBlank() || value in text || (NAME.matches(value) && folded(value) in folded) }
+    return parsed(argumentsJson)?.let(::values)?.all { it.isBlank() || says(text, it) || NAME.matches(it) && says(worded(text), worded(it)) } == true
 }
 
 /**
@@ -74,10 +72,19 @@ private fun parsed(argumentsJson: String): JsonElement? = runCatching { Json.par
 /** A name as a tool words it: `create_issue` is said as "Create issue". */
 private val NAME = Regex("[A-Za-z][A-Za-z0-9_-]{1,63}")
 
-private fun folded(text: String): String = text.filter { it.isLetterOrDigit() }.lowercase()
+private fun worded(text: String): String = text.replace('_', ' ').replace('-', ' ').lowercase()
+
+/** Whether [text] has [value] as a word or words of its own: "main" isn't said by "domain", nor 5 by "500". */
+private fun says(text: String, value: String): Boolean = generateSequence(text.indexOf(value)) { text.indexOf(value, it + 1) }.takeWhile { it >= 0 }.any { at ->
+    val end = at + value.length
+    !(at > 0 && text[at - 1].isLetterOrDigit() && value.first().isLetterOrDigit()) &&
+        !(end < text.length && text[end].isLetterOrDigit() && value.last().isLetterOrDigit())
+}
 
 /** What a text has to say of [element]: each string and number, and the name of each switch that is on. */
-private fun values(element: JsonElement, key: String = ""): Sequence<String> = when (element) {
+private fun values(element: JsonElement): Sequence<String> = values(element, "")
+
+private fun values(element: JsonElement, key: String): Sequence<String> = when (element) {
     JsonNull -> emptySequence()
     is JsonPrimitive -> sequenceOf(if (!element.isString && element.content == "true") key else element.content)
         .filterNot { key == "ref" || key == "cwd" && it in DEFAULT_FOLDER || !element.isString && (key in TIME_LIMITS || element.content == "false") }

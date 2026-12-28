@@ -1,5 +1,8 @@
 package dev.locus.core.ui
 
+import dev.locus.core.designsystem.directedBy
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -117,12 +120,21 @@ fun ApprovalBody(
     }
 }
 
+/**
+ * Scrolls a card into view so that it's read from its first line: whole where it fits, else its start at the top. (A
+ * card taller than its room would otherwise stop at whichever end is nearer.)
+ */
+suspend fun BringIntoViewRequester.bringStartIntoView() {
+    bringIntoView()
+    bringIntoView(Rect(0f, 0f, 1f, 1f))
+}
+
 /** Why it asks and what to know first, each its own text in the readable caution shade, never cut. */
 @Composable
 fun ApprovalReasons(reasons: List<String>, modifier: Modifier = Modifier) {
     if (reasons.isEmpty()) return
     Column(modifier.padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        reasons.forEach { Text(it, style = LocusType.supporting, color = Locus.colors.onCautionContainer) }
+        reasons.forEach { Text(it, style = LocusType.supporting.directedBy(it), color = Locus.colors.onCautionContainer) }
     }
 }
 
@@ -158,9 +170,11 @@ private fun WholeText(text: String, style: TextStyle, modifier: Modifier = Modif
 /** "12,000 more characters not shown." and Show all. */
 @Composable
 internal fun HiddenCharacters(hidden: Int, onShowAll: () -> Unit) {
-    SupportingText(pluralStringResource(R.plurals.ui_approval_arguments_hidden, hidden, formatCount(hidden)), Modifier.padding(top = Spacing.xs))
-    TextButton(onClick = onShowAll, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
-        Text(stringResource(R.string.ui_approval_arguments_show_all))
+    Column {
+        SupportingText(pluralStringResource(R.plurals.ui_approval_arguments_hidden, hidden, formatCount(hidden)), Modifier.padding(top = Spacing.xs))
+        TextButton(onClick = onShowAll, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
+            Text(stringResource(R.string.ui_approval_arguments_show_all))
+        }
     }
 }
 
@@ -168,7 +182,7 @@ internal const val WHOLE_TEXT_CHARS = 20_000
 
 /** The call's field list ([dev.locus.core.agent.Tool.preview]): label and value, whole; rows reaching other people in caution. */
 @Composable
-internal fun ApprovalPreviewRows(preview: ApprovalPreview, diffHighlighter: DiffHighlighter?) {
+fun ApprovalPreviewRows(preview: ApprovalPreview, diffHighlighter: DiffHighlighter? = null) {
     // A memory write is shown in the app's language, with its note in full (docs/design/memory-approval.md).
     preview.memory?.let { change ->
         MemoryChangeRows(change)

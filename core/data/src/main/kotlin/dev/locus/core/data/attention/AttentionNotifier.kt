@@ -232,14 +232,8 @@ class AttentionNotifier @Inject constructor(
             }
             buttons.forEach { builder.addAction(it) }
             // There is more to it than is shown here, or it takes a look in Locus: it says so, and the tap opens the card.
-            if (asksInLocus(a)) builder.setSubText(context.getString(R.string.data_notif_open_to_answer))
+            if (actions.asksInLocus(a)) builder.setSubText(context.getString(R.string.data_notif_open_to_answer))
             return builder
-        }
-
-        private fun asksInLocus(a: Attention): Boolean = when (a) {
-            is Attention.Approval -> !actions.mayAllow(a.request)
-            is Attention.AgentPermission -> !actions.mayAllow(a)
-            else -> false
         }
 
         private fun titleOf(a: Attention): EngineText = when (a) {
@@ -313,4 +307,11 @@ class AttentionNotifier @Inject constructor(
             }
         }
     }
+}
+
+/** Whether [a] is a request that its notification doesn't offer to allow. */
+private fun AttentionActions.asksInLocus(a: Attention): Boolean = when (a) {
+    is Attention.Approval -> !mayAllow(a.request)
+    is Attention.AgentPermission -> !mayAllow(a)
+    else -> false
 }

@@ -21,9 +21,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.ConscryptMode
+import org.robolectric.annotation.GraphicsMode
 
 /** Allow stands on a notification only where its one line says all of what is asked; Deny always may. */
 @RunWith(RobolectricTestRunner::class)
+@ConscryptMode(ConscryptMode.Mode.OFF)
+// Real fonts: without them a text measures as many pixels as it has letters.
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "w360dp-h800dp-xhdpi")
 class ShownWholeTest {
     private val context = RuntimeEnvironment.getApplication() as Context
