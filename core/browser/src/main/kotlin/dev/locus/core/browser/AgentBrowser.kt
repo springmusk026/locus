@@ -28,6 +28,7 @@ import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.tools.SendFile.Companion.readableSize
 import dev.locus.core.agent.tools.Workspace
+import dev.locus.core.model.SiteOrigin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -217,6 +218,9 @@ class AgentBrowser @Inject constructor(
         stateFlow(key).update { it.copy(userControl = control.inControl(key), agentWaiting = control.waiting(key)) }
     })
 
+    /** The hand-overs waiting for the user, and the sign-in code one of them may take ([HandOvers]). */
+    val handOvers = HandOvers(SystemClock::elapsedRealtime)
+
     /** Hosts the user typed in the address bar, per chat: they count as named for taint (see [addressBarHosts]). */
     private val typedHosts = ConcurrentHashMap<String, MutableSet<String>>()
 
@@ -258,6 +262,7 @@ class AgentBrowser @Inject constructor(
     fun takeOver(conversationId: String? = focused.value): Boolean {
         val key = conversationId?.takeIf { it != STANDALONE } ?: return false
         if (!control.takeOver(key)) return false
+        handOvers.end(key, CodeEnd.OPENED)
         sessionsBook.begin(key)
         sessionsBook.userTookOver(key)
         return true
@@ -472,6 +477,7 @@ class AgentBrowser @Inject constructor(
         val s = session(conversationId ?: focused.value ?: DEFAULT_KEY)
         display = show
         displayKey = s.key
+        handOvers.end(s.key, CodeEnd.OPENED)
         // The screen needs something to show even when every other chat is busy: don't refuse here.
         val view = (s.active ?: newTab(s, null, force = true).also(::activate)).view
         (view.parent as? ViewGroup)?.removeView(view)
@@ -551,6 +557,33 @@ class AgentBrowser @Inject constructor(
         }
     }
 
+    /** The codes the user gave the calling chat's page lately: nothing the model reads may carry them. */
+    internal suspend fun givenCodes(): List<String> = handOvers.codes(key())
+
+    /** The calling chat's page, for the code its user may type in Locus ([HandOvers]). */
+    private val codePage = object : CodePage {
+        override suspend fun onScreen(): Boolean = key().let { k -> withContext(Dispatchers.Main) { displayKey == k } }
+        override suspend fun url(): String? = activeUrl()
+        override suspend fun vouched(origin: String): Boolean = isVouched(origin)
+        override suspend fun form(): LoginForm? = loginForm()
+
+        // The offer is looked at on the main thread, where whatever ends it happens, in the pass that sends the script.
+        override suspend fun fill(offer: CodeOffer, code: String): Boolean = action {
+            val page = active?.takeIf { it.hasPage }?.view?.url
+            if (dialog != null || offer.over != null || SiteOrigin.of(page) != offer.origin) return@action false
+            val script = sameDocument(offer.doc, "__locus.fillCode(${quote(offer.origin)}, ${quote(offer.ref)}, ${quote(code)})")
+            // A dialog the page opens while it takes the code: it's in, and the agent sees the dialog next.
+            val filled = orDialog { reply(script).let { it.verified && (it.value as? JsonObject)?.string("ok") == "true" } } ?: true
+            // The code is in, also when the page closes its window or crashes while it settles.
+            try {
+                if (filled) orDialog { afterAction() }
+            } catch (_: ToolException) {
+                // The agent finds the page as it is.
+            }
+            filled
+        }
+    }
+
     /** Loads [url], in a new tab when [newTab]; throws with an explanation when it can't be loaded. */
     suspend fun open(url: String, newTab: Boolean = false) = action {
         if (newTab && active?.hasPage == true) {
@@ -627,11 +660,13 @@ class AgentBrowser @Inject constructor(
         val url = view.url ?: snap.url
         val title = view.title ?: snap.title
         val live = view.isAttachedToWindow && view.isShown && view.windowVisibility == android.view.View.VISIBLE && view.width > 0 && view.height > 0
-        val picture = if (live) runCatching { painted(view, RECORD_PAINT_MS); smallPicture(view) }.getOrNull() else null
+        val codes = handOvers.codes(key)
+        // A picture can't be scrubbed: none while the page may show a code the user typed for it.
+        val picture = if (live && codes.isEmpty()) runCatching { painted(view, RECORD_PAINT_MS); smallPicture(view) }.getOrNull() else null
         val at = clock()
         io.launch {
             try {
-                val scrubber = runCatching { LoginScrubber.of(logins.all(), at / 1000) }.getOrNull() ?: return@launch
+                val scrubber = runCatching { LoginScrubber.of(logins.all(), at / 1000, codes) }.getOrNull() ?: return@launch
                 val jpeg = picture?.let { b ->
                     java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, BrowserPages.PICTURE_QUALITY, it) }.toByteArray()
                 }
@@ -711,7 +746,7 @@ class AgentBrowser @Inject constructor(
      * now, with saved-login secrets taken out of the page's words; false when the logins can't be read.
      */
     suspend fun attachPick(conversationId: String, element: PickedElement): Boolean {
-        val scrubber = runCatching { LoginScrubber.of(logins.all(), clock() / 1000) }.getOrNull() ?: return false
+        val scrubber = runCatching { LoginScrubber.of(logins.all(), clock() / 1000, handOvers.codes(conversationId)) }.getOrNull() ?: return false
         val note = element.forModel(scrubber::scrub)
         picks.update { it + (conversationId to AttachedPick(element, note)) }
         return true
@@ -765,15 +800,18 @@ class AgentBrowser @Inject constructor(
         val doc = runCatching { refDoc() }.getOrElse { return@action null }
         val reply = reply(sameDocument(doc, "__locus.inspect(${quote(ref)})"))
         val obj = reply.value as? JsonObject ?: return@action null
-        if (obj["error"] != null) null else ElementFacts.parse(obj, reply)
+        if (obj["error"] != null) null else ElementFacts.parse(obj, reply)?.scrubbed(key)
     }
+
+    /** Its label goes into approval cards, notifications and the audit log: without a code the user gave this page. */
+    private fun ElementFacts.scrubbed(key: String): ElementFacts = copy(label = LoginScrubber(emptyList(), handOvers.codes(key)).scrub(label))
 
     /** Facts about the focused element, for key presses. */
     suspend fun inspectFocused(): ElementFacts? = action {
         ensurePage()
         if (dialog != null) return@action null
         val reply = reply("__locus.inspectFocused()")
-        (reply.value as? JsonObject)?.let { ElementFacts.parse(it, reply) }
+        (reply.value as? JsonObject)?.let { ElementFacts.parse(it, reply)?.scrubbed(key) }
     }
 
     /**
@@ -1365,6 +1403,7 @@ class AgentBrowser @Inject constructor(
         val s = tab.session
         s.active = tab
         s.activeId = tab.id
+        handOvers.end(s.key, CodeEnd.CHANGED)
         val show = display
         if (show != null && displayKey == s.key) {
             (tab.view.parent as? ViewGroup)?.removeView(tab.view)
@@ -1378,6 +1417,7 @@ class AgentBrowser @Inject constructor(
         val s = tab.session
         // A view the tab no longer shows, or the dead one it's about to replace: this death is handled already.
         if (tab.view !== view || tab.dead === view || tab !in s.tabs) return
+        if (s.active === tab) handOvers.end(s.key, CodeEnd.CHANGED)
         val now = SystemClock.uptimeMillis()
         val sameStop = tab.reloadedForStop == rendererStoppedAt
         val fate = RendererHang.afterGone(
@@ -1450,6 +1490,7 @@ class AgentBrowser @Inject constructor(
         (tab.view.parent as? ViewGroup)?.removeView(tab.view)
         tab.view.destroy()
         if (s.active === tab) {
+            handOvers.end(s.key, CodeEnd.CHANGED)
             val next = tab.opener?.takeIf { it in s.tabs } ?: s.tabs.lastOrNull()
             if (next != null) {
                 activate(next)
@@ -1581,14 +1622,17 @@ class AgentBrowser @Inject constructor(
 
     // ---- Handoff and data -------------------------------------------------------------------------
 
-    /** Suspends until the user taps Done on the browser screen. The caller's session stays busy meanwhile. */
-    suspend fun handOff(reason: String) {
+    /**
+     * Suspends until the user taps Done on the browser screen, or types the sign-in code the page waits for in Locus
+     * ([HandOvers]): then returns the site it went to. The caller's session stays busy meanwhile.
+     */
+    suspend fun handOff(reason: String): String? {
         val s = session(key())
         val done = CompletableDeferred<Unit>().also { s.handoff = it }
         sessionsBook.begin(s.key)
         s.state.update { it.copy(handoffReason = reason) }
-        try {
-            done.await()
+        return try {
+            handOvers.run(s.key, reason, codePage, done)
         } finally {
             s.handoff = null
             sessionsBook.end(s.key)
@@ -1681,6 +1725,7 @@ class AgentBrowser @Inject constructor(
     suspend fun forget(conversationId: String) = withContext(Dispatchers.Main) {
         control.handBack(conversationId, noted = false)
         control.takeNotice(conversationId)
+        handOvers.forget(conversationId)
         sessions.remove(conversationId)?.let { s ->
             s.handoff?.complete(Unit)
             s.tabs.toList().forEach(::close)
@@ -1823,6 +1868,7 @@ class AgentBrowser @Inject constructor(
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 tab.awaitedEntry = null
+                if (tab === s.active) handOvers.end(s.key, CodeEnd.CHANGED)
                 tab.logs.clear()
                 tab.shownError = null
                 tab.hasPage = true

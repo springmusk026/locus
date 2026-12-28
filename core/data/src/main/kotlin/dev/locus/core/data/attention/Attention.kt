@@ -52,6 +52,15 @@ sealed interface Attention {
         override val kind: WaitingKind get() = WaitingKind.BUDGET
     }
 
+    /**
+     * Locus's agent handed its browser to the user (`browser_ask_user`). Only that it waits: neither the agent's words nor
+     * the site are here, and a sign-in code is typed in Locus only (docs/design/browser.md, "A sign-in code, typed in the chat").
+     */
+    data class HandOver(override val chatId: String) : Attention {
+        override val id: String get() = "browser"
+        override val kind: WaitingKind get() = WaitingKind.BROWSER
+    }
+
     /** A coding agent's permission request ([agent] is its name); Claude's plan approval is one too ([plan]). */
     data class AgentPermission(override val chatId: String, val agent: String, val permission: ExternalPermission) : Attention {
         override val id: String get() = "permission:${permission.id}"
@@ -108,9 +117,10 @@ data class AttentionItem(val attention: Attention, val since: Long) {
 
 /**
  * Everything waiting now, from Locus's run states and the agent chats' asks. Scheduled runs never wait for anyone
- * (they're read-only). A helper's question lands in its parent chat. Pure.
+ * (they're read-only). A helper's question lands in its parent chat. [handOvers]: the chats whose browser waits for the
+ * user ([dev.locus.core.data.browser.chatHandOvers]). Pure.
  */
-fun attentionOf(states: Map<String, RunState>, agents: Map<String, AgentAsks>): List<Attention> = buildList {
+fun attentionOf(states: Map<String, RunState>, agents: Map<String, AgentAsks>, handOvers: Set<String> = emptySet()): List<Attention> = buildList {
     for ((chatId, s) in states) {
         if (s.scheduled) continue
         s.approvals.forEach { add(Attention.Approval(it, parked = it.key == s.parked?.request?.key)) }
@@ -122,6 +132,7 @@ fun attentionOf(states: Map<String, RunState>, agents: Map<String, AgentAsks>): 
         a.questions.filter { it.waiting }.forEach { add(Attention.AgentQuestion(chatId, a.agent, it)) }
         if (a.signIn) add(Attention.AgentSignIn(chatId, a.agent))
     }
+    handOvers.forEach { add(Attention.HandOver(it)) }
 }.distinctBy { it.key }
 
 /**

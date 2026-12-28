@@ -1,6 +1,7 @@
 package dev.locus.core.data.needsyou
 
 import dev.locus.core.agent.ApprovalRequest
+import dev.locus.core.browser.HandOver
 import dev.locus.core.model.TaskReceipt
 import dev.locus.core.agent.tools.UserQuestion
 import dev.locus.core.data.attention.AgentAsks
@@ -28,7 +29,7 @@ data class NeedsYouFeed(
     val isEmpty: Boolean get() = waiting.isEmpty() && proposals.isEmpty() && results.isEmpty()
 }
 
-/** Something a chat is waiting on right now: an approval, a question or a budget pause. */
+/** Something a chat is waiting on right now: an approval, a question, a budget pause or its browser handed over. */
 sealed interface Waiting {
     val chatId: String
     val chatTitle: String
@@ -61,6 +62,15 @@ sealed interface Waiting {
 
     data class Budget(override val chatId: String, val pause: BudgetPause, override val chatTitle: String, override val redacted: Boolean, override val since: Long) : Waiting {
         override val key: String get() = "budget:$chatId"
+    }
+
+    /**
+     * Its agent handed the browser over ([handOver]). A sign-in code can be typed on its card here as in the chat
+     * (docs/design/browser.md); null in a locked chat, which says neither the site nor what is asked.
+     */
+    data class Browser(override val chatId: String, val handOver: HandOver?, override val chatTitle: String, override val since: Long) : Waiting {
+        override val redacted: Boolean get() = handOver == null
+        override val key: String get() = "browser:$chatId"
     }
 
     /**
@@ -128,6 +138,8 @@ fun needsYouFeed(
     now: Long,
     /** What the coding agents' chats ask, by chat id ([dev.locus.core.data.acp.ExternalAgents.asks]). */
     agents: Map<String, AgentAsks> = emptyMap(),
+    /** The chats whose browser waits for the user ([dev.locus.core.data.browser.chatHandOvers]). */
+    handOvers: Map<String, HandOver> = emptyMap(),
     firstSeen: (String) -> Long,
 ): NeedsYouFeed {
     fun title(id: String) = titles[id].orEmpty()
@@ -142,6 +154,9 @@ fun needsYouFeed(
                 add(Waiting.Question(q, title(q.chatId), lock.redactInApp(q.chatId), firstSeen("question:${q.key}")))
             }
             state.budgetPause?.let { pause -> add(Waiting.Budget(chatId, pause, title(chatId), redact, firstSeen("budget:$chatId"))) }
+        }
+        handOvers.forEach { (chatId, h) ->
+            add(Waiting.Browser(chatId, h.takeUnless { lock.redactInApp(chatId) }, title(chatId), firstSeen("browser:$chatId")))
         }
         attentionOf(emptyMap(), agents).forEach { ask ->
             add(Waiting.Agent(ask, title(ask.chatId), lock.redactInApp(ask.chatId), firstSeen("agent:${ask.key}")))

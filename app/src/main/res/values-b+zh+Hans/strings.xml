@@ -79,6 +79,7 @@
     <string name="widget_needs_you_question">向你提问</string>
     <string name="widget_needs_you_budget">已达预算，已暂停</string>
     <string name="widget_needs_you_sign_in">需要你登录</string>
+    <string name="widget_needs_you_browser">需要你在浏览器中操作</string>
     <string name="widget_needs_you_waiting">正在等你</string>
     <string name="widget_needs_you_proposal">提议了一项操作</string>
     <string name="widget_needs_you_result">新结果</string>
